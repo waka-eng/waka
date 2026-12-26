@@ -20,7 +20,7 @@
  * which comes into focus a phrase at a time because the student asked for
  * it. The line is the largest thing here; the saves under it are quiet.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { answerTonightLine, answerWeekReading, askWeekReading, readTonightLine, readWeekReading, type ApiTonightLine, type ApiWeekReading, type ApiWeekVerdict } from "../lib/api/cohorts";
 import { t, type SupportedLocale } from "../lib/i18n";
@@ -35,7 +35,9 @@ type Ask = "idle" | "reading" | "too_few" | "unavailable";
 const WEEK_READING_LOOK_MS = 3_000;
 const WEEK_READING_LOOKS = 20;
 
-export function BackToYou({ scope, locale, lastSaveId, cohortId }: { scope: ProfileStorageScope; locale: SupportedLocale; lastSaveId: string | null; cohortId: string | null }) {
+export function BackToYou({ scope, locale, lastSaveId, cohortId, readNow = false, onSeen }: { scope: ProfileStorageScope; locale: SupportedLocale; lastSaveId: string | null; cohortId: string | null;
+  /** They asked for the reading where it was offered, after a save: it is asked for on arriving. */ readNow?: boolean;
+  /** Tonight's line now stands in front of them. */ onSeen?: (lineId: string) => void }) {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const [reading, setReading] = useState<ApiWeekReading | null>(null);
   const [tonight, setTonight] = useState<ApiTonightLine | null>(null);
@@ -50,10 +52,18 @@ export function BackToYou({ scope, locale, lastSaveId, cohortId }: { scope: Prof
       .then((found) => { if (!controller.signal.aborted) setReading(found); })
       .catch(() => { if (!controller.signal.aborted) setReading(null); });
     void readTonightLine(cohortId, controller.signal)
-      .then((found) => { if (!controller.signal.aborted) setTonight(found); })
+      .then((found) => { if (!controller.signal.aborted) { setTonight(found); if (found) onSeen?.(found.id); } })
       .catch(() => { if (!controller.signal.aborted) setTonight(null); });
     return () => controller.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `onSeen` is told once, by this read
   }, [cohortId, scope.profileId]);
+  const askedNow = useRef(false);
+  useEffect(() => {
+    if (!readNow || askedNow.current) return;
+    askedNow.current = true;
+    void read();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one press, one ask
+  }, [readNow]);
 
   const read = async () => {
     if (!cohortId || ask === "reading") return;
@@ -87,7 +97,7 @@ export function BackToYou({ scope, locale, lastSaveId, cohortId }: { scope: Prof
   return (
     <div className="waka-back-to-you" data-back-to-you>
       <div className="waka-back-being"><Companion size={104} glasses={ask === "reading"} thinking={ask === "reading"} flareKey={arrived?.nth ?? 0} /></div>
-      {lastSaveId ? <SaveBecame id={lastSaveId} profileId={scope.profileId} locale={locale} /> : null}
+      {lastSaveId ? <SaveBecame id={lastSaveId} profileId={scope.profileId} locale={locale} follow asks={!tonight || Boolean(tonight.verdict)} /> : null}
       {tonight ? (
         <section className="waka-back-reading" data-tonight aria-label={say("backTonightLabel")}>
           <span className="waka-became-what">{say("backTonightLabel")}</span>

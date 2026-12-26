@@ -110,7 +110,7 @@ import type { ApiSignalReviewEvidence } from '../lib/api/signals';
 import { InspirationAttachments } from '../components/InspirationAttachments';
 import type { InspirationDraftMedia } from '../lib/inspiration-draft-store';
 import type { CreateInspirationRequest } from '../lib/api';
-import { answerSaveReaction, fetchInspiration, fetchSaveReaction, fetchUnsaidReaction, markReactionSaid, fetchWeeklyLine, type ApiWeeklyLine, type SaveReactionAsk } from '../lib/api';
+import { answerSaveReaction, fetchCloseSaves, fetchSaveReaction, fetchUnsaidReaction, markReactionSaid, fetchWeeklyLine, type ApiWeeklyLine, type SaveReactionAsk } from '../lib/api';
 import { WeeklyCard } from '../components/WeeklyCard';
 import { IntroductionBubble, IntroductionChat, IntroductionPreview, IntroductionScene, introOnHome } from '../components/IntroductionVisit';
 import { useIntroductions } from '../lib/introductions';
@@ -6613,10 +6613,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      the words it read, as before. */
   /* Keyed on the save's beat as well as its id, so each "Saved" waits for
      its own line and never shows the one before it. */
-  /* `closeTo`: the earlier save the line itself noticed and cited
-     (`connectsTo`, checked by `gateSaveReaction` against the person's own
-     recent saves). See "CLOSE TO" below. */
-  const [saveReaction, setSaveReaction] = useState<{ id: string; beat: number; line: string | null; done: boolean; closeTo?: string | null; ask?: SaveReactionAsk | null } | null>(null);
+  const [saveReaction, setSaveReaction] = useState<{ id: string; beat: number; line: string | null; done: boolean; ask?: SaveReactionAsk | null } | null>(null);
   const keptMedia = Boolean(visibleInspiration && visibleInspiration.attachments.some(item => item.type === 'image' || item.type === 'link' || item.type === 'audio'));
   const reactTo = charSay === say('worldBubbleKept') && !standingAsAgent && !offline && visibleInspiration && !visibleInspiration.late && (visibleInspiration.own.trim() || keptMedia) ? visibleInspiration.id : null;
   useEffect(() => {
@@ -6629,7 +6626,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     lateAsked.current = false;
     setSaveReaction({ id: reactTo, beat, line: null, done: false });
     void (async () => {
-      let line: string | null = null, closeTo: string | null = null, ask: SaveReactionAsk | null = null;
+      let line: string | null = null, ask: SaveReactionAsk | null = null;
       try {
         let answer = await fetchSaveReaction(reactTo, profile);
         for (const wait of waits) {
@@ -6637,9 +6634,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
           await new Promise(resolve => window.setTimeout(resolve, wait));
           if (live) answer = await fetchSaveReaction(reactTo, profile);
         }
-        if (answer.phase === 'ready') { line = answer.line; closeTo = answer.connectsTo?.[0] ?? null; ask = answer.ask ?? null; }
+        if (answer.phase === 'ready') { line = answer.line; ask = answer.ask ?? null; }
       } catch { /* the bubble keeps "Saved"; nothing generic stands in */ }
-      if (live) setSaveReaction({ id: reactTo, beat, line, done: true, closeTo, ask });
+      if (live) setSaveReaction({ id: reactTo, beat, line, done: true, ask });
     })();
     return () => { live = false; };
   }, [reactTo, keptSaves, keptMedia, memoryScope?.profileId]);
@@ -6674,21 +6671,23 @@ const RETRY_READ_LIMIT_MS = 20_000;
      connection with, and `gateSaveReaction` keeps a citation only when the
      line is grounded in it. So the bubble shows the first cited save under
      the line, as its picture or first words and its day, and a press opens
-     it. Read with one plain GET of that save: no model is asked anything
-     here, and nothing is shown when the line cited nothing. */
-  const closeToId = ownReaction?.line && charSay === say('worldBubbleKept') ? ownReaction.closeTo ?? null : null;
-  const [closeTo, setCloseTo] = useState<{ id: string; words: string; photoId: string | null; capturedMs: number } | null>(null);
+     it. One plain GET: no model is asked anything here. */
+  /* THE NEAREST, WHEN THE LINE CITED NONE (founder, 2026-12-26: right after a
+     save, "find connections with other things that they saved throughout the
+     week or in the past"). The server answers with what the line cited, then
+     what sits nearest by meaning; the bubble shows the first, line or no
+     line. The week page shows the few of them (`SaveBecame`). */
+  const closeOf = ownReaction?.done && charSay === say('worldBubbleKept') ? ownReaction.id : null;
+  const [closeTo, setCloseTo] = useState<{ of: string; id: string; words: string; photoId: string | null; capturedMs: number } | null>(null);
   useEffect(() => {
-    if (!closeToId || closeTo?.id === closeToId) return undefined;
+    if (!closeOf || closeTo?.of === closeOf) return undefined;
     let live = true;
-    void fetchInspiration(closeToId, memoryScope?.profileId ? { profile: memoryScope.profileId } : {}).then(row => {
-      if (!live) return;
-      const detail = toInspirationDetail(row);
-      setCloseTo({ id: row.id, words: detail.preview, photoId: row.attachments?.find(item => item.type === 'image')?.id ?? null, capturedMs: detail.capturedMs });
-    }).catch(() => { /* a save gone since: the line stands alone */ });
+    void fetchCloseSaves(closeOf, memoryScope?.profileId ? { profile: memoryScope.profileId } : {}).then(([row]) => {
+      if (live && row) setCloseTo({ of: closeOf, id: row.id, words: row.words || say('cohortPhoto'), photoId: row.photoId, capturedMs: Date.parse(row.savedAt) });
+    }).catch(() => { /* nothing to show: the line stands alone */ });
     return () => { live = false; };
-  }, [closeToId, memoryScope?.profileId]); // eslint-disable-line react-hooks/exhaustive-deps
-  const closeToShown = closeToId && closeTo?.id === closeToId ? closeTo : null;
+  }, [closeOf, memoryScope?.profileId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const closeToShown = closeOf && closeTo?.of === closeOf ? closeTo : null;
   /** Still looking for a picture's line: the bubble holds on "Saved". */
   /** Still looking for any save's line: until then "Saved" stands alone. */
   const reactionLooking = Boolean(reactTo) && !ownReaction?.done;
@@ -6727,7 +6726,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       setRecentInspiration({ owner, id: late.inspirationId, text: late.text, own: late.text, attachments: [], late: true });
       const beat = keptBeatRef.current + 1;
       setKeptSaves(beat);
-      setSaveReaction({ id: late.inspirationId, beat, line: late.line, done: true, closeTo: late.connectsTo?.[0] ?? null, ask: late.ask ?? null });
+      setSaveReaction({ id: late.inspirationId, beat, line: late.line, done: true, ask: late.ask ?? null });
       setCharSay(say('worldBubbleKept'));
     }).catch(() => { /* nothing to say; the next visit asks again */ });
     return () => { live = false; };
@@ -10767,7 +10766,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                      the act under it is the chat about it. */
                   charSay === say('worldBubbleKept') && keptReaction ? <span key={keptReaction} className="jar-char-bubble-reaction" lang={textLang(keptReaction)}>{keptReaction}</span> : companionLine}</span>}
                 {charSay === say('worldBubbleKept') && keptAsk ? <span className="jar-char-bubble-ask" lang={textLang(keptAsk.question)}>{keptAsk.question}</span> : null}
-                {charSay === say('worldBubbleKept') && keptReaction && closeToShown ? (
+                {charSay === say('worldBubbleKept') && closeToShown ? (
                   <button type="button" className="jar-char-bubble-close-to" data-close-to={closeToShown.id}
                     /* OPENS THAT SAVE, as the days card opens one: its own
                        address (`?open=saves&note=`), so Back steps to the days

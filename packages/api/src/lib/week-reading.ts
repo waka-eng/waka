@@ -137,6 +137,28 @@ export async function writeWeekReading(db: Db, provider: Pick<ModelProvider, 'wr
   });
 }
 
+/** After the first, a reading is offered again only once this much is new… */
+const WEEK_OFFER_NEW_SAVES = 3;
+/** …and this long after the last: about once a day, never save after save. */
+const WEEK_OFFER_REST_MS = 12 * 3_600_000;
+
+/**
+ * Whether to say, right after a save, that there is a reading to be had
+ * (founder, 2026-12-26: a strong reason to use it "from day one"). A student's
+ * first one is there from their third save, on the first day, and nothing said
+ * so. Only an offer: it is written when they press.
+ */
+export async function weekReadingOffered(db: Db, input: { profileId: string; groupId: string }): Promise<boolean> {
+  const saves = await weekSaves(db, input.profileId, input.groupId);
+  if (saves.length < WEEK_READING_MIN_SAVES) return false;
+  const [latest] = await db.select({ writtenAt: weekReadings.writtenAt }).from(weekReadings)
+    .where(and(eq(weekReadings.groupId, input.groupId), eq(weekReadings.profileId, input.profileId)))
+    .orderBy(desc(weekReadings.writtenAt)).limit(1);
+  if (!latest) return true;
+  return Date.now() - latest.writtenAt.getTime() >= WEEK_OFFER_REST_MS
+    && saves.filter((save) => save.createdAt > latest.writtenAt).length >= WEEK_OFFER_NEW_SAVES;
+}
+
 export interface WeekReadingView {
   id: string;
   body: string;

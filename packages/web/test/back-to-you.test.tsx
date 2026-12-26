@@ -12,7 +12,7 @@
  * `askWeekReading`, `answerWeekReading`, `readTonightLine`,
  * `answerTonightLine` and `getWhoElse` in
  * `lib/api/cohorts` (a small in-memory server), and what `SaveBecame` reads
- * (`fetchSaveReaction`, `fetchSaveThemes`, `fetchInspiration` in `lib/api`);
+ * (`fetchSaveReaction`, `fetchSaveThemes`, `fetchCloseSaves` in `lib/api`);
  * `lib/cohort-membership` says this profile is in a cohort. Words mix Korean
  * and English.
  */
@@ -51,7 +51,7 @@ vi.mock('../src/lib/api', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/lib/api')>(),
   fetchSaveReaction: async () => ({ phase: 'ready', line: '이건 작은 팀 얘기와 이어져요, again', connectsTo: [] }),
   fetchSaveThemes: async () => [],
-  fetchInspiration: async () => { throw new Error('unused'); },
+  fetchCloseSaves: async () => [],
 }));
 vi.mock('../src/lib/cohort-membership', () => ({ inACohort: async () => true, forgetCohortMembership: () => {} }));
 

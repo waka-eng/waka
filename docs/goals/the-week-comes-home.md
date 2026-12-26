@@ -1336,3 +1336,26 @@ The pretend cohort is a guide, not proof. **Not checked:** how well the real emb
 **Changed** (`readWhoElseEach`): the cohort is read once and every mark is answered from it: **0.3 seconds**. Two smaller gaps in the same place: the page could name someone from another cohort the student is in, and a save made seconds ago had no vector yet, so for that moment the names under it were chosen without the week's meaning.
 
 Same names as one by one, held by a test, with two reads however many marks. The privacy tests are as they were, and pass. **Not checked:** the time on the deployed database, or with 150 at once.
+
+### 2026-12-26 — what a save became, at once; and is there a wow on day one?
+
+Two founder messages: nothing follows a save, and the top of mind must be a reason to come back *"from day one… throughout the entire week"*.
+
+**Audited: what a student is told about themselves, by day.**
+
+| When | What there was | What was wrong |
+|---|---|---|
+| First save | A line, a question and the close saves, made on the server | The week page showed only "Saved". The line waited under Back to you |
+| Third save, day one | A first reading was possible (`WEEK_READING_MIN_SAVES`) | Nothing said so. The button stood under Back to you whether or not it would work |
+| Nine every evening | Tonight's line | Nobody was told it had come |
+| Midweek | The line could notice the newest eight saves, or ones three weeks old | Day one's saves could never be noticed on day five |
+| All week | Top of mind itself | Needs patterns with three saves each. 29 pretend students of 150 had none after the week, so it is not what a student should wait for. The week's reading is |
+
+**Changed:**
+- after a save the week page shows two things: the line, and one thing under it. That is the reading when there is one to be had, else who else, else the closest earlier save, which opens where it stands. The note's own row steps aside until they write on. The question about the save waits in Back to you, which asks one thing at a time. A first version put all of it on the screen at once; the founder: *"is this clean and simple and abstracted design? really?"* It was not. The main app's bubble shows the nearest earlier save too, line or no line;
+- a first reading is offered from the third save, then about once a day when three saves are new;
+- an evening line not yet looked at puts a small light on Back to you;
+- up to three of the eight saves the line may notice are now the nearest from earlier in the weeks before. No extra model call.
+
+**Not shown yet:** that any of this feels like a wow. The week's reading and the evening line have never been written by the live model, and no student has answered one. How close is "close" is a first guess, not set on real saves. The offer will bring more readings than an unmentioned button did, so the cost of a week goes up by up to one reading a student a day; the per-account limit still holds.
+

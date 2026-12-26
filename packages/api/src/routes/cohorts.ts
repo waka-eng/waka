@@ -26,7 +26,7 @@ import { readWhoElse } from '../lib/who-else.js';
 import { readCohortAfter, readCohortPeople } from '../lib/cohort-place.js';
 import { answerPodStep, podsWithoutStep } from '../lib/pod-steps.js';
 import { answerTonightLine, readTonightLine, readTonightTotals } from '../lib/tonight-line.js';
-import { answerWeekReading, readWeekReading, readWeekReadingTotals, weekReadingDue } from '../lib/week-reading.js';
+import { answerWeekReading, readWeekReading, readWeekReadingTotals, weekReadingDue, weekReadingOffered } from '../lib/week-reading.js';
 import { enqueueMarkQuotes, enqueuePodSteps, enqueueWeekReading } from '../lib/queue.js';
 import { askTalkRecording, takeDownTalkRecording, talkRecordingArrived, talkStore, TALK_MAX_SECONDS, type TalkStore } from '../lib/talk-recordings.js';
 import { answerMeeting, readMeetingTotals, readMyMeetings, suggestMeetings } from '../lib/meetings.js';
@@ -298,6 +298,14 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     const membership = await seat(c);
     if (!membership) return c.json(NOT_FOUND, 404);
     return c.json({ reading: await readWeekReading(getDatabase(), me(c), membership.groupId) });
+  });
+
+  /* Asked right after a save: is there a reading to offer? No model call. */
+  routes.get('/:groupId/week-reading/offer', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await seat(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    return c.json({ offered: membership.role !== 'owner' && await weekReadingOffered(getDatabase(), { profileId: me(c), groupId: membership.groupId }) });
   });
 
   routes.post('/:groupId/week-reading', async (c) => {

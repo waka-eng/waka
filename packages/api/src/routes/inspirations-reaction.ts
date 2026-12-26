@@ -14,6 +14,9 @@
  * A ready line may carry `ask`: one question with two or three one-press
  * options, while it is open. POST /:id/reaction/answer {pick} answers it.
  *
+ * GET /api/inspirations/:id/close — the earlier saves it is close to: those
+ * its line cited, then the nearest by meaning. Empty when there are none.
+ *
  * GET /api/inspirations/:id/themes — what the save became: the live signals
  * that cite it as evidence, active first. An opened save shows its line, the
  * saves it connected with and these, so a save is never only its own words
@@ -28,6 +31,7 @@ import { saveReactionJobKey, wakeCommittedBackgroundJobs } from "../lib/queue.js
 import type { getDb } from "../lib/db.js";
 import type { AuthEnv } from "../lib/middleware.js";
 import { markReactionAnswered, markReactionSaid, pickedAnswer, readSaveReaction, readUnsaidReaction } from "../lib/save-reactions.js";
+import { readCloseSaves } from "../lib/save-close.js";
 import { reflectionSelection, serializeReflection } from "./inspirations-serialization.js";
 import { resolveTargetProfile } from "./inspirations-tenancy.js";
 import { profileQuerySchema, uuidSchema } from "./inspirations-validation.js";
@@ -114,6 +118,19 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
     /* The save decided at save time whether it gets a line: no job means
        none is coming. A job waiting for its read is still pending. */
     return c.json({ phase: job && (job.status === "pending" || job.status === "running") ? "pending" as const : "none" as const }, 200);
+  });
+
+  /* The person's own earlier saves this one is close to, to open from it. */
+  routes.get("/:id/close", async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    const idCheck = uuidSchema.safeParse(c.req.param("id"));
+    if (!idCheck.success) return c.json({ error: "Invalid inspiration id" }, 400);
+    const query = profileQuerySchema.safeParse(c.req.query());
+    if (!query.success) return c.json({ error: "Invalid query" }, 400);
+    const db = getDatabase();
+    const target = await resolveTargetProfile(db, c.get("session"), query.data.profile, "read");
+    if (!target.ok) return c.json(target.body, target.status);
+    return c.json({ saves: await readCloseSaves(db, target.profileId, idCheck.data.toLowerCase()) }, 200);
   });
 
   /* At most this many themes: an opened note says what it feeds, it does

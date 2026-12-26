@@ -12,7 +12,7 @@
  * WHAT THIS MOCKS, AND WHY (gate G6). `lib/data` is where the archive's rows
  * enter it (see `one-note.test.tsx` for why that and not `lib/api`). In
  * `lib/api` only the three reads this part makes are swapped
- * (`fetchSaveReaction`, `fetchSaveThemes`, `fetchInspiration`): they are HTTP,
+ * (`fetchSaveReaction`, `fetchSaveThemes`, `fetchCloseSaves`): they are HTTP,
  * and what is under test is what the note draws from their answers. The rest
  * of `lib/api` is spread through. `helpers/archive` plays `Home`'s part,
  * mounting the archive inside the real recorder provider as `Home` does.
@@ -29,14 +29,14 @@ const rows = vi.hoisted(() => {
   return { cabin: row("cabin", "A cabin built alone over three summers", 0), bakery: row("bakery", "The bakery that remembers every regular", 60) };
 });
 const reads = vi.hoisted(() => ({
-  reaction: vi.fn(), themes: vi.fn(), detail: vi.fn(),
+  reaction: vi.fn(), themes: vi.fn(), close: vi.fn(),
 }));
 
 vi.mock("../src/lib/api", async (importOriginal) => ({
   ...await importOriginal<typeof import("../src/lib/api")>(),
   fetchSaveReaction: (...args: unknown[]) => reads.reaction(...args),
   fetchSaveThemes: (...args: unknown[]) => reads.themes(...args),
-  fetchInspiration: (...args: unknown[]) => reads.detail(...args),
+  fetchCloseSaves: (...args: unknown[]) => reads.close(...args),
 }));
 vi.mock("../src/lib/data", async (importOriginal) => ({
   ...await importOriginal<typeof import("../src/lib/data")>(),
@@ -47,11 +47,13 @@ vi.mock("../src/lib/data", async (importOriginal) => ({
   },
 }));
 
-let host: HTMLDivElement, root: Root;
+let host: HTMLDivElement, root: Root, closeToBakery = true;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  reads.reaction.mockReset(); reads.themes.mockReset(); reads.detail.mockReset();
-  reads.detail.mockImplementation(async (id: string) => ({ id, text: id === "bakery" ? rows.bakery.preview : rows.cabin.preview, attachments: [] }));
+  reads.reaction.mockReset(); reads.themes.mockReset(); reads.close.mockReset();
+  /* The cabin is close to the bakery; the bakery to nothing. */
+  reads.close.mockImplementation(async (id: string) => (id === "cabin" && closeToBakery ? [{ id: "bakery", words: rows.bakery.preview, photoId: null, savedAt: "2026-09-03T19:30:00Z" }] : []));
+  closeToBakery = true;
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -94,6 +96,7 @@ it("shows the line, the save it is close to and the readings it feeds, lit by st
 });
 
 it("draws nothing when a save has no line, no close save and feeds nothing", async () => {
+  closeToBakery = false;
   reads.reaction.mockResolvedValue({ phase: "none" });
   reads.themes.mockResolvedValue([]);
   await open("A cabin");

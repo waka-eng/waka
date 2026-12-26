@@ -10,7 +10,13 @@
  * phone opened in a dead hall keeps the last seat it saw. A voice recording
  * joins the save.
  *
- * WHAT THIS MOCKS, AND WHY (gate G6). HTTP only: `createInspiration` in
+ * After a save, its line and one thing under it (founder, 2026-12-26): the
+ * first reading when it is offered, else who else, else the closest earlier
+ * save. It stays until they touch what they write in. The question waits in
+ * Back to you. A line written in the evening lights its place until seen.
+ *
+ * WHAT THIS MOCKS, AND WHY (gate G6). HTTP only: `createInspiration` and
+ * what a save became (its line, close saves, answers) in
  * `lib/api`, in `lib/api/cohorts` the cohort list, the schedule, who-else
  * and the placement (and, for the cohort place, its people and saves),
  * `uploadInspirationMedia` in `lib/inspiration-media-upload` (the signed
@@ -34,6 +40,9 @@ const net = vi.hoisted(() => ({
   up: true, cohorts: [] as Array<{ id: string; name: string; timezone: string }>,
   created: [] as string[], kinds: [] as string[], placed: [] as Array<[string, string, string | null]>, who: [] as Array<{ profileId: string; name: string; hue: number }>,
 }));
+/* What a save became, as the server would say it. */
+const after = vi.hoisted(() => ({ line: null as string | null, ask: null as { question: string; options: string[] } | null, close: [] as Array<{ id: string; words: string; photoId: string | null; savedAt: string }>,
+  offered: false, down: false, picked: [] as number[], said: [] as Array<[string, string]>, tonight: null as { id: string; evening: string; body: string; saves: never[]; verdict: null; novelty: null } | null, asks: 0 }));
 vi.mock('../src/lib/platform', () => ({ isMobileBuild: false }));
 /* A fresh profile per test, so membership asked once per profile is asked again. */
 vi.mock('../src/lib/auth-context', () => ({ useAuth: () => ({
@@ -47,6 +56,11 @@ vi.mock('../src/lib/api', async (importOriginal) => ({
     net.kinds.push(`${input.kind}:${(input.attachments ?? []).map((item) => item.type).join(',')}`);
     return { id: `save-${options.requestId.slice(0, 8)}`, text: input.text };
   },
+  fetchSaveReaction: async () => (after.line ? { phase: 'ready', line: after.line, connectsTo: [], ask: after.ask } : { phase: 'none' }),
+  fetchSaveThemes: async () => [],
+  fetchCloseSaves: async () => after.close,
+  answerSaveReaction: async (_id: string, pick: number) => { after.picked.push(pick); },
+  answerInWords: async (_id: string, question: string, answer: string) => { if (after.down) throw new TypeError('Failed to fetch'); after.said.push([question, answer]); },
 }));
 vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/lib/api/cohorts')>(),
@@ -56,6 +70,10 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
     { id: 'm-2', title: 'Second talk: 두 번째', speaker: null, startsAt: '2027-01-24T13:00:00+09:00', endsAt: '2027-01-24T14:00:00+09:00' },
   ],
   getWhoElse: async () => net.who,
+  weekReadingOffered: async () => after.offered,
+  readWeekReading: async () => null,
+  askWeekReading: async () => { after.asks += 1; return { outcome: 'too_few', reading: null }; },
+  readTonightLine: async () => after.tonight,
   listCohortPeople: async () => [],
   listCohortSaves: async () => [],
   placeInCohort: async (inspirationId: string, groupId: string, momentId: string | null) => {
@@ -89,6 +107,7 @@ beforeEach(() => {
   vi.spyOn(Date, 'now').mockReturnValue(NOW);
   localStorage.clear();
   Object.assign(net, { up: true, cohorts: [{ id: 'cohort-1', name: 'SNUTI 2027', timezone: 'Asia/Seoul' }], created: [], kinds: [], placed: [], who: [] });
+  Object.assign(after, { line: null, ask: null, close: [], offered: false, down: false, picked: [], said: [], tonight: null, asks: 0 });
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -271,4 +290,89 @@ it('a voice recording joins the save as sound, and the save sends it', async () 
   await settle();
   expect(net.created).toEqual(['']);
   expect(net.kinds).toEqual(['audio:audio']);
+});
+
+const keep = async (text: string) => { await type(text); await act(async () => $<HTMLButtonElement>('[data-act="save"]')!.click()); await settle(60); };
+const press = async (selector: string) => { await act(async () => $<HTMLButtonElement>(selector)!.click()); await settle(); };
+const DAY_ONE = { id: 'old-1', words: '작은 팀이 더 빨리 배운다\n큰 회사는 회의가 많다', photoId: null, savedAt: '2027-01-23T02:00:00+09:00' };
+
+it('after a save: its line and ONE thing under it, the closest earlier save, opened where it stands', async () => {
+  Object.assign(after, { line: '셋이서 만든 것에 또 멈췄네요', ask: { question: '팀이 작아서였나요?', options: ['작아서', '빨라서'] }, close: [DAY_ONE, { ...DAY_ONE, id: 'old-2', words: '둘째' }] });
+  await open();
+  await keep('Three people shipped this');
+  const card = $('[data-saved]')!;
+  expect(card.querySelector('[role="status"]')?.textContent).toBe('저장했어요');
+  expect(card.querySelector('[role="status"]')?.className, 'heard, not printed beside the line').toBe('sr-only');
+  expect(card.querySelector('[data-line]')?.textContent).toBe('셋이서 만든 것에 또 멈췄네요');
+  expect(card.querySelectorAll('button'), 'one thing to press').toHaveLength(1);
+  expect(card.textContent, 'the question waits in Back to you').not.toContain('팀이 작아서였나요?');
+  await press('[data-close-save="old-1"]');
+  expect($('[data-close-save="old-1"]')?.getAttribute('aria-expanded')).toBe('true');
+  expect($('[data-close-save="old-1"]')?.textContent).toContain('큰 회사는 회의가 많다');
+  /* a touch on what they write in clears it */
+  await act(async () => { $('.waka-phone-week-field')!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })); });
+  expect($('[data-saved]')).toBeNull();
+});
+
+it('in Back to you the question is one press, or their own words, which stay in the field when keeping them fails', async () => {
+  Object.assign(after, { line: '셋이서 만들었네요', ask: { question: '팀이 작아서였나요?', options: ['작아서', '빨라서'] } });
+  await open();
+  await keep('Three people shipped this');
+  await press('[data-place="back"]');
+  await press('[data-act="say-more"]');
+  const field = $<HTMLInputElement>('[data-more]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, '나도 셋이서 해 보고 싶어서');
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  after.down = true;
+  await press('[data-act="add-more"]');
+  expect($<HTMLInputElement>('[data-more]')!.value).toBe('나도 셋이서 해 보고 싶어서');
+  after.down = false;
+  await press('[data-act="add-more"]');
+  expect(after.said).toEqual([['팀이 작아서였나요?', '나도 셋이서 해 보고 싶어서']]);
+  await press('[data-place="save"]'); await press('[data-place="back"]');
+  await press('[data-answer="1"]');
+  expect(after.picked).toEqual([1]);
+  expect($('[data-answer="0"]')).toBeNull();
+});
+
+it('when there is a reading to be had it is the one thing offered, and one press asks for it', async () => {
+  Object.assign(after, { line: '셋이서 만들었네요', offered: true });
+  await open();
+  await keep('셋째 save');
+  expect($('[data-act="read-now"]')?.textContent).toBe('지금까지 저장한 걸로 나를 읽어 주기');
+  expect($('[data-saved]')!.querySelectorAll('button')).toHaveLength(1);
+  expect(after.asks, 'nothing is read until they press').toBe(0);
+  await press('[data-act="read-now"]');
+  expect($('[data-back-to-you]')).not.toBeNull();
+  expect(after.asks).toBe(1);
+});
+
+it('gone on writing before anything came back: nothing arrives under their hands', async () => {
+  await open();
+  let land = () => {};
+  const slow = new Promise<void>((done) => { land = done; });
+  const real = after.close;
+  Object.defineProperty(after, 'close', { configurable: true, get: () => slow.then(() => [DAY_ONE]) });
+  try {
+    await keep('Three people');
+    await type('이어서 쓰는 중');
+    land(); await settle();
+    expect($('[data-close-save]')).toBeNull();
+    expect($('[data-saved]')?.textContent).toBe('저장했어요');
+  } finally { Object.defineProperty(after, 'close', { configurable: true, writable: true, value: real }); }
+});
+
+it("a line written this evening lights Back to you until it is looked at", async () => {
+  after.tonight = { id: 't-1', evening: '2027-01-24', body: '작은 팀 쪽에 두 번 멈췄어요', saves: [], verdict: null, novelty: null };
+  await open();
+  const back = () => $<HTMLButtonElement>('[data-place="back"]')!;
+  expect(back().hasAttribute('data-waiting-line')).toBe(true);
+  expect(back().getAttribute('title')).toBe('새로 돌아온 것이 있어요');
+  await press('[data-place="back"]');
+  expect(back().hasAttribute('data-waiting-line')).toBe(false);
+  await act(async () => root.unmount()); root = createRoot(host);
+  await open();
+  expect(back().hasAttribute('data-waiting-line')).toBe(false);
 });
