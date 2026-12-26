@@ -6,6 +6,7 @@ import { heldPrinciples, principleQuestion, principleVisitDone, principleVisitOp
 import { textLang } from '../lib/text-lang';
 import { firstPhoto, leadPicture, onlyAttachments } from '../components/SavedPhoto';
 import { GroundSaves, type GroundSaveCard } from '../components/GroundSaves';
+import { WholeLine } from '../components/WholeLine';
 import { useHeldLead, useLeadGlow } from '../lib/held-lead';
 /**
  * WAKA — the world. Home, at `/`.
@@ -329,6 +330,8 @@ const SPEAK_GRACE_MS = 220;
    fetch on a normal connection, so the light and the sentence read as one
    event rather than two. */
 const LIT_MS = 1400;
+/** How long home's first line waits for the read that may take its place (see `firstLineHeld`). */
+const FIRST_LINE_WAIT_MS = 3000;
 /** How long a tapped bubble stays before the creature goes back to what is on your mind. */
 const PROMPT_RETURN_MS = 6000;
 /** The week a moment falls in, named by its Sunday (local time). One name,
@@ -1316,6 +1319,10 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /** The loop's own fallback line, reachable from a press. Assigned inside
       the frame effect, where it is written. */
   const sayLineRef = useRef<(() => string) | null>(null);
+  /** The press whose activity line is still being asked for; see `companionLine`. */
+  const [activityHeld, setActivityHeld] = useState<number | null>(null);
+  /** The day's activity, asked for at the press that will say it. */
+  const weatherAhead = useRef<{ at: number; read: Promise<{ lines: string[]; day: string }> } | null>(null);
   /** The loop's own flare, the one a canvas tap on the creature raises.
       Assigned inside the frame effect; the press button calls it. */
   const pressFlareRef = useRef<(() => void) | null>(null);
@@ -2247,12 +2254,15 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     const run = ++hunchPolls.current;
     const ask = (left: number) => {
       if (run !== hunchPolls.current) return;
-      void fetchHunch({ profile: hunchProfile }).finally(() => setHunchAsked(true)).then(next => {
+      /* "ASKED" IS SAID WITH THE ANSWER, NOT BEFORE IT (2026-12-26): said a
+         tick earlier, the day one ask stood in the bubble for that tick and
+         the guess then took its place. */
+      void fetchHunch({ profile: hunchProfile }).then(next => {
         if (run !== hunchPolls.current) return;
         if (next && next.id !== notId) { setHunch(next); setHunchStep(null); return; }
         if (!next && notId === null) setHunch(null);
         if (left > 1) window.setTimeout(() => ask(left - 1), 2_500);
-      }).catch(() => { if (left > 1) window.setTimeout(() => ask(left - 1), 2_500); });
+      }).catch(() => { if (left > 1) window.setTimeout(() => ask(left - 1), 2_500); }).finally(() => setHunchAsked(true));
     };
     ask(tries);
   }, [hunchProfile]);
@@ -2262,6 +2272,21 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /* One ask on arrival; after a NEW save, keep asking while the job writes
      (code review, 2026-11-26: a first save asked once, found nothing yet,
      and the hunch never showed until the next save or a reload). */
+  /* ═══ THE FIRST LINE WAITS FOR WHAT MAY TAKE ITS PLACE (founder law: "the
+     world never moves unless the user moved it"; measured 2026-12-26 at
+     390x760 with saves and no top of mind) ═══ The bubble said "Nothing to
+     say yet…" and, 76ms later with no press, the early guess or the day one
+     ask the first hunch read brought. With saves and no reading, what the
+     bubble says is not known until that read answers, so until then it is
+     not drawn (`bubbleHoldsTheLine` already waits this way for the reading
+     itself). Never held for good: a read that has not answered in
+     `FIRST_LINE_WAIT_MS` gives the line back. */
+  const firstLineHeld = hunchProfile !== null && atWall.kind === 'self' && !lead && !hunch && !hunchAsked && savedCount !== null && savedCount > 0;
+  useEffect(() => {
+    if (!firstLineHeld) return undefined;
+    const id = window.setTimeout(() => setHunchAsked(true), FIRST_LINE_WAIT_MS);
+    return () => window.clearTimeout(id);
+  }, [firstLineHeld]);
   const countSeen = useRef<number | null>(null);
   useEffect(() => {
     if (!hunchProfile || lead || savedCount === null) return;
@@ -2343,8 +2368,18 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
       if (graceTimer.current !== null) { window.clearTimeout(graceTimer.current); graceTimer.current = null; }
       setCharSay('');
       if (passImport) setImportSetAside(true);
-      if (kind === 'activity' && sayLineRef.current) sayTheWeatherRef.current(sayLineRef.current);
+      /* HELD UNTIL IT KNOWS ITS WORDS (see `activityHeld`): the hold is set
+         in the render that names the line, so no frame draws the question
+         first. */
+      if (kind === 'activity' && sayLineRef.current) { setActivityHeld(speechEpoch); sayTheWeatherRef.current(sayLineRef.current); }
     };
+    /* ASKED AT THE PRESS, so the answer is usually in hand by the time the
+       old line has dissolved and the new one wells up with no wait at all. */
+    if (next === 'activity' && sayLineRef.current && !offlineRef.current) {
+      const read = readTheWeatherRef.current();
+      read.catch(() => undefined); /* a press that moved on leaves it unread; that is not an error */
+      weatherAhead.current = { at: Date.now(), read };
+    }
     setLit(true);
     setBarBeckon(n => n + 1);
     simApiRef.current?.flourish();
@@ -2906,7 +2941,16 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const localeRef = useRef(locale);
   localeRef.current = locale;
   const say = useCallback((key: MessageKey) => t(localeRef.current, key), []);
-  const companionLine = charSay || (companionPrompt === 'activity' ? say('worldCompanionChatPrompt') : '');
+  /* ═══ THE ACTIVITY LINE IS SAID ONCE, IN ITS FINAL WORDS (founder law:
+     "the world never moves unless the user moved it"; 2026-12-26) ═══ Its
+     words come from a request. Until that answered, this drew the line's
+     resting question, and the answer then replaced it under the person's
+     eyes: one press, two sentences. While the request for THIS press is out
+     (`activityHeld` is its number) the line is not drawn at all; it wells up
+     once, already saying what it will keep saying. The bubble stands outside
+     the flow, so nothing shifts when it arrives. The hold ends with the
+     answer, with the grace (`SPEAK_GRACE_MS`), or with the next press. */
+  const companionLine = charSay || (companionPrompt === 'activity' && activityHeld !== speechEpoch ? say('worldCompanionChatPrompt') : '');
   /** Says a draft problem on the composer, and flags the one problem that
       offers a separate draft: this draft changed in another tab. */
   const sayMouthProblem = useCallback((key: MessageKey) =>
@@ -3578,28 +3622,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
 
   // Activity is news once per profile and day, not a repeating carousel.
   const unseenUpdate = useRef(createCompanionUpdates());
-  const sayTheWeather = useCallback((fallback: () => string) => {
-    const asked = speechEpoch;
-    const scope = memoryScopeRef.current;
-    const today = new Date().toISOString().slice(0, 10);
-    let answered = false;
-    const mine = () => asked === speechEpoch && !speechSealed.current && !answered;
-    const speak = (lines: string[], day = today) => {
-      if (!mine()) return;
-      answered = true;
-      setCharSay(unseenUpdate.current(scope, day, lines));
-    };
-    if (offlineRef.current) { speak([fallback()]); return; }
-    // A slow request still gets a timely local answer. Once spoken, it stays
-    // put; a late response can supply new activity on the next tap.
-    const graced = window.setTimeout(() => { if (mine()) speak([fallback()]); }, SPEAK_GRACE_MS);
-    graceTimer.current = graced;
-    const settle = () => { window.clearTimeout(graced); if (graceTimer.current === graced) graceTimer.current = null; };
+  /** The day's activity as the creature would say it: the lines, most
+      newsworthy first, and the day they are news for. */
+  const readTheWeather = useCallback((): Promise<{ lines: string[]; day: string }> => {
     /* The wall says whose day this is. `atWallRef` rather than `atWall`
        because this callback is built once and must read the CURRENT wall,
        not the one that existed when it was made — the same reason every
        other seam in this file reaches through a ref. */
-    fetchTheWeather({ antechamber: false,
+    return fetchTheWeather({ antechamber: false,
       ...(atWallRef.current.kind === 'agent' ? { profile: atWallRef.current.id } : {}) })
       .then((weather) => {
         const day = weather.days[0];
@@ -3669,13 +3699,44 @@ const RETRY_READ_LIMIT_MS = 20_000;
         const lines = spoken.map((x) => asSentence(localeRef.current === 'ko-KR'
           ? `${day?.label ?? "오늘"} ${x.sentence.text}.`
           : `${x.sentence.text} ${day?.label ?? "today"}.`, localeRef.current));
-        settle();
-        const dayKey = new Date(Date.now() - (day?.daysAgo ?? 0) * 86_400_000).toISOString().slice(0, 10);
-        if (lines.length) speak(lines, dayKey);
-        else if (mine()) speak([fallback()]);
-      })
-      .catch(() => { settle(); if (mine()) speak([fallback()]); });
+        return { lines, day: new Date(Date.now() - (day?.daysAgo ?? 0) * 86_400_000).toISOString().slice(0, 10) };
+      });
   }, []);
+  const readTheWeatherRef = useRef(readTheWeather);
+  readTheWeatherRef.current = readTheWeather;
+  const sayTheWeather = useCallback((fallback: () => string) => {
+    const asked = speechEpoch;
+    const scope = memoryScopeRef.current;
+    const today = new Date().toISOString().slice(0, 10);
+    let answered = false;
+    const mine = () => asked === speechEpoch && !speechSealed.current && !answered;
+    /* The hold on the line ends with this press's answer, whatever it is:
+       said, or no longer this press's to say. Never a line held for good. */
+    const release = () => setActivityHeld(held => held === asked ? null : held);
+    const speak = (lines: string[], day = today) => {
+      release();
+      if (!mine()) return;
+      answered = true;
+      setCharSay(unseenUpdate.current(scope, day, lines));
+    };
+    if (offlineRef.current) { speak([fallback()]); return; }
+    // A slow request still gets a timely local answer. Once spoken, it stays
+    // put; a late response can supply new activity on the next tap.
+    const graced = window.setTimeout(() => { if (mine()) speak([fallback()]); else release(); }, SPEAK_GRACE_MS);
+    graceTimer.current = graced;
+    const settle = () => { window.clearTimeout(graced); if (graceTimer.current === graced) graceTimer.current = null; };
+    /* The request made at the press, if this is that press's line; a stale
+       one is not today's news. */
+    const ahead = weatherAhead.current; weatherAhead.current = null;
+    (ahead && Date.now() - ahead.at < 2_000 ? ahead.read : readTheWeather())
+      .then(({ lines, day }) => {
+        settle();
+        if (lines.length) speak(lines, day);
+        else if (mine()) speak([fallback()]);
+        else release();
+      })
+      .catch(() => { settle(); if (mine()) speak([fallback()]); else release(); });
+  }, [readTheWeather]);
   const sayTheWeatherRef = useRef(sayTheWeather);
   sayTheWeatherRef.current = sayTheWeather;
   /* The loop is built once and must call the CURRENT rotation, the same
@@ -8314,6 +8375,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const shownLead = useHeldLead(lead, { away: leadAway,
     moving: notQuite !== null || readingRefresh.phase !== 'idle' || readingActionsPendingRef.current > 0 || Date.now() - readingOwnMoveAtRef.current < 20_000 });
   const leadGlows = useLeadGlow(storageScope?.profileId ?? null, shownLead && !standingAsAgent ? shownLead.body : null, !leadAway);
+  /** An early guess's saves are cut by their two lines, and its whole is open. */
+  const [hunchCut, setHunchCut] = useState(false);
+  const [hunchWhole, setHunchWhole] = useState(false);
   const openGroundSave = (id: string) => { const nav = viewNavigationRef.current;
     nav.write({ ...(nav.view ?? EMPTY_VIEW), open: 'saves', note: id, compose: false, conversationId: null }); };
   /* AN EARLY GUESS RESTS ON SAVES TOO: the one or two the hunch names, from
@@ -10365,8 +10429,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
               keep tapping on it and it changes the dialog." One dot per
               line a tap steps through, the current one lit, so the next
               tap reads as the next line before it is pressed. Light only.
-              One line has no next, so it draws no dot (2026-12-26). */}
-          {!backgroundHidden && !mouthOpen && !reviewing && atNowView && homeChromeShown && promptLines.length > 1 ? (() => {
+              One line has no next, so it draws no dot (2026-12-26). And
+              they come with the first line, not before it (`firstLineHeld`). */}
+          {!backgroundHidden && !mouthOpen && !reviewing && atNowView && !(firstLineHeld && !importRun) && homeChromeShown && promptLines.length > 1 ? (() => {
             return (
               <span className="jar-char-lines" data-jar-chrome="1" data-jar-interactive="1">
                 {promptLines.map((kind, index) => <button key={kind} type="button" className="jar-char-line-go"
@@ -10477,7 +10542,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                   that moment's reading there, and neither "on my mind right
                   now" nor "nothing formed yet" is true of a wall showing its
                   history (code review round 2, 2026-10-16). */}
-              {(lead || agentSays || bubbleHoldsTheLine) && !(standingAsAgent && (!atNow || agentBundleMissing)) ? (
+              {(lead || agentSays || (bubbleHoldsTheLine && !(firstLineHeld && !importRun))) && !(standingAsAgent && (!atNow || agentBundleMissing)) ? (
                 /* ═══ TWO WEIGHTS OF BUBBLE, AND ONLY TWO ═══════════════
                    Founder, with the reading beside an observation: "the
                    speech bubble that shows the top of mind versus everything
@@ -10738,13 +10803,27 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                     then the one or two saves it rests on, in
                                     the lead's own shape. */}
                                 <span className="jar-char-bubble-of">{say('worldHunchEarlyGuess')}</span>
-                                <span className="jar-char-bubble-reading"><BreathWords text={hunch.body} /></span>
-                                <GroundSaves saves={hunchGrounds} locale={locale} onOpen={openGroundSave} />
+                                {/* A SAVE CUT BY ITS TWO LINES IS ONE PRESS
+                                    FROM WHOLE, as under the top of mind
+                                    (2026-12-26, "clicking on speech bubble
+                                    should reveal whole thing"). */}
+                                <span className="jar-char-bubble-reading" tabIndex={hunchCut ? 0 : undefined}
+                                  onClick={hunchCut ? () => setHunchWhole(true) : undefined}
+                                  onKeyDown={hunchCut ? event => { if (event.key === 'Enter') { event.preventDefault(); setHunchWhole(true); } } : undefined}><BreathWords text={hunch.body} /></span>
+                                <GroundSaves saves={hunchGrounds} locale={locale} onOpen={openGroundSave} onCut={setHunchCut} />
                                 <span className="jar-char-bubble-acts">
                                   <button type="button" className="jar-char-bubble-act" onClick={answerHunchYes}>{say('worldBubbleYes')}</button>
                                   <button type="button" className="jar-char-bubble-act"
                                     onClick={() => setHunchStep({ phase: 'asking', old: hunch.body })}>{say('worldReadingNotQuite')}</button>
                                 </span>
+                                {hunchWhole ? <WholeLine text={hunch.body} label={say('worldHunchEarlyGuess')} locale={locale} saves={hunchGrounds}
+                                  onOpenSave={openGroundSave} onClose={() => setHunchWhole(false)}>
+                                  <span className="jar-char-bubble-acts">
+                                    <button type="button" className="jar-char-bubble-act" onClick={answerHunchYes}>{say('worldBubbleYes')}</button>
+                                    <button type="button" className="jar-char-bubble-act"
+                                      onClick={() => setHunchStep({ phase: 'asking', old: hunch.body })}>{say('worldReadingNotQuite')}</button>
+                                  </span>
+                                </WholeLine> : null}
                               </>
                         ) : tentativeClaim ? (
                           /* ═══ "I MIGHT BE NOTICING" (design F3, from #463) ═══
@@ -12636,7 +12715,13 @@ const RETRY_READ_LIMIT_MS = 20_000;
                lit: it is the same door once the ask is answered. */
             photoLit: askToImport,
           }}
-          onChat={() => openTalk(null)}
+          /* NO ROUND CHAT WITH NOTHING SAVED (founder, 2026-12-26: "Every
+             single text and design component must earn its place"): there is
+             nothing to chat about yet. Nor while the count is unknown, the
+             rule the Saves circle keeps, so neither flashes in and out and
+             the pill stands on the centre line in every state. Your own wall
+             only; an agent's wall keeps both. */
+          onChat={!standingAsAgent && (!inspirations || inspirations.length + fieldBeyond === 0) ? undefined : () => openTalk(null)}
           /* Fresh only: a bar mounted again later (back from Principles)
              does not replay an old answer. */
           beckon={beckonLit.n && Date.now() - beckonLit.at < 1700 && beckonLit.to !== 'star' ? { n: beckonLit.n, to: beckonLit.to } : undefined}

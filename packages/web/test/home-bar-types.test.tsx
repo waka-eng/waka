@@ -309,6 +309,34 @@ describe('the bar alone', () => {
     expect(round().hasAttribute('data-none'), 'the round Chat stayed away after the words were turned to a save').toBe(false);
   });
 
+  /* NOTHING SAVED, NOTHING TO CHAT ABOUT (founder, 2026-12-26: "Every single
+     text and design component must earn its place"). Home hands the bar no
+     `onChat` then: the circle gives up its place, as Saves does at none, and
+     the pill stands alone on the centre line. The ONE BOX rule is untouched:
+     a question typed in the pill still goes to a chat. */
+  it('draws no round Chat where there is nothing to chat about, and a typed question still goes to a chat', async () => {
+    const round = () => host.querySelector<HTMLButtonElement>('.waka-home-bar-chat')!;
+    const question = both({ text: 'What do I want?' });
+    await act(async () => root.render(<HomeBar locale="en-US" save={{ ...doors, type: question }} />));
+    expect(round().hasAttribute('data-nothing')).toBe(true);
+    expect(round().disabled, 'an unseen Chat could still be pressed').toBe(true);
+    expect(round().getAttribute('aria-hidden')).toBe('true');
+    expect(host.querySelector('.waka-home-bar-saves')!.hasAttribute('data-none')).toBe(true);
+    await act(async () => field().focus());
+    expect(send()!.dataset.to).toBe('chat');
+    await act(async () => send()!.click());
+    expect(question.onChat).toHaveBeenCalledTimes(1);
+    expect(question.onSend).not.toHaveBeenCalled();
+    /* with something saved it is back, in its place */
+    await draw(both({ text: '' }));
+    expect(round().hasAttribute('data-nothing')).toBe(false);
+    expect(round().disabled).toBe(false);
+    /* gone from the row on every size, so the pill is centred alone and the first save moves nothing */
+    const { readFileSync } = await import('node:fs'); const { dirname, resolve } = await import('node:path'); const { fileURLToPath } = await import('node:url');
+    const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../src/styles/claims.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(css).toMatch(/\.waka-home-bar-chat\[data-nothing\] \{ display: none; \}/);
+  });
+
   it('holds the choice while the words change, and forgets it when the field is empty', async () => {
     await drawTyping(both({ text: 'is this a save?' }));
     await act(async () => turn()!.click());
@@ -436,6 +464,8 @@ describe('on home', () => {
   it('starts a chat with a typed question as the first message, saves nothing, and empties the field', async () => {
     vi.mocked(createConversation).mockClear();
     world = await mountWorld(FACTS, { routerTools: <Address /> }); await settle();
+    /* with a save, the round Chat is there (it is absent only with nothing saved, 2026-12-26) */
+    expect(world.container.querySelector('.waka-home-bar-chat')!.hasAttribute('data-nothing')).toBe(false);
     await write(field(), 'What do I keep coming back to?'); await settle();
     expect(send()!.dataset.to).toBe('chat');
     await act(async () => send()!.click()); await settle();

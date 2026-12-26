@@ -69,6 +69,9 @@
  * THE ROUND CHAT STAYS. It is the one way from home to a chat that already
  * exists (Chat, then its "Past chats"), and to a chat begun by voice.
  * Without it an earlier chat could not be reached from home at all.
+ * EXCEPT WITH NOTHING SAVED (2026-12-26): there is nothing to chat about, so
+ * it is not drawn; a question typed in the pill still starts a chat, and
+ * that chat's own "Past chats" still reaches an earlier one.
  * It steps out only while the pill's ring holds the chat glyph, so two
  * ringed chat glyphs never stand side by side.
  *
@@ -122,7 +125,11 @@ export function HomeBar(props: {
         import): the photo button is the same door, so it is lit. */
     photoLit?: boolean;
   };
-  onChat: () => void;
+  /** The round Chat: opens a chat. Absent with nothing saved, or while that
+      is unknown: there is nothing to chat about yet, so the circle gives up
+      its place, as Saves does, and the pill stands alone on the centre line
+      (2026-12-26). A question typed in the pill still starts a chat. */
+  onChat?: () => void;
   chatDisabled?: boolean;
   /** "Saved", for a moment after a save lands; it takes the pull's place. */
   saved?: boolean;
@@ -267,9 +274,14 @@ export function HomeBar(props: {
         {/* ONE CHAT GLYPH IN A RING AT A TIME: while the pill's ring holds
             it (a question is about to be sent), the round Chat steps out,
             unseen and unpressable. Two of them stood 16px apart. */}
+        {/* NOTHING SAVED, NOTHING TO CHAT ABOUT (founder, 2026-12-26: "Every
+            single text and design component must earn its place"). The
+            circle is still in the tree, gone from the row (`data-nothing`),
+            so the first save brings both circles in around a pill that does
+            not move. */}
         <button type="button" className="waka-home-bar-round waka-home-bar-chat" aria-label={say('worldBarChat')} title={say('worldBarChat')}
-          disabled={props.chatDisabled || (hasWords && to === 'chat')} onClick={props.onChat}
-          {...(hasWords && to === 'chat' ? { 'aria-hidden': true, 'data-none': '' } : {})}>
+          disabled={!props.onChat || props.chatDisabled || (hasWords && to === 'chat')} onClick={props.onChat}
+          {...(!props.onChat ? { 'aria-hidden': true, 'data-nothing': '' } : hasWords && to === 'chat' ? { 'aria-hidden': true, 'data-none': '' } : {})}>
           {props.beckon?.to === 'chat' ? <span key={props.beckon.n} className="waka-home-bar-beckon" aria-hidden="true" /> : null}
           <HomeActionIcon kind="bubble" />
         </button>
