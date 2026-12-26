@@ -63,6 +63,13 @@ note and a draft that already holds one of those. Where else: the bubble's
 for words alone; a picture or the microphone pressed while words wait in the
 bar starts a fresh note and sets those words aside until it is done.
 
+2026-12-26, home's one box (a question goes to chat, a thought to a save): a
+thought sent to chat by mistake had no way to become a save. **Closed here:**
+the person's latest message in a chat carries one quiet save mark; one press
+saves those words (keyed by the message, never twice), the mark lights and
+stays lit, and the message stays in the chat. This closes the item the
+one-box piece logged as open under this law.
+
 ---
 
 ## Law 2 — Every surface you can enter has a visible way out, and it costs one press
