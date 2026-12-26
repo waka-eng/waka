@@ -130,35 +130,83 @@ one's single repair after a refused first answer.
 | A save that links back to an earlier one | one save | `judgeSaveLink` (never a newer save, itself, or the same sitting); the promise is kept once |
 | A top of mind refresh the person asks for | a reading; a principle run, if any | `findLeadCollision` chooses the pair; `ground_save_ids` stored; `leadCarriesEachSave` |
 | "Not quite", with their own words | a reading; a principle run, if any | `loadPersonAnswers`: the pair is shown to the writer as you wrote / they answered |
-| Dismissing a line | none | none: the line is kept, marked, and no refresh is requested |
-| The next refresh after a dismissal | a reading; a principle run, if any | selection weights lowered; a paraphrase of the refused line is refused in code (`paraphrasesRefusedLine`) |
-| Yes or no to a proposed principle | a reading, if any; a principle run, if any | `principleProposed`: served only under `?proposed=1` to the person's own session until answered |
+| Dismissing the line on the home screen | a reading; a principle run, if any | the line is kept and marked, and the next one is asked for now; selection weights lowered; a paraphrase of it is refused in code (`paraphrasesRefusedLine`) |
+| Yes to the line on the home screen | none | `acceptedLeadHold`: the line holds for up to `ACCEPTED_LEAD_HOLD_MAX_DAYS` (14) days; the yes joins the day's refresh |
+| A refresh the person asks for while their yes holds the line | a reading; a principle run, if any | the held line stands, first, over the saves stored with it; only the entries under it are written |
+| Yes or no to a proposed principle | none | `principleProposed`: served only under `?proposed=1` to the person's own session until answered; no reading is asked for |
 | Rewriting a proposed principle | none | their wording is locked and held from that moment |
 | Opening a chat from the top of mind line | an opening question | `gateConversationOpener`: one question, one repair, or none |
 | Each message in the chat | a reply | `judgeConversationReply`, then one repair: quotes and citations must be in the sources; an off-topic ask is declined |
 | Saving their own message from the chat | one save | the idempotency key: a second send is the same save |
-| Leaving a save out of memory | a reading, if any; a principle run, if any | its evidence is removed; links, ground saves and the next reply stop reading it |
-| Deleting a save | a reading, if any; a principle run, if any | every place that pointed at it lets go |
+| Leaving out of memory (or deleting) a save the home line was written from | a reading; a principle run, if any | its evidence is removed; links, ground saves and the next reply stop reading it; the line is rewritten now (`liveLeadStandsOn`) and a yes no longer holds it |
+| Deleting (or leaving out) any other save | a reading, if any; a principle run, if any | every place that pointed at it lets go; it joins the day's refresh |
 | Erasing the account | none | no row is left in any table |
 
-Three things the walk shows that the rows above record as they are today,
-not as a decision:
+**What the first walk found, and what was changed (2026-12-26).** The walk's
+first run recorded four things as they were, not as decisions. Each broke
+one of two founder laws: "the world never moves unless the user moved it",
+and its other half, that when they did move it, it may move.
 
-- **Any verdict asks for a reading, a principle's included.** `POST
-  /api/feedback` requests a manual refresh for every target type, and a
-  manual refresh always rewrites. So a yes or a no to a proposed principle
-  replaces the line on the home screen with one written from another pair of
-  saves, and buys a principle run behind it, although the reading reads no
-  verdict on a principle. Rewriting a proposed principle and dismissing a
-  line request nothing.
-- **A dismissed line leaves the top of mind empty until the next save or
-  the daily refresh**, because dismissing requests no refresh.
-- **Leaving a save out, or deleting it, joins the day's pending refresh**
-  rather than running one now. Until then the line stands as written; what
-  is served under it is re-chosen from the saves that still stand
-  (`standingStoredSaves`, then `chooseGroundSaves`), so a save that is gone
-  is never served, though the sentence may still say its word and
-  `ground_save_ids` still stores its id.
+- **Answering a principle rewrote the line on the home screen.** `POST
+  /api/feedback` asked for a manual refresh for every target type, and a
+  manual refresh always rewrites. A yes or a no to a proposed principle
+  replaced the line with one written from another pair of saves, though the
+  reading reads no verdict on a principle. Now a verdict on a principle asks
+  for no reading, and is not "new material" to one
+  (`READING_VERDICT_TARGETS`). Measured by the walk, in both languages: a
+  yes to a proposed principle made 8 model calls before (a whole reading,
+  and the principle run behind it) and makes 0 now; a no made 9 in English
+  and 8 in Korean, and makes 0 now.
+
+- **Saying yes to the line did not keep it.** The next refresh replaced it
+  like any other. Now a plain yes holds the lead (section 6): the yes itself
+  costs no call and joins the day's refresh, and a refresh the person asks
+  for writes only under the held line (8 calls in the walk, the reading's
+  ordinary spend).
+- **A dismissed line left home empty until the next save or the daily
+  refresh.** Dismissing asked for nothing. Now dismissing the lead asks for
+  the next one at once, the same manual refresh "not quite" asks for (6
+  calls in the walk, one of them the retry after the paraphrase gate). The
+  dismissed line is kept on its row. When no other line can be written
+  honestly, home says nothing rather than the refused line in other words
+  (`packages/api/src/lib/line-holds.db.test.ts`, case 3b).
+- **Leaving out or deleting a save the line was written from waited for the
+  day's refresh**, so the sentence and its stored `ground_save_ids` stayed
+  stale. Now that one case asks for the reading at once (`liveLeadStandsOn`,
+  `packages/api/src/lib/live-lead.ts`); a lead whose stored save is gone is
+  neither held (by the yes or by the pair gate) nor carried forward. Until
+  the refresh lands, what is served under the line is re-chosen from the
+  saves that still stand (`standingStoredSaves`, then `chooseGroundSaves`).
+  Any other save still joins the day's refresh. A lead written before pairs
+  were stored has no stored saves, so it also still waits.
+
+**Who may ask for a reading "now" (`manual`), audited the same day.** A
+manual refresh skips the day's floor and always rewrites, so it is only for
+the person's own act on the reading.
+
+- `POST /api/top-of-mind/refresh`: **now**. They asked to read again.
+- `POST /api/feedback`, a signal: **now**. The reading is written from
+  signals, and they judged one.
+- `POST /api/feedback`, a line, no or "not quite": **now**. They moved the
+  line.
+- `POST /api/feedback`, a line, yes: **the day's refresh** (was: now). The
+  line holds; nothing is written now.
+- `POST /api/feedback`, a principle: **nothing** (was: now). The reading
+  reads no verdict on a principle.
+- `POST /api/top-of-mind/entries/:id/dismiss`, the lead: **now** (was:
+  nothing). They moved the line.
+- Leaving out or deleting a save the lead was written from: **now** (was:
+  the day's refresh). They moved a save under the line.
+- `PATCH /api/auth/me/preferences`, a new language: **now**. They changed
+  the language the line is said in.
+- `POST /api/hunch/:id/answer`, yes: **now**. A hunch is shown only while
+  no reading stands; their yes asks for the first one.
+- `POST /api/principles/refresh?retry=1`: **now**. Their own "Try again"
+  under a reading that failed.
+- `POST /api/principles/refresh` with no retry, and the nightly sweep
+  (`packages/api/src/principle-refresh.ts`): **the day's refresh** (was:
+  now, for every eligible profile with evidence waiting on its review,
+  every night). Nobody touched the reading.
 
 "One sitting" is one number per meaning: `GROUND_SAVES_SITTING_MS` is derived
 from the same half hour as `SAME_SITTING_MINUTES` (30), and the week card's
@@ -592,7 +640,8 @@ citations against exactly that set. Neither is any use without the other.
 | A required earlier read failed or disappeared | Processing recovery restores that outstanding dependency. This does not make every no-change capture buy another synthesis. |
 | A signal is edited or deleted | Always (the artifact may cite it) |
 | An inspiration is deleted | Always (its cascade may have retired signals) |
-| Feedback is given | Always (a verdict changes what synthesis should weigh) |
+| Feedback is given on a signal or on a line of the reading | Always (a verdict changes what synthesis should weigh). A yes to a line joins the day's refresh, because the line holds. A verdict on a principle asks for nothing: the reading reads none ("The whole journey"). |
+| The lead is dismissed, or a save it was written from is deleted or left out | Manual: the person moved the line |
 | `POST /api/top-of-mind/refresh` | Manual, debounced |
 | The profile's language changes | Always (`PATCH /api/auth/me/preferences`) — the artifact must re-speak in the new language, not wait for an unrelated refresh |
 
@@ -1495,16 +1544,16 @@ what it does now.
 | The answer | Where it is stored | What read it before | What reads it now |
 |---|---|---|---|
 | Top of mind, **Not quite** with what is closer (home sends `POST /api/feedback`, `value: partly`, `correctionText`) | `feedback` (`target_type = top_of_mind_entry`, `correction_text`, `target_revision`) | The writer only: one line among up to 20 mixed verdicts ("entry judged partly: … \| their words: …"), unlabelled as a correction, its text unbounded (up to 2,000 characters a row), and silently dropped once a signal the old line cited was reworded or retired. Selection and the lead pair: nothing. No gate. | The writer, as a before and after pair in the answers block (at most 3, each side 240 characters); selection and the pair, where a corrected line protects its signals and saves from a penalty; still dropped when the line's support is gone (a privacy rule, below). |
-| Top of mind, **judged not true** (`value: not_true`) | `feedback`, as above | The writer only, in the same general block, held to "must not come back in the same form" by instruction alone. | The writer ("said no" list); selection (×0.7 on the cited signals); the lead pair (×0.5 per save it was written from); the paraphrase gate. |
-| Top of mind, **dismiss** (`POST /api/top-of-mind/entries/:id/dismiss`) | `top_of_mind_entries.dismissed_at`, carried into every later version | Code only: the same words, character for character, could not be published again. The writer was never shown a dismissed line, so a paraphrase could return. Selection and the pair: nothing. | All four, as for not true. Restoring the entry lifts all of it at the next refresh. |
+| Top of mind, **judged not true** (`value: not_true`) | `feedback`, as above | The writer only, in the same general block, held to "must not come back in the same form" by instruction alone. | The writer ("said no" list); selection (×0.7 on the cited signals); the lead pair (×0.5 per save it was written from); the paraphrase gate. The line is rewritten at once. |
+| Top of mind, **dismiss** (`POST /api/top-of-mind/entries/:id/dismiss`) | `top_of_mind_entries.dismissed_at`, carried into every later version | Code only: the same words, character for character, could not be published again. The writer was never shown a dismissed line, so a paraphrase could return. Selection and the pair: nothing. | All four, as for not true. Dismissing the lead also asks for the next line at once; the dismissed line is kept on its row. Restoring the entry lifts all of it at the next refresh. |
 | Top of mind, **edit** (`PATCH /api/top-of-mind/entries/:id`) | The entry's `body` is replaced in place and locked; the earlier wording is not kept | The writer reproduces a locked entry verbatim. | Unchanged. It counts as accepted (its signals and saves are never penalised). There is no "before" to show, because none is stored. |
-| Top of mind or signal, **true / partly without words** | `feedback` | `true` on a signal raises its confidence (`computeSignalConfidence`, `affirmed`); the writer sees the verdict line. | Unchanged, and `true` on a line marks its signals and saves as accepted. |
+| Top of mind or signal, **true / partly without words** | `feedback` | `true` on a signal raises its confidence (`computeSignalConfidence`, `affirmed`); the writer sees the verdict line. | Unchanged, and `true` on a line marks its signals and saves as accepted. **A plain `true` on the lead holds it** (below). |
 | Signal, **not true** | `feedback` (`target_type = signal`) | Selection (`SELECTION_DISPUTED_MULTIPLIER`), contested pairs, the writer's verdict line. | Unchanged. |
 | **"I hadn't seen that" / "I knew this"** | `feedback.novelty`, only with `WAKA_COHORTS` on | No generation. Only the operator measurement in `packages/api/src/lib/seen-evaluation.ts`. | Unchanged: still read by no generation. |
 | Hunch, **Not quite** with what is closer | `hunches.status = declined`, `hunches.correction` | The next hunch's writer ("declined hunch" beside "what they said instead"). The top of mind: nothing. | Unchanged. |
-| Principle, **Yes** | `feedback` (`value: true`), `principles.held_since` | Makes the row readable (chat context, the document for other AIs). | Unchanged. |
+| Principle, **Yes** | `feedback` (`value: true`), `principles.held_since` | Makes the row readable (chat context, the document for other AIs). It also asked for a manual refresh, which rewrote the line on the home screen. | Makes the row readable. Asks for no reading. |
 | Principle, **Not quite** (their own wording, `PATCH /api/principles/:id`) | `principles.statement` and `locked_at`; the replaced sentence in `principle_statements` (`reason = minted`) | Their wording was already the one every reader uses, and generation never rewrites a locked row. The proposer saw it as one more held principle, with no sign it was their rewrite. | The proposer reads the latest 3 as "you wrote / they wrote" and is told to write new candidates in their register. |
-| Principle, **No** | `feedback` (`value: not_true`); the row is kept, out of view | The same sentence matched in code; a paraphrase matched only if the relation judge (a model) said "same". The proposer was shown the refused sentence under "Principles the person already holds". | The proposer is shown it as refused ("never propose one again, and never a paraphrase"); a near-paraphrase is matched to the refused row in code, with no judge call. |
+| Principle, **No** | `feedback` (`value: not_true`); the row is kept, out of view | The same sentence matched in code; a paraphrase matched only if the relation judge (a model) said "same". The proposer was shown the refused sentence under "Principles the person already holds". | The proposer is shown it as refused ("never propose one again, and never a paraphrase"); a near-paraphrase is matched to the refused row in code, with no judge call. Asks for no reading (it used to rewrite the line on the home screen). |
 
 **One read, three uses.** `loadPersonAnswers` runs once per refresh, in the
 snapshot transaction, before selection. It reads only rows that already
@@ -1552,7 +1601,39 @@ name is logged).
    itself, so the gate never empties a standing reading over a resemblance.
    A standing lead they answered with a no or a correction is also never
    held by the pair gate (section 3, "The gate may surface nothing").
-4. **Principles.** The proposer (`renderPrincipleDistillContext`) shows the
+   **Already said.** The same code step refuses a newly written entry that
+   is, word for word (`answerLineKey`: case, spacing and a closing full stop
+   ignored), one of the person's last `COLLISION_RECENT_LEADS` (3) leads,
+   with the code `already_said`. That used to be a prompt line only. The
+   words standing now may be returned unchanged (a reading that did not
+   change is not a repeat), and a lead held by their yes is never judged.
+4. **What each answer does to the line itself.** No: it is rewritten, and
+   never said again. Corrected: it is rewritten using their words. **Yes: it
+   holds.** `acceptedLeadHold` reads a plain `true` (no words of their own)
+   whose wording is the standing lead, and for that run the lead is treated
+   exactly as a line the person locked: the writer is told to reproduce it,
+   no gate judges it again, and it keeps its place, its citations and its
+   stored `ground_save_ids`; the run may still write the entries under it.
+   Nothing is stamped on the row. The hold is read from the yes each time,
+   on every refresh, one the person asks for included, and it ends by
+   itself when:
+   - a save it was written from is deleted or left out of memory
+     (`ground_save_gone`; that act also asks for the reading at once);
+   - they answer the line again with a no, a correction or a dismissal (the
+     latest answer on a wording wins), or edit it (an edited line is locked,
+     which is theirs outright);
+   - `ACCEPTED_LEAD_HOLD_MAX_DAYS` (14) days have passed since the yes
+     (`max_age`). Twice `COLLISION_HOLD_MAX_DAYS` (7), the longest an
+     unanswered lead may be held by the pair gate: an accepted line has
+     earned more than one nobody answered. Not longer, because a top of mind
+     that cannot move for a month has stopped being about now, and it has to
+     stay inside `ANSWER_WINDOW_DAYS` (30), the only span a yes is read in;
+   - its cited support stops standing, or the reviewer no longer finds it
+     supported (`support_gone`): a held line is still reviewed.
+   The run's `publication assessment` log line carries `leadHold`: `held` or
+   `released` with its reason and day counts, never wording. A yes to a line
+   under the lead protects its signals and saves as before and holds nothing.
+5. **Principles.** The proposer (`renderPrincipleDistillContext`) shows the
    latest 3 refused proposals apart from the held ones, and the latest 3
    rewrites beside the sentence each replaced, read from the row's own
    statement chain. `refreshPrinciplesForProfile` matches a candidate that
@@ -2474,6 +2555,7 @@ The authoritative values. Machine-checked against code — see
 | Constant | Value | One line |
 |---|---|---|
 | `ANSWER_WINDOW_DAYS` | 30 | How long an answer about a line steers what is chosen and written; after it the answer is still stored |
+| `ACCEPTED_LEAD_HOLD_MAX_DAYS` | 14 | Longest a yes holds the lead it was said to, counted from the yes; twice the unanswered hold (`COLLISION_HOLD_MAX_DAYS`) |
 | `ANSWER_PROMPT_LINES` | 3 | Corrections, and refused lines, the writer is shown; also refused proposals and rewrites the principle proposer is shown |
 | `ANSWER_GATE_LINES` | 12 | Refused lines the paraphrase gate compares a new entry against |
 | `ANSWER_LINE_CHARS` | 240 | Characters of one line, or one answer, shown to the writer |

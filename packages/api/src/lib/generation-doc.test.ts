@@ -257,7 +257,20 @@ describe("the doc's whole-journey tables", () => {
     expect(most("a reading, if any")).toBe(harness.TOP_OF_MIND_MAX_MODEL_CALLS);
     expect(JOURNEY_SPENDS["a principle run, if any"].judgePrincipleRelation[1]).toBe(principleGeneration.PRINCIPLE_MAX_CANDIDATES_PER_RUN);
     /* Steps that cost nothing name nothing. */
-    for (const key of ["dismiss", "principle_edit", "erase"]) expect(journeyCalls(JOURNEY_STEPS.find((step) => step.key === key)!)).toEqual({});
+    for (const key of ["lead_yes", "principle_answer", "principle_edit", "erase"]) expect(journeyCalls(JOURNEY_STEPS.find((step) => step.key === key)!)).toEqual({});
+  });
+
+  /* THE HOLD (2026-12-26): an accepted lead holds longer than an unanswered
+     one, and inside the only span a yes is read in. The doc prints all three. */
+  it("keeps the accepted lead's hold longer than the unanswered one and inside the answer window", () => {
+    expect(personAnswers.ACCEPTED_LEAD_HOLD_MAX_DAYS).toBeGreaterThan(leadCollision.COLLISION_HOLD_MAX_DAYS);
+    expect(personAnswers.ACCEPTED_LEAD_HOLD_MAX_DAYS).toBeLessThan(personAnswers.ANSWER_WINDOW_DAYS);
+    expect(section).toContain(`\`ACCEPTED_LEAD_HOLD_MAX_DAYS\` (${personAnswers.ACCEPTED_LEAD_HOLD_MAX_DAYS})`);
+    expect(doc).toContain(`\`ACCEPTED_LEAD_HOLD_MAX_DAYS\` (${personAnswers.ACCEPTED_LEAD_HOLD_MAX_DAYS}) days have passed since the yes`);
+    expect(doc).toContain(`Twice \`COLLISION_HOLD_MAX_DAYS\` (${leadCollision.COLLISION_HOLD_MAX_DAYS})`);
+    expect(personAnswers.ACCEPTED_LEAD_HOLD_MAX_DAYS).toBe(2 * leadCollision.COLLISION_HOLD_MAX_DAYS);
+    /* A verdict on a principle is not one a reading reads. */
+    expect([...synthesis.READING_VERDICT_TARGETS]).toEqual(["signal", "top_of_mind_entry"]);
   });
 });
 
