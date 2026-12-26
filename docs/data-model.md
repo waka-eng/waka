@@ -1277,6 +1277,28 @@ agent's relayed excerpt, an agent's own observation.
   feedback on that profile's own signals and entries. Reactions to another
   profile or room remain stored for that context; they are not permission to
   fetch that target's later, potentially private wording into personal prompts.
+- **A person's answers steer their own next reading, and only theirs**
+  (2026-12-26; `packages/api/src/lib/person-answers.ts`, and "The person's
+  answers" in `docs/generation.md`). No new column or table: the answers are
+  rows that already existed. A line of the top of mind is *refused* when its
+  entry is dismissed in the live reading (`top_of_mind_entries.dismissed_at`)
+  or the latest verdict on its wording is `not_true`; *corrected* when the
+  latest verdict carries the person's words (`feedback.correction_text`);
+  *accepted* when the latest verdict is `true` or the entry is locked or
+  pinned. For 30 days a refused line lowers, and never removes, the signals
+  it cited (`top_of_mind_entry_signals`) and the saves it was written from
+  (`top_of_mind_entries.ground_save_ids`) in the next choice, unless an
+  accepted or corrected line stood on them too; the writer is shown the
+  refused lines and the corrections as before and after pairs; and a newly
+  written line that says a refused one again is refused in code. Every read
+  is bound to `feedback.profile_id` and to the reading's own
+  `top_of_minds.profile_id`, so another profile's verdict, or a verdict
+  about another profile's line, cannot count. A line's words are sent only
+  while its support stands and the saves of its stored pair are still in
+  memory. A principle the person rewrote keeps their wording as the one
+  statement every reader uses (`principles.statement`, locked); the sentence
+  it replaced stays in `principle_statements` and is shown only to the
+  proposer, beside their wording. All of it cascades from `profiles`.
 - **Room feedback input is current member stance, not private correction text.**
   Room synthesis receives each current member's latest verdict on current room
   signal wording. Its context is bounded after per-member deduplication and
