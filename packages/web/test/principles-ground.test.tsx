@@ -147,7 +147,10 @@ it("says the ground could not be read, and reads it again on Try again", async (
   expect(host.textContent).toContain("Couldn’t load your patterns.");
   expect(host.textContent).not.toContain("No principles yet.");
   vi.mocked(fetchSignals).mockResolvedValue([signal("a", "A.")]);
-  const retry = host.querySelector<HTMLButtonElement>(".waka-over-retry")!;
+  /* 2026-12-26, the second whole-flow walk: trouble is one line where the
+     content would have begun, its retry a word inside that line (six-laws,
+     Law 5). It was a boxed button under a centred sentence here. */
+  const retry = host.querySelector<HTMLButtonElement>('.waka-over-status[role="alert"] > button')!;
   expect(retry.textContent).toBe("Try again");
   await act(async () => retry.click());
   await act(async () => undefined);

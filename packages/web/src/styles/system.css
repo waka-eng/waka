@@ -153,8 +153,10 @@
   /* THE DUMP-ANYTHING PAGE (2026-11-30): its words quiet, 18px on a desk
      and 17px on a phone (founder: "the text is too big ... make it a bit
      more silent"), the same on the quick paper and the opened page so
-     nothing jumps as it opens; a short first line drawn larger. */
-  --t-page-body: clamp(17px, 1.41vw, 18px);
+     nothing jumps as it opens; a short first line drawn larger.
+     2026-12-26: the one reading size on every window (`--t-read`), and the
+     writing page and the opened page still share it, so nothing jumps. */
+  --t-page-body: var(--t-read);
   --t-page-title: clamp(30px, 2.8vw, 36px);
   /* THE WRITING PAGE'S MATERIAL (2026-11-30, the J boards' own values): the
      quick paper a step lighter than the night, lit along its top edge, and
@@ -195,6 +197,15 @@
   --compose-rule: rgba(239, 233, 222, 0.12);
   --compose-edge: rgba(239, 233, 222, 0.25);
   --compose-glow: rgba(236, 227, 210, 0.12);
+  /* ═══ THE RING (the second whole-flow walk, 2026-12-26) ═══════════════════
+     The act that commits what a pill holds: the arrow that sends home's bar
+     and a chat's, and Save at the end of a note's tools. One outline and one
+     glow wherever it stands, and one dimness while there is nothing to
+     commit. The whole rule for which act wears which look is in
+     `docs/six-laws.md`, Law 5, under this date. */
+  --act-ring: inset 0 0 0 1px var(--compose-edge), 0 0 22px var(--compose-glow);
+  --act-ring-rest: inset 0 0 0 1px var(--compose-edge);
+  --act-off: 0.5;
   --compose-quote-rule: rgba(236, 227, 210, 0.35);
   --compose-card: rgba(255, 255, 255, 0.035);
   --compose-x: radial-gradient(circle at center, rgba(11, 15, 22, 0.62) 13px, transparent 14px);
@@ -218,12 +229,31 @@
   --save-card-pad: var(--sp-8) var(--sp-10);
   --save-card-fill: color-mix(in srgb, currentColor 8%, transparent);
   --save-card-fill-lit: color-mix(in srgb, currentColor 12%, transparent);
+  /* ═══ ONE LIST FOR SETTINGS AND ITS PAGES (the second whole-flow walk,
+     2026-12-26) ═══ Settings, Account and Developer each drew their rows
+     their own way: a divided list, bordered fields, two cards. One group
+     now: this fill, these corners, rows this far in from its edge, a
+     hairline between rows (`.waka-settings-list`, claims.css). */
+  --list-group-fill: color-mix(in srgb, var(--ink) 3.5%, transparent);
+  --list-group-r: var(--sp-14);
+  --list-row-pad: var(--sp-14);
   /* THE CREATURE'S TWO SIZES, for a stylesheet that makes room for it. The
      rule and the numbers are `character/sizes.ts`; `creature-sizes.test.ts`
      holds the two files to each other. */
   --creature-present: 120px;
   --creature-mark: 60px;
-  --t-chat: 18px;
+  /* ═══ ONE SIZE AND ONE WEIGHT FOR WORDS YOU READ (the second whole-flow
+     walk, 2026-12-26) ═══ "consistent across entire experience": a sentence
+     was 17 in the creature's bubble, 18 in a chat, 17 at weight 300 on an
+     opened save (18 on a desk) and 16 on a principle's card in Korean (17
+     in English). It is the bubble's size and regular weight in all four:
+     what the creature says, what a chat says, a save's own words and a
+     principle. REPLACES the chat's 18 and the save page's "18px on a desk"
+     and weight 300 (both 2026-11-30), and the Korean card's 16
+     (2026-11-28). Labels, list rows and controls keep the scale below. */
+  --t-read: var(--bubble-text);
+  --w-read: 400;
+  --t-chat: var(--t-read);
   --chat-bubble-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 10px 28px rgba(0, 0, 0, 0.32);
   /**
    * ═══ SIX STEPS BECAME THREE, AND THE DECISION WAS THE FOUNDER'S ═══════

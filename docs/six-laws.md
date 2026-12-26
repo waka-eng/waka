@@ -115,6 +115,19 @@ works is not an exit.
 profile page, the review surface, the principle-share surface, the room
 form, the seek/find surface — **and every `DialogSurface` in the codebase.**
 
+2026-12-26, the second whole-flow walk, *"Every single text and design component must earn its place so we strip out anything not absolutely necessary. Placement should also optimize for simplicity and beauty and consistent across entire experience."*:
+Principles was the one page that left by a different mark in a different
+place, a star at the left of the row under the creature, where every other
+page leaves by "<" at the bottom left (16px in, on the bar line, 44 by 64).
+It leaves by that "<" now, the same component in the same place, and Escape
+still closes it. **A way out is one mark in one place, or it has to be found
+again on each page.** The star keeps its other meaning: on home it is the
+door to Principles, shown once there is a principle to see. Replaced under
+the standing permission of this day ("Simplicity wins"): "there should be
+the same star on the left to go back" (2026-11-19), "remove < and bring back
+the star" (2026-11-26) and the star's place in the creature's row
+(2026-11-29).
+
 ---
 
 ## Law 3 — A change to the system lands on every surface, not the one being looked at
@@ -324,6 +337,35 @@ again in a moment." **A sentence written for the console is not copy, and
 no number that is not the person's is ever shown.** Where else to look: any
 place that prints `error.message` (today only `whyOf` does).
 
+2026-12-26, the second whole-flow walk, *"Every single text and design component must earn its place so we strip out anything not absolutely necessary. Placement should also optimize for simplicity and beauty and consistent across entire experience."*:
+on a phone every past chat printed "Delete" at the end of its row, so a list
+of ten chats said it ten times, and none of them was what the list is for.
+Where nothing hovers the word is now reached for: pull a row left, or hold
+it, and that row shows its Delete; pull right or press the row and it goes
+away. With a pointer it shows on hover, as before, and a keyboard still
+reaches it. One press still deletes ("dont confirm and just delete",
+2026-11-26, stands). **A control for the rare case is reached for, not
+printed on every row.** Replaced: "Where there is no hover ... it is simply
+always there." Not verified: that VoiceOver reaches the unseen Delete on a
+real phone; the button stays in the row for it.
+
+The same walk, a server's sentence on the screen: with a server answering
+`{"error": "no"}` and a 500, an English screen said "no. Try again."
+English printed whatever a response's `error` string held; Korean never had.
+Now neither does. A response's status picks one of six sentences this app
+wrote, each in both catalogues (`SAID_REASONS` in `lib/why-failed.ts`,
+held by `test/why-failed-reason.test.ts`); nothing from a response's body
+is printed. This narrows the entry above ("only the server's own reason is
+said"): the reason is still the server's, in this app's words. Replaced:
+"a refusal says the server's reason" (code review, 2026-11-09), for English.
+
+The same walk, one noun: English called what a person saved "an inspiration"
+in fifty rows and "a save" in twenty-five; Korean said 메모 almost everywhere
+and 저장 as a noun in seven (the week page and the organizer's console). The
+founder's word is the first one ("say save inspiration for the button", Law
+1). The verb is Save, the thing is an inspiration, 메모 in Korean; held by
+`test/walk-two.test.tsx`.
+
 2026-12-26, the whole-flow walk (the day's eight pieces pictured together for
 the first time), *"Every single text and design component must earn its place so we strip out anything not absolutely necessary. Placement should also optimize for simplicity and beauty and consistent across entire experience."*: waiting still spoke in three places after the
 ruling that waiting is three lights. Arriving printed the spaced-out word
@@ -466,6 +508,70 @@ on the skeleton, 132 on the week page and 60 in an empty chat; the week's
 share card sets English in a different face from the rest of the app; the
 chat's trouble line is centred at the top while a sheet's is at the left.
 
+2026-12-26, the second whole-flow walk, the same words and *"simple design
+is best design ... apple style"*: the four things that entry left open, and
+what the second look found beside them.
+
+**The act that matters most has five looks, and each one means something.**
+They were counted as six and none was written down, which is how a seventh
+arrives. The rule:
+
+1. **A solid pebble** is the one act of a full page that has no bar: every
+   page before home, a door, a screen that cannot load.
+2. **A word in the bubble's foot** answers what the creature just said.
+3. **A ring at the end of a pill** commits what the pill holds: an arrow or
+   the chat glyph in the bar, the word Save in a pill of tools. One token
+   (`--act-ring`; unready it is `--act-off`) wherever a pill is. It had been
+   written out by hand four times.
+4. **A word in full ink with no box** is a sheet's one act (Share) and the
+   way on beside a sentence of trouble (Try again).
+5. **Raised material is a door**: the bar itself, the round Saves and Chat
+   beside it, "New chat" over the list of chats, "Read my week" under the
+   creature on the week page.
+
+A new primary act takes the one of these its place names. Nothing was
+flattened: "New chat" keeps its pill ("isnt this new chat button too big
+lol", 2026-12-09, already fitted it to its words) and Share stays a bare
+word (ONE FRAME, this day: "never filled").
+
+**What is read is one size and one weight.** A chat's turns were 18px, a
+save on its page 18px at weight 300, a principle 17px in English and 16px in
+Korean, the creature's bubble 17px. One token now (`--t-read`, weight
+`--w-read`): the bubble, a chat, an opened save, the compose page, a
+principle card. Replaced: chat at 18 and the save page's "18px on a desk" at
+300 (2026-11-30), the Korean principle card at 16 (2026-11-28).
+
+**One face.** `body` names Pretendard alone, and the week page and every
+sheet are drawn outside the app's root, so English and numerals on the
+week's share card were set in a different face from the creature's bubble
+beside them. Those roots now wear `--waka-face`. The picture that leaves the
+app already drew in it.
+
+**Settings, Account and Developer are one list.** Settings was rows in one
+soft group; Account was loose labelled boxes, then a group, then loose rows;
+Developer was one soft card per tool. Each is one group of hairlined rows
+now (`--list-group-fill`, `--list-group-r`, `--list-row-pad`), a field being
+a row with its label over it. Replaced: "one soft card per tool"
+(2026-11-27).
+
+**Trouble has one place.** It was centred at the top of a chat, centred
+under a creature on Principles with a boxed button, and at the left on a
+sheet. Everywhere now it is one line at the left where the content would
+have begun, Try again a word inside the line in full ink, with a 44px area
+under a thumb although the word is small. A full screen that cannot load
+keeps the skeleton (rule 1).
+
+**Dead rules.** 213 rules for 111 class names that no component, test or
+script names were deleted from the stylesheets (`.onb-go` and its family
+from the old first run, the agent profile and session cards, the note
+hero). The two tests that look for the unreferenced follow imports and
+rendered classes; neither reads a stylesheet for a class nothing wears.
+
+Where else to look: `body`'s own font-family is the root of the face
+problem and still names one face; the saves sheet's "more" and its retry
+are still boxed (`.waka-over-retry`); a row of the chats list and a row of
+the saves sheet are still two components.
+
 ---
 
 ## Law 6 — Nothing moves unless the user moved it, and nothing is measured once
@@ -585,6 +691,22 @@ chat and sign-in do not change by one pixel; home changes only in the
 creature and the dust around it ("the atmosphere, not decoration", in
 `canvas/simulation.ts`). Left as it is, and named here so it is a decision.
 
+2026-12-26, the second whole-flow walk: the pages before home drew the
+creature at 112 with its centre 300px down a 760px window; home draws it at
+120 with its centre at 380. So the first thing home did on arrival was move
+the creature 80px and grow it, and nobody had pressed anything. The
+skeleton now stands it where home does (measured: centre 380 on both at
+390x760), at home's size. Still apart, on purpose: in a 496x578 window the
+door's creature is at 289 and home's at 316, because the door has to fit a
+pebble and a quiet line under it; and the sign-up form (`/login?signup=1`)
+is the older page, its creature above a headline.
+
+The same walk asked again whether home at rest should move at all (two
+pictures 2.5s apart differ only in the creature and the dust). The rulings
+stand and were not touched: "AND THE BREATH NEVER STOPS" and "the
+atmosphere, not decoration" in `canvas/simulation.ts`, and the entry above.
+Reduced motion stills it.
+
 ---
 
 ## Law 7 — A ruling is applied to the class, not the instance it was pointed at
@@ -623,6 +745,23 @@ screensize. it should always be consistent size" (2026-08-28) was applied to
 home's canvas and nowhere else, so the loading screen kept its own 190. It is
 120 now. Still open under the same ruling: 104 on the principles page, 132 on
 the week page, 112 on the pages before home, 60 in an empty chat.
+
+2026-12-26, the second whole-flow walk, closing that list. The creature was
+drawn at eleven sizes chosen page by page (120, 112, 96 and 140 by window on
+sign-in, 104, 96 and 88 on Principles, 132 and 104 on the week page, 100 on
+first run, 72 and 60 in a chat, 64 on a sheet). **It has two, and a rule for
+which** (`character/sizes.ts`, `--creature-present`, `--creature-mark`):
+
+- **Present, 120**, wherever the page is the creature's and it is the one
+  speaking: home, loading, every page before home, Principles, the week
+  page, the week's picture.
+- **A mark, 60**, wherever it stands at the head of something else: an
+  empty chat, an introduction's sheet.
+
+A creature drawn inside a control or as one of a pair is sized by that
+control or pair and is not this rule's (the listening button's 40, the two
+at 56 on an introduction). `test/creature-sizes.test.ts` fails on any other
+number passed as a size.
 
 ---
 

@@ -339,14 +339,13 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
             {say("worldPrinciplesLoading")}
           </p>
         ) : phase === "failed" ? (
-          <>
-            <p className="waka-over-status" role="alert">
-              {say(agent ? "worldPrinciplesFailedAgent" : "worldPrinciplesFailed")}
-            </p>
-            <button type="button" className="waka-over-retry" onClick={() => void load()}>
-              {say("worldRetry")}
-            </button>
-          </>
+          /* A TROUBLE IS ONE LINE: its sentence, then Try again as the quiet
+             word beside it, where the content would have begun (2026-12-26,
+             the rule in `claims.css` at `.waka-over-status`). */
+          <p className="waka-over-status" role="alert">
+            {say(agent ? "worldPrinciplesFailedAgent" : "worldPrinciplesFailed")}{" "}
+            <button type="button" onClick={() => void load()}>{say("worldRetry")}</button>
+          </p>
         ) : rows.length === 0 && !asked ? (
           /* THE WAIT IS THE GROUND BEING LAID — see `PrinciplesGround`. */
           /* No chat act on an agent's ground: the chat would open with the

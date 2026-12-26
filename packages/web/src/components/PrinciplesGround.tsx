@@ -111,12 +111,8 @@ export function PrinciplesGround({ creature, locale, profileId, whose = "own", h
        dead connection told that person their thinking had added up to
        nothing, with no way to find out otherwise. */
     return (
-      <>
-        <p className="waka-over-status" role="alert">{say("worldGroundFailed")}</p>
-        <button type="button" className="waka-over-retry" onClick={() => setAttempt((n) => n + 1)}>
-          {say("worldRetry")}
-        </button>
-      </>
+      <p className="waka-over-status" role="alert">{say("worldGroundFailed")}{" "}
+        <button type="button" onClick={() => setAttempt((n) => n + 1)}>{say("worldRetry")}</button></p>
     );
   }
 

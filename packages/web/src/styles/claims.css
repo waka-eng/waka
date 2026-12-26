@@ -1663,9 +1663,9 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
      on an editable page produces. Both of these are editable pages. */
 .waka-over--note .waka-note-page {
   margin-block: 0;
-  /* the save page's words (2026-11-30): its size and its weight */
+  /* the save page's words: the one reading size and weight (`--t-read`) */
   font-size: var(--t-page-body);
-  font-weight: 300;
+  font-weight: var(--w-read);
   line-height: 1.6;
 }
 
@@ -2182,6 +2182,27 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
    80% sentence, and 80% beside a 62% sentence in the chat, so here the act
    was the dimmest thing on its line. */
 .waka-over .waka-over-status > button, .waka-days-card .waka-over-status > button { color: var(--ink); }
+/* ═══ A TROUBLE IS SAID IN ONE PLACE, ONE WAY (the second whole-flow walk,
+   2026-12-26) ═══ "consistent across entire experience": it was centred at
+   the top of a chat, at the left of a sheet, and on Principles and the
+   chats list a sentence over a boxed button. One line now, wherever a page
+   or a sheet could not load: where its content would have begun (the
+   content's own left edge, under whatever heads the page), the sentence in
+   quiet ink and Try again the bright word beside it. The chat's line takes
+   the same edge (`chat.css`). A full screen that cannot load is the
+   creature's to say (`Door`); this is everything smaller.
+   AND THE WORD IS A 44PX PRESS. MEASURED 2026-12-26: the word beside a
+   trouble was 16px tall on a sheet and 17px in a chat. Its box in the line
+   stays the word's; the press reaches 44px through it, so the line does
+   not grow. */
+:is(.waka-over-status, .chat-notice) > button {
+  position: relative; margin: 0; padding: 0; border: 0; background: none; font: inherit; cursor: pointer;
+}
+:is(.waka-over-status, .chat-notice) > button::after {
+  content: ""; position: absolute; left: calc(-1 * var(--sp-8)); right: calc(-1 * var(--sp-8)); top: 50%; height: var(--sp-44); transform: translateY(-50%);
+}
+:is(.waka-over-status, .chat-notice) > button + button { margin-inline-start: var(--sp-12); }
+.waka-over-status[role="alert"] { text-align: start; }
 /* "Close in meaning": the line between the saves the words found and the
    ones near the query in meaning, set apart from both by air. */
 .waka-search-meaning { margin: var(--sp-24) 0 var(--sp-8); }
@@ -2889,12 +2910,17 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
   color: var(--ink);
 }
 
-/* Where there is no hover to reveal it, it is simply always there. */
+/* WHERE NOTHING HOVERS, IT IS REACHED FOR (2026-12-26; it was "simply always
+   there", a word on every row). A row pulled left or held shows its own
+   (`data-reached`, `ConversationsOverlay`), as does a row that failed to
+   delete or is deleting. Unseen, it takes no press: an invisible Delete
+   under a thumb is worse than a visible one. It keeps its place, so the
+   row does not move when it shows. */
 @media (hover: none) {
-  .waka-rail-del {
-    color: var(--muted);
-  }
+  .waka-rail-item:not([data-reached], :focus-within) > .waka-rail-del { pointer-events: none; }
+  .waka-rail-item[data-reached] > .waka-rail-del { color: var(--ink); }
 }
+.waka-rail-item { touch-action: pan-y; }
 
 .waka-rail-ask {
   flex: 0 1 20rem;
@@ -5959,8 +5985,14 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 .waka-settings-section > .waka-settings-delete { font-size: var(--t-body); }
 /* ═══ CONNECT, IN PLAIN WORDS (founder, 2026-11-27) ═══ One soft card per
    tool. Light is the meaning: a lit dot is connected, a dim one is not. */
-.waka-connect-tools { display: flex; flex-direction: column; gap: var(--sp-8); }
-.waka-connect-tool { border-radius: var(--sp-14); background: color-mix(in srgb, var(--ink) 5%, transparent); overflow: hidden; }
+/* ONE LIST, AS SETTINGS IS (2026-12-26, `--list-group-*` in system.css):
+   the tools are rows of one group, a hairline between them, not a card
+   each. REPLACES "One soft card per tool" (2026-11-27) for the look; a lit
+   dot is still connected and a dim one not. */
+.waka-connect-tools { display: flex; flex-direction: column; gap: 0; border-radius: var(--list-group-r); background: var(--list-group-fill); overflow: hidden; }
+.waka-connect-tools > .waka-connect-tool { border-radius: 0; background: none; }
+.waka-connect-tools > .waka-connect-tool + .waka-connect-tool { border-top: 1px solid var(--line); }
+.waka-connect-tool { border-radius: var(--list-group-r); background: var(--list-group-fill); overflow: hidden; }
 .waka-connect-tool-head {
   display: flex; align-items: center; gap: var(--sp-12); width: 100%; min-height: 60px;
   padding: var(--sp-12) var(--sp-14); border: 0; background: none; color: var(--ink);
@@ -6052,16 +6084,29 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
    account") ═══ Each group is its own soft panel, the iOS grouped list:
    a step lighter than the card, rounded, rows inset inside it. */
 .waka-account .waka-settings-block > .waka-settings-list {
-  padding-inline: 0; border-radius: var(--sp-14); overflow: hidden;
+  padding-inline: 0; border-radius: var(--list-group-r); overflow: hidden;
   /* 5% to 3.5% with the panel's own lift (2026-11-29, "too bright"): a
      group is a whisper above the panel, as a well is above a sheet. */
-  background: color-mix(in srgb, var(--ink) 3.5%, transparent);
+  background: var(--list-group-fill);
 }
+/* A FIELD IS A ROW OF THE LIST (2026-12-26): a small label over its value,
+   the input or the picker with no box of its own, on the rows' edge. The
+   row lights while the caret is in it, as a row does under a pointer. */
+.waka-account .waka-settings-block .waka-settings-list > .waka-settings-field {
+  margin: 0; padding: var(--sp-10) var(--list-row-pad); gap: var(--sp-2);
+}
+.waka-account .waka-settings-block .waka-settings-list > .waka-settings-field :is(input, select) {
+  min-height: var(--sp-28); padding: 0; border: 0; border-radius: 0; background-color: transparent;
+}
+.waka-account .waka-settings-block .waka-settings-list > .waka-settings-field select { padding-right: calc(var(--sp-12) + 12px); background-position: right 0 center; }
+.waka-account .waka-settings-block .waka-settings-list > .waka-settings-field:focus-within { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.waka-account .waka-settings-block .waka-settings-list > .waka-settings-field :is(input, select):focus-visible { outline: none; }
+.waka-account .waka-settings-block .waka-settings-list > .waka-settings-field.waka-settings-fact .waka-settings-who { margin: 0; min-height: var(--sp-28); display: flex; align-items: center; }
 /* THE WHOLE ROW ANSWERS A HOVER (founder, 2026-11-27: "only certain parts
    change color upon hover"): rows span the panel edge to edge, their words
    inset, so the tint fills the row, not a box inside it. */
 .waka-account .waka-settings-block .waka-settings-list .waka-settings-row:is(a, button) {
-  box-sizing: border-box; width: 100%; padding-inline: var(--sp-14); border-radius: 0;
+  box-sizing: border-box; width: 100%; padding-inline: var(--list-row-pad); border-radius: 0;
 }
 .waka-account .waka-settings-block .waka-settings-list .waka-settings-row:is(a, button):is(:hover, :focus-visible):not(:disabled) {
   background: color-mix(in srgb, var(--ink) 6%, transparent);
@@ -6093,7 +6138,7 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 .waka-account .waka-settings-section .waka-settings-row:is(a, button) {
   color: var(--ink); text-decoration: none; padding-inline: 0; margin: 0;
 }
-.waka-account .waka-settings-leave .waka-settings-row.waka-settings-delete { color: var(--muted); }
+.waka-account .waka-settings-list .waka-settings-row.waka-settings-delete { color: var(--muted); }
 .waka-settings-export, .waka-settings-introductions { display: flex; flex-direction: column; gap: var(--sp-4); }
 /* A hint or a failure under the row sits inside the panel's own padding. */
 .waka-account :is(.waka-settings-export, .waka-settings-introductions) > p { margin: 0; padding: 0 var(--sp-14) var(--sp-12); }
@@ -8012,14 +8057,14 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 .waka-home-bar-send {
   appearance: none; flex: none; display: inline-grid; place-items: center; width: var(--sp-44); height: var(--sp-44);
   margin: var(--sp-4) 0 var(--sp-4) var(--sp-2); padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink); cursor: pointer;
-  box-shadow: inset 0 0 0 1px var(--compose-edge), 0 0 22px var(--compose-glow);
+  box-shadow: var(--act-ring);
 }
 .waka-home-bar-send svg { width: var(--sp-20); height: var(--sp-20); }
 /* ONE BOX (2026-12-26): while the ring holds the chat glyph the round Chat
    is unseen in its place, so the pill does not move on a desk when a
    question mark is typed. */
 .waka-home-bar-chat[data-none] { visibility: hidden; }
-.waka-home-bar-send:disabled { opacity: .5; cursor: default; }
+.waka-home-bar-send:disabled { opacity: var(--act-off); cursor: default; }
 /* ON A PHONE THE CIRCLES STEP OUT FOR THE WORDS, while the caret is in the
    field and no longer. MEASURED 2026-12-26 at 390px: between Saves and Chat
    the pill is 214px, which leaves 36px for words beside its two glyphs and
@@ -8554,6 +8599,16 @@ body .jar-seek.jar-inspiration-composer, body .jar-seek.jar-inspiration-composer
    A sheet from the foot over a dim. ONE FRAME (founder, 2026-12-26): the
    sheet is the frame; the picture stands on it with no outline, ground or
    shadow of its own. Share is a word under it, never filled. */
+/* ═══ A LAYER LAID ON THE BODY SPEAKS IN THE APP'S FACE (the second
+   whole-flow walk, 2026-12-26) ═══ These are portalled to `document.body`,
+   outside the page that sets the face, so whatever in them named no face of
+   its own fell through to the body's: MEASURED on the week's share sheet,
+   its label, line, dates and WAKA were set in Pretendard while every other
+   word of the app is Jost with Pretendard behind it for Korean, so an
+   English line there was a different face from the rest. `:where` weighs
+   nothing, so a rule that names a face still wins. The exported picture
+   already names both faces itself (`lib/week-artifact.ts`). */
+:where(.waka-week, .waka-review-reader, .waka-picture-whole, .waka-reading-whole, .waka-action-sheet, .waka-reading-sheet, .jar-reading-comparison) { font-family: var(--waka-face); }
 .waka-week { position: fixed; inset: 0; z-index: 190; display: flex; align-items: flex-end; justify-content: center; }
 .waka-week-scrim { position: absolute; inset: 0; padding: 0; border: 0; cursor: default; background: color-mix(in srgb, var(--bg) 60%, transparent); }
 .waka-week-sheet {
@@ -8591,8 +8646,10 @@ body .jar-seek.jar-inspiration-composer, body .jar-seek.jar-inspiration-composer
 .waka-week-foot { margin-top: var(--sp-16); font-size: var(--t-ui); color: var(--muted); }
 .waka-week-mark { margin-top: calc(-1 * var(--sp-10)); font-size: var(--t-label); font-weight: 500; letter-spacing: 0.08em; color: color-mix(in srgb, var(--muted) 70%, transparent); }
 .waka-week-notice { margin: 0; color: var(--muted); font-family: var(--waka-face); font-size: var(--t-meta); }
-.waka-week-share { min-height: var(--sp-44); padding: 0 var(--sp-16); border: 0; background: none; color: var(--ink); font-family: var(--waka-face); font-size: var(--t-input); cursor: pointer; }
-.waka-week-share:disabled { opacity: 0.4; cursor: default; }
+/* A sheet's one act is a word in full ink at the size of the bubble's own
+   act (`--bubble-act`), never boxed (the rule: six-laws, Law 5, 2026-12-26). */
+.waka-week-share { min-height: var(--sp-44); padding: 0 var(--sp-16); border: 0; background: none; color: var(--ink); font-family: var(--waka-face); font-size: var(--bubble-act); cursor: pointer; }
+.waka-week-share:disabled { opacity: var(--act-off); cursor: default; }
 @media (prefers-reduced-motion: reduce) { .waka-week-sheet { animation: none; } }
 /* ═══ AN ACTION SHEET (iOS's way to offer an item's other actions) ═══════
    From the foot of the screen over a dim; grouped acts, Cancel apart below.
@@ -8901,9 +8958,9 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 .waka-over--note .waka-note-bar--saved .waka-dock-save.waka-dock-tool {
   margin-inline: 0; width: auto; min-width: 0; height: var(--sp-44); min-height: var(--sp-44); padding: 0 var(--sp-24); border: 0; border-radius: 22px;
   background: none; color: var(--ink); font-family: var(--waka-face); font-size: var(--t-body); font-weight: 400; opacity: 1;
-  box-shadow: inset 0 0 0 1px var(--compose-edge), 0 0 22px var(--compose-glow);
+  box-shadow: var(--act-ring);
 }
-.waka-over--note .waka-note-bar--saved .waka-dock-save.waka-dock-tool:disabled { opacity: 0.45; box-shadow: inset 0 0 0 1px var(--compose-edge); }
+.waka-over--note .waka-note-bar--saved .waka-dock-save.waka-dock-tool:disabled { opacity: var(--act-off); box-shadow: var(--act-ring-rest); }
 .waka-over--note .waka-note-bar--saved .waka-compose-back {
   flex: none; min-height: var(--sp-44); padding: 0 var(--sp-12); border: 0; border-radius: 22px; background: none;
   color: var(--compose-later); font-family: var(--waka-face); font-size: var(--t-body); cursor: pointer;
@@ -10058,7 +10115,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
      which the first field still wears for the code that finds it) said 40vh. */
   display: block; width: 100%; box-sizing: border-box; margin: 0; padding: 0; min-height: 0; max-height: none; height: auto;
   border: 0; border-radius: 0; background: none; resize: none; overflow: hidden; outline: none;
-  color: var(--ink); font-family: var(--waka-face); font-weight: 300; font-size: var(--t-page-body); line-height: 1.6;
+  color: var(--ink); font-family: var(--waka-face); font-weight: var(--w-read); font-size: var(--t-page-body); line-height: 1.6;
 }
 .jar-seek.jar-inspiration-composer .waka-compose-page .waka-compose-field::placeholder { color: var(--compose-faint); font: inherit; letter-spacing: inherit; text-transform: none; }
 /* The first line, large, in the reading serif the chosen mockups set it in. */
@@ -10286,9 +10343,9 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .jar-seek.jar-inspiration-composer .waka-note-bar .waka-compose-save.waka-dock-tool {
   margin-inline: 0; width: auto; min-width: 0; height: var(--sp-44); min-height: var(--sp-44); padding: 0 var(--sp-24); border: 0; border-radius: 22px;
   background: none; color: var(--ink); font-family: var(--waka-face); font-size: var(--t-body); font-weight: 400;
-  box-shadow: inset 0 0 0 1px var(--compose-edge), 0 0 22px var(--compose-glow);
+  box-shadow: var(--act-ring);
 }
-.jar-seek.jar-inspiration-composer .waka-note-bar .waka-compose-save.waka-dock-tool:disabled { opacity: 0.45; box-shadow: inset 0 0 0 1px var(--compose-edge); }
+.jar-seek.jar-inspiration-composer .waka-note-bar .waka-compose-save.waka-dock-tool:disabled { opacity: var(--act-off); box-shadow: var(--act-ring-rest); }
 .jar-seek.jar-inspiration-composer .waka-compose-back {
   flex: none; min-height: var(--sp-44); padding: 0 var(--sp-12); border: 0; border-radius: 22px; background: none;
   color: var(--compose-later); font-family: var(--waka-face); font-size: var(--t-body);

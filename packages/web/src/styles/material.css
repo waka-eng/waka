@@ -511,13 +511,13 @@
 .waka-held-card:hover,
 .waka-held-card:focus-within { border-color: transparent; box-shadow: var(--mat-card-shadow), 0 0 32px color-mix(in srgb, var(--mat-warm) 8%, transparent); }
 .waka-held-words {
-  font-size: 17px;
-  font-weight: 400;
+  font-size: var(--t-read);
+  font-weight: var(--w-read);
   line-height: 1.45;
   letter-spacing: -0.005em;
   text-shadow: var(--glow-ink);
 }
-:lang(ko) .waka-held-words { font-size: 16px; line-height: 1.6; letter-spacing: -0.01em; }
+:lang(ko) .waka-held-words { line-height: 1.6; letter-spacing: -0.01em; }
 /* The cards arrive with the crossing's own reveal (`waka-cross-cards-in`,
    after the creature has passed them); a second entrance here would play
    it twice. The newly held one comes up in light once. */

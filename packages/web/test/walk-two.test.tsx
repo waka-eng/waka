@@ -1,0 +1,145 @@
+// @vitest-environment jsdom
+/**
+ * THE SECOND WHOLE-FLOW WALK, 2026-12-26.
+ *
+ * Founder: "Every single text and design component must earn its place so we
+ * strip out anything not absolutely necessary. Placement should also optimize
+ * for simplicity and beauty and consistent across entire experience."
+ *
+ * Each test holds one thing that walk made one, where the first walk had
+ * counted several (docs/six-laws.md, Laws 4 and 5, entries of this date).
+ *
+ * WHAT THIS MOCKS, AND WHY (gate G6): the conversations client
+ * (`listConversations`, `deleteConversation`), because the past-chats list
+ * reads the server and this test is about what a row prints and what a pull
+ * shows. Everything else is the stylesheets and sources read as text.
+ */
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+import { ConversationsOverlay } from "../src/components/ConversationsOverlay";
+import { listConversations } from "../src/lib/api/conversations";
+
+vi.mock("../src/lib/api/conversations", () => ({ listConversations: vi.fn(), deleteConversation: vi.fn() }));
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "..", "src");
+const read = (path: string): string => readFileSync(resolve(SRC, path), "utf8");
+const bare = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, "");
+const system = bare(read("styles/system.css"));
+const claims = bare(read("styles/claims.css"));
+const chat = bare(read("styles/chat.css"));
+const material = bare(read("styles/material.css"));
+
+let host: HTMLDivElement;
+let root: Root;
+beforeEach(() => {
+  vi.resetAllMocks();
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+});
+
+it("the ring that commits what a pill holds is one token, wherever a pill is", () => {
+  expect(system).toMatch(/--act-ring: inset 0 0 0 1px var\(--compose-edge\), 0 0 22px var\(--compose-glow\);/);
+  expect(system).toMatch(/--act-off: 0\.5;/);
+  for (const [name, css] of [["claims.css", claims], ["chat.css", chat]] as const) {
+    expect(css.match(/0 0 22px var\(--compose-glow\)/g) ?? [], `${name} draws the ring by hand again`).toEqual([]);
+    expect(css, `${name} never wears the ring`).toContain("box-shadow: var(--act-ring);");
+  }
+  /* Home's send, an opened save's Save, the compose page's Save, chat's send. */
+  expect((claims.match(/box-shadow: var\(--act-ring\);/g) ?? []).length).toBeGreaterThanOrEqual(3);
+  expect(chat).toMatch(/\.chat-pebble\[data-ready\] \{[^}]*box-shadow: var\(--act-ring\);/);
+});
+
+it("what is read is one size and one weight: a chat, a save, a principle, a page", () => {
+  expect(system).toMatch(/--t-read: var\(--bubble-text\);/);
+  expect(system).toMatch(/--w-read: 400;/);
+  expect(system).toMatch(/--t-chat: var\(--t-read\);/);
+  expect(system).toMatch(/--t-page-body: var\(--t-read\);/);
+  expect(material).toMatch(/\.waka-held-words \{[^}]*font-size: var\(--t-read\);[^}]*font-weight: var\(--w-read\)/);
+});
+
+it("a surface drawn outside the app's root still wears the app's faces", () => {
+  /* `body` names Pretendard alone (chrome.css); the week page and every
+     sheet are portals or pages outside `.waka-phone`, and showed English and
+     numerals in it beside a creature that speaks in Jost. */
+  const rule = claims.match(/:where\(([^)]*)\) \{ font-family: var\(--waka-face\); \}/);
+  expect(rule, "the rule is gone").not.toBeNull();
+  for (const root of [".waka-week", ".waka-action-sheet", ".waka-reading-sheet", ".waka-picture-whole"]) expect(rule![1]).toContain(root);
+  expect(read("lib/week-artifact.ts"), "the picture that leaves the app is drawn in another face").toMatch(/Jost/);
+});
+
+it("settings, account and developer are one list: no page builds its own fields", () => {
+  const panel = read("components/SettingsPanel.tsx");
+  const fields = panel.match(/className="waka-account-field[^"]*"/g) ?? [];
+  expect(fields.length).toBeGreaterThan(3);
+  for (const field of fields) expect(field, "a field outside the list's row").toMatch(/waka-settings-(field|fact)/);
+  expect(claims).toMatch(/background: var\(--list-group-fill\)/);
+  expect(system).toMatch(/--list-group-fill:/);
+});
+
+it("trouble is one line where the content would have begun, and its retry is 44px to a thumb", () => {
+  expect(claims).toMatch(/\.waka-over-status\[role="alert"\] \{ text-align: start; \}/);
+  const retry = claims.match(/:is\(\.waka-over-status, \.chat-notice\) > button::after \{([^}]*)\}/);
+  expect(retry, "the inline retry lost its hit area").not.toBeNull();
+  expect(retry![1]).toMatch(/height: var\(--sp-44\)/);
+  for (const file of ["components/PrinciplesOverlay.tsx", "components/PrinciplesGround.tsx", "components/ConversationsOverlay.tsx"]) {
+    expect(read(file), `${file} boxes its retry again`).not.toContain("waka-over-retry");
+  }
+});
+
+it("a past chat does not print Delete on every row; a pull or a hold shows one row's", async () => {
+  vi.mocked(listConversations).mockResolvedValue({ conversations: [
+    { id: "a", profileId: "p", revision: 1, updatedAt: "2026-10-23T12:00:00Z", preview: "First" },
+    { id: "b", profileId: "p", revision: 1, updatedAt: "2026-10-23T11:00:00Z", preview: "Second" },
+  ] } as never);
+  const open = vi.fn();
+  await act(async () => root.render(<ConversationsOverlay locale="en-US" profileId="p" title="Chats" onClose={() => undefined} onOpen={open} />));
+  await act(async () => undefined);
+  const rows = [...host.querySelectorAll<HTMLLIElement>(".waka-rail-item")];
+  expect(rows).toHaveLength(2);
+  expect(rows.filter((row) => row.hasAttribute("data-reached"))).toHaveLength(0);
+  /* The word is in the row for a keyboard and a screen reader; where nothing
+     hovers it is unseen and takes no press until its row is reached. */
+  expect(claims).toMatch(/@media \(hover: none\) \{\s*\.waka-rail-item:not\(\[data-reached\], :focus-within\) > \.waka-rail-del \{ pointer-events: none; \}/);
+  expect(claims, "the rule that printed it on every row is back").not.toMatch(/@media \(hover: none\) \{\s*\.waka-rail-del \{ color: var\(--muted\)/);
+
+  const pointer = (type: string, x: number): Event => {
+    const event = new MouseEvent(type, { bubbles: true, clientX: x, clientY: 10 });
+    Object.defineProperties(event, { pointerId: { value: 1 }, pointerType: { value: "touch" } });
+    return event;
+  };
+  await act(async () => { rows[0]!.dispatchEvent(pointer("pointerdown", 200)); rows[0]!.dispatchEvent(pointer("pointermove", 160)); rows[0]!.dispatchEvent(pointer("pointerup", 160)); });
+  expect(rows[0]!.hasAttribute("data-reached"), "a pull left did not show Delete").toBe(true);
+  expect(rows[1]!.hasAttribute("data-reached")).toBe(false);
+  /* The press that ends the pull opens nothing, and the next one puts it away. */
+  await act(async () => rows[0]!.querySelector<HTMLButtonElement>(".waka-list-row")!.click());
+  expect(open).not.toHaveBeenCalled();
+  await act(async () => rows[0]!.querySelector<HTMLButtonElement>(".waka-list-row")!.click());
+  expect(rows[0]!.hasAttribute("data-reached")).toBe(false);
+  expect(open).not.toHaveBeenCalled();
+  await act(async () => rows[0]!.querySelector<HTMLButtonElement>(".waka-list-row")!.click());
+  expect(open).toHaveBeenCalledWith("a");
+});
+
+it("the catalogue has one English noun for what a person saved: an inspiration", async () => {
+  /* "rather than keep, say save inspiration for the button" (founder, Law 1).
+     The verb is Save; the thing is an inspiration. Twenty-five rows had
+     called the thing "a save" beside fifty that called it an inspiration. */
+  const en = (await import("../src/lib/i18n/messages/en-US.json")).default as Record<string, string>;
+  const ko = (await import("../src/lib/i18n/messages/ko-KR.json")).default as Record<string, string>;
+  const noun = /\bsaves\b|\b(a|the|this|that|each|one|your|my|these|those|no|every|new|few) save\b/i;
+  expect(Object.entries(en).filter(([key, value]) => noun.test(value) && key !== "worldGroundNoneAgent").map(([key]) => key)).toEqual([]);
+  /* Korean's noun is 메모; 저장 is what the button does. */
+  expect(Object.entries(ko).filter(([, value]) => /저장(들|이 있|도 빼)|기수 저장|둔 저장/.test(value)).map(([key]) => key)).toEqual([]);
+});

@@ -43,6 +43,9 @@ import { dateWords, timeOf } from "../lib/words";
 import { textLang } from "../lib/text-lang";
 import { useListFilters, useListScroll, type ListViewState } from '../lib/list-view-state';
 
+/** How far a row is pulled before its Delete shows, and how long it is held. */
+const PULL_PX = 24, HOLD_MS = 500, HOLD_SLOP = 8;
+
 type Phase = "loading" | "ready" | "failed";
 
 /* THE SAME TWO LINES THE ARCHIVE'S ROW IS MADE OF, read off a conversation
@@ -138,6 +141,24 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
    */
   const [going, setGoing] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  /* ═══ DELETE IS REACHED FOR, NOT PRINTED ON EVERY ROW (the second
+     whole-flow walk, 2026-12-26) ═══ "Every single text and design component
+     must earn its place." With a pointer the word was already unseen until
+     the row was under it; on a phone, where nothing hovers, it stood on
+     every row of a list people scan, so the list read as a list of things
+     to delete. On a phone a row now shows its Delete when it is pulled to
+     the left or held, the way a list row does on that phone, in the place
+     the word always stood, so nothing moves. One row at a time; a press
+     anywhere else puts it away. Pressing it still deletes at once (founder,
+     2026-11-26: "dont confirm and just delete"), and a failure is still
+     said on the row. */
+  const [reached, setReached] = useState<string | null>(null);
+  const touch = useRef<{ id: number; row: string; x: number; y: number; hold: number; moved: boolean } | null>(null);
+  /* A pull or a hold ends in a click on the row under the finger: that click
+     is the end of the gesture, not a wish to open the chat. */
+  const gestured = useRef(false);
+  const letGo = () => { if (touch.current) window.clearTimeout(touch.current.hold); touch.current = null; };
+  useEffect(() => letGo, []);
   const live = useRef(true);
   /* BUMPED BY "Try again". The list is fetched by the effect below, so a
      retry is that effect running again rather than a second copy of it. */
@@ -265,12 +286,8 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
           /* A FAILURE WITH A WAY ON. This sentence used to be the whole
              screen, and the only thing that could ever change it was leaving
              and coming back — which is a retry the person has to invent. */
-          <>
-            <p className="waka-over-status" role="alert">{say("worldChatHistoryFailed")}</p>
-            <button type="button" className="waka-over-retry" onClick={() => setAttempt((n) => n + 1)}>
-              {say("worldRetry")}
-            </button>
-          </>
+          <p className="waka-over-status" role="alert">{say("worldChatHistoryFailed")}{" "}
+            <button type="button" onClick={() => setAttempt((n) => n + 1)}>{say("worldRetry")}</button></p>
         ) : rows.length === 0 && search ? (
           <p className="waka-over-status" role="status">{say("worldChatsNoMatches")}</p>
         ) : rows.length === 0 ? (
@@ -299,8 +316,28 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
                 <h3 className="waka-list-when">{group.label}</h3>
                 <ul className="waka-list-rows">
                   {group.rows.map((row) => (
-                    <li key={row.id} className="waka-rail-item">
-                      <button type="button" className="waka-list-row" onClick={() => onOpen(row.id)}>
+                    <li key={row.id} className="waka-rail-item" data-reached={reached === row.id || failed === row.id || going === row.id ? "" : undefined}
+                      onPointerDown={(event) => {
+                        if (event.pointerType === "mouse") return;
+                        letGo(); gestured.current = false;
+                        const hold = window.setTimeout(() => { gestured.current = true; setReached(row.id); }, HOLD_MS);
+                        touch.current = { id: event.pointerId, row: row.id, x: event.clientX, y: event.clientY, hold, moved: false };
+                      }}
+                      onPointerMove={(event) => {
+                        const at = touch.current;
+                        if (!at || at.id !== event.pointerId) return;
+                        const dx = event.clientX - at.x, dy = event.clientY - at.y;
+                        if (Math.abs(dx) > HOLD_SLOP || Math.abs(dy) > HOLD_SLOP) window.clearTimeout(at.hold);
+                        if (at.moved || Math.abs(dx) < PULL_PX || Math.abs(dy) > Math.abs(dx)) return;
+                        at.moved = true; gestured.current = true;
+                        setReached(dx < 0 ? row.id : null);
+                      }}
+                      onPointerUp={letGo} onPointerCancel={letGo}>
+                      <button type="button" className="waka-list-row" onClick={() => {
+                        if (gestured.current) { gestured.current = false; return; }
+                        if (reached !== null) { setReached(null); return; }
+                        onOpen(row.id);
+                      }}>
                         {/* THE FIRST LINE THAT HAS WORDS IN IT, with the
                             markdown stripped. A preview is for recognising
                             which conversation this is, and a leading blank
@@ -332,7 +369,7 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
                           void deleteConversation(profileId!, row.id)
                             /* The list holds what was loaded, so it agrees
                                without a refetch. */
-                            .then(() => setRows((all) => all.filter((item) => item.id !== row.id)))
+                            .then(() => { setReached(null); setRows((all) => all.filter((item) => item.id !== row.id)); })
                             .catch(() => setFailed(row.id))
                             .finally(() => setGoing(null));
                         }}>
