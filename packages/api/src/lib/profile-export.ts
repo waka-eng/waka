@@ -26,6 +26,7 @@
 
 import { and, asc, eq, getTableColumns, gte, inArray, isNull, sql } from "drizzle-orm";
 import { deletedShelfCutoff } from "./deleted-shelf.js";
+import { isPrincipleProposed } from "./principle-proposal.js";
 import {conversations,conversationMessages,conversationReplyRequests} from '../db/schema-conversations.js';
 import {principleGenerationSteps} from '../db/schema-principle-work.js';
 import { groupConsents, groupInspirations } from '../db/schema-cohorts.js';
@@ -304,7 +305,10 @@ async function readProfileExport(db: ExportReader, profileId: string) {
     topOfMindEntries: entryRows.map((row) => ({ ...row, bodyRevision: row.bodyRevision.toString() })),
     topOfMindEntrySignals: entrySignalRows.map((row) => ({ ...row, statementRevision: row.statementRevision?.toString() ?? null,
       entryBodyRevision: row.entryBodyRevision?.toString() ?? null })),
-    principles: principleRows.map((row) => ({ ...row, statementRevision: row.statementRevision.toString() })),
+    /* Every row leaves with the person, a question they have not answered
+       included, and says which it is: `proposed` is "Is this you?" still
+       open or refused (principle-proposal.ts), never a principle they hold. */
+    principles: principleRows.map((row) => ({ ...row, statementRevision: row.statementRevision.toString(), proposed: isPrincipleProposed(row) })),
     principleSignals: principleCitationRows.map((row) => ({ ...row, statementRevision: row.statementRevision?.toString() ?? null,
       principleStatementRevision: row.principleStatementRevision?.toString() ?? null })),
     principleStatements: principleStatementRows,
