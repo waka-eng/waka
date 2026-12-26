@@ -10,9 +10,12 @@
  * phone opened in a dead hall keeps the last seat it saw. A voice recording
  * joins the save.
  *
- * After a save, its line and one thing under it (founder, 2026-12-26): the
- * first reading when it is offered, else who else, else the closest earlier
- * save. It stays until they touch what they write in. The question waits in
+ * After a save, one thing (founder, 2026-12-26): the first reading when it
+ * is offered, else who else, else the earlier save this one connects with,
+ * shown as that save with the one line why when one stood, else one plain
+ * line that nothing is like it yet. The lights come on only while there are
+ * earlier saves to go through, and those pass dim under them. It stays until
+ * they touch what they write in. The question waits in
  * Back to you. A line written in the evening lights its place until seen.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6). HTTP only: `createInspiration` and
@@ -41,7 +44,7 @@ const net = vi.hoisted(() => ({
   created: [] as string[], kinds: [] as string[], placed: [] as Array<[string, string, string | null]>, who: [] as Array<{ profileId: string; name: string; hue: number }>,
 }));
 /* What a save became, as the server would say it. */
-const after = vi.hoisted(() => ({ line: null as string | null, ask: null as { question: string; options: string[] } | null, close: [] as Array<{ id: string; words: string; photoId: string | null; savedAt: string }>,
+const after = vi.hoisted(() => ({ looks: [] as unknown[], opened: [] as string[], line: null as string | null, ask: null as { question: string; options: string[] } | null, close: [] as Array<{ id: string; words: string; photoId: string | null; savedAt: string }>,
   offered: false, down: false, picked: [] as number[], said: [] as Array<[string, string]>, tonight: null as { id: string; evening: string; body: string; saves: never[]; verdict: null; novelty: null } | null, asks: 0 }));
 vi.mock('../src/lib/platform', () => ({ isMobileBuild: false }));
 /* A fresh profile per test, so membership asked once per profile is asked again. */
@@ -56,7 +59,15 @@ vi.mock('../src/lib/api', async (importOriginal) => ({
     net.kinds.push(`${input.kind}:${(input.attachments ?? []).map((item) => item.type).join(',')}`);
     return { id: `save-${options.requestId.slice(0, 8)}`, text: input.text };
   },
-  fetchSaveReaction: async () => (after.line ? { phase: 'ready', line: after.line, connectsTo: [], ask: after.ask } : { phase: 'none' }),
+  /* `looks`: what each look answers, in turn (the last one stands). Else the
+     earlier save with its line, a question alone, or nothing. */
+  fetchSaveReaction: async () => {
+    if (after.looks.length) return after.looks.length > 1 ? after.looks.shift() : after.looks[0];
+    const save = (await after.close)[0];
+    if (save) return after.line ? { phase: 'ready', outcome: 'link_with_why', link: { save, why: after.line }, ask: null } : { phase: 'none', outcome: 'link_only', link: { save, why: null } };
+    return after.ask ? { phase: 'ready', outcome: null, link: null, ask: after.ask } : { phase: 'none' };
+  },
+  markLinkOpened: async (id: string) => { after.opened.push(id); },
   fetchSaveThemes: async () => [],
   fetchCloseSaves: async () => after.close,
   answerSaveReaction: async (_id: string, pick: number) => { after.picked.push(pick); },
@@ -107,7 +118,7 @@ beforeEach(() => {
   vi.spyOn(Date, 'now').mockReturnValue(NOW);
   localStorage.clear();
   Object.assign(net, { up: true, cohorts: [{ id: 'cohort-1', name: 'SNUTI 2027', timezone: 'Asia/Seoul' }], created: [], kinds: [], placed: [], who: [] });
-  Object.assign(after, { line: null, ask: null, close: [], offered: false, down: false, picked: [], said: [], tonight: null, asks: 0 });
+  Object.assign(after, { looks: [], opened: [], line: null, ask: null, close: [], offered: false, down: false, picked: [], said: [], tonight: null, asks: 0 });
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -297,28 +308,67 @@ const keep = async (text: string) => { await type(text); await act(async () => $
 const press = async (selector: string) => { await act(async () => $<HTMLButtonElement>(selector)!.click()); await settle(); };
 const DAY_ONE = { id: 'old-1', words: '작은 팀이 더 빨리 배운다\n큰 회사는 회의가 많다', photoId: null, savedAt: '2027-01-23T02:00:00+09:00' };
 
-it('after a save: its line and ONE thing under it, the closest earlier save, opened where it stands', async () => {
-  Object.assign(after, { line: '셋이서 만든 것에 또 멈췄네요', ask: { question: '팀이 작아서였나요?', options: ['작아서', '빨라서'] }, close: [DAY_ONE, { ...DAY_ONE, id: 'old-2', words: '둘째' }] });
+it('after a save: ONE thing, the earlier save itself under the one line why, opened where it stands', async () => {
+  Object.assign(after, { line: '셋이서 만든 것도 작은 팀도 빨리 배워요', close: [DAY_ONE, { ...DAY_ONE, id: 'old-2', words: '둘째' }] });
   await open();
   await keep('Three people shipped this');
   const card = $('[data-saved]')!;
   expect(card.querySelector('[role="status"]')?.textContent).toBe('저장했어요');
   expect(card.querySelector('[role="status"]')?.className, 'heard, not printed beside the line').toBe('sr-only');
-  expect(card.querySelector('[data-line]')?.textContent).toBe('셋이서 만든 것에 또 멈췄네요');
+  expect(card.querySelector('[data-line]')?.textContent).toBe('셋이서 만든 것도 작은 팀도 빨리 배워요');
   expect(card.querySelectorAll('button'), 'one thing to press').toHaveLength(1);
-  expect(card.textContent, 'the question waits in Back to you').not.toContain('팀이 작아서였나요?');
-  await press('[data-close-save="old-1"]');
-  expect($('[data-close-save="old-1"]')?.getAttribute('aria-expanded')).toBe('true');
-  expect($('[data-close-save="old-1"]')?.textContent).toContain('큰 회사는 회의가 많다');
+  expect(card.querySelectorAll('[data-linked-save]'), 'one earlier save, not a list').toHaveLength(1);
+  expect($('[data-linked-save="old-1"]')!.className, 'drawn as the saves list draws a save').toContain('waka-list-row');
+  expect(card.textContent, 'a label stood over the save').not.toMatch(/가까운|비슷한|관련/);
+  expect($('[data-linked-save="old-1"]')?.textContent).not.toContain('큰 회사는 회의가 많다');
+  await press('[data-linked-save="old-1"]');
+  expect($('[data-linked-save="old-1"]')?.getAttribute('aria-expanded')).toBe('true');
+  expect($('[data-linked-save="old-1"]')?.textContent).toContain('큰 회사는 회의가 많다');
+  expect(after.opened, 'the press was not counted once').toHaveLength(1);
   /* a touch on what they write in clears it */
   await act(async () => { $('.waka-phone-week-field')!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })); });
   expect($('[data-saved]')).toBeNull();
 });
 
+/* THE MIDDLE STATE (founder, 2026-12-26: "Light while it looks, but also if
+   it found nothing, make clear what happened"). */
+it('after a save with nothing like it: one plain line, and no lights at any point', async () => {
+  after.looks = [{ phase: 'pending', candidates: [] }];
+  await open();
+  await type('처음 보는 것');
+  await act(async () => $<HTMLButtonElement>('[data-act="save"]')!.click());
+  const lights: boolean[] = [];
+  for (let i = 0; i < 40; i += 1) { await settle(1); lights.push(Boolean($('[data-saved] .chat-thinking-dots'))); }
+  expect(lights.some(Boolean), 'lights though the check found nothing').toBe(false);
+  expect($('[data-saved] [data-first]')?.textContent).toBe('이런 건 아직 처음이에요. 가까이 둘게요.');
+  expect($('[data-saved]')!.querySelectorAll('button, [data-linked-save]')).toHaveLength(0);
+});
+
+it('while it looks, the earlier saves pass under its lights, and it ends in the nearest one alone when no line stood', async () => {
+  after.looks = [{ phase: 'pending' }, { phase: 'pending', candidates: [DAY_ONE, { ...DAY_ONE, id: 'old-2', words: '둘째' }] }, { phase: 'none', outcome: 'link_only', link: { save: DAY_ONE, why: null } }];
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    const tick = async (ms: number) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
+    await act(async () => root.render(<MemoryRouter initialEntries={['/week']}><Routes><Route path="/week" element={<Week />} /></Routes></MemoryRouter>));
+    await tick(50); await tick(50);
+    await type('Three people shipped this');
+    await act(async () => $<HTMLButtonElement>('[data-act="save"]')!.click());
+    for (let i = 0; i < 60 && !$('[data-saved] .chat-thinking-dots'); i += 1) await tick(50);
+    expect($('[data-saved] .chat-thinking-dots'), 'no lights though there were saves to go through').not.toBeNull();
+    expect($('[data-saved] .waka-saved-looking .sr-only')?.textContent).toBe('남겨 둔 것들을 살펴보는 중');
+    expect([...host.querySelectorAll('[data-saved] .waka-looking-save .waka-list-lead')].map((one) => one.textContent)).toEqual(['작은 팀이 더 빨리 배운다', '둘째']);
+    await tick(1_500); await tick(1_500);
+    expect($('[data-saved] .chat-thinking-dots'), 'the lights stayed on').toBeNull();
+    expect($('[data-saved] [data-linked-save="old-1"]')).not.toBeNull();
+    expect($('[data-saved] [data-line]'), 'a line with no line to say').toBeNull();
+  } finally { vi.useRealTimers(); }
+});
+
 it('in Back to you the question is one press, or their own words, which stay in the field when keeping them fails', async () => {
-  Object.assign(after, { line: '셋이서 만들었네요', ask: { question: '팀이 작아서였나요?', options: ['작아서', '빨라서'] } });
+  Object.assign(after, { ask: { question: '팀이 작아서였나요?', options: ['작아서', '빨라서'] } });
   await open();
   await keep('Three people shipped this');
+  expect($('[data-saved]')?.textContent, 'the question waits in Back to you').not.toContain('팀이 작아서였나요?');
   await press('[data-place="back"]');
   await press('[data-act="say-more"]');
   const field = $<HTMLInputElement>('[data-more]')!;
@@ -360,7 +410,7 @@ it('gone on writing before anything came back: nothing arrives under their hands
     await keep('Three people');
     await type('이어서 쓰는 중');
     land(); await settle();
-    expect($('[data-close-save]')).toBeNull();
+    expect($('[data-linked-save]')).toBeNull();
     expect($('[data-saved]')?.textContent).toBe('저장했어요');
   } finally { Object.defineProperty(after, 'close', { configurable: true, writable: true, value: real }); }
 });

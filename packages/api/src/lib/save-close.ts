@@ -14,8 +14,9 @@ import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { attachments, inspirationEmbeddings, inspirations } from '../db/index.js';
 import type { getDb } from './db.js';
 import { readEmbeddingIndexPolicy } from './embedding-index-coordination.js';
-import { loadSaveMaterials } from './save-material.js';
-import { saveExcerpt } from './save-reaction-material.js';
+import { judgeSaveLink, linkTier, SAME_SITTING_MINUTES } from './save-link.js';
+import { loadSaveMaterials, type SaveMaterial } from './save-material.js';
+import { saveExcerpt, saveGround, saveVoice } from './save-reaction-material.js';
 import { readSaveReaction } from './save-reactions.js';
 import { findRelatedInspirations } from './signal-derivation.js';
 
@@ -32,27 +33,113 @@ export async function readCloseSaves(db: Db, profileId: string, inspirationId: s
     .where(and(eq(inspirations.profileId, profileId), eq(inspirations.id, inspirationId), isNull(inspirations.memoryExcludedAt))).limit(1);
   if (!own) return [];
   const cited = (await readSaveReaction(db, profileId, inspirationId))?.connectsTo ?? [];
-  const ids = [...new Set([...cited, ...await nearest(db, profileId, inspirationId, own.createdAt)])].slice(0, CLOSE_SAVES_SHOWN);
+  const ids = [...new Set([...cited, ...await nearest(db, profileId, inspirationId, own.createdAt) ?? []])].slice(0, CLOSE_SAVES_SHOWN);
   if (!ids.length) return [];
-  const [materials, photos] = await Promise.all([
-    loadSaveMaterials(db, profileId, ids),
-    db.select({ id: attachments.id, inspirationId: attachments.inspirationId }).from(attachments)
-      .where(and(eq(attachments.profileId, profileId), inArray(attachments.inspirationId, ids), eq(attachments.type, 'image'))).orderBy(asc(attachments.createdAt), asc(attachments.id)),
-  ]);
-  return ids.flatMap((id) => {
-    const save = materials.get(id);
-    if (!save) return [];
-    const words = saveExcerpt(save, CLOSE_SAVE_CHARS), photoId = photos.find((row) => row.inspirationId === id)?.id ?? null;
-    return words || photoId ? [{ id, words, photoId, savedAt: save.createdAt.toISOString() }] : [];
-  });
+  const [materials, photos] = await Promise.all([loadSaveMaterials(db, profileId, ids), firstPhotos(db, profileId, ids)]);
+  return ids.flatMap((id) => { const save = materials.get(id), shown = save ? asShown(save, photos.get(id) ?? null) : null; return shown ? [shown] : []; });
 }
 
-/** Earlier saves nearest this one by stored vectors, strongest first. */
-async function nearest(db: Db, profileId: string, inspirationId: string, savedBefore: Date): Promise<string[]> {
+/** The first picture of each save that has one. */
+async function firstPhotos(db: Db, profileId: string, ids: string[]): Promise<Map<string, string>> {
+  const rows = await db.select({ id: attachments.id, inspirationId: attachments.inspirationId }).from(attachments)
+    .where(and(eq(attachments.profileId, profileId), inArray(attachments.inspirationId, ids), eq(attachments.type, 'image'))).orderBy(asc(attachments.createdAt), asc(attachments.id));
+  const first = new Map<string, string>();
+  for (const row of rows) if (row.inspirationId && !first.has(row.inspirationId)) first.set(row.inspirationId, row.id);
+  return first;
+}
+
+/** A save as it is shown from another: its own words, or its picture. */
+function asShown(save: SaveMaterial, photoId: string | null): CloseSave | null {
+  const words = saveExcerpt(save, CLOSE_SAVE_CHARS);
+  return words || photoId ? { id: save.id, words, photoId, savedAt: save.createdAt.toISOString() } : null;
+}
+
+/**
+ * ═══ THE LINK THAT STANDS NOW (founder, 2026-12-26; `save-link.ts`) ═══
+ * What the moment after a save shows: the ONE earlier save its stored line
+ * is about, as that save, and the line as the why. Judged again as it is
+ * read, against both saves as they are now, so an edit to either, a line
+ * written before links were held to both saves, or a save since left out of
+ * memory shows nothing rather than a line the person cannot check. No model
+ * and no vectors: the closeness bar was decided when the line was written.
+ */
+export interface ShownSaveLink { save: CloseSave; why: string }
+
+export async function readSaveLink(db: Db, profileId: string, inspirationId: string, reaction: { line: string; connectsTo: readonly string[] } | null): Promise<ShownSaveLink | null> {
+  const to = reaction?.connectsTo[0];
+  if (!reaction || !to) return null;
+  const [materials, photos] = await Promise.all([loadSaveMaterials(db, profileId, [inspirationId, to]), firstPhotos(db, profileId, [to])]);
+  const own = materials.get(inspirationId), earlier = materials.get(to);
+  if (!own || !earlier) return null;
+  const judged = judgeSaveLink({ to, line: reaction.line }, { ground: saveGround(own), voice: saveVoice(own), savedAt: own.createdAt,
+    candidates: [{ id: to, savedAt: earlier.createdAt, ground: saveGround(earlier), near: true, sharesSignal: null }] });
+  const save = 'refused' in judged ? null : asShown(earlier, photos.get(to) ?? null);
+  return save && !('refused' in judged) ? { save, why: judged.line } : null;
+}
+
+/** Earlier saves nearest this one by stored vectors, strongest first; null
+    while this save's own vector is not made yet. */
+async function nearest(db: Db, profileId: string, inspirationId: string, savedBefore: Date): Promise<string[] | null> {
   const policy = await readEmbeddingIndexPolicy(db, profileId);
   const [vector] = await db.select({ embedding: inspirationEmbeddings.embedding, model: inspirationEmbeddings.model }).from(inspirationEmbeddings)
     .where(and(eq(inspirationEmbeddings.profileId, profileId), eq(inspirationEmbeddings.inspirationId, inspirationId),
       eq(inspirationEmbeddings.model, policy.activeSpace), eq(inspirationEmbeddings.inputScope, 'personal'))).limit(1);
-  if (!vector) return [];
+  if (!vector) return null;
   return (await findRelatedInspirations(db, { profileId, inspirationId, embedding: vector.embedding, model: vector.model, policy, savedBefore })).map((row) => row.id);
+}
+
+/**
+ * ═══ THE CHEAP CHECK, BEFORE ANY MODEL ANSWERS (founder, 2026-12-26: "Light
+ * while it looks, but also if it found nothing, make clear what happened.
+ * Also the light should make clear what its trying to do ... But i dont want
+ * to kill those expectations and anticipation with nothing found every
+ * time") ═══
+ * The earlier saves nearest this one by meaning, from before this sitting
+ * (`SAME_SITTING_MINUTES`), a few at most, the best placed first (`linkTier`:
+ * an old one before a same-day one). Stored vectors only, no model.
+ *
+ *   null  not known yet: this save's meaning is not read. Nothing is shown.
+ *   []    nothing like it: the web says so at once, with no lights, because
+ *         there is nothing to look through.
+ *   some  the web shows them passing while the line is written, and the
+ *         looking ends in the first of them whatever the model says.
+ */
+export async function readLinkCandidates(db: Db, profileId: string, inspirationId: string): Promise<CloseSave[] | null> {
+  const [own] = await db.select({ createdAt: inspirations.createdAt }).from(inspirations)
+    .where(and(eq(inspirations.profileId, profileId), eq(inspirations.id, inspirationId), isNull(inspirations.memoryExcludedAt))).limit(1);
+  if (!own) return null;
+  /* Cut in the scan, so a run of saves from this sitting cannot crowd every
+     earlier one out of the nearest few. */
+  const ids = await nearest(db, profileId, inspirationId, new Date(own.createdAt.getTime() - SAME_SITTING_MINUTES * 60_000 + 1));
+  if (!ids) return null;
+  if (!ids.length) return [];
+  const [materials, photos] = await Promise.all([loadSaveMaterials(db, profileId, ids), firstPhotos(db, profileId, ids)]);
+  return ids.flatMap((id, at) => {
+    const save = materials.get(id), tier = save ? linkTier({ savedAt: save.createdAt, sharesSignal: null }, own.createdAt) : null;
+    const shown = save && tier !== null ? asShown(save, photos.get(id) ?? null) : null;
+    return shown ? [{ shown, tier: tier!, at }] : [];
+  }).sort((a, b) => a.tier - b.tier || a.at - b.at).slice(0, CLOSE_SAVES_SHOWN).map((row) => row.shown);
+}
+
+/**
+ * ═══ WHAT THE MOMENT AFTER A SAVE COMES TO (founder, 2026-12-26) ═══
+ * One of three, or nothing known:
+ *
+ *   link_with_why   the earlier save, and the one line held to both saves;
+ *   link_only       the nearest earlier save alone, when no line stood (the
+ *                   model said nothing usable, or was never reached): it is
+ *                   really the nearest, and the person judges with their
+ *                   own eyes;
+ *   first_of_kind   nothing like it before: said plainly, as a beginning;
+ *   null            its meaning was never read, so nothing can be said.
+ */
+export type SaveMomentOutcome = 'link_with_why' | 'link_only' | 'first_of_kind';
+export interface SaveMoment { outcome: SaveMomentOutcome | null; link: { save: CloseSave; why: string | null } | null }
+
+export async function readSaveMoment(db: Db, profileId: string, inspirationId: string, reaction: { line: string; connectsTo: readonly string[] } | null): Promise<SaveMoment> {
+  const held = await readSaveLink(db, profileId, inspirationId, reaction);
+  if (held) return { outcome: 'link_with_why', link: held };
+  const candidates = await readLinkCandidates(db, profileId, inspirationId);
+  if (!candidates) return { outcome: null, link: null };
+  return candidates[0] ? { outcome: 'link_only', link: { save: candidates[0], why: null } } : { outcome: 'first_of_kind', link: null };
 }
