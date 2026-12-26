@@ -8015,6 +8015,10 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
   box-shadow: inset 0 0 0 1px var(--compose-edge), 0 0 22px var(--compose-glow);
 }
 .waka-home-bar-send svg { width: var(--sp-20); height: var(--sp-20); }
+/* ONE BOX (2026-12-26): while the ring holds the chat glyph the round Chat
+   is unseen in its place, so the pill does not move on a desk when a
+   question mark is typed. */
+.waka-home-bar-chat[data-none] { visibility: hidden; }
 .waka-home-bar-send:disabled { opacity: .5; cursor: default; }
 /* ON A PHONE THE CIRCLES STEP OUT FOR THE WORDS, while the caret is in the
    field and no longer. MEASURED 2026-12-26 at 390px: between Saves and Chat
@@ -8023,6 +8027,9 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
    44px there, not 48). On a desk the row is 560px and nothing steps out. */
 @media (max-width: 899px) {
   .waka-home-bar[data-typing] .waka-home-bar-round { display: none; }
+  /* The round Chat, stepped out for the ring's chat glyph (below), gives
+     its place to the words here, as the circles do for the caret. */
+  .waka-home-bar .waka-home-bar-chat[data-none] { display: none; }
   .waka-home-bar[data-writing] .waka-home-bar-glyph { width: var(--sp-44); }
 }
 /* OVER THE KEYS (`useBarRidesKeyboard`): the bar's foot stands

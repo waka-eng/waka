@@ -63,6 +63,28 @@ note and a draft that already holds one of those. Where else: the bubble's
 for words alone; a picture or the microphone pressed while words wait in the
 bar starts a fresh note and sets those words aside until it is done.
 
+2026-12-26, *"one box, save by default; a question mark or an open chat sends
+to chat"*, after *"Audit e2e experience against ... How easy it is to save
+and chat"*: home had one place to type a thought and a different door, with
+its own page and its own field, to type a question. **One box, and its button
+shows what the press will do before it is pressed.** Words typed in home's
+bar are saved; words that end in a question mark (`barSendFor`, the whole
+rule, in `lib/bar-send.ts`) start a chat with them as the first message. The
+ring holds the arrow for a save and the chat glyph for a chat; the other of
+the two stands bare beside it while the caret is in the field (where the mic
+stands otherwise), and one press turns them over. No word explains it. A wrong guess costs one press either way before sending, and a
+question that was saved carries "Chat about this" on the bubble that said
+"Saved". A chat that does not start leaves the words in the field and says
+so over the bar. This sets aside, for home's bar: *"THE ANSWER IS NOT A MODE
+… deciding after you type is an action"* and *"NOT AUTO-DETECTED from a
+trailing ?"* (both notes in `Home.tsx`, kept there with the date they were
+replaced). The round Chat stays, because it is the only way from home to a
+chat that already exists; it steps out while the ring holds the chat glyph,
+so two never stand side by side. Where else, still open: a thought sent to a
+chat by mistake has no one-press "save this" on the chat page (the chat
+screen is being redrawn on another branch); a draft holding a picture is
+still written in the notepad, where a question mark sends nothing to chat.
+
 ---
 
 ## Law 2 — Every surface you can enter has a visible way out, and it costs one press
