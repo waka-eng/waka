@@ -993,6 +993,13 @@ agent's relayed excerpt, an agent's own observation.
   their own lines summed by day, without which classmate it was; erasing
   the person removes them.
 
+  **What stays of a pod has nobody in it (2026-12-26).** `pod_lasting` keeps
+  one row per approved pod: whether it formed from two members both saying
+  "keep talking" or from shared saves alone, whether its members gave one
+  city or several (never the city), and the first time it said it had done
+  its step. It outlives the pod's seats and its step, and goes with the
+  cohort. No route serves it.
+
   What is still absolute: **evidence never crosses**. A signal's evidence
   names the exact spans of the memories behind it, and sharing a statement
   has never shipped its grounds. A consequence worth knowing: a shared

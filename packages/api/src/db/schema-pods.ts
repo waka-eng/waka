@@ -90,3 +90,46 @@ export const podSteps = pgTable('pod_steps', {
 }, (table) => ({
   answerCheck: check('pod_steps_answer_check', sql`${table.answer} IS NULL OR ${table.answer} IN ('done', 'not_for_me')`),
 }));
+
+/**
+ * WHAT STAYS OF A POD ("what has to be true", assumption 3: groups formed
+ * this way last without living in the same place). One row per approved pod,
+ * written when the organizer approves it, with NO PERSON in it:
+ *
+ *   `origin`             how it formed: `mutual` when at least two of its
+ *                        members had both said "keep talking" to each other,
+ *                        `shared_saves` when it rests on shared saves alone.
+ *                        Only a both-sided yes counts; a one-sided answer is
+ *                        never read.
+ *   `cities`             `same` when every member gave a city and they are
+ *                        one city, `different` when two members gave
+ *                        different ones, `not_said` otherwise. The cities
+ *                        themselves are not kept here.
+ *   `made_something_at`  when the pod first said it had done its step.
+ *                        `pod_steps` goes when a member leaves; this stays.
+ *
+ * `not_recorded` is a pod older than this table. `pod_group_id` is
+ * deliberately not a foreign key: the row outlives the pod's seats. It goes
+ * with the cohort. No route serves it; `pod-lasting-scope.test.ts` lists
+ * every file that may name it.
+ */
+export const podOriginValues = ['mutual', 'shared_saves', 'not_recorded'] as const;
+export type PodOrigin = (typeof podOriginValues)[number];
+export const podCitiesValues = ['same', 'different', 'not_said', 'not_recorded'] as const;
+export type PodCities = (typeof podCitiesValues)[number];
+
+export const podLasting = pgTable('pod_lasting', {
+  podGroupId: uuid('pod_group_id').primaryKey(),
+  /** The cohort. */
+  groupId: uuid('group_id').notNull().references(() => groups.id, { onDelete: 'cascade' }),
+  origin: text('origin').$type<PodOrigin>().notNull().default('not_recorded'),
+  cities: text('cities').$type<PodCities>().notNull().default('not_recorded'),
+  approvedAt: timestamp('approved_at', { withTimezone: true }).notNull().defaultNow(),
+  madeSomethingAt: timestamp('made_something_at', { withTimezone: true }),
+}, (table) => ({
+  originCheck: check('pod_lasting_origin_check', sql`${table.origin} IN ('mutual', 'shared_saves', 'not_recorded')`),
+  citiesCheck: check('pod_lasting_cities_check', sql`${table.cities} IN ('same', 'different', 'not_said', 'not_recorded')`),
+  groupIdx: index('pod_lasting_group_idx').on(table.groupId),
+}));
+
+export type PodLasting = typeof podLasting.$inferSelect;

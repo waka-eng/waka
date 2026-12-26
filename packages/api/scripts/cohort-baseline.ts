@@ -17,7 +17,8 @@
  * of students only, and no figure about fewer than five.
  * `--assumptions` prints the four things that have to be true (goal doc,
  * "What has to be true") for one cohort, as far as each is recorded: counts
- * only, and no count of fewer than five people.
+ * only, and no count of fewer than five people. With `--to`, the reads at
+ * weeks 1, 4 and 12 after the cohort's end are those due by that day.
  * `--mission` prints the mission measure for one cohort instead (counts only).
  * `--moments` prints what the moment after a save came to, per person (saves
  * before and after their first link, outcomes, links shown and opened); with
@@ -46,7 +47,7 @@ if (values.help) {
   try {
     const db = drizzle(client);
     process.stdout.write(values.assumptions
-      ? renderAssumptions(await readAssumptions(db, values.assumptions), now)
+      ? renderAssumptions(await readAssumptions(db, values.assumptions, now), now)
       : values.outcomes
       ? renderOutcomesReport(await readOutcomesReport(db, values.outcomes), now)
       : values.moments
