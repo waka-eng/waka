@@ -7,14 +7,15 @@
  * `profiles`, `accounts`, `inspirations`, `signals`,
  * `profile_embedding_indexes`, `groups`, `group_members` and
  * `signal_shares`, and for the mission measure `group_moments`,
- * `pod_meetings` and `group_inspirations`; the SQL is what is under test, so rows are written
+ * `pod_meetings` and `group_inspirations`, and for the moments after a save
+ * `save_reactions`; the SQL is what is under test, so rows are written
  * straight in. Saves mix Korean and English, and the report must print none
  * of their words.
  */
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
-import { readCohortBaseline, readCohortMission, renderCohortBaseline, renderCohortMission } from './cohort-baseline.js';
+import { MOMENT_FLOOR, readCohortBaseline, readCohortMission, readSaveMoments, renderCohortBaseline, renderCohortMission, renderSaveMoments } from './cohort-baseline.js';
 
 let t: TestDatabase;
 const DAY = 24 * 60 * 60 * 1000;
@@ -136,4 +137,78 @@ it('mission: zeros before pods exist, and an unknown or non-cohort id says so', 
   const legacy = await group('room', 'room');
   expect((await readCohortMission(t.db as never, legacy, now)).found).toBe(false);
   expect(renderCohortMission(await readCohortMission(t.db as never, legacy, now), now)).toContain('No cohort with that id.');
+});
+
+/* A save with the moment it came to stored on its reaction row, as
+   `lib/save-moment.ts` writes it. `null`: a reaction row from before the
+   column; `undefined`: no reaction row at all. */
+async function momentSave(profileId: string, daysAgo: number, moment?: Record<string, unknown> | null) {
+  const [row] = await t.sql`INSERT INTO inspirations (profile_id, text, created_at) VALUES (${profileId}, ${`${MIXED} ${Math.random()}`}, ${ago(daysAgo)}) RETURNING id`;
+  if (moment !== undefined) await t.sql`INSERT INTO save_reactions (profile_id, inspiration_id, line, moment) VALUES (${profileId}, ${row!.id}, '작은 팀 small team', ${moment === null ? null : JSON.stringify(moment)}::text::jsonb)`;
+  return row!.id as string;
+}
+
+it('counts, per person, saves around their first link, each outcome, and links shown and opened', async () => {
+  const a = await person(), b = await person(), guest = await person({ guest: true });
+  /* a: two saves in the week before the first link, three in the week after,
+     one long before and one long after. */
+  await momentSave(a, 40, { outcome: 'first_of_kind', shownAt: ago(40) });
+  await momentSave(a, 24, { outcome: 'none' });
+  await momentSave(a, 22);
+  const first = await momentSave(a, 20, { outcome: 'link_only', linkedId: '00000000-0000-4000-8000-000000000001', shownAt: ago(20), kept: true });
+  await momentSave(a, 19, { outcome: 'link_with_why', linkedId: first, shownAt: ago(19), openedAt: ago(19) });
+  await momentSave(a, 16, { outcome: 'link_with_why', linkedId: first });
+  await momentSave(a, 14, null);
+  await momentSave(a, 2, { outcome: 'first_of_kind' });
+  /* b: never a link; its first link is yet to come. */
+  await momentSave(b, 3, { outcome: 'first_of_kind', shownAt: ago(3) });
+  await momentSave(guest, 3, { outcome: 'link_only', shownAt: ago(3) });
+
+  const moments = await readSaveMoments(t.db as never, now);
+  expect(moments.people).toBe(2);
+  expect(moments.perPerson).toEqual([
+    { saves: 8, savesBeforeFirstLink: 2, savesAfterFirstLink: 3, afterComplete: true,
+      outcomes: { linkWithWhy: 2, linkOnly: 1, firstOfKind: 2, none: 1, unrecorded: 2 }, shownLinks: 2, openedLinks: 1, promisesKept: 1 },
+    { saves: 1, savesBeforeFirstLink: null, savesAfterFirstLink: null, afterComplete: null,
+      outcomes: { linkWithWhy: 0, linkOnly: 0, firstOfKind: 1, none: 0, unrecorded: 0 }, shownLinks: 0, openedLinks: 0, promisesKept: 0 },
+  ]);
+  expect(moments.total).toMatchObject({ saves: 9, peopleWithFirstLink: 1, savesBeforeFirstLink: 2, savesAfterFirstLink: 3, shownLinks: 2, openedLinks: 1 });
+  /* Read three days after the first link: the week after is still running. */
+  const early = await readSaveMoments(t.db as never, new Date(now.getTime() - 17 * DAY));
+  expect(early.perPerson[0]).toMatchObject({ saves: 5, savesAfterFirstLink: 1, afterComplete: false });
+
+  const report = renderSaveMoments(moments, now);
+  expect(report).toContain('| A person | 8 | 2 | 3 | 2 | 1 | 2 | 1 | 2 | 2 | 1 | 1 |');
+  expect(report).toContain('| All | 9 | 2 | 3 |');
+  for (const secret of [a, b, first, '서울', 'small team', '00000000-0000-4000-8000-000000000001']) expect(report).not.toContain(secret);
+  expect(JSON.stringify(moments)).not.toContain(first);
+});
+
+it('for one cohort: sums only, and nothing at all under the floor', async () => {
+  const cohort = await group('cohort', 'SNUTI 2027 서울 cohort');
+  const members: string[] = [];
+  for (let i = 0; i < MOMENT_FLOOR; i += 1) {
+    const member = await person();
+    members.push(member);
+    if (i < MOMENT_FLOOR - 1) await seat(cohort, member);
+    await momentSave(member, 10, { outcome: 'link_only', shownAt: ago(10), ...(i === 0 ? { openedAt: ago(10) } : {}) });
+    await momentSave(member, 8, { outcome: 'first_of_kind' });
+  }
+  const outsider = await person();
+  await momentSave(outsider, 5, { outcome: 'link_with_why' });
+
+  const few = await readSaveMoments(t.db as never, now, { groupId: cohort });
+  expect(few).toMatchObject({ belowFloor: true, people: 0, perPerson: [] });
+  expect(few.total).toMatchObject({ saves: 0, shownLinks: 0, openedLinks: 0 });
+  expect(renderSaveMoments(few, now)).toContain(`Fewer than ${MOMENT_FLOOR} members have saved`);
+  expect(renderSaveMoments(few, now)).not.toContain('|');
+
+  await seat(cohort, members[MOMENT_FLOOR - 1]!);
+  const enough = await readSaveMoments(t.db as never, now, { groupId: cohort });
+  expect(enough).toMatchObject({ belowFloor: false, people: MOMENT_FLOOR, perPerson: [] });
+  expect(enough.total).toMatchObject({ saves: MOMENT_FLOOR * 2, peopleWithFirstLink: MOMENT_FLOOR, savesAfterFirstLink: MOMENT_FLOOR, shownLinks: MOMENT_FLOOR, openedLinks: 1,
+    outcomes: { linkWithWhy: 0, linkOnly: MOMENT_FLOOR, firstOfKind: MOMENT_FLOOR, none: 0, unrecorded: 0 } });
+  const report = renderSaveMoments(enough, now);
+  expect(report).not.toContain('A person');
+  expect(report).not.toContain(cohort);
 });

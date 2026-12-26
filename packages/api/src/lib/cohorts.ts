@@ -32,6 +32,7 @@ import {
 } from '../db/index.js';
 import type { getDb } from './db.js';
 import { COHORT_NOTICE_VERSION, cohortNotice } from './cohort-notice.js';
+import { recordPutIn, recordTakenOut } from './cohort-sharing-record.js';
 import { leavePods } from './pods.js';
 import type { SupportedLocale } from './locales.js';
 
@@ -122,7 +123,10 @@ export async function joinCohort(db: Db, input: { code: string; profileId: strin
 export async function leaveCohort(db: Db, groupId: string, profileId: string): Promise<void> {
   await db.transaction(async (tx) => {
     await tx.insert(groupMembershipEvents).values({ groupId, profileId, kind: 'left' });
-    await tx.delete(groupInspirations).where(and(eq(groupInspirations.groupId, groupId), eq(groupInspirations.profileId, profileId)));
+    /* each save that leaves with them is written down as having left, before the yes is withdrawn */
+    const out = await tx.delete(groupInspirations).where(and(eq(groupInspirations.groupId, groupId), eq(groupInspirations.profileId, profileId)))
+      .returning({ groupId: groupInspirations.groupId, profileId: groupInspirations.profileId, inspirationId: groupInspirations.inspirationId });
+    await recordTakenOut(tx, out, 'left');
     await tx.update(groupConsents).set({ withdrawnAt: new Date() })
       .where(and(eq(groupConsents.groupId, groupId), eq(groupConsents.profileId, profileId), isNull(groupConsents.withdrawnAt)));
     await tx.delete(groupMembers).where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.profileId, profileId)));
@@ -227,14 +231,25 @@ export async function placeInCohort(db: Db, input: { profileId: string; inspirat
       .where(and(eq(groupMoments.id, input.momentId), eq(groupMoments.groupId, input.groupId))).limit(1);
     if (!moment) return 'not_found';
   }
-  await db.insert(groupInspirations).values({ groupId: input.groupId, inspirationId: input.inspirationId, profileId: input.profileId, groupMomentId: input.momentId ?? null })
-    .onConflictDoUpdate({ target: [groupInspirations.groupId, groupInspirations.inspirationId], set: { groupMomentId: input.momentId ?? null } });
+  /* The placement and its line in the record are one act (`cohort-sharing-record.ts`).
+     A save already in the cohort only moves under another talk: that is not a second putting-in. */
+  await db.transaction(async (tx) => {
+    const placed = await tx.insert(groupInspirations).values({ groupId: input.groupId, inspirationId: input.inspirationId, profileId: input.profileId, groupMomentId: input.momentId ?? null })
+      .onConflictDoNothing().returning({ inspirationId: groupInspirations.inspirationId });
+    if (placed.length) await recordPutIn(tx, { groupId: input.groupId, profileId: input.profileId, inspirationId: input.inspirationId });
+    else await tx.update(groupInspirations).set({ groupMomentId: input.momentId ?? null })
+      .where(and(eq(groupInspirations.groupId, input.groupId), eq(groupInspirations.inspirationId, input.inspirationId), eq(groupInspirations.profileId, input.profileId)));
+  });
   return 'ok';
 }
 
 export async function takeOutOfCohort(db: Db, input: { profileId: string; inspirationId: string; groupId: string }): Promise<void> {
-  await db.delete(groupInspirations).where(and(eq(groupInspirations.groupId, input.groupId),
-    eq(groupInspirations.inspirationId, input.inspirationId), eq(groupInspirations.profileId, input.profileId)));
+  await db.transaction(async (tx) => {
+    const out = await tx.delete(groupInspirations).where(and(eq(groupInspirations.groupId, input.groupId),
+      eq(groupInspirations.inspirationId, input.inspirationId), eq(groupInspirations.profileId, input.profileId)))
+      .returning({ groupId: groupInspirations.groupId, profileId: groupInspirations.profileId, inspirationId: groupInspirations.inspirationId });
+    await recordTakenOut(tx, out, 'chosen');
+  });
 }
 
 export interface CohortFieldSave {

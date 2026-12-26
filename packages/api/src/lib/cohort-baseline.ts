@@ -177,3 +177,124 @@ export function renderCohortMission(m: CohortMission, now: Date): string {
     '',
   ].join('\n');
 }
+
+/* ── WHAT THE MOMENT AFTER A SAVE DOES TO SAVING (founder, 2026-12-26) ──────
+ * "want to save all their inspirations in waka and nowhere else". Read from
+ * the stored moments (`save_reactions.moment`, `lib/save-moment.ts`), per
+ * person: saves in the seven days before and after the save that first ended
+ * in an earlier save of theirs; how many saves ended in each outcome
+ * (`unrecorded`: no moment stored, a save from before the column or one
+ * whose reaction was never written); and of the links the screen reported
+ * shown, how many were pressed. Counts only: no id, no name, no words; the
+ * rows are in no order that says who is who (most saves first).
+ *
+ * THE SMALL-NUMBER FLOOR: asked for one cohort, a row per person could be
+ * matched to a face by anyone who knows the group, so only the sums over its
+ * members are returned, and nothing at all when fewer than
+ * `MOMENT_FLOOR` of them have saved. */
+export const MOMENT_FLOOR = 5;
+export const MOMENT_SPAN_DAYS = 7;
+
+export interface SaveMomentCounts {
+  saves: number;
+  /** In the 7 days before / after the first save that ended in a link; null
+      when no save of theirs has yet. */
+  savesBeforeFirstLink: number | null;
+  savesAfterFirstLink: number | null;
+  /** The 7 days after had fully passed at `now`. */
+  afterComplete: boolean | null;
+  outcomes: { linkWithWhy: number; linkOnly: number; firstOfKind: number; none: number; unrecorded: number };
+  shownLinks: number;
+  openedLinks: number;
+  promisesKept: number;
+}
+export interface SaveMoments {
+  groupId: string | null;
+  people: number;
+  /** Set when a cohort has too few people to say anything. */
+  belowFloor: boolean;
+  /** One per person; empty for a cohort. */
+  perPerson: SaveMomentCounts[];
+  /** Sums; before/after over the people who have a first link. */
+  total: SaveMomentCounts & { peopleWithFirstLink: number };
+}
+
+export async function readSaveMoments(db: Executor, now: Date = new Date(), opts: { groupId?: string } = {}): Promise<SaveMoments> {
+  const to = now.toISOString();
+  const member = opts.groupId ? sql`AND p.id IN (SELECT profile_id FROM group_members WHERE group_id = ${opts.groupId}::uuid)` : sql``;
+  const rows = rowsOf<Record<string, string | boolean | null>>(await db.execute(sql`
+    WITH saves AS (
+      SELECT i.profile_id, i.created_at, r.moment
+      FROM inspirations i
+      JOIN profiles p ON p.id = i.profile_id AND p.type = 'human' ${member}
+      JOIN accounts a ON a.id = p.account_id AND a.guest_expires_at IS NULL
+      LEFT JOIN save_reactions r ON r.profile_id = i.profile_id AND r.inspiration_id = i.id
+      WHERE i.created_at < ${to}::timestamptz),
+    firsts AS (SELECT profile_id, min(created_at) AS at FROM saves WHERE moment ->> 'outcome' IN ('link_with_why', 'link_only') GROUP BY profile_id)
+    SELECT count(*)::text AS saves,
+      (max(f.at) IS NOT NULL) AS linked,
+      count(*) FILTER (WHERE s.created_at < f.at AND s.created_at >= f.at - ${MOMENT_SPAN_DAYS}::int * interval '1 day')::text AS before,
+      count(*) FILTER (WHERE s.created_at > f.at AND s.created_at <= f.at + ${MOMENT_SPAN_DAYS}::int * interval '1 day')::text AS after,
+      (max(f.at) + ${MOMENT_SPAN_DAYS}::int * interval '1 day' <= ${to}::timestamptz) AS complete,
+      count(*) FILTER (WHERE s.moment ->> 'outcome' = 'link_with_why')::text AS with_why,
+      count(*) FILTER (WHERE s.moment ->> 'outcome' = 'link_only')::text AS link_only,
+      count(*) FILTER (WHERE s.moment ->> 'outcome' = 'first_of_kind')::text AS first_of_kind,
+      count(*) FILTER (WHERE s.moment ->> 'outcome' = 'none')::text AS none,
+      count(*) FILTER (WHERE s.moment IS NULL OR s.moment ->> 'outcome' IS NULL)::text AS unrecorded,
+      count(*) FILTER (WHERE s.moment ->> 'outcome' IN ('link_with_why', 'link_only') AND s.moment ->> 'shownAt' IS NOT NULL)::text AS shown,
+      count(*) FILTER (WHERE s.moment ->> 'outcome' IN ('link_with_why', 'link_only') AND s.moment ->> 'shownAt' IS NOT NULL AND s.moment ->> 'openedAt' IS NOT NULL)::text AS opened,
+      count(*) FILTER (WHERE s.moment ->> 'kept' = 'true')::text AS kept
+    FROM saves s LEFT JOIN firsts f ON f.profile_id = s.profile_id
+    GROUP BY s.profile_id
+    ORDER BY count(*) DESC, 6 DESC, 7 DESC, 8 DESC`));
+  const perPerson: SaveMomentCounts[] = rows.map((row) => {
+    const linked = row.linked === true || row.linked === 't';
+    return {
+      saves: n(row.saves as string),
+      savesBeforeFirstLink: linked ? n(row.before as string) : null,
+      savesAfterFirstLink: linked ? n(row.after as string) : null,
+      afterComplete: linked ? row.complete === true || row.complete === 't' : null,
+      outcomes: { linkWithWhy: n(row.with_why as string), linkOnly: n(row.link_only as string), firstOfKind: n(row.first_of_kind as string), none: n(row.none as string), unrecorded: n(row.unrecorded as string) },
+      shownLinks: n(row.shown as string), openedLinks: n(row.opened as string), promisesKept: n(row.kept as string),
+    };
+  });
+  const cohort = Boolean(opts.groupId), belowFloor = cohort && perPerson.length < MOMENT_FLOOR;
+  const counted = belowFloor ? [] : perPerson, linked = counted.filter((row) => row.savesBeforeFirstLink !== null);
+  const sum = (pick: (row: SaveMomentCounts) => number | null) => counted.reduce((all, row) => all + (pick(row) ?? 0), 0);
+  return {
+    groupId: opts.groupId ?? null,
+    people: belowFloor ? 0 : perPerson.length,
+    belowFloor,
+    perPerson: cohort ? [] : perPerson,
+    total: {
+      saves: sum((row) => row.saves),
+      peopleWithFirstLink: linked.length,
+      savesBeforeFirstLink: linked.length ? sum((row) => row.savesBeforeFirstLink) : null,
+      savesAfterFirstLink: linked.length ? sum((row) => row.savesAfterFirstLink) : null,
+      afterComplete: linked.length ? linked.every((row) => row.afterComplete) : null,
+      outcomes: { linkWithWhy: sum((row) => row.outcomes.linkWithWhy), linkOnly: sum((row) => row.outcomes.linkOnly), firstOfKind: sum((row) => row.outcomes.firstOfKind),
+        none: sum((row) => row.outcomes.none), unrecorded: sum((row) => row.outcomes.unrecorded) },
+      shownLinks: sum((row) => row.shownLinks), openedLinks: sum((row) => row.openedLinks), promisesKept: sum((row) => row.promisesKept),
+    },
+  };
+}
+
+export function renderSaveMoments(m: SaveMoments, now: Date): string {
+  const head = `# After a save, ${now.toISOString().slice(0, 10)}${m.groupId ? ' (one cohort, sums only)' : ''}`;
+  if (m.belowFloor) return `${head}\n\nFewer than ${MOMENT_FLOOR} members have saved: nothing is shown.\n`;
+  const cells = (row: SaveMomentCounts) => [row.saves, row.savesBeforeFirstLink ?? '—',
+    row.savesAfterFirstLink === null ? '—' : `${row.savesAfterFirstLink}${row.afterComplete ? '' : ' (days still to come)'}`,
+    row.outcomes.linkWithWhy, row.outcomes.linkOnly, row.outcomes.firstOfKind, row.outcomes.none, row.outcomes.unrecorded, row.shownLinks, row.openedLinks, row.promisesKept].join(' | ');
+  return [
+    head,
+    '',
+    `People with a save: ${m.people}. With a save that ended in an earlier save: ${m.total.peopleWithFirstLink}.`,
+    `"Before" and "after" are saves in the ${MOMENT_SPAN_DAYS} days each side of a person's first such save.`,
+    '',
+    '| | Saves | Before | After | Link with why | Link alone | First of its kind | None | Unrecorded | Links shown | Of those, opened | Promises kept |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+    ...m.perPerson.map((row) => `| A person | ${cells(row)} |`),
+    `| All | ${cells(m.total)} |`,
+    '',
+  ].join('\n');
+}

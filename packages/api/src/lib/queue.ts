@@ -201,6 +201,7 @@ import { tonightDue, writeTonightLine } from './tonight-line.js';
 import { writeWeekReading } from './week-reading.js';
 import { writePodSteps } from './pod-steps.js';
 import { writeSaveReaction } from './save-reactions.js';
+import { recordSaveMoment } from './save-moment.js';
 import { embeddingEchoes } from './save-echoes.js';
 import { checkTwinRelation, recordWhyTwin } from './save-twins.js';
 import { introductionsAvailable, matchIntroductionsForProfile, sweepIntroductionPasses, type FollowUp, type SweepResult } from './introductions.js';
@@ -1533,6 +1534,12 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
       const provider = await getDefaultModelProvider();
       const outcome = await writeSaveReaction(getDb(), provider, { profileId: job.profileId, inspirationId: save, findEchoes: embeddingEchoes(getDb()),
         beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true) });
+      /* What the moment comes to is kept on the row as it is written, so a
+         first-of-its-kind save knows it was one when a later save comes
+         back to it (`save-moment.ts`). Never in the line's way. */
+      if (outcome === 'written') await recordSaveMoment(getDb(), job.profileId, save).catch((error: unknown) => {
+        console.warn('[save-reaction] the moment was not kept', { reason: error instanceof Error ? error.name : 'unknown' });
+      });
       /* After the line is committed, so it never waits on this: the save's
          why is embedded and its hidden twin looked for, in shadow. */
       if (outcome === 'written' && await recordWhyTwin(getDb(), { profileId: job.profileId, inspirationId: save })) {

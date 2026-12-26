@@ -10,7 +10,7 @@
  * and offers nothing else.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): `lib/api/cohorts` (the two network
- * calls; their server side is proven in `packages/api/src/routes/cohorts.db.test.ts`)
+ * calls and the count of a "Not now"; their server side is proven in `packages/api/src/routes/cohorts.db.test.ts`)
  * and `lib/auth-context` (signed in or out, the one fact the page reads from
  * it). The page, the router and the message catalogs are the shipped ones.
  * The cohort's name mixes Korean and English.
@@ -24,9 +24,10 @@ const AUTH = vi.hoisted(() => ({ isAuthenticated: false, name: '지원 Jiwon' })
 const API = vi.hoisted(() => ({
   preview: vi.fn(),
   join: vi.fn(),
+  decline: vi.fn(),
 }));
 vi.mock('../src/lib/auth-context', () => ({ useAuth: () => ({ isAuthenticated: AUTH.isAuthenticated, profile: AUTH.isAuthenticated ? { name: AUTH.name } : null }) }));
-vi.mock('../src/lib/api/cohorts', () => ({ getCohortJoinPreview: API.preview, joinCohort: API.join }));
+vi.mock('../src/lib/api/cohorts', () => ({ getCohortJoinPreview: API.preview, joinCohort: API.join, declineCohort: API.decline }));
 
 import JoinCohort from '../src/pages/JoinCohort';
 import { ApiError } from '../src/lib/api/http';
@@ -48,6 +49,7 @@ beforeEach(() => {
   AUTH.name = '지원 Jiwon';
   API.preview.mockReset().mockResolvedValue(PREVIEW);
   API.join.mockReset().mockResolvedValue({ cohort: { id: 'c1', name: NAME }, alreadyMember: false });
+  API.decline.mockReset().mockResolvedValue(undefined);
   agent = Object.getOwnPropertyDescriptor(window.navigator, 'userAgent');
 });
 afterEach(() => {
@@ -147,4 +149,17 @@ it('with cohorts not available, the link is not open and nothing can be pressed'
   await open();
   expect(host.textContent).toContain('이 링크는 지금 열려 있지 않아요.');
   expect(host.querySelector('[data-act]')).toBeNull();
+});
+
+it('"Not now" leaves at once and tells the cohort only that it was pressed; a count that does not go through stops nobody', async () => {
+  AUTH.isAuthenticated = true;
+  API.decline.mockRejectedValue(new ApiError({ status: 0, message: 'offline' }));
+  await open();
+  expect(API.decline).not.toHaveBeenCalled();
+  await act(async () => (act$('not-now') as HTMLAnchorElement).click());
+  /* the code, and nothing about the person */
+  expect(API.decline.mock.calls).toEqual([['ABCD2345']]);
+  expect(API.join).not.toHaveBeenCalled();
+  /* they are away from the notice: no yes can be given here any more */
+  expect(act$('join')).toBeNull();
 });

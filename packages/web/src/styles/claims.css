@@ -10158,6 +10158,16 @@ span.waka-linked-save { cursor: default; }
 .waka-saved-moment .waka-linked-save, .waka-became .waka-linked-save { box-sizing: border-box; padding: var(--save-card-pad); min-height: var(--sp-44); justify-content: center; border-radius: var(--save-card-r); background: var(--save-card-fill); }
 .waka-saved-moment .waka-looking-save { background: none; }
 .waka-linked-save[aria-expanded="true"] .waka-list-lead { display: block; white-space: pre-wrap; }
+/* THE PROMISE KEPT (the same day; `LinkedSave`, `kept`): the earlier save
+   that was told "I'll keep it close", now come back to. The same row, lit,
+   and nothing else: on the night its words stand in full ink in the lit
+   glow; in the bubble, which is already light, the light pools behind the
+   row. It is a state, so it does not move. */
+/* The lead is clamped to two lines, which clips: it is given the glow's own
+   reach as padding, taken back as margin, so the light is never cut square. */
+.waka-linked-save--lit .waka-list-lead { color: var(--moon-warm); text-shadow: var(--glow-lit); padding: var(--sp-12); margin: calc(-1 * var(--sp-12)); }
+.jar-char-bubble .waka-linked-save--lit { background: radial-gradient(closest-side, var(--moon-warm), transparent); }
+.jar-char-bubble .waka-linked-save--lit .waka-list-lead { color: inherit; text-shadow: none; padding: 0; margin: 0; }
 /* WHAT THE LIGHTS ARE DOING (the same day: "the light should make clear
    what its trying to do"): the earlier saves WAKA is going through pass
    under its lights, one at a time and dim, in the place the one it ends in

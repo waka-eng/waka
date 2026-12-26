@@ -969,6 +969,19 @@ agent's relayed excerpt, an agent's own observation.
   it with the saver's name; nobody else does; leaving the group or erasing
   the account removes the rows. `visibility` is left as it is.
 
+  **What a student did with their own sharing is kept, for them and for
+  counting (2026-12-26).** Each time a save goes into a cohort and each time
+  it comes out, one line is added to `group_placement_events`: the time, why
+  it came out (taken out, left, save deleted), the notice version, and who
+  did it, which a check constraint holds to the save's owner. Lines are
+  never rewritten (a trigger refuses). `who_else_first_shown` keeps the first
+  time a student was answered with a classmate's name, not who was named.
+  `group_tallies` keeps two counts per cohort with no person and no time:
+  "Not now" pressed on the notice, and members who erased. No route serves
+  any of it; the person's export carries their own lines, and
+  `cohort-baseline.ts --assumptions` prints counts with a floor of five.
+  Erasure removes the person's lines.
+
   What is still absolute: **evidence never crosses**. A signal's evidence
   names the exact spans of the memories behind it, and sharing a statement
   has never shipped its grounds. A consequence worth knowing: a shared
@@ -1274,6 +1287,20 @@ agent's relayed excerpt, an agent's own observation.
   Verdict, immediate standing changes and their required reading jobs commit
   together. A failed queue insertion cannot leave an accepted but unprocessed
   correction behind.
+
+### What the moment after a save came to (2026-12-26)
+
+`save_reactions` holds one row per save that got a line back. Its `moment`
+column (jsonb, nullable, migration 0128, `lib/save-moment.ts`) keeps what the
+moment after that save came to: `outcome` (`link_with_why`, `link_only`,
+`first_of_kind`, `none`), `linkedId` (the person's own earlier save it showed),
+`kept` (this moment was shown as the promise kept for that earlier save),
+`shownAt` and `openedAt` (as the screen reported them). Ids, times and closed
+words only; never a line or a save's words. Scope: the row and both ids are
+the profile's own; the row goes with its save and with the account, and a
+trigger removes `linkedId` and `kept` when the earlier save is deleted or
+leaves memory. Read only by `readSaveMoment` (to serve `keptPromise`) and by
+`scripts/cohort-baseline.ts --moments` (counts, no ids).
 
 ## Harvest candidates (before layer 1)
 

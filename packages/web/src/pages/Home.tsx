@@ -6723,8 +6723,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const keptMoment = charSay === say('worldBubbleKept') ? ownReaction?.moment ?? null : null;
   const keptLink = keptMoment?.kind === 'link' ? keptMoment : null;
   /** The one line said in place of "Saved": why the two connect, or that
-      there is nothing like it yet. An earlier save alone leaves "Saved". */
-  const keptReaction = keptLink?.why ?? (keptMoment?.kind === 'first' ? say('worldBubbleFirstOfKind') : null);
+      there is nothing like it yet. An earlier save alone leaves "Saved",
+      unless it is the one that was told it would be kept close: then the
+      line says so, in the words that promise used. */
+  const keptReaction = keptLink?.why ?? (keptLink?.kept ? say('worldBubblePromiseKept') : keptMoment?.kind === 'first' ? say('worldBubbleFirstOfKind') : null);
   /* ═══ ONE QUESTION, OR NONE (founder, 2026-12-06: "right after saving only
      if it is high quality question (dont ask if not high quality). also no
      penalization for not saving. once saved, that should end experience,
@@ -6793,7 +6795,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       setRecentInspiration({ owner, id: late.inspirationId, text: late.text, own: late.text, attachments: [], late: true });
       const beat = keptBeatRef.current + 1;
       setKeptSaves(beat);
-      setSaveReaction({ id: late.inspirationId, beat, moment: late.link ? { kind: 'link', save: late.link.save, why: late.link.why } : late.ask ? { kind: 'ask', ask: late.ask } : null, done: true });
+      setSaveReaction({ id: late.inspirationId, beat, moment: late.link ? { kind: 'link', save: late.link.save, why: late.link.why, kept: false } : late.ask ? { kind: 'ask', ask: late.ask } : null, done: true });
       setCharSay(say('worldBubbleKept'));
     }).catch(() => { /* nothing to say; the next visit asks again */ });
     return () => { live = false; };
@@ -10876,7 +10878,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 {charSay === say('worldBubbleKept') && keptAsk ? <span className="jar-char-bubble-ask" lang={textLang(keptAsk.question)}>{keptAsk.question}</span> : null}
                 {/* THE EARLIER SAVE ITSELF, as the saves list draws a save
                     (`LinkedSave`): no label over it; the line above is why. */}
-                {keptLink ? <LinkedSave save={keptLink.save} locale={locale} onOpen={openLinked} /> : null}
+                {keptLink ? <LinkedSave save={keptLink.save} locale={locale} onOpen={openLinked} kept={keptLink.kept} /> : null}
                 {/* ═══ CHAT WHEN THERE IS SOMETHING, SAVE WHEN THERE IS NOT ══
                     Founder, of "Quiet lately — Let's talk about it":
                     "determine when it's appropriate to say 'lets chat about
