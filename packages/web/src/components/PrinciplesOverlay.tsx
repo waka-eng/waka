@@ -3,6 +3,7 @@ import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, 
 
 import { DialogSurface } from "./DialogSurface";
 import { useNativeBack } from "./SurfaceHeader";
+import { BackChevron } from "./BackChevron";
 import { ReadingPausedNotice } from "./ReadingPausedNotice";
 import { useReadingPaused } from "../lib/use-reading-paused";
 import { PrinciplesGround, beingRow } from "./PrinciplesGround";
@@ -18,6 +19,7 @@ import { useOptionalAuth } from "../lib/auth-context";
 import { BreathWords } from "./BreathWords";
 import { PrincipleQuestion } from "./PrincipleQuestion";
 import { heldPrinciples, principleQuestion, principleVisitDone, principleVisitVersion, subscribePrincipleVisit } from "../lib/principle-question";
+import { CREATURE_PRESENT } from "../character/sizes";
 
 type Phase = "loading" | "ready" | "failed";
 
@@ -50,7 +52,7 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
   /** Whose principles these are — the bubble must not call an agent's
       principles yours. Chosen by Home the same way it chooses `title`. */
   whose?: "own" | "agent";
-  /** The star at the left edge, Escape, the pull left and native back: one handler, Close to home. */
+  /** The "<" on the bar line, Escape, the pull left and native back: one handler, Close to home. */
   onClose: () => void;
   /** The page's address, for the native back gestures. */
   gesture?: string | null;
@@ -239,30 +241,27 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
     void load();
   }, [load]);
 
-  /* ═══ THE SAME STAR, ON THE OTHER EDGE, ON THE CREATURE'S LINE ═══════
-     Founder, 2026-11-19: "there should be the same star on the left to go
-     back"; 2026-11-26: "remove < and bring back the star". Home's star at
-     the right walks here; this one at the left walks home.
-
-     IN THE CREATURE'S ROW, BY LAYOUT (2026-11-29). It was fixed at the
-     window's middle, so it sat beside the third card and the cards' column
-     kept a 60px lane on its left to stay clear of it: on a phone the cards
-     stood right of the creature (App Store capture). It now stands in the
-     row the creature stands in, at the column's left, level with the
-     creature's body (`.waka-principles-spark--home` in `claims.css`, from
-     the row's `--being` and `--being-box`), so it scrolls with the creature
-     and is never over a card, and the column is centred with no lane. With
-     no creature yet (loading, a failed load) it heads the page on its own
-     row. Gone while the creature walks either way; Escape and the pull left
-     work throughout. */
-  const homeMark = walking ? null : (
-    <button type="button" className="waka-principles-spark waka-principles-spark--home"
-      aria-label={say("worldBackHome")} title={say("worldBackHome")} data-jar-interactive="1" onClick={onClose}
+  /* ═══ THE WAY HOME IS THE ONE "<", WHERE EVERY PAGE HAS IT (2026-12-26) ═══
+     Founder, the whole-flow walk: "Placement should also optimize for
+     simplicity and beauty and consistent across entire experience." Every
+     other page leaves by the chevron at the left end of the bar line
+     (`BackChevron`, 2026-12-06: "should we use < button for all"); this
+     page alone left by a star beside the creature, which on a phone stood
+     in a different place on each of its three states. REPLACED: "there
+     should be the same star on the left to go back" (2026-11-19) and
+     "remove < and bring back the star" (2026-11-26). The star keeps its
+     one meaning, on home: the door to this page. No header row comes back
+     with it (2026-11-19): only the foot, beside the page's column and not
+     inside it, because the column fades and clips at its own edge. Gone while the creature walks
+     either way; Escape and the pull left work throughout. */
+  const wayHome = walking ? null : (
+    <div className="waka-surface-foot" data-jar-chrome="1" data-jar-interactive="1"
       onKeyDown={event => { if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); onClose(); } }}>
-      <PrinciplesAsterisk />
-    </button>
+      <div className="waka-bar-line">
+        <BackChevron locale={locale} className="waka-surface-back" kind="close" label={say("worldBackHome")} onBack={onClose} />
+      </div>
+    </div>
   );
-
   return (
     <div className={`waka-page waka-page--timeless${walking && walk ? ` waka-page--crossing waka-page--crossing-${walk.going}` : ""}${lightIn ? " waka-page--crossed" : ""}`}>
       {/* TIME PASSING, ONCE, AS YOU ARRIVE — see `TimelessSky`. While the
@@ -334,27 +333,25 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
             laid" — over work nothing was doing. Own principles only: the
             retry restarts the session's own reading and cannot speak for an
             agent's. */}
-        {phase === "loading" || phase === "failed" ? <div className="waka-principles-home-row">{homeMark}</div> : null}
         {!agent ? <ReadingPausedNotice state={readingPaused} locale={locale} className="waka-over-status" canRetry={sessionType !== "agent"} /> : null}
         {phase === "loading" ? (
           <p className="waka-over-status" role="status">
             {say("worldPrinciplesLoading")}
           </p>
         ) : phase === "failed" ? (
-          <>
-            <p className="waka-over-status" role="alert">
-              {say(agent ? "worldPrinciplesFailedAgent" : "worldPrinciplesFailed")}
-            </p>
-            <button type="button" className="waka-over-retry" onClick={() => void load()}>
-              {say("worldRetry")}
-            </button>
-          </>
+          /* A TROUBLE IS ONE LINE: its sentence, then Try again as the quiet
+             word beside it, where the content would have begun (2026-12-26,
+             the rule in `claims.css` at `.waka-over-status`). */
+          <p className="waka-over-status" role="alert">
+            {say(agent ? "worldPrinciplesFailedAgent" : "worldPrinciplesFailed")}{" "}
+            <button type="button" onClick={() => void load()}>{say("worldRetry")}</button>
+          </p>
         ) : rows.length === 0 && !asked ? (
           /* THE WAIT IS THE GROUND BEING LAID — see `PrinciplesGround`. */
           /* No chat act on an agent's ground: the chat would open with the
              agent's line posted as the owner's own first message. Home omits
              it too; this holds even when a caller does not. */
-          <PrinciplesGround homeMark={homeMark} creature={creature} locale={locale} profileId={profileId} whose={whose} heldAt={heldAt} principleStatus={readingPaused.principleStatus}
+          <PrinciplesGround creature={creature} locale={locale} profileId={profileId} whose={whose} heldAt={heldAt} principleStatus={readingPaused.principleStatus}
             onChat={agent ? undefined : onChat} onNewSave={agent ? undefined : onNewSave} newSaveLabel={newSaveLabel} />
         ) : (
           <>
@@ -383,12 +380,11 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
               holds. While the first is still asked of them, the page does not
               state it: the question below is what leads. */}
           {arriving && !asked ? (
-            <div className="waka-ground-hero waka-ground-hero--ready waka-held-first-hero" style={{ ["--charge" as string]: 1, ...beingRow(96, 98) }}>
+            <div className="waka-ground-hero waka-ground-hero--ready waka-held-first-hero" style={{ ["--charge" as string]: 1, ...beingRow(CREATURE_PRESENT) }}>
               <div className="jar-char-bubble-body waka-ground-bubble waka-held-first">
                 <span className="jar-char-bubble-reading" role="status"><BreathWords text={say(agent ? "worldPrinciplesFirstAgent" : "worldPrinciplesFirst")} /></span>
               </div>
-              <span className="waka-ground-being" data-crossing-target="96" style={{ ["--being" as string]: "98px" }}><Companion size={96} handle={creature} /></span>
-              {homeMark}
+              <span className="waka-ground-being" data-crossing-target={CREATURE_PRESENT} style={{ ["--being" as string]: `${CREATURE_PRESENT + 2}px` }}><Companion size={CREATURE_PRESENT} handle={creature} /></span>
             </div>
           ) : (
             /* THE CREATURE COMES WITH YOU, and stays above what it holds.
@@ -396,9 +392,8 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
                one who walked here, so the page keeps it in view. STRIPPED:
                its bubble explaining what principles are; the page's title
                says it. Founder, 2026-11-12: "strip all unnecessary descriptive text across the experience". */
-            <div className="waka-ground-hero waka-ground-hero--ready waka-held-hero" style={{ ["--charge" as string]: 1, ...beingRow(88, 90) }}>
-              <span className="waka-ground-being" data-crossing-target="88" style={{ ["--being" as string]: "90px" }}><Companion size={88} handle={creature} /></span>
-              {homeMark}
+            <div className="waka-ground-hero waka-ground-hero--ready waka-held-hero" style={{ ["--charge" as string]: 1, ...beingRow(CREATURE_PRESENT) }}>
+              <span className="waka-ground-being" data-crossing-target={CREATURE_PRESENT} style={{ ["--being" as string]: `${CREATURE_PRESENT + 2}px` }}><Companion size={CREATURE_PRESENT} handle={creature} /></span>
             </div>
           )}
           {asked && !(arriving && !revealDone) ? (
@@ -440,6 +435,7 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
           </>
         )}
       </DialogSurface>
+      {wayHome}
     </div>
   );
 }
@@ -448,12 +444,11 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
    sparkles" of eight, then "i like star without the dots"; the cut
    asterisk before it was "so ugly and cut off") ═══ A plump five-point star
    with round, soft tips, the same body and ivory light as the creature.
-   Whole, set in from the edge where the spark sat; Principles wears the
-   same star on its left to walk home (founder, 2026-11-19: "there should be
-   the same star on the left to go back"). */
+   Whole, set in from the edge where the spark sat. Home wears it as the
+   door to Principles; Principles itself leaves by the one "<" (2026-12-26). */
 const STAR_POINTS = "12.00,5.30 14.35,9.66 19.23,10.55 15.80,14.14 16.47,19.05 12.00,16.90 7.53,19.05 8.20,14.14 4.77,10.55 9.65,9.66";
 
-/** The star both Principles doors wear. The span around it holds the
+/** The star home wears as the door to Principles. The span around it holds the
     glow, a pre-blurred light whose opacity alone animates. */
 export function PrinciplesAsterisk(): JSX.Element {
   const fill = `waka-star-${useId().replace(/:/g, "")}`;

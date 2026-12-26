@@ -101,7 +101,7 @@ it('pods: propose, take one out, write the line, approve; a reject is a press', 
   expect($('[data-waiting]')?.textContent).toBe('지원 Jiwon');
   await press('[data-act="propose"]');
   expect(net.proposed).toBe(1);
-  expect([...host.querySelectorAll('[data-read]')].map((n) => n.textContent)).toEqual(Array(4).fill('읽은 기수 저장 2'));
+  expect([...host.querySelectorAll('[data-read]')].map((n) => n.textContent)).toEqual(Array(4).fill('읽은 기수 메모 2'));
   /* why these people: the words they share and the saves holding them, by name */
   expect($('[data-why] .waka-became-what')?.textContent).toBe('같이 쓴 말');
   expect([...host.querySelectorAll('[data-why-words] span')].map((n) => n.textContent)).toEqual(['당도계', 'brix']);

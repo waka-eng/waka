@@ -29,6 +29,7 @@ import { Companion } from "../Companion";
 import { FILM_CSS_PX, rampFromCss, rasterFilm } from "../../canvas/palette";
 import { renderScale } from "../../canvas/scale";
 import { prefersStillness } from "../../lib/motion";
+import { CREATURE_PRESENT } from "../../character/sizes";
 
 export type CreatureSize = "tiny" | "small" | "medium" | "large";
 
@@ -37,7 +38,9 @@ export const FOOTPRINT: Record<CreatureSize, { w: number; h: number; body: numbe
   tiny: { w: 40, h: 32, body: 34 },
   small: { w: 76, h: 56, body: 66 },
   medium: { w: 100, h: 76, body: 88 },
-  large: { w: 116, h: 86, body: 100 },
+  /* THE PRESENT SIZE (`character/sizes.ts`): the pages before home draw the
+     creature at home's size, so arriving home does not change it. */
+  large: { w: 140, h: 104, body: CREATURE_PRESENT },
 };
 /** The body is drawn once at this size and scaled to each slot. */
 const DRAWN = FOOTPRINT.large.body;

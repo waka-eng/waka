@@ -18,9 +18,10 @@ import { OWNER_BEING } from '../character/body';
 import { restPose } from '../character/raster';
 import { rampFromCss } from '../canvas/palette';
 import { ArtifactLayoutError, wrapArtifactText } from './principle-artifact';
+import { CREATURE_PRESENT } from '../character/sizes';
 
 /** The picture as the sheet lays it out, in CSS px (claims.css `.waka-week-*`). */
-export const WEEK_PICTURE = { width: 390, height: 693, wordsTop: 144, wordsWidth: 318, being: 104, beingCenterY: 520 } as const;
+export const WEEK_PICTURE = { width: 390, height: 693, wordsTop: 144, wordsWidth: 318, being: CREATURE_PRESENT, beingCenterY: 513 } as const;
 const OUT = { width: 1080, height: 1920 } as const;
 const K = OUT.width / WEEK_PICTURE.width;
 /** The reveal's measures at 390: label 13, line 28 on 1.3, gaps 16. */

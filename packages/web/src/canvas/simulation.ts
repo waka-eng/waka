@@ -122,6 +122,7 @@ import { monthTag } from "../lib/words";
 import { savingLight } from "../lib/aliveness";
 import type { AgentBundle } from "../lib/agent-contract";
 import type { Evidence, Inspiration, Signal } from "../lib/data";
+import { CREATURE_PRESENT } from "../character/sizes";
 /**
  * ── THE LOOP IMPORTED SIX ROOM SHAPES AND NOW IMPORTS NONE (2026-10-15) ──
  *
@@ -251,7 +252,7 @@ export const SELF_WALL_NAME = "Me";
  * `CHAR_MIN` stood here: the floor the body shrank to when headquarters ran
  * out of room. Nothing shrinks now, so there is no floor to name.
  */
-const CHAR_SIZE = 120;
+const CHAR_SIZE = CREATURE_PRESENT;
 /**
  * THE TWO CONSTANTS THAT REPLACED TWO MEASUREMENTS.
  *

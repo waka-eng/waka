@@ -47,7 +47,6 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { useMediaQuery } from "../lib/use-media-query";
 import type { FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { CreatureStage } from "../components/onboarding/CreatureStage";
@@ -70,6 +69,7 @@ import { applyDocumentLocale, formatMessage, isSupportedLocale, readStoredLocale
 import type { MessageKey, SupportedLocale } from "../lib/locales";
 import { resolveRedirect, safeInAppPath } from "../lib/sign-in-destination";
 import { insideKakaoTalk } from "../lib/in-app-browser";
+import { CREATURE_PRESENT } from "../character/sizes";
 
 /**
  * THE ONE WAY BACK OUT OF THE DOOR, and why there is exactly one.
@@ -607,13 +607,11 @@ function OrDivider({ locale = readStoredLocale() }: { locale?: SupportedLocale }
 // Page shell
 // ---------------------------------------------------------------------------
 
-/** The creature is drawn at its size rather than scaled, so the size is
-    chosen here: larger on a wide window, smaller on a short one (a 1280x720
-    laptop, a phone browser with its bars showing) so "Create account" and
-    its verification still fit above the fold. `door.css` sizes the hero to
-    match under the same two queries. */
-const WIDE_DOOR = "(min-width: 720px)";
-const SHORT_DOOR = "(max-height: 800px)";
+/* THE CREATURE IS NOT SIZED FROM THE WINDOW (2026-12-26, `character/sizes.ts`):
+   it stood at 112 here, 140 on a wide window and 96 on a short one. It is
+   the one present size. `door.css` still steps the hero's room, the
+   headline and the wells down on a short window; the body is not among
+   the things that step. */
 
 type Mode = "login" | "signup";
 
@@ -740,8 +738,6 @@ function TodaysDoor({ passkeys }: { passkeys: boolean }): JSX.Element {
     title.current?.focus();
     lightFocus();
   }, [mode, switched]);
-  const wide = useMediaQuery(WIDE_DOOR);
-  const short = useMediaQuery(SHORT_DOOR);
   return (
     <main
       ref={shell}
@@ -776,7 +772,7 @@ function TodaysDoor({ passkeys }: { passkeys: boolean }): JSX.Element {
         {/* LARGER NOW (sign-in board): the creature is the first thing anybody
             meets, and at 88 it read as an icon above a form. */}
         <div className="waka-door-hero">
-          <Companion size={short ? 96 : wide ? 140 : 112} />
+          <Companion size={CREATURE_PRESENT} />
         </div>
         {/* ONE THING SAID ONCE (craft audit, 2026-11-26). The door said
             "WAKA" over the title, then the title, then a subtitle restating

@@ -107,6 +107,7 @@ import {FILE_ACCEPT,FileRefused,MAX_MESSAGE_ATTACHMENTS,fileSizeWords,inspectAtt
 import {attachmentLabel} from '../lib/attachment-label';
 import {inspectInspirationPhoto,PhotoRefused} from '../lib/inspiration-photo';
 import {formatMessage,type MessageKey} from '../lib/locales';
+import {CREATURE_MARK} from '../character/sizes';
 
 
 /* ═══ ONE PHOTO OR FILE ON ITS WAY INTO A MESSAGE ═════════════════════════
@@ -894,7 +895,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
           quiet mark in the corner, where home keeps its own.
           REPLACES 2026-11-30 "the creature settles small at the top" and
           "Past chats is the one quiet word under the creature". */}
-      {empty?<div className="chat-creature" data-empty="1"><Companion size={mobile?60:72} label="WAKA"/></div>:null}
+      {empty?<div className="chat-creature" data-empty="1"><Companion size={CREATURE_MARK} label="WAKA"/></div>:null}
       {onPastChats?<button type="button" className="chat-past" aria-label={say('worldPastChats')} title={say('worldPastChats')} onClick={onPastChats}><HomeActionIcon kind="bubble"/></button>:null}
       {error?<div className="chat-notice" role="alert">{error} {limitReached
         ? onHistory?<button type="button" onClick={onHistory}>{say('worldPastChats')}</button>:null

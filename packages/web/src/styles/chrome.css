@@ -788,7 +788,6 @@ a:focus-visible {
    written to REPLACE wrapper entries and nobody noticed they added nothing.
    The rename made that unmissable: a part reading "the settings heading's
    settings eyebrow" is the same redundancy with the quiet name taken off. */
-.login-eyebrow,
 .field-label {
   color: var(--w-muted);
 }
@@ -1143,8 +1142,7 @@ body .login-shell .field-input {
    button is misplaced". So the native arrow goes, and a drawn one sits
    inside the same inset the text keeps on the left. */
 body select.field-input,
-body .waka-account-field select,
-body .waka-mcp-choice select {
+body .waka-account-field select {
   appearance: none;
   -webkit-appearance: none;
   padding-right: calc(var(--sp-14) + 18px);
@@ -1158,8 +1156,7 @@ body .waka-mcp-choice select {
    boxed selects keep their words `--sp-12` in from the left edge, so the
    arrow sits `--sp-12` in from the right, and the words stop a full inset
    short of it. */
-body .waka-account-field select,
-body .waka-mcp-choice select {
+body .waka-account-field select {
   padding-right: calc(var(--sp-12) * 2 + 12px);
   background-position: right var(--sp-12) center;
 }
@@ -1366,8 +1363,7 @@ body .login-subtitle {
   font-size: var(--t-ui);
 }
 /* labels name the thing under them: they may be quiet, not faint */
-body .field-label,
-body .login-eyebrow {
+body .field-label {
   color: rgba(242, 236, 225, 0.66);
 }
 /* what you typed is the loudest thing in the form, because it is yours */
@@ -1580,14 +1576,6 @@ body .login-shell .login-footer {
  * occupy the same shape — a shelf of mixed rectangles is the thing that made
  * the old list read as debris rather than as a set.
  */
-.jar-shelf {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
-  gap: var(--sp-8);
-  list-style: none;
-  margin: var(--sp-16) 0 0;
-  padding: 0;
-}
 
 .jar-tile {
   position: relative;
@@ -1793,7 +1781,6 @@ button.jar-tile-face,
 .jar-thing-share footer { border-top:1px solid var(--w-edge); padding-top:var(--sp-12); }
 .jar-share-stage { display:grid; place-items:center; min-height:min(60vw,320px); }
 .jar-share-stage img { display:block; width:100%; max-height:min(58dvh,560px); object-fit:contain; border-radius:var(--sp-8); }
-.jar-share-row { display:flex; align-items:center; justify-content:space-between; gap:var(--sp-12); flex-wrap:wrap; }
 .jar-thing-share .jar-share-name { flex-direction:row; align-items:center; min-height:var(--sp-44); }
 .jar-share-wording { display:flex; flex-direction:column; gap:var(--sp-8); }
 .jar-share-actions { display:flex; gap:var(--sp-8); margin-inline-start:auto; }

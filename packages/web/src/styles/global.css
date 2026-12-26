@@ -159,14 +159,6 @@
   }
 }
 
-@media (max-width: 760px) {
-
-  }
-
-@media (max-width: 900px) {
-
-  }
-
 
 /* -----------------------------------------------------------------------
  * Reset + global baseline
@@ -427,10 +419,6 @@ html.waka-still body {
 }
 
 
-@media (max-width: 760px) {
-  }
-
-
 @keyframes histSlide {
   from {
     transform: translateX(100%);
@@ -609,9 +597,6 @@ html.waka-still body {
   background: var(--cell);
   border: var(--border-hairline);
   padding: var(--sp-40) 36px;
-}.login-eyebrow {
-  color: var(--muted);
-  margin: 0 0 var(--sp-14) 0;
 }
 
 
@@ -663,16 +648,6 @@ html.waka-still body {
 
 /* The one verb a banner can carry — "Try again" — wearing the banner's own
    words rather than a second button shape beside them. */
-.form-error-action {
-  font: inherit;
-  color: inherit;
-  background: none;
-  border: 0;
-  padding: 0;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
 
 /* ═══ `.form-success` AND `.btn-destructive` ARE GONE FROM THIS FILE ════
    Both were `Profile.tsx`'s, and `Profile.tsx` was deleted on 2026-10-11
@@ -793,11 +768,6 @@ button.login-link { text-decoration: none; }
   justify-content: center;
   overflow: hidden;
 }
-
-
-@media (max-width: 760px) {
-
-  }
 
 
 @keyframes ncSaveSavedFlash {
@@ -980,9 +950,6 @@ button.login-link { text-decoration: none; }
   }
 }
 
-@media (max-width: 760px) {
-}
-
 /* -----------------------------------------------------------------------
  * Mobile craft pass
  *
@@ -1127,18 +1094,10 @@ textarea {
 
 
 /* Coarse pointers have no hover, so nothing may hide behind one. */
-@media (hover: none) {
-  }
 
 /* Motion is the whole idea here, but it is not worth making anyone ill. */
-@media (prefers-reduced-motion: reduce) {
-}
 
 /* The wall is centred; on a narrow screen the rail would sit on top of it. */
-@media (max-width: 720px) {
-  
-  
-  }
 
 
 /* ---------------------------------------------------------------------------
@@ -1164,13 +1123,6 @@ textarea {
    class-name sweep, which is why it is called out rather than counted:
    `@keyframes` is the one kind of dead CSS in this tree that neither
    `e2e:dead-css` nor the review's own class resolver can see. */
-
-
-@media (prefers-reduced-motion: reduce) {
-}
-
-@media (max-width: 520px) {
-}
 
 /* ---------------------------------------------------------------------------
    Grouped lists (memories, connections)

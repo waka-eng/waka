@@ -75,7 +75,7 @@ body .login-shell.waka-door .waka-door-hero {
   grid-template: 100% / 100%;
   place-items: center;
   align-self: stretch;
-  height: 128px;
+  height: 136px;
 }
 /* the aura reaches past the hero, as light does; the words and controls sit
    above it, never under it */
@@ -359,31 +359,6 @@ body .login-shell.waka-door .login-card .btn-google:active:not(:disabled) {
    language). The chosen one is lit, light being the only meaning channel
    (founder, 2026-11-29: "the chosen one barely differs"): a lit edge, a
    soft bloom and full ink; the other stays in dim ink with no glow. ---------- */
-body .login-shell.waka-door .waka-door-choices {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-body .login-shell.waka-door .login-card .waka-door-choices > .btn-google + .btn-google { margin-top: 0; }
-body .login-shell.waka-door .login-card .waka-door-choices > .btn-google[aria-checked="false"] {
-  color: rgba(242, 236, 225, 0.5);
-  text-shadow: none;
-  box-shadow: inset 0 0 0 1px rgba(255, 242, 220, 0.04), 0 10px 26px rgba(0, 0, 0, 0.3);
-}
-body .login-shell.waka-door .login-card .waka-door-choices > .btn-google[aria-checked="true"] {
-  color: var(--w-ink);
-  text-shadow: 0 0 14px rgba(255, 242, 220, 0.55);
-  background:
-    radial-gradient(70% 90% at 50% 0%, rgba(255, 250, 240, 0.16), transparent 70%),
-    radial-gradient(130% 160% at 50% -20%, rgba(255, 242, 220, 0.12), rgba(255, 242, 220, 0.04) 55%),
-    rgba(14, 18, 30, 0.7);
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 242, 220, 0.42),
-    0 0 1px 1px rgba(226, 214, 194, 0.25),
-    0 0 26px rgba(255, 242, 220, 0.2),
-    0 0 56px rgba(255, 242, 220, 0.09),
-    0 10px 26px rgba(0, 0, 0, 0.3);
-}
 body .login-shell.waka-door .login-card .btn-google__icon {
   width: 17px;
   height: 17px;
@@ -510,12 +485,12 @@ body .login-shell.waka-door .login-card .waka-legal-links a:focus-visible {
 
 /* A SHORT WINDOW (a 1280x720 laptop, a phone browser with its bars showing,
    390x664): "Create account" with its verification has to fit above the
-   fold, so the creature (drawn at 96 by `Login.tsx` under the same query),
-   the hero, the headline and the wells all step down. Declared after the
+   fold, so the headline and the wells step down. The creature keeps its
+   one size (`character/sizes.ts`) and the hero its room for it: at 104 the
+   body stood on the headline (pictured, 2026-12-26). Declared after the
    wide rules so it wins on a short wide window. Audit f2afcbe2. */
 @media (max-height: 800px) {
   body .login-shell.waka-door { padding-block: 8px 16px; }
-  body .login-shell.waka-door .waka-door-hero { height: 104px; }
   body .login-shell.waka-door .waka-door-hero::before { width: 220px; height: 220px; }
   body .login-shell.waka-door .login-title { font-size: 26px; }
   body .login-shell.waka-door .waka-door-panel { margin-top: 20px; }

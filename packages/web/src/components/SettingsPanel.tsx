@@ -145,46 +145,51 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
         {say("settingsDeveloper")}
       </button> : null}
       </> : open === "account" ? <>
-      <section className="waka-settings-section" aria-label={say("settingsGroupAccount")}>
-        {/* WHO THIS IS. Not editable: the address identifies the account
-            and changing it is a different act with its own verification.
-            Shown as a read-only value under its own label, like the fields. */}
-        {props.email ? <div className="waka-account-field waka-settings-fact">
-          <span>{say("settingsEmailLabel")}</span>
-          <p className="waka-settings-who">{props.email}</p>
-        </div> : null}
+      {/* ═══ ONE LIST, AS SETTINGS IS (the second whole-flow walk, 2026-12-26) ═══
+          "Placement should also optimize for simplicity and beauty and
+          consistent across entire experience." Settings was one divided
+          list, this page three bordered fields over two more lists, and
+          Developer two cards. All three are the one list now: here the
+          address, the name and the language are rows of it (a small label
+          over the value, the field with no box of its own), then devices,
+          password and, last and quieter, delete. Every control is where it
+          was. */}
+      <section className="waka-settings-section waka-settings-block" aria-label={say("settingsGroupAccount")}>
+        <div className="waka-settings-list">
+          {/* WHO THIS IS. Not editable: the address identifies the account
+              and changing it is a different act with its own verification. */}
+          {props.email ? <div className="waka-account-field waka-settings-field waka-settings-fact">
+            <span>{say("settingsEmailLabel")}</span>
+            <p className="waka-settings-who">{props.email}</p>
+          </div> : null}
 
-        <label className="waka-account-field">
-          <span>{say("profileNickname")}</span>
-          <input type="text" value={props.name} aria-busy={props.nameBusy} autoComplete="name"
-            onChange={(event) => props.onName(event.currentTarget.value)} />
-        </label>
+          <label className="waka-account-field waka-settings-field">
+            <span>{say("profileNickname")}</span>
+            <input type="text" value={props.name} aria-busy={props.nameBusy} autoComplete="name"
+              onChange={(event) => props.onName(event.currentTarget.value)} />
+          </label>
 
-        <label className="waka-account-field">
-          <span>{say("profileLanguageLabel")}</span>
-          {/* STRIPPED: "The language WAKA uses with you." under the label.
-              Founder, 2026-11-12: "strip all unnecessary descriptive text across the experience". */}
-          <select value={props.locale} disabled={props.localeBusy}
-            onChange={(event) => props.onLocale(event.currentTarget.value as SupportedLocale)}>
-            {supportedLocales.map((option) => (
-              <option key={option.code} value={option.code}>{option.nativeLabel}</option>
-            ))}
-          </select>
-        </label>
-
+          <label className="waka-account-field waka-settings-field">
+            <span>{say("profileLanguageLabel")}</span>
+            {/* STRIPPED: "The language WAKA uses with you." under the label.
+                Founder, 2026-11-12: "strip all unnecessary descriptive text across the experience". */}
+            <select value={props.locale} disabled={props.localeBusy}
+              onChange={(event) => props.onLocale(event.currentTarget.value as SupportedLocale)}>
+              {supportedLocales.map((option) => (
+                <option key={option.code} value={option.code}>{option.nativeLabel}</option>
+              ))}
+            </select>
+          </label>
+          {groups}
+          {/* DELETE ACCOUNT AT THE VERY BOTTOM OF ACCOUNT, as iOS keeps it: never
+              on the overview, one page and two presses away. */}
+          {danger}
+        </div>
         {props.failed ? (
           <span className="waka-account-failed" role="alert">{say("profileSaveError")}</span>
         ) : null}
       </section>
       <PasskeysControl locale={props.locale} />
-      <section className="waka-settings-section waka-settings-block" aria-label={say("profileChangePassword")}>
-        <div className="waka-settings-list">{groups}</div>
-      </section>
-      {/* DELETE ACCOUNT AT THE VERY BOTTOM OF ACCOUNT, as iOS keeps it: never
-          on the overview, one page and two presses away. */}
-      <section className="waka-settings-section waka-settings-block waka-settings-leave">
-        <div className="waka-settings-list">{danger}</div>
-      </section>
       </> : <>{groups}{danger}<Group id="info" open={open} setOpen={setOpen} label={say("worldHowItWorksTitle")}><HowItWorksBody locale={props.locale} /></Group>
         <Group id="terms" open={open} setOpen={setOpen} label={say("legalTermsLink")}><Suspense fallback={null}><LegalArticle kind="terms" /></Suspense></Group>
         <Group id="privacy" open={open} setOpen={setOpen} label={say("legalPrivacyLink")}><Suspense fallback={null}><LegalArticle kind="privacy" /></Suspense></Group></>}
@@ -276,16 +281,18 @@ function PasswordChangeForm({ locale }: { locale: SupportedLocale }): JSX.Elemen
 
   return <form className="waka-settings-body" aria-busy={submitting}
     onSubmit={event => { event.preventDefault(); void submit(); }}>
-    <label className="waka-account-field">
-      <span>{say("profileCurrentPassword")}</span>
-      <input type="password" autoComplete="current-password" required maxLength={200}
-        value={currentPassword} disabled={submitting} onChange={event => setCurrentPassword(event.currentTarget.value)} />
-    </label>
-    <label className="waka-account-field">
-      <span>{say("profileNewPassword")}</span>
-      <input type="password" autoComplete="new-password" required minLength={8} maxLength={200}
-        value={newPassword} disabled={submitting} onChange={event => setNewPassword(event.currentTarget.value)} />
-    </label>
+    <div className="waka-settings-section waka-settings-block"><div className="waka-settings-list">
+      <label className="waka-account-field waka-settings-field">
+        <span>{say("profileCurrentPassword")}</span>
+        <input type="password" autoComplete="current-password" required maxLength={200}
+          value={currentPassword} disabled={submitting} onChange={event => setCurrentPassword(event.currentTarget.value)} />
+      </label>
+      <label className="waka-account-field waka-settings-field">
+        <span>{say("profileNewPassword")}</span>
+        <input type="password" autoComplete="new-password" required minLength={8} maxLength={200}
+          value={newPassword} disabled={submitting} onChange={event => setNewPassword(event.currentTarget.value)} />
+      </label>
+    </div></div>
     <p className="waka-settings-note">{say("profilePasswordRevokesSessions")}</p>
     {notice ? <p className="waka-settings-note" role={notice === "profilePasswordChanged" ? "status" : "alert"}>{say(notice)}</p> : null}
     <div className="waka-session-actions">

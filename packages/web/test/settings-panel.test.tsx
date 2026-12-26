@@ -244,7 +244,7 @@ it("is one list with no headings, keeps every control, and ends in the quiet Dev
     expect(host.querySelectorAll(".waka-settings-list").length).toBe(1);
     const rows = [...host.querySelectorAll(".waka-settings-list .waka-settings-row")].map((row) => row.textContent);
     expect(rows).toEqual(locale === "en-US"
-      ? ["Someonesomeone@example.test", "Download my data", "Bring in saves from other apps", "Trash", "How WAKA works", "Terms of Service", "Privacy Policy", "Sign out"]
+      ? ["Someonesomeone@example.test", "Download my data", "Bring in inspirations from other apps", "Trash", "How WAKA works", "Terms of Service", "Privacy Policy", "Sign out"]
       : ["Someonesomeone@example.test", "내 데이터 받기", "다른 앱에 저장한 것 가져오기", "휴지통", "WAKA 이용 방법", "이용약관(영문)", "개인정보 처리방침(영문)", "로그아웃"]);
     const buttons = [...host.querySelectorAll<HTMLButtonElement>("button")];
     const developer = buttons.at(-1)!;

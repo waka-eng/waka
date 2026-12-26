@@ -242,14 +242,14 @@ it('never stands in front of a pattern the bubble is already asking about', asyn
 });
 
 /* THE LASTING DOOR (goal: principles-as-context, Phase 5). After the ask is
-   answered, Settings' "Bring in saves from other apps" has the creature ask
+   answered, Settings' "Bring in inspirations from other apps" has the creature ask
    again, with the same acts, and a pick still makes one save per photo. */
 it('asks again from Settings after the day-one ask was answered, and brings each pick in as its own save', async () => {
   world = await mountWorld(FACTS); await settle();
   await act(async () => act_('Not now')!.click()); await settle();
   expect(bubble()).not.toContain('Saved things in other apps?');
   await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Settings"]')!.click()); await settle();
-  const row = [...document.querySelectorAll<HTMLButtonElement>('.waka-settings-row')].find(button => button.textContent?.trim() === 'Bring in saves from other apps');
+  const row = [...document.querySelectorAll<HTMLButtonElement>('.waka-settings-row')].find(button => button.textContent?.trim() === 'Bring in inspirations from other apps');
   expect(row, 'Settings has no door to bring saves in').toBeTruthy();
   await act(async () => row!.click()); await settle();
   expect(document.querySelector('.waka-settings-row'), 'Settings stayed open over the ask').toBeNull();
