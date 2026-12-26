@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { DialogSurface } from './DialogSurface';
 import { SurfaceHeader } from './SurfaceHeader';
 import { BreathWords } from './BreathWords';
+import { GroundSaves, type GroundSaveCard } from './GroundSaves';
 import { t, type SupportedLocale } from '../lib/locales';
 
 import type { ReadingDetailActions } from './ReadingDetails';
@@ -17,11 +18,19 @@ const ReadingDetails = lazy(() => import('./ReadingDetails'));
  * creature that said it, and its acts are one row at its foot. Why? and
  * Chat about this in words, Share and Edit as icons after them.
  *
+ * REPLACED, 2026-12-26 (founder: "this current top of mind feels so complex
+ * and not wow"). The bubble no longer has to hold everything in words. The
+ * lead is ONE short sentence, and under it stand the two or three of the
+ * person's own saves it rests on (`grounds`, see `GroundSaves`), each opened
+ * by a press. The cards are the Why, so home passes no Why? act beside
+ * them. A reading written before this is still long: it is clamped with its
+ * foot faded, and a press shows the whole of it, as since 2026-12-10.
+ *
  * EDIT IS THE ONE PAGE. Rewriting needs a field and room to type, so Edit
  * opens the quiet page with the words already in the field; leaving it with
  * unsaved words asks first.
  */
-export function ReadingBubbleText({ text, locale, onShare, onChat, chatDisabled, details, why, whyLabel, onWhy, onNotQuite }: {
+export function ReadingBubbleText({ text, locale, onShare, onChat, chatDisabled, details, why, whyLabel, onWhy, onNotQuite, grounds, onOpenGround }: {
   text: string; locale: SupportedLocale;
   onShare?: () => void; onChat?: () => void; chatDisabled?: boolean; details?: ReadingDetailActions;
   /** The saves the read rests on, by their own words. */
@@ -34,6 +43,10 @@ export function ReadingBubbleText({ text, locale, onShare, onChat, chatDisabled,
   whyLabel?: string;
   /** "Not quite": the person says the read is off, and says what is closer. */
   onNotQuite?: () => void;
+  /** The saves this line rests on, shown under it as saves (2026-12-26). */
+  grounds?: readonly GroundSaveCard[];
+  /** Opens one of them, through home's own open-a-save path. */
+  onOpenGround?: (id: string) => void;
 }) {
   const [editing, setEditing] = useState<{ text: string; details: ReadingDetailActions } | null>(null);
   const [editState, setEditState] = useState({ dirty: false, busy: false });
@@ -90,6 +103,7 @@ export function ReadingBubbleText({ text, locale, onShare, onChat, chatDisabled,
         onKeyDown={event => { if (event.key === 'Enter' && moreBelow) { event.preventDefault(); setWhole(true); } }}
         onPointerDown={event => { from.current = { x: event.clientX, y: event.clientY, at: event.timeStamp }; if (onShare || edit || onNotQuite) hold(); }} onPointerUp={lift} onPointerLeave={letGo} onPointerCancel={letGo}><BreathWords text={text} /></span>
     </span>
+    {grounds?.length ? <GroundSaves saves={grounds} locale={locale} onOpen={onOpenGround} /> : null}
     {hasWhy || onChat || onShare || edit || onNotQuite ? <span className="jar-char-bubble-acts">
       {hasWhy && onWhy ? <button type="button" className="jar-char-bubble-act" onClick={onWhy}>{whyLabel ?? say('worldReadingWhy')}</button> : null}
       {onChat ? <button type="button" className="jar-char-bubble-act" disabled={chatDisabled} onClick={onChat}>

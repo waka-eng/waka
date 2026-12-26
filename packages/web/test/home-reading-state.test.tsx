@@ -8,7 +8,8 @@
 import {act} from 'react';
 import {afterEach,beforeAll,beforeEach,expect,it,vi} from 'vitest';
 import {installCanvasStub,setViewport} from './helpers/canvas-stub';
-import {apiMockFrom,dataMockFrom,mountWorld,VIEWER_ID,type MountedWorld, keepBox} from './helpers/render-home';
+import {apiMockFrom,closeOverlay,dataMockFrom,mountWorld,VIEWER_ID,type MountedWorld, keepBox} from './helpers/render-home';
+import {LEAD_GLOW_MS} from '../src/lib/held-lead';
 import type {TopOfMind} from '../src/lib/data';
 import {profileStorageKey} from '../src/lib/profile-storage';
 import {rememberImportAnswer} from '../src/lib/day-one-import';
@@ -137,6 +138,35 @@ it('silently adopts a confirmed completed reading on idle Home without buying mo
   expect(world.container.querySelector('.jar-source-status')).toBeNull();
   expect(sessionStorage.getItem(profileStorageKey({accountId:'owner',profileId:VIEWER_ID},'sourceProcessing')!)).toBeNull();
   expect(refreshTopOfMind).not.toHaveBeenCalled();
+});
+/* THE LINE NEVER CHANGES UNDER YOUR EYES (founder, 2026-12-26: a new top of
+   mind is found by "a soft glow, once", and nothing moves unless the user
+   moved it). The reading above is adopted as before; the BUBBLE keeps the
+   sentence the person is looking at until home is left and come back to,
+   and then lights the new one once. */
+it('holds the bubble\'s line while home is being looked at, then shows the new one with one glow after coming back',async()=>{
+  sessionStorage.setItem(profileStorageKey({accountId:'owner',profileId:VIEWER_ID},'sourceProcessing')!,JSON.stringify({profileId:VIEWER_ID,inspirationId:'source-one'}));
+  vi.mocked(fetchInspirationProcessing).mockResolvedValue({profileId:VIEWER_ID,inspirationId:'source-one',receipt:null,
+    currentMaterialRevision:'1',requestedMaterialRevision:'1',latestDerivedRevision:'1',latestCompletedRevision:'1',superseded:false,
+    phase:'ready',stage:null,runAfter:null,result:{kind:'top_of_mind',topOfMindId:'reading-next',version:2,outcome:'changed'},unavailableAttachments:0,canRetry:false});
+  world=await mountWorld(facts);
+  const said=()=>world!.container.querySelector('.jar-char-bubble--reading .jar-char-bubble-reading')?.textContent;
+  const bubble=()=>world!.container.querySelector('.jar-char-bubble--reading');
+  await act(async()=>reads.requests[0]!.resolve(board()));await world.step(4);
+  expect(said()).toBe('Leave room for a small experiment.');
+  const next={...board('The completed reading arrives quietly.'),id:'reading-next',version:2};
+  next.entries=next.entries.map(entry=>({...entry,id:'entry-next'}));
+  await act(async()=>reads.requests[1]!.resolve(next));await world.step(4);
+  expect(poster()?.textContent).toContain('The completed reading arrives quietly.');
+  expect(said(),'the sentence changed while it was being read').toBe('Leave room for a small experiment.');
+  /* the saves page opens over home and closes again */
+  await act(async()=>world!.container.querySelector<HTMLButtonElement>('.waka-home-bar-saves')!.click());await world.step(4);
+  await closeOverlay(world.container);await world.step(4);
+  expect(said()).toBe('The completed reading arrives quietly.');
+  expect(bubble()?.hasAttribute('data-new-line'),'the new line did not glow').toBe(true);
+  await act(async()=>{await new Promise(resolve=>setTimeout(resolve,LEAD_GLOW_MS+100));});
+  expect(bubble()?.hasAttribute('data-new-line'),'the glow did not settle').toBe(false);
+  expect(said()).toBe('The completed reading arrives quietly.');
 });
 it('retains a completed reading for later when a capture is edited during the final read',async()=>{
   sessionStorage.setItem(profileStorageKey({accountId:'owner',profileId:VIEWER_ID},'sourceProcessing')!,JSON.stringify({profileId:VIEWER_ID,inspirationId:'source-one'}));
