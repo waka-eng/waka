@@ -3,7 +3,7 @@
  * THE WEEK, ON A PHONE (goal `the-week-comes-home`, task E1), pressed end to
  * end: a cohort member opens it during a talk and is typing at once; the
  * moment is the talk on the clock, one tap changes it; "In the cohort" is off
- * until chosen and remembered after; Save sends the save and puts it in the
+ * for every save until chosen; Save sends the save and puts it in the
  * cohort under the moment, and the classmate who kept the same thing is
  * named while "Saved" stands. With no network the save waits and arrives by
  * itself when the network returns. Anyone outside a cohort is sent home; a
@@ -208,7 +208,7 @@ it('a pasted picture joins the save', async () => {
   expect($<HTMLButtonElement>('[data-act="save"]')!.disabled).toBe(false);
 });
 
-it('the talk on the clock, the toggle off until chosen and remembered, and who else named', async () => {
+it('the talk on the clock, the toggle off for every save until chosen, and who else named', async () => {
   net.who = [{ profileId: 'p-b', name: '학생 B', hue: 200 }];
   await open();
   const moment = $<HTMLButtonElement>('[data-act="moment"]')!;
@@ -235,11 +235,12 @@ it('the talk on the clock, the toggle off until chosen and remembered, and who e
   expect([...host.querySelectorAll('.waka-who-else-name')].map((li) => li.textContent)).toEqual(['학생 B']);
   expect($<HTMLTextAreaElement>('.waka-phone-week-field')!.value).toBe('');
 
-  /* the choice is remembered for this profile */
+  /* the next save starts private again, now and when the page is opened again */
+  expect($<HTMLInputElement>('[data-act="in-cohort"]')!.checked).toBe(false);
   await act(async () => root.unmount());
   root = createRoot(host);
   await open();
-  expect($<HTMLInputElement>('[data-act="in-cohort"]')!.checked).toBe(true);
+  expect($<HTMLInputElement>('[data-act="in-cohort"]')!.checked).toBe(false);
 });
 
 it('a private save is never put in the cohort', async () => {
