@@ -563,6 +563,33 @@
 .onb .onb-unfold .login-recover { display: block; margin-top: var(--sp-4); color: var(--onb-ink-soft); }
 .onb-well-label { display: block; width: 100%; }
 
+/* ─── WORDS TO READ, IN THE CREATURE'S PLACE (`Door.tsx`, 2026-12-26) ───
+   A notice somebody says yes to, or steps to follow. A bubble cannot hold
+   it, so it is the one block on its page: the name of what it is about,
+   then the words, each part under its own name. It takes the room the
+   creature and its bubble take elsewhere and scrolls INSIDE itself, so the
+   pebble under it stands where every other page's pebble stands. */
+.onb-read { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; width: 100%; max-width: var(--onb-act); align-self: center; padding-bottom: var(--sp-20); }
+.onb-entry:has(.onb-read) .onb-stage { height: 100dvh; }
+.onb .onb-read > h1 { flex: none; margin: 0; color: var(--onb-ink); font-size: var(--t-bubble-reading); font-weight: 400; line-height: 1.2; letter-spacing: 0; }
+.onb .onb-read-words {
+  flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  display: flex; flex-direction: column; gap: var(--sp-14); margin: var(--sp-12) 0 0; padding: 0 0 var(--sp-24); list-style: none;
+  color: var(--onb-ink-soft); font-size: var(--t-body); line-height: 1.55; text-align: start; outline: none;
+  /* what continues below the fold fades into the ground, so it reads as more */
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--sp-28)), transparent);
+}
+.onb .onb-read-words:focus-visible { box-shadow: inset 2px 0 0 rgba(255, 242, 220, 0.6); }
+.onb .onb-read-words p { margin: 0; }
+.onb .onb-read-words b { display: block; margin-bottom: var(--sp-2); color: var(--onb-ink); font-weight: 500; }
+.onb .onb-read-steps > li { display: flex; flex-direction: column; gap: var(--sp-12); }
+/* a few quiet words above the pebble, for the one browser that needs them */
+.onb .onb-ways-hint { margin: 0; color: var(--onb-ink-quiet); font-size: var(--t-ui); line-height: 1.5; text-align: center; }
+/* the pebble as a link */
+.onb a.onb-peb, .onb a.onb-peb:visited { color: var(--onb-ink); }
+.onb a.onb-peb--lit, .onb a.onb-peb--lit:visited { color: #11131a; }
+.onb a.onb-quiet, .onb a.onb-quiet:visited { color: var(--onb-quiet-ink); }
+
 @media (min-width: 900px) {
   .onb-entry .onb-stage { max-width: 680px; }
   .onb .onb-entry-bubble { max-width: 480px; }

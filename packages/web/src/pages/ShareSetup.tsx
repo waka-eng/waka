@@ -52,33 +52,31 @@ export default function ShareSetup() {
   /* ONE STEP AT A TIME: the key; then, with it in hand, the Shortcut and how
      to use it; and once a key is live, that it is, and the way to end it. */
   const step = made ? "add" : live.length ? "on" : "key";
-  const home = <Link to="/week" className="waka-door-aside">{say("cohortJoinContinue")}</Link>;
+  const home = <Link to="/week" className="onb-quiet">{say("cohortJoinContinue")}</Link>;
+  const lang = locale === "ko-KR" ? "ko" : "en";
+  const above = failed ? <p className="form-error" role="alert">{say("shareSetupFailed")}</p> : null;
+  if (step === "key") return (
+    <Door lang={lang} say={{ key: "share-key", line: say("shareSetupTitle"), note: say("shareSetupWhat"), titleId: "share-title" }} above={above}
+      act={<button type="button" className="onb-peb onb-peb--lit" data-act="make-key" disabled={busy}
+        onClick={() => void act(async () => setMade((await createProfileKey({ id: person, type: "human" }, "iPhone", "share")).secret))}>{say("shareSetupMake")}</button>}
+      quiet={home} />
+  );
+  if (step === "on") return (
+    <Door lang={lang} say={{ key: "share-on", line: say("shareSetupOn"), titleId: "share-title" }} above={above}
+      act={<Link to="/week" className="onb-peb onb-peb--lit" data-act="continue">{say("cohortJoinContinue")}</Link>}
+      quiet={<button type="button" className="onb-quiet" data-act="disconnect" disabled={busy}
+        onClick={() => void act(async () => { for (const key of live) await revokeProfileKey({ id: person, type: "human" }, key.id); setMade(null); setLive([]); })}>{say("shareSetupOff")}</button>} />
+  );
   return (
-    <Door lang={locale === "ko-KR" ? "ko" : "en"} label="share-title" thinking={busy} reading={step === "add"} foot={<>
-      {failed ? <p className="form-error" role="alert">{say("shareSetupFailed")}</p> : null}
-      {step === "key" ? <>
-        <button type="button" className="btn-primary btn-doorway" data-act="make-key" disabled={busy}
-          onClick={() => void act(async () => setMade((await createProfileKey({ id: person, type: "human" }, "iPhone", "share")).secret))}>{say("shareSetupMake")}</button>
-        {home}
-      </> : step === "add" ? <>
-        <a className="btn-primary btn-doorway" data-act="get-shortcut" href={SHARE_SHORTCUT_URL}>{say("shareSetupGet")}</a>
-        {home}
-      </> : <>
-        <Link to="/week" className="btn-primary btn-doorway" data-act="continue">{say("cohortJoinContinue")}</Link>
-        <button type="button" className="waka-door-aside" data-act="disconnect" disabled={busy}
-          onClick={() => void act(async () => { for (const key of live) await revokeProfileKey({ id: person, type: "human" }, key.id); setMade(null); setLive([]); })}>{say("shareSetupOff")}</button>
-      </>}
-    </>}>
-      <h1 id="share-title" className="login-title">{say("shareSetupTitle")}</h1>
-      {step === "key" ? <p className="login-subtitle">{say("shareSetupWhat")}</p>
-        : step === "on" ? <p className="login-subtitle" role="status">{say("shareSetupOn")}</p>
-        : (
-          <ol className="waka-door-steps">
-            <li><p>{say("shareSetupKey")}</p><McpCopyBlock locale={locale} text={made ?? ""} copyLabel={say("shareSetupCopy")} /></li>
-            <li><p>{say("shareSetupAdd")}</p></li>
-            <li><p>{say("shareSetupUse")}</p></li>
-          </ol>
-        )}
+    <Door lang={lang} above={above}
+      act={<a className="onb-peb onb-peb--lit" data-act="get-shortcut" href={SHARE_SHORTCUT_URL}>{say("shareSetupGet")}</a>}
+      quiet={home}>
+      <h1 id="share-title">{say("shareSetupTitle")}</h1>
+      <ol className="onb-read-words onb-read-steps">
+        <li><p>{say("shareSetupKey")}</p><McpCopyBlock locale={locale} text={made ?? ""} copyLabel={say("shareSetupCopy")} /></li>
+        <li><p>{say("shareSetupAdd")}</p></li>
+        <li><p>{say("shareSetupUse")}</p></li>
+      </ol>
     </Door>
   );
 }

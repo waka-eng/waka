@@ -155,12 +155,17 @@ describe("Korean keeps its words whole, and only Korean", () => {
 });
 
 describe("one left edge inside a card", () => {
-  it("Settings and Connect headings stand on their rows' words, 14px in", () => {
-    expect(
-      declared(".waka-account :is(.waka-settings-block, .waka-connect .waka-settings-section) > .waka-settings-heading", "padding-inline"),
-    ).toEqual(["var(--sp-14)"]);
-    const inset4 = RULES.filter((r) => r.selectors.some((s) => s.endsWith(".waka-settings-heading")) && value(r, "padding-inline") === "var(--sp-4)");
-    expect(inset4.map(where), "the 4px heading inset is back").toEqual([]);
+  /* REPLACED 2026-12-26 (founder: "Every single text and design component
+     must earn its place so we strip out anything not absolutely
+     necessary"; standing permission that day: simplicity wins). This case
+     held Settings' and Connect's small headings 14px in, on their rows'
+     words (2026-11-29). The headings are gone: Settings is one list. What
+     it guards now is that they stay gone, so no edge can drift again. */
+  it("Settings and Connect have no headings to misalign", () => {
+    expect(RULES.filter((r) => r.selectors.some((s) => s.includes(".waka-settings-heading"))).map(where)).toEqual([]);
+    for (const file of ["SettingsPanel.tsx", "ConnectTools.tsx"]) {
+      expect(readFileSync(join(SRC, "components", file), "utf8"), file).not.toContain("waka-settings-heading");
+    }
   });
 
   it("Connect's loading, failure and Retry stand on the same edge", () => {
