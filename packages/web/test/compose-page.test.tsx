@@ -468,8 +468,9 @@ describe('the page, drawn', () => {
 /* ═══ NO MODEL IS ASKED ANYTHING WHILE WRITING OR SAVING ═══════════════════
    Model spend stays on the queue (`model-spend-stays-on-the-queue.test.ts`
    on the API side). On this side: the page imports no API at all, and the
-   creature's "close to" on home is two plain reads — the reaction the save's
-   own queued job wrote, and the earlier saves it is close to. */
+   earlier save the creature shows on home is one plain read: what the
+   save's own queued job wrote, with the save it links to (2026-12-26; it was
+   two reads, the line and then a list of near saves). */
 describe('the page spends nothing', () => {
   const here = dirname(fileURLToPath(import.meta.url));
   const source = (path: string) => readFileSync(resolve(here, '../src', path), 'utf8');
@@ -479,12 +480,12 @@ describe('the page spends nothing', () => {
       expect(source(file), `${file} reaches an API`).not.toMatch(/from ['"][./]*lib\/api(?!\/file-accept)/);
     }
   });
-  it('reads "close to" with plain GETs only', () => {
+  it('reads the earlier save with a plain GET only', () => {
     const home = source('pages/Home.tsx');
-    const at = home.indexOf('"CLOSE TO" (founder, 2026-11-30');
-    expect(at, 'the close-to block moved').toBeGreaterThan(0);
-    const block = home.slice(at, home.indexOf('const closeToShown', at));
+    const at = home.indexOf('"the experience project right after someone saves');
+    expect(at, 'the after-save block moved').toBeGreaterThan(0);
+    const block = home.slice(at, home.indexOf('const keptMoment', at));
     const calls = [...block.matchAll(/\b(fetch|create|update|post|request|ask|derive|generate)[A-Z]\w*\(/g)].map(match => match[0]);
-    expect(calls).toEqual(['fetchCloseSaves(']);
+    expect([...new Set(calls)]).toEqual(['fetchSaveReaction(']);
   });
 });

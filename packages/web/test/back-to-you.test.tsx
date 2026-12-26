@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /**
  * BACK TO YOU (goal `the-week-comes-home`, task E3; plan F2, audit
- * 2026-12-23 finding 4): the last save's line and who else; then the week's
+ * 2026-12-23 finding 4): the last save's earlier save with the one line why
+ * (2026-12-26; the reaction's own line is no longer said) and who else; then the week's
  * reading, asked for by the student ("Read my week"), shown with the saves it
  * rests on, answered Yes / Partly / Not me and, after a Yes or a Partly,
  * known or new. The answer is kept on the server (one per reading): reopening
@@ -49,7 +50,8 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
 }));
 vi.mock('../src/lib/api', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/lib/api')>(),
-  fetchSaveReaction: async () => ({ phase: 'ready', line: '이건 작은 팀 얘기와 이어져요, again', connectsTo: [] }),
+  fetchSaveReaction: async () => ({ phase: 'ready', outcome: 'link_with_why', ask: null,
+    link: { save: { id: 's-0', words: '작은 팀이 더 빨리 배운다', photoId: null, savedAt: '2027-01-20T12:00:00Z' }, why: '이건 작은 팀 얘기와 이어져요, again' } }),
   fetchSaveThemes: async () => [],
   fetchCloseSaves: async () => [],
 }));
@@ -76,6 +78,7 @@ const line = () => host.querySelector('[data-reading] .waka-back-reading-line')?
 it('the last save\'s line and who else, then the week read on request, with its saves; Yes, then known or new', async () => {
   await open();
   expect(host.textContent).toContain('이건 작은 팀 얘기와 이어져요, again');
+  expect(host.querySelector('[data-linked-save="s-0"] .waka-list-lead')?.textContent, 'the earlier save was not shown as that save').toBe('작은 팀이 더 빨리 배운다');
   expect([...host.querySelectorAll('.waka-who-else-name')].map((li) => li.textContent)).toEqual(['학생 B']);
   /* nothing is written until the student asks */
   expect(line()).toBeUndefined();
