@@ -183,7 +183,9 @@ and the pair is stored with the line** (`packages/api/src/lib/lead-collision.ts`
 `docs/generation.md`). What stands under a line written this way is what it
 was written from; older lines keep the serve-time choice. When no pair of
 saves is close in meaning without being the same, no new line is written
-and the current one stays. **Where else to look:** any sentence shown over
+and the current one stays, for at most seven days; a first line, and a line
+older than that, is written the earlier way, because the closeness numbers
+are not yet tested on real saves. **Where else to look:** any sentence shown over
 evidence that was chosen after the sentence (a principle's saves, the weekly
 line's two saves, a chat reply's sources).
 

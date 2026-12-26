@@ -54,7 +54,7 @@ import {
 import {embeddingCandidateRules,type EmbeddingIndexPolicy} from "./embedding-policy.js";
 import { readableEmbeddingSpace } from './embedding-provider.js';
 import { loadSignalVectors } from './signal-vectors.js';
-import { chooseCollision, leadCarriesEachSave, loadCollisionVectors, loadRecentLeads, COLLISION_RECENT_LEADS, COLLISION_SAVE_CHARS,
+import { chooseCollision, leadCarriesEachSave, loadCollisionVectors, loadRecentLeads, COLLISION_HOLD_MAX_DAYS, COLLISION_RECENT_LEADS, COLLISION_SAVE_CHARS,
   type CollisionChoice, type RecentLead } from './lead-collision.js';
 import { centerOnPoolMean, rerankForDistinctness, type PreparedVectors } from './meaning-distinctness.js';
 import { getDb } from "./db.js";
@@ -1557,11 +1557,13 @@ export async function refreshTopOfMindForProfile(
        is no new lead to choose for. */
     const collision = deps.collision !== false && !maintain
       ? await findLeadCollision(tx, input.profileId, selection, quality, revision.embeddingPolicy, deps.collisionVectors ?? loadCollisionVectors) : null;
-    return { revision, preferredLocale, selection, liveBefore, quality, materialAsOf, liveVisible, maintain, distant, collision };
+    return { revision, preferredLocale, selection, liveBefore, quality, materialAsOf, liveVisible, maintain, distant, collision,
+      // When the standing reading was last written or rewritten (never a no-change pass).
+      readingSince: boundary?.createdAt ?? null };
   }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
   if (!snapshot) return { status: 'nothing_to_synthesize', topOfMindId: null, version: 0,
     reason: null, entryCount: 0, droppedCitations: 0, lockViolations: 0 };
-  const { revision, preferredLocale, selection, liveBefore, quality, materialAsOf, liveVisible, maintain, distant, collision } = snapshot;
+  const { revision, preferredLocale, selection, liveBefore, quality, materialAsOf, liveVisible, maintain, distant, collision, readingSince } = snapshot;
   const lockedBefore = (liveBefore?.entries ?? []).filter(
     (entry) => (entry.lockedAt !== null || entry.pinnedAt !== null) && entry.dismissedAt === null,
   );
@@ -1574,19 +1576,26 @@ export async function refreshTopOfMindForProfile(
     (distinctReadingOrigins(pickedIds, quality) >= 2 && readingOccasions(pickedIds, quality) >= 2)
     ? selection.signals : [];
   const provisional = selection.provisional;
-  /* THE GATE MAY SURFACE NOTHING. Closeness was measured and no pair of
-     saves qualifies: no new lead is written. A standing reading is kept as
-     it is (its support is still reviewed); with no reading yet nothing is
-     written and the early guess keeps speaking. `unmeasured` (no readable
-     vectors) is not this: the refresh then writes as it did before. */
-  const holdLead = selected.length > 0 && collision?.choice.status === 'none';
+  /* THE GATE MAY SURFACE NOTHING, AND IT FAILS SAFE (2026-12-26). Closeness
+     was measured and no pair of saves qualifies. The band is not calibrated
+     on real saves, so the gate may only ever HOLD a reading that is already
+     there and still fresh:
+       - a standing reading written within `COLLISION_HOLD_MAX_DAYS` is kept
+         as it is (its support is still reviewed) and no writer is called;
+       - with no reading visible, or a standing one older than that, the
+         refresh writes exactly as it did before (no pair, serve-time
+         grounds). A new person is never left without a top of mind, and
+         nobody's reading is frozen for good, because of an untested number.
+     `unmeasured` (no readable vectors) also writes as before. */
+  const gateNone = selected.length > 0 && collision?.choice.status === 'none';
+  const standingFresh = liveVisible && readingSince !== null && now.getTime() - readingSince.getTime() < COLLISION_HOLD_MAX_DAYS * MS_PER_DAY;
+  const holdLead = gateNone && standingFresh;
   const chosenPair = selected.length > 0 && collision?.choice.status === 'chosen' ? collision.choice : null;
-  const logCollision = () => console.info('[top-of-mind] lead pair', JSON.stringify({ profileId: input.profileId,
-    // Ids, numbers and labels only: never wording or source text.
-    ...(collision ? collision.choice : { status: 'not_run' }), held: holdLead }));
+  // For the trace: ids, numbers and labels only, never wording or source text.
+  const leadPair = !collision ? null : { ...collision.choice, held: holdLead,
+    ...(gateNone && !holdLead ? { status: liveVisible ? 'none_stale_wrote_as_before' : 'none_first_wrote_as_before' } : {}) };
 
-  if ((selected.length === 0 || holdLead) && liveBefore === null) {
-    if (holdLead) logCollision();
+  if (selected.length === 0 && liveBefore === null) {
     // There is no artifact and nothing to make one from. Recording versions
     // of nothing would fill the chain with entries that say only that the
     // profile is new.
@@ -1926,7 +1935,7 @@ export async function refreshTopOfMindForProfile(
       surfaced: harness.surfaced } : null,
     saves: readerSaves.length, distantGroups: offeredGroups.length,
     // The pair the lead was written from, or why none was: ids, numbers and labels.
-    leadPair: collision ? { ...collision.choice, held: holdLead } : null,
+    leadPair,
     // Selection's redundancy step: how many restatements it held back, and
     // whether the standing vectors were centered (P0-1).
     selection: { offered: selected.length, heldBack: selection.redundant, basis: selection.vectors.basis },

@@ -4,9 +4,10 @@
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): the model provider, with recorded
  * replies, so what the writer is shown and what it answers are
- * deterministic; and the read of the saves' vectors, with plain unit vectors
- * at chosen angles, so the closeness of each pair is known exactly without
- * an embedding space. Selection, the choice of the pair, the gates, the code
+ * deterministic; and, in the refresh tests, the read of the saves' vectors,
+ * with plain unit vectors at chosen angles, so the closeness of each pair is
+ * known exactly without an embedding space. The last tests read real
+ * `inspiration_embeddings` rows through the real loader, mocking nothing. Selection, the choice of the pair, the gates, the code
  * check, the versioned write, the stored column and the served reading all
  * run on real disposable SQL. No live model is called. */
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
@@ -15,6 +16,10 @@ import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.
 import { getLiveTopOfMind } from '../routes/top-of-mind.js';
 import { refreshTopOfMindForProfile, TopOfMindPublicationError } from './top-of-mind-synthesis.js';
 import { TOP_OF_MIND_MAX_MODEL_CALLS } from './top-of-mind-harness.js';
+import { COLLISION_HOLD_MAX_DAYS, loadCollisionVectors } from './lead-collision.js';
+import { readEmbeddingIndexPolicy } from './embedding-index-coordination.js';
+import { EMBEDDING_2_SPACE } from './embedding-2-space.js';
+import { enableFixtureEmbedding2 } from '../../test/helpers/embedding2.js';
 import type { ModelProvider, TopOfMindJudgeInput, TopOfMindJudgeResult, TopOfMindSynthesisInput, TopOfMindSynthesisResult } from './model-provider.js';
 
 let t: TestDatabase;
@@ -167,20 +172,46 @@ it('never lets a secondary entry step up when the lead fails the check', async (
   expect(await liveLead()).toBeUndefined();
 });
 
-it('surfaces nothing when no pair qualifies: no reading is written, and no model is called', async () => {
-  const provider = recordedProvider();
+it('never leaves a new person without a reading: with no pair in the band the first reading is written as before', async () => {
+  const provider = recordedProvider(() => THEME);
   const info = vi.spyOn(console, 'info').mockImplementation(() => {});
   try {
-    // Every pair is a near-duplicate or far apart in meaning.
+    // Vectors are there, but every pair is a near-duplicate or far apart in meaning.
     const result = await refresh(provider, { ...FAR, rubric: 0, home: 90 });
-    expect(result).toMatchObject({ status: 'nothing_to_synthesize', version: 0 });
-    expect(provider.synthesizeTopOfMind).not.toHaveBeenCalled();
-    expect(provider.reviewTopOfMind).not.toHaveBeenCalled();
-    const why = JSON.parse((info.mock.calls as unknown[][]).find(call => call[0] === '[top-of-mind] lead pair')![1] as string);
-    expect(why).toMatchObject({ status: 'none', reason: 'no_pair_in_band', held: true, measured: 9 });
-    expect(why.tooClose + why.tooFar).toBe(36);
+    expect(result).toMatchObject({ status: 'versioned', reason: 'initial', entryCount: 1 });
+    expect(provider.synthesizeTopOfMind.mock.calls.length).toBe(2);
+    expect(provider.synthesizeTopOfMind.mock.calls.every(([call]) => call.collision === undefined)).toBe(true);
+    const logged = assessment(info);
+    expect(logged.leadPair).toMatchObject({ status: 'none_first_wrote_as_before', reason: 'no_pair_in_band', held: false, measured: 9 });
+    expect(logged.leadPair.tooClose + logged.leadPair.tooFar).toBe(36);
+    expect(logged.modelCalls).toMatchObject({ total: 4, candidate: 2, critique: 1, review: 1 });
   } finally { info.mockRestore(); }
-  expect(await liveLead()).toBeUndefined();
+  // Written the old way: nothing stored, so the saves under it are the serve-time choice.
+  expect(await liveLead()).toMatchObject({ body: THEME, ground_save_ids: null });
+  expect((await getLiveTopOfMind(t.db as never, { profileId }))!.entries[0]!.groundSaves.length).toBeGreaterThanOrEqual(2);
+});
+
+it('holds a standing lead only while it is fresh: after seven days with no pair it is written as before', async () => {
+  const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+  const DAY = 24 * 60 * 60 * 1000;
+  try {
+    await refresh(recordedProvider(), RUBRIC_MEETS_HOME);
+    // Versions are stamped by the database clock; set this one to the test's own "now".
+    await t.sql`UPDATE top_of_minds SET created_at=${now.toISOString()} WHERE profile_id=${profileId}`;
+    // Six days on, the only pair is the one already said: held, no writer called.
+    const held = recordedProvider(() => THEME);
+    expect(await refresh(held, RUBRIC_MEETS_HOME, new Date(now.getTime() + (COLLISION_HOLD_MAX_DAYS - 1) * DAY))).toMatchObject({ reason: 'no_change' });
+    expect(held.synthesizeTopOfMind).not.toHaveBeenCalled();
+    expect(assessment(info).leadPair).toMatchObject({ status: 'none', held: true });
+    // A no-change pass does not make the reading younger. On day seven it is written as before.
+    const stale = recordedProvider(() => 'Essays at midnight and the river run keep the same hour.');
+    expect(await refresh(stale, RUBRIC_MEETS_HOME, new Date(now.getTime() + COLLISION_HOLD_MAX_DAYS * DAY))).toMatchObject({ reason: 'regenerated' });
+    expect(stale.synthesizeTopOfMind.mock.calls.length).toBeGreaterThan(0);
+    expect(stale.synthesizeTopOfMind.mock.calls.every(([call]) => call.collision === undefined)).toBe(true);
+    expect(assessment(info).leadPair).toMatchObject({ status: 'none_stale_wrote_as_before', reason: 'already_said', held: false });
+    expect(assessment(info).modelCalls.total).toBeLessThanOrEqual(TOP_OF_MIND_MAX_MODEL_CALLS);
+    expect(await liveLead()).toMatchObject({ body: 'Essays at midnight and the river run keep the same hour.', ground_save_ids: null });
+  } finally { info.mockRestore(); }
 });
 
 it('keeps the standing lead when the only pair was already said, and writes from a new pair when one arrives', async () => {
@@ -237,4 +268,56 @@ it('drops a stored save that is deleted afterwards and falls back to the serve-t
     storedSaveIds: [saves.rubric!, saves.home!] }])).get(entry.id as string)!;
   expect(served.map(save => save.inspirationId)).not.toContain(saves.home);
   expect(served.length).toBeGreaterThanOrEqual(2);
+});
+
+/* ── the vector read itself, on real rows ─────────────────────────────── */
+const axis = (i: number) => Array.from({ length: 768 }, (_, k) => (k === i ? 1 : 0));
+const embed = (owner: string, saveId: string, vector: number[], options: { model?: string; scope?: string } = {}) =>
+  t.sql`INSERT INTO inspiration_embeddings(profile_id,inspiration_id,model,input_scope,dimensions,input_hash,embedding)
+    VALUES(${owner},${saveId},${options.model ?? EMBEDDING_2_SPACE.id},${options.scope ?? 'personal'},${vector.length},'synthetic',${JSON.stringify(vector)}::jsonb)`;
+
+it("reads only this profile's own vectors in the readable space, and nothing when the space is not readable", async () => {
+  const [otherAccount] = await t.sql`INSERT INTO accounts(email) VALUES ('collide-other@example.test') RETURNING id`;
+  const [other] = await t.sql`INSERT INTO profiles(account_id,type,name) VALUES (${otherAccount.id},'human','Other') RETURNING id`;
+  const [theirs] = await t.sql`INSERT INTO inspirations(profile_id,text) VALUES (${other.id},'Someone else, private.') RETURNING id`;
+  await embed(profileId, saves.rubric!, axis(0));
+  await embed(profileId, saves.home!, axis(1));
+  await embed(other.id as string, theirs.id as string, axis(2));
+  // Not readable yet: the profile is not in the validated space, so nothing is read.
+  expect((await loadCollisionVectors(t.db as never, profileId, await readEmbeddingIndexPolicy(t.db as never, profileId), [saves.rubric!, saves.home!])).size).toBe(0);
+  expect((await loadCollisionVectors(t.db as never, profileId, undefined, [saves.rubric!])).size).toBe(0);
+  await enableFixtureEmbedding2(t, profileId);
+  await enableFixtureEmbedding2(t, other.id as string);
+  const policy = await readEmbeddingIndexPolicy(t.db as never, profileId);
+  // Asked for mine, theirs and one with no vector: only mine come back.
+  const mine = await loadCollisionVectors(t.db as never, profileId, policy, [saves.rubric!, saves.home!, theirs.id as string, saves.run1!]);
+  expect([...mine.keys()].sort()).toEqual([saves.rubric, saves.home].sort());
+  expect(mine.get(saves.rubric!)).toEqual(axis(0));
+  // Their id asked for under their own vector row's profile is still not mine to read.
+  expect((await loadCollisionVectors(t.db as never, profileId, policy, [theirs.id as string])).size).toBe(0);
+  expect((await loadCollisionVectors(t.db as never, profileId, policy, [])).size).toBe(0);
+});
+
+it('skips a vector from another space, another scope or the wrong size', async () => {
+  await enableFixtureEmbedding2(t, profileId);
+  const policy = await readEmbeddingIndexPolicy(t.db as never, profileId);
+  await embed(profileId, saves.rubric!, axis(0), { model: 'some-earlier-space' });
+  await embed(profileId, saves.home!, [1, 0, 0]);
+  await embed(profileId, saves.sunday!, axis(3));
+  const read = await loadCollisionVectors(t.db as never, profileId, policy, [saves.rubric!, saves.home!, saves.sunday!]);
+  expect([...read.keys()]).toEqual([saves.sunday]);
+});
+
+it('chooses a pair through a real refresh from real stored vectors', async () => {
+  await enableFixtureEmbedding2(t, profileId);
+  const blend = (i: number, j: number, cosine: number) => axis(i).map((value, k) => k === i ? cosine : k === j ? Math.sqrt(1 - cosine * cosine) : value);
+  await embed(profileId, saves.rubric!, axis(0));
+  await embed(profileId, saves.home!, blend(0, 1, 0.73));
+  const provider = recordedProvider();
+  const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+  try {
+    await refreshTopOfMindForProfile({ profileId, reason: 'manual' }, { db: t.db as never, modelProvider: provider as unknown as ModelProvider, now, distantGroups: false });
+    expect(assessment(info).leadPair).toMatchObject({ status: 'chosen', saveIds: [saves.rubric, saves.home], similarity: 0.73 });
+  } finally { info.mockRestore(); }
+  expect((await liveLead())!.ground_save_ids).toEqual([saves.rubric, saves.home]);
 });

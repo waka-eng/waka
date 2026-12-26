@@ -27,12 +27,15 @@
  * Score, each factor in (0, 1], multiplied (see `scoreCollision`):
  *   meaning × time apart × different signals × not used lately.
  *
- * THE GATE MAY SURFACE NOTHING. No qualifying pair is `none`: the refresh
- * writes no new lead and the current one stands. `unmeasured` is different:
+ * THE GATE MAY SURFACE NOTHING, AND IT FAILS SAFE. No qualifying pair is
+ * `none`: a standing reading written within `COLLISION_HOLD_MAX_DAYS` is
+ * kept and no new lead is written. With no reading yet, or a standing one
+ * older than that, the refresh writes as it did before the gate, because
+ * the band is not calibrated on real saves. `unmeasured` is different again:
  * fewer than two candidate saves have a readable vector (the embedding space
  * is held, or the vectors are not made yet), so closeness cannot be judged
- * at all and the refresh takes the earlier path unchanged. An embedding
- * outage must not freeze every reading.
+ * at all and the refresh also takes the earlier path. An embedding outage
+ * must not freeze every reading.
  *
  * Pairs only for now. The "hidden twin" why-vector is in shadow by a
  * standing founder ruling and is NOT read here: only the ordinary save
@@ -52,8 +55,12 @@ import { readingWords, sameStem } from './top-of-mind-quality.js';
 
 type Db = Pick<ReturnType<typeof getDb>, 'select'>;
 
-/** Below this two saves are not about the same thing at all: the floor the
- * closeness lookup and related-save retrieval already use. */
+/** Below this two saves are not about the same thing at all. It is the
+ * related-save floor of the earlier embedding space (0.6). The vectors read
+ * here are the readable space's, whose own related floor is higher (0.75,
+ * `EMBEDDING_2_CANDIDATE_RULES.related`): this floor sits BELOW that on
+ * purpose, so a pair the closeness lookup would not already show the person
+ * can still meet. A first choice, not calibrated on real saves. */
 export const COLLISION_MIN_COSINE = RELATED_INSPIRATION_MIN_COSINE;
 /** At or above this two texts say the same thing: the bar at which signal
  * matching attaches without asking. A pair this close is a repeat, and a
@@ -61,6 +68,10 @@ export const COLLISION_MIN_COSINE = RELATED_INSPIRATION_MIN_COSINE;
 export const COLLISION_MAX_COSINE = SIGNAL_MATCH_MIN_COSINE;
 /** How many of the person's last leads are "already said". */
 export const COLLISION_RECENT_LEADS = 3;
+/** The gate may hold a standing reading for at most this many days. Past
+ * it, a refresh with no qualifying pair writes as it did before the gate:
+ * the band is uncalibrated, and no number may freeze a reading for good. */
+export const COLLISION_HOLD_MAX_DAYS = 7;
 /** Characters of each chosen save the lead writer reads. */
 export const COLLISION_SAVE_CHARS = 800;
 /** A pair behind one and the same signal scores this share of a pair behind two. */

@@ -917,11 +917,15 @@ is called:
   `COLLISION_RECENT_LEADS` (3) leads, and sit close in meaning without
   saying the same thing: cosine of the two save vectors at least
   `COLLISION_MIN_COSINE` (0.6) and below `COLLISION_MAX_COSINE` (0.86). The
-  floor is the related-save floor (`RELATED_INSPIRATION_MIN_COSINE`), the
-  one the closeness lookup after a save already uses; the ceiling is the
-  bar at which signal matching treats two texts as the same thing
-  (`SIGNAL_MATCH_MIN_COSINE`). Both are first choices, not calibrated on
-  real saves.
+  floor is the related-save floor of the earlier embedding space
+  (`RELATED_INSPIRATION_MIN_COSINE`). The vectors read here are the readable
+  space's, whose own related floor is higher (0.75, in
+  `packages/api/src/lib/embedding-policy.ts`); this floor sits below that on
+  purpose, so a pair the closeness lookup after a save would not already
+  show can still meet. The ceiling is the bar at which signal matching
+  treated two texts as the same thing (`SIGNAL_MATCH_MIN_COSINE`). Both are
+  first choices, not calibrated on real saves, which is why the gate fails
+  safe (below).
 - **Score** (`scoreCollision`), four factors multiplied, each at most 1:
   meaning (1 at the middle of the band, 0.5 at either edge); time apart
   (0.5 on the same day, 1 from `DISTANT_MIN_DAYS` (21) days); different
@@ -929,15 +933,23 @@ is called:
   signal holds both); freshness (`COLLISION_USED_SAVE_WEIGHT` (0.5) for each
   of the two saves that stood under one of the last leads). Highest wins;
   ties go to the pair whose later save is newest, then by id. Pairs only.
-- **The gate may surface nothing.** When closeness was measured and no pair
-  qualifies, no new lead is written: the writer is not called, a standing
-  reading is kept as it is (its support is still reviewed, and the refresh
-  records `no_change`), and with no reading yet nothing is written and the
-  early guess keeps speaking. When fewer than two candidates have a
+- **The gate may surface nothing, and it fails safe.** The band is not
+  calibrated on real saves, so the gate may only hold a reading that is
+  already there and still fresh. When closeness was measured and no pair
+  qualifies: a standing reading last written or rewritten less than
+  `COLLISION_HOLD_MAX_DAYS` (7) days ago is kept as it is (the writer is not
+  called, its support is still reviewed, and the refresh records
+  `no_change`; a no-change pass does not make the reading younger). With no
+  reading visible, the first reading is written exactly as before the gate
+  (no pair, nothing stored, serve-time grounds), logged as
+  `none_first_wrote_as_before`: a new person is never left without a top of
+  mind because of an untested threshold. A standing reading older than the
+  limit is likewise written as before on that run, logged as
+  `none_stale_wrote_as_before`. When fewer than two candidates have a
   readable vector (the embedding space is held, or vectors are not made
   yet) closeness cannot be judged at all; that is `unmeasured`, and the
-  refresh writes exactly as it did before, so an embedding outage never
-  freezes every reading.
+  refresh also writes as before, so an embedding outage never freezes every
+  reading.
 - **Written from the pair.** The writer's input gains `collision`: the two
   saves rendered by `renderSaveMaterial` at `COLLISION_SAVE_CHARS` (800)
   characters, the signals to cite, one cited statement as a label, and the
@@ -971,8 +983,9 @@ is called:
 - **Trace.** The publication assessment log carries `leadPair`: the status
   (`chosen`, `none`, `unmeasured`), the chosen save ids, similarity, days
   apart and score, or for `none` how many pairs were too close, too far,
-  one sitting or already said. A first reading held by the gate logs the
-  same under `[top-of-mind] lead pair`. Ids, numbers and labels only.
+  one sitting or already said, and `held`. The two fail-safe runs carry
+  their own status (`none_first_wrote_as_before`,
+  `none_stale_wrote_as_before`). Ids, numbers and labels only.
 
 The new instruction has not been run against a live model; only the
 recorded provider in `packages/api/src/lib/lead-collision.db.test.ts`
@@ -2152,6 +2165,7 @@ The authoritative values. Machine-checked against code — see
 |---|---|---|
 | `COLLISION_MIN_COSINE` | 0.6 | Below this two saves are not close in meaning (the related-save floor) |
 | `COLLISION_MAX_COSINE` | 0.86 | At or above this two saves say the same thing (the signal-match bar) |
+| `COLLISION_HOLD_MAX_DAYS` | 7 | Longest the gate may hold a standing reading; past it a run with no pair writes as before |
 | `COLLISION_RECENT_LEADS` | 3 | The person's last leads that count as already said |
 | `COLLISION_SAVE_CHARS` | 800 | Characters of each chosen save the lead writer reads |
 | `COLLISION_SAME_SIGNAL_WEIGHT` | 0.6 | Score share of a pair behind one signal, against a pair behind two |
