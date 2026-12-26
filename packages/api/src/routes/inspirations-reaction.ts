@@ -26,10 +26,11 @@
  * POST /:id/reaction/said — what the moment came to was shown. Marks the
  * stored line said, and counts the outcome (`save_moment`, no ids).
  * POST /:id/reaction/opened — the person pressed the earlier save. Counted
- * the same way, with the outcome it was shown under. Both are also kept on
- * the save's own row (`save_reactions.moment`, `lib/save-moment.ts`): the
- * outcome, the earlier save's id, and when it was shown and pressed. A link
- * whose earlier save had been the first of its kind carries `keptPromise`.
+ * the same way, with the outcome it was shown under. Both are also kept for
+ * the save (`save_moments`, `lib/save-moment.ts`): the outcome, the earlier
+ * save's id, and when it was shown and pressed, whether or not a line has
+ * been written yet or ever is. A link whose earlier save had been the first
+ * of its kind carries `keptPromise`.
  *
  * GET /api/inspirations/:id/close — the earlier saves it is close to: those
  * its line cited, then the nearest by meaning. Empty when there are none.

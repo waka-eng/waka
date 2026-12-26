@@ -9,9 +9,9 @@
  * real saves. No model is asked: a save whose vector is not made yet has only
  * what its line cited, and the web looks again a little later.
  */
-import { and, asc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm';
 
-import { attachments, inspirationEmbeddings, inspirations, saveReactions } from '../db/index.js';
+import { attachments, inspirationEmbeddings, inspirations, saveMoments } from '../db/index.js';
 import type { getDb } from './db.js';
 import { readEmbeddingIndexPolicy } from './embedding-index-coordination.js';
 import { judgeSaveLink, linkTier, SAME_SITTING_MINUTES } from './save-link.js';
@@ -150,7 +150,8 @@ export async function readSaveMoment(db: Db, profileId: string, inspirationId: s
 
 /**
  * ═══ THE PROMISE KEPT (founder, 2026-12-26; `save-moment.ts`) ═══
- * True when the earlier save's own stored moment was `first_of_kind`, and no
+ * True when the earlier save's own stored moment (`save_moments`) was
+ * `first_of_kind`, whether or not a line was ever written for it, and no
  * OTHER save has already been shown as the one that kept it: said once, so
  * it stays a moment and never becomes a mark on that save. Both reads are
  * the person's own rows only; the earlier save is one this read already
@@ -158,11 +159,11 @@ export async function readSaveMoment(db: Db, profileId: string, inspirationId: s
  * link and no payoff.
  */
 async function promiseKept(db: Db, profileId: string, inspirationId: string, earlierId: string): Promise<boolean> {
-  const [first] = await db.select({ id: saveReactions.inspirationId }).from(saveReactions)
-    .where(and(eq(saveReactions.profileId, profileId), eq(saveReactions.inspirationId, earlierId), sql`${saveReactions.moment} ->> 'outcome' = 'first_of_kind'`)).limit(1);
+  const [first] = await db.select({ id: saveMoments.inspirationId }).from(saveMoments)
+    .where(and(eq(saveMoments.profileId, profileId), eq(saveMoments.inspirationId, earlierId), eq(saveMoments.outcome, 'first_of_kind'))).limit(1);
   if (!first) return false;
-  const [taken] = await db.select({ id: saveReactions.inspirationId }).from(saveReactions)
-    .where(and(eq(saveReactions.profileId, profileId), ne(saveReactions.inspirationId, inspirationId),
-      sql`${saveReactions.moment} ->> 'linkedId' = ${earlierId}`, sql`${saveReactions.moment} ->> 'kept' = 'true'`)).limit(1);
+  const [taken] = await db.select({ id: saveMoments.inspirationId }).from(saveMoments)
+    .where(and(eq(saveMoments.profileId, profileId), ne(saveMoments.inspirationId, inspirationId),
+      eq(saveMoments.linkedId, earlierId), eq(saveMoments.kept, true))).limit(1);
   return !taken;
 }

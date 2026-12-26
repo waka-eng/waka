@@ -180,11 +180,13 @@ export function renderCohortMission(m: CohortMission, now: Date): string {
 
 /* ── WHAT THE MOMENT AFTER A SAVE DOES TO SAVING (founder, 2026-12-26) ──────
  * "want to save all their inspirations in waka and nowhere else". Read from
- * the stored moments (`save_reactions.moment`, `lib/save-moment.ts`), per
+ * the stored moments (`save_moments`, `lib/save-moment.ts`), per
  * person: saves in the seven days before and after the save that first ended
  * in an earlier save of theirs; how many saves ended in each outcome
- * (`unrecorded`: no moment stored, a save from before the column or one
- * whose reaction was never written); and of the links the screen reported
+ * (`unrecorded`: no moment stored. A save from before moments were kept, or
+ * one that never had a moment: not made by the person at the app, so no line
+ * was asked for and no screen stood for it. A save whose line failed or was
+ * refused is recorded like any other); and of the links the screen reported
  * shown, how many were pressed. Counts only: no id, no name, no words; the
  * rows are in no order that says who is who (most saves first).
  *
@@ -224,26 +226,26 @@ export async function readSaveMoments(db: Executor, now: Date = new Date(), opts
   const member = opts.groupId ? sql`AND p.id IN (SELECT profile_id FROM group_members WHERE group_id = ${opts.groupId}::uuid)` : sql``;
   const rows = rowsOf<Record<string, string | boolean | null>>(await db.execute(sql`
     WITH saves AS (
-      SELECT i.profile_id, i.created_at, r.moment
+      SELECT i.profile_id, i.created_at, m.outcome, m.kept, m.shown_at, m.opened_at
       FROM inspirations i
       JOIN profiles p ON p.id = i.profile_id AND p.type = 'human' ${member}
       JOIN accounts a ON a.id = p.account_id AND a.guest_expires_at IS NULL
-      LEFT JOIN save_reactions r ON r.profile_id = i.profile_id AND r.inspiration_id = i.id
+      LEFT JOIN save_moments m ON m.profile_id = i.profile_id AND m.inspiration_id = i.id
       WHERE i.created_at < ${to}::timestamptz),
-    firsts AS (SELECT profile_id, min(created_at) AS at FROM saves WHERE moment ->> 'outcome' IN ('link_with_why', 'link_only') GROUP BY profile_id)
+    firsts AS (SELECT profile_id, min(created_at) AS at FROM saves WHERE outcome IN ('link_with_why', 'link_only') GROUP BY profile_id)
     SELECT count(*)::text AS saves,
       (max(f.at) IS NOT NULL) AS linked,
       count(*) FILTER (WHERE s.created_at < f.at AND s.created_at >= f.at - ${MOMENT_SPAN_DAYS}::int * interval '1 day')::text AS before,
       count(*) FILTER (WHERE s.created_at > f.at AND s.created_at <= f.at + ${MOMENT_SPAN_DAYS}::int * interval '1 day')::text AS after,
       (max(f.at) + ${MOMENT_SPAN_DAYS}::int * interval '1 day' <= ${to}::timestamptz) AS complete,
-      count(*) FILTER (WHERE s.moment ->> 'outcome' = 'link_with_why')::text AS with_why,
-      count(*) FILTER (WHERE s.moment ->> 'outcome' = 'link_only')::text AS link_only,
-      count(*) FILTER (WHERE s.moment ->> 'outcome' = 'first_of_kind')::text AS first_of_kind,
-      count(*) FILTER (WHERE s.moment ->> 'outcome' = 'none')::text AS none,
-      count(*) FILTER (WHERE s.moment IS NULL OR s.moment ->> 'outcome' IS NULL)::text AS unrecorded,
-      count(*) FILTER (WHERE s.moment ->> 'outcome' IN ('link_with_why', 'link_only') AND s.moment ->> 'shownAt' IS NOT NULL)::text AS shown,
-      count(*) FILTER (WHERE s.moment ->> 'outcome' IN ('link_with_why', 'link_only') AND s.moment ->> 'shownAt' IS NOT NULL AND s.moment ->> 'openedAt' IS NOT NULL)::text AS opened,
-      count(*) FILTER (WHERE s.moment ->> 'kept' = 'true')::text AS kept
+      count(*) FILTER (WHERE s.outcome = 'link_with_why')::text AS with_why,
+      count(*) FILTER (WHERE s.outcome = 'link_only')::text AS link_only,
+      count(*) FILTER (WHERE s.outcome = 'first_of_kind')::text AS first_of_kind,
+      count(*) FILTER (WHERE s.outcome = 'none')::text AS none,
+      count(*) FILTER (WHERE s.outcome IS NULL)::text AS unrecorded,
+      count(*) FILTER (WHERE s.outcome IN ('link_with_why', 'link_only') AND s.shown_at IS NOT NULL)::text AS shown,
+      count(*) FILTER (WHERE s.outcome IN ('link_with_why', 'link_only') AND s.shown_at IS NOT NULL AND s.opened_at IS NOT NULL)::text AS opened,
+      count(*) FILTER (WHERE s.kept)::text AS kept
     FROM saves s LEFT JOIN firsts f ON f.profile_id = s.profile_id
     GROUP BY s.profile_id
     ORDER BY count(*) DESC, 6 DESC, 7 DESC, 8 DESC`));
