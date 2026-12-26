@@ -1533,3 +1533,33 @@ Nobody is served any of it. The student's own data export carries their lines. E
 
 **Not recorded yet, so not printed:** same city or different, how each pod formed, a lasting "made something", the reads at weeks 1, 4 and 12 (assumption 3); the ledger of reads by others (assumption 4).
 
+
+### 2026-12-26 — pick your own of three: a paper test for January 10
+
+**Why.** "True" on a line proves little: a kind, general line earns it too. The test a general line cannot pass is being picked out of three. Nothing could run that test until now.
+
+**Built, as a test tool only (no screen, no migration, no model call, nothing written to the database):** `packages/api/scripts/pick-of-three.ts`, two commands. How to run the day, what to say and what not to say: `docs/operations/pick-of-three.md`.
+- `sheets`: for the profiles given (or a cohort's members), one printable page pair per person in their reading language. Page one: three lines in random order, their own and two foils, and "which one is yours?". Page two, handed over after the pick: their real line and three answers (true and I knew it, true and I hadn't seen it, not true). A sheet carries a random code, never a name, address or id. The key (code to person, and which place was real) is written only where the tester says.
+- `readout`: from the filled-in results, counts against the bars with the exact chance of doing as well by guessing. Five people: at least 4 of 5 (guessing reaches that 4.5% of the time; 3 of 5, 21%). Cohort: 50% pick their own, 25% "true and hadn't seen it", at most 10% "not true"; the floor of five applies, the one `--moments` uses.
+
+**The line on the sheet** is read with the same read the student's phone makes, so a line the app is holding back is not printed.
+
+**The "never", and the test that holds each:**
+- never another participant's words on a sheet unless asked for: `pick-of-three.test.ts` builds fifty sets of sheets and finds only the person's own line and pretend lines on each;
+- never a write, never a person who was not named: `pick-of-three.db.test.ts` writes down every statement the read sends on a read-only connection; each is a read, none carries an id belonging to anyone else, and a write on that connection is refused;
+- the key is written once, outside the sheets folder, and not over an existing file (source test).
+
+**Foils** are about no real person: 16 lines in each language written for the pretend cohort (`pick-of-three-foils.ts`) and the eval fixtures' readings, matched to the person's line by language, number of sentences and length. Fewer than two usable foils for anyone stops the run.
+
+**To read with care:**
+- the pretend lines were written by hand in the lead's shape, not by the lead writer. A real line that sounds different can be picked by its sound;
+- pretend foils are about other topics, so a pass says "this line is about my things", not yet "only I would recognise it". A fail is the strong result.
+
+**Held for the founder (not decided, not built past a switch):**
+1. whether one student's line may be shown to another as a foil. `--foils-from-participants` exists, is off unless typed, and prints a consent warning;
+2. whether a three-card pick is a moment in the app;
+3. a paid run of the real writer over the pretend cohort to make better foils (`--foil-file` takes them).
+
+**Checked** on fixtures and a real local database, and by printing five sheets to paper size. **Not checked:** real students' lines; whether today's leads are long enough to find neighbours (a Korean line under about 14 letters has none and stops the run).
+
+**Check on a phone:** nothing changes on screen.
