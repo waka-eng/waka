@@ -8,13 +8,22 @@
  * Save: the same call, the same draft (so the words outlive a reload), the
  * same answer from home afterwards.
  *
+ * AND IT IS THE ONE BOX FOR SAVE AND CHAT (founder, 2026-12-26: "one box,
+ * save by default; a question mark or an open chat sends to chat"). Words
+ * are saved; words that end in a question mark start a chat with them as
+ * the first message. The ring's glyph says which before the press, the bare
+ * glyph beside it turns it over, a chat that did not start leaves the words
+ * in the field, and a save is one press from a chat about it.
+ *
  * WHAT THIS MOCKS, AND WHY (gate G6): for the bar alone, `matchMedia` (jsdom
  * has no screen, and the bar asks it whether this is a phone, as the chat
  * does) and `visualViewport` (jsdom has no keyboard to shorten it);
  * `HomeBar` is rendered with the hands Home gives it. For the mounted page:
  * `lib/data` (the three layers, the seam `helpers/render-home` names),
  * `lib/api`'s save and the reads a mounted world makes on boot,
- * `lib/api/principles` and `lib/api/conversations` (more of those reads),
+ * `lib/api/principles` and `lib/api/conversations` (more of those reads,
+ * and the chat a question starts: a created conversation echoing the first
+ * message with its reply pending, as `chat-bar.test.tsx` returns it),
  * `lib/auth-context` (a signed-in owner, so the save has a scope),
  * `indexedDB` (fake-indexeddb, the draft store) and the canvas
  * (`helpers/canvas-stub`) — the world outside the page. The page, the draft
@@ -28,9 +37,11 @@ import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, homeBarShape, type MountedWorld } from './helpers/render-home';
 import { HomeBar, type HomeBarTyping } from '../src/components/HomeBar';
 import { createInspiration } from '../src/lib/api';
+import { createConversation, prepareConversationOpening } from '../src/lib/api/conversations';
 import { IDBFactory } from 'fake-indexeddb';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [{ id: 'kept', text: 'Something I kept', daysAgo: 1 }] }));
+const TALK = vi.hoisted(() => ({ row: null as unknown }));
 vi.mock('../src/lib/data', async original => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS) }));
 vi.mock('../src/lib/api', async original => ({
   ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),
@@ -52,7 +63,19 @@ vi.mock('../src/lib/auth-context', async original => {
 vi.mock('../src/lib/api/principles', async original => ({ ...await original<typeof import('../src/lib/api/principles')>(),
   fetchPrincipleRead: vi.fn(async () => ({ principles: [], status: { phase: 'ready', eligible: false } })) }));
 vi.mock('../src/lib/api/conversations', async original => ({ ...await original<typeof import('../src/lib/api/conversations')>(),
-  listConversations: vi.fn(async (profileId: string) => ({ profileId, conversations: [], generationEnabled: false })) }));
+  listConversations: vi.fn(async (profileId: string) => ({ profileId, conversations: [], generationEnabled: true })),
+  createConversation: vi.fn(async (profileId: string, id: string, _signal?: AbortSignal, _principle?: string, first?: { id: string; content: string }) => {
+    TALK.row = { id, profileId, revision: 1, generationEnabled: true, createdAt: '2026-12-26T00:00:00Z', updatedAt: '2026-12-26T00:00:00Z',
+      messages: [{ id: first!.id, profileId, conversationId: id, position: 1, role: 'user', content: first!.content, createdAt: '2026-12-26T00:00:00Z' }] };
+    return structuredClone(TALK.row);
+  }),
+  /* The chat asks the server to bind what it opens on; it is given the save back. */
+  prepareConversationOpening: vi.fn(async (_profile: string, input: { text?: string; source?: { kind: string; id: string } }) => ({ available: true, provenance: 'application', sources: [],
+    binding: { version: 1, locale: 'en-US', kind: 'source', source: { ...input.source, hash: 'synthetic-proof' }, why: false, supports: [], hash: '1'.repeat(64) } })),
+  fetchConversation: vi.fn(async () => { if (!TALK.row) throw new Error('no conversation to read'); return structuredClone(TALK.row); }),
+  fetchConversationReply: vi.fn(async (profileId: string, conversationId: string) => ({ profileId, conversationId, revision: 1,
+    messageId: (TALK.row as { messages: Array<{ id: string }> }).messages[0]!.id, requestId: '11111111-1111-4111-8111-111111111111', phase: 'pending', canRetry: false,
+    retryAfter: null, runAfter: null, failureCode: null, generationEnabled: true })) }));
 
 beforeAll(() => { installCanvasStub(); setViewport(390, 844); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 
@@ -209,6 +232,138 @@ describe('the bar alone', () => {
     expect(host.querySelector('.waka-home-bar [role="alert"]')?.textContent).toBe('Still uploading');
   });
 
+  /* ═══ ONE BOX (founder, 2026-12-26) ═══ */
+  const turn = () => host.querySelector<HTMLButtonElement>('.waka-home-bar-pill [data-turn]');
+  /** Draws the bar and puts the caret in its field, as a person typing has it. */
+  const drawTyping = async (type: HomeBarTyping, locale: 'en-US' | 'ko-KR' = 'en-US') => { await draw(type, locale); await act(async () => field().focus()); };
+  const glyph = (button: Element | null) => button?.querySelector('svg')?.getAttribute('data-home-action-icon');
+  const both = (over: Partial<HomeBarTyping> = {}) => typing({ onChat: vi.fn(), canChat: true, ...over });
+
+  it('shows the arrow for a thought and the chat glyph for a question, and sends each where its glyph says', async () => {
+    const thought = both({ text: 'a thought' });
+    await draw(thought);
+    expect(send()!.dataset.to).toBe('save');
+    expect(glyph(send())).toBe('send');
+    expect(send()!.getAttribute('aria-label')).toBe('Save');
+    await act(async () => send()!.click());
+    expect(thought.onSend).toHaveBeenCalledTimes(1);
+    expect(thought.onChat).not.toHaveBeenCalled();
+
+    const question = both({ text: 'what do I keep coming back to?' });
+    await draw(question);
+    expect(send()!.dataset.to).toBe('chat');
+    expect(glyph(send())).toBe('bubble');
+    expect(send()!.getAttribute('aria-label')).toBe('Send to chat');
+    await act(async () => send()!.click());
+    expect(question.onChat).toHaveBeenCalledTimes(1);
+    expect(question.onSend, 'a question was saved as well').not.toHaveBeenCalled();
+    await draw(both({ text: '요즘 내가 자꾸 돌아가는 생각이 뭘까?' }), 'ko-KR');
+    expect(send()!.getAttribute('aria-label')).toBe('대화로 보내기');
+  });
+
+  it('keeps the other of the two beside the ring, and one press turns them over, either way', async () => {
+    const thought = both({ text: 'a thought' });
+    await drawTyping(thought);
+    expect(glyph(turn())).toBe('bubble');
+    expect(turn()!.getAttribute('aria-label')).toBe('Chat instead');
+    /* Where the mic stands when the caret is elsewhere; the picture keeps its place. */
+    expect([...host.querySelectorAll('.waka-home-bar-pill button')].map(node => node.getAttribute('aria-label')))
+      .toEqual(['Save a screenshot', 'Chat instead', 'Save']);
+    await act(async () => turn()!.click());
+    expect(thought.onSend, 'turning it over sent it').not.toHaveBeenCalled();
+    expect(thought.onChat, 'turning it over sent it').not.toHaveBeenCalled();
+    expect(glyph(send())).toBe('bubble');
+    expect(glyph(turn())).toBe('send');
+    expect(turn()!.getAttribute('aria-label')).toBe('Save instead');
+    await act(async () => send()!.click());
+    expect(thought.onChat).toHaveBeenCalledTimes(1);
+    expect(thought.onSend).not.toHaveBeenCalled();
+
+    const question = both({ text: 'why does this stay with me?' });
+    await drawTyping(both({ text: '' }));
+    await drawTyping(question);
+    expect(glyph(send()), 'the last choice outlived the words it was made for').toBe('bubble');
+    await act(async () => turn()!.click());
+    expect(glyph(send())).toBe('send');
+    await act(async () => send()!.click());
+    expect(question.onSend, 'a question turned to a save was not saved').toHaveBeenCalledTimes(1);
+    expect(question.onChat).not.toHaveBeenCalled();
+    await drawTyping(both({ text: '왜?' }), 'ko-KR');
+    await drawTyping(both({ text: '' }), 'ko-KR');
+    await drawTyping(both({ text: '생각' }), 'ko-KR');
+    expect(turn()!.getAttribute('aria-label')).toBe('대화로 바꾸기');
+    await act(async () => turn()!.click());
+    expect(turn()!.getAttribute('aria-label')).toBe('남기기로 바꾸기');
+  });
+
+  it('never stands two ringed chat glyphs side by side: the round Chat steps out while the ring holds its glyph', async () => {
+    const round = () => host.querySelector<HTMLButtonElement>('.waka-home-bar-chat')!;
+    await drawTyping(both({ text: 'a thought' }));
+    expect(round().hasAttribute('data-none')).toBe(false);
+    expect(round().disabled).toBe(false);
+    await drawTyping(both({ text: 'a question?' }));
+    expect(round().hasAttribute('data-none')).toBe(true);
+    expect(round().disabled, 'an unseen Chat could still be pressed').toBe(true);
+    expect(round().getAttribute('aria-hidden')).toBe('true');
+    await act(async () => turn()!.click());
+    expect(round().hasAttribute('data-none'), 'the round Chat stayed away after the words were turned to a save').toBe(false);
+  });
+
+  it('holds the choice while the words change, and forgets it when the field is empty', async () => {
+    await drawTyping(both({ text: 'is this a save?' }));
+    await act(async () => turn()!.click());
+    await drawTyping(both({ text: 'is this a save? yes?' }));
+    expect(send()!.dataset.to).toBe('save');
+    await drawTyping(both({ text: '' }));
+    await drawTyping(both({ text: 'and this?' }));
+    expect(send()!.dataset.to).toBe('chat');
+  });
+
+  it('sends by Enter on a desk where the glyph says', async () => {
+    standOn(false);
+    const question = both({ text: 'what now?' });
+    await draw(question);
+    await key(field(), { key: 'Enter' });
+    expect(question.onChat).toHaveBeenCalledTimes(1);
+    expect(question.onSend).not.toHaveBeenCalled();
+  });
+
+  it('shows the chat glyph dim and starts nothing while a chat cannot be started', async () => {
+    const question = both({ text: 'what now?', canChat: false });
+    await draw(question);
+    expect(send()!.disabled).toBe(true);
+    await act(async () => send()!.click());
+    expect(question.onChat).not.toHaveBeenCalled();
+    expect(question.onSend, 'a question that could not be asked was saved').not.toHaveBeenCalled();
+  });
+
+  it('only saves, with the mic in its place, where no chat can be started from the bar', async () => {
+    const type = typing({ text: 'is this me?' });
+    await draw(type);
+    expect(turn()).toBeNull();
+    expect(glyph(send())).toBe('send');
+    await act(async () => send()!.click());
+    expect(type.onSend).toHaveBeenCalledTimes(1);
+  });
+
+  it('draws no second glyph over an empty field: the picture and the mic, as at rest', async () => {
+    await drawTyping(both());
+    expect(turn()).toBeNull();
+    expect([...host.querySelectorAll('.waka-home-bar-pill button')].map(node => node.getAttribute('aria-label'))).toEqual(['Save a screenshot', 'Save your voice']);
+  });
+
+  /* Founder, 2026-11-09: Your voice from home starts a fresh note whatever
+     draft waits (`the-microphone-in-the-note.test.tsx`), so the mic is only
+     away while the caret is in the field. */
+  it('gives the mic its place back when the caret leaves, with the ring still showing where the waiting words go', async () => {
+    await drawTyping(both({ text: 'what now?' }));
+    expect(turn()).not.toBeNull();
+    await act(async () => field().blur());
+    expect(turn()).toBeNull();
+    expect([...host.querySelectorAll('.waka-home-bar-pill button')].map(node => node.getAttribute('aria-label'))).toEqual(['Save a screenshot', 'Save your voice', 'Send to chat']);
+    expect(glyph(send())).toBe('bubble');
+  });
+
   it('keeps the words a door to the notepad where they cannot be typed in place', async () => {
     await draw(undefined);
     expect(host.querySelector('.waka-home-bar-pill textarea')).toBeNull();
@@ -272,5 +427,66 @@ describe('on home', () => {
     await act(async () => retry!.click()); await settle();
     expect(createInspiration).toHaveBeenCalledTimes(2);
     expect(field().value).toBe('');
+  });
+
+  /* ═══ ONE BOX (founder, 2026-12-26) ═══ */
+  const chatPage = () => world!.container.querySelector('.waka-over--talk');
+  const said = () => [...world!.container.querySelectorAll('.waka-over--talk .chat-message[data-role="user"] .chat-bubble')].map(node => node.textContent?.trim());
+
+  it('starts a chat with a typed question as the first message, saves nothing, and empties the field', async () => {
+    vi.mocked(createConversation).mockClear();
+    world = await mountWorld(FACTS, { routerTools: <Address /> }); await settle();
+    await write(field(), 'What do I keep coming back to?'); await settle();
+    expect(send()!.dataset.to).toBe('chat');
+    await act(async () => send()!.click()); await settle();
+    expect(createInspiration, 'the question was saved').not.toHaveBeenCalled();
+    expect(createConversation).toHaveBeenCalledTimes(1);
+    const call = vi.mocked(createConversation).mock.calls[0]!;
+    expect(call[0]).toBe('profile-viewer');
+    expect(call[4]).toMatchObject({ content: 'What do I keep coming back to?', requestReply: true });
+    expect(chatPage(), 'no chat opened').not.toBeNull();
+    expect(said()).toEqual(['What do I keep coming back to?']);
+    /* Back home the field is empty: the words went to the chat, once. */
+    world.unmount();
+    world = await mountWorld(FACTS); await settle();
+    expect(field().value).toBe('');
+  });
+
+  it('leaves a question in the field when the chat does not start, says so over the bar, and starts it on the next press', async () => {
+    vi.mocked(createConversation).mockClear();
+    vi.mocked(createConversation).mockRejectedValueOnce(new Error('unreachable'));
+    world = await mountWorld(FACTS); await settle();
+    await write(field(), 'Is this me?'); await settle();
+    await act(async () => send()!.click()); await settle();
+    expect(chatPage(), 'a chat opened that was never made').toBeNull();
+    expect(field().value).toBe('Is this me?');
+    expect(world.container.querySelector('.waka-home-bar [role="alert"]')?.textContent).toBe('Couldn’t start a chat. Your words are still here.');
+    expect(createInspiration).not.toHaveBeenCalled();
+    await act(async () => send()!.click()); await settle();
+    expect(createConversation).toHaveBeenCalledTimes(2);
+    expect(said()).toEqual(['Is this me?']);
+  });
+
+  it('saves a question the person turned to a save, and offers a chat about it in one press from where it landed', async () => {
+    vi.mocked(createConversation).mockClear();
+    world = await mountWorld(FACTS, { routerTools: <Address /> }); await settle();
+    await write(field(), 'What would this look like if it were easy?'); await settle();
+    await act(async () => field().focus());
+    await act(async () => world!.container.querySelector<HTMLButtonElement>('.waka-home-bar-pill [data-turn]')!.click());
+    expect(send()!.dataset.to).toBe('save');
+    await act(async () => send()!.click()); await settle();
+    expect(createInspiration).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(createInspiration).mock.calls[0]![0]).toMatchObject({ text: 'What would this look like if it were easy?' });
+    expect(createConversation).not.toHaveBeenCalled();
+    /* ONE PRESS FROM THE SAVE TO A CHAT ABOUT IT: the bubble that said
+       "Saved" carries it; the save stays, and is what the chat is about. */
+    const talk = [...world.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble-act')].find(node => node.textContent?.trim() === 'Chat about this');
+    expect(talk, 'the saved line offers no chat about it').toBeTruthy();
+    await act(async () => talk!.click()); await settle();
+    expect(chatPage(), 'no chat opened about the save').not.toBeNull();
+    expect(vi.mocked(prepareConversationOpening).mock.calls.at(-1)![1], 'the chat is not about the save')
+      .toMatchObject({ text: 'What would this look like if it were easy?', source: { kind: 'inspiration', id: 'new-save' } });
+    /* How the chat draws the save on top is `conversation-panel.test.tsx`'s. */
+    expect(createInspiration, 'opening the chat saved it again').toHaveBeenCalledTimes(1);
   });
 });

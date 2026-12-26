@@ -44,11 +44,40 @@
  * written, and where a draft that already holds one of those opens
  * (`save.type` absent: the words are then the door they were).
  *
+ * ONE BOX FOR SAVE AND CHAT (founder, 2026-12-26: "one box, save by default;
+ * a question mark or an open chat sends to chat"; "Audit e2e experience
+ * against ... How easy it is to save and chat"). The same field takes a
+ * question for WAKA. Words are saved unless they end in a question mark
+ * (`barSendFor`, the whole rule); then the press starts a chat with them as
+ * the first thing said. WHICH ONE IS ALWAYS IN VIEW BEFORE THE PRESS: the
+ * ring holds the arrow for a save and the chat glyph for a chat, and the
+ * other of the two stands beside it, bare. One press on the bare one turns
+ * them over, and the choice holds until the field is empty again. No word
+ * explains it. While the caret is in the field with words, the bare glyph
+ * stands where the mic stood: a fourth glyph left a phone eight characters
+ * a line, and nobody speaks a note mid-sentence. With the caret elsewhere
+ * the mic is back (founder, 2026-11-09: Your voice from home starts a fresh
+ * note, whatever draft waits), and the ring still shows where the waiting
+ * words will go.
+ *
+ * This sets aside two more rulings: "THE ANSWER IS NOT A MODE … deciding
+ * after you type is an action" (the notepad's Save | Ask pair) and "NOT
+ * AUTO-DETECTED from a trailing ?" (both in `Home.tsx`). What they guarded
+ * is kept another way: saving is still what happens with no decision, and a
+ * question that was meant as a save is one press from being one.
+ *
+ * THE ROUND CHAT STAYS. It is the one way from home to a chat that already
+ * exists (Chat, then its "Past chats"), and to a chat begun by voice.
+ * Without it an earlier chat could not be reached from home at all.
+ * It steps out only while the pill's ring holds the chat glyph, so two
+ * ringed chat glyphs never stand side by side.
+ *
  * Past chats and Search are not here. Search is the field at the top of
  * Inspirations; past chats are reached from the chat page, through Chat.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 
+import { barSendFor, type BarSend } from '../lib/bar-send';
 import { PHOTO_ACCEPT } from '../lib/inspiration-photo';
 import { t, type SupportedLocale } from '../lib/locales';
 import { keyboardUp } from '../lib/use-page-follows-keyboard';
@@ -67,6 +96,12 @@ export interface HomeBarTyping {
   ready: boolean;
   /** Why the last press did not save, in the notepad's words. */
   problem?: string;
+  /** Starts a chat with the words as its first message. They leave the
+      field when the chat has begun, never before. Absent where no chat can
+      be started from here: the field then only saves. */
+  onChat?: () => void;
+  /** Whether a chat can be started with these words right now. */
+  canChat?: boolean;
 }
 
 export function HomeBar(props: {
@@ -137,7 +172,18 @@ export function HomeBar(props: {
     sent.current = false;
     if (phone) field.current?.blur();
   }, [words, phone]);
-  const send = () => { if (!type?.canSend) return; sent.current = true; type.onSend(); };
+  /* SAVE OR CHAT: the rule's reading of the words, unless the person turned
+     it over. Their choice lasts as long as the words do. */
+  const [chosen, setChosen] = useState<BarSend | null>(null);
+  const hasWords = Boolean(words.trim());
+  useEffect(() => { if (!hasWords) setChosen(null); }, [hasWords]);
+  const to: BarSend = type?.onChat ? chosen ?? barSendFor(words) : 'save';
+  const canGo = to === 'chat' ? Boolean(type?.canChat) : Boolean(type?.canSend);
+  const send = () => {
+    if (!type || !canGo) return;
+    sent.current = true;
+    if (to === 'chat') type.onChat?.(); else type.onSend();
+  };
   return (
     <div ref={bar} className={`waka-home-bar${props.away ? ' waka-home-bar--away' : ''}`} data-jar-chrome="1" data-jar-interactive="1"
       {...(writing ? { 'data-writing': '' } : {})} {...(typing && type ? { 'data-typing': '' } : {})}
@@ -189,16 +235,28 @@ export function HomeBar(props: {
             <button type="button" className={`waka-home-bar-door waka-home-bar-glyph${save.photoLit ? ' waka-home-bar-glyph--lit' : ''}`} aria-label={say('worldBarKeepScreenshot')} title={say('worldBarKeepScreenshot')} disabled={save.photoDisabled} onMouseDown={holdCaret} onClick={() => photos.current?.click()}>
               <HomeActionIcon kind="photo" />
             </button>
-            <button type="button" className="waka-home-bar-door waka-home-bar-glyph" aria-label={say('worldBarKeepVoice')} title={say('worldBarKeepVoice')} disabled={!save.canSay} onMouseDown={holdCaret} onClick={save.onSay}>
-              <HomeActionIcon kind="record" />
-            </button>
-            {/* SAVE, ONCE THERE ARE WORDS: the chat's arrow in the chat's
-                ring, lit because there is something to save. Never filled,
-                and not drawn at all over an empty field. */}
-            {type?.text.trim() ? (
-              <button type="button" className="waka-home-bar-send" aria-label={say('worldKeep')} title={say('worldKeep')}
-                disabled={!type.canSend} onMouseDown={holdCaret} onClick={send}>
-                <HomeActionIcon kind="send" />
+            {/* THE OTHER PLACE THE WORDS COULD GO, bare, where the mic stands
+                when the caret is elsewhere: one press and it changes places
+                with the glyph in the ring. */}
+            {type?.onChat && hasWords && typing ? (
+              <button type="button" className="waka-home-bar-door waka-home-bar-glyph" data-turn={to === 'chat' ? 'save' : 'chat'}
+                aria-label={say(to === 'chat' ? 'worldBarTurnToSave' : 'worldBarTurnToChat')} title={say(to === 'chat' ? 'worldBarTurnToSave' : 'worldBarTurnToChat')}
+                onMouseDown={holdCaret} onClick={() => setChosen(to === 'chat' ? 'save' : 'chat')}>
+                <HomeActionIcon kind={to === 'chat' ? 'send' : 'bubble'} />
+              </button>
+            ) : (
+              <button type="button" className="waka-home-bar-door waka-home-bar-glyph" aria-label={say('worldBarKeepVoice')} title={say('worldBarKeepVoice')} disabled={!save.canSay} onMouseDown={holdCaret} onClick={save.onSay}>
+                <HomeActionIcon kind="record" />
+              </button>
+            )}
+            {/* SEND, ONCE THERE ARE WORDS: the chat's ring, lit because there
+                is something to send, holding the arrow for a save and the
+                chat glyph for a chat. Never filled, and not drawn at all
+                over an empty field. */}
+            {type && hasWords ? (
+              <button type="button" className="waka-home-bar-send" data-to={to} aria-label={say(to === 'chat' ? 'worldBarSendToChat' : 'worldKeep')} title={say(to === 'chat' ? 'worldBarSendToChat' : 'worldKeep')}
+                disabled={!canGo} onMouseDown={holdCaret} onClick={send}>
+                <HomeActionIcon kind={to === 'chat' ? 'bubble' : 'send'} />
               </button>
             ) : null}
             <input ref={photos} type="file" hidden multiple accept={PHOTO_ACCEPT}
@@ -206,8 +264,12 @@ export function HomeBar(props: {
                 if (picked.length) save.onPhotos(picked); }} />
           </nav>
         ) : null}
+        {/* ONE CHAT GLYPH IN A RING AT A TIME: while the pill's ring holds
+            it (a question is about to be sent), the round Chat steps out,
+            unseen and unpressable. Two of them stood 16px apart. */}
         <button type="button" className="waka-home-bar-round waka-home-bar-chat" aria-label={say('worldBarChat')} title={say('worldBarChat')}
-          disabled={props.chatDisabled} onClick={props.onChat}>
+          disabled={props.chatDisabled || (hasWords && to === 'chat')} onClick={props.onChat}
+          {...(hasWords && to === 'chat' ? { 'aria-hidden': true, 'data-none': '' } : {})}>
           {props.beckon?.to === 'chat' ? <span key={props.beckon.n} className="waka-home-bar-beckon" aria-hidden="true" /> : null}
           <HomeActionIcon kind="bubble" />
         </button>
