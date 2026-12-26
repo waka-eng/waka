@@ -154,8 +154,7 @@ export function CrossingCompanion({ from, to, dir, going, stay, onDone }: {
       const stretch = gliding && gp >= gather ? Math.sin(Math.PI * u) * 0.07 : 0;
 
       /* what it does there: turn, walk, turn back */
-      /* The walk's beats are `character/walk.ts`'s, shared with onboarding's
-         creature that actually travels. */
+      /* The walk's beats are `character/walk.ts`'s. */
       const { yaw, bob, stride, lean, land } = walkBeat(t - walkStart, dir, size);
 
       g.setTransform(1, 0, 0, 1, 0, 0);

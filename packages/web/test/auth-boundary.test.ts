@@ -254,7 +254,7 @@ describe("auth boundary", () => {
      the calm sign-in beat that onboarding's first screen opens: the creature
      says "Welcome back.", the ways are pebbles, and email and password unfold
      in place. There is no Create account here: making an account is the last
-     beat of onboarding, which "New here? Begin" returns to. */
+     beat of onboarding, which "I’m new here" returns to. */
   it("keeps the sign-in beat reachable for unauthenticated visitors", async () => {
     vi.mocked(fetchCurrentViewer).mockResolvedValue(null);
 
@@ -262,7 +262,7 @@ describe("auth boundary", () => {
 
     expect(container.querySelector("h1")?.textContent).toBe("Welcome back.");
     expect(container.textContent).toContain("Continue with Google");
-    expect(container.textContent).toContain("New here? Begin");
+    expect(container.textContent).toContain("I’m new here");
     expect(container.textContent).not.toContain("Create account");
     expect(container.querySelector('button[type="submit"]'), "the fields come first again").toBeNull();
     expect(container.textContent).not.toContain("PROTECTED HOME DATA");
@@ -273,7 +273,7 @@ describe("auth boundary", () => {
     const container = await renderAuthRoutes({ initialPath: "/login" });
     const button = (name: string) => [...container.querySelectorAll("button")].find((node) => node.textContent === name);
 
-    await act(async () => { button("Other ways to sign in")?.click(); });
+    await act(async () => { button("Other ways")?.click(); });
     await flushReactWork();
     expect(container.querySelector('input[name="email"]')).not.toBeNull();
     expect(container.querySelector('button[type="submit"]')?.textContent).toBe("Sign in");
@@ -282,14 +282,14 @@ describe("auth boundary", () => {
     await flushReactWork();
     /* folded, not thrown away: the fields are hidden and keep what was typed */
     expect(container.querySelector<HTMLElement>(".onb-unfold")?.hidden).toBe(true);
-    expect(button("Other ways to sign in")).toBeDefined();
+    expect(button("Other ways")).toBeDefined();
   });
 
   it("honours returnTo after signing in with email and password", async () => {
     vi.mocked(fetchCurrentViewer).mockResolvedValue(null);
     vi.mocked(login).mockResolvedValue(cachedViewer);
     const container = await renderAuthRoutes({ initialPath: "/login?returnTo=%2Fdays" });
-    await act(async () => { [...container.querySelectorAll("button")].find((node) => node.textContent === "Other ways to sign in")?.click(); });
+    await act(async () => { [...container.querySelectorAll("button")].find((node) => node.textContent === "Other ways")?.click(); });
     await flushReactWork();
     const form = container.querySelector<HTMLFormElement>("form")!;
     const set = (name: string, value: string) => {
@@ -309,7 +309,7 @@ describe("auth boundary", () => {
     vi.mocked(fetchCurrentViewer).mockResolvedValue(null);
     vi.mocked(login).mockResolvedValue(cachedViewer);
     const container = await renderAuthRoutes({ initialPath: "/login" });
-    await act(async () => { [...container.querySelectorAll("button")].find((node) => node.textContent === "Other ways to sign in")?.click(); });
+    await act(async () => { [...container.querySelectorAll("button")].find((node) => node.textContent === "Other ways")?.click(); });
     await flushReactWork();
     const form = container.querySelector<HTMLFormElement>("form")!;
     for (const [name, value] of [["email", "cached@example.com"], ["password", "synthetic-only"]] as const) {
