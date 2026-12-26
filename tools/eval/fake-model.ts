@@ -55,6 +55,13 @@ export function concreteWord(text: string): string | null {
 
 const korean = (locale: string) => locale === 'ko-KR';
 
+/** A rendered save's own parts: without the rendering's date line and its
+ * labels ("their words:"), which are not the person's words. A five-letter
+ * label used to outrank a five-syllable Korean word as "the longest", so a
+ * Korean save was anchored on the label and its line refused. */
+const ownParts = (material: string) => /\n/u.test(material)
+  ? material.split('\n').slice(1).map(line => line.replace(/^[^:]{1,24}:\s*/u, '')).join(' ') : material;
+
 function statementFor(word: string, locale: string): string {
   return /\p{Script=Hangul}/u.test(word) || korean(locale) ? `${word} 쪽으로 자꾸 마음이 간다.` : `Keeps returning to ${word}.`;
 }
@@ -166,7 +173,7 @@ export function createFakeModelProvider(): ModelProvider {
       index, languageMatches: true, grounded: true, synthesized: true, specific: true, supportingInspirationIds: entry.inspirationIds })) }),
     writeHunch: async input => {
       const [newest, next] = input.saves;
-      const words = [newest, next].flatMap(save => save ? [concreteWord(save.material ?? save.text)] : []).filter((word): word is string => Boolean(word));
+      const words = [newest, next].flatMap(save => save ? [concreteWord(save.material ? ownParts(save.material) : save.text)] : []).filter((word): word is string => Boolean(word));
       const [a = korean(input.preferredLocale) ? '처음 저장한 것' : 'what you saved first', b = a] = words;
       const hunch = korean(input.preferredLocale)
         ? `요즘 저장한 것들이 ${a}와 ${b} 주변을 맴돌아요. 맞아요?`
@@ -226,7 +233,7 @@ export function createFakeModelProvider(): ModelProvider {
     /* The creature's line (context eval only): anchored on the save's
        longest word, and a stance the production gate then checks. */
     reactToSave: async input => {
-      const anchor = concreteWord(input.save.material) ?? input.save.material.trim().split(/\s+/u)[0] ?? '';
+      const anchor = concreteWord(ownParts(input.save.material)) ?? input.save.material.trim().split(/\s+/u)[0] ?? '';
       return { line: korean(input.preferredLocale) ? `${anchor}, 남겨둘게요.` : `Keeping ${anchor}.`, anchor, connectsTo: [], links: [], readings: [], why: null, stance: 'did' as const, ask: null };
     },
     answerConversation: unused('answerConversation'),

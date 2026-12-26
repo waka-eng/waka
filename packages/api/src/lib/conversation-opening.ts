@@ -7,7 +7,7 @@ import {readConversationReadings} from './conversation-readings.js';
 import {personalSignalReadable} from './personal-output.js';
 import {citationStatementCurrent,citationBodyCurrent} from './signal-support-state.js';
 import {loadSignalEvidence} from './review-evidence.js';
-import {buildTextPreview} from '../routes/inspirations-serialization.js';
+import {buildTextPreview} from './inspiration-serialization.js';
 import {imageWordsState} from './image-words.js';
 import {assembleTheWeather} from './the-weather.js';
 import en from '../../../web/src/lib/i18n/messages/en-US.json';

@@ -14,7 +14,7 @@ import { groupInspirations, groupMembers, groupMoments, inspirationNoteOrigins, 
 import type { getDb } from './db.js';
 import { requestSignalDerivation } from './inspiration-derivation-requests.js';
 import { placeInCohort } from './cohorts.js';
-import { MAX_TEXT_CHARS } from '../routes/inspirations-validation.js';
+import { MAX_TEXT_CHARS } from './inspiration-limits.js';
 
 type Db = ReturnType<typeof getDb>;
 

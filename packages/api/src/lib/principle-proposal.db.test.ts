@@ -308,6 +308,22 @@ describe("their answers steer the next proposal", () => {
     expect((await inChat(me.profileId)).map((entry) => entry.text)).toContain(MINE);
   });
 
+  it("a top-of-mind line they said no to is not handed to the proposer as what is on their mind", async () => {
+    const me = await person();
+    await material(me.profileId, "Harbor");
+    await material(me.profileId, "Orchard");
+    /* Two lines on the one live version; they say no to the Orchard one. It stays stored (fading never deletes). */
+    await t.sql`UPDATE top_of_mind_entries SET dismissed_at=now() WHERE body='A present focus: Orchard'
+      AND top_of_mind_id IN (SELECT id FROM top_of_minds WHERE profile_id=${me.profileId})`;
+    const { provider, seen } = watched(SENTENCE);
+    await generate(me.profileId, provider);
+    const input = seen.distill.at(-1)!;
+    expect(input.currentEntries.map((row) => row.body)).toEqual(["A present focus: Harbor"]);
+    expect(renderPrincipleDistillContext(input)).not.toContain("A present focus: Orchard");
+    expect((await t.sql`SELECT body FROM top_of_mind_entries e JOIN top_of_minds m ON m.id=e.top_of_mind_id
+      WHERE m.profile_id=${me.profileId} AND e.dismissed_at IS NOT NULL`).map((row) => row.body)).toEqual(["A present focus: Orchard"]);
+  });
+
   it("a refused proposal is shown to the proposer as refused, and its paraphrase is caught in code with no judge call", async () => {
     const me = await person();
     await material(me.profileId);

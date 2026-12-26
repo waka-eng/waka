@@ -39,17 +39,17 @@
  *     twice is one moment, as `WEEK_RETURN_GAP_MS` says of the week card);
  *   - at most three; fewer than two is none, and the sentence stands alone.
  */
-import type { AttachmentSummaryEntry } from "../routes/inspirations-serialization.js";
-import { loadAttachmentSummaries } from "../routes/inspirations-serialization.js";
-import { loadProfileSignalEvidence, type SignalEvidenceItem } from "../routes/signals.js";
+import type { AttachmentSummaryEntry } from "./inspiration-serialization.js";
+import { loadAttachmentSummaries } from "./inspiration-serialization.js";
+import { loadProfileSignalEvidence, type SignalEvidenceItem } from "./signal-evidence-read.js";
 import type { getDb } from "./db.js";
 
 export const GROUND_SAVES_MAX = 3;
 /** One save is not a collision. */
 export const GROUND_SAVES_MIN = 2;
-/* Lives in a leaf module so `lead-collision.ts` can read it without importing
-   this file, which reaches the signals route (an import cycle left that
-   route unmounted in tests). */
+/* Lives in a leaf module: `lead-collision.ts` reads it without importing
+   this file. (This file used to reach the signals route, and that import
+   cycle left the route unmounted in tests; it imports no route now.) */
 export { GROUND_SAVES_SITTING_MS } from './signal-derivation-thresholds.js';
 import { GROUND_SAVES_SITTING_MS } from './signal-derivation-thresholds.js';
 
