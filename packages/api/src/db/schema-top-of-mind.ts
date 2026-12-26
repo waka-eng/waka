@@ -24,6 +24,7 @@ import {
   bigint,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   text,
@@ -150,6 +151,18 @@ export const topOfMindEntries = pgTable(
     dismissedAt: timestamp("dismissed_at", { withTimezone: true }),
 
     sortOrder: integer("sort_order").notNull().default(0),
+
+    /**
+     * THE SAVES THIS SENTENCE WAS WRITTEN FROM (migration 0127, 2026-12-26):
+     * the ids code chose BEFORE the writer was called
+     * (`lib/lead-collision.ts`), so the screen shows exactly what the line
+     * was written from. Ids only, no foreign key: a save that is deleted,
+     * hidden or no longer standing drops out when the entry is served
+     * (`lib/ground-saves.ts`), never here. NULL on every entry written
+     * before the column and on entries no choice was made for; those are
+     * served the serve-time choice.
+     */
+    groundSaveIds: jsonb("ground_save_ids").$type<string[]>(),
 
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

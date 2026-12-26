@@ -1,0 +1,1 @@
+ALTER TABLE "top_of_mind_entries" ADD COLUMN "ground_save_ids" jsonb;

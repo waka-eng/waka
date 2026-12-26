@@ -115,8 +115,9 @@ export interface TopOfMindEntryView {
       stored: the light must move the moment the person answers
       (goals/the-legible-loop.md Phase 4). */
   citedSignals: Array<{ id: string; statement: string; statementRevision?: string; answered: boolean; locked: boolean; contested: boolean }>;
-  /** The two or three of the person's own saves this entry rests on, chosen
-      at serve time from the cited signals' standing evidence
+  /** The two or three of the person's own saves this entry rests on: the
+      pair it was written from when one is stored and still stands, else
+      chosen at serve time from the cited signals' standing evidence
       (`lib/ground-saves.ts`, founder 2026-12-26). Empty when fewer than two
       stand: the sentence is then shown alone. */
   groundSaves: GroundSave[];
@@ -209,7 +210,8 @@ async function loadEntries(
   }
 
   const groundSaves = await loadGroundSaves(db, profileId, visible.map((row) => ({
-    id: row.id, signalIds: (citationsByEntry.get(row.id) ?? []).map((cited) => cited.id) })));
+    id: row.id, signalIds: (citationsByEntry.get(row.id) ?? []).map((cited) => cited.id),
+    storedSaveIds: Array.isArray(row.groundSaveIds) ? row.groundSaveIds.filter((id): id is string => typeof id === "string") : null })));
 
   return { supportChanged: projected.supportChanged, entries: visible.map((row) => ({
     id: row.id,
