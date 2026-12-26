@@ -5894,6 +5894,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
     files: inputMedia.length,
   };
   const keepReadinessRef = useRef(keepReadiness); keepReadinessRef.current = keepReadiness;
+  /** The draft holds more than words, so it is written in the notepad and
+      not in home's bar (see `HomeBar`'s `save.type`). */
+  const thoughtInNotepad = composerDraft.draft.media.length > 0 || Boolean(composerDraft.draft.linkText?.trim())
+    || Boolean(composerDraft.draft.recordingCandidate) || recording.phase !== 'idle' || dictation.active;
   const whyNotKeeping = whyNotKept(keepReadiness);
   /* THE BAR'S OWN PREDICATE, FROM THE FILE THAT OWNS THE RULE. This was
      `composerHasWords && whyNotKeeping === null` written out here — which is
@@ -12487,6 +12491,27 @@ const RETRY_READ_LIMIT_MS = 20_000;
              "Saving to {agent} · {date}". */
           save={!canWriteHere ? undefined : {
             onWrite: startNewInspiration,
+            /* A THOUGHT IS TYPED IN THE BAR (founder, 2026-12-26: "not
+               simplifying and making it the most frictionless experience
+               possible enough"). The field is the notepad's own draft and
+               its arrow is the notepad's own Save (`keepIt`), so the words
+               outlive a reload, a save that did not land is tried again the
+               same way, and home answers the save as it always has. A draft
+               that already holds a picture, a link being added or a
+               recording is written in the notepad, where those can be seen:
+               the words are then the door to it, as they were. So are they
+               away from now (the dial in the past, the camera on the ground
+               or in the sky): that door winds home back to now first, and a
+               keyboard cannot be raised after a wind. */
+            type: thoughtInNotepad || !atNow || inField || inSky ? undefined : {
+              text: draft, ready: composerDraft.ready, canSend: composerCanKeep,
+              onText: text => { draftRef.current = text; setDraft(text); setMouthNote(''); },
+              onSend: () => { void keepIt(); },
+              /* Why a press did not save (the notepad's own line). A save
+                 that was sent and not confirmed is said, with its Retry, by
+                 the `AuthoredSaveNotice` home already draws. */
+              problem: mouthNote || undefined,
+            },
             onPhotos: screenshotIntoNewNote,
             onSay: sayIntoNewNote,
             /* The notepad's own mic is dim while its draft store cannot take
