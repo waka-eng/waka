@@ -2228,6 +2228,14 @@ are deterministic application rules, not separate LLM calls. Current vector rows
 | `MAX_TONIGHT_LINE_SAVES` | 12 | The day's saves tonight's line reads (goal `the-week-comes-home`, plan F1); written by the `write_tonight_line` job, never in a request |
 | `MAX_WEEK_READING_SAVES` | 24 | Week saves one week reading reads (goal `the-week-comes-home`, plan F2); written by the `write_week_reading` job, never in a request |
 
+**Right after a save (2026-12-26).** Of the eight earlier saves the line may
+notice, up to three may be older than the newest eight because they sit nearest
+by meaning (`lib/save-reactions.ts`, no extra call). Beside the save stand up to
+three earlier ones: those its line cited, then the nearest by stored vectors
+(`lib/save-close.ts`, no model). A first week reading is offered from the third
+save; later ones only when three saves are new and half a day has passed
+(`weekReadingOffered`, `lib/week-reading.ts`). It is written only when pressed.
+
 **How a week reading is chosen (2026-12-25).** Each save goes to the writer
 with the talk it was saved in, or "their own time" (`save-talks.ts`: the note
 it was marked in, else where it was placed, else the talk on at that minute).

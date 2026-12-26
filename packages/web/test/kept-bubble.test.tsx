@@ -21,7 +21,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, pressHomeBar, type MountedWorld } from './helpers/render-home';
 import { bubbleStayMs, KEPT_STAY_MS, KEPT_WORDS_CAP_MS, LINE_STAY_MS } from '../src/lib/kept-bubble';
-import { answerSaveReaction, ApiError, fetchInspiration, fetchSaveReaction, fetchUnsaidReaction, markReactionSaid } from '../src/lib/api';
+import { answerSaveReaction, ApiError, fetchCloseSaves, fetchSaveReaction, fetchUnsaidReaction, markReactionSaid } from '../src/lib/api';
 import { prepareConversationOpening } from '../src/lib/api/conversations';
 import { IDBFactory } from 'fake-indexeddb';
 
@@ -42,7 +42,7 @@ vi.mock('../src/lib/api', async original => ({
   /* The creature's line back to this save: still being written, then ready. */
   fetchSaveReaction: vi.fn(),
   /* The earlier save a line cites, read for its "Close to" (2026-11-30). */
-  fetchInspiration: vi.fn(),
+  fetchCloseSaves: vi.fn(async () => []),
   fetchUnsaidReaction: vi.fn(async () => null),
   markReactionSaid: vi.fn(async () => {}),
   answerSaveReaction: vi.fn(async () => {}),
@@ -314,8 +314,7 @@ it('says a reaction that landed after they left, once, on the next visit home, a
 it('shows the earlier save the reaction noticed, under the line, and opens it on a press', async () => {
   const EARLIER = 'The moon on the lake, quiet again';
   vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'ready', line: 'The quiet again. Like the lake last week.', connectsTo: ['kept'] });
-  vi.mocked(fetchInspiration).mockReset().mockResolvedValue({ id: 'kept', profileId: 'profile-viewer', text: EARLIER, kind: 'note', source: 'app', visibility: 'private',
-    attachments: [], reflections: [], createdAt: new Date(Date.now() - 86_400_000).toISOString(), updatedAt: new Date().toISOString() } as never);
+  vi.mocked(fetchCloseSaves).mockReset().mockResolvedValue([{ id: 'kept', words: EARLIER, photoId: null, savedAt: new Date(Date.now() - 86_400_000).toISOString() }]);
   world = await mountWorld(FACTS, { routerTools: <Address /> }); await settle();
   await saveWords('Sat by the water.');
   await settle(400, 6);
@@ -323,7 +322,7 @@ it('shows the earlier save the reaction noticed, under the line, and opens it on
   expect(chip, 'the earlier save was not shown').not.toBeNull();
   expect(chip!.textContent).toContain('Close to');
   expect(chip!.textContent).toContain(EARLIER);
-  expect(vi.mocked(fetchInspiration).mock.calls.map(call => call[0]), 'it read more than the one save').toEqual(['kept']);
+  expect(vi.mocked(fetchCloseSaves).mock.calls, 'it asked more than once').toHaveLength(1);
   await act(async () => chip!.click()); await settle();
   expect(world.container.querySelector('.jar-char-bubble-close-to'), 'the press did not open the save').toBeNull();
   /* It opens THAT save, at its own address, the way the days card opens one. */
@@ -331,14 +330,19 @@ it('shows the earlier save the reaction noticed, under the line, and opens it on
   expect([at.get('open'), at.get('note')], 'the press did not open the save it names').toEqual(['saves', 'kept']);
 });
 
-it('shows no "close to" when the line cited nothing', async () => {
-  vi.mocked(fetchInspiration).mockReset();
+it('shows no "close to" when nothing earlier is close, and the nearest even when no line came', async () => {
+  vi.mocked(fetchCloseSaves).mockReset().mockResolvedValue([]);
   world = await mountWorld(FACTS); await settle();
   await saveWords('Glued the chair myself.');
   await settle(400, 6);
   expect(bubble()).toBe(REACTION);
   expect(world.container.querySelector('.jar-char-bubble-close-to')).toBeNull();
-  expect(vi.mocked(fetchInspiration)).not.toHaveBeenCalled();
+  /* founder, 2026-12-26: a save is met with what it is close to, line or no line */
+  vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'none' });
+  vi.mocked(fetchCloseSaves).mockResolvedValue([{ id: 'kept', words: '의자를 고치던 할아버지', photoId: null, savedAt: new Date(Date.now() - 86_400_000).toISOString() }]);
+  await saveWords('Another chair.');
+  await settle(400, 6);
+  expect(world.container.querySelector('.jar-char-bubble-close-to')?.textContent).toContain('의자를 고치던 할아버지');
 });
 
 it('offers a line that landed after the bubble gave up, later in the same visit', async () => {

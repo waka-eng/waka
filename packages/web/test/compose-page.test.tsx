@@ -469,7 +469,7 @@ describe('the page, drawn', () => {
    Model spend stays on the queue (`model-spend-stays-on-the-queue.test.ts`
    on the API side). On this side: the page imports no API at all, and the
    creature's "close to" on home is two plain reads — the reaction the save's
-   own queued job wrote, and the save it cites. */
+   own queued job wrote, and the earlier saves it is close to. */
 describe('the page spends nothing', () => {
   const here = dirname(fileURLToPath(import.meta.url));
   const source = (path: string) => readFileSync(resolve(here, '../src', path), 'utf8');
@@ -485,6 +485,6 @@ describe('the page spends nothing', () => {
     expect(at, 'the close-to block moved').toBeGreaterThan(0);
     const block = home.slice(at, home.indexOf('const closeToShown', at));
     const calls = [...block.matchAll(/\b(fetch|create|update|post|request|ask|derive|generate)[A-Z]\w*\(/g)].map(match => match[0]);
-    expect(calls).toEqual(['fetchInspiration(']);
+    expect(calls).toEqual(['fetchCloseSaves(']);
   });
 });

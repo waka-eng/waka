@@ -290,3 +290,21 @@ it('asking queues one job per student and cohort; asking again while it waits jo
   expect(given).toHaveLength(0);
 });
 
+
+it('right after the third save, on the first day, a reading is offered; then about once a day, never save after save', async () => {
+  const { organizer, cohort } = await setUp();
+  const kim = await seedPerson('김지민');
+  await join(kim, cohort.joinCode);
+  const offered = async (person: Person) => ((await (await appFor(person).request(`/api/groups/${cohort.id}/week-reading/offer`)).json()) as { offered: boolean }).offered;
+  await save(kim, '당도계 sugar meter'); await save(kim, '수확량 예측');
+  expect(await offered(kim)).toBe(false);
+  await save(kim, '귤밭 센서 sensor');
+  expect(await offered(kim)).toBe(true);
+  expect(given, 'an offer asks no model').toHaveLength(0);
+  expect((await ask(kim, cohort.id)).body.outcome).toBe('asked');
+  for (const text of ['중간상 가격', 'farmer 단순함', '제주 날씨']) await save(kim, text);
+  expect(await offered(kim), 'the same afternoon').toBe(false);
+  await t.sql`UPDATE week_readings SET written_at = now() - interval '13 hours'`;
+  expect(await offered(kim), 'the next day, with three new').toBe(true);
+  expect(await offered(organizer), 'the organizer has no week').toBe(false);
+});

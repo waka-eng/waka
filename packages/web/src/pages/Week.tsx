@@ -12,8 +12,10 @@
  * Only a cohort member reaches it. Anyone else, and everyone while
  * `WAKA_COHORTS` is off (the cohort door answers 404), is sent home.
  *
- * After a save kept in the cohort, the classmates who kept the same thing
- * are looked for while "Saved" stands (`KEPT_STAY_MS`), and named.
+ * AFTER A SAVE (founder, 2026-12-26), what it became stands where it was
+ * made: WAKA's line, the earlier saves it is close to, who else kept the same
+ * thing, and one thing to press (`SaveBecame`, `follow`). From the third save,
+ * on the first day, that is a reading of them. It stays until they write on.
  *
  * ONE PAGE, ONE COMPOSER (2026-12-25). It was a stack of ten controls with
  * two tall boxes in it. During a talk the note IS the page; between talks
@@ -33,8 +35,8 @@ import { CohortPlace } from "../components/CohortPlace";
 import { Companion } from "../components/Companion";
 import { HomeActionIcon } from "../components/HomeActionIcon";
 import { MomentNote } from "../components/MomentNote";
-import { WhoElse } from "../components/WhoElse";
-import { getWhoElse, listCohortMoments, listMyCohorts, type ApiCohortMoment, type ApiWhoElsePerson } from "../lib/api/cohorts";
+import { SaveBecame } from "../components/SaveBecame";
+import { getWhoElse, listCohortMoments, listMyCohorts, readTonightLine, weekReadingOffered, type ApiCohortMoment, type ApiWhoElsePerson } from "../lib/api/cohorts";
 import { ApiError } from "../lib/api/http";
 import { useAuth } from "../lib/auth-context";
 import type { InspirationDraftMedia } from "../lib/inspiration-draft-store";
@@ -83,7 +85,12 @@ export default function Week() {
   const [momentId, setMomentId] = useState<string | null>(null);
   const [inCohort, setInCohort] = useState(false);
   const [waiting, setWaiting] = useState(false);
-  const [saved, setSaved] = useState<{ at: number; people: ApiWhoElsePerson[] } | null>(null);
+  /** `id` once it is on the server; `stands` once there is something in it to
+      follow; `on` when they went on writing before there was. */
+  const [saved, setSaved] = useState<{ at: number; people: ApiWhoElsePerson[]; id?: string; offered?: boolean; stands?: boolean; on?: boolean } | null>(null);
+  const [readNow, setReadNow] = useState(false);
+  /** Tonight's line, waiting under Back to you: its place is lit until it is looked at. */
+  const [waitingLine, setWaitingLine] = useState<string | null>(null);
   const [lastSaveId, setLastSaveId] = useState<string | null>(null);
   const [place, setPlace] = useState<"save" | "back" | "cohort">("save");
   const field = useRef<HTMLTextAreaElement>(null);
@@ -135,9 +142,10 @@ export default function Week() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per profile
   }, [profileId, scope]);
 
-  /* "Saved" stands for KEPT_STAY_MS, then goes. */
+  /* "Saved" stands for KEPT_STAY_MS, then goes. With a thread to pull it stays
+     where it is until they go on: nothing leaves from under a finger. */
   useEffect(() => {
-    if (!saved) return;
+    if (!saved || saved.stands) return;
     const timer = window.setTimeout(() => setSaved((current) => (current?.at === saved.at ? null : current)), Math.max(0, KEPT_STAY_MS - (Date.now() - saved.at)));
     return () => window.clearTimeout(timer);
   }, [saved]);
@@ -147,6 +155,20 @@ export default function Week() {
     setInCohort(readProfileText(scope, "weekInCohort") === "yes");
     setLastSaveId(readProfileText(scope, "weekLastSave"));
   }, [scope]);
+
+  /* Written at nine in the evening with nobody told (audit, 2026-12-26): a line
+     they have not seen lights its place, on opening and on coming back. */
+  const cohortHere = seat.kind === "in" ? seat.cohortId : null;
+  useEffect(() => {
+    if (!cohortHere || !scope) return;
+    const look = () => {
+      if (document.visibilityState === "hidden") return;
+      void readTonightLine(cohortHere).then((line) => setWaitingLine(line && line.id !== readProfileText(scope, "weekLineSeen") ? line.id : null)).catch(() => undefined);
+    };
+    look();
+    document.addEventListener("visibilitychange", look);
+    return () => document.removeEventListener("visibilitychange", look);
+  }, [cohortHere, scope]);
 
   /* Whatever waits is sent on opening, when the network returns, and when the page is shown again. */
   const flush = useCallback(async () => {
@@ -200,13 +222,17 @@ export default function Week() {
     field.current?.focus();
     const landed = await flush();
     const mine = landed[landed.length - 1];
-    if (!placement || !mine) return;
+    if (!mine) return;
+    setSaved((current) => (current?.at === at ? { ...current, id: mine.id } : current));
+    void weekReadingOffered(seat.cohortId).catch(() => false)
+      .then((offered) => { if (offered) setSaved((current) => (current?.at === at ? { ...current, offered } : current)); });
+    if (!placement) return;
     /* Who else, looked for while "Saved" stands: a save close in meaning is
        known only once its embedding is made, a few seconds after. */
     for (const wait of reactionLooks(false)) {
       if (Date.now() - at >= KEPT_STAY_MS) break;
       const people = await getWhoElse(mine.id).catch(() => [] as ApiWhoElsePerson[]);
-      setSaved((current) => (current?.at === at ? { at, people } : current));
+      setSaved((current) => (current?.at === at ? { ...current, people } : current));
       if (people.length) break;
       await new Promise((resolve) => setTimeout(resolve, wait));
     }
@@ -224,15 +250,23 @@ export default function Week() {
   );
 
   return (
-    <main ref={page} className={`waka-phone-week${place === "save" ? " waka-phone-week--save" : ""}`} lang={locale === "ko-KR" ? "ko" : "en"}>
+    <main ref={page} className={`waka-phone-week${place === "save" ? " waka-phone-week--save" : ""}`} lang={locale === "ko-KR" ? "ko" : "en"}
+      onInput={(event) => {
+        /* They went on: a thread already there makes way, one still coming
+           does not arrive under what they are writing. Both wait in Back to you. */
+        if (!saved || (event.target as HTMLElement).closest("[data-saved]") || !(event.target as HTMLElement).matches("textarea")) return;
+        setSaved((current) => (!current ? null : current.stands ? null : current.on ? current : { ...current, on: true }));
+      }}>
       <nav className="waka-week-places" aria-label={say("weekPlaceCohort")}>
         {(["save", "back", "cohort"] as const).map((name) => (
-          <button key={name} type="button" className="waka-week-place" data-place={name} aria-pressed={place === name} onClick={() => setPlace(name)}>
+          <button key={name} type="button" className="waka-week-place" data-place={name} aria-pressed={place === name} data-waiting-line={name === "back" && waitingLine ? "" : undefined}
+            title={name === "back" && waitingLine ? say("backSomethingNew") : undefined} onClick={() => { setReadNow(false); setPlace(name); }}>
             {say(name === "save" ? "weekPlaceSave" : name === "back" ? "weekPlaceBack" : "weekPlaceCohort")}
           </button>
         ))}
       </nav>
-      {place === "back" && scope ? <BackToYou scope={scope} locale={locale} lastSaveId={saved ? null : lastSaveId} cohortId={seat.kind === "in" ? seat.cohortId : null} /> : null}
+      {place === "back" && scope ? <BackToYou scope={scope} locale={locale} lastSaveId={saved && !saved.id ? null : lastSaveId} cohortId={seat.cohortId} readNow={readNow}
+        onSeen={(lineId) => { writeProfileText(scope, "weekLineSeen", lineId); setWaitingLine(null); }} /> : null}
       {place === "cohort" ? <CohortPlace cohortId={seat.cohortId} moments={seat.moments} timezone={seat.timezone} locale={locale} onLeft={() => setSeat({ kind: "away" })} /> : null}
       {place === "save" ? (<>
         {moment || nextMoment(seat.moments, null, Date.now()) ? (
@@ -245,9 +279,11 @@ export default function Week() {
           ? <MomentNote key={moment.id} scope={scope} momentId={moment.id} locale={locale} focus={moment.id === seat.landsIn} inCohort={inCohort} beside={toggle} />
           : <div className="waka-week-still"><div className="waka-week-body"><Companion size={132} flareKey={saved?.at ?? 0} /></div></div>}
         {saved ? (
-          <section className="waka-became waka-week-said" role="status" data-saved>
-            <p className="waka-became-line">{say("weekSaved")}</p>
-            <WhoElse people={saved.people} locale={locale} />
+          <section className="waka-week-said" data-saved>
+            <p className="waka-became-what" role="status">{say("weekSaved")}</p>
+            {saved.id && !saved.on ? <SaveBecame id={saved.id} profileId={scope?.profileId ?? null} locale={locale} fresh follow people={saved.people}
+              onRead={saved.offered ? () => { setReadNow(true); setPlace("back"); setSaved(null); } : undefined}
+              onStands={() => setSaved((current) => (current ? { ...current, stands: true } : current))} /> : null}
           </section>
         ) : null}
         {waiting ? <p className="waka-phone-week-note" data-waiting role="status">{say("weekWaiting")}</p> : null}

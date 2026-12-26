@@ -7,7 +7,8 @@
  * The bubble says "Saved" at once. Right after the save commits, one
  * background job asks the reflect route for ONE line back about this save,
  * in its own nouns, and may notice a grounded connection with the person's
- * last eight saves, or with an older save that sits near it by meaning and
+ * last eight saves (up to three of them nearer ones from earlier in the last
+ * weeks), or with an older save that sits near it by meaning and
  * came back after going quiet (`save-echoes.ts`). The line passes `gateSaveReaction` or is not kept. The
  * web polls for about three seconds and swaps the line in; when nothing
  * lands in time the bubble stays "Saved". A late line is still stored, so a
@@ -49,6 +50,11 @@ const SAVE_ECHO_BETWEEN_READ = 40;
 
 /** How many earlier saves a reaction may notice a connection with. */
 export const SAVE_REACTION_RECENT = 8;
+/** Of those, how many may be older than the newest eight because they sit
+    nearest this save by meaning. In a busy week the eight are only today's
+    and yesterday's, and an echo is three weeks old at least, so what was
+    saved on the first day could never be noticed on the fifth. */
+const SAVE_REACTION_NEAR = 3;
 
 const day = (at: Date) => at.toISOString().slice(0, 10);
 /** The save as the model sees it, through the shared renderer. */
@@ -67,13 +73,25 @@ export async function loadSaveReactionInput(db: Reader, profileId: string, inspi
   const earlierThanThis = or(lt(inspirations.createdAt, own.createdAt), and(eq(inspirations.createdAt, own.createdAt), lt(inspirations.id, own.id)));
   const [{ earlierCount }] = await db.select({ earlierCount: sql<number>`count(*)::int` }).from(inspirations)
     .where(and(eq(inspirations.profileId, profileId), ne(inspirations.id, inspirationId), earlierThanThis)) as [{ earlierCount: number }];
-  const recent = await db.select({ id: inspirations.id }).from(inspirations)
+  const newest = await db.select({ id: inspirations.id }).from(inspirations)
     .where(and(eq(inspirations.profileId, profileId), ne(inspirations.id, inspirationId), isNull(inspirations.memoryExcludedAt),
       or(lt(inspirations.createdAt, own.createdAt), and(eq(inspirations.createdAt, own.createdAt), lt(inspirations.id, own.id)))))
     .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(SAVE_REACTION_RECENT);
   /* Older saves nearest this one by meaning, from across the whole history
      (`save-echoes.ts`); never one already among the recent ones. */
   const found = findEchoes ? await findEchoes({ profileId, inspirationId, savedBefore: echoCutoff(own.createdAt) }) : { older: [], near: [] };
+  const between = found.near.filter(row => row.createdAt < own.createdAt && row.createdAt >= echoCutoff(own.createdAt)
+    && row.id !== own.id && !newest.some(one => one.id === row.id)).slice(0, SAVE_REACTION_NEAR)
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  /* The same eight excerpts in all. One of the eight that is itself near is
+     never the one given up. */
+  const nearIds = new Set(found.near.map(row => row.id)), kept = [...newest];
+  for (let over = kept.length + between.length - SAVE_REACTION_RECENT; over > 0; over -= 1) {
+    const at = kept.map(row => nearIds.has(row.id)).lastIndexOf(false);
+    if (at < 0) { between.pop(); continue; }
+    kept.splice(at, 1);
+  }
+  const recent = [...kept, ...between.map(row => ({ id: row.id }))];
   const echoIds = pickEchoes(found.older, own.createdAt, new Set([own.id, ...recent.map(row => row.id)]));
   /* Whether each echo CAME BACK (`cameBack`): the person's saves between
      it and this one, dates only, at most a few dozen. */

@@ -410,6 +410,16 @@ Two things worth keeping from the near-miss:
 it. If there is none, either wire it or stop asking. If there is one and it
 deliberately changes no number, say so where someone auditing will look.
 
+2026-12-26, *"right after someone saves is just like not providing immediate
+opportunities to follow up on that, find connections with other things that
+they saved throughout the week or in the past"*, and *"a well moment feature
+from day one"*: the server already knew what a save was close to, had a
+question about it, had a first reading to give from the third save, and wrote
+a line every evening. The week page said "Saved" and none of it; the evening
+line landed with nobody told. What was made for the person has to stand where
+they are, when it is made. Where else: anything written by a job, with no
+surface that says it came.
+
 ---
 
 ## Law 11 — Under a statement about the person, the controls answer it; they never administer it

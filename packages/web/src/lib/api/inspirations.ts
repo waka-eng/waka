@@ -337,6 +337,18 @@ export async function fetchSaveReaction(id: string, options: ProfileScoped = {},
   return getJson<SaveReaction>(apiPath(`/inspirations/${encodeURIComponent(id)}/reaction${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), "Failed to read the reaction", signal);
 }
 
+/** The person's own earlier saves this one is close to: what its line cited,
+    then the nearest by meaning, a few at most (founder, 2026-12-26). */
+export type CloseSave = { id: string; words: string; photoId: string | null; savedAt: string };
+export async function fetchCloseSaves(id: string, options: ProfileScoped = {}, signal?: AbortSignal): Promise<CloseSave[]> {
+  return (await getJson<{ saves: CloseSave[] }>(apiPath(`/inspirations/${encodeURIComponent(id)}/close${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), "Failed to read what this is close to", signal)).saves ?? [];
+}
+/** More about a save in the person's own words, said back to WAKA's line or
+    question: kept on the save, and read with it from then on. */
+export async function answerInWords(id: string, question: string, answer: string, options: ProfileScoped = {}): Promise<void> {
+  await postJson(apiPath(`/inspirations/${encodeURIComponent(id)}/reflections${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), { question, answer }, "Failed to keep the answer");
+}
+
 /** What a save feeds: the live readings that cite it, active first, three at
     most (journeys audit, item 7). Their state is drawn in light, never named. */
 export type SaveTheme = { id: string; statement: string; state: "emerging" | "active" };

@@ -243,6 +243,11 @@ export function readWeekReading(groupId: string, signal?: AbortSignal): Promise<
   return getJson<{ reading: ApiWeekReading | null }>(apiPath(`/groups/${encodeURIComponent(groupId)}/week-reading`), "Could not read the week", signal).then((r) => r.reading);
 }
 
+/** Right after a save: is there a reading to be had? Asks no model. */
+export function weekReadingOffered(groupId: string, signal?: AbortSignal): Promise<boolean> {
+  return getJson<{ offered: boolean }>(apiPath(`/groups/${encodeURIComponent(groupId)}/week-reading/offer`), "Could not read the week", signal).then((r) => r.offered);
+}
+
 /** Asked for by the student; a reading newer than the newest save is returned as it is. */
 export function askWeekReading(groupId: string): Promise<{ outcome: ApiWeekOutcome; reading: ApiWeekReading | null }> {
   return postJson<{ outcome: ApiWeekOutcome; reading: ApiWeekReading | null }>(apiPath(`/groups/${encodeURIComponent(groupId)}/week-reading`), {}, "Could not read the week");
