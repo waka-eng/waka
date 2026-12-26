@@ -7427,6 +7427,12 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
    pill stands alone on the centre line, where it stands between the two
    circles in every other state, so the first save moves nothing. */
 .waka-home-bar-chat[data-nothing] { display: none; }
+/* NOTHING SAVED BUT A CHAT STANDS (2026-12-26): Chat is drawn, so Saves holds
+   its place unseen and the pill is still on the centre line, the one rule
+   for every state. Deleting the last chat or making the first save then
+   moves nothing. This sets aside 2026-12-15's "the pill and Talk centre as
+   one group" for the one state it was still true in. */
+.waka-home-bar-saves[data-none][data-held] { display: flex; visibility: hidden; }
 /* MEASURED 2026-12-06 at 320px (the smallest phone): the cluster is 313px
    and the bar 288px, so "Save" was cut. Narrower glyphs and pads fit it. */
 @media (max-width: 359px) {

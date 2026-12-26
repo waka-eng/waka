@@ -69,9 +69,11 @@
  * THE ROUND CHAT STAYS. It is the one way from home to a chat that already
  * exists (Chat, then its "Past chats"), and to a chat begun by voice.
  * Without it an earlier chat could not be reached from home at all.
- * EXCEPT WITH NOTHING SAVED (2026-12-26): there is nothing to chat about, so
- * it is not drawn; a question typed in the pill still starts a chat, and
- * that chat's own "Past chats" still reaches an earlier one.
+ * EXCEPT WITH NOTHING SAVED AND NO EARLIER CHAT (2026-12-26): there is
+ * nothing to chat about, so it is not drawn; a question typed in the pill
+ * still starts a chat. With nothing saved and a chat that still stands it
+ * IS drawn: it is the way back to that chat, and typing a question first
+ * was the only other one.
  * It steps out only while the pill's ring holds the chat glyph, so two
  * ringed chat glyphs never stand side by side.
  *
@@ -125,8 +127,8 @@ export function HomeBar(props: {
         import): the photo button is the same door, so it is lit. */
     photoLit?: boolean;
   };
-  /** The round Chat: opens a chat. Absent with nothing saved, or while that
-      is unknown: there is nothing to chat about yet, so the circle gives up
+  /** The round Chat: opens a chat. Absent with nothing saved and no earlier
+      chat, or while that is unknown: there is nothing to chat about yet, so the circle gives up
       its place, as Saves does, and the pill stands alone on the centre line
       (2026-12-26). A question typed in the pill still starts a chat. */
   onChat?: () => void;
@@ -217,10 +219,13 @@ export function HomeBar(props: {
             count over the bar was a readout, and the handle was a second way
             to reach the same place. At none the circle keeps its place
             unseen and unpressable (founder, 2026-11-10: "dont show it if 0"),
-            so the pill never slides off centre. */}
+            so the pill never slides off centre: it gives up its place when
+            Chat does too (the pill alone), and holds it unseen while Chat
+            is drawn (`data-held`). Either way the pill is on the centre
+            line. */}
         <button type="button" className="waka-home-bar-round waka-home-bar-saves" aria-haspopup="dialog"
           aria-label={say('worldBarSaves')} title={say('worldBarSaves')}
-          {...(props.pull ? { onClick: props.pull.onOpen } : { disabled: true, 'aria-hidden': true, 'data-none': '' })}>
+          {...(props.pull ? { onClick: props.pull.onOpen } : { disabled: true, 'aria-hidden': true, 'data-none': '', ...(props.onChat ? { 'data-held': '' } : {}) })}>
           <HomeActionIcon kind="saves" />
         </button>
         {props.answer ? <AnswerPill locale={props.locale} {...props.answer} /> : save ? (
@@ -274,8 +279,9 @@ export function HomeBar(props: {
         {/* ONE CHAT GLYPH IN A RING AT A TIME: while the pill's ring holds
             it (a question is about to be sent), the round Chat steps out,
             unseen and unpressable. Two of them stood 16px apart. */}
-        {/* NOTHING SAVED, NOTHING TO CHAT ABOUT (founder, 2026-12-26: "Every
-            single text and design component must earn its place"). The
+        {/* NOTHING SAVED AND NO EARLIER CHAT, NOTHING TO CHAT ABOUT (founder,
+            2026-12-26: "Every single text and design component must earn its
+            place"). An earlier chat earns the circle its place back. The
             circle is still in the tree, gone from the row (`data-nothing`),
             so the first save brings both circles in around a pill that does
             not move. */}

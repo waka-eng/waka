@@ -45,6 +45,7 @@ import {
   wantsSecureCookie,
 } from "../lib/auth.js";
 import { getDb } from "../lib/db.js";
+import { profileHasStandingChat } from "../lib/conversation-stands.js";
 import { databaseSqlState } from "../lib/error-diagnostics.js";
 import {
   buildLoginDeviceCookie,
@@ -533,6 +534,9 @@ export async function loginHandler(c: Context<AuthEnv>): Promise<Response> {
     {
       account: serializeAccount(candidate.account),
       profile: serializeProfile(candidate.profile),
+      /* No load follows a sign-in on the page, so it says what `/auth/me`
+         says about chats (home's round Chat with nothing saved). */
+      hasChat: await profileHasStandingChat(db, candidate.profile.id),
       token,
     },
     200,

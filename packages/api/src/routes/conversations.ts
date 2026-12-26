@@ -6,6 +6,7 @@ import {z} from 'zod';
 import {and,asc,desc,eq,gte,isNotNull,isNull,sql} from 'drizzle-orm';
 import {attachments,conversationMessages,conversationPerspectiveValues,conversationReplyRequests,conversations,inspirationConversationOrigins,inspirations,principles,profiles} from '../db/index.js';
 import {getDb} from '../lib/db.js';
+import {listedConversation,profileHasStandingChat} from '../lib/conversation-stands.js';
 import {requireAuth,humanSessionsOnly,type AuthEnv} from '../lib/middleware.js';
 import {resolveTargetProfile} from './inspirations-tenancy.js';
 import {profileQuerySchema} from './inspirations-validation.js';
@@ -136,11 +137,9 @@ export function createConversationRoutes(deps:{getDatabase?:typeof getDb;authMid
       preview:sql<string>`coalesce((SELECT left(trim(m.content),120) FROM conversation_messages m
         WHERE m.profile_id=${profileId}::uuid AND m.conversation_id=conversations.id AND m.role='user' AND length(trim(m.content))>0
         ORDER BY CASE WHEN trim(m.content) IN (${sql.join(CONVERSATION_STARTERS.map(value=>sql`${value}`),sql`, `)}) THEN 1 ELSE 0 END,m.position LIMIT 1),'')`})
-      .from(conversations).where(and(eq(conversations.profileId,profileId),isNull(conversations.deletedAt),search,
-        /* A chat that holds only WAKA's opening question, which nobody has
-           answered yet, is not a past chat (2026-12-26). */
-        sql`(NOT EXISTS(SELECT 1 FROM conversation_reply_requests r WHERE r.profile_id=${profileId}::uuid AND r.conversation_id=conversations.id AND r.user_message_id IS NULL)
-          OR EXISTS(SELECT 1 FROM conversation_messages m WHERE m.profile_id=${profileId}::uuid AND m.conversation_id=conversations.id AND m.role='user'))`)).orderBy(desc(conversations.updatedAt),asc(conversations.id)).limit(CONVERSATION_LIMITS.conversations);
+      /* What is listed is what `profileHasStandingChat` answers for: one
+         predicate, so home's Chat is never drawn onto an empty list. */
+      .from(conversations).where(and(listedConversation(profileId),search)).orderBy(desc(conversations.updatedAt),asc(conversations.id)).limit(CONVERSATION_LIMITS.conversations);
     return c.json({profileId,conversations:rows,...conversationCapabilities()});
   });
   routes.post('/opening',async c=>{
@@ -404,7 +403,10 @@ export function createConversationRoutes(deps:{getDatabase?:typeof getDb;authMid
         .where(and(eq(conversationReplyRequests.profileId,profileId),eq(conversationReplyRequests.conversationId,id.data)));
       await tx.delete(conversationMessages).where(and(eq(conversationMessages.profileId,profileId),eq(conversationMessages.conversationId,id.data)));
       await tx.update(conversations).set({opening:null,deletedAt:row.deletedAt??new Date(),updatedAt:new Date()}).where(and(eq(conversations.profileId,profileId),eq(conversations.id,id.data)));
-    });await sweep(keys);return c.json({deleted:true});
+    });await sweep(keys);
+    /* WHETHER ANY CHAT STILL STANDS, answered with the delete: home draws
+       its round Chat by this with nothing saved, and must not ask again. */
+    return c.json({deleted:true,hasChat:await profileHasStandingChat(database(),profileId)});
   });
   return routes;
 }

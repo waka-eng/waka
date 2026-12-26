@@ -75,6 +75,7 @@ import {
 import { PrincipleRead } from "../components/PrincipleRead";
 import { publicWebOrigin } from '../lib/public-origins';
 import { createConversation, listConversations } from "../lib/api/conversations";
+import { useChatStands } from "../lib/chat-stands";
 import { DialogSurface } from "../components/DialogSurface";
 import { SurfaceHeader, useNativeBack } from "../components/SurfaceHeader";
 import { useHeldGround } from "../components/ArchiveDays";
@@ -1984,6 +1985,9 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
    * stop, and the reason the queue is keyed to the wall at all.
    */
   const standingAsAgent = atWall.kind === 'agent';
+  /* Whether a chat of yours still stands: with nothing saved, the round Chat
+     is drawn only then (see the bar). */
+  const earlierChat = useChatStands(memoryScope?.profileId);
   /**
    * THE BUBBLE GOES DOWN WHILE THE CREATURE TURNS, AND COMES BACK AFTER.
    *
@@ -12720,8 +12724,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
              nothing to chat about yet. Nor while the count is unknown, the
              rule the Saves circle keeps, so neither flashes in and out and
              the pill stands on the centre line in every state. Your own wall
-             only; an agent's wall keeps both. */
-          onChat={!standingAsAgent && (!inspirations || inspirations.length + fieldBeyond === 0) ? undefined : () => openTalk(null)}
+             only; an agent's wall keeps both.
+             UNLESS AN EARLIER CHAT STANDS: the circle is the one way from
+             home back to it, so it is drawn with nothing saved too. Known
+             without a request of home's own (`chat-stands`). */
+          onChat={!standingAsAgent && (!inspirations || (inspirations.length + fieldBeyond === 0 && !earlierChat)) ? undefined : () => openTalk(null)}
           /* Fresh only: a bar mounted again later (back from Principles)
              does not replay an old answer. */
           beckon={beckonLit.n && Date.now() - beckonLit.at < 1700 && beckonLit.to !== 'star' ? { n: beckonLit.n, to: beckonLit.to } : undefined}
