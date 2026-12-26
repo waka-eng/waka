@@ -450,7 +450,14 @@ export interface DistillPrinciplesInput {
    * built from controlled codes and the candidates' own offending words. */
   repair?: string[];
   /** The standing set — context for no-duplication; matching is the judge's job. */
-  currentPrinciples: Array<{ id: string; statement: string; state: string }>;
+  currentPrinciples: Array<{ id: string; statement: string; state: string;
+    /** The person answered No to this proposal ("Is this you?"). It is not a
+     * principle they hold: shown apart, as a sentence never to propose again. */
+    refused?: boolean;
+    /** The sentence the system wrote, when the person rewrote it in their own
+     * words (`statement` is theirs): the proposer reads the pair to write
+     * the next proposal in their register. */
+    was?: string }>;
   /** Live top-of-mind entries — what a principle must generalize beyond, never echo. */
   currentEntries: Array<{ body: string }>;
 }

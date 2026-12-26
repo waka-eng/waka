@@ -25,9 +25,11 @@ import { readGenerationRevision, assertGenerationRevision, type GenerationRevisi
 import { assignFirstPrincipleOrigins, directFirstPrinciplePolicy, deedPrincipleOpen, firstPrincipleOrigins, firstPrincipleWording, isDirectFirstPrinciplePolicy, loadFirstPrincipleExcerpts, usesFirstPrincipleBar, FIRST_PRINCIPLE_SIGNAL_COUNT, type FirstPrincipleSignal } from './first-principle-evidence.js';
 import { personalEntrySupportCurrent, personalPrincipleSupportCurrent, personalSignalReadable, projectPersonalEntries } from "./personal-output.js";
 import { principleProposed, principleRefused } from "./principle-proposal.js";
+import { ANSWER_PROMPT_LINES, paraphrasesRefusedLine } from './person-answers.js';
 import { citationStatementCurrent, evidenceSupportCurrent, loadSignalStatementRevisions } from './signal-support-state.js';
 import {
   principles,
+  principleStatements,
   profilePrincipleHistory,
   principleSignals,
   signals,
@@ -557,6 +559,26 @@ export async function refreshPrinciplesForProfile(
     .from(principles)
     .where(eq(principles.profileId, input.profileId)).orderBy(asc(principles.rank),asc(principles.id));
 
+  /* A PROPOSAL THEY REWROTE (founder, 2026-12-26). The row's statement is
+     their wording and stays the canonical one everywhere; the sentence it
+     replaced is the newest machine row of its own statement chain. The
+     latest few pairs go to the proposer so the next one is written in
+     their register. Only this profile's rows. */
+  const rewrittenIds = existing.filter((row) => row.origin === 'minted' && row.lockedAt !== null)
+    .sort((a, b) => b.lockedAt!.getTime() - a.lockedAt!.getTime()).slice(0, ANSWER_PROMPT_LINES).map((row) => row.id);
+  const rewrittenFrom = new Map<string, string>();
+  if (rewrittenIds.length) {
+    const chain = await db.select({ principleId: principleStatements.principleId, statement: principleStatements.statement })
+      .from(principleStatements)
+      .where(and(eq(principleStatements.profileId, input.profileId), inArray(principleStatements.principleId, rewrittenIds),
+        inArray(principleStatements.reason, ['minted', 'reverted'])))
+      .orderBy(desc(principleStatements.createdAt), desc(principleStatements.id));
+    for (const row of chain) {
+      const current = existing.find((principle) => principle.id === row.principleId)?.statement;
+      if (!rewrittenFrom.has(row.principleId) && row.statement !== current) rewrittenFrom.set(row.principleId, row.statement);
+    }
+  }
+
   const [liveTom] = ordinary ? await db
     .select({ id: topOfMinds.id })
     .from(topOfMinds)
@@ -593,6 +615,9 @@ export async function refreshPrinciplesForProfile(
       id: row.id,
       statement: row.statement,
       state: row.supportCurrent || row.state === 'contested' ? row.state : 'aspirational',
+      // The person's answers to earlier proposals, said as what they are.
+      ...(row.refused ? { refused: true as const } : {}),
+      ...(rewrittenFrom.has(row.id) ? { was: rewrittenFrom.get(row.id)! } : {}),
     })),
     currentEntries: currentEntries.map((row) => ({ body: row.body })),
   },new Set(focus.flatMap(row=>row.id?[row.id]:[])));
@@ -824,7 +849,12 @@ export async function refreshPrinciplesForProfile(
   for (const [candidateIndex,candidate] of valid.entries()) {
     // Compare against the standing set, including earlier planned candidates.
     // An unavailable comparison aborts the entire batch before any write.
-    let matchedId: string | null = existing.find((row) => row.statement === candidate.statement)?.id ?? null;
+    /* The same sentence, or (for a proposal the person refused) the same
+       sentence in other words by the reading gates' own word comparison
+       (`paraphrasesRefusedLine`): decided in code, with no judge call, and
+       attached to the refused row so it is never asked again. */
+    let matchedId: string | null = (existing.find((row) => row.statement === candidate.statement)
+      ?? existing.find((row) => row.refused && paraphrasesRefusedLine(candidate.statement, [row.statement])))?.id ?? null;
     let conflictingId: string | null = null;
     for (let offset=0;offset<standingSet.length;offset+=PRINCIPLE_COMPARISON_LIMITS.items) {
       if (matchedId) break;
