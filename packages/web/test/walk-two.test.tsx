@@ -9,7 +9,7 @@
  * Each test holds one thing that walk made one, where the first walk had
  * counted several (docs/six-laws.md, Laws 4 and 5, entries of this date).
  *
- * WHAT THIS MOCKS, AND WHY (gate G6): the conversations client
+ * WHAT THIS MOCKS, AND WHY (gate G6): `lib/api/conversations`
  * (`listConversations`, `deleteConversation`), because the past-chats list
  * reads the server and this test is about what a row prints and what a pull
  * shows. Everything else is the stylesheets and sources read as text.
