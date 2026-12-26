@@ -1464,6 +1464,18 @@ The founder named four assumptions the long-term idea rests on (section "What ha
 
 **Check on a phone (dev, with the cohort switch on):** save one thing with "In the cohort" on; the toggle is off again for the next one.
 
+### 2026-12-26 — assumption 1: what a reading was written from, and in which language
+
+**Now recorded:** the language of every week reading and every tonight's line (`locale`, migration 0125; older rows read as `unknown`). The saves read were already kept (`week_readings.saves_read`; tonight's from its trace).
+
+**Now counted** (`readReadingAccuracy`, `lib/cohort-assumptions.ts`): per cohort, readings written, answered, True or Partly, Not true and "I hadn't seen this", by saves read (3 to 4, 5 to 7, 8 to 14, 15 or more) and by language. Every reading counts, not only a student's latest; an evening that stayed silent is not a reading. Counts only; its test prints the result and looks for a name, an id and a word. `--assumptions` prints it (T5).
+
+**The never:** `human-made-saves.test.ts` lists the four places the API creates a save, each with the act behind it, and fails when a fifth appears; no queued job creates one. **Not enforced by a test:** a capture key the person made can post a save for them with no press per item. That is the share shortcut's road too, where the press is in iOS. Whether a key may save at all is the founder's.
+
+**The pretend cohort** (`pnpm eval:cohort`, fake model): the week's reading names the planted want for 15 of 52. All 52 readings were written from 8 to 14 saves, so the pretend cohort says nothing about 3 or 5 saves: its people all keep about the same number. It is a guide, not proof, and for this question not even a guide until personas who keep three and five saves are added.
+
+**Check on a phone:** nothing changes on screen.
+
 ### 2026-12-26 — assumption 4, first piece: every organizer route is listed
 
 **The "never":** no endpoint gives an organizer a named student's words, readings or pods unless that student made that item visible to them. `organizer-reads.test.ts` now lists all eleven routes the API serves to an organizer and what each returns (counts, a write, or named students), and fails when a twelfth appears or when another route file starts checking for an organizer.

@@ -186,6 +186,9 @@ it('nothing to say, no answer, no saves and a very late run each cost at most on
   await t.sql`DELETE FROM tonight_lines`;
   expect(await evening(kim, group)).toBe('silent');
   expect((await t.sql`SELECT trace->'refused' AS refused FROM tonight_lines`)[0]!.refused).toEqual(['no_answer']);
+  /* the language it was written in is kept with it (assumption 1) */
+  expect((await t.sql`SELECT DISTINCT locale FROM tonight_lines`).map((row) => row.locale)).toHaveLength(1);
+  expect((await t.sql`SELECT locale FROM tonight_lines`)[0]!.locale).toMatch(/^(ko-KR|en-US)$/);
 });
 
 it('is answered once on the server, counted without a name, and goes when they leave', async () => {
