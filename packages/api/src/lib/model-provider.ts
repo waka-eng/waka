@@ -720,6 +720,11 @@ export interface SaveReactionResult {
       as a one-press option, or null when the readings do not genuinely
       diverge. `gateSaveReactionAsk` decides whether it is asked. */
   ask?: { question: string; options: string[] } | null;
+  /** Up to two earlier saves (ids from `recent` or `echoes`) that connect
+      with this one, each with ONE short line saying what the two hold in
+      common, copying a detail from each. `chooseSaveLink` decides whether
+      any is shown (`save-link.ts`); the model's say-so is never enough. */
+  links?: Array<{ to: string; line: string }>;
 }
 
 export interface ReviewQuestionInput {

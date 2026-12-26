@@ -4,15 +4,32 @@
  * Read only: the save itself enqueued the work (`enqueueSaveReaction`), so
  * the web never asks for a model call, it only looks for the line.
  *
- *   ready       the line, and the recent saves it connected with
  *   pending     a line may still come: its job is queued or running, or
- *               something of the save is still being read (the line is
- *               asked for when that read lands)
+ *               something of the save is still being read. With it,
+ *               `candidates`: the cheap check (`readLinkCandidates`), the
+ *               nearest earlier saves by meaning. null: not known yet; []:
+ *               nothing like it, said at once; some: what the web shows
+ *               passing while it looks.
+ *   ready       the reaction was written. `outcome` and `link` say what the
+ *               moment comes to (`readSaveMoment`): the earlier save with
+ *               its one line why, the nearest earlier save alone, or the
+ *               first of its kind. The reaction's own line is never sent.
  *   none        no line is coming: the job ended without one, or there is
- *               nothing to ask from. The bubble stops waiting.
+ *               nothing to ask from. It carries `outcome` and `link` too:
+ *               the looking still ends in the nearest save, or says there
+ *               is nothing like it.
  *
- * A ready line may carry `ask`: one question with two or three one-press
- * options, while it is open. POST /:id/reaction/answer {pick} answers it.
+ * With no link, `ask` may carry one question with two or three one-press
+ * options, while it is open; never beside a link (one thing). POST
+ * /:id/reaction/answer {pick} answers it.
+ *
+ * POST /:id/reaction/said — what the moment came to was shown. Marks the
+ * stored line said, and counts the outcome (`save_moment`, no ids).
+ * POST /:id/reaction/opened — the person pressed the earlier save. Counted
+ * the same way, with the outcome it was shown under. The row itself says a
+ * line was shown (`shown_at`) and which save (`connects_to`); which of the
+ * three outcomes, and the press, live in these counts only: `save_reactions`
+ * has no free column for them.
  *
  * GET /api/inspirations/:id/close — the earlier saves it is close to: those
  * its line cited, then the nearest by meaning. Empty when there are none.
@@ -31,7 +48,8 @@ import { saveReactionJobKey, wakeCommittedBackgroundJobs } from "../lib/queue.js
 import type { getDb } from "../lib/db.js";
 import type { AuthEnv } from "../lib/middleware.js";
 import { markReactionAnswered, markReactionSaid, pickedAnswer, readSaveReaction, readUnsaidReaction } from "../lib/save-reactions.js";
-import { readCloseSaves } from "../lib/save-close.js";
+import { readCloseSaves, readLinkCandidates, readSaveLink, readSaveMoment, type SaveMomentOutcome } from "../lib/save-close.js";
+import { emitOperationalMetric } from "../lib/operational-metrics.js";
 import { reflectionSelection, serializeReflection } from "./inspirations-serialization.js";
 import { resolveTargetProfile } from "./inspirations-tenancy.js";
 import { profileQuerySchema, uuidSchema } from "./inspirations-validation.js";
@@ -47,7 +65,10 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
     const target = await resolveTargetProfile(db, c.get("session"), query.data.profile, "write");
     if (!target.ok) return c.json(target.body, target.status);
     const row = await readUnsaidReaction(db, target.profileId);
-    return c.json({ reaction: row ? { inspirationId: row.inspirationId, line: row.line, text: row.text, connectsTo: row.connectsTo, ask: row.ask } : null }, 200);
+    const link = row ? await readSaveLink(db, target.profileId, row.inspirationId, row) : null;
+    const ask = link ? null : row?.ask ?? null;
+    /* Nothing to show for it (no link, no open question): nothing is said. */
+    return c.json({ reaction: row && (link || ask) ? { inspirationId: row.inspirationId, text: row.text, link, ask } : null }, 200);
   });
 
   routes.post("/:id/reaction/said", async (c) => {
@@ -59,7 +80,30 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
     const db = getDatabase();
     const target = await resolveTargetProfile(db, c.get("session"), query.data.profile, "write");
     if (!target.ok) return c.json(target.body, target.status);
-    return c.json({ said: await markReactionSaid(db, target.profileId, idCheck.data.toLowerCase()) }, 200);
+    const id = idCheck.data.toLowerCase();
+    const [own] = await db.select({ id: inspirations.id }).from(inspirations).where(and(eq(inspirations.profileId, target.profileId), eq(inspirations.id, id))).limit(1);
+    if (!own) return c.json({ said: false }, 200);
+    const said = await markReactionSaid(db, target.profileId, id);
+    const moment = await readSaveMoment(db, target.profileId, id, await readSaveReaction(db, target.profileId, id));
+    if (moment.outcome) countSaveMoment('shown', moment.outcome);
+    return c.json({ said }, 200);
+  });
+
+  /* THE LINKED SAVE WAS OPENED (founder, 2026-12-26): whether the moment
+     after a save was worth following is measured, not assumed. */
+  routes.post("/:id/reaction/opened", async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    const idCheck = uuidSchema.safeParse(c.req.param("id"));
+    if (!idCheck.success) return c.json({ error: "Invalid inspiration id" }, 400);
+    const query = profileQuerySchema.safeParse(c.req.query());
+    if (!query.success) return c.json({ error: "Invalid query" }, 400);
+    const db = getDatabase();
+    const target = await resolveTargetProfile(db, c.get("session"), query.data.profile, "write");
+    if (!target.ok) return c.json(target.body, target.status);
+    const id = idCheck.data.toLowerCase();
+    const moment = await readSaveMoment(db, target.profileId, id, await readSaveReaction(db, target.profileId, id));
+    if (moment.link) countSaveMoment('opened', moment.outcome!);
+    return c.json({ opened: Boolean(moment.link) }, 200);
   });
 
   /* ONE PRESS ANSWERS THE QUESTION (founder, 2026-12-06). The pick becomes
@@ -112,12 +156,24 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
       .where(and(eq(inspirations.profileId, target.profileId), eq(inspirations.id, id))).limit(1);
     if (!save) return c.json({ error: "Inspiration not found" }, 404);
     const reaction = await readSaveReaction(db, target.profileId, id);
-    if (reaction) return c.json({ phase: "ready" as const, line: reaction.line, connectsTo: reaction.connectsTo, ask: reaction.ask }, 200);
+    /* Out of memory: nothing is looked for, and nothing is said. */
+    if (save.excluded && !reaction) return c.json({ phase: "none" as const }, 200);
+    if (reaction) {
+      const moment = await readSaveMoment(db, target.profileId, id, reaction);
+      /* ONE THING: a question never stands beside an earlier save. */
+      return c.json({ phase: "ready" as const, outcome: moment.outcome, link: moment.link, ask: moment.link ? null : reaction.ask }, 200);
+    }
     const [job] = await db.select({ status: backgroundJobs.status }).from(backgroundJobs)
       .where(and(eq(backgroundJobs.profileId, target.profileId), eq(backgroundJobs.idempotencyKey, saveReactionJobKey(target.profileId, id)))).limit(1);
     /* The save decided at save time whether it gets a line: no job means
        none is coming. A job waiting for its read is still pending. */
-    return c.json({ phase: job && (job.status === "pending" || job.status === "running") ? "pending" as const : "none" as const }, 200);
+    /* What is not known yet is left out, not sent as null. */
+    if (job && (job.status === "pending" || job.status === "running")) {
+      const candidates = await readLinkCandidates(db, target.profileId, id);
+      return c.json({ phase: "pending" as const, ...(candidates ? { candidates } : {}) }, 200);
+    }
+    const moment = await readSaveMoment(db, target.profileId, id, null);
+    return c.json({ phase: "none" as const, ...(moment.outcome ? moment : {}) }, 200);
   });
 
   /* The person's own earlier saves this one is close to, to open from it. */
@@ -165,3 +221,10 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
 }
 
 const THEMES_SHOWN = 3;
+
+/** What the moment came to was shown, or its save opened: closed fields
+    only, never an id. */
+function countSaveMoment(act: 'shown' | 'opened', outcome: SaveMomentOutcome): void {
+  const stage = ['development', 'dev', 'production', 'local', 'test'].includes(process.env.WAKA_STAGE ?? '') ? process.env.WAKA_STAGE! : 'other';
+  emitOperationalMetric({ event: 'save_moment', Stage: stage, act, outcome });
+}
