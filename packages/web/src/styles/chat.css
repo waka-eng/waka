@@ -1633,11 +1633,11 @@
 
 /* ═══ WHAT THE CHAT IS ABOUT, AND THE SAVES UNDER A REPLY (2026-12-26) ══════
    The line (or the principle) stands at the top in the chat's own measure,
-   two lines at most; the saves it rests on are one row of small cards
+   whole (founder, 2026-12-26: the reading must never be cut); the saves it rests on are one row of small cards
    under it. A card is the person's own words on the raised material, one
    line, and it opens that save. The same card stands under a reply that
    used a save. With the keyboard up the row of saves steps aside and the
-   line keeps one line, so the conversation has the room. */
+   line keeps two lines, so the conversation has the room. */
 .chat-page[data-paper] .chat-subject {
   flex: none; box-sizing: border-box; width: 100%; max-width: calc(var(--chat-measure) + var(--sp-32)); margin: 0 auto;
   padding: calc(var(--sp-16) + env(safe-area-inset-top)) var(--sp-16) var(--sp-8);
@@ -1645,7 +1645,6 @@
 .chat-page[data-paper] .chat-main:has(> .chat-past) > .chat-subject { padding-inline-end: var(--sp-56); }
 .chat-page[data-paper] .chat-subject-line {
   margin: 0; color: var(--ink-soft); font-family: var(--waka-face); font-size: var(--t-ui); font-weight: 400; line-height: 1.5;
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
 }
 .chat-page[data-paper] .chat-subject-saves, .chat-page[data-paper] .chat-used-saves {
   display: flex; gap: var(--sp-8); margin: var(--sp-10) 0 0; padding: 0; list-style: none; min-width: 0;
@@ -1666,6 +1665,6 @@
 .waka-page[data-keyboard] .chat-page[data-paper] .chat-main:has(> .chat-past):not(:has(> .chat-subject)) > .chat-scroll { margin-top: 0; }
 .waka-page[data-keyboard] .chat-page[data-paper] .chat-main:has(> .chat-past) > .chat-subject { padding-inline-end: var(--sp-16); }
 .waka-page[data-keyboard] .chat-page[data-paper] .chat-subject-saves { display: none; }
-.waka-page[data-keyboard] .chat-page[data-paper] .chat-subject-line { -webkit-line-clamp: 1; line-clamp: 1; }
+.waka-page[data-keyboard] .chat-page[data-paper] .chat-subject-line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 
 }

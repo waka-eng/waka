@@ -201,8 +201,10 @@ describe('a chat writes in one input pill, and leaves by "Back" on its row', () 
     expect(world!.container.querySelector('.chat-composer'), 'the chat\'s composer outlived the chat').toBeNull();
 
     await pressHomeBar(world!.container, 'Chat'); await settle();
-    const past = world!.container.querySelector<HTMLButtonElement>('.chat-creature .chat-past');
-    expect(past?.textContent?.trim(), 'a chat offers no Past chats').toBe('Past chats');
+    /* 2026-12-26: Past chats is one quiet mark in the chat's corner, named
+       for a screen reader, no longer a word under the creature. */
+    const past = world!.container.querySelector<HTMLButtonElement>('.chat-main > .chat-past');
+    expect(past?.getAttribute('aria-label'), 'a chat offers no Past chats').toBe('Past chats');
     await act(async () => past!.click()); await settle();
     expect(location.pathname, 'Past chats left the chat up').not.toContain('/chat/');
     expect(open(), 'Past chats did not open the chats list').toBe('conversations');
@@ -277,6 +279,6 @@ describe('a chat writes in one input pill, and leaves by "Back" on its row', () 
       if (name !== 'Chat') expect(button!.getAttribute('title'), `${name} has no tooltip`).toBe(name);
     }
     await pressHomeBar(world!.container, 'Chat'); await settle();
-    expect(world!.container.querySelector('.chat-past')?.textContent).toBe('Past chats');
+    expect(world!.container.querySelector('.chat-past')?.getAttribute('aria-label')).toBe('Past chats');
   });
 });
