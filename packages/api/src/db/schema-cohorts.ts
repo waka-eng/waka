@@ -93,10 +93,9 @@ export type GroupInspiration = typeof groupInspirations.$inferSelect;
 
 /**
  * "We met": one press by a pod member that the pod met in person (goal
- * `the-week-comes-home`, Phase 11 and the mission measure). The press itself
- * lands with pods (task groups F and I); the table exists now so the
- * measure's query can be written and tested before the cohort arrives
- * (`lib/cohort-baseline.ts`, `--mission`). Several members pressing for the
+ * `the-week-comes-home`, Phase 11 and the mission measure,
+ * `lib/cohort-baseline.ts`, `--mission`). Pressed in the pod's own part of the
+ * cohort place (`setPodMet`). Several members pressing for the
  * same meeting are one meeting: the measure counts distinct days. A row goes
  * when its presser leaves the pod or is erased.
  */

@@ -1362,3 +1362,7 @@ Two founder messages: nothing follows a save, and the top of mind must be a reas
 ### 2026-12-26 — the mission's wording
 
 The founder revised the mission's wording in `AGENTS.md` and `GOAL.md` to "Make ambition portable. Where you spend time shapes what you dare to want. You shouldn't have to stay there to keep it.", because place does matter; the claim is that it need not be permanent. The test and the measure are unchanged.
+
+### 2026-12-26 — "We met today"
+
+The week-4 measure ("pods that met at least once") had a table and a count but nothing wrote to it. A pod's part of the cohort place now has one press, "We met today" / "오늘 만났어요": the pod's, by any member, one meeting however many press, taken back by pressing again within twelve hours. Only that they met is kept. It leaves with the member who pressed it (leaving the pod, or erasure). Behind the cohort flag. **Not shown:** that students will press it; the pretend cohort is a guide, not proof.
