@@ -135,7 +135,7 @@ it('the people by name, never counted; leaving takes two presses and forgets the
   expect(leave?.textContent).toBe('기수 나가기');
   await click(leave);
   expect(net.left).toEqual([]);
-  expect(host.querySelector('[data-act="leave"]')?.textContent).toBe('나가고 내 저장도 빼기');
+  expect(host.querySelector('[data-act="leave"]')?.textContent).toBe('나가고 내 메모도 빼기');
   await click(host.querySelector('[data-act="leave"]'));
   expect(net.left).toEqual(['c-1']);
   expect(net.forgot).toBe(1);

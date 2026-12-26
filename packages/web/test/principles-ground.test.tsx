@@ -75,7 +75,7 @@ it("says nothing but the creature's line before any pattern exists", async () =>
   expect(host.querySelector(".waka-ground-card"), "the explaining card came back").toBeNull();
   expect(host.querySelector(".waka-ground-definition, .waka-ground-how, .waka-ground-foot")).toBeNull();
   expect(host.querySelectorAll(".waka-ground-seat--held")).toHaveLength(0);
-  expect(line()).toContain("Your first principle forms from what keeps coming back in your saves.");
+  expect(line()).toContain("Your first principle forms from what keeps coming back in your inspirations.");
 });
 
 it("puts each holding pattern's own words in a seat and says what is left, in words", async () => {
@@ -156,9 +156,9 @@ it("says the ground could not be read, and reads it again on Try again", async (
 
 it.each([
   ["pending", false, true, "Waiting for the next automatic review."],
-  ["processing", false, true, "Reviewing saves for a Principle…"],
-  ["pending", true, false, "Waiting to check the supporting saves."],
-  ["processing", true, false, "Checking the supporting saves…"],
+  ["processing", false, true, "Reviewing inspirations for a Principle…"],
+  ["pending", true, false, "Waiting to check the supporting inspirations."],
+  ["processing", true, false, "Checking the supporting inspirations…"],
   ["processing", undefined, true, "Awaiting the review result."],
 ] as const)("shows %s review status from the overlay (active support: %s)", async (phase, supportActive, eligible, message) => {
   vi.mocked(fetchPrinciples).mockResolvedValue([]);

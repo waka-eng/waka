@@ -233,7 +233,7 @@ it('steps the bar away in the sky so its way back can be pressed',async()=>{
 it('says how the first principle forms when the sky has none',async()=>{
   principleState.rows=[];
   world=await mountWorld(FACTS,{initialEntries:['/?view=sky'],routerTools:<RouterTools/>});await settle();
-  expect(world.container.querySelector('.jar-values-empty')?.textContent).toBe('Your first principle forms from what keeps coming back in your saves.');
+  expect(world.container.querySelector('.jar-values-empty')?.textContent).toBe('Your first principle forms from what keeps coming back in your inspirations.');
   expect(world.container.querySelector('.jar-principles-list')).toBeNull();
   world.unmount();
   principleState.rows=[{id:'principle-one',statement:'Leave room for thought.',type:'maxim',state:'held',origin:'declared',rank:0,locked:true,heldSince:null,conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[]}];

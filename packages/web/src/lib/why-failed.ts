@@ -51,19 +51,35 @@
  */
 import { ApiError } from "./api";
 import { PhotoRefused } from "./inspiration-photo";
-import { formatMessage, t, type SupportedLocale } from "./locales";
+import { t, type SupportedLocale } from "./locales";
+
+/**
+ * EVERY REASON A RESPONSE CAN PUT ON A SCREEN. A response's status picks one
+ * of these or nothing; nothing in a response's body is ever printed. Each is
+ * a key in both catalogues.
+ */
+export const SAID_REASONS = ["worldWhyUnreachable", "worldWhySignedOut", "worldWhyOutOfCredit", "worldWhyServerBusy", "worldWhyPayloadTooLarge", "worldWhyInvalidInput"] as const;
+type SaidReason = (typeof SAID_REASONS)[number];
+
+/** A 408, a 429 or a 5xx may pass, so it asks for another try. A 413 and a
+    400 or 422 say what to change. Any other refusal adds nothing: trying the
+    same thing again cannot fix it, and the caller's own sentence stands. */
+function serverReason(status: number): SaidReason | null {
+  if (status === 0) return "worldWhyUnreachable";
+  if (status === 401) return "worldWhySignedOut";
+  if (status === 402) return "worldWhyOutOfCredit";
+  if (status === 408 || status === 429 || status >= 500) return "worldWhyServerBusy";
+  if (status === 413) return "worldWhyPayloadTooLarge";
+  if (status === 400 || status === 422) return "worldWhyInvalidInput";
+  return null;
+}
 
 /**
  * The reason clause on its own — no leading sentence, no trailing full stop
  * discipline beyond what each case needs. Empty string when there is nothing
- * to add beyond the caller's own words. Korean resolves a bounded set of
- * statuses because API message text is English.
- *
- * A REFUSAL SAYS THE SERVER'S REASON, AND A RETRY ONLY WHEN ONE CAN HELP
- * (code review, 2026-11-09). A 4xx other than the ones above (too large, not
- * valid, changed elsewhere) is the reason alone: trying the same thing again
- * cannot fix it. A 408, a 429 or a 5xx may pass, so it ends in Try again.
- * Neither prints the status code, which is not a number a person can use.
+ * to add beyond the caller's own words. Both languages resolve the same
+ * bounded set of statuses (`serverReason`); neither prints the status code,
+ * which is not a number a person can use, nor any text from the response.
 
  */
 export function whyOf(err: unknown, locale: SupportedLocale): string {
@@ -79,32 +95,26 @@ export function whyOf(err: unknown, locale: SupportedLocale): string {
      screen it is going to. Three of those call sites are in `Home.tsx`. */
   if (err instanceof PhotoRefused) return t(locale, err.reason);
   if (err instanceof ApiError) {
-    if (err.status === 0) return t(locale, "worldWhyUnreachable");
-    if (err.status === 401) return t(locale, "worldWhySignedOut");
     /* 402 IS THE MODEL PROVIDER OUT OF CREDIT, which is ours to fix and not
        the reader's. "The server said no (402): …" read like a payment demand
        aimed at them, about a thing they cannot see. What they need to know
        is the two facts that are true: reading has stopped for now, and what
        they kept is kept. */
-    if (err.status === 402) return t(locale, "worldWhyOutOfCredit");
-    const passing = err.status === 408 || err.status === 429 || err.status >= 500;
-    if (locale === "ko-KR") {
-      if (passing) return t(locale, "worldWhyServerBusy");
-      if (err.status === 413) return t(locale, "worldWhyPayloadTooLarge");
-      if (err.status === 400 || err.status === 422) return t(locale, "worldWhyInvalidInput");
-      return "";
-    }
-    /* ONLY THE SERVER'S OWN REASON IS SAID (founder, 2026-12-26, meeting
-       "Failed to load your captures (HTTP 404)" on home). When the server
-       gave none, the message is this client's note to the console, with a
-       status code in it; the caller's own sentence stands alone, and a
-       trouble that may pass asks for another try. */
-    /* A status under 400 on an error is the client refusing an answer it
-       could not verify: its message is the client's too. */
-    const reason = err.unsaid || err.status < 400 ? "" : err.message.trim();
-    const sentence = reason && !/[.!?。]$/.test(reason) ? `${reason}.` : reason;
-    if (!sentence) return passing ? t(locale, "worldWhyServerBusy") : "";
-    return formatMessage(locale, passing ? "worldWhyServerTryAgain" : "worldWhyServerSaidNo", { message: sentence });
+    /* ═══ NO SENTENCE OF THE SERVER'S IS PRINTED, IN EITHER LANGUAGE (the
+       second whole-flow walk, 2026-12-26) ═══ Verified on that walk: with a
+       server answering `{ "error": "no" }` and a 500, an English screen said
+       "no. Try again." English printed the response's `error` string as the
+       reason, whatever it was, while Korean had always resolved a bounded
+       set of statuses "because API message text is English". The body's
+       text is a route's note about a request: unreviewed, in one language,
+       and able to say anything. This narrows the ruling of the same day
+       ("only the server's own reason is said"): the server's reason is
+       still what is said, as the one of these the response's status names,
+       each a catalogue sentence in both languages (`SAID_REASONS`,
+       held by `test/why-failed.test.ts`). A screen that knows a response's
+       `code` still says its own sentence for it at its own call site. */
+    const reason = serverReason(err.status);
+    return reason ? t(locale, reason) : "";
   }
   /* Any other error's message is a program's ("Failed to fetch"), in
      English, and not a thing a person can act on: nothing is added. */
