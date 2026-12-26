@@ -72,6 +72,7 @@ export * from './schema-introductions.js';
 export * from './schema-cohorts';
 export * from './schema-cohort-spend';
 export * from './schema-cohort-sharing';
+export * from './schema-read-ledger';
 export * from './schema-notes';
 export * from './schema-pods';
 export * from './schema-tonight-lines';

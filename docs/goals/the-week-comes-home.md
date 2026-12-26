@@ -1533,3 +1533,40 @@ Nobody is served any of it. The student's own data export carries their lines. E
 
 **Not recorded yet, so not printed:** same city or different, how each pod formed, a lasting "made something", the reads at weeks 1, 4 and 12 (assumption 3); the ledger of reads by others (assumption 4).
 
+### 2026-12-26 — assumption 4: the ledger of reads by others, and the outcomes report
+
+**Now recorded** (migration 0131, one table, behind the cohort switch):
+- every time a cohort door answers somebody with another person in the answer (`group_read_ledger`): whose data it was, who read it, in which seat (the organizer's or a member's), through which door, on which day. A read by a classmate is a line as much as a read by the organizer: the section says "anyone other than that person". One line per person, reader, door and day: the first read of a day is the line, a second the same day adds nothing. A line holds ids, a door's name and a time, never a word;
+- the line is written at the door, from what was actually served. One piece of code stands in front of every cohort route, looks at the answer, and writes a line for each person in it other than the asker before the answer leaves. If the line cannot be written the answer is not served; a route that names a person without being a listed door is refused.
+
+The table refuses any change to a line except the reader's id going blank when the reader erases their account. Erasing the person who was read removes their lines. Their own data export carries them, summed by day: the cohort, the door, the seat of whoever read, and how many readers. Nobody else is served any of it.
+
+**The outcomes report** (`GET /api/groups/:groupId/outcomes` for the organizer, and `cohort-baseline.ts --outcomes <groupId>`): how many of the cohort's students saved, put a save in the cohort, were given a reading, answered one, said True or Partly, were introduced to a classmate, both said "keep talking", are in a pod, are in a pod that met on two or more days, are in a pod that made something. Counts of students only.
+
+**The floor** is five, the one `--moments` and `--assumptions` use. A figure about one to four students is held back. So is a figure that leaves one to four out, of the whole cohort or of the figure it is part of: "28 of 30 saved" is a figure about two people, and "six answered" beside "six were given one" of ten says four were given none. A cohort of fewer than five students shows nothing.
+
+`--assumptions` now prints assumption 4 from these: the report, then the ledger by door and seat (people read, lines), a door fewer than five people were read through held back.
+
+**The "never" rule, and the test that holds each part:**
+- no endpoint, export or report gives an organizer a named student's words, readings or pods: `organizer-reads.test.ts` lists the twelve organizer routes (the report is the twelfth, as counts) and fails on a thirteenth; `read-ledger.db.test.ts` holds the report's payload to no person, no id but the cohort's, no word, and the floor, and holds that a student and a signed-out caller are refused it;
+- every read of a person by someone else is written down: `read-ledger.db.test.ts` calls every cohort door as the organizer and as a student and, for each answer, finds a line for every person in it; it fails if a door on the list is not called, if a name is served without the id the door finds people by, if a second read the same day adds a line, or if an answer is served when the line could not be written; `read-ledger-scope.test.ts` lists every cohort route as naming another person or not and fails on a new one, and fails if the door is not mounted in front of all of them;
+- the ledger is the person's: `read-ledger-scope.test.ts` fails if a route file, or any file but the four listed, names the table, or if any code rewrites or deletes a line; `read-ledger.db.test.ts` holds the trigger, the export (own lines only, no classmate's id), and both erasures.
+
+**Not enforced by a test:**
+- the two held doors still name students to the organizer (the roster: names, who said yes to a pod, who is in one; pod proposals: names, city, the placed words behind each pod). Every read through them is now a line the student can ask for. Whether they may name students at all is still the founder's ruling;
+- a route file other than the cohort one that served one person's data to another would not pass the door. `organizer-reads.test.ts` fails when another route file checks for an organizer; nothing fails for a new cross-person route elsewhere;
+- the door finds a person by `profileId`. A payload that named somebody with no id beside the name would pass unrecorded; the test checks every door that exists today, not one written later without being called there;
+- the ledger says who read whom on which day, not how many times;
+- the organizer's older totals (`reading-totals`, `meeting-totals`) are counts with no floor. The console draws them; the floor is on the report and on `--assumptions`;
+- reads outside the API (someone with the database) are not in it.
+
+**Depends on the founder's ruling on names:** nothing in the build. If the console may keep names, the roster and proposals stay doors and keep writing lines. If pods are formed without names, those payloads lose their `profileId`s, write no lines, and the two routes move from `named` to `counts` in `organizer-reads.test.ts`.
+
+**Held for the founder:**
+- the notice (wording and version untouched) does not say that reads are written down, nor that a student can ask for the record of who read them;
+- a student's export says a member read them, not which classmate: naming the classmate would tell one student what another looked at. Whether a student may see that is a decision about classmates' privacy;
+- the report has no screen. The organizer's console does not draw it, because that needs new words in both languages.
+
+**Check on a phone (dev, cohort switch on):** nothing new on screen. The cohort place, who-else, a talk's page, the pod and the console open as before. If any of them shows trouble where it did not, the ledger refused a read: tell me which screen.
+
+

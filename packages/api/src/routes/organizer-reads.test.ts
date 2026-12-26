@@ -18,7 +18,14 @@
  * the roster (names, who said yes to a pod, who is in one) and the pod
  * proposals (names, city, the words of saves placed in the cohort). Both
  * show an organizer named students. They are listed as `named` so nobody
- * adds a third without noticing, not because they are settled.
+ * adds a third without noticing, not because they are settled. Until the
+ * ruling, every read through them is written in the read ledger: each
+ * `named` route must be a door of `lib/read-ledger.ts`, and
+ * `read-ledger.db.test.ts` checks the lines against what was served.
+ *
+ * THE OUTCOMES REPORT (`GET /:groupId/outcomes`) is `counts`: its payload is
+ * held to no person, no id and no word, and to the small-group floor, in
+ * `read-ledger.db.test.ts`.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6). It mocks nothing: it reads the route
  * files off disk.
@@ -26,6 +33,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+
+import { READ_DOORS } from '../lib/read-ledger.js';
 
 const DIR = join(import.meta.dirname, '.');
 type Kind = 'counts' | 'writes' | 'named';
@@ -38,6 +47,7 @@ const ORGANIZER_ROUTES: Record<string, Kind> = {
   'POST /:groupId/pod-steps': 'writes',
   'GET /:groupId/reading-totals': 'counts',
   'GET /:groupId/meeting-totals': 'counts',
+  'GET /:groupId/outcomes': 'counts',
   'POST /:groupId/meetings': 'writes',
   'GET /:groupId/pod-proposals': 'named',
   'POST /:groupId/pod-proposals': 'named',
@@ -69,5 +79,12 @@ describe('what an organizer can read', () => {
   it('only the two held exceptions name a student, and both are still awaiting the ruling', () => {
     const named = Object.entries(ORGANIZER_ROUTES).filter(([, kind]) => kind === 'named').map(([route]) => route.split(' ')[1]!.split('/')[2]);
     expect([...new Set(named)].sort()).toEqual(['pod-proposals', 'roster']);
+  });
+
+  it('every route that names a student to the organizer writes the read ledger', () => {
+    const named = Object.entries(ORGANIZER_ROUTES).filter(([, kind]) => kind === 'named').map(([route]) => route);
+    expect(named.filter((route) => !READ_DOORS[route])).toEqual([]);
+    /* and no route listed as counts or a write is a door: it must hold no person at all */
+    expect(Object.entries(ORGANIZER_ROUTES).filter(([route, kind]) => kind !== 'named' && READ_DOORS[route])).toEqual([]);
   });
 });
