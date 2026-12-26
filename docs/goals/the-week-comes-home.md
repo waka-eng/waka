@@ -1455,3 +1455,11 @@ The founder named four assumptions the long-term idea rests on (section "What ha
 **A decision the code cannot make alone (assumption 4).** The organizer forms pods in the console and today sees names, cities and the cohort-placed lines each proposal rests on. The notice a student agrees to says the organizer sees "who has joined and agreed, and never what you did not put in the cohort": names beside placed words are inside that sentence, but a student did not choose to show the organizer their pod yes or their city. Under the new rule either the notice says so plainly (a new notice version, the founder's wording) or the console forms pods without names. Held for the founder; the test for the rule is written against the outcomes report and every other organizer path now, and lists these two routes as the known exceptions until the ruling.
 
 **For a person's own agent, later (not built).** What would block it today: sharing is a join row with no record of the act or the consent version it was made under; taking out or leaving destroys the record; every cohort route refuses agent and keeper keys, and no key is scoped to "what I shared"; the personal export has placements and consents but not week readings or tonight's lines. The append-only placement record in assumption 2 is made with the act and the notice version on each row so this stays open.
+
+### 2026-12-26 — every save starts private (assumption 2, its "never")
+
+**Found by the audit:** "In the cohort" started off, but the week page remembered the last choice (recorded for the founder on E1 as a choice). After one yes, the next save started as visible, which is a default.
+
+**Changed:** the choice belongs to one save. After a save, and whenever the page opens, the toggle is off. A test holds it (`week-page.test.tsx`). The server never placed a save by itself and still does not; the share door places only when its link says so.
+
+**Check on a phone (dev, with the cohort switch on):** save one thing with "In the cohort" on; the toggle is off again for the next one.
