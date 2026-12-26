@@ -2177,6 +2177,11 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
   font-size: var(--t-ui);
   color: var(--muted);
 }
+/* THE WORD BESIDE A TROUBLE ("Try again") is brighter than its sentence, on
+   a sheet as in the chat: MEASURED 2026-12-26, it was 55% ink here beside an
+   80% sentence, and 80% beside a 62% sentence in the chat, so here the act
+   was the dimmest thing on its line. */
+.waka-over .waka-over-status > button, .waka-days-card .waka-over-status > button { color: var(--ink); }
 /* "Close in meaning": the line between the saves the words found and the
    ones near the query in meaning, set apart from both by air. */
 .waka-search-meaning { margin: var(--sp-24) 0 var(--sp-8); }
@@ -9381,10 +9386,10 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
      pictures is decided by the column, not by the words' own length. */
   /* ONE CARD FOR A SAVE, HERE AS ON HOME (2026-12-26): the soft tile a save
      wears in the creature's bubble, a step off the ground, no border. */
-  box-sizing: border-box; flex: 1 1 auto; width: 100%; margin: 0; padding: var(--sp-12) var(--sp-14);
-  border-radius: var(--sp-14); background: color-mix(in srgb, var(--ink) 3.5%, transparent);
+  box-sizing: border-box; flex: 1 1 auto; width: 100%; margin: 0; padding: var(--save-card-pad);
+  border-radius: var(--save-card-r); background: var(--save-card-fill);
 }
-.waka-days-card .waka-list-row.waka-days-save:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.waka-days-card .waka-list-row.waka-days-save:is(:hover, :focus-visible) { background: var(--save-card-fill-lit); }
 .waka-days-card .waka-list-row.waka-days-save:hover .waka-days-words { color: var(--ink); text-shadow: var(--glow-quiet); }
 .waka-days-card .waka-list-row.waka-days-save:focus-visible {
   outline: none;
@@ -9409,7 +9414,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 .waka-days-card .waka-list-lead.waka-days-words {
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3;
   flex: 1 1 320px; max-width: 720px; min-width: 0; overflow: hidden; white-space: pre-line; text-overflow: ellipsis;
-  font-size: var(--t-input); font-weight: 300; line-height: 1.55;
+  font-size: var(--t-input); font-weight: 400; line-height: 1.55;
   color: color-mix(in srgb, var(--ink) 88%, transparent);
   transition: color 280ms var(--ease-settle), text-shadow 280ms var(--ease-settle);
 }
@@ -9515,10 +9520,12 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   }
   /* A pressed day lands just under the pin (the scroller's padding); its
      date is held under the pin while its day is on screen, as on a desk. */
-  .waka-days-day { grid-template-columns: 52px 18px minmax(0, 1fr); padding-bottom: var(--sp-26); scroll-margin-top: var(--sp-8); }
-  .waka-days-date { padding-top: var(--sp-2); font-size: var(--t-ui); }
+  /* A DAY IS ONE LINE (2026-12-26): MEASURED at 390, "25일 (금)" is 55px and
+     broke in two in the 52px column while "17일 (목)" beside it did not. */
+  .waka-days-day { grid-template-columns: var(--sp-56) 18px minmax(0, 1fr); padding-bottom: var(--sp-26); scroll-margin-top: var(--sp-8); }
+  .waka-days-date { padding-top: var(--sp-2); font-size: var(--t-ui); white-space: nowrap; }
   .waka-days-knot { top: calc(env(safe-area-inset-top) + var(--days-top-h, 0px) + var(--sp-6)); margin-top: var(--sp-6); }
-  .waka-days-thread::before { left: calc(var(--days-gutter) + 61px); }
+  .waka-days-thread::before { left: calc(var(--days-gutter) + 65px); }
   .waka-days-saves { gap: var(--sp-18); padding-left: var(--sp-14); }
   .waka-days-card .waka-list-row.waka-days-save { flex-direction: column; flex-wrap: nowrap; gap: var(--sp-10); width: auto; }
   .waka-days-pictures {
@@ -10120,7 +10127,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
    under a top of mind line, which reuse them. */
 .jar-char-bubble-close-to {
   display: flex; align-items: center; gap: var(--sp-10); max-width: 100%; margin-top: var(--sp-8); padding: var(--sp-6) var(--sp-12) var(--sp-6) var(--sp-6);
-  border: 0; border-radius: 14px; background: color-mix(in srgb, currentColor 8%, transparent); color: inherit; font-size: var(--t-ui); text-align: start; cursor: pointer;
+  border: 0; border-radius: var(--save-card-r); background: var(--save-card-fill); color: inherit; font-size: var(--t-ui); text-align: start; cursor: pointer;
 }
 .jar-char-bubble-close-to-of { flex: none; opacity: .6; }
 .jar-char-bubble-close-to-photo { flex: none; width: 34px; height: 44px; overflow: hidden; border-radius: 7px; }
@@ -10134,16 +10141,22 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
    In the bubble it is the row over the foot's hairline, in the bubble's own
    ink; on the week page it stands under the line in the page's ink. */
 span.waka-linked-save { cursor: default; }
+/* IT WEARS THE ONE SAVE CARD NOW (2026-12-26, the whole-flow walk). The rule
+   above was "drawn as the saves list draws a save", and the same day the
+   saves list began drawing a save as a soft card, so this row alone kept a
+   hairline over it while the tiles under a top of mind line, in the same
+   bubble, were cards. REPLACES "the row over the foot's hairline". */
 .jar-char-bubble .waka-linked-save {
-  box-sizing: border-box; align-self: stretch; margin-top: var(--sp-10); padding: var(--sp-10) 0 var(--sp-6);
-  border-top: 1px solid color-mix(in srgb, var(--waka-on-light) 11%, transparent); color: inherit; text-align: start;
+  box-sizing: border-box; align-self: stretch; margin-top: var(--sp-10); padding: var(--save-card-pad);
+  border: 0; border-radius: var(--save-card-r); background: var(--save-card-fill); color: inherit; text-align: start;
 }
 .jar-char-bubble .waka-linked-save :is(.waka-list-lead, .waka-list-meta) { color: inherit; }
 .waka-linked-save .waka-list-lead { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; text-wrap: pretty; }
 .jar-char-bubble .waka-linked-save .waka-list-meta { opacity: 0.6; }
 .jar-char-bubble .waka-linked-save > .waka-list-photo { width: var(--sp-44); height: var(--sp-56); }
 .jar-char-bubble button.waka-linked-save:focus-visible { outline-color: currentColor; }
-.waka-saved-moment .waka-linked-save, .waka-became .waka-linked-save { padding: 0; min-height: var(--sp-44); justify-content: center; }
+.waka-saved-moment .waka-linked-save, .waka-became .waka-linked-save { box-sizing: border-box; padding: var(--save-card-pad); min-height: var(--sp-44); justify-content: center; border-radius: var(--save-card-r); background: var(--save-card-fill); }
+.waka-saved-moment .waka-looking-save { background: none; }
 .waka-linked-save[aria-expanded="true"] .waka-list-lead { display: block; white-space: pre-wrap; }
 /* WHAT THE LIGHTS ARE DOING (the same day: "the light should make clear
    what its trying to do"): the earlier saves WAKA is going through pass
@@ -10152,7 +10165,7 @@ span.waka-linked-save { cursor: default; }
    motion there are the lights alone. */
 .waka-looking-saves { display: grid; align-self: stretch; }
 .waka-looking-save { grid-area: 1 / 1; opacity: 0; animation: waka-looking-pass 1.1s var(--ease) both; }
-.jar-char-bubble .waka-looking-save { border-top-color: transparent; }
+.jar-char-bubble .waka-looking-save { background: none; }
 /* Gone through ONCE, never in a loop: the farther ones pass, and the nearest
    (the one a looking ends in when no line stands) comes last and stays. */
 .waka-looking-save:first-child { animation-name: waka-looking-stay; }
@@ -10161,11 +10174,27 @@ span.waka-linked-save { cursor: default; }
 @media (prefers-reduced-motion: reduce) { .waka-looking-saves { display: none; } }
 .waka-saved-looking { display: flex; color: var(--moon-warm); min-height: var(--sp-16); align-items: center; }
 .waka-week-still ~ .waka-week-said .waka-saved-looking { justify-content: center; }
-/* The week page does not load the chat's sheet, so its three lights are
-   drawn here, the same size, and still (no loop is added for them: the
-   saves passing under them are what moves). */
-.waka-saved-looking .chat-thinking-dots { display: flex; gap: var(--sp-4); align-items: center; }
-.waka-saved-looking .chat-thinking-dots i { width: var(--sp-4); height: var(--sp-4); border-radius: 50%; background: currentColor; opacity: 0.6; }
+/* ═══ ONE WAITING: THREE LIGHTS, DRAWN ONCE (2026-12-26) ═══════════════════
+   Founder: "Placement should also optimize for simplicity and beauty and
+   consistent across entire experience." The lights were drawn in the chat's
+   sheet at 4px, again for the chat's page at 6px, and a third time here,
+   still, for the week page (which does not load the chat's sheet). So the
+   same wait pulsed on home, stood still on the week page, and came in two
+   sizes. This is the one drawing: every surface that waits shows these, at
+   this size, breathing the same way (the one motion that says "still
+   working"; with reduced motion they stand). */
+.chat-thinking-dots { display: flex; gap: var(--sp-6); align-items: center; }
+.chat-thinking-dots i {
+  width: var(--sp-6); height: var(--sp-6); border-radius: 50%; background: currentColor;
+  animation: chat-thinking-pulse 1.2s var(--ease-settle) infinite;
+}
+.chat-thinking-dots i:nth-child(2) { animation-delay: 160ms; }
+.chat-thinking-dots i:nth-child(3) { animation-delay: 320ms; }
+@keyframes chat-thinking-pulse {
+  0%, 70%, 100% { opacity: 0.3; transform: translateY(0); }
+  35% { opacity: 1; transform: translateY(-2px); }
+}
+@media (prefers-reduced-motion: reduce) { .chat-thinking-dots i { animation: none; opacity: 0.6; } }
 /* ═══ ONE QUESTION, OR NONE (founder, 2026-12-06) ══════════════════════
    The question is said under the reaction in the same voice and size: it
    is speech, not a form. Its readings are the bubble's foot row (the
@@ -10625,7 +10654,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    and keeps two lines to be read in. */
 .waka-ground-saves { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--sp-6); align-self: stretch; flex: none; }
 .waka-ground-saves > .waka-ground-save {
-  position: relative; display: block; box-sizing: border-box; width: 100%; height: var(--sp-72); margin-top: 0; padding: var(--sp-8) var(--sp-10); overflow: hidden;
+  position: relative; display: block; box-sizing: border-box; width: 100%; height: var(--sp-72); margin-top: 0; padding: var(--save-card-pad); overflow: hidden;
   font-family: inherit;
 }
 .waka-ground-saves > .waka-ground-save:disabled { cursor: default; }
