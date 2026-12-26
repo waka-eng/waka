@@ -152,7 +152,6 @@ export default function Week() {
 
   useEffect(() => {
     if (!scope) return;
-    setInCohort(readProfileText(scope, "weekInCohort") === "yes");
     setLastSaveId(readProfileText(scope, "weekLastSave"));
   }, [scope]);
 
@@ -216,7 +215,7 @@ export default function Week() {
     const media: InspirationDraftMedia[] = pictures.map((file) => ({ id: crypto.randomUUID(), type: file.type.startsWith("audio/") ? "audio" : "image", name: file.name, blob: file }));
     const placement = inCohort ? { groupId: seat.cohortId, momentId } : null;
     await enqueueWeekSaves(scope, splitWeekPress(text, media), placement);
-    setText(""); setPictures([]);
+    setText(""); setPictures([]); setInCohort(false);
     const at = Date.now();
     setSaved({ at, people: [] });
     field.current?.focus();
@@ -242,8 +241,10 @@ export default function Week() {
   const toggle = (
     <label className="waka-phone-week-toggle">
       <input type="checkbox" data-act="in-cohort" checked={inCohort} onChange={(event) => {
+        /* EVERY SAVE STARTS PRIVATE ("never default a save to visible",
+           founder, 2026-12-26). The choice used to be remembered, so after
+           one yes the next save started as visible. It is this save's only. */
         setInCohort(event.target.checked);
-        if (scope) writeProfileText(scope, "weekInCohort", event.target.checked ? "yes" : "no");
       }} />
       {say("weekInCohort")}
     </label>

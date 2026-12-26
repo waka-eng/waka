@@ -125,7 +125,7 @@ export async function writeTonightLine(db: Db, provider: Pick<ModelProvider, 'na
        the writer ran takes the line with it */
     if (said && !await stillKept(tx, input.profileId, said.inspirationIds)) { trace.refused.push('save_gone'); said = null; }
     const written = await tx.insert(tonightLines).values({ groupId: input.groupId, profileId: input.profileId, evening: input.evening,
-      body: said?.line ?? null, inspirationIds: said?.inspirationIds ?? [], trace, writtenAt: now }).onConflictDoNothing().returning({ id: tonightLines.id });
+      body: said?.line ?? null, inspirationIds: said?.inspirationIds ?? [], trace, locale: preferredLocale, writtenAt: now }).onConflictDoNothing().returning({ id: tonightLines.id });
     return !written.length ? 'skipped' : said ? 'written' : 'silent';
   });
 }
