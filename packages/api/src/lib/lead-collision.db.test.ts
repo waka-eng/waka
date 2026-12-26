@@ -158,7 +158,7 @@ it('never lets a secondary entry step up when the lead fails the check', async (
   const quiet = vi.spyOn(console, 'info').mockImplementation(() => {});
   try {
     const provider = recordedProvider();
-    provider.synthesizeTopOfMind.mockImplementation(async (input: TopOfMindSynthesisInput) => ({ entries: [
+    provider.synthesizeTopOfMind.mockImplementation(async () => ({ entries: [
       { type: 'pattern' as const, body: THEME, citedSignalIds: [signals.teach!] },
       { type: 'pattern' as const, body: 'Running is where the essays and the river run stop following you.', citedSignalIds: [signals.teach!, signals.run!] }] }));
     await expect(refresh(provider, RUBRIC_MEETS_HOME)).rejects.toBeInstanceOf(TopOfMindPublicationError);

@@ -35,6 +35,7 @@ import * as derivationThresholds from "./signal-derivation-thresholds.js";
 import * as synthesis from "./top-of-mind-synthesis.js";
 import * as harness from "./top-of-mind-harness.js";
 import * as distantPairs from "./distant-pairs.js";
+import * as leadCollision from "./lead-collision.js";
 import * as quality from "./top-of-mind-quality.js";
 import * as gemini from "../queue/gemini.js";
 import * as signalRoutes from '../routes/signals.js';
@@ -76,6 +77,8 @@ const MODULES: Record<string, Record<string, unknown>> = {
   "top-of-mind-quality.ts": quality,
   // Which far-apart saves the writer reads side by side.
   "distant-pairs.ts": distantPairs,
+  // Which pair of saves the lead is written from, and the band that decides.
+  "lead-collision.ts": leadCollision,
   "gemini.ts": gemini,
   "inspiration-embeddings.ts": embeddings,
   // What the pipeline is allowed to spend is tuning like any other: the
