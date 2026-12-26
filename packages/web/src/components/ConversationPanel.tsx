@@ -102,7 +102,7 @@ import {ChatBar} from './ChatBar';
 import {ListeningView} from './ListeningView';
 import {MessageAttachments} from './MessageAttachments';
 import {discardMessageAttachment,fetchAttachmentUrl,uploadMessageAttachment} from '../lib/api/attachments';
-import {FileRefused,MAX_MESSAGE_ATTACHMENTS,fileSizeWords,inspectAttachmentFile} from '../lib/api/file-accept';
+import {FILE_ACCEPT,FileRefused,MAX_MESSAGE_ATTACHMENTS,fileSizeWords,inspectAttachmentFile} from '../lib/api/file-accept';
 import {attachmentLabel} from '../lib/attachment-label';
 import {inspectInspirationPhoto,PhotoRefused} from '../lib/inspiration-photo';
 import {formatMessage,type MessageKey} from '../lib/locales';
@@ -768,7 +768,6 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   /* THE MIC AND THE ＋, rendered once and placed by whoever has room for
      them: the bar's lent group when there is one, this footer when not. */
   const vacant=MAX_MESSAGE_ATTACHMENTS-attachedCount;
-  const attachOpeners=useRef<{photos:()=>void;files:()=>void;camera:()=>void}>(null);
   /* ON A PHONE, VOICE AND SEND SHARE ONE PLACE, as a phone's chat apps do:
      the mic while there is nothing to send, the arrow once there is (or
      while a send or a reply is under way). A desk shows both. */
@@ -784,25 +783,32 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   /* PHOTOS, VOICE, FILE (2026-11-30): the save page's order, on the
      notepad's own pair; Voice between them. At the server's cap the attach
      presses dim and their title is the reason. */
-  /* ON A PHONE THE WORDS KEEP THEIR ROOM (founder, 2026-11-30: "file in a
-     small more if space is tight"): Photos and Voice stay in the pill, and
-     File moves into a small More beside them. */
-  const tools=()=><><NoteBarAttach photoLabel={say('worldAddPhotos')} fileLabel={say('worldAddFile')} multiple openers={attachOpeners}
-      fileClassName={mobile?'chat-file-tucked':undefined}
-      disabled={!canCompose||busy||Boolean(draft?.pending)||vacant<=0||storageFailed}
-      title={vacant<=0?say('worldAttachLimit'):undefined}
-      between={dictationAvailable()&&!mobile?mic:null}
-      onPhotos={files=>{void pick(files,'photo');}} onFiles={files=>{void pick(files,'file');}}/>
-    {mobile?<ChatMore locale={locale} disabled={!canCompose||busy||Boolean(draft?.pending)||vacant<=0||storageFailed} onFile={()=>attachOpeners.current?.files()}/>:null}</>;
+  /* ON A PHONE, ONE PLUS (founder, 2026-12-26: "not simplifying enough"). A
+     phone's own chooser already offers its photos, its camera and its files
+     from one press, so Photos and a "···" holding File were two controls for
+     it. A photo picked there is still sent as a photo (`checkPick`). */
+  const attachOff=!canCompose||busy||Boolean(draft?.pending)||vacant<=0||storageFailed,attachTitle=vacant<=0?say('worldAttachLimit'):undefined;
+  const anyFile=useRef<HTMLInputElement>(null);
+  const tools=()=>mobile?<>
+      <button type="button" className="waka-dock-tool" data-attach="" aria-label={say('worldAddAnything')} title={attachTitle??say('worldAddAnything')} disabled={attachOff}
+        onMouseDown={event=>event.preventDefault()} onClick={()=>anyFile.current?.click()}><HomeActionIcon kind="plus"/></button>
+      <input ref={anyFile} type="file" hidden multiple accept={FILE_ACCEPT} onChange={event=>{const files=[...event.currentTarget.files??[]];event.currentTarget.value='';if(files.length)void pick(files,'file');}}/>
+    </>:<NoteBarAttach photoLabel={say('worldAddPhotos')} fileLabel={say('worldAddFile')} multiple
+      disabled={attachOff} title={attachTitle} between={dictationAvailable()?mic:null}
+      onPhotos={files=>{void pick(files,'photo');}} onFiles={files=>{void pick(files,'file');}}/>;
   /* THE CREATURE THINKS WHILE A REPLY IS COMING: once your words have
      landed and WAKA is answering, not while they are still on their way. */
   const creatureThinking=waitingVisible&&!(busy&&sending);
   /* ═══ AN EMPTY CHAT IS THE CREATURE, ASKING (founder, 2026-11-30) ═══════
      Until the first message is on its way, the creature stands in the middle
      of the screen in its light, its cream bubble saying "What's on your
-     mind?" (or the question it was opened with); once something is sent it
+     mind?"; once something is sent it
      settles small at the top and the transcript begins under it. */
-  const empty=!conversation?.messages.length&&!sending&&!hasOpeningQuote&&!first&&!savedOrigin&&!opener?.sources?.length&&!dictation.active&&!loading&&!error&&!focusFailed&&!openingUnavailable;
+  /* ABOUT A LINE, IT IS ALREADY A CHAT (founder, 2026-12-26, of a whole read
+     in the bubble, its head cut off by the top of the screen: "extremely ugly
+     and poor ux"). The line is WAKA's first turn, whole, where turns are
+     read, and the field is under it. */
+  const empty=!conversation?.messages.length&&!sending&&!hasOpeningQuote&&!first&&!savedOrigin&&!opener?.ask&&!opener?.sources?.length&&!dictation.active&&!loading&&!error&&!focusFailed&&!openingUnavailable;
   /* It eases to the top only when it leaves the middle (a first message);
      arriving, it is simply where it belongs. */
   const wasEmpty=useRef(false);
@@ -824,7 +830,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
           reply is coming), and the way out is "Back to now" in the bar.
           "Past chats" is the one quiet word under it, when there are others. */}
       <div className="chat-creature" data-empty={empty?'1':undefined} data-settling={settling?'1':undefined}>
-        {empty?<p className="chat-creature-says">{opener?.ask??say('worldConversationFirst')}</p>:null}
+        {empty?<p className="chat-creature-says">{say('worldConversationFirst')}</p>:null}
         {/* DRAWN AT THE SIZE IT IS SEEN (2026-11-30): the empty chat's larger
             creature is the canvas body at that size, never a small one
             scaled up, so it is as crisp as home's. */}
@@ -1006,7 +1012,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                     a bubble and its enclosing message." A timestamp under
                     every bubble in a run is the repetition the speaker
                     label was already removed for. */}
-                {run.endsWith('l')&&message.createdAt?<p className="chat-meta">{timeOf(Date.parse(message.createdAt),locale)}</p>:null}
+                {run.endsWith('l')&&message.createdAt?<p className="chat-meta chat-meta--time">{timeOf(Date.parse(message.createdAt),locale)}</p>:null}
               </article>;
             })}
             {/* AND IT IS THE END OF THE RUN, WHICH END BEING THE WHOLE
@@ -1023,8 +1029,12 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                 {/* What it carries, drawn the way it will be once it lands. */}
                 {sending.content||sending.attachments?.length?<div className="chat-bubble">{sending.content?<ConversationText text={sending.content}/>:null}
                   <MessageAttachments locale={locale} attachments={(sending.attachments??[]).map(item=>({...item,conversationId:id??sending.conversationId??'',messageId:sending.id,staged:true,createdAt:new Date(sending.updatedAt).toISOString()}))}/></div>:null}
-                <p className="chat-meta">{say(busy?'worldChatSending':'worldReviewPending')}</p>
+                {/* On its way is the lights under it; words only when it has not landed. */}
+                <p className={`chat-meta${busy&&!longWait?' chat-meta--time':''}`}>{say(busy?'worldChatSending':'worldReviewPending')}</p>
               </article>:null}
+            {/* WHERE THE ANSWER WILL LAND, THREE LIGHTS (founder, 2026-12-26: "sending it
+                makes it do nothing"): the creature thinking at the top of the page was
+                the only sign, and nobody who has just pressed Send looks there. */}
             {waitingVisible?<div className="chat-waiting" data-phase={busy&&sending?'sending':'waiting'} role="status" aria-live="polite">
               <span className="chat-said" aria-hidden="true">WAKA</span>
               <div className="chat-thinking"><span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span>
@@ -1217,37 +1227,4 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
         instead of 'what is this about'." The label was the weakest part
         of what shipped, and that is a better one. */}
   </main>;
-}
-
-/* THE SMALL MORE ON A PHONE: one item, Add file. It opens from its press,
-   closes on a choice, on Escape (which then stays with the menu, not the
-   chat) and when focus leaves it. */
-function ChatMore({locale,disabled,onFile}:{locale:SupportedLocale;disabled:boolean;onFile:()=>void}):JSX.Element{
-  const [open,setOpen]=useState(false);
-  const say=(key:Parameters<typeof t>[1])=>t(locale,key);
-  const here=useRef<HTMLSpanElement>(null),toggle=useRef<HTMLButtonElement>(null);
-  /* A press outside closes it; a press on its item does not move focus
-     first (the item keeps the click), and Tab away closes it too. */
-  useEffect(()=>{
-    if(!open)return undefined;
-    const outside=(event:PointerEvent)=>{if(!here.current?.contains(event.target as Node))setOpen(false);};
-    document.addEventListener('pointerdown',outside);
-    return()=>document.removeEventListener('pointerdown',outside);
-  },[open]);
-  /* Focus moving to another element closes it. With nowhere named (Safari
-     and WKWebView do not focus a pressed button), it stays while the menu
-     still holds focus; a press outside closes it by the listener above. */
-  return <span ref={here} className="chat-more" onBlur={event=>{
-      const next=event.relatedTarget as Node|null;
-      if(next){if(!event.currentTarget.contains(next))setOpen(false);return;}
-      window.setTimeout(()=>{const now=document.activeElement;if(now&&now!==document.body&&!here.current?.contains(now))setOpen(false);},0);
-    }}
-    onKeyDown={event=>{if(event.key==='Escape'&&open){event.preventDefault();event.stopPropagation();setOpen(false);}}}>
-    <button ref={toggle} type="button" className="waka-dock-tool" aria-label={say('worldComposeMore')} aria-haspopup="menu" aria-expanded={open} disabled={disabled}
-      onMouseDown={event=>event.preventDefault()}
-      onClick={()=>setOpen(value=>!value)}><HomeActionIcon kind="more"/></button>
-    {open?<span className="chat-more-menu" role="menu">
-      <button type="button" role="menuitem" autoFocus onMouseDown={event=>event.preventDefault()} onClick={()=>{setOpen(false);onFile();}}><HomeActionIcon kind="file"/>{say('worldAddFile')}</button>
-    </span>:null}
-  </span>;
 }

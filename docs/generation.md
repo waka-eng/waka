@@ -927,7 +927,7 @@ immaterial, and the writer never narrates dates.
 perceptive friend naming the shape across the saves that the person has not
 put into words), then the six things a reading that lands does (specific,
 surprising, connective, tension or change, evidenced, confident), then the
-voice: each entry at most about 50 words; the lead names what the saves share
+voice: the lead one or two short sentences of at most about 30 words, opening on the person (it is said in a bubble on a phone; founder, 2026-12-26: "so complex and not wow"), every other entry at most about 50 words; the lead names what the saves share
 and what it might mean, and a shape line of twelve words or fewer is
 optional; the opening varies (never a bare list of three things as a habit);
 no stock phrases ("These saves suggest", "taking shape", "is moving from X to

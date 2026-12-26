@@ -93,9 +93,9 @@ it('opens a read\'s chat on WAKA saying it, not on you sending it', async () => 
   expect(talk, 'the bubble offers no Chat about this').toBeTruthy();
   await act(async () => talk!.click()); await settle();
   expect(location.pathname).toBe('/chat/new');
-  /* Until you reply it is the creature's own bubble, in the middle
-     (founder, 2026-11-30); nothing on your side. */
-  expect(world.container.querySelector('.chat-creature[data-empty] .chat-creature-says')?.textContent, 'the creature does not say the read').toContain('You guard your quiet hours.');
+  /* It is WAKA's first turn, whole, not a bubble the top of the screen cuts
+     (founder, 2026-12-26); nothing on your side. */
+  expect(world.container.querySelector('.chat-message[data-role="assistant"] .chat-bubble')?.textContent, 'the creature does not say the read').toContain('You guard your quiet hours.');
   expect(world.container.querySelector('.chat-message[data-role="user"]'), 'the read came from your side').toBeNull();
   expect(createConversation, 'a chat was made before you replied').not.toHaveBeenCalled();
 });

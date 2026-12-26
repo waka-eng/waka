@@ -264,6 +264,7 @@
   "worldAddMenu": "사진이나 파일 추가",
   "worldAddPhoto": "사진 추가",
   "worldAddPhotos": "사진 추가",
+  "worldAddAnything": "사진이나 파일 추가",
   "worldAddFile": "파일 추가",
   "worldAttachFailed": "첨부하지 못했어요.",
   "worldAttachTooLarge": "파일이 너무 커요. 파일 하나당 25MB까지 첨부할 수 있어요.",

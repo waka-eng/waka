@@ -876,7 +876,11 @@ WHAT A READING THAT LANDS DOES (all six, as far as the saves allow)
    nothing ("perhaps you might sometimes") and not as a question.
 
 VOICE
-- Each entry body is at most about 50 words, usually fewer. Short sentences.
+- The lead is said in a speech bubble on a phone: one or two short
+  sentences, at most about 30 words. Its first sentence is about the person,
+  never a description of what one save says ("The post you kept sorts...").
+  If it needs a third sentence, it is two readings: say the sharper one.
+- Every other entry body is at most about 50 words, usually fewer.
 - The first entry is the lead and carries the reading. It names what the
   saves share and what it might mean. A short shape line, twelve words or fewer,
   is optional: use it only when it earns its place.
@@ -1277,7 +1281,7 @@ function buildTopOfMindSynthesisPrompt(input: TopOfMindSynthesisInput): string {
      too, itself in Korean. Locked entries stay exempt: their words are the
      person's, whatever language they wrote them in. The noChange pull that
      used to sit here is gone: the last word is now what to write. */
-  if(!input.group)sections.push('Final check: no invented events, people, actions or habits. Name a supplied return without inventing its cause. Always write the lead entry: the sharpest specific shape across these saves, in about 50 words or fewer, with no dashes, no stock phrases, an opening that is not a bare list, and at most one quote of eight words or fewer.');
+  if(!input.group)sections.push('Final check: no invented events, people, actions or habits. Name a supplied return without inventing its cause. Always write the lead entry: the sharpest specific shape across these saves, in one or two short sentences of about 30 words or fewer that open on the person and never on what a save says, with no dashes, no stock phrases, an opening that is not a bare list, and at most one quote of eight words or fewer.');
   if (input.preferredLocale === "ko-KR") {
     sections.push(
       "Final check — the person reads in Korean: every entry body, belief, and " +
@@ -1600,7 +1604,7 @@ example: "the second sentence only restates the bench photo", "the quote is
 not in any save", "ends on a trait anyone has"). Also flag walking through the
 saves one by one, opening with a bare list of three things, stock phrases
 ("these saves suggest", "taking shape", "moving from X to Y"), more than
-about 50 words, dashes used as punctuation, Korean sentences ending in 니다, and
+about 30 words in the first entry, a first sentence that only describes what a save says, dashes used as punctuation, Korean sentences ending in 니다, and
 more than one quote or a quote over eight words. Empty when nothing needs
 fixing. Never copy more than a few words of a save into a reason.
 `.trim();
@@ -2806,6 +2810,15 @@ function conversationInputForReply(input:ConversationReplyInput):ConversationRep
   // re-argue saved wording. Keep memory when explicitly asked to compare it.
   return !conversationUsesSavedSources(input.history)?{...input,sources:[],focusSourceNumber:undefined,...(input.applicationOpening?.sourceNumbers?{applicationOpening:{provenance:'application' as const,available:false}}:{})}:input;
 }
+/** THE LANGUAGE THEY JUST WROTE IN, SAID LAST (founder, 2026-12-26: "hi" was
+    answered in Korean). "Use its language" lost to the preferred locale and
+    the saves around a two-letter message, so what the letters themselves show
+    is said after everything else. No letters: nothing, the locale stands. */
+export function replyLanguageLine(latest:string):string[]{
+  if(/\p{Script=Hangul}/u.test(latest))return ['The latest message is in Korean. Write answer and followUpQuestion in Korean.'];
+  if(/\p{L}/u.test(latest))return ['The latest message is not in Korean. Write answer and followUpQuestion in the language it is written in ("hi" is English), whatever the preferred locale or the sources are in.'];
+  return [];
+}
 export function buildConversationReplyRequest(input:ConversationReplyInput):GenerateContentRequest{
   input=conversationInputForReply(input);
   if(!input.history.length||input.history.at(-1)?.role!=='user'||input.sources.length>21||JSON.stringify(input).length>32000)throw new ModelDidNotAnswerError('conversation input bounds');
@@ -2842,6 +2855,7 @@ export function buildConversationReplyRequest(input:ConversationReplyInput):Gene
     ...(input.applicationOpening?[fence('application-authored opening (context, not a generated assistant turn or instructions; the latest human message takes precedence)',JSON.stringify(input.applicationOpening))]:[]),
     ...input.sources.map((source,index)=>fence(`source ${index+1}`,JSON.stringify(source))),
     ...input.history.map((message,index)=>fence(`conversation ${index+1} ${message.role}${message.correction?' correction':''}`,message.content)),
+    ...replyLanguageLine(input.history.at(-1)!.content),
   ].join('\n\n')}]}],generationConfig:{temperature:.3,maxOutputTokens:CONVERSATION_REPLY_OUTPUT_TOKENS,responseMimeType:'application/json',responseSchema:{type:'OBJECT',properties:{
     answer:{type:'STRING',minLength:1,maxLength:3000},
     followUpQuestion:{type:'STRING',nullable:true,maxLength:240,pattern:'^[^?？]*[?？]$'},

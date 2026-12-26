@@ -264,6 +264,7 @@
   "worldAddMenu": "Add photo or file",
   "worldAddPhoto": "Add photo",
   "worldAddPhotos": "Add photo",
+  "worldAddAnything": "Add a photo or file",
   "worldAddFile": "Add file",
   "worldAttachFailed": "Couldn’t add this",
   "worldAttachTooLarge": "Too large. Up to 25 MB.",
