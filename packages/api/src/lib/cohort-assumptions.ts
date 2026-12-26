@@ -12,6 +12,7 @@
 import { sql } from 'drizzle-orm';
 
 import { MOMENT_FLOOR } from './cohort-baseline.js';
+import { readOutcomesReport, renderOutcomesReport, type OutcomesReport } from './outcomes-report.js';
 
 type Executor = { execute: (query: ReturnType<typeof sql>) => Promise<unknown> };
 const rowsOf = <T>(result: unknown): T[] => (Array.isArray(result) ? result : (result as { rows?: T[] }).rows ?? []) as T[];
@@ -112,6 +113,21 @@ export interface Assumptions {
   readings: { rows: ReadingAccuracyRow[]; heldBackRows: number };
   sharing: SharingCounts | null;
   lasting: LastingCounts | null;
+  paying: PayingCounts | null;
+}
+
+/** One door of the read ledger, by the seat of whoever read through it. */
+export interface LedgerRow {
+  door: string; readBy: 'organizer' | 'member';
+  /** People whose data was read through it. Null when fewer than the floor; then `lines` is null too. */
+  peopleRead: Held;
+  /** One line is one person read by one reader through this door on one day. */
+  lines: number | null;
+}
+export interface PayingCounts {
+  /** The program's outcomes report, with its own floor (`lib/outcomes-report.ts`). */
+  report: OutcomesReport;
+  ledger: LedgerRow[];
 }
 
 const int = (value: unknown) => Number(value ?? 0);
@@ -236,12 +252,32 @@ async function readLasting(db: Executor, groupId: string): Promise<LastingCounts
   };
 }
 
+/**
+ * Assumption 4: the outcomes report a program would be given, and the ledger
+ * of every read of a person's data by someone else (`group_read_ledger`),
+ * counted by door and by the reader's seat. No reader and nobody read is
+ * returned, only how many.
+ */
+async function readPaying(db: Executor, groupId: string): Promise<PayingCounts> {
+  const rows = rowsOf<{ door: string; reader_seat: 'organizer' | 'member'; people: number; lines: number }>(await db.execute(sql`
+    SELECT l.door, l.reader_seat, count(DISTINCT l.read_profile_id)::int AS people, count(*)::int AS lines
+    FROM group_read_ledger l WHERE l.group_id = ${groupId}::uuid
+    GROUP BY l.door, l.reader_seat ORDER BY l.reader_seat DESC, l.door`));
+  return {
+    report: await readOutcomesReport(db, groupId),
+    ledger: rows.map((row) => {
+      const peopleRead = held(int(row.people));
+      return { door: row.door, readBy: row.reader_seat, peopleRead, lines: peopleRead === null ? null : int(row.lines) };
+    }),
+  };
+}
+
 /** The four assumptions for one cohort, as far as each is recorded. Counts only, the floor applied. */
 export async function readAssumptions(db: Executor, groupId: string): Promise<Assumptions> {
   const [cohort] = rowsOf<{ students: number }>(await db.execute(sql`
     SELECT (SELECT count(DISTINCT gc.profile_id) FROM group_consents gc WHERE gc.group_id = g.id)::int AS students
     FROM groups g WHERE g.id = ${groupId}::uuid AND g.kind = 'cohort'`));
-  const empty = { groupId, readings: { rows: [], heldBackRows: 0 }, sharing: null, lasting: null };
+  const empty = { groupId, readings: { rows: [], heldBackRows: 0 }, sharing: null, lasting: null, paying: null };
   if (!cohort) return { ...empty, found: false, belowFloor: false };
   if (int(cohort.students) < ASSUMPTION_FLOOR) return { ...empty, found: true, belowFloor: true };
   const readings = await readingRows(db, groupId);
@@ -251,15 +287,16 @@ export async function readAssumptions(db: Executor, groupId: string): Promise<As
     readings: { rows: shownRows.map(accuracyOf), heldBackRows: readings.length - shownRows.length },
     sharing: await readSharing(db, groupId),
     lasting: await readLasting(db, groupId),
+    paying: await readPaying(db, groupId),
   };
 }
 
 export function renderAssumptions(a: Assumptions, now: Date): string {
   const head = `# What has to be true, ${now.toISOString().slice(0, 10)} (one cohort, counts only)`;
   if (!a.found) return `${head}\n\nNo cohort with that id.\n`;
-  if (a.belowFloor || !a.sharing || !a.lasting) return `${head}\n\nFewer than ${ASSUMPTION_FLOOR} students: nothing is shown.\n`;
+  if (a.belowFloor || !a.sharing || !a.lasting || !a.paying) return `${head}\n\nFewer than ${ASSUMPTION_FLOOR} students: nothing is shown.\n`;
   const show = (value: Held) => (value === null ? `fewer than ${ASSUMPTION_FLOOR}` : String(value));
-  const s = a.sharing, l = a.lasting, w = s.aroundFirstWhoElse;
+  const s = a.sharing, l = a.lasting, w = s.aroundFirstWhoElse, p = a.paying;
   return [
     head,
     '',
@@ -310,7 +347,17 @@ export function renderAssumptions(a: Assumptions, now: Date): string {
     '',
     '## 4. WAKA can be paid for without selling the people in it',
     '',
-    'Not recorded yet: the ledger of every read of a person\'s data by someone else. This page is the counts-only report, with the floor.',
+    'The outcomes report a program is given (students, counts only):',
+    '',
+    ...renderOutcomesReport(p.report, now).split('\n').slice(2),
+    'The ledger of every read of a person\'s data by someone else (one line: one person, one reader, one door, one day):',
+    '',
+    '| Door | Read by | People read | Lines |',
+    '| --- | --- | --- | --- |',
+    ...p.ledger.map((row) => `| ${row.door} | ${row.readBy === 'organizer' ? 'the organizer' : 'a member'} | ${show(row.peopleRead)} | ${row.lines ?? '—'} |`),
+    ...(p.ledger.length ? [] : ['| (no read by someone else yet) | | 0 | 0 |']),
+    '',
+    'Two of the organizer\'s doors name students today (roster, pod_proposals). They wait on the founder\'s ruling; every read through them is a line above.',
     '',
   ].join('\n');
 }

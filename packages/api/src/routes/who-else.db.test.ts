@@ -197,7 +197,16 @@ describe('who else kept this', () => {
     const kept = statements.filter((statement) => /^\s*INSERT INTO who_else_first_shown\b/.test(statement));
     expect(kept).toHaveLength(1);
     expect(kept[0]!.replace(/\s+/g, ' ')).toMatch(/^ ?INSERT INTO who_else_first_shown \(group_id, profile_id\) SELECT DISTINCT gi\.group_id, gi\.profile_id FROM group_inspirations gi JOIN groups g ON g\.id = gi\.group_id AND g\.kind = 'cohort' WHERE gi\.profile_id = \$1::uuid AND gi\.inspiration_id IN \(\$2::uuid\) ON CONFLICT DO NOTHING$/);
-    for (const statement of statements.filter((statement) => !kept.includes(statement))) {
+    /* Nor is the read ledger's ("what has to be true", 4; 2026-12-26): A was
+       answered with a classmate, so the door wrote that A read them. It is
+       held to its own shape too: it names seats and the ledger, and no table
+       a save lives in. */
+    const ledger = statements.filter((statement) => /\bINSERT INTO group_read_ledger\b/.test(statement));
+    expect(ledger).toHaveLength(1);
+    expect(ledger[0]!.match(/\b(?:FROM|JOIN|INTO)\s+([a-z_]+)/g)!.map((part) => part.split(/\s+/)[1]).filter((table) => !['wrote', 'stood'].includes(table!)).sort())
+      .toEqual(['group_members', 'group_members', 'group_read_ledger', 'group_read_ledger', 'groups']);
+    expect(ledger[0]).not.toMatch(/inspirations|attachments|notes/);
+    for (const statement of statements.filter((statement) => !kept.includes(statement) && !ledger.includes(statement))) {
       const s = statement.replace(/\s+/g, ' ').trim();
       expect(s).toMatch(/^WITH mine AS \( SELECT [^)]* FROM group_inspirations gi/);
       /* inspirations is never a FROM, and every JOIN of it is pinned to a
