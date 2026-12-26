@@ -32,7 +32,7 @@ import { act } from 'react';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
-import { mountWorld, dataMockFrom, apiMockFrom, chooseFromMenu, VIEWER_ID, type MountedWorld } from './helpers/render-home';
+import { mountWorld, dataMockFrom, apiMockFrom, chooseFromMenu, openWritingPage, VIEWER_ID, type MountedWorld } from './helpers/render-home';
 import { ApiError, createInspiration, fetchInspirationSaveRequest, finalizeAttachment, presignAttachment, uploadToPresignedUrl } from '../src/lib/api';
 
 const FACTS = vi.hoisted(() => ({
@@ -77,10 +77,9 @@ async function settle() {
 }
 async function openNotepad(): Promise<void> {
   world = await mountWorld(FACTS); await settle();
-  const inspiration = [...world.container.querySelectorAll<HTMLButtonElement>('.waka-home-bar-door')]
-    .find(row => row.getAttribute('aria-label') === 'Save an inspiration');
-  expect(inspiration, 'the bar offers no Inspiration row').toBeTruthy();
-  await act(async () => inspiration!.click()); await settle();
+  /* The bar's words are a field since 2026-12-26; the notepad is reached by
+     its address (`openWritingPage`). */
+  await openWritingPage(world.container); await settle();
   expect(world.container.querySelector('.jar-inspiration-composer'), 'the notepad did not open').toBeTruthy();
 }
 /** Hand the chooser behind a row a file, the way the operating system would. */

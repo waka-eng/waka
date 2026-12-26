@@ -323,6 +323,11 @@ nod, not their words: never quote the picked option as a pattern on its own,
 and never state more than the capture and that pick together show.
 Write any reason in the same language as the statement; keep quotes in their
 original source language.
+The person reads the reason beside their own save, so write it to them as
+one plain sentence of at most 25 words that names what in the save shows the
+pattern. Call it what they saved (in Korean, 저장한 것), never a capture, a
+record or an entry. Say nothing about how sure you are, how many times it was
+saved, or what you will not conclude: leave a doubtful pattern out instead.
 
 Existing statements are provided for phrasing only. If this capture is
 evidence of a pattern already listed, restate it the way it is already

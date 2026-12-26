@@ -60,7 +60,7 @@ function PodPart({ cohortId, locale }: { cohortId: string; locale: SupportedLoca
   /* A no also takes them out of the pod they sit in: the yes was the consent. */
   const no = async () => { try { await sayNoToPod(cohortId); setStanding({ ...standing, optedIn: false, pod: null }); setAsking(false); } catch { /* the press stays available */ } };
   const step = async (answer: "done" | "not_for_me") => { try { setStanding(await answerPodStep(cohortId, answer)); } catch { /* the press stays available */ } };
-  const met = async (now: boolean) => { try { setStanding(await setPodMet(cohortId, now)); } catch { /* the press stays available */ } };
+  const met = async (now: boolean, how?: "in_person" | "online") => { try { setStanding(await setPodMet(cohortId, now, how)); } catch { /* the press stays available */ } };
   if (standing.pod) {
     return (
       <div className="waka-became-part" data-pod>
@@ -71,7 +71,18 @@ function PodPart({ cohortId, locale }: { cohortId: string; locale: SupportedLoca
             <li key={person.profileId} className="waka-who-else-name" style={{ ["--who-hue" as string]: String(person.hue) }} lang={textLang(person.name)}>{person.name}</li>
           ))}
         </ul>
-        <button type="button" className="waka-back-act" data-act="pod-met" aria-pressed={standing.pod.met === true} onClick={() => void met(!standing.pod?.met)}>{say("cohortPodMet")}</button>
+        {/* WE MET TODAY, IN PERSON OR ONLINE: one press either way ("groups
+            last without living in the same place" is read from which).
+            Pressed, the one that was pressed stands; pressing it takes it back. */}
+        {standing.pod.met ? (
+          <button type="button" className="waka-back-act" data-act="pod-met" aria-pressed="true" onClick={() => void met(false)}>
+            {say(standing.pod.metHow === "online" ? "cohortPodMetOnline" : standing.pod.metHow === "in_person" ? "cohortPodMetInPerson" : "cohortPodMet")}</button>
+        ) : (
+          <div className="waka-back-reading-row">
+            <button type="button" className="waka-back-act" data-act="pod-met" data-how="in_person" aria-pressed="false" onClick={() => void met(true, "in_person")}>{say("cohortPodMetInPerson")}</button>
+            <button type="button" className="waka-back-act" data-act="pod-met" data-how="online" aria-pressed="false" onClick={() => void met(true, "online")}>{say("cohortPodMetOnline")}</button>
+          </div>
+        )}
         {standing.pod.step ? (
           <div className="waka-cohort-pod-step" data-pod-step>
             <span className="waka-became-what">{say("cohortPodStepLabel")}</span>

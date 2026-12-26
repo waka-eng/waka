@@ -132,7 +132,7 @@ export async function writeWeekReading(db: Db, provider: Pick<ModelProvider, 'wr
   return db.transaction(async (tx) => {
     /* a save deleted while the writer ran must not leave a sentence quoting it */
     if (!await stillKept(tx, input.profileId, cited)) return 'unavailable';
-    await tx.insert(weekReadings).values({ groupId: input.groupId, profileId: input.profileId, body: result.hunch.trim(), inspirationIds: cited, savesRead: saves.length, writtenAt: new Date(clock!.at) });
+    await tx.insert(weekReadings).values({ groupId: input.groupId, profileId: input.profileId, body: result.hunch.trim(), inspirationIds: cited, savesRead: saves.length, locale: request.preferredLocale, writtenAt: new Date(clock!.at) });
     return 'written';
   });
 }

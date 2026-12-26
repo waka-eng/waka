@@ -6639,24 +6639,17 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 }
 
 .waka-about-steps li { padding: 0; }
-.waka-about-steps h3, .waka-about-details dt {
+.waka-about-steps h3 {
   margin: 0;
   font-size: var(--t-body);
   font-weight: 500;
   color: var(--ink);
 }
-.waka-about-steps p, .waka-about-details dd {
+.waka-about-steps p {
   margin: var(--sp-4) 0 0;
   font-size: var(--t-ui);
   line-height: 1.5;
   color: var(--muted);
-}
-.waka-about-details {
-  display: grid;
-  gap: var(--sp-20);
-  margin: 0;
-  padding-top: var(--sp-20);
-  border-top: 1px solid var(--line);
 }
 
 /* ═══ THE THREE MACHINERY DOORS ARE GONE FROM THE FOOT OF THE CARD ═════
@@ -7977,6 +7970,61 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
   padding: 0; border: 0; border-radius: 50%; background: var(--waka-raised); color: var(--ink); cursor: pointer;
   position: relative;
 }
+/* ═══ THE WORDS ARE TYPED IN THE PILL (founder, 2026-12-26: "not simplifying
+   and making it the most frictionless experience possible enough") ═══════
+   At rest nothing changed: the pill hugs its one word, which is the field's
+   placeholder now. With the caret in it, or words waiting in it
+   (`data-writing`), the pill takes the row and grows upward with the lines:
+   six, then the words scroll inside, as a chat's do. Its glyphs and the
+   Save arrow stay on its last line, at its end. The arrow is the chat's:
+   a 44px ring, lit, never filled. */
+.waka-home-bar-type { display: flex; align-items: center; align-self: stretch; cursor: text; }
+.waka-home-bar-type textarea {
+  display: block; box-sizing: border-box; min-width: 0; max-width: 100%; margin: 0; padding: var(--sp-6) 0;
+  min-height: calc(var(--t-input) * 1.5 + var(--sp-12)); max-height: calc(var(--t-input) * 1.5 * 6 + var(--sp-12));
+  border: 0; border-radius: 0; outline: none; background: none; box-shadow: none; resize: none; overflow-y: auto;
+  field-sizing: content;
+  color: var(--ink); font-family: var(--waka-face); font-size: var(--t-input); font-weight: 400; line-height: 1.5;
+}
+.waka-home-bar-type textarea::placeholder { color: var(--ink-soft); opacity: 1; }
+.waka-home-bar-type:hover textarea::placeholder { color: var(--ink); }
+/* A browser that cannot size a field by its words gets the word's width at
+   rest; `ThoughtField` reads the height off the words. */
+@supports not (field-sizing: content) { .waka-home-bar-type textarea { width: 4em; } }
+.waka-home-bar[data-writing] .waka-home-bar-row { align-items: flex-end; }
+.waka-home-bar[data-writing] .waka-home-bar-pill {
+  flex: 1 1 auto; align-items: flex-end; height: auto; min-height: var(--bar-height); border-radius: calc(var(--bar-height) / 2);
+}
+.waka-home-bar[data-writing] .waka-home-bar-type { flex: 1 1 0; }
+.waka-home-bar[data-writing] .waka-home-bar-type textarea { width: 100%; }
+.waka-home-bar:has(.waka-home-bar-type textarea:focus-visible) .waka-home-bar-pill { box-shadow: var(--mat-raised-shadow), 0 0 0 1px var(--compose-edge); }
+/* WORDS WAITING, THE CARET ELSEWHERE: one line of them, so home at rest is
+   the height it always is. The caret opens the rest. */
+.waka-home-bar[data-writing]:not([data-typing]) .waka-home-bar-type textarea {
+  min-height: 0; height: calc(var(--t-input) * 1.5); margin-block: var(--sp-6); padding-block: 0; overflow: hidden; white-space: nowrap;
+}
+.waka-home-bar-send {
+  appearance: none; flex: none; display: inline-grid; place-items: center; width: var(--sp-44); height: var(--sp-44);
+  margin: var(--sp-4) 0 var(--sp-4) var(--sp-2); padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink); cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--compose-edge), 0 0 22px var(--compose-glow);
+}
+.waka-home-bar-send svg { width: var(--sp-20); height: var(--sp-20); }
+.waka-home-bar-send:disabled { opacity: .5; cursor: default; }
+/* ON A PHONE THE CIRCLES STEP OUT FOR THE WORDS, while the caret is in the
+   field and no longer. MEASURED 2026-12-26 at 390px: between Saves and Chat
+   the pill is 214px, which leaves 36px for words beside its two glyphs and
+   the arrow; alone on the row it is 358px and leaves 180px (the glyphs at
+   44px there, not 48). On a desk the row is 560px and nothing steps out. */
+@media (max-width: 899px) {
+  .waka-home-bar[data-typing] .waka-home-bar-round { display: none; }
+  .waka-home-bar[data-writing] .waka-home-bar-glyph { width: var(--sp-44); }
+}
+/* OVER THE KEYS (`useBarRidesKeyboard`): the bar's foot stands
+   `--bar-bottom-keyboard` above where the keyboard begins, and still grows
+   upward. Only the bar: home behind it is where it was. */
+.waka-home-bar[data-keyboard] {
+  top: calc(var(--bar-keys) - var(--bar-bottom-keyboard)); bottom: auto; transform: translate(-50%, -100%);
+}
 /* Above the bar, one thing at a time: "Saved", or a notice. */
 .waka-home-bar-saved {
   position: absolute; left: 0; right: 0; bottom: calc(100% + var(--sp-12));
@@ -8889,6 +8937,21 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
    the screen's top row is the card's own "<", as on every sheet. */
 .waka-corners:has(.waka-account) .waka-corner-place > .waka-corner { visibility: hidden; }
 .waka-corner-place > .waka-account { top: 0; }
+/* CENTRED, AND CLEAR OF THE WAY BACK (founder, 2026-12-26, screenshots of an
+   iPad split view: the card hung from the right corner with 64px of screen
+   to its left and 16 to its right, and its last row ran down beside the
+   chevron). Below the desk's width the card is the screen's, not the
+   corner's: it stands centred, and it ends a step above the bar's line so
+   the way back always has that line to itself.
+   MEASURED at 496x578 in a browser: before, the card stood at x 64 to 480 and
+   ran to y 510 with the chevron's line starting at 486; after, x 40 to 456,
+   ending at y 478. At 390x760 it is unchanged (x 16 to 374, y 12 to 634). */
+@media (max-width: 899px) {
+  .waka-corner-place > .waka-account {
+    position: fixed; top: calc(env(safe-area-inset-top) + var(--sp-12)); left: 0; right: 0; margin-inline: auto;
+    max-height: calc(100dvh - env(safe-area-inset-top) - var(--sp-12) - var(--bar-bottom) - var(--bar-height) - var(--sp-8));
+  }
+}
 }
 
 @layer chrome {

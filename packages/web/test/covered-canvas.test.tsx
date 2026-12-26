@@ -152,7 +152,12 @@ it('keeps drawing the creature under save\'s veil until it is in, then sets it a
   const creature = world.container.querySelector<HTMLCanvasElement>('.jar-creature')!.getContext('2d')!;
   const features = vi.fn(creature.ellipse);
   creature.ellipse = features;
-  await act(async () => pressDockRow(world.container, 'Save an inspiration')); await world.step(2);
+  /* BY A PRESS, since the veil answers one. The bar's words are a field now
+     (2026-12-26) and no longer open save; its picture door still does, by
+     the same `startNewInspiration`. */
+  const picker = world.container.querySelector<HTMLInputElement>('.waka-home-bar-pill input[type="file"]')!;
+  Object.defineProperty(picker, 'files', { configurable: true, value: [new File(['x'], 'a.png', { type: 'image/png' })] });
+  await act(async () => { picker.dispatchEvent(new Event('change', { bubbles: true })); }); await world.step(2);
   expect(world.container.querySelector('.jar-inspiration-composer'), 'save did not open').not.toBeNull();
   features.mockClear();
   await act(async () => simulation().wake()); await world.step(3);

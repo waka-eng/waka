@@ -45,6 +45,24 @@ lying.
 effect beyond its label; every place colour or weight carries meaning that
 isn't stated.
 
+2026-12-26, *"i feel like we're not simplifying and making it the most
+frictionless experience possible enough"* (home's bar on a phone): the pill
+was drawn as a field, one word with a picture and a microphone at its end,
+and it was a button. A tap left home for a separate page with its own date
+line, its own toolbar and its own "Save", to write one sentence. **What is
+drawn as a field is a field.** Now the caret goes into the pill where it
+stands and the keyboard comes up under it; the pill grows upward with the
+lines; the arrow that saves is drawn only once there are words, and it is the
+notepad's own save, on the notepad's own draft, so nothing about keeping
+changed. This sets aside two earlier rulings for words alone, on purpose:
+*"i want save to open up a notepad"* (#463) and *"make this bar shorter so it
+doesn't feel like a text [field] like chat"* (2026-11-10); at rest the pill
+still hugs its word. The notepad stays for a picture, a recording, a saved
+note and a draft that already holds one of those. Where else: the bubble's
+"Save an inspiration" and the empty archive's "save" still open the notepad
+for words alone; a picture or the microphone pressed while words wait in the
+bar starts a fresh note and sets those words aside until it is done.
+
 ---
 
 ## Law 2 — Every surface you can enter has a visible way out, and it costs one press
@@ -134,6 +152,19 @@ the next screen put Terms. Every `:hover` now lives in `@media (hover: hover)`
 focus-visible outside it. **Where else to look:** any `:hover` outside such a
 query, above all on a control that a screen change can slide under a finger.
 
+2026-12-26, *"I took screenshots of all the things that look 'off'"* and
+*"The experience just isnt too great imo"* (the first-run pages): the first
+page stacked seven things and spoke in two voices, a bubble saying hello and a
+headline asking a question; four beats each explained the app before the
+person had saved anything; four dots filled up like a meter while pretending
+to mark a place. The bar set the same day: *"Every single text and design
+component must earn its place so we strip out anything not absolutely
+necessary."* Now the hello is one page: one sentence and one line, both in
+the creature's bubble, and one act. No dots, no Skip, no headline.
+**A second voice on a screen is a second screen laid over it.** Where else to
+look: any surface where the creature's bubble and a heading both speak; any
+tour or coach mark that explains what the next press would have shown.
+
 ---
 
 ## Law 5 — The product is one material, and every surface wears it
@@ -184,6 +215,25 @@ composer: the note is the page, a saved line lights where it stands, a photo
 is shown as itself, and the line about the student is the largest thing on
 its screen. **The check that was missing is a picture of the whole screen
 beside home's.** Where else: the organizer's console, Join and Share setup.
+
+2026-12-26, *"I took screenshots of all the things that look 'off'"*; *"The
+experience just isnt too great imo"* (first-run and sign-in): each page was
+calm alone and none shared a frame with the next. The creature stood at three
+sizes in four places, the button changed width and sat 20px lower after
+"Next", the account page's bubble was twice the hello's, and Google sat in
+the same grey as the two links under it. Now one skeleton
+(`components/onboarding/Skeleton.tsx`) for the hello, the account page,
+sign-in and the name: the creature at one size and one height, its bubble the
+only voice and growing upward so nothing under it moves, one solid act (the
+door's, from the day before) at one width in one place, one quiet line under
+it, one row of fine print. **One material is also one frame: the same thing
+in the same place at the same size on every page of a run.** Replaced under
+the founder's standing permission of that day ("Simplicity wins"): the four
+continuous intro beats (2026-11), Skip and the swipe (2026-11-26), "Begin
+hugs its word" and the lit ring (2026-12-15), "never a filled slab". Where
+else to look: the cohort's door (`Door.tsx`) still draws its own creature at
+its own size with a headline instead of the bubble; Join, consent and joined
+should move onto the same skeleton.
 
 ---
 
