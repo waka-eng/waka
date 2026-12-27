@@ -1,4 +1,7 @@
 import type {OpeningSelection} from '../lib/conversation-opening';
+import {askAhead} from '../lib/opening-ahead';
+import {chatOfferFor, selectionForSave, type ChatOffer, type SaidLine} from '../lib/chat-offer';
+import {fetchInspiration} from '../lib/api';
 import { startJourney } from '../lib/journey-performance';
 import { ReadingBubbleText } from '../components/ReadingBubbleText';
 import { PrincipleQuestion } from '../components/PrincipleQuestion';
@@ -1332,6 +1335,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
       Assigned inside the frame effect; the press button calls it. */
   const pressFlareRef = useRef<(() => void) | null>(null);
   const sayLineKeyRef = useRef<{ line: string; key: MessageKey } | null>(null);
+  /** The line the server told as the day's activity, while it is the one said. */
+  const activityLineRef = useRef('');
   /* WHETHER THE DOCK'S PLUS IS OPEN. A press on a place is navigation and
      lives in the address; a press on the plus is not going anywhere yet, so
      it stays here — putting it in the URL would make "I was about to make
@@ -2959,6 +2964,12 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      the flow, so nothing shifts when it arrives. The hold ends with the
      answer, with the grace (`SPEAK_GRACE_MS`), or with the next press. */
   const companionLine = charSay || (companionPrompt === 'activity' && activityHeld !== speechEpoch ? say('worldCompanionChatPrompt') : '');
+  /* What a chat about the line in the bubble would open on; null draws no
+     control (`lib/chat-offer.ts`, 2026-12-27). */
+  const saidLine: SaidLine = !charSay || charSay === say('worldCompanionChatPrompt') ? { from: 'offer' }
+    : sayLineKeyRef.current?.line === charSay ? { from: 'home', key: sayLineKeyRef.current.key }
+    : activityLineRef.current === charSay ? { from: 'activity' } : { from: 'other' };
+  const lineOffer = standingAsAgent ? null : chatOfferFor(saidLine, inspirations ?? [], { now: Date.now(), cited: new Set(provenance.keys()) });
   /** Says a draft problem on the composer, and flags the one problem that
       offers a separate draft: this draft changed in another tab. */
   const sayMouthProblem = useCallback((key: MessageKey) =>
@@ -3721,11 +3732,15 @@ const RETRY_READ_LIMIT_MS = 20_000;
     /* The hold on the line ends with this press's answer, whatever it is:
        said, or no longer this press's to say. Never a line held for good. */
     const release = () => setActivityHeld(held => held === asked ? null : held);
-    const speak = (lines: string[], day = today) => {
+    const speak = (lines: string[], day = today, told = false) => {
       release();
       if (!mine()) return;
       answered = true;
-      setCharSay(unseenUpdate.current(scope, day, lines));
+      const line = unseenUpdate.current(scope, day, lines);
+      /* Whether the server told this line, so the bubble knows what a chat
+         about it could open on (`lib/chat-offer.ts`). */
+      activityLineRef.current = told ? line : '';
+      setCharSay(line);
     };
     if (offlineRef.current) { speak([fallback()]); return; }
     // A slow request still gets a timely local answer. Once spoken, it stays
@@ -3739,7 +3754,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     (ahead && Date.now() - ahead.at < 2_000 ? ahead.read : readTheWeather())
       .then(({ lines, day }) => {
         settle();
-        if (lines.length) speak(lines, day);
+        if (lines.length) speak(lines, day, true);
         else if (mine()) speak([fallback()]);
         else release();
       })
@@ -6657,11 +6672,40 @@ const RETRY_READ_LIMIT_MS = 20_000;
      place with that on WAKA's side; you reply. A save is held up as a card
      and pinned to the chat (its id goes with the first send, so the reply
      reads it); a line is WAKA's first turn. */
+  const chatScopeRef = useRef(storageScope); chatScopeRef.current = storageScope;
+  /* A new chat begun on something else is a different page, not the same
+     one with new props: a starter pressed IN the empty new chat must mount
+     the chat afresh, or the page keeps the empty chat's state and asks for
+     the opening a second time (measured 2026-12-27). */
+  const [openerTurn, setOpenerTurn] = useState(0);
   const chatOn = useCallback((opener: { selection?:OpeningSelection;ask?: string; quote?: string; turn?: boolean; inspirationId?: string; sources?: ReadonlyArray<{ id: string; preview: string; photoId?: string | null; wordless?: boolean }>; whyOf?: Entry }) => {
     chatOpener.current = { ...opener,selection:opener.selection??(opener.ask?{locale:localeRef.current,text:opener.ask}:undefined), id: null }; chatSwap.current = true;
+    /* A line's question is asked for now, at the press, not when the page
+       has opened (`lib/opening-ahead.ts`, 2026-12-27). */
+    const scope = chatScopeRef.current;
+    const from = opener.selection?.source;
+    if (from && from.kind !== 'principle' && !from.question && !from.reaction && scope && navigator.onLine !== false) askAhead(scope.profileId, opener.selection!);
     setRecentInspiration(null);
+    setOpenerTurn(turn => turn + 1);
     viewNavigationRef.current.write({ ...EMPTY_VIEW, wallId: atWallRef.current.kind === 'agent' ? atWallRef.current.id : null, conversationId: 'new' });
   }, []);
+  /* What the line in the bubble can open a chat on, if anything. */
+  const chatFromLine = useCallback(async (offer: NonNullable<ChatOffer>) => {
+    if (offer.kind === 'open') { openTalk(null); return; }
+    const scope = chatScopeRef.current;
+    if (!scope || talking) return;
+    setTalking(true);
+    try {
+      /* The save as it stands NOW, whole: the chat binds to its own words,
+         and a save gone since the line was said opens a new chat instead of
+         an apology. */
+      const save = await fetchInspiration(offer.id, { profile: scope.profileId });
+      const selection = selectionForSave(save, localeRef.current);
+      if (!selection) { openTalk(null); return; }
+      chatOn({ quote: selection.text, inspirationId: save.id, selection });
+    } catch { openTalk(null); }
+    finally { setTalking(false); }
+  }, [chatOn, openTalk, talking]);
   const talkAbout = useCallback(async (kept: { id: string; text: string }) => {
     const profileId = memoryScope?.profileId;
     if (!profileId || talking) return;
@@ -10822,7 +10866,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
                               onUpdated: () => verifyReadingRef.current(true) } : undefined}
                             /* `why`: the chat stands on the line AND the saves under it
                                (2026-12-26), so WAKA can ask about them. */
-                            onChat={() => chatOn({ ask: shownLead.body, turn: true,selection:{locale,text:shownLead.body,source:{kind:'top_of_mind_entry',id:shownLead.id,why:true}} })} chatDisabled={talking}
+                            onChat={() => chatOn({ ask: shownLead.body, turn: true,selection:{locale,text:shownLead.body,source:{kind:'top_of_mind_entry',id:shownLead.id,why:true}},
+                              /* The tiles under the line go with it, words and all, so the
+                                 chat's first frame shows what was pressed (2026-12-27). */
+                              sources: groundCards(shownLead.groundSaves).map(card => ({ id: card.id, preview: card.words, photoId: card.photoId, wordless: !card.words })) })} chatDisabled={talking}
                             onNotQuite={storageScope && !offline ? () => setNotQuite({ entryId: shownLead.id, old: shownLead.body, phase: 'asking' }) : undefined}
                             onShare={storageScope && !offline ? () => setThingShare({
                               kind: "topOfMind", text: shownLead.body,
@@ -11144,27 +11191,28 @@ const RETRY_READ_LIMIT_MS = 20_000;
                       </button>
                     </span>
                   )
-                ) : (
+                ) : lineOffer ? (
+                  /* ═══ ONLY WHAT A CHAT CAN OPEN ON (founder, 2026-12-27:
+                     "아직 연결되지 않은게 있다고 대화 유도해놓고 이따구면
+                     좀...ㅎ") ═══ Every line used to get this control and
+                     send its SENTENCE as the subject; the server opens only
+                     on stored things, so the frontier line, "last week is
+                     still on your mind", the offer to chat and (in Korean)
+                     the day's activity all opened on an apology. Now the
+                     control is drawn only when `lib/chat-offer.ts` found
+                     what the chat opens on: one of the saves the line is
+                     about, or a new chat for the creature's own offer.
+                     REPLACES "no matter what the character is saying,
+                     clicking on what it says should open up a chat" for the
+                     lines with nothing behind them (a status, a date). */
                   <span className="jar-char-bubble-acts">
-                    <button type="button" className="jar-char-bubble-act" data-invites="chat"
+                    <button type="button" className="jar-char-bubble-act" data-invites="chat" data-opens={lineOffer.kind}
                       disabled={talking}
-                      onClick={() => {
-                        /* An offer to chat is not what the chat asks once
-                           open (founder, 2026-12-22, Law 4): the chat asks
-                           its own question. */
-                        if (charSay) { chatOn(charSay === say('worldCompanionChatPrompt') ? { ask: say('worldConversationFirst') } : { ask: charSay, turn: true }); return; }
-                        /* The chat opens in place, not with a fade (founder,
-                           2026-11-12), and asks the question itself: "Want
-                           to chat about…?" asked again inside the chat the
-                           person just opened was among the "broken / ugly"
-                           (founder, 2026-12-22; Law 4). */
-                        chatOpener.current = { ask: say('worldConversationFirst'),selection:{locale,text:say('worldConversationFirst')}, id: null }; chatSwap.current = true;
-                        viewNavigation.write({ ...EMPTY_VIEW, wallId: atWall.kind === 'agent' ? atWall.id : null, conversationId: 'new' });
-                      }}>
-                      {say('worldTalkAboutThis')}
+                      onClick={() => { void chatFromLine(lineOffer); }}>
+                      {say(talking ? 'worldTalkOpening' : 'worldTalkAboutThis')}
                     </button>
                   </span>
-                )}
+                ) : null}
               </div>
             </div>
           ) : null}
@@ -13055,7 +13103,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 under the creature, and still goes home on its own "Back to
                 now" (founder, 2026-11-12: "regardless how many times you do
                 that the back button should always go back to home"). */}
-            <ConversationPanel key={`${owner}:${talkId??'new'}:${viewNavigation.view.principleId??''}`}
+            <ConversationPanel key={`${owner}:${talkId??`new${chatOpener.current?.id===null&&chatOpener.current.selection?.source?openerTurn:''}`}:${viewNavigation.view.principleId??''}`}
               scope={conversationScope} id={talkId}
               initialPrincipleId={!talkId&&viewNavigation.view.principleId?viewNavigation.view.principleId:undefined}
               initialConversation={committedTalk.current?.row} locale={locale}
@@ -13069,6 +13117,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
               /* A save under a reply opens at its own address, as the
                  "close to" card on home does; Back returns to the chat. */
               onOpenSave={id => { const nav = viewNavigationRef.current; nav.write({ ...(nav.view ?? EMPTY_VIEW), open: 'saves', note: id, compose: false, conversationId: null }); }}
+              /* A starter opens a chat ON the thing it quotes, by the paths
+                 home already uses: the line's, a save's, a principle's. */
+              onStarter={standingAsAgent ? undefined : starter => {
+                if (starter.kind === 'principle') { chatSwap.current = true; openTalk(null, starter.id); return; }
+                const text = starter.text ?? '';
+                if (starter.kind === 'top_of_mind_entry') chatOn({ ask: text, turn: true, selection: { locale, text, source: { kind: 'top_of_mind_entry', id: starter.id, why: true } } });
+                else chatOn({ quote: text, inspirationId: starter.id, selection: { locale, text, source: { kind: 'inspiration', id: starter.id } } });
+              }}
               onPastChats={viewNavigation.view?.sharePrinciple || !hasOtherChats(talkId) ? undefined : () => { chatSwap.current = true; openOverHome('conversations'); }}
               /* The bar's middle group, lent for the mic and the ＋. */
               onCreated={row=>{if(row.profileId===conversationScope.profileId)committedTalk.current={owner,row};if(chatOpener.current&&chatOpener.current.id===null&&talkId===null)chatOpener.current={...chatOpener.current,id:row.id};}}

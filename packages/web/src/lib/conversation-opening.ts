@@ -23,7 +23,11 @@ export function isOpeningView(value:unknown):value is ConversationOpeningView{
 
 /** Only a digest of companion copy is a persistent journal key. Source keys
  * intentionally survive source edits, so the existing draft can be recovered. */
+export function openingJournalNow(selection:OpeningSelection):string|null{
+  return selection.source?`new:opening:${selection.locale}:${selection.source.kind}:${selection.source.id}:${selection.source.why===true}:${selection.source.question??''}:${selection.source.imageId??''}${selection.source.reaction?':reaction':''}`:null;
+}
 export async function openingJournal(selection:OpeningSelection){
+  const now=openingJournalNow(selection);if(now)return now;
   if(selection.source)return `new:opening:${selection.locale}:${selection.source.kind}:${selection.source.id}:${selection.source.why===true}:${selection.source.question??''}:${selection.source.imageId??''}${selection.source.reaction?':reaction':''}`;
   const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([selection.locale,selection.text])));
   return 'new:opening:'+Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('');
