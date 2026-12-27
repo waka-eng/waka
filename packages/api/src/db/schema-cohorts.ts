@@ -23,10 +23,11 @@
  *     (`(group_id, group_moment_id) → group_moments (group_id, id)`).
  */
 import { sql } from 'drizzle-orm';
-import { check, foreignKey, index, pgTable, primaryKey, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import { bigint, check, foreignKey, index, pgTable, primaryKey, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
 
 import { groupMembers, groups } from './schema-groups';
 import { inspirations } from './schema-inspirations';
+import { principles } from './schema-principles';
 import { profiles } from './schema-profiles';
 
 export const groupMomentTranscriptStatusValues = ['none', 'pending', 'done', 'failed'] as const;
@@ -114,3 +115,42 @@ export const podMeetings = pgTable('pod_meetings', {
 }));
 
 export type PodMeeting = typeof podMeetings.$inferSelect;
+
+/**
+ * ONE PRINCIPLE ITS OWNER PUT IN A COHORT (goal `principles-find-people`,
+ * phase 5). The ONLY way a cohort reads a principle: every such read joins
+ * this row by principle, owner AND `statement_revision`, so a sentence that
+ * was rewritten after the yes has nothing to join to and is shared with
+ * nobody until its owner chooses again.
+ *
+ * THE YES IS FOR THAT EXACT SENTENCE. `statement_revision` is the revision
+ * the owner was reading when they said yes; `consent_version` and
+ * `consent_locale` say which wording they were shown and in which language.
+ * This is its own consent, not the cohort's notice.
+ *
+ * TENANCY IS THE DATABASE'S JOB, as for `group_inspirations`:
+ *   - the principle belongs to the row's profile
+ *     (`(profile_id, principle_id) → principles (profile_id, id)`, cascading),
+ *   - that profile is a current member of the group
+ *     (`(group_id, profile_id) → group_members`, cascading, so leaving and
+ *     erasure take the row with them).
+ */
+export const groupPrinciples = pgTable('group_principles', {
+  groupId: uuid('group_id').notNull(),
+  principleId: uuid('principle_id').notNull(),
+  profileId: uuid('profile_id').notNull(),
+  statementRevision: bigint('statement_revision', { mode: 'bigint' }).notNull(),
+  consentVersion: text('consent_version').notNull(),
+  consentLocale: text('consent_locale').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  pk: primaryKey({ name: 'group_principles_pk', columns: [table.groupId, table.principleId] }),
+  principleFk: foreignKey({ columns: [table.profileId, table.principleId], foreignColumns: [principles.profileId, principles.id],
+    name: 'group_principles_principle_fk' }).onDelete('cascade'),
+  memberFk: foreignKey({ columns: [table.groupId, table.profileId], foreignColumns: [groupMembers.groupId, groupMembers.profileId],
+    name: 'group_principles_member_fk' }).onDelete('cascade'),
+  profileIdx: index('group_principles_profile_idx').on(table.profileId),
+  revision: check('group_principles_revision', sql`${table.statementRevision} >= 1`),
+}));
+
+export type GroupPrinciple = typeof groupPrinciples.$inferSelect;

@@ -1350,6 +1350,14 @@
   color: var(--jar-muted);
 }
 
+/* The same quiet line, pressed: putting a principle in the cohort, or taking
+   it out (phase 5). No shape of its own: the line's type, and ink on hover. */
+.jar-principle-cohort {
+  display: block; margin-inline: auto; padding: 0; border: 0; background: none; cursor: pointer;
+  font-family: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 30%, transparent); text-underline-offset: 0.25em;
+}
+.jar-principle-cohort:hover:not(:disabled), .jar-principle-cohort:focus-visible { color: var(--jar-ink); }
+
 /* ---------- the way back up, from the ground ----------
    The count and its caret point down from headquarters and then get out of the
    way; this is the same promise aimed the other way, and while you are down in
