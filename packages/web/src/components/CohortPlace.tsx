@@ -34,6 +34,7 @@ import {
 } from "../lib/api/cohorts";
 import { forgetCohortMembership } from "../lib/cohort-membership";
 import { t, type SupportedLocale } from "../lib/i18n";
+import { linkWords } from "../lib/link-words";
 import { textLang } from "../lib/text-lang";
 import { talksBegun } from "../lib/week-moment";
 import { dayIn, timeIn } from "../lib/words";
@@ -41,6 +42,16 @@ import { WhoElse } from "./WhoElse";
 
 /** A save with no words of its own says what it is. */
 const KINDS = { image: "cohortPhoto", link: "cohortLink", audio: "cohortVoice" } as const;
+
+/** A cohort save's words. One that is only an address says where it goes
+    (the site, then the page, quiet), as a link does everywhere else (audit
+    COH-02, 2026-12-27: a link was its raw address). Nothing is fetched and
+    nothing is made up: these are the address's own parts. */
+export function SaveWords({ text, empty }: { text: string; empty: string }): JSX.Element {
+  const address = /^https?:\/\/\S+$/i.test(text.trim()) ? linkWords({ original: text.trim(), fallback: text.trim() }) : null;
+  if (!address) return <p className="waka-cohort-save-words" lang={textLang(text)}>{text || empty}</p>;
+  return <p className="waka-cohort-save-words" data-address={text.trim()}>{address.title}{address.where ? <span className="waka-cohort-save-where"> {address.where}</span> : null}</p>;
+}
 
 interface Opened { momentId: string; saves: ApiCohortSave[]; after: ApiCohortAfter | null }
 const holds = ({ saves, after }: Opened) => Boolean(saves.length || after?.mine.length || after?.others.length);
@@ -257,7 +268,7 @@ export function CohortPlace({ cohortId, moments, timezone, locale, onLeft }: {
                     <ul className="waka-cohort-saves">
                       {(opened.after ? opened.after.others : opened.saves.filter((save) => !save.mine)).map((save) => (
                         <li key={save.inspirationId}>
-                          <p className="waka-cohort-save-words" lang={textLang(save.text)}>{save.text || say(save.kind ? KINDS[save.kind] : "cohortOnlyTheTime")}</p>
+                          <SaveWords text={save.text} empty={say(save.kind ? KINDS[save.kind] : "cohortOnlyTheTime")} />
                           <span className="waka-cohort-saver" lang={textLang(save.saver.name)}>{save.saver.name}</span>
                         </li>
                       ))}
@@ -270,7 +281,7 @@ export function CohortPlace({ cohortId, moments, timezone, locale, onLeft }: {
                     <ul className="waka-cohort-saves">
                       {opened.saves.filter((save) => save.mine).map((save) => (
                         <li key={save.inspirationId}>
-                          <p className="waka-cohort-save-words" lang={textLang(save.text)}>{save.text || say(save.kind ? KINDS[save.kind] : "cohortOnlyTheTime")}</p>
+                          <SaveWords text={save.text} empty={say(save.kind ? KINDS[save.kind] : "cohortOnlyTheTime")} />
                           <button type="button" className="waka-back-act" data-act="take-out" onClick={() => void takeOut(save.inspirationId)}>{say("cohortTakeOut")}</button>
                         </li>
                       ))}

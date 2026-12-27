@@ -265,7 +265,8 @@ it("is one list with no headings, keeps every control, and Developer is a row of
     const rows = [...host.querySelectorAll(".waka-settings-list .waka-settings-row")].map((row) => row.textContent);
     expect(rows).toEqual(locale === "en-US"
       ? ["Someonesomeone@example.test", "Download my data", "Bring in inspirations from other apps", "Trash", "How WAKA works", "Terms of Service", "Privacy Policy", "Developer", "Sign out"]
-      : ["Someonesomeone@example.test", "내 데이터 받기", "다른 앱에 저장한 것 가져오기", "휴지통", "WAKA 사용법", "이용약관(영문)", "개인정보 처리방침(영문)", "개발자", "로그아웃"]);
+      /* 2026-12-27, decision 8: the Korean legal rows lost "(영문)"; a Korean reader is shown the marked translation. */
+      : ["Someonesomeone@example.test", "내 데이터 받기", "다른 앱에 저장한 것 가져오기", "휴지통", "WAKA 사용법", "이용약관", "개인정보 처리방침", "개발자", "로그아웃"]);
     expect(host.querySelectorAll("button:not(.waka-settings-row):not(.waka-surface-back)").length, "something pressable stands outside the list").toBe(0);
     expect(host.querySelectorAll(".waka-settings-list p").length, "a paragraph stands in the overview's list").toBe(0);
     const developer = host.querySelector<HTMLButtonElement>("[data-settings-developer]")!;
