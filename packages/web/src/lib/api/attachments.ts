@@ -164,6 +164,10 @@ export interface ApiAttachmentSummary {
   id: string;
   type: AttachmentType;
   label: string;
+  /** It came with no name of its own (a pasted picture, a clip): `label`
+      is then only a stand-in, and the screen says what it is in the
+      reader's language (`shownAttachmentLabel`). */
+  unnamed?: boolean;
   /** An image's words as the inspiration's detail carried them inline
       (`enrichment.words`), so the screen need not ask again; absent on a
       list row, which carries no enrichment. */

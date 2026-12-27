@@ -521,6 +521,11 @@ export function toInspirationDetail(row: Awaited<ReturnType<typeof fetchInspirat
       id: a.id,
       type: a.type,
       label: a.name ?? (a.type === 'audio' ? 'Recording' : a.type === 'image' ? 'Photo' : a.url),
+      /* The two words above are English whatever the reader reads. They
+         stay as the stand-in for code that wants some string; the screen
+         asks `shownAttachmentLabel`, which says 사진 / 녹음 to a Korean
+         reader (audit NOTE, 2026-12-27). */
+      ...(!a.name && (a.type === 'audio' || a.type === 'image') ? { unnamed: true } : {}),
       ...(a.type === 'link' ? { url: a.url } : {}),
       ...(a.type === 'image' && a.enrichment?.words ? { words: a.enrichment.words } : {}),
     })),

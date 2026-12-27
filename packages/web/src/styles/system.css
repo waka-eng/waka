@@ -225,9 +225,14 @@
      The fill is a tint of the ink it stands in, so the one rule gives a soft
      dark tile on the creature's light bubble and a soft light one on the
      ground. */
-  --save-card-r: var(--sp-14);
-  --save-card-pad-y: var(--sp-8);
-  --save-card-pad-x: var(--sp-10);
+  /* THE CONVERGED SAVE OBJECT (audit SAV-06, 2026-12-27: "Save card radius
+     and padding are not the converged ones ... Rows are 41px tall for one
+     line"): 20px corners, and room inside them, 12 by 16, so a one-line
+     save is a 49px card and not a 41px pill. Changed here once, for every
+     surface that wears the card. Replaces 14px and 8/10 (2026-12-26). */
+  --save-card-r: var(--sp-20);
+  --save-card-pad-y: var(--sp-12);
+  --save-card-pad-x: var(--sp-16);
   --save-card-pad: var(--save-card-pad-y) var(--save-card-pad-x);
   --save-card-fill: color-mix(in srgb, currentColor 8%, transparent);
   --save-card-fill-lit: color-mix(in srgb, currentColor 12%, transparent);

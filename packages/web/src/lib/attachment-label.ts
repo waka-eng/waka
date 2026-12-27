@@ -15,3 +15,9 @@ export function attachmentLabel(locale: SupportedLocale, type: 'image' | 'file' 
   if (name) return name;
   return t(locale, type === 'image' ? 'worldChatAttachmentPhotoUnnamed' : type === 'audio' ? 'worldChatAttachmentRecordingUnnamed' : 'worldChatAttachmentFileUnnamed');
 }
+
+/** What a saved attachment is called on screen: its own name, or, when it
+    came with none, what it is in the reader's language. */
+export function shownAttachmentLabel(locale: SupportedLocale, item: { type: 'image' | 'file' | 'audio' | 'link'; label: string; unnamed?: boolean }): string {
+  return item.unnamed ? attachmentLabel(locale, item.type) : item.label;
+}
