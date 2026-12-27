@@ -6,6 +6,7 @@ import { BreathWords } from './BreathWords';
 import { GroundSaves, type GroundSaveCard } from './GroundSaves';
 import { WholeLine } from './WholeLine';
 import { t, type SupportedLocale } from '../lib/locales';
+import { useLineOpen } from '../lib/use-line-open';
 
 import type { ReadingDetailActions } from './ReadingDetails';
 const ReadingDetails = lazy(() => import('./ReadingDetails'));
@@ -21,11 +22,21 @@ const ReadingDetails = lazy(() => import('./ReadingDetails'));
  *
  * REPLACED, 2026-12-26 (founder: "this current top of mind feels so complex
  * and not wow"). The bubble no longer has to hold everything in words. The
- * lead is ONE short sentence, and under it stand the two or three of the
- * person's own saves it rests on (`grounds`, see `GroundSaves`), each opened
- * by a press. The cards are the Why, so home passes no Why? act beside
- * them. A reading written before this is still long: it is clamped with its
- * foot faded, and a press shows the whole of it, as since 2026-12-10.
+ * lead is ONE short sentence, written from two or three of the person's own
+ * saves (`grounds`).
+ *
+ * THE SENTENCE STANDS ALONE; A PRESS OPENS ITS SAVES (founder, 2026-12-27:
+ * "showing these preview of the inspirations make it more confusing… now
+ * two things to read", and of the tiles under the line: "didnt we decide
+ * this is too noisy"). REPLACES 2026-12-26's "directly under it stand the
+ * two or three of the person's OWN saves": at rest nothing is drawn under
+ * the sentence but its one act. A press on the sentence opens the saves in
+ * place, each whole, the words they share lit (`GroundSaves`, `whole`); a
+ * press on it again, a press outside the bubble, or Escape puts them away
+ * (`useLineOpen`). The saves are still the Why, so home passes no Why? act.
+ * A reading written before 2026-12-26 with no saves is still long: it is
+ * clamped with its foot faded, and a press shows the whole of it
+ * (`WholeLine`), as since 2026-12-10.
  *
  * EDIT IS THE ONE PAGE. Rewriting needs a field and room to type, so Edit
  * opens the quiet page with the words already in the field; leaving it with
@@ -44,7 +55,7 @@ export function ReadingBubbleText({ text, locale, onShare, onChat, chatDisabled,
   whyLabel?: string;
   /** "Not quite": the person says the read is off, and says what is closer. */
   onNotQuite?: () => void;
-  /** The saves this line rests on, shown under it as saves (2026-12-26). */
+  /** The saves this line rests on: opened by a press on the sentence, never drawn at rest (2026-12-27). */
   grounds?: readonly GroundSaveCard[];
   /** Opens one of them, through home's own open-a-save path. */
   onOpenGround?: (id: string) => void;
@@ -82,15 +93,16 @@ export function ReadingBubbleText({ text, locale, onShare, onChat, chatDisabled,
     if (node.firstElementChild) observer?.observe(node.firstElementChild);
     return () => { node.removeEventListener('scroll', check); observer?.disconnect(); };
   }, [text]);
-  /* PRESSED, THE WHOLE LINE (founder, 2026-12-26: "clicking on speech bubble
-     should reveal whole thing"). Only when some of it is not shown: the
-     sentence runs on below, or a save under it is cut by its two lines
-     (`savesCut`, told by the row itself). The same bubble, as tall as its
-     words, in the middle of the screen with its acts (`WholeLine`); a press
-     anywhere puts it back. A scroll or a hold is not a press. */
+  /* PRESSED (founder, 2026-12-27; 2026-12-26: "clicking on speech bubble
+     should reveal whole thing"). With saves behind the line, a press opens
+     them in place and a second press puts them away. With none, and only
+     when the sentence runs on below its slot, a press shows it whole in the
+     middle of the screen (`WholeLine`); a press anywhere puts it back. A
+     scroll or a hold is not a press. */
   const [whole, setWhole] = useState(false);
-  const [savesCut, setSavesCut] = useState(false);
-  const hasMore = moreBelow || savesCut;
+  const hasSaves = Boolean(grounds?.length);
+  const saves = useLineOpen(words, text);
+  const hasMore = hasSaves || moreBelow;
   const from = useRef<{ x: number; y: number; at: number } | null>(null);
   const lift = (event: { clientX: number; clientY: number; timeStamp: number }) => {
     letGo();
@@ -103,26 +115,29 @@ export function ReadingBubbleText({ text, locale, onShare, onChat, chatDisabled,
      "a press anywhere puts it back" put it back at once. On a phone the
      press showed nothing. */
   const pressed = useRef(false);
-  const open = () => { if (!pressed.current) return; pressed.current = false; setWhole(true); };
+  const act = () => { if (hasSaves) saves.toggle(); else setWhole(true); };
+  const open = () => { if (!pressed.current) return; pressed.current = false; act(); };
   const putBack = () => { setWhole(false); words.current?.focus({ preventScroll: true }); };
   const edit = details ? () => { setEditState({ dirty: false, busy: false }); setConfirmDiscard(false); setEditing({ text, details }); } : null;
   return <>
     <span className="waka-reading-preview">
       {/* A LONG READ SCROLLS INSIDE THE BUBBLE, so it takes focus: a keyboard
           reaches its end too (code review, 2026-11-13). */}
-      <span ref={words} className="jar-char-bubble-reading" data-more={moreBelow ? "" : undefined} tabIndex={0} role="region" aria-label={say('worldNowTitle')}
+      <span ref={words} className="jar-char-bubble-reading" data-more={moreBelow ? "" : undefined} tabIndex={0}
+        /* With saves behind it the sentence is the control that opens them, named by its own words. */
+        {...(hasSaves ? { role: 'button', 'aria-expanded': saves.open, 'data-opens': 'saves' } : { role: 'region', 'aria-label': say('worldNowTitle') })}
         onContextMenu={onShare || edit || onNotQuite ? event => { event.preventDefault(); setMore(true); } : undefined}
-        onKeyDown={event => { if (event.key === 'Enter' && hasMore) { event.preventDefault(); setWhole(true); } }}
+        onKeyDown={event => { if ((event.key === 'Enter' || (event.key === ' ' && hasSaves)) && hasMore && event.target === event.currentTarget) { event.preventDefault(); act(); } }}
         onPointerDown={event => { from.current = { x: event.clientX, y: event.clientY, at: event.timeStamp }; if (onShare || edit || onNotQuite) hold(); }} onPointerUp={lift} onClick={open} onPointerLeave={letGo} onPointerCancel={letGo}><BreathWords text={text} /></span>
     </span>
-    {grounds?.length ? <GroundSaves saves={grounds} locale={locale} onOpen={onOpenGround} onCut={setSavesCut} /> : null}
+    {hasSaves && saves.open ? <GroundSaves saves={grounds!} locale={locale} onOpen={onOpenGround} whole /> : null}
     {hasWhy || onChat || onShare || edit || onNotQuite ? <span className="jar-char-bubble-acts">
       {hasWhy && onWhy ? <button type="button" className="jar-char-bubble-act" onClick={onWhy}>{whyLabel ?? say('worldReadingWhy')}</button> : null}
       {onChat ? <button type="button" className="jar-char-bubble-act" disabled={chatDisabled} onClick={onChat}>
         {say('worldTalkAboutThis')}
       </button> : null}
     </span> : null}
-    {whole ? <WholeLine text={text} label={say('worldNowTitle')} locale={locale} saves={grounds} onOpenSave={onOpenGround} onClose={putBack}>
+    {whole ? <WholeLine text={text} label={say('worldNowTitle')} onClose={putBack}>
       {hasWhy || onChat ? <span className="jar-char-bubble-acts">
         {hasWhy && onWhy ? <button type="button" className="jar-char-bubble-act" onClick={onWhy}>{whyLabel ?? say('worldReadingWhy')}</button> : null}
         {onChat ? <button type="button" className="jar-char-bubble-act" disabled={chatDisabled} onClick={onChat}>{say('worldTalkAboutThis')}</button> : null}

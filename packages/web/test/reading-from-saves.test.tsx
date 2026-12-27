@@ -13,6 +13,14 @@
  * what is asserted now is the cards, the absence of the act, and that a press
  * opens that one save through the saves page's own address.
  *
+ * AND THAT ONE WAS REPLACED ON 2026-12-27. Founder: "I feel like showing
+ * these preview of the inspirations make it more confusing… now two things to
+ * read", and of the tiles under the line: "didnt we decide this is too
+ * noisy". At rest the sentence stands alone; a press on it opens the saves in
+ * place. What is asserted now: nothing under the sentence at rest, the same
+ * saves in the same order after a press, still no act that says it again, and
+ * that a press on a save opens that one save.
+ *
  * WHAT THIS MOCKS, AND WHY (gate G6): through `helpers/render-home`, `lib/data`
  * (the three layers the world reads: three saves, one signal, one reading
  * citing the signal and carrying its ground saves as the server sends them),
@@ -62,17 +70,30 @@ async function settle() { for (let turn = 0; turn < 8; turn += 1) { await world!
 const cards = () => [...world!.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble .waka-ground-save')];
 const acts = () => [...world!.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble .jar-char-bubble-act')].map(b => b.textContent);
 
-it('stands the three saves a reading rests on under its one sentence, and a press opens that save', async () => {
+const press = async (node: Element) => act(async () => {
+  node.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 5, clientY: 5 }));
+  node.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 5, clientY: 5 }));
+  node.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 5, clientY: 5 }));
+});
+
+/* REWRITTEN 2026-12-27 (founder: "now two things to read"): this pinned the
+   three saves standing under the sentence at rest (2026-12-26). They stand
+   behind a press now. */
+it('keeps the three saves a reading rests on behind a press on its one sentence, and a press on one opens that save', async () => {
   GROUNDS.saves = THREE;
   world = await mountWorld(FACTS, { routerTools: <Where /> }); await settle();
-  expect(world.container.querySelector('.jar-char-bubble .jar-char-bubble-reading')?.textContent).toBe('You keep choosing places over plans.');
+  const sentence = world.container.querySelector<HTMLElement>('.jar-char-bubble .jar-char-bubble-reading')!;
+  expect(sentence.textContent).toBe('You keep choosing places over plans.');
+  expect(cards(), 'the saves were drawn under the sentence at rest').toEqual([]);
+  /* THE SAVES ARE THE WHY: no second control says it, no label names them. */
+  expect(acts()).toEqual(['Chat about this']);
+  await press(sentence); await settle();
   /* their own quoted words first, else the save's first line; the picture is a picture */
   expect(cards().map(card => card.dataset.groundSave)).toEqual(['river', 'other', 'quit']);
   expect(cards()[0]!.querySelector('.jar-char-bubble-close-to-words')?.textContent).toBe('the long way');
   expect(cards()[1]!.querySelector('.waka-saved-photo'), 'the picture save shows no picture').not.toBeNull();
   expect(cards()[1]!.querySelector('.jar-char-bubble-close-to-words'), 'a wordless picture was given words').toBeNull();
   expect(cards()[2]!.textContent).toBe('I want to quit my job and build something of my own.');
-  /* THE CARDS ARE THE WHY: no second control says it again, no label names them. */
   expect(acts()).toEqual(['Chat about this']);
   expect(world.container.querySelector('.jar-char-bubble')?.textContent).not.toMatch(/based on|From your/i);
   await act(async () => cards()[2]!.click()); await settle();

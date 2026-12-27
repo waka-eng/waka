@@ -6673,7 +6673,6 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 .waka-reading-whole > .waka-reading-whole-bubble::after { content: none; }
 /* The words and the saves under them scroll as one when they are taller than the screen. */
 .waka-reading-whole-all { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.waka-reading-whole-all > .waka-ground-saves { margin: 0 var(--sp-16) var(--sp-12); align-self: auto; }
 .waka-reading-whole-words { flex: none; margin: 0; padding: var(--sp-24) var(--sp-24) var(--sp-18); outline: none; color: var(--waka-on-light); font-family: var(--waka-face); font-size: var(--bubble-text); text-align: center; overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) { .waka-reading-whole { animation: none; } }
 /* The read in full is a page now (2026-11-12); this only holds it. */
@@ -9432,10 +9431,12 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    its tile. The row never shrinks: the sentence clamps before a save does,
    and keeps two lines to be read in.
    TWO LINES, NOT THREE (founder, 2026-12-26: "Every single text and design
-   component must earn its place"): the bubble stood about nine lines tall.
-   A tile is as tall as its two lines; longer words end in an ellipsis, the
-   same in both languages, and a press on the bubble shows every save whole
-   (`.waka-ground-saves--whole`, in the bubble `WholeLine` opens). Fading
+   component must earn its place"). A tile in a row is as tall as its two
+   lines; longer words end in an ellipsis, the same in both languages.
+   NOT UNDER HOME'S SENTENCE AT REST (founder, 2026-12-27: "now two things
+   to read"; "didnt we decide this is too noisy"): home draws these only
+   when its sentence is pressed, and then whole
+   (`.waka-ground-saves--whole`: one under the other, each in full). Fading
    never deletes. */
 .waka-ground-saves { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--sp-6); align-self: stretch; flex: none; }
 .waka-ground-saves > .waka-ground-save {
@@ -9460,6 +9461,35 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .waka-ground-saves--whole > .waka-ground-save:not(:has(> .jar-char-bubble-close-to-words)) { height: var(--sp-72); }
 .jar-char-bubble--reading .waka-reading-preview:has(+ .waka-ground-saves) { min-height: calc(var(--bubble-text) * var(--bubble-lh) * 2); }
 .waka-ground-save:focus-visible { outline: 2px solid color-mix(in srgb, var(--waka-on-light) 55%, transparent); outline-offset: 1px; }
+/* ═══ THE SENTENCE ALONE, AND ITS SAVES ON A PRESS (founder, 2026-12-27:
+   "showing these preview of the inspirations make it more confusing… now
+   two things to read") ═══════════════════════════════════════════════════
+   At rest nothing says "press me" but the pointer and the bubble's own
+   answer to it: the sentence is the control, as "what the creature says is
+   a door" always had it. Under a pointer or a key the sentence's own ink
+   steps back a little, the way an act in the foot row answers, and comes
+   back whole when its saves are open.
+   OPENED IN PLACE: the saves take the bubble's width and never widen it
+   (`width: 0; min-width: 100%`), so the sentence keeps its lines while they
+   open under it. Saves taller than the slot scroll inside the bubble; the
+   sentence and the act at the foot stay.
+   LIT IS LIGHT AND NOTHING ELSE (law: light is the only meaning channel).
+   In a save that shares words with the one beside it, the save steps back
+   and the shared words keep the full ink: no underline, no fill, no weight,
+   no numeral. A save with nothing shared stays in full ink, unlit. */
+.jar-char-bubble-reading[data-opens] { cursor: pointer; -webkit-tap-highlight-color: transparent; transition: color 160ms var(--ease-settle); }
+@media (hover: hover) {
+  .jar-char-bubble-reading[data-opens][aria-expanded="false"]:hover { color: color-mix(in srgb, var(--waka-on-light) 78%, transparent); }
+}
+.jar-char-bubble-reading[data-opens]:focus-visible { outline: 2px solid color-mix(in srgb, var(--waka-on-light) 55%, transparent); outline-offset: var(--sp-4); border-radius: var(--sp-4); }
+.jar-char-bubble .waka-ground-saves--whole { width: 0; min-width: 100%; margin-top: var(--sp-12); flex: 0 1 auto; min-height: calc(var(--t-ui) * var(--bubble-lh) * 2 + var(--sp-8) * 2); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+.jar-char-bubble .waka-ground-saves--whole > .waka-ground-save { margin-top: 0; }
+/* The sentence is never the one that gives way: opened, it keeps every line (a reading from before
+   2026-12-26, long, keeps four and scrolls), and saves taller than what is left scroll under it. */
+.jar-char-bubble--reading .waka-reading-preview:has(+ .waka-ground-saves--whole) { flex-shrink: 0; }
+.jar-char-bubble--reading .waka-reading-preview:has(+ .waka-ground-saves--whole) .jar-char-bubble-reading { max-height: calc(var(--bubble-text) * var(--bubble-lh) * 4); }
+.jar-char-bubble-close-to-words[data-lit] { color: color-mix(in srgb, var(--waka-on-light) 58%, transparent); }
+.waka-lit { background: none; color: var(--waka-on-light); font: inherit; }
 /* ═══ A NEW LINE GLOWS ONCE (founder, 2026-12-26: "a soft glow, once") ═════
    The first time a new wording of the top of mind is met, its bubble
    brightens and settles. Light is the only meaning channel: no badge, no
