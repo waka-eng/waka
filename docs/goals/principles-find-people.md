@@ -513,3 +513,13 @@ flag off). **Phase 5 passes, flags off.**
 change. With the flags off, taking a principle out is also not reachable;
 nothing is shown to anyone in that state, and a rewrite or leaving still
 removes the row.
+
+### 2026-12-27. Phase 5, corrected: the exception does not cross
+
+The read door carried `unless_when` beside the sentence. The yes names the
+sentence, what it wins over and a name, and the founder's boundary is "a
+shared principle shows its statement and nothing behind it", so it is out:
+the read no longer selects it, and the test fails if the word or the
+exception's text is in any cohort answer to anyone. Nothing was stored for
+sharing beyond the placement row, so nothing else changed; a rewrite and a
+change to what it is chosen over still un-share.

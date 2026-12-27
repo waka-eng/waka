@@ -302,7 +302,7 @@ export function readReadingTotals(groupId: string, signal?: AbortSignal): Promis
 const PRINCIPLE_SHARE_CONSENT_VERSION = "principle-share-2026-12-27";
 
 /** What a classmate shared: the sentence, its trade-off, a name and a hue. Nothing behind it. */
-export interface ApiSharedPrinciple { profileId: string; name: string; hue: number; statement: string; chosenOver: string | null; unlessWhen: string | null }
+export interface ApiSharedPrinciple { profileId: string; name: string; hue: number; statement: string; chosenOver: string | null }
 export interface ApiSharedPrinciples { mine: Array<{ principleId: string }>; shared: ApiSharedPrinciple[] }
 
 /** Which of my principles stand in the cohort, and classmates' once one of mine does. Null while the door is not there (either flag off). */

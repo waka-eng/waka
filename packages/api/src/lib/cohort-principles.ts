@@ -3,10 +3,13 @@
  * phase 5). The only writer and the only cohort reader of `group_principles`
  * (`db/schema-cohorts.ts`).
  *
- * WHAT CROSSES, AND NOTHING ELSE: the sentence, what it is chosen over and
- * its exception, and the sharer's name and hue (with the profile id every
+ * WHAT CROSSES, AND NOTHING ELSE: the sentence, what it is chosen over,
+ * and the sharer's name and hue (with the profile id every
  * cohort payload carries beside a name, for the read ledger). Never a save,
- * a signal, evidence, a date, a rank, the principle's id or a count.
+ * a signal, evidence, a date, a rank, the principle's id or a count. And
+ * never its exception (`unless_when`): the yes names the sentence, what it
+ * wins over and a name, so the exception stays its owner's. It is not
+ * selected here at all.
  *
  * WHO IS SHOWN IT: classmates who have themselves put a principle in the
  * same cohort, and only while theirs stands. Somebody who has shared nothing
@@ -80,7 +83,6 @@ export interface SharedPrinciple {
   hue: number;
   statement: string;
   chosenOver: string | null;
-  unlessWhen: string | null;
 }
 
 export interface SharedPrinciples {
@@ -96,18 +98,18 @@ export async function readSharedPrinciples(db: Db, groupId: string, viewerProfil
   /* Every row: placement joined to its principle by id, owner AND revision,
      and to a current, non-organizer seat. */
   const rows = await db.execute(sql`
-    SELECT gp.profile_id, gp.principle_id, pr.name, p.statement, p.chosen_over, p.unless_when
+    SELECT gp.profile_id, gp.principle_id, pr.name, p.statement, p.chosen_over
     FROM group_principles gp
     JOIN principles p ON p.id = gp.principle_id AND p.profile_id = gp.profile_id AND p.statement_revision = gp.statement_revision
     JOIN group_members gm ON gm.group_id = gp.group_id AND gm.profile_id = gp.profile_id AND gm.role <> 'owner'
     JOIN profiles pr ON pr.id = gp.profile_id
     WHERE gp.group_id = ${groupId} AND ${holdable}
-  `) as unknown as Array<{ profile_id: string; principle_id: string; name: string; statement: string; chosen_over: string | null; unless_when: string | null }>;
+  `) as unknown as Array<{ profile_id: string; principle_id: string; name: string; statement: string; chosen_over: string | null }>;
   const mine = rows.filter((row) => row.profile_id === viewerProfileId).map((row) => ({ principleId: row.principle_id }))
     .sort((a, b) => a.principleId.localeCompare(b.principleId));
   if (mine.length === 0) return { mine, shared: [] };
   const shared = rows.filter((row) => row.profile_id !== viewerProfileId && row.name.trim() !== '')
     .sort((a, b) => byName.compare(a.name, b.name) || a.profile_id.localeCompare(b.profile_id) || a.statement.localeCompare(b.statement))
-    .map((row) => ({ profileId: row.profile_id, name: row.name, hue: hueOf(row.profile_id), statement: row.statement, chosenOver: row.chosen_over, unlessWhen: row.unless_when }));
+    .map((row) => ({ profileId: row.profile_id, name: row.name, hue: hueOf(row.profile_id), statement: row.statement, chosenOver: row.chosen_over }));
   return { mine, shared };
 }

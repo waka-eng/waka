@@ -1677,7 +1677,8 @@ artifacts**.
   asked at the moment of sharing under its own wording
   (`PRINCIPLE_SHARE_CONSENT_VERSION`); the cohort's notice and its version
   are not involved. What crosses is the statement, `chosen_over`,
-  `unless_when`, and the sharer's name and hue (with the profile id every
+  and the sharer's name and hue; never `unless_when`, which the yes does
+  not name and the read does not select (with the profile id every
   cohort payload carries beside a name, which writes the read ledger's line,
   door `principles`). Nothing else: no save, signal, evidence, date, rank,
   principle id or count. It is shown only to classmates who have a principle
