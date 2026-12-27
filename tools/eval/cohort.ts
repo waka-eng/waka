@@ -30,6 +30,16 @@
  * a real hall may save far more. The readings are written before this, so only who
  * else, meetings and pods can move.
  *
+ * `--principles` (or `--principles=N`, 0 to 100): every person (or about N in
+ * a hundred) is taken to have shared their planted principle, and one more
+ * table is printed: PRINCIPLE-ONLY precision, the share of the people nearest
+ * a person's principle who are from their planted group. REPORTED ONLY (goal
+ * `principles-find-people`, phase 1): nothing is written to the database, no
+ * product code reads a principle for matching, and every other number of the
+ * run is what it is without the flag. The hash embedding reads words, so the
+ * same choice in other words scores low and the opposite choice in the same
+ * words scores high: this line is a floor and a warning, not a forecast.
+ *
  * A GUIDE, NOT PROOF. The people are templates; the fake client reads words,
  * not meaning; the judge here is the lexical one. A number that moves here
  * says the code moved in that direction for this pretend week, nothing
@@ -57,6 +67,9 @@ if (!/^[a-z0-9-]+$/u.test(label)) refuse('--label may use a to z, 0 to 9 and hyp
 
 const photos = Number(flag('photos') ?? 0);
 if (!Number.isFinite(photos) || photos < 0 || photos > 100) refuse('--photos is a number from 0 to 100');
+const principlesOn = args.includes('--principles') || flag('principles') !== undefined;
+const principles = Number(flag('principles') ?? 100);
+if (!Number.isFinite(principles) || principles < 0 || principles > 100) refuse('--principles is a number from 0 to 100');
 
 {
   const verbose = args.includes('--verbose');
@@ -77,14 +90,14 @@ const { createTestDatabase } = await import('../../packages/api/test/helpers/db.
 const { createHeuristicReadingJudge } = await import('../../packages/api/src/lib/wow-judge.js');
 const { COHORT_NOTICE_VERSION } = await import('../../packages/api/src/lib/cohort-notice.js');
 const { createCohort, joinCohort, listMoments, placeInCohort, replaceMoments } = await import('../../packages/api/src/lib/cohorts.js');
-const { readWhoElse } = await import('../../packages/api/src/lib/who-else.js');
+const { readWhoElse, WHO_ELSE_LIMIT } = await import('../../packages/api/src/lib/who-else.js');
 const { decidePodProposal, listPodProposals, proposePods, setPodOptIn } = await import('../../packages/api/src/lib/pods.js');
 const { readPodStep, writePodSteps } = await import('../../packages/api/src/lib/pod-steps.js');
 const { answerMeeting, readMeetingTotals, readMyMeetings, suggestMeetings } = await import('../../packages/api/src/lib/meetings.js');
 const { readWeekReading, readWeekReadingTotals, writeWeekReading } = await import('../../packages/api/src/lib/week-reading.js');
 const { buildPersonaJudgeInput, runPersonaPipeline } = await import('./pipeline.js');
 const { createFakeEmbeddingClient, createFakeModelProvider, hashEmbedding, FAKE_EMBEDDING_MODEL } = await import('./fake-model.js');
-const { buildCohort, cohortMoments, COHORT_TIMEZONE, TWINS } = await import('./cohort-personas.js');
+const { buildCohort, cohortMoments, COHORT_TIMEZONE, PRINCIPLE_TWINS, TWINS } = await import('./cohort-personas.js');
 
 const people = buildCohort();
 const provider = createFakeModelProvider();
@@ -308,6 +321,48 @@ try {
     if (top && top.markers.some((marker) => body.includes(marker.normalize('NFKC').toLowerCase()))) groundedSteps += 1;
   }
 
+  /* PRINCIPLE-ONLY (`--principles`): who a shared principle alone would put
+     beside a person. Computed here from the planted statements and the hash
+     embedding, the way the affinity reads save vectors: the sharers' mean is
+     taken out, then the nearest few (the who-else limit) with any pull at all.
+     Nothing is stored and no product code is called. */
+  const principleOnly = (() => {
+    if (!principlesOn) return null;
+    const sharers = people.filter((p) => chance(`principle:${p.id}`) < principles / 100);
+    const vectors = new Map(sharers.map((p) => {
+      let words = p.principle;
+      if (bilingual) for (const [korean, english] of PRINCIPLE_TWINS) words = words.replaceAll(korean, english);
+      return [p.id, hashEmbedding(words)] as const;
+    }));
+    const width = vectors.values().next().value?.length ?? 0;
+    const mean = new Array<number>(width).fill(0);
+    for (const vector of vectors.values()) for (let i = 0; i < width; i += 1) mean[i]! += vector[i]! / vectors.size;
+    const centred = new Map([...vectors].map(([id, vector]) => [id, vector.map((value, i) => value - mean[i]!)] as const));
+    const cosine = (a: number[], b: number[]) => {
+      let dot = 0, na = 0, nb = 0;
+      for (let i = 0; i < a.length; i += 1) { dot += a[i]! * b[i]!; na += a[i]! * a[i]!; nb += b[i]! * b[i]!; }
+      return na && nb ? dot / Math.sqrt(na * nb) : 0;
+    };
+    let shownPairs = 0, sameGroup = 0, withOwn = 0, decoyBesideItsTopic = 0, crossLanguage = 0;
+    for (const person of sharers) {
+      const near = sharers.filter((other) => other !== person)
+        .map((other) => ({ other, score: cosine(centred.get(person.id)!, centred.get(other.id)!) }))
+        .filter((row) => row.score > 0)
+        .sort((a, b) => b.score - a.score || a.other.id.localeCompare(b.other.id))
+        .slice(0, WHO_ELSE_LIMIT);
+      const mine = near.filter((row) => row.other.group === person.group).length;
+      shownPairs += near.length;
+      sameGroup += mine;
+      if (mine > 0) withOwn += 1;
+      /* the opposite choice, shown as if it were the same one */
+      decoyBesideItsTopic += near.filter((row) => row.other.decoy !== person.decoy && row.other.topic === person.topic).length;
+      crossLanguage += near.filter((row) => /\p{Script=Hangul}/u.test(row.other.principle) !== /\p{Script=Hangul}/u.test(person.principle)).length;
+    }
+    const members = sharers.filter((p) => !p.decoy).length;
+    return { sharers: sharers.length, members, shownPairs, sameGroup, precision: pct(sameGroup, shownPairs),
+      coverage: pct(withOwn, members), withOwn, decoyBesideItsTopic, crossLanguage };
+  })();
+
   const ko = reading.filter((r) => r.lang !== 'en');
   const en = reading.filter((r) => r.lang === 'en');
   const numbers = {
@@ -356,11 +411,21 @@ try {
     `Saves: ${kept.saves} by ${kept.students} students over ${kept.days} days (${Math.round((10 * kept.saves) / Math.max(1, kept.students * kept.days)) / 10} per student per day); WAKA could read ${pct(kept.readSaves, kept.saves)}% (${kept.readSaves} of ${kept.saves}).`,
     `Pod why (console): ${pods.filter((p) => p.whyWords.length).length} of ${pods.length} proposals show shared words; ${pods.filter((p) => p.whyNamesWant).length} name the want most of the pod share.`,
     `Pod steps: ${detail.pods.steps.withStep} of ${detail.pods.steps.seated} approved pods leave with one thing to make; ${detail.pods.steps.grounded} name the want most of their pod share.`, '',
+    ...(principleOnly ? [
+      '## Principle-only (reported, not used by matching)', '',
+      '> Planted principles and the hash embedding, which reads words: the same choice in other words scores low, the opposite choice in the same words scores high. No number above reads a principle.', '',
+      '| Number | Value |', '| --- | --- |',
+      `| People taken to have shared a principle | ${principleOnly.sharers} of ${people.length} |`,
+      `| Principle-only precision (nearest ${WHO_ELSE_LIMIT} by the principle alone, from the planted group) | ${principleOnly.precision}% (${principleOnly.sameGroup} of ${principleOnly.shownPairs}) |`,
+      `| Principle-only coverage (group members with at least one of their own group) | ${principleOnly.coverage}% (${principleOnly.withOwn} of ${principleOnly.members}) |`,
+      `| The opposite choice shown as the same one (a decoy beside its topic's group, either way) | ${principleOnly.decoyBesideItsTopic} of ${principleOnly.shownPairs} |`,
+      `| Shown across languages | ${principleOnly.crossLanguage} of ${principleOnly.shownPairs} |`, '',
+    ] : []),
   ].join('\n');
   const out = resolve(flag('out') ?? 'work/cohort-eval');
   mkdirSync(out, { recursive: true });
   writeFileSync(resolve(out, `${label}.md`), report);
-  writeFileSync(resolve(out, `${label}.json`), JSON.stringify({ label, numbers, detail, reading, pods }, null, 2));
+  writeFileSync(resolve(out, `${label}.json`), JSON.stringify({ label, numbers, detail, reading, pods, ...(principleOnly ? { principleOnly } : {}) }, null, 2));
   process.stdout.write(`${report}\nreport: ${resolve(out, `${label}.md`)}\n`);
 } finally {
   await t.cleanup();

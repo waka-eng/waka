@@ -139,6 +139,8 @@ it("offers to share the open note", async () => {
 
 it('shows search even for two inspirations and filters without leaving the archive',async()=>{
   await mount();
+  /* It is the glyph until asked for, on a desk too (2026-12-27): there for two saves, and one press from the field. */
+  await act(async()=>host!.querySelector<HTMLButtonElement>('.waka-days-find-open')!.click());
   const field=host!.querySelector<HTMLInputElement>('input[type="search"]')!;
   expect(field).not.toBeNull();
   await act(async()=>{
