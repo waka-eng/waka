@@ -2341,21 +2341,39 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 .waka-week-place[aria-pressed="true"] { color: var(--ink); text-shadow: var(--glow-lit); }
 /* Something came back and has not been looked at: a small light by its name. */
 .waka-week-place[data-waiting-line]::after { content: ""; width: var(--sp-6); height: var(--sp-6); margin: 0 0 var(--sp-12) var(--sp-4); border-radius: 50%; background: var(--moon-warm); box-shadow: 0 0 var(--sp-8) var(--moon-warm); }
-.waka-console { display: grid; gap: var(--sp-32); max-width: 44rem; margin: 0 auto; padding: var(--sp-32) var(--sp-20) var(--sp-44); font-family: var(--waka-face); }
-.waka-console-title { margin: 0; color: var(--moon-warm); font-size: var(--t-page-title); font-weight: 400; }
-.waka-console .field-input { font-family: inherit; color-scheme: dark; }
+/* ═══ THE ORGANIZER'S CONSOLE IS A PAGE OF THIS PRODUCT (audit COH-03,
+   2026-12-27) ═══
+   It was a raw form: a 36px title, a 664 column of its own, four fields to a
+   row so a talk's title was cut at 162px, two tables of loose counts and no
+   way out. It is the 560 column on the centre line, the way back on the
+   bar's line (`SurfaceHeader`), and each thing in a grouped list on
+   `--list-group-fill`: one talk to a group with its title the whole width
+   and the two times side by side, the people as rows, the counts as rows.
+   The counts stay: they are what the organizer's gates read, and nobody but
+   the organizer sees this page. */
+.waka-page.waka-console { display: grid; align-content: start; gap: var(--sp-32); width: 100%; max-width: calc(var(--bar-width) + var(--sp-32)); margin: 0 auto; padding-inline: var(--sp-16); padding-bottom: calc(var(--bar-bottom) + var(--sp-96)); font-family: var(--waka-face); box-sizing: border-box; }
+.waka-console-title { margin: 0; color: var(--ink); font-size: var(--t-read); font-weight: 500; line-height: 1.4; }
+.waka-console .field-input { font-family: inherit; font-size: var(--t-input); color-scheme: dark; min-width: 0; width: 100%; box-sizing: border-box; }
 .waka-console-part { display: grid; gap: var(--sp-12); }
-.waka-console-talk { display: grid; gap: var(--sp-6); grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr)); align-items: center; }
-/* A talk's recording (plan F3): its own full row under the talk, one thing to a line. */
-.waka-console-recording { grid-column: 1 / -1; padding-bottom: var(--sp-12); }
+.waka-console-part > .field-input, .waka-console-pod > .field-input, .waka-console > .field-input { min-height: var(--sp-48); padding: 0 var(--sp-16); border: 0; border-radius: var(--list-group-r); background: var(--list-group-fill); }
+.waka-console-talk { display: grid; gap: 0 var(--sp-12); grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); align-items: center; padding: var(--sp-4) var(--sp-16) var(--sp-8); border-radius: var(--list-group-r); background: var(--list-group-fill); }
+.waka-console-talk > .field-input { min-height: var(--sp-48); padding: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }
+.waka-console-talk > .field-input:not([type="datetime-local"]), .waka-console-talk > .waka-back-act { grid-column: 1 / -1; }
+.waka-console-talk > .waka-back-act { justify-self: start; }
+/* a talk's recording: closed until asked for, under the talk it belongs to */
+.waka-console-recording { grid-column: 1 / -1; }
+.waka-console-recording[open] { padding-bottom: var(--sp-8); }
 .waka-console-recording > * { display: block; width: fit-content; max-width: 100%; margin: 0 0 var(--sp-12); overflow-wrap: anywhere; }
-.waka-console-recording > summary { cursor: pointer; }
+.waka-console-recording > summary { cursor: pointer; min-height: var(--sp-44); display: flex; align-items: center; margin: 0; }
 .waka-console-recording > .waka-console-yes { display: flex; gap: var(--sp-6); align-items: center; color: var(--ink-soft); font-size: var(--t-ui); }
 .waka-console-list { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-12); }
-.waka-console-row { display: flex; flex-wrap: wrap; gap: var(--sp-12); align-items: baseline; }
-.waka-console-pod { display: grid; gap: var(--sp-12); padding-bottom: var(--sp-16); border-bottom: 1px solid var(--line); }
-.waka-console-counts { margin: 0; display: grid; gap: var(--sp-6) var(--sp-32); grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); }
-.waka-console-counts > div { display: flex; justify-content: space-between; gap: var(--sp-12); color: var(--ink-soft); font-size: var(--t-body); }
+.waka-console-part > .waka-console-list:not(:empty), .waka-console-counts { gap: 0; padding: 0 var(--sp-16); border-radius: var(--list-group-r); background: var(--list-group-fill); }
+.waka-console-part > .waka-console-list > li, .waka-console-counts > div { min-height: var(--sp-48); padding: var(--sp-12) 0; box-sizing: border-box; }
+.waka-console-part > .waka-console-list > li + li, .waka-console-counts > div + div { border-top: 1px solid var(--line); }
+.waka-console-row { display: flex; flex-wrap: wrap; gap: var(--sp-4) var(--sp-16); align-items: baseline; }
+.waka-console-pod { display: grid; gap: var(--sp-12); }
+.waka-console-counts { margin: 0; display: grid; }
+.waka-console-counts > div { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-12); color: var(--ink-soft); font-size: var(--t-body); }
 .waka-console-counts dd { margin: 0; color: var(--ink); }
 .waka-console-why { display: grid; gap: var(--sp-6); }
 .waka-console-why [data-why-words] { display: flex; flex-wrap: wrap; gap: var(--sp-6) var(--sp-12); margin: 0; color: var(--ink); }
@@ -4312,173 +4330,84 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
  * it. The measure and the ground are the same; the reserve is not.
  * ------------------------------------------------------------------------- */
 
-.waka-public {
-  position: relative;
-  min-height: 100dvh;
-  max-width: 44rem;
-  margin: 0 auto;
-  padding: clamp(var(--sp-48), 12vh, var(--sp-96)) clamp(20px, 5vw, 32px)
-    calc(var(--sp-56) + env(safe-area-inset-bottom));
-  background: var(--bg);
-  /* ONE FACE, EVERYWHERE — and this page is where "everywhere" was a claim
-     rather than a fact. The face is set on the shell rather than per element
-     so the corner's button and the fields of any future control inherit it
-     through `font-family: inherit` instead of each asking by name. */
-  font-family: var(--waka-face);
-}
-
-/* THE GRAIN IS NOT DECLARED HERE. Founder, on the speech bubble: "it should
-   also be the same grainy texture" — and the texture is one decision for the
-   whole product, so it is one rule. `chrome.css` holds it, and `.waka-public`
-   and `.waka-page` were added to its selector list in the same pass; the note
-   there records that two of the three surfaces it now covers had lost the
-   grain without any rule looking wrong. Writing a second tile here is how
-   this product ended up with three scrims and six radii. */
-
-.waka-public-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--sp-12) var(--sp-20);
-  margin: 0 0 var(--sp-48);
-}
-
-/* Whose page this is. The name used to be set apart from "'s top of mind" in
-   its own span so it could be styled differently — a second treatment inside
-   one sentence, which is the "second voice" this file opens by refusing. One
-   line, one weight; the sentence does the work. */
-.waka-public-title {
+/* ═══ THE PAGE A STRANGER SEES (audit PUB-01, 2026-12-27) ═══════════════
+ *
+ * It was a 640 column from a left edge of its own, with no creature, five
+ * sizes of type and its one act as a 13px word in the corner. It stands on
+ * the skeleton every page before home stands on (`onboarding.css`: the
+ * ground, the creature on the centre line, the bubble, the pebble), and
+ * this block only says what is inside the bubble and under the creature.
+ * Three sizes: who it is (`--t-meta`), what they said (`--t-read`), and the
+ * pebble's own. */
+.onb .onb-entry-bubble.waka-public-bubble { max-width: min(340px, 100%); text-align: start; }
+.onb .waka-public-bubble .onb-say-words { align-items: stretch; gap: var(--sp-6); }
+.onb .waka-public-bubble .waka-public-title {
   margin: 0;
-  flex: 1 1 16rem;
-  font-family: var(--waka-face);
-  font-weight: 300;
-  font-size: clamp(28px, 3vw, 40px);
-  line-height: 1.24;
-  letter-spacing: 0.012em;
-  text-wrap: balance;
-  color: var(--ink);
-}
-
-/* The address, on the page that could not be loaded. */
-.waka-public-handle {
-  flex: 1 1 100%;
-  margin: 0 0 var(--sp-8);
-  font-family: var(--waka-face);
   font-size: var(--t-meta);
   font-weight: 500;
-  letter-spacing: 0.1em;
-  color: var(--muted);
+  line-height: 1.4;
+  letter-spacing: 0;
+  color: #5b5549;
 }
-
-/* THE ONLY CONTROL ON THE PAGE, so it is a word with a rule under it rather
-   than a filled pill — the product's one interactive signal. It was a pill
-   named `.nc-lang--top`, left over from a language switcher deleted long ago:
-   a class naming a control that no longer exists, on a button doing something
-   else entirely. */
-.waka-public-enter {
-  flex: 0 0 auto;
-  min-height: 44px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--ink);
-  font-family: inherit;
-  font-size: var(--t-ui);
-  cursor: pointer;
-  /* Not underlined (founder, 2026-11-27: "dont underline the buttons"): the
-     word is at full ink and glows on hover and focus, the shared rule's
-     answer ("A WORD THAT CAN BE PRESSED"). */
-  text-decoration: none;
-}
-
-/* Loading, empty, and the body of the page that is not here — one register
-   for all three, because they are the same kind of sentence. */
-.waka-public-state {
+.onb .waka-public-bubble .waka-public-body,
+.onb .waka-public-bubble .waka-public-state {
   margin: 0;
-  font-family: var(--waka-face);
-  font-size: var(--t-ui);
-  line-height: 1.55;
-  color: var(--muted);
+  font-size: var(--t-read);
+  font-weight: 400;
+  line-height: 1.45;
+  color: inherit;
 }
+.onb .waka-public-bubble .waka-public-aside { margin-top: var(--sp-4); color: #5b5549; }
 
-.waka-public-head .waka-public-state {
-  flex: 1 1 100%;
-  margin: var(--sp-16) 0 var(--sp-24);
-}
+/* The address, on the page that could not be opened: quiet words above the
+   pebble, where a page stacks what it adds. */
+.onb .waka-public-handle { letter-spacing: 0.04em; }
 
-/* THE CORNER STAYS A CORNER ON A PHONE (audit, 2026-12-06). When the head
-   wraps, the control fell under the name, between whose page this is and
-   what is on it, so a stranger read "Create your WAKA" before anything the
-   person shared. It goes up into the corner above the name instead, which is
-   where it stands when the row fits. Only on the reading's own header: on the
-   page that is not here, the control rightly follows the sentence that says
-   so.
-   MEASURED (Playwright, 2026-12-06): the title's 256px basis, the 20px gap,
-   the 104px control and 20px of padding each side make 420px; at 390 the
-   control wrapped under the name, at 430 it sat in the row. */
-@media (max-width: 419px) {
-  header.waka-public-head > .waka-public-enter {
-    order: -1;
-    margin-inline-start: auto;
-  }
-}
-
+/* THE REST OF THE READING, under the creature at the bubble's measure. */
 .waka-public-reading {
   display: grid;
-  gap: var(--sp-40);
-  margin: 0;
+  gap: var(--sp-16);
+  width: 100%;
+  max-width: 340px;
+  margin: var(--sp-28) 0 0;
   padding: 0;
   list-style: none;
+  text-align: center;
 }
 
 .waka-public-said {
   display: grid;
-  gap: var(--sp-8);
+  gap: var(--sp-4);
 }
 
 /**
  * ONE RAMP, AND IT IS THE RAMP.
  *
  * `--waka-said-weight` arrives from the page as a single number from 1 down.
- * It is spent HERE and only here, on ink, which is the whole difference
- * between this and what it replaced: the post-it version spent its ramp on
- * opacity AND saturation AND paper colour, so a reading's third line was
- * simultaneously fainter, greyer and on different coloured paper.
- *
+ * It is spent HERE and only here, on ink: no saturation, no paper colour.
  * Mixed toward the ground rather than set as an opacity, so the words sit ON
- * the page instead of becoming see-through — an opacity ramp over a grain
- * layer lets the film read through the type.
+ * the page instead of becoming see-through over the grain.
  */
-.waka-public-body {
+.waka-public-reading .waka-public-body {
   margin: 0;
-  font-family: var(--waka-face);
-  font-weight: 300;
-  font-size: var(--t-lead);
-  line-height: 1.5;
+  font-size: var(--t-read);
+  font-weight: 400;
+  line-height: 1.45;
+  text-wrap: balance;
   color: color-mix(
     in srgb,
-    var(--ink) calc(var(--waka-said-weight, 1) * 100%),
-    var(--bg)
+    var(--onb-ink) calc(var(--waka-said-weight, 1) * 100%),
+    var(--onb-ground)
   );
-}
-
-/* The first line of a reading is what is most on this person's mind, and it
-   is the one thing a visitor to this page came to read. It gets the size the
-   world gives a reading, not a size of its own. */
-.waka-public-said:first-child .waka-public-body {
-  font-size: var(--t-reading);
-  line-height: 1.34;
 }
 
 /* "These words were kept and what held them up has moved." A fact about the
    line above it, so it is quieter than the line and not a line of its own. */
 .waka-public-aside {
   margin: 0;
-  font-family: var(--waka-face);
   font-size: var(--t-meta);
   line-height: 1.55;
-  color: var(--muted);
+  color: var(--onb-ink-quiet);
 }
 
 /* ---------------------------------------------------------------------------

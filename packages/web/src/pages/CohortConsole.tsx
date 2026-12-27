@@ -16,11 +16,14 @@
  * join and consent status without a database query.
  */
 import { useCallback, useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 
 import {
   createCohort, decidePodProposal, listCohortMoments, listMyCohorts, proposePods, readCohortRoster, readMeetingTotals, readPodReview, readReadingTotals, replaceCohortMoments, suggestMeetings, writePodSteps,
   type ApiCohortRoster, type ApiMeetingTotals, type ApiReadingTotals, type ApiPodProposal, type ApiPodReview,
 } from "../lib/api/cohorts";
+import { Door } from "../components/Door";
+import { SurfaceHeader } from "../components/SurfaceHeader";
 import { TalkRecording } from "../components/TalkRecording";
 import { ApiError } from "../lib/api/http";
 import { useAuth } from "../lib/auth-context";
@@ -130,8 +133,12 @@ function PodProposal({ proposal, waiting, locale, onDecide }: {
 
 export default function CohortConsole() {
   const { profile } = useAuth();
+  const navigate = useNavigate();
   const locale: SupportedLocale = profile?.preferredLocale ?? readStoredLocale();
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
+  /* THE WAY OUT (audit COH-03, 2026-12-27): the page had none. It is the
+     product's one way back, on the bar's line at the foot. */
+  const head = <SurfaceHeader locale={locale} back={{ kind: "close", onBack: () => navigate("/") }} />;
   const [state, setState] = useState<"asking" | "none" | "not-organizer" | "in">("asking");
   const [cohortId, setCohortId] = useState<string | null>(null);
   const [roster, setRoster] = useState<ApiCohortRoster | null>(null);
@@ -194,11 +201,17 @@ export default function CohortConsole() {
     catch { setPodSaid(true); /* the proposal stays as it was, and says so */ }
   };
 
-  if (state === "asking") return <main className="waka-console" data-console />;
-  if (state === "not-organizer") return <main className="waka-console" data-console><p className="waka-cohort-saver">{say("consoleNotOrganizer")}</p></main>;
+  if (state === "asking") return <main className="waka-page waka-console" data-console>{head}</main>;
+  /* NOT THE ORGANIZER: a page with one thing to say stands on the one
+     skeleton (`Door`). It was a 13px line at the top of an empty page. */
+  if (state === "not-organizer") return (
+    <Door lang={locale === "ko-KR" ? "ko" : "en"} say={{ key: "not-organizer", line: say("consoleNotOrganizer") }}
+      act={<Link to="/" className="onb-peb onb-peb--lit" data-act="go-home">{say("cohortJoinContinue")}</Link>} />
+  );
   if (state === "none") {
     return (
-      <main className="waka-console" data-console>
+      <main className="waka-page waka-console" data-console>
+        {head}
         <h1 className="waka-console-title">{say("consoleMake")}</h1>
         <input className="field-input" value={made.name} aria-label={say("consoleName")} placeholder={say("consoleName")} lang={textLang(made.name)}
           onChange={(event) => setMade({ ...made, name: event.target.value })} />
@@ -210,7 +223,8 @@ export default function CohortConsole() {
   }
   const link = roster?.joinCode ? `${window.location.origin}/join/${roster.joinCode}` : "";
   return (
-    <main className="waka-console" data-console>
+    <main className="waka-page waka-console" data-console>
+      {head}
       <h1 className="waka-console-title" lang={textLang(roster?.name ?? "")}>{roster?.name ?? say("consoleTitle")}</h1>
       {link ? (
         <section className="waka-console-part" data-link>

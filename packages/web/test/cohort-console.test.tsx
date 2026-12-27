@@ -17,6 +17,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
 
 const net = vi.hoisted(() => ({
   role: 'owner',
@@ -61,7 +62,8 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
 const settle = async () => { for (let i = 0; i < 10; i += 1) await act(async () => { await Promise.resolve(); }); };
-const open = async () => { await act(async () => root.render(<CohortConsole />)); await settle(); };
+/* in a router since 2026-12-27 (audit COH-03): the page has a way back now */
+const open = async () => { await act(async () => root.render(<MemoryRouter><CohortConsole /></MemoryRouter>)); await settle(); };
 const $ = <T extends Element>(selector: string) => host.querySelector<T>(selector);
 const press = async (selector: string) => { await act(async () => $<HTMLElement>(selector)!.click()); await settle(); };
 const fill = async (field: HTMLInputElement, value: string) => {
@@ -124,7 +126,11 @@ it('pods: propose, take one out, write the line, approve; a reject is a press', 
 it('anyone not holding the organizer\'s seat is shown nothing', async () => {
   net.role = 'member';
   await open();
-  expect(host.textContent).toBe('운영진만 볼 수 있어요');
+  /* 2026-12-27 (audit COH-03): the page says so on the one skeleton and has
+     the way to WAKA under it; it was the one line and no way out. Still
+     nothing of the cohort: these two phrases are everything on the page. */
+  expect(host.textContent).toBe('운영진만 볼 수 있어요WAKA로 가기');
+  expect($('[data-console]')).toBeNull();
   expect($('[data-roster]')).toBeNull();
 });
 

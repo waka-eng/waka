@@ -79,8 +79,13 @@
  * defect returns with it unless the way back is built at the same time.
  */
 import { useEffect, useState } from "react";
-import { Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 
+import { Door } from "../components/Door";
+import NotHere from "./NotHere";
+import { CreatureSlot, CreatureStage } from "../components/onboarding/CreatureStage";
+import { SayBubble } from "../components/onboarding/SayBubble";
+import { Fine, QuietLine } from "../components/onboarding/Skeleton";
 import { ApiError, fetchPublicProfile, type FetchPublicProfileResponse } from "../lib/api";
 import { useOptionalAuth } from "../lib/auth-context";
 import { formatMessage, normalizeSupportedLocale, readStoredLocale, t } from "../lib/locales";
@@ -148,8 +153,10 @@ export default function PublicProfilePage(): JSX.Element {
     };
   }, [handle, isPublicHandleRoute, attempt]);
 
+  /* A one-word address that is not a handle is an address with nothing at
+     it. It used to send the visitor home without a word (audit ADDR-01). */
   if (!isPublicHandleRoute) {
-    return <Navigate to="/" replace />;
+    return <NotHere />;
   }
 
   const locale = auth?.profile?.preferredLocale ?? readStoredLocale();
@@ -168,111 +175,107 @@ export default function PublicProfilePage(): JSX.Element {
     navigate("/login", { state: { from: location.pathname } });
   }
 
-  /** The corner. A way out for a reader who has a world; a way in for one who
-      does not — and it says which, rather than saying "continue". */
-  const corner = (
-    <button className="waka-public-enter" type="button" onClick={goToPrivateApp}>
+  /* THE WAY ON IS THE PEBBLE AT THE FOOT (audit PUB-01, 2026-12-27). It was
+     a 13px word in the top corner, and on a phone, signed in, it stood left
+     of the title and pushed it right. It is a way out for a reader who has a
+     WAKA and a way in for one who does not, and it says which. */
+  const lang = locale === "ko-KR" ? "ko" : "en";
+  const handleShown = `@${handle.replace(/^@+/, "")}`;
+  const onward = (lit: boolean) => (
+    <button className={lit ? "onb-peb onb-peb--lit waka-public-enter" : "onb-quiet waka-public-enter"} type="button" onClick={goToPrivateApp}>
       {t(locale, auth?.isAuthenticated ? "publicProfileOpen" : "publicProfileStart")}
     </button>
   );
 
+  /* OPENING, NOT OPENED, NOT HERE: ONE SKELETON (`components/Door.tsx`), the
+     one a closed cohort link uses. Each of the three had its own 40px title
+     over 13px words on an empty page. */
   if (isLoading) {
-    return (
-      <main className="waka-public">
-        {/* THE WAY IN IS THERE WHILE WE WAIT. It does not depend on the
-            page loading — it goes to the visitor's own WAKA, or to the door —
-            so holding it back until the read finished made a slow server
-            into a page with no exits at all. */}
-        <section className="waka-public-head">
-          <p className="waka-public-state" role="status">
-            {t(locale, "publicProfileLoading")}
-          </p>
-          {corner}
-        </section>
-      </main>
-    );
+    /* The way in is there while we wait: it does not depend on the read, so
+       a slow server never makes a page with no way out. */
+    return <Door lang={lang} above={<p className="sr-only" role="status">{t(locale, "publicProfileLoading")}</p>} act={onward(true)} />;
   }
 
   if (failed === "failed") {
     return (
-      <main className="waka-public">
-        <section className="waka-public-head" aria-labelledby="public-failed-title">
-          <p className="waka-public-handle">@{handle.replace(/^@+/, "")}</p>
-          <h1 className="waka-public-title" id="public-failed-title">
-            {t(locale, "publicProfileFailedTitle")}
-          </h1>
-          <p className="waka-public-state" role="alert">{t(locale, "publicProfileFailedBody")}</p>
-          <button className="waka-public-enter" type="button" onClick={() => setAttempt((n) => n + 1)}>
-            {t(locale, "worldRetry")}
-          </button>
-          {corner}
-        </section>
-      </main>
+      <Door lang={lang}
+        say={{ key: "failed", line: t(locale, "publicProfileFailedTitle"), note: t(locale, "publicProfileFailedBody"), titleId: "public-failed-title" }}
+        above={<p className="onb-ways-hint waka-public-handle">{handleShown}</p>}
+        act={<button className="onb-peb onb-peb--lit waka-public-enter" type="button" data-act="retry" onClick={() => setAttempt((n) => n + 1)}>{t(locale, "worldRetry")}</button>}
+        quiet={onward(false)} />
     );
   }
 
   if (!data || failed) {
+    /* THE HANDLE, BECAUSE IT IS THE ONLY THING KNOWN. On a page that is not
+       here, the one fact the visitor has is the address they typed, and
+       repeating it is how they see the typo. */
     return (
-      <main className="waka-public">
-        <section className="waka-public-head" aria-labelledby="public-missing-title">
-          {/* THE HANDLE, BECAUSE IT IS THE ONLY THING KNOWN. On a page that
-              could not be loaded, the one fact the visitor has is the address
-              they typed, and repeating it is how they see the typo. */}
-          <p className="waka-public-handle">@{handle.replace(/^@+/, "")}</p>
-          <h1 className="waka-public-title" id="public-missing-title">
-            {t(locale, "publicProfileMissingTitle")}
-          </h1>
-          <p className="waka-public-state">{t(locale, "publicProfileMissingBody")}</p>
-          {corner}
-        </section>
-      </main>
+      <Door lang={lang}
+        say={{ key: "missing", line: t(locale, "publicProfileMissingTitle"), note: t(locale, "publicProfileMissingBody"), titleId: "public-missing-title" }}
+        above={<p className="onb-ways-hint waka-public-handle">{handleShown}</p>}
+        act={onward(true)} />
     );
   }
 
-  return (
-    <main className="waka-public" data-locale={locale}>
-      <header className="waka-public-head">
-        <h1 className="waka-public-title">
-          {formatMessage(locale, "publicProfileTitle", { name: data.profile.name })}
-        </h1>
-        {corner}
-      </header>
+  /* LIGHT, AND NOTHING ELSE, CARRIES THE WEIGHTING. One number from 1 down,
+     spent by `claims.css` on ink alone: no hue, no saturation, no tilt.
+     Floored so the last line of a long reading is still read and not merely
+     present: fading never deletes. */
+  const weight = (index: number) => ({ "--waka-said-weight": Math.max(0.55, 1 - index * 0.1).toFixed(2) } as React.CSSProperties);
+  const saidLang = normalizeSupportedLocale(data.profile.preferredLocale);
+  const [first, ...rest] = entries;
+  /* The product's own sentence for this state, not a second one written for
+     this page: one state gets one sentence everywhere (Law 3). */
+  const aside = (changed?: boolean) => changed ? <p className="waka-public-aside">{t(locale, "worldReadingSupportChanged")}</p> : null;
 
-      {entries.length > 0 ? (
-        /* AN ORDERED LIST, BECAUSE THE ORDER IS THE MEANING. These were five
-           `<article>`s scattered on a stage at hand-set tilts, which said
-           they were peers thrown on a table. A reading is ranked — the first
-           line is what is most on this person's mind — and the ink ramp below
-           is only legible as a ramp if the markup agrees it is a sequence. */
-        <ol className="waka-public-reading">
-          {entries.map((entry, index) => (
-            <li
-              className="waka-public-said"
-              key={`${entry.body}-${index}`}
-              /* LIGHT, AND NOTHING ELSE, CARRIES THE WEIGHTING. One number
-                 from 1 down, spent by `claims.css` on ink alone — no hue, no
-                 saturation, no tilt. It replaces `--decay`, `--bg`, `--ink`,
-                 `--tilt`, `--w`, `--dx` and `--dy`: seven custom properties
-                 set per note from two tables in this file, six of which were
-                 saying the same thing in channels this product does not use.
-                 Floored so the last line of a long reading is still read and
-                 not merely present — fading never deletes. */
-              style={{ "--waka-said-weight": Math.max(0.55, 1 - index * 0.1).toFixed(2) } as React.CSSProperties}
-            >
-              <p className="waka-public-body" lang={normalizeSupportedLocale(data.profile.preferredLocale)}>{entry.body}</p>
-              {entry.supportChanged ? (
-                /* The product's own sentence for this state, not a second one
-                   written for this page. It is the same fact — these words
-                   were kept and what held them up has moved — and Law 3 is
-                   that one state gets one sentence everywhere. */
-                <p className="waka-public-aside">{t(locale, "worldReadingSupportChanged")}</p>
-              ) : null}
-            </li>
-          ))}
-        </ol>
-      ) : (
-        <p className="waka-public-state">{t(locale, "publicProfileEmpty")}</p>
-      )}
-    </main>
+  /* THE PAGE A STRANGER SEES IS THE PRODUCT (audit PUB-01, 2026-12-27). It had
+     no creature and no light, and five sizes of type from a left edge of its
+     own. Now it is the skeleton every page before home stands on: the
+     creature on the centre line at its present size, what is most on this
+     person's mind in its bubble at the one reading size, the rest as a short
+     list under it in falling ink, and the one act as the lit pebble at the
+     foot, where the next page's pebble stands. */
+  return (
+    <CreatureStage>
+      <main className="onb onb--lift onb-entry waka-public" lang={lang} data-locale={locale}>
+        <div className="onb-stage">
+          <div className="onb-entry-top">
+            <div className="onb-entry-say">
+              <SayBubble say="public" className="onb-entry-bubble waka-public-bubble">
+                <h1 className="waka-public-title">{formatMessage(locale, "publicProfileTitle", { name: data.profile.name })}</h1>
+                {first ? (
+                  <div className="waka-public-said" style={weight(0)}>
+                    <p className="waka-public-body" lang={saidLang}>{first.body}</p>
+                    {aside(first.supportChanged)}
+                  </div>
+                ) : <p className="waka-public-state">{t(locale, "publicProfileEmpty")}</p>}
+              </SayBubble>
+            </div>
+            <div className="onb-tail-gap" />
+            <CreatureSlot size="large" />
+            {rest.length > 0 ? (
+              /* AN ORDERED LIST, BECAUSE THE ORDER IS THE MEANING. A reading
+                 is ranked, and the ink ramp is only legible as a ramp if the
+                 markup agrees it is a sequence. It starts at two: the first
+                 line is the one in the bubble. */
+              <ol className="waka-public-reading" start={2}>
+                {rest.map((entry, index) => (
+                  <li className="waka-public-said" key={`${entry.body}-${index}`} style={weight(index + 1)}>
+                    <p className="waka-public-body" lang={saidLang}>{entry.body}</p>
+                    {aside(entry.supportChanged)}
+                  </li>
+                ))}
+              </ol>
+            ) : null}
+          </div>
+          <div className="onb-ways">
+            {onward(true)}
+            <QuietLine />
+            <Fine />
+          </div>
+        </div>
+      </main>
+    </CreatureStage>
   );
 }

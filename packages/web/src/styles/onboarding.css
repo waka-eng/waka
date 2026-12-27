@@ -411,13 +411,16 @@
 .onb .onb-read-words {
   flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
   display: flex; flex-direction: column; gap: var(--sp-14); margin: var(--sp-12) 0 0; padding: 0 0 var(--sp-24); list-style: none;
-  color: var(--onb-ink-soft); font-size: var(--t-body); line-height: 1.55; text-align: start; outline: none;
+  color: var(--onb-ink); font-size: var(--t-body); line-height: 1.55; text-align: start; outline: none;
   /* what continues below the fold fades into the ground, so it reads as more */
   mask-image: linear-gradient(to bottom, #000 calc(100% - var(--sp-28)), transparent);
 }
 .onb .onb-read-words:focus-visible { box-shadow: inset 2px 0 0 rgba(255, 242, 220, 0.6); }
 .onb .onb-read-words p { margin: 0; }
 .onb .onb-read-words b { display: block; margin-bottom: var(--sp-2); color: var(--onb-ink); font-weight: 500; }
+/* WHAT WENT WRONG, where the words begin (six laws, trouble: one line at the
+   left edge of the content, never centred over the act). */
+.onb .onb-read-trouble { flex: none; margin: var(--sp-12) 0 0; color: var(--onb-ink); font-size: var(--t-body); line-height: 1.5; text-align: start; }
 .onb .onb-read-steps > li { display: flex; flex-direction: column; gap: var(--sp-12); }
 /* a few quiet words above the pebble, for the one browser that needs them */
 .onb .onb-ways-hint { margin: 0; color: var(--onb-ink-quiet); font-size: var(--t-ui); line-height: 1.5; text-align: center; text-wrap: balance; }
@@ -431,6 +434,16 @@
 @media (min-width: 900px) {
   .onb-entry .onb-stage { max-width: 680px; }
   .onb .onb-entry-bubble { max-width: 480px; }
+  /* the page a stranger sees: its bubble and the list under the creature
+     share the wide bubble's measure (audit PUB-01, 2026-12-27) */
+  .onb .onb-entry-bubble.waka-public-bubble, .waka-public-reading { max-width: 480px; }
+  /* WORDS TO READ TAKE THE READING COLUMN ON A DESK (audit JOIN-01,
+     2026-12-27). The notice a student reads before saying yes was a 297px
+     strip of grey at the top of a 1440 window with 500px of nothing under
+     it. It is the 560 column now, and it stands in the middle of the room
+     between the top and the act instead of hanging from the top. */
+  .onb-read { max-width: var(--bar-width); justify-content: center; }
+  .onb .onb-read-words { flex: 0 1 auto; }
 }
 
 @media (prefers-reduced-motion: reduce) {
