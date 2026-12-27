@@ -1578,6 +1578,19 @@ other two are pages with the way back on the bar's line. Held by
 `test/share-sheet.test.tsx`, `test/principle-share.test.tsx`,
 `test/weekly-card.test.tsx`.
 
+2026-12-27, second pass on the share sheets (the coordinator's read of the
+principle share at 1440 by 900). Three faults in one picture: the page's
+column was 602, the bar's line 560 and the card its own 450, so the looks
+started left of the card and the way back left of both; a heading under the
+choices was cut through its letters by a footer standing in the flow; and
+the act floated between the choices and the way back. A share sheet has one
+measure now (the bar's 560, less on a short window so a square card fits)
+taken by the card, the choices and the bar's line alike; the act stands ON
+the bar's line beside the way back; what scrolls fades out above that line.
+MEASURED at 1440 by 900: card, looks and the way back all start at x468;
+at 390 by 844 all at x16. The same on a save's share sheet. Where else:
+search and "what changed" still take the 602 column over a 560 bar line.
+
 ## Law 6 — Nothing moves unless the user moved it, and nothing is measured once
 
 > *"the page just feels unbalanced to my eyes"*

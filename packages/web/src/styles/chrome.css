@@ -1746,7 +1746,36 @@ button.jar-tile-face,
 .jar-share-controls { grid-column:1; grid-row:2; }
 .jar-share-controls details { border-bottom:1px solid var(--w-edge); padding-block:var(--sp-8); }
 .jar-share-controls summary { min-height:var(--sp-44); padding-block:var(--sp-12); box-sizing:border-box; cursor:pointer; font-size:var(--t-lead); }
-.jar-share-preview img { display:block; width:auto; max-width:100%; height:auto; max-height:min(50dvh,520px); margin-inline:auto; border-radius:var(--sp-16); }
+/* the card starts on the column's edge; a square one fills the column, a
+   story is as tall as a square would be and stands at the same edge */
+.jar-share-preview img { display:block; width:auto; max-width:100%; height:auto; max-height:var(--share-col); margin-inline:0; border-radius:var(--sp-16); }
+/* ═══ ONE COLUMN, ONE LEFT EDGE, THE ACT ON THE BAR'S LINE (2026-12-27,
+   second pass on audit SHARE-02) ═══
+   Three things were off in one picture at 1440 by 900. The page's column was
+   602 and the bar's line 560, and the card was centred at its own 450, so
+   the looks started left of the card and the way back left of both. The
+   choices scrolled under a footer that stood in the flow, so a heading was
+   cut through its letters. And the act stood between the choices and the
+   way back, belonging to neither. Now the sheet has ONE measure
+   (`--share-col`: the bar's 560, less on a short window so a square card
+   still fits) that the card, the choices AND the bar's line all take; the
+   act stands on the bar's line beside the way back, as a chat's pill does;
+   and what scrolls fades out above that line instead of being cut. */
+.jar-seek.jar-thing-share, .jar-seek.jar-principle-share { --share-col:min(var(--bar-width), 56dvh); }
+.jar-seek:is(.jar-thing-share, .jar-principle-share) > :not(.waka-surface-head) { width:min(100%, var(--share-col)); }
+/* every way back on screen while a share sheet is open: home lifts a
+   principle's header into a strip beside the sheet, and it must not stand
+   28px left of the sheet's own */
+body:has(.jar-seek:is(.jar-thing-share, .jar-principle-share)) .waka-surface-foot .waka-bar-line { width:min(var(--bar-width), 56dvh, 100%); }
+.jar-seek:is(.jar-thing-share, .jar-principle-share) > footer {
+  position:fixed; z-index:41; left:50%; bottom:var(--bar-bottom); translate:-50% 0; box-sizing:border-box;
+  display:flex; flex-direction:column-reverse; flex-wrap:nowrap; align-items:center; justify-content:flex-start; gap:0;
+  min-height:var(--bar-height); margin:0; padding:0 var(--sp-44); border:0; pointer-events:none;
+}
+.jar-seek:is(.jar-thing-share, .jar-principle-share) > footer > * { pointer-events:auto; }
+.jar-seek:is(.jar-thing-share, .jar-principle-share) > footer > .jar-share-actions { min-height:var(--bar-height); align-items:center; flex-wrap:nowrap; }
+.jar-seek:is(.jar-thing-share, .jar-principle-share) > footer > p { flex:none; margin:0; text-align:center; color:var(--w-muted); font-size:var(--t-meta); }
+.jar-seek:is(.jar-thing-share, .jar-principle-share) > .jar-share-body { flex:1 1 auto; padding-bottom:var(--sp-32); mask-image:linear-gradient(to bottom, #000 calc(100% - var(--sp-32)), transparent); }
 .jar-principle-share footer { justify-content:center; }
 .jar-principle-share footer > p { flex-basis:100%; margin:0; text-align:center; color:var(--w-muted); font-size:var(--t-meta); }
 /* THE ACT AS A WORD: "Share" in full ink, "Download image" quiet beside it.
@@ -1792,7 +1821,7 @@ button.jar-tile-face,
 .jar-thing-share h2 { font-size:var(--t-body); font-weight:400; color:var(--w-muted); letter-spacing:.01em; }
 /* No hover on a close (founder, 2026-10-16, "when the user is trying to close it, don't add like a hover effect"): the sheet's "<" is `.waka-surface-back` in claims.css. */
 .jar-thing-share .jar-share-stage { min-height:0; }
-.jar-share-card { position:relative; container-type:inline-size; width:min(100%, min(56dvh,520px)); aspect-ratio:1; margin-inline:auto; border-radius:var(--sp-16); overflow:hidden; box-shadow:0 0 0 1px color-mix(in srgb, var(--w-ink) 6%, transparent); }
+.jar-share-card { position:relative; container-type:inline-size; width:100%; aspect-ratio:1; margin-inline:auto; border-radius:var(--sp-16); overflow:hidden; box-shadow:0 0 0 1px color-mix(in srgb, var(--w-ink) 6%, transparent); }
 .jar-share-card img { display:block; width:100%; height:100%; max-height:none; object-fit:cover; border-radius:0; }
 /* The words, editable where they are. Clear at rest — the drawn words show
    through and a press lands in the field — and the bubble's own colour
@@ -1841,11 +1870,9 @@ button.jar-tile-face,
 @media (hover:hover) { .jar-share-look:hover:not(:disabled) { color:var(--w-ink); } }
 .jar-principle-share .jar-share-look[aria-pressed="true"] { color:var(--w-ink); font-weight:500; }
 @media (prefers-reduced-motion: reduce) { .jar-share-look { transition:none; } }
-/* ONE SCREEN ON A PHONE (audit, 2026-12-06). With the way back fixed at the
-   foot, a full-width square card left the looks and "Show my name" below the
-   fold, cut mid-row: the card is the part that can give, so it is at most
-   a little under half the screen's height and the choices stand under it. */
-@media (max-width:680px) { .jar-share-preview img { max-height:42dvh; } }
+/* (The phone's 42dvh cap on the card, audit 2026-12-06, went 2026-12-27:
+   the column itself is never taller than 56dvh now, and what is under the
+   card scrolls with a fade above the bar's line.) */
 .jar-reflection-flow .jar-reflection-turn button { min-height: var(--sp-44); }
 .jar-attachment-transcript { margin-top: var(--sp-16); font-size: var(--t-ui); line-height: 1.6; }
 .jar-attachment-transcript header { display: flex; align-items: baseline; gap: var(--sp-12); }
