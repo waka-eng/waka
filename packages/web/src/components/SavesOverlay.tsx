@@ -1374,7 +1374,9 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
       (!active || row.category === active) &&
       (!focused || focused.has(row.id)));
   }, [searching, search.rows, hiddenSearchIds, rows, needle, active, focus]);
-  const resetFilters = () => { clearFilters(); onClearFocus?.(); field.current?.focus({ preventScroll: true }); };
+  /* The field stays, with the caret, once its words are cleared: it is the
+     glyph again only when left empty (2026-12-27). */
+  const resetFilters = () => { clearFilters(); onClearFocus?.(); setFinding(true); field.current?.focus({ preventScroll: true }); };
   /**
    * NOW, ONE CLOCK FOR THE WHOLE RENDER RATHER THAN ONE PER ROW.
    *
@@ -1513,6 +1515,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                       aria-label={say("worldInspirationsSearchClear")}
                       onClick={() => {
                         setQuery("");
+                        setFinding(true);
                         field.current?.focus();
                       }}
                     />

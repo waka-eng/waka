@@ -141,6 +141,9 @@ it("a past chat does not print Delete on every row; a pull or a hold opens one r
   await act(async () => { card.dispatchEvent(pointer("pointerdown", 200)); card.dispatchEvent(pointer("pointerup", 200)); card.click(); });
   expect(rows[0]!.hasAttribute("data-reached")).toBe(false);
   expect(open).not.toHaveBeenCalled();
+  /* A later press is its own press (the list matches a press to the menu it
+     closed by when they happened, 80ms apart at most). */
+  await new Promise((done) => setTimeout(done, 120));
   await act(async () => { card.dispatchEvent(pointer("pointerdown", 200)); card.dispatchEvent(pointer("pointerup", 200)); card.click(); });
   expect(open).toHaveBeenCalledWith("a");
 });

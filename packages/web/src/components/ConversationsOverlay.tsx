@@ -166,7 +166,7 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
   /* The menu closes on the press itself, before or after this list hears
      of that press, so the two are matched by when they happened. */
   const pressedAt = useRef(0), closedAt = useRef(0);
-  const SAME_PRESS_MS = 150;
+  const SAME_PRESS_MS = 80;
   const foot = useRef<HTMLButtonElement>(null);
   const erase = (id: string, li: HTMLElement | null) => {
     /* Where the keyboard goes once the row is gone: the next chat, the one
@@ -305,7 +305,7 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
               value={query} onChange={event => setQuery(event.target.value)}
               onBlur={() => { if (!query.trim()) setFinding(false); }} />
             {query ? <button type="button" className="waka-over-find-clear" aria-label={say("worldInspirationsSearchClear")}
-              onClick={() => { setQuery(''); searchField.current?.focus(); }} /> : null}
+              onClick={() => { setQuery(''); setFinding(true); searchField.current?.focus(); }} /> : null}
           </div> : (
             <button type="button" className="waka-days-find-open" aria-label={say("worldChatsSearch")} onClick={() => setFinding(true)}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
