@@ -153,7 +153,7 @@ it('a shared principle crosses as its sentence, its trade-off, a name and a hue,
 
   /* ONE-SIDED: Jimin shares. Nobody is shown it, because nobody else has shared. */
   expect((await appFor(jimin!).request(`${g}/principles/${a.id}`, yes(a.revision))).status).toBe(200);
-  expect(await shared(jimin!)).toEqual({ mine: [{ principleId: a.id }], shared: [] });
+  expect(await shared(jimin!)).toEqual({ mine: [{ principleId: a.id, sameWay: [] }], shared: [] });
   for (const who of [ben!, chloe!, doyun!, organizer]) {
     const answer = await read(who);
     expect(JSON.parse(answer.text)).toEqual({ mine: [], shared: [] });
@@ -163,9 +163,9 @@ it('a shared principle crosses as its sentence, its trade-off, a name and a hue,
 
   /* BOTH SIDES: Ben shares too. Each is shown the other's, in exactly these fields. */
   expect((await appFor(ben!).request(`${g}/principles/${b.id}`, yes(b.revision))).status).toBe(200);
-  expect(await shared(jimin!)).toEqual({ mine: [{ principleId: a.id }],
+  expect(await shared(jimin!)).toEqual({ mine: [{ principleId: a.id, sameWay: [] }],
     shared: [{ profileId: ben!.profileId, name: 'Ben 벤', hue: expect.any(Number), statement: '작은 팀을 골라요 STATEMENT-B', chosenOver: null, unlessWhen: null }] });
-  expect(await shared(ben!)).toEqual({ mine: [{ principleId: b.id }],
+  expect(await shared(ben!)).toEqual({ mine: [{ principleId: b.id, sameWay: [] }],
     shared: [{ profileId: jimin!.profileId, name: '지민 Jimin', hue: expect.any(Number), statement: '작은 팀을 골라요 STATEMENT-A', chosenOver: '큰 회사 OVER-A', unlessWhen: 'UNLESS-A 급할 때' }] });
   /* nothing behind it, no other principle of theirs, no id of it, no date, no count: in any door, to anyone */
   for (const who of [jimin!, ben!]) {
@@ -196,7 +196,7 @@ it('a shared principle crosses as its sentence, its trade-off, a name and a hue,
 
   /* TAKING IT OUT IS ONE PRESS AND AT ONCE; and with none of their own left they are shown nothing. */
   expect(await (await appFor(jimin!).request(`${g}/principles/${a.id}`, { method: 'DELETE' })).json()).toEqual({ shared: false });
-  expect(await shared(ben!)).toEqual({ mine: [{ principleId: b.id }], shared: [] });
+  expect(await shared(ben!)).toEqual({ mine: [{ principleId: b.id, sameWay: [] }], shared: [] });
   expect(await shared(jimin!)).toEqual({ mine: [], shared: [] });
   /* somebody else's press takes nothing out */
   expect((await appFor(jimin!).request(`${g}/principles/${b.id}`, { method: 'DELETE' })).status).toBe(200);
@@ -229,5 +229,69 @@ it('a shared principle crosses as its sentence, its trade-off, a name and a hue,
   expect((await shared(chloe!)).shared.map((row) => row.profileId)).toEqual([jimin!.profileId]);
   expect(await eraseAccount(jimin!.accountId, { db: t.db as never, deleteAttachmentObjects: async () => undefined })).toBe(true);
   expect(await t.sql`SELECT principle_id FROM group_principles`).toEqual([{ principle_id: c.id }]);
-  expect(await shared(chloe!)).toEqual({ mine: [{ principleId: c.id }], shared: [] });
+  expect(await shared(chloe!)).toEqual({ mine: [{ principleId: c.id, sameWay: [] }], shared: [] });
+});
+
+it('PHASE 6: under my own shared principle, at most three names of classmates who chose the same way; never the opposite choice, never a count, and a private principle changes no byte', async () => {
+  await t.truncateAll();
+  const organizer = await seedPerson('Organizer 진행자', ORGANIZER);
+  const made = await appFor(organizer).request('/api/groups', json({ name: 'SNUTI 2027 기수', timezone: 'Asia/Seoul' }));
+  const { cohort } = await made.json() as { cohort: { id: string; joinCode: string } };
+  const names = ['지민 Jimin', 'Ben 벤', 'Chloe 클로이', '도윤 Doyun', 'Emma 엠마', '서아 Seoa', 'Gio 지오', '하린 Harin', 'Ivy 아이비'];
+  const people: Person[] = [];
+  for (const name of names) people.push((await seedPerson(name))!);
+  for (const student of people) {
+    expect((await appFor(student).request('/api/groups/join', json({ code: cohort.joinCode, noticeVersion: COHORT_NOTICE_VERSION }))).status).toBe(200);
+  }
+  const [jimin, ben, chloe, doyun, emma, seoa, gio, harin, ivy] = people as [Person, Person, Person, Person, Person, Person, Person, Person, Person];
+  const hold = async (who: Person, statement: string, over: string | null, share = true) => {
+    const [row] = await t.sql`INSERT INTO principles (profile_id, statement, origin, chosen_over, rank, held_since)
+      VALUES (${who.profileId}, ${statement}, 'minted', ${over}, (SELECT count(*)::int + 1 FROM principles WHERE profile_id = ${who.profileId}), now())
+      RETURNING id, statement_revision::text AS revision`;
+    if (share) expect((await appFor(who).request(`/api/groups/${cohort.id}/principles/${row!.id}`, yes(row!.revision as string))).status).toBe(200);
+    return row!.id as string;
+  };
+  const mine = await hold(jimin, 'Small tools over big platforms', 'big platforms');
+  await hold(ben, 'I pick small tools before big platforms', 'big platforms');
+  await hold(chloe, 'Big platforms over small tools', 'small tools');                  /* the opposite choice, in the same words */
+  await hold(doyun, 'Small tools, always', null);                                        /* no passed-over side: compared with nobody */
+  await hold(emma, '큰 platforms 대신 small tools 골라요', '큰 platforms');
+  await hold(seoa, 'Small tools rather than big platforms', 'big platforms');
+  await hold(gio, 'Small tools win over big platforms for me', 'big platforms');
+  await hold(harin, '야간 근무 뒤의 잠을 골라요', '잔업 한 시간');                          /* another choice altogether */
+  const read = async (who: Person) => (await appFor(who).request(`/api/groups/${cohort.id}/principles`)).text();
+  const before = await read(jimin);
+  const answer = JSON.parse(before) as { mine: Array<{ principleId: string; sameWay: Array<Record<string, unknown>> }>; shared: unknown[] };
+
+  /* exactly these keys: an id of my own principle and the people; no count of anything */
+  expect(answer.mine).toHaveLength(1);
+  expect(Object.keys(answer.mine[0]!).sort()).toEqual(['principleId', 'sameWay']);
+  expect(answer.mine[0]!.principleId).toBe(mine);
+  const under = answer.mine[0]!.sameWay;
+  expect(under).toHaveLength(3);
+  for (const person of under) expect(Object.keys(person).sort()).toEqual(['hue', 'name', 'profileId']);
+  const sameWayPeople = [ben, emma, seoa, gio].map((who) => who.profileId);
+  for (const person of under) expect(sameWayPeople, `${String(person.name)} did not choose the same way`).toContain(person.profileId);
+  expect(under.map((person) => person.profileId)).not.toContain(chloe.profileId);
+  expect(under.map((person) => person.profileId)).not.toContain(doyun.profileId);
+  expect(under.map((person) => person.profileId)).not.toContain(harin.profileId);
+  /* the one who chose the opposite is shown nobody from this side either */
+  const opposite = JSON.parse(await read(chloe)) as typeof answer;
+  expect(opposite.mine[0]!.sameWay).toEqual([]);
+  /* somebody who shared nothing, and the organizer, are shown no name at all */
+  for (const who of [ivy, organizer]) expect(JSON.parse(await read(who))).toEqual({ mine: [], shared: [] });
+
+  /* A PRIVATE PRINCIPLE CHANGES NO BYTE: Harin and Ivy each hold, unshared, my sentence word for word */
+  await hold(harin, 'Small tools over big platforms', 'big platforms', false);
+  await hold(ivy, 'Small tools over big platforms', 'big platforms', false);
+  expect(await read(jimin)).toBe(before);
+  /* and a sentence rewritten after its yes is no longer compared */
+  const shownFirst = under[0]!.profileId as string;
+  await t.sql`UPDATE principles SET statement = statement || ' now' WHERE profile_id = ${shownFirst}`;
+  const after = JSON.parse(await read(jimin)) as typeof answer;
+  expect(after.mine[0]!.sameWay.map((person) => person.profileId)).not.toContain(shownFirst);
+  expect(after.mine[0]!.sameWay).toHaveLength(3);
+  /* every name shown has its line in the read ledger */
+  const lines = await t.sql`SELECT read_profile_id FROM group_read_ledger WHERE reader_profile_id = ${jimin.profileId} AND door = 'principles'`;
+  for (const person of after.mine[0]!.sameWay) expect(lines.map((line) => line.read_profile_id)).toContain(person.profileId);
 });

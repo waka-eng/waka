@@ -1685,6 +1685,19 @@ artifacts**.
   nobody; the organizer's seat neither shares nor is shown. A disputed
   principle is not shown while the dispute stands. The person's own export
   carries their rows (`cohortPrinciples`).
+  **Who chose the same way (phase 6, same flags).** The same door answers,
+  under each of the viewer's own shared principles, at most three
+  (`SAME_WAY_LIMIT`) classmates by name and hue: those whose own shared
+  principle shares a rare word on the same side of the choice. A principle
+  is read as two sides, what was chosen and `chosen_over`
+  (`lib/principle-sides.ts`): chosen against chosen and passed-over against
+  passed-over count for, chosen against passed-over counts against, so the
+  opposite choice in the same words is never named. Words only, in memory,
+  no vector and no model call; a principle with no `chosen_over` is compared
+  with nobody; a count is never returned. Only standing shared rows are
+  read, so a private principle changes no byte of the answer. No matching
+  reads principles: the same comparison as a term of `readCohortAffinity`
+  moved neither meetings nor pods on the pretend cohort and was taken out.
 - **"I knew this" / "I hadn't seen this", about their own principle**
   (goal `principles-find-people`, phase 3). `feedback.novelty` on a verdict
   whose `target_type` is `principle` is written with or without

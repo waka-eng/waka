@@ -34,9 +34,11 @@
  * a hundred) is taken to have shared their planted principle, and one more
  * table is printed: PRINCIPLE-ONLY precision, the share of the people nearest
  * a person's principle who are from their planted group. REPORTED ONLY (goal
- * `principles-find-people`, phase 1): nothing is written to the database, no
- * product code reads a principle for matching, and every other number of the
- * run is what it is without the flag. The hash embedding reads words, so the
+ * `principles-find-people`, phase 1): no product code reads a principle for
+ * matching, and every other number of the run is what it is without the
+ * flag. Since phase 6 the planted principles are also written and put in the
+ * cohort, and a second table reads the names the principle door shows under
+ * each (`readSharedPrinciples`, the two sides of the choice). The hash embedding reads words, so the
  * same choice in other words scores low and the opposite choice in the same
  * words scores high: this line is a floor and a warning, not a forecast.
  *
@@ -97,7 +99,8 @@ const { answerMeeting, readMeetingTotals, readMyMeetings, suggestMeetings } = aw
 const { readWeekReading, readWeekReadingTotals, writeWeekReading } = await import('../../packages/api/src/lib/week-reading.js');
 const { buildPersonaJudgeInput, runPersonaPipeline } = await import('./pipeline.js');
 const { createFakeEmbeddingClient, createFakeModelProvider, hashEmbedding, FAKE_EMBEDDING_MODEL } = await import('./fake-model.js');
-const { buildCohort, cohortMoments, COHORT_TIMEZONE, PRINCIPLE_TWINS, TWINS } = await import('./cohort-personas.js');
+const { buildCohort, cohortMoments, COHORT_TIMEZONE, plantedOver, PRINCIPLE_TWINS, TWINS } = await import('./cohort-personas.js');
+const { readSharedPrinciples, PRINCIPLE_SHARE_CONSENT_VERSION } = await import('../../packages/api/src/lib/cohort-principles.js');
 
 const people = buildCohort();
 const provider = createFakeModelProvider();
@@ -253,6 +256,20 @@ try {
      share it gives mostly restates meeting precision. */
   const ROUNDS = 4;
   const chance = (key: string) => parseInt(createHash('sha256').update(key).digest('hex').slice(0, 8), 16) / 0x1_0000_0000;
+  /* `--principles` (phase 6): the sharers' planted principles are written and
+     put in the cohort, each with what it is chosen over, so the principle
+     door's own read can be measured below. No matching reads them: every
+     number above the principle sections is the default run's. */
+  const principleSharers = principlesOn ? people.filter((p) => chance(`principle:${p.id}`) < principles / 100) : [];
+  for (const person of principleSharers) {
+    const profileId = profileOf.get(person.id)!;
+    let words = person.principle;
+    if (bilingual) for (const [korean, english] of PRINCIPLE_TWINS) words = words.replaceAll(korean, english);
+    const [row] = await t.sql`INSERT INTO principles (profile_id, statement, origin, chosen_over, rank, held_since, created_at)
+      VALUES (${profileId}, ${words}, 'minted', ${plantedOver(words)}, 1, now(), now()) RETURNING id, statement_revision`;
+    await t.sql`INSERT INTO group_principles (group_id, principle_id, profile_id, statement_revision, consent_version, consent_locale)
+      VALUES (${cohort.id}, ${row!.id}, ${profileId}, ${row!.statement_revision}, ${PRINCIPLE_SHARE_CONSENT_VERSION}, 'ko-KR')`;
+  }
   for (let round = 0; round < ROUNDS; round += 1) await suggestMeetings(db, cohort.id);
   const meetingPairs = new Map<string, { a: (typeof people)[number]; b: (typeof people)[number] }>();
   for (const person of people) {
@@ -363,6 +380,26 @@ try {
       coverage: pct(withOwn, members), withOwn, decoyBesideItsTopic, crossLanguage };
   })();
 
+  /* THE SAME, BY THE PRODUCT (phase 6): the names the principle door puts
+     under each sharer's own principle, read through `readSharedPrinciples`.
+     It compares the two sides of the choice, words only. */
+  const principleSides = await (async () => {
+    if (!principlesOn) return null;
+    let shownPairs = 0, sameGroup = 0, withOwn = 0, decoyBesideItsTopic = 0, crossLanguage = 0;
+    for (const person of principleSharers) {
+      const read = await readSharedPrinciples(db, cohort.id, profileOf.get(person.id)!);
+      const near = read.mine.flatMap((row) => row.sameWay).map((row) => personOf.get(row.profileId)!);
+      const mine = near.filter((other) => other.group === person.group).length;
+      shownPairs += near.length;
+      sameGroup += mine;
+      if (mine > 0) withOwn += 1;
+      decoyBesideItsTopic += near.filter((other) => other.decoy !== person.decoy && other.topic === person.topic).length;
+      crossLanguage += near.filter((other) => /\p{Script=Hangul}/u.test(other.principle) !== /\p{Script=Hangul}/u.test(person.principle)).length;
+    }
+    const members = principleSharers.filter((p) => !p.decoy).length;
+    return { shownPairs, sameGroup, precision: pct(sameGroup, shownPairs), coverage: pct(withOwn, members), withOwn, members, decoyBesideItsTopic, crossLanguage };
+  })();
+
   const ko = reading.filter((r) => r.lang !== 'en');
   const en = reading.filter((r) => r.lang === 'en');
   const numbers = {
@@ -420,12 +457,21 @@ try {
       `| Principle-only coverage (group members with at least one of their own group) | ${principleOnly.coverage}% (${principleOnly.withOwn} of ${principleOnly.members}) |`,
       `| The opposite choice shown as the same one (a decoy beside its topic's group, either way) | ${principleOnly.decoyBesideItsTopic} of ${principleOnly.shownPairs} |`,
       `| Shown across languages | ${principleOnly.crossLanguage} of ${principleOnly.shownPairs} |`, '',
+      ...(principleSides ? [
+        '## By the two sides of the choice (the product\'s read, phase 6)', '',
+        '> The names the principle door puts under a sharer\'s own principle: chosen side against chosen side, passed-over against passed-over, words only. Matching does not read it: as a term of the affinity it moved neither meetings nor pods and was taken back out.', '',
+        '| | |', '| --- | --- |',
+        `| Precision (names under a principle, from the planted group) | ${principleSides.precision}% (${principleSides.sameGroup} of ${principleSides.shownPairs}) |`,
+        `| Coverage (group members with at least one of their own group) | ${principleSides.coverage}% (${principleSides.withOwn} of ${principleSides.members}) |`,
+        `| The opposite choice shown as the same one | ${principleSides.decoyBesideItsTopic} of ${principleSides.shownPairs} |`,
+        `| Shown across languages | ${principleSides.crossLanguage} of ${principleSides.shownPairs} |`, '',
+      ] : []),
     ] : []),
   ].join('\n');
   const out = resolve(flag('out') ?? 'work/cohort-eval');
   mkdirSync(out, { recursive: true });
   writeFileSync(resolve(out, `${label}.md`), report);
-  writeFileSync(resolve(out, `${label}.json`), JSON.stringify({ label, numbers, detail, reading, pods, ...(principleOnly ? { principleOnly } : {}) }, null, 2));
+  writeFileSync(resolve(out, `${label}.json`), JSON.stringify({ label, numbers, detail, reading, pods, ...(principleOnly ? { principleOnly } : {}), ...(principleSides ? { principleSides } : {}) }, null, 2));
   process.stdout.write(`${report}\nreport: ${resolve(out, `${label}.md`)}\n`);
 } finally {
   await t.cleanup();

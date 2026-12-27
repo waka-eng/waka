@@ -30,7 +30,7 @@ import {deleteInspiration,listDeletedInspirations,restoreInspiration,fetchProfil
 const FACTS = vi.hoisted(() => ({ inspirations: [{ id: 'loaded', text: 'Current inspiration', daysAgo: 1 }] }));
 const principleState=vi.hoisted(()=>({rows:[] as ApiPrinciple[]}));
 /* The person's cohort and what its principle door answers; `read: null` is the door not being there (either flag off). */
-const cohortState=vi.hoisted(()=>({cohorts:[] as Array<{id:string;name:string;timezone:string;role?:string}>,read:null as null|{mine:Array<{principleId:string}>;shared:unknown[]}}));
+const cohortState=vi.hoisted(()=>({cohorts:[] as Array<{id:string;name:string;timezone:string;role?:string}>,read:null as null|{mine:Array<{principleId:string;sameWay?:Array<{profileId:string;name:string;hue:number}>}>;shared:unknown[]}}));
 vi.mock('../src/lib/api/cohorts',async original=>({...await original<typeof import('../src/lib/api/cohorts')>(),listMyCohorts:vi.fn(async()=>cohortState.cohorts),
   readSharedPrinciples:vi.fn(async()=>cohortState.read),putPrincipleInCohort:vi.fn(async()=>undefined),takePrincipleOutOfCohort:vi.fn(async()=>undefined)}));
 vi.mock('../src/lib/api/principles',async original=>({...await original<typeof import('../src/lib/api/principles')>(),fetchPrincipleRead:vi.fn(async()=>({principles:principleState.rows,status:{phase:'ready',eligible:false}}))}));
@@ -467,6 +467,24 @@ it('an open principle can be put in the cohort after a yes asked in place, and t
   await act(async()=>word('out')!.click());await settle();
   expect(takePrincipleOutOfCohort).toHaveBeenCalledWith('cohort-1','principle-one');
   expect(word('in')).not.toBeNull();
+});
+it('under a principle of mine that is in the cohort, the classmates who chose the same way are named in their hues, with no numeral; nobody draws nothing',async()=>{
+  const own={id:'principle-one',statement:'Leave room for thought.',statementRevision:'4',type:'maxim',state:'held',origin:'minted',rank:0,locked:true,heldSince:'2026-10-03T12:00:00Z',conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[]} as ApiPrinciple;
+  const other={...own,id:'principle-two',statement:'Ship the small thing.',rank:1} as ApiPrinciple;
+  principleState.rows=[own,other];
+  cohortState.cohorts=[{id:'cohort-1',name:'SNUTI',timezone:'Asia/Seoul',role:'member'}];
+  cohortState.read={mine:[{principleId:'principle-one',sameWay:[{profileId:'p-ben',name:'Ben 벤',hue:20},{profileId:'p-seoa',name:'서아',hue:200}]},{principleId:'principle-two',sameWay:[]}],shared:[]};
+  world=await mountWorld(FACTS,{routerTools:<RouterTools/>});await settle();await navigate('/principles/principle-one');await settle();
+  const same=()=>world.container.querySelector<HTMLElement>('[data-principle-same-way]');
+  expect(same()?.querySelector('span')?.textContent).toBe('Chose the same way');
+  const names=[...same()!.querySelectorAll<HTMLElement>('.waka-who-else-name')];
+  expect(names.map(name=>name.textContent)).toEqual(['Ben 벤','서아']);
+  expect(names.map(name=>name.style.getPropertyValue('--who-hue'))).toEqual(['20','200']);
+  expect(same()!.textContent,'a numeral was drawn').not.toMatch(/\d/);
+  /* the one with nobody says nothing at all: no "nobody yet" */
+  await navigate('/principles/principle-two');await settle();
+  expect(same()).toBeNull();
+  expect(world.container.querySelector('[data-principle-cohort="out"]')).not.toBeNull();
 });
 it('with the door not there (either flag off), or in the organizer\'s seat, an open principle offers no cohort word',async()=>{
   const own={id:'principle-one',statement:'Leave room for thought.',statementRevision:'4',type:'maxim',state:'held',origin:'minted',rank:0,locked:true,heldSince:'2026-10-03T12:00:00Z',conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[]} as ApiPrinciple;

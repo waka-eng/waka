@@ -303,7 +303,9 @@ const PRINCIPLE_SHARE_CONSENT_VERSION = "principle-share-2026-12-27";
 
 /** What a classmate shared: the sentence, its trade-off, a name and a hue. Nothing behind it. */
 export interface ApiSharedPrinciple { profileId: string; name: string; hue: number; statement: string; chosenOver: string | null; unlessWhen: string | null }
-export interface ApiSharedPrinciples { mine: Array<{ principleId: string }>; shared: ApiSharedPrinciple[] }
+/** A classmate whose shared principle chooses the same way as one of mine: a name and a hue. Never a count. */
+export interface ApiSameWayPerson { profileId: string; name: string; hue: number }
+export interface ApiSharedPrinciples { mine: Array<{ principleId: string; sameWay?: ApiSameWayPerson[] }>; shared: ApiSharedPrinciple[] }
 
 /** Which of my principles stand in the cohort, and classmates' once one of mine does. Null while the door is not there (either flag off). */
 export async function readSharedPrinciples(groupId: string, signal?: AbortSignal): Promise<ApiSharedPrinciples | null> {
