@@ -1719,5 +1719,9 @@
    four rows reached 238px from the top and the creature stands at 193 to
    253): the first two rows only, under 640px of height. */
 @media (max-height: 640px) { .chat-page[data-paper] .chat-starters > li:nth-child(n+3) { display: none; } }
+/* A PHONE SHOWS THREE (MEASURED at 390x760, 2026-12-27: four rows, two of
+   them on two lines, began at 387px and the creature's feet stand at 390):
+   three begin at 458. */
+@media (max-height: 800px) { .chat-page[data-paper] .chat-starters > li:nth-child(n+4) { display: none; } }
 
 }
