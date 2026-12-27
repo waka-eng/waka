@@ -8,18 +8,38 @@ import termsKo from "./legal/terms-of-service.ko.md?raw";
 import privacyKo from "./legal/privacy-policy.ko.md?raw";
 
 /**
- * THE KOREAN TEXT IS A DRAFT, NOT REVIEWED (goal `the-week-comes-home`, task
- * C). `*.ko.md` translate the English documents. Until the founder has read
- * them and the university has said whether it must approve them, nobody is
- * shown them: a Korean reader keeps reading the English, which is the text
- * that is in force. Flip this after the review, in the same diff that dates it.
+ * A KOREAN READER READS KOREAN, MARKED AS A TRANSLATION (decision 8, made on
+ * the founder's behalf, 2026-12-27). `*.ko.md` translate the English
+ * documents sentence for sentence: no new promise, nothing removed. They
+ * were bundled and shown to nobody until a review ("THE KOREAN TEXT IS A
+ * DRAFT, NOT REVIEWED", goal `the-week-comes-home`, task C), so a Korean
+ * student was linked to "이용약관(영문)" and could not read what they agreed
+ * to. They are shown now, under one line that says what they are: a
+ * translation, and the English text governs. That line links to the
+ * English (`?text=en`), which stays the text in force.
+ *
+ * STILL PENDING: a lawyer's review of the Korean, and the university's word
+ * on whether it must approve it. When that lands, date it here. The cohort
+ * notice and its consent wording are a different text and are not touched.
  */
-export const KOREAN_LEGAL_REVIEWED = false;
+export const KOREAN_LEGAL_SHOWN = true;
 
 const drafts = { "en-US": { terms, privacy }, "ko-KR": { terms: termsKo, privacy: privacyKo } };
 type LegalLanguage = keyof typeof drafts;
-function legalLanguage(reviewed: boolean): LegalLanguage {
-  return reviewed && readStoredLocale() === "ko-KR" ? "ko-KR" : "en-US";
+/** `?text=en` on the page's address asks for the governing English. */
+const ORIGINAL = "text=en";
+function legalLanguage(korean: boolean): LegalLanguage {
+  const original = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("text") === "en";
+  return korean && !original && readStoredLocale() === "ko-KR" ? "ko-KR" : "en-US";
+}
+/** The one line over a translation: what it is, which text governs, and the way to that text. */
+function TranslationNote({ kind, language }: { kind: keyof typeof legalPaths; language: LegalLanguage }) {
+  if (language !== "ko-KR") return null;
+  return (
+    <p className="waka-legal-status waka-legal-translation" data-translation-note>
+      {t("ko-KR", "legalTranslationNote")} <a href={`${legalPaths[kind]}?${ORIGINAL}`} lang="ko">{t("ko-KR", "legalTranslationOriginal")}</a>
+    </p>
+  );
 }
 /* The documents' own date, written out as each document writes it. Not in the
    message catalog (a catalog line holding "18일" reads to the interval gate as
@@ -55,19 +75,20 @@ function renderBlock(block: string) {
 /** The document's words alone, for Settings to show as its own page with
     "<" back to Settings (founder, 2026-11-27: "from the Terms of Service,
     there's no way to close it again"). */
-export function LegalArticle({ kind, koreanReviewed = KOREAN_LEGAL_REVIEWED }: { kind: keyof typeof legalPaths; koreanReviewed?: boolean }) {
-  const language = legalLanguage(koreanReviewed);
+export function LegalArticle({ kind, korean = KOREAN_LEGAL_SHOWN }: { kind: keyof typeof legalPaths; korean?: boolean }) {
+  const language = legalLanguage(korean);
   const [titleLine, ...blocks] = drafts[language][kind].trim().replace(/\r\n/g, "\n").split(/\n[ \t]*\n/);
   return (
     <article className="waka-legal-inline" lang={langAttr(language)} aria-label={titleLine.replace(/^# /, "")}>
+      <TranslationNote kind={kind} language={language} />
       <p className="waka-legal-status">{t(language, "legalLastUpdated")} <time dateTime={UPDATED.iso}>{UPDATED[language]}</time></p>
       {blocks.map((block, index) => <Fragment key={index}>{renderBlock(block)}</Fragment>)}
     </article>
   );
 }
 
-export default function LegalDocument({ document: kind, koreanReviewed = KOREAN_LEGAL_REVIEWED }: { document: keyof typeof legalPaths; koreanReviewed?: boolean }) {
-  const language = legalLanguage(koreanReviewed);
+export default function LegalDocument({ document: kind, korean = KOREAN_LEGAL_SHOWN }: { document: keyof typeof legalPaths; korean?: boolean }) {
+  const language = legalLanguage(korean);
   const [titleLine, ...blocks] = drafts[language][kind].trim().replace(/\r\n/g, "\n").split(/\n[ \t]*\n/);
   const title = titleLine.replace(/^# /, "");
   useEffect(() => {
@@ -81,6 +102,7 @@ export default function LegalDocument({ document: kind, koreanReviewed = KOREAN_
       <div className="waka-legal-column">
         <a href="/" className="waka-legal-home">WAKA</a>
         <article lang={langAttr(language)} aria-labelledby="legal-title">
+          <TranslationNote kind={kind} language={language} />
           <p className="waka-legal-status">{t(language, "legalLastUpdated")} <time dateTime={UPDATED.iso}>{UPDATED[language]}</time></p>
           <h1 id="legal-title">{title}</h1>
           {blocks.map((block, index) => <Fragment key={index}>{renderBlock(block)}</Fragment>)}

@@ -147,6 +147,32 @@ it("A11Y-01: nothing on a Korean list is named in English, seen or heard", async
   expect(host!.querySelector('[data-save="photo"] [data-picture="i1"]'), "the picture's frame is missing").not.toBeNull();
 });
 
+/* 2026-12-27: a picture-only row was a thumbnail in an empty row. What is
+   true of the picture stands beside it in quiet ink: the line read off it,
+   else the name a person gave the file. A camera's own file name is not a
+   name, and nothing is made up when there is neither. */
+it("a picture-only row says the line read off it, or the name the person gave it, and never a made-up one", async () => {
+  const { givenPictureName } = await import("../src/components/ArchiveDays");
+  for (const machine of ["IMG_4001.jpg", "Screenshot 2026-12-27 at 10.02.11.png", "스크린샷 2026-12-27.png", "KakaoTalk_20261227_100211.jpg", "1703654400123.jpg", "https://files.example/a/b.jpg", "", null])
+    expect(givenPictureName(machine), String(machine)).toBeNull();
+  expect(givenPictureName("제주 바다.jpg")).toBe("제주 바다.jpg");
+  expect(givenPictureName("whiteboard after offsite.png")).toBe("whiteboard after offsite.png");
+
+  state.rows = [
+    row("named", "Photo", [{ id: "n1", type: "image", label: "제주 바다.jpg" }]),
+    row("read", "Photo", [{ id: "r1", type: "image", label: "IMG_1.jpg", readLine: "오늘 할 일 세 가지" }]),
+    PHOTO,
+  ];
+  await mount();
+  const beside = (id: string) => host!.querySelector<HTMLElement>(`[data-save="${id}"] .waka-days-words`);
+  expect(beside("named")?.textContent).toBe("제주 바다.jpg");
+  expect(beside("named")?.hasAttribute("data-of-picture"), "a file's name is not the person's words: quiet").toBe(true);
+  expect(beside("read")?.textContent).toBe("오늘 할 일 세 가지");
+  expect(beside("read")?.hasAttribute("data-of-picture")).toBe(true);
+  expect(beside("photo"), "nothing true to say: the picture alone").toBeNull();
+  expect(css("claims")).toContain(".waka-days-card .waka-days-words[data-of-picture] { color: var(--ink-soft); }");
+});
+
 it("SAV-02: a picture stands in one frame from the first paint, and every row takes the column", () => {
   const claims = css("claims");
   expect(claims, "a second, taller frame came back").not.toMatch(/--frame-tall-[wh]:|\.waka-days-frame--tall/);

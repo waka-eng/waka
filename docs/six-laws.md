@@ -860,6 +860,14 @@ against a live stack.
 
 ---
 
+2026-12-27, a picture-only row in the saves list. On the one-width row it
+was a thumbnail in an otherwise empty row. What is true of the picture
+stands beside it in quiet ink: the line read off it, else the name the
+person gave the file. A camera's or a phone's own file name ("IMG_4001.jpg",
+"Screenshot 2026-12-27…") is not a name and is not printed, and when there
+is neither the picture stands alone: an empty row is better than a made-up
+line. Held by `test/saves-rows.test.tsx`.
+
 ## Law 5 — The product is one material, and every surface wears it
 
 > *"Speech bubble doesn't match the grainy texture of the character and the product"*
@@ -1605,6 +1613,39 @@ is as wide as what it holds" (audit SAV-02) and the 130 / 160 / 190px
 frames (2026-11-30). Kept: one frame from the first paint, no blank rows,
 Trash on 560, the phone's own frames. Held by `test/saves-rows.test.tsx`.
 
+2026-12-27, audit COH-01 and COH-02 (the week page, behind `WAKA_COHORTS`,
+which stays off). A first pass in dress only. The column is the bar's 560;
+a talk's title is a line at the reading size, not a 30px heading (the "big
+title" the founder refused on the notepad); a line about the person is at
+the bubble's reading size; a classmate's save wears the one save card with
+the saver's name as its quiet line; a save that is only an address says the
+site and the page instead of the raw address; leaving the cohort stands
+apart at the foot. NOT done, and still wrong by this law: the three places
+are tabs across the top and not in the bar's pill; the page has its own
+composer and not home's; the reading shows two lines at once with answers
+as loose words. Kept on purpose: names wear their hue as a glow (founder:
+"names or hues, never a count"), which the audit read as colour used for
+meaning; "leave" stays on this page, because it is the way out of a consent
+and moving it is the founder's call; a classmate's picture is the word
+"사진" because the picture itself is never sent to another member; and the
+page has no "<", because a member's plain open of `/` comes straight back
+here (`RequireAuth`), so a way back would loop. COH-04 (the Shortcut's
+install page cannot be reached) is not changed: it waits on the founder's
+own iCloud link (decision 9). Held by `test/cohort-save-words.test.tsx`.
+
+2026-12-27, audit ADDR-02: old addresses still drew old screens. A link to
+`/?inspiration=<id>` opened a fourth design of a save, `/?view=field` a
+home with no creature and no sentence, `/?find=1` a third search surface.
+On arrival each is now rewritten, in place, to the saves sheet
+(`/?open=saves`, and `&note=<id>` for a save), before the router reads it
+(`lib/old-addresses.ts`). Only on arrival: home still writes some of these
+for its own open states, and those are not moved under the person. NOT
+done: the old branches in `pages/Home.tsx` are still there, because home
+still reaches them from its own states; `/?view=sky` is left because a
+deploy check opens it (`tools/e2e/dev-generation.ts`); `/days` is left
+because a ruling set it aside and says it still answers
+(`lib/page-menu.ts`). Held by `test/old-addresses.test.ts`.
+
 ## Law 6 — Nothing moves unless the user moved it, and nothing is measured once
 
 > *"the page just feels unbalanced to my eyes"*
@@ -2078,6 +2119,18 @@ founder using the replacement. Until they have, it is a proposal: say so in
 the report, name the ruling it sets aside, and keep the way back short.**
 
 ---
+
+2026-12-27, decision 8 (made on the founder's behalf): the Terms and the
+Privacy Policy in Korean. The translation had been written and bundled, and
+shown to nobody until a review, so Settings linked a Korean student to
+"이용약관(영문)": a text they agree to and cannot read. It is shown now,
+under one line that says what it is ("영문 원문을 한국어로 옮긴 번역본이에요.
+내용이 다르면 영문 원문이 우선해요.") with the way to the English, which
+stays the text in force (`?text=en`). Replaced: "nobody sees them until
+they are reviewed" (goal `the-week-comes-home`, task C). Still pending and
+not claimed on the page: a lawyer's review, and the university's word. The
+cohort notice, its consent wording and `COHORT_NOTICE_VERSION` are another
+text and were not touched. Held by `test/legal-korean.test.tsx`.
 
 ## Law 10 — An answer collected is an answer read
 
