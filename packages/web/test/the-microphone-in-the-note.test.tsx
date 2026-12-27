@@ -145,8 +145,7 @@ let go: ReturnType<typeof useNavigate> | undefined;
 function RouterTools() { go = useNavigate(); return null; }
 async function openNotepad(words = ''): Promise<void> {
   world = await mountWorld(FACTS, { routerTools: <RouterTools /> }); await settle();
-  /* The bar's words are a field since 2026-12-26; the notepad is reached by
-     its address (`openWritingPage`). */
+  /* By the bar's own door (`openWritingPage`): a press on "Save an inspiration". */
   await openWritingPage(world.container); await settle();
   expect(world.container.querySelector('.jar-inspiration-composer'), 'the notepad did not open').toBeTruthy();
   if (words) {
