@@ -22,7 +22,7 @@
  * that writes both, which is why it is the one that opens a transaction.
  */
 
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq, gt, sql } from "drizzle-orm";
 import type { Context } from "hono";
 import { z } from "zod";
 
@@ -42,6 +42,7 @@ import {
   validatePublicHandle,
 } from "../lib/public-handles.js";
 import { validationDetails } from "../lib/validation.js";
+import { currentPasswordSchema, refusalWithoutCurrentPassword } from "./auth-password.js";
 import {
   accountColumns,
   loadIdentity,
@@ -85,6 +86,8 @@ export type ProfileInput = z.infer<typeof profileSchema>;
 const deleteAccountSchema = z
   .object({
     confirmation: z.literal("DELETE"),
+    /* Asked of an account that has a password (`refusalWithoutCurrentPassword`). */
+    currentPassword: currentPasswordSchema.optional(),
   })
   .strict();
 
@@ -134,8 +137,13 @@ export async function meHandler(c: Context<AuthEnv>): Promise<Response> {
     return c.json({ error: "Authentication required" }, 401);
   }
 
+  /* Whether there is a password to ask for again before the account is
+     deleted (`refusalWithoutCurrentPassword`). Said here only; the hash
+     itself is never read into a session or sent. */
+  const [secret] = await getDb().select({ hasPassword: sql<boolean>`${accounts.passwordHash} IS NOT NULL` }).from(accounts)
+    .where(eq(accounts.id, identity.account.id)).limit(1);
   return c.json({
-    account: serializeAccount(identity.account),
+    account: { ...serializeAccount(identity.account), hasPassword: secret?.hasPassword === true },
     profile: serializeProfile(identity.profile),
     /* WHETHER THIS PROFILE HAS A CHAT THAT STILL STANDS. Home reads this at
        rest already and makes no read that knows about chats; with nothing
@@ -374,7 +382,9 @@ export async function profileHandler(c: Context<AuthEnv>): Promise<Response> {
  * DELETE /api/auth/me
  *
  * Erases the whole account: every profile it owns and every layer of memory
- * under them. The confirmation literal is required because this has no undo.
+ * under them. The confirmation literal is required because this has no undo,
+ * and so is the current password where the account has one (G17): a session
+ * alone, thirty days old on an open laptop, is not enough for this.
  */
 export async function eraseAccountHandler(c: Context<AuthEnv>): Promise<Response> {
   let rawBody: unknown;
@@ -396,6 +406,8 @@ export async function eraseAccountHandler(c: Context<AuthEnv>): Promise<Response
   }
 
   const session = c.get("session");
+  const refused = await refusalWithoutCurrentPassword(c, session.account.id, parsed.data.currentPassword);
+  if (refused) return refused;
   await eraseAccount(session.account.id, { db: getDb() });
   c.header("Set-Cookie", buildSessionClearCookie());
   return c.json({ ok: true });

@@ -84,7 +84,7 @@ const newPasswordSchema = z.string()
   .max(200, "Password is too long")
   .refine(passwordIsWellFormed,"Password contains invalid Unicode. Re-enter the password.")
   .refine(passwordFitsByteLimit,`Password must use at most ${PASSWORD_MAX_BYTES} UTF-8 bytes. Choose a shorter password.`);
-const currentPasswordSchema = z.string()
+export const currentPasswordSchema = z.string()
   .min(1, "Password is required")
   .max(200, "Password is too long");
 
@@ -543,6 +543,40 @@ export async function loginHandler(c: Context<AuthEnv>): Promise<Response> {
   );
 }
 
+/** Every door that asks for the current password again spends one budget
+ * per account (the sign-in door's limiter, `lib/login-throttle.ts`): ten
+ * wrong answers in fifteen minutes, whichever door they were given at. */
+const passwordProofAttempt = (accountId: string) => ({ identifier: `password-change:${accountId}`, source: null, deviceId: null });
+
+/**
+ * THE PERSON AT THE KEYBOARD IS THE PERSON WHO KNOWS THE PASSWORD (G17).
+ * A session lasts thirty days and an open laptop holds one. Before an act
+ * with no undo, an account that has a password must give it again. An
+ * account with no password (Google, Apple, a passkey) has nothing to give
+ * and passes: its session is the only proof it ever had.
+ *
+ * Returns the refusal, or nothing when the proof is good.
+ */
+export async function refusalWithoutCurrentPassword(c: Context<AuthEnv>, accountId: string, currentPassword: string | undefined): Promise<Response | undefined> {
+  const db = getDb();
+  const [candidate] = await db.select({ passwordHash: accounts.passwordHash }).from(accounts)
+    .where(eq(accounts.id, accountId)).limit(1);
+  if (!candidate) return c.json({ error: "Sign in again" }, 401);
+  if (!candidate.passwordHash) return undefined;
+  const reading = await readLoginThrottle(db, passwordProofAttempt(accountId));
+  const verdict = judgeLoginThrottle(reading);
+  if (verdict.refused) {
+    c.header("Retry-After", String(verdict.retryAfterSeconds));
+    return c.json({ error: "Too many attempts. Wait before trying again." }, 429);
+  }
+  if (!currentPassword) return c.json({ code: "password_required", error: "Enter your current password" }, 403);
+  if (!await verifyPassword(currentPassword, candidate.passwordHash)) {
+    await recordLoginFailure(db, reading);
+    return c.json({ code: "incorrect_current_password", error: "The current password is incorrect" }, 403);
+  }
+  return undefined;
+}
+
 /** Change an existing password using the current human session and password. */
 export async function changePasswordHandler(c: Context<AuthEnv>): Promise<Response> {
   const refused = passwordRequestRefusal(c);
@@ -555,11 +589,7 @@ export async function changePasswordHandler(c: Context<AuthEnv>): Promise<Respon
   const session = c.get("session");
   const accountId = session.account.id;
   const db = getDb();
-  const reading = await readLoginThrottle(db, {
-    identifier: `password-change:${accountId}`,
-    source: null,
-    deviceId: null,
-  });
+  const reading = await readLoginThrottle(db, passwordProofAttempt(accountId));
   const verdict = judgeLoginThrottle(reading);
   if (verdict.refused) {
     c.header("Retry-After", String(verdict.retryAfterSeconds));

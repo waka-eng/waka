@@ -46,7 +46,7 @@ questions · 9 what to tell students · 10 sources and what could not be verifie
 | --- | --- | --- | --- |
 | G10 | **No password reset and no proof of an email address.** The API cannot send mail. A student who forgets a password is locked out for good, and WAKA cannot verify a rights request that arrives by email from "the same address". With 150 people this will happen in week one. | `packages/api/src/lib/login-throttle.ts:60-75` (states it); no mail code anywhere in `packages/api/src` | engineer + founder (choose a mail provider: one more processor to disclose) |
 | G11 | **Copies that outlive erasure are undocumented and one is unmanaged.** A local `pg_dump` of production sits on a developer machine; Neon keeps 24 hours of history; CloudWatch keeps 30 days; providers keep up to 30 days. The policy says only "separate retention schedules". | `docs/reviews/production-db-setup-2026-11-11.md:43-51`; `docs/operations/production-readiness.md:160-183` | founder (delete or schedule the dump) |
-| G12 | **Photo metadata is never removed.** Originals keep EXIF, including GPS position, and are stored and sent to model providers as uploaded. | no EXIF code in `packages/api/src`; upload path `packages/api/src/routes/attachments.ts`, `lib/share-door.ts` | engineer |
+| G12 | **Photo metadata is never removed.** Originals keep EXIF, including GPS position, and are stored and sent to model providers as uploaded. **Since 2026-12-27:** removed before storage, in the browser before upload (`packages/web/src/lib/clean-upload.ts`) and on the share door (`routes/share-door.ts`); which way up is kept. Still open: an upload made outside the app's own pages goes straight to the file store and is not cleaned, and pictures stored before this date keep what they had. | no EXIF code in `packages/api/src`; upload path `packages/api/src/routes/attachments.ts`, `lib/share-door.ts` | engineer |
 | G13 | **Talk recordings hold speakers' voices on the organizer's word alone.** `speakerSaidYes` is a checkbox; there is no record from the speaker. Students' own voice notes can also capture other people. | `packages/api/src/routes/cohorts.ts:80`; `packages/api/src/lib/talk-recordings.ts` | founder (get it in writing) |
 | G14 | **University approval is unanswered.** The goal document asks whether the university needs its own approval; no answer is recorded. If outcomes are reported to the programme or studied, research-ethics rules may apply. | `docs/goals/the-week-comes-home.md:249-252` | founder asks the programme |
 | G15 | **AI notice and labels.** Korea's AI Basic Act (in force 2026-01-22) asks a service built on generative AI to tell users beforehand and to mark generated output; fines are deferred for at least a year **[S]**. The terms mention AI; check that every generated line is visibly WAKA's and not the student's or a classmate's. | terms `terms-of-service.ko.md` "AI 기능"; surfaces in `packages/web/src` | founder checks screens |
@@ -56,7 +56,7 @@ questions · 9 what to tell students · 10 sources and what could not be verifie
 | # | Gap | Where |
 | --- | --- | --- |
 | G16 | Admin allow-list trusts an unproven email (the cohort route fixed the same flaw; admin did not). Latent: no deployed stage sets the list. See 5.2. | `packages/api/src/lib/admin-auth.ts:36-42` |
-| G17 | Account deletion needs only the word `DELETE`, no fresh proof of identity; a session lasts 30 days. | `packages/api/src/routes/auth-me.ts:85-89`; `lib/auth.ts:51` |
+| G17 | Account deletion needs only the word `DELETE`, no fresh proof of identity; a session lasts 30 days. **Since 2026-12-27:** an account with a password must give it again (`routes/auth-password.ts`, `refusalWithoutCurrentPassword`), counted by the sign-in limiter. An account with no password (Google, Apple, passkey) still deletes on its session. | `packages/api/src/routes/auth-me.ts:85-89`; `lib/auth.ts:51` |
 | G18 | Saves accept any `image/*` (SVG included) and any `text/*` (HTML included). They are served from S3's own host with a five-minute link, so the app's origin is not exposed, but a file can still carry script for whoever opens it. No malware scan. | `packages/api/src/lib/inspiration-attachment-input.ts:66` |
 | G19 | The organizer's older totals have no minimum group size, so a count of one can identify a student. | `docs/goals/the-week-comes-home.md:1590`; `/reading-totals`, `/meeting-totals` in `routes/cohorts.ts:439-460` |
 | G20 | Transport headers: HSTS is 30 days without subdomains; the CSP has no `script-src`. | `sst.config.ts` (`PublicResponseHeaders`) |
@@ -406,7 +406,10 @@ risk, not a breach.
 Sign-in throttle, sign-up ceilings, upload quotas (`lib/attachment-uploads.ts`),
 chat and recall limits (`lib/chat-rate-limit.ts`, `lib/recall-budget.ts`),
 per-account and per-cohort model ceilings that hold work without refusing a
-save (`lib/model-budget.ts:118`, still the proposed USD 1 and USD 35). Provider
+save (`lib/model-budget.ts`, `COHORT_MODEL_CEILING_USD`: USD 1 and USD 35 a
+month, set 2026-12-27 on the founder's behalf (not yet reviewed by them); since then a model call made while answering a
+signed-in request is refused at a ceiling too, `lib/model-spend-meter.ts`).
+They cover cohort members while `WAKA_COHORTS` is on. Provider
 invoices have alerts, not a hard stop (`docs/operations/model-routing.md`).
 
 ### 5.8 Logging, backup, admin, dependencies, incidents

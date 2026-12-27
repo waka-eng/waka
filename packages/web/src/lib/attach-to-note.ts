@@ -1,4 +1,5 @@
 import { ApiError, finalizeAttachment, presignAttachment, uploadToPresignedUrl } from "./api";
+import { cleanedForUpload } from "./clean-upload";
 
 /**
  * THE NOTE ITSELF IS GONE — and only that (review, 2026-10-22). Finalize's
@@ -26,12 +27,16 @@ const PARENT_GONE = "Inspiration not found";
  * and a document is a "file".
  */
 export async function attachToNote(
-  file: File,
+  chosen: File,
   to: { noteId: string; profileId: string | null; type: "image" | "file" | "audio" },
   canContinue: () => boolean = () => true,
   recovery?: { uploadedKey?: string; onUploaded: (key: string) => Promise<void> },
 ): Promise<void> {
   const checkOwner = () => { if (!canContinue()) throw new Error("Recording owner is no longer signed in"); };
+  checkOwner();
+  /* Before the size is signed: a picture goes without its place and device.
+     The same bytes give the same result, so a recovered upload still agrees. */
+  const file = await cleanedForUpload(chosen);
   checkOwner();
   let key = recovery?.uploadedKey;
   if (!key) {

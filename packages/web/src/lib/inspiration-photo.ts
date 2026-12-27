@@ -1,6 +1,7 @@
 import type { MessageKey } from "./i18n";
 /** Inspect a small header, not the filename or the browser's MIME guess.
- * Keep original bytes (including EXIF orientation); never re-encode a capture. */
+ * The bytes are not re-encoded here or anywhere; the place and device a photo
+ * carries are taken off just before upload (`clean-upload.ts`), which way up stays. */
 export const MAX_PHOTO_BYTES = 25 * 1024 * 1024;
 
 /**

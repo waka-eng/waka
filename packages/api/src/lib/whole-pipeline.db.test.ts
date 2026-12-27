@@ -743,7 +743,8 @@ describe.each([ENGLISH, KOREAN])("the whole journey, $locale", (who) => {
     expect([...before].filter(([, count]) => count > 0).length, "the journey touched too few tables to prove an erasure").toBeGreaterThanOrEqual(30);
     await step("erase", "erasing the account", async () => {
       const erased = await app.request("/api/auth/me", { method: "DELETE", headers: { Authorization: `Bearer ${me.token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ confirmation: "DELETE" }) });
+        /* The password the journey signed up with: the door asks for it again (G17). */
+        body: JSON.stringify({ confirmation: "DELETE", currentPassword: "synthetic-password" }) });
       expect(erased.status).toBe(200);
     });
     /* This person is the only one in the database, so every table the schema

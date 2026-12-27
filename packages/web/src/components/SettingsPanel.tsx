@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { bookmarkletHref } from "../lib/bookmarklet";
 
-import { changePassword } from "../lib/api/auth";
+import { changePassword, fetchCurrentViewer } from "../lib/api/auth";
 import { apiPath, ApiError, getJson } from "../lib/api/http";
 import { isMobileBuild, platformServices } from "../lib/platform";
 import { checkedNativeApiOrigin } from "../lib/platform/api-origin";
@@ -32,7 +32,8 @@ export interface SettingsPanelProps {
   /** True when the last write was refused; silence is the success state. */
   failed: boolean;
   onSignOut: () => void;
-  onDeleteAccount: () => Promise<void>;
+  /** Given the current password when the account has one. */
+  onDeleteAccount: (currentPassword?: string) => Promise<void>;
   onBeforeLeave?: (guard: (() => Promise<boolean>) | null) => void;
   /** Receives this panel's "<" handler (one level up, or close at the root),
       so the card's Escape does exactly what the "<" does. */
@@ -85,7 +86,7 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const stepUp = () => {
     if (open === null) props.onClose();
-    else { setConfirmDelete(false); setOpen(PARENT[open]); }
+    else { setConfirmDelete(false); setDeletePassword(""); setDeleteTrouble(undefined); setOpen(PARENT[open]); }
   };
   const stepUpRef = useRef(stepUp); stepUpRef.current = stepUp;
   useEffect(() => {
@@ -94,6 +95,35 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
   }, []);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  /* ═══ THE PASSWORD, ONCE MORE, BEFORE THE ONE ACT WITH NO UNDO (G17) ═══
+     A session lasts thirty days; an unlocked phone holds one. An account
+     that signs in with a password gives it again here. Whether there is one
+     is asked when this page opens (`GET /auth/me`), and the server is still
+     the judge: if it was needed and not sent, it says so and the field
+     appears. An account with no password (Google, Apple) sees no field. */
+  const [needsPassword, setNeedsPassword] = useState(false);
+  const [deletePassword, setDeletePassword] = useState("");
+  const [deleteTrouble, setDeleteTrouble] = useState<Parameters<typeof t>[1]>();
+  useEffect(() => {
+    if (open !== "danger") return;
+    let current = true;
+    void fetchCurrentViewer().then(viewer => { if (current && viewer?.account.hasPassword) setNeedsPassword(true); }).catch(() => undefined);
+    return () => { current = false; };
+  }, [open]);
+  const commitDelete = () => {
+    if (deleting || (needsPassword && !deletePassword)) return;
+    setDeleting(true);
+    setDeleteTrouble(undefined);
+    void props.onDeleteAccount(needsPassword ? deletePassword : undefined).catch((error: unknown) => {
+      if (!alive.current) return;
+      const code = error instanceof ApiError ? error.code : undefined;
+      /* Asked for and not sent: the field is the whole answer, no line. */
+      if (code === "password_required") { setNeedsPassword(true); return; }
+      setDeletePassword("");
+      setDeleteTrouble(code === "incorrect_current_password" ? "profilePasswordIncorrect"
+        : error instanceof ApiError && error.status === 429 ? "profilePasswordWait" : "worldDeleteFailed");
+    }).finally(() => { if (alive.current) setDeleting(false); });
+  };
   const intro = useIntroductions();
   const row = (id: Exclude<Open, null>, label: string, quiet = false) => (
     <button type="button" className={`waka-settings-row${quiet ? " waka-settings-delete" : ""}`} data-settings-target={id} onClick={() => setOpen(id)}>{label}</button>
@@ -218,18 +248,26 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
         <section className="waka-settings-section waka-settings-block" aria-label={say("profileDelete")}>
           <div className="waka-settings-list">
             <p className="waka-settings-note">{say("profileDeleteHint")}</p>
-            {confirmDelete && !deleting ? <div className="waka-settings-row waka-settings-pair">
-              <button type="button" className="waka-over-clear waka-settings-cancel" onClick={() => setConfirmDelete(false)}>{say("profileConnectionCancel")}</button>
-              <button type="button" className="waka-over-clear" data-settings-commit
-                onClick={() => {
-                  setDeleting(true);
-                  void props.onDeleteAccount().finally(() => { if (alive.current) setDeleting(false); });
-                }}>{say("worldDeleteItAnyway")}</button>
-            </div> : <button type="button" className="waka-settings-row" data-settings-commit disabled={deleting}
+            {confirmDelete && !deleting ? <>
+              {needsPassword ? <label className="waka-account-field waka-settings-field">
+                <span>{say("profileCurrentPassword")}</span>
+                <input type="password" autoComplete="current-password" maxLength={200} value={deletePassword} autoFocus
+                  onChange={event => setDeletePassword(event.currentTarget.value)}
+                  onKeyDown={event => { if (event.key === "Enter") commitDelete(); }} />
+              </label> : null}
+              <div className="waka-settings-row waka-settings-pair">
+                <button type="button" className="waka-over-clear waka-settings-cancel"
+                  onClick={() => { setConfirmDelete(false); setDeletePassword(""); setDeleteTrouble(undefined); }}>{say("profileConnectionCancel")}</button>
+                {/* Dim until the password is typed, as Change password is. */}
+                <button type="button" className="waka-over-clear" data-settings-commit disabled={needsPassword && !deletePassword}
+                  onClick={commitDelete}>{say("worldDeleteItAnyway")}</button>
+              </div>
+            </> : <button type="button" className="waka-settings-row" data-settings-commit disabled={deleting}
               onClick={() => setConfirmDelete(true)}>
               {say(deleting ? "profileRemoving" : "profileDelete")}
             </button>}
           </div>
+          {deleteTrouble && !deleting ? <p className="waka-account-failed" role="alert">{say(deleteTrouble)}</p> : null}
         </section>
       </div>
       ) : open === "intro" ? (

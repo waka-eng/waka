@@ -25,6 +25,7 @@
  */
 import { ApiError, createInspiration, presignAttachment, uploadToPresignedUrl, type ApiInspiration } from './api';
 import { inspectAttachmentFile } from './api/file-accept';
+import { cleanedForUpload } from './clean-upload';
 import { aiChatText } from './ai-chat-share';
 import { inspectInspirationPhoto } from './inspiration-photo';
 import { readProfileText, writeProfileText, type ProfileStorageScope } from './profile-storage';
@@ -185,11 +186,13 @@ async function bringOne(item: Ready, profileId: string, signal: AbortSignal): Pr
     let stage: Stage = 'api';
     try {
       if (!uploaded) {
-        const signed = await presignAttachment({ filename: item.name || 'attachment', contentType: item.contentType, size: item.blob.size }, transfer.signal, { profile: profileId });
+        /* A picture goes without its place and device; the size signed is the size sent. */
+        const blob = await cleanedForUpload(item.blob);
+        const signed = await presignAttachment({ filename: item.name || 'attachment', contentType: item.contentType, size: blob.size }, transfer.signal, { profile: profileId });
         stage = 'bucket';
-        await uploadToPresignedUrl(signed.uploadUrl, item.blob, signed.headers, transfer.signal);
+        await uploadToPresignedUrl(signed.uploadUrl, blob, signed.headers, transfer.signal);
         if (transfer.signal.aborted) throw transfer.signal.reason;
-        uploaded = { key: signed.key, contentType: item.contentType, size: item.blob.size };
+        uploaded = { key: signed.key, contentType: item.contentType, size: blob.size };
         stage = 'api';
       }
       /* A FILE DOES NOT NAME A KIND (as in `keepIt`): a photo alone is an

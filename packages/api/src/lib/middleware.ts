@@ -22,7 +22,10 @@ import { looksLikeKeeperKey, lookupKeeperKeySession } from "./keeper-key-auth.js
 import { SESSION_COOKIE_NAME, verifySessionToken } from "./auth.js";
 import { type AuthenticatedSession, lookupSession } from "./session.js";
 import { firstVisitEnabled } from "./first-visit.js";
-import type { getDb } from "./db.js";
+import { getDb } from "./db.js";
+import { chargeCohortSpend, cohortSpendHold } from "./cohort-spend.js";
+import { meterModelSpend } from "./model-spend-meter.js";
+import { recordOperationalFault } from "./operational-fault.js";
 
 export interface AuthEnv {
   Variables: {
@@ -188,7 +191,15 @@ export const requireAuth: MiddlewareHandler<AuthEnv> = async (c, next) => {
   }
   c.set("session", session);
   c.set("sessionToken", read.token);
-  await next();
+  /* THE COHORT'S MODEL CEILINGS REACH A SIGNED-IN REQUEST TOO. Queued work
+     is held by the drain; a model call made while answering (search by
+     meaning, recall) is counted to the same ledger here and, past the
+     account's or the cohort's ceiling, refused before it is sent
+     (`model-spend-meter.ts`). The ceiling is read only if the request calls
+     a model, and with `WAKA_COHORTS` off none of this touches the database. */
+  await meterModelSpend(() => next(),
+    async (micros) => { try { await chargeCohortSpend(getDb(), session.profile.id, micros, new Date()); } catch { recordOperationalFault('maintenance'); } },
+    async () => (await cohortSpendHold(getDb(), session.account.id, new Date())) !== null);
 };
 
 /**

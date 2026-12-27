@@ -236,7 +236,7 @@ export interface AuthContextValue {
   /** Persist and apply the language used by the UI and by generated copy. */
   updatePreferredLocale: (preferredLocale: SupportedLocale) => Promise<ApiViewer>;
   updateProfile: (input: UpdateProfileInput) => Promise<ApiViewer>;
-  deleteAccount: () => Promise<void>;
+  deleteAccount: (currentPassword?: string) => Promise<void>;
   /** Take a viewer the server just answered with (a first visit begun or
       kept, a passkey sign in) as the session's own. */
   adoptViewer: (next: ApiViewer) => void;
@@ -534,9 +534,9 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
     [applyViewer],
   );
 
-  const deleteAccount = useCallback(async (): Promise<void> => {
+  const deleteAccount = useCallback(async (currentPassword?: string): Promise<void> => {
     const startedAt = authMutationRef.current;
-    await apiDeleteAccount();
+    await apiDeleteAccount(currentPassword);
     if (aliveRef.current && startedAt === authMutationRef.current) applyViewer(null);
   }, [applyViewer]);
 

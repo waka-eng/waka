@@ -35,7 +35,7 @@ async function cleanup(){
       const identity=await api('/api/auth/me');
       if(identity.account.id!==accountId||identity.profile.id!==profileId||identity.account.email!==email)
         throw new Error('Cleanup identity mismatch');
-      await api('/api/auth/me',{method:'DELETE',body:{confirmation:'DELETE'}});
+      await api('/api/auth/me',{method:'DELETE',body:{confirmation:'DELETE',currentPassword:password}});
       const check=await fetch(upstream+'/api/auth/me',{headers:{Authorization:`Bearer ${token}`},signal:AbortSignal.timeout(15000)});
       if(check.status!==401)throw new Error('Erasure did not revoke the synthetic session');
       report({cleanup:'synthetic account erased and session refused'});

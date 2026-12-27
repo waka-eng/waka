@@ -12,6 +12,7 @@
  * allow-list, the save route, the queue and the database are the real ones.
  * Words mix Korean and English.
  */
+import { readFileSync } from 'node:fs';
 import { Hono } from 'hono';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 
@@ -27,7 +28,7 @@ import { createKeeperKeyRoutes } from './keeper-keys.js';
 import { createShareDoorRoutes } from './share-door.js';
 
 let t: TestDatabase, seq = 0;
-const stored = new Map<string, { type: string; size: number }>();
+const stored = new Map<string, { type: string; size: number; bytes: Uint8Array }>();
 let storageDown = false;
 beforeAll(async () => { t = await createTestDatabase(); state.db = t.db; });
 beforeEach(async () => {
@@ -55,7 +56,7 @@ async function cohort(...who: Student[]) {
 }
 const app = () => new Hono<AuthEnv>()
   .route('/api/share-door', createShareDoorRoutes({
-    put: async ({ key, contentType, bytes }) => { if (storageDown) throw new Error('down'); stored.set(key, { type: contentType, size: bytes.byteLength }); },
+    put: async ({ key, contentType, bytes }) => { if (storageDown) throw new Error('down'); stored.set(key, { type: contentType, size: bytes.byteLength, bytes }); },
     attachmentHead: async (_bucket, key) => { const found = stored.get(key); if (!found) throw Object.assign(new Error('x'), { name: 'NotFound' }); return { ContentLength: found.size, ContentType: found.type }; },
   }))
   .route('/api/inspirations', createCohortPlacementRoutes()).route('/api/inspirations', createInspirationsRoutes())
@@ -79,6 +80,22 @@ it('a picture becomes a private save of the key holder, with its words asked for
   expect(picture).toMatchObject({ content_type: 'image/jpeg', enrichment_status: 'pending' });
   expect(picture!.s3_key).toMatch(new RegExp(`^profiles/${kim.profileId}/attachments/share-`));
   expect(await t.sql`SELECT 1 FROM background_jobs WHERE type = 'enrich_attachment'`).toHaveLength(1);
+});
+
+it('a photo is stored without where and with what it was taken (G12)', async () => {
+  const kim = await student();
+  const photo = new Uint8Array(readFileSync(new URL('../../test/fixtures/pictures/gps.jpg', import.meta.url)));
+  const carried = (bytes: Uint8Array) => ['WAKA-TEST-CAMERA', 'GPSLatitude', 'Seoul', '\x88\x25\x00\x04'].filter((word) => Buffer.from(bytes).toString('latin1').includes(word));
+  expect(carried(photo), 'the fixture must carry a place, or this proves nothing').toHaveLength(4);
+  expect((await share(kim.key, photo)).status).toBe(201);
+  const [object, ...more] = [...stored.values()];
+  expect(more).toHaveLength(0);
+  expect(carried(object!.bytes)).toEqual([]);
+  expect(object!.bytes.byteLength).toBeLessThan(photo.byteLength);
+  /* The row says the size that was stored, and the same photo pressed again is still one save. */
+  expect(Number((await t.sql`SELECT size FROM attachments`)[0]!.size)).toBe(object!.bytes.byteLength);
+  expect((await share(kim.key, photo)).status).toBe(200);
+  expect(await saves()).toHaveLength(1);
 });
 
 it('says cohort, and only that share is put there, under the talk on now', async () => {
