@@ -811,6 +811,24 @@ plain field cannot draw one); a list already in a draft or a save keeps the
 marks it was pasted with; on a phone the words begin 6px inside the bar's
 edges, as before.
 
+2026-12-27, *"I also want to build ability to just drag and drop screenshots
+right into the Waka surface"*. On a desk, with home at rest, the whole
+window takes a dropped or pasted picture: the notepad opens on a fresh page
+with it attached and the caret ready, by the bar's picture button's own
+path, so the checks, the refusals and the upload are the same ones. Words or
+a link dragged in open the notepad with them. **While something is held
+over home only light answers**: the creature brightens and the pill, where
+the page will open, wears the lit edge of a primary act; no box, no banner,
+no word; a drag that leaves the window or ends puts everything back
+(Law 6). A drag begun inside the window is not an arrival; a phone is not
+listened to; a drop while a save is being prepared, on home or on the note,
+is refused in words and never lost. Where else, still open: the notepad's
+own held state is still the dashed line and sentence the founder chose on
+2026-11-30 ("Dump anything"), so home and the note answer a held file two
+ways until they say which; a dropped file that is not a picture is refused
+as the picture button refuses it, though the note's file button would take
+a PDF; the chat page takes no dropped or pasted picture (it did not before).
+
 ---
 
 ## Law 6 — Nothing moves unless the user moved it, and nothing is measured once

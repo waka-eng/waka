@@ -905,6 +905,7 @@
   "worldComposeSlashQuote": "인용",
   "worldComposeSlashFile": "파일",
   "worldComposeDrop": "사진, 스크린샷, 파일을 아무 데나 놓아요",
+  "worldDropWhileSaving": "아직 저장하는 중이에요. 잠깐 뒤에 다시 놓아 주세요.",
   "worldComposeCamera": "사진 찍기",
   "worldComposePaste": "붙여 넣기",
   "worldComposeRemoveLink": "{site} 링크 빼기",

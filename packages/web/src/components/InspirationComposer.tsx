@@ -370,6 +370,9 @@ export function InspirationComposer(props: {
   noteBar?: { mic: ReactNode; save: ReactNode; state: ReactNode };
   /** A file through the file door (a PDF, a document), beside the photo. */
   onDocuments?: (files: File[]) => void;
+  /** Files were dropped while the page could not take them (a save in
+      flight): said, never dropped silently. */
+  onRefusedDrop?: () => void;
   /** What the server read off the large photo, when it has said (seam). */
   readWords?: ReadWords | null;
   /** Correct those words; absent, Fix is not offered. Resolves to an outcome. */
@@ -624,7 +627,7 @@ export function InspirationComposer(props: {
     }}
     onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) overheadOff(); }}
     onDragEnd={overheadOff}
-    onDrop={event => { overheadOff(); if (event.dataTransfer.files.length) { event.preventDefault(); if (!blocked) props.onFiles([...event.dataTransfer.files]); } }}>
+    onDrop={event => { overheadOff(); if (event.dataTransfer.files.length) { event.preventDefault(); if (!blocked) props.onFiles([...event.dataTransfer.files]); else props.onRefusedDrop?.(); } }}>
     {/* ═══ AND NOW IT SAYS SO (founder, 2026-11-30, choosing "Dump
         anything") ═══ A soft dashed line over the whole page, with the one
         sentence that says what it takes, while something is held over it

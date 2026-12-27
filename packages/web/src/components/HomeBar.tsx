@@ -98,12 +98,16 @@ export function HomeBar(props: {
   /** A page (save, a chat) is up and its own bar stands on this line: the
       contents fade out where they are, the pill holds until the page is in. */
   away?: boolean;
+  /** A file or words are held over home (a desk's drag): the pill, where
+      the notepad will open, lights its edge. Light only, and only then. */
+  dropping?: boolean;
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(props.locale, key);
   const photos = useRef<HTMLInputElement>(null);
   const save = props.save;
   return (
     <div className={`waka-home-bar${props.away ? ' waka-home-bar--away' : ''}`} data-jar-chrome="1" data-jar-interactive="1"
+      {...(props.dropping && !props.away ? { 'data-dropping': '' } : {})}
       {...(props.away ? { inert: '', 'aria-hidden': true } : {})}>
       {/* Stepped back under a page, nothing stands over it: no count, no
           "Saved", no notice (founder: no count of saves while saving). */}

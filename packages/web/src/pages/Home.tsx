@@ -87,6 +87,7 @@ import { InspirationSearch } from '../components/InspirationSearch';
 
 import { useDismissAway } from "../lib/dismiss";
 import { isEditableTarget } from "../lib/surface-input";
+import { plainListText } from "../lib/pasted-list";
 import { profileStorageKey, readProfileText, writeProfileText, type ProfileStorageScope } from "../lib/profile-storage";
 import { createCompanionUpdates } from "../lib/companion-updates";
 import { useTopOfMindRefresh } from "../lib/use-top-of-mind-refresh";
@@ -8564,9 +8565,88 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 ) : null}
   </>);
   const backgroundHidden = Boolean(viewNavigation.view?.open || viewNavigation.view?.conversationId || viewNavigation.view?.sharePrinciple || viewNavigation.view?.compose || walkingHome);
+  /* ═══ DROP A SCREENSHOT ANYWHERE ON HOME, OR PASTE ONE (founder,
+     2026-12-27: "I also want to build ability to just drag and drop
+     screenshots right into the Waka surface") ═══════════════════════════
+     On a desk, with home at rest, the whole window takes it:
+       - files dropped or pasted go where the bar's picture button goes
+         (`screenshotIntoNewNote`): a fresh page in the notepad, the pictures
+         on it, the caret ready for a line, the same checks and the same
+         refusals on the same tiles;
+       - words or a link dragged in open the notepad with them, after
+         whatever the draft already holds (as a share does).
+     WHILE IT IS HELD OVER THE WINDOW ONLY LIGHT ANSWERS: the creature
+     brightens and the pill, where the page will open, lights its edge. No
+     box, no banner, no word. A drag that leaves the window, or ends
+     anywhere else, puts everything back exactly.
+     ONLY HOME AT REST. With the notepad open its own page takes the drop
+     (`InspirationComposer`); on a chat, a sheet or a saved note nothing
+     here listens. A drag begun inside this window (a link, selected words)
+     is not an arrival and is left alone. A phone has no drag and is not
+     listened to. While a save is being prepared the drop is refused in the
+     creature's words, never taken and lost. */
+  const takesDrop = phase === 'ready' && homeChromeShown && canWriteHere && composerDraft.available && !touchOnly && !offeredShare;
+  const [dropOver, setDropOver] = useState(false);
+  const arrivals = useRef({ takes: false, busy: false, files: (_files: File[]) => {}, words: (_words: string) => {}, refuse: () => {} });
+  arrivals.current = {
+    takes: takesDrop, busy: preparingInspiration,
+    files: files => { setCharSay(''); screenshotIntoNewNote(files); },
+    words: words => {
+      const before = draftRef.current.trim();
+      const next = before ? `${before}\n\n${words}` : words;
+      draftRef.current = next; setDraft(next); setCharSay('');
+      startNewInspiration();
+    },
+    refuse: () => setCharSay(say('worldDropWhileSaving')),
+  };
+  useEffect(() => { if (!takesDrop) setDropOver(false); }, [takesDrop]);
+  useEffect(() => {
+    let own = false;
+    const carries = (event: DragEvent) => {
+      const types = [...(event.dataTransfer?.types ?? [])];
+      return types.includes('Files') || types.includes('text/plain') || types.includes('text/uri-list');
+    };
+    const started = () => { own = true; };
+    const ended = () => { own = false; setDropOver(false); };
+    const over = (event: DragEvent) => {
+      if (own || event.defaultPrevented || !arrivals.current.takes || !carries(event)) return;
+      event.preventDefault();
+      setDropOver(true);
+    };
+    /* Out of the window: no element is entered next. Crossing between
+       elements inside it is not leaving. */
+    const left = (event: DragEvent) => { if (!event.relatedTarget) setDropOver(false); };
+    const dropped = (event: DragEvent) => {
+      setDropOver(false);
+      if (own || event.defaultPrevented || !arrivals.current.takes || !carries(event)) return;
+      event.preventDefault();
+      if (arrivals.current.busy) { arrivals.current.refuse(); return; }
+      const files = [...(event.dataTransfer?.files ?? [])];
+      if (files.length) { arrivals.current.files(files); return; }
+      const words = plainListText(event.dataTransfer?.getData('text/plain') || event.dataTransfer?.getData('text/uri-list') || '').trim();
+      if (words) arrivals.current.words(words);
+    };
+    const pasted = (event: ClipboardEvent) => {
+      if (event.defaultPrevented || !arrivals.current.takes || isEditableTarget(event.target)) return;
+      const files = [...(event.clipboardData?.files ?? [])];
+      if (!files.length) return;
+      event.preventDefault();
+      if (arrivals.current.busy) { arrivals.current.refuse(); return; }
+      arrivals.current.files(files);
+    };
+    window.addEventListener('dragstart', started); window.addEventListener('dragend', ended);
+    window.addEventListener('dragover', over); window.addEventListener('dragleave', left);
+    window.addEventListener('drop', dropped); window.addEventListener('paste', pasted);
+    return () => {
+      window.removeEventListener('dragstart', started); window.removeEventListener('dragend', ended);
+      window.removeEventListener('dragover', over); window.removeEventListener('dragleave', left);
+      window.removeEventListener('drop', dropped); window.removeEventListener('paste', pasted);
+    };
+  }, []);
   return (
     <div
       ref={measured.root}
+      data-dropping={dropOver && takesDrop ? '' : undefined}
       /* ═══ THE WORLD STANDS DOWN WHILE AN ARCHIVE IS OPEN ═══════════════
          The scrim over these surfaces is deliberately translucent so the
          grain and the creature stay faintly behind them — that is what makes
@@ -11398,6 +11478,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
           save={inspirationSave} recording={recording} inputRef={mouthFieldRef}
           onText={(text, caret) => { mouthCaretRef.current = caret; draftRef.current = text; setDraft(text); setMouthNote(''); }}
           onFiles={files => { void addInspirationFiles(files); }}
+          /* A drop while a save is in flight is refused in words, on the
+             note's own line, never taken and lost (founder, 2026-12-27). */
+          onRefusedDrop={() => setMouthNote(say('worldDropWhileSaving'))}
           onDocuments={files => { void addInspirationFiles(files, 'file'); }}
           noteBar={{ mic: noteBarMic, save: noteBarSave, state: noteBarState }}
           /* SEAM (design E3): what the server read off the large photo. The
@@ -12645,7 +12728,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
            line, and on a phone the bar's row lay over it, so the way out
            could not be pressed. The bar steps away in place, as it does
            under a sheet. */
-        <HomeBar locale={locale} away={backgroundHidden || (inSky && !principlesOpen)}
+        <HomeBar locale={locale} away={backgroundHidden || (inSky && !principlesOpen)} dropping={dropOver && takesDrop}
           /* THE SAME PILL ON AN AGENT'S WALL, saving into the agent (nav
              system: the Kept list's "Keep a thought" was the web's one way
              to keep into an agent, and it went for this). Drawn only where

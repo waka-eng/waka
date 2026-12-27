@@ -7533,6 +7533,16 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
   padding: 0; border: 0; border-radius: 50%; background: var(--waka-raised); color: var(--ink); cursor: pointer;
   position: relative;
 }
+/* ═══ SOMETHING IS HELD OVER HOME (founder, 2026-12-27: "drag and drop
+   screenshots right into the Waka surface") ═══ Only light answers: the
+   pill, where the notepad will open, wears the lit edge of a primary act
+   (`--act-ring`), and the creature brightens. No box, no line of words.
+   Both go back the moment the drag leaves the window or ends. */
+.waka-home-bar[data-dropping] .waka-home-bar-pill { box-shadow: var(--mat-raised-shadow), var(--act-ring); }
+.waka-home-bar-pill { transition: box-shadow var(--bar-handoff) var(--ease-settle); }
+.jar[data-dropping] .jar-creature { filter: brightness(1.35); }
+.jar .jar-creature { transition: filter var(--bar-handoff) var(--ease-settle); }
+@media (prefers-reduced-motion: reduce) { .waka-home-bar-pill, .jar .jar-creature { transition: none; } }
 /* Above the bar, one thing at a time: "Saved", or a notice. */
 .waka-home-bar-saved {
   position: absolute; left: 0; right: 0; bottom: calc(100% + var(--sp-12));
