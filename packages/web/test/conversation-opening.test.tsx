@@ -61,7 +61,10 @@ it('keeps a definitely refused uncommitted draft editable and explicitly detache
   vi.mocked(createConversation).mockRejectedValueOnce(new ApiError({status:409,code:'conversation_opening_unavailable',message:'This opening changed.'}));
   await click('Send');const held=readConversationDrafts(scope,await openingJournal(selection))[0].value;
   expect(held).toMatchObject({pending:false,content:'  My words stay exact.  ',opening:binding});expect(host.querySelector('textarea')!.disabled).toBe(false);
-  await click('Continue without the opening');expect(host.querySelector('textarea')!.value).toBe(held.content);
+  /* The way on is the word at the foot of the creature's bubble, in plain
+     words (founder ruling, 2026-12-27: the gone state is the creature's to
+     say; was a button labelled "Continue without the opening"). */
+  await click('Chat anyway');expect(host.querySelector('textarea')!.value).toBe(held.content);
   await click('Send');const args=vi.mocked(createConversation).mock.calls[1];
   expect(args[1]).toBe(held.conversationId);expect(args[4]).toMatchObject({id:held.id,content:held.content});expect(args[6]).toBeUndefined();expect(args[7]).toBeUndefined();
   expect(vi.mocked(createConversation).mock.calls[0][7]).toEqual(binding);

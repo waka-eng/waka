@@ -1,6 +1,6 @@
 # Goal: principles that find people
 
-Status: in progress (2026-12-27). Phase 1 passed: the baseline is recorded and nothing behaves differently. Phase 2 next. Every phase that lets one person see another's principle ships behind a flag that is off; the founder turns it on.
+Status: in progress (2026-12-27). Phases 1, 2 and 3 passed: the baseline is recorded; a minted principle keeps the grounded trade-off it was chosen over, for its owner alone; the sentence that kept one is asked first, and after a Yes its owner can say "I hadn't seen this". Phase 4 next. Every phase that lets one person see another's principle ships behind a flag that is off; the founder turns it on.
 Branch: `claude/principles-<phase>`: one branch and one small pull request per phase, each cut from `dev`. Phase 1 is `claude/principles-baseline`.
 Budget: **$0**. No paid run is available. Every gate below is one a free, deterministic check can decide; what only a paid run or a real person can judge is listed under "Deferred" and is not claimed.
 Owner: the founder decides what crosses between people, reads the Korean, writes any consent wording and turns flags on; the coding agent builds and measures.
@@ -90,7 +90,7 @@ fail (`.claude/commands/goal.md`).
 ### Phase 2. Keep the trade-off
 
 - **Work**: store the passed-over option and the exception the gate already
-  accepted (`principles.over`, `principles.unless`, migration `0134`,
+  accepted (`principles.over`, `principles.unless`, migration `0133`,
   additive), cleared when the owner rewrites the sentence; served to the
   owner only.
 - **Gate**: `pnpm db:check`, `generation-doc.test.ts` and the principle flow
@@ -102,8 +102,10 @@ fail (`.claude/commands/goal.md`).
 
 ### Phase 3. Ask the sharper one first, and "I hadn't seen this"
 
-- **Work**: within one run, a candidate with a grounded option is planned,
-  and so asked, before a one-sided one; nothing is refused. After Yes on a
+- **Work**: among the sentences waiting for an answer, one that kept a
+  grounded option is asked before a one-sided one; nothing is refused.
+  (Written first as an order inside one run; the replay showed that order
+  moved nothing, see the Log.) After Yes on a
   principle, one more press: I knew this / I hadn't seen this (the column and
   door exist). The weekly seen report counts novelty by what it was about.
 - **Gate (free)**: replaying the recorded batches (Log, 2026-12-27) through
@@ -310,3 +312,109 @@ needs the founder's read-only production count; it is not recorded here.
 **Gates.** (a) default numbers unchanged: pass. (b) nothing in generation or
 matching imports `principle-sharpness.ts`; only its test and the eval tool
 do: pass. (c) fixture counts locked: pass. **Phase 1 passes.**
+
+### 2026-12-27. Phase 2: the trade-off is kept
+
+**Gate, named before the work:** every phase 1 number unchanged, and the
+share of minted principles with a stored grounded trade-off countable.
+
+**What changed.** Migration `0133_principle_tradeoff.sql`, additive:
+`principles.chosen_over` and `principles.unless_when`, nullable text, each at
+most 80 characters, an exception never without its option (three checks).
+The columns are named for what they hold because `over` is a SQL word. A
+mint writes them from a candidate that cleared the deterministic gate and
+the grounding judge (`storedTradeoff`); a one-sided rule and a declaration
+store nothing; the owner's rewrite of the sentence clears both and a revert
+does not restore them. Served on the person's own list read (a human
+session that is not a key, reading their own profile) and in their own
+export. Not in the context pack, a key's or an agent session's read, or any
+cohort or organizer response.
+
+**Numbers.**
+
+| Number | Phase 1 | After phase 2 |
+| --- | --- | --- |
+| Suggestion precision, three runs | 52.6 / 51.9 / 51.9% | 52.6 / 51.9 / 52.6% |
+| Pod purity | 57.8 / 54.1 / 54.1% | 57.8 / 54.1 / 57.8% |
+| Meeting precision | 45.2 / 44.1 / 44.1% | 45.2 / 44.1 / 45.2% |
+| Coverage | 84.6% | 84.6% |
+| Principle-only precision | 25.9% (38 of 147) | 25.9% (38 of 147) |
+| Fixture and recorded candidates (`pnpm eval:principle-sharpness --recorded`) | as logged | byte for byte the same output |
+
+The cohort run lands on the same two outcomes as before, number for number;
+which of the two a run lands on is the database-id tie, not this change.
+
+**The share is countable.** `pnpm eval:context` on the fake client now
+prints it: **0 of 3** minted principles carry a stored trade-off. That is
+the fake writer, which never names a passed-over option, so the zero says
+the count works and nothing about real output. On the recorded live
+candidates the gate accepts 11 of 80; what a real run stores is a
+production read after this ships.
+
+**Proven on real Postgres.** A grounded option is stored and an invented one
+never is; a one-sided rule stores nothing; the owner's app reads it, a key
+and an agent session read the statement without it, the context pack does
+not carry it; the owner's rewrite clears it; the export carries it; and in
+`pod-lasting.db.test.ts` no member, bystander or organizer response contains
+a principle, its option or its exception. 144 tests in 13 suites.
+
+The file was first numbered 0134 for a 0133 that no branch held; it is
+0133, directly after `0132_pod_lasting`, and `fresh-migrate.db.test.ts`
+passes whole.
+
+**Gate.** Phase 1 numbers unchanged: pass. Share countable: pass.
+**Phase 2 passes.**
+
+### 2026-12-27. Phase 3: the sharper one first, and "I hadn't seen this"
+
+**What already existed.** `feedback.novelty` (`knew` / `new`), its door
+`PUT /api/feedback/:id/novelty` and the strings `backKnew` / `backNew`, all
+behind `WAKA_COHORTS` and used only under a weekly reading. The one-form
+question on home and in Principles (`PrincipleQuestion`, landed today),
+asking the lowest-ranked waiting sentence. The weekly seen report, with a
+line saying novelty was not recorded yet.
+
+**One change reverted because it did not move its number.** The plan was to
+order candidates inside one run so a grounded trade-off is planned first.
+Replayed over the recorded batches (71 batches with a standing candidate, 12
+holding a grounded trade-off), the writer already put it first in 12 of 12,
+so the sort moved 12 of 12 to 12 of 12. It was taken out. Where a
+one-sided sentence does get asked ahead is across a person's batches: of 42
+recorded runs of one person, 11 hold a grounded trade-off and rank alone
+asks it first in 9.
+
+**What changed.**
+
+- Asking order (`lib/principle-question.ts`, web): among waiting sentences,
+  one with a stored `chosenOver` first, then rank. On the replay:
+  **9 of 11 becomes 11 of 11** (`pnpm eval:principle-sharpness --recorded`
+  prints both). Only a grounded option is ever stored (phase 2), so "named
+  but ungrounded" cannot be preferred.
+- After a Yes, the bubble keeps the sentence and offers two quiet answers,
+  "I knew this" / "I hadn't seen this" (알던 거예요 / 처음 알았어요; the
+  existing strings, no new copy). The yes is already saved. One press ends
+  it; so does a press anywhere else, Escape, or leaving. It is not asked
+  again. Saving their own wording, or a No, is not followed by it.
+  In the Principles place the sentence is shown once: in the bubble until
+  that step ends, then in the list.
+- By the lead's ruling the door takes this answer for
+  `target_type = 'principle'` with `WAKA_COHORTS` unset; every other target
+  is refused there as before. Still only the owner's own true or partly.
+- The weekly seen report prints I knew this / I hadn't seen this / said
+  neither, by what the verdict was about.
+- The assessment log line counts standing candidates that kept a trade-off
+  (`sharp`).
+
+**Numbers otherwise unchanged.** Fixture and recorded-candidate tables are
+byte-identical to phase 2's. Pretend cohort, three runs with
+`--principles`: 52.6 / 57.8 / 45.2, then 51.9 / 54.1 / 44.1 twice; coverage
+84.6%; principle-only 25.9%: the same two outcomes as the baseline.
+
+**Gate.** Every recorded person holding a grounded trade-off is asked it
+first: pass (11 of 11). Novelty on a principle stored, counted, and refused
+for another person and for a No: pass. Both catalogs carry the words: pass
+(reused). **Phase 3 passes.**
+
+**Not known from here.** Whether owners press it, and what they say: real
+people. On the replay the grounding judge is not run, so "stands" means
+"passes the deterministic gate".

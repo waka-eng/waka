@@ -14,8 +14,10 @@ export function McpCopyBlock({ locale, text, copyLabel, prompt = false, scrollab
 }): JSX.Element {
   const [result, setResult] = useState<'copied' | 'failed' | null>(null);
   useEffect(() => setResult(null), [text]);
+  /* COPY IS A WORD IN FULL INK (desktop audit, 2026-12-27, SET-02): it wore a
+     grey filled pill, a look no other act in the product has. */
   const controls = <>
-    <button type="button" className="waka-settings-erase" onClick={() => {
+    <button type="button" className="waka-over-clear" onClick={() => {
       void (async () => {
         try { await navigator.clipboard.writeText(text); setResult('copied'); onCopied?.(); }
         catch { setResult('failed'); onCopyFailed?.(); }

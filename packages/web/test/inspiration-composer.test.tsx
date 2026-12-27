@@ -510,10 +510,16 @@ it('starts as a quick paper and opens into the page as it grows, and stays open'
   props.text = 'short again'; await mount();
   expect(body().hasAttribute('data-open'), 'the page folded back under somebody\'s hands').toBe(true);
   props.text = 'A first line\none\ntwo'; await mount();
-  const first = host.querySelector('.waka-compose-field--title');
-  expect(first, 'a short first line is not drawn larger').not.toBeNull();
-  expect(first!.getAttribute('placeholder'), 'the page asks for a title').toBeNull();
-  expect(first!.getAttribute('aria-label'), 'the page labels a title').toBe('Save an inspiration');
+  /* NO LINE IS A TITLE, OPEN OR NOT (founder, 2026-12-27: "i dont want first
+     sentence to be big title like this"). This REPLACES the 2026-11-30
+     ruling held here, that a short first line is drawn larger on the opened
+     page: the first line is in the one field of words with the rest. */
+  expect(host.querySelector('.waka-compose-field--title'), 'a short first line is drawn as a title').toBeNull();
+  const first = host.querySelector<HTMLTextAreaElement>('textarea.waka-compose-field')!;
+  expect(first.value, 'the first line stands in a field of its own').toBe('A first line\none\ntwo');
+  expect(first.className).toContain('waka-compose-field--text');
+  expect(first.getAttribute('placeholder'), 'the page asks for a title').toBeNull();
+  expect(first.getAttribute('aria-label'), 'the page labels a title').toBe('Save an inspiration');
   expect(host.innerHTML, 'something asks for or names a title').not.toMatch(/[Gg]ive it a title|aria-label="Title"/);
 });
 
