@@ -1,6 +1,6 @@
 # Goal: principles that find people
 
-Status: in progress (2026-12-27). Phases 1, 2 and 3 passed: the baseline is recorded; a minted principle keeps the grounded trade-off it was chosen over, for its owner alone; the sentence that kept one is asked first, and after a Yes its owner can say "I hadn't seen this". Phase 4 next. Every phase that lets one person see another's principle ships behind a flag that is off; the founder turns it on.
+Status: in progress (2026-12-27). Phases 1 to 4 passed (phase 4: a person rewriting a principle may say, in their own words, what it wins over). Phases 1, 2 and 3: the baseline is recorded; a minted principle keeps the grounded trade-off it was chosen over, for its owner alone; the sentence that kept one is asked first, and after a Yes its owner can say "I hadn't seen this". Phase 5 next, behind a flag that is off. Every phase that lets one person see another's principle ships behind a flag that is off; the founder turns it on.
 Branch: `claude/principles-<phase>`: one branch and one small pull request per phase, each cut from `dev`. Phase 1 is `claude/principles-baseline`.
 Budget: **$0**. No paid run is available. Every gate below is one a free, deterministic check can decide; what only a paid run or a real person can judge is listed under "Deferred" and is not claimed.
 Owner: the founder decides what crosses between people, reads the Korean, writes any consent wording and turns flags on; the coding agent builds and measures.
@@ -119,7 +119,9 @@ fail (`.claude/commands/goal.md`).
 
 ### Phase 4. A declared principle can be sharpened by its owner
 
-- **Work**: a declaration with nothing it is chosen over is stored as today,
+- **Work**: (as built: on the two rewrite forms, since declaring was
+  removed from the product on 2026-09-08; see the Log.) A declaration with
+  nothing it is chosen over is stored as today,
   and the page offers one quiet line asking what it wins over. The answer is
   the person's own words, never model-written. No error, no refusal, no model
   call.
@@ -418,3 +420,50 @@ for another person and for a No: pass. Both catalogs carry the words: pass
 **Not known from here.** Whether owners press it, and what they say: real
 people. On the replay the grounding judge is not run, so "stands" means
 "passes the deterministic gate".
+
+### 2026-12-27. Phase 4: their own "over", beside their own words
+
+**Gate, named before the work.** (1) A principle the person rewrites with a
+typed option stores it, marked as theirs, and shows it back under the
+sentence; (2) one rewritten without is stored exactly as before and nothing
+is refused or flagged; (3) the ask stands once on each rewrite form, in both
+languages, empty: never pre-filled with anything WAKA wrote; (4) no model is
+called; (5) a test fails if the typed option reaches a key's or agent's
+read, the context pack, or any cohort or organizer response; (6) every
+earlier number is unchanged.
+
+**What already existed.** `principles.chosen_over` (phase 2), written only
+by the mint. Two rewrite forms: "Not quite" under the question, and the
+pencil on an open principle. There is no declare form: the founder removed
+it on 2026-09-08 ("You cannot declare your own values"), so this phase did
+not bring it back; `POST /principles` is untouched and takes no option.
+
+**What changed.** Migration `0134_principle_own_over.sql`, additive:
+`chosen_over_by_owner boolean not null default false`, and a check that it
+never stands without an option. `PATCH /principles/:id` takes an optional
+`chosenOver` (trimmed, at most 80 characters, empty means none). With the
+same words it changes only the option: no new wording, lock or revision.
+Reverting to the machine's sentence clears it. Both rewrite forms carry one
+quiet line under the sentence, "What does this win over?" / "뭐 대신 이걸
+골라요?", and an open principle reads it back, "Over {theirs}" / "{theirs}
+대신". Opened again, the line holds the person's own earlier answer; a
+grounded option the mint stored is never put in it.
+
+**The measurement.** What share of principles can carry a trade-off:
+
+| | Before | After |
+| --- | --- | --- |
+| Fixture statements (60) | 20 (only those minted with a grounded option) | 20 grounded; the other 40 can carry one only if their owner rewrites them and types it |
+| Recorded candidates (80) | 11 | 11 grounded; same condition for the other 69 |
+
+Nothing free can measure the part that matters, which is how many owners
+type one and whether what they type is a real choice: that needs real
+people. The typed option is deliberately unchecked, so no fixture count
+moves, and the stored-trade-off share printed by `eval:context` now counts
+grounded ones only (0 of 3 on the fake run, as before).
+
+**Gate.** (1) to (5): pass, by `principle-flow.db.test.ts`,
+`pod-lasting.db.test.ts`, `export.db.test.ts`, `home-navigation.test.tsx`
+and `principle-question.test.tsx`. (6): pass. **Phase 4 passes.**
+Pictures of both forms at 1440 and 390, Korean and English, before and
+after, were taken for the lead.

@@ -81,6 +81,26 @@ describe.each(['bubble'] as const)('the question as a %s', variant => {
     expect(answered).toHaveBeenCalledTimes(1);
   });
 
+  /* WHAT THEIR OWN WORDS WIN OVER (goal principles-find-people, phase 4). */
+  it('Not quite offers one optional line for what the words win over, empty, in both languages; typed, it goes with the save', async () => {
+    await mount(variant); await press('not-quite');
+    const overs = host.querySelectorAll<HTMLInputElement>('input[data-principle-over]');
+    expect(overs, 'the ask stood more than once, or not at all').toHaveLength(1);
+    expect(overs[0]!.value, 'WAKA filled the line').toBe('');
+    expect(overs[0]!.placeholder).toBe('What does this win over?');
+    expect(overs[0]!.required).toBe(false);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(overs[0]!, ' a big plan ');
+      overs[0]!.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await press('save');
+    expect(updatePrinciple).toHaveBeenCalledWith('a', 'Sentence a', { profile: 'p1', expectedStatementRevision: '1', chosenOver: 'a big plan' });
+    expect(answered).toHaveBeenCalledTimes(1);
+    act(() => root.unmount()); root = createRoot(host); principleVisitOpened();
+    await mount(variant, 'ko-KR'); await press('not-quite');
+    expect(host.querySelector<HTMLInputElement>('input[data-principle-over]')!.placeholder).toBe('뭐 대신 이걸 골라요?');
+  });
+
   it('No says it is not theirs', async () => {
     await mount(variant); await press('no');
     expect(disputePrinciple).toHaveBeenCalledWith('a', '1', 'p1');

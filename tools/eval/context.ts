@@ -291,7 +291,7 @@ try {
         }
         notes.push(`principles: ${refreshed!.status}, minted ${minted}`);
         /* How many minted principles kept a grounded trade-off (goal principles-find-people, phase 2). Counts only. */
-        const [kept] = await database.sql`SELECT count(*)::int AS minted, count(chosen_over)::int AS tradeoff FROM principles WHERE profile_id = ${profileId} AND origin = 'minted'`;
+        const [kept] = await database.sql`SELECT count(*)::int AS minted, count(chosen_over) FILTER (WHERE NOT chosen_over_by_owner)::int AS tradeoff FROM principles WHERE profile_id = ${profileId} AND origin = 'minted'`;
         tradeoffs.minted += Number(kept!.minted); tradeoffs.stored += Number(kept!.tradeoff);
         notes.push(`stored trade-off: ${kept!.tradeoff} of ${kept!.minted} minted`);
       } catch (error) {

@@ -970,6 +970,8 @@
   "backNotMe": "Not me",
   "backKnew": "I knew this",
   "backNew": "I hadn't seen this",
+  "principleOverAsk": "What does this win over?",
+  "principleOverLine": "Over {option}",
   "backSayMore": "Say more about this",
   "backSayMoreKeep": "Add",
   "weekOfferReading": "Read what I've saved so far",
