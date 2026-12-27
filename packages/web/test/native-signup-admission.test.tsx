@@ -66,8 +66,11 @@ it('rechecks the trusted origin at the browser handoff seam',async()=>{
 it('keeps returning password login independent of signup readiness',async()=>{
  f.login.mockResolvedValue({account:{id:'synthetic-existing-account'}});await render(createElement(LoginForm));await fill({email:'synthetic@example.test',password:'old'});await act(async()=>host.querySelector('form')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));expect(f.login).toHaveBeenCalledOnce();expect(calls).toHaveLength(0);expect(f.openBrowser).not.toHaveBeenCalled();
 });
+/* 2026-12-27, decision 8: the Korean labels lost "(영문)" because a Korean
+   reader is now shown the Korean translation (marked as one, the English
+   governing). The links themselves are still asserted. */
 it('a literal signup routing hint selects only the face; closed admission cannot create',async()=>{
- mode={mode:'closed'};await render(createElement(LoginPage),'/login?signup=1&preferredLocale=ko-KR');expect(document.documentElement.lang).toBe('ko-KR');expect(host.textContent).toContain('이용약관(영문)');expect(host.querySelector('#login-switch')?.textContent).toBe(t('ko-KR','loginSwitchHaveAccount')+' '+t('ko-KR','loginTab'));expect(f.signup).not.toHaveBeenCalled();expect(calls).toHaveLength(1);
+ mode={mode:'closed'};await render(createElement(LoginPage),'/login?signup=1&preferredLocale=ko-KR');expect(document.documentElement.lang).toBe('ko-KR');expect(host.textContent).toContain('이용약관');expect(host.querySelector('#login-switch')?.textContent).toBe(t('ko-KR','loginSwitchHaveAccount')+' '+t('ko-KR','loginTab'));expect(f.signup).not.toHaveBeenCalled();expect(calls).toHaveLength(1);
  await act(async()=>host.querySelector<HTMLButtonElement>('#login-switch')!.click());expect(host.querySelector('input[name=password]')).not.toBeNull();expect(calls).toHaveLength(1);
 });
 

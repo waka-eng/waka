@@ -29,6 +29,8 @@ import React, { Suspense, lazy } from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
+import { arriveAtTodaysAddress } from "./lib/old-addresses";
+
 import { SaveLink } from "./components/SaveLink";
 import { RequireAuth } from "./components/RequireAuth";
 import { ShareArrival } from "./components/ShareArrival";
@@ -194,6 +196,9 @@ if (!root) {
 
 /* `?sharpness`: what each canvas was drawn at (lib/sharpness-readout.ts). */
 startSharpnessReadout();
+
+/* An old address is rewritten to today's before anything reads it (audit ADDR-02). */
+arriveAtTodaysAddress();
 
 /* A GOOGLE OR APPLE POPUP'S RETURN PAGE never draws the app: it reports to
    the page that opened it and closes (`lib/auth-popup.ts`, `AuthDone`). */

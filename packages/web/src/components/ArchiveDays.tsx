@@ -96,6 +96,18 @@ export function ThreadDay({ label, count, today = false, day, level = 4, childre
  */
 type Kept = { id: string; kind: "link" | "record" | "file"; lead: string; from: string | null };
 const isAddress = (value: string) => /^https?:\/\//i.test(value);
+/** A picture's file name, when a person gave it one. What a camera or a
+    phone names a file ("IMG_4001.jpg", "Screenshot 2026-12-27 at 10.02.11",
+    "KakaoTalk_20261227_1002", a string of digits) says nothing about the
+    picture and is not shown; neither is an address in storage. */
+export function givenPictureName(label: string | null | undefined): string | null {
+  const name = label?.trim() ?? "";
+  if (!name || isAddress(name)) return null;
+  const stem = name.replace(/\.[a-z0-9]{2,5}$/i, "");
+  if (/^(img|dsc|dscn|dscf|pxl|mvimg|vid|image|photo|picture|screenshot|screen shot|스크린샷|화면 캡처|kakaotalk|temp|file|untitled|제목 없음)([\s_\-.(]|\d|$)/i.test(stem)) return null;
+  if (stem.replace(/[\d\s_\-.()]/g, "").length < 2) return null;
+  return name;
+}
 const hostOf = (value: string) => { try { return new URL(value).hostname.replace(/^www\./, ""); } catch { return null; } };
 export function keptLines(attachments: readonly ApiAttachmentSummary[], locale: SupportedLocale): Kept[] {
   return attachments.filter((item) => item.type !== "image").map((item) => {
@@ -122,7 +134,15 @@ function SaveRow({ row, locale, onOpen }: { row: Inspiration; locale: SupportedL
   /* A save that is only pictures says the first line read off it, or
      nothing: no scene description, no "Photo". Its name stays for a screen
      reader, in the reader's language. */
-  const shown = wordless ? picture?.line ?? null : words;
+  /* A PICTURE-ONLY ROW IS NOT A THUMBNAIL IN AN EMPTY ROW WHEN SOMETHING
+     TRUE CAN STAND BESIDE IT (2026-12-27): the line read off the picture,
+     else the name the person's file came with, in quiet ink because neither
+     is words they wrote. Nothing is made up: an unnamed picture with no
+     read line stays a picture alone. */
+  const named = picture ? row.attachments.find((item) => item.id === picture.id) : undefined;
+  const pictureName = named && !named.unnamed ? givenPictureName(named.label) : null;
+  const beside = wordless ? picture?.line ?? pictureName : null;
+  const shown = wordless ? beside : words;
   const kept = wordless ? keptLines(row.attachments, locale) : [];
   /* ═══ A PICTURE'S BOX IS RESERVED, AND NEVER CHANGES (audit SAV-02,
      2026-12-27) ═══ "it grows from 226 to 376px when the picture loads": a
@@ -159,7 +179,7 @@ function SaveRow({ row, locale, onOpen }: { row: Inspiration; locale: SupportedL
             ))}
           </span>
         ) : null}
-        {shown ? <span className="waka-list-lead waka-thread-words waka-days-words" lang={textLang(shown)}>{shown}</span> : null}
+        {shown ? <span className="waka-list-lead waka-thread-words waka-days-words" data-of-picture={beside ? "" : undefined} lang={textLang(shown)}>{shown}</span> : null}
         {kept.map((item) => (
           <span key={item.id} className="waka-days-kept" data-kept={item.kind}>
             <HomeActionIcon kind={item.kind} className="waka-days-kept-mark" />
