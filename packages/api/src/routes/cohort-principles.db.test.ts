@@ -275,6 +275,12 @@ it('PHASE 6: under my own shared principle, at most three names of classmates wh
   expect(under.map((person) => person.profileId)).not.toContain(chloe.profileId);
   expect(under.map((person) => person.profileId)).not.toContain(doyun.profileId);
   expect(under.map((person) => person.profileId)).not.toContain(harin.profileId);
+  /* early, with few sharers: three who share one choice are still named to each other (a word is weighed against the cohort, not the sharers) */
+  await t.sql`DELETE FROM group_principles WHERE profile_id NOT IN (${jimin.profileId}, ${ben.profileId}, ${chloe.profileId})`;
+  expect((JSON.parse(await read(jimin)) as typeof answer).mine[0]!.sameWay.map((person) => person.profileId)).toEqual([ben.profileId]);
+  await t.sql`INSERT INTO group_principles (group_id, principle_id, profile_id, statement_revision, consent_version, consent_locale)
+    SELECT ${cohort.id}, p.id, p.profile_id, p.statement_revision, 'x', 'ko-KR' FROM principles p WHERE p.profile_id IN (${doyun.profileId}, ${emma.profileId}, ${seoa.profileId}, ${gio.profileId}, ${harin.profileId})`;
+  expect(await read(jimin)).toBe(before);
   /* the one who chose the opposite is shown nobody from this side either */
   const opposite = JSON.parse(await read(chloe)) as typeof answer;
   expect(opposite.mine[0]!.sameWay).toEqual([]);

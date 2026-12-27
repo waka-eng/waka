@@ -1688,7 +1688,8 @@ artifacts**.
   **Who chose the same way (phase 6, same flags).** The same door answers,
   under each of the viewer's own shared principles, at most three
   (`SAME_WAY_LIMIT`) classmates by name and hue: those whose own shared
-  principle shares a rare word on the same side of the choice. A principle
+  principle shares a rare word on the same side of the choice (rare: held
+  in a shared principle by few of the cohort's students). A principle
   is read as two sides, what was chosen and `chosen_over`
   (`lib/principle-sides.ts`): chosen against chosen and passed-over against
   passed-over count for, chosen against passed-over counts against, so the

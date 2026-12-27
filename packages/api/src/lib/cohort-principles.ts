@@ -122,8 +122,19 @@ async function standingRows(db: Db, groupId: string): Promise<StandingRow[]> {
   `) as unknown as StandingRow[];
 }
 
-/** The two sides of every standing principle that has both, and how rare each word is among the people who shared one. */
-function sidesAmong(rows: readonly StandingRow[]): { sides: Map<string, PrincipleSides>; weight: (word: string) => number } {
+/** How many students sit in the cohort. Used to weigh a word, never returned. */
+async function seatsIn(db: Db, groupId: string): Promise<number> {
+  const [row] = await db.execute(sql`SELECT count(*)::int AS n FROM group_members WHERE group_id = ${groupId} AND role <> 'owner'`) as unknown as Array<{ n: number }>;
+  return row?.n ?? 0;
+}
+
+/**
+ * The two sides of every standing principle that has both, and how rare each
+ * word is: how few of the cohort's students hold it in a shared principle.
+ * Against the whole cohort, not against the sharers alone, so the first
+ * three who share the same choice are not each other's "everybody".
+ */
+function sidesAmong(rows: readonly StandingRow[], seats: number): { sides: Map<string, PrincipleSides>; weight: (word: string) => number } {
   const sides = new Map<string, PrincipleSides>();
   const holders = new Map<string, Set<string>>();
   for (const row of rows) {
@@ -132,7 +143,7 @@ function sidesAmong(rows: readonly StandingRow[]): { sides: Map<string, Principl
     sides.set(row.principle_id, read);
     for (const word of [...read.chosen, ...read.over]) holders.set(word, (holders.get(word) ?? new Set()).add(row.profile_id));
   }
-  const total = new Set(rows.map((row) => row.profile_id)).size;
+  const total = Math.max(seats, new Set(rows.map((row) => row.profile_id)).size);
   return { sides, weight: (word) => rareWeight(holders.get(word)?.size ?? 0, total) };
 }
 
@@ -140,7 +151,7 @@ export async function readSharedPrinciples(db: Db, groupId: string, viewerProfil
   const rows = await standingRows(db, groupId);
   const own = rows.filter((row) => row.profile_id === viewerProfileId);
   if (own.length === 0) return { mine: [], shared: [] };
-  const { sides, weight } = sidesAmong(rows);
+  const { sides, weight } = sidesAmong(rows, await seatsIn(db, groupId));
   const others = rows.filter((row) => row.profile_id !== viewerProfileId && row.name.trim() !== '');
   const mine = own.map((row) => {
     const read = sides.get(row.principle_id);
