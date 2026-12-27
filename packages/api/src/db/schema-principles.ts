@@ -23,6 +23,7 @@ import { relations, sql } from "drizzle-orm";
 import {
   bigint,
   boolean,
+  check,
   foreignKey,
   index,
   integer,
@@ -62,6 +63,26 @@ export const principles = pgTable(
     /** The directive, in the owner's language. Phrased as a constraint. */
     statement: text("statement").notNull(),
     statementRevision: bigint('statement_revision', { mode: 'bigint' }).notNull().default(sql`1`),
+    /**
+     * THE TRADE-OFF THE GATE ACCEPTED (goal `principles-find-people`, phase
+     * 2). What the statement is chosen over, and the exception it carries:
+     * the writer's `over` and `unless`, kept only when the passed-over option
+     * was grounded in the person's own saves at the mint. Null for a
+     * one-sided rule, and null again once the owner rewrites the sentence,
+     * because the words they were about are gone. Named for what they hold:
+     * `over` is a SQL word. Private to the owner; no group, cohort or
+     * organizer read serves either.
+     */
+    chosenOver: text("chosen_over"),
+    unlessWhen: text("unless_when"),
+    /**
+     * WHO SAID WHAT IT IS CHOSEN OVER (phase 4). False: the mint stored it,
+     * grounded in the person's saves. True: the person typed it beside a
+     * sentence they wrote or rewrote themselves, in their own words, checked
+     * by nothing. Kept apart so that nothing which needs a grounded
+     * trade-off ever takes a typed one for it.
+     */
+    chosenOverByOwner: boolean("chosen_over_by_owner").notNull().default(false),
     /** Stored derivation policy, including historic room tags or an exact direct first-Principle source binding. */
     inputPolicy: text("input_policy"),
     /** Minted under the first-Principle (deed) evidence bar: two
@@ -115,6 +136,13 @@ export const principles = pgTable(
     ),
     profileStateIdx: index("principles_profile_state_idx").on(table.profileId, table.state),
     profileIdIdUnique: unique("principles_profile_id_id_unique").on(table.profileId, table.id),
+    /* The gate's own bound (PRINCIPLE_OVER_MAX_CHARS): a short option, never a second rule. */
+    chosenOverLength: check("principles_chosen_over_length", sql`char_length(${table.chosenOver}) <= 80`),
+    unlessWhenLength: check("principles_unless_when_length", sql`char_length(${table.unlessWhen}) <= 80`),
+    /* An exception belongs to a trade-off: never stored alone. */
+    unlessNeedsOver: check("principles_unless_needs_chosen_over", sql`${table.unlessWhen} IS NULL OR ${table.chosenOver} IS NOT NULL`),
+    /* The marker says whose option it is: never set with no option. */
+    ownerOverNeedsOver: check("principles_owner_over_needs_chosen_over", sql`NOT ${table.chosenOverByOwner} OR ${table.chosenOver} IS NOT NULL`),
   }),
 );
 

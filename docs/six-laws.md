@@ -167,6 +167,16 @@ else, not changed: the waiting page's line in `PrinciplesGround` still sends
 its sentence (it is a catalogue prompt, so it opens); not verified against
 the founder's real data.
 
+2026-12-27, the desktop audit, SET-05, *"two rows that both say only '지우기' (remove), each under a 12px label that sits outside the row's inset; the labels are the content and the acts look like the rows"*:
+on Account each passkey was a small label over a row whose only word was
+its act, so the list read "Remove, Remove". Each passkey is one row of
+Account's list now: its name at the left in the row's size, Remove a word at
+the row's end, named aloud with the passkey it removes. **A row names its
+thing; its act is a word at the row's end.** Applied in the same commit to a
+signed-in device (name over its state, its Disconnect at the end) and to
+every confirm under Settings (Cancel at the row's left, the act at its
+right). Where else to look: the Trash shelf's rows; a chat row's menu.
+
 ---
 
 ## Law 2 — Every surface you can enter has a visible way out, and it costs one press
@@ -214,6 +224,44 @@ stands beside its column, not inside it. The page keeps that room now and
 the list a step under its last card: the column ends at 474 and the last
 card at 450. At 390x760 nothing moves. **A way out keeps the same room on
 every page, or it has to be checked again on each window.**
+
+2026-12-27, the desktop audit, SET-01 (its P0), *"Settings is a 414px box in the top-right corner while its Back sits 780px away at the bottom-left, on every settings page"* and *"Home (bubble, creature, bar) stays visible underneath at 30% so two screens are read at once"*:
+the way out had been moved to the bar's line on 2026-12-06 and the card it
+leaves was never moved with it. Measured at 1440x900: the card x 1009 to
+1423, its "<" x 440 to 484 at y 808. Settings, every page under it, and
+Developer are a page now: the night's own ground over the whole window, the
+words in the bar's column on the centre line (x 440 to 1000, the bar's own
+edges), the title the page's first line at the column's left edge, "<" at
+the left end of the bar's line with the bar's height kept clear above it.
+The same on a phone. The press-away scrim went with the card: a page covers
+what there was to press, and a button no press can reach is not a way out
+(Law 8). **A way out stands beside what it leaves: moving one of the two
+moves both.** Replaced, under the standing permission of 2026-12-26: "more
+of a drop down ... rather than a new page" (2026-10), the card's right-hand
+X (2026-11-27), "centred, and clear of the way back" for the split view
+(2026-12-26). Where else to look: the share sheet and the week's card,
+which are still laid out from the window; `/legal/*`, whose way out is an
+underlined word at the top left.
+
+2026-12-27, the desktop audit, SET-07, *"After 'sign out' the person lands on the first-run hello with '시작하기' (start), not on sign-in"*; the audit's proposed rule, *"leaving returns you to the door you came in by"*:
+Sign out ended the session and nothing else, and the guard reads a
+signed-out visitor at "/" as a first arrival (the account it had confirmed
+is forgotten when the tree under the recording boundary remounts on the
+change of owner). Settings' Sign out goes to the sign-in door, and the
+session ends as home leaves the screen, so the first-run door is never drawn
+between. **Leaving returns you to the door you came in by.** Where else to
+look: `RequireAuth`'s `confirmedRef` does not survive that remount, so a
+session that ends by itself may meet the same first-run door; not changed
+here (sign-out ordering is held by docs/plans/session-expiry.md).
+2026-12-27, the desktop audit, DEL-01, *"After a delete nothing is said and
+nothing on the saves sheet tells where it went; recovery lives under
+Settings → Trash."* The Undo line stays gone (2026-11-26, by ruling). While
+Trash holds something, the saves list ends in the one word Trash, in the
+sheet's own look for a word that acts (`MoreLine`'s), and Trash entered
+there goes back there by its "<" and by Escape; entered from Settings it
+goes back to Settings as before. With Trash empty there is no word. **A
+thing that left a place is reachable from that place.** Held by
+`test/saves-rows.test.tsx`. Where else: a deleted chat has no Trash at all.
 
 ---
 
@@ -469,6 +517,34 @@ sentence under "Welcome." saying what WAKA is, went with the frame that
 held them (see Law 5). **A second line has to say a second thing.** Held by
 `test/walk-three.test.tsx` and `test/empty-home-asks.test.tsx`.
 
+2026-12-27, of the list of saves behind a sentence in a review sitting, on a
+desktop, *"this design is ugly"*, under the standing bar *"Every single text
+and design component must earn its place so we strip out anything not
+absolutely necessary."* The page printed things the person already had: the
+sentence again (they had just pressed it), a label saying "Source", the line
+"From what you saved" under the sentence on the card, and under each save
+**the system's working note about that save**, in the third person and with
+a word the product bans ("the capture shows the user is interested in...").
+For a picture saved with no words the note was the ONLY thing in the row, so
+the machine's note stood where the person's save should be. All of it is
+gone. A press on the sentence opens the saves it stands on in the saves
+sheet (Law 5), each one as their save, a picture as its picture. The note
+(`signal_evidence.reason`) is printed nowhere: its one reader was that row.
+The API still returns it on `/signals/:id`; nothing draws it. `/api/claims`
+already carried the saves, so nothing new is asked; it now carries up to
+twelve standing saves instead of four, keeps a picture saved with no words
+(the web dropped rows with an empty preview), and the query itself leaves
+out a save left out of the reading. On the sitting's cards, gone too: "WAKA
+noticed this in your work" over a pick (the line under it says who noticed
+and when), the date line under an own save (it is the reader's title), the
+word on the card's edge during a swipe, and the search field over a
+reading's saves, which searched nothing there. **What the system wrote down
+for itself is never shown as what the person saved.** Replaced, and their
+tests moved with a comment: "each row names a memory AND why it was read
+that way" (`test/home-poster.test.tsx`), four saves per claim, "WAKA noticed
+this" (2026-10-15), the card's date line (2026-11-12). Held by
+`test/walk-four.test.tsx` and `packages/api/src/routes/claims.db.test.ts`.
+
 2026-12-26, home at rest, *"Every single text and design component must earn its place so we strip out anything not absolutely necessary."* and
 *"also this current top of mind feels so complex and not wow"*: the top of
 mind's bubble stood about nine lines tall, because each of the saves under
@@ -638,6 +714,27 @@ chat's field read "무슨 생각 중이에요?" and every other chat's "메시�
 입력"; it is "메시지 입력" everywhere (**REPLACES 2026-12-26 "the field
 asks"**). Held by `conversation-starters.db.test.ts` and
 `test/chat-from-line.test.tsx`.
+
+2026-12-27, the desktop audit, SET-04, *"every device prints a timestamp to the minute; the list has no group; an unnamed device is '이름 없는 기기'"* (the evidence: "마지막 사용 2026. 12. 26. 오전 2:53" at 12px under each of four rows):
+the founder law is *states render, numerals never*. What a person decides
+on that page is whether a device is still theirs to keep signed in, and
+three states answer it: used today, this week, not for a while
+(`deviceUsed`, by calendar day). No numeral is printed on the page. A device
+with no name is "another device", which is what it is to the person, not a
+report that a field is empty. **A time shown to decide something is the
+state that decides it.** Where else to look: Developer still says the day a
+tool last read ("Dec 26"), under the standing ruling that a calendar date is
+a label (`dateWords`); an opened save's stamp.
+
+2026-12-27, the desktop audit, SAV-05, *"Saves search with no result offers
+two ways to clear"*: the field's own x and, 700px to its left, the words
+"Clear search". The x is the way; the words are gone, with `worldClearSearch`
+from both catalogues. "Clear filters" stays only for what the x does not
+clear (a tag, a reading's saves). Trash's search field went the same day
+(TRASH-01: *"Search field ... is present though the shelf holds three
+things"*): a month of deletes at most is read, not searched. Replaces "Trash
+keeps its field" (2026-12-27, the past-chats pass). Held by
+`test/saves-rows.test.tsx` and `test/deleted-shelf.test.tsx`.
 
 2026-12-27, first run, *"onboarding도 더 공감되고 이쁘고 좋게 만들 수 있으면
 고쳐봐"*, *"제발 one shot하지 말고 explore broadly"*, and the same day, of saves
@@ -969,6 +1066,45 @@ reading the sheet would have passed on a rule nobody ever saw. The pebbles
 wear the old door's soft rim of light again, as a shadow no hover or press
 redraws; measured after, focused and focused under a pointer.
 
+2026-12-27, of the review card on a desktop about 1440 wide, *"why not
+centered"* and *"i also think this design can be prettier"*; of the list its
+sentence opened, *"this design is ugly"*; the bar that day, *"simple design
+is best design ... apple style"*. The sitting was the last place that kept a
+material of its own: a dark slip 416 wide hung under a creature that had
+risen to the top third, the sentence set left in it, the two answers at the
+slip's two edges in 13px, "Later" a 12px word 76px lower. Measured before, at
+1440 by 900: creature at y 136 (home stands it at 390), text-align start.
+The creature SAYS these things, and it has one way of saying anything: the
+light bubble over it. **A review sitting is said in the bubble.** All three
+cards (a reading, a pick an agent noticed, an own save asked about again)
+are now the bubble home speaks in, centred over the creature where home
+stands it, the sentence in the reading step, the answers in the bubble's
+foot by the rule "Is this you?" already follows (Law 11). Measured after:
+creature y 390, bubble 320 wide with its centre at 720, sentence 17px
+centred, answers 15px. A pick and an own save stand in the bubble as the one
+save card (`GroundSaves`), which is how a save stands under any line. And a
+reading is the SAME OBJECT as a principle's "Is this you?" that merged the
+same day (`PrincipleQuestion`): the sentence, the two or three saves it
+stands on under it as saves (a press opens that save), then the foot. So the
+list the founder called ugly is mostly not opened at all: the saves are in
+view. Only when a reading stands on more than the three shown does a press
+on the bubble open them all.
+Swiping and the arrow keys still answer. The list the sentence opens is the
+saves sheet itself, in the mode that shows a named few (grabber, the thread
+of rows, a press opens the save), not a page of its own. Replaced, each
+test moved with a comment: the dark low slip and "the card is the save
+itself" (2026-11-29), the pixel-cornered cold slip for a pick, the edge of
+the next card behind, the swipe tag, the film of grain (all 2026-10-15), the
+round "Chat about this" between the answers (2026-11-12; it is a quiet word
+in the reader's foot), and the page of roots a tap opened from the sitting.
+The creature's reply to an own-save answer (2026-11-19) stays, as the line
+that opens the next question in the same bubble; after the last card it is
+the creature's own line. A save made by keeping a pick is not announced over
+the next card. Found on the way, and the reason this law says "measured":
+the bubble rendered pure white because the world's focus light is
+`filter: brightness(1.75)` and the sitting focuses its card; the card takes
+a ring instead (`layers.css`). Held by `test/walk-four.test.tsx`.
+
 Where else to look: Trash's rows are still the ruled list (a third row, in
 a list that is not a thread). `chrome.css` still dresses `.login-card`,
 `.login-divider` and `.login-google-hint` for the flat screens; the door no
@@ -979,6 +1115,12 @@ no round Chat (2026-12-26) and nothing home reads at rest says a chat
 exists (measured: fifteen requests, none of them about chats), so that
 chat is reached only by typing a question; drawing the circle for it needs
 the server to say so on a read home already makes.
+After 2026-12-27: the "why not" panel that follows a declined pick is still
+its own dark panel under a creature that steps aside; the page of roots
+still opens from the poster's "built from" (without the working note, Law
+4), not yet as the saves sheet; a lone picture in the bubble is the ruled
+72px tile, small for recognising a screenshot; the saves sheet in its
+named-few mode keeps the month heading and the date rail for one save.
 
 2026-12-27, *"i dont want first sentence to be big title like this"* (a
 bulleted list pasted into a new note, on a desk): the first line stood in a
@@ -1195,6 +1337,82 @@ place); it no longer says "your message is still here" about a message
 nobody sent. No creature was added to a chat with a subject (2026-12-26
 stands). Held by `test/chat-from-line.test.tsx` and
 `conversation-opening-grounds.db.test.ts`.
+
+2026-12-27, the desktop audit, SET-02, *"five layouts under one menu, and three button looks that exist nowhere else"*; SET-03, *"the browser's own validation bubble appears, white with an orange icon, in English ('Please fill out this field.') inside a Korean product"*; SET-08, *"the 'introductions' row carries a two-line explaining note inside the list, and '개발자' hangs below the group as a 13px grey word"*:
+"Settings, Account and Developer are one list" (2026-12-26) was applied to
+three pages and five more hung under them. Devices was bare hairlined rows,
+Password and Delete a sentence over an outlined pill, How it works bold
+headings over small lines, Developer grey filled pills, a tool that would
+not load a boxed Try again. Every page under Settings is the one grouped
+list now, in three sizes (the title, the row, the small step). **A page's
+committing or destroying act is the last row of its group, a word in full
+ink (the fourth look); a confirm asks in that row, Cancel beside the act.**
+Change password is dim until both fields hold something and the form takes
+no browser validation, so the only words on the page are the product's; a
+refusal is the page's one trouble line. Refresh is gone from Devices: the
+page reads when it opens, and a failed read carries Try again inside its
+line. Copy, Make a key, Done and Disconnect in a tool's row are the same
+word. The bookmarklet, a door carried to the bookmarks bar, wears the
+raised material (the fifth look) instead of an outline. On the overview a
+row is one line: Introductions opens its page, where the unchanged sentence
+of what is shared stands beside the switch, and Developer is a row of the
+list above Sign out. `.waka-settings-erase`, `.waka-session-*`,
+`.waka-connect-button`, `.waka-settings-quiet` and the unreachable "How it
+works" corner card are deleted. Replaced, under the standing permission of
+2026-12-26: "the answering act is the edged pill" (ONE BUTTON, ONE SHAPE,
+2026-11-27), "the tool card's own filled pill" (2026-11-27), "one quiet
+word at the very foot" (2026-12-26), "a pill ... edged, not filled" for the
+bookmarklet. Where else to look: the checkbox in a tool's first step is the
+browser's own; Terms and Privacy inside Settings are English prose in a
+fourth size (the founder's text, not touched); the public profile and the
+cohort console still draw their own buttons.
+
+2026-12-27, the desktop audit, batches B and C (saves rows, Trash).
+SAV-01, *"A save that is only a link or only a voice note is a blank card in
+the saves list"* and A11Y-01, *"Screen-reader names in English inside the
+Korean product"*: the row drew the person's words or a picture and, having
+neither, drew nothing but an English word for a screen reader. Every kind
+draws something true of it now, with the marks the notepad already uses: a
+link its mark and its title (with no title, its host, never the raw
+address), a recording its mark and the word for one, a file its mark and its
+name (`keptLines`, `ArchiveDays.tsx`); the words come from `attachmentLabel`,
+so what is heard is what is seen. A recording's transcript is not shown: the
+server keeps it off every list (2026-11-28). **A save that cannot be seen is
+deleted to the eye.** SAV-06, *"Save card radius and padding are not the
+converged ones ... Rows are 41px tall for one line"*: `--save-card-r` is 20
+and the padding 12 by 16, changed once in `system.css` for every surface
+that wears the card (replaces 14 and 8/10, 2026-12-26). TRASH-01, *"Trash is
+a ruled table with 12px acts at the far right and four type sizes"*: Trash
+is the thread and the card the saves are (`ThreadDay`, `TrashRow`), by the
+day each was deleted, on the bar's column (title, rows and "<" from one left
+edge: 440 at 1440), in three sizes (the title as the sheet says its month,
+the saves, the small step). Restore and Delete for good are rows of the
+row's ⋯, the menu a past chat's Delete is in; the card's own press opens it
+too, because a finger has no hover and a deleted save cannot be opened.
+Delete for good still asks in place, on one line under the card. A deleted
+picture is named "Photo" with the picture mark, never by its file name.
+Replaced: "HAIRLINES, AND NO SHAPE AROUND THEM" for Trash; the two verbs at
+the row's far end and "on a phone they go under the words" (2026-11-26,
+2026-11-27); the centred grey title on this page. SAV-05, *"the empty list
+is one 13px grey line in the corner of an empty screen"*: said once on the
+centre line, as the empty chats list says it. TRB-02, *"nothing is said. The
+list simply shows."*: an address to a save that is not here says "That
+inspiration isn’t here anymore." (그 메모는 이제 없어요.) where the list begins, and a
+refused delete says so on that same line; it was a boxed pill held at the
+sheet's foot, the one trouble on the sheet said elsewhere in another shape
+(`.waka-over-undo`, removed). **An address that leads nowhere, and an act
+that did not happen, each say so in one line where the content begins.**
+Also, for every row with a ⋯ (the past chats too): the words now stop short
+of it (measured at 1440: they ran to 968 under a ⋯ whose box starts at 952;
+the rule that kept them clear lost to the card's own padding). Held by
+`test/saves-rows.test.tsx`, `test/deleted-shelf.test.tsx`. Where else, still
+open: the opened save's own names for an unnamed picture or recording are
+English (`lib/data.ts`, "Photo" / "Recording", the note page's branch); the
+empty list is not yet said by the creature (the audit's proposal), because
+the sheet has no creature; Trash cannot draw a deleted picture, since the
+server's list of deleted saves carries only that there was one; the
+"30 days" in Trash's one line is a numeral, left for the founder to rule.
+Not verified: on the founder's own browser; against a live stack.
 
 ---
 
@@ -1446,6 +1664,33 @@ of chats, and the page shows its subject from what home already held
 instead of waiting for the server to repeat it. The starters on the new
 chat page are read once and do not change while the page is looked at.
 
+2026-12-27, *"why not centered"*. The creature rose to the top third for a
+review sitting (2026-11-29, so a tall save had room under it), which is why
+the review looked like a different screen from the home it was entered from:
+the one thing the person had not moved was the first thing to move. The
+sitting is in the bubble now (Law 5), which needs no room under the
+creature, so **the creature stands where home stands it for a sitting, at
+every size**, and the rise has no caller (`sit` stays in the simulation,
+uncalled; `test/walk-three.test.tsx` now holds that nothing calls it).
+Replaced: "the creature rises for a review sitting only" (2026-11-29, and
+the third walk's reading of it on 2026-12-26). It still steps aside for the
+"why not" panel, which is the next thing to bring over.
+2026-12-27, the desktop audit, SAV-02, *"A picture save in the list is a
+788px card that is 80% empty, and it grows from 226 to 376px when the
+picture loads"*: a tall picture was given a taller frame on its `load`, so
+every row under it jumped when its bytes landed. The list carries no
+dimensions, so every picture stands in one frame from the first paint
+(`--frame-w` by `--frame-h`); a tall one is only read from its top in that
+frame, which moves nothing (measured at 1440: 234 before the bytes and
+after). On a desk a picture's card is as wide as what it holds, up to the
+column; a card of words keeps the column. **A box is reserved before what
+fills it arrives, or the arrival moves the page.** Replaced: "a tall picture
+gets a taller frame once it has loaded" (2026-11-30). Held by
+`test/archive-days.test.tsx` and `test/saves-rows.test.tsx`. Where else,
+still open: a picture at its own proportion in the list (as the opened save
+draws it) needs the list to carry width and height, which is the server's
+to add.
+
 ---
 
 ## Law 7 — A ruling is applied to the class, not the instance it was pointed at
@@ -1539,6 +1784,17 @@ creature's own offer died the same way for the same reason, and status
 lines ("저장했어요", a failure) carried the same control. All of them are
 decided by one rule now (`lib/chat-offer.ts`), and the test lists every
 kind of line home can say rather than the one that was reported.
+
+2026-12-27, the review sitting. The two screenshots showed one card (a
+reading) and one list. The sitting has three cards and the list has two
+entrances, and "why not centered" was true of all of them for one reason:
+they shared the slip. So the slip itself was changed (`ClaimSlip`), not the
+reading's use of it, and a pick, an own save, the "asked again" line, the
+saving and failed states, and the reader's foot came with it; the working
+note was removed from the row that printed it, which also served the
+poster's "built from". Each state was then looked at, at 1440 by 900, 390
+by 760 and 496 by 578, in both languages. **When the pictured card is one
+of a kind of card, change the kind.**
 
 ---
 
@@ -1850,6 +2106,20 @@ sentence already held is not asked about at all: the creature says it is
 here, once, and the card opens to the pencil. Under the sentence stand the
 saves it rests on, so the person answers with their own words in view.
 Where else: home's bubble asks the same question with no saves under it.
+
+2026-12-27, the review sitting (*"why not centered"*, *"i also think this
+design can be prettier"*). The entry above logged a split: "Is this you?"
+has one primary answer in a bubble, `ClaimSlip` had two peers at a dark
+card's edges. Simple won again and the split is closed: a sitting's card is
+asked in the bubble, yes first and in full ink, the no a quiet word beside
+it, and "Later" the quiet last one (it was a line of its own under the card,
+2026-11-29 and 2026-12-06). Korean answers for an own save were shortened to
+fit three in the foot ("중요해요", "아니에요"). While an answer is being
+saved the foot shows the three lights and no answers. Replaced: two peer
+answers with chevrons, no on the left and yes on the right (2026-10-15);
+"Later stays under the answers" and "Later is a line of its own". Nothing
+here administers: no pencil, no rank, no chat door on a reading. Held by
+`test/walk-four.test.tsx` and `test/later-stands-apart.test.ts`.
 
 ## How to use this
 

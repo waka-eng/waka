@@ -135,6 +135,17 @@ it('NEVER A ONE-SIDED ANSWER: one "keep talking" against a "not now", or against
   /* a both-sided pair whose other half is NOT in the pod is not this pod's either */
   const elsewhere = await w.meet(jimin!, eve!);
   await w.answer(jimin!, elsewhere, 'keep_talking'); await w.answer(eve!, elsewhere, 'keep_talking');
+  /* Two of them hold a principle with its stored trade-off (goal
+     `principles-find-people`, phase 2). It is theirs alone: no cohort or
+     organizer door reads a principle, its option or its exception. */
+  for (const [k, who] of [jimin!, ben!].entries()) {
+    await t.sql`INSERT INTO principles (profile_id, statement, chosen_over, unless_when, rank, held_since)
+      VALUES (${who.profileId}, ${`큰 회사보다 작은 팀 PRINCIPLE-${k}`}, ${`큰 회사 OVER-${k}`}, ${`UNLESS-${k} 급할 때`}, 1, now())`;
+  }
+  /* And one wrote their own sentence and typed what it wins over (phase
+     4): owner-supplied, marked so, and as private as the grounded one. */
+  await t.sql`INSERT INTO principles (profile_id, statement, origin, chosen_over, chosen_over_by_owner, rank, held_since, locked_at)
+    VALUES (${chloe!.profileId}, ${'혼자 끝내는 쪽 PRINCIPLE-own'}, 'minted', ${'회의 OVER-own 내 말'}, true, 1, now(), now())`;
   const pod = await w.approve([jimin!, ben!, chloe!, doyun!]);
   expect((await lasting()).map((row) => [row.pod_group_id, row.origin])).toEqual([[pod, 'shared_saves']]);
 
@@ -149,6 +160,10 @@ it('NEVER A ONE-SIDED ANSWER: one "keep talking" against a "not now", or against
   for (const path of ['roster', 'pod-proposals', 'meeting-totals', 'reading-totals', 'outcomes']) { const res = await appFor(w.organizer).request(`${w.g}/${path}`); expect(res.status).toBe(200); console_.push(await res.text()); }
   /* the record is in nothing served: not its table, not its words */
   for (const text of [...served.values(), ...console_]) expect(text).not.toMatch(/pod_?lasting|shared_saves|"origin"|"cities"|made_something|madeSomethingAt|not_recorded/);
+  /* nor is anyone's principle, what it was chosen over, or its exception */
+  expect(await t.sql`SELECT count(*)::int AS n FROM principles WHERE chosen_over IS NOT NULL`).toEqual([{ n: 3 }]);
+  expect(await t.sql`SELECT count(*)::int AS n FROM principles WHERE chosen_over_by_owner`).toEqual([{ n: 1 }]);
+  for (const text of [...served.values(), ...console_]) expect(text).not.toMatch(/chosen_?over|unless_?when|by_?owner|PRINCIPLE-|OVER-|UNLESS-|큰 회사|내 말/i);
   /* Ben said "not now": Jimin is told only their own press, and nobody else is told either answer */
   const jimins = JSON.parse(served.get(jimin!)!.split('\n')[1]!) as { meetings: Array<{ id: string; mine: string | null; both: boolean }> };
   expect(jimins.meetings.find((m) => m.id === oneSided)).toMatchObject({ mine: 'keep_talking', both: false });

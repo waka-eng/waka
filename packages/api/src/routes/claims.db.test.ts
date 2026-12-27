@@ -243,6 +243,41 @@ describe("the claims awaiting a word", () => {
     expect(queue[0]!.from).toHaveLength(1);
   });
 
+  it("leaves out a save the person left out of their reading", async () => {
+    /* 2026-12-27. The card's press opens exactly these saves on the saves
+       sheet; a save left out of the reading is not shown as something a
+       reading stands on. The route also filters it in its own query, so
+       this holds even if a claim is one day served with stale lineage. */
+    const person = await seedPerson("left-out");
+    await claimWith(person, "You keep what you can hold.", "emerging", 2);
+    await t.sql`UPDATE inspirations SET memory_excluded_at = now() WHERE profile_id = ${person.profileId} AND text LIKE '%kept 0'`;
+
+    const queue = await queueFor(person);
+
+    /* Today the claim itself waits while its support is looked at again
+       (the queue is empty); whenever it is served, the left-out save is not
+       under it. Both are held: the words never leave by this route. */
+    expect(queue.flatMap((row) => row.from ?? []).some((row) => row.preview.includes("kept 0"))).toBe(false);
+    expect(JSON.stringify(queue)).not.toContain("kept 0");
+  });
+
+  it("keeps a picture saved with no words: it is still a save the claim stands on", async () => {
+    /* The web dropped it for its empty preview, so a reading built on
+       pictures had nothing to show when pressed (2026-12-27). */
+    const person = await seedPerson("picture");
+    const id = await claimWith(person, "You keep what you can see.", "emerging", 1);
+    const [picture] = await t.sql`INSERT INTO inspirations (profile_id, text) VALUES (${person.profileId}, '') RETURNING id`;
+    await t.sql`
+      INSERT INTO signal_evidence (profile_id, owner_profile_id, signal_id, inspiration_id, material_revision)
+      VALUES (${person.profileId}, ${person.profileId}, ${id}, ${picture.id},
+        (SELECT personal_revision FROM inspiration_revisions WHERE profile_id = ${person.profileId} AND inspiration_id = ${picture.id}))`;
+
+    const queue = await queueFor(person);
+
+    expect(queue).toHaveLength(1);
+    expect(queue[0]!.from!.find((row) => row.id === picture.id)?.preview).toBe("");
+  });
+
   it("drops a claim once it is answered", async () => {
     const person = await seedPerson("answered");
     const id = await claimWith(person, "You prefer the reversible door.", "active", 3);

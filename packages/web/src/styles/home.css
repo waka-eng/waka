@@ -3554,6 +3554,18 @@
   user-select: text;
   -webkit-user-select: text;
 }
+/* WHAT A PRINCIPLE WINS OVER, IN ITS OWNER'S WORDS (phase 4). Open, it is
+   one quiet line of the same field under the sentence; saved, the same
+   line read back. The UI size, never the sentence's. */
+.jar-principle-over {
+  display: block; margin-top: var(--sp-8); text-align: center;
+  font-family: var(--waka-face); font-size: var(--t-ui); line-height: 1.5; letter-spacing: 0; color: var(--jar-muted);
+}
+input.jar-principle-over {
+  font-size: var(--t-input); padding-bottom: var(--sp-4); color: var(--jar-ink);
+  border-bottom: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+}
+input.jar-principle-over::placeholder { color: var(--jar-muted); opacity: 1; }
 .jar-ground--answered {
   color: var(--jar-ink);
   text-shadow: 0 0 12px var(--jar-scroll);
@@ -3663,22 +3675,6 @@
     animation: none;
   }
 }
-/* "얘가 이걸 만든 이유가 이거다" — the server's own reason, when it gave one.
-   A third register down, so it never competes with the quotation above it. */
-.jar-prov-why {
-  display: block;
-  margin-top: 3px;
-  font-size: var(--t-meta);
-  line-height: 1.5;
-  /* WAS THE LEAST READABLE TEXT IN THE PRODUCT: `--jar-faint` (2.3:1 on this
-     ground) multiplied by `opacity: 0.72`, so about 1.9:1 — prose set below
-     the threshold at which it is text at all. Three quiet-looking decisions,
-     each defensible alone, stacked into invisibility. The italic went with
-     them: hierarchy is size and weight here, never a change of face. */
-  color: var(--jar-muted);
-}
-
-
 }
 
 /* WHERE THIS ONE IS GOING — both words, the chosen one in full ink and the

@@ -246,6 +246,7 @@ process.env.DB_CONNECTION_URL = scoped.toString();
 
 const startedAt = new Date().toISOString();
 const runs: ContextPersonaRun[] = [];
+const tradeoffs = { minted: 0, stored: 0 };
 const results: ComparisonResult[] = [];
 let planned = 0;
 const stances: { gated: number; read: number } = { gated: 0, read: 0 };
@@ -289,6 +290,10 @@ try {
           if (!refreshed.minted) break;
         }
         notes.push(`principles: ${refreshed!.status}, minted ${minted}`);
+        /* How many minted principles kept a grounded trade-off (goal principles-find-people, phase 2). Counts only. */
+        const [kept] = await database.sql`SELECT count(*)::int AS minted, count(chosen_over) FILTER (WHERE NOT chosen_over_by_owner)::int AS tradeoff FROM principles WHERE profile_id = ${profileId} AND origin = 'minted'`;
+        tradeoffs.minted += Number(kept!.minted); tradeoffs.stored += Number(kept!.tradeoff);
+        notes.push(`stored trade-off: ${kept!.tradeoff} of ${kept!.minted} minted`);
       } catch (error) {
         notes.push(`principles failed: ${errorLine(error)}`);
       }
@@ -387,6 +392,7 @@ writeFileSync(`${base}.json`, `${JSON.stringify({ meta, summary, runs, results, 
 writeFileSync(`${base}.md`, eval_.renderContextReport(meta, runs, results, summary));
 if (embeddingTokens) console.log(`[eval:context] embedding tokens ${embeddingTokens}`);
 for (const run of runs) console.log(`[eval:context] ${run.personaId}: ${run.principles} principle(s); ${run.notes.join(' | ')}`);
+console.log(`[eval:context] minted principles with a stored grounded trade-off: ${tradeoffs.stored} of ${tradeoffs.minted}`);
 console.log(`[eval:context] P against raw: ${summary.raw.wins} wins, ${summary.raw.losses} losses, ${summary.raw.ties} ties of ${summary.raw.n} (needs ${summary.gate.rawNeeded})`);
 console.log(`[eval:context] P against none: ${summary.none.wins} wins, ${summary.none.losses} losses, ${summary.none.ties} ties of ${summary.none.n} (needs ${summary.gate.noneNeeded})`);
 console.log(`[eval:context] verdict: ${summary.gate.verdict}. Calls ${meta.calls}. Tokens: ${usageLine}`);

@@ -7,20 +7,26 @@
  * next on a later opening of home, never after a save) are
  * `lib/principle-question.ts`, tested as the plain functions they are.
  *
- * WHAT THIS MOCKS, AND WHY (gate G6): `lib/api`'s three writers
- * (`createFeedback`, `disputePrinciple`, `updatePrinciple`), because the
- * claim is which one each control calls and with what; the component, its
- * edit state and the visit rules are the shipped ones.
+ * AFTER A YES, ONE MORE PRESS IF THEY LIKE (goal `principles-find-people`,
+ * phase 3): "I knew this" or "I hadn't seen this". It is optional, asked
+ * once, and anything else the person does ends it. And the sentence that
+ * kept what it was chosen over is the one asked first.
+ *
+ * WHAT THIS MOCKS, AND WHY (gate G6): `lib/api`'s four writers
+ * (`createFeedback`, `answerFeedbackNovelty`, `disputePrinciple`,
+ * `updatePrinciple`), because the claim is which one each control calls and
+ * with what; the component, its edit state and the visit rules are the
+ * shipped ones.
  */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrincipleQuestion } from '../src/components/PrincipleQuestion';
-import { createFeedback, disputePrinciple, updatePrinciple, type ApiPrinciple } from '../src/lib/api';
+import { answerFeedbackNovelty, createFeedback, disputePrinciple, updatePrinciple, type ApiFeedback, type ApiPrinciple } from '../src/lib/api';
 import { heldPrinciples, principleQuestion, principleVisitDone, principleVisitOpened } from '../src/lib/principle-question';
 
 vi.mock('../src/lib/api', async original => ({ ...await original<typeof import('../src/lib/api')>(),
-  createFeedback: vi.fn(async () => ({})), disputePrinciple: vi.fn(async () => {}), updatePrinciple: vi.fn(async () => ({})) }));
+  createFeedback: vi.fn(async () => ({})), answerFeedbackNovelty: vi.fn(async () => ({})), disputePrinciple: vi.fn(async () => {}), updatePrinciple: vi.fn(async () => ({})) }));
 
 const row = (id: string, rank: number, proposed = true): ApiPrinciple => ({ id, statement: `Sentence ${id}`, statementRevision: '1', type: 'maxim',
   state: 'held', origin: 'minted', rank, locked: false, heldSince: proposed ? null : '2026-12-01T00:00:00Z', conflictsWithId: null,
@@ -75,6 +81,26 @@ describe.each(['bubble'] as const)('the question as a %s', variant => {
     expect(answered).toHaveBeenCalledTimes(1);
   });
 
+  /* WHAT THEIR OWN WORDS WIN OVER (goal principles-find-people, phase 4). */
+  it('Not quite offers one optional line for what the words win over, empty, in both languages; typed, it goes with the save', async () => {
+    await mount(variant); await press('not-quite');
+    const overs = host.querySelectorAll<HTMLInputElement>('input[data-principle-over]');
+    expect(overs, 'the ask stood more than once, or not at all').toHaveLength(1);
+    expect(overs[0]!.value, 'WAKA filled the line').toBe('');
+    expect(overs[0]!.placeholder).toBe('What does this win over?');
+    expect(overs[0]!.required).toBe(false);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(overs[0]!, ' a big plan ');
+      overs[0]!.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await press('save');
+    expect(updatePrinciple).toHaveBeenCalledWith('a', 'Sentence a', { profile: 'p1', expectedStatementRevision: '1', chosenOver: 'a big plan' });
+    expect(answered).toHaveBeenCalledTimes(1);
+    act(() => root.unmount()); root = createRoot(host); principleVisitOpened();
+    await mount(variant, 'ko-KR'); await press('not-quite');
+    expect(host.querySelector<HTMLInputElement>('input[data-principle-over]')!.placeholder).toBe('뭐 대신 이걸 골라요?');
+  });
+
   it('No says it is not theirs', async () => {
     await mount(variant); await press('no');
     expect(disputePrinciple).toHaveBeenCalledWith('a', '1', 'p1');
@@ -90,7 +116,89 @@ describe.each(['bubble'] as const)('the question as a %s', variant => {
   });
 });
 
+describe('after a yes: I knew this / I hadn\'t seen this', () => {
+  const saidYes = async (locale: 'en-US' | 'ko-KR' = 'en-US') => {
+    vi.mocked(createFeedback).mockResolvedValueOnce({ id: 'verdict-1' } as ApiFeedback);
+    await mount('bubble', locale); await press('yes');
+  };
+
+  it('the three answers give way to two quiet ones under the same sentence, in both languages, and the yes is already said', async () => {
+    await saidYes();
+    expect(answered, 'the yes waited on the second answer').toHaveBeenCalledTimes(1);
+    expect(host.textContent).toContain('Sentence a');
+    expect(host.textContent, 'it asked "Is this you?" again').not.toContain('Is this you?');
+    const buttons = [...host.querySelectorAll('button')];
+    expect(buttons.map(button => button.textContent)).toEqual(['I knew this', "I hadn't seen this"]);
+    expect(buttons.every(button => /--quiet/.test(button.className)), 'one of the two was made the obvious answer').toBe(true);
+    expect(host.textContent, 'a numeral was shown').not.toMatch(/\d/);
+    act(() => root.unmount()); root = createRoot(host); principleVisitOpened();
+    await saidYes('ko-KR');
+    expect([...host.querySelectorAll('button')].map(button => button.textContent)).toEqual(['알던 거예요', '처음 알았어요']);
+  });
+
+  it.each(['knew', 'new'] as const)('one press says "%s" about their own yes, and it is over', async novelty => {
+    await saidYes(); await press(novelty);
+    expect(answerFeedbackNovelty).toHaveBeenCalledWith('verdict-1', novelty);
+    expect(answerFeedbackNovelty).toHaveBeenCalledTimes(1);
+    expect(principleQuestion([row('b', 2)], 'p1'), 'something else was asked in the same visit').toBeNull();
+  });
+
+  it('is held for the visit and by the other place that asks, whatever the list now says', async () => {
+    await saidYes();
+    expect(principleQuestion([row('a', 1, false), row('b', 2)], 'p1')?.id, 'the next sentence was asked over the second answer').toBe('a');
+    /* The other place mounts the same sentence and shows the same step. */
+    const other = document.createElement('div'); document.body.appendChild(other); const second = createRoot(other);
+    await act(async () => { second.render(<PrincipleQuestion row={row('a', 1, false)} locale="en-US" profileId="p1" variant="bubble" onAnswered={answered} />); });
+    expect([...other.querySelectorAll('button')].map(button => button.dataset.answer)).toEqual(['knew', 'new']);
+    act(() => second.unmount()); other.remove();
+  });
+
+  it('never blocks: a press anywhere else, or Escape, ends it with nothing sent', async () => {
+    await saidYes();
+    await act(async () => { document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })); });
+    expect(principleQuestion([row('b', 2)], 'p1')).toBeNull();
+    expect(answerFeedbackNovelty).not.toHaveBeenCalled();
+    act(() => root.unmount()); root = createRoot(host); principleVisitOpened();
+    await saidYes();
+    await act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
+    expect(principleQuestion([row('b', 2)], 'p1')).toBeNull();
+    expect(answerFeedbackNovelty).not.toHaveBeenCalled();
+  });
+
+  it('a press inside the bubble does not end it, and it is not asked again on the next opening', async () => {
+    await saidYes();
+    await act(async () => { host.querySelector('.waka-ask-words')!.dispatchEvent(new Event('pointerdown', { bubbles: true })); });
+    expect(principleQuestion([], 'p1')?.id).toBe('a');
+    principleVisitOpened();
+    expect(principleQuestion([row('a', 1, false)], 'p1'), 'the second answer was asked twice').toBeNull();
+  });
+
+  it('a second answer that did not save says so and can be pressed again', async () => {
+    vi.mocked(answerFeedbackNovelty).mockRejectedValueOnce(new Error('offline'));
+    await saidYes(); await press('new');
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe('Couldn’t save your answer.');
+    await press('new');
+    expect(answerFeedbackNovelty).toHaveBeenCalledTimes(2);
+    expect(principleQuestion([], 'p1')).toBeNull();
+  });
+
+  it('their own words and a no are not followed by it', async () => {
+    await mount('bubble'); await press('no');
+    expect(host.querySelector('[data-answer="new"]')).toBeNull();
+    expect(principleQuestion([row('b', 2)], 'p1')).toBeNull();
+  });
+});
+
 describe('which sentence is asked, and when', () => {
+  it('asks the sentence that kept what it was chosen over before a one-sided one, then by rank', () => {
+    const sharp = { ...row('sharp', 5), chosenOver: 'the platform' };
+    expect(principleQuestion([row('a', 1), sharp, { ...row('sharper', 4), chosenOver: 'a big team' }, row('held', 0, false)], 'p1')?.id).toBe('sharper');
+    principleVisitOpened();
+    expect(principleQuestion([row('a', 1), sharp], 'p1')?.id).toBe('sharp');
+    principleVisitOpened();
+    expect(principleQuestion([row('b', 2), row('a', 1)], 'p1')?.id, 'with no trade-off kept, rank decides as before').toBe('a');
+  });
+
   it('asks one at a time, lowest rank first, and keeps what the person holds apart', () => {
     const rows = [row('held', 1, false), row('b', 3), row('a', 2)];
     expect(principleQuestion(rows, 'p1')?.id).toBe('a');

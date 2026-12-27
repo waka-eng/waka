@@ -14,6 +14,18 @@
  *   bubble, and a visit in which the person saved is done asking too: the
  *   question is there the next time home is opened.
  *
+ *   THE ONE THAT CHOSE SOMETHING IS ASKED FIRST (goal
+ *   `principles-find-people`, phase 3). Among the sentences waiting, one
+ *   that kept what it was chosen over (`chosenOver`, stored only when the
+ *   person's own saves showed the passed-over option) comes before a
+ *   one-sided one; rank orders the rest. Nothing is dropped: the others are
+ *   asked on later visits.
+ *
+ *   AFTER A YES, ONE MORE PRESS, IF THEY LIKE. "I knew this" or "I hadn't
+ *   seen this", about the sentence they just said yes to. It is said once,
+ *   in the same bubble; it ends with either answer, with a press anywhere
+ *   else, or with the visit. The visit asks nothing else meanwhile.
+ *
  * Home's bubble and the Principles place read the same answer from here, so
  * the two can never ask different things, and answering in one answers it in
  * the other. A "visit" is one opening of home: the app loading, or coming
@@ -26,13 +38,19 @@ interface Visit {
   askedId: string | null;
   /** Answered, or a save was made: nothing more is asked this visit. */
   done: boolean;
+  /** They said yes: the sentence and the verdict the second answer belongs to. */
+  second: { row: ApiPrinciple; feedbackId: string } | null;
 }
+/** The longest "over" a person can type: the server's bound on it
+    (`PRINCIPLE_OVER_MAX_CHARS`), so the field stops where the save would. */
+export const PRINCIPLE_OVER_MAX = 80;
+
 const visits = new Map<string, Visit>();
 const listeners = new Set<() => void>();
 const key = (profileId: string | null | undefined) => profileId ?? "";
 const visit = (profileId: string | null | undefined): Visit => {
   let found = visits.get(key(profileId));
-  if (!found) { found = { askedId: null, done: false }; visits.set(key(profileId), found); }
+  if (!found) { found = { askedId: null, done: false, second: null }; visits.set(key(profileId), found); }
   return found;
 };
 const tell = () => { for (const listener of listeners) listener(); };
@@ -51,18 +69,36 @@ export function principleVisitDone(profileId: string | null | undefined): void {
   const current = visit(profileId);
   if (current.done) return;
   current.done = true;
+  current.second = null;
   tell();
 }
 
+/** They said yes to `row`: the visit keeps it up for the second answer and asks nothing else. */
+export function principleSaidYes(profileId: string | null | undefined, row: ApiPrinciple, feedbackId: string): void {
+  const current = visit(profileId);
+  if (current.done) return;
+  current.second = { row, feedbackId };
+  tell();
+}
+
+/** The verdict a second answer about `principleId` belongs to, while one is still open. */
+export function principleSecondAnswer(profileId: string | null | undefined, principleId: string): string | null {
+  const second = visits.get(key(profileId))?.second;
+  return second && second.row.id === principleId ? second.feedbackId : null;
+}
+
 /**
- * The one sentence to ask now, or null. The first waiting sentence (by rank)
- * is chosen when the visit first has one, and stays the visit's question even
- * if another arrives meanwhile.
+ * The one sentence to ask now, or null. The first waiting sentence (one that
+ * kept a trade-off before a one-sided one, then by rank) is chosen when the
+ * visit first has one, and stays the visit's question even if another
+ * arrives meanwhile. After a yes it is that sentence still, for the second
+ * answer, whatever the list now says.
  */
 export function principleQuestion(rows: readonly ApiPrinciple[], profileId: string | null | undefined): ApiPrinciple | null {
   const current = visits.get(key(profileId));
   if (current?.done) return null;
-  const waiting = rows.filter((row) => row.proposed).sort((a, b) => a.rank - b.rank);
+  if (current?.second) return current.second.row;
+  const waiting = rows.filter((row) => row.proposed).sort((a, b) => Number(!a.chosenOver) - Number(!b.chosenOver) || a.rank - b.rank);
   const asked = waiting.find((row) => row.id === current?.askedId) ?? waiting[0] ?? null;
   if (asked) visit(profileId).askedId = asked.id;
   return asked;

@@ -38,6 +38,14 @@ export interface ApiPrinciple {
       with another example under this principle ('overlap'). Absent: none. */
   citedSignals: Array<{ id: string; statement: string; examples?: Array<{ text: string; createdAt: string; inspirationId?: string; lit?: LitSpan[]; litFrom?: LitSource }>; reviewExamples?: ApiSignalReviewEvidence[] }>;
   createdAt: string;
+  /** What the statement was chosen over and its exception, as kept at the
+      mint. Sent only to the person's own app; null for a one-sided rule and
+      after they rewrite the sentence. Nothing shows it yet. */
+  chosenOver?: string | null;
+  unlessWhen?: string | null;
+  /** True when the person typed `chosenOver` themselves, beside words they
+      wrote; false when it was grounded in their saves at the mint. */
+  chosenOverByOwner?: boolean;
   disputeId?: string | null;
   /** "Is this you?" has not been answered. Sent only to a read that asks
       for it (`proposed`); the person holds nothing marked this way yet
@@ -136,19 +144,22 @@ export async function fetchPrinciples(options:ProfileScoped&{/** Also the senten
    restoring this function and its caller in `Home.tsx`; the server half needs
    nothing. */
 
-/** PATCH /principles/:id — edit the statement; locks it. */
+/** PATCH /principles/:id — edit the statement; locks it. `chosenOver` is
+    what the person says their own words win over: sent only when they
+    typed one, or null to take theirs away; WAKA never fills it. */
 export async function updatePrinciple(
   principleId: string,
   statement: string,
-  options?:{profile:string;expectedStatementRevision?:string;signal?:AbortSignal},
+  options?:{profile?:string;expectedStatementRevision?:string;signal?:AbortSignal;chosenOver?:string|null},
 ): Promise<ApiPrinciple> {
   const body = await patchJson<{ principle: ApiPrinciple }>(
-    apiPath(`/principles/${encodeURIComponent(principleId)}${options?`?profile=${encodeURIComponent(options.profile)}`:''}`),
-    { statement,...(options?.expectedStatementRevision?{expectedStatementRevision:options.expectedStatementRevision}:{}) },
+    apiPath(`/principles/${encodeURIComponent(principleId)}${options?.profile?`?profile=${encodeURIComponent(options.profile)}`:''}`),
+    { statement,...(options?.expectedStatementRevision?{expectedStatementRevision:options.expectedStatementRevision}:{}),
+      ...(options&&options.chosenOver!==undefined?{chosenOver:options.chosenOver}:{}) },
     "That principle could not be updated",
     options?.signal,
   );
-  if(options&&(!body.principle||body.principle.id!==principleId||body.principle.statement!==statement.trim()||!body.principle.locked||!body.principle.statementRevision))throw new ApiError({status:200,message:'Could not verify the principle update.'});
+  if(options?.profile&&(!body.principle||body.principle.id!==principleId||body.principle.statement!==statement.trim()||!body.principle.locked||!body.principle.statementRevision))throw new ApiError({status:200,message:'Could not verify the principle update.'});
   return body.principle;
 }
 

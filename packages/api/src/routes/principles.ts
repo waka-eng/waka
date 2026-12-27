@@ -61,6 +61,7 @@ import {
   getDefaultModelProvider,
   type ModelProvider,
 } from "../lib/model-provider.js";
+import { PRINCIPLE_OVER_MAX_CHARS } from "../lib/principle-quality.js";
 import {
   PRINCIPLE_MAX_STATEMENT_LENGTH,
   PRINCIPLE_MIN_SIGNALS,
@@ -99,7 +100,14 @@ const declareSchema = z
   })
   .strict();
 
-const editSchema = declareSchema.extend({expectedStatementRevision:z.string().regex(/^[1-9][0-9]{0,18}$/).optional()});
+/* WHAT IT IS CHOSEN OVER, IN THEIR OWN WORDS (principles-find-people, phase
+   4). Optional beside a sentence the person is writing themselves. Absent:
+   the caller said nothing about it. Empty or null: they hold it over nothing
+   they care to name. It is never checked against anything, never judged by a
+   model and never written by WAKA: only its length is bounded, by the same
+   bound the gate puts on a minted option. */
+const editSchema = declareSchema.extend({expectedStatementRevision:z.string().regex(/^[1-9][0-9]{0,18}$/).optional(),
+  chosenOver:z.string().trim().max(PRINCIPLE_OVER_MAX_CHARS,"chosenOver is too long").nullable().optional()});
 
 const reorderSchema = z
   .object({
@@ -132,6 +140,14 @@ export interface PrincipleView {
       example under this principle ('overlap'). Absent when neither is there. */
   citedSignals: Array<{ id: string; statement: string; examples?: Array<{ text: string; createdAt: string; inspirationId?: string; did?: boolean; lit?: LitSpan[]; litFrom?: LitSource }>; reviewExamples?: Array<{answerId:string;sessionId:string;preview:string;createdAt:string}> }>;
   createdAt: string;
+  /** What the statement is chosen over and its exception, as the mint
+      stored them. Only on the person's own list read (`tradeoff`); absent
+      from every other serve, and never in the context pack. */
+  chosenOver?: string | null;
+  unlessWhen?: string | null;
+  /** True when the person typed `chosenOver` themselves (phase 4), false
+      when the mint grounded it in their saves. Served only with it. */
+  chosenOverByOwner?: boolean;
   disputeId?: string | null;
   /** "Is this you?" has not been answered (principle-proposal.ts). Only ever
    * true on a list read with `proposed`; absent from every other serve. */
@@ -143,7 +159,7 @@ export interface PrincipleView {
  * own screen passes it (`GET /api/principles?proposed=1` on a human session);
  * every other caller gets what they hold and nothing else.
  */
-export async function loadPrincipleViews(db: WakaDb, profileId: string, options: { proposed?: boolean } = {}): Promise<PrincipleView[]> {
+export async function loadPrincipleViews(db: WakaDb, profileId: string, options: { proposed?: boolean; tradeoff?: boolean } = {}): Promise<PrincipleView[]> {
   // One statement owns wording, support, verdict and examples. Besides saving
   // round trips, this cannot stamp old wording with newer citations.
   // Personal and agent profiles only (group_id IS NULL). A room mind's
@@ -208,6 +224,7 @@ export async function loadPrincipleViews(db: WakaDb, profileId: string, options:
           return {...x,createdAt:new Date(x.createdAt).toISOString(),...(did?{did:true}:{}),...litOf(full)};}),
         reviewExamples:c.reviewExamples.map(x=>({...x,createdAt:new Date(x.createdAt).toISOString()}))})),
       createdAt:row.createdAt.toISOString(),disputeId:row.disputeId,
+      ...(options.tradeoff?{chosenOver:row.chosenOver,unlessWhen:row.unlessWhen,chosenOverByOwner:row.chosenOverByOwner}:{}),
       ...(row.proposed?{proposed:true}:{}),
     };
   });
@@ -343,14 +360,18 @@ export function createPrincipleRoutes(deps: PrincipleRouteDependencies = {}): Ho
       loadProfile,
     );
     if (!scope.ok) return { error: c.json(scope.body, scope.status) };
-    return { profileId: scope.profileId, proposed: asksThePerson(c, (parsed.data as { proposed?: string }).proposed) };
+    /* The stored trade-off goes to the person at their own app and to
+       nobody else: the same test as a question, whatever the query says. */
+    const session = c.get("session");
+    return { profileId: scope.profileId, proposed: asksThePerson(c, (parsed.data as { proposed?: string }).proposed),
+      tradeoff: session.profile.type === "human" && !session.keyScoped && scope.profileId === session.profile.id };
   };
 
   routes.get("/", async (c) => {
     const resolved = await resolveRead(c, listQuerySchema);
     if ("error" in resolved) return resolved.error;
     const db = getDatabase();
-    const views = await loadPrincipleViews(db, resolved.profileId, { proposed: resolved.proposed });
+    const views = await loadPrincipleViews(db, resolved.profileId, { proposed: resolved.proposed, tradeoff: resolved.tradeoff });
     /* the read side answers for itself: the JSON list is the serve the MCP
        client actually reads, so it is on the record like the rendering */
     await recordConsultation(db, {
@@ -552,7 +573,7 @@ export function createPrincipleRoutes(deps: PrincipleRouteDependencies = {}): Ho
     const updated = await db.transaction(async (tx) => {
       const [before] = await tx
         .select({ statement: principles.statement, lockedAt: principles.lockedAt,statementRevision:principles.statementRevision,
-          state: principles.state, proposed: principleProposed() })
+          state: principles.state, proposed: principleProposed(), chosenOver: principles.chosenOver, chosenOverByOwner: principles.chosenOverByOwner })
         .from(principles)
         .where(
           and(
@@ -563,11 +584,24 @@ export function createPrincipleRoutes(deps: PrincipleRouteDependencies = {}): Ho
         .limit(1).for('update');
       if (!before) return 'missing';
       const expected=parsed.data.expectedStatementRevision?BigInt(parsed.data.expectedStatementRevision):null;
+      /* Their own option beside their own words: what they typed, or
+         nothing. `undefined` is a caller that did not speak of it. */
+      const ownOver=parsed.data.chosenOver===undefined?undefined:parsed.data.chosenOver||null;
+      const sameWords=before.statement===parsed.data.statement&&before.lockedAt!==null;
+      /* The sentence is already theirs and unchanged: only what it is chosen
+         over can differ. That is not a new wording, so the chain, the lock
+         and the revision stay as they are. A replayed save changes nothing. */
+      const overOnly=sameWords&&ownOver!==undefined&&(ownOver!==before.chosenOver||(ownOver!==null&&!before.chosenOverByOwner));
       if(expected!==null&&before.statementRevision!==expected){
-        if(before.statementRevision===expected+1n&&before.statement===parsed.data.statement&&before.lockedAt)return 'saved';
+        if(before.statementRevision===expected+1n&&sameWords&&!overOnly)return 'saved';
         return 'conflict';
       }
-      if(before.statement===parsed.data.statement&&before.lockedAt)return 'saved';
+      if(overOnly){
+        await tx.update(principles).set({chosenOver:ownOver,unlessWhen:null,chosenOverByOwner:ownOver!==null,updatedAt:now})
+          .where(and(eq(principles.id,params.data.principleId),eq(principles.profileId,scope.profileId)));
+        return 'saved';
+      }
+      if(sameWords)return 'saved';
 
       await writePrincipleStatementChain(tx, {
         profileId: scope.profileId,
@@ -582,7 +616,14 @@ export function createPrincipleRoutes(deps: PrincipleRouteDependencies = {}): Ho
         /* NOT QUITE, SAID IN THEIR OWN WORDS, IS A YES (founder, 2026-12-26):
            saving the edit of a sentence still asked of them makes it one
            they hold, from now. A no said first is answered by the edit too. */
-        .set({ statement: parsed.data.statement, lockedAt: now, updatedAt: now,
+        /* THE TRADE-OFF BELONGED TO THE OLD SENTENCE: the words it was
+           about are gone, so it goes with them (principles-find-people,
+           phase 2). Never carried onto words the person wrote, and a later
+           revert does not bring it back: only a mint writes a grounded one.
+           What stands beside the new words is what the person typed with
+           them, marked as theirs, or nothing (phase 4). */
+        .set({ statement: parsed.data.statement, lockedAt: now, updatedAt: now, chosenOver: ownOver ?? null, unlessWhen: null,
+          chosenOverByOwner: Boolean(ownOver),
           ...(before.proposed ? { heldSince: now, ...(before.state === "contested" ? { state: "held" as const } : {}) } : {}) })
         .where(
           and(

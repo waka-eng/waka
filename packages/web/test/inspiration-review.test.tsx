@@ -57,9 +57,11 @@ it('asks through the creature, glasses on only while it asks, even without signa
   await diveIntoReview(world.container,world.step);
   expect(world.container.textContent).toContain('Does this still matter to you?');expect(world.container.textContent).toContain(original.text);
   expect(think,'the glasses are not on while it asks').toHaveBeenLastCalledWith(true);
-  /* The card's source line is the date alone (founder, 2026-11-12: "strip
-     all unnecessary descriptive text across the experience"). */
-  expect(world.container.querySelector('.jar-pick-slip .jar-pick-source')?.textContent).not.toContain('Your inspiration');
+  /* 2026-12-27: the card has no source line at all; the date is the
+     reader's title (it was the date alone since 2026-11-12: "strip all
+     unnecessary descriptive text across the experience"). */
+  expect(world.container.querySelector('.jar-pick-slip .jar-pick-source')).toBeNull();
+  expect(world.container.querySelector('.jar-pick-slip')?.textContent).not.toContain('Your inspiration');
   expect(world.container.textContent).not.toContain('Tap to read all');
   await act(async()=>button('Yes').click());await settle();
   expect(reviewInspiration).toHaveBeenCalledWith(original,VIEWER_ID,'relevant',expect.any(String));
@@ -108,18 +110,24 @@ it('keeps the same original on a failed write and retries with the same request 
   expect(first[2]).toBe('not_relevant');expect(world.container.querySelector('.jar-pick-slip')).toBeNull();
 });
 /* NO "NOT NOW"; OPEN READS IT WHOLE WITHOUT LEAVING (founder, 2026-11-12).
-   The card answers by its row (Not really, Chat about this, Yes); Open lays
+   REPLACED 2026-12-27 (founder: "i also think this design can be prettier";
+   "every single text and design component must earn its place"): the round
+   Chat about this between the two answers. The bubble's foot holds the
+   answers (Yes, Not really, Later); Chat about this is a quiet word in the
+   reader's foot, where the whole save is. Open lays
    the whole inspiration over the review, "<" puts it away onto the same
    card, and Yes from there answers and moves on. */
 it('reads the whole inspiration over the review and answers from there, with no Not now',async()=>{
   await open();
   expect(button('Not now'),'Not now came back').toBeUndefined();
-  expect(world.container.querySelector('button[aria-label="Chat about this"]'),'the row has no Chat about this').not.toBeNull();
+  expect(world.container.querySelector('button[aria-label="Chat about this"]'),'the round chat is back between the answers').toBeNull();
+  expect([...world.container.querySelectorAll('.jar-pick .jar-char-bubble-acts button')].map(b=>b.textContent?.trim())).toEqual(['Yes','Not really','Later']);
   /* A tap on the card reads it all (founder's swipe card, 2026-11-12). */
   const tapCard=()=>act(async()=>{world.container.querySelector<HTMLElement>('.jar-pick-slip')!.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));});
   await tapCard();
   const reader=()=>document.querySelector<HTMLElement>('.waka-review-reader');
   expect(reader()?.textContent).toContain(original.text);
+  expect([...reader()!.querySelectorAll('.waka-review-reader-foot button')].map(b=>b.textContent?.trim())).toEqual(['Yes','Not really','Chat about this']);
   await act(async()=>reader()!.querySelector<HTMLButtonElement>('.waka-surface-back')!.click());
   expect(reader(),'"<" did not put the reader away').toBeNull();
   expect(world.container.querySelector('.jar-pick-slip'),'"<" left the review').not.toBeNull();
@@ -142,8 +150,14 @@ it('limits a mixed sitting to five and reserves two slots for originals',async()
   vi.mocked(listInspirationReviews).mockResolvedValue([original,{...original,id:'original-2'}]);
   vi.mocked(listClaims).mockResolvedValue({claims:Array.from({length:5},(_,i)=>({id:`signal-${i}`,statement:`Signal ${i}`,status:'active',confidence:80,evidenceCount:3,lastEvidenceAt:null,locked:false,unsupported:false,sharedGroupIds:[],createdAt:'2026-08-01T00:00:00Z'})),more:false});
   await open();expect(world.container.textContent).toContain(original.text);
-  await act(async()=>button('Yes').click());await settle();await act(async()=>button('Yes').click());await settle();
+  await act(async()=>button('Yes').click());await settle();
+  /* 2026-12-27: the creature's reply to that yes opens the next question,
+     in the same bubble, and nothing else is said over the card. */
+  expect(world.container.querySelector('.jar-pick [data-reply]')?.textContent,'the reply to a yes was dropped mid-sitting').toBe('Good. I’ll keep it close.');
+  expect(world.container.querySelectorAll('.jar-char-bubble'),'the reply is a second bubble over the card').toHaveLength(1);
+  await act(async()=>button('Yes').click());await settle();
   expect(world.container.textContent).toContain('Signal 0');
+  expect(world.container.querySelector('.jar-pick [data-reply]')?.textContent).toBe('Good. I’ll keep it close.');
   expect(world.container.textContent).not.toContain('Signal 3');
 });
 it('shows nothing when the queue cannot load, and asks again on the next tap',async()=>{
@@ -182,7 +196,9 @@ it('shows no stale signal cards when relevance revalidation fails, and asks agai
    question, the inspiration quoted under it (founder, 2026-11-12). */
 it('opens a chat on the same question, with the inspiration quoted',async()=>{
   await open();
-  await act(async()=>world.container.querySelector<HTMLButtonElement>('button[aria-label="Chat about this"]')!.click());
+  /* 2026-12-27: the chat door is in the reader's foot, a quiet word. */
+  await act(async()=>{world.container.querySelector<HTMLElement>('.jar-pick-slip')!.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));});
+  await act(async()=>[...document.querySelectorAll<HTMLButtonElement>('.waka-review-reader-foot button')].find(b=>b.textContent?.trim()==='Chat about this')!.click());
   for(let i=0;i<20&&!world.container.querySelector('.chat-message--shared');i++)await settle();
   /* The creature sends the inspiration, whole, from its side (founder,
      2026-11-12: "not as me sending it"), and asks under it. */
@@ -197,16 +213,17 @@ it('opens a chat on the same question, with the inspiration quoted',async()=>{
 it('shows a picture save as its picture, not its file name (founder, 2026-11-27)',async()=>{
   vi.mocked(listInspirationReviews).mockResolvedValue([{...original,text:'',attachmentLabel:'IMG_1431.png',photoId:'77777777-7777-4777-8777-777777777777',labelType:'image'}]);
   await open();
-  expect(world.container.querySelector('.waka-review-photo'),'the picture is on the card').not.toBeNull();
+  /* 2026-12-27: the picture stands in the bubble as the one save card. */
+  expect(world.container.querySelector('.jar-pick .waka-ground-save .jar-char-bubble-close-to-photo'),'the picture is on the card').not.toBeNull();
   /* Seen nowhere, but spoken, and still the chat's quote the server binds. */
-  expect(world.container.querySelector('.waka-review-photo + .sr-only')?.textContent).toBe('A photo');
-  const visible=[...world.container.querySelectorAll('.jar-pick-statement, .jar-pick-source')].map(n=>n.textContent).join(' ');
+  expect(world.container.querySelector('.jar-pick .waka-ground-save .sr-only')?.textContent).toBe('A photo');
+  const visible=world.container.querySelector('.jar-pick')?.textContent??'';
   expect(visible).not.toContain('IMG_1431.png');
 });
 it('keeps a link title beside a picture even with no words (code review, 2026-11-27)',async()=>{
   vi.mocked(listInspirationReviews).mockResolvedValue([{...original,text:'',attachmentLabel:'A link',photoId:'77777777-7777-4777-8777-777777777777',labelType:'link'}]);
   await open();
-  expect([...world.container.querySelectorAll('.jar-pick-source')].map(n=>n.textContent)).toContain('A link');
+  expect(world.container.querySelector('.jar-pick .waka-ground-save')?.textContent).toContain('A link');
 });
 it('never shows a file name beside a picture (code review, 2026-11-27)',async()=>{
   vi.mocked(listInspirationReviews).mockResolvedValue([{...original,text:'',attachmentLabel:'scan_0042.pdf',photoId:'77777777-7777-4777-8777-777777777777',labelType:'file'}]);
@@ -215,23 +232,20 @@ it('never shows a file name beside a picture (code review, 2026-11-27)',async()=
 });
 
 /* ═══ THE SITTING'S WAY OUT IS "LATER", OR THE CREATURE (founder, 2026-11-29,
-   over the corner's X) ═══ The question is the creature's, in its bubble;
-   the card is the save itself, never a cream slab. Later leaves without an
-   answer, so the card stays due; the creature takes its glasses off. */
+   over the corner's X) ═══ The question is the creature's, in its bubble.
+   REPLACED 2026-12-27 (founder: "why not centered", "i also think this
+   design can be prettier"): the save on a dark slip hung under a risen
+   creature, with a picture given the room. The save stands IN the bubble,
+   under the question, as the one save card; a press reads it whole. Later
+   leaves without an answer, so the card stays due; the creature takes its
+   glasses off. */
 it('asks in the creature\'s bubble, and leaves by Later or the creature without answering', async () => {
   await open();
   expect(world.container.querySelector('.jar-char-bubble')?.textContent, 'the question is not in the creature\'s bubble').toContain('Does this still matter to you?');
   expect(world.container.querySelector('.jar-pick .waka-review-ask'), 'the question is loose above the card again').toBeNull();
-  expect(world.container.querySelector('.jar-pick.jar-pick--low'), 'the card is not the save').not.toBeNull();
-  /* The save has the room while the creature asks: the block is the
-     review's own (hung under the creature, no bar), and a picture is never
-     cropped to a shape or a fixed thumbnail. */
-  expect(world.container.querySelector('.jar-char-say.jar-char-say--review'), 'the review block is not the review\'s own').not.toBeNull();
-  const { readFileSync } = await import('node:fs'); const { dirname, resolve } = await import('node:path'); const { fileURLToPath } = await import('node:url');
-  const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../src/styles/claims.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-  const img = css.match(/\.jar-pick--photo \.waka-saved-photo\.waka-review-photo > img \{([^}]*)\}/)?.[1] ?? '';
-  expect(img, 'the picture is cropped').toMatch(/object-fit: contain/);
-  expect(img, 'the picture is held to a thumbnail').toMatch(/max-height: min\(46dvh, calc\(var\(--review-room/);
+  expect(world.container.querySelector('.jar-char-bubble.jar-pick .jar-char-bubble-reading + .jar-pick-statement .waka-ground-save')?.textContent, 'the save is not in the bubble under the question').toContain(original.text);
+  expect(world.container.querySelector('.jar-pick--low, .jar-char-say--review'), 'the dark slip under the creature came back').toBeNull();
+  expect(world.container.querySelectorAll('.jar-char-bubble'), 'the creature has two bubbles up').toHaveLength(1);
   expect(document.querySelector('.waka-surface-strip .waka-surface-back'), 'the corner X came back').toBeNull();
   const think = vi.spyOn(sim(), 'think');
   await act(async () => button('Later').click()); await settle();
