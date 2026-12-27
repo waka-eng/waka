@@ -1826,6 +1826,13 @@ measures and no third: one column is the bar's 560, more than one is
 1120 past 1600; both are replaced by `--wide`. Trash stays on 560. Held by
 `test/wide-measure.test.ts`.
 
+2026-12-27, decision 3 (made on the founder's behalf). The converged save
+card (12 by 16, audit SAV-06) reached home's tiles too, where two or three
+stand side by side about 100px wide at 390: a title lost 12px of its measure
+and clipped. The tile keeps the card's corners and fill and its own tighter
+room, 8 by 10 (`--save-tile-pad`). A ruling for the class has to name the
+members it does not fit. Held by `test/wide-measure.test.ts`.
+
 ## Law 8 — A control's handler must be reachable, and a test must press it
 
 > The one-press return to the top of mind rendered, read "Your top of mind",

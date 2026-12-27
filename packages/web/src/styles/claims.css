@@ -9304,7 +9304,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    never deletes. */
 .waka-ground-saves { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--sp-6); align-self: stretch; flex: none; }
 .waka-ground-saves > .waka-ground-save {
-  position: relative; display: block; box-sizing: border-box; width: 100%; height: calc(var(--t-ui) * var(--bubble-lh) * 2 + var(--sp-8) * 2); margin-top: 0; padding: var(--save-card-pad); overflow: hidden;
+  position: relative; display: block; box-sizing: border-box; width: 100%; height: calc(var(--t-ui) * var(--bubble-lh) * 2 + var(--sp-8) * 2); margin-top: 0; padding: var(--save-tile-pad); overflow: hidden;
   font-family: inherit;
 }
 .waka-ground-saves > .waka-ground-save:disabled { cursor: default; }
