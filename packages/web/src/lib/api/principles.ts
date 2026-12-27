@@ -32,7 +32,7 @@ export interface ApiPrinciple {
   supportChanged?: boolean;
   heldSince: string | null;
   conflictsWithId: string | null;
-  citedSignals: Array<{ id: string; statement: string; examples?: Array<{ text: string; createdAt: string }>; reviewExamples?: ApiSignalReviewEvidence[] }>;
+  citedSignals: Array<{ id: string; statement: string; examples?: Array<{ text: string; createdAt: string; /** The save itself (absent from an older server). */ inspirationId?: string }>; reviewExamples?: ApiSignalReviewEvidence[] }>;
   createdAt: string;
   disputeId?: string | null;
   /** "Is this you?" has not been answered. Sent only to a read that asks
