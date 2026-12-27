@@ -253,6 +253,15 @@ between. **Leaving returns you to the door you came in by.** Where else to
 look: `RequireAuth`'s `confirmedRef` does not survive that remount, so a
 session that ends by itself may meet the same first-run door; not changed
 here (sign-out ordering is held by docs/plans/session-expiry.md).
+2026-12-27, the desktop audit, DEL-01, *"After a delete nothing is said and
+nothing on the saves sheet tells where it went; recovery lives under
+Settings → Trash."* The Undo line stays gone (2026-11-26, by ruling). While
+Trash holds something, the saves list ends in the one word Trash, in the
+sheet's own look for a word that acts (`MoreLine`'s), and Trash entered
+there goes back there by its "<" and by Escape; entered from Settings it
+goes back to Settings as before. With Trash empty there is no word. **A
+thing that left a place is reachable from that place.** Held by
+`test/saves-rows.test.tsx`. Where else: a deleted chat has no Trash at all.
 
 ---
 
@@ -716,6 +725,16 @@ report that a field is empty. **A time shown to decide something is the
 state that decides it.** Where else to look: Developer still says the day a
 tool last read ("Dec 26"), under the standing ruling that a calendar date is
 a label (`dateWords`); an opened save's stamp.
+
+2026-12-27, the desktop audit, SAV-05, *"Saves search with no result offers
+two ways to clear"*: the field's own x and, 700px to its left, the words
+"Clear search". The x is the way; the words are gone, with `worldClearSearch`
+from both catalogues. "Clear filters" stays only for what the x does not
+clear (a tag, a reading's saves). Trash's search field went the same day
+(TRASH-01: *"Search field ... is present though the shelf holds three
+things"*): a month of deletes at most is read, not searched. Replaces "Trash
+keeps its field" (2026-12-27, the past-chats pass). Held by
+`test/saves-rows.test.tsx` and `test/deleted-shelf.test.tsx`.
 
 ---
 
@@ -1311,6 +1330,53 @@ browser's own; Terms and Privacy inside Settings are English prose in a
 fourth size (the founder's text, not touched); the public profile and the
 cohort console still draw their own buttons.
 
+2026-12-27, the desktop audit, batches B and C (saves rows, Trash).
+SAV-01, *"A save that is only a link or only a voice note is a blank card in
+the saves list"* and A11Y-01, *"Screen-reader names in English inside the
+Korean product"*: the row drew the person's words or a picture and, having
+neither, drew nothing but an English word for a screen reader. Every kind
+draws something true of it now, with the marks the notepad already uses: a
+link its mark and its title (with no title, its host, never the raw
+address), a recording its mark and the word for one, a file its mark and its
+name (`keptLines`, `ArchiveDays.tsx`); the words come from `attachmentLabel`,
+so what is heard is what is seen. A recording's transcript is not shown: the
+server keeps it off every list (2026-11-28). **A save that cannot be seen is
+deleted to the eye.** SAV-06, *"Save card radius and padding are not the
+converged ones ... Rows are 41px tall for one line"*: `--save-card-r` is 20
+and the padding 12 by 16, changed once in `system.css` for every surface
+that wears the card (replaces 14 and 8/10, 2026-12-26). TRASH-01, *"Trash is
+a ruled table with 12px acts at the far right and four type sizes"*: Trash
+is the thread and the card the saves are (`ThreadDay`, `TrashRow`), by the
+day each was deleted, on the bar's column (title, rows and "<" from one left
+edge: 440 at 1440), in three sizes (the title as the sheet says its month,
+the saves, the small step). Restore and Delete for good are rows of the
+row's ⋯, the menu a past chat's Delete is in; the card's own press opens it
+too, because a finger has no hover and a deleted save cannot be opened.
+Delete for good still asks in place, on one line under the card. A deleted
+picture is named "Photo" with the picture mark, never by its file name.
+Replaced: "HAIRLINES, AND NO SHAPE AROUND THEM" for Trash; the two verbs at
+the row's far end and "on a phone they go under the words" (2026-11-26,
+2026-11-27); the centred grey title on this page. SAV-05, *"the empty list
+is one 13px grey line in the corner of an empty screen"*: said once on the
+centre line, as the empty chats list says it. TRB-02, *"nothing is said. The
+list simply shows."*: an address to a save that is not here says "That
+inspiration isn’t here anymore." (그 메모는 이제 없어요.) where the list begins, and a
+refused delete says so on that same line; it was a boxed pill held at the
+sheet's foot, the one trouble on the sheet said elsewhere in another shape
+(`.waka-over-undo`, removed). **An address that leads nowhere, and an act
+that did not happen, each say so in one line where the content begins.**
+Also, for every row with a ⋯ (the past chats too): the words now stop short
+of it (measured at 1440: they ran to 968 under a ⋯ whose box starts at 952;
+the rule that kept them clear lost to the card's own padding). Held by
+`test/saves-rows.test.tsx`, `test/deleted-shelf.test.tsx`. Where else, still
+open: the opened save's own names for an unnamed picture or recording are
+English (`lib/data.ts`, "Photo" / "Recording", the note page's branch); the
+empty list is not yet said by the creature (the audit's proposal), because
+the sheet has no creature; Trash cannot draw a deleted picture, since the
+server's list of deleted saves carries only that there was one; the
+"30 days" in Trash's one line is a numeral, left for the founder to rule.
+Not verified: on the founder's own browser; against a live stack.
+
 ---
 
 ## Law 6 — Nothing moves unless the user moved it, and nothing is measured once
@@ -1572,6 +1638,21 @@ uncalled; `test/walk-three.test.tsx` now holds that nothing calls it).
 Replaced: "the creature rises for a review sitting only" (2026-11-29, and
 the third walk's reading of it on 2026-12-26). It still steps aside for the
 "why not" panel, which is the next thing to bring over.
+2026-12-27, the desktop audit, SAV-02, *"A picture save in the list is a
+788px card that is 80% empty, and it grows from 226 to 376px when the
+picture loads"*: a tall picture was given a taller frame on its `load`, so
+every row under it jumped when its bytes landed. The list carries no
+dimensions, so every picture stands in one frame from the first paint
+(`--frame-w` by `--frame-h`); a tall one is only read from its top in that
+frame, which moves nothing (measured at 1440: 234 before the bytes and
+after). On a desk a picture's card is as wide as what it holds, up to the
+column; a card of words keeps the column. **A box is reserved before what
+fills it arrives, or the arrival moves the page.** Replaced: "a tall picture
+gets a taller frame once it has loaded" (2026-11-30). Held by
+`test/archive-days.test.tsx` and `test/saves-rows.test.tsx`. Where else,
+still open: a picture at its own proportion in the list (as the opened save
+draws it) needs the list to carry width and height, which is the server's
+to add.
 
 ---
 

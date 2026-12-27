@@ -28,9 +28,12 @@
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
+import { HomeActionIcon } from "./HomeActionIcon";
 import { leadPicture, onlyAttachments, SavedPhoto } from "./SavedPhoto";
 import { archiveMonths, dayKey, lightLevel, monthKey, type ArchiveMonth } from "../lib/archive-days";
 import { dayWords, monthWords } from "../lib/words";
+import type { ApiAttachmentSummary } from "../lib/api";
+import { attachmentLabel } from "../lib/attachment-label";
 import type { Inspiration } from "../lib/data";
 import type { SupportedLocale } from "../lib/locales";
 import { textLang } from "../lib/text-lang";
@@ -71,7 +74,42 @@ export function ThreadDay({ label, count, today = false, day, level = 4, childre
   );
 }
 
-function SaveRow({ row, onOpen }: { row: Inspiration; onOpen: (row: Inspiration) => void }): JSX.Element {
+/**
+ * ═══ WHAT A SAVE WITH NO WORDS IS (audit SAV-01, 2026-12-27) ═══
+ * "A save that is only a link or only a voice note is a blank card in the
+ * saves list." The row drew the person's words or a picture and, having
+ * neither, drew nothing: its only text was for a screen reader, and that
+ * was English ("Recording") in the Korean product (A11Y-01). A save that
+ * cannot be seen is deleted to the eye. Every kind now draws something true
+ * of it, with the marks the notepad already uses for the same three things
+ * (`HomeActionIcon`: link, record, file):
+ *
+ *   a link       its mark and what the page called itself; with no title,
+ *                where it is from (the host), never the raw address
+ *   a recording  its mark and the word for one. What was said in it never
+ *                rides on a list (the server's rule, 2026-11-28), and its
+ *                stored name is a file name nobody chose
+ *   a file       its mark and its own name
+ *
+ * Words in the reader's language come from `attachmentLabel`, so the name a
+ * screen reader hears is the name on screen.
+ */
+type Kept = { id: string; kind: "link" | "record" | "file"; lead: string; from: string | null };
+const isAddress = (value: string) => /^https?:\/\//i.test(value);
+const hostOf = (value: string) => { try { return new URL(value).hostname.replace(/^www\./, ""); } catch { return null; } };
+export function keptLines(attachments: readonly ApiAttachmentSummary[], locale: SupportedLocale): Kept[] {
+  return attachments.filter((item) => item.type !== "image").map((item) => {
+    const label = item.label?.trim() ?? "";
+    if (item.type === "audio") return { id: item.id, kind: "record", lead: attachmentLabel(locale, "audio"), from: null };
+    /* An unnamed upload's label is its address in storage: say what it is. */
+    if (item.type === "file") return { id: item.id, kind: "file", lead: attachmentLabel(locale, "file", isAddress(label) ? null : label), from: null };
+    const host = hostOf(item.url ?? (isAddress(label) ? label : ""));
+    const titled = label && !isAddress(label) && label !== host;
+    return { id: item.id, kind: "link", lead: titled ? label : host ?? label, from: titled ? host : null };
+  });
+}
+
+function SaveRow({ row, locale, onOpen }: { row: Inspiration; locale: SupportedLocale; onOpen: (row: Inspiration) => void }): JSX.Element {
   const words = row.preview.trim();
   const picture = leadPicture(row.attachments);
   /* EVERY PICTURE OF THE SAVE, the one with read words first. On a desk
@@ -83,11 +121,17 @@ function SaveRow({ row, onOpen }: { row: Inspiration; onOpen: (row: Inspiration)
   const wordless = onlyAttachments(row.preview, row.attachments);
   /* A save that is only pictures says the first line read off it, or
      nothing: no scene description, no "Photo". Its name stays for a screen
-     reader. */
+     reader, in the reader's language. */
   const shown = wordless ? picture?.line ?? null : words;
-  /* A TALL PICTURE (a phone screenshot, narrower than 0.6 of its height) gets
-     a taller frame, so what is written in it reads; its shape is only known
-     once it has loaded, from the image itself. */
+  const kept = wordless ? keptLines(row.attachments, locale) : [];
+  /* ═══ A PICTURE'S BOX IS RESERVED, AND NEVER CHANGES (audit SAV-02,
+     2026-12-27) ═══ "it grows from 226 to 376px when the picture loads": a
+     tall picture was given a taller frame once its bytes had landed, so
+     every row under it jumped. The list carries no dimensions, so every
+     picture stands in the one frame from the first paint; a tall one (a
+     phone screenshot) is only read from its top, where its words start,
+     which moves nothing. Replaces "A TALL PICTURE ... gets a taller frame"
+     (2026-11-30). */
   const [tall, setTall] = useState<ReadonlySet<string>>(() => new Set());
   const [frames, setFrames] = useState<HTMLSpanElement | null>(null);
   useEffect(() => {
@@ -109,15 +153,23 @@ function SaveRow({ row, onOpen }: { row: Inspiration; onOpen: (row: Inspiration)
         {pictures.length ? (
           <span className="waka-days-pictures" ref={setFrames}>
             {pictures.map((id, at) => (
-              <span key={id} className={`waka-days-frame${tall.has(id) ? " waka-days-frame--tall" : ""}`} data-picture={id}>
+              <span key={id} className="waka-days-frame" data-picture={id} data-tall={tall.has(id) ? "" : undefined}>
                 <SavedPhoto id={id} className={at === 0 ? "waka-list-photo waka-days-photo" : "waka-days-photo waka-days-photo--more"} />
               </span>
             ))}
           </span>
         ) : null}
-        {shown
-          ? <span className="waka-list-lead waka-thread-words waka-days-words" lang={textLang(shown)}>{shown}</span>
-          : <span className="sr-only">{words}</span>}
+        {shown ? <span className="waka-list-lead waka-thread-words waka-days-words" lang={textLang(shown)}>{shown}</span> : null}
+        {kept.map((item) => (
+          <span key={item.id} className="waka-days-kept" data-kept={item.kind}>
+            <HomeActionIcon kind={item.kind} className="waka-days-kept-mark" />
+            <span className="waka-days-kept-words">
+              <span className="waka-list-lead waka-thread-words" lang={textLang(item.lead)}>{item.lead}</span>
+              {item.from ? <span className="waka-list-meta">{item.from}</span> : null}
+            </span>
+          </span>
+        ))}
+        {!shown && !kept.length ? <span className="sr-only">{attachmentLabel(locale, "image")}</span> : null}
       </button>
     </li>
   );
@@ -289,7 +341,7 @@ export function ArchiveDays({ rows, now, locale, onOpen, pinned = false, onActiv
               <div className="waka-days-thread">
                 {month.days.map((day) => (
                   <ThreadDay key={day.key} label={dayWords(day.ms, locale)} count={day.rows.length} today={day.key === today} day={day.key}>
-                    {day.rows.map((row) => <SaveRow key={row.id} row={row} onOpen={onOpen} />)}
+                    {day.rows.map((row) => <SaveRow key={row.id} row={row} locale={locale} onOpen={onOpen} />)}
                   </ThreadDay>
                 ))}
               </div>

@@ -187,7 +187,12 @@ describe('the thread', () => {
     expect(day.querySelectorAll('.waka-days-frame'), 'both pictures, side by side in one row').toHaveLength(2);
   });
 
-  it('gives a tall picture (a screenshot) a taller frame once it has loaded', async () => {
+  /* A PICTURE'S BOX NEVER CHANGES ONCE DRAWN (audit SAV-02, 2026-12-27: "it
+     grows from 226 to 376px when the picture loads"). This case held the
+     ruling it replaces, "a tall picture gets a taller frame once it has
+     loaded" (2026-11-30): a tall picture is now only read from its top, in
+     the one frame every picture stands in. */
+  it('keeps a tall picture (a screenshot) in the one frame once it has loaded, read from its top', async () => {
     state.rows = [{ ...save('shot', on(10, 29), ''), attachments: [{ id: 'shot-1', type: 'image' }, { id: 'wide-1', type: 'image' }] }];
     await show();
     const loaded = (id: string, width: number, height: number) => {
@@ -197,10 +202,13 @@ describe('the thread', () => {
       frame.querySelector('.waka-saved-photo')!.append(image);
       return act(async () => { image.dispatchEvent(new Event('load')); });
     };
+    const before = [...host.querySelectorAll('[data-picture]')].map(frame => frame.className);
     await loaded('shot-1', 1170, 2532);
     await loaded('wide-1', 1600, 1200);
-    expect(host.querySelector('[data-picture="shot-1"]')!.classList.contains('waka-days-frame--tall')).toBe(true);
-    expect(host.querySelector('[data-picture="wide-1"]')!.classList.contains('waka-days-frame--tall')).toBe(false);
+    expect([...host.querySelectorAll('[data-picture]')].map(frame => frame.className), 'a frame changed its box when its picture landed').toEqual(before);
+    expect(before).toEqual(['waka-days-frame', 'waka-days-frame']);
+    expect(host.querySelector('[data-picture="shot-1"]')!.hasAttribute('data-tall')).toBe(true);
+    expect(host.querySelector('[data-picture="wide-1"]')!.hasAttribute('data-tall')).toBe(false);
   });
 
   it('opens a save into its note on a press', async () => {
