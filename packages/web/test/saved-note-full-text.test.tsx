@@ -417,7 +417,7 @@ it('reopens every saved photo, recording and file through an owned read URL', as
   expect(host.querySelector('audio')?.getAttribute('src')).toBe('https://bucket.test/recording');
   /* 2026-12-27 (audit NOTE-05): the recording is played by the page's own
      press, not the browser's white player, so the element has no
-     \`controls\` and the press beside it carries the name. */
+     `controls` and the press beside it carries the name. */
   expect(host.querySelector('audio')?.hasAttribute('controls')).toBe(false);
   expect(host.querySelector('.waka-voice-press')?.getAttribute('aria-label')).toBe('Play Recording.m4a');
   const file = [...host.querySelectorAll('a')].find(link => link.textContent === 'notes.txt');
