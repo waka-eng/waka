@@ -407,7 +407,7 @@ Sign-in throttle, sign-up ceilings, upload quotas (`lib/attachment-uploads.ts`),
 chat and recall limits (`lib/chat-rate-limit.ts`, `lib/recall-budget.ts`),
 per-account and per-cohort model ceilings that hold work without refusing a
 save (`lib/model-budget.ts`, `COHORT_MODEL_CEILING_USD`: USD 1 and USD 35 a
-month, confirmed 2026-12-27; since then a model call made while answering a
+month, set 2026-12-27 on the founder's behalf (not yet reviewed by them); since then a model call made while answering a
 signed-in request is refused at a ceiling too, `lib/model-spend-meter.ts`).
 They cover cohort members while `WAKA_COHORTS` is on. Provider
 invoices have alerts, not a hard stop (`docs/operations/model-routing.md`).

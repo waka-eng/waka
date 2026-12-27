@@ -109,7 +109,7 @@ export function assessModelBudget(usage: AccountModelUsage, now: Date): ModelBud
  * A cohort's monthly model ceilings in US dollars (ruling 4 of goal
  * `the-week-comes-home`), read by `cohort-spend.ts`.
  *
- * CONFIRMED 2026-12-27 as proposed: US$1 an account, US$35 a cohort, a
+ * SET 2026-12-27 as proposed, by the builder at the founder's instruction to decide open items (the founder has not reviewed the numbers): US$1 an account, US$35 a cohort, a
  * calendar month (UTC). The cohort's $35 is the least the goal's cost table
  * says January needs (about $30 for 150 students, plus recordings); the
  * account's $1 is five times one student's estimated week. A change is a
