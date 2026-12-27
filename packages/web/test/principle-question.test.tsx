@@ -29,14 +29,16 @@ const row = (id: string, rank: number, proposed = true): ApiPrinciple => ({ id, 
 let host: HTMLDivElement, root: Root;
 const answered = vi.fn();
 const press = async (answer: string) => { await act(async () => { host.querySelector<HTMLButtonElement>(`[data-answer="${answer}"]`)!.click(); }); };
-async function mount(variant: 'bubble' | 'card', locale: 'en-US' | 'ko-KR' = 'en-US') {
+async function mount(variant: 'bubble', locale: 'en-US' | 'ko-KR' = 'en-US') {
   await act(async () => { root.render(<PrincipleQuestion row={row('a', 1)} locale={locale} profileId="p1" variant={variant} onAnswered={answered} />); });
 }
 beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); vi.clearAllMocks(); principleVisitOpened(); });
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 
-describe.each(['bubble', 'card'] as const)('the question as a %s', variant => {
+/* ONE FORM (founder, 2026-12-27, "이것도 진짜 못생김.."): the Principles place asks in the creature's
+   bubble as home does; the `card` form this block also ran against is gone. */
+describe.each(['bubble'] as const)('the question as a %s', variant => {
   it('shows the label, the sentence and exactly three controls, in both languages', async () => {
     await mount(variant);
     expect(host.textContent).toContain('Is this you?');

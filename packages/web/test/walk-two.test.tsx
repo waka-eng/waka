@@ -109,7 +109,13 @@ it("trouble is one line where the content would have begun, and its retry is 44p
   }
 });
 
-it("a past chat does not print Delete on every row; a pull or a hold shows one row's", async () => {
+/* REPOINTED 2026-12-27 (founder, on a desktop with a mouse: "삭제 위치도 좀
+   이상하고"). What this case holds is unchanged: a past chat does not print
+   Delete on every row, and a pull or a hold reaches one row's. What is
+   reached is the row's own menu now, with Delete in it, where it was the
+   word laid over the card's corner (`test/past-chats-desktop.test.tsx` holds
+   the placement, for a mouse and a keyboard). */
+it("a past chat does not print Delete on every row; a pull or a hold opens one row's menu", async () => {
   vi.mocked(listConversations).mockResolvedValue({ conversations: [
     { id: "a", profileId: "p", revision: 1, updatedAt: "2026-10-23T12:00:00Z", preview: "First" },
     { id: "b", profileId: "p", revision: 1, updatedAt: "2026-10-23T11:00:00Z", preview: "Second" },
@@ -120,26 +126,33 @@ it("a past chat does not print Delete on every row; a pull or a hold shows one r
   const rows = [...host.querySelectorAll<HTMLLIElement>(".waka-rail-item")];
   expect(rows).toHaveLength(2);
   expect(rows.filter((row) => row.hasAttribute("data-reached"))).toHaveLength(0);
-  /* The word is in the row for a keyboard and a screen reader; where nothing
+  expect(host.textContent, "Delete is printed on a row at rest").not.toContain("Delete");
+  /* The ⋯ is in the row for a keyboard and a screen reader; where nothing
      hovers it is unseen and takes no press until its row is reached. */
-  expect(claims).toMatch(/@media \(hover: none\) \{\s*\.waka-rail-item:not\(\[data-reached\], :focus-within\) > \.waka-rail-del \{ pointer-events: none; \}/);
-  expect(claims, "the rule that printed it on every row is back").not.toMatch(/@media \(hover: none\) \{\s*\.waka-rail-del \{ color: var\(--muted\)/);
+  expect(claims).toMatch(/@media \(hover: none\) \{\s*\.waka-rail-item:not\(:focus-within, \[data-reached\]\) > \.waka-row-acts > \.waka-row-more \{ pointer-events: none; \}/);
+  expect(claims, "the word laid over the card is back").not.toContain(".waka-rail-del");
 
   const pointer = (type: string, x: number): Event => {
     const event = new MouseEvent(type, { bubbles: true, clientX: x, clientY: 10 });
     Object.defineProperties(event, { pointerId: { value: 1 }, pointerType: { value: "touch" } });
     return event;
   };
-  await act(async () => { rows[0]!.dispatchEvent(pointer("pointerdown", 200)); rows[0]!.dispatchEvent(pointer("pointermove", 160)); rows[0]!.dispatchEvent(pointer("pointerup", 160)); });
-  expect(rows[0]!.hasAttribute("data-reached"), "a pull left did not show Delete").toBe(true);
+  const card = rows[0]!.querySelector<HTMLButtonElement>(".waka-list-row")!;
+  await act(async () => { card.dispatchEvent(pointer("pointerdown", 200)); card.dispatchEvent(pointer("pointermove", 160)); card.dispatchEvent(pointer("pointerup", 160)); });
+  expect(rows[0]!.hasAttribute("data-reached"), "a pull left did not open the row's menu").toBe(true);
+  expect(rows[0]!.querySelector('[role="menu"] [role="menuitem"]')?.textContent).toBe("Delete");
   expect(rows[1]!.hasAttribute("data-reached")).toBe(false);
-  /* The press that ends the pull opens nothing, and the next one puts it away. */
-  await act(async () => rows[0]!.querySelector<HTMLButtonElement>(".waka-list-row")!.click());
+  /* The press that ends the pull opens nothing, and the next one only puts the menu away. */
+  await act(async () => card.click());
   expect(open).not.toHaveBeenCalled();
-  await act(async () => rows[0]!.querySelector<HTMLButtonElement>(".waka-list-row")!.click());
+  expect(rows[0]!.hasAttribute("data-reached")).toBe(true);
+  await act(async () => { card.dispatchEvent(pointer("pointerdown", 200)); card.dispatchEvent(pointer("pointerup", 200)); card.click(); });
   expect(rows[0]!.hasAttribute("data-reached")).toBe(false);
   expect(open).not.toHaveBeenCalled();
-  await act(async () => rows[0]!.querySelector<HTMLButtonElement>(".waka-list-row")!.click());
+  /* A later press is its own press (the list matches a press to the menu it
+     closed by when they happened, 80ms apart at most). */
+  await new Promise((done) => setTimeout(done, 120));
+  await act(async () => { card.dispatchEvent(pointer("pointerdown", 200)); card.dispatchEvent(pointer("pointerup", 200)); card.click(); });
   expect(open).toHaveBeenCalledWith("a");
 });
 

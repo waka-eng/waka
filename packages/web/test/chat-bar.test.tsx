@@ -77,7 +77,7 @@ afterEach(() => { world?.unmount(); world = undefined; vi.clearAllMocks(); vi.us
 async function settle() {
   for (let turn = 0; turn < 8; turn += 1) { await world!.step(100); await act(async () => { await vi.advanceTimersByTimeAsync(100); }); }
 }
-const row = (name: string) => [...world!.container.querySelectorAll<HTMLButtonElement>('.waka-dock .waka-dock-item, .waka-surface-back, .waka-home-bar button, .waka-over-new')]
+const row = (name: string) => [...world!.container.querySelectorAll<HTMLButtonElement>('.waka-dock .waka-dock-item, .waka-surface-back, .waka-home-bar button, .chat-list-new')]
   .find((node) => node.textContent?.trim() === name);
 
 /** A new chat, opened the way a person opens one: the bar's Chat on Now. */
@@ -215,7 +215,9 @@ describe('a chat writes in one input pill, and leaves by "Back" on its row', () 
     expect(list.getAttribute('data-motion'), 'Past chats faded in from a chat').toBeNull();
     expect(list.querySelector('textarea, .chat-paper, .chat-composer'), 'a chat composer stands on Past chats').toBeNull();
     /* Its bar is the chat's bar (`ChatBar`): Back to now and New chat, no tools. */
-    expect([...list.querySelectorAll<HTMLButtonElement>('.chat-bar button')].map(b => b.textContent?.trim())).toEqual(['Back', 'New chat']);
+    /* New chat is home's round Chat at the end of the bar's line (founder,
+       2026-12-27: "새 대화도 버튼 좀 쓸데없이 큰 듯"): a glyph, named by its label. */
+    expect([...list.querySelectorAll<HTMLButtonElement>('.chat-bar button')].map(b => b.getAttribute('aria-label') ?? b.textContent?.trim())).toEqual(['Back', 'New chat']);
     expect(list.querySelector('.waka-surface-back'), 'the list kept a corner X').toBeNull();
     await act(async () => listBackToNow()!.click()); await settle();
     expect(open(), 'Past chats\' Back to now did not go home').toBeNull();

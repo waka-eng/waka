@@ -1374,7 +1374,9 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
       (!active || row.category === active) &&
       (!focused || focused.has(row.id)));
   }, [searching, search.rows, hiddenSearchIds, rows, needle, active, focus]);
-  const resetFilters = () => { clearFilters(); onClearFocus?.(); field.current?.focus({ preventScroll: true }); };
+  /* The field stays, with the caret, once its words are cleared: it is the
+     glyph again only when left empty (2026-12-27). */
+  const resetFilters = () => { clearFilters(); onClearFocus?.(); setFinding(true); field.current?.focus({ preventScroll: true }); };
   /**
    * NOW, ONE CLOCK FOR THE WHOLE RENDER RATHER THAN ONE PER ROW.
    *
@@ -1450,7 +1452,14 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
      chips stay while the thread scrolls; search is a glyph that opens into
      the field, and closes again when it is left empty. */
   const pinned = narrow && !shelfOn;
-  const findOpen = !pinned || finding || Boolean(query);
+  /* SEARCH IS A GLYPH UNTIL IT IS ASKED FOR, ON A DESK TOO (2026-12-27; the
+     past-chats list's rule, written for both). On a desk the field stood
+     open over the whole column, the heaviest thing on a sheet of five
+     saves; it is the phone's glyph now, at the end of the top's line, and
+     opens into the field in that same line, so nothing under it moves.
+     Trash keeps its field, as before. Replaces, for the field only, "on a
+     desk it is search and the chips" (2026-11-30). */
+  const findOpen = shelfOn || finding || Boolean(query);
   const pinMonths = useMemo(() => daysMonths(shown, now), [shown, now]);
   const pinMonth = pinMonths.find(month => month.key === activeMonth) ?? pinMonths[0]!;
   /* Held on a desk too, but never in Trash, whose own head is held. */
@@ -1506,6 +1515,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                       aria-label={say("worldInspirationsSearchClear")}
                       onClick={() => {
                         setQuery("");
+                        setFinding(true);
                         field.current?.focus();
                       }}
                     />

@@ -588,7 +588,7 @@ const RENAMED: Record<string, string> = { "Save an inspiration": "Save an inspir
 export async function openSavesSheet(container: HTMLElement): Promise<HTMLElement> {
   if (!container.querySelector(".waka-home-bar")) await closeOverlay(container);
   for (let turn = 0; turn < 40; turn += 1) {
-    const page = container.querySelector<HTMLElement>(".waka-over:has(.waka-over-search)");
+    const page = container.querySelector<HTMLElement>(".waka-over:has(.waka-over-search, .waka-days-find-open)");
     if (page) return page;
     const pull = container.querySelector<HTMLButtonElement>(".waka-home-bar-saves:not([data-none])");
     if (pull) await act(async () => pull.click());
