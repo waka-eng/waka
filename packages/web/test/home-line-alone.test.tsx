@@ -161,8 +161,14 @@ it('nowhere on home are save tiles drawn under a line without a press, except ri
   const home = readFileSync(resolve(here, '../src/pages/Home.tsx'), 'utf8').replace(/\{\/\*[\s\S]*?\*\/\}|\/\*[\s\S]*?\*\//g, '');
   const reading = readFileSync(resolve(here, '../src/components/ReadingBubbleText.tsx'), 'utf8').replace(/\{\/\*[\s\S]*?\*\/\}|\/\*[\s\S]*?\*\//g, '');
   const uses = (source: string, tag: string) => [...source.matchAll(new RegExp(`(.{0,60})<${tag}\\b`, 'g'))].map(match => match[1]!.trim());
-  /* the shared tile: only behind a press */
-  expect(uses(home, 'GroundSaves')).toEqual(['{hunchSaves.open ?']);
+  /* the shared tile under a LINE: only behind a press. The one other use is
+     not a line home says at rest: it is the review sitting's question
+     ("Is this you?", `ClaimSlip`, ruled the same day, 2026-12-27), which the
+     person entered by a press and answers by its saves. It is named here
+     so a third use has to be argued for. */
+  const drawn = [...home.matchAll(/(\{[^{}<]*\? )?<GroundSaves saves=\{(\w+)\}/g)].map(match => [match[2], (match[1] ?? '').trim()]);
+  expect(drawn).toEqual([['claimGrounds', ''], ['hunchGrounds', '{hunchSaves.open ?']]);
+  expect(home).toMatch(/<ClaimSlip[\s\S]*?<GroundSaves saves=\{claimGrounds\}[\s\S]*?<\/ClaimSlip>/);
   expect(uses(reading, 'GroundSaves')).toEqual(['{hasSaves && saves.open ?']);
   /* the pair after a save: only while that save's reaction stands */
   expect(uses(home, 'LinkedSave')).toEqual(['{keptLink ?']);

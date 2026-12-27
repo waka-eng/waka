@@ -580,7 +580,10 @@ stays removed. Held by `test/home-line-alone.test.tsx`,
 opens still draws the tiles under the line at rest, and an opened principle
 draws its saves under the statement; both are the same "two things to read"
 and neither lights the shared words yet, though the server sends the spans
-for a principle. The earlier save after a save (`LinkedSave`) does not light
+for a principle. The review sitting's question (`ClaimSlip`, 2026-12-27)
+draws its saves under the statement too; it is a question the person
+opened and answers by those saves, so it was left, and named in the test.
+The earlier save after a save (`LinkedSave`) does not light
 `lit` / `ownLit` yet either. A reading written before 2026-12-26 that is
 both long and has saves scrolls in the bubble when opened; it no longer
 opens in the middle of the screen. **And the two lines**: the writer is
