@@ -204,7 +204,10 @@ export function PrincipleShare({scope,id,name,locale,onClose,onChoose}:{scope:Pr
         </div></div>
       </>:null}
       </div>
-      {source&&draft&&rows?<footer><button type="button" className={canShare?undefined:'jar-share-primary'} disabled={!ready||busy} onClick={download}>{say('worldShareDownload')}</button>{canShare?<button type="button" className="jar-share-primary" disabled={!ready||busy} onClick={()=>void share()}>{say('worldShareSheet')}</button>:null}
+      {/* THE ACT IS THE WORD "SHARE", as on a save and the week (audit SHARE-02,
+          2026-12-27); it was a white square button. Where the device cannot
+          share, "Download image" is the one act and wears the ink. */}
+      {source&&draft&&rows?<footer><span className="jar-share-actions">{canShare?<button type="button" className="jar-share-word" aria-label={say('worldShareSheet')} disabled={!ready||busy} onClick={()=>void share()}>{say('worldShare')}</button>:null}<button type="button" className={canShare?'jar-share-word jar-share-word--quiet':'jar-share-word'} disabled={!ready||busy} onClick={download}>{say('worldShareDownload')}</button></span>
         {notice?<p role="status">{say(SHARE_NOTICE_KEY[notice])}</p>:null}</footer>:null}
     </DialogSurface>
   </>;
