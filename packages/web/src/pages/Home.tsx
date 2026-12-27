@@ -8425,6 +8425,25 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const picture = leadPicture(row.attachments);
     return { photoId: picture?.id ?? null, words: picture?.line ?? (picture ? '' : row.attachments[0]?.label ?? '') };
   };
+  /* ═══ A READING IN A SITTING RESTS ON SAVES THE SAME WAY (2026-12-27) ═══
+     The sentence is asked as "Is this you?" is asked over a principle: in
+     the bubble, with the two or three saves it stands on under it as saves
+     (`GroundSaves`), a press on one opening it. Not a second design, and
+     not a list to go and open. A save with no words is its picture or what
+     a link calls itself, and is left out when neither is known; a save
+     whose words are the sentence adds nothing. When it stands on more than
+     are shown, a press on the bubble opens them all on the saves sheet. */
+  const CLAIM_GROUNDS_SHOWN = 3;
+  const sittingClaim = claimQueue[0] ?? null;
+  const claimGrounds: GroundSaveCard[] = (sittingClaim?.from ?? []).flatMap(row => {
+    const words = row.preview.split('\n')[0]!.trim();
+    const known = words ? null : principleSaveCard(row.id);
+    const card = { id: row.id, words: words || known?.words || '', photoId: known?.photoId ?? null };
+    if (!card.words && !card.photoId) return [];
+    if (card.words && card.words === sittingClaim!.statement.trim()) return [];
+    return [card];
+  }).slice(0, CLAIM_GROUNDS_SHOWN);
+  const claimHasMore = (sittingClaim?.from?.length ?? 0) > claimGrounds.length;
   /* A principle's address holds nothing else (`view-location`), so its save
      opens as its own place; the browser's Back returns to the principle. */
   const openPrincipleSave = (id: string) => { const nav = viewNavigationRef.current;
@@ -10630,10 +10649,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
                  (The "Say what's true" receipt after a no went too.) */
               later={sittingLater}
               /* A PRESS GOES DEEPER (founder, 2026-10-15: "user should be
-                 able to click on the card to dive deeper"): the saves this
-                 sentence stands on, on the saves sheet, each as a save is
-                 shown there. Only when it stands on some. */
-              onOpen={claimQueue[0].from?.length ? () => openClaimSaves(claimQueue[0]!) : undefined}
+                 able to click on the card to dive deeper") only when the
+                 sentence stands on more saves than stand under it here:
+                 then all of them, on the saves sheet. */
+              onOpen={claimHasMore ? () => openClaimSaves(claimQueue[0]!) : undefined}
               onAnswer={(answer) => {
                 const claim = claimQueue[0]!;
                 /* Keep is `true`, not is `not_true`, filed now — a judgement
@@ -10680,10 +10699,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
                   {formatMessage(locale, "worldClaimAskedAgain", { month: monthTag(Date.parse(claimQueue[0].askedAgain.lastAnsweredAt), locale) })}
                 </span>
               ) : null}
-              <span className="jar-char-bubble-reading jar-pick-statement">{claimQueue[0].statement}</span>
-              {/* STRIPPED (2026-12-27): the "From what you saved" line under
-                  the sentence. A press on the bubble opens those saves, as
-                  a press on the top of mind's bubble shows its own. */}
+              <span className="jar-char-bubble-reading waka-ask-words jar-pick-statement">{claimQueue[0].statement}</span>
+              {/* THE SAVES IT STANDS ON, AS SAVES, as under a principle's
+                  question (`PrincipleQuestion`). STRIPPED (2026-12-27): the
+                  "From what you saved" line and the list it opened. */}
+              <GroundSaves saves={claimGrounds} locale={locale} onOpen={openGroundSave} />
             </ClaimSlip>
           ) : null}
           {/* ═══ LATER: THE WAY OUT OF A SITTING (founder, 2026-11-29,

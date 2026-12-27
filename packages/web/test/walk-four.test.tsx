@@ -177,10 +177,13 @@ it("shows a pick as the person's own words on the one save card, with one line s
   expect([...host.querySelectorAll(".jar-char-bubble-acts button")].map((b) => b.textContent)).toEqual(["Save", "Not this", "Later"]);
 });
 
-it("opens a reading's saves in the saves sheet, from what the claim already carries", () => {
+it("stands a reading's saves under it as a principle's question does, from what the claim already carries", () => {
+  /* The same objects as `PrincipleQuestion`: the sentence, then `GroundSaves`, then the foot. */
+  expect(home).toMatch(/<span className="jar-char-bubble-reading waka-ask-words jar-pick-statement">\{claimQueue\[0\]\.statement\}<\/span>[\s{}]*<GroundSaves saves=\{claimGrounds\} locale=\{locale\} onOpen=\{openGroundSave\} \/>/);
+  expect(bare(read("components/PrincipleQuestion.tsx"))).toMatch(/jar-char-bubble-reading waka-ask-words[\s\S]*<GroundSaves[\s\S]*jar-char-bubble-acts/);
+  /* All of them on the saves sheet only when more stand behind than are shown. */
+  expect(home).toMatch(/onOpen=\{claimHasMore \? \(\) => openClaimSaves\(claimQueue\[0\]!\) : undefined\}/);
   expect(home).toMatch(/setSavesFocus\(\{ label: t\(locale, ["']worldWhereThisCameFrom["']\), ids: claim\.from\.map\(/);
-  /* Not pressable when it stands on no save that can be shown. */
-  expect(home).toMatch(/onOpen=\{claimQueue\[0\]\.from\?\.length \? \(\) => openClaimSaves\(claimQueue\[0\]!\) : undefined\}/);
   /* The sitting asks the server for nothing when it is pressed. */
   expect(home, "the sitting opens the page of roots again").not.toMatch(/openClaimRoots/);
   /* And the sheet over a named few draws no search field that searches nothing. */

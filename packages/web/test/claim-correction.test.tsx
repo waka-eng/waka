@@ -341,7 +341,7 @@ it("says Still true / Not anymore only when it is asking again", async () => {
 it("offers no chat on the card, by button or by key", async () => {
   vi.mocked(createFeedback).mockResolvedValue({} as Awaited<ReturnType<typeof createFeedback>>);
   await withClaims(CLAIM);
-  expect([...world.container.querySelectorAll(".jar-pick button")].map((b) => b.textContent?.trim()), "a chat door is back on the claim card").toEqual(["Yes", "Not really", "Later"]);
+  expect([...world.container.querySelectorAll(".jar-pick .jar-char-bubble-acts button")].map((b) => b.textContent?.trim()), "a chat door is back on the claim card").toEqual(["Yes", "Not really", "Later"]);
   const card = world.container.querySelector(".jar-pick") as HTMLElement;
   await act(async () => { card.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })); });
   expect(createFeedback, "ArrowDown answered the claim").not.toHaveBeenCalled();
@@ -375,20 +375,33 @@ it("shows one bubble at a time, with no second card behind it", async () => {
 
 /* REPLACED 2026-12-27 (founder, of the list this used to open: "this design
    is ugly"): a tap opened a room of its own that repeated the statement,
-   labelled itself, and printed the working note about each save. It now
-   opens the saves the claim stands on in THE SAVES SHEET, from what the
-   claim already carries, with no second request. */
-it("opens the saves the claim stands on, in the saves sheet, when the slip is tapped rather than dragged", async () => {
+   labelled itself, and printed the working note about each save. The saves
+   a reading stands on now stand UNDER it in the bubble, as saves, exactly
+   as under a principle's "Is this you?" (`GroundSaves`), from what the
+   claim already carries; a press on one opens that save. */
+it("stands the saves a reading rests on under it in the bubble, and asks the server nothing", async () => {
   await withClaims(CLAIM, SECOND);
+  const saves = [...world.container.querySelectorAll<HTMLButtonElement>(".jar-pick .waka-ground-saves .waka-ground-save")];
+  expect(saves.map((n) => n.textContent)).toEqual(["An original capture"]);
+  expect(saves[0]!.disabled, "the save is not a door to itself").toBe(false);
   await drag(card()!, 0);
   expect(createFeedback, "a tap is not an answer").not.toHaveBeenCalled();
-  expect(loadSignal, "the tap asked the server again for what the claim already carries").not.toHaveBeenCalled();
+  expect(loadSignal, "the card asked the server again for what the claim already carries").not.toHaveBeenCalled();
   expect(world.container.querySelector(".jar-prov-room"), "the old room opened").toBeNull();
+  /* Every save it stands on is in view, so the bubble itself opens nothing. */
+  expect(world.container.querySelector(".waka-over--archive")).toBeNull();
+  expect(card()?.classList.contains("jar-pick-slip--opens")).toBe(false);
+});
+
+it("opens all of them on the saves sheet when it stands on more than are shown", async () => {
+  const from = [1, 2, 3, 4, 5].map((n) => ({ id: `kept-${n}`, preview: `Save number ${["one", "two", "three", "four", "five"][n - 1]}` }));
+  await withClaims({ ...CLAIM, from }, SECOND);
+  expect(world.container.querySelectorAll(".jar-pick .waka-ground-save")).toHaveLength(3);
+  await drag(card()!, 0);
   await act(async () => { await new Promise((done) => setTimeout(done, 20)); });
   const sheet = world.container.querySelector(".waka-over--archive");
   expect(sheet, "the saves sheet did not open").not.toBeNull();
   expect(sheet?.textContent).toContain("Where this came from");
-  expect(sheet?.querySelector(".waka-list-row")?.textContent, "the save is not shown as a save").toContain("An original capture");
   expect(sheet?.textContent, "the statement is repeated over its own saves").not.toContain(CLAIM.statement);
 });
 

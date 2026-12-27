@@ -853,7 +853,13 @@ stands it, the sentence in the reading step, the answers in the bubble's
 foot by the rule "Is this you?" already follows (Law 11). Measured after:
 creature y 390, bubble 320 wide with its centre at 720, sentence 17px
 centred, answers 15px. A pick and an own save stand in the bubble as the one
-save card (`GroundSaves`), which is how a save stands under any line.
+save card (`GroundSaves`), which is how a save stands under any line. And a
+reading is the SAME OBJECT as a principle's "Is this you?" that merged the
+same day (`PrincipleQuestion`): the sentence, the two or three saves it
+stands on under it as saves (a press opens that save), then the foot. So the
+list the founder called ugly is mostly not opened at all: the saves are in
+view. Only when a reading stands on more than the three shown does a press
+on the bubble open them all.
 Swiping and the arrow keys still answer. The list the sentence opens is the
 saves sheet itself, in the mode that shows a named few (grabber, the thread
 of rows, a press opens the save), not a page of its own. Replaced, each
