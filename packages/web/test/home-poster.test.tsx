@@ -661,9 +661,13 @@ describe("what the poster is standing on", () => {
       (n.textContent ?? "").trim(),
     );
     expect(rows).toHaveLength(CHAIN_SIZE);
-    /* each row names a memory AND why it was read that way — the row is an
-       explanation, and one without the reason is just a list of text */
-    expect(rows.filter((r) => /read as sig-(spec|code)/.test(r))).toHaveLength(CHAIN_SIZE);
+    /* REPLACED 2026-12-27 (founder, of this list: "this design is ugly"):
+       a row used to carry the working note on why the save was read that
+       way. That note is the machine talking about the person in the third
+       person, printed as if it were their save. A row is THEIR SAVE, and the
+       note is printed nowhere. */
+    expect(rows.filter((r) => /read as sig-(spec|code)/.test(r))).toHaveLength(0);
+    expect(room.querySelector(".jar-prov-why")).toBeNull();
     expect(rows.some((r) => r.includes("something I kept, 3"))).toBe(true);
 
     /* AND THE AUDIT AGREES WITH THE DOM. `provenanceCount` exists for one

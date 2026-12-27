@@ -30,7 +30,7 @@
 import { Hono, type MiddlewareHandler } from "hono";
 import { z } from "zod";
 
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 
 import { inspirations } from "../db/index.js";
 import { recordConsultation } from "../lib/consultations.js";
@@ -73,8 +73,13 @@ const claimsQuerySchema = z
   })
   .strict();
 
-/** How many saves ride with a claim. See the note at the query. */
-const EVIDENCE_PER_CLAIM = 4;
+/** How many saves ride with a claim. See the note at the query. Twelve
+    since 2026-12-27 (it was four): the card no longer lists them under the
+    sentence; a press on it opens them on the saves sheet, where four of
+    seven under "what this stands on" would be a quiet lie. */
+const EVIDENCE_PER_CLAIM = 12;
+/** How many of a claim's ids are looked up to find those that still stand. */
+const EVIDENCE_LOOKUP_PER_CLAIM = 36;
 
 /** Enough of a save to recognise it, never the whole thing: this sits under a
     sentence a person is being asked to rule on, and a paragraph here would
@@ -167,7 +172,7 @@ export function createClaimsRoutes(deps: ClaimsRouteDependencies = {}): Hono<Aut
      * recorded. Enough to show the pattern, few enough that the answer stays
      * the thing on screen rather than a reading list.
      */
-    const wanted = [...new Set(page.flatMap((row) => (row.inspirationIds ?? []).slice(0, EVIDENCE_PER_CLAIM)))];
+    const wanted = [...new Set(page.flatMap((row) => (row.inspirationIds ?? []).slice(0, EVIDENCE_LOOKUP_PER_CLAIM)))];
     const previews = wanted.length
       ? await db
           .select({ id: inspirations.id, text: inspirations.text })
@@ -180,6 +185,10 @@ export function createClaimsRoutes(deps: ClaimsRouteDependencies = {}): Hono<Aut
                  serving someone else's words. */
               eq(inspirations.profileId, scope.profileId),
               inArray(inspirations.id, wanted),
+              /* A save the person left out of their reading is not shown
+                 as something a reading stands on (2026-12-27): it was
+                 served here with its words until now. */
+              isNull(inspirations.memoryExcludedAt),
             ),
           )
       : [];
@@ -187,15 +196,17 @@ export function createClaimsRoutes(deps: ClaimsRouteDependencies = {}): Hono<Aut
     const claims = page.map((row) => ({
       ...row,
       from: (row.inspirationIds ?? [])
-        .slice(0, EVIDENCE_PER_CLAIM)
+        .slice(0, EVIDENCE_LOOKUP_PER_CLAIM)
         .flatMap((id) => {
           const text = said.get(id);
           /* A save that has since been deleted is simply absent. The claim
              still stands on the evidence that remains, and inventing a
              placeholder for a thing a person removed would be the product
-             holding on to something they threw away. */
+             holding on to something they threw away. A picture saved with
+             no words stays, with an empty preview: it is still a save. */
           return text === undefined ? [] : [{ id, preview: previewOf(text) }];
-        }),
+        })
+        .slice(0, EVIDENCE_PER_CLAIM),
     }));
 
     await recordConsultation(db, {
