@@ -395,6 +395,8 @@ asks it first in 9.
   existing strings, no new copy). The yes is already saved. One press ends
   it; so does a press anywhere else, Escape, or leaving. It is not asked
   again. Saving their own wording, or a No, is not followed by it.
+  In the Principles place the sentence is shown once: in the bubble until
+  that step ends, then in the list.
 - By the lead's ruling the door takes this answer for
   `target_type = 'principle'` with `WAKA_COHORTS` unset; every other target
   is refused there as before. Still only the owner's own true or partly.

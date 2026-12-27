@@ -151,6 +151,24 @@ it('the Principles place holds the same question; answering there answers it on 
   expect([...world.container.querySelectorAll('.waka-held .waka-held-words')].map(node => node.textContent)).toEqual(['Sentence held.']);
 });
 
+it('after a yes in the Principles place the sentence is shown once: in the bubble, then in the list when the second step ends', async () => {
+  server.rows = [row('held', 1, false), row('a', 2)];
+  vi.mocked(createFeedback).mockImplementationOnce(async input => {
+    server.rows = server.rows.map(item => item.id === input.targetId ? { ...item, proposed: undefined, heldSince: '2026-12-27T00:00:00Z' } : item);
+    return { id: 'verdict-2' } as never;
+  });
+  world = await mountWorld(FACTS, { initialEntries: ['/?open=principles'] }); await settle();
+  const listed = () => [...world!.container.querySelectorAll('.waka-held .waka-held-words')].map(node => node.textContent);
+  await press('.waka-held-asks [data-answer="yes"]');
+  expect(askedInPrinciples()).toEqual(['a']);
+  expect(world.container.querySelector('.waka-held-asks [data-answer="knew"]'), 'the second step did not show').not.toBeNull();
+  expect(listed(), 'the sentence stood in the bubble and in the list at once').toEqual(['Sentence held.']);
+  await press('.waka-held-asks [data-answer="knew"]');
+  expect(answerFeedbackNovelty).toHaveBeenCalledWith('verdict-2', 'knew');
+  expect(askedInPrinciples()).toEqual([]);
+  expect(listed()).toEqual(['Sentence held.', 'Sentence a.']);
+});
+
 it('answering on home clears it from the Principles place', async () => {
   server.rows = [row('held', 1, false), row('a', 2)];
   world = await mountWorld(FACTS); await settle();
