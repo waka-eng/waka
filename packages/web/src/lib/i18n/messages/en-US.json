@@ -897,7 +897,6 @@
   "firstVisitPasskey": "Use a passkey",
   "firstVisitGone": "This visit ended. Save something to begin again.",
   "firstVisitPasskeyFailed": "That did not work. Try another way.",
-  "settingsPasskeys": "Passkeys",
   "settingsPasskeySynced": "Passkey in your keychain",
   "settingsPasskeyHere": "Passkey on one device",
   "settingsPasskeyRemove": "Remove",

@@ -643,7 +643,7 @@ export function ConnectPanel({ locale, onClose, back = "close" }: {
     return () => controller.abort();
   }, [attempt]);
   return (
-    <div className="waka-settings waka-connect" role="group" aria-label={say("settingsDeveloper")}>
+    <div className="waka-settings" role="group" aria-label={say("settingsDeveloper")}>
       <SurfaceHeader locale={locale} back={{ kind: back, onBack: onClose }} title={say("settingsDeveloper")} />
       <div className="waka-settings-content">
         {/* NO HEADINGS (2026-12-26): a tool's name and whether it is

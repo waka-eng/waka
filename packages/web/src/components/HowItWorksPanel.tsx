@@ -19,7 +19,7 @@ const STEPS = [
 export function HowItWorksBody({ locale }: { locale: SupportedLocale }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   return (
-      <div className="waka-about-content waka-settings-section waka-settings-block">
+      <div className="waka-settings-section waka-settings-block">
       {/* STRIPPED: the lead line restating the title, and the "One
           companion, your memory" entry below. Founder, 2026-11-12:
           "strip all unnecessary descriptive text across the experience". */}
