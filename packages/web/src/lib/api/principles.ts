@@ -15,6 +15,7 @@
 
 import { ApiError,apiPath, getJson, patchJson, postJson, requestVoid, type ProfileScoped } from "./http";
 import type {ApiSignalReviewEvidence} from './signals';
+import type { LitSource, LitSpan } from './inspirations';
 
 export type ApiPrincipleState = "held" | "aspirational" | "contested";
 export type ApiPrincipleKind = "value" | "maxim" | "stance";
@@ -32,7 +33,10 @@ export interface ApiPrinciple {
   supportChanged?: boolean;
   heldSince: string | null;
   conflictsWithId: string | null;
-  citedSignals: Array<{ id: string; statement: string; examples?: Array<{ text: string; createdAt: string; /** The save itself (absent from an older server). */ inspirationId?: string }>; reviewExamples?: ApiSignalReviewEvidence[] }>;
+  /** `examples[].lit`: spans of that example's `text` that may be lit (see
+      `LitSpan`): the person's own quoted words ('quote'), and words it shares
+      with another example under this principle ('overlap'). Absent: none. */
+  citedSignals: Array<{ id: string; statement: string; examples?: Array<{ text: string; createdAt: string; inspirationId?: string; lit?: LitSpan[]; litFrom?: LitSource }>; reviewExamples?: ApiSignalReviewEvidence[] }>;
   createdAt: string;
   disputeId?: string | null;
   /** "Is this you?" has not been answered. Sent only to a read that asks
