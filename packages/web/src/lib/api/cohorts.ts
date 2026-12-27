@@ -299,7 +299,7 @@ export function readReadingTotals(groupId: string, signal?: AbortSignal): Promis
 /* ── A principle its owner put in the cohort (goal `principles-find-people`, phase 5) ── */
 
 /** The wording of the yes asked at the moment of sharing (`principleCohortAsk`); the server refuses any other. */
-export const PRINCIPLE_SHARE_CONSENT_VERSION = "principle-share-2026-12-27";
+const PRINCIPLE_SHARE_CONSENT_VERSION = "principle-share-2026-12-27";
 
 /** What a classmate shared: the sentence, its trade-off, a name and a hue. Nothing behind it. */
 export interface ApiSharedPrinciple { profileId: string; name: string; hue: number; statement: string; chosenOver: string | null; unlessWhen: string | null }

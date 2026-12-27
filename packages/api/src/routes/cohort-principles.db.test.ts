@@ -17,8 +17,14 @@
  * WHAT THIS MOCKS, AND WHY (gate G6): `requireAuth` only, by injecting the
  * session, and the two flags through the routes' own dependencies, because
  * they are environment. The database, the routes and the constraints are
- * real. Names and sentences mix Korean and English.
+ * real. One case reads the web client's source as text, to hold the two
+ * copies of the consent version together. Names and sentences mix Korean
+ * and English.
  */
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 import { Hono, type MiddlewareHandler } from 'hono';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 
@@ -88,6 +94,11 @@ it('the second flag counts only together with the first, and both are off unless
   expect(sharedPrinciplesAvailable({ WAKA_COHORTS: '1' })).toBe(false);
   expect(sharedPrinciplesAvailable({ WAKA_COHORTS: '1', WAKA_SHARED_PRINCIPLES: 'true' })).toBe(false);
   expect(sharedPrinciplesAvailable({ WAKA_COHORTS: '1', WAKA_SHARED_PRINCIPLES: '1' })).toBe(true);
+});
+
+it('the app sends the same consent version the server asks for', () => {
+  const client = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../web/src/lib/api/cohorts.ts'), 'utf8');
+  expect(client).toContain(`PRINCIPLE_SHARE_CONSENT_VERSION = "${PRINCIPLE_SHARE_CONSENT_VERSION}"`);
 });
 
 it('a shared principle crosses as its sentence, its trade-off, a name and a hue, to classmates who shared one too, and nothing else crosses to anyone', async () => {
