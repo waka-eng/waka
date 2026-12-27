@@ -62,3 +62,17 @@ export function saveExcerpt(save: Parts, max = 160): string {
   }
   return '';
 }
+
+/** Whose words `saveExcerpt` returns: the person's own text ('own'), words
+    really in what they saved (read off a picture, a link's title or page, a
+    recording: 'read'), or a machine's description of a picture that holds
+    no words ('scene'). Null when the excerpt is empty. A scene is nobody's
+    words, so code never matches it against another save (`shared-words.ts`). */
+export function saveExcerptSource(save: Parts): 'own' | 'read' | 'scene' | null {
+  if (save.text.trim()) return 'own';
+  for (const row of save.attachments) {
+    const at = readOff(row, true).map(tidy).findIndex(Boolean);
+    if (at >= 0) return row.type === 'image' && at === 1 ? 'scene' : 'read';
+  }
+  return null;
+}
