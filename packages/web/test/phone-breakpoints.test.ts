@@ -361,22 +361,27 @@ describe("the four breaks that a browser found and reading did not", () => {
      so it takes no width from the row at any size of window. MEASURED in
      Chromium at 390x760 and 320x568 with touch, a row reached for its
      Delete: the row and its first words are exactly as wide as at rest. */
-  it("lays Delete over the row's own corner instead of crushing the preview", () => {
+  /* REPOINTED AGAIN 2026-12-27 (founder, with a mouse: "삭제 위치도 좀
+     이상하고"). The word Delete is no longer laid over the card: it is a row
+     of the row's own menu, opened by a ⋯ that shares the card's grid cell.
+     The promise is the same one: nothing a row carries for erasing it takes
+     width from the row, at any size of window. MEASURED in Chromium at
+     1440x900 with a mouse and 390x760 with touch: the card is 428 and 258
+     wide at rest, under the pointer, and with its menu open. */
+  it("lays a row's ⋯ over the row's own cell instead of crushing the preview", () => {
     const text = rules("claims.css");
     const body = (selector: string): string => {
       const at = text.indexOf(`${selector} {`);
       expect(at, `no rule for ${selector}`).toBeGreaterThan(-1);
       return text.slice(at, text.indexOf("}", at));
     };
-    expect(body(".waka-days-saves > .waka-rail-item"), "the row and its Delete are side by side again").toMatch(/display:\s*grid;\s*grid-template-columns:\s*minmax\(0, 1fr\)/);
+    expect(body(".waka-days-saves > .waka-rail-item"), "the row and its ⋯ are side by side again").toMatch(/display:\s*grid;\s*grid-template-columns:\s*minmax\(0, 1fr\)/);
     expect(
-      /\.waka-rail-item > \.waka-list-row,\s*\.waka-rail-item > \.waka-rail-del \{\s*grid-area:\s*1 \/ 1;/.test(text),
-      "Delete no longer shares the row's cell. Beside the row it took 40px " +
+      /\.waka-rail-item > \.waka-list-row,\s*\.waka-rail-item > \.waka-row-acts \{\s*grid-area:\s*1 \/ 1;/.test(text),
+      "the ⋯ no longer shares the row's cell. Beside the row it took 40px " +
         "from every chat's words, and a question beside it once left the " +
         "preview 78.5px at 320: 'a message ...'.",
     ).toBe(true);
-    /* the row's second line stops short of the word laid over its end */
-    expect(body(".waka-rail-item > .waka-list-row > .waka-list-meta")).toMatch(/padding-inline-end:\s*var\(--sp-\d+\)/);
     /* and nothing puts the row and its verb back on one flex line */
     expect(text, "a rule lays the chat's row out as a flex line again").not.toMatch(/\.waka-rail-item\s*\{[^}]*display:\s*flex/);
     expect(text, "the delete question's rules are back with nothing to render them").not.toContain(".waka-rail-ask");
