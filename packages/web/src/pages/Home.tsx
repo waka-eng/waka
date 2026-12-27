@@ -90,6 +90,7 @@ import { InspirationSearch } from '../components/InspirationSearch';
 
 import { useDismissAway } from "../lib/dismiss";
 import { isEditableTarget } from "../lib/surface-input";
+import { plainListText } from "../lib/pasted-list";
 import { profileStorageKey, readProfileText, writeProfileText, type ProfileStorageScope } from "../lib/profile-storage";
 import { createCompanionUpdates } from "../lib/companion-updates";
 import { useTopOfMindRefresh } from "../lib/use-top-of-mind-refresh";
@@ -5834,6 +5835,16 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const screenshotIntoNewNote = (files: File[]) => {
     freshNoteFromHome(); startNewInspiration(); void addInspirationFiles(files);
   };
+  /** What was dragged or pasted in: a picture goes through the picture
+      button's door, anything else through the note's file button's door, so
+      a PDF is taken or refused exactly as that button takes or refuses it
+      (2026-12-27). */
+  const addArrivedFiles = (files: File[]) => {
+    const pictures = files.filter(file => file.type.startsWith('image/') || (!file.type && /\.(png|jpe?g|webp|gif|heic|heif|avif)$/i.test(file.name)));
+    const others = files.filter(file => !pictures.includes(file));
+    if (pictures.length) void addInspirationFiles(pictures);
+    if (others.length) void addInspirationFiles(others, 'file');
+  };
 
   /* ═══ BRING THEM IN ON DAY ONE (founder, 2026-11-27, flow A) ═══════════
      A new person (fewer than `FEW_SAVES`) is asked once, in the bubble, for
@@ -6019,10 +6030,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
     files: inputMedia.length,
   };
   const keepReadinessRef = useRef(keepReadiness); keepReadinessRef.current = keepReadiness;
-  /** The draft holds more than words, so it is written in the notepad and
-      not in home's bar (see `HomeBar`'s `save.type`). */
-  const thoughtInNotepad = composerDraft.draft.media.length > 0 || Boolean(composerDraft.draft.linkText?.trim())
-    || Boolean(composerDraft.draft.recordingCandidate) || recording.phase !== 'idle' || dictation.active;
   const whyNotKeeping = whyNotKept(keepReadiness);
   /* THE BAR'S OWN PREDICATE, FROM THE FILE THAT OWNS THE RULE. This was
      `composerHasWords && whyNotKeeping === null` written out here — which is
@@ -6623,11 +6630,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
    * actually feel quite natural... having a separate entry point into saving
    * an inspiration versus talking about it with WAKA shouldn't be separate."
    *
-   * REPLACED FOR HOME'S BAR, 2026-12-26 (founder: "one box, save by default;
-   * a question mark or an open chat sends to chat"): the bar's field now
-   * takes a question too, and shows which it will do before the press (see
-   * `HomeBar`, `chatFromBar`). Saving is still what happens with no choice
-   * made. The rest of this note stands for the bubble's "Chat about this".
+   * (For one day, 2026-12-26, home's bar took a question too and read a
+   * trailing "?" as one: "one box". The founder withdrew it with the bar's
+   * typing on 2026-12-27; this note stands whole again.)
    *
    * It is not a second entry point and it is not a mode on the box. The box
    * has one job and never asks you to classify what you are about to type —
@@ -6698,11 +6703,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
     } catch { openTalk(null); }
     finally { setTalking(false); }
   }, [chatOn, openTalk, talking]);
-  /* Resolves true once the chat has begun. `failed` says, in the caller's
-     own place, that it did not; absent, the creature says it. */
-  const talkAbout = useCallback(async (kept: { id: string; text: string }, failed?: () => void): Promise<boolean> => {
+  const talkAbout = useCallback(async (kept: { id: string; text: string }) => {
     const profileId = memoryScope?.profileId;
-    if (!profileId || talking) return false;
+    if (!profileId || talking) return;
     setTalking(true);
     try {
       const conversationId = crypto.randomUUID();
@@ -6716,32 +6719,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
       }, undefined, kept.id || undefined);
       setRecentInspiration(null);
       navigate(viewHref({ ...EMPTY_VIEW, wallId: profileId === storageScope?.profileId ? null : profileId, conversationId }));
-      return true;
     } catch {
       /* The keep itself already landed — this failed to open a room to talk
          about it in, which is a different and much smaller thing to say. */
-      if (failed) failed(); else setCharSay(say('worldTalkFailed'));
-      return false;
+      setCharSay(say('worldTalkFailed'));
     } finally {
       setTalking(false);
     }
   }, [navigate, say, memoryScope?.profileId, storageScope?.profileId, talking]);
-  /* ═══ ONE BOX: A QUESTION TYPED IN HOME'S BAR STARTS A CHAT (founder,
-     2026-12-26: "one box, save by default; a question mark or an open chat
-     sends to chat") ═══ The words are the person's first message and a
-     reply is asked for, by the call `talkAbout` already makes. THE WORDS
-     LEAVE THE FIELD ONLY WHEN THE CHAT HAS BEGUN: one that did not start
-     says so over the bar, where it was pressed, and the draft is as it was. */
-  const chatFromBar = useCallback(async () => {
-    const words = draftRef.current.trim();
-    if (!words) return;
-    setMouthNote('');
-    if (!await talkAbout({ id: '', text: words }, () => setMouthNote(say('worldBarChatFailed')))) return;
-    /* Typed on while it was starting: those are newer words, and stay. */
-    if (draftRef.current.trim() !== words) return;
-    draftRef.current = ''; setDraft('');
-    void composerDraft.flush().catch(() => undefined);
-  }, [talkAbout, say, setDraft, composerDraft]);
   const inspirationOwner=memoryScope?`${memoryScope.accountId}:${memoryScope.profileId}`:null;
   const visibleInspiration=recentInspiration?.owner===inspirationOwner?recentInspiration:null;
   /* ═══ THE WORDS READ OFF WHAT WAS JUST KEPT (design E4, E3/E3′) ════════
@@ -8437,6 +8422,19 @@ const RETRY_READ_LIMIT_MS = 20_000;
     return [{ id, photoId: picture?.id ?? null,
       words: onlyAttachments(row.preview, row.attachments) ? picture?.line ?? (picture ? '' : row.preview) : row.preview.split('\n')[0]!.trim() }];
   }).slice(0, 2);
+  /* A SAVE UNDER A PRINCIPLE THAT HAS NO WORDS OF ITS OWN (2026-12-27): its
+     picture, or what a link calls itself, from the saves already on this
+     page; the server sends only words. Unknown here, it is left out. */
+  const principleSaveCard = (id: string) => {
+    const row = inspirations?.find(item => item.id === id);
+    if (!row) return null;
+    const picture = leadPicture(row.attachments);
+    return { photoId: picture?.id ?? null, words: picture?.line ?? (picture ? '' : row.attachments[0]?.label ?? '') };
+  };
+  /* A principle's address holds nothing else (`view-location`), so its save
+     opens as its own place; the browser's Back returns to the principle. */
+  const openPrincipleSave = (id: string) => { const nav = viewNavigationRef.current;
+    nav.write({ ...EMPTY_VIEW, wallId: nav.view?.wallId ?? null, open: 'saves', note: id }); };
   /* ═══ A PATTERN STILL FORMING, ASKED IN THE BUBBLE (design F3) ════════
      Only before there is a read — with one, the read is what the bubble is
      for — and never on an agent's wall, whose patterns are the agent's. */
@@ -8634,9 +8632,89 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 ) : null}
   </>);
   const backgroundHidden = Boolean(viewNavigation.view?.open || viewNavigation.view?.conversationId || viewNavigation.view?.sharePrinciple || viewNavigation.view?.compose || walkingHome);
+  /* ═══ DROP A SCREENSHOT ANYWHERE ON HOME, OR PASTE ONE (founder,
+     2026-12-27: "I also want to build ability to just drag and drop
+     screenshots right into the Waka surface") ═══════════════════════════
+     On a desk, with home at rest, the whole window takes it:
+       - files dropped or pasted go where the bar's picture button goes
+         (a fresh page in the notepad, the pictures on it, the caret ready
+         for a line, the same checks and the same refusals on the same
+         tiles); a file that is not a picture goes where the note's file
+         button goes (`addArrivedFiles`);
+       - words or a link dragged in open the notepad with them, after
+         whatever the draft already holds (as a share does).
+     WHILE IT IS HELD OVER THE WINDOW ONLY LIGHT ANSWERS: the creature
+     brightens and the pill, where the page will open, lights its edge. No
+     box, no banner, no word. A drag that leaves the window, or ends
+     anywhere else, puts everything back exactly.
+     ONLY HOME AT REST. With the notepad open its own page takes the drop
+     (`InspirationComposer`); on a chat, a sheet or a saved note nothing
+     here listens. A drag begun inside this window (a link, selected words)
+     is not an arrival and is left alone. A phone has no drag and is not
+     listened to. While a save is being prepared the drop is refused in the
+     creature's words, never taken and lost. */
+  const takesDrop = phase === 'ready' && homeChromeShown && canWriteHere && composerDraft.available && !touchOnly && !offeredShare;
+  const [dropOver, setDropOver] = useState(false);
+  const arrivals = useRef({ takes: false, busy: false, files: (_files: File[]) => {}, words: (_words: string) => {}, refuse: () => {} });
+  arrivals.current = {
+    takes: takesDrop, busy: preparingInspiration,
+    files: files => { setCharSay(''); freshNoteFromHome(); startNewInspiration(); addArrivedFiles(files); },
+    words: words => {
+      const before = draftRef.current.trim();
+      const next = before ? `${before}\n\n${words}` : words;
+      draftRef.current = next; setDraft(next); setCharSay('');
+      startNewInspiration();
+    },
+    refuse: () => setCharSay(say('worldDropWhileSaving')),
+  };
+  useEffect(() => { if (!takesDrop) setDropOver(false); }, [takesDrop]);
+  useEffect(() => {
+    let own = false;
+    const carries = (event: DragEvent) => {
+      const types = [...(event.dataTransfer?.types ?? [])];
+      return types.includes('Files') || types.includes('text/plain') || types.includes('text/uri-list');
+    };
+    const started = () => { own = true; };
+    const ended = () => { own = false; setDropOver(false); };
+    const over = (event: DragEvent) => {
+      if (own || event.defaultPrevented || !arrivals.current.takes || !carries(event)) return;
+      event.preventDefault();
+      setDropOver(true);
+    };
+    /* Out of the window: no element is entered next. Crossing between
+       elements inside it is not leaving. */
+    const left = (event: DragEvent) => { if (!event.relatedTarget) setDropOver(false); };
+    const dropped = (event: DragEvent) => {
+      setDropOver(false);
+      if (own || event.defaultPrevented || !arrivals.current.takes || !carries(event)) return;
+      event.preventDefault();
+      if (arrivals.current.busy) { arrivals.current.refuse(); return; }
+      const files = [...(event.dataTransfer?.files ?? [])];
+      if (files.length) { arrivals.current.files(files); return; }
+      const words = plainListText(event.dataTransfer?.getData('text/plain') || event.dataTransfer?.getData('text/uri-list') || '').trim();
+      if (words) arrivals.current.words(words);
+    };
+    const pasted = (event: ClipboardEvent) => {
+      if (event.defaultPrevented || !arrivals.current.takes || isEditableTarget(event.target)) return;
+      const files = [...(event.clipboardData?.files ?? [])];
+      if (!files.length) return;
+      event.preventDefault();
+      if (arrivals.current.busy) { arrivals.current.refuse(); return; }
+      arrivals.current.files(files);
+    };
+    window.addEventListener('dragstart', started); window.addEventListener('dragend', ended);
+    window.addEventListener('dragover', over); window.addEventListener('dragleave', left);
+    window.addEventListener('drop', dropped); window.addEventListener('paste', pasted);
+    return () => {
+      window.removeEventListener('dragstart', started); window.removeEventListener('dragend', ended);
+      window.removeEventListener('dragover', over); window.removeEventListener('dragleave', left);
+      window.removeEventListener('drop', dropped); window.removeEventListener('paste', pasted);
+    };
+  }, []);
   return (
     <div
       ref={measured.root}
+      data-dropping={dropOver && takesDrop ? '' : undefined}
       /* ═══ THE WORLD STANDS DOWN WHILE AN ARCHIVE IS OPEN ═══════════════
          The scrim over these surfaces is deliberately translucent so the
          grain and the creature stay faintly behind them — that is what makes
@@ -8891,6 +8969,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                 className="jar-ground-edit"
                                 aria-label={say("worldPrincipleInYourWords")}
                                 value={pDraft.text}
+                                /* As tall as its words (2026-12-27): two rows cut a three-line principle as it opened. */
+                                ref={node => { if (node) { node.style.height = 'auto'; node.style.height = `${node.scrollHeight}px`; } }}
                                 rows={2}
                                 autoFocus
                                 onChange={(e) =>
@@ -9014,7 +9094,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                               Opening the sentence is already asking why, so
                               the saves under it are simply there. */}
                           {pick === pr.id && !pDraft && pr.citedSignals.length > 0 ? (
-                            <PrincipleEvidence signals={pr.citedSignals} locale={locale} />
+                            <PrincipleEvidence row={pr} locale={locale} onOpenSave={openPrincipleSave} cardFor={principleSaveCard} />
                           ) : null}
                           {pick === pr.id && !pDraft ? (
                             <div className="jar-ask jar-principle-actions">
@@ -10296,11 +10376,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
                       Keep is the filled one because keeping is what the
                       product is for and what the placeholder describes.
 
-                      (REPLACED FOR HOME'S BAR, 2026-12-26: the founder
-                      ruled "one box, save by default; a question mark or an
-                      open chat sends to chat". The bar reads a trailing "?"
-                      and shows what it read before the press; a question
-                      meant as a save is one press from one. See `HomeBar`.)
+                      (Set aside for home's bar on 2026-12-26, "one box",
+                      and withdrawn by the founder the next morning with the
+                      bar's typing. It stands as written.)
 
                       NOT AUTO-DETECTED from a trailing "?" — an archive here
                       already holds "how do we ensure Korean is part of it?"
@@ -11474,6 +11552,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
           save={inspirationSave} recording={recording} inputRef={mouthFieldRef}
           onText={(text, caret) => { mouthCaretRef.current = caret; draftRef.current = text; setDraft(text); setMouthNote(''); }}
           onFiles={files => { void addInspirationFiles(files); }}
+          /* A drop while a save is in flight is refused in words, on the
+             note's own line, never taken and lost (founder, 2026-12-27). */
+          onRefusedDrop={() => setMouthNote(say('worldDropWhileSaving'))}
+          onDropped={addArrivedFiles}
           onDocuments={files => { void addInspirationFiles(files, 'file'); }}
           noteBar={{ mic: noteBarMic, save: noteBarSave, state: noteBarState }}
           /* SEAM (design E3): what the server read off the large photo. The
@@ -12721,7 +12803,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
            line, and on a phone the bar's row lay over it, so the way out
            could not be pressed. The bar steps away in place, as it does
            under a sheet. */
-        <HomeBar locale={locale} away={backgroundHidden || (inSky && !principlesOpen)}
+        <HomeBar locale={locale} away={backgroundHidden || (inSky && !principlesOpen)} dropping={dropOver && takesDrop}
           /* THE SAME PILL ON AN AGENT'S WALL, saving into the agent (nav
              system: the Kept list's "Keep a thought" was the web's one way
              to keep into an agent, and it went for this). Drawn only where
@@ -12731,31 +12813,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
              "Saving to {agent} · {date}". */
           save={!canWriteHere ? undefined : {
             onWrite: startNewInspiration,
-            /* A THOUGHT IS TYPED IN THE BAR (founder, 2026-12-26: "not
-               simplifying and making it the most frictionless experience
-               possible enough"). The field is the notepad's own draft and
-               its arrow is the notepad's own Save (`keepIt`), so the words
-               outlive a reload, a save that did not land is tried again the
-               same way, and home answers the save as it always has. A draft
-               that already holds a picture, a link being added or a
-               recording is written in the notepad, where those can be seen:
-               the words are then the door to it, as they were. So are they
-               away from now (the dial in the past, the camera on the ground
-               or in the sky): that door winds home back to now first, and a
-               keyboard cannot be raised after a wind. */
-            type: thoughtInNotepad || !atNow || inField || inSky ? undefined : {
-              text: draft, ready: composerDraft.ready, canSend: composerCanKeep,
-              onText: text => { draftRef.current = text; setDraft(text); setMouthNote(''); },
-              onSend: () => { void keepIt(); },
-              /* ONE BOX: a question goes to a new chat as its first message
-                 (`chatFromBar`). Not on an agent's wall, where the words
-                 would be said as yours about the agent (see `talkAbout`). */
-              ...(standingAsAgent ? {} : { onChat: () => { void chatFromBar(); }, canChat: composerDraft.ready && Boolean(draft.trim()) && !talking }),
-              /* Why a press did not save (the notepad's own line). A save
-                 that was sent and not confirmed is said, with its Retry, by
-                 the `AuthoredSaveNotice` home already draws. */
-              problem: mouthNote || undefined,
-            },
+            /* THE WORDS OPEN THE NOTEPAD (founder, 2026-12-27: "이거 커지기
+               보다 그냥 노트 화면 열던게 나았던거 같음"). Nothing is typed in
+               the bar; a picture and the microphone land in the notepad too,
+               on a fresh page, as they always have. */
             onPhotos: screenshotIntoNewNote,
             onSay: sayIntoNewNote,
             /* The notepad's own mic is dim while its draft store cannot take
@@ -12943,7 +13004,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         /* Always the plain act here (audit, 2026-11-26: "Continue draft" on
            Principles read like a bug); the notepad still opens on the draft. */
         newSaveLabel={say('worldDockSaves')}
-        onAnswered={reloadPrinciples}
+        onAnswered={reloadPrinciples} onOpenSave={openPrincipleSave} saveCard={principleSaveCard}
         onClose={closePage} gesture={principlesCrossing ? null : viewNavigation.href}
         /* Opening one REPLACES the overlay rather than stacking on it: the
            principle's own surface is the next thing to read, not a sheet on

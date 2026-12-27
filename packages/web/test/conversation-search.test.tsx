@@ -10,7 +10,10 @@ let root:Root,host:HTMLDivElement;
 const calls:Array<{url:string;resolve:(value:Response)=>void}>=[];
 const row={id:'chat',profileId:'noah',revision:2,updatedAt:'2026-10-23T00:00:00Z',preview:'Planning a walk'};
 function answer(index:number,rows:unknown[]){calls[index]!.resolve(new Response(JSON.stringify({profileId:'noah',generationEnabled:false,conversations:rows}),{status:200,headers:{'Content-Type':'application/json'}}));}
-async function search(query:string){await act(async()=>{
+async function search(query:string){
+ /* Search is a glyph until it is asked for (2026-12-27): pressed first. */
+ if(!host.querySelector('input'))await act(async()=>host.querySelector<HTMLButtonElement>('.waka-days-find-open')!.click());
+ await act(async()=>{
  const input=host.querySelector('input')!;Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(input,query);input.dispatchEvent(new Event('input',{bubbles:true}));
 });await act(async()=>{await vi.advanceTimersByTimeAsync(201);});}
 beforeEach(async()=>{(globalThis as {IS_REACT_ACT_ENVIRONMENT?:boolean}).IS_REACT_ACT_ENVIRONMENT=true;vi.useFakeTimers();calls.length=0;

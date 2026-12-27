@@ -1,0 +1,250 @@
+// @vitest-environment jsdom
+/**
+ * THE PRINCIPLES PAGE IS ONE FORM (founder, 2026-12-27, three screenshots of
+ * dev in a desktop browser: "이것도 진짜 못생김.." of the first principle,
+ * "얘도 못생김" of one held, "이것도 진짜 못생겼고" of one opened; and "why not
+ * centered").
+ *
+ * What was broken, each pinned below:
+ *   the first principle arrived on a veil over the page, so the creature
+ *   stood under the words, the statement was read twice and the answers lay
+ *   on the card behind them;
+ *   the question had three drawings (home's bubble, a card, the veil), one of
+ *   them with two answers;
+ *   under an opened principle stood the pattern's own sentence (a machine
+ *   note, in English on a Korean page) and a ruled quote in a third size;
+ *   the cards' column was not the bar's, and the statement sat at its left.
+ *
+ * jsdom lays nothing out, so "nothing overlaps" is pinned by what CAN overlap:
+ * nothing on the page is taken out of the flow over it, and the creature is
+ * followed, never covered, by what it holds. The pixels were measured in a
+ * browser at 1440, 390 and 496 in both languages (docs/six-laws.md, Law 5).
+ *
+ * WHAT THIS MOCKS, AND WHY (gate G6): `lib/api` supplies `fetchPrinciples`,
+ * `fetchSignals`, `listClaims` and `fetchPrincipleStatus` (the page's reads)
+ * and `createFeedback` (the Yes), so the page can be put in each state
+ * without a server. Storage, copy, the stylesheets and every component are
+ * real.
+ */
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { PrincipleEvidence, principleSaves } from "../src/components/PrincipleEvidence";
+import { PrincipleQuestion } from "../src/components/PrincipleQuestion";
+import { PrinciplesOverlay } from "../src/components/PrinciplesOverlay";
+import { createFeedback, fetchPrincipleStatus, fetchPrinciples, fetchSignals, listClaims, type ApiPrinciple } from "../src/lib/api";
+import { principleVisitOpened } from "../src/lib/principle-question";
+
+vi.mock("../src/lib/api", async (original) => ({
+  ...await original<typeof import("../src/lib/api")>(),
+  fetchSignals: vi.fn(), fetchPrincipleStatus: vi.fn(), listClaims: vi.fn(), fetchPrinciples: vi.fn(), createFeedback: vi.fn(),
+}));
+
+const PROFILE = "33333333-3333-4333-8333-333333333333";
+const STATEMENT = "실리콘밸리에서 오가는 가장 중요한 대화에 한국어가 더 많이 들리도록, 디브제로를 계속 한다.";
+const MACHINE = "The most important conversation for humanity is happening in Silicon Valley, and I want Korean to be part of it.";
+const SAVE = "지금 인류한테 가장 중요한 대화가 실리콘밸리에서 오가고 있다.";
+const principle = (extra: Partial<ApiPrinciple> = {}): ApiPrinciple => ({
+  id: "44444444-4444-4444-8444-444444444444", statement: STATEMENT, statementRevision: "1", type: "maxim", state: "held", origin: "minted",
+  rank: 1, locked: false, heldSince: "2026-12-01T00:00:00Z", conflictsWithId: null, createdAt: "2026-12-01T00:00:00Z",
+  citedSignals: [{ id: "s1", statement: MACHINE, examples: [{ text: SAVE, createdAt: "2026-09-18T00:00:00Z", inspirationId: "save-1" }] }], ...extra,
+});
+const css = (name: string) => readFileSync(resolve(__dirname, `../src/styles/${name}`), "utf8");
+const rule = (sheet: string, selector: string) => {
+  const at = sheet.indexOf(`\n${selector} {`);
+  expect(at, `${selector} is gone`).toBeGreaterThan(-1);
+  return sheet.slice(at, sheet.indexOf("}", at));
+};
+
+let root: Root, host: HTMLDivElement;
+beforeEach(() => {
+  vi.resetAllMocks(); localStorage.clear(); principleVisitOpened();
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  vi.mocked(fetchPrincipleStatus).mockResolvedValue({ phase: "ready", eligible: true, signalCount: 3, topOfMindCount: 1 });
+  vi.mocked(listClaims).mockResolvedValue({ claims: [], more: false });
+  vi.mocked(fetchSignals).mockResolvedValue([]);
+  host = document.createElement("div"); document.body.append(host); root = createRoot(host);
+});
+afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
+
+const page = (locale: "en-US" | "ko-KR" = "ko-KR", more: Partial<Parameters<typeof PrinciplesOverlay>[0]> = {}) => act(async () => root.render(
+  <PrinciplesOverlay locale={locale} profileId={PROFILE} title="원칙" onClose={() => {}} onOpen={() => {}} {...more} />));
+/** Open on nothing, then again with `rows`: the person who waited meets the first one. */
+const arrive = async (rows: ApiPrinciple[], locale: "en-US" | "ko-KR" = "ko-KR") => {
+  vi.mocked(fetchPrinciples).mockResolvedValue([]);
+  await page(locale);
+  vi.mocked(fetchPrinciples).mockResolvedValue(rows);
+  await act(async () => root.unmount()); root = createRoot(host);
+  await page(locale);
+};
+const times = (text: string) => host.textContent!.split(text).length - 1;
+/** Everything in the group, in the order it is laid out. */
+const order = () => [...host.querySelectorAll(".waka-principles .jar-char-bubble-body, .waka-principles .waka-ground-being, .waka-principles .waka-held")]
+  .map(node => node.classList.contains("waka-ground-being") ? "creature" : node.classList.contains("waka-held") ? "cards" : "bubble");
+
+describe("the first principle, found and not yet answered (the founder's screenshot)", () => {
+  it("is one group: the bubble, the creature, then what is held, and nothing drawn over them", async () => {
+    await arrive([principle()]);
+    expect(order()).toEqual(["bubble", "creature", "cards"]);
+    /* The veil is gone, in the page and in the stylesheet. */
+    expect(host.querySelector(".waka-reveal, [aria-modal=true]")).toBeNull();
+    expect(css("claims.css")).not.toMatch(/\n\.waka-reveal \{/);
+    /* The creature is no one's background: it holds no words and nothing in the group leaves the flow to lie on it. */
+    const being = host.querySelector(".waka-principles .waka-ground-being")!;
+    expect(being.querySelector(".waka-held-words, .jar-char-bubble-body, [data-answer]"), "words were laid inside the creature's box").toBeNull();
+    for (const node of host.querySelectorAll<HTMLElement>(".waka-principles *")) expect(node.style.position, node.className).not.toMatch(/fixed|absolute/);
+    expect(rule(css("claims.css"), ".waka-ground-being")).toContain("pointer-events: none");
+  });
+
+  it("says it once and shows the statement once", async () => {
+    await arrive([principle()]);
+    expect(times(STATEMENT)).toBe(1);
+    expect(times("첫 원칙")).toBe(1);
+    expect(host.textContent).not.toContain("나의 첫 원칙");
+    expect(host.textContent).not.toContain("내 메모에서");
+    expect(host.textContent, "the pattern's own sentence was printed").not.toContain(MACHINE);
+  });
+
+  it("asks a sentence still in question with home's own component and its three answers", async () => {
+    for (const locale of ["ko-KR", "en-US"] as const) {
+      await arrive([principle({ proposed: true, heldSince: null })], locale);
+      const asked = host.querySelector<HTMLElement>(".waka-held-hero .waka-held-asks [data-principle-question]")!;
+      /* The same markup the component draws alone, as home mounts it. */
+      const alone = document.createElement("div");
+      alone.innerHTML = renderToStaticMarkup(<PrincipleQuestion row={principle({ proposed: true, heldSince: null })} locale={locale} profileId={PROFILE} variant="bubble" onAnswered={() => {}} />);
+      const answers = (node: Element) => [...node.querySelectorAll("[data-answer]")].map(button => `${(button as HTMLElement).dataset.answer}:${button.textContent}`);
+      expect(asked.className).toBe(alone.firstElementChild!.className);
+      expect(answers(asked)).toEqual(answers(alone));
+      expect(answers(asked)).toEqual(locale === "ko-KR" ? ["yes:맞아요", "not-quite:조금 달라요", "no:아니에요"] : ["yes:Yes", "not-quite:Not quite", "no:No"]);
+      expect(asked.querySelector(".jar-char-bubble-of")?.textContent).toBe(locale === "ko-KR" ? "맞는 것 같아요?" : "Is this you?");
+      expect(times(STATEMENT)).toBe(1);
+      expect(order()).toEqual(["bubble", "creature"]);
+      /* What it stands on: the person's save, as the shared save card; never the statement, never the machine's note. */
+      expect([...asked.querySelectorAll(".waka-ground-save")].map(node => node.textContent)).toEqual([SAVE]);
+      expect(host.textContent).not.toContain(MACHINE);
+      localStorage.clear(); principleVisitOpened();
+      await act(async () => root.unmount()); root = createRoot(host);
+    }
+  });
+
+  it("Yes makes it held: the question goes, the card stands, the statement is still there once", async () => {
+    const answered = vi.fn();
+    vi.mocked(createFeedback).mockResolvedValue({} as never);
+    vi.mocked(fetchPrinciples).mockResolvedValue([]);
+    await page("ko-KR", { onAnswered: answered });
+    vi.mocked(fetchPrinciples).mockResolvedValue([principle({ proposed: true, heldSince: null })]);
+    await act(async () => root.unmount()); root = createRoot(host);
+    await page("ko-KR", { onAnswered: answered });
+    vi.mocked(fetchPrinciples).mockResolvedValue([principle()]);
+    await act(async () => host.querySelector<HTMLButtonElement>('.waka-held-asks [data-answer="yes"]')!.click());
+    expect(answered).toHaveBeenCalled();
+    expect(host.querySelector("[data-principle-question]")).toBeNull();
+    expect([...host.querySelectorAll(".waka-held .waka-held-words")].map(node => node.textContent)).toEqual([STATEMENT]);
+    expect(times(STATEMENT)).toBe(1);
+  });
+
+  it("opens the sentence where it stands for Not quite, as tall as its words", async () => {
+    await arrive([principle({ proposed: true, heldSince: null })]);
+    await act(async () => host.querySelector<HTMLButtonElement>('.waka-held-asks [data-answer="not-quite"]')!.click());
+    const field = host.querySelector<HTMLTextAreaElement>(".waka-held-asks .waka-ask-edit")!;
+    expect(field.value).toBe(STATEMENT);
+    expect(times(STATEMENT), "the sentence stood beside its own field").toBe(1);
+    expect(field.style.height, "the field did not take its words' height").toMatch(/px$/);
+    expect(css("claims.css")).toMatch(/\.waka-ask-edit \{ max-height: [^;]+; overflow-y: auto; \}/);
+  });
+});
+
+describe("what is held", () => {
+  it("one held principle: the creature silent above one card, the whole card the way in", async () => {
+    const open = vi.fn();
+    vi.mocked(fetchPrinciples).mockResolvedValue([principle()]);
+    await page("ko-KR", { onOpen: open });
+    expect(order()).toEqual(["creature", "cards"]);
+    expect(times(STATEMENT)).toBe(1);
+    const card = host.querySelector(".waka-held-card")!;
+    expect(card.children).toHaveLength(1);
+    await act(async () => card.querySelector<HTMLButtonElement>("button.waka-held-open")!.click());
+    expect(open).toHaveBeenCalledWith(principle().id);
+    const sheet = css("claims.css");
+    expect(sheet, "the card's air is not part of the press").toMatch(/\.waka-held-open::after \{ content: ""; position: absolute; inset: 0;/);
+    expect(rule(sheet, ".waka-held-words")).toBeTruthy();
+    expect(sheet).toMatch(/\.waka-held-words \{ display: block; text-align: center;/);
+  });
+
+  it("stands in the bar's column, on the centre line both ways, with the opened card exactly as wide", () => {
+    const group = rule(css("claims.css"), ".waka-principles");
+    expect(group).toContain("max-width: var(--bar-width)");
+    expect(group).toContain("margin: auto");
+    expect(group).toContain("align-items: center");
+    expect(css("claims.css")).toMatch(/\.waka-principles > \.waka-held \{ max-width: none; \}/);
+    expect(rule(css("home.css"), ".jar-values-room")).toContain("width: var(--bar-width)");
+  });
+
+  it("asks one sentence above what is already held, and lists only what is held", async () => {
+    vi.mocked(fetchPrinciples).mockResolvedValue([principle({ id: "held-1", statement: "빠른 길보다 오래 남는 길을 골라요", citedSignals: [] }), principle({ proposed: true, heldSince: null, rank: 2 })]);
+    await page();
+    expect(order()).toEqual(["bubble", "creature", "cards"]);
+    expect([...host.querySelectorAll(".waka-held .waka-held-words")].map(node => node.textContent)).toEqual(["빠른 길보다 오래 남는 길을 골라요"]);
+    expect(times(STATEMENT)).toBe(1);
+  });
+});
+
+describe("what a principle stands on (the opened card, and under the question)", () => {
+  const html = (row: ApiPrinciple, cardFor?: Parameters<typeof principleSaves>[1]) =>
+    renderToStaticMarkup(<PrincipleEvidence row={row} locale="ko-KR" onOpenSave={() => {}} cardFor={cardFor} />);
+
+  it("is the person's saves as the shared save card, each a way to the save", () => {
+    const out = document.createElement("div"); out.innerHTML = html(principle());
+    const saves = [...out.querySelectorAll<HTMLButtonElement>("button.waka-ground-save")];
+    expect(saves.map(node => node.textContent)).toEqual([SAVE]);
+    expect(saves[0]!.dataset.groundSave).toBe("save-1");
+    expect(saves[0]!.disabled).toBe(false);
+    expect(out.querySelector("blockquote, footer"), "the ruled quote and its caption came back").toBeNull();
+    expect(out.textContent).not.toContain("내가 남긴 메모");
+  });
+
+  it("never prints the pattern's own sentence, in any language", () => {
+    expect(html(principle())).not.toContain("Silicon Valley");
+    expect(principleSaves(principle()).map(save => save.words)).toEqual([SAVE]);
+  });
+
+  it("never repeats the statement as its own evidence, and prints nothing when nothing is left", () => {
+    for (const text of [STATEMENT, ` ${STATEMENT.replace(/[,.]/g, "")} `, STATEMENT.toUpperCase()]) {
+      const row = principle({ citedSignals: [{ id: "s1", statement: MACHINE, examples: [{ text, createdAt: "", inspirationId: "save-1" }] }] });
+      expect(principleSaves(row)).toEqual([]);
+      expect(html(row)).toBe("");
+    }
+    expect(html(principle({ citedSignals: [] }))).toBe("");
+    expect(html(principle({ citedSignals: [{ id: "s1", statement: MACHINE }] })), "an empty pattern fell back to its own sentence").toBe("");
+  });
+
+  it("draws a picture as its picture and a link as its title, and leaves out a save it cannot draw", () => {
+    const row = principle({ citedSignals: [{ id: "s1", statement: MACHINE, examples: [
+      { text: "", createdAt: "", inspirationId: "picture" }, { text: "", createdAt: "", inspirationId: "link" }, { text: "", createdAt: "", inspirationId: "unknown" }] }] });
+    const cardFor = (id: string) => id === "picture" ? { words: "", photoId: "photo-1" } : id === "link" ? { words: "How to Do Great Work", photoId: null } : null;
+    expect(principleSaves(row, cardFor)).toEqual([
+      { id: "picture", words: "", photoId: "photo-1" }, { id: "link", words: "How to Do Great Work", photoId: null }]);
+    expect(principleSaves(row), "a save with no words and no picture was drawn as an empty card").toEqual([]);
+  });
+
+  it("shows each save once however many patterns cite it, and two across however many there are", () => {
+    const example = { text: SAVE, createdAt: "", inspirationId: "save-1" };
+    const row = principle({ citedSignals: [{ id: "s1", statement: MACHINE, examples: [example] }, { id: "s2", statement: MACHINE, examples: [example, { text: "통역 없이 농담까지", createdAt: "", inspirationId: "save-2" }] }] });
+    expect(principleSaves(row).map(save => save.id)).toEqual(["save-1", "save-2"]);
+    expect(css("claims.css")).toMatch(/\.jar-principle-evidence > \.waka-ground-saves \{ grid-auto-flow: row; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/);
+  });
+
+  it("the opened card is the held card opened: its statement in the card's own type, one centred row to act", () => {
+    const home = css("home.css");
+    const value = rule(home, ".jar-principles-list .jar-values-value,\n.jar-principles-list .jar-values-held--first .jar-values-value");
+    expect(value).toContain("text-align: center");
+    expect(value).toContain("font-size: var(--t-read)");
+    expect(value).toContain("font-weight: var(--w-read)");
+    expect(rule(home, ".jar-principle-actions")).toContain("justify-content: center");
+    expect(rule(home, ".jar-principle-tools")).not.toContain("margin-left: auto");
+  });
+});

@@ -77,8 +77,7 @@ async function settle() {
 }
 async function openNotepad(): Promise<void> {
   world = await mountWorld(FACTS); await settle();
-  /* The bar's words are a field since 2026-12-26; the notepad is reached by
-     its address (`openWritingPage`). */
+  /* By the bar's own door (`openWritingPage`): a press on "Save an inspiration". */
   await openWritingPage(world.container); await settle();
   expect(world.container.querySelector('.jar-inspiration-composer'), 'the notepad did not open').toBeTruthy();
 }
@@ -213,9 +212,11 @@ it('shows every line of a paragraph written on the page', async () => {
     });
     await settle();
     const fields = [...world.container.querySelectorAll<HTMLTextAreaElement>('.waka-compose-field')];
-    const paragraph = fields.find(node => node.value === 'two\nthree\nfour')!;
+    /* The first line is in the paragraph's field (no line is a title:
+       founder, 2026-12-27), so the one field holds all four lines. */
+    const paragraph = fields.find(node => node.value === 'one\ntwo\nthree\nfour')!;
     expect(paragraph, 'the paragraph is not one field').toBeTruthy();
-    expect(paragraph.style.height, 'the paragraph field lost its height').toBe('96px');
+    expect(paragraph.style.height, 'the paragraph field lost its height').toBe('128px');
   } finally {
     delete (HTMLTextAreaElement.prototype as { scrollHeight?: number }).scrollHeight;
   }
