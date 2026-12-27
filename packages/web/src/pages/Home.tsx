@@ -10505,10 +10505,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
           {sittingAsks && harvestQueue[0] ? (
             /* NOT THE READING'S TONE, ON PURPOSE. Founder, 2026-10-15: type
                two needs "a very clear distinction" — these are what the
-               agent thought mattered, not what WAKA reads in you. So a line
-               saying your agent noticed it, your own words in italic, and
-               the agent's colder light with pixel-stepped corners. See
-               `AgentPick`. */
+               agent thought mattered, not what WAKA reads in you. Since
+               2026-12-27 the distinction is what is shown: the person's OWN
+               WORDS as a save, under one line saying where it was noticed,
+               where a reading is the creature's sentence. See `AgentPick`. */
             <AgentPick
               key={`harvest:${harvestQueue[0].id}`}
               id={harvestQueue[0].id}
