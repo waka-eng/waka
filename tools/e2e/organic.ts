@@ -63,6 +63,9 @@ export interface Session {
   accountId: string;
   profileId: string;
   profileType: "human" | "agent";
+  /** The account's password when this harness made or used one: deleting
+      the account asks for it again. Never printed. */
+  password?: string;
 }
 
 export interface AccountIdentity {
@@ -336,6 +339,7 @@ export async function signUp(options: SignUpOptions = {}): Promise<Session> {
     accountId: body.account.id,
     profileId: body.profile.id,
     profileType: body.profile.type,
+    password,
   };
 }
 
@@ -363,6 +367,7 @@ export async function login(input: {
     accountId: body.account.id,
     profileId: body.profile.id,
     profileType: body.profile.type,
+    password: input.password,
   };
 }
 
@@ -381,7 +386,7 @@ export async function deleteAccount(session: Session): Promise<void> {
     baseUrl: session.baseUrl,
     path: "/api/auth/me",
     token: session.token,
-    body: { confirmation: "DELETE" },
+    body: { confirmation: "DELETE", ...(session.password ? { currentPassword: session.password } : {}) },
   });
 }
 

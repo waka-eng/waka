@@ -56,7 +56,7 @@ questions · 9 what to tell students · 10 sources and what could not be verifie
 | # | Gap | Where |
 | --- | --- | --- |
 | G16 | Admin allow-list trusts an unproven email (the cohort route fixed the same flaw; admin did not). Latent: no deployed stage sets the list. See 5.2. | `packages/api/src/lib/admin-auth.ts:36-42` |
-| G17 | Account deletion needs only the word `DELETE`, no fresh proof of identity; a session lasts 30 days. | `packages/api/src/routes/auth-me.ts:85-89`; `lib/auth.ts:51` |
+| G17 | Account deletion needs only the word `DELETE`, no fresh proof of identity; a session lasts 30 days. **Since 2026-12-27:** an account with a password must give it again (`routes/auth-password.ts`, `refusalWithoutCurrentPassword`), counted by the sign-in limiter. An account with no password (Google, Apple, passkey) still deletes on its session. | `packages/api/src/routes/auth-me.ts:85-89`; `lib/auth.ts:51` |
 | G18 | Saves accept any `image/*` (SVG included) and any `text/*` (HTML included). They are served from S3's own host with a five-minute link, so the app's origin is not exposed, but a file can still carry script for whoever opens it. No malware scan. | `packages/api/src/lib/inspiration-attachment-input.ts:66` |
 | G19 | The organizer's older totals have no minimum group size, so a count of one can identify a student. | `docs/goals/the-week-comes-home.md:1590`; `/reading-totals`, `/meeting-totals` in `routes/cohorts.ts:439-460` |
 | G20 | Transport headers: HSTS is 30 days without subdomains; the CSP has no `script-src`. | `sst.config.ts` (`PublicResponseHeaders`) |

@@ -2973,11 +2973,12 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
        file, dropping the column is not, and with no writer left nothing new
        can accumulate. Deleting the columns is a separate, explicit
        instruction nobody has given. */
-    onDeleteAccount: async () => {
+    onDeleteAccount: async (currentPassword?: string) => {
       /* THE ONE IRREVERSIBLE ACT. The panel asks twice before it reaches
-         here; this does not ask again, and it does not catch — a failed
-         delete must surface rather than look like a quiet success. */
-      await deleteAccount();
+         here, and for the password where there is one; this does not ask
+         again, and it does not catch — a failed delete must surface (the
+         panel says it) rather than look like a quiet success. */
+      await deleteAccount(currentPassword);
       await auth.logout().catch(() => undefined);
       navigate('/login', { replace: true });
     },
