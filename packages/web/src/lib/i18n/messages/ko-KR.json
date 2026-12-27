@@ -791,6 +791,7 @@
   "worldInspirationReviewChanged": "메모가 바뀌었어요. 다시 읽고 답해 주세요.",
   "worldInspirationExcluded": "패턴을 찾을 때 이 메모는 빼요.",
   "worldInspirationMakeRelevant": "이 메모 다시 넣기",
+  "worldInspirationRelevanceFailed": "바꾸지 못했어요.",
   "worldBarLabel": "저장하기",
   "worldBarKeepThought": "메모 저장하기",
   "worldBarKeepScreenshot": "스크린샷 저장하기",
