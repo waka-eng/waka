@@ -323,6 +323,8 @@ describe('what is held at the top, in every layout (code review, 2026-11-30)', (
     const width = widths(false);
     try {
       await show();
+      /* 2026-12-27: on a desk too the field opens from the glyph. */
+      await act(async () => host.querySelector<HTMLButtonElement>('.waka-days-find-open')!.click());
       const input = host.querySelector<HTMLInputElement>('.waka-over-search')!;
       input.focus();
       await act(async () => { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!; set.call(input, 'walk'); input.dispatchEvent(new Event('input', { bubbles: true })); });
@@ -417,6 +419,11 @@ describe('on a desk, the whole window with its top held', () => {
     await show();
     const top = host.querySelector<HTMLElement>('.waka-days-card > .waka-days-top')!;
     expect(top, 'no held top on a desk').not.toBeNull();
+    /* SEARCH IS A GLYPH UNTIL IT IS ASKED FOR, ON A DESK TOO (2026-12-27,
+       replacing the open field of 2026-11-30): the glyph is in the held top,
+       and a press opens the field in that same top. */
+    expect(top.querySelector('.waka-over-search'), 'the field stands open on a desk again').toBeNull();
+    await act(async () => top.querySelector<HTMLButtonElement>('.waka-days-find-open')!.click());
     expect(top.querySelector('.waka-over-search')).not.toBeNull();
     expect(top.querySelector('.waka-tabs')).not.toBeNull();
     expect(host.querySelectorAll('.waka-tabs'), 'the chips are said once').toHaveLength(1);
