@@ -9,6 +9,10 @@ before it gets a name anywhere else.
 > and a Korean form, and every new string ships in both catalogs in the same
 > diff (goal `the-week-comes-home`, 2026-12-23). The world's source remains
 > `docs/craft/revamp-stars-and-roots.md`: stars, roots, seasons, doors.
+>
+> **Korean voice and words: `docs/korean-voice.md`** (founder, 2026-12-27).
+> Every Korean string follows it: who speaks, the speech level, and one
+> everyday word per thing (저장, 메모, 요즘 드는 생각, 원칙, 대화, 나중에).
 
 ## Principles
 
