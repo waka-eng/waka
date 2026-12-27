@@ -1633,6 +1633,19 @@ here (`RequireAuth`), so a way back would loop. COH-04 (the Shortcut's
 install page cannot be reached) is not changed: it waits on the founder's
 own iCloud link (decision 9). Held by `test/cohort-save-words.test.tsx`.
 
+2026-12-27, audit ADDR-02: old addresses still drew old screens. A link to
+`/?inspiration=<id>` opened a fourth design of a save, `/?view=field` a
+home with no creature and no sentence, `/?find=1` a third search surface.
+On arrival each is now rewritten, in place, to the saves sheet
+(`/?open=saves`, and `&note=<id>` for a save), before the router reads it
+(`lib/old-addresses.ts`). Only on arrival: home still writes some of these
+for its own open states, and those are not moved under the person. NOT
+done: the old branches in `pages/Home.tsx` are still there, because home
+still reaches them from its own states; `/?view=sky` is left because a
+deploy check opens it (`tools/e2e/dev-generation.ts`); `/days` is left
+because a ruling set it aside and says it still answers
+(`lib/page-menu.ts`). Held by `test/old-addresses.test.ts`.
+
 ## Law 6 — Nothing moves unless the user moved it, and nothing is measured once
 
 > *"the page just feels unbalanced to my eyes"*
