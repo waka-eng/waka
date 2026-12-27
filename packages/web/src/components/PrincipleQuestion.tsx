@@ -20,15 +20,24 @@
  * when the sentence was already held). Founder, 2026-12-27, of that screen:
  * "이것도 진짜 못생김.." Three drawings of one question are one now.
  *
+ * AFTER YES, ONE MORE PRESS IF THEY LIKE (goal `principles-find-people`,
+ * phase 3; the founder asked to be judged by "I hadn't seen this" from
+ * owners). The three answers give way to two quiet ones under the same
+ * sentence: I knew this / I hadn't seen this. The yes is already saved, so
+ * nothing waits on it: either answer ends it, and so does a press anywhere
+ * else, Escape, or the next opening of home. It is said once per sentence.
+ * Saving their own words is a yes too, and is not asked: the words are
+ * theirs, so they knew them.
+ *
  * WHAT IT STANDS ON (`saves`): on the Principles place the person's own
  * saves stand under the sentence as the shared save card, as they do under a
  * top of mind line. Home's bubble passes none.
  */
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { createFeedback, disputePrinciple, updatePrinciple, type ApiPrinciple } from "../lib/api";
+import { answerFeedbackNovelty, createFeedback, disputePrinciple, updatePrinciple, type ApiPrinciple } from "../lib/api";
 import { t, type SupportedLocale } from "../lib/locales";
-import { principleVisitDone } from "../lib/principle-question";
+import { principleSaidYes, principleSecondAnswer, principleVisitDone } from "../lib/principle-question";
 import { GroundSaves, type GroundSaveCard } from "./GroundSaves";
 
 export function PrincipleQuestion({ row, locale, profileId, onAnswered, saves, onOpenSave }: {
@@ -60,6 +69,19 @@ export function PrincipleQuestion({ row, locale, profileId, onAnswered, saves, o
     node.style.height = `${node.scrollHeight}px`;
   }, [draft]);
   const profile = profileId ?? undefined;
+  /* The verdict the second answer belongs to, once they have said yes. Read
+     from the visit too, so the other place that asks shows the same step. */
+  const [said, setSaid] = useState<string | null>(() => principleSecondAnswer(profileId, row.id));
+  const whole = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!said) return;
+    /* NEVER IN THE WAY: going on to anything else is the answer "not now". */
+    const leave = (event: Event) => { if (!whole.current?.contains(event.target as Node)) principleVisitDone(profileId); };
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") principleVisitDone(profileId); };
+    document.addEventListener("pointerdown", leave, true);
+    document.addEventListener("keydown", escape);
+    return () => { document.removeEventListener("pointerdown", leave, true); document.removeEventListener("keydown", escape); };
+  }, [said, profileId]);
   const answer = (act: () => Promise<unknown>) => {
     if (busy) return;
     setBusy(true); setFailed(false);
@@ -68,8 +90,28 @@ export function PrincipleQuestion({ row, locale, profileId, onAnswered, saves, o
       .catch(() => setFailed(true))
       .finally(() => setBusy(false));
   };
-  const yes = () => answer(() => createFeedback({ targetType: "principle", targetId: row.id, value: "true",
-    ...(row.statementRevision ? { targetRevision: row.statementRevision } : {}), ...(profile ? { profile } : {}) }));
+  const yes = () => {
+    if (busy) return;
+    setBusy(true); setFailed(false);
+    void createFeedback({ targetType: "principle", targetId: row.id, value: "true",
+      ...(row.statementRevision ? { targetRevision: row.statementRevision } : {}), ...(profile ? { profile } : {}) })
+      .then(async (verdict) => {
+        /* Their own sentence, their own yes: the second answer is theirs to give. */
+        if (verdict?.id) { principleSaidYes(profileId, row, verdict.id); setSaid(verdict.id); }
+        else principleVisitDone(profileId);
+        await onAnswered();
+      })
+      .catch(() => setFailed(true))
+      .finally(() => setBusy(false));
+  };
+  const second = (novelty: "knew" | "new") => {
+    if (busy || !said) return;
+    setBusy(true); setFailed(false);
+    void answerFeedbackNovelty(said, novelty)
+      .then(() => principleVisitDone(profileId))
+      .catch(() => setFailed(true))
+      .finally(() => setBusy(false));
+  };
   const no = () => answer(() => disputePrinciple(row.id, row.statementRevision, profile));
   const save = () => {
     const text = draft?.trim();
@@ -78,6 +120,17 @@ export function PrincipleQuestion({ row, locale, profileId, onAnswered, saves, o
   };
   const act = "jar-char-bubble-act";
   const quiet = `${act} ${act}--quiet`;
+  if (said) return (
+    <span ref={whole} className="waka-ask waka-ask--bubble" data-principle-question={row.id} data-principle-second="1">
+      <span className="jar-char-bubble-reading waka-ask-words">{row.statement}</span>
+      {saves?.length ? <GroundSaves saves={saves} locale={locale} onOpen={onOpenSave} /> : null}
+      {failed ? <span className="waka-ask-failed" role="alert">{say("worldDisputeNotRecorded")}</span> : null}
+      <span className="jar-char-bubble-acts">
+        <button type="button" className={quiet} data-answer="knew" disabled={busy} onClick={() => second("knew")}>{say("backKnew")}</button>
+        <button type="button" className={quiet} data-answer="new" disabled={busy} onClick={() => second("new")}>{say("backNew")}</button>
+      </span>
+    </span>
+  );
   return (
     <span className="waka-ask waka-ask--bubble" data-principle-question={row.id}>
       <span className="jar-char-bubble-of">{say("worldPrincipleAsk")}</span>

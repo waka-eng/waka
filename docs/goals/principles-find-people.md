@@ -1,6 +1,6 @@
 # Goal: principles that find people
 
-Status: in progress (2026-12-27). Phases 1 and 2 passed: the baseline is recorded, and a minted principle now keeps the grounded trade-off it was chosen over, for its owner alone. Phase 3 next. Every phase that lets one person see another's principle ships behind a flag that is off; the founder turns it on.
+Status: in progress (2026-12-27). Phases 1, 2 and 3 passed: the baseline is recorded; a minted principle keeps the grounded trade-off it was chosen over, for its owner alone; the sentence that kept one is asked first, and after a Yes its owner can say "I hadn't seen this". Phase 4 next. Every phase that lets one person see another's principle ships behind a flag that is off; the founder turns it on.
 Branch: `claude/principles-<phase>`: one branch and one small pull request per phase, each cut from `dev`. Phase 1 is `claude/principles-baseline`.
 Budget: **$0**. No paid run is available. Every gate below is one a free, deterministic check can decide; what only a paid run or a real person can judge is listed under "Deferred" and is not claimed.
 Owner: the founder decides what crosses between people, reads the Korean, writes any consent wording and turns flags on; the coding agent builds and measures.
@@ -102,8 +102,10 @@ fail (`.claude/commands/goal.md`).
 
 ### Phase 3. Ask the sharper one first, and "I hadn't seen this"
 
-- **Work**: within one run, a candidate with a grounded option is planned,
-  and so asked, before a one-sided one; nothing is refused. After Yes on a
+- **Work**: among the sentences waiting for an answer, one that kept a
+  grounded option is asked before a one-sided one; nothing is refused.
+  (Written first as an order inside one run; the replay showed that order
+  moved nothing, see the Log.) After Yes on a
   principle, one more press: I knew this / I hadn't seen this (the column and
   door exist). The weekly seen report counts novelty by what it was about.
 - **Gate (free)**: replaying the recorded batches (Log, 2026-12-27) through
@@ -364,3 +366,55 @@ migration's snapshot then needs its `prevId` pointed at 0133's.
 
 **Gate.** Phase 1 numbers unchanged: pass. Share countable: pass.
 **Phase 2 passes.**
+
+### 2026-12-27. Phase 3: the sharper one first, and "I hadn't seen this"
+
+**What already existed.** `feedback.novelty` (`knew` / `new`), its door
+`PUT /api/feedback/:id/novelty` and the strings `backKnew` / `backNew`, all
+behind `WAKA_COHORTS` and used only under a weekly reading. The one-form
+question on home and in Principles (`PrincipleQuestion`, landed today),
+asking the lowest-ranked waiting sentence. The weekly seen report, with a
+line saying novelty was not recorded yet.
+
+**One change reverted because it did not move its number.** The plan was to
+order candidates inside one run so a grounded trade-off is planned first.
+Replayed over the recorded batches (71 batches with a standing candidate, 12
+holding a grounded trade-off), the writer already put it first in 12 of 12,
+so the sort moved 12 of 12 to 12 of 12. It was taken out. Where a
+one-sided sentence does get asked ahead is across a person's batches: of 42
+recorded runs of one person, 11 hold a grounded trade-off and rank alone
+asks it first in 9.
+
+**What changed.**
+
+- Asking order (`lib/principle-question.ts`, web): among waiting sentences,
+  one with a stored `chosenOver` first, then rank. On the replay:
+  **9 of 11 becomes 11 of 11** (`pnpm eval:principle-sharpness --recorded`
+  prints both). Only a grounded option is ever stored (phase 2), so "named
+  but ungrounded" cannot be preferred.
+- After a Yes, the bubble keeps the sentence and offers two quiet answers,
+  "I knew this" / "I hadn't seen this" (알던 거예요 / 처음 알았어요; the
+  existing strings, no new copy). The yes is already saved. One press ends
+  it; so does a press anywhere else, Escape, or leaving. It is not asked
+  again. Saving their own wording, or a No, is not followed by it.
+- By the lead's ruling the door takes this answer for
+  `target_type = 'principle'` with `WAKA_COHORTS` unset; every other target
+  is refused there as before. Still only the owner's own true or partly.
+- The weekly seen report prints I knew this / I hadn't seen this / said
+  neither, by what the verdict was about.
+- The assessment log line counts standing candidates that kept a trade-off
+  (`sharp`).
+
+**Numbers otherwise unchanged.** Fixture and recorded-candidate tables are
+byte-identical to phase 2's. Pretend cohort, three runs with
+`--principles`: 52.6 / 57.8 / 45.2, then 51.9 / 54.1 / 44.1 twice; coverage
+84.6%; principle-only 25.9%: the same two outcomes as the baseline.
+
+**Gate.** Every recorded person holding a grounded trade-off is asked it
+first: pass (11 of 11). Novelty on a principle stored, counted, and refused
+for another person and for a No: pass. Both catalogs carry the words: pass
+(reused). **Phase 3 passes.**
+
+**Not known from here.** Whether owners press it, and what they say: real
+people. On the replay the grounding judge is not run, so "stands" means
+"passes the deterministic gate".

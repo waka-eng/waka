@@ -1549,7 +1549,7 @@ what it does now.
 | Top of mind, **edit** (`PATCH /api/top-of-mind/entries/:id`) | The entry's `body` is replaced in place and locked; the earlier wording is not kept | The writer reproduces a locked entry verbatim. | Unchanged. It counts as accepted (its signals and saves are never penalised). There is no "before" to show, because none is stored. |
 | Top of mind or signal, **true / partly without words** | `feedback` | `true` on a signal raises its confidence (`computeSignalConfidence`, `affirmed`); the writer sees the verdict line. | Unchanged, and `true` on a line marks its signals and saves as accepted. **A plain `true` on the lead holds it** (below). |
 | Signal, **not true** | `feedback` (`target_type = signal`) | Selection (`SELECTION_DISPUTED_MULTIPLIER`), contested pairs, the writer's verdict line. | Unchanged. |
-| **"I hadn't seen that" / "I knew this"** | `feedback.novelty`, only with `WAKA_COHORTS` on | No generation. Only the operator measurement in `packages/api/src/lib/seen-evaluation.ts`. | Unchanged: still read by no generation. |
+| **"I hadn't seen that" / "I knew this"** | `feedback.novelty`. On a reading or a signal, only with `WAKA_COHORTS` on. On the person's own principle, always: it is asked once, after their Yes, and may be left unanswered. | No generation. Only the operator measurement in `packages/api/src/lib/seen-evaluation.ts`, which counts both answers by what they were about. | Unchanged: still read by no generation. |
 | Hunch, **Not quite** with what is closer | `hunches.status = declined`, `hunches.correction` | The next hunch's writer ("declined hunch" beside "what they said instead"). The top of mind: nothing. | Unchanged. |
 | Principle, **Yes** | `feedback` (`value: true`), `principles.held_since` | Makes the row readable (chat context, the document for other AIs). It also asked for a manual refresh, which rewrote the line on the home screen. | Makes the row readable. Asks for no reading. |
 | Principle, **Not quite** (their own wording, `PATCH /api/principles/:id`) | `principles.statement` and `locked_at`; the replaced sentence in `principle_statements` (`reason = minted`) | Their wording was already the one every reader uses, and generation never rewrites a locked row. The proposer saw it as one more held principle, with no sign it was their rewrite. | The proposer reads the latest 3 as "you wrote / they wrote" and is told to write new candidates in their register. |
@@ -2435,6 +2435,13 @@ written. A candidate judged the same as a standing principle attaches its
 citations and leaves that principle's stored trade-off as it was. The
 owner's rewrite of the sentence clears both. They are read by the person's
 own app and export only; the context pack does not carry them.
+
+Which waiting sentence the person is asked first is decided where it is
+asked, not at the mint (`principleQuestion` in
+`packages/web/src/lib/principle-question.ts`): a proposed principle that
+kept a trade-off comes before a one-sided one, then rank. No candidate is
+reordered or refused for it. The distillation assessment log line carries
+`sharp`, the count of standing candidates that kept a trade-off.
 
 How sharp the result is can be measured without a model, and only measured:
 `packages/api/src/lib/principle-sharpness.ts` asks the gate above whether a
