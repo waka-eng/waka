@@ -135,6 +135,7 @@ import { inspirationPreview } from '../lib/inspiration-preview';
 import { candidateSaveRequestId } from '../lib/harvest';
 import { inspirationInputMedia, inspirationLinks, inspirationWithPendingLink, removeInspirationLink } from '../lib/inspiration-input';
 import { inspectInspirationPhoto, PHOTO_ACCEPT, PhotoRefused } from '../lib/inspiration-photo';
+import { cleanedForUpload } from '../lib/clean-upload';
 import { uploadInspirationMedia } from '../lib/inspiration-media-upload';
 import { restoreInspirationDraft, settleInspirationDraft } from '../lib/authored-save-drafts';
 import { AuthoredSaveNotice } from '../components/AuthoredSaveNotice';
@@ -2972,11 +2973,12 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
        file, dropping the column is not, and with no writer left nothing new
        can accumulate. Deleting the columns is a separate, explicit
        instruction nobody has given. */
-    onDeleteAccount: async () => {
+    onDeleteAccount: async (currentPassword?: string) => {
       /* THE ONE IRREVERSIBLE ACT. The panel asks twice before it reaches
-         here; this does not ask again, and it does not catch — a failed
-         delete must surface rather than look like a quiet success. */
-      await deleteAccount();
+         here, and for the password where there is one; this does not ask
+         again, and it does not catch — a failed delete must surface (the
+         panel says it) rather than look like a quiet success. */
+      await deleteAccount(currentPassword);
       await auth.logout().catch(() => undefined);
       navigate('/login', { replace: true });
     },
@@ -7656,7 +7658,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
          the seven formats — whatever the name or the browser's guess claimed.
          Everything below reads `checked`, which carries the type the header
          actually says. */
-      const checked = await inspectInspirationPhoto(file);
+      const checked = await cleanedForUpload(await inspectInspirationPhoto(file));
       const pre = await presignAttachment({
         filename: checked.name,
         contentType: checked.type,

@@ -109,11 +109,21 @@ export function assessModelBudget(usage: AccountModelUsage, now: Date): ModelBud
  * A cohort's monthly model ceilings in US dollars (ruling 4 of goal
  * `the-week-comes-home`), read by `cohort-spend.ts`.
  *
- * PROPOSED, NOT CONFIRMED. The cohort's $35 is the least the goal's cost table
+ * SET 2026-12-27 as proposed, by the builder at the founder's instruction to decide open items (the founder has not reviewed the numbers): US$1 an account, US$35 a cohort, a
+ * calendar month (UTC). The cohort's $35 is the least the goal's cost table
  * says January needs (about $30 for 150 students, plus recordings); the
- * account's $1 is five times one student's estimated week. They only ever
- * hold work back. The founder's numbers replace them here, in a diff, for the
- * reason given at the hourly budget above.
+ * account's $1 is five times one student's estimated week. A change is a
+ * diff here, for the reason given at the hourly budget above.
+ *
+ * WHAT THEY STOP. Queued work (readings, signals, chat replies, picture and
+ * voice reading) waits at a ceiling and is looked at again within the hour.
+ * A model call made while answering a signed-in request (search by meaning,
+ * recall) cannot wait, so it is refused, unsent. A save is never refused.
+ *
+ * WHO THEY COVER. A member of a cohort, while `WAKA_COHORTS` is on. An
+ * account in no cohort has no dollar ceiling: the ledger is a cohort's
+ * (`cohort_model_spend`), and only the hourly counts above and the chat and
+ * recall limits bound it.
  */
 export const COHORT_MODEL_CEILING_USD = { account: 1, cohort: 35 } as const;
 

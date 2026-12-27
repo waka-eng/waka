@@ -20,6 +20,7 @@ import { getDb } from '../lib/db.js';
 import type { AttachmentHead } from '../lib/inspiration-attachments.js';
 import { requireAuth, type AuthEnv } from '../lib/middleware.js';
 import type { AuthenticatedSession } from '../lib/session.js';
+import { pictureWithoutMetadata } from '../lib/picture-metadata.js';
 import { linksIn, putPicture, readPictureKind, readSharedWords, sameShareAlready, SHARE_DOOR_MAX_BYTES, sharedPictureKey, talkAt, type PutPicture } from '../lib/share-door.js';
 import { createInspirationsRoutes } from './inspirations.js';
 
@@ -68,8 +69,11 @@ export function createShareDoorRoutes(deps: ShareDoorDependencies = {}): Hono<Au
     if (!session.keyScoped || session.keeperAccess !== 'share') return say(c, 'wrongKey', 403);
     if (!(deps.available ?? (() => cohortsAvailable()))()) return say(c, 'closed', 404);
     if (Number(c.req.header('content-length') ?? 0) > SHARE_DOOR_MAX_BYTES) return say(c, 'tooBig', 413);
-    const bytes = new Uint8Array(await c.req.arrayBuffer());
-    if (bytes.byteLength > SHARE_DOOR_MAX_BYTES) return say(c, 'tooBig', 413);
+    const sent = new Uint8Array(await c.req.arrayBuffer());
+    if (sent.byteLength > SHARE_DOOR_MAX_BYTES) return say(c, 'tooBig', 413);
+    /* A picture is kept without where and with what it was taken (G12);
+       words and anything else pass through as they came. */
+    const bytes = pictureWithoutMetadata(sent);
 
     const db = getDatabase(), profileId = session.profile.id, now = deps.now?.() ?? Date.now();
     const picture = readPictureKind(bytes);

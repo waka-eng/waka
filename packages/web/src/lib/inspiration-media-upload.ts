@@ -1,4 +1,5 @@
 import { presignAttachment, uploadToPresignedUrl } from './api';
+import { cleanedForUpload } from './clean-upload';
 import type { InspirationDraftMedia } from './inspiration-draft-store';
 import { DraftProblem } from './draft-problem';
 
@@ -24,13 +25,15 @@ export async function uploadInspirationMedia(input: {
     if (input.signal.aborted) abort(); else input.signal.addEventListener('abort', abort, { once: true });
     const deadline = setTimeout(() => transfer.abort(new DOMException('Upload timed out', 'TimeoutError')), 120_000);
     try {
-      const signed = await presignAttachment({ filename: item.name || 'attachment', contentType: item.blob.type, size: item.blob.size }, transfer.signal, { profile: input.profileId });
+      /* A picture goes without its place and device; the size signed is the size sent. */
+      const blob = await cleanedForUpload(item.blob);
+      const signed = await presignAttachment({ filename: item.name || 'attachment', contentType: blob.type, size: blob.size }, transfer.signal, { profile: input.profileId });
       input.assertCurrent();
       if (transfer.signal.aborted) throw transfer.signal.reason;
-      await uploadToPresignedUrl(signed.uploadUrl, item.blob, signed.headers, transfer.signal);
+      await uploadToPresignedUrl(signed.uploadUrl, blob, signed.headers, transfer.signal);
       input.assertCurrent();
       if (transfer.signal.aborted) throw transfer.signal.reason;
-      uploaded = { key: signed.key, contentType: item.blob.type, size: item.blob.size };
+      uploaded = { key: signed.key, contentType: blob.type, size: blob.size };
     } catch (reason) {
       input.assertCurrent();
       /* A FLAG, WRITTEN AS THE KEY THAT SAYS IT. This was an English sentence

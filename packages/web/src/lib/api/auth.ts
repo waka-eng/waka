@@ -41,6 +41,9 @@ export interface ApiAccount {
   /** A first visit not yet kept (`lib/api/first-visit.ts`). Such a session
       reaches only the first visit, never the world. */
   guest?: boolean;
+  /** Said by `GET /auth/me` only: whether there is a password to ask for
+      again before the account is deleted. */
+  hasPassword?: boolean;
 }
 
 /** The unit that owns memory. Every session acts as exactly one of these. */
@@ -296,7 +299,9 @@ export async function updateAuthProfile(
   );
 }
 
-export async function deleteAccount(): Promise<void> {
+/** `currentPassword` is asked of an account that has one (the server says
+    `password_required` when it was needed and not sent). */
+export async function deleteAccount(currentPassword?: string): Promise<void> {
   const res = await apiFetch(apiPath("/auth/me"), {
     method: "DELETE",
     credentials: "include",
@@ -304,7 +309,7 @@ export async function deleteAccount(): Promise<void> {
       Accept: "application/json",
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ confirmation: "DELETE" }),
+    body: JSON.stringify({ confirmation: "DELETE", ...(currentPassword ? { currentPassword } : {}) }),
   });
   if (!res.ok) {
     let body: unknown = null;
@@ -313,9 +318,10 @@ export async function deleteAccount(): Promise<void> {
     } catch {
       // ignore malformed error bodies
     }
-    const errorBody = (body ?? {}) as { error?: string; details?: ApiFieldErrors };
+    const errorBody = (body ?? {}) as { error?: string; code?: unknown; details?: ApiFieldErrors };
     throw new ApiError({
       status: res.status,
+      ...(typeof errorBody.code === "string" ? { code: errorBody.code } : {}),
       message: errorBody.error ?? `Failed to delete account (HTTP ${res.status}).`,
       unsaid: typeof errorBody.error !== "string",
       fieldErrors: errorBody.details,

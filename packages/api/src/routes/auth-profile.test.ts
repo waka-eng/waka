@@ -648,7 +648,10 @@ describe("DELETE /api/auth/me", () => {
   });
 
   it("erases the whole account, not just the acting profile, and clears the cookie", async () => {
-    const db = makeDb();
+    /* The door first reads whether the account has a password to ask for
+       again (G17). This fake account has none; the asking itself is proved
+       against a real database in `account-delete-password.db.test.ts`. */
+    const db = makeDb({ selects: [[{ passwordHash: null }]] });
     dbState.db = db;
 
     const response = await app().request(

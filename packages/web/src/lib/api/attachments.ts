@@ -13,6 +13,7 @@
  */
 
 import { ApiError, apiPath, deleteJson, getJson, patchJson, postJson } from "./http";
+import { cleanedForUpload } from "../clean-upload";
 
 // ---------------------------------------------------------------------------
 // What an attachment is
@@ -436,11 +437,13 @@ export async function uploadMessageAttachment(
   signal?: AbortSignal,
 ): Promise<ApiMessageAttachment> {
   const name = input.name ?? ("name" in input.file && typeof input.file.name === "string" ? input.file.name : undefined);
-  const presigned = await presignAttachment({ filename: name || "attachment", contentType: input.contentType, size: input.file.size }, signal, { profile: input.profile });
+  /* A picture goes without its place and device; the size signed is the size sent. */
+  const file = await cleanedForUpload(input.file);
+  const presigned = await presignAttachment({ filename: name || "attachment", contentType: input.contentType, size: file.size }, signal, { profile: input.profile });
   if (signal?.aborted) throw new DOMException("The upload was called off before it started", "AbortError");
-  await uploadToPresignedUrl(presigned.uploadUrl, input.file, presigned.headers);
+  await uploadToPresignedUrl(presigned.uploadUrl, file, presigned.headers);
   return finalizeAttachment({
     conversationId: input.conversationId, messageId: input.messageId, type: input.type, key: presigned.key,
-    contentType: input.contentType, size: input.file.size, ...(name ? { name: name.slice(0, 255) } : {}),
+    contentType: input.contentType, size: file.size, ...(name ? { name: name.slice(0, 255) } : {}),
   }, { profile: input.profile });
 }
