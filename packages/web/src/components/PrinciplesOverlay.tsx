@@ -1,5 +1,5 @@
 /* The personal list shows the statement. Opening it reveals the supporting evidence. */
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 
 import { DialogSurface } from "./DialogSurface";
 import { useNativeBack } from "./SurfaceHeader";
@@ -12,13 +12,15 @@ import { TimelessSky } from "./TimelessSky";
 import { CrossingCompanion, type CreatureSpot } from "./CrossingCompanion";
 import { SETTLE_IN_MS } from "../character/walk";
 import { readProfileText, writeProfileText } from "../lib/profile-storage";
-import { createFeedback, disputePrinciple, fetchPrinciples, type ApiPrinciple } from "../lib/api";
+import { fetchPrinciples, type ApiPrinciple } from "../lib/api";
 import { formatMessage, t, type SupportedLocale } from "../lib/locales";
 import { monthTag } from "../lib/words";
 import { useOptionalAuth } from "../lib/auth-context";
 import { BreathWords } from "./BreathWords";
 import { PrincipleQuestion } from "./PrincipleQuestion";
-import { heldPrinciples, principleQuestion, principleVisitDone, principleVisitVersion, subscribePrincipleVisit } from "../lib/principle-question";
+import { principleSaves } from "./PrincipleEvidence";
+import type { GroundSaveCard } from "./GroundSaves";
+import { heldPrinciples, principleQuestion, principleVisitVersion, subscribePrincipleVisit } from "../lib/principle-question";
 import { CREATURE_PRESENT } from "../character/sizes";
 
 type Phase = "loading" | "ready" | "failed";
@@ -41,7 +43,11 @@ const PULL_HOME = 56;
  */
 const MAX_HELD = 3;
 
-export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own", onClose, onOpen, onShare, onChat, onNewSave, newSaveLabel, crossing = null, onCrossed, gesture = null, onAnswered }: {
+export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own", onClose, onOpen, onShare, onChat, onNewSave, newSaveLabel, crossing = null, onCrossed, gesture = null, onAnswered, onOpenSave, saveCard }: {
+  /** A save the asked sentence stands on was pressed: open that save. */
+  onOpenSave?: (inspirationId: string) => void;
+  /** What a save with no words of its own is drawn as (its picture, a link's title). */
+  saveCard?: (inspirationId: string) => Pick<GroundSaveCard, "words" | "photoId"> | null;
   /** "Is this you?" was answered here: home holds the same question and must read again. */
   onAnswered?: () => void | Promise<void>;
   locale: SupportedLocale;
@@ -96,20 +102,22 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
      agent's wall: nobody is there to ask. */
   const [all, setRows] = useState<ApiPrinciple[]>([]);
   useSyncExternalStore(subscribePrincipleVisit, principleVisitVersion);
-  const rows = heldPrinciples(all);
   const asked = agent ? null : principleQuestion(all, profileId);
-  const [askEditing, setAskEditing] = useState(false);
+  /* SHOWN ONCE: after a yes the sentence stays in the bubble for the second
+     answer ("I knew this" / "I hadn't seen this") and joins the list when
+     that step ends, never both at once. */
+  const rows = heldPrinciples(all).filter((row) => row.id !== asked?.id);
   /**
    * THE FIRST ONE IS MET, ONCE.
    *
    * After a wait the page has made a point of, the first principle arriving
    * as the top row of an ordinary list would spend the whole build-up on
-   * nothing. So the first time this device sees principles on this profile,
-   * the page says so above them and the first card comes up in light. Once:
-   * the flag is written as soon as it has been shown.
+   * nothing. So the first time this device sees a held principle on this
+   * profile after waiting for one, the creature says so in its bubble and
+   * the card comes up in light. Once: the flag is written as soon as it has
+   * been shown. Nothing is drawn OVER the page for it (2026-12-27, below).
    */
   const [arriving, setArriving] = useState(false);
-  const [revealDone, setRevealDone] = useState(false);
   const arrivalScope = profileId ? { accountId: "p", profileId } : null;
   const [phase, setPhase] = useState<Phase>("loading");
   const mounted = useRef(true);
@@ -142,7 +150,7 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
   /* THE WAITING GROUND KEEPS THE CREATURE WHERE HOME HAD IT (founder,
      2026-11-26). With principles to show, the list needs the room, so the
      creature still rises to its place above them. */
-  const staysHome = () => !document.querySelector(".waka-page--timeless .waka-held");
+  const staysHome = () => !document.querySelector(".waka-page--timeless .waka-principles");
   const [heldAt, setHeldAt] = useState<{ dx: number; dy: number; scale: number } | null>(null);
   const heldAtRef = useRef(heldAt); heldAtRef.current = heldAt;
   useEffect(() => {
@@ -262,6 +270,7 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
       </div>
     </div>
   );
+  const askedSaves = asked ? principleSaves(asked, saveCard) : [];
   return (
     <div className={`waka-page waka-page--timeless${walking && walk ? ` waka-page--crossing waka-page--crossing-${walk.going}` : ""}${lightIn ? " waka-page--crossed" : ""}`}>
       {/* TIME PASSING, ONCE, AS YOU ARRIVE — see `TimelessSky`. While the
@@ -354,85 +363,82 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
           <PrinciplesGround creature={creature} locale={locale} profileId={profileId} whose={whose} heldAt={heldAt} principleStatus={readingPaused.principleStatus}
             onChat={agent ? undefined : onChat} onNewSave={agent ? undefined : onNewSave} newSaveLabel={newSaveLabel} />
         ) : (
-          <>
-          {/* THE CREATURE THAT WAITED WITH YOU PRESENTS IT. Same body, same
-              bubble as the waiting page, so the arrival reads as the end of
-              that wait rather than as a list that happened to fill. */}
-          {/* The first one is the question when it is still asked: That's
-              me is its yes (answered here and on home at once), and Not
-              quite opens the sentence in the question below. */}
-          {arriving && !agent && (asked ?? rows[0]) && !revealDone ? <FirstPrincipleReveal locale={locale} row={(asked ?? rows[0])!}
-            onAffirm={() => {
-              const row = (asked ?? rows[0])!;
-              setRevealDone(true);
-              void createFeedback({ targetType: "principle", targetId: row.id, value: "true" })
-                .then(() => { if (row.proposed) { principleVisitDone(profileId); return Promise.all([load(true), onAnswered?.()]); } return undefined; })
-                .catch(() => undefined);
-            }}
-            onNotQuite={() => { setRevealDone(true); if (asked) setAskEditing(true); else onOpen(rows[0]!.id); }}
-            onNo={asked ? () => {
-              setRevealDone(true);
-              void disputePrinciple(asked.id, asked.statementRevision, profileId ?? undefined)
-                .then(() => { principleVisitDone(profileId); return Promise.all([load(true), onAnswered?.()]); })
-                .catch(() => undefined);
-            } : undefined} /> : null}
-          {/* "Here it is. Your first principle." is said of one the person
-              holds. While the first is still asked of them, the page does not
-              state it: the question below is what leads. */}
-          {arriving && !asked ? (
-            <div className="waka-ground-hero waka-ground-hero--ready waka-held-first-hero" style={{ ["--charge" as string]: 1, ...beingRow(CREATURE_PRESENT) }}>
-              <div className="jar-char-bubble-body waka-ground-bubble waka-held-first">
-                <span className="jar-char-bubble-reading" role="status"><BreathWords text={say(agent ? "worldPrinciplesFirstAgent" : "worldPrinciplesFirst")} /></span>
-              </div>
-              <span className="waka-ground-being" data-crossing-target={CREATURE_PRESENT} style={{ ["--being" as string]: `${CREATURE_PRESENT + 2}px` }}><Companion size={CREATURE_PRESENT} handle={creature} /></span>
-            </div>
-          ) : (
-            /* THE CREATURE COMES WITH YOU, and stays above what it holds.
-               Founder: "the character should be a big part of it" — it is the
-               one who walked here, so the page keeps it in view. STRIPPED:
-               its bubble explaining what principles are; the page's title
-               says it. Founder, 2026-11-12: "strip all unnecessary descriptive text across the experience". */
+          /* ═══ ONE FORM (founder, 2026-12-27: "이것도 진짜 못생김..", "얘도
+             못생김", "why not centered") ═══════════════════════════════════
+             The first principle used to arrive on a screen of its own, drawn
+             OVER this page: a veil that let the page show through at a fifth
+             of its light, so the creature stood dim behind the label, the
+             statement was read twice (large on the veil, small on the card
+             under it), the answers lay across the card, and the veil, cut
+             by the column's own mask, drew a dark stripe down the window.
+             That was its resting state, not a frame of its motion.
+
+             Now every state with something to show is this one group, on
+             the page's centre line and in the bar's own column:
+
+               the creature's bubble   only when it has something to say:
+                                       the question ("Is this you?", the
+                                       component home asks with), or, once,
+                                       that the first principle is here;
+               the creature            120, never under words;
+               what is held            each statement once, in the middle
+                                       of its card, the whole card the way
+                                       in. Still no title over them
+                                       (founder, 2026-10-16: "remove your
+                                       principles text at the top").
+
+             REPLACED: the first principle's reveal (insight goal, phase 5:
+             the drifting saves, the large type, "That's me / Not quite"
+             under a sentence already held), the question as a card, and the
+             statement set at the card's left. */
+          <div className="waka-principles">
             <div className="waka-ground-hero waka-ground-hero--ready waka-held-hero" style={{ ["--charge" as string]: 1, ...beingRow(CREATURE_PRESENT) }}>
+              {asked ? (
+                <div className="jar-char-bubble-body waka-ground-bubble waka-held-asks">
+                  <PrincipleQuestion key={asked.id} row={asked} locale={locale} profileId={profileId} variant="bubble"
+                    saves={askedSaves} onOpenSave={askedSaves.every(save => !save.id.startsWith("words:")) ? onOpenSave : undefined}
+                    onAnswered={async () => { await Promise.all([load(true), onAnswered?.()]); }} />
+                </div>
+              ) : arriving && rows.length > 0 ? (
+                <div className="jar-char-bubble-body waka-ground-bubble waka-held-first">
+                  <span className="jar-char-bubble-reading" role="status"><BreathWords text={say(agent ? "worldPrinciplesFirstAgent" : "worldPrinciplesFirst")} /></span>
+                </div>
+              ) : null}
               <span className="waka-ground-being" data-crossing-target={CREATURE_PRESENT} style={{ ["--being" as string]: `${CREATURE_PRESENT + 2}px` }}><Companion size={CREATURE_PRESENT} handle={creature} /></span>
             </div>
-          )}
-          {asked && !(arriving && !revealDone) ? (
-            <div className="waka-held-card waka-held-ask">
-              <PrincipleQuestion key={`${asked.id}:${askEditing}`} row={asked} locale={locale} profileId={profileId} variant="card" startEditing={askEditing}
-                onAnswered={async () => { setAskEditing(false); await Promise.all([load(true), onAnswered?.()]); }} />
-            </div>
-          ) : null}
-          <ul className="waka-held">
-            {/* THREE AT MOST, ONE ABOVE THE OTHER. Founder, 2026-10-16:
-                "have max 3 principles only. vertical list of three". The
-                rows arrive ranked, so the three are the top three. */}
-            {rows.slice(0, MAX_HELD).map((row, index) => {
-              const since = agent ? heldSince(row, locale) : null;
-              return (
-                <li key={row.id} className={`waka-held-card${arriving && index === 0 ? " waka-held-card--arriving" : ""}`}>
-                  <button type="button" className="waka-held-open" onClick={() => onOpen(row.id)}>
-                    <span className="waka-held-words">{row.statement}</span>
-                  </button>
-                  {agent ? (
-                    <span className="waka-held-foot">
-                      <span className="waka-held-proof">
-                        {name ? <span className="waka-held-who">{name}</span> : null}
-                        {since
-                          ? formatMessage(locale, "worldPrincipleSince", { since })
-                          : row.citedSignals.length > 0 ? say("worldPrincipleFromAgent") : null}
+            {rows.length > 0 ? <>
+            <ul className="waka-held">
+              {/* THREE AT MOST, ONE ABOVE THE OTHER. Founder, 2026-10-16:
+                  "have max 3 principles only. vertical list of three". The
+                  rows arrive ranked, so the three are the top three. */}
+              {rows.slice(0, MAX_HELD).map((row, index) => {
+                const since = agent ? heldSince(row, locale) : null;
+                return (
+                  <li key={row.id} className={`waka-held-card${arriving && index === 0 ? " waka-held-card--arriving" : ""}`}>
+                    <button type="button" className="waka-held-open" onClick={() => onOpen(row.id)}>
+                      <span className="waka-held-words">{row.statement}</span>
+                    </button>
+                    {agent ? (
+                      <span className="waka-held-foot">
+                        <span className="waka-held-proof">
+                          {name ? <span className="waka-held-who">{name}</span> : null}
+                          {since
+                            ? formatMessage(locale, "worldPrincipleSince", { since })
+                            : row.citedSignals.length > 0 ? say("worldPrincipleFromAgent") : null}
+                        </span>
+                        {onShare ? (
+                          <button type="button" className="waka-held-share" onClick={() => onShare(row.id)}>
+                            {say("worldSharePrinciple")}
+                          </button>
+                        ) : null}
                       </span>
-                      {onShare ? (
-                        <button type="button" className="waka-held-share" onClick={() => onShare(row.id)}>
-                          {say("worldSharePrinciple")}
-                        </button>
-                      ) : null}
-                    </span>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
-          </>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+            </> : null}
+          </div>
         )}
       </DialogSurface>
       {wayHome}
@@ -467,63 +473,5 @@ export function PrinciplesAsterisk(): JSX.Element {
         </g>
       </svg>
     </span>
-  );
-}
-
-/**
- * ═══ THE FIRST PRINCIPLE, ONCE, IN LIGHT (insight goal, phase 5; canvas
- * "Your first principle"; the meeting's "this should be a wow moment") ═══
- * The saves it came from drift into the creature as light, then the
- * principle forms above it in large type, answerable: That's me affirms it,
- * Not quite opens it to be corrected. Shown only the first time a person
- * meets their principles (`arriving`); under reduced motion the drift is
- * skipped and the words are simply there.
- */
-/**
- * THE REVEAL'S WORDS, shared with the week's card (`WeeklyCard`), so the two
- * screens are one: a small muted label, the statement in large light type,
- * "From n of your saves", and under them what that screen offers (the
- * reveal's That's me / Not quite, the week's "My week · …" and mark).
- */
-function RevealWords({ label, statement, from, children }: {
-  label: string; statement: string; from: string; children?: ReactNode;
-}): JSX.Element {
-  return (
-    <div className="waka-reveal-words">
-      <span className="waka-reveal-label">{label}</span>
-      <span className="waka-reveal-statement">{statement}</span>
-      <span className="waka-reveal-from">{from}</span>
-      {children}
-    </div>
-  );
-}
-
-function FirstPrincipleReveal({ locale, row, onAffirm, onNotQuite, onNo }: {
-  locale: SupportedLocale; row: ApiPrinciple; onAffirm: () => void; onNotQuite: () => void;
-  /** Still asked of the person ("Is this you?"): the third answer, and the label asks. */
-  onNo?: () => void;
-}): JSX.Element {
-  const say = (key: Parameters<typeof t>[1]) => t(locale, key);
-  const still = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  const [formed, setFormed] = useState(Boolean(still));
-  useEffect(() => { if (formed) return; const id = window.setTimeout(() => setFormed(true), 2600); return () => window.clearTimeout(id); }, [formed]);
-  const motes = row.citedSignals.flatMap(signal => signal.examples ?? []).slice(0, 4);
-  return (
-    <div className={`waka-reveal${formed ? " waka-reveal--formed" : ""}`} role="dialog" aria-modal="true" aria-label={say(row.proposed ? "worldPrincipleAsk" : "worldPrincipleFirstLabel")}>
-      {formed ? null : motes.map((mote, index) => (
-        <span key={index} className="waka-reveal-mote" aria-hidden="true"
-          style={{ ["--from-x" as string]: `${[-110, 90, -70, 120][index]}px`, ["--from-y" as string]: `${[-250, -210, -150, -110][index]}px`, animationDelay: `${index * 220}ms` }}>
-          {mote.text.slice(0, 40)}
-        </span>
-      ))}
-      {formed ? <RevealWords label={say(row.proposed ? "worldPrincipleAsk" : "worldPrincipleFirstLabel")} statement={row.statement}
-        from={say("worldReadingFrom")}>
-        <span className="waka-reveal-acts">
-          <button type="button" autoFocus onClick={onAffirm}>{say("worldPrincipleThatsMe")}</button>
-          <button type="button" className="waka-reveal-act--quiet" onClick={onNotQuite}>{say("worldReadingNotQuite")}</button>
-          {onNo ? <button type="button" className="waka-reveal-act--quiet" onClick={onNo}>{say("worldPrincipleAskNo")}</button> : null}
-        </span>
-      </RevealWords> : null}
-    </div>
   );
 }

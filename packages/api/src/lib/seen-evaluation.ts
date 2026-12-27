@@ -132,7 +132,8 @@ const rowsOf = <T>(result: unknown): T[] => (Array.isArray(result) ? result : (r
 
 export interface SeenWeek {
   from: Date; to: Date;
-  verdicts: Array<{ targetType: string } & VerdictCounts & { profiles: number }>;
+  /** `knew` and `new`: the second answer under a True or Partly (`feedback.novelty`), where one was given. */
+  verdicts: Array<{ targetType: string } & VerdictCounts & { profiles: number; knew: number; new: number }>;
   question: {
     reactions: number; asked: number; answered: number;
     withheld: Record<string, number>;
@@ -176,11 +177,13 @@ export async function readSeenWeek(db: Executor, from: Date, to: Date, opts: { g
   const inGroup = (column: ReturnType<typeof sql>) => opts.groupId
     ? sql`AND ${column} IN (SELECT gm.profile_id FROM group_members gm WHERE gm.group_id = ${opts.groupId}::uuid)`
     : sql``;
-  const verdicts = rowsOf<{ target_type: string; t: string; partly: string; not_true: string; profiles: string }>(await db.execute(sql`
+  const verdicts = rowsOf<{ target_type: string; t: string; partly: string; not_true: string; knew: string; new_to_them: string; profiles: string }>(await db.execute(sql`
     SELECT target_type::text AS target_type,
       count(*) FILTER (WHERE value = 'true') AS t,
       count(*) FILTER (WHERE value = 'partly') AS partly,
       count(*) FILTER (WHERE value = 'not_true') AS not_true,
+      count(*) FILTER (WHERE novelty = 'knew') AS knew,
+      count(*) FILTER (WHERE novelty = 'new') AS new_to_them,
       count(DISTINCT profile_id) AS profiles
     FROM feedback WHERE created_at >= ${f}::timestamptz AND created_at < ${t}::timestamptz ${inGroup(sql`profile_id`)}
     GROUP BY target_type ORDER BY target_type`));
@@ -263,7 +266,7 @@ export async function readSeenWeek(db: Executor, from: Date, to: Date, opts: { g
   return {
     from, to,
     verdicts: verdicts.map(row => ({ targetType: row.target_type, true: Number(row.t), partly: Number(row.partly),
-      notTrue: Number(row.not_true), profiles: Number(row.profiles) })),
+      notTrue: Number(row.not_true), profiles: Number(row.profiles), knew: Number(row.knew), new: Number(row.new_to_them) })),
     question: {
       reactions: Number(reactionRow?.reactions ?? 0), asked: Number(reactionRow?.asked ?? 0), answered: Number(reactionRow?.answered ?? 0),
       withheld: Object.fromEntries(withheld.map(row => [row.reason, Number(row.n)])),
@@ -300,9 +303,17 @@ export function renderSeenReport(week: SeenWeek, extras: {
     lines.push(`| ${row.targetType} | ${row.true} | ${row.partly} | ${row.notTrue} | ${pct(netSeenRate(row))} | ${row.profiles} |`);
   }
   if (!week.verdicts.length) lines.push('| none this week | | | | | |');
-  /* The second question under a reading (ruling 5) has no column yet; task D1
-     adds `feedback.novelty`, and this line becomes its counts. */
-  lines.push('', 'Novelty (I knew this / I hadn\'t seen this): not recorded yet; arrives with `feedback.novelty` (task D1).');
+  /* THE SECOND ANSWER, BY WHAT IT WAS ABOUT (`feedback.novelty`): under a
+     True or a Partly, "I knew this" or "I hadn't seen this". A principle is
+     asked it everywhere; anything else only in a cohort (ruling 5). "Said
+     neither" is every True or Partly that carries no second answer, asked
+     or not. The week's reading and tonight's line keep their own columns
+     and are not in this table. */
+  lines.push('', '## I knew this / I hadn\'t seen this', '', '| About | I knew this | I hadn\'t seen this | Said neither |', '|---|---|---|---|');
+  for (const row of week.verdicts) {
+    lines.push(`| ${row.targetType} | ${row.knew} | ${row.new} | ${row.true + row.partly - row.knew - row.new} |`);
+  }
+  if (!week.verdicts.length) lines.push('| none this week | | | |');
   const q = week.question;
   lines.push('', '## The question after a save', '',
     `Reactions ${q.reactions}; asked ${q.asked}; answered ${q.answered} (${pct(q.asked ? q.answered / q.asked : null)} of asked).`,

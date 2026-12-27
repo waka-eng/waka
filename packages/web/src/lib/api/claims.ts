@@ -26,7 +26,8 @@ import type { ApiSignal } from "./signals";
  */
 export interface ApiClaimSource {
   id: string;
-  /** Enough to recognise it, never the whole save — see the route's cap. */
+  /** Enough to recognise it, never the whole save — see the route's cap.
+      Empty for a save that is a picture with no words. */
   preview: string;
 }
 
@@ -35,8 +36,9 @@ export type ApiClaim = ApiSignal & {
       is being asked again — "is this STILL true?". Absent on a first ask and
       on an older server. */
   askedAgain?: { lastAnsweredAt: string };
-  /** Up to four of the saves behind it. Absent on an older server, and empty
-      when every save it stood on has since been deleted. */
+  /** The saves behind it that still stand (never a deleted one, never one
+      the person left out of their reading), up to the route's cap. Absent on
+      an older server. */
   from?: ApiClaimSource[];
 };
 
@@ -77,7 +79,11 @@ export async function listClaims(
     from: Array.isArray(claim.from)
       ? claim.from.filter(
           (row): row is ApiClaimSource =>
-            typeof row?.id === "string" && typeof row?.preview === "string" && row.preview.length > 0,
+            /* A picture saved with no words has an empty preview and is
+               still a save the claim stands on (2026-12-27): dropping it
+               here left a reading built on pictures with no way to see
+               them. */
+            typeof row?.id === "string" && typeof row?.preview === "string",
         )
       : [],
   }));

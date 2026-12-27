@@ -155,7 +155,7 @@ export function properNouns(sources: ReadonlyArray<string | PrincipleGateSource>
 
 /** Whether the statement names an ordinary concrete thing from `sources`,
  * or null when the sources offer none to name. */
-function namesTheirThing(statement: string, sources: ReadonlyArray<string | PrincipleGateSource>): boolean | null {
+export function namesTheirThing(statement: string, sources: ReadonlyArray<string | PrincipleGateSource>): boolean | null {
   const proper = properNouns(sources);
   const texts = sources.map(source => typeof source === 'string' ? source : source.text);
   const latin = [...new Set(texts.flatMap(readingWords).filter(word => !/\p{Script=Hangul}/u.test(word) && !proper.has(word)))];
@@ -242,7 +242,7 @@ function sharesWord(phrase: string, text: string): boolean {
     hangulWords(phrase).some(word => hangul.some(other => sameHangulStem(word, other)));
 }
 
-function contrastIssue(statement: string, sources: ReadonlyArray<string | PrincipleGateSource>, contrast: PrincipleContrast): PrincipleVoiceIssue | null {
+export function contrastIssue(statement: string, sources: ReadonlyArray<string | PrincipleGateSource>, contrast: PrincipleContrast): PrincipleVoiceIssue | null {
   const over = contrast.over?.trim();
   const unless = contrast.unless?.trim();
   const grounds = [...sources, ...(contrast.signalStatements ?? [])];

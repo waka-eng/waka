@@ -1,4 +1,7 @@
 import type {OpeningSelection} from '../lib/conversation-opening';
+import {askAhead} from '../lib/opening-ahead';
+import {chatOfferFor, selectionForSave, type ChatOffer, type SaidLine} from '../lib/chat-offer';
+import {fetchInspiration} from '../lib/api';
 import { startJourney } from '../lib/journey-performance';
 import { ReadingBubbleText } from '../components/ReadingBubbleText';
 import { PrincipleQuestion } from '../components/PrincipleQuestion';
@@ -87,6 +90,7 @@ import { InspirationSearch } from '../components/InspirationSearch';
 
 import { useDismissAway } from "../lib/dismiss";
 import { isEditableTarget } from "../lib/surface-input";
+import { plainListText } from "../lib/pasted-list";
 import { profileStorageKey, readProfileText, writeProfileText, type ProfileStorageScope } from "../lib/profile-storage";
 import { createCompanionUpdates } from "../lib/companion-updates";
 import { useTopOfMindRefresh } from "../lib/use-top-of-mind-refresh";
@@ -1328,6 +1332,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
       Assigned inside the frame effect; the press button calls it. */
   const pressFlareRef = useRef<(() => void) | null>(null);
   const sayLineKeyRef = useRef<{ line: string; key: MessageKey } | null>(null);
+  /** The line the server told as the day's activity, while it is the one said. */
+  const activityLineRef = useRef('');
   /* WHETHER THE DOCK'S PLUS IS OPEN. A press on a place is navigation and
      lives in the address; a press on the plus is not going anywhere yet, so
      it stays here — putting it in the URL would make "I was about to make
@@ -1790,6 +1796,15 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      the top-of-mind bubble steps aside — and the mode ends when the queue
      runs out or on Esc. */
   const [reviewing, setReviewing] = useState(false);
+  const reviewingRef = useRef(false);
+  reviewingRef.current = reviewing;
+  /* WHAT THE CREATURE SAYS BACK TO AN ANSWER, CARRIED TO THE NEXT CARD
+     (2026-12-27). It asked, so it answers the answer (founder, 2026-11-19);
+     with the sitting in its one bubble, that reply opens the next question
+     ("Good. I'll keep it close." and then what it asks next) and stays for
+     that card. After the last card it is the creature's own line. */
+  const [sittingReply, setSittingReply] = useState<{ line: string; after: string } | null>(null);
+  useEffect(() => { if (!reviewing) setSittingReply(null); }, [reviewing]);
   otherLayerOpenRef.current = mouthOpen || reviewing || panelOpen || Boolean(viewNavigation.view?.open);
   /** A candidate that was swiped away and is being asked "why not". */
   const [harvestWhy, setHarvestWhy] = useState<{ candidate: ApiHarvestCandidate; busy: boolean; failed: boolean } | null>(null);
@@ -1902,8 +1917,12 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      creature at rest is its plain self, and the review is offered by a tap,
      like every other bubble (`companionPrompt` 'review'). */
   useEffect(() => {
-    /* the rise is the sitting's alone; the glasses are also the first ask's (`sit`) */
-    simApiRef.current?.sit(reviewing && !mouthOpen);
+    /* NO RISE (founder, 2026-12-27, of the creature in the top third of a
+       desk with two thirds of the window empty under it): a sitting is said
+       in the bubble over the creature, so the creature stands where home
+       stands it. It rose (`sit`, the world's `liftForReview`) to give a card
+       beneath it the room; nothing is beneath it now but a "why", which
+       has its own step aside (`stepAside`, above). */
     simApiRef.current?.think(reviewing && !mouthOpen);
   }, [reviewing, mouthOpen]);
   /* A candidate whose card is mid-trip, and those whose keep failed while it
@@ -2945,6 +2964,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const localeRef = useRef(locale);
   localeRef.current = locale;
   const say = useCallback((key: MessageKey) => t(localeRef.current, key), []);
+  /* "Later", the quiet last answer in a sitting's bubble (2026-12-27). */
+  const sittingLater = useMemo(() => ({ label: t(locale, 'worldReviewLater'), onLater: leaveReview }), [locale, leaveReview]);
   /* ═══ THE ACTIVITY LINE IS SAID ONCE, IN ITS FINAL WORDS (founder law:
      "the world never moves unless the user moved it"; 2026-12-26) ═══ Its
      words come from a request. Until that answered, this drew the line's
@@ -2955,6 +2976,12 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      the flow, so nothing shifts when it arrives. The hold ends with the
      answer, with the grace (`SPEAK_GRACE_MS`), or with the next press. */
   const companionLine = charSay || (companionPrompt === 'activity' && activityHeld !== speechEpoch ? say('worldCompanionChatPrompt') : '');
+  /* What a chat about the line in the bubble would open on; null draws no
+     control (`lib/chat-offer.ts`, 2026-12-27). */
+  const saidLine: SaidLine = !charSay || charSay === say('worldCompanionChatPrompt') ? { from: 'offer' }
+    : sayLineKeyRef.current?.line === charSay ? { from: 'home', key: sayLineKeyRef.current.key }
+    : activityLineRef.current === charSay ? { from: 'activity' } : { from: 'other' };
+  const lineOffer = standingAsAgent ? null : chatOfferFor(saidLine, inspirations ?? [], { now: Date.now(), cited: new Set(provenance.keys()) });
   /** Says a draft problem on the composer, and flags the one problem that
       offers a separate draft: this draft changed in another tab. */
   const sayMouthProblem = useCallback((key: MessageKey) =>
@@ -3717,11 +3744,15 @@ const RETRY_READ_LIMIT_MS = 20_000;
     /* The hold on the line ends with this press's answer, whatever it is:
        said, or no longer this press's to say. Never a line held for good. */
     const release = () => setActivityHeld(held => held === asked ? null : held);
-    const speak = (lines: string[], day = today) => {
+    const speak = (lines: string[], day = today, told = false) => {
       release();
       if (!mine()) return;
       answered = true;
-      setCharSay(unseenUpdate.current(scope, day, lines));
+      const line = unseenUpdate.current(scope, day, lines);
+      /* Whether the server told this line, so the bubble knows what a chat
+         about it could open on (`lib/chat-offer.ts`). */
+      activityLineRef.current = told ? line : '';
+      setCharSay(line);
     };
     if (offlineRef.current) { speak([fallback()]); return; }
     // A slow request still gets a timely local answer. Once spoken, it stays
@@ -3735,7 +3766,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     (ahead && Date.now() - ahead.at < 2_000 ? ahead.read : readTheWeather())
       .then(({ lines, day }) => {
         settle();
-        if (lines.length) speak(lines, day);
+        if (lines.length) speak(lines, day, true);
         else if (mine()) speak([fallback()]);
         else release();
       })
@@ -5444,6 +5475,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
     ? principleQuestion(askedPrinciples, askingProfileId) : null;
   const principleAsks = readingPlaceOpen && askedPrinciple !== null;
   const readingPlaceFree = readingPlaceOpen && !principleAsks;
+  /* A SITTING'S CARD IS THE CREATURE'S BUBBLE (2026-12-27), and the creature
+     has one voice: while a card is up nothing else is said over it
+     (`sittingCard` closes the creature's own line), a save made by an answer
+     is not announced (the card leaving is the answer landing), and the one
+     thing that must still be said, that a pick could not be saved, is said
+     in the card. */
+  const sittingAsks = reviewing && !mouthOpen && !harvestWhy && !turning;
+  const sittingCard = sittingAsks && Boolean(harvestQueue[0] || (inspirationReviewQueue[0] && storageScope) || claimQueue[0]);
   const introSays = Boolean(intro.stage) && readingPlaceFree;
   useEffect(() => {
     if (phase !== 'ready' || !memoryScope || !composerDraft.ready) return;
@@ -5668,7 +5707,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
         else {
           /* Each save is its own "Kept", even when the words are the same. */
           setKeptSaves(n => n + 1);
-          setCharSay(atWallRef.current.kind === 'self' ? say('worldBubbleKept') : formatMessage(locale, 'worldSavedToProfile', { name: atWallRef.current.name }));
+          /* NOT OVER A SITTING (2026-12-27): a pick saved from its card is
+             answered by the card leaving, and the next one is asked. */
+          if (!reviewingRef.current) setCharSay(atWallRef.current.kind === 'self' ? say('worldBubbleKept') : formatMessage(locale, 'worldSavedToProfile', { name: atWallRef.current.name }));
           feel('success');
         }
         if (initiated) setShareArrived(false);
@@ -5818,6 +5859,16 @@ const RETRY_READ_LIMIT_MS = 20_000;
   };
   const screenshotIntoNewNote = (files: File[]) => {
     freshNoteFromHome(); startNewInspiration(); void addInspirationFiles(files);
+  };
+  /** What was dragged or pasted in: a picture goes through the picture
+      button's door, anything else through the note's file button's door, so
+      a PDF is taken or refused exactly as that button takes or refuses it
+      (2026-12-27). */
+  const addArrivedFiles = (files: File[]) => {
+    const pictures = files.filter(file => file.type.startsWith('image/') || (!file.type && /\.(png|jpe?g|webp|gif|heic|heif|avif)$/i.test(file.name)));
+    const others = files.filter(file => !pictures.includes(file));
+    if (pictures.length) void addInspirationFiles(pictures);
+    if (others.length) void addInspirationFiles(others, 'file');
   };
 
   /* ═══ BRING THEM IN ON DAY ONE (founder, 2026-11-27, flow A) ═══════════
@@ -6004,10 +6055,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
     files: inputMedia.length,
   };
   const keepReadinessRef = useRef(keepReadiness); keepReadinessRef.current = keepReadiness;
-  /** The draft holds more than words, so it is written in the notepad and
-      not in home's bar (see `HomeBar`'s `save.type`). */
-  const thoughtInNotepad = composerDraft.draft.media.length > 0 || Boolean(composerDraft.draft.linkText?.trim())
-    || Boolean(composerDraft.draft.recordingCandidate) || recording.phase !== 'idle' || dictation.active;
   const whyNotKeeping = whyNotKept(keepReadiness);
   /* THE BAR'S OWN PREDICATE, FROM THE FILE THAT OWNS THE RULE. This was
      `composerHasWords && whyNotKeeping === null` written out here — which is
@@ -6608,11 +6655,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
    * actually feel quite natural... having a separate entry point into saving
    * an inspiration versus talking about it with WAKA shouldn't be separate."
    *
-   * REPLACED FOR HOME'S BAR, 2026-12-26 (founder: "one box, save by default;
-   * a question mark or an open chat sends to chat"): the bar's field now
-   * takes a question too, and shows which it will do before the press (see
-   * `HomeBar`, `chatFromBar`). Saving is still what happens with no choice
-   * made. The rest of this note stands for the bubble's "Chat about this".
+   * (For one day, 2026-12-26, home's bar took a question too and read a
+   * trailing "?" as one: "one box". The founder withdrew it with the bar's
+   * typing on 2026-12-27; this note stands whole again.)
    *
    * It is not a second entry point and it is not a mode on the box. The box
    * has one job and never asks you to classify what you are about to type —
@@ -6649,16 +6694,43 @@ const RETRY_READ_LIMIT_MS = 20_000;
      place with that on WAKA's side; you reply. A save is held up as a card
      and pinned to the chat (its id goes with the first send, so the reply
      reads it); a line is WAKA's first turn. */
+  const chatScopeRef = useRef(storageScope); chatScopeRef.current = storageScope;
+  /* A new chat begun on something else is a different page, not the same
+     one with new props: a starter pressed IN the empty new chat must mount
+     the chat afresh, or the page keeps the empty chat's state and asks for
+     the opening a second time (measured 2026-12-27). */
+  const [openerTurn, setOpenerTurn] = useState(0);
   const chatOn = useCallback((opener: { selection?:OpeningSelection;ask?: string; quote?: string; turn?: boolean; inspirationId?: string; sources?: ReadonlyArray<{ id: string; preview: string; photoId?: string | null; wordless?: boolean }>; whyOf?: Entry }) => {
     chatOpener.current = { ...opener,selection:opener.selection??(opener.ask?{locale:localeRef.current,text:opener.ask}:undefined), id: null }; chatSwap.current = true;
+    /* A line's question is asked for now, at the press, not when the page
+       has opened (`lib/opening-ahead.ts`, 2026-12-27). */
+    const scope = chatScopeRef.current;
+    const from = opener.selection?.source;
+    if (from && from.kind !== 'principle' && !from.question && !from.reaction && scope && navigator.onLine !== false) askAhead(scope.profileId, opener.selection!);
     setRecentInspiration(null);
+    setOpenerTurn(turn => turn + 1);
     viewNavigationRef.current.write({ ...EMPTY_VIEW, wallId: atWallRef.current.kind === 'agent' ? atWallRef.current.id : null, conversationId: 'new' });
   }, []);
-  /* Resolves true once the chat has begun. `failed` says, in the caller's
-     own place, that it did not; absent, the creature says it. */
-  const talkAbout = useCallback(async (kept: { id: string; text: string }, failed?: () => void): Promise<boolean> => {
+  /* What the line in the bubble can open a chat on, if anything. */
+  const chatFromLine = useCallback(async (offer: NonNullable<ChatOffer>) => {
+    if (offer.kind === 'open') { openTalk(null); return; }
+    const scope = chatScopeRef.current;
+    if (!scope || talking) return;
+    setTalking(true);
+    try {
+      /* The save as it stands NOW, whole: the chat binds to its own words,
+         and a save gone since the line was said opens a new chat instead of
+         an apology. */
+      const save = await fetchInspiration(offer.id, { profile: scope.profileId });
+      const selection = selectionForSave(save, localeRef.current);
+      if (!selection) { openTalk(null); return; }
+      chatOn({ quote: selection.text, inspirationId: save.id, selection });
+    } catch { openTalk(null); }
+    finally { setTalking(false); }
+  }, [chatOn, openTalk, talking]);
+  const talkAbout = useCallback(async (kept: { id: string; text: string }) => {
     const profileId = memoryScope?.profileId;
-    if (!profileId || talking) return false;
+    if (!profileId || talking) return;
     setTalking(true);
     try {
       const conversationId = crypto.randomUUID();
@@ -6672,32 +6744,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
       }, undefined, kept.id || undefined);
       setRecentInspiration(null);
       navigate(viewHref({ ...EMPTY_VIEW, wallId: profileId === storageScope?.profileId ? null : profileId, conversationId }));
-      return true;
     } catch {
       /* The keep itself already landed — this failed to open a room to talk
          about it in, which is a different and much smaller thing to say. */
-      if (failed) failed(); else setCharSay(say('worldTalkFailed'));
-      return false;
+      setCharSay(say('worldTalkFailed'));
     } finally {
       setTalking(false);
     }
   }, [navigate, say, memoryScope?.profileId, storageScope?.profileId, talking]);
-  /* ═══ ONE BOX: A QUESTION TYPED IN HOME'S BAR STARTS A CHAT (founder,
-     2026-12-26: "one box, save by default; a question mark or an open chat
-     sends to chat") ═══ The words are the person's first message and a
-     reply is asked for, by the call `talkAbout` already makes. THE WORDS
-     LEAVE THE FIELD ONLY WHEN THE CHAT HAS BEGUN: one that did not start
-     says so over the bar, where it was pressed, and the draft is as it was. */
-  const chatFromBar = useCallback(async () => {
-    const words = draftRef.current.trim();
-    if (!words) return;
-    setMouthNote('');
-    if (!await talkAbout({ id: '', text: words }, () => setMouthNote(say('worldBarChatFailed')))) return;
-    /* Typed on while it was starting: those are newer words, and stay. */
-    if (draftRef.current.trim() !== words) return;
-    draftRef.current = ''; setDraft('');
-    void composerDraft.flush().catch(() => undefined);
-  }, [talkAbout, say, setDraft, composerDraft]);
   const inspirationOwner=memoryScope?`${memoryScope.accountId}:${memoryScope.profileId}`:null;
   const visibleInspiration=recentInspiration?.owner===inspirationOwner?recentInspiration:null;
   /* ═══ THE WORDS READ OFF WHAT WAS JUST KEPT (design E4, E3/E3′) ════════
@@ -7088,24 +7142,22 @@ const RETRY_READ_LIMIT_MS = 20_000;
 
   /**
    * DIVE INTO A CLAIM. Founder, 2026-10-15: "user should be able to click on
-   * the card to dive deeper." The deeper view already exists — the room the
-   * top of mind's "built from" opens: the statement, then every save it
-   * stands on, each with the words that carried it. A claim is a signal, so
-   * its evidence is one `loadSignal` away. If that read fails, the saves the
-   * claim arrived with still open in the archive, which is the shallower
-   * door it always had.
+   * the card to dive deeper." Deeper is the saves the sentence stands on, and
+   * a list of saves has one home: the saves sheet, here showing only those
+   * (`savesFocus`), each as a save is shown there, a press opening it.
+   *
+   * IT WAS A ROOM OF ITS OWN (`.jar-prov-room`), and the founder's word for
+   * it on 2026-12-27 was "this design is ugly": a panel as wide as the
+   * window over the card, the sentence repeated larger than anywhere else, a
+   * "From" label under a title that had said so, and, where the person's
+   * save should have stood, the working note the reading pass wrote about
+   * it (`signal_evidence.reason`), in the third person. A save is shown as
+   * itself; that note is not the person's and is not shown to them.
    */
-  const openClaimRoots = useCallback(async (claim: ApiClaim) => {
-    try {
-      const detail = await loadSignal(claim.id);
-      if (!readingMountedRef.current) return;
-      setProvPick(null);
-      setProv({ lead: claim.statement, rows: detail.evidence, reviewSignalIds: detail.reviewEvidence?.length ? [claim.id] : [] });
-    } catch {
-      if (!readingMountedRef.current || !claim.from?.length) return;
-      setSavesFocus({ label: formatMessage(locale, "worldClaimFromCount", { count: claim.from.length }), ids: claim.from.map((row) => row.id) });
-      openOverHome('saves');
-    }
+  const openClaimSaves = useCallback((claim: ApiClaim) => {
+    if (!claim.from?.length) return;
+    setSavesFocus({ label: t(locale, "worldWhereThisCameFrom"), ids: claim.from.map((row) => row.id) });
+    openOverHome('saves');
   }, [locale]);
 
   /** The verdict's receipt, shown briefly under the answered statement. */
@@ -8393,6 +8445,38 @@ const RETRY_READ_LIMIT_MS = 20_000;
     return [{ id, photoId: picture?.id ?? null,
       words: onlyAttachments(row.preview, row.attachments) ? picture?.line ?? (picture ? '' : row.preview) : row.preview.split('\n')[0]!.trim() }];
   }).slice(0, 2);
+  /* A SAVE UNDER A PRINCIPLE THAT HAS NO WORDS OF ITS OWN (2026-12-27): its
+     picture, or what a link calls itself, from the saves already on this
+     page; the server sends only words. Unknown here, it is left out. */
+  const principleSaveCard = (id: string) => {
+    const row = inspirations?.find(item => item.id === id);
+    if (!row) return null;
+    const picture = leadPicture(row.attachments);
+    return { photoId: picture?.id ?? null, words: picture?.line ?? (picture ? '' : row.attachments[0]?.label ?? '') };
+  };
+  /* ═══ A READING IN A SITTING RESTS ON SAVES THE SAME WAY (2026-12-27) ═══
+     The sentence is asked as "Is this you?" is asked over a principle: in
+     the bubble, with the two or three saves it stands on under it as saves
+     (`GroundSaves`), a press on one opening it. Not a second design, and
+     not a list to go and open. A save with no words is its picture or what
+     a link calls itself, and is left out when neither is known; a save
+     whose words are the sentence adds nothing. When it stands on more than
+     are shown, a press on the bubble opens them all on the saves sheet. */
+  const CLAIM_GROUNDS_SHOWN = 3;
+  const sittingClaim = claimQueue[0] ?? null;
+  const claimGrounds: GroundSaveCard[] = (sittingClaim?.from ?? []).flatMap(row => {
+    const words = row.preview.split('\n')[0]!.trim();
+    const known = words ? null : principleSaveCard(row.id);
+    const card = { id: row.id, words: words || known?.words || '', photoId: known?.photoId ?? null };
+    if (!card.words && !card.photoId) return [];
+    if (card.words && card.words === sittingClaim!.statement.trim()) return [];
+    return [card];
+  }).slice(0, CLAIM_GROUNDS_SHOWN);
+  const claimHasMore = (sittingClaim?.from?.length ?? 0) > claimGrounds.length;
+  /* A principle's address holds nothing else (`view-location`), so its save
+     opens as its own place; the browser's Back returns to the principle. */
+  const openPrincipleSave = (id: string) => { const nav = viewNavigationRef.current;
+    nav.write({ ...EMPTY_VIEW, wallId: nav.view?.wallId ?? null, open: 'saves', note: id }); };
   /* ═══ A PATTERN STILL FORMING, ASKED IN THE BUBBLE (design F3) ════════
      Only before there is a read — with one, the read is what the bubble is
      for — and never on an agent's wall, whose patterns are the agent's. */
@@ -8590,9 +8674,89 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 ) : null}
   </>);
   const backgroundHidden = Boolean(viewNavigation.view?.open || viewNavigation.view?.conversationId || viewNavigation.view?.sharePrinciple || viewNavigation.view?.compose || walkingHome);
+  /* ═══ DROP A SCREENSHOT ANYWHERE ON HOME, OR PASTE ONE (founder,
+     2026-12-27: "I also want to build ability to just drag and drop
+     screenshots right into the Waka surface") ═══════════════════════════
+     On a desk, with home at rest, the whole window takes it:
+       - files dropped or pasted go where the bar's picture button goes
+         (a fresh page in the notepad, the pictures on it, the caret ready
+         for a line, the same checks and the same refusals on the same
+         tiles); a file that is not a picture goes where the note's file
+         button goes (`addArrivedFiles`);
+       - words or a link dragged in open the notepad with them, after
+         whatever the draft already holds (as a share does).
+     WHILE IT IS HELD OVER THE WINDOW ONLY LIGHT ANSWERS: the creature
+     brightens and the pill, where the page will open, lights its edge. No
+     box, no banner, no word. A drag that leaves the window, or ends
+     anywhere else, puts everything back exactly.
+     ONLY HOME AT REST. With the notepad open its own page takes the drop
+     (`InspirationComposer`); on a chat, a sheet or a saved note nothing
+     here listens. A drag begun inside this window (a link, selected words)
+     is not an arrival and is left alone. A phone has no drag and is not
+     listened to. While a save is being prepared the drop is refused in the
+     creature's words, never taken and lost. */
+  const takesDrop = phase === 'ready' && homeChromeShown && canWriteHere && composerDraft.available && !touchOnly && !offeredShare;
+  const [dropOver, setDropOver] = useState(false);
+  const arrivals = useRef({ takes: false, busy: false, files: (_files: File[]) => {}, words: (_words: string) => {}, refuse: () => {} });
+  arrivals.current = {
+    takes: takesDrop, busy: preparingInspiration,
+    files: files => { setCharSay(''); freshNoteFromHome(); startNewInspiration(); addArrivedFiles(files); },
+    words: words => {
+      const before = draftRef.current.trim();
+      const next = before ? `${before}\n\n${words}` : words;
+      draftRef.current = next; setDraft(next); setCharSay('');
+      startNewInspiration();
+    },
+    refuse: () => setCharSay(say('worldDropWhileSaving')),
+  };
+  useEffect(() => { if (!takesDrop) setDropOver(false); }, [takesDrop]);
+  useEffect(() => {
+    let own = false;
+    const carries = (event: DragEvent) => {
+      const types = [...(event.dataTransfer?.types ?? [])];
+      return types.includes('Files') || types.includes('text/plain') || types.includes('text/uri-list');
+    };
+    const started = () => { own = true; };
+    const ended = () => { own = false; setDropOver(false); };
+    const over = (event: DragEvent) => {
+      if (own || event.defaultPrevented || !arrivals.current.takes || !carries(event)) return;
+      event.preventDefault();
+      setDropOver(true);
+    };
+    /* Out of the window: no element is entered next. Crossing between
+       elements inside it is not leaving. */
+    const left = (event: DragEvent) => { if (!event.relatedTarget) setDropOver(false); };
+    const dropped = (event: DragEvent) => {
+      setDropOver(false);
+      if (own || event.defaultPrevented || !arrivals.current.takes || !carries(event)) return;
+      event.preventDefault();
+      if (arrivals.current.busy) { arrivals.current.refuse(); return; }
+      const files = [...(event.dataTransfer?.files ?? [])];
+      if (files.length) { arrivals.current.files(files); return; }
+      const words = plainListText(event.dataTransfer?.getData('text/plain') || event.dataTransfer?.getData('text/uri-list') || '').trim();
+      if (words) arrivals.current.words(words);
+    };
+    const pasted = (event: ClipboardEvent) => {
+      if (event.defaultPrevented || !arrivals.current.takes || isEditableTarget(event.target)) return;
+      const files = [...(event.clipboardData?.files ?? [])];
+      if (!files.length) return;
+      event.preventDefault();
+      if (arrivals.current.busy) { arrivals.current.refuse(); return; }
+      arrivals.current.files(files);
+    };
+    window.addEventListener('dragstart', started); window.addEventListener('dragend', ended);
+    window.addEventListener('dragover', over); window.addEventListener('dragleave', left);
+    window.addEventListener('drop', dropped); window.addEventListener('paste', pasted);
+    return () => {
+      window.removeEventListener('dragstart', started); window.removeEventListener('dragend', ended);
+      window.removeEventListener('dragover', over); window.removeEventListener('dragleave', left);
+      window.removeEventListener('drop', dropped); window.removeEventListener('paste', pasted);
+    };
+  }, []);
   return (
     <div
       ref={measured.root}
+      data-dropping={dropOver && takesDrop ? '' : undefined}
       /* ═══ THE WORLD STANDS DOWN WHILE AN ARCHIVE IS OPEN ═══════════════
          The scrim over these surfaces is deliberately translucent so the
          grain and the creature stay faintly behind them — that is what makes
@@ -8847,6 +9011,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                 className="jar-ground-edit"
                                 aria-label={say("worldPrincipleInYourWords")}
                                 value={pDraft.text}
+                                /* As tall as its words (2026-12-27): two rows cut a three-line principle as it opened. */
+                                ref={node => { if (node) { node.style.height = 'auto'; node.style.height = `${node.scrollHeight}px`; } }}
                                 rows={2}
                                 autoFocus
                                 onChange={(e) =>
@@ -8970,7 +9136,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                               Opening the sentence is already asking why, so
                               the saves under it are simply there. */}
                           {pick === pr.id && !pDraft && pr.citedSignals.length > 0 ? (
-                            <PrincipleEvidence signals={pr.citedSignals} locale={locale} />
+                            <PrincipleEvidence row={pr} locale={locale} onOpenSave={openPrincipleSave} cardFor={principleSaveCard} />
                           ) : null}
                           {pick === pr.id && !pDraft ? (
                             <div className="jar-ask jar-principle-actions">
@@ -10252,11 +10418,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
                       Keep is the filled one because keeping is what the
                       product is for and what the placeholder describes.
 
-                      (REPLACED FOR HOME'S BAR, 2026-12-26: the founder
-                      ruled "one box, save by default; a question mark or an
-                      open chat sends to chat". The bar reads a trailing "?"
-                      and shows what it read before the press; a question
-                      meant as a save is one press from one. See `HomeBar`.)
+                      (Set aside for home's bar on 2026-12-26, "one box",
+                      and withdrawn by the founder the next morning with the
+                      bar's typing. It stands as written.)
 
                       NOT AUTO-DETECTED from a trailing "?" — an archive here
                       already holds "how do we ensure Korean is part of it?"
@@ -10472,18 +10636,191 @@ const RETRY_READ_LIMIT_MS = 20_000;
               </span>
             </div>
           ) : null}
-          {reviewing && !mouthOpen && !charSay && !turning && !harvestWhy && !harvestQueue[0] && inspirationReviewQueue[0] ? (
-            /* THE REVIEW'S QUESTION, IN THE CREATURE'S BUBBLE (founder,
-               2026-11-29). It is the creature asking, so it is said where
-               the creature speaks, over the save it is asking about
-               (`InspirationReviewCard`), and the answer's reply takes its
-               place. */
-            <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
-              <span className="jar-char-bubble-body">
-                <span className="jar-char-bubble-reading" role="status"><BreathWords text={say('worldInspirationReviewQuestion')} /></span>
-              </span>
-            </div>
+          {/* ═══ A SENTENCE OF YOURS, PICKED FROM YOUR DAY ══════════════
+              The same slip and the same gesture as a reading — right keeps
+              it, left lets it go — because the act is the same act: is
+              this mine to hold. What differs is what
+              happens next. A kept candidate becomes an ordinary save; a
+              let-go one asks why, because a collector that only hears
+              "no" cannot pick better tomorrow. */}
+          {sittingAsks && harvestQueue[0] ? (
+            /* NOT THE READING'S TONE, ON PURPOSE. Founder, 2026-10-15: type
+               two needs "a very clear distinction" — these are what the
+               agent thought mattered, not what WAKA reads in you. Since
+               2026-12-27 the distinction is what is shown: the person's OWN
+               WORDS as a save, under one line saying where it was noticed,
+               where a reading is the creature's sentence. See `AgentPick`. */
+            <AgentPick
+              key={`harvest:${harvestQueue[0].id}`}
+              id={harvestQueue[0].id}
+              text={harvestQueue[0].text}
+              /* WHERE IT CAME FROM, BY NAME. Founder, 2026-10-15: "lets say
+                 sth like 'Inferred from your [claude/gpt/etc] MCP [date]'." */
+              source={[
+                toolName(harvestQueue[0].tool)
+                  ? formatMessage(locale, 'worldHarvestInferred', { tool: toolName(harvestQueue[0].tool)! })
+                  : say('worldHarvestInferredPlain'),
+                agoWords(Date.parse(harvestQueue[0].createdAt), Date.now(), locale),
+              ].join(' · ')}
+              later={sittingLater}
+              failed={charSay === say('worldHarvestKeepFailed') ? charSay : undefined}
+              locale={locale}
+              onAnswer={(answer) => {
+                const candidate = harvestQueue[0]!;
+                harvestLeavingRef.current.add(candidate.id);
+                if (answer === 'keep') {
+                  void keepCandidate(candidate, candidate.text).then((kept) => { if (kept) setCharSay(say('worldHarvestKept')); });
+                } else {
+                  /* LET GO NOW; THE REASON IS A SECOND, OPTIONAL THOUGHT.
+                     The decline lands on the swipe, so a closed tab or an
+                     unanswered "why not" cannot leave the sentence waiting
+                     to be asked again. The reason, if one comes, follows
+                     it — the server takes one reason after a bare decline. */
+                  void declineHarvest(candidate.id).catch(() => undefined);
+                }
+              }}
+              onLeft={(answer) => {
+                const candidate = harvestQueue[0]!;
+                harvestLeavingRef.current.delete(candidate.id);
+                const comesBack = harvestReturnRef.current.delete(candidate.id);
+                /* From the queue as it is NOW, not as this render saw it:
+                   a failed keep may have changed it during the trip. */
+                setHarvestQueue((queue) => {
+                  const rest = queue.filter((row) => row.id !== candidate.id);
+                  return comesBack ? [candidate, ...rest] : rest;
+                });
+                if (answer === 'not') setHarvestWhy({ candidate, busy: false, failed: false });
+              }}
+            />
           ) : null}
+          {sittingAsks && !harvestQueue[0] && inspirationReviewQueue[0] && storageScope ? (
+            <InspirationReviewCard key={`${storageScope.profileId}:${inspirationReviewQueue[0].id}`}
+              item={inspirationReviewQueue[0]} profileId={storageScope.profileId} locale={locale} later={sittingLater}
+              before={sittingReply && sittingReply.after !== inspirationReviewQueue[0].id ? sittingReply.line : undefined}
+              onChanged={async choice=>{
+                verifyReadingRef.current(true);
+                /* THE CREATURE ANSWERS THE ANSWER (founder, 2026-11-19): it
+                   asked, so it says something back before the next card. */
+                replyLineRef.current=say(choice==='relevant'?'worldReviewReplyKeep':'worldReviewReplyLetGo');
+                setCharSay(replyLineRef.current);setReplyBeat(n=>n+1);
+                setSittingReply({line:replyLineRef.current,after:inspirationReviewQueue[0]!.id});
+                if(choice!=='not_relevant')return;
+                const queueAtSend=queueLoadRef.current;
+                // Removing support can retire a signal already in this sitting.
+                // Refresh existing IDs only; never refill the five-card session.
+                try {
+                  const {claims}=await listClaims({limit:REVIEW_CARD_LIMIT});
+                  if(queueAtSend===queueLoadRef.current&&!standingAsAgentRef.current){
+                    setClaimQueue(queue=>queue.flatMap(row=>{const current=claims.find(fresh=>fresh.id===row.id);return current?[current]:[];}));
+                  }
+                } catch {
+                  if(queueAtSend===queueLoadRef.current&&!standingAsAgentRef.current){setClaimQueue([]);setReviewLoadFailed(true);}
+                }
+              }}
+              /* The chat opens on the creature asking this same question,
+                 the inspiration quoted under it (founder, 2026-11-12). */
+              onChat={(question,text)=>{
+                chatOpener.current={ask:question,quote:text,inspirationId:inspirationReviewQueue[0]!.id,selection:{locale,text:text,source:{kind:'inspiration',id:inspirationReviewQueue[0]!.id,question:'worldInspirationReviewQuestion'}},id:null};chatSwap.current=true;setReviewing(false);
+                viewNavigationRef.current.write({...EMPTY_VIEW,conversationId:'new'});}}
+              onDone={()=>{const id=inspirationReviewQueue[0]!.id;setSittingReply(reply=>reply&&reply.after!==id?null:reply);setInspirationReviewQueue(queue=>queue.filter(row=>row.id!==id));}} />
+          ) : null}
+          {sittingAsks && !harvestQueue[0] && !inspirationReviewQueue[0] && claimQueue[0] ? (
+            /* ═══ A READING, ASKED IN THE BUBBLE (founder, 2026-12-27: "why
+               not centered", "i also think this design can be prettier") ═══
+               The creature says its sentence about the person where it
+               says everything, and the answers are the bubble's foot: the
+               form "Is this you?" already has (`PrincipleQuestion`, Law
+               11). It was a dark card under the creature, its words set
+               left, its answers at the card's two edges (`ClaimSlip`). */
+            <ClaimSlip
+              key={claimQueue[0].id}
+              id={claimQueue[0].id}
+              tone="reading"
+              label={claimQueue[0].statement}
+              /* "STILL" AND "ANYMORE" ONLY WHEN IT IS A SECOND ASKING.
+                 Both words presume an earlier yes, and on a reading asked
+                 for the first time there was none (audit f2afcbe2). A first
+                 asking takes the founder's own earlier pair, "True" / "Not
+                 true" (the 2026-10-11 card); a re-ask of an aged yes —
+                 `askedAgain`, the founder's "is this still true?" — keeps
+                 the pair written for it. */
+              labelKeep={say(claimQueue[0].askedAgain ? 'worldStillTrue' : 'worldClaimTrue')}
+              labelNot={say(claimQueue[0].askedAgain ? 'worldNotAnymore' : 'worldNotTrue')}
+              savingLabel={say('worldReviewAnswerSaving')}
+              failureLabel={say('worldReviewAnswerFailed')}
+              before={sittingReply?.line}
+              /* NO CHAT DOOR ON THE CARD. Founder, 2026-10-15: "remove chat
+                 about it under the claim." The card asks one thing — still
+                 true or not anymore — so `labelChat`/`onChat` are left off,
+                 which also drops the pull-down and ArrowDown into a chat.
+                 (The "Say what's true" receipt after a no went too.) */
+              later={sittingLater}
+              /* A PRESS GOES DEEPER (founder, 2026-10-15: "user should be
+                 able to click on the card to dive deeper") only when the
+                 sentence stands on more saves than stand under it here:
+                 then all of them, on the saves sheet. */
+              onOpen={claimHasMore ? () => openClaimSaves(claimQueue[0]!) : undefined}
+              onAnswer={(answer) => {
+                const claim = claimQueue[0]!;
+                /* Keep is `true`, not is `not_true`, filed now — a judgement
+                   about yourself should not wait on a slip finishing its
+                   trip. `partly` is not reachable from here; see the note
+                   above. */
+                return sayVerdict(claim.id, answer === 'keep' ? 'true' : 'not_true', undefined, claim.contested, claim.statementRevision) ?? false;
+                /* NO RECEIPT AFTER A NO. There was one — "Noted. Say what's
+                   true", a door into a chat under the slot — and the
+                   founder took it out, 2026-10-15: "note * say whats true
+                   instead -> remove this flow." The answer is filed; the
+                   next card comes up. */
+              }}
+              onLeft={() => {
+                /* ═══ THE SITTING ENDS ON SOMETHING ════════════════════
+                   Every product that asks for a run of small judgements
+                   terminates the run on a GIFT rather than a receipt:
+                   Readwise's last card is a bonus highlight, Finch's pet
+                   comes back with a story. WAKA's terminal beat is the
+                   person's own top of mind coming back — the statement
+                   band un-yields when this queue empties — and the line
+                   says what is happening rather than claiming the
+                   sentence on screen has already changed. */
+                /* By id and functionally: a refetch during the card's trip
+                   must not be overwritten by the queue as it was before. */
+                const answered = claimQueue[0]?.id;
+                setSittingReply(null);
+                setClaimQueue((queue) => {
+                  const left = queue.filter((claim) => claim.id !== answered);
+                  if (!left.length) setCharSay(say('worldSittingDone'));
+                  return left;
+                });
+              }}
+            >
+              {/* ASKED AGAIN, AND SAYS SO. Founder, 2026-10-15: "is this
+                  still true? ... obviously things go outdated." A reading
+                  you said yes to a season ago comes back; without this
+                  line it would look like WAKA forgot you had answered. The
+                  month is spoken, never printed as a number. It is the
+                  bubble's quiet line over the sentence, where "Is this
+                  you?" stands over a principle. */}
+              {claimQueue[0].askedAgain ? (
+                <span className="jar-char-bubble-of jar-pick-source">
+                  {formatMessage(locale, "worldClaimAskedAgain", { month: monthTag(Date.parse(claimQueue[0].askedAgain.lastAnsweredAt), locale) })}
+                </span>
+              ) : null}
+              <span className="jar-char-bubble-reading waka-ask-words jar-pick-statement">{claimQueue[0].statement}</span>
+              {/* THE SAVES IT STANDS ON, AS SAVES, as under a principle's
+                  question (`PrincipleQuestion`). STRIPPED (2026-12-27): the
+                  "From what you saved" line and the list it opened. */}
+              <GroundSaves saves={claimGrounds} locale={locale} onOpen={openGroundSave} />
+            </ClaimSlip>
+          ) : null}
+          {/* ═══ LATER: THE WAY OUT OF A SITTING (founder, 2026-11-29,
+              choosing it over the corner's X) ═══ Ask me another time.
+              Nothing is answered; the card on screen stays due and is asked
+              again in a later sitting. It is the quiet last answer in the
+              bubble's foot now (`sittingLater`, 2026-12-27; it stood on a
+              line of its own under the card). The creature, a press of it,
+              Escape and the platform's back all leave the same way
+              (`leaveReview`). */}
           {!introSays && readingPlaceFree ? (
             <>
               {/* NOT ON AN AGENT'S WALL. Founder, pressing the creature over
@@ -10721,7 +11058,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
                               onUpdated: () => verifyReadingRef.current(true) } : undefined}
                             /* `why`: the chat stands on the line AND the saves under it
                                (2026-12-26), so WAKA can ask about them. */
-                            onChat={() => chatOn({ ask: shownLead.body, turn: true,selection:{locale,text:shownLead.body,source:{kind:'top_of_mind_entry',id:shownLead.id,why:true}} })} chatDisabled={talking}
+                            onChat={() => chatOn({ ask: shownLead.body, turn: true,selection:{locale,text:shownLead.body,source:{kind:'top_of_mind_entry',id:shownLead.id,why:true}},
+                              /* The tiles under the line go with it, words and all, so the
+                                 chat's first frame shows what was pressed (2026-12-27). */
+                              sources: groundCards(shownLead.groundSaves).map(card => ({ id: card.id, preview: card.words, photoId: card.photoId, wordless: !card.words })) })} chatDisabled={talking}
                             onNotQuite={storageScope && !offline ? () => setNotQuite({ entryId: shownLead.id, old: shownLead.body, phase: 'asking' }) : undefined}
                             onShare={storageScope && !offline ? () => setThingShare({
                               kind: "topOfMind", text: shownLead.body,
@@ -10907,7 +11247,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
               </span>
             </div>
           ) : null}
-          {!(offeredShare && !standingAsAgent) && !mouthOpen && !turning && companionLine ? (
+          {!(offeredShare && !standingAsAgent) && !mouthOpen && !turning && !sittingCard && companionLine ? (
             /* THE SAME WHITE AS THE TOP OF MIND. This bubble wore a lighter
                fill (`--aside`) to step back from the reading; founder,
                2026-10-15: "make all ... the speech bubbles be the same color
@@ -11043,31 +11383,32 @@ const RETRY_READ_LIMIT_MS = 20_000;
                       </button>
                     </span>
                   )
-                ) : (
+                ) : lineOffer ? (
+                  /* ═══ ONLY WHAT A CHAT CAN OPEN ON (founder, 2026-12-27:
+                     "아직 연결되지 않은게 있다고 대화 유도해놓고 이따구면
+                     좀...ㅎ") ═══ Every line used to get this control and
+                     send its SENTENCE as the subject; the server opens only
+                     on stored things, so the frontier line, "last week is
+                     still on your mind", the offer to chat and (in Korean)
+                     the day's activity all opened on an apology. Now the
+                     control is drawn only when `lib/chat-offer.ts` found
+                     what the chat opens on: one of the saves the line is
+                     about, or a new chat for the creature's own offer.
+                     REPLACES "no matter what the character is saying,
+                     clicking on what it says should open up a chat" for the
+                     lines with nothing behind them (a status, a date). */
                   <span className="jar-char-bubble-acts">
-                    <button type="button" className="jar-char-bubble-act" data-invites="chat"
+                    <button type="button" className="jar-char-bubble-act" data-invites="chat" data-opens={lineOffer.kind}
                       disabled={talking}
-                      onClick={() => {
-                        /* An offer to chat is not what the chat asks once
-                           open (founder, 2026-12-22, Law 4): the chat asks
-                           its own question. */
-                        if (charSay) { chatOn(charSay === say('worldCompanionChatPrompt') ? { ask: say('worldConversationFirst') } : { ask: charSay, turn: true }); return; }
-                        /* The chat opens in place, not with a fade (founder,
-                           2026-11-12), and asks the question itself: "Want
-                           to chat about…?" asked again inside the chat the
-                           person just opened was among the "broken / ugly"
-                           (founder, 2026-12-22; Law 4). */
-                        chatOpener.current = { ask: say('worldConversationFirst'),selection:{locale,text:say('worldConversationFirst')}, id: null }; chatSwap.current = true;
-                        viewNavigation.write({ ...EMPTY_VIEW, wallId: atWall.kind === 'agent' ? atWall.id : null, conversationId: 'new' });
-                      }}>
-                      {say('worldTalkAboutThis')}
+                      onClick={() => { void chatFromLine(lineOffer); }}>
+                      {say(talking ? 'worldTalkOpening' : 'worldTalkAboutThis')}
                     </button>
                   </span>
-                )}
+                ) : null}
               </div>
             </div>
           ) : null}
-          <div ref={measured.charSay} className={`jar-char-say${reviewing && !mouthOpen && !harvestWhy ? ' jar-char-say--review' : ''}`} data-jar-chrome="1" data-jar-interactive="1">
+          <div ref={measured.charSay} className="jar-char-say" data-jar-chrome="1" data-jar-interactive="1">
             {/* WHAT IT THINKS ABOUT YOU, ASKED WHERE YOU ALREADY ARE. The
                 claims page is gone: this is the one thing the product needs
                 from a person and cannot do alone, so it is asked by the thing
@@ -11155,208 +11496,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 }}
               />
             ) : null}
-            {/* ═══ A SENTENCE OF YOURS, PICKED FROM YOUR DAY ══════════════
-                The same slip and the same gesture as a reading — right keeps
-                it, left lets it go — because the act is the same act: is
-                this mine to hold. What differs is what
-                happens next. A kept candidate becomes an ordinary save; a
-                let-go one asks why, because a collector that only hears
-                "no" cannot pick better tomorrow. */}
-            {reviewing && !mouthOpen && !harvestWhy && harvestQueue[0] ? (
-              /* NOT THE READING'S TONE, ON PURPOSE. Founder, 2026-10-15: type
-                 two needs "a very clear distinction" — these are what the
-                 agent thought mattered, not what WAKA reads in you. So a line
-                 saying your agent noticed it, your own words in italic, and
-                 the agent's colder light with pixel-stepped corners. See
-                 `AgentPick`. */
-              <AgentPick
-                key={`harvest:${harvestQueue[0].id}`}
-                id={harvestQueue[0].id}
-                text={harvestQueue[0].text}
-                /* WHERE IT CAME FROM, BY NAME. Founder, 2026-10-15: "lets say
-                   sth like 'Inferred from your [claude/gpt/etc] MCP [date]'." */
-                source={[
-                  toolName(harvestQueue[0].tool)
-                    ? formatMessage(locale, 'worldHarvestInferred', { tool: toolName(harvestQueue[0].tool)! })
-                    : say('worldHarvestInferredPlain'),
-                  agoWords(Date.parse(harvestQueue[0].createdAt), Date.now(), locale),
-                ].join(' · ')}
-                next={harvestQueue.length > 1}
-                locale={locale}
-                onAnswer={(answer) => {
-                  const candidate = harvestQueue[0]!;
-                  harvestLeavingRef.current.add(candidate.id);
-                  if (answer === 'keep') {
-                    void keepCandidate(candidate, candidate.text).then((kept) => { if (kept) setCharSay(say('worldHarvestKept')); });
-                  } else {
-                    /* LET GO NOW; THE REASON IS A SECOND, OPTIONAL THOUGHT.
-                       The decline lands on the swipe, so a closed tab or an
-                       unanswered "why not" cannot leave the sentence waiting
-                       to be asked again. The reason, if one comes, follows
-                       it — the server takes one reason after a bare decline. */
-                    void declineHarvest(candidate.id).catch(() => undefined);
-                  }
-                }}
-                onLeft={(answer) => {
-                  const candidate = harvestQueue[0]!;
-                  harvestLeavingRef.current.delete(candidate.id);
-                  const comesBack = harvestReturnRef.current.delete(candidate.id);
-                  /* From the queue as it is NOW, not as this render saw it:
-                     a failed keep may have changed it during the trip. */
-                  setHarvestQueue((queue) => {
-                    const rest = queue.filter((row) => row.id !== candidate.id);
-                    return comesBack ? [candidate, ...rest] : rest;
-                  });
-                  if (answer === 'not') setHarvestWhy({ candidate, busy: false, failed: false });
-                }}
-              />
-            ) : null}
-            {reviewing && !mouthOpen && !harvestWhy && !harvestQueue[0] && inspirationReviewQueue[0] && storageScope ? (
-              <InspirationReviewCard key={`${storageScope.profileId}:${inspirationReviewQueue[0].id}`}
-                item={inspirationReviewQueue[0]} profileId={storageScope.profileId} locale={locale} more={toReview>1}
-                onChanged={async choice=>{
-                  verifyReadingRef.current(true);
-                  /* THE CREATURE ANSWERS THE ANSWER (founder, 2026-11-19): it
-                     asked, so it says something back before the next card. */
-                  replyLineRef.current=say(choice==='relevant'?'worldReviewReplyKeep':'worldReviewReplyLetGo');
-                  setCharSay(replyLineRef.current);setReplyBeat(n=>n+1);
-                  if(choice!=='not_relevant')return;
-                  const queueAtSend=queueLoadRef.current;
-                  // Removing support can retire a signal already in this sitting.
-                  // Refresh existing IDs only; never refill the five-card session.
-                  try {
-                    const {claims}=await listClaims({limit:REVIEW_CARD_LIMIT});
-                    if(queueAtSend===queueLoadRef.current&&!standingAsAgentRef.current){
-                      setClaimQueue(queue=>queue.flatMap(row=>{const current=claims.find(fresh=>fresh.id===row.id);return current?[current]:[];}));
-                    }
-                  } catch {
-                    if(queueAtSend===queueLoadRef.current&&!standingAsAgentRef.current){setClaimQueue([]);setReviewLoadFailed(true);}
-                  }
-                }}
-                /* The chat opens on the creature asking this same question,
-                   the inspiration quoted under it (founder, 2026-11-12). */
-                onChat={(question,text)=>{
-                  chatOpener.current={ask:question,quote:text,inspirationId:inspirationReviewQueue[0]!.id,selection:{locale,text:text,source:{kind:'inspiration',id:inspirationReviewQueue[0]!.id,question:'worldInspirationReviewQuestion'}},id:null};chatSwap.current=true;setReviewing(false);
-                  viewNavigationRef.current.write({...EMPTY_VIEW,conversationId:'new'});}}
-                onDone={()=>{const id=inspirationReviewQueue[0]!.id;setInspirationReviewQueue(queue=>queue.filter(row=>row.id!==id));}} />
-            ) : null}
-            {reviewing && !mouthOpen && !harvestWhy && !harvestQueue[0] && !inspirationReviewQueue[0] && claimQueue[0] ? (
-              /* THE SAME SLIP AS YOUR AGENT'S PICK, IN THE OTHER MATERIAL.
-                 Founder, 2026-10-15: "let's have this design for 'keep it or
-                 not it' for the first type of claim too ... better than the
-                 drag upward, drag down." Sideways, with both answers named
-                 under it. What still tells the two apart is who presents it
-                 (here, the creature above; there, your agent) and what the
-                 slip is (WAKA's plain sentence in warm light; there, your own
-                 words quoted in cool). */
-              <ClaimSlip
-                key={claimQueue[0].id}
-                id={claimQueue[0].id}
-                /* ON THE LOW MATERIAL, NOT A BRIGHT SLAB (founder,
-                   2026-11-29, the same law as the review card's): cream is
-                   the bubble's light, and only the creature speaks in it. */
-                className="jar-pick--low"
-                tone="reading"
-                label={claimQueue[0].statement}
-                /* "STILL" AND "ANYMORE" ONLY WHEN IT IS A SECOND ASKING.
-                   Both words presume an earlier yes, and on a reading asked
-                   for the first time there was none (audit f2afcbe2). A first
-                   asking takes the founder's own earlier pair, "True" / "Not
-                   true" (the 2026-10-11 card); a re-ask of an aged yes —
-                   `askedAgain`, the founder's "is this still true?" — keeps
-                   the pair written for it. */
-                labelKeep={say(claimQueue[0].askedAgain ? 'worldStillTrue' : 'worldClaimTrue')}
-                labelNot={say(claimQueue[0].askedAgain ? 'worldNotAnymore' : 'worldNotTrue')}
-                savingLabel={say('worldReviewAnswerSaving')}
-                failureLabel={say('worldReviewAnswerFailed')}
-                /* NO CHAT DOOR ON THE CARD. Founder, 2026-10-15: "remove chat
-                   about it under the claim." The card asks one thing — still
-                   true or not anymore — so `labelChat`/`onChat` are left off,
-                   which also drops the pull-down and ArrowDown into a chat.
-                   (The "Say what's true" receipt after a no went too.) */
-                more={claimQueue.length > 1}
-                /* A TAP GOES DEEPER: the reading and the saves it stands on,
-                   in the same room the top of mind's "built from" opens. */
-                onOpen={() => { void openClaimRoots(claimQueue[0]!); }}
-                onAnswer={(answer) => {
-                  const claim = claimQueue[0]!;
-                  /* Keep is `true`, not is `not_true`, filed now — a judgement
-                     about yourself should not wait on a slip finishing its
-                     trip. `partly` is not reachable from here; see the note
-                     above. */
-                  return sayVerdict(claim.id, answer === 'keep' ? 'true' : 'not_true', undefined, claim.contested, claim.statementRevision) ?? false;
-                  /* NO RECEIPT AFTER A NO. There was one — "Noted. Say what's
-                     true", a door into a chat under the slot — and the
-                     founder took it out, 2026-10-15: "note * say whats true
-                     instead -> remove this flow." The answer is filed; the
-                     next card comes up. */
-                }}
-                onLeft={() => {
-                  /* ═══ THE SITTING ENDS ON SOMETHING ════════════════════
-                     Every product that asks for a run of small judgements
-                     terminates the run on a GIFT rather than a receipt:
-                     Readwise's last card is a bonus highlight, Finch's pet
-                     comes back with a story. WAKA's terminal beat is the
-                     person's own top of mind coming back — the statement
-                     band un-yields when this queue empties — and the line
-                     says what is happening rather than claiming the
-                     sentence on screen has already changed. */
-                  /* By id and functionally: a refetch during the card's trip
-                     must not be overwritten by the queue as it was before. */
-                  const answered = claimQueue[0]?.id;
-                  setClaimQueue((queue) => {
-                    const left = queue.filter((claim) => claim.id !== answered);
-                    if (!left.length) setCharSay(say('worldSittingDone'));
-                    return left;
-                  });
-                }}
-              >
-                <p className="jar-pick-statement">{claimQueue[0].statement}</p>
-                {/* ASKED AGAIN, AND SAYS SO. Founder, 2026-10-15: "is this
-                    still true? ... obviously things go outdated." A reading
-                    you said yes to a season ago comes back; without this
-                    line it would look like WAKA forgot you had answered. The
-                    month is spoken, never printed as a number. */}
-                {claimQueue[0].askedAgain ? (
-                  <p className="jar-pick-source">
-                    {formatMessage(locale, "worldClaimAskedAgain", { month: monthTag(Date.parse(claimQueue[0].askedAgain.lastAnsweredAt), locale) })}
-                  </p>
-                ) : null /* STRIPPED: "You haven't answered this yet." Founder,
-                    2026-11-12: "strip all unnecessary descriptive text across the experience". */}
-                {/* WHERE IT CAME FROM, IN ONE LINE — unchanged. Founder:
-                    "how do we help the user deep dive into what inspirations
-                    led to this ... without overwhelming the space we have?"
-                    The three-line list was tried and rejected ("makes the
-                    page messy"); one line in the proof register the
-                    principles wear, and pressing it opens the archive on
-                    exactly those saves. Absent when the claim arrived with
-                    no sources, because a line claiming nothing is worse than
-                    no line. It is a control inside the card, so the card's
-                    gesture lets it be. */}
-                {claimQueue[0].from?.length ? (
-                  <button type="button" className="jar-pick-from"
-                    onClick={() => {
-                      const claim = claimQueue[0]!;
-                      setSavesFocus({
-                        label: formatMessage(locale, "worldClaimFromCount", { count: claim.from!.length }),
-                        ids: claim.from!.map((row) => row.id),
-                      });
-                      openOverHome('saves');
-                    }}>
-                    {formatMessage(locale, "worldClaimFromCount", { count: claimQueue[0].from.length })}
-                  </button>
-                ) : null}
-              </ClaimSlip>
-            ) : null}
-            {/* ═══ LATER: THE WAY OUT OF A SITTING (founder, 2026-11-29,
-                choosing it over the corner's X) ═══ A quiet word under the
-                answers: ask me another time. Nothing is answered; the card
-                on screen stays due and is asked again in a later sitting.
-                The creature, a press of it, Escape and the platform's back
-                all leave the same way (`leaveReview`). */}
-            {reviewing && !mouthOpen && !harvestWhy ? (
-              <button type="button" className="jar-pick-later" onClick={leaveReview}>{say('worldReviewLater')}</button>
-            ) : null}
             {/* ═══ AND THE SEAT DOES NOT SIT THERE EMPTY ═══════════════════
                 Founder, on a bordered box with nothing inside it: "there
                 isn't anything the user needs to engage with, so why is this
@@ -11426,6 +11565,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
           save={inspirationSave} recording={recording} inputRef={mouthFieldRef}
           onText={(text, caret) => { mouthCaretRef.current = caret; draftRef.current = text; setDraft(text); setMouthNote(''); }}
           onFiles={files => { void addInspirationFiles(files); }}
+          /* A drop while a save is in flight is refused in words, on the
+             note's own line, never taken and lost (founder, 2026-12-27). */
+          onRefusedDrop={() => setMouthNote(say('worldDropWhileSaving'))}
+          onDropped={addArrivedFiles}
           onDocuments={files => { void addInspirationFiles(files, 'file'); }}
           noteBar={{ mic: noteBarMic, save: noteBarSave, state: noteBarState }}
           /* SEAM (design E3): what the server read off the large photo. The
@@ -12008,8 +12151,15 @@ const RETRY_READ_LIMIT_MS = 20_000;
                     else setProvPick(e.inspirationId);
                   }}
                 >
-                  <span className="jar-prov-text">{salience(e)}</span>
-                  {e.reason ? <span className="jar-prov-why">{e.reason}</span> : null}
+                  {/* THE SAVE, NEVER THE NOTE ABOUT IT (2026-12-27). Under each
+                      save stood `reason`: what the reading pass wrote to
+                      itself about why it read the save that way, in the
+                      third person. For a picture with no words that note
+                      was all the row held, so the person was shown the
+                      machine's note as if it were their save. A wordless
+                      save is named as a picture. REPLACES the "explainability
+                      pointer" under a ground (Law 4). */}
+                  <span className="jar-prov-text">{e.preview || e.quote ? salience(e) : say("cohortPhoto")}</span>
                 </button>
               ))}
               <ReviewEvidence rows={(prov.reviewSignalIds??[]).flatMap(id=>reviewEvidenceBySignal.get(id)??[])} locale={locale}/>
@@ -12673,7 +12823,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
            line, and on a phone the bar's row lay over it, so the way out
            could not be pressed. The bar steps away in place, as it does
            under a sheet. */
-        <HomeBar locale={locale} away={backgroundHidden || (inSky && !principlesOpen)}
+        <HomeBar locale={locale} away={backgroundHidden || (inSky && !principlesOpen)} dropping={dropOver && takesDrop}
           /* THE SAME PILL ON AN AGENT'S WALL, saving into the agent (nav
              system: the Kept list's "Keep a thought" was the web's one way
              to keep into an agent, and it went for this). Drawn only where
@@ -12683,31 +12833,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
              "Saving to {agent} · {date}". */
           save={!canWriteHere ? undefined : {
             onWrite: startNewInspiration,
-            /* A THOUGHT IS TYPED IN THE BAR (founder, 2026-12-26: "not
-               simplifying and making it the most frictionless experience
-               possible enough"). The field is the notepad's own draft and
-               its arrow is the notepad's own Save (`keepIt`), so the words
-               outlive a reload, a save that did not land is tried again the
-               same way, and home answers the save as it always has. A draft
-               that already holds a picture, a link being added or a
-               recording is written in the notepad, where those can be seen:
-               the words are then the door to it, as they were. So are they
-               away from now (the dial in the past, the camera on the ground
-               or in the sky): that door winds home back to now first, and a
-               keyboard cannot be raised after a wind. */
-            type: thoughtInNotepad || !atNow || inField || inSky ? undefined : {
-              text: draft, ready: composerDraft.ready, canSend: composerCanKeep,
-              onText: text => { draftRef.current = text; setDraft(text); setMouthNote(''); },
-              onSend: () => { void keepIt(); },
-              /* ONE BOX: a question goes to a new chat as its first message
-                 (`chatFromBar`). Not on an agent's wall, where the words
-                 would be said as yours about the agent (see `talkAbout`). */
-              ...(standingAsAgent ? {} : { onChat: () => { void chatFromBar(); }, canChat: composerDraft.ready && Boolean(draft.trim()) && !talking }),
-              /* Why a press did not save (the notepad's own line). A save
-                 that was sent and not confirmed is said, with its Retry, by
-                 the `AuthoredSaveNotice` home already draws. */
-              problem: mouthNote || undefined,
-            },
+            /* THE WORDS OPEN THE NOTEPAD (founder, 2026-12-27: "이거 커지기
+               보다 그냥 노트 화면 열던게 나았던거 같음"). Nothing is typed in
+               the bar; a picture and the microphone land in the notepad too,
+               on a fresh page, as they always have. */
             onPhotos: screenshotIntoNewNote,
             onSay: sayIntoNewNote,
             /* The notepad's own mic is dim while its draft store cannot take
@@ -12895,7 +13024,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         /* Always the plain act here (audit, 2026-11-26: "Continue draft" on
            Principles read like a bug); the notepad still opens on the draft. */
         newSaveLabel={say('worldDockSaves')}
-        onAnswered={reloadPrinciples}
+        onAnswered={reloadPrinciples} onOpenSave={openPrincipleSave} saveCard={principleSaveCard}
         onClose={closePage} gesture={principlesCrossing ? null : viewNavigation.href}
         /* Opening one REPLACES the overlay rather than stacking on it: the
            principle's own surface is the next thing to read, not a sheet on
@@ -12971,7 +13100,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 under the creature, and still goes home on its own "Back to
                 now" (founder, 2026-11-12: "regardless how many times you do
                 that the back button should always go back to home"). */}
-            <ConversationPanel key={`${owner}:${talkId??'new'}:${viewNavigation.view.principleId??''}`}
+            <ConversationPanel key={`${owner}:${talkId??`new${chatOpener.current?.id===null&&chatOpener.current.selection?.source?openerTurn:''}`}:${viewNavigation.view.principleId??''}`}
               scope={conversationScope} id={talkId}
               initialPrincipleId={!talkId&&viewNavigation.view.principleId?viewNavigation.view.principleId:undefined}
               initialConversation={committedTalk.current?.row} locale={locale}
@@ -12985,6 +13114,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
               /* A save under a reply opens at its own address, as the
                  "close to" card on home does; Back returns to the chat. */
               onOpenSave={id => { const nav = viewNavigationRef.current; nav.write({ ...(nav.view ?? EMPTY_VIEW), open: 'saves', note: id, compose: false, conversationId: null }); }}
+              /* A starter opens a chat ON the thing it quotes, by the paths
+                 home already uses: the line's, a save's, a principle's. */
+              onStarter={standingAsAgent ? undefined : starter => {
+                if (starter.kind === 'principle') { chatSwap.current = true; openTalk(null, starter.id); return; }
+                const text = starter.text ?? '';
+                if (starter.kind === 'top_of_mind_entry') chatOn({ ask: text, turn: true, selection: { locale, text, source: { kind: 'top_of_mind_entry', id: starter.id, why: true } } });
+                else chatOn({ quote: text, inspirationId: starter.id, selection: { locale, text, source: { kind: 'inspiration', id: starter.id } } });
+              }}
               onPastChats={viewNavigation.view?.sharePrinciple || !hasOtherChats(talkId) ? undefined : () => { chatSwap.current = true; openOverHome('conversations'); }}
               /* The bar's middle group, lent for the mic and the ＋. */
               onCreated={row=>{if(row.profileId===conversationScope.profileId)committedTalk.current={owner,row};if(chatOpener.current&&chatOpener.current.id===null&&talkId===null)chatOpener.current={...chatOpener.current,id:row.id};}}

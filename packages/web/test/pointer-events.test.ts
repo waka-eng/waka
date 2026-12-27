@@ -279,15 +279,6 @@ describe("nothing visible loses its press", () => {
                no press; the acts under them are revived in
                `MUST_TAKE_A_PRESS` above. */
             ".waka-intro-scene",
-            /* THE TAG ON A CLAIM SLIP (2026-10-15): one word, `aria-hidden`,
-               on the slip's edge while it is dragged or leaving. The press
-               under it is the drag itself; the named buttons under the slip
-               are the real answers. */
-            ".jar-pick-tag",
-            /* THE NEXT CLAIM, PREVIEWED BEHIND THE FRONT SLIP (2026-10-15):
-               `aria-hidden`, dimmed, and only something to see — the front
-               slip is the one that answers. */
-            ".jar-pick-behind",
             /* THE STAR TRAILS behind the principles page (2026-10-15): one
                `aria-hidden` canvas of paint under the page's content. */
             ".waka-timeless",
@@ -296,10 +287,6 @@ describe("nothing visible loses its press", () => {
                standing where the world's creature stands. Nothing to press:
                the dock under it is the way anywhere. */
             ".waka-crossing-being",
-            /* THE FILM ON A CLAIM CARD (2026-10-15): an empty, `aria-hidden`
-               span of grain under the card's words. The card itself is the
-               press. */
-            ".jar-pick-grain",
             /* THE PRINCIPLES PAGE'S CREATURE (2026-10-17): the aura box of a
                `.waka-companion`, which is already artwork — one canvas with
                `role="img"`. Its negative margins slide the first card into

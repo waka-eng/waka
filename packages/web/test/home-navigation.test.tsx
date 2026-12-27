@@ -861,7 +861,7 @@ it('renders no engineering comment as text on screen', async () => {
  */
 const open = () => new URLSearchParams(location.search).get('open');
 const lit = () => world.container.querySelector<HTMLButtonElement>('.waka-dock .waka-dock-item[aria-current="page"]');
-const row = (name: string) => [...world.container.querySelectorAll<HTMLButtonElement>('.waka-dock .waka-dock-item, .waka-surface-back, .waka-days-card > .waka-grabber, .waka-home-bar button, .waka-over-new')]
+const row = (name: string) => [...world.container.querySelectorAll<HTMLButtonElement>('.waka-dock .waka-dock-item, .waka-surface-back, .waka-days-card > .waka-grabber, .waka-home-bar button, .chat-list-new')]
   .find(node => node.textContent?.trim() === name || node.getAttribute('aria-label') === name)!;
 const key = async (target: EventTarget, name: string) => {
   await act(async () => { target.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })); });
@@ -988,11 +988,10 @@ it('makes a new note from Inspiration, and its Close goes home with the draft ke
   expect(open(), 'Close on a note went somewhere other than home').toBeNull();
   expect(world.container.querySelector('textarea.jar-composer-text'), 'the note is still up').toBeNull();
   expect(close(), 'home still offers a Close').toBeNull();
-  /* THE DRAFT WAITS IN THE BAR (2026-12-26): the pill's field is the
-     notepad's own draft, so the words are there to go on with, and Save is
-     drawn beside them because there is something to save. */
-  expect(homeBarShape(world.container), 'home is not back to the home bar').toEqual(['Inspirations', 'Save an inspiration', 'Save a screenshot', 'Save your voice', 'Save', 'Chat']);
-  expect(world.container.querySelector<HTMLTextAreaElement>('.waka-home-bar-type textarea')?.value, 'the draft is not in the bar').toBe('half a thought');
+  /* THE DRAFT WAITS IN THE NOTEPAD, NOT IN THE BAR (founder, 2026-12-27):
+     home's bar is the bar it always is, with no field and no Save in it. */
+  expect(homeBarShape(world.container), 'home is not back to the home bar').toEqual(['Inspirations', 'Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
+  expect(world.container.querySelector('.waka-home-bar textarea'), 'the bar became a field').toBeNull();
 
   await openWritingPage(world.container); await settle();
   expect(world.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text')?.value,
@@ -1236,7 +1235,7 @@ it('keeps background inspiration processing out of the Saves sheet', async () =>
 
 it('leaves the archive\'s top right empty: the bar\'s Save is the one way to save', async () => {
   world = await mountWorld(FACTS, { initialEntries: ['/?open=saves'], routerTools: <RouterTools/> }); await settle();
-  expect(world.container.querySelector('.waka-over-new')).toBeNull();
+  expect(world.container.querySelector('.chat-list-new')).toBeNull();
   expect(world.container.textContent).not.toContain('New inspiration');
 });
 

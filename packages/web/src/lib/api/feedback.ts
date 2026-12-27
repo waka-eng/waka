@@ -6,7 +6,7 @@
  * on its own rather than under either — it is the same judgement about both.
  */
 
-import { ApiError, apiPath, postJson } from "./http";
+import { ApiError, apiPath, postJson, putJson } from "./http";
 
 export type ApiFeedbackTarget = "signal" | "top_of_mind_entry" | "principle";
 export type ApiFeedbackValue = "true" | "partly" | "not_true";
@@ -20,7 +20,12 @@ export interface ApiFeedback {
   correctionText: string | null;
   createdAt: string;
   targetRevision?: string | null;
+  /** The second answer under a True or a Partly, once given. */
+  novelty?: ApiFeedbackNovelty | null;
 }
+
+/** Was it already known to them, or had they not seen it? */
+export type ApiFeedbackNovelty = "knew" | "new";
 
 export interface CreateFeedbackRequest {
   targetType: ApiFeedbackTarget;
@@ -44,5 +49,15 @@ export async function createFeedback(
   if (!body.feedback) {
     throw new ApiError({ status: 200, message: "Malformed feedback response" });
   }
+  return body.feedback;
+}
+
+/**
+ * PUT /feedback/:id/novelty: "I knew this" or "I hadn't seen this", about
+ * the person's own Yes. On a principle the door is always there; on anything
+ * else only in a cohort, so a caller outside one gets "not found".
+ */
+export async function answerFeedbackNovelty(feedbackId: string, novelty: ApiFeedbackNovelty): Promise<ApiFeedback> {
+  const body = await putJson<{ feedback: ApiFeedback }>(apiPath(`/feedback/${feedbackId}/novelty`), { novelty }, "Failed to save feedback");
   return body.feedback;
 }

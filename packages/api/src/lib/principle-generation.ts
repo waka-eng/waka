@@ -496,6 +496,14 @@ async function addDistillSaves(
   return shown;
 }
 
+/** What a minted row keeps of the writer's `over` and `unless`: both
+ * trimmed, an exception only beside an option, and nothing when the rule is
+ * one-sided. The caller has already put the candidate through the gates. */
+export function storedTradeoff(candidate: { over?: string | null; unless?: string | null }): { chosenOver: string | null; unlessWhen: string | null } {
+  const chosenOver = candidate.over?.trim() || null;
+  return { chosenOver, unlessWhen: chosenOver ? candidate.unless?.trim() || null : null };
+}
+
 export async function refreshPrinciplesForProfile(
   input: { profileId: string },
   deps: PrincipleGenerationDependencies = {},
@@ -819,7 +827,7 @@ export async function refreshPrinciplesForProfile(
     .where(and(eq(saveReactions.profileId,input.profileId),inArray(saveReactions.inspirationId,stanceIds)))).map(row=>[row.id,row.stance]):[]);
   console.info('[principles] distillation assessment',JSON.stringify({profileId:input.profileId,mode:material.mode,
     signals:distillInput.signals.length,saves:distillInput.saves?.length??0,excerpts:distillInput.firstSaveExcerpts?.length??0,
-    proposed:distilled.candidates.length,voiceRefused:voiceCounts(refused),repaired:repairRefused!==null,
+    proposed:distilled.candidates.length,sharp:valid.filter(row=>storedTradeoff(row).chosenOver!==null).length,voiceRefused:voiceCounts(refused),repaired:repairRefused!==null,
     refusedFirstPass:refused.length,repairNotes:repairedCount,refusedAfterRepair:repairRefused?.length??0,
     ...(repairRefused?{repairRefused:voiceCounts(repairRefused)}:{}),dropped:result.dropped,
     standing:valid.map(row=>({citedSignalIds:row.citedSignalIds,saveIds:[...new Set(row.citedSignalIds.flatMap(id=>shownSaves.get(id)?.saveIds??[]))],
@@ -934,6 +942,12 @@ export async function refreshPrinciplesForProfile(
           id: mintedId,
           profileId: input.profileId,
           statement: candidate.statement,
+          /* THE TRADE-OFF IS KEPT (goal principles-find-people, phase 2).
+             Only a candidate that cleared the deterministic gate and the
+             grounding judge reaches this write, so a passed-over option
+             here is one their own saves show. One the gate refused never
+             arrives; a one-sided rule stores nothing. */
+          ...storedTradeoff(candidate),
           deedBar: useFirst,
           inputPolicy: useFirst&&firstDirect?directFirstPrinciplePolicy(candidate.citedSignalIds[0]!,firstDirect.source.origin):null,
           type: candidate.type,

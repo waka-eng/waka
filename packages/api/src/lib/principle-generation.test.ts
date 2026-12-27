@@ -15,6 +15,7 @@ import {
   PRINCIPLE_MIN_TOM_APPEARANCES,
   promoteDecision,
   reconcileAction,
+  storedTradeoff,
   type CitationEvidence,
 } from "./principle-generation.js";
 
@@ -173,5 +174,18 @@ describe("reconciliation after evidence loss", () => {
 
   it("never touches an aspirational row — it claims no demonstration", () => {
     expect(reconcileAction({ origin: "declared", state: "aspirational" }, false)).toBe("keep");
+  });
+});
+
+describe("storedTradeoff (what a mint keeps of the writer's over and unless)", () => {
+  it("keeps a named option trimmed, and its exception beside it", () => {
+    expect(storedTradeoff({ over: "  the platform ", unless: " a deadline " })).toEqual({ chosenOver: "the platform", unlessWhen: "a deadline" });
+    expect(storedTradeoff({ over: "the platform", unless: null })).toEqual({ chosenOver: "the platform", unlessWhen: null });
+  });
+
+  it("stores nothing for a one-sided rule, and never an exception alone", () => {
+    expect(storedTradeoff({})).toEqual({ chosenOver: null, unlessWhen: null });
+    expect(storedTradeoff({ over: "  ", unless: "a deadline" })).toEqual({ chosenOver: null, unlessWhen: null });
+    expect(storedTradeoff({ over: null, unless: "a deadline" })).toEqual({ chosenOver: null, unlessWhen: null });
   });
 });

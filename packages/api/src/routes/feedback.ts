@@ -140,7 +140,8 @@ export interface FeedbackRouteDependencies {
   createFeedback?: (db: WakaDb, input: CreateFeedbackInput) => Promise<FeedbackRecord | null>;
   listFeedback?: (db: WakaDb, input: ListFeedbackInput) => Promise<FeedbackRecord[]>;
   loadProfile?: typeof loadProfileTarget;
-  /** `WAKA_COHORTS`: the novelty answer is a cohort question (ruling 5). */
+  /** `WAKA_COHORTS`: the novelty answer is a cohort question (ruling 5),
+   * except on the person's own principle, which is asked everywhere. */
   cohortsAvailable?: () => boolean;
 }
 
@@ -151,11 +152,14 @@ const noveltySchema = z.object({ novelty: z.enum(["knew", "new"]) }).strict();
  * verdict. Anything else (another person's verdict, a Not true, an unknown
  * id) is the same 404.
  */
-export async function setFeedbackNovelty(db: WakaDb, input: { feedbackId: string; profileId: string; novelty: "knew" | "new" }): Promise<FeedbackRecord | null> {
+export async function setFeedbackNovelty(db: WakaDb, input: { feedbackId: string; profileId: string; novelty: "knew" | "new";
+  /** Only a verdict on a principle takes the answer (the door outside the cohort flag). */
+  principleOnly?: boolean }): Promise<FeedbackRecord | null> {
   const [row] = await db.update(feedback).set({ novelty: input.novelty })
     /* Only the owner's LATEST verdict on that target takes it: feedback is
        insert-only, so an older True must not be answered after a later No. */
     .where(and(eq(feedback.id, input.feedbackId), eq(feedback.profileId, input.profileId), sql`${feedback.value} IN ('true', 'partly')`,
+      input.principleOnly ? eq(feedback.targetType, "principle") : undefined,
       sql`NOT EXISTS (SELECT 1 FROM feedback later WHERE later.profile_id = ${feedback.profileId} AND later.target_type = ${feedback.targetType}
         AND later.target_id = ${feedback.targetId} AND (later.created_at, later.id) > (${feedback.createdAt}, ${feedback.id}))`))
     .returning();
@@ -455,14 +459,21 @@ export function createFeedbackRoutes(
 
   routes.use("/:id/novelty", humanSessionsOnly);
   routes.put("/:id/novelty", async (c) => {
-    if (!(deps.cohortsAvailable ?? cohortsAvailable)()) return c.json({ error: "Not found" }, 404);
+    /* ON THEIR OWN PRINCIPLE, ASKED EVERYWHERE (lead's ruling, 2026-12-27,
+       goal principles-find-people phase 3). "I knew this / I hadn't seen
+       this" after a Yes on a principle is the owner's answer about their own
+       sentence and reaches no other person, so it does not wait for the
+       cohort flag. Every other target stays a cohort question (ruling 5):
+       with the flag off, any verdict that is not on a principle is the same
+       404 as an unknown id. */
+    const principleOnly = !(deps.cohortsAvailable ?? cohortsAvailable)();
     const id = c.req.param("id");
     if (!z.string().uuid().safeParse(id).success) return c.json({ error: "Not found" }, 404);
     let raw: unknown;
     try { raw = await c.req.json(); } catch { return c.json({ error: "Request body must be valid JSON" }, 400); }
     const body = noveltySchema.safeParse(raw);
     if (!body.success) return c.json({ error: "Invalid novelty", details: validationDetails(body.error) }, 400);
-    const row = await setFeedbackNovelty(getDatabase(), { feedbackId: id, profileId: c.get("session").profile.id, novelty: body.data.novelty });
+    const row = await setFeedbackNovelty(getDatabase(), { feedbackId: id, profileId: c.get("session").profile.id, novelty: body.data.novelty, principleOnly });
     return row ? c.json({ feedback: row }) : c.json({ error: "Not found" }, 404);
   });
 
