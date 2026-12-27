@@ -79,6 +79,7 @@ export async function lookupKeeperKeySession(
       preferredLocale: profiles.preferredLocale,
       accountId: accounts.id,
       accountEmail: accounts.email,
+      emailVerifiedAt: accounts.emailVerifiedAt,
     })
     .from(keeperKeys)
     .innerJoin(profiles, eq(profiles.id, keeperKeys.profileId))
@@ -107,7 +108,7 @@ export async function lookupKeeperKeySession(
 
   return {
     sessionId: `keeper-key:${row.keyId}`,
-    account: { id: row.accountId, email: row.accountEmail },
+    account: { id: row.accountId, email: row.accountEmail, emailVerified: row.emailVerifiedAt !== null },
     profile: {
       id: row.profileId,
       accountId: row.accountId,
