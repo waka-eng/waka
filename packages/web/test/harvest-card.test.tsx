@@ -279,5 +279,5 @@ it("closes the why panel on Escape, and keeps the sitting", async () => {
   expect(why(), "the why panel did not open").not.toBeNull();
   await act(async () => { document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
   expect(why(), "Escape left the why panel up").toBeNull();
-  expect(world.container.querySelector(".jar-pick-act--later"), "Escape ended the sitting under the why panel").not.toBeNull();
+  expect(world.container.querySelector('.jar-pick [data-answer="later"]'), "Escape ended the sitting under the why panel").not.toBeNull();
 });

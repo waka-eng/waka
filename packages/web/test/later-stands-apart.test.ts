@@ -26,5 +26,5 @@ it("keeps Later in the foot with the answers, quiet and last, with no line of it
   const acts = slip.slice(slip.lastIndexOf('className="jar-char-bubble-acts"'));
   const order = [...acts.matchAll(/data-answer="(yes|no|later)"/g)].map((m) => m[1]);
   expect(order).toEqual(["yes", "no", "later"]);
-  expect(acts).toMatch(/jar-char-bubble-act jar-char-bubble-act--quiet jar-pick-act jar-pick-act--later/);
+  expect(acts).toMatch(/className="jar-char-bubble-act jar-char-bubble-act--quiet jar-pick-act" data-answer="later"/);
 });

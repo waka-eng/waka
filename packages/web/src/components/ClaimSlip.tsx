@@ -266,7 +266,7 @@ export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, f
       >
         <span className="waka-ask waka-ask--bubble">
           <span className="jar-pick-said">
-            {before ? <span className="jar-char-bubble-of jar-pick-reply" lang={textLang(before)}>{before}</span> : null}
+            {before ? <span className="jar-char-bubble-of" data-reply="" lang={textLang(before)}>{before}</span> : null}
             {header}
             {children}
           </span>
@@ -282,7 +282,7 @@ export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, f
                     order every question the creature asks keeps. */}
                 <button type="button" className="jar-char-bubble-act jar-pick-act jar-pick-act--keep" data-answer="yes" disabled={busy} onClick={() => commit("keep")}>{labelKeep}</button>
                 <button type="button" className="jar-char-bubble-act jar-char-bubble-act--quiet jar-pick-act jar-pick-act--not" data-answer="no" disabled={busy} onClick={() => commit("not")}>{labelNot}</button>
-                {later ? <button type="button" className="jar-char-bubble-act jar-char-bubble-act--quiet jar-pick-act jar-pick-act--later" data-answer="later" onClick={later.onLater}>{later.label}</button> : null}
+                {later ? <button type="button" className="jar-char-bubble-act jar-char-bubble-act--quiet jar-pick-act" data-answer="later" onClick={later.onLater}>{later.label}</button> : null}
               </span>}
         </span>
       </div>

@@ -83,7 +83,7 @@ export function InspirationReviewCard({item:initial,profileId,locale,later,befor
        answers: the date is the reader's title, and the chat door is in the
        reader's foot (Law 5, 2026-12-27). */
     onOpen={changed?undefined:()=>setReading(true)}>
-    <span className="jar-char-bubble-reading jar-pick-ask" role="status">{ask}</span>
+    <span className="jar-char-bubble-reading" role="status">{ask}</span>
     <span className="jar-pick-statement waka-inspiration-review-text">
       <GroundSaves saves={[{id:item.id,words:words||label||'',photoId:photo}]} locale={locale} whole={!!photo&&!words}
         onOpen={changed?undefined:()=>setReading(true)}/>
@@ -110,7 +110,7 @@ export function InspirationReviewCard({item:initial,profileId,locale,later,befor
         <p className="waka-ask-acts">
           <button type="button" className="waka-ask-act jar-pick-act jar-pick-act--keep" disabled={busy||changed} onClick={()=>{void answer('relevant').then(ok=>{if(ok&&alive.current){setReading(false);onDone();}});}}>{say('worldInspirationStillRelevant')}</button>
           <button type="button" className="waka-ask-act waka-ask-act--quiet jar-pick-act jar-pick-act--not" disabled={busy||changed} onClick={()=>{void answer('not_relevant').then(ok=>{if(ok&&alive.current){setReading(false);onDone();}});}}>{say('worldInspirationNotRelevant')}</button>
-          <button type="button" className="waka-ask-act waka-ask-act--quiet jar-pick-act jar-pick-act--chat" disabled={busy} onClick={()=>onChat(say('worldInspirationReviewQuestion'),quoted)}>{say('worldTalkAboutThis')}</button>
+          <button type="button" className="waka-ask-act waka-ask-act--quiet jar-pick-act" disabled={busy} onClick={()=>onChat(say('worldInspirationReviewQuestion'),quoted)}>{say('worldTalkAboutThis')}</button>
         </p>
         {failed?<p className="waka-ask-failed" role="alert">{say(changed?'worldInspirationReviewChanged':'worldReviewAnswerFailed')}</p>:null}
       </div>

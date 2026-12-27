@@ -115,7 +115,7 @@ it("keeps no stylesheet for the dark slip, and no width of its own", () => {
     expect(claims + bare(read("styles/home.css")), `${gone} is still dressed`).not.toContain(`${gone}{`);
   }
   /* The bubble's own width and type are the only ones: the sitting sets neither. */
-  const own = [...claims.matchAll(/(?:^|\})\s*([^{}]*\.jar-pick[^{}]*)\{([^}]*)\}/g)].filter(([, selector]) => !selector!.includes(".jar-harvest-why"));
+  const own = [...claims.matchAll(/(?:^|\})\s*([^{}]*\.jar-pick[^{}]*)\{([^}]*)\}/g)].filter(([, selector]) => !/\.jar-harvest-why|\.waka-review-reader/.test(selector!));
   for (const [, selector, body] of own) {
     expect(body, `${selector!.trim()} sets a width`).not.toMatch(/(?:^|[;\s])(?:max-|min-)?width\s*:/);
     expect(body, `${selector!.trim()} sets a type size`).not.toMatch(/font-size\s*:/);
@@ -123,9 +123,10 @@ it("keeps no stylesheet for the dark slip, and no width of its own", () => {
   }
 });
 
-it("does not turn the focused card white: it takes a ring, not the world's brightness", () => {
+it("does not turn the focused card white: it takes a halo, not the world's brightness", () => {
   const layers = bare(read("styles/layers.css"));
-  expect(layers).toMatch(/\.jar \.jar-pick-slip:focus-visible \{\s*filter: none;\s*outline: 2px solid/);
+  expect(layers).toMatch(/\.jar :focus-visible:not\(\.jar-pick-slip\) \{\s*filter: brightness\(1\.75\);/);
+  expect(claims).toMatch(/\.jar \.jar-pick-slip:focus-visible \{ filter: drop-shadow\(/);
 });
 
 it("still answers by the arrow keys and by a swipe, and never by a tap", async () => {

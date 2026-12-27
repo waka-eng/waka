@@ -147,11 +147,11 @@ it('limits a mixed sitting to five and reserves two slots for originals',async()
   await act(async()=>button('Yes').click());await settle();
   /* 2026-12-27: the creature's reply to that yes opens the next question,
      in the same bubble, and nothing else is said over the card. */
-  expect(world.container.querySelector('.jar-pick .jar-pick-reply')?.textContent,'the reply to a yes was dropped mid-sitting').toBe('Good. I’ll keep it close.');
+  expect(world.container.querySelector('.jar-pick [data-reply]')?.textContent,'the reply to a yes was dropped mid-sitting').toBe('Good. I’ll keep it close.');
   expect(world.container.querySelectorAll('.jar-char-bubble'),'the reply is a second bubble over the card').toHaveLength(1);
   await act(async()=>button('Yes').click());await settle();
   expect(world.container.textContent).toContain('Signal 0');
-  expect(world.container.querySelector('.jar-pick .jar-pick-reply')?.textContent).toBe('Good. I’ll keep it close.');
+  expect(world.container.querySelector('.jar-pick [data-reply]')?.textContent).toBe('Good. I’ll keep it close.');
   expect(world.container.textContent).not.toContain('Signal 3');
 });
 it('shows nothing when the queue cannot load, and asks again on the next tap',async()=>{

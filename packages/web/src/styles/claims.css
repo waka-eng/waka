@@ -4058,6 +4058,9 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
    chevrons) went with it; the history is in git under this file. */
 .jar-pick-slip { touch-action: pan-y; user-select: none; -webkit-user-select: none; transition: transform 0.24s var(--ease-settle); }
 .jar-pick-slip--opens { cursor: pointer; }
+/* Focus is a halo of the bubble's own light: brightening a light surface
+   washes it white (`layers.css` leaves this card out of that rule). */
+.jar .jar-pick-slip:focus-visible { filter: drop-shadow(0 0 var(--sp-6) color-mix(in srgb, var(--jar-live) 80%, transparent)); }
 .jar-pick-slip--held { cursor: grabbing; transition: none; }
 /* What is asked: its parts one under the other, centred like every line
    the creature says. They leave toward the answer given; the bubble stays,
@@ -8154,6 +8157,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 }
 .waka-review-reader-page { flex: 1; min-height: 0; overflow-y: auto; width: min(40rem, 100%); margin: var(--sp-16) auto 0; }
 .waka-review-reader-text { margin: 0; font-size: var(--t-writing); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.waka-review-reader-page > .jar-pick-source { margin: var(--sp-12) 0 0; color: var(--muted); font-size: var(--t-meta); }
 .waka-review-reader-foot { width: min(40rem, 100%); margin: var(--sp-16) auto 0; text-align: center; }
 .waka-review-reader-foot .waka-ask-acts { justify-content: center; }
 .waka-review-reader-foot .waka-ask-act--quiet { color: var(--muted); }

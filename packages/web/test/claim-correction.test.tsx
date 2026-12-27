@@ -341,7 +341,7 @@ it("says Still true / Not anymore only when it is asking again", async () => {
 it("offers no chat on the card, by button or by key", async () => {
   vi.mocked(createFeedback).mockResolvedValue({} as Awaited<ReturnType<typeof createFeedback>>);
   await withClaims(CLAIM);
-  expect(world.container.querySelector(".jar-pick-act--chat"), "a chat door is back on the claim card").toBeNull();
+  expect([...world.container.querySelectorAll(".jar-pick button")].map((b) => b.textContent?.trim()), "a chat door is back on the claim card").toEqual(["Yes", "Not really", "Later"]);
   const card = world.container.querySelector(".jar-pick") as HTMLElement;
   await act(async () => { card.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })); });
   expect(createFeedback, "ArrowDown answered the claim").not.toHaveBeenCalled();
@@ -486,7 +486,7 @@ it("leaves the questions by Later, with no bar and no corner X while they are up
   expect(bar(), "the bar while reviewing").toEqual([]);
   expect(world.container.querySelector(".waka-surface-back"), "the corner X came back").toBeNull();
   /* 2026-12-27: Later is the quiet last answer in the bubble's foot. */
-  const later = world.container.querySelector<HTMLButtonElement>(".jar-pick-act--later")!;
+  const later = world.container.querySelector<HTMLButtonElement>('.jar-pick [data-answer="later"]')!;
   expect(later.textContent, "the questions have no Later").toBe("Later");
   await act(async () => { later.click(); });
   expect(card(), "Later left the cards up").toBeNull();
@@ -633,7 +633,7 @@ it("says a reading in the creature's bubble, and a sitting marks no history entr
   expect(world.container.querySelector(".jar-char-bubble.jar-pick > .jar-char-bubble-body .jar-char-bubble-reading.jar-pick-statement"), "the reading is not in the creature's bubble").not.toBeNull();
   expect(world.container.querySelector(".jar-pick--low"), "the dark slip came back").toBeNull();
   expect((where.state as { wakaReview?: unknown } | null)?.wakaReview, "a sitting marked the entry").toBeUndefined();
-  await act(async () => { world.container.querySelector<HTMLButtonElement>(".jar-pick-act--later")!.click(); }); await landed();
+  await act(async () => { world.container.querySelector<HTMLButtonElement>('.jar-pick [data-answer="later"]')!.click(); }); await landed();
   expect(card(), "Later left the cards up").toBeNull();
   expect(where.pathname + where.search, "Later went somewhere").toBe("/");
 });
@@ -649,7 +649,7 @@ it("does not ask an answered card again when the sitting is left during its leav
   await diveIntoReview(world.container, world.step); await landed();
   expect(statement()).toContain(CLAIM.statement);
   await act(async () => { [...world.container.querySelectorAll<HTMLButtonElement>(".jar-pick-act")].find((node) => node.textContent?.trim() === "Yes")!.click(); });
-  await act(async () => { world.container.querySelector<HTMLButtonElement>(".jar-pick-act--later")!.click(); });
+  await act(async () => { world.container.querySelector<HTMLButtonElement>('.jar-pick [data-answer="later"]')!.click(); });
   await landed();
   await diveIntoReview(world.container, world.step); await landed();
   expect(statement(), "the answered card was asked again").toContain(SECOND.statement);

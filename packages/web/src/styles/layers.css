@@ -320,19 +320,15 @@
  * been looked at once. The flat pages say focus in their own tokens, beside
  * the controls that use them.
  */
-.jar :focus-visible {
-  filter: brightness(1.75);
-}
-/* NOR THE CREATURE'S BUBBLE WHEN IT IS A SITTING'S CARD (2026-12-27). The
+/* NOT THE CREATURE'S BUBBLE WHEN IT IS A SITTING'S CARD (2026-12-27). The
    bubble takes focus so the arrow keys answer; it is the light ground this
    file already says brightening washes out, and at 1.75 it went flat white
    with its words barely darker (measured at 1440x900: 255,255,255 against
-   the bubble's own 229,218,199). It says focus with a ring in the bubble's
-   light instead. */
-.jar .jar-pick-slip:focus-visible {
-  filter: none;
-  outline: 2px solid color-mix(in srgb, var(--jar-live) 70%, transparent);
-  outline-offset: 3px;
+   the bubble's own 229,218,199). It is left out HERE, so no rule is added
+   to the unlayered few, and says focus with a halo of its own light in its
+   layer (`claims.css`, "a review sitting is said in the bubble"). */
+.jar :focus-visible:not(.jar-pick-slip) {
+  filter: brightness(1.75);
 }
 /*
  * BUT NOT A WHOLE PAGE. A surface that opens over the world takes focus
