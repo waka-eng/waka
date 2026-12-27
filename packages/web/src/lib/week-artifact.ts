@@ -34,13 +34,13 @@ const SIZE = { label: 13, line: 28, lineLeading: 1.3, foot: 13, mark: 10, gap: 1
     foot, and could not be drawn as a file at all (Share stayed off). The
     creature's place is fixed; the words give way: 28, then 22, then the reading size, 17. A
     Korean or other wide letter counts one, a Latin letter about half, since
-    that is the room each takes on the 318 measure. The sheet and the file
+    that is the width each takes on the 318 measure. The sheet and the file
     ask this one function, so they cannot disagree. */
 export function weekLineSize(line: string): { step: 'large' | 'mid' | 'small'; px: number; leading: number } {
-  let room = 0;
-  for (const letter of line.trim()) room += /[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/u.test(letter) ? 1 : 0.55;
-  if (room <= 40) return { step: 'large', px: SIZE.line, leading: SIZE.lineLeading };
-  if (room <= 72) return { step: 'mid', px: 22, leading: 1.3 };
+  let width = 0;
+  for (const letter of line.trim()) width += /[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/u.test(letter) ? 1 : 0.55;
+  if (width <= 40) return { step: 'large', px: SIZE.line, leading: SIZE.lineLeading };
+  if (width <= 72) return { step: 'mid', px: 22, leading: 1.3 };
   return { step: 'small', px: 17, leading: 1.4 };
 }
 

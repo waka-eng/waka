@@ -4407,7 +4407,7 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
   font-weight: 500;
   line-height: 1.4;
   letter-spacing: 0;
-  color: #5b5549;
+  color: color-mix(in srgb, currentColor 64%, transparent);
 }
 .onb .waka-public-bubble .waka-public-body,
 .onb .waka-public-bubble .waka-public-state {
@@ -4417,7 +4417,7 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
   line-height: 1.45;
   color: inherit;
 }
-.onb .waka-public-bubble .waka-public-aside { margin-top: var(--sp-4); color: #5b5549; }
+.onb .waka-public-bubble .waka-public-aside { margin-top: var(--sp-4); color: color-mix(in srgb, currentColor 64%, transparent); }
 
 /* The address, on the page that could not be opened: quiet words above the
    pebble, where a page stacks what it adds. */
