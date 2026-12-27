@@ -101,11 +101,21 @@ describe("i18n catalog", () => {
    * mind", a repeated theme is a pattern. These are the words the catalogs
    * had drifted through for those concepts, retired so they do not drift
    * back one string at a time. Korean speaks 해요체, with no 당신.
+   *
+   * THE KOREAN VOICE AUDIT (founder, 2026-12-27: "남겼어요 도 좀 이상해 ...
+   * audit the language and korean term used to make it feel natural for
+   * 대학교 1학년 학생들"). The glossary is `docs/korean-voice.md`. Its words
+   * are held here: the act is 저장 (남기다 needs an object, and its doer is
+   * the writer, so WAKA saying 남겼어요 had the wrong subject); a piece in
+   * progress is 쓰던 글 or 임시저장, never 초안; WAKA does not 드리다; what a
+   * person wrote is 쓴 내용, never 작성한; a sentence 나온 from a save, it
+   * has no 바탕이 된 one. 남겨 둘게요 (WAKA leaving a passkey in place) and
+   * 남아 있어요 (something remains) are other verbs and stay legal.
    */
   it("speaks one vocabulary, in both languages", () => {
     const RETIRED = {
       "en-US": [/top.of.mind/i, /\bKept\b/, /(?<!\{)\bnotes?\b(?! ·)(?!\})/i, /\bKeep (?:a|as|from|in|this note)\b/, /\bsignals?\b/i, /\bclaims?\b/i, /\barchive\b/i, /\bCould not\b/, /\bFailed to\b/, /Please try again/],
-      "ko-KR": [/탑 오브|톱 오브/, /영감/, /시그널|신호/, /보물상자/, /니다[.!?]?$/m, /당신/, /메모리/, /노트(?!북)/, /간직/, /리뷰/],
+      "ko-KR": [/탑 오브|톱 오브/, /영감/, /시그널|신호/, /보물상자/, /니다[.!?]?$/m, /당신/, /메모리/, /노트(?!북)/, /간직/, /리뷰/, /남기기|남겼어요|남기지|남길|남긴/, /초안/, /드릴게요|드려요|드리고|드릴 /, /작성한/, /바탕이 된/],
     } as const;
     const offenders: string[] = [];
     for (const locale of supportedLocaleValues) {

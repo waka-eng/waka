@@ -47,7 +47,10 @@ import { startAnalytics } from './lib/analytics';
 import { installPebbles } from './lib/pebble';
 import { applyDocumentLocale, readStoredLocale } from './lib/locales';
 import { forgetLegacyHeldStores } from './lib/onboarding-answers';
-if (import.meta.env.VITE_BUILD_TARGET === 'mobile') void import('./styles/mobile-fonts.css');
+// The one typeface, from the app's own origin, for the web and the phone
+// build alike. It holds only @font-face rules, so it may stand before the
+// layer order below.
+import "./styles/fonts.css";
 // FIRST, ALWAYS: declares the layer order every other stylesheet relies on.
 // A @layer statement must precede the rules it orders, so this import cannot
 // move without silently restoring bundle-order precedence.

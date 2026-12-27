@@ -2,7 +2,7 @@
   "name": "WAKA",
   "short_name": "WAKA",
   "lang": "ko-KR",
-  "description": "마음에 남는 것을 메모하고, 요즘 어떤 생각을 자주 하는지 돌아보세요.",
+  "description": "마음에 남은 걸 저장하고, 요즘 무슨 생각을 자주 하는지 돌아보세요.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

@@ -16,8 +16,9 @@ import type { getDb } from './db.js';
 import { readEmbeddingIndexPolicy } from './embedding-index-coordination.js';
 import { judgeSaveLink, linkTier, SAME_SITTING_MINUTES } from './save-link.js';
 import { loadSaveMaterials, type SaveMaterial } from './save-material.js';
-import { saveExcerpt, saveGround, saveVoice } from './save-reaction-material.js';
+import { saveExcerpt, saveExcerptSource, saveGround, saveVoice } from './save-reaction-material.js';
 import { readSaveReaction } from './save-reactions.js';
+import { litPair, type LitSource, type LitSpan } from './shared-words.js';
 import { findRelatedInspirations } from './signal-derivation.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -26,17 +27,56 @@ type Db = ReturnType<typeof getDb>;
 export const CLOSE_SAVES_SHOWN = 3;
 const CLOSE_SAVE_CHARS = 600;
 
-export interface CloseSave { id: string; words: string; photoId: string | null; savedAt: string }
+/**
+ * An earlier save, as the save it is, with everything its card needs so no
+ * second request is made for it (lead, 2026-12-27: "the earlier save comes
+ * from where it lives"): its id, the words shown for it, what it is, its
+ * picture or its link's title and host, and the day it was saved.
+ *
+ * `kind`: 'note' when the person typed words (whatever else it carries),
+ * else what its first attachment is. `words` is then the words read off the
+ * picture (else its description), the link's title (else its page), or the
+ * recording's transcript. `wordsAre` says whose they are: the person's
+ * ('own'), words really in what they saved ('read'), or a machine's
+ * description of a picture that holds no words ('scene', which a screen
+ * may choose not to show as text, and which code never lights by matching).
+ *
+ * LIT (`shared-words.ts`): `lit` are spans of THIS save's `words`, `ownLit`
+ * spans of the save it is shown beside (the response's `own.words`), both
+ * JavaScript string indices, and `litFrom` says what they rest on. All three
+ * are present together or absent together: a pair with no real basis in the
+ * words shown is still a pair, and nothing in it is lit.
+ */
+export interface CloseSave {
+  id: string; words: string; photoId: string | null; savedAt: string;
+  kind: 'note' | 'image' | 'link' | 'audio' | 'file';
+  wordsAre?: 'own' | 'read' | 'scene';
+  link?: { title: string | null; host: string | null };
+  lit?: LitSpan[]; ownLit?: LitSpan[]; litFrom?: LitSource;
+}
+/** The save the others are shown beside, in the words its spans index. */
+export interface OwnShown { words: string }
+/** A page of earlier saves with the save they are close to. */
+export interface CloseSaves { saves: CloseSave[]; own: OwnShown | null }
 
-export async function readCloseSaves(db: Db, profileId: string, inspirationId: string): Promise<CloseSave[]> {
+export async function readCloseSaves(db: Db, profileId: string, inspirationId: string): Promise<CloseSaves> {
   const [own] = await db.select({ createdAt: inspirations.createdAt }).from(inspirations)
     .where(and(eq(inspirations.profileId, profileId), eq(inspirations.id, inspirationId), isNull(inspirations.memoryExcludedAt))).limit(1);
-  if (!own) return [];
-  const cited = (await readSaveReaction(db, profileId, inspirationId))?.connectsTo ?? [];
+  if (!own) return { saves: [], own: null };
+  const reaction = await readSaveReaction(db, profileId, inspirationId);
+  const cited = reaction?.connectsTo ?? [];
   const ids = [...new Set([...cited, ...await nearest(db, profileId, inspirationId, own.createdAt) ?? []])].slice(0, CLOSE_SAVES_SHOWN);
-  if (!ids.length) return [];
-  const [materials, photos] = await Promise.all([loadSaveMaterials(db, profileId, ids), firstPhotos(db, profileId, ids)]);
-  return ids.flatMap((id) => { const save = materials.get(id), shown = save ? asShown(save, photos.get(id) ?? null) : null; return shown ? [shown] : []; });
+  if (!ids.length) return { saves: [], own: null };
+  const [materials, photos] = await Promise.all([loadSaveMaterials(db, profileId, [inspirationId, ...ids]), firstPhotos(db, profileId, ids)]);
+  const opened = materials.get(inspirationId);
+  /* The stored line is the basis only for the one save it is about, and only
+     while it still stands as a link between the two (`judgeSaveLink`). */
+  const stands = opened && reaction && cited[0] && materials.get(cited[0]) ? linkStands(opened, materials.get(cited[0])!, reaction.line) : null;
+  const saves = ids.flatMap((id) => {
+    const save = materials.get(id), shown = save ? asShown(save, photos.get(id) ?? null) : null;
+    return shown ? [opened ? lit(opened, save!, shown, id === cited[0] ? stands : null) : shown] : [];
+  });
+  return { saves, own: opened && saves.length ? { words: shownWords(opened) } : null };
 }
 
 /** The first picture of each save that has one. */
@@ -48,10 +88,41 @@ async function firstPhotos(db: Db, profileId: string, ids: string[]): Promise<Ma
   return first;
 }
 
+/** The words shown for a save, the same wherever it is shown. */
+const shownWords = (save: SaveMaterial) => saveExcerpt(save, CLOSE_SAVE_CHARS);
+
 /** A save as it is shown from another: its own words, or its picture. */
 function asShown(save: SaveMaterial, photoId: string | null): CloseSave | null {
-  const words = saveExcerpt(save, CLOSE_SAVE_CHARS);
-  return words || photoId ? { id: save.id, words, photoId, savedAt: save.createdAt.toISOString() } : null;
+  const words = shownWords(save);
+  if (!words && !photoId) return null;
+  const linked = save.attachments.find(row => row.type === 'link');
+  /* What its card is: the person's words; else its picture, its link, its
+     recording, in that order whatever order the rows were read in. */
+  const kind = save.text.trim() ? 'note' as const : photoId ? 'image' as const : linked ? 'link' as const
+    : save.attachments.some(row => row.type === 'audio') ? 'audio' as const : save.attachments[0]?.type ?? 'note' as const;
+  const wordsAre = words ? saveExcerptSource(save) : null;
+  return { id: save.id, words, photoId, savedAt: save.createdAt.toISOString(), kind, ...(wordsAre ? { wordsAre } : {}),
+    ...(linked ? { link: { title: linked.title?.replace(/\s+/g, ' ').trim() || null, host: linked.hostname || null } } : {}) };
+}
+
+/** The stored line, as far as it still stands between these two saves. */
+function linkStands(own: SaveMaterial, earlier: SaveMaterial, line: string): string | null {
+  const judged = judgeSaveLink({ to: earlier.id, line }, { ground: saveGround(own), voice: saveVoice(own), savedAt: own.createdAt,
+    candidates: [{ id: earlier.id, savedAt: earlier.createdAt, ground: saveGround(earlier), near: true, sharesSignal: null }] });
+  return 'refused' in judged ? null : judged.line;
+}
+
+/**
+ * The earlier save with what is lit in the pair (`shared-words.ts`): what
+ * the standing line names in both, else the words both hold, else nothing.
+ * Computed from the two saves' displayed words alone, both read for this
+ * profile by `loadSaveMaterials` (owned, in memory), with no model and no
+ * vector. A picture's machine description is never matched by code.
+ */
+function lit(own: SaveMaterial, earlier: SaveMaterial, shown: CloseSave, line: string | null): CloseSave {
+  const pair = litPair({ displayed: shownWords(own), matchable: saveExcerptSource(own) !== 'scene' },
+    { displayed: shown.words, matchable: saveExcerptSource(earlier) !== 'scene' }, line);
+  return pair.from ? { ...shown, lit: pair.earlier, ownLit: pair.own, litFrom: pair.from } : shown;
 }
 
 /**
@@ -63,7 +134,7 @@ function asShown(save: SaveMaterial, photoId: string | null): CloseSave | null {
  * memory shows nothing rather than a line the person cannot check. No model
  * and no vectors: the closeness bar was decided when the line was written.
  */
-export interface ShownSaveLink { save: CloseSave; why: string }
+export interface ShownSaveLink { save: CloseSave; why: string; own: OwnShown }
 
 export async function readSaveLink(db: Db, profileId: string, inspirationId: string, reaction: { line: string; connectsTo: readonly string[] } | null): Promise<ShownSaveLink | null> {
   const to = reaction?.connectsTo[0];
@@ -71,10 +142,9 @@ export async function readSaveLink(db: Db, profileId: string, inspirationId: str
   const [materials, photos] = await Promise.all([loadSaveMaterials(db, profileId, [inspirationId, to]), firstPhotos(db, profileId, [to])]);
   const own = materials.get(inspirationId), earlier = materials.get(to);
   if (!own || !earlier) return null;
-  const judged = judgeSaveLink({ to, line: reaction.line }, { ground: saveGround(own), voice: saveVoice(own), savedAt: own.createdAt,
-    candidates: [{ id: to, savedAt: earlier.createdAt, ground: saveGround(earlier), near: true, sharesSignal: null }] });
-  const save = 'refused' in judged ? null : asShown(earlier, photos.get(to) ?? null);
-  return save && !('refused' in judged) ? { save, why: judged.line } : null;
+  const why = linkStands(own, earlier, reaction.line);
+  const save = why ? asShown(earlier, photos.get(to) ?? null) : null;
+  return save && why ? { save: lit(own, earlier, save, why), why, own: { words: shownWords(own) } } : null;
 }
 
 /** Earlier saves nearest this one by stored vectors, strongest first; null
@@ -105,20 +175,41 @@ async function nearest(db: Db, profileId: string, inspirationId: string, savedBe
  *         looking ends in the first of them whatever the model says.
  */
 export async function readLinkCandidates(db: Db, profileId: string, inspirationId: string): Promise<CloseSave[] | null> {
+  return (await readLooking(db, profileId, inspirationId)).candidates;
+}
+
+/**
+ * ═══ THE PAIR FIRST, THE SENTENCE WHEN IT IS READY (lead, 2026-12-27) ═══
+ * The cheap check with what a screen needs to draw the pair before any line
+ * exists: the candidates, each with the words it shares with the new save
+ * lit (`shared-words.ts`, by code alone: there is no line yet), the new save
+ * in the words those spans index, and the first candidate as the link the
+ * looking ends in if no line stands (`link_only`), with whether it keeps a
+ * promise. Stored vectors and the two saves' own words; no model.
+ */
+export interface Looking { candidates: CloseSave[] | null; own: OwnShown | null; link: { save: CloseSave; why: null; keptPromise?: true } | null }
+
+export async function readLooking(db: Db, profileId: string, inspirationId: string): Promise<Looking> {
+  const nothing = (candidates: CloseSave[] | null): Looking => ({ candidates, own: null, link: null });
   const [own] = await db.select({ createdAt: inspirations.createdAt }).from(inspirations)
     .where(and(eq(inspirations.profileId, profileId), eq(inspirations.id, inspirationId), isNull(inspirations.memoryExcludedAt))).limit(1);
-  if (!own) return null;
+  if (!own) return nothing(null);
   /* Cut in the scan, so a run of saves from this sitting cannot crowd every
      earlier one out of the nearest few. */
   const ids = await nearest(db, profileId, inspirationId, new Date(own.createdAt.getTime() - SAME_SITTING_MINUTES * 60_000 + 1));
-  if (!ids) return null;
-  if (!ids.length) return [];
-  const [materials, photos] = await Promise.all([loadSaveMaterials(db, profileId, ids), firstPhotos(db, profileId, ids)]);
-  return ids.flatMap((id, at) => {
+  if (!ids) return nothing(null);
+  if (!ids.length) return nothing([]);
+  const [materials, photos] = await Promise.all([loadSaveMaterials(db, profileId, [inspirationId, ...ids]), firstPhotos(db, profileId, ids)]);
+  const made = materials.get(inspirationId);
+  const candidates = ids.flatMap((id, at) => {
     const save = materials.get(id), tier = save ? linkTier({ savedAt: save.createdAt, sharesSignal: null }, own.createdAt) : null;
     const shown = save && tier !== null ? asShown(save, photos.get(id) ?? null) : null;
-    return shown ? [{ shown, tier: tier!, at }] : [];
+    return shown ? [{ shown: made ? lit(made, save!, shown, null) : shown, tier: tier!, at }] : [];
   }).sort((a, b) => a.tier - b.tier || a.at - b.at).slice(0, CLOSE_SAVES_SHOWN).map((row) => row.shown);
+  const first = candidates[0];
+  if (!first) return nothing(candidates);
+  return { candidates, own: made ? { words: shownWords(made) } : null,
+    link: { save: first, why: null, ...(await promiseKept(db, profileId, inspirationId, first.id) ? { keptPromise: true as const } : {}) } };
 }
 
 /**
@@ -136,16 +227,19 @@ export async function readLinkCandidates(db: Db, profileId: string, inspirationI
 export type SaveMomentOutcome = 'link_with_why' | 'link_only' | 'first_of_kind';
 /** `keptPromise`: the earlier save was told it was the first of its kind
     ("I'll keep it close"), and this is the save that comes back to it. */
-export interface SaveMoment { outcome: SaveMomentOutcome | null; link: { save: CloseSave; why: string | null; keptPromise?: true } | null }
+export interface SaveMoment { outcome: SaveMomentOutcome | null; link: { save: CloseSave; why: string | null; keptPromise?: true } | null;
+  /** The save itself, in the words `link.save.ownLit` indexes. Only with a link. */
+  own?: OwnShown }
 
 export async function readSaveMoment(db: Db, profileId: string, inspirationId: string, reaction: { line: string; connectsTo: readonly string[] } | null): Promise<SaveMoment> {
-  const kept = async (link: { save: CloseSave; why: string | null }) =>
-    (await promiseKept(db, profileId, inspirationId, link.save.id) ? { ...link, keptPromise: true as const } : link);
   const held = await readSaveLink(db, profileId, inspirationId, reaction);
-  if (held) return { outcome: 'link_with_why', link: await kept(held) };
-  const candidates = await readLinkCandidates(db, profileId, inspirationId);
-  if (!candidates) return { outcome: null, link: null };
-  return candidates[0] ? { outcome: 'link_only', link: await kept({ save: candidates[0], why: null }) } : { outcome: 'first_of_kind', link: null };
+  if (held) {
+    const { own, ...link } = held;
+    return { outcome: 'link_with_why', link: await promiseKept(db, profileId, inspirationId, link.save.id) ? { ...link, keptPromise: true as const } : link, own };
+  }
+  const looking = await readLooking(db, profileId, inspirationId);
+  if (!looking.candidates) return { outcome: null, link: null };
+  return looking.link ? { outcome: 'link_only', link: looking.link, ...(looking.own ? { own: looking.own } : {}) } : { outcome: 'first_of_kind', link: null };
 }
 
 /**

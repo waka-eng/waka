@@ -55,3 +55,30 @@ it('a changed browser account cannot mint an upload for the previous account dra
   const response=await post(first.app,first.id); expect(response.status).toBe(200);
   expect(await response.json()).toMatchObject({profileId:first.id});
 });
+
+/* A stored document that a browser would RUN (an SVG, anything text that is
+   not plain) is handed over as a download, never opened as a page on the
+   file host (security review, 2026-12-27). A photo or a recording is not
+   touched. */
+it('hands an active document over as a download and leaves a recording alone',async()=>{
+  const owner=await person(),sound=await audio(owner.id);
+  const stored=async(contentType:string|null)=>{
+    const [file]=await t.sql`INSERT INTO attachments(profile_id,inspiration_id,type,url,s3_key,content_type,size)
+      VALUES (${owner.id},${sound.sourceId},'file','https://example.invalid/private',${`profiles/${owner.id}/attachments/${randomUUID()}`},${contentType},100) RETURNING id`;
+    const response=await owner.app.request(`/api/attachments/${file.id}/url`);expect(response.status).toBe(200);
+    return new URL((await response.json() as {url:string}).url).searchParams;
+  };
+  const svg=await stored('image/svg+xml');
+  expect(svg.get('response-content-disposition')).toBe('attachment');
+  expect(svg.get('response-content-type')).toBeNull();
+  for(const type of ['text/html','TEXT/HTML; charset=utf-8','text/xml','application/xhtml+xml',null]){
+    const page=await stored(type);
+    expect(page.get('response-content-disposition')).toBe('attachment');
+    expect(page.get('response-content-type')).toBe('application/octet-stream');
+  }
+  for(const type of ['audio/webm','image/png','application/pdf','text/plain']){
+    const plain=await stored(type);
+    expect(plain.get('response-content-disposition')).toBeNull();
+    expect(plain.get('response-content-type')).toBeNull();
+  }
+});

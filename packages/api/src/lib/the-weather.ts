@@ -187,7 +187,7 @@ interface WindowCounts {
 /** "the sky held" is filtered out of the spoken line by identity, so the
     phrase lives in exactly one place per language. */
 function skyHeldText(locale: ProseLocale): string {
-  return locale === "ko-KR" ? "패턴에는 변화가 없었어요" : "the sky held";
+  return locale === "ko-KR" ? "패턴은 그대로였어요" : "the sky held";
 }
 
 function tellCounts(c: WindowCounts, locale: ProseLocale = "en-US"): WeatherSentence[] {
@@ -197,8 +197,8 @@ function tellCounts(c: WindowCounts, locale: ProseLocale = "en-US"): WeatherSent
     out.push({
       text: ko
         ? c.kept === 1
-          ? "새 메모를 하나 남겼어요"
-          : `새 메모를 ${exactCount(c.kept)}개 남겼어요`
+          ? "새 메모를 하나 저장했어요"
+          : `새 메모를 ${exactCount(c.kept)}개 저장했어요`
         : c.kept === 1
           ? "you saved one inspiration"
           : `you saved ${exactCount(c.kept)} inspirations`,
@@ -209,8 +209,8 @@ function tellCounts(c: WindowCounts, locale: ProseLocale = "en-US"): WeatherSent
     out.push({
       text: ko
         ? c.minted === 1
-          ? "새로운 패턴을 하나 발견했어요"
-          : `새로운 패턴을 ${exactCount(c.minted)}개 발견했어요`
+          ? "새 패턴을 하나 찾았어요"
+          : `새 패턴을 ${exactCount(c.minted)}개 찾았어요`
         : c.minted === 1
           ? "a new pattern began to form"
           : `${exactCount(c.minted)} new patterns began to form`,
@@ -221,8 +221,8 @@ function tellCounts(c: WindowCounts, locale: ProseLocale = "en-US"): WeatherSent
     out.push({
       text: ko
         ? c.roots === 1
-          ? "기존 패턴을 뒷받침하는 메모를 하나 더 찾았어요"
-          : `기존 패턴과 메모 사이에서 새로운 연결을 ${exactCount(c.roots)}개 찾았어요`
+          ? "원래 있던 패턴에 맞는 메모를 하나 더 찾았어요"
+          : `원래 있던 패턴에 맞는 메모를 ${exactCount(c.roots)}개 더 찾았어요`
         : c.roots === 1
           ? "a pattern found another inspiration behind it"
           : `your patterns found ${exactCount(c.roots)} more inspirations behind them`,
@@ -233,8 +233,8 @@ function tellCounts(c: WindowCounts, locale: ProseLocale = "en-US"): WeatherSent
     out.push({
       text: ko
         ? c.refusals === 1
-          ? "전에 빼기로 한 패턴과 비슷한 내용 하나를 제외했어요"
-          : `전에 빼기로 한 패턴과 비슷한 내용 ${exactCount(c.refusals)}개를 제외했어요`
+          ? "전에 빼기로 한 패턴과 비슷한 내용 하나를 뺐어요"
+          : `전에 빼기로 한 패턴과 비슷한 내용 ${exactCount(c.refusals)}개를 뺐어요`
         : c.refusals === 1
           ? "refused a candidate because it was too close to what you dismissed"
           : `refused ${exactCount(c.refusals)} candidates because they were too close to what you dismissed`,
@@ -277,7 +277,7 @@ function tellCounts(c: WindowCounts, locale: ProseLocale = "en-US"): WeatherSent
   if (c.posterYourHand > 0) {
     out.push({
       text: ko
-        ? "‘요즘 드는 생각’에 직접 고친 문장이 반영됐어요"
+        ? "‘요즘 드는 생각’에 직접 고친 문장을 넣었어요"
         : "your top of mind took your own words",
       backing: "top_of_minds",
     });
