@@ -7,6 +7,7 @@ import {readConversationReadings} from './conversation-readings.js';
 import {personalSignalReadable} from './personal-output.js';
 import {citationStatementCurrent,citationBodyCurrent} from './signal-support-state.js';
 import {loadSignalEvidence} from './review-evidence.js';
+import {GROUND_SAVES_MIN,loadGroundSaves} from './ground-saves.js';
 import {buildTextPreview} from './inspiration-serialization.js';
 import {imageWordsState} from './image-words.js';
 import {assembleTheWeather} from './the-weather.js';
@@ -73,7 +74,22 @@ async function whyReferences(db:Reader,profileId:string,entryId:string,wanted?:s
     .orderBy(asc(topOfMindEntrySignals.createdAt),asc(topOfMindEntrySignals.id)).limit(100);
   const evidence=await loadSignalEvidence(db,profileId,links.map(row=>row.id));
   const available=[...new Set(links.flatMap(link=>(evidence.witnesses.get(link.id)??[]).flatMap(row=>row.lineage?.originIds??[])))];
-  const ids=wanted??available.slice(0,3);
+  /* ═══ THE CHAT STANDS ON THE SAVES HOME SHOWS (founder, 2026-12-27) ═══
+     "이 내용으로 대화하기 눌렀을때 이건 좀 이상한데?" Home showed a line
+     with no saves under it and the chat it opened showed two. This read took
+     the first three witnesses of the cited signals; home takes the pair the
+     line was written from, else the serve-time choice, and shows none when
+     fewer than two stand or the only two were one sitting
+     (`lib/ground-saves.ts`). One rule now: with no ids asked for, the saves
+     are home's, in home's order, and none when home shows none. Ids a caller
+     names are still checked against the witnesses, as before. */
+  let ids=wanted;
+  if(!ids){
+    const [entry]=await db.select({stored:topOfMindEntries.groundSaveIds}).from(topOfMindEntries).where(eq(topOfMindEntries.id,entryId));
+    const ground=(await loadGroundSaves(db,profileId,[{id:entryId,signalIds:links.map(row=>row.id),storedSaveIds:Array.isArray(entry?.stored)?entry.stored.filter((id):id is string=>typeof id==='string'):null}])).get(entryId)??[];
+    ids=ground.map(row=>row.inspirationId).filter(id=>available.includes(id));
+    if(ids.length<GROUND_SAVES_MIN)ids=[];
+  }
   if(ids.some(id=>!available.includes(id))||new Set(ids).size!==ids.length)return null;
   if(!ids.length)return [];
   const context=await readConversationContext(db,profileId,'',ids.map(id=>({kind:'inspiration' as const,id,hash:'prepare'})));
