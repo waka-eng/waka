@@ -11,8 +11,9 @@
  *     draws), and a drag that leaves the window, or ends, unmarks it and
  *     changes nothing else;
  *   - a pasted picture does the same as a dropped one;
- *   - a file that is not a picture is refused with the line the picture
- *     button already gives, on its tile;
+ *   - a file that is not a picture goes through the note's file button's
+ *     door: a PDF is taken, and what that button refuses is refused with
+ *     its line, on its tile;
  *   - words dragged in open the notepad with those words;
  *   - a drag begun inside the window is not an arrival; a touch-only device
  *     is not listened to; and the sheet draws no box or words for the drop.
@@ -138,13 +139,17 @@ it('takes a pasted picture the same way, and leaves a paste into a field alone',
   expect(document.activeElement).toBe(words());
 });
 
-it('refuses a file that is not a picture with the picture button\'s own line', async () => {
+it('takes a dropped PDF as the note\'s file button takes it, and refuses what that button refuses, in its words', async () => {
   await home();
-  await act(async () => { drag('drop', { files: [new File(['%PDF-1.4'], 'paper.pdf', { type: 'application/pdf' })] }); });
+  await act(async () => { drag('drop', { files: [new File(['%PDF-1.4'], 'paper.pdf', { type: 'application/pdf' }), new File(['MZ'], 'setup.exe', { type: 'application/x-msdownload' }), shot()] }); });
   await wait();
   expect(notepad()).not.toBeNull();
-  /* `worldPhotoWrongKind`, on the refused tile, as the picture button gives it */
-  expect(notepad()!.innerHTML, 'the refusal is not said').toContain('Use a JPEG, PNG, WebP, GIF, AVIF or HEIC photo.');
+  const page = notepad()!.innerHTML;
+  expect(page, 'the PDF is not on the page').toContain('paper.pdf');
+  expect(page, 'the picture dropped with it is not on the page').toMatch(/<img/);
+  /* `worldAttachUnsupported`, on the refused tile, as the file button gives it */
+  expect(page, 'the refusal is not said').toContain('This kind of file can’t be added');
+  expect(page.split('This kind of file can’t be added').length - 1, 'the PDF was refused too').toBe(1);
 });
 
 it('opens the notepad with words or a link dragged in', async () => {
@@ -180,4 +185,21 @@ it('draws the held state with light only: no box, no line of words', () => {
   const rules = [...css.matchAll(/([^{}]*\[data-dropping\][^{}]*)\{([^}]*)\}/g)].filter(([, selector]) => /\.jar\[data-dropping\]|\.waka-home-bar\[data-dropping\]/.test(selector!));
   expect(rules.length, 'home has no held state in the sheet').toBeGreaterThanOrEqual(2);
   for (const [, selector, body] of rules) expect(body, `${selector!.trim()} draws more than light`).toMatch(/^\s*(box-shadow|filter): [^;]+;\s*$/);
+});
+
+it('draws a picture on the note from the one left edge, in the note being written and in the opened save', () => {
+  /* Founder, 2026-12-27, at a picture dropped into the note: "I honestly
+     think it's kind of ugly though like I don't know why but this feels
+     ugly". The day and the words began at the column's left edge and the
+     picture floated centred. This replaces the centring of the 2026-11-30
+     "a picture first leads" ruling and of the 2026-11-27 "the picture is
+     the page" ruling; both keep everything else they said. */
+  const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../src/styles/claims.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const body = (selector: string) => css.split(selector + ' {')[1]?.split('}')[0] ?? '';
+  expect(body('.jar-seek.jar-inspiration-composer .waka-compose-lead')).toMatch(/justify-content: flex-start;/);
+  expect(body('.jar-seek.jar-inspiration-composer .waka-compose-lead .jar-tile img')).toMatch(/max-height: 45vh;[^}]*border-radius: var\(--r-row\);/);
+  const saved = body('.waka-note-picture .waka-note-picture-open');
+  expect(saved, 'the opened save centres its picture again').toMatch(/margin: 0;/);
+  expect(saved).toMatch(/border-radius: var\(--r-row\);/);
+  expect(css, 'the opened save lets a picture stand taller than the note did').toMatch(/\.waka-note-picture \.waka-note-picture-open \{ width: min\(100%, calc\(max\(12rem, 45dvh\) \* var\(--pic-ratio, 1\)\)\); \}/);
 });

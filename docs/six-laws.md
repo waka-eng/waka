@@ -859,9 +859,26 @@ listened to; a drop while a save is being prepared, on home or on the note,
 is refused in words and never lost. Where else, still open: the notepad's
 own held state is still the dashed line and sentence the founder chose on
 2026-11-30 ("Dump anything"), so home and the note answer a held file two
-ways until they say which; a dropped file that is not a picture is refused
-as the picture button refuses it, though the note's file button would take
-a PDF; the chat page takes no dropped or pasted picture (it did not before).
+ways until they say which; the chat page takes no dropped or pasted picture
+(it did not before). A dropped file that is not a picture goes through the
+note's file button's door, so a PDF is taken and what that button refuses
+is refused in its words.
+
+2026-12-27, at a picture dropped into the note, *"I honestly think it's kind
+of ugly though like I don't know why but this feels ugly"*. Measured at
+1440x900: the day and the words began at 440 and a tall picture floated
+centred at 606-834, so one column held three alignments, and the gap above
+the picture (16) was not the gap under it (18). **One left edge for the
+day, the picture and the words; one gap; nothing centred alone in a
+left-aligned column.** The picture keeps its own shape, never taller than
+45% of the window, a wide one reaching the column's right edge, with the
+save object's 20px corner; two stay a pair and more stay a grid, both from
+the same edge to the same edge. The opened save draws it the same way.
+Chosen from five treatments drawn side by side on six cases. Rulings
+replaced: the centring in "a picture first leads" (2026-11-30) and in "the
+picture is the page" (2026-11-27, with its 6px corner and its height of the
+window less 20rem). Where else, still open: the week page and a principle's
+evidence were not looked at for a picture centred in a left-aligned column.
 
 ---
 

@@ -5820,6 +5820,16 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const screenshotIntoNewNote = (files: File[]) => {
     freshNoteFromHome(); startNewInspiration(); void addInspirationFiles(files);
   };
+  /** What was dragged or pasted in: a picture goes through the picture
+      button's door, anything else through the note's file button's door, so
+      a PDF is taken or refused exactly as that button takes or refuses it
+      (2026-12-27). */
+  const addArrivedFiles = (files: File[]) => {
+    const pictures = files.filter(file => file.type.startsWith('image/') || (!file.type && /\.(png|jpe?g|webp|gif|heic|heif|avif)$/i.test(file.name)));
+    const others = files.filter(file => !pictures.includes(file));
+    if (pictures.length) void addInspirationFiles(pictures);
+    if (others.length) void addInspirationFiles(others, 'file');
+  };
 
   /* ═══ BRING THEM IN ON DAY ONE (founder, 2026-11-27, flow A) ═══════════
      A new person (fewer than `FEW_SAVES`) is asked once, in the bubble, for
@@ -8570,9 +8580,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
      screenshots right into the Waka surface") ═══════════════════════════
      On a desk, with home at rest, the whole window takes it:
        - files dropped or pasted go where the bar's picture button goes
-         (`screenshotIntoNewNote`): a fresh page in the notepad, the pictures
-         on it, the caret ready for a line, the same checks and the same
-         refusals on the same tiles;
+         (a fresh page in the notepad, the pictures on it, the caret ready
+         for a line, the same checks and the same refusals on the same
+         tiles); a file that is not a picture goes where the note's file
+         button goes (`addArrivedFiles`);
        - words or a link dragged in open the notepad with them, after
          whatever the draft already holds (as a share does).
      WHILE IT IS HELD OVER THE WINDOW ONLY LIGHT ANSWERS: the creature
@@ -8590,7 +8601,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const arrivals = useRef({ takes: false, busy: false, files: (_files: File[]) => {}, words: (_words: string) => {}, refuse: () => {} });
   arrivals.current = {
     takes: takesDrop, busy: preparingInspiration,
-    files: files => { setCharSay(''); screenshotIntoNewNote(files); },
+    files: files => { setCharSay(''); freshNoteFromHome(); startNewInspiration(); addArrivedFiles(files); },
     words: words => {
       const before = draftRef.current.trim();
       const next = before ? `${before}\n\n${words}` : words;
@@ -11481,6 +11492,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           /* A drop while a save is in flight is refused in words, on the
              note's own line, never taken and lost (founder, 2026-12-27). */
           onRefusedDrop={() => setMouthNote(say('worldDropWhileSaving'))}
+          onDropped={addArrivedFiles}
           onDocuments={files => { void addInspirationFiles(files, 'file'); }}
           noteBar={{ mic: noteBarMic, save: noteBarSave, state: noteBarState }}
           /* SEAM (design E3): what the server read off the large photo. The
