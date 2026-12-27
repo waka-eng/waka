@@ -86,92 +86,199 @@ it('hands Why? to Home rather than folding into a list', async () => {
   } finally { await act(async () => root.unmount()); host.remove(); }
 });
 
-/* ═══ ONE SENTENCE OVER THE SAVES (founder, 2026-12-26: "this current top of
-   mind feels so complex and not wow") ═══ This REPLACES the 2026-11-12 ruling
-   that the bubble holds the whole reading in words: the lead is one sentence
-   and the saves it rests on stand under it. The tests above still hold for
-   what did not change (the acts row, the long press, Edit); these pin what
-   did. */
+/* ═══ THE SENTENCE ALONE; A PRESS OPENS ITS SAVES (founder, 2026-12-27:
+   "I feel like showing these preview of the inspirations make it more
+   confusing… now two things to read", and of the row of tiles under the
+   line: "didnt we decide this is too noisy") ═══
+   REWRITTEN 2026-12-27 for that ruling. These tests pinned the ruling of
+   2026-12-26 ("this current top of mind feels so complex and not wow": the
+   saves stand under the sentence at rest, clamped to two lines, and a press
+   shows them whole in the middle of the screen). What they pin now: at rest
+   the sentence stands alone; a press on it opens its saves in place, whole,
+   with the shared words lit; a press again, a press outside the bubble, or
+   Escape puts them away. The tests above still hold for what did not change
+   (the acts row, the long press, Edit). */
 const GROUNDS = [
-  { id: 'a', words: 'I want a job where nobody needs me after six' },
+  { id: 'a', words: 'I want evenings where nobody needs me after six', lit: [{ start: 7, end: 15, text: 'evenings' }] },
   { id: 'b', words: '', photoId: 'photo-1' },
-  { id: 'c', words: 'the founders who answered at 2am were the ones I trusted' },
+  { id: 'c', words: 'The founders who gave up their evenings to answer at 2am', lit: [{ start: 31, end: 39, text: 'evenings' }] },
 ];
-it('stands three saves under the sentence, between the words and the acts, with no label', async () => {
-  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  const host = document.createElement('div'); document.body.append(host);
-  const root = createRoot(host);
-  try {
-    await act(async () => root.render(<ReadingBubbleText text="You ask for evenings nobody can touch." locale="en-US" grounds={GROUNDS} onOpenGround={() => undefined} onChat={() => undefined} />));
-    expect([...host.children].map(child => child.className.split(' ')[0])).toEqual(['waka-reading-preview', 'waka-ground-saves', 'jar-char-bubble-acts']);
-    const cards = [...host.querySelectorAll<HTMLButtonElement>('.waka-ground-save')];
-    expect(cards).toHaveLength(3);
-    /* the save card the bubble already had, not a new one */
-    expect(cards.every(card => card.classList.contains('jar-char-bubble-close-to'))).toBe(true);
-    expect(cards[0]!.textContent).toBe('I want a job where nobody needs me after six');
-    /* a picture with no words shows as its picture, named only for a screen reader */
-    expect(cards[1]!.querySelector('.waka-saved-photo')).not.toBeNull();
-    expect(cards[1]!.querySelector('.sr-only')?.textContent).toBe('A photo');
-    expect(host.textContent).not.toMatch(/based on|from your/i);
-    expect([...host.querySelectorAll('.jar-char-bubble-acts button')].map(b => b.textContent)).toEqual(['Chat about this']);
-  } finally { await act(async () => root.unmount()); host.remove(); }
-});
-it('shows the sentence alone with no saves under it', async () => {
-  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  const host = document.createElement('div'); document.body.append(host);
-  const root = createRoot(host);
-  try {
-    await act(async () => root.render(<ReadingBubbleText text="You ask for evenings nobody can touch." locale="en-US" grounds={[]} onOpenGround={() => undefined} />));
-    expect(host.querySelector('.waka-ground-saves')).toBeNull();
-    expect(host.querySelector('.jar-char-bubble-reading')?.textContent).toBe('You ask for evenings nobody can touch.');
-    expect(host.querySelector('.jar-char-bubble-acts')).toBeNull();
-  } finally { await act(async () => root.unmount()); host.remove(); }
-});
-it('opens the save a card stands for when it is pressed', async () => {
-  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  const open = vi.fn(), host = document.createElement('div'); document.body.append(host);
-  const root = createRoot(host);
-  try {
-    await act(async () => root.render(<ReadingBubbleText text="You ask for evenings nobody can touch." locale="en-US" grounds={GROUNDS} onOpenGround={open} />));
-    await act(async () => host.querySelector<HTMLButtonElement>('[data-ground-save="c"]')!.click());
-    expect(open.mock.calls).toEqual([['c']]);
-    /* a press on a card is not a press on the sentence: nothing else opened */
-    expect(document.querySelector('.waka-reading-whole, .waka-action-sheet')).toBeNull();
-  } finally { await act(async () => root.unmount()); host.remove(); }
-});
-
-/* ═══ TWO LINES A SAVE, AND A PRESS SHOWS EACH WHOLE (founder, 2026-12-26:
-   "Every single text and design component must earn its place"; "clicking on
-   speech bubble should reveal whole thing"; law: "fading never deletes") ═══
-   jsdom lays nothing out, so "cut" is given to it: the row asks each save's
-   words whether they run past their box, and here the long one says yes. */
-const cutWhere = (long: (node: Element) => boolean) => {
-  vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) { return long(this) ? 90 : 36; });
-  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) { return 36; });
-};
 const press = async (node: Element) => act(async () => {
   node.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 5, clientY: 5 }));
   node.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 5, clientY: 5 }));
   node.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 5, clientY: 5 }));
 });
-it('clamps a save to two lines in the stylesheet, the same for every language, and a tile is as tall as two lines', async () => {
+/** The bubble as home draws it: the body is what "outside" is measured from. */
+const inBubble = () => { const host = document.createElement('div'); host.className = 'jar-char-bubble-body'; document.body.append(host); return host; };
+const SENTENCE = 'You ask for evenings nobody can touch.';
+it('at rest the sentence stands alone over its one act: no saves are drawn until it is pressed', async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const host = inBubble(), root = createRoot(host);
+  try {
+    await act(async () => root.render(<ReadingBubbleText text={SENTENCE} locale="en-US" grounds={GROUNDS} onOpenGround={() => undefined} onChat={() => undefined} />));
+    expect([...host.children].map(child => child.className.split(' ')[0])).toEqual(['waka-reading-preview', 'jar-char-bubble-acts']);
+    expect(host.querySelector('.waka-ground-save, .waka-ground-saves'), 'a save was drawn under the sentence at rest').toBeNull();
+    expect(document.querySelector('.waka-reading-whole')).toBeNull();
+    const sentence = host.querySelector<HTMLElement>('.jar-char-bubble-reading')!;
+    expect(sentence.textContent).toBe(SENTENCE);
+    /* the sentence is the control, named by its own words; nothing new is drawn to say so */
+    expect([sentence.getAttribute('role'), sentence.getAttribute('aria-expanded'), sentence.getAttribute('aria-label'), sentence.tabIndex]).toEqual(['button', 'false', null, 0]);
+    expect(host.querySelectorAll('button, svg').length, 'a control was added for opening the saves').toBe(1);
+    expect(host.textContent).not.toMatch(/based on|from your/i);
+    expect([...host.querySelectorAll('.jar-char-bubble-acts button')].map(b => b.textContent)).toEqual(['Chat about this']);
+  } finally { await act(async () => root.unmount()); host.remove(); }
+});
+it('a press on the sentence opens its saves in place, whole, between the words and the act; a press again puts them away', async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const open = vi.fn(), host = inBubble(), root = createRoot(host);
+  try {
+    await act(async () => root.render(<ReadingBubbleText text={SENTENCE} locale="en-US" grounds={GROUNDS} onOpenGround={open} onChat={() => undefined} />));
+    const sentence = host.querySelector<HTMLElement>('.jar-char-bubble-reading')!;
+    /* the lift alone opens nothing: a scroll or a hold is not a press */
+    await act(async () => {
+      sentence.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 5, clientY: 5 }));
+      sentence.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 5, clientY: 5 }));
+    });
+    expect(host.querySelector('.waka-ground-save')).toBeNull();
+    await act(async () => sentence.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    expect([...host.children].map(child => child.className.split(' ')[0])).toEqual(['waka-reading-preview', 'waka-ground-saves', 'jar-char-bubble-acts']);
+    expect(sentence.getAttribute('aria-expanded')).toBe('true');
+    /* in place: not the surface in the middle of the screen */
+    expect(document.querySelector('.waka-reading-whole')).toBeNull();
+    const cards = [...host.querySelectorAll<HTMLButtonElement>('.waka-ground-save')];
+    expect(cards.map(card => card.dataset.groundSave)).toEqual(['a', 'b', 'c']);
+    /* the existing tile, each save in full (the row that does not clamp) */
+    expect(cards.every(card => card.classList.contains('jar-char-bubble-close-to'))).toBe(true);
+    expect(host.querySelector('.waka-ground-saves')!.classList.contains('waka-ground-saves--whole')).toBe(true);
+    expect(cards[0]!.textContent).toBe(GROUNDS[0]!.words);
+    /* a picture with no words shows as its picture, named only for a screen reader */
+    expect(cards[1]!.querySelector('.waka-saved-photo')).not.toBeNull();
+    expect(cards[1]!.querySelector('.sr-only')?.textContent).toBe('A photo');
+    /* a save opens that save, and only that */
+    await act(async () => cards[2]!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })));
+    await act(async () => cards[2]!.click());
+    expect(open.mock.calls).toEqual([['c']]);
+    expect(document.querySelector('.waka-action-sheet')).toBeNull();
+    await press(sentence);
+    expect(host.querySelector('.waka-ground-save'), 'a second press left the saves open').toBeNull();
+    expect(sentence.getAttribute('aria-expanded')).toBe('false');
+  } finally { await act(async () => root.unmount()); host.remove(); }
+});
+it('Escape, a press outside the bubble, and a key on the sentence: each does what a press does', async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const host = inBubble(), root = createRoot(host);
+  const isOpen = () => host.querySelector('.waka-ground-save') !== null;
+  try {
+    await act(async () => root.render(<ReadingBubbleText text={SENTENCE} locale="en-US" grounds={GROUNDS} onOpenGround={() => undefined} onChat={() => undefined} />));
+    const sentence = host.querySelector<HTMLElement>('.jar-char-bubble-reading')!;
+    await act(async () => sentence.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })));
+    expect(isOpen(), 'Enter did not open the saves').toBe(true);
+    await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(isOpen(), 'Escape left them open').toBe(false);
+    await act(async () => sentence.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true })));
+    expect(isOpen(), 'Space did not open the saves').toBe(true);
+    /* a press inside the bubble (its act row) is not "elsewhere" */
+    await act(async () => host.querySelector('.jar-char-bubble-acts')!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })));
+    expect(isOpen()).toBe(true);
+    await act(async () => document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })));
+    expect(isOpen(), 'a press elsewhere left them open').toBe(false);
+  } finally { await act(async () => root.unmount()); host.remove(); }
+});
+it('a new sentence starts shut: nothing opens that the person did not open', async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const host = inBubble(), root = createRoot(host);
+  try {
+    await act(async () => root.render(<ReadingBubbleText text={SENTENCE} locale="en-US" grounds={GROUNDS} />));
+    await press(host.querySelector('.jar-char-bubble-reading')!);
+    expect(host.querySelector('.waka-ground-save')).not.toBeNull();
+    await act(async () => root.render(<ReadingBubbleText text="Another sentence entirely." locale="en-US" grounds={GROUNDS} />));
+    expect(host.querySelector('.waka-ground-save'), 'the new line arrived with its saves open').toBeNull();
+  } finally { await act(async () => root.unmount()); host.remove(); }
+});
+it('shows the sentence alone with no saves behind it, and it is not a control', async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const host = inBubble(), root = createRoot(host);
+  try {
+    await act(async () => root.render(<ReadingBubbleText text={SENTENCE} locale="en-US" grounds={[]} onOpenGround={() => undefined} />));
+    const sentence = host.querySelector<HTMLElement>('.jar-char-bubble-reading')!;
+    expect(sentence.textContent).toBe(SENTENCE);
+    expect([sentence.getAttribute('role'), sentence.getAttribute('aria-expanded'), sentence.dataset.opens]).toEqual(['region', null, undefined]);
+    await press(sentence);
+    expect(host.querySelector('.waka-ground-saves')).toBeNull();
+    expect(document.querySelector('.waka-reading-whole')).toBeNull();
+    expect(host.querySelector('.jar-char-bubble-acts')).toBeNull();
+  } finally { await act(async () => root.unmount()); host.remove(); }
+});
+
+/* ═══ LIT IS LIGHT, AND ONLY WHERE THE WORDS REALLY STAND (founder law:
+   light is the only meaning channel; ruling of 2026-12-27) ═══ */
+it('lights the words the saves share, exactly where they stand, and nothing else', async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const host = inBubble(), root = createRoot(host);
+  const grounds = [GROUNDS[0]!, GROUNDS[2]!,
+    /* shown words differ from the string the spans were made for: nothing is lit, never a near word */
+    { id: 'd', words: 'Only a first line is shown here', lit: [{ start: 31, end: 39, text: 'evenings' }, { start: 0, end: 4, text: 'only' }] },
+    { id: 'e', words: 'A quiet street' }];
+  try {
+    await act(async () => root.render(<ReadingBubbleText text={SENTENCE} locale="en-US" grounds={grounds} />));
+    await press(host.querySelector('.jar-char-bubble-reading')!);
+    const words = (id: string) => host.querySelector<HTMLElement>(`[data-ground-save="${id}"] .jar-char-bubble-close-to-words`)!;
+    expect([...host.querySelectorAll('.waka-lit')].map(mark => mark.textContent)).toEqual(['evenings', 'evenings']);
+    /* the text is unchanged by the lighting */
+    expect(words('a').textContent).toBe(GROUNDS[0]!.words);
+    expect(words('a').dataset.lit).toBe('');
+    expect(words('d').querySelector('.waka-lit'), 'a span was lit where its words do not stand').toBeNull();
+    expect([words('d').dataset.lit, words('e').dataset.lit], 'a save with nothing lit was dimmed').toEqual([undefined, undefined]);
+    /* no numeral, no chip, no label rides with the light */
+    expect(host.querySelector('.waka-ground-saves')!.textContent).not.toMatch(/\d+ (shared|words)|shared|in common/i);
+  } finally { await act(async () => root.unmount()); host.remove(); }
+});
+const sheet = async () => {
   const { readFileSync } = await import('node:fs'); const { dirname, resolve } = await import('node:path'); const { fileURLToPath } = await import('node:url');
-  const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../src/styles/claims.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  return readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../src/styles/claims.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+};
+it('lights by ink alone: no underline, no fill, no weight, no border, no new size', async () => {
+  const css = await sheet();
+  const lit = css.match(/\.waka-lit \{([^}]*)\}/)?.[1] ?? '';
+  expect(lit).toMatch(/color: var\(--waka-on-light\)/);
+  expect(lit).toMatch(/background: none/);
+  expect(lit, 'the lit words carry more than light').not.toMatch(/underline|text-decoration|border|font-weight|font-size|box-shadow|outline/);
+  /* the save steps back; the lit words keep the full ink */
+  expect(css).toMatch(/\.jar-char-bubble-close-to-words\[data-lit\] \{ color: color-mix\(in srgb, var\(--waka-on-light\) \d+%, transparent\); \}/);
+  /* the pressable sentence gets no new shape either: a pointer, and its own ink answering */
+  const opens = [...css.matchAll(/\.jar-char-bubble-reading\[data-opens\][^{]*\{([^}]*)\}/g)].map(rule => rule[1]).join(' ');
+  expect(opens).toMatch(/cursor: pointer/);
+  expect(opens, 'the sentence was dressed as a button').not.toMatch(/underline|text-decoration|background|border:|font-size|font-weight|content:/);
+});
+it('clamps a save to two lines where saves stand in a row, the same for every language; opened under the sentence each is whole and never widens the bubble', async () => {
+  const css = await sheet();
   expect(css).toMatch(/\.waka-ground-save > \.jar-char-bubble-close-to-words \{\s*display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;/);
   expect(css).toMatch(/\.waka-ground-saves > \.waka-ground-save \{[^}]*height: calc\(var\(--t-ui\) \* var\(--bubble-lh\) \* 2 \+ var\(--sp-8\) \* 2\);/);
   expect(css, 'a language got its own clamp').not.toMatch(/:lang\([^)]*\)[^{]*waka-ground-save/);
   /* whole: no clamp, as tall as the words */
   expect(css).toMatch(/\.waka-ground-saves--whole > \.waka-ground-save > \.jar-char-bubble-close-to-words \{ display: block; -webkit-line-clamp: none; line-clamp: none;/);
+  /* opened in place they take the bubble's width and add none, so the sentence keeps its lines (the world moves only as far as the press asked) */
+  expect(css).toMatch(/\.jar-char-bubble \.waka-ground-saves--whole \{ width: 0; min-width: 100%;/);
   /* the whole bubble has a fill outside the world, and is never taller than the screen */
   expect(css).toMatch(/\.waka-reading-whole \{ --jar-deep: var\(--moon-ground\); grid-template-rows: minmax\(0, 1fr\);/);
 });
-it('a press on the sentence shows every save whole when one is cut, and a save there still opens', async () => {
+
+/* ═══ A LONG LINE WITH NO SAVES STILL OPENS WHOLE (founder, 2026-12-26:
+   "clicking on speech bubble should reveal whole thing"; law: "fading never
+   deletes") ═══ REWRITTEN 2026-12-27 (founder: "now two things to read"):
+   the whole no longer carries saves, because a line with saves opens them
+   in place instead. jsdom lays nothing out, so "runs on below" is given to
+   it: the sentence is asked whether it runs past its box. */
+const cutWhere = (long: (node: Element) => boolean) => {
+  vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) { return long(this) ? 90 : 36; });
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) { return 36; });
+};
+it('a press on a sentence that runs on below, with no saves, shows it whole with its act; a press anywhere puts it back', async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  cutWhere(node => node.classList.contains('jar-char-bubble-close-to-words') && node.textContent!.length > 50);
-  const open = vi.fn(), chat = vi.fn(), host = document.createElement('div'); document.body.append(host);
-  const root = createRoot(host);
+  cutWhere(node => node.classList.contains('jar-char-bubble-reading'));
+  const chat = vi.fn(), host = inBubble(), root = createRoot(host);
   try {
-    await act(async () => root.render(<ReadingBubbleText text="You ask for evenings nobody can touch." locale="en-US" grounds={GROUNDS} onOpenGround={open} onChat={chat} />));
+    await act(async () => root.render(<ReadingBubbleText text={SENTENCE} locale="en-US" onChat={chat} />));
     const sentence = host.querySelector('.jar-char-bubble-reading')!;
     /* the lift alone opens nothing: opened then, the tap's own click landed on the whole and closed it (a phone, 2026-12-26) */
     await act(async () => {
@@ -182,34 +289,25 @@ it('a press on the sentence shows every save whole when one is cut, and a save t
     await act(async () => sentence.dispatchEvent(new MouseEvent('click', { bubbles: true })));
     const whole = document.querySelector('.waka-reading-whole')!;
     expect(whole, 'the press showed nothing').not.toBeNull();
-    expect(whole.querySelector('.waka-reading-whole-words')?.textContent).toBe('You ask for evenings nobody can touch.');
-    /* the same saves, in the same order, each in full, in the row that does not clamp */
-    expect(whole.querySelector('.waka-ground-saves')!.classList.contains('waka-ground-saves--whole')).toBe(true);
-    expect([...whole.querySelectorAll<HTMLElement>('.waka-ground-save')].map(card => card.dataset.groundSave)).toEqual(['a', 'b', 'c']);
-    expect(whole.querySelector('[data-ground-save="c"]')!.textContent).toBe(GROUNDS[2]!.words);
+    expect(whole.querySelector('.waka-reading-whole-words')?.textContent).toBe(SENTENCE);
+    expect(whole.querySelector('.waka-ground-saves')).toBeNull();
     expect([...whole.querySelectorAll('.jar-char-bubble-acts button')].map(b => b.textContent)).toEqual(['Chat about this']);
-    /* a save there opens that save, and the whole is put back */
-    await act(async () => whole.querySelector<HTMLButtonElement>('[data-ground-save="c"]')!.click());
-    expect(open.mock.calls).toEqual([['c']]);
+    await act(async () => document.querySelector<HTMLElement>('.waka-reading-whole')!.click());
     expect(document.querySelector('.waka-reading-whole')).toBeNull();
-    /* Enter on the sentence does what a press does; a press anywhere puts it back */
+    /* Enter on the sentence does what a press does */
     await act(async () => sentence.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })));
     expect(document.querySelector('.waka-reading-whole')).not.toBeNull();
     await act(async () => document.querySelector<HTMLElement>('.waka-reading-whole')!.click());
-    expect(document.querySelector('.waka-reading-whole')).toBeNull();
   } finally { await act(async () => root.unmount()); host.remove(); }
 });
-it('a press shows nothing more when nothing is cut, and a press on a save in the bubble is only that save', async () => {
+it('a press shows nothing more when nothing is cut and no saves stand behind the line', async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   cutWhere(() => false);
-  const open = vi.fn(), host = document.createElement('div'); document.body.append(host);
-  const root = createRoot(host);
+  const host = inBubble(), root = createRoot(host);
   try {
-    await act(async () => root.render(<ReadingBubbleText text="You ask for evenings nobody can touch." locale="en-US" grounds={GROUNDS} onOpenGround={open} />));
+    await act(async () => root.render(<ReadingBubbleText text={SENTENCE} locale="en-US" />));
     await press(host.querySelector('.jar-char-bubble-reading')!);
     expect(document.querySelector('.waka-reading-whole')).toBeNull();
-    await press(host.querySelector('[data-ground-save="a"]')!);
-    expect(open.mock.calls).toEqual([['a']]);
-    expect(document.querySelector('.waka-reading-whole')).toBeNull();
+    expect(host.querySelector('.waka-ground-saves')).toBeNull();
   } finally { await act(async () => root.unmount()); host.remove(); }
 });
