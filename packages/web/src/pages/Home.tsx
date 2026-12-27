@@ -9,7 +9,8 @@ import { PRINCIPLE_OVER_MAX, heldPrinciples, principleQuestion, principleVisitDo
 import { textLang } from '../lib/text-lang';
 import { firstPhoto, leadPicture, onlyAttachments } from '../components/SavedPhoto';
 import { GroundSaves, type GroundSaveCard } from '../components/GroundSaves';
-import { WholeLine } from '../components/WholeLine';
+import { anyLit } from '../lib/lit-words';
+import { useLineOpen } from '../lib/use-line-open';
 import { useHeldLead, useLeadGlow } from '../lib/held-lead';
 /**
  * WAKA — the world. Home, at `/`.
@@ -5920,7 +5921,16 @@ const RETRY_READ_LIMIT_MS = 20_000;
        behind them, since the reading is the product and the ask only hurries
        it. With saves to guess from, it also waits for the first ask for a
        hunch to answer, so it never stands for a moment and is then replaced. */
-    !lead && !hunch && (savedCount === 0 || hunchAsked) &&
+    /* NOT BEFORE THE FIRST SAVE (2026-12-27, "onboarding도 더 공감되고 이쁘고
+       좋게 만들 수 있으면 고쳐봐"; the same day, "now two things to read").
+       A person who had saved nothing met this ask first and the ask for a
+       first save only after answering it: two things to read before one
+       save. With nothing saved the creature says ONE sentence, which names
+       what a first-year already has (a screenshot, something someone said),
+       and the bar's photo button is lit as this ask's Photos door. Bringing
+       in is asked once there is a save of theirs. REPLACES "a new person is
+       asked on landing" (2026-11-27, flow A) for a home with nothing saved. */
+    !lead && !hunch && savedCount > 0 && hunchAsked &&
     /* NOR OVER A QUESTION ALREADY ASKED: a pattern still forming is asked in
        the bubble ("Yes" / "Not really"), and it is never hidden (final review,
        2026-11-27). */
@@ -6871,7 +6881,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       there is nothing like it yet. An earlier save alone leaves "Saved",
       unless it is the one that was told it would be kept close: then the
       line says so, in the words that promise used. */
-  const keptReaction = keptLink?.why ?? (keptLink?.kept ? say('worldBubblePromiseKept') : keptMoment?.kind === 'first' ? say('worldBubbleFirstOfKind') : null);
+  const keptReaction = keptLink?.why ?? (keptLink?.kept ? say('worldBubblePromiseKept') : keptMoment?.kind === 'first' ? say(savedCount === 1 ? 'firstSaveLine' : 'worldBubbleFirstOfKind') : null);
   /* ═══ ONE QUESTION, OR NONE (founder, 2026-12-06: "right after saving only
      if it is high quality question (dont ask if not high quality). also no
      penalization for not saving. once saved, that should end experience,
@@ -8439,6 +8449,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
     return { id: save.inspirationId, photoId: picture?.id ?? null,
       words: own || picture?.line || (picture ? '' : save.attachments[0]?.label ?? '') };
   });
+  /* OPENED BY A PRESS, WITH THE SHARED WORDS LIT (founder, 2026-12-27). The
+     server's spans index the save's `preview`, so a save that carries any is
+     shown by its preview and the spans go with it; one that carries none is
+     shown as above. `GroundSaves` lights a span only where it stands. */
+  const openedCards = (saves: Entry['groundSaves']): GroundSaveCard[] => groundCards(saves).map((card, at) => {
+    const save = saves![at]!;
+    return anyLit(save.preview, save.lit) ? { ...card, words: save.preview, lit: save.lit } : card;
+  });
   /* THE LINE NEVER CHANGES UNDER YOUR EYES, AND A NEW ONE GLOWS ONCE (founder,
      2026-12-26, "a soft glow, once"; see `lib/held-lead.ts`). Home's bubble
      is not being looked at while anything is open over it or another section
@@ -8450,9 +8468,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const shownLead = useHeldLead(lead, { away: leadAway,
     moving: notQuite !== null || readingRefresh.phase !== 'idle' || readingActionsPendingRef.current > 0 || Date.now() - readingOwnMoveAtRef.current < 20_000 });
   const leadGlows = useLeadGlow(storageScope?.profileId ?? null, shownLead && !standingAsAgent ? shownLead.body : null, !leadAway);
-  /** An early guess's saves are cut by their two lines, and its whole is open. */
-  const [hunchCut, setHunchCut] = useState(false);
-  const [hunchWhole, setHunchWhole] = useState(false);
+  /** An early guess stands alone too; a press on it opens its saves in place (2026-12-27). */
+  const hunchLine = useRef<HTMLSpanElement>(null);
+  const hunchSaves = useLineOpen(hunchLine, hunch?.body ?? '');
   const openGroundSave = (id: string) => { const nav = viewNavigationRef.current;
     nav.write({ ...(nav.view ?? EMPTY_VIEW), open: 'saves', note: id, compose: false, conversationId: null }); };
   /* AN EARLY GUESS RESTS ON SAVES TOO: the one or two the hunch names, from
@@ -11077,24 +11095,27 @@ const RETRY_READ_LIMIT_MS = 20_000;
                       ) : shownLead && !standingAsAgent ? (
                         <>
                           <ReadingBubbleText key={atWall.kind === 'agent' ? atWall.id : 'human'} text={shownLead.body} locale={locale}
-                            /* ═══ THE SAVES ARE THE WHY (founder, 2026-12-26:
-                               "this current top of mind feels so complex and
-                               not wow") ═══ This row carried "From your
-                               inspirations" (insight goal, phase 1,
-                               2026-11-26), one act that opened the saves the
-                               read rests on. Those saves now stand under the
-                               sentence as cards, each opened by a press, so
-                               the act would say the same thing twice (Law 4)
-                               and is gone. Chat about this stays; Not quite,
-                               Edit and Share stay on the long press. */
-                            grounds={groundCards(shownLead.groundSaves)} onOpenGround={openGroundSave}
+                            /* ═══ THE SAVES ARE THE WHY, AND A PRESS OPENS
+                               THEM (founder, 2026-12-27: "showing these
+                               preview of the inspirations make it more
+                               confusing… now two things to read") ═══ This
+                               row carried "From your inspirations"
+                               (2026-11-26), then the saves stood under the
+                               sentence as cards (2026-12-26). At rest the
+                               sentence now stands alone; a press on it
+                               opens the saves it was written from, the
+                               words they share lit. Chat about this stays;
+                               Not quite, Edit and Share stay on the long
+                               press. */
+                            grounds={openedCards(shownLead.groundSaves)} onOpenGround={openGroundSave}
                             details={storageScope && !offline ? { profileId: storageScope.profileId, onMutation: beginReadingMutation,
                               onUpdated: () => verifyReadingRef.current(true) } : undefined}
                             /* `why`: the chat stands on the line AND the saves under it
                                (2026-12-26), so WAKA can ask about them. */
                             onChat={() => chatOn({ ask: shownLead.body, turn: true,selection:{locale,text:shownLead.body,source:{kind:'top_of_mind_entry',id:shownLead.id,why:true}},
-                              /* The tiles under the line go with it, words and all, so the
-                                 chat's first frame shows what was pressed (2026-12-27). */
+                              /* The line's saves go with it, words and all, whether or not
+                                 they are open here: home no longer draws them at rest, and
+                                 the chat still stands on them (2026-12-27). */
                               sources: groundCards(shownLead.groundSaves).map(card => ({ id: card.id, preview: card.words, photoId: card.photoId, wordless: !card.words })) })} chatDisabled={talking}
                             onNotQuite={storageScope && !offline ? () => setNotQuite({ entryId: shownLead.id, old: shownLead.body, phase: 'asking' }) : undefined}
                             onShare={storageScope && !offline ? () => setThingShare({
@@ -11178,30 +11199,26 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                     Before there is a top of mind, home says
                                     its first guess, and says that it is one:
                                     a single quiet label, then the sentence,
-                                    then the one or two saves it rests on, in
-                                    the lead's own shape. */}
+                                    in the lead's own shape. The one or two
+                                    saves it rests on open on a press
+                                    (2026-12-27), as the lead's do. */}
                                 <span className="jar-char-bubble-of">{say('worldHunchEarlyGuess')}</span>
-                                {/* A SAVE CUT BY ITS TWO LINES IS ONE PRESS
-                                    FROM WHOLE, as under the top of mind
-                                    (2026-12-26, "clicking on speech bubble
-                                    should reveal whole thing"). */}
-                                <span className="jar-char-bubble-reading" tabIndex={hunchCut ? 0 : undefined}
-                                  onClick={hunchCut ? () => setHunchWhole(true) : undefined}
-                                  onKeyDown={hunchCut ? event => { if (event.key === 'Enter') { event.preventDefault(); setHunchWhole(true); } } : undefined}><BreathWords text={hunch.body} /></span>
-                                <GroundSaves saves={hunchGrounds} locale={locale} onOpen={openGroundSave} onCut={setHunchCut} />
+                                {/* ALONE AT REST, AS THE TOP OF MIND IS
+                                    (founder, 2026-12-27: "now two things to
+                                    read"). With saves behind it the guess is
+                                    the control that opens them, in place; a
+                                    second press, a press outside or Escape
+                                    puts them away. */}
+                                <span ref={hunchLine} className="jar-char-bubble-reading"
+                                  {...(hunchGrounds.length ? { tabIndex: 0, role: 'button', 'aria-expanded': hunchSaves.open, 'data-opens': 'saves',
+                                    onClick: hunchSaves.toggle,
+                                    onKeyDown: (event: ReactKeyboardEvent) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); hunchSaves.toggle(); } } } : {})}><BreathWords text={hunch.body} /></span>
+                                {hunchSaves.open ? <GroundSaves saves={hunchGrounds} locale={locale} onOpen={openGroundSave} whole /> : null}
                                 <span className="jar-char-bubble-acts">
                                   <button type="button" className="jar-char-bubble-act" onClick={answerHunchYes}>{say('worldBubbleYes')}</button>
                                   <button type="button" className="jar-char-bubble-act"
                                     onClick={() => setHunchStep({ phase: 'asking', old: hunch.body })}>{say('worldReadingNotQuite')}</button>
                                 </span>
-                                {hunchWhole ? <WholeLine text={hunch.body} label={say('worldHunchEarlyGuess')} locale={locale} saves={hunchGrounds}
-                                  onOpenSave={openGroundSave} onClose={() => setHunchWhole(false)}>
-                                  <span className="jar-char-bubble-acts">
-                                    <button type="button" className="jar-char-bubble-act" onClick={answerHunchYes}>{say('worldBubbleYes')}</button>
-                                    <button type="button" className="jar-char-bubble-act"
-                                      onClick={() => setHunchStep({ phase: 'asking', old: hunch.body })}>{say('worldReadingNotQuite')}</button>
-                                  </span>
-                                </WholeLine> : null}
                               </>
                         ) : tentativeClaim ? (
                           /* ═══ "I MIGHT BE NOTICING" (design F3, from #463) ═══
@@ -12880,7 +12897,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
             photoDisabled: !composerDraft.available,
             /* While the creature asks for photos, the bar's photo button is
                lit: it is the same door once the ask is answered. */
-            photoLit: askToImport,
+            photoLit: askToImport || asksForFirst,
           }}
           /* NO ROUND CHAT WITH NOTHING SAVED (founder, 2026-12-26: "Every
              single text and design component must earn its place"): there is

@@ -582,6 +582,81 @@ only by asking a question in the bar and then "Past chats"; home does not
 read the list of chats at rest, so it cannot know to draw the circle for
 them.
 
+2026-12-27, home at rest, *"I feel like showing these preview of the inspirations make it more confusing… now two things to read"* and, the same day, at the
+row of save tiles under the creature's sentence (a text tile, a picture
+tile, a link tile), *"didnt we decide this is too noisy"*: the sentence was
+written FROM the saves, so the saves under it are the sentence said twice,
+and the eye had two things to read where the creature says one. **At rest,
+what home says stands alone. Nothing is drawn under the sentence but its one
+act.** This is the class, not the lead (Law 7): the top of mind, an early
+guess, the day's activity, the frontier line and "still on your mind" all
+stand alone, and `test/home-line-alone.test.tsx` reads the page itself so a
+line added later with tiles under it at rest fails. **A press on the
+sentence opens the saves it stands on, in place** (the same bubble, grown
+upward by the press and by nothing else): the existing tile (`GroundSaves`,
+`whole`), each save in full, one under the other, **with the words the saves
+share lit**. Lit is light only: the save's other words step back to 58% ink
+and the shared words keep the full ink; no underline, no fill, no weight, no
+numeral. The server says which words (`packages/api/src/lib/shared-words.ts`)
+and a span is lit only when the shown words hold exactly that text at
+exactly that place (`lib/lit-words.ts`); otherwise the save is shown and
+nothing in it is lit. A press on the sentence again, a press outside the
+bubble, or Escape puts the saves away; a new sentence starts shut. The saves
+take the bubble's width and add none, so the sentence keeps its lines while
+they open (measured at 390x844 and 1440x900, Korean and English: the bubble
+320 wide before and after, the sentence on two lines before and after, the
+bubble's foot and the creature where they were). Nothing moves at rest when
+the saves' data arrives, because nothing of it is drawn. **The pair is shown
+without a press only right after a save** (`LinkedSave`, `LookingSaves`),
+unchanged. "Chat about this" and its rule (`lib/chat-offer.ts`) are
+unchanged, and the chat a line opens still stands on the line's saves: home
+sends them from what the server served, not from what it has drawn.
+**What says the sentence can be pressed is nothing new**: a pointer, the
+sentence's own ink answering under it (78%, as an act in the foot row
+answers), a focus ring, and the sentence named as the control for a screen
+reader (`aria-expanded`). Three were pictured: bare (chosen); a second word
+in the foot row ("From your saves"), which is a second thing to read and
+the act 2026-12-26 removed; two small lights under the sentence, which
+repeat the two dots under the creature and read as waiting. **On a phone
+nothing at rest says the sentence opens**; that is the cost of "quiet and
+existing", and it is named here rather than hidden.
+**REPLACES:** "directly under it stand the two or three of the person's OWN
+saves it rests on, shown as saves … side by side" (2026-12-26, the entry
+above) for home at rest; "an early guess … one sentence over the one or two
+saves it names" (2026-12-26) for the same; "each save clamps to two lines …
+and a press on the bubble shows every save whole, one under the other
+(`WholeLine`)" (2026-12-26, home at rest): the two-line clamp stays where
+saves stand in a row (a chat's subject, a principle), home's opened saves
+are whole from the start, and `WholeLine` is now only for a sentence too
+long for its slot with no saves behind it; and "home's own tiles under it
+… the words home showed" (2026-12-27, the chat a line opens) now means the
+saves home opens on a press. The 2026-11-26 "From your inspirations" act
+stays removed. Held by `test/home-line-alone.test.tsx`,
+`test/reading-bubble-text.test.tsx`, `test/lit-words.test.ts`,
+`test/hunch-bubble.test.tsx`, `test/reading-from-saves.test.tsx` and
+`test/saves-beyond-window.test.tsx`. **Where else to look:** the chat a line
+opens still draws the tiles under the line at rest, and an opened principle
+draws its saves under the statement; both are the same "two things to read"
+and neither lights the shared words yet, though the server sends the spans
+for a principle. The review sitting's question (`ClaimSlip`, 2026-12-27)
+draws its saves under the statement too; it is a question the person
+opened and answers by those saves, so it was left, and named in the test.
+The earlier save after a save (`LinkedSave`) does not light
+`lit` / `ownLit` yet either. A reading written before 2026-12-26 that is
+both long and has saves scrolls in the bubble when opened; it no longer
+opens in the middle of the screen. **And the two lines**: the writer is
+asked for about 18 words, or 40 characters in Korean. Measured in the 320px
+bubble (17px type, 284px of text): Korean holds 43 to 51 characters on two
+lines, so 40 fits; English holds 12 to 16 words (64 to 76 characters), so
+an 18-word English line runs to three. Of the lines in the repository: the
+five one-sentence leads in `lead-collision.db.test.ts` all take two lines;
+home's own 16 catalogue lines take one or two in both languages; all 20
+"good reading" fixtures (`test/fixtures/specific-readings.ts`, two
+sentences each, written before the one-sentence rule) take three or four.
+No writer output is recorded in the repository, so the share for real lines
+is not known. Nothing was clamped and no prompt was changed. Not verified:
+on the founder's own browser; against a live stack; with real served spans.
+
 2026-12-26, the whole-flow walk (the day's eight pieces pictured together for
 the first time), *"Every single text and design component must earn its place so we strip out anything not absolutely necessary. Placement should also optimize for simplicity and beauty and consistent across entire experience."*: waiting still spoke in three places after the
 ruling that waiting is three lights. Arriving printed the spaced-out word
@@ -745,6 +820,43 @@ clear (a tag, a reading's saves). Trash's search field went the same day
 things"*): a month of deletes at most is read, not searched. Replaces "Trash
 keeps its field" (2026-12-27, the past-chats pass). Held by
 `test/saves-rows.test.tsx` and `test/deleted-shelf.test.tsx`.
+
+2026-12-27, first run, *"onboarding도 더 공감되고 이쁘고 좋게 만들 수 있으면
+고쳐봐"*, *"제발 one shot하지 말고 explore broadly"*, and the same day, of saves
+shown under a sentence, *"now two things to read"*. Walked as a stranger at
+390 and 1440 in both languages, the first run never said anything a
+first-year would call their own. The hello introduced the app ("Hi. I'm
+WAKA.") and gave an instruction before a reason ("Save what stays with
+you."). Home then asked two things before one save: first for what was saved
+in other apps (Photos, Files, Not now), then "What's something that recently
+inspired you?", which asks a person to recall something and to judge it
+worthy. The first save was answered "Nothing like this yet. I'll keep it
+close.", which is true of a first save and says nothing. Six ways to spend
+the first two minutes were written and three were built as pictures
+(the first save before the account; three example saves and a connection
+"found"; one question a person can answer). The first reverses "account
+first" (2026-12-14) and needs an answer to outlive a reload before an account
+exists; the second is the tour that was removed on 2026-12-26 and shows an
+insight nobody earned. What shipped is the third, cut down again to one thing
+to read on each screen: the hello is one sentence that starts from the habit
+(things screenshotted and forgotten) and says the one thing WAKA does with
+them; with nothing saved the creature says one sentence that names what they
+already have (a screenshot, something someone said) and the bar's photo
+button is lit; the bring-in ask waits for the first save; and the very first
+save is answered with what a second one makes possible. No
+request and no model call is added. **Before a person has saved anything, the
+only thing worth saying is something they already know about themselves.**
+Replaced: "one sentence and one line" for the hello (2026-12-26); "a new
+person is asked on landing: Photos, Files, Not now" for a home with nothing
+saved (2026-11-27, flow A); the first ask's words (2026-12-15). A version
+with three foot words under the question (a screenshot, words I heard, a
+thought) was built and taken out the same day: four things to read. Where
+else: the account page still has a line under its sentence; a person who
+arrives with an account (the door, a join link, the share sheet) is still
+shown the hello once, with Start; after the bring-in ask is answered, a
+home with one or two saves says "아직은 할 말이 없어요…" and nothing about
+what a next save would do. Not verified: on a phone with a real keyboard, or
+against a live stack.
 
 ---
 
@@ -1387,6 +1499,34 @@ server's list of deleted saves carries only that there was one; the
 "30 days" in Trash's one line is a numeral, left for the founder to rule.
 Not verified: on the founder's own browser; against a live stack.
 
+2026-12-27, the audit of the opened save (NOTE-02 to NOTE-06), after the
+founder's *"이거 말고도 좀 이상한 디자인 많아ㅠㅠ 제대로 다 audit해서 디자인
+이쁘게 좀 고쳐봐"*: an opened save was not the note it was written as.
+**An opened save and a note being written are one object.** Measured and
+fixed:
+- pictures stood with no gap and ran on under the bar; on a phone a
+  screenshot was 775px tall in a 760px window and began 6px left of the day
+  and the words. One column, one 8px gap, at most 45% of the window on a
+  desk and on a phone, and the ground closes over what scrolls behind the
+  bar.
+- "not used" and its trouble line began at x=0, 440px left of the words;
+  they take the words' column, and the trouble line no longer calls the act
+  an answer.
+- a link-only save stood under 360px of nothing, in an outline; a save with
+  something attached has no empty floor and the link wears the save card.
+- a recording was played by the browser's white player, the brightest thing
+  on the page; it has the page's own press and a line of lights, and "try
+  again" under it is a word with no box.
+- a link with no title printed its whole address with the query string; it
+  says its host and its path.
+- a picture or recording with no name was called "Photo" / "Recording" to a
+  Korean reader; it is 사진 / 녹음.
+Ruling replaced: "on a phone the picture keeps the column" (2026-11-27
+board). Where else, still open: the saves list, the trash and the chat's
+cited save still read `label` and can say "Photo" in Korean; the browser's
+player is still used wherever else a saved recording is drawn outside the
+opened save; a transcript's own acts under a recording keep their boxes.
+
 ---
 
 2026-12-27, audit PUB-01 (the public page `/@handle`). The one page a
@@ -1873,6 +2013,15 @@ the web (`agent-ground`, `make-agent`), the email submit outranking Google
 `source-processing` as a whole. **A journey that is gone is said to be
 gone, in the run's own output, not left failing or deleted.** Not verified:
 that the repointed journeys pass against a live stack.
+
+2026-12-27, audit NOTE-01: on a desk the opened save's "more" menu opened
+downward from a bar 38px above the window's foot, so Share was cut in half
+and **Delete could not be seen or pressed at 1440x900**. No test pressed it
+at a desk's size; the phone's sheet was correct and was the size every
+picture was taken at. It opens upward now. Where else, still open: every
+menu hung from the bar line should be opened once at 1440x900 in the walk;
+the past-chats row's menu shares the class and opens downward from a row,
+which is right there, and was not changed.
 
 ---
 
