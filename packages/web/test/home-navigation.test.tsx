@@ -93,8 +93,9 @@ it.each([0, 60])('keeps Saves reachable through archive deletion and restore, wi
     await act(async () => [...document.querySelectorAll<HTMLButtonElement>('.waka-settings-row')].find(row => row.textContent?.replace('›', '').trim() === 'Trash')!.click()); await settle();
     /* It rises as the bar's sheet does (founder, 2026-11-27). */
     expect(world.container.querySelector('.waka-days-card'), 'Trash opened as a page, not the days card').not.toBeNull();
-    await act(async () => [...world.container.querySelectorAll<HTMLButtonElement>('.waka-shelf-back')]
-      .find(button => button.textContent?.trim() === 'Restore')!.click());
+    /* Restore is a row of the deleted save's own ⋯ (audit TRASH-01, 2026-12-27). */
+    await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-shelf .waka-rail-item .waka-row-more')!.click());
+    await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-shelf [role="menu"] [data-row-restore]')!.click());
     expect(restoreMock).toHaveBeenCalledWith('loaded', { profile: VIEWER_ID });
     await navigate('/');
     expect(count()).toBe('saves');
