@@ -16,7 +16,8 @@
  *                 what it wins over, a name and a hue, in exactly those
  *                 fields; each is named under the other's principle; the
  *                 one who chose the opposite is named under neither
- *   3. NOTHING BEHIND IT   no private principle, save or signal of anyone is
+ *   3. NOTHING BEHIND IT   no private principle, save, signal or exception
+ *                 (`unless_when`, set on every shared one here) of anyone is
  *                 in any answer of any cohort door, to anyone; somebody who
  *                 shared nothing, and the organizer, are shown no principle
  *   4. UN-SHARE   one press, and the next read does not have it
@@ -113,8 +114,8 @@ async function main() {
       const [save] = await sql`INSERT INTO inspirations (profile_id, text) VALUES (${who.profileId}, ${`EVIDENCE-${tag} 내가 저장한 것`}) RETURNING id`;
       const [signal] = await sql`INSERT INTO signals (profile_id, statement) VALUES (${who.profileId}, ${`SIGNAL-${tag} 반복되는 것`}) RETURNING id`;
       await sql`INSERT INTO signal_evidence (signal_id, inspiration_id, profile_id, owner_profile_id) VALUES (${signal!.id}, ${save!.id}, ${who.profileId}, ${who.profileId})`;
-      const [row] = await sql`INSERT INTO principles (profile_id, statement, origin, chosen_over, rank, held_since)
-        VALUES (${who.profileId}, ${statement}, 'minted', ${over}, (SELECT count(*)::int + 1 FROM principles WHERE profile_id = ${who.profileId}), now())
+      const [row] = await sql`INSERT INTO principles (profile_id, statement, origin, chosen_over, unless_when, rank, held_since)
+        VALUES (${who.profileId}, ${statement}, 'minted', ${over}, ${over ? `UNLESS-${tag} 급할 때만` : null}, (SELECT count(*)::int + 1 FROM principles WHERE profile_id = ${who.profileId}), now())
         RETURNING id, statement_revision::text AS revision`;
       await sql`INSERT INTO principle_signals (profile_id, principle_id, signal_id) VALUES (${who.profileId}, ${row!.id}, ${signal!.id})`;
       return { id: row!.id as string, revision: row!.revision as string };
@@ -158,10 +159,10 @@ async function main() {
     assert.equal((await call(on, chloe, "PUT", `${g}/principles/${c.id}`, yes(c.revision))).status, 200);
     const jimins = (await read(jimin)).json, bens = (await read(ben)).json, chloes = (await read(chloe)).json;
     for (const row of [...jimins.shared, ...bens.shared, ...chloes.shared]) {
-      assert.deepEqual(Object.keys(row).sort(), ["chosenOver", "hue", "name", "profileId", "statement", "unlessWhen"], "a shared principle crossed with another field");
+      assert.deepEqual(Object.keys(row).sort(), ["chosenOver", "hue", "name", "profileId", "statement"], "a shared principle crossed with another field");
     }
     assert.deepEqual(bens.shared.find((row: any) => row.profileId === jimin.profileId),
-      { profileId: jimin.profileId, name: jimin.name, hue: bens.shared.find((row: any) => row.profileId === jimin.profileId).hue, statement: SENTENCE, chosenOver: OVER, unlessWhen: null });
+      { profileId: jimin.profileId, name: jimin.name, hue: bens.shared.find((row: any) => row.profileId === jimin.profileId).hue, statement: SENTENCE, chosenOver: OVER });
     const under = (answer: any) => answer.mine.flatMap((row: any) => { assert.deepEqual(Object.keys(row).sort(), ["principleId", "sameWay"]); return row.sameWay; });
     assert.deepEqual(under(jimins), [{ profileId: ben.profileId, name: ben.name, hue: under(jimins)[0]?.hue }], "Ben was not the one named under Jimin's principle");
     assert.deepEqual(under(bens).map((row: any) => row.profileId), [jimin.profileId], "Jimin was not the one named under Ben's principle");
@@ -177,6 +178,8 @@ async function main() {
         const answer = await call(on, who, "GET", door);
         if (answer.status === 200) answered += 1;
         assert.doesNotMatch(answer.text, /PRIVATE|EVIDENCE-|SIGNAL-/, `${door} leaked to ${who.name}`);
+        /* the exception of a shared principle is its owner's: neither its text nor a field for it, in any door, to anyone */
+        assert.doesNotMatch(answer.text, /UNLESS-|급할 때만|unless/i, `${door} carried an exception to ${who.name}`);
         /* a shared sentence is in the principle door for those who shared one, and in no other door for anyone */
         const mayHold = door === `${g}/principles` && [jimin, ben, chloe].includes(who);
         if (!mayHold) assert.doesNotMatch(answer.text, /small tools|Big platforms|작은 도구/, `${door} showed a principle to ${who.name}`);

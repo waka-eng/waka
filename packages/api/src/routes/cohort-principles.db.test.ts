@@ -164,9 +164,9 @@ it('a shared principle crosses as its sentence, its trade-off, a name and a hue,
   /* BOTH SIDES: Ben shares too. Each is shown the other's, in exactly these fields. */
   expect((await appFor(ben!).request(`${g}/principles/${b.id}`, yes(b.revision))).status).toBe(200);
   expect(await shared(jimin!)).toEqual({ mine: [{ principleId: a.id, sameWay: [] }],
-    shared: [{ profileId: ben!.profileId, name: 'Ben 벤', hue: expect.any(Number), statement: '작은 팀을 골라요 STATEMENT-B', chosenOver: null, unlessWhen: null }] });
+    shared: [{ profileId: ben!.profileId, name: 'Ben 벤', hue: expect.any(Number), statement: '작은 팀을 골라요 STATEMENT-B', chosenOver: null }] });
   expect(await shared(ben!)).toEqual({ mine: [{ principleId: b.id, sameWay: [] }],
-    shared: [{ profileId: jimin!.profileId, name: '지민 Jimin', hue: expect.any(Number), statement: '작은 팀을 골라요 STATEMENT-A', chosenOver: '큰 회사 OVER-A', unlessWhen: 'UNLESS-A 급할 때' }] });
+    shared: [{ profileId: jimin!.profileId, name: '지민 Jimin', hue: expect.any(Number), statement: '작은 팀을 골라요 STATEMENT-A', chosenOver: '큰 회사 OVER-A' }] });
   /* nothing behind it, no other principle of theirs, no id of it, no date, no count: in any door, to anyone */
   for (const who of [jimin!, ben!]) {
     const text = (await read(who)).text;
@@ -174,6 +174,12 @@ it('a shared principle crosses as its sentence, its trade-off, a name and a hue,
     expect(text).not.toContain(aPrivate.id); expect(text).not.toContain(c.id);
     expect(text).not.toMatch(/\d{4}-\d{2}-\d{2}T/);
   }
+  /* THE EXCEPTION NEVER CROSSES: the yes names the sentence, what it wins
+     over and a name. Jimin's principle has one; its text and any field for
+     it are in no cohort answer, to a sharer, a non-sharer or the organizer. */
+  expect((await t.sql`SELECT unless_when FROM principles WHERE id = ${a.id}`)[0]!.unless_when).toBe('UNLESS-A 급할 때');
+  for (const who of [jimin!, ben!, chloe!, doyun!]) expect(await everyDoor(who, memberDoors), `the exception crossed to ${who.name}`).not.toMatch(/UNLESS-|급할 때|unless/i);
+  expect(await everyDoor(organizer, organizerDoors), 'the exception crossed to the organizer').not.toMatch(/UNLESS-|급할 때|unless/i);
   /* people who shared nothing, and the organizer, are shown no principle anywhere */
   for (const who of [chloe!, doyun!]) expect(await everyDoor(who, memberDoors)).not.toMatch(/STATEMENT-|OVER-|UNLESS-|EVIDENCE-|SIGNAL-/);
   expect(await everyDoor(organizer, organizerDoors)).not.toMatch(/STATEMENT-|OVER-|UNLESS-|EVIDENCE-|SIGNAL-/);
