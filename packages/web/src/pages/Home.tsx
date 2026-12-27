@@ -135,6 +135,7 @@ import { inspirationPreview } from '../lib/inspiration-preview';
 import { candidateSaveRequestId } from '../lib/harvest';
 import { inspirationInputMedia, inspirationLinks, inspirationWithPendingLink, removeInspirationLink } from '../lib/inspiration-input';
 import { inspectInspirationPhoto, PHOTO_ACCEPT, PhotoRefused } from '../lib/inspiration-photo';
+import { cleanedForUpload } from '../lib/clean-upload';
 import { uploadInspirationMedia } from '../lib/inspiration-media-upload';
 import { restoreInspirationDraft, settleInspirationDraft } from '../lib/authored-save-drafts';
 import { AuthoredSaveNotice } from '../components/AuthoredSaveNotice';
@@ -7656,7 +7657,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
          the seven formats — whatever the name or the browser's guess claimed.
          Everything below reads `checked`, which carries the type the header
          actually says. */
-      const checked = await inspectInspirationPhoto(file);
+      const checked = await cleanedForUpload(await inspectInspirationPhoto(file));
       const pre = await presignAttachment({
         filename: checked.name,
         contentType: checked.type,
