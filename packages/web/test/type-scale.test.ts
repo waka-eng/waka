@@ -54,7 +54,7 @@
  * and counts, exactly as `contrast.test.ts` and `hq-pointer.test.ts` do.
  */
 
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -590,5 +590,89 @@ describe("the label register is declared once", () => {
     expect(order, "layers.css no longer declares an order").not.toBeNull();
     const names = order![1]!.split(",").map((one) => one.trim());
     expect(names[names.length - 1], "`register` must be the last layer").toBe("register");
+  });
+});
+
+/**
+ * ONE TYPEFACE, AND A RATCHET THAT HOLDS IT AT ONE.
+ *
+ * Founder, 2026-12-27: "폰트도 다양하게 봐봐 젤 이 프로덕트에 맞는 깔끔한
+ * 옵션으로 부탁해"; "simple design is best design … apple style". Until that
+ * day Latin and numerals were drawn in Jost and Hangul in Pretendard, so a
+ * sentence mixing them changed face mid-line; the page-title rule wore a
+ * third (Fraunces); `index.html` asked two other hosts for six families.
+ * Now one family, Pretendard Variable, bundled from the app's own origin.
+ *
+ * These read the sources, so they hold the rule and not the look: a face
+ * that fails to arrive is a thing only a browser can say.
+ */
+describe("one typeface", () => {
+  const SRC = resolve(HERE, "../src");
+  const sheets = readdirSync(STYLES).filter((name) => name.endsWith(".css"));
+  /** Where a stack may be spelled: the one face, and the device's monospace. */
+  const DEFINES: Record<string, RegExp> = {
+    "claims.css": /--waka-face:\s*"Pretendard Variable",[^;]*;/,
+    "global.css": /--font-mono:\s*ui-monospace,[^;]*;/,
+  };
+
+  it("no stylesheet spells a font stack outside the token definitions", () => {
+    const literal: string[] = [];
+    for (const file of sheets) {
+      if (file === "fonts.css") continue;
+      let css = read(file);
+      if (DEFINES[file]) css = css.replace(DEFINES[file]!, "");
+      /* every `font-family` is a token or `inherit` */
+      for (const [, value] of css.matchAll(/(?:^|[;{\s])font-family\s*:\s*([^;}]+)/g)) {
+        if (!/^(?:var\(--[a-z-]+\)|inherit)\s*(?:!important)?$/.test(value!.trim())) literal.push(`${file}: font-family: ${value!.trim()}`);
+      }
+      /* every face token points at another token */
+      for (const [, name, value] of css.matchAll(/(--(?:waka-face|waka-page-serif|font-[a-z]+|voice-[a-z]+))\s*:\s*([^;]+);/g)) {
+        if (!/^var\(--[a-z-]+\)$/.test(value!.trim())) literal.push(`${file}: ${name}: ${value!.trim()}`);
+      }
+      /* and no `font:` shorthand smuggles a family in */
+      for (const [, value] of css.matchAll(/(?:^|[;{\s])font\s*:\s*([^;}]+)/g)) {
+        if (/["']|serif|monospace|system-ui/.test(value!)) literal.push(`${file}: font: ${value!.trim()}`);
+      }
+    }
+    expect(literal, "a face is named at a call site; point it at --waka-face (or --font-mono)").toEqual([]);
+    for (const [file, definition] of Object.entries(DEFINES)) expect(read(file), `${file} lost its definition`).toMatch(definition);
+  });
+
+  it("the set of font families the app loads is exactly one, from its own origin", () => {
+    const fonts = readFileSync(resolve(STYLES, "fonts.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, " ");
+    expect([...fonts.matchAll(/@import\s+['"]([^'"]+)['"]/g)].map((m) => m[1])).toEqual(["pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css"]);
+    /* the one face declared here names faces already on the device, and no file */
+    const faces = [...fonts.matchAll(/@font-face\s*\{([^}]*)\}/g)].map((m) => m[1]!);
+    expect(faces).toHaveLength(1);
+    expect(faces[0]).not.toMatch(/url\(/);
+    /* no other stylesheet declares a face or imports one */
+    for (const file of sheets) if (file !== "fonts.css") expect(read(file), `${file} loads a font`).not.toMatch(/@font-face|@import[^;]*(?:font|pretendard)/i);
+    /* nothing is asked of another host, by the page or by a script */
+    const html = readFileSync(resolve(HERE, "../index.html"), "utf8").replace(/<!--[\s\S]*?-->/g, " ");
+    expect(html).not.toMatch(/fonts\.googleapis\.com|fonts\.gstatic\.com|cdn\.jsdelivr\.net/);
+    const preloads = [...html.matchAll(/<link\b[^>]*rel="preload"[^>]*as="font"[^>]*>/g)].map((m) => m[0]);
+    expect(preloads.length).toBeGreaterThan(0);
+    for (const link of preloads) {
+      expect(link).toMatch(/href="\/node_modules\/pretendard\/dist\/web\/variable\/woff2-dynamic-subset\/PretendardVariable\.subset\.\d+\.woff2"/);
+      expect(link, "a font preload without crossorigin is fetched twice").toMatch(/\bcrossorigin\b/);
+    }
+    expect(Object.keys(JSON.parse(readFileSync(resolve(HERE, "../package.json"), "utf8")).dependencies).filter((name) => /font|pretendard/i.test(name))).toEqual(["pretendard"]);
+    expect(readFileSync(resolve(SRC, "main.tsx"), "utf8")).toMatch(/^import "\.\/styles\/fonts\.css";$/m);
+  });
+
+  it("no script names a face except the one file that holds it", () => {
+    const named: string[] = [];
+    const walk = (dir: string): void => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = resolve(dir, entry.name);
+        if (entry.isDirectory()) walk(path);
+        else if (/\.tsx?$/.test(entry.name) && !path.endsWith("lib/face.ts")) {
+          const code = readFileSync(path, "utf8").replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[^:])\/\/.*$/gm, "$1");
+          if (/["'`][^"'`\n]*(?:\bJost\b|Fraunces|Pretendard|Inter Tight|Caveat|Instrument Serif|JetBrains|sans-serif)[^"'`\n]*["'`]/.test(code)) named.push(path.slice(SRC.length + 1));
+        }
+      }
+    };
+    walk(SRC);
+    expect(named, "a face is named in a script; read FACE from lib/face.ts").toEqual([]);
   });
 });

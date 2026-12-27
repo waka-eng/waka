@@ -1,3 +1,5 @@
+/** WHAT THIS MOCKS, AND WHY (gate G6): nothing. The real gate runs on
+ * hand-built sessions; no database, no network. */
 import { Hono } from "hono";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -22,10 +24,18 @@ afterEach(() => {
   }
 });
 
-function sessionFor(email: string, type: "human" | "agent" = "human"): AuthenticatedSession {
+function sessionFor(
+  email: string,
+  type: "human" | "agent" = "human",
+  emailVerified: boolean | "unsaid" = true,
+): AuthenticatedSession {
   return {
     sessionId: "00000000-0000-4000-8000-0000000000f1",
-    account: { id: "00000000-0000-4000-8000-0000000000a1", email },
+    account: {
+      id: "00000000-0000-4000-8000-0000000000a1",
+      email,
+      ...(emailVerified === "unsaid" ? {} : { emailVerified }),
+    },
     profile: {
       id: "00000000-0000-4000-8000-000000000001",
       accountId: "00000000-0000-4000-8000-0000000000a1",
@@ -57,8 +67,8 @@ describe("admin auth allowlist", () => {
       "dev@example.com",
       "ops@example.com",
     ]);
-    expect(isAdminUser({ email: "ADMIN@example.com" })).toBe(true);
-    expect(isAdminUser({ email: "user@example.com" })).toBe(false);
+    expect(isAdminUser({ email: "ADMIN@example.com", emailVerified: true })).toBe(true);
+    expect(isAdminUser({ email: "user@example.com", emailVerified: true })).toBe(false);
     expect(isAdminUser(null)).toBe(false);
   });
 
@@ -94,6 +104,34 @@ describe("admin auth allowlist", () => {
     );
 
     expect(response.status).toBe(200);
+  });
+
+  /**
+   * The allow-list names an address, so the address must be PROVEN. A
+   * password sign-up holds a session before anyone has shown they own the
+   * address; without this, whoever registers an operator's address first is
+   * an operator (security review, 2026-12-27).
+   */
+  it("refuses an allow-listed address nobody has proven (a password sign-up)", async () => {
+    process.env.WAKA_ADMIN_EMAILS = "admin@example.com";
+
+    const response = await appActingAs(sessionFor("admin@example.com", "human", false)).request(
+      "/admin",
+    );
+
+    expect(response.status).toBe(403);
+    expect(isAdminUser({ email: "admin@example.com", emailVerified: false })).toBe(false);
+  });
+
+  it("refuses when the session does not say whether the address is proven", async () => {
+    process.env.WAKA_ADMIN_EMAILS = "admin@example.com";
+
+    const response = await appActingAs(
+      sessionFor("admin@example.com", "human", "unsaid"),
+    ).request("/admin");
+
+    expect(response.status).toBe(403);
+    expect(isAdminUser({ email: "admin@example.com" })).toBe(false);
   });
 
   it("refuses a request with no session at all", async () => {

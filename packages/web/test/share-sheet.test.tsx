@@ -38,7 +38,7 @@ import { ArtifactLayoutError, renderShareCard, type ShareCardLayout } from "../s
 const LAYOUT: ShareCardLayout = {
   width: 1080, height: 1080,
   bubble: { x: 112, y: 300, w: 856, h: 320, radius: 84, fill: "#e9dfcc" },
-  text: { x: 176, y: 364, w: 728, size: 44, leading: 1.42, weight: 400, family: "Jost", ink: "#151821", align: "left" },
+  text: { x: 176, y: 364, w: 728, size: 44, leading: 1.42, weight: 400, family: "Pretendard", ink: "#151821", align: "left" },
   edit: { x: 112, y: 300, w: 856, h: 320, padTop: 55, padX: 64, padBottom: 64, radiusTop: 84, radiusBottom: 84, rotation: 0, origin: { x: 540, y: 460 } },
 };
 
@@ -114,7 +114,7 @@ it("edits the words in the bubble itself, laid over the bubble the card reports"
   /* Placed on the bubble, in the card's own face, as a share of the card. */
   expect(area.style.left).toBe(`${(112 / 1080) * 100}%`);
   expect(area.style.top).toBe(`${(300 / 1080) * 100}%`);
-  expect(area.style.fontFamily).toBe("Jost");
+  expect(area.style.fontFamily).toBe("Pretendard");
   expect(area.style.fontSize).toBe(`${(44 / 1080) * 100}cqw`);
   expect(area.value).toBe(SAVE.text);
   await act(async () => {

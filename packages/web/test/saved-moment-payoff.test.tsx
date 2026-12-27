@@ -60,7 +60,7 @@ const row = () => host.querySelector("[data-linked-save]");
 
 it("shows the save that was kept close lit, with the one line that answers the promise, in both languages", async () => {
   await moment("ko-KR", kept(null));
-  expect(line()).toBe("가까이 뒀던 거예요.");
+  expect(line()).toBe("전에 기억해 둔 거예요.");
   expect(row()?.classList.contains("waka-linked-save--lit")).toBe(true);
   expect(host.querySelectorAll("[data-linked-save]")).toHaveLength(1);
   expect(vi.mocked(markReactionSaid).mock.calls, "what the moment came to is reported once").toEqual([["now", { profile: "p1" }]]);
@@ -83,7 +83,7 @@ it("an ordinary earlier save is not lit and gets no line, and a first of its kin
   await act(async () => root.render(<></>));
   vi.mocked(markReactionSaid).mockClear();
   await moment("ko-KR", { phase: "pending", candidates: [] });
-  expect(host.querySelector("[data-first]")?.textContent).toBe("이런 건 아직 처음이에요. 가까이 둘게요.");
+  expect(host.querySelector("[data-first]")?.textContent).toBe("이런 건 처음이네요. 잘 기억해 둘게요.");
   expect(vi.mocked(markReactionSaid).mock.calls).toEqual([["now", { profile: "p1" }]]);
 });
 

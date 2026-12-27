@@ -43,9 +43,7 @@ const licenses = [
   ['@capacitor/core', 'mobile'], ['@capacitor/ios', 'mobile'], ['@capacitor/android', 'mobile'],
   ['@capacitor/app', 'mobile'], ['@capacitor/browser', 'mobile'], ['@capacitor/filesystem', 'mobile'],
   ['@capacitor/keyboard', 'mobile'],
-  ['@fontsource-variable/inter-tight', 'web'], ['@fontsource-variable/jost', 'web'],
-  ['@fontsource-variable/caveat', 'web'], ['@fontsource-variable/fraunces', 'web'],
-  ['@fontsource-variable/jetbrains-mono', 'web'], ['@fontsource/instrument-serif', 'web'], ['pretendard', 'web'],
+  ['pretendard', 'web'],
 ];
 mkdirSync(resolve(staging, 'licenses'), { recursive: true });
 for (const [name, workspace] of licenses) {

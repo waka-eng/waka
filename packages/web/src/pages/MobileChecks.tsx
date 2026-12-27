@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { platformServices } from '../lib/platform';
 import { createAuthorizationAttempt, validateAuthorizationCallback, type AuthorizationAttempt } from '../lib/platform/authorization';
+import { FACE, FACE_NAME } from '../lib/face';
 
 const marker = 'WAKA_M1_DIAGNOSTICS';
 const fixtureKey = 'm1.fixture', attemptKey = 'm1.authorization', fixturePath = 'm1/fixture.json';
@@ -49,10 +50,10 @@ export default function MobileChecks() {
         result.secureRemoved = await services.credentials.get(fixtureKey) === null;
       } else throw new Error('Unknown check phase.');
       await document.fonts.ready;
-      await document.fonts.load('16px "Pretendard"', '영감 WAKA');
-      await document.fonts.load('24px "Jost"', 'WAKA');
-      const loaded = (name: string) => Array.from(document.fonts).some(face => face.family.replace(/['"]/g, '') === name && face.status === 'loaded');
-      result.fonts = { body: loaded('Pretendard'), heading: loaded('Jost') };
+      // One family carries both scripts (2026-12-27). The report keeps its two
+      // names, which the device checks read: `body` is Hangul, `heading` Latin.
+      const arrived = async (words: string) => (await document.fonts.load(`16px "${FACE_NAME}"`, words)).some(face => face.family.replace(/['"]/g, '') === FACE_NAME && face.status === 'loaded');
+      result.fonts = { body: await arrived('영감'), heading: await arrived('WAKA') };
       await services.files.write('m1/report.json', JSON.stringify(result));
       if (!stopped) setReport(result);
     })().catch(async error => {
@@ -62,8 +63,8 @@ export default function MobileChecks() {
     });
     return () => { stopped = true; };
   }, [phase, callback, location.key]);
-  return <main style={{ maxWidth: 620, margin: '40px auto', padding: 24, fontFamily: 'Pretendard, sans-serif', color: '#eee', overflowWrap: 'anywhere' }}>
-    <h1 style={{ fontFamily: 'Jost, sans-serif' }}>WAKA device checks</h1>
+  return <main style={{ maxWidth: 620, margin: '40px auto', padding: 24, fontFamily: FACE, color: '#eee', overflowWrap: 'anywhere' }}>
+    <h1>WAKA device checks</h1>
     <p>Synthetic development checks. No account or personal inspiration is used.</p>
     <nav style={{ display: 'flex', flexWrap: 'wrap', gap: 20 }}><Link to="/mobile-check?phase=write">Write fixture</Link><Link to="/mobile-check?phase=read">Read fixture</Link><Link to="/mobile-check?phase=cleanup">Remove fixture</Link><Link to="/login">Open sign in</Link></nav>
     <pre style={{ whiteSpace: 'pre-wrap', fontSize: 13, marginTop: 24 }}>{JSON.stringify(report, null, 2)}</pre>

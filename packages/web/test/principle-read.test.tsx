@@ -87,7 +87,7 @@ describe("principle read", () => {
       ...ready, phase: 'processing', supportPending: true,
     } });
     await act(async () => root.render(<PrincipleRead active locale="ko-KR" />));
-    expect(host.querySelector('[role="status"]')?.textContent).toBe('검토 결과를 기다리고 있어요.');
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('결과를 기다리고 있어요.');
   });
 
   it('explicitly retries a failed support check even when current eligibility is below the bar', async () => {
