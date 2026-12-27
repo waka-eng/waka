@@ -121,13 +121,17 @@ it('draws no round Chat at none either: the pill stands alone on the centre line
   expect(chat.hasAttribute('data-nothing'), 'Chat is drawn with nothing to chat about').toBe(true);
   expect(chat.disabled).toBe(true);
   expect(chat.getAttribute('aria-hidden')).toBe('true');
-  /* the field that takes a question is still there */
-  expect(world.container.querySelector('.waka-home-bar-pill textarea')).not.toBeNull();
+  /* 2026-12-27 (founder: "이거 커지기 보다 그냥 노트 화면 열던게 나았던거
+     같음"): the pill is the door to the notepad and never a field, so no
+     question is typed here. A brand-new person saves first; the round Chat
+     arrives with the first save. */
+  expect(world.container.querySelector('.waka-home-bar-pill textarea, .waka-home-bar-pill input:not([type="file"])')).toBeNull();
+  expect(world.container.querySelector('.waka-home-bar-pill button.waka-home-bar-field'), 'the pill offers no way to save').not.toBeNull();
 });
 
 /* BUT AN EARLIER CHAT KEEPS ITS DOOR (2026-12-26). With nothing saved the
    circle was the one way from home back to a chat that already exists;
-   without it that chat was reached only by typing a question first. What
+   without it that chat could not be reached from home at all. What
    says a chat stands is `chat-stands`, fed by reads and writes the page
    already makes (`chat-stands.test.tsx`); here it is told directly. The
    pill does not move for it: Saves holds its place unseen while Chat is

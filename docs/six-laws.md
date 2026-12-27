@@ -119,6 +119,30 @@ Bring back and Delete stand beside a row that is not a press, which is
 right; any future row that is one whole press and can be erased. Not
 verified: VoiceOver on a real phone.
 
+2026-12-27, *"이거 커지기 보다 그냥 노트 화면 열던게 나았던거 같음"* (rather
+than this growing, it was better when it just opened the note screen), on a
+desk, of the pill that grew into a field under their press on "남기기".
+**The two 2026-12-26 rulings above are withdrawn: "what is drawn as a field
+is a field" (a thought is typed in the bar) and "one box" (a trailing
+question mark sends the words to a chat).** The ruling they replaced stands
+again, whole: *"i want save to open up a notepad"* (#463), *"make this bar
+shorter so it doesn't feel like a text [field] like chat"* (2026-11-10),
+*"THE ANSWER IS NOT A MODE"* and *"NOT AUTO-DETECTED from a trailing ?"*.
+The pill's words are a button that opens the notepad with the caret ready;
+the bar never holds a field, never grows and draws no send of its own; a
+picture and the microphone open the notepad on a fresh page, as they did. A
+question written in the notepad is saved like any other words, and the chat
+about it is one press from where it lands ("Chat about this"). The round
+Chat is the way to a chat. Kept from that day, because none of it was about
+typing: the pill on the centre line in every state, no round Chat with
+nothing saved unless a chat stands, what home says after a save, the lines
+said once. Gone: `lib/bar-send.ts`, the bar's field, its ring and its four
+strings in both languages. Where else, still open: a brand-new person with
+nothing saved has no way from home to ask a question until the first save
+(no round Chat, by the 2026-12-26 ruling, and nothing typed starts one now);
+the chat page's one-press save mark on a message was built for thoughts the
+one box sent there by mistake, and has lost that reason.
+
 ---
 
 ## Law 2 — Every surface you can enter has a visible way out, and it costs one press
@@ -912,6 +936,69 @@ exists (measured: fifteen requests, none of them about chats), so that
 chat is reached only by typing a question; drawing the circle for it needs
 the server to say so on a read home already makes.
 
+2026-12-27, *"i dont want first sentence to be big title like this"* (a
+bulleted list pasted into a new note, on a desk): the first line stood in a
+36px serif, twice the size of the rest and in another face; every bullet was
+a little grey box; and the words were a 680px column over a 560px bar, so
+the page had two pairs of edges. Three faults of one material.
+**No line is a title.** This replaces "a short first line may be drawn
+larger on the opened page, unasked" (2026-11-30, the J boards): the first
+line was its own block, its own field and its own class; it is now in the
+one field of words with the lines after it, at `--t-read`, and the title
+class and its rules are gone from both sheets. It was only ever drawn in the
+editor: the opened save, the saves sheet, home's tiles, the chat's pinned
+save and a principle's evidence show a save's words as one text or a
+truncation of it in the same style, never a headline (checked; nothing
+there changed). **A pasted list is plain bullets**: the boxes were "▪" with
+the emoji selector (drawn as a glossy emoji square) and word processors'
+private-use marks (drawn as empty boxes); a line that begins with one gets
+"•" in the reading face, its indent kept, a tab after a mark becoming one
+space (`lib/pasted-list.ts`). Only the clipboard's plain text is read.
+**One column, the bar's**: the writing page, its quick paper and the opened
+save (its day, words, picture, read words and what it became) are
+`--bar-width`, and the opened save's pill runs to the row's end as the
+writing page's does (it stopped 44px short). Measured at 1440: day, words
+and row all 440 to 1000. Where else, still open: a quote line is still an
+italic serif at `--t-lead`; a list line that wraps has no hanging indent (a
+plain field cannot draw one); a list already in a draft or a save keeps the
+marks it was pasted with; on a phone the words begin 6px inside the bar's
+edges, as before.
+
+2026-12-27, *"I also want to build ability to just drag and drop screenshots
+right into the Waka surface"*. On a desk, with home at rest, the whole
+window takes a dropped or pasted picture: the notepad opens on a fresh page
+with it attached and the caret ready, by the bar's picture button's own
+path, so the checks, the refusals and the upload are the same ones. Words or
+a link dragged in open the notepad with them. **While something is held
+over home only light answers**: the creature brightens and the pill, where
+the page will open, wears the lit edge of a primary act; no box, no banner,
+no word; a drag that leaves the window or ends puts everything back
+(Law 6). A drag begun inside the window is not an arrival; a phone is not
+listened to; a drop while a save is being prepared, on home or on the note,
+is refused in words and never lost. Where else, still open: the notepad's
+own held state is still the dashed line and sentence the founder chose on
+2026-11-30 ("Dump anything"), so home and the note answer a held file two
+ways until they say which; the chat page takes no dropped or pasted picture
+(it did not before). A dropped file that is not a picture goes through the
+note's file button's door, so a PDF is taken and what that button refuses
+is refused in its words.
+
+2026-12-27, at a picture dropped into the note, *"I honestly think it's kind
+of ugly though like I don't know why but this feels ugly"*. Measured at
+1440x900: the day and the words began at 440 and a tall picture floated
+centred at 606-834, so one column held three alignments, and the gap above
+the picture (16) was not the gap under it (18). **One left edge for the
+day, the picture and the words; one gap; nothing centred alone in a
+left-aligned column.** The picture keeps its own shape, never taller than
+45% of the window, a wide one reaching the column's right edge, with the
+save object's 20px corner; two stay a pair and more stay a grid, both from
+the same edge to the same edge. The opened save draws it the same way.
+Chosen from five treatments drawn side by side on six cases. Rulings
+replaced: the centring in "a picture first leads" (2026-11-30) and in "the
+picture is the page" (2026-11-27, with its 6px corner and its height of the
+window less 20rem). Where else, still open: the week page and a principle's
+evidence were not looked at for a picture centred in a left-aligned column.
+
 2026-12-27, *"폰트도 다양하게 봐봐 젤 이 프로덕트에 맞는 깔끔한 옵션으로
 부탁해"*, *"i dont want first sentence to be big title like this"*, *"simple
 design is best design … apple style"*: the product was one material in two
@@ -1430,6 +1517,17 @@ empty states are held to.
 **The test:** before calling a feature done, exercise it the way the founder
 would, on their machine. If that is impossible, say so in the same sentence
 that reports it built.
+
+2026-12-27. On 2026-12-26 I replaced a standing ruling ("i want save to open
+up a notepad") with typing in home's bar, and built "one box" on top of it,
+on my own reading of "simplicity" and a standing permission to replace
+rulings. The person who uses it reversed both the next morning, in one
+sentence, the first time they pressed it on their own desk: *"이거 커지기
+보다 그냥 노트 화면 열던게 나았던거 같음"*. Fewer screens was my measure of
+simple; theirs was a bar that stays the size it is and a page to write on.
+**A ruling the founder made by using the thing is replaced only by the
+founder using the replacement. Until they have, it is a proposal: say so in
+the report, name the ruling it sets aside, and keep the way back short.**
 
 ---
 
