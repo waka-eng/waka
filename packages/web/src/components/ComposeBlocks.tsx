@@ -3,12 +3,12 @@
  *
  * Founder, 2026-11-30: "it should feel even more like a notion page where I
  * really want to fill it in", then "make it easy to dump anything". One page
- * that is good for a quick thought and for really writing: an optional big
- * first line, the words, and pictures, links, recordings and files sitting
+ * that is good for a quick thought and for really writing: the words (the
+ * first line like every other: founder, 2026-12-27), and pictures, links, recordings and files sitting
  * exactly where they were added.
  *
  * It is drawn from the draft's one text by `lib/compose-blocks.ts`, which
- * explains the conventions (title, "> " quote, a url line, the device-only
+ * explains the conventions ("> " quote, a url line, the device-only
  * media marks). Each run of words is its own field; the fields write back
  * into the one text, so the draft store, dictation, the save and every test
  * of them see exactly one string, as before.
@@ -23,6 +23,7 @@ import { blockAt, caretMove, composeBlocks, editBlock, isEditable, linkLineUrl, 
 import type { InspirationDraftMedia } from '../lib/inspiration-draft-store';
 import { t, type SupportedLocale } from '../lib/locales';
 import { aiChatText } from '../lib/ai-chat-share';
+import { plainListText } from '../lib/pasted-list';
 import { HomeActionIcon } from './HomeActionIcon';
 
 export type SlashChoice = 'picture' | 'link' | 'voice' | 'quote' | 'file';
@@ -84,7 +85,7 @@ function SlashMenu({ locale, active, onPick, onHover }: { locale: SupportedLocal
 
 /* Written out, so every class the page wears can be found by name. */
 const FIELD_CLASS: Record<EditableBlock['kind'], string> = {
-  title: 'waka-compose-field--title', text: 'waka-compose-field--text', quote: 'waka-compose-field--quote', tail: 'waka-compose-field--text',
+  text: 'waka-compose-field--text', quote: 'waka-compose-field--quote', tail: 'waka-compose-field--text',
 };
 
 export interface ComposeBlocksProps {
@@ -120,9 +121,6 @@ export interface ComposeBlocksProps {
   afterFirstPicture?: ReactNode;
   removeLinkLabel: (site: string) => string;
   onSlash: (choice: Exclude<SlashChoice, 'quote' | 'link'>) => void;
-  /** False while the page is a quick note: the first line is words like the
-      rest, not a title (2026-11-30, the J boards). Default true. */
-  titled?: boolean;
   /** The bar's Link, More and "Open as a page" act on the page through this. */
   actions?: Ref<ComposeActions>;
 }
@@ -139,7 +137,6 @@ export interface ComposeActions {
  * the caret was on; several at once share one line, drawn as a grid.
  */
 export function ComposeBlocks(props: ComposeBlocksProps) {
-  const titled = props.titled ?? true;
   const say = (key: Parameters<typeof t>[1]) => t(props.locale, key);
   /* THE LINE BEING TYPED IS NEVER A CARD. Typing "https://…" turns into a
      card only once the caret has left the line (Enter, or a paste that
@@ -322,7 +319,7 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
     return () => { observer.disconnect(); fonts?.removeEventListener?.('loadingdone', refitAll); };
   }, []);
 
-  /* Where the page opens: an empty page at the title, a draft at its end. */
+  /* Where the page opens: an empty page on its first line, a draft at its end. */
   const opened = useRef(false);
   useLayoutEffect(() => {
     if (opened.current) return;
@@ -331,7 +328,10 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
     const drawn = [...fields.current.keys()].sort((a, b) => a - b);
     const at = props.text.trim() ? drawn[drawn.length - 1] : drawn[0];
     const node = at === undefined ? undefined : fields.current.get(at);
-    if (node) { assignRef(props.inputRef, node); node.focus({ preventScroll: true }); caret.current = props.text.length; }
+    /* The caret is PUT at the end, not assumed there: the first line shares
+       the field with the rest now, so a caret left at the field's start
+       would be on line one, and a picture arriving would land under it. */
+    if (node) { assignRef(props.inputRef, node); node.focus({ preventScroll: true }); node.setSelectionRange(node.value.length, node.value.length); caret.current = props.text.length; }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useImperativeHandle(props.actions, () => ({
@@ -476,6 +476,19 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
       props.onChatPasted?.();
       return;
     }
+    /* A PASTED LIST IS PLAIN BULLETS (founder, 2026-12-27; `lib/pasted-list`):
+       marks that would be drawn as boxes come in as "•", indent kept. Only
+       the plain text of the clipboard is ever read, so nothing rich arrives. */
+    const raw = event.clipboardData.getData('text/plain');
+    const listed = props.readOnly ? raw : plainListText(raw);
+    if (listed !== raw) {
+      event.preventDefault();
+      const local = event.currentTarget.selectionStart;
+      const value = event.currentTarget.value;
+      const edited = editBlock(props.text, block, value.slice(0, local) + listed + value.slice(event.currentTarget.selectionEnd), local + listed.length);
+      write(edited.text, edited.caret);
+      return;
+    }
     if (!pasted || !linkLineUrl(pasted) || event.currentTarget.value.slice(0, event.currentTarget.selectionStart).split('\n').pop() !== ''
       || (event.currentTarget.value.slice(event.currentTarget.selectionEnd).split('\n')[0] ?? '') !== '') return;
     event.preventDefault();
@@ -563,18 +576,14 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
           }} />;
       }
       const kind = block.kind;
-      /* A QUICK NOTE HAS NO TITLE: its first line is words like the rest,
-         and nothing waits under it until there is a second line. */
-      if (!titled && kind === 'tail' && blocks.length === 2 && blocks[0]!.kind === 'title') return null;
-      const asTitle = kind === 'title' && titled;
-      /* NOTHING ASKS FOR A TITLE (founder, 2026-11-30: "give it a title
-         forces user to think about a title which isn't necessary"). A short
-         first line may be drawn larger on the opened page, unasked. */
+      /* NO LINE IS A TITLE (founder, 2026-12-27: "i dont want first sentence
+         to be big title like this"; and 2026-11-30: "give it a title forces
+         user to think about a title which isn't necessary"). The first line
+         is in the same field, face and size as the lines after it. */
       /* An empty page invites the words in its first field, whatever
          whitespace a draft left in it (a "\n" from an older page). */
       const placeholder = leading && index === editableIndexes[0] && !props.text.trim() ? say('worldComposeLeadPlaceholder')
-        : kind === 'title' ? (props.text.trim() ? undefined : say('worldComposeBodyPlaceholder'))
-        : index === firstBody && bodyEmpty && titled ? say('worldComposeBodyPlaceholder')
+        : index === firstBody && bodyEmpty ? say('worldComposeBodyPlaceholder')
         /* The one field on a page of links and pictures says it is one. */
         : kind === 'tail' && editableIndexes.length === 1 ? say('worldComposeBodyPlaceholder') : undefined;
       byIndex.current.set(index, key);
@@ -586,11 +595,10 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
              focus and caret, the share that lands in the notepad, the tests
              that type into it. A value written there is the whole text from
              its start, as it always was. */
-          className={`waka-compose-field ${FIELD_CLASS[kind === 'title' && !titled ? 'text' : kind]}${index === editableIndexes[0] ? ' jar-mouth-field jar-composer-text' : ''}`}
+          className={`waka-compose-field ${FIELD_CLASS[kind]}${index === editableIndexes[0] ? ' jar-mouth-field jar-composer-text' : ''}`}
           rows={1} value={block.value} readOnly={props.readOnly} spellCheck
           aria-label={say('worldCaptureInspiration')}
           placeholder={placeholder}
-          enterKeyHint={asTitle ? 'next' : undefined}
           data-tail={kind === 'tail' ? '' : undefined}
           onFocus={event => { assignRef(props.inputRef, event.currentTarget); }}
           onSelect={event => { caret.current = editBlock(props.text, block, event.currentTarget.value, event.currentTarget.selectionStart).caret - (kind === 'tail' ? 1 : 0); }}
