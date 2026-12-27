@@ -1591,6 +1591,20 @@ MEASURED at 1440 by 900: card, looks and the way back all start at x468;
 at 390 by 844 all at x16. The same on a save's share sheet. Where else:
 search and "what changed" still take the 602 column over a 560 bar line.
 
+2026-12-27, the saves list on the 1040 measure (founder, of this list:
+*"this design is ugly"*, *"simple design is best design… apple style"*). A
+picture with one line of words was a 210px card, mostly empty, and because
+a picture's card hugged what it held the right edges were ragged (190 wide,
+then 580). Three treatments were drawn on one board (thumbnail at the row's
+start; words left and thumbnail right; bare picture tiles in a grid) and
+the first is built: on a desk every row takes the column, and a picture is
+a 48px thumbnail at its start with the words beside it, the first three
+when a save holds several. The second left a picture-only row looking
+blank; the third made a second object beside the card. Replaced: "the card
+is as wide as what it holds" (audit SAV-02) and the 130 / 160 / 190px
+frames (2026-11-30). Kept: one frame from the first paint, no blank rows,
+Trash on 560, the phone's own frames. Held by `test/saves-rows.test.tsx`.
+
 ## Law 6 — Nothing moves unless the user moved it, and nothing is measured once
 
 > *"the page just feels unbalanced to my eyes"*
