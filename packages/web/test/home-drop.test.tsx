@@ -23,7 +23,9 @@
  * a picture (so the refusal is the shipped one) and passes a picture
  * through, because jsdom cannot decode one. fake-indexeddb replaces
  * `indexedDB` (the draft store); `Blob` uses cloneable Node bytes;
- * `helpers/canvas-stub` and `helpers/render-home` replace drawing and time.
+ * `matchMedia` says whether the pointer is coarse (jsdom has no screen), so
+ * one case can stand on a phone; `helpers/canvas-stub` and
+ * `helpers/render-home` replace drawing and time.
  * Drag and paste events are built by hand: jsdom has no DataTransfer.
  */
 import { act } from 'react';
