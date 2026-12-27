@@ -248,3 +248,9 @@ describe('a new chat offers a few things to begin on',()=>{
     for(const key of ['worldStarterPrinciple','worldStarterNewest','worldStarterEarlier'] as const){expect(ko[key]).toContain('{words}');expect(en[key]).toContain('{words}');expect(ko[key]).not.toMatch(/니다|당신|노트|남겼/);}
   });
 });
+
+it('names the way to past chats with its word, never with the bubble glyph that means "new chat" on that list',()=>{
+  const door=panelSource.slice(panelSource.indexOf('className="chat-past"'),panelSource.indexOf('</button>',panelSource.indexOf('className="chat-past"')));
+  expect(door).toContain("say('worldPastChats')}");
+  expect(door,'the bubble glyph is back on the door to past chats').not.toContain('HomeActionIcon');
+});

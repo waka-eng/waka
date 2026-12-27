@@ -968,7 +968,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
           <span className="jar-char-bubble-acts"><button type="button" className="jar-char-bubble-act" onClick={chatWithoutIt}>{say('worldConversationContinueWithoutOpening')}</button></span>
         </div>
         <Companion size={CREATURE_MARK} label="WAKA"/></div>:null}
-      {onPastChats?<button type="button" className="chat-past" aria-label={say('worldPastChats')} title={say('worldPastChats')} onClick={onPastChats}><HomeActionIcon kind="bubble"/></button>:null}
+      {onPastChats?<button type="button" className="chat-past" aria-label={say('worldPastChats')} onClick={onPastChats}>{/* A WORD, NOT THE BUBBLE GLYPH (2026-12-27): the round Chat on the past-chats list wears home's bubble and means "new chat"; one press away the same glyph here meant "past chats". One glyph, one meaning, so this door is named. */}{say('worldPastChats')}</button>:null}
       {error?<div className="chat-notice" role="alert">{error} {limitReached
         ? onHistory?<button type="button" onClick={onHistory}>{say('worldPastChats')}</button>:null
         : (unsent&&!draft?.pending&&Boolean(draft?.content.trim()||draft?.attachments?.length))||(draft?.pending&&(!id||conversation))?

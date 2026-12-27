@@ -1605,10 +1605,11 @@
 .chat-page[data-paper] .chat-creature[data-empty] { position: absolute; inset: 0 0 auto; }
 .chat-page[data-paper] .chat-past {
   position: absolute; top: calc(var(--sp-8) + env(safe-area-inset-top)); inset-inline-end: var(--sp-8); z-index: 2;
-  display: grid; place-items: center; width: var(--sp-44); height: var(--sp-44); padding: 0; border: 0; border-radius: 22px; background: none;
-  color: var(--compose-quiet);
+  /* Its name, in the interface's step and quiet ink (2026-12-27: it was the
+     bubble glyph, which is "new chat" on the list this opens). */
+  display: grid; place-items: center; min-width: var(--sp-44); height: var(--sp-44); padding: 0 var(--sp-12); border: 0; border-radius: 22px; background: none;
+  color: var(--compose-quiet); font-family: var(--waka-face); font-size: var(--t-ui); font-weight: 400; white-space: nowrap;
 }
-.chat-page[data-paper] .chat-past svg { width: var(--sp-20); height: var(--sp-20); }
 .chat-page[data-paper] .chat-past:is(:hover, :focus-visible) { color: var(--ink); }
 
 /* ═══ WHAT THE CHAT IS ABOUT, AND THE SAVES UNDER A REPLY (2026-12-26) ══════
