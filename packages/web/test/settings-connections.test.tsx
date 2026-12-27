@@ -16,7 +16,7 @@ afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.unstubAl
 /* Signed-in devices sits on the Account page (founder, 2026-11-27: "use more progressive disclosure"). */
 async function open(){await act(async()=>root.render(<SettingsPanel {...props}/>));await act(async()=>host.querySelector<HTMLButtonElement>('button[data-settings-target="account"]')!.click());await act(async()=>button('Signed-in devices').click());}
 it('lists devices from retained credentials without selecting or managing profiles',async()=>{
- await open();expect(host.textContent).toContain('Work laptop');expect(host.textContent).toContain('Other laptop');expect(host.textContent).not.toMatch(/Secret|Agent profiles|Set up MCP/);expect(host.querySelectorAll('.waka-session-card')).toHaveLength(2);
+ await open();expect(host.textContent).toContain('Work laptop');expect(host.textContent).toContain('Other laptop');expect(host.textContent).not.toMatch(/Secret|Agent profiles|Set up MCP/);expect(host.querySelectorAll('[data-session]')).toHaveLength(2);
 });
 it('requires confirmation and disconnects only one device without profile writes',async()=>{
  await open();await act(async()=>button('Disconnect Work laptop').click());expect(requests.filter(r=>r.method==='DELETE')).toEqual([]);
@@ -24,17 +24,18 @@ it('requires confirmation and disconnects only one device without profile writes
 });
 it('keeps failed revocation recoverable and its credential on screen',async()=>{
  await open();failDelete=true;await act(async()=>button('Disconnect Work laptop').click());await act(async()=>button('Disconnect Work laptop').click());expect(host.textContent).toContain('Work laptop');expect(host.querySelector('[role="alert"]')).not.toBeNull();
- failDelete=false;await act(async()=>button('Disconnect Work laptop').click());expect(host.querySelectorAll('.waka-session-card')).toHaveLength(1);
+ failDelete=false;await act(async()=>button('Disconnect Work laptop').click());expect(host.querySelectorAll('[data-session]')).toHaveLength(1);
 });
-it('distinguishes failure from empty and refreshes safely',async()=>{
- failRead=true;await open();expect(host.querySelector('[role="alert"]')).not.toBeNull();failRead=false;rows=[];await act(async()=>button('Refresh').click());expect(host.querySelector('[role="alert"]')).toBeNull();expect(host.querySelectorAll('.waka-session-card')).toHaveLength(0);
+/* 2026-12-27 (desktop audit, SET-02): the standing "Refresh" word is gone; the page reads on open, and a failed read carries Try again in its own line. */
+it('distinguishes failure from empty and reads again from the trouble line',async()=>{
+ failRead=true;await open();expect(host.querySelector('[role="alert"]')).not.toBeNull();expect(button('Refresh')).toBeUndefined();failRead=false;rows=[];await act(async()=>host.querySelector<HTMLButtonElement>('[role="alert"] button')!.click());expect(host.querySelector('[role="alert"]')).toBeNull();expect(host.querySelectorAll('[data-session]')).toHaveLength(0);
 });
 /* Craft audit, 2026-11-26: thirty identical cards, no marker for the device in hand and no way out of them but one press each. */
 it('puts this device first and signs every other one out after one confirmation',async()=>{
- await open();const first=host.querySelector('.waka-session-current');expect(first?.textContent).toContain('Current browser');expect(first?.textContent).toContain('This device');
- expect(first!.compareDocumentPosition(host.querySelector('.waka-session-card')!)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+ await open();const first=host.querySelector('.waka-settings-list > .waka-settings-row');expect(first?.textContent).toContain('Current browser');expect(first?.textContent).toContain('This device');
+ expect(first!.compareDocumentPosition(host.querySelector('[data-session]')!)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
  await act(async()=>button('Sign out everywhere else').click());expect(requests.filter(r=>r.method==='DELETE')).toEqual([]);
  await act(async()=>button('Sign them out').click());
  expect(requests.filter(r=>r.method==='DELETE').map(r=>r.path)).toEqual(['/api/sessions/legacy-one','/api/sessions/legacy-two']);
- expect(host.querySelectorAll('.waka-session-card')).toHaveLength(0);expect(host.textContent).toContain('Signed out of every other device.');expect(requests.some(r=>r.path.endsWith('/browser')&&r.method==='DELETE')).toBe(false);
+ expect(host.querySelectorAll('[data-session]')).toHaveLength(0);expect(host.textContent).toContain('Signed out of every other device.');expect(requests.some(r=>r.path.endsWith('/browser')&&r.method==='DELETE')).toBe(false);
 });
