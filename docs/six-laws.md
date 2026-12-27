@@ -860,6 +860,14 @@ against a live stack.
 
 ---
 
+2026-12-27, a picture-only row in the saves list. On the one-width row it
+was a thumbnail in an otherwise empty row. What is true of the picture
+stands beside it in quiet ink: the line read off it, else the name the
+person gave the file. A camera's or a phone's own file name ("IMG_4001.jpg",
+"Screenshot 2026-12-27…") is not a name and is not printed, and when there
+is neither the picture stands alone: an empty row is better than a made-up
+line. Held by `test/saves-rows.test.tsx`.
+
 ## Law 5 — The product is one material, and every surface wears it
 
 > *"Speech bubble doesn't match the grainy texture of the character and the product"*

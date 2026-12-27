@@ -8096,6 +8096,9 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 .waka-days-kept-words { display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--sp-2); min-width: 0; }
 .waka-days-kept .waka-list-lead.waka-thread-words { -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
 .waka-days-card .waka-list-lead.waka-days-words { flex: 1 1 320px; max-width: 720px; }
+/* What stands beside a picture that has no words of the person's (the line
+   read off it, or its file's name) is quiet: it is not something they wrote. */
+.waka-days-card .waka-days-words[data-of-picture] { color: var(--ink-soft); }
 /* Beside a thumbnail the words have its height: two lines. */
 .waka-days-card .waka-days-save--picture .waka-days-words { flex: 1 1 auto; -webkit-line-clamp: 2; line-clamp: 2; }
 .waka-days-end { height: 1px; }
