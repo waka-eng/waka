@@ -87,9 +87,6 @@ export default function JoinCohort() {
   return (
     <Door lang={lang}
       above={<>
-        {state.kind === "failed" ? (
-          <p className="form-error" role="alert">{t(locale, state.reason === "notice" ? "cohortJoinNoticeChanged" : "cohortJoinFailed")}</p>
-        ) : null}
         {nameless ? (
           <label className="onb-well-label">
             <span className="sr-only">{t(locale, "cohortJoinNameLabel")}</span>
@@ -109,6 +106,11 @@ export default function JoinCohort() {
       <article className="onb-read-words" lang={preview.notice.locale === "ko-KR" ? "ko" : "en"} aria-label={t(locale, "cohortJoinNoticeLabel")} tabIndex={0}>
         {preview.notice.paragraphs.map((paragraph, index) => <NoticeParagraph key={index} text={paragraph} />)}
       </article>
+      {/* what went wrong, at the notice's left edge (audit JOIN-01, 2026-12-27):
+          it was centred over the pebble, a third alignment on the page */}
+      {state.kind === "failed" ? (
+        <p className="onb-read-trouble" role="alert">{t(locale, state.reason === "notice" ? "cohortJoinNoticeChanged" : "cohortJoinFailed")}</p>
+      ) : null}
     </Door>
   );
 }

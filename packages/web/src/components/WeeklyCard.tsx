@@ -35,7 +35,7 @@ import { Companion } from './Companion';
 import { t, type SupportedLocale } from '../lib/locales';
 import { cardLocale } from '../lib/text-lang';
 import { SHARE_NOTICE_KEY, useShareImage } from '../lib/use-share-image';
-import { renderWeekCard, WEEK_PICTURE } from '../lib/week-artifact';
+import { renderWeekCard, WEEK_PICTURE, weekLineSize } from '../lib/week-artifact';
 import { weekWords } from '../lib/words';
 
 /** "Nov 20 to 26" from the server's ISO bounds; `long` says "November". */
@@ -99,7 +99,7 @@ export function WeeklyCard({ locale, line, from, to, onClose }: {
           <span className="waka-week-being" aria-hidden="true"><Companion size={WEEK_PICTURE.being} pressable={false} /></span>
           <div className="waka-reveal-words" lang={words.lang}>
             <span className="waka-reveal-label">{words.label}</span>
-            <span className="waka-reveal-statement">{words.statement}</span>
+            <span className="waka-reveal-statement" data-size={weekLineSize(words.statement).step}>{words.statement}</span>
             <span className="waka-week-foot">{words.foot}</span>
             <span className="waka-week-mark" aria-hidden="true">WAKA</span>
           </div>
