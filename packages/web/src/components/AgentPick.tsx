@@ -1,23 +1,29 @@
 /**
- * YOUR AGENT'S PICK: your own sentence, in your agent's colder light. No
- * body is drawn beside it; the slip's pixel-stepped corners stand in for the
- * agent (claims.css). The slip and its gestures are `ClaimSlip`'s; this adds
- * the line saying your agent noticed it, and what is on the slip.
+ * YOUR AGENT'S PICK: your own sentence, asked about in the creature's
+ * bubble like every card of a sitting (`ClaimSlip`, 2026-12-27). What tells
+ * it from a reading is what it is: a reading is the creature's sentence,
+ * said; a pick is YOUR words, shown as a save is shown (the one save card),
+ * under one quiet line saying where it was noticed.
+ *
+ * REPLACES (Law 5, 2026-12-27): the cool slip with pixel-stepped corners
+ * and its second line above it, "WAKA noticed this in your work"
+ * (2026-10-15). The line that names the tool already says it was noticed.
  */
 
+import { GroundSaves } from "./GroundSaves";
 import { ClaimSlip, type PickAnswer } from "./ClaimSlip";
 import { t, type SupportedLocale } from "../lib/locales";
 
 export type { PickAnswer };
 
-export function AgentPick({ id, text, source, next, locale, onAnswer, onLeft }: {
+export function AgentPick({ id, text, source, locale, later, onAnswer, onLeft }: {
   id: string;
   /** The person's own words, verbatim. */
   text: string;
   /** Where it was picked from, one short line. */
   source: string;
-  /** Whether another pick waits behind this one — shown as an edge only. */
-  next?: boolean;
+  /** "Later", the quiet last answer. */
+  later?: { label: string; onLater: () => void };
   locale: SupportedLocale;
   onAnswer: (answer: PickAnswer) => void;
   onLeft: (answer: PickAnswer) => void;
@@ -30,17 +36,12 @@ export function AgentPick({ id, text, source, next, locale, onAnswer, onLeft }: 
       label={text}
       labelKeep={say("worldHarvestKeep")}
       labelNot={say("worldHarvestNotIt")}
-      more={next}
+      later={later}
       onAnswer={onAnswer}
       onLeft={onLeft}
-      header={(
-        <p className="jar-pick-who">
-          <span>{say("worldPickNoticed")}</span>
-        </p>
-      )}
+      header={<span className="jar-char-bubble-of jar-pick-source">{source}</span>}
     >
-      <p className="jar-pick-words">{text}</p>
-      <p className="jar-pick-source">{source}</p>
+      <span className="jar-pick-words"><GroundSaves saves={[{ id, words: text }]} locale={locale} whole /></span>
     </ClaimSlip>
   );
 }

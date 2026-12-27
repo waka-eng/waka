@@ -323,6 +323,17 @@
 .jar :focus-visible {
   filter: brightness(1.75);
 }
+/* NOR THE CREATURE'S BUBBLE WHEN IT IS A SITTING'S CARD (2026-12-27). The
+   bubble takes focus so the arrow keys answer; it is the light ground this
+   file already says brightening washes out, and at 1.75 it went flat white
+   with its words barely darker (measured at 1440x900: 255,255,255 against
+   the bubble's own 229,218,199). It says focus with a ring in the bubble's
+   light instead. */
+.jar .jar-pick-slip:focus-visible {
+  filter: none;
+  outline: 2px solid color-mix(in srgb, var(--jar-live) 70%, transparent);
+  outline-offset: 3px;
+}
 /*
  * BUT NOT A WHOLE PAGE. A surface that opens over the world takes focus
  * itself (`DialogSurface`, `tabIndex={-1}`) so the keyboard starts there —

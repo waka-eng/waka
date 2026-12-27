@@ -1,34 +1,38 @@
 /**
- * A CLAIM ON A SLIP: KEEP IT, OR NOT. Both kinds of claim use it.
+ * WHAT THE CREATURE ASKS IN A REVIEW SITTING, SAID IN ITS BUBBLE.
  *
- * Founder, 2026-10-15, on the agent's pick: "let's have this design for
- * 'keep it or not it' for the first type of claim too. I think this is
- * better than the drag upward, drag down." So a reading and a pick share
- * this slip and its gestures — sideways to answer, with the two answers
- * named under it, and, where the caller offers a chat, a downward pull to
- * talk about it instead ("add Chat about it at the center and let user drag
- * to bottom as well").
+ * Founder, 2026-12-27, of the dark card under the creature with its two
+ * answers pushed to the card's edges and "Later" loose below: "why not
+ * centered", then "i also think this design can be prettier". It was the
+ * act home already has a form for (`PrincipleQuestion`: the creature says a
+ * sentence about the person in its bubble and the answers stand in the
+ * bubble's foot, the yes in full ink, the others quiet), drawn a second
+ * way. So every card of a sitting is that form now: one bubble over the
+ * creature, where home stands it; what is asked, centred, in the size
+ * everything read is set in (`--t-read`); and the answers in the foot, with
+ * "Later" the quiet last one.
  *
- * WHAT STILL TELLS THEM APART. Founder, 2026-10-15: "claim type one and
- * claim type two should have a completely different experience, so the
- * user knows clearly that type two is more like: these are what the MCP
- * thought was important for you. Is it true or not? It needs a very clear
- * distinction." Two things carry it now:
+ * REPLACES (docs/six-laws.md, Law 5, 2026-12-27): the dark slip under the
+ * creature ("on the low material, not a bright slab", 2026-11-29), the two
+ * peer answers with chevrons at the slip's edges (2026-10-15), "Later" on a
+ * line of its own under them (2026-11-29, 2026-12-06), the edge of the next
+ * card behind the front one (2026-10-15) and the tag that named the answer
+ * on the slip's edge mid-drag (2026-10-15).
  *
- *   THE MATERIAL. A reading is WAKA's sentence about you on a warm,
- *   rounded slip (`--reading` in claims.css). A pick is your own sentence,
- *   in italic, on a cool slip whose corners are stepped at the pixel step
- *   your agent's body is drawn at — the agent's identity in the slip's
- *   shape, since its body is not drawn beside it.
+ * WHAT IS KEPT, because each still does a job. The bubble can be thrown
+ * sideways to answer (founder, 2026-10-15: "drag on laptop, swipe on
+ * mobile, to give this sense of a very easy yes or no"): right is the yes,
+ * left the no, and the answer it is moving toward lights in the foot.
+ * ArrowRight and ArrowLeft answer on the focused bubble; a press that never
+ * moved (or Enter) goes deeper (`onOpen`). The answer is sent at the press,
+ * a failed one says so in the bubble and gives the same card back, and a
+ * slow one shows the three lights in the foot (waiting never speaks). The
+ * class names are the slip's, so what was written about its behaviour
+ * still finds it.
  *
- *   THE HEADER LINE. A pick says above the slip that your agent noticed
- *   this; a reading has none, because the big creature above is already
- *   the one asking.
- *
- * The buttons do the same as the gestures, and are named, for anyone who
- * does not drag. ArrowLeft and ArrowRight answer on the focused slip. There
- * is no third way out: the chat door and its pull-down came off the card
- * (founder, 2026-10-15: "remove chat about it under the claim").
+ * A reading is the creature's own sentence (`tone="reading"`); a pick is
+ * the person's own words, quoted as a save under a line that says who
+ * noticed it (`tone="pick"`, `AgentPick`).
  */
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 
@@ -61,34 +65,23 @@ export type PickAnswer = "keep" | "not";
    chat button (founder, 2026-10-15: "remove chat about it under the claim"). */
 interface Drag { pointerId: number; startX: number; startY: number; lastX: number; lastAt: number; velocity: number; moved: boolean }
 
-export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, failureLabel, header, more, children, onAnswer, onLeft, onOpen, middle, className }: {
+export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, failureLabel, header, later, children, onAnswer, onLeft, onOpen, className }: {
   id: string;
-  /** A further class on the slip's root: what the slip holds, when that
-      changes its material (`jar-pick--low`, a save of yours). */
+  /** A further class on the bubble's root. */
   className?: string;
-  /** A reading WAKA made of you (warm, plain) or a sentence your agent picked (cool, quoted). */
+  /** A reading WAKA made of you (its own sentence) or a sentence your agent picked (yours, quoted). */
   tone: "reading" | "pick";
   /** What the slip says, for assistive technology. */
   label: string;
   labelKeep: string;
   labelNot: string;
-  /** The middle seat of the answer row, between the two answers: the
-      review card's "Chat about this" (founder, 2026-11-12). */
-  middle?: ReactNode;
   savingLabel?:string;
   failureLabel?:string;
-  /** Who is presenting it, above the slip. Nothing for a reading: the big
-      creature above is already the one asking. */
+  /** A quiet line over what is asked: who noticed it, or when it was last answered. */
   header?: ReactNode;
-  /**
-   * WHETHER ANOTHER ONE WAITS BEHIND THIS ONE. Founder, 2026-10-15, first:
-   * "only show the back card if there are more than one claim"; then, of the
-   * preview that showed the next claim's words: "we just want to show that
-   * there is something more behind ... a very very slight indication that
-   * there's another card in the back is more than enough." So it is an edge
-   * and nothing else — no words, and absent when nothing is waiting.
-   */
-  more?: boolean;
+  /** "Later": the quiet last answer. Nothing is sent; the sitting is left
+      and the card stays due. */
+  later?: { label: string; onLater: () => void };
   /** A tap (no drag) or Enter on the slip: go deeper into what it says. */
   onOpen?: () => void;
   /** The slip's contents. */
@@ -239,78 +232,54 @@ export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, f
   const leaning: PickAnswer | null = held && dx !== 0 ? (dx > 0 ? "keep" : "not") : null;
   const style = held ? ({ transform: `translateX(${dx}px) rotate(${dx * 0.03}deg)` } as CSSProperties) : undefined;
 
+  const toward = leaving ?? leaning;
+  const busy = leaving !== null || saving;
   return (
-    /* THE ANSWER FORMS IN LIGHT, AND IN A TAG ON THE EDGE. Founder,
-       2026-10-15, on an outlined "STILL TRUE" stamp landing on the words
-       mid-drag: "the tag on the card is kind of ugly", then "I did like the
-       tag, but the tag itself was ugly." So the tag is back as a soft pill
-       on the slip's edge (below), and the light stays: toward keeping the
-       slip warms, toward letting go it dims, and the answer underneath that
-       you are moving toward lights up and leans out. */
     <div
       ref={root}
-      className={`${tone === "reading" ? "jar-pick jar-pick--reading" : "jar-pick"}${className ? ` ${className}` : ""}${(leaving ?? leaning) === "keep" ? " jar-pick--toward-keep" : (leaving ?? leaning) === "not" ? " jar-pick--toward-not" : ""}`}
+      className={`jar-char-bubble jar-pick${tone === "reading" ? " jar-pick--reading" : ""}${className ? ` ${className}` : ""}${toward === "keep" ? " jar-pick--toward-keep" : toward === "not" ? " jar-pick--toward-not" : ""}`}
+      data-jar-chrome="1"
+      data-jar-interactive="1"
       data-moving={held || leaving ? "1" : undefined}
       aria-busy={saving||undefined}
       data-saving={saving?"1":undefined}
       style={{ "--near": leaving ? 1 : progress } as CSSProperties}
     >
-      {header}
-      <div className="jar-pick-pile">
-        {more ? <div className="jar-pick-behind" aria-hidden="true" /> : null}
-        <div
-          ref={slip}
-          className={`jar-pick-slip${onOpen ? " jar-pick-slip--opens" : ""}${held ? " jar-pick-slip--held" : ""}${leaving === "keep" ? " jar-pick-slip--leaving-keep" : leaving === "not" ? " jar-pick-slip--leaving-not" : ""}`}
-          style={style}
-          role="group"
-          aria-label={label}
-          lang={textLang(label)}
-          tabIndex={0}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={release}
-          onPointerCancel={cancel}
-          onKeyDown={onKeyDown}
-        >
-          {/* THE WORLD'S FILM, BARELY. Founder, 2026-10-15: "a little bit of
-              texture on this card like this speech bubble but not too much
-              ... it just feels too solid and flat." */}
-          <span className="jar-pick-grain" aria-hidden="true" />
-          {children}
-          {/* THE TAG, REDESIGNED. Founder, 2026-10-15: "I did like the tag,
-              but the tag itself was ugly." The idea stays — the answer you
-              are giving appears ON the slip as you move it — and the object
-              changes: a soft pill in the bubble's own material, in Jost at
-              normal case, sitting on the slip's top edge so it never covers
-              the words, leaning a little the way the slip leans. */}
-          {leaning || leaving ? (
-            <span
-              className={(leaving ?? leaning) === "keep" ? "jar-pick-tag jar-pick-tag--keep" : "jar-pick-tag jar-pick-tag--not"}
-              aria-hidden="true"
-            >
-              {(leaving ?? leaning) === "keep" ? labelKeep : labelNot}
-            </span>
-          ) : null}
-        </div>
+      <div
+        ref={slip}
+        className={`jar-char-bubble-body jar-pick-slip${onOpen ? " jar-pick-slip--opens" : ""}${held ? " jar-pick-slip--held" : ""}${leaving === "keep" ? " jar-pick-slip--leaving-keep" : leaving === "not" ? " jar-pick-slip--leaving-not" : ""}`}
+        style={style}
+        role="group"
+        aria-label={label}
+        lang={textLang(label)}
+        tabIndex={0}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={release}
+        onPointerCancel={cancel}
+        onKeyDown={onKeyDown}
+      >
+        <span className="waka-ask waka-ask--bubble">
+          <span className="jar-pick-said">
+            {header}
+            {children}
+          </span>
+          {failed&&failureLabel?<span className="waka-ask-failed" role="alert">{failureLabel}</span>:null}
+          {/* THE WAIT RENDERS, IT IS NOT PRINTED (founder, 2026-12-22: "Saving…"
+              printed between two standing answers, "broken / ugly"). While
+              an answer is on its way the foot is the chat's three lights;
+              the words are for a screen reader. */}
+          {saving&&savingLabel
+            ? <span className="jar-char-bubble-acts jar-pick-wait" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span><span className="sr-only">{savingLabel}</span></span>
+            : <span className="jar-char-bubble-acts">
+                {/* The yes first and in full ink, the others quiet: the one
+                    order every question the creature asks keeps. */}
+                <button type="button" className="jar-char-bubble-act jar-pick-act jar-pick-act--keep" data-answer="yes" disabled={busy} onClick={() => commit("keep")}>{labelKeep}</button>
+                <button type="button" className="jar-char-bubble-act jar-char-bubble-act--quiet jar-pick-act jar-pick-act--not" data-answer="no" disabled={busy} onClick={() => commit("not")}>{labelNot}</button>
+                {later ? <button type="button" className="jar-char-bubble-act jar-char-bubble-act--quiet jar-pick-act jar-pick-act--later" data-answer="later" disabled={busy} onClick={later.onLater}>{later.label}</button> : null}
+              </span>}
+        </span>
       </div>
-      <p className="jar-pick-acts">
-        <button type="button" className="jar-pick-act jar-pick-act--not" disabled={leaving !== null} onClick={() => commit("not")}>
-          <svg viewBox="0 0 7 12" width="7" height="12" aria-hidden="true"><path d="M6 1 1 6l5 5" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" /></svg>
-          <span>{labelNot}</span>
-        </button>
-        {middle ? <span className="jar-pick-acts-middle">{middle}</span> : null}
-        <button type="button" className="jar-pick-act jar-pick-act--keep" disabled={leaving !== null} onClick={() => commit("keep")}>
-          <span>{labelKeep}</span>
-          <svg viewBox="0 0 7 12" width="7" height="12" aria-hidden="true"><path d="M1 1l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" /></svg>
-        </button>
-      </p>
-      {/* THE WAIT RENDERS, IT IS NOT PRINTED (founder, 2026-12-22: the card
-          gone, both answers still standing, "Saving…" printed between them,
-          "broken / ugly"). Once the slip has left and the answer is still on
-          its way, the answers step back and the wait is the chat's three
-          lights; the words are for a screen reader. */}
-      {saving&&savingLabel?<p className="jar-pick-wait" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span><span className="sr-only">{savingLabel}</span></p>:null}
-      {failed&&failureLabel?<p className="jar-pick-source" role="alert">{failureLabel}</p>:null}
     </div>
   );
 }
