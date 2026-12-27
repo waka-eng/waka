@@ -62,6 +62,7 @@ import {
   type ModelProvider,
 } from "../lib/model-provider.js";
 import { PRINCIPLE_OVER_MAX_CHARS } from "../lib/principle-quality.js";
+import { unsharePrincipleEverywhere } from "../lib/cohort-principles.js";
 import {
   PRINCIPLE_MAX_STATEMENT_LENGTH,
   PRINCIPLE_MIN_SIGNALS,
@@ -597,12 +598,18 @@ export function createPrincipleRoutes(deps: PrincipleRouteDependencies = {}): Ho
         return 'conflict';
       }
       if(overOnly){
+        /* What crosses with a shared sentence changed: the yes was not for this. */
+        await unsharePrincipleEverywhere(tx,{profileId:scope.profileId,principleId:params.data.principleId});
         await tx.update(principles).set({chosenOver:ownOver,unlessWhen:null,chosenOverByOwner:ownOver!==null,updatedAt:now})
           .where(and(eq(principles.id,params.data.principleId),eq(principles.profileId,scope.profileId)));
         return 'saved';
       }
       if(sameWords)return 'saved';
 
+      /* A REWRITE UN-SHARES IT (principles-find-people, phase 5): the yes
+         was for the old sentence. The read would refuse it by revision
+         anyway; the row goes too, so nothing stale waits to come back. */
+      await unsharePrincipleEverywhere(tx,{profileId:scope.profileId,principleId:params.data.principleId});
       await writePrincipleStatementChain(tx, {
         profileId: scope.profileId,
         principleId: params.data.principleId,
