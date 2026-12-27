@@ -2,10 +2,17 @@
 /**
  * ═══ THE DUMP-ANYTHING PAGE (founder, 2026-11-30) ══════════════════════════
  *
- * "make it easy to dump anything": a big optional first line, pictures where
+ * "make it easy to dump anything": pictures where
  * they were added (several as a grid), a url on its own line as a card, a
  * quote, a "/" menu. All of it read back out of the draft's ONE text, so the
  * data model is unchanged (`lib/compose-blocks.ts`).
+ *
+ * NO LINE IS A TITLE (founder, 2026-12-27: "i dont want first sentence to be
+ * big title like this"). Until then the first line was its own block and its
+ * own field, drawn large in a serif on the opened page (the J boards,
+ * 2026-11-30). That ruling is replaced: the first line is in the same block,
+ * field, face and size as the lines after it, and the cases below that used
+ * to type "under the title" now type into the one field of words.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): `URL` (its `createObjectURL`) for jsdom's
  * missing blob transport, and `navigator` (its clipboard) for one case that
@@ -26,26 +33,27 @@ import type { InspirationDraftMedia } from '../src/lib/inspiration-draft-store';
 const MARK = '\uFFFC';
 
 describe('the page, read out of its words and where the media sit', () => {
-  it('reads a title, words, a quote, a link, and draws media between lines', () => {
+  it('reads words (the first line among them), a quote, a link, and draws media between lines', () => {
     const text = `The river path\nSkipped dinner.\nWalked instead.\n> You don't have to make every walk productive.\nhttps://slowmornings.blog/one-thing`;
     const placements: Placement[] = [{ afterChar: text.length, ids: ['a', 'b', 'c'] }];
-    expect(composeBlocks(text, placements).map(block => block.kind)).toEqual(['title', 'text', 'quote', 'link', 'media', 'tail']);
-    const [title, words, quote, link, media] = composeBlocks(text, placements);
-    expect(title).toMatchObject({ value: 'The river path' });
-    expect(words).toMatchObject({ value: 'Skipped dinner.\nWalked instead.' });
+    expect(composeBlocks(text, placements).map(block => block.kind)).toEqual(['text', 'quote', 'link', 'media', 'tail']);
+    const [words, quote, link, media] = composeBlocks(text, placements);
+    expect(words).toMatchObject({ value: 'The river path\nSkipped dinner.\nWalked instead.' });
     expect(quote).toMatchObject({ value: "You don't have to make every walk productive." });
     expect(link).toMatchObject({ url: 'https://slowmornings.blog/one-thing' });
     expect(media).toMatchObject({ ids: ['a', 'b', 'c'] });
     /* Between two lines of a paragraph, the media split it into two fields. */
-    expect(composeBlocks('Title\none\ntwo', [{ afterChar: 9, ids: ['p'] }]).map(block => block.kind)).toEqual(['title', 'text', 'media', 'text']);
+    expect(composeBlocks('Title\none\ntwo', [{ afterChar: 9, ids: ['p'] }]).map(block => block.kind)).toEqual(['text', 'media', 'text']);
   });
 
-  it('always leaves somewhere to write, and words typed there are body, never title', () => {
-    expect(composeBlocks('').map(block => block.kind)).toEqual(['title', 'tail']);
-    const tail = composeBlocks('').at(-1) as EditableBlock;
-    expect(editBlock('', tail, 'dusk', 4)).toEqual({ text: '\ndusk', caret: 5 });
-    const title = composeBlocks('A title\nwords')[0] as EditableBlock;
-    expect(editBlock('A title\nwords', title, 'A new title', 11)).toEqual({ text: 'A new title\nwords', caret: 11 });
+  it('always leaves somewhere to write: one field of words on an empty page, a tail after what is not words', () => {
+    expect(composeBlocks('').map(block => block.kind)).toEqual(['text']);
+    expect(composeBlocks('> said').map(block => block.kind)).toEqual(['quote', 'tail']);
+    const tail = composeBlocks('> said').at(-1) as EditableBlock;
+    expect(editBlock('> said', tail, 'dusk', 4)).toEqual({ text: '> said\ndusk', caret: 11 });
+    const words = composeBlocks('A first line\nwords')[0] as EditableBlock;
+    expect(words.value, 'the first line is not in the field with the rest').toBe('A first line\nwords');
+    expect(editBlock('A first line\nwords', words, 'A new line\nwords', 10)).toEqual({ text: 'A new line\nwords', caret: 10 });
     const quote = composeBlocks('x\n> said').find(block => block.kind === 'quote') as EditableBlock;
     expect(editBlock('x\n> said', quote, 'said so', 7).text).toBe('x\n> said so');
   });
@@ -148,28 +156,34 @@ const key = async (field: HTMLTextAreaElement, name: string) => act(async () => 
 const picture = (id: string): InspirationDraftMedia => ({ id, type: 'image', name: `${id}.png`, blob: new Blob(['p'], { type: 'image/png' }) });
 
 describe('the page, drawn', () => {
-  it('opens a blank page on its first line, big, with the words under it', async () => {
+  it('opens a blank page on one field of words, and the first line is never a title', async () => {
     await show();
     expect(fields().map(field => field.className.split(' ').filter(name => name.startsWith('waka-compose-field--'))[0]))
-      .toEqual(['waka-compose-field--title', 'waka-compose-field--text']);
+      .toEqual(['waka-compose-field--text']);
     expect(document.activeElement).toBe(fields()[0]);
-    await type(fields()[1]!, 'dusk on the hill');
-    expect(texts.at(-1)).toBe('\ndusk on the hill');
+    const first = fields()[0]!;
+    await type(first, 'dusk on the hill');
+    expect(texts.at(-1)).toBe('dusk on the hill');
+    await type(first, 'dusk on the hill\nand the walk home, which was longer');
     /* The field typed into is the same element after the text gained its
        line: the first character never re-mounts it (Hangul mid-composition). */
-    expect(fields()).toHaveLength(2);
-    expect(fields()[1]!.value).toBe('dusk on the hill');
+    expect(fields()).toEqual([first]);
+    expect(first.value, 'the first line left the field the second is in').toBe('dusk on the hill\nand the walk home, which was longer');
+    expect(host.querySelector('.waka-compose-field--title'), 'a first line is drawn as a title').toBeNull();
+    /* and the sheet has no rule that could draw one larger or in another face */
+    const css = ['claims.css', 'chrome.css'].map(name => readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../src/styles', name), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')).join('\n');
+    expect(css).not.toMatch(/waka-compose-field--title|::first-line/);
   });
 
   it('turns a "/" into a menu of five, walked by the keyboard, and Quote makes a quoted line', async () => {
     await show('A title\n');
-    await type(fields()[1]!, '/');
+    await type(fields()[0]!, 'A title\n/');
     const options = () => [...host.querySelectorAll('[role="option"]')];
     expect(options().map(node => node.textContent)).toEqual(['Picture', 'Link', 'Voice', 'Quote', 'File']);
     expect(options()[0]!.getAttribute('aria-selected')).toBe('true');
-    for (let step = 0; step < 3; step += 1) await key(fields()[1]!, 'ArrowDown');
+    for (let step = 0; step < 3; step += 1) await key(fields()[0]!, 'ArrowDown');
     expect(options()[3]!.getAttribute('aria-selected')).toBe('true');
-    await key(fields()[1]!, 'Enter');
+    await key(fields()[0]!, 'Enter');
     expect(texts.at(-1)).toBe('A title\n> ');
     expect(options()).toHaveLength(0);
     expect(host.querySelector('textarea.waka-compose-field--quote'), 'the quote is not drawn as a quote').not.toBeNull();
@@ -178,12 +192,12 @@ describe('the page, drawn', () => {
 
   it('closes the "/" menu on Escape without leaving the page, and hands Picture to the bar\'s own press', async () => {
     await show('A title\n');
-    await type(fields()[1]!, '/');
-    await key(fields()[1]!, 'Escape');
+    await type(fields()[0]!, 'A title\n/');
+    await key(fields()[0]!, 'Escape');
     expect(host.querySelector('[role="listbox"]')).toBeNull();
     expect(onKeyDown, 'Escape left the page instead of closing the menu').not.toHaveBeenCalled();
-    await type(fields()[1]!, '/x');
-    await type(fields()[1]!, '/');
+    await type(fields()[0]!, 'A title\n/x');
+    await type(fields()[0]!, 'A title\n/');
     await act(async () => host.querySelector<HTMLButtonElement>('[role="option"]')!.click());
     expect(onSlash).toHaveBeenCalledExactlyOnceWith('picture');
     expect(texts.at(-1), 'the "/" stayed in the words').toBe('A title\n');
@@ -196,14 +210,15 @@ describe('the page, drawn', () => {
     expect(texts.at(-1)).toBe('Read this\nafter');
     /* Typed: still words while it is being typed. */
     await show('Read this\n');
-    await type(fields()[1]!, 'https://example.com/x');
+    await type(fields()[0]!, 'Read this\nhttps://example.com/x');
     expect(host.querySelector('.waka-compose-link'), 'the line turned into a card under the fingers').toBeNull();
     /* Pasted on an empty line: a card, and the caret goes on. */
     await show('Read this\n');
     await act(async () => {
       const event = new Event('paste', { bubbles: true, cancelable: true });
       Object.defineProperty(event, 'clipboardData', { value: { files: [], getData: () => 'https://example.com/pasted' } });
-      fields()[1]!.dispatchEvent(event);
+      fields()[0]!.setSelectionRange(10, 10);
+      fields()[0]!.dispatchEvent(event);
     });
     expect(texts.at(-1)).toBe('Read this\nhttps://example.com/pasted\n');
     expect(host.querySelector('.waka-compose-link-url')?.textContent).toBe('https://example.com/pasted');
@@ -218,7 +233,8 @@ describe('the page, drawn', () => {
       const event = new Event('paste', { bubbles: true, cancelable: true });
       Object.defineProperty(event, 'clipboardData', { value: { files: [],
         getData: () => 'You said:\nShould I take the charge nurse job?\nChatGPT said:\nIt depends on what you want.\n\nConsider the hours.' } });
-      fields()[1]!.dispatchEvent(event);
+      fields()[0]!.setSelectionRange(8, 8);
+      fields()[0]!.dispatchEvent(event);
     });
     expect(texts.at(-1)).toBe('A title\nShould I take the charge nurse job?\n\n> It depends on what you want.\n> Consider the hours.');
     expect(host.querySelectorAll('.waka-compose-field--quote').length, 'the AI\'s words are not drawn as quotes').toBe(2);
@@ -232,7 +248,7 @@ describe('the page, drawn', () => {
     expect(texts, 'a picture wrote into the words').toEqual([]);
     expect(placed.at(-1)).toEqual([{ afterChar: 18, ids: ['p', 'q', 'r'] }]);
     /* The pen stays on the line being written. */
-    expect((document.activeElement as HTMLTextAreaElement | null)?.value).toBe('first line');
+    expect((document.activeElement as HTMLTextAreaElement | null)?.value).toBe('A title\nfirst line');
     expect(host.querySelector('.waka-compose-pictures')?.getAttribute('data-count')).toBe('3');
     expect([...host.querySelectorAll('.waka-compose-pictures img')].map(img => img.getAttribute('alt'))).toEqual(['p.png', 'q.png', 'r.png']);
     await act(async () => root.render(<Page key={shown} initial="" media={[picture('p'), picture('r')]} />));
@@ -248,7 +264,7 @@ describe('the page, drawn', () => {
     await show('A title\nfirst line');
     await act(async () => root.render(<Page key={shown} initial="" media={[picture('p')]} />));
     const field = host.querySelector<HTMLTextAreaElement>('.waka-compose-field--text')!;
-    await type(field, 'first line and what I said aloud');
+    await type(field, 'A title\nfirst line and what I said aloud');
     expect(texts.at(-1)).toBe('A title\nfirst line and what I said aloud');
     expect(placed.at(-1)).toEqual([{ afterChar: 18, ids: ['p'] }]);
     expect(texts.join('')).not.toContain(MARK);
@@ -256,9 +272,9 @@ describe('the page, drawn', () => {
 
   it('keeps a U+FFFC somebody typed or pasted as their words', async () => {
     await show('A title\n');
-    await type(fields()[1]!, `a ${MARK} in the middle`);
+    await type(fields()[0]!, `A title\na ${MARK} in the middle`);
     expect(texts.at(-1)).toBe(`A title\na ${MARK} in the middle`);
-    expect(fields()[1]!.value).toBe(`a ${MARK} in the middle`);
+    expect(fields()[0]!.value).toBe(`A title\na ${MARK} in the middle`);
   });
 
   it('sizes each field to all of its lines, the edited one as it is typed in', async () => {
@@ -266,8 +282,8 @@ describe('the page, drawn', () => {
     Object.defineProperty(HTMLTextAreaElement.prototype, 'scrollHeight', { configurable: true, get() { return (this as HTMLTextAreaElement).value.split('\n').length * 32; } });
     try {
       await show('A title\n');
-      await type(fields()[1]!, 'one\ntwo\nthree');
-      expect(fields()[1]!.style.height, 'a paragraph shows only some of its lines').toBe('96px');
+      await type(fields()[0]!, 'A title\none\ntwo\nthree');
+      expect(fields()[0]!.style.height, 'a paragraph shows only some of its lines').toBe('128px');
     } finally {
       delete (HTMLTextAreaElement.prototype as { scrollHeight?: number }).scrollHeight;
       if (tall) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', tall);
@@ -280,10 +296,10 @@ describe('the page, drawn', () => {
     let answer!: (value: string) => void, refuse!: () => void;
     vi.stubGlobal('navigator', { ...navigator, clipboard: { readText: () => new Promise<string>((resolve, reject) => { answer = resolve; refuse = () => reject(new Error('denied')); }) } });
     await show('A title\nfirst');
-    await type(fields()[1]!, 'first\n/');
+    await type(fields()[0]!, 'A title\nfirst\n/');
     await act(async () => { [...host.querySelectorAll<HTMLButtonElement>('[role="option"]')].find(node => node.textContent === 'Link')!.click(); });
     expect(texts.at(-1)).toBe('A title\nfirst\n');
-    await type(fields()[1]!, 'first, and more typed while it was asked\n');
+    await type(fields()[0]!, 'A title\nfirst, and more typed while it was asked\n');
     await act(async () => { answer('https://example.com/later'); await Promise.resolve(); });
     expect(texts.at(-1)).toBe('A title\nfirst, and more typed while it was asked\nhttps://example.com/later\n');
     const before = texts.length;
@@ -302,14 +318,14 @@ describe('the page, drawn', () => {
     let answer!: (value: string) => void;
     vi.stubGlobal('navigator', { ...navigator, clipboard: { readText: () => new Promise<string>(resolve => { answer = resolve; }) } });
     await show('A title\nfirst');
-    await type(fields()[1]!, 'first\n/');
+    await type(fields()[0]!, 'A title\nfirst\n/');
     await act(async () => { [...host.querySelectorAll<HTMLButtonElement>('[role="option"]')].find(node => node.textContent === 'Link')!.click(); });
     speak('and what I said aloud');
     await act(async () => { answer('https://example.com/a'); await Promise.resolve(); });
     expect(texts.at(-1), 'the dictated words were lost').toBe('A title\nfirst\nand what I said aloud\nhttps://example.com/a\n');
 
     await show('A title\nfirst');
-    await type(fields()[1]!, 'first\n/');
+    await type(fields()[0]!, 'A title\nfirst\n/');
     await act(async () => { [...host.querySelectorAll<HTMLButtonElement>('[role="option"]')].find(node => node.textContent === 'Link')!.click(); });
     /* Save pressed: the page is read-only while it is in flight. */
     await act(async () => root.render(<Page key={shown} initial="" media={[]} readOnly />));
@@ -324,7 +340,7 @@ describe('the page, drawn', () => {
     let answer!: (value: string) => void;
     vi.stubGlobal('navigator', { ...navigator, clipboard: { readText: () => new Promise<string>(resolve => { answer = resolve; }) } });
     await act(async () => root.render(<StrictMode><Page key={shown += 1} initial={'A title\nfirst'} media={[]} /></StrictMode>));
-    await type(fields()[1]!, 'first\n/');
+    await type(fields()[0]!, 'A title\nfirst\n/');
     await act(async () => { [...host.querySelectorAll<HTMLButtonElement>('[role="option"]')].find(node => node.textContent === 'Link')!.click(); });
     await act(async () => { answer('https://example.com/strict'); await Promise.resolve(); });
     expect(texts.at(-1)).toBe('A title\nfirst\nhttps://example.com/strict\n');
@@ -337,7 +353,7 @@ describe('the page, drawn', () => {
     try {
       await show('A title\none');
       speak('\ntwo\nthree');
-      expect(fields()[1]!.style.height).toBe('96px');
+      expect(fields()[0]!.style.height).toBe('128px');
     } finally { delete (HTMLTextAreaElement.prototype as { scrollHeight?: number }).scrollHeight; }
   });
 
@@ -423,7 +439,7 @@ describe('the page, drawn', () => {
     let answer!: (value: string) => void;
     vi.stubGlobal('navigator', { ...navigator, clipboard: { readText: () => new Promise<string>(resolve => { answer = resolve; }) } });
     await act(async () => root.render(<Page key={shown += 1} initial={'A title\nfirst'} media={[]} dropTextFrom />));
-    await type(fields()[1]!, 'first\n/');
+    await type(fields()[0]!, 'A title\nfirst\n/');
     await act(async () => { [...host.querySelectorAll<HTMLButtonElement>('[role="option"]')].find(node => node.textContent === 'Link')!.click(); });
     await act(async () => { answer('https://example.com/dropped'); await Promise.resolve(); });
     /* Somewhere that is not a field (a button), so only the forgetting guards it. */
