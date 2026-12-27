@@ -50,6 +50,7 @@ export const READ_DOORS: Record<string, string> = {
   /* a member's cohort place */
   'GET /:groupId/people': 'people',
   'GET /:groupId/field': 'field',
+  'GET /:groupId/principles': 'principles',
   'GET /:groupId/moments/:momentId/after': 'talk_after',
   'GET /:groupId/pod': 'pod',
   'PUT /:groupId/pod-yes': 'pod',

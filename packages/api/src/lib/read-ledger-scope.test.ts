@@ -55,6 +55,8 @@ const NO_OTHER_PERSON = [
   'GET /:groupId/tonight', 'PUT /:groupId/tonight/:lineId/answer',
   'POST /:groupId/pod-steps', 'GET /:groupId/reading-totals', 'GET /:groupId/meeting-totals', 'GET /:groupId/outcomes', 'POST /:groupId/meetings',
   'PUT /:id/groups/:groupId', 'DELETE /:id/groups/:groupId',
+  /* putting one's own principle in the cohort and taking it out answer with a yes or a no and nobody (principles-find-people, phase 5) */
+  'PUT /:groupId/principles/:principleId', 'DELETE /:groupId/principles/:principleId',
 ];
 
 it('only the listed files name the ledger, and no route file does', () => {

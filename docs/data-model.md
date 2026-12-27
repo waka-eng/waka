@@ -1663,6 +1663,43 @@ artifacts**.
   one clears it, and reverting to the machine's sentence clears it too. It
   is served and exported exactly as the grounded one is: to the owner alone.
   Anything that needs a grounded trade-off must read the marker.
+- **A principle its owner put in their cohort** (goal
+  `principles-find-people`, phase 5; behind `WAKA_COHORTS=1` AND
+  `WAKA_SHARED_PRINCIPLES=1`, both off). `group_principles (group_id,
+  principle_id, profile_id, statement_revision, consent_version,
+  consent_locale, created_at)` is the only way a cohort reads a principle.
+  Composite foreign keys: the principle is the row's profile's own, and that
+  profile is a current member of the group, both cascading, so leaving and
+  erasure remove the row. The yes is for one exact sentence: every read joins
+  the row to the principle by id, owner and `statement_revision`, so a
+  rewritten sentence is shared with nobody; the rewrite and revert routes,
+  and a change to what it is chosen over, delete the row as well. The yes is
+  asked at the moment of sharing under its own wording
+  (`PRINCIPLE_SHARE_CONSENT_VERSION`); the cohort's notice and its version
+  are not involved. What crosses is the statement, `chosen_over`,
+  and the sharer's name and hue; never `unless_when`, which the yes does
+  not name and the read does not select (with the profile id every
+  cohort payload carries beside a name, which writes the read ledger's line,
+  door `principles`). Nothing else: no save, signal, evidence, date, rank,
+  principle id or count. It is shown only to classmates who have a principle
+  of their own standing in the same cohort, so a one-sided share is seen by
+  nobody; the organizer's seat neither shares nor is shown. A disputed
+  principle is not shown while the dispute stands. The person's own export
+  carries their rows (`cohortPrinciples`).
+  **Who chose the same way (phase 6, same flags).** The same door answers,
+  under each of the viewer's own shared principles, at most three
+  (`SAME_WAY_LIMIT`) classmates by name and hue: those whose own shared
+  principle shares a rare word on the same side of the choice (rare: held
+  in a shared principle by few of the cohort's students). A principle
+  is read as two sides, what was chosen and `chosen_over`
+  (`lib/principle-sides.ts`): chosen against chosen and passed-over against
+  passed-over count for, chosen against passed-over counts against, so the
+  opposite choice in the same words is never named. Words only, in memory,
+  no vector and no model call; a principle with no `chosen_over` is compared
+  with nobody; a count is never returned. Only standing shared rows are
+  read, so a private principle changes no byte of the answer. No matching
+  reads principles: the same comparison as a term of `readCohortAffinity`
+  moved neither meetings nor pods on the pretend cohort and was taken out.
 - **"I knew this" / "I hadn't seen this", about their own principle**
   (goal `principles-find-people`, phase 3). `feedback.novelty` on a verdict
   whose `target_type` is `principle` is written with or without

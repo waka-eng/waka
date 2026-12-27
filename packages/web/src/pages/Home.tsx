@@ -5,6 +5,7 @@ import {fetchInspiration} from '../lib/api';
 import { startJourney } from '../lib/journey-performance';
 import { ReadingBubbleText } from '../components/ReadingBubbleText';
 import { PrincipleQuestion } from '../components/PrincipleQuestion';
+import { usePrincipleCohort } from '../lib/use-principle-cohort';
 import { PRINCIPLE_OVER_MAX, heldPrinciples, principleQuestion, principleVisitDone, principleVisitOpened, principleVisitVersion, subscribePrincipleVisit } from '../lib/principle-question';
 import { textLang } from '../lib/text-lang';
 import { firstPhoto, leadPicture, onlyAttachments } from '../components/SavedPhoto';
@@ -903,6 +904,9 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
    * its own yes, the same rule the settings sheet keeps four times over.
    */
   const [pick, setPick] = useState<string | null>(null);
+  /* Which of them stand in the person's cohort (phase 5). Read again when a
+     sentence or what it wins over changes: a rewrite takes it out. */
+  const principleCohort = usePrincipleCohort(memoryProfileId, useMemo(() => principles.map(row => `${row.id}:${row.statementRevision ?? ""}:${row.chosenOver ?? ""}`).join("|"), [principles]), pick !== null);
   const pickedPrincipleExists=principles.some(row=>row.id===pick);
   useEffect(()=>{
     if(!pick||!pickedPrincipleExists||viewNavigation.view?.sharePrinciple)return;
@@ -916,6 +920,9 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      and never with anything WAKA wrote. */
   const [pDraft, setPDraft] = useState<{ id: string; text: string; over: string } | null>(null);
   const [pGoing, setPGoing] = useState<string | null>(null);
+  /* Which principle is being asked "put this in your cohort?" (phase 5):
+     the yes is asked in place, for that sentence, each time. */
+  const [pPutting, setPPutting] = useState<string | null>(null);
   useEffect(() => { setPDraft(null); setPGoing(null); }, [memoryProfileId]);
   /**
    * WHAT A PRINCIPLE GREW FROM — the one edge the world could not draw.
@@ -9174,6 +9181,35 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                into their own hand. */
                             <p className="jar-values-sub" data-state-of>{say("worldWrittenByHand")}</p>
                           ) : null}
+                          {/* ONE QUIET WORD, UNDER THE SENTENCE (phase 5): there
+                              only for a student whose cohort has the door,
+                              on their own wall. Out: the press asks first,
+                              in the row below. In: one press takes it out,
+                              at once. A line of its own, so the row of
+                              verbs under it stays one row. */}
+                          {pick === pr.id && !pDraft && pPutting !== pr.id && atWall.kind === "self" && principleCohort.available && !offline && pr.state !== "contested" && pr.statementRevision ? (
+                            principleCohort.isIn(pr.id)
+                              ? <button type="button" className="jar-values-sub jar-principle-cohort" data-principle-cohort="out" disabled={pBusy} onClick={() => {
+                                  setPBusy(true);
+                                  void principleCohort.takeOut(pr.id).then((went) => { if (!went) setCharSay(say("worldNotSaved")); }).finally(() => setPBusy(false));
+                                }}>{say("principleCohortOut")}</button>
+                              : <button type="button" className="jar-values-sub jar-principle-cohort" data-principle-cohort="in" disabled={pBusy} onClick={() => setPPutting(pr.id)}>{say("principleCohortPut")}</button>
+                          ) : null}
+                          {/* WHO CHOSE THE SAME WAY (phase 6): under a principle of
+                              mine that is in the cohort, the few classmates whose
+                              own shared principle chooses the same way, each by
+                              name in their own light. Names, never a count;
+                              nothing at all when nobody. */}
+                          {pick === pr.id && !pDraft && atWall.kind === "self" && principleCohort.sameWay(pr.id).length ? (
+                            <div className="jar-values-sub jar-principle-same" data-principle-same-way="1">
+                              <span>{say("principleSameWay")}</span>
+                              <ul className="waka-who-else">
+                                {principleCohort.sameWay(pr.id).map((person) => (
+                                  <li key={person.profileId} className="waka-who-else-name" lang={textLang(person.name)} style={{ ["--who-hue" as string]: String(person.hue) }}>{person.name}</li>
+                                ))}
+                              </ul>
+                            </div>
+                          ) : null}
                           {pr.unsupported ? <p className="jar-values-sub">{say("worldPrincipleSupportChanged")}</p> : null}
                           {!pr.unsupported && pr.supportChanged ? <p className="jar-values-sub">{say("worldPrincipleSupportUnconfirmed")}</p> : null}
                           {/* THE VERBS, under the sentence they are about.
@@ -9199,6 +9235,20 @@ const RETRY_READ_LIMIT_MS = 20_000;
                           ) : null}
                           {pick === pr.id && !pDraft ? (
                             <div className="jar-ask jar-principle-actions">
+                              {/* PUTTING IT IN THE COHORT IS ASKED IN PLACE, FOR
+                                  THIS SENTENCE (phase 5): what will be seen
+                                  and by whom, Cancel, then the verb. While it
+                                  is asked the row holds nothing else. */}
+                              {pPutting === pr.id ? <>
+                                <span className="jar-principle-ask" data-principle-cohort-ask="1">{say("principleCohortAsk")}</span>
+                                <button type="button" className="jar-principle-quiet" onClick={() => setPPutting(null)}>{say("worldCancel")}</button>
+                                <button type="button" disabled={pBusy} data-principle-cohort="yes" onClick={() => {
+                                  setPBusy(true);
+                                  void principleCohort.putIn(pr.id, pr.statementRevision ?? "", locale)
+                                    .then((went) => { if (went) setPPutting(null); else setCharSay(say("worldNotSaved")); })
+                                    .finally(() => setPBusy(false));
+                                }}>{say("worldSharePrinciple")}</button>
+                              </> : <>
                               {atWall.kind === "agent" && storageScope && !offline ? (
                                 <button type="button" onClick={() => viewNavigation.write({...EMPTY_VIEW, wallId:atWall.id, section:"sky", principleId:pr.id, sharePrinciple:true})}>
                                   {say("worldSharePrinciple")}
@@ -9244,6 +9294,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                               </button>
                               </> : null}
                               </span>
+                              </>}
                             </div>
                           ) : null}
                         </li>

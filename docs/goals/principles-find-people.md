@@ -1,6 +1,6 @@
 # Goal: principles that find people
 
-Status: in progress (2026-12-27). Phases 1 to 4 passed (phase 4: a person rewriting a principle may say, in their own words, what it wins over). Phases 1, 2 and 3: the baseline is recorded; a minted principle keeps the grounded trade-off it was chosen over, for its owner alone; the sentence that kept one is asked first, and after a Yes its owner can say "I hadn't seen this". Phase 5 next, behind a flag that is off. Every phase that lets one person see another's principle ships behind a flag that is off; the founder turns it on.
+Status: in progress (2026-12-27). Phase 7: the end-to-end tool holds on everything but the pod, which no code does (phase 6's term was reverted). Phase 6: the affinity term FAILED its gate and is reverted; the names of who chose the same way are kept behind the same flags (opposite shown as same 29 of 147 to 2 of 67). Phase 5 passed with both flags off (a person can put one principle in their cohort; `WAKA_SHARED_PRINCIPLES` and `WAKA_COHORTS` stay off until the founder turns them on). Phases 1 to 4 passed (phase 4: a person rewriting a principle may say, in their own words, what it wins over). Phases 1, 2 and 3: the baseline is recorded; a minted principle keeps the grounded trade-off it was chosen over, for its owner alone; the sentence that kept one is asked first, and after a Yes its owner can say "I hadn't seen this". Phase 5 next, behind a flag that is off. Every phase that lets one person see another's principle ships behind a flag that is off; the founder turns it on.
 Branch: `claude/principles-<phase>`: one branch and one small pull request per phase, each cut from `dev`. Phase 1 is `claude/principles-baseline`.
 Budget: **$0**. No paid run is available. Every gate below is one a free, deterministic check can decide; what only a paid run or a real person can judge is listed under "Deferred" and is not claimed.
 Owner: the founder decides what crosses between people, reads the Korean, writes any consent wording and turns flags on; the coding agent builds and measures.
@@ -467,3 +467,174 @@ grounded ones only (0 of 3 on the fake run, as before).
 and `principle-question.test.tsx`. (6): pass. **Phase 4 passes.**
 Pictures of both forms at 1440 and 390, Korean and English, before and
 after, were taken for the lead.
+
+### 2026-12-27. Phase 5: one principle in the cohort (both flags off)
+
+**Gate, as written above and unchanged.** An unshared principle's words and
+id are in no response to anyone else; a shared one shows the statement, the
+trade-off, a name and a hue and nothing behind it; taking it out, editing
+it, leaving and erasure each remove it; every cohort read of `principles`
+joins the placement row by id, owner and revision; with either flag unset
+every new door answers 404. Added by the lead: never a count; a one-sided
+share is shown to nobody; the organizer does not see shared principles.
+
+**Founder's decisions used** (made on their behalf, 2026-12-27, decision 6):
+the yes is asked at the moment of sharing, for that exact statement; the
+cohort notice and `COHORT_NOTICE_VERSION` are untouched.
+
+**What already existed.** `group_inspirations` and its pattern: a placement
+row with composite foreign keys, doors behind `WAKA_COHORTS`, names with
+hues, the read ledger. Principles were read by no cohort door.
+
+**What changed.** Migration `0135_group_principles.sql`. Three doors under
+`/api/groups/:groupId/principles`, each 404 unless both flags are on:
+read, put in (needs the sentence's revision and the consent wording's
+version; 409 if the sentence changed), take out (one press). Shown only to
+classmates who have one of their own standing there. On an open principle,
+for a student whose cohort has the door: one quiet line under the sentence,
+"Share with your cohort" / "기수에 공유하기"; pressed, the row asks in place
+"Classmates who shared one too will see this sentence, what it wins over,
+and your name. Nothing else." / "원칙을 공유한 기수 사람들한테 이 문장, 뭐
+대신 골랐는지, 내 이름만 보여요." with Cancel and Share; once in, the line
+reads "Stop sharing" / "공유 끄기" and one press takes it out. Phase 5 draws
+nobody else's principle: that is phase 6.
+
+**Number.** None is meant to move: nothing is matched yet. Baseline numbers
+are untouched (no matching code changed).
+
+**Gate.** Pass, by `cohort-principles.db.test.ts` (exact keys of what
+crosses; one-sided share shown to nobody; organizer and non-sharers shown
+none in any door; stale revision joins nothing; un-share, rewrite, change of
+trade-off, dispute, leaving and erasure each remove it; database refuses a
+row that is not its owner's or not a member's; every door 404 with either
+flag off). **Phase 5 passes, flags off.**
+
+**For the founder.** The consent wording above is new and is theirs to
+change. With the flags off, taking a principle out is also not reachable;
+nothing is shown to anyone in that state, and a rewrite or leaving still
+removes the row.
+
+### 2026-12-27. Phase 6: the two sides of a choice (affinity term failed and reverted; names kept, flags off)
+
+**Gate, as written above and unchanged**, with the lead's reading of it:
+three `pnpm eval:cohort` runs must each clear suggestion precision 53.3% and
+pod purity 61.5% (the best baseline run plus the 3.7-point spread; meeting
+precision 46.3%), "the opposite choice shown as the same one" must fall,
+marginal counts as a fail, and a fail means the term comes out.
+
+**What already existed.** `readCohortAffinity` over placed saves (rare words
+plus centred meaning); `principles.chosen_over` since phase 2; the
+principle-only line of the pretend cohort, computed in the eval from the
+statement's hash vector alone.
+
+**What was built.** `lib/principle-sides.ts`: a principle read as two sides
+(chosen, passed over), compared word by word, weighted by how rare a word is
+among the sharers; same sides count for, crossed sides count against. Words
+only, in memory, no vector, no model call. The pretend cohort now writes its
+planted principles and places them (`--principles`).
+
+**The affinity term: FAIL, reverted.** Added to `readCohortAffinity` as
+`score + weight x sameChoice`, floored at zero, three runs at each weight
+(all 52 sharing):
+
+| Weight | Suggestion precision | Pod purity | Meeting precision |
+| --- | --- | --- | --- |
+| baseline (no term) | 51.9 to 52.6% | 54.1 to 57.8% | 44.1 to 45.2% |
+| 1 | 51.9 / 51.9 / 52.6% | 55.2 / 55.2 / 59.3% | 45.2 / 45.2 / 45.6% |
+| 4 | unchanged | 55.6 / 55.6 / 55.6% | 39.8 / 39.8 / 39.8% |
+| 12 | unchanged | 55.6 / 55.2 / 55.6% | 33.7 / 34.7 / 33.7% |
+
+Nothing cleared its bar in any run (61.5% and 46.3%), and the heavier
+weights dropped meeting precision below the worst baseline run by more than
+the spread. Suggestion precision cannot move by this term at all: it is
+measured on the names under a save (`readWhoElse`), which reads no
+principle. `cohort-affinity.ts` is back to what it was, byte for byte; no
+matching reads a principle. Why it could not help: by words alone the
+comparison is right about half the time (below), no better than the save
+affinity it was added to.
+
+**The names under one's own shared principle: kept, flags off.** The same
+comparison, read through the product's door (`readSharedPrinciples`, at most
+three names), against the baseline's statement-vector line:
+
+| | Baseline (statement vector) | Two sides (product) |
+| --- | --- | --- |
+| The opposite choice shown as the same one | 29 of 147 (19.7%) | **2 of 67 (3.0%)** |
+| Precision (from the planted group) | 25.9% (38 of 147) | **52.2% (35 of 67)** |
+| Coverage (members shown one of their own group) | 64.4% (29 of 45) | 57.8% (26 of 45) |
+| Shown across languages | 21 of 147 | 0 of 67 |
+
+Identical in all three runs (it does not depend on the run's ordering). So
+this number moved and that code stays: under a shared principle of one's
+own, up to three classmates' names in their hues, "Chose the same way" /
+"같은 쪽을 고른 사람", nothing when nobody, never a count. What it costs:
+coverage fell 6.6 points, and it names nobody across languages. The two
+opposite choices still shown are one pair, "Cut the fee rather than add a
+feature" beside "The fee over the worker's wage sent home whole": "fee" is on
+the chosen side of both. The names from another planted group share a verb
+or a common word on the same side ("잰다", "먼저다", "Measure"); stricter rules
+(a shared word on both sides, or two shared words) leave 6 and 10 names in
+the whole cohort and were not taken.
+
+**The byte gate.** Pass, by `cohort-principles.db.test.ts`: two classmates
+hold, unshared, the viewer's sentence word for word and the answer is the
+same string; the opposite choice, a principle with no passed-over side and
+an unrelated one are never named; at most three; exact keys; the organizer
+and a non-sharer are shown nobody; every name has its ledger line.
+
+**Deferred, unchanged.** Whether a real embedding of each side separates the
+same choice said in other words or another language. Paid; not run.
+
+**For the founder.** Half the names under a principle are from another
+planted group by this free measure. If that is too loose for the word "same
+way", the names can come out without touching phase 5.
+
+### 2026-12-27. Phase 7: `tools/e2e/principles-resonance.ts`
+
+**Gate, as written above and unchanged.** At $0, flags on in that process
+only: a private principle and all evidence leak nowhere; the fixture's
+generic lines are flagged and its trade-offs pass; two students who each
+shared a matching principle are suggested to each other and, after a mutual
+keep-talking and the organizer's approval, sit in one pod.
+
+**What already existed.** `tools/e2e/cohort-burst.ts`: a tool that makes its
+own database and starts its own API process. This one is built the same way.
+
+**What it proves** (`pnpm e2e:principles-resonance`, run once here, all held;
+45 door answers swept, 20 generic lines flagged, 20 trade-offs passed): a
+yes for one exact sentence shares it and a one-sided share is shown to
+nobody; once two have shared, each is shown the other's sentence, what it
+wins over, a name and a hue in exactly those fields, and each is named under
+the other's principle while the one who chose the opposite is named under
+neither; no private principle, save or signal is in any answer of thirteen
+cohort doors to any of five people; un-share is one press; a rewrite takes
+it out and the old yes is refused (409); erasure removes it from every read
+and table; three more API processes on the same database, with neither flag,
+only `WAKA_COHORTS`, and only `WAKA_SHARED_PRINCIPLES`, answer 404 at all
+three doors.
+
+**Gate: NOT MET in one part, and not softened.** "Suggested to each other
+and sit in one pod" is not proven and cannot be: no matching reads a
+principle, because phase 6's affinity term failed its gate and was reverted.
+What stands in its place is weaker and is named as such: the two are named
+under each other's principle. The tool prints this line every run.
+
+**Found while building it, fixed in phase 6's branch.** With three sharers
+who all hold the same words, a word's rarity among the sharers was zero and
+nobody was named. A word is now weighed against the cohort's students, not
+the sharers alone. The pretend cohort's numbers are unchanged (everybody
+shares there).
+
+### 2026-12-27. Phase 5, corrected: the exception does not cross
+
+The read door carried `unless_when` beside the sentence. The yes names the
+sentence, what it wins over and a name, and the founder's boundary is "a
+shared principle shows its statement and nothing behind it", so it is out:
+the read no longer selects it, and the test fails if the word or the
+exception's text is in any cohort answer to anyone. Nothing was stored for
+sharing beyond the placement row, so nothing else changed; a rewrite and a
+change to what it is chosen over still un-share.
+
+The phase 7 tool sweeps for it too: every shared principle there has an
+exception, and its text or a field for it in any of the thirteen doors
+fails the run.

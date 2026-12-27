@@ -236,6 +236,21 @@ function plantedPrinciple(want: Want, lang: Lang, k: number): string {
   return own[k % own.length]!;
 }
 
+/**
+ * What a planted principle is chosen over, cut from its own line: the words
+ * after "over", "rather than" or "before", or before "보다". Planted truth
+ * for pretend people, as the line itself is; the product never cuts a
+ * sentence this way (a real passed-over side comes from the person's saves
+ * or their own typing).
+ */
+export function plantedOver(principle: string): string {
+  const korean = principle.indexOf('보다 ');
+  if (korean > 0) return principle.slice(0, korean);
+  const english = / (?:over|rather than|before) /u.exec(principle);
+  if (!english) throw new Error(`planted principle with no passed-over side: ${principle}`);
+  return principle.slice(english.index + english[0].length);
+}
+
 /** Each planted principle in Korean and the English line that says the same (`--bilingual`). */
 export const PRINCIPLE_TWINS: ReadonlyArray<readonly [string, string]> =
   Object.values(PLANTED_PRINCIPLES).flatMap((lines) => lines.ko.map((line, i) => [line, lines.en[i]!] as const));
