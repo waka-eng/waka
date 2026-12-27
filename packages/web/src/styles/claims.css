@@ -1630,10 +1630,75 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
    note. */
 .waka-over--note .jar-attachment-preview {
   box-sizing: border-box;
+  /* THE SAVE CARD, NOT AN OUTLINE (audit NOTE-04, 2026-12-27): the fill and
+     the corner every save wears in the list (`--save-card-*`), so a link
+     opened is the object it was in the row. */
   padding: var(--sp-12) var(--sp-16);
-  border: 1px solid var(--line);
-  border-radius: var(--waka-r-control);
+  border: 0;
+  border-radius: var(--save-card-r);
+  background: var(--save-card-fill);
 }
+/* One line each, cut with an ellipsis: a title or a path is never a
+   paragraph (NOTE-06). What the page says about itself is the quiet size. */
+.waka-over--note .jar-attachment-preview h3 { font-size: var(--t-read); font-weight: var(--w-read); }
+.waka-over--note .jar-attachment-preview h3 a { display: flex; align-items: center; gap: var(--sp-6); min-height: var(--sp-44); color: var(--ink); text-decoration: none; }
+.waka-over--note .jar-attachment-preview h3,
+.waka-over--note .jar-attachment-preview .jar-link-site { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.waka-over--note .jar-attachment-preview .jar-link-site { margin: 0; font-size: var(--t-ui); }
+.waka-over--note .jar-attachment-preview .jar-link-description { margin: var(--sp-8) 0 0; font-size: var(--t-meta); color: var(--muted); -webkit-line-clamp: 2; }
+
+/* ═══ AN OPENED SAVE IS THE NOTE IT WAS WRITTEN AS (audit batch A, NOTE-01
+   to NOTE-06, 2026-12-27) ═════════════════════════════════════════════════
+   NOTE-04: a save with no words (a link, a picture, a recording) kept the
+   40vh floor an empty page writes on, so its link card stood in the lower
+   half under 360px of nothing. With something attached the field is as
+   tall as its words (one line when it has none, and it still takes
+   typing). Only where the field grows with its words, as above. */
+@supports (field-sizing: content) {
+  .waka-over--note:has(.jar-attachment-preview, .waka-note-picture, .jar-saved-attachment) .waka-note-page { min-height: 1lh; flex-shrink: 0; }
+}
+/* NOTE-02: several pictures stood with no gap between them and ran on
+   under the bar. One gap between them (`--sp-8`); the page's foot keeps
+   the bar's height and its offset clear, so the last one ends above it. */
+.waka-over--note .waka-note-picture { width: 100%; max-width: var(--bar-width); margin: 0 auto var(--sp-8); }
+/* And while the page scrolls under the bar, the ground closes over what
+   passes behind it, so the bar never stands on a picture: light going out,
+   not a new surface. */
+.waka-over--note .waka-over-one > .waka-note-row::before {
+  content: ""; position: absolute; z-index: -1; pointer-events: none;
+  inset: calc(-1 * var(--sp-32)) 0 calc(-1 * var(--bar-bottom));
+  background: linear-gradient(to bottom, transparent, var(--bg) var(--sp-32));
+}
+/* NOTE-03: "not used" and its trouble line began at the window's edge, 440px
+   left of the words they are about. They take the words' column, at the
+   size of a line about the page (`--t-ui`), and trouble is one line where
+   the content begins, its "try again" a full-ink word. */
+.waka-over--note .waka-inspiration-relevance {
+  box-sizing: border-box; width: 100%; max-width: var(--bar-width); margin: 0 auto var(--sp-8);
+  font-size: var(--t-ui); opacity: 1; color: var(--muted);
+}
+.waka-over--note .waka-inspiration-relevance p { margin: 0; }
+.waka-over--note .waka-inspiration-relevance button { padding-inline: 0; margin-inline-start: var(--sp-8); font-size: inherit; color: var(--ink); }
+/* NOTE-01: on a desk the "more" menu opened DOWNWARD from a bar that sits
+   38px above the window's foot, so Share was cut and Delete was off the
+   window. It opens upward, as the add menu does. A phone draws it as a
+   sheet from the foot (below), and is not touched. */
+@media not (pointer: coarse) {
+  .waka-note-bar .jar-note-actions > .waka-add-menu.jar-draft-menu { top: auto; bottom: calc(100% + var(--sp-12)); right: auto; left: 0; }
+}
+/* NOTE-05: a saved recording's own player (see `VoicePlayer`): the press
+   and a line of lights. Nothing here is brighter than ink. */
+.waka-voice { display: flex; align-items: center; gap: var(--sp-12); min-height: var(--sp-44); padding: var(--sp-4) var(--sp-16) var(--sp-4) var(--sp-4); border-radius: var(--save-card-r); background: var(--save-card-fill); }
+.waka-voice .waka-voice-press { display: inline-grid; place-items: center; flex: 0 0 auto; width: var(--sp-44); height: var(--sp-44); min-height: var(--sp-44); padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink); cursor: pointer; }
+.waka-voice .waka-voice-press svg { width: var(--sp-20); height: var(--sp-20); }
+.waka-voice-line { display: flex; align-items: center; justify-content: space-between; flex: 1 1 auto; min-width: 0; height: var(--sp-44); cursor: pointer; }
+.waka-voice-line > i { width: var(--sp-4); height: var(--sp-4); border-radius: 50%; background: currentColor; opacity: 0.22; }
+.waka-voice-line > i[data-lit] { opacity: 1; box-shadow: 0 0 6px currentColor; }
+/* Trouble under an attachment: one line, "try again" a full-ink word with
+   no box (six-laws, trouble). */
+.waka-over--note .jar-saved-attachment p[role="alert"] { margin: var(--sp-8) 0 0; color: var(--muted); }
+.waka-over--note .jar-saved-attachment p[role="alert"] > button,
+.waka-over--note .waka-transcript-retry { padding: 0; margin-inline-start: var(--sp-8); border: 0; border-radius: 0; background: none; color: var(--ink); font: inherit; }
 
 /* ═══ AND THE WORDS ARE SET THE WAY THE NOTEPAD SETS THEM ════════════════
    Founder: "it should go to the same exact UI as when I'm creating a new
@@ -2861,8 +2926,11 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 .waka-rail-item[data-reached] { z-index: 3; }
 /* Going: the row dims where it stands until it is gone. */
 .waka-rail-item[data-going] > .waka-list-row { opacity: var(--act-off); }
+/* (The card's own padding rule is two classes strong and later in the
+   file, so this one names both: MEASURED 2026-12-27 at 1440, without it a
+   row's words ran to 968 under a ⋯ whose box starts at 952.) */
 @media (hover: hover) {
-  .waka-rail-item > .waka-list-row { padding-inline-end: var(--sp-48); }
+  .waka-rail-item > .waka-thread-row.waka-list-row { padding-inline-end: var(--sp-48); }
 }
 /* WHERE NOTHING HOVERS the ⋯ takes no press it cannot be seen to take. */
 @media (hover: none) {
@@ -5992,7 +6060,7 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 
 /* THE CONFIRM ROW'S OWN LINE UNDER 560 IS GONE WITH THE CONFIRM ROW
    (2026-12-26). A chat's Delete has asked nothing since 2026-11-26 ("dont
-   confirm and just delete"), so `.waka-rail-ask` had no renderer and the
+   confirm and just delete"), so `.waka-shelf-ask` had no renderer and the
    560 block wrapped a row for a question nobody is asked. What it protected
    is still held, by layout rather than by a breakpoint: Delete is laid over
    the row's own corner (`.waka-rail-item`, above), so the words that say
@@ -6237,117 +6305,30 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 /* The last tab, in a quieter dash than the shelves of kept things: it is
    where things went, not a kind of thing you keep. */
 
-.waka-shelf {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-12);
+/* ═══ TRASH IS THE SAVES' OWN ROWS (audit TRASH-01, 2026-12-27: "a ruled
+   table with 12px acts at the far right and four type sizes") ═══ The
+   thread and its card (`ThreadDay`, `.waka-thread-row`), the acts in the
+   row's ⋯ (`.waka-rail-item`, the past chats' own), and three sizes: the
+   title as the saves sheet says its month, the saves at the reading size,
+   the day and the one quiet line at the small step. The ruled rows and
+   their two 12px verbs (`.waka-shelf-row`, `-acts`, `-back`, `-forget`)
+   are gone; `-ask` is the question's one line now. */
+.waka-shelf { display: flex; flex-direction: column; }
+.waka-shelf > .waka-shelf-kept { margin: 0 0 var(--sp-20); }
+.waka-shelf > .waka-over-status[role="alert"] { margin: 0 0 var(--sp-16); }
+/* The thread stands on the shelf's own gutter. */
+.waka-shelf .waka-days-thread { --days-gutter: 0px; }
+/* THE QUESTION AN UNRECOVERABLE ACT ASKS, under the card it is about: the
+   sheet's one line with words to press (`.waka-over-status`). */
+.waka-rail-item > .waka-shelf-ask { grid-area: 2 / 1; padding: var(--sp-10) var(--save-card-pad-x) 0; }
+/* A FINGER PRESSES THE CARD, which opens the same menu (`TrashRow`): where
+   nothing hovers the ⋯ is not drawn over the words, unless a keyboard is
+   on it. And the menu, a sheet from the foot there, lies over the page's
+   "<" (the head that holds it is a layer of 4). */
+@media (hover: none) {
+  .waka-shelf .waka-rail-item > .waka-row-acts > .waka-row-more:not(:focus-visible) { opacity: 0; pointer-events: none; }
 }
-
-/* The same row as the archive's, with its two verbs on the trailing edge
-   instead of the whole row being a press. */
-.waka-shelf-row {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-12);
-  padding: var(--sp-16) 0;
-}
-
-.waka-shelf-words {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: var(--sp-4);
-  min-width: 0;
-  font-family: var(--waka-face);
-}
-
-.waka-shelf-acts {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: var(--sp-8);
-}
-
-/* QUIET WORDS, NEVER A PILL (founder: a control is dim or full ink, never
-   filled or boxed). Restore is the act this shelf exists for, so it is full
-   ink; Delete for good is the muted word beside it until it is asked. */
-.waka-shelf-back,
-.waka-shelf-forget {
-  min-height: 44px;
-  padding: 0 var(--sp-8);
-  border: 0;
-  border-radius: var(--r-pill);
-  background: none;
-  font-family: var(--waka-face);
-  font-size: var(--t-meta);
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.waka-shelf-back { color: var(--ink); }
-
-.waka-shelf-forget { color: var(--muted); }
-
-.waka-shelf-forget:hover,
-.waka-shelf-forget:focus-visible,
-.waka-shelf-forget--armed {
-  color: var(--ink);
-}
-
-.waka-shelf-ask {
-  color: var(--muted);
-  font-family: var(--waka-face);
-  font-size: var(--t-meta);
-}
-
-.waka-shelf-back:focus-visible,
-.waka-shelf-forget:focus-visible {
-  outline: 2px solid var(--ink);
-  outline-offset: 2px;
-}
-
-/* MEASURED at 390px wide: the two verbs beside a lead line left the line a
-   stub, so on a phone they go under the words. */
-@media (max-width: 520px) {
-  .waka-shelf-row {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  /* Under the words, Bring back's own 8px stood its word 8px right of the
-     line it restores (MEASURED 2026-11-27 at 390: words x 16, verb x 24).
-     The hit box keeps its 8; the word moves onto the edge. Asking, the
-     question leads the row and already stands there. */
-  .waka-shelf-acts > .waka-shelf-back:first-child { margin-inline-start: calc(-1 * var(--sp-8)); }
-}
-
-/* "Deleted. Undo" — the one line of state the list shows, held at the foot
-   of the column where the bar's own states sit when a note is open. A pill
-   so it reads as a moment that will pass, not as part of the list. */
-.waka-over-undo {
-  position: sticky;
-  bottom: var(--sp-16);
-  align-self: center;
-  margin: var(--sp-16) auto 0;
-  padding: var(--sp-8) var(--sp-16);
-  border: 1px solid var(--line);
-  border-radius: var(--r-pill);
-  background: var(--bg);
-  color: var(--muted);
-  font-family: var(--waka-face);
-  font-size: var(--t-meta);
-  white-space: nowrap;
-  width: max-content;
-  animation: waka-undo-in 220ms var(--ease-settle);
-}
-
-@keyframes waka-undo-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: none; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .waka-over-undo { animation: none; }
-}
+.waka-shelf .waka-rail-item[data-reached] { z-index: 5; }
 
 /* ---------------------------------------------------------------------------
  * The walk between Now and Principles — see `CrossingCompanion`.
@@ -6692,7 +6673,6 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 .waka-reading-whole > .waka-reading-whole-bubble::after { content: none; }
 /* The words and the saves under them scroll as one when they are taller than the screen. */
 .waka-reading-whole-all { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.waka-reading-whole-all > .waka-ground-saves { margin: 0 var(--sp-16) var(--sp-12); align-self: auto; }
 .waka-reading-whole-words { flex: none; margin: 0; padding: var(--sp-24) var(--sp-24) var(--sp-18); outline: none; color: var(--waka-on-light); font-family: var(--waka-face); font-size: var(--bubble-text); text-align: center; overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) { .waka-reading-whole { animation: none; } }
 /* The read in full is a page now (2026-11-12); this only holds it. */
@@ -7931,7 +7911,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   height: env(safe-area-inset-top); background: var(--days-ground);
 }
 /* Everything above and below the thread stands on the card's gutter. */
-.waka-days-card > :is(.waka-over-find, .waka-tabs, .waka-over-status, .waka-restore-notice, .waka-search-more, .waka-list.waka-shelf, .waka-over-undo, .waka-days-focus),
+.waka-days-card > :is(.waka-over-find, .waka-tabs, .waka-over-status, .waka-restore-notice, .waka-search-more, .waka-list.waka-shelf, .waka-days-focus),
 .waka-days-top:not(.waka-days-pin) > :is(.waka-over-find, .waka-tabs) {
   width: auto; max-width: none; margin-inline: var(--days-gutter);
 }
@@ -7966,7 +7946,24 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
    under it is covered (the head's own 44px height left the "<" hanging
    below a 44px box once the padding was inside it). */
 .waka-days-card > .waka-days-shelf-head:is(.waka-surface-head, #waka-surface-head) { height: auto; }
-.waka-days-card > .waka-list.waka-shelf { margin-top: var(--sp-16); }
+.waka-days-card > .waka-list.waka-shelf { margin-top: var(--sp-8); }
+/* ONE COLUMN, THE BAR'S (audit TRASH-01, 2026-12-27: "Back x440–484 y808
+   while content starts at x260"): Trash is one list of one kind of thing,
+   so it takes the bar's width, as the past chats do; its title, its rows
+   and its "<" share one centre line and one left edge. */
+.waka-over.waka-days-card:has(> .waka-days-shelf-head) { --days-column: var(--bar-width); --days-gutter: max(var(--sp-16), calc((100% - var(--days-column)) / 2)); }
+/* The title is said the way the saves sheet says its month and the past
+   chats say theirs: the same size, in ink, at the column's edge (it was a
+   small grey word centred over a column that starts at the left). */
+.waka-days-card > .waka-days-shelf-head > .waka-surface-title:is(.waka-surface-title, #waka-surface-head) {
+  grid-column: 1 / -1; grid-row: 1; justify-self: start; text-align: start; color: var(--ink);
+  font-size: clamp(18px, 1.5vw, 20px); letter-spacing: -0.01em;
+}
+/* AN EMPTY PLACE IS SAID ONCE, ON THE CENTRE LINE (audit SAV-05,
+   2026-12-27), as the empty chats list says it (`chat.css`). */
+.waka-days-card > .waka-over-status.waka-over-empty { margin-block: auto; text-align: center; color: var(--ink-soft); font-size: var(--t-body); }
+/* The list's last word, where a deleted save went (audit DEL-01). */
+.waka-days-card > .waka-days-trash { margin-top: var(--sp-8); margin-bottom: var(--sp-24); }
 .waka-days-focus {
   display: flex; align-items: baseline; gap: var(--sp-12); margin-top: var(--sp-28); margin-bottom: 0;
   font-size: clamp(13px, 1.1vw, 14px); color: var(--ink-label);
@@ -8110,25 +8107,48 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 .waka-days-card .waka-list-row.waka-days-save {
   flex-direction: row; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-12) var(--sp-20);
 }
-/* A picture is shown whole in shape, cropped to its frame; a tall one (a
-   phone screenshot) gets a taller frame read from its top, where its words
-   start (`--frame-*`, larger as the window is). */
+/* ═══ A PICTURE'S BOX IS THERE BEFORE THE PICTURE, AND STAYS (audit SAV-02,
+   2026-12-27: "it grows from 226 to 376px when the picture loads") ═══ One
+   frame for every picture (`--frame-*`, larger as the window is), drawn
+   from the first paint. A tall one (a phone screenshot) is read from its
+   top, where its words start, in that same frame: nothing under it moves
+   when it lands. Replaces the taller frame a tall picture grew into once
+   loaded (`--frame-tall-*`, 2026-11-30).
+   AND THE CARD IS AS WIDE AS WHAT IT HOLDS ("a 788px card that is 80%
+   empty"; founder, 2026-11-30: "Aren't we wasting so much space on the
+   right?"): on a desk a picture's card hugs its pictures and its words, up
+   to the column. A card of words alone keeps the column. */
 .waka-days-card {
-  --frame-w: 130px; --frame-h: 170px; --frame-tall-w: 150px; --frame-tall-h: 300px;
+  --frame-w: 130px; --frame-h: 170px;
 }
+.waka-days-saves > li > .waka-list-row.waka-days-save--picture { flex: 0 1 auto; width: fit-content; max-width: 100%; }
+/* The words stand beside one picture and wrap in what the column leaves;
+   beside several they go under once they no longer fit. */
+.waka-days-card .waka-list-row.waka-days-save--picture:has(.waka-days-frame:only-child) { flex-wrap: nowrap; }
 .waka-days-frame {
   flex: none; display: block; width: var(--frame-w); height: var(--frame-h);
   border-radius: var(--r-thumb); overflow: hidden;
   background: color-mix(in srgb, var(--ink) 5%, transparent);
 }
-.waka-days-frame--tall { width: var(--frame-tall-w); height: var(--frame-tall-h); }
 .waka-days-card .waka-days-frame > .waka-days-photo {
   display: block; width: 100%; height: 100%; border-radius: 0; box-shadow: none; background: none;
 }
-.waka-days-frame--tall > .waka-days-photo > img { object-position: top; }
+.waka-days-frame[data-tall] > .waka-days-photo > img { object-position: top; }
+/* ═══ A SAVE WITH NO WORDS SAYS WHAT IT IS (audit SAV-01, 2026-12-27: "a
+   blank card in the saves list") ═══ A link, a recording, a file: its mark
+   (the notepad's own, `HomeActionIcon`) and one line true of it, in the
+   row's reading voice; a link's host is the row's quiet second line. Trash
+   draws a deleted picture or file the same way (`TrashRow`). */
+.waka-days-kept { display: flex; flex: 1 1 100%; align-items: flex-start; gap: var(--sp-10); min-width: 0; }
+.waka-days-kept-mark {
+  flex: none; width: var(--sp-20); height: var(--sp-20); margin-top: var(--sp-2);
+  color: color-mix(in srgb, var(--ink) 60%, transparent);
+}
+.waka-days-kept-words { display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+.waka-days-kept .waka-list-lead.waka-thread-words { -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
 .waka-days-card .waka-list-lead.waka-days-words { flex: 1 1 320px; max-width: 720px; }
 /* Beside a picture the words have its height to fill. */
-.waka-days-card .waka-days-save--picture .waka-days-words { -webkit-line-clamp: 5; line-clamp: 5; }
+.waka-days-card .waka-days-save--picture .waka-days-words { flex: 0 1 auto; -webkit-line-clamp: 5; line-clamp: 5; }
 .waka-days-end { height: 1px; }
 /* The past chats wear the same thread on their own page, which has its own
    gutter; a step of air between the search and the first day. */
@@ -8136,7 +8156,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 .waka-over--chats > .chat-list-months { margin-top: var(--sp-20); }
 /* An earlier month, named once where it begins, on every width (the saves
    sheet says it so on a phone, and holds the month's name on a desk). */
-.waka-over--chats .waka-days-month-mark {
+.waka-over--chats .waka-days-month-mark, .waka-shelf .waka-days-month-mark {
   display: block; margin: 0; padding: var(--sp-8) 0 var(--sp-14);
   font-size: var(--t-ui); font-weight: 400; letter-spacing: 0.02em;
   color: color-mix(in srgb, var(--ink) 52%, transparent);
@@ -8178,13 +8198,13 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
    1600px the column widens to 1120px and the pictures to 190px, which is
    where a phone screenshot's text starts to read at a glance. */
 @media (min-width: 1280px) {
-  .waka-days-card { --frame-w: 160px; --frame-h: 210px; --frame-tall-w: 180px; --frame-tall-h: 360px; }
+  .waka-days-card { --frame-w: 160px; --frame-h: 210px; }
 }
 /* MEASURED 2026-11-30 at 1600x1000 and 2000x1150: the 1120px column and the
    190px frames (see above). */
 @media (min-width: 1600px) {
   .waka-over.waka-days-card { --days-column: 1120px; }
-  .waka-days-card { --frame-w: 190px; --frame-h: 250px; --frame-tall-w: 210px; --frame-tall-h: 420px; }
+  .waka-days-card { --frame-w: 190px; --frame-h: 250px; }
 }
 /* The pinned top and its search glyph are a phone's (below). */
 .waka-days-month-mark { display: none; }
@@ -8261,9 +8281,12 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   }
   .waka-days-pictures::-webkit-scrollbar { display: none; }
   /* The phone's frames as they were: one size, the rest a little narrower. */
-  .waka-days-frame, .waka-days-frame--tall { width: 88px; height: 112px; border-radius: var(--sp-12); scroll-snap-align: start; }
+  .waka-days-frame { width: 88px; height: 112px; border-radius: var(--sp-12); scroll-snap-align: start; }
   .waka-days-frame + .waka-days-frame { width: 70px; }
-  .waka-days-frame--tall > .waka-days-photo > img { object-position: center; }
+  .waka-days-frame[data-tall] > .waka-days-photo > img { object-position: center; }
+  /* On a phone a card is the column's width, whatever it holds. */
+  .waka-days-saves > li > .waka-list-row.waka-days-save--picture { flex: 1 1 auto; width: auto; }
+  .waka-days-card .waka-list-row.waka-days-save--picture:has(.waka-days-frame:only-child) { flex-wrap: nowrap; }
   .waka-list-lead.waka-thread-words { font-size: var(--t-body); }
   .waka-days-card .waka-list-lead.waka-days-words,
   .waka-days-card .waka-days-save--picture .waka-days-words { flex: none; max-width: none; -webkit-line-clamp: 3; line-clamp: 3; }
@@ -8429,7 +8452,9 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
    with the soft lift and glow the board draws: held, not filed. The frame's
    aspect is the trimmed picture's, and the picture is moved up inside it by
    the trimmed top, so the stored file is shown, never changed. */
-.waka-over--note .waka-note-picture { width: 100%; max-width: var(--bar-width); margin-inline: auto; }
+/* Its column is set with the words' (see NOTE-02 above): declared here it
+   came after the phone's column rule and undid it, so on a phone a picture
+   began 6px left of the day and the words (MEASURED at 390: 16 against 22). */
 .waka-note-picture { margin: 0 0 var(--sp-4); }
 .waka-note-picture .waka-note-picture-open {
   /* ONE LEFT EDGE, AS WHEN IT WAS WRITTEN (founder, 2026-12-27, "this feels
@@ -8476,7 +8501,12 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
    phone on its side: 100dvh less 20rem is 70px, a sliver. Under 560px tall
    the clamp is off and the picture takes the column, to scroll like any
    page; above it the picture is never under 12rem (192px) tall. */
-@media (min-width: 701px) and (min-height: 560px) {
+/* ON A PHONE TOO (audit NOTE-02, 2026-12-27): MEASURED at 390x760, a phone
+   screenshot kept the column's width and stood 775px tall in a 760px
+   window, under the bar. It takes the same 45% there; the short-window
+   exception above stays. This replaces "on a phone the picture keeps the
+   column" of the 2026-11-27 board. */
+@media (min-height: 560px) {
   /* 2026-12-27: never taller than 45% of the window, the height it had on
      the page it was written on (it was 100dvh less 20rem: 580px of 900). */
   .waka-note-picture .waka-note-picture-open { width: min(100%, calc(max(12rem, 45dvh) * var(--pic-ratio, 1))); }
@@ -9189,7 +9219,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .jar-seek.jar-inspiration-composer .waka-compose-page .jar-tile .jar-tile-x { opacity: 0.8; }
   .jar-seek.jar-inspiration-composer .waka-compose-pictures[data-count="3"] .jar-tile,
   .jar-seek.jar-inspiration-composer .waka-compose-pictures[data-count="2"] .jar-tile { height: calc(var(--sp-96) + var(--sp-56) - var(--sp-2)); }
-  .jar-seek.jar-inspiration-composer .waka-compose-lead .jar-tile img { max-height: 50vh; }
+  .jar-seek.jar-inspiration-composer .waka-compose-lead .jar-tile img { max-height: 45vh; }
   .jar-seek.jar-inspiration-composer .waka-compose-pictures.waka-compose-pictures--lead[data-count="2"] .jar-tile { height: min(32vh, 16rem); }
 }
 /* MEASURED (Playwright, touch, 2026-11-30, at 360x780 and 390x844): Photos,
@@ -9401,10 +9431,12 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    its tile. The row never shrinks: the sentence clamps before a save does,
    and keeps two lines to be read in.
    TWO LINES, NOT THREE (founder, 2026-12-26: "Every single text and design
-   component must earn its place"): the bubble stood about nine lines tall.
-   A tile is as tall as its two lines; longer words end in an ellipsis, the
-   same in both languages, and a press on the bubble shows every save whole
-   (`.waka-ground-saves--whole`, in the bubble `WholeLine` opens). Fading
+   component must earn its place"). A tile in a row is as tall as its two
+   lines; longer words end in an ellipsis, the same in both languages.
+   NOT UNDER HOME'S SENTENCE AT REST (founder, 2026-12-27: "now two things
+   to read"; "didnt we decide this is too noisy"): home draws these only
+   when its sentence is pressed, and then whole
+   (`.waka-ground-saves--whole`: one under the other, each in full). Fading
    never deletes. */
 .waka-ground-saves { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--sp-6); align-self: stretch; flex: none; }
 .waka-ground-saves > .waka-ground-save {
@@ -9429,6 +9461,35 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .waka-ground-saves--whole > .waka-ground-save:not(:has(> .jar-char-bubble-close-to-words)) { height: var(--sp-72); }
 .jar-char-bubble--reading .waka-reading-preview:has(+ .waka-ground-saves) { min-height: calc(var(--bubble-text) * var(--bubble-lh) * 2); }
 .waka-ground-save:focus-visible { outline: 2px solid color-mix(in srgb, var(--waka-on-light) 55%, transparent); outline-offset: 1px; }
+/* ═══ THE SENTENCE ALONE, AND ITS SAVES ON A PRESS (founder, 2026-12-27:
+   "showing these preview of the inspirations make it more confusing… now
+   two things to read") ═══════════════════════════════════════════════════
+   At rest nothing says "press me" but the pointer and the bubble's own
+   answer to it: the sentence is the control, as "what the creature says is
+   a door" always had it. Under a pointer or a key the sentence's own ink
+   steps back a little, the way an act in the foot row answers, and comes
+   back whole when its saves are open.
+   OPENED IN PLACE: the saves take the bubble's width and never widen it
+   (`width: 0; min-width: 100%`), so the sentence keeps its lines while they
+   open under it. Saves taller than the slot scroll inside the bubble; the
+   sentence and the act at the foot stay.
+   LIT IS LIGHT AND NOTHING ELSE (law: light is the only meaning channel).
+   In a save that shares words with the one beside it, the save steps back
+   and the shared words keep the full ink: no underline, no fill, no weight,
+   no numeral. A save with nothing shared stays in full ink, unlit. */
+.jar-char-bubble-reading[data-opens] { cursor: pointer; -webkit-tap-highlight-color: transparent; transition: color 160ms var(--ease-settle); }
+@media (hover: hover) {
+  .jar-char-bubble-reading[data-opens][aria-expanded="false"]:hover { color: color-mix(in srgb, var(--waka-on-light) 78%, transparent); }
+}
+.jar-char-bubble-reading[data-opens]:focus-visible { outline: 2px solid color-mix(in srgb, var(--waka-on-light) 55%, transparent); outline-offset: var(--sp-4); border-radius: var(--sp-4); }
+.jar-char-bubble .waka-ground-saves--whole { width: 0; min-width: 100%; margin-top: var(--sp-12); flex: 0 1 auto; min-height: calc(var(--t-ui) * var(--bubble-lh) * 2 + var(--sp-8) * 2); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+.jar-char-bubble .waka-ground-saves--whole > .waka-ground-save { margin-top: 0; }
+/* The sentence is never the one that gives way: opened, it keeps every line (a reading from before
+   2026-12-26, long, keeps four and scrolls), and saves taller than what is left scroll under it. */
+.jar-char-bubble--reading .waka-reading-preview:has(+ .waka-ground-saves--whole) { flex-shrink: 0; }
+.jar-char-bubble--reading .waka-reading-preview:has(+ .waka-ground-saves--whole) .jar-char-bubble-reading { max-height: calc(var(--bubble-text) * var(--bubble-lh) * 4); }
+.jar-char-bubble-close-to-words[data-lit] { color: color-mix(in srgb, var(--waka-on-light) 58%, transparent); }
+.waka-lit { background: none; color: var(--waka-on-light); font: inherit; }
 /* ═══ A NEW LINE GLOWS ONCE (founder, 2026-12-26: "a soft glow, once") ═════
    The first time a new wording of the top of mind is met, its bubble
    brightens and settles. Light is the only meaning channel: no badge, no

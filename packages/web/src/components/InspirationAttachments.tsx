@@ -1,9 +1,43 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { fetchAttachmentUrl, type ApiAttachmentSummary } from '../lib/api';
-import { t, type SupportedLocale } from '../lib/locales';
+import { formatMessage, t, type SupportedLocale } from '../lib/locales';
 import { AttachmentTranscript } from './AttachmentTranscript';
 import { AttachmentPreview } from './AttachmentPreview';
 import { NotePicture } from './NotePicture';
+import { HomeActionIcon } from './HomeActionIcon';
+import { shownAttachmentLabel } from '../lib/attachment-label';
+
+/* ═══ A SAVED RECORDING PLAYS IN THE PAGE'S OWN MATERIAL (audit NOTE-05,
+   2026-12-27) ═══ The browser's own player was a white pill, the brightest
+   thing on a dark page, and brightness here means something (light is the
+   only meaning channel). This is the press the note being written already
+   uses on its recording tile (play / pause, the same two names), and a line
+   of small lights that fills as it plays. A press on the line moves to that
+   place. No clock: states render, numerals never. */
+const VOICE_LIGHTS = 32;
+function VoicePlayer({ url, name, locale, onError }: { url: string; name: string; locale: SupportedLocale; onError: () => void }) {
+  const audio = useRef<HTMLAudioElement>(null);
+  const [playing, setPlaying] = useState(false), [part, setPart] = useState(0);
+  const lit = Math.round(part * VOICE_LIGHTS);
+  return <div className="waka-voice" data-playing={playing ? '' : undefined}>
+    <audio ref={audio} src={url} preload="metadata" aria-hidden="true" onError={onError}
+      onTimeUpdate={event => { const node = event.currentTarget; setPart(Number.isFinite(node.duration) && node.duration > 0 ? node.currentTime / node.duration : 0); }}
+      onPause={() => setPlaying(false)} onPlay={() => setPlaying(true)}
+      onEnded={() => { setPlaying(false); setPart(0); }} />
+    <button type="button" className="waka-voice-press" aria-label={formatMessage(locale, playing ? 'worldComposerPauseFile' : 'worldComposerPlayFile', { name })}
+      onClick={() => { const node = audio.current; if (!node) return; if (node.paused) void node.play()?.catch(() => undefined); else node.pause(); }}>
+      <HomeActionIcon kind={playing ? 'pause' : 'play'} />
+    </button>
+    <span className="waka-voice-line" aria-hidden="true"
+      onClick={event => {
+        const node = audio.current; if (!node || !Number.isFinite(node.duration) || node.duration <= 0) return;
+        const box = event.currentTarget.getBoundingClientRect(); if (!box.width) return;
+        node.currentTime = Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)) * node.duration;
+      }}>
+      {Array.from({ length: VOICE_LIGHTS }, (_, index) => <i key={index} data-lit={index < lit ? '' : undefined} />)}
+    </span>
+  </div>;
+}
 
 function Attachment({ item, locale,readOnly,quiet }: { item: ApiAttachmentSummary; locale: SupportedLocale;readOnly:boolean;quiet:boolean }) {
   const [url, setUrl] = useState(''), [failed, setFailed] = useState(false), [retry, setRetry] = useState(0);
@@ -27,13 +61,13 @@ function Attachment({ item, locale,readOnly,quiet }: { item: ApiAttachmentSummar
      original image ↗" went: the whole view is the original, untrimmed, and
      a saved inspiration's ⋯ downloads it. */
   if (item.type === 'image') return <div className="jar-saved-attachment">
-    <NotePicture id={item.id} label={item.label} locale={locale} />
+    <NotePicture id={item.id} label={shownAttachmentLabel(locale, item)} locale={locale} />
     {!quiet ? <AttachmentPreview item={item} locale={locale} readOnly={readOnly} /> : null}
   </div>;
   return <div className="jar-saved-attachment">
-    {url && item.type === 'audio' ? <audio controls preload="metadata" src={url} aria-label={item.label} onError={() => setFailed(true)} /> : null}
+    {url && item.type === 'audio' ? <VoicePlayer url={url} name={shownAttachmentLabel(locale, item)} locale={locale} onError={() => setFailed(true)} /> : null}
     {item.type === 'audio' && !quiet ? <AttachmentTranscript key={item.id} id={item.id} locale={locale} readOnly={readOnly} /> : null}
-    {url && item.type === 'file' ? <a href={url} target="_blank" rel="noreferrer">{item.label}</a> : null}
+    {url && item.type === 'file' ? <a href={url} target="_blank" rel="noreferrer">{shownAttachmentLabel(locale, item)}</a> : null}
     {failed ? <p role="alert">{t(locale, 'worldAttachmentOpenFailed')} <button type="button" onClick={() => setRetry(value => value + 1)}>{t(locale, 'worldRoomHistoryRetry')}</button></p> : null}
     {!url && !failed ? <p role="status">{t(locale, 'worldOpeningAttachment')}</p> : null}
   </div>;
