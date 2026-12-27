@@ -7,7 +7,7 @@
  *
  *   - the home screen's night, with a few faint stars;
  *   - the reveal's words from 144 down: a small muted label, the line in
- *     Jost 300 (28 on the 390 picture), "From n inspirations", and where the
+ *     the one face at 300 (28 on the 390 picture), "From n inspirations", and where the
  *     reveal's acts sit, "My week · November 20 to 26" and a tiny WAKA;
  *   - the real creature at rest in the middle, in its warm light, pushed
  *     down under the words when a line reaches it.
@@ -19,6 +19,7 @@ import { restPose } from '../character/raster';
 import { rampFromCss } from '../canvas/palette';
 import { ArtifactLayoutError, wrapArtifactText } from './principle-artifact';
 import { CREATURE_PRESENT } from '../character/sizes';
+import { DEVICE_FACE, FACE, FACE_NAME } from './face';
 
 /** The picture as the sheet lays it out, in CSS px (claims.css `.waka-week-*`). */
 export const WEEK_PICTURE = { width: 390, height: 693, wordsTop: 144, wordsWidth: 318, being: CREATURE_PRESENT, beingCenterY: 513 } as const;
@@ -39,13 +40,12 @@ export async function renderWeekCard(words: { label: string; statement: string; 
   let fallbackFont = true, timer: ReturnType<typeof setTimeout> | undefined;
   try {
     if (document.fonts) {
-      const wanted = Promise.all([document.fonts.load(`300 ${SIZE.line * K}px Jost`, line), document.fonts.load(`400 ${SIZE.label * K}px Jost`, words.label),
-        document.fonts.load(`300 ${SIZE.line * K}px Pretendard`, line)]);
+      const wanted = Promise.all([document.fonts.load(`300 ${SIZE.line * K}px "${FACE_NAME}"`, line), document.fonts.load(`400 ${SIZE.label * K}px "${FACE_NAME}"`, words.label)]);
       const loaded = await Promise.race([wanted, new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), 3000); })]);
       fallbackFont = !loaded || loaded.every(faces => !faces.length);
     }
   } catch { /* A device font still makes the whole picture. */ } finally { clearTimeout(timer); }
-  const family = fallbackFont ? 'Arial, "Apple SD Gothic Neo", sans-serif' : 'Jost, Pretendard, "Apple SD Gothic Neo", sans-serif';
+  const family = fallbackFont ? DEVICE_FACE : FACE;
 
   const { width, height } = OUT;
   const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
