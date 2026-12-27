@@ -62,18 +62,26 @@ if (recorded) {
   const files = readdirSync(dir).filter(name => name.endsWith('.json')).sort();
   const seen = new Map<string, { sharpness: string; gate: string; over: boolean; grounded: boolean; korean: boolean; why: string | null }>();
   let withCandidates = 0, returned = 0;
+  /* THE REPLAY (phase 3). Each recorded person's run as a waiting list: the
+     candidates the gate lets stand, in the order they were written, which is
+     their rank. Of the people holding a grounded trade-off, how many are
+     asked it first by rank alone, and how many in the order the product asks
+     in (`principleQuestion`, web: a kept trade-off first, then rank). The
+     grounding judge cannot be replayed free, so every candidate the
+     deterministic gate passes is taken to stand. */
+  const asked = { people: 0, holding: 0, byRank: 0, sharperFirst: 0 };
   for (const name of files) {
     let report: { distillations?: Distillation[] };
     try { report = JSON.parse(readFileSync(resolve(dir, name), 'utf8')) as typeof report; } catch { continue; }
     if (!Array.isArray(report?.distillations)) continue;
     let any = false;
+    const waiting = new Map<string, boolean[]>();
     for (const { input, reply } of report.distillations) {
       for (const candidate of reply?.candidates ?? []) {
         const statement = candidate.statement?.trim();
         if (!statement) continue;
         any = true;
         returned += 1;
-        if (seen.has(statement)) continue;
         const cited = new Set(candidate.citedSignalIds ?? []);
         const sources = [
           ...(input?.saves ?? []).filter(save => save.signalIds.some(id => cited.has(id))).flatMap(save => ownWords(save.material)),
@@ -83,6 +91,11 @@ if (recorded) {
         const locale: SupportedLocale = korean ? 'ko-KR' : 'en-US';
         const contrast = { over: candidate.over, unless: candidate.unless,
           signalStatements: (input?.signals ?? []).filter(row => cited.has(row.id)).map(row => row.statement) };
+        if (!principleVoiceIssue(statement, sources, locale, contrast)) {
+          const who = (input as { profileId?: string } | undefined)?.profileId ?? '';
+          waiting.set(who, [...(waiting.get(who) ?? []), hasGroundedTradeoff(statement, sources, contrast)]);
+        }
+        if (seen.has(statement)) continue;
         seen.set(statement, {
           sharpness: principleSharpness({ statement, locale, sources, contrast }),
           gate: principleVoiceIssue(statement, sources, locale, contrast)?.reason ?? 'pass',
@@ -90,6 +103,13 @@ if (recorded) {
           why: fitsAnyone(statement, sources, locale),
         });
       }
+    }
+    for (const list of waiting.values()) {
+      asked.people += 1;
+      if (!list.some(Boolean)) continue;
+      asked.holding += 1;
+      if (list[0]) asked.byRank += 1;
+      if ([...list].sort((a, b) => Number(!a) - Number(!b))[0]) asked.sharperFirst += 1;
     }
     if (any) withCandidates += 1;
   }
@@ -101,6 +121,10 @@ if (recorded) {
     `| ...and the gate accepts it as grounded | ${rows.filter(row => row.grounded).length} of ${rows.length} |`,
     `| Gate, on the recovered sources | ${said(count(rows.map(row => row.gate)))} |`,
     `| Cheap check | ${said(count(rows.map(row => row.sharpness)))} |`,
-    `| Why it fits anyone | ${said(count(rows.flatMap(row => row.why ?? [])))} |`);
+    `| Why it fits anyone | ${said(count(rows.flatMap(row => row.why ?? [])))} |`,
+    `| People's runs with a sentence waiting | ${asked.people} |`,
+    `| ...holding a grounded trade-off | ${asked.holding} |`,
+    `| ...asked it first, by rank alone | ${asked.byRank} of ${asked.holding} |`,
+    `| ...asked it first, a kept trade-off before rank | ${asked.sharperFirst} of ${asked.holding} |`);
 }
 process.stdout.write(`${lines.join('\n')}\n`);
