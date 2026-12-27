@@ -74,3 +74,10 @@ export function chatOfferFor(said: SaidLine, saves: readonly OfferSave[], option
   }
   return null;
 }
+
+/** What the chat is asked to open on for a save: the save's own words as they
+ * stand now, and its id. The server binds only to those exact words. */
+export function selectionForSave(save: { id: string; text: string }, locale: 'en-US' | 'ko-KR') {
+  const text = save.text.trim();
+  return text ? { locale, text, source: { kind: 'inspiration' as const, id: save.id } } : null;
+}

@@ -92,6 +92,31 @@ chat by mistake has no one-press "save this" on the chat page (the chat
 screen is being redrawn on another branch); a draft holding a picture is
 still written in the notepad, where a question mark sends nothing to chat.
 
+2026-12-27, *"아직 연결되지 않은게 있다고 대화 유도해놓고 이따구면 좀...ㅎ"*
+(home said one of the saves is not connected yet, offered "이 내용으로
+대화하기", and the chat arrived empty with a grey apology over the bar).
+Cause: the bubble's foot offered a chat under EVERY line and sent the said
+SENTENCE as the subject (`Home.tsx`, the generic foot), while the server
+opens a chat only on a stored line, principle or save, a catalogue prompt,
+or the day's sentence in its own wording (`conversation-opening.ts`,
+`prepareConversationOpening`; `routes/conversations.ts` answers 409). Three
+kinds died that way: the unconnected-save line, the day's activity sentence
+in Korean, and the creature's own offer. **A line offers a chat only if the
+chat can open on it** (`lib/chat-offer.ts`): the unconnected-save line opens
+on the newest save nothing cites and that is older than the field's three
+days; "still on your mind" on the newest save of the last two weeks; the
+day's sentence on the newest save; the creature's offer opens a new chat;
+a status, a date, a trouble and the quiet lines offer none. The save is
+read whole at the press, so its words are the ones the server holds; a save
+gone since opens a new chat, never an apology. **REPLACES "no matter what
+the character is saying, clicking on what it says should open up a chat"
+for lines with nothing stored behind them.** Held by
+`test/chat-from-line.test.tsx`, which walks every kind through the server's
+own rule and keeps a control that still lands on the gone state. Where
+else, not changed: the waiting page's line in `PrinciplesGround` still sends
+its sentence (it is a catalogue prompt, so it opens); not verified against
+the founder's real data.
+
 ---
 
 ## Law 2 — Every surface you can enter has a visible way out, and it costs one press
@@ -455,6 +480,27 @@ group" (2026-12-15).** Held by `routes/chat-stands.db.test.ts`,
 the pill at 102 to 288 with neither circle, and at 102 to 288 with Chat
 alone at 296 to 360. Not verified: against a live stack.
 
+2026-12-27, the new chat page, *"이것도 항상 suggested convo starter 몇개
+추천해줘"*: the empty chat was a creature over an empty field. It now
+offers up to four things to begin on, each made from what the person
+already stored: the line home says (as the question its writer stored
+beside it, else the line), a principle they hold, their newest save, and a
+save three weeks old or older, each quoting their own words
+(`api/lib/conversation-starters.ts`). No model is called and nothing is
+written when the page opens; the question is asked when a row is pressed,
+by the path "Chat about this" uses. Never another profile's, never a save
+left out of memory or deleted, never the subject of one of the three newest
+chats; read once per opening of the page. With nothing saved there is
+nothing true to offer, so none are shown. **REPLACES the removal of the
+three starter pills ("so many different buttons that I have no idea what
+its supposed to do"): those were fixed sentences about anyone, each SENT
+as the person's message; these are the person's own things and a press
+only opens a chat on one.** And one placeholder for the one bar: the empty
+chat's field read "무슨 생각 중이에요?" and every other chat's "메시지
+입력"; it is "메시지 입력" everywhere (**REPLACES 2026-12-26 "the field
+asks"**). Held by `conversation-starters.db.test.ts` and
+`test/chat-from-line.test.tsx`.
+
 ---
 
 ## Law 5 — The product is one material, and every surface wears it
@@ -759,6 +805,29 @@ exists (measured: fifteen requests, none of them about chats), so that
 chat is reached only by typing a question; drawing the circle for it needs
 the server to say so on a read home already makes.
 
+2026-12-27, *"이 내용으로 대화하기 눌렀을때 이건 좀 이상한데?"* (the chat a
+top-of-mind line opens). Measured at 1440x900 before: the line at the top
+left corner at 13px in soft ink, starting at x380 while the bar starts at
+x440; its saves as one-line cards (home's are two lines); the waiting
+lights at y744, some 700px under the line; and home had shown the line
+with no saves while the chat showed two. Now: the line at `--t-read` in
+full ink; **home's own tiles under it (`GroundSaves`, the words home
+showed)**; **one column, the bar's** (`--chat-measure` is `--bar-width`
+here, **REPLACING the 680px chat measure of 2026-11-30**; subject, thread
+and bar start at x440 and are 560 wide); the lights directly under the
+saves and the question arriving in that same place (y241, no jump). The
+server reads the chat's saves by home's rule (`loadGroundSaves`), so the
+two surfaces agree, including on none. **REPLACES "small" in 2026-12-26's
+"the line small at the top".** The gone state (a save deleted in another
+tab) was a grey run-on line in an empty page: it is the creature at the
+empty chat's size with one sentence in its bubble and the way on as the
+word at the bubble's foot; what was typed stays. When the question cannot
+be made, one line says so where it would have stood (trouble has one
+place); it no longer says "your message is still here" about a message
+nobody sent. No creature was added to a chat with a subject (2026-12-26
+stands). Held by `test/chat-from-line.test.tsx` and
+`conversation-opening-grounds.db.test.ts`.
+
 ---
 
 ## Law 6 — Nothing moves unless the user moved it, and nothing is measured once
@@ -1000,6 +1069,15 @@ the line unless a yes holds it; a save that is edited (not deleted) under
 the line still waits for the day's refresh; a lead written before pairs
 were stored has no stored saves, so losing one of its saves still waits.
 
+2026-12-27, the same chat: between the press and the question the lights
+were drawn in three places and switched off twice (bottom of the page, off,
+over the bar, off, over the bar). They are one drawing in one place from
+the first frame to the question. The opening is asked for at the press
+(`lib/opening-ahead.ts`), not after the page has mounted and read the list
+of chats, and the page shows its subject from what home already held
+instead of waiting for the server to repeat it. The starters on the new
+chat page are read once and do not change while the page is looked at.
+
 ---
 
 ## Law 7 — A ruling is applied to the class, not the instance it was pointed at
@@ -1071,6 +1149,13 @@ two). And "the second line changes its words without a press" was reported
 on one line; the first line did the same thing for the same reason, and so
 did the bar (Law 6). **A fault reported on one line is looked for on every
 line that gets its words the same way.**
+
+2026-12-27, *"아직 연결되지 않은게 있다고 대화 유도해놓고 이따구면 좀"*:
+reported on the unconnected-save line; the day's sentence and the
+creature's own offer died the same way for the same reason, and status
+lines ("저장했어요", a failure) carried the same control. All of them are
+decided by one rule now (`lib/chat-offer.ts`), and the test lists every
+kind of line home can say rather than the one that was reported.
 
 ---
 

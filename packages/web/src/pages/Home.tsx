@@ -1,6 +1,6 @@
 import type {OpeningSelection} from '../lib/conversation-opening';
 import {askAhead} from '../lib/opening-ahead';
-import {chatOfferFor, type ChatOffer, type SaidLine} from '../lib/chat-offer';
+import {chatOfferFor, selectionForSave, type ChatOffer, type SaidLine} from '../lib/chat-offer';
 import {fetchInspiration} from '../lib/api';
 import { startJourney } from '../lib/journey-performance';
 import { ReadingBubbleText } from '../components/ReadingBubbleText';
@@ -6665,6 +6665,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
      and pinned to the chat (its id goes with the first send, so the reply
      reads it); a line is WAKA's first turn. */
   const chatScopeRef = useRef(storageScope); chatScopeRef.current = storageScope;
+  /* A new chat begun on something else is a different page, not the same
+     one with new props: a starter pressed IN the empty new chat must mount
+     the chat afresh, or the page keeps the empty chat's state and asks for
+     the opening a second time (measured 2026-12-27). */
+  const [openerTurn, setOpenerTurn] = useState(0);
   const chatOn = useCallback((opener: { selection?:OpeningSelection;ask?: string; quote?: string; turn?: boolean; inspirationId?: string; sources?: ReadonlyArray<{ id: string; preview: string; photoId?: string | null; wordless?: boolean }>; whyOf?: Entry }) => {
     chatOpener.current = { ...opener,selection:opener.selection??(opener.ask?{locale:localeRef.current,text:opener.ask}:undefined), id: null }; chatSwap.current = true;
     /* A line's question is asked for now, at the press, not when the page
@@ -6673,6 +6678,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const from = opener.selection?.source;
     if (from && from.kind !== 'principle' && !from.question && !from.reaction && scope && navigator.onLine !== false) askAhead(scope.profileId, opener.selection!);
     setRecentInspiration(null);
+    setOpenerTurn(turn => turn + 1);
     viewNavigationRef.current.write({ ...EMPTY_VIEW, wallId: atWallRef.current.kind === 'agent' ? atWallRef.current.id : null, conversationId: 'new' });
   }, []);
   /* What the line in the bubble can open a chat on, if anything. */
@@ -6686,9 +6692,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
          and a save gone since the line was said opens a new chat instead of
          an apology. */
       const save = await fetchInspiration(offer.id, { profile: scope.profileId });
-      const text = save.text.trim();
-      if (!text) { openTalk(null); return; }
-      chatOn({ quote: text, inspirationId: save.id, selection: { locale: localeRef.current, text, source: { kind: 'inspiration', id: save.id } } });
+      const selection = selectionForSave(save, localeRef.current);
+      if (!selection) { openTalk(null); return; }
+      chatOn({ quote: selection.text, inspirationId: save.id, selection });
     } catch { openTalk(null); }
     finally { setTalking(false); }
   }, [chatOn, openTalk, talking]);
@@ -13013,7 +13019,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 under the creature, and still goes home on its own "Back to
                 now" (founder, 2026-11-12: "regardless how many times you do
                 that the back button should always go back to home"). */}
-            <ConversationPanel key={`${owner}:${talkId??'new'}:${viewNavigation.view.principleId??''}`}
+            <ConversationPanel key={`${owner}:${talkId??`new${chatOpener.current?.id===null&&chatOpener.current.selection?.source?openerTurn:''}`}:${viewNavigation.view.principleId??''}`}
               scope={conversationScope} id={talkId}
               initialPrincipleId={!talkId&&viewNavigation.view.principleId?viewNavigation.view.principleId:undefined}
               initialConversation={committedTalk.current?.row} locale={locale}

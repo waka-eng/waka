@@ -1187,7 +1187,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                 the only sign, and nobody who has just pressed Send looks there. */}
             {/* THE QUESTION DID NOT COME: one line where it would have stood
                 (law 5, "Trouble has one place"), and the field is free. */}
-            {openerTrouble&&aboutLine&&!conversation?.messages.length&&!sending?<p className="chat-notice" role="status">{say('worldConversationOpenerFailed')}</p>:null}
+            {openerTrouble&&!conversation?.messages.length&&!sending?<p className="chat-notice" role="status">{say('worldConversationOpenerFailed')}</p>:null}
             {waitingVisible?<div className="chat-waiting" data-phase={busy&&sending?'sending':'waiting'} role="status" aria-live="polite">
               <span className="chat-said" aria-hidden="true">WAKA</span>
               <div className="chat-thinking"><span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span>

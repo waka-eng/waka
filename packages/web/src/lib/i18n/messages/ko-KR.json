@@ -329,7 +329,7 @@
   "worldConversationContinueWithoutOpening": "그냥 대화하기",
   "worldConversationOpeningReadFailed": "그 내용을 불러오지 못했어요.",
   "worldStarterPrinciple": "“{words}” 요즘도 그래요?",
-  "worldStarterNewest": "“{words}” 이건 왜 남겼어요?",
+  "worldStarterNewest": "“{words}” 이건 왜 저장했어요?",
   "worldStarterEarlier": "“{words}” 지금도 그렇게 생각해요?",
   "worldStartersLabel": "이런 얘기부터 해볼까요",
   "worldConversationOpenerFailed": "이번엔 질문을 떠올리지 못했어요. 먼저 말해 주세요.",

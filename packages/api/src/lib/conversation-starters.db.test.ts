@@ -44,7 +44,7 @@ it('with a line, a principle, a new save and an old one: one of each, in that or
   expect(got[2]).toMatchObject({kind:'inspiration',text:'Ship before it feels ready.',say:'“Ship before it feels ready.” What made you save this?'});
   expect(got[3]!.say).toBe('“A cabin with no signal sounds perfect.” Do you still think so?');
   expect(got.some(row=>row.id===first),'a second line crowded the list').toBe(false);
-  expect((await read(p,'ko-KR'))[2]!.say).toBe('“Ship before it feels ready.” 이건 왜 남겼어요?');
+  expect((await read(p,'ko-KR'))[2]!.say).toBe('“Ship before it feels ready.” 이건 왜 저장했어요?');
 });
 it('a line with no stored question is said as the line itself',async()=>{
   const p=await person('plain');await line(p,'You want the city and the quiet at once.');

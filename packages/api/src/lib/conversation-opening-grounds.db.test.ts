@@ -42,7 +42,7 @@ const chat=async(p:{profileId:string;entryId:string})=>{
   expect(binding,'the line could not be opened at all').not.toBeNull();
   const view=await projectConversationOpening(t.db as never,p.profileId,binding);
   expect(view?.available).toBe(true);
-  return (view?.sources??[]).map(row=>row.id);
+  return ((view as {sources?:Array<{id:string}>}|null)?.sources??[]).map(row=>row.id);
 };
 
 it('shows the saves home shows, in home’s order, when the line stands on a save from each signal',async()=>{
