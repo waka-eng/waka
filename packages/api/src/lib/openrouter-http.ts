@@ -121,13 +121,29 @@ export function stripJsonFence(text: string): string {
   return fenced ? fenced[1]!.trim() : trimmed;
 }
 
-/** Only restrictive overrides are supported; omission retains account policy.
- * A request never disables an account-level privacy requirement. */
+/**
+ * What every OpenRouter request says about the person's data.
+ *
+ * THE SAFE SETTING IS THE DEFAULT (security review, 2026-12-27). Until then
+ * `data_collection: deny` went out only when a deploy variable was set, and
+ * the road's own default lets providers that keep and learn from prompts
+ * answer. Now every request refuses them unless
+ * `WAKA_OPENROUTER_DATA_COLLECTION=account` says, in so many words, to leave
+ * the choice to the account's setting (a local machine's choice: the stage
+ * policy accepts only `deny`). Deny is what the production embedding cutover
+ * already requires of the pinned route. Retention is not defaulted on: a
+ * zero-retention filter can leave a pinned route with no provider at all,
+ * and that cannot be shown safe without a live call, so
+ * `WAKA_OPENROUTER_REQUIRE_ZDR=1` stays an explicit choice.
+ *
+ * Only restrictive preferences are ever sent: a request never disables an
+ * account-level privacy requirement.
+ */
 export function openRouterPrivacyPreferences(){
   const collection=process.env.WAKA_OPENROUTER_DATA_COLLECTION,zdr=process.env.WAKA_OPENROUTER_REQUIRE_ZDR;
-  if(collection!==undefined&&collection!==''&&collection!=='deny')throw new Error('OpenRouter data-collection policy must be deny or unset');
+  if(collection!==undefined&&collection!==''&&collection!=='deny'&&collection!=='account')throw new Error('OpenRouter data-collection policy must be deny, account or unset');
   if(zdr!==undefined&&zdr!==''&&zdr!=='0'&&zdr!=='1')throw new Error('OpenRouter retention policy must be 0, 1 or unset');
-  return {...(collection==='deny'||zdr==='1'?{data_collection:'deny' as const}:{}),...(zdr==='1'?{zdr:true as const}:{})};
+  return {...(collection!=='account'||zdr==='1'?{data_collection:'deny' as const}:{}),...(zdr==='1'?{zdr:true as const}:{})};
 }
 
 /** A status-only failure lets media adapters retain their retry policy. */
