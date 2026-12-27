@@ -736,6 +736,43 @@ things"*): a month of deletes at most is read, not searched. Replaces "Trash
 keeps its field" (2026-12-27, the past-chats pass). Held by
 `test/saves-rows.test.tsx` and `test/deleted-shelf.test.tsx`.
 
+2026-12-27, first run, *"onboarding도 더 공감되고 이쁘고 좋게 만들 수 있으면
+고쳐봐"*, *"제발 one shot하지 말고 explore broadly"*, and the same day, of saves
+shown under a sentence, *"now two things to read"*. Walked as a stranger at
+390 and 1440 in both languages, the first run never said anything a
+first-year would call their own. The hello introduced the app ("Hi. I'm
+WAKA.") and gave an instruction before a reason ("Save what stays with
+you."). Home then asked two things before one save: first for what was saved
+in other apps (Photos, Files, Not now), then "What's something that recently
+inspired you?", which asks a person to recall something and to judge it
+worthy. The first save was answered "Nothing like this yet. I'll keep it
+close.", which is true of a first save and says nothing. Six ways to spend
+the first two minutes were written and three were built as pictures
+(the first save before the account; three example saves and a connection
+"found"; one question a person can answer). The first reverses "account
+first" (2026-12-14) and needs an answer to outlive a reload before an account
+exists; the second is the tour that was removed on 2026-12-26 and shows an
+insight nobody earned. What shipped is the third, cut down again to one thing
+to read on each screen: the hello is one sentence that starts from the habit
+(things screenshotted and forgotten) and says the one thing WAKA does with
+them; with nothing saved the creature says one sentence that names what they
+already have (a screenshot, something someone said) and the bar's photo
+button is lit; the bring-in ask waits for the first save; and the very first
+save is answered with what a second one makes possible. No
+request and no model call is added. **Before a person has saved anything, the
+only thing worth saying is something they already know about themselves.**
+Replaced: "one sentence and one line" for the hello (2026-12-26); "a new
+person is asked on landing: Photos, Files, Not now" for a home with nothing
+saved (2026-11-27, flow A); the first ask's words (2026-12-15). A version
+with three foot words under the question (a screenshot, words I heard, a
+thought) was built and taken out the same day: four things to read. Where
+else: the account page still has a line under its sentence; a person who
+arrives with an account (the door, a join link, the share sheet) is still
+shown the hello once, with Start; after the bring-in ask is answered, a
+home with one or two saves says "아직은 할 말이 없어요…" and nothing about
+what a next save would do. Not verified: on a phone with a real keyboard, or
+against a live stack.
+
 ---
 
 ## Law 5 — The product is one material, and every surface wears it

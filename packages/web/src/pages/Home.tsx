@@ -5920,7 +5920,16 @@ const RETRY_READ_LIMIT_MS = 20_000;
        behind them, since the reading is the product and the ask only hurries
        it. With saves to guess from, it also waits for the first ask for a
        hunch to answer, so it never stands for a moment and is then replaced. */
-    !lead && !hunch && (savedCount === 0 || hunchAsked) &&
+    /* NOT BEFORE THE FIRST SAVE (2026-12-27, "onboarding도 더 공감되고 이쁘고
+       좋게 만들 수 있으면 고쳐봐"; the same day, "now two things to read").
+       A person who had saved nothing met this ask first and the ask for a
+       first save only after answering it: two things to read before one
+       save. With nothing saved the creature says ONE sentence, which names
+       what a first-year already has (a screenshot, something someone said),
+       and the bar's photo button is lit as this ask's Photos door. Bringing
+       in is asked once there is a save of theirs. REPLACES "a new person is
+       asked on landing" (2026-11-27, flow A) for a home with nothing saved. */
+    !lead && !hunch && savedCount > 0 && hunchAsked &&
     /* NOR OVER A QUESTION ALREADY ASKED: a pattern still forming is asked in
        the bubble ("Yes" / "Not really"), and it is never hidden (final review,
        2026-11-27). */
@@ -6871,7 +6880,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       there is nothing like it yet. An earlier save alone leaves "Saved",
       unless it is the one that was told it would be kept close: then the
       line says so, in the words that promise used. */
-  const keptReaction = keptLink?.why ?? (keptLink?.kept ? say('worldBubblePromiseKept') : keptMoment?.kind === 'first' ? say('worldBubbleFirstOfKind') : null);
+  const keptReaction = keptLink?.why ?? (keptLink?.kept ? say('worldBubblePromiseKept') : keptMoment?.kind === 'first' ? say(savedCount === 1 ? 'firstSaveLine' : 'worldBubbleFirstOfKind') : null);
   /* ═══ ONE QUESTION, OR NONE (founder, 2026-12-06: "right after saving only
      if it is high quality question (dont ask if not high quality). also no
      penalization for not saving. once saved, that should end experience,
@@ -12880,7 +12889,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
             photoDisabled: !composerDraft.available,
             /* While the creature asks for photos, the bar's photo button is
                lit: it is the same door once the ask is answered. */
-            photoLit: askToImport,
+            photoLit: askToImport || asksForFirst,
           }}
           /* NO ROUND CHAT WITH NOTHING SAVED (founder, 2026-12-26: "Every
              single text and design component must earn its place"): there is
