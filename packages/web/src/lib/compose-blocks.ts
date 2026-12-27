@@ -11,7 +11,8 @@
  * attachments. What the page draws is read out of the words by these
  * conventions, so the server and every reader see exactly what was written:
  *
- *   the first line            the title, drawn large, on the opened page
+ *   (the first line is words like every other line: founder, 2026-12-27,
+ *    "i dont want first sentence to be big title like this")
  *   a line starting "> "      a quote
  *   a line that is one url    a link card
  *
@@ -34,7 +35,6 @@
 export interface Placement { afterChar: number; ids: string[] }
 
 export type ComposeBlock =
-  | { kind: 'title'; start: number; end: number; value: string }
   | { kind: 'text'; start: number; end: number; value: string }
   | { kind: 'quote'; start: number; end: number; value: string; prefix: number }
   | { kind: 'link'; start: number; end: number; url: string }
@@ -43,7 +43,7 @@ export type ComposeBlock =
       words. It has no text of its own yet: typing into it adds a new line. */
   | { kind: 'tail'; start: number; end: number; value: '' };
 
-export type EditableBlock = Extract<ComposeBlock, { kind: 'title' | 'text' | 'quote' | 'tail' }>;
+export type EditableBlock = Extract<ComposeBlock, { kind: 'text' | 'quote' | 'tail' }>;
 
 const LINK_LINE = /^\s*(https?:\/\/[^\s<>"']+)\s*$/i;
 const QUOTE_LINE = /^> ?/;
@@ -56,7 +56,7 @@ export function linkLineUrl(line: string): string | null {
 }
 
 export function isEditable(block: ComposeBlock): block is EditableBlock {
-  return block.kind === 'title' || block.kind === 'text' || block.kind === 'quote' || block.kind === 'tail';
+  return block.kind === 'text' || block.kind === 'quote' || block.kind === 'tail';
 }
 
 /** The line a character offset is on (an offset on a line break belongs to
@@ -74,7 +74,7 @@ function lineOf(text: string, offset: number): number {
  * excluded), so an edit in any block is an edit to the one string the draft
  * stores. A media block has no text: it stands between lines.
  *
- * Consecutive plain lines after the title are ONE block, unless media stand
+ * Consecutive plain lines are ONE block, the first line included, unless media stand
  * between them: one field for a paragraph run keeps typing, selection and
  * the Korean IME inside a single element.
  */
@@ -102,8 +102,7 @@ export function composeBlocks(text: string, placements: readonly Placement[] = [
     else if (QUOTE_LINE.test(line)) {
       const prefix = line.startsWith('> ') ? 2 : 1;
       blocks.push({ kind: 'quote', start, end, value: line.slice(prefix), prefix });
-    } else if (index === 0 && !after.has(-1)) blocks.push({ kind: 'title', start, end, value: line });
-    else {
+    } else {
       const last = blocks[blocks.length - 1];
       if (last?.kind === 'text') { last.end = end; last.value = text.slice(last.start, end); }
       else blocks.push({ kind: 'text', start, end, value: line });
@@ -111,7 +110,7 @@ export function composeBlocks(text: string, placements: readonly Placement[] = [
     media(index, end);
   });
   /* A PAGE ALWAYS HAS SOMEWHERE TO WRITE NEXT. After a picture, a link, a
-     quote or a title alone, a field follows that is not yet a line. */
+     quote, a field follows that is not yet a line. */
   const last = blocks[blocks.length - 1];
   if (!last || last.kind !== 'text') blocks.push({ kind: 'tail', start: text.length, end: text.length, value: '' });
   return blocks;
@@ -125,8 +124,7 @@ function blockOffset(block: EditableBlock): number {
 /** The whole text after `block` was edited to `value`, and where the caret is. */
 export function editBlock(text: string, block: EditableBlock, value: string, caret: number): { text: string; caret: number } {
   if (block.kind === 'tail') {
-    /* The tail is always a new line: on an empty page line one is the
-       title's, and words typed under it are body, not title. */
+    /* The tail is always a new line under what the page ends on. */
     return { text: text + '\n' + value, caret: text.length + 1 + caret };
   }
   const offset = blockOffset(block);

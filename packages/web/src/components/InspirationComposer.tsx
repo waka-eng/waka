@@ -370,6 +370,13 @@ export function InspirationComposer(props: {
   noteBar?: { mic: ReactNode; save: ReactNode; state: ReactNode };
   /** A file through the file door (a PDF, a document), beside the photo. */
   onDocuments?: (files: File[]) => void;
+  /** Files were dropped while the page could not take them (a save in
+      flight): said, never dropped silently. */
+  onRefusedDrop?: () => void;
+  /** Files dropped on the page: pictures and other files together, each
+      sent to its own door by the page that owns the doors. Without it a
+      drop goes where a picked picture goes. */
+  onDropped?: (files: File[]) => void;
   /** What the server read off the large photo, when it has said (seam). */
   readWords?: ReadWords | null;
   /** Correct those words; absent, Fix is not offered. Resolves to an outcome. */
@@ -553,8 +560,9 @@ export function InspirationComposer(props: {
      lines or 220 characters, a second attachment, a quote or a link card,
      a picture that leads, or a press on "Open as a page". Once open it stays
      open for that draft; motion carries the paper from where it is
-     (`claims.css`), at once with reduced motion. A short first line, when
-     more follows it, is drawn larger on the open page, unasked. */
+     (`claims.css`), at once with reduced motion. No line is drawn as a
+     title, open or not (founder, 2026-12-27: "i dont want first sentence to
+     be big title like this"). */
   const wordLines = props.text.split('\n');
   const extras = props.media.filter(item => !item.id.startsWith('text-link:') && item.type !== 'link').length;
   const leadsWithPicture = (props.placements ?? []).some(placement => placement.afterChar < 0
@@ -576,8 +584,6 @@ export function InspirationComposer(props: {
   /* A different draft starts as what it is, quick or open. */
   const openedFor = useRef(props.draftKey);
   useEffect(() => { if (openedFor.current !== props.draftKey) { openedFor.current = props.draftKey; setOpened(grown); } }, [props.draftKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  const firstLine = wordLines[0] ?? '';
-  const titled = opened && firstLine.trim().length > 0 && firstLine.length <= 80 && props.text.includes('\n');
   const page = useRef<ComposeActions>(null);
   const [more, setMore] = useState(false);
   /* Under 375px (see the stylesheet's MEASURED note), Camera is in More. */
@@ -625,7 +631,7 @@ export function InspirationComposer(props: {
     }}
     onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) overheadOff(); }}
     onDragEnd={overheadOff}
-    onDrop={event => { overheadOff(); if (event.dataTransfer.files.length) { event.preventDefault(); if (!blocked) props.onFiles([...event.dataTransfer.files]); } }}>
+    onDrop={event => { overheadOff(); if (event.dataTransfer.files.length) { event.preventDefault(); if (!blocked) (props.onDropped ?? props.onFiles)([...event.dataTransfer.files]); else props.onRefusedDrop?.(); } }}>
     {/* ═══ AND NOW IT SAYS SO (founder, 2026-11-30, choosing "Dump
         anything") ═══ A soft dashed line over the whole page, with the one
         sentence that says what it takes, while something is held over it
@@ -656,11 +662,11 @@ export function InspirationComposer(props: {
     </div> : null}
     {/* ═══ THE PAGE (founder, 2026-11-30: "a notion page where I really want
         to fill it in", "make it easy to dump anything") ═══════════════════
-        The words, an optional big first line once it is a page, and every
+        The words, every line alike, and every
         picture, link, recording and file where it was added. See
         `ComposeBlocks` and `lib/compose-blocks.ts`. */}
     {props.listening ? null : <ComposeBlocks text={props.text} media={props.media} placements={props.placements} onPlacements={props.onPlacements ?? (() => undefined)} onTextFrom={props.onTextFrom} onChatPasted={props.onChatPasted} draftKey={props.draftKey} restoreCaret={props.restoreCaret} locale={props.locale} readOnly={blocked}
-      titled={titled} actions={page}
+      actions={page}
       inputRef={props.inputRef} onText={props.onText} onKeyDown={props.onKeyDown}
       onFiles={files => { if (!blocked) props.onFiles(files); }}
       onSlash={slash}
