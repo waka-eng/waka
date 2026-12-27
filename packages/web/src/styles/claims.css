@@ -8055,13 +8055,25 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
    empty"; founder, 2026-11-30: "Aren't we wasting so much space on the
    right?"): on a desk a picture's card hugs its pictures and its words, up
    to the column. A card of words alone keeps the column. */
+/* ═══ ONE ROW, ONE WIDTH; A PICTURE IS A THUMBNAIL IN IT (2026-12-27, on
+   the 1040 measure; founder, of this list: "this design is ugly", "simple
+   design is best design… apple style") ═══ On the wide column a picture
+   with one line of words was a 210px card that was mostly empty, and since
+   a picture's card hugged what it held, a picture-only card was 190 wide
+   and the next 580: ragged right edges all down the day. Three treatments
+   were drawn (board: thumbnail beside the words; words left and thumbnail
+   right; pictures as bare tiles in a grid) and the first is built: every
+   row takes the column, and a picture stands at the row's start as a
+   thumbnail the height of two lines, the words beside it. A save of several
+   pictures shows its first three. One frame from the first paint, as
+   before. Replaces "the card is as wide as what it holds" and the 130 /
+   160 / 190px frames (audit SAV-02 and 2026-11-30); a phone keeps its own
+   frames (below). */
 .waka-days-card {
-  --frame-w: 130px; --frame-h: 170px;
+  --frame-w: var(--sp-48); --frame-h: var(--sp-48);
 }
-.waka-days-saves > li > .waka-list-row.waka-days-save--picture { flex: 0 1 auto; width: fit-content; max-width: 100%; }
-/* The words stand beside one picture and wrap in what the column leaves;
-   beside several they go under once they no longer fit. */
-.waka-days-card .waka-list-row.waka-days-save--picture:has(.waka-days-frame:only-child) { flex-wrap: nowrap; }
+.waka-days-saves > li > .waka-list-row.waka-days-save--picture { flex: 1 1 auto; width: auto; flex-wrap: nowrap; align-items: center; gap: var(--sp-16); }
+.waka-days-card .waka-days-frame:nth-child(n + 4) { display: none; }
 .waka-days-frame {
   flex: none; display: block; width: var(--frame-w); height: var(--frame-h);
   border-radius: var(--r-thumb); overflow: hidden;
@@ -8084,8 +8096,8 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 .waka-days-kept-words { display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--sp-2); min-width: 0; }
 .waka-days-kept .waka-list-lead.waka-thread-words { -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
 .waka-days-card .waka-list-lead.waka-days-words { flex: 1 1 320px; max-width: 720px; }
-/* Beside a picture the words have its height to fill. */
-.waka-days-card .waka-days-save--picture .waka-days-words { flex: 0 1 auto; -webkit-line-clamp: 5; line-clamp: 5; }
+/* Beside a thumbnail the words have its height: two lines. */
+.waka-days-card .waka-days-save--picture .waka-days-words { flex: 1 1 auto; -webkit-line-clamp: 2; line-clamp: 2; }
 .waka-days-end { height: 1px; }
 /* The past chats wear the same thread on their own page, which has its own
    gutter; a step of air between the search and the first day. */
@@ -8126,23 +8138,9 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 :is(.waka-days-month-top, .waka-days-top.waka-days-pin, .waka-days-top--held)::before { opacity: 0; transition: opacity 160ms var(--ease-settle); }
 :is(.waka-days-month-top, .waka-days-top.waka-days-pin, .waka-days-top--held)[data-held]::before { opacity: 1; transition: none; }
 
-/* Pictures: on a desk every one, in a row that wraps across the column. */
-.waka-days-pictures { display: flex; flex: 0 1 auto; flex-wrap: wrap; gap: var(--sp-12); max-width: 100%; }
+/* Pictures: on a desk the first three, as thumbnails at the row's start. */
+.waka-days-pictures { display: flex; flex: none; flex-wrap: nowrap; gap: var(--sp-6); max-width: 100%; }
 
-/* MEASURED 2026-11-30 at 1280x800, 1600x1000 and 2000x1150 (founder at
-   2000px: "Aren't we wasting so much space on the right?"): at 1280px the
-   column holds a 160px picture and a full line of words beside it; at
-   1600px the pictures grow to 190px, which is where a phone screenshot's
-   text starts to read at a glance. The column is `--wide` (1040) at every
-   desk width since 2026-12-27 (decision 1); it was 920, and 1120 past 1600. */
-@media (min-width: 1280px) {
-  .waka-days-card { --frame-w: 160px; --frame-h: 210px; }
-}
-/* MEASURED 2026-11-30 at 1600x1000 and 2000x1150: the 190px frames (see
-   above). */
-@media (min-width: 1600px) {
-  .waka-days-card { --frame-w: 190px; --frame-h: 250px; }
-}
 /* The pinned top and its search glyph are a phone's (below). */
 .waka-days-month-mark { display: none; }
 .waka-days-find-open {
@@ -8211,19 +8209,19 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   .waka-days-knot { top: calc(env(safe-area-inset-top) + var(--days-top-h, 0px) + var(--sp-6)); margin-top: var(--sp-6); }
   .waka-days-day:not(:last-child)::before { left: 65px; --thread-light: var(--sp-10); }
   .waka-days-saves { gap: var(--sp-18); padding-left: var(--sp-14); }
-  .waka-days-card .waka-list-row.waka-days-save { flex-direction: column; flex-wrap: nowrap; gap: var(--sp-10); width: auto; }
+  .waka-days-card .waka-list-row.waka-days-save, .waka-days-saves > li > .waka-list-row.waka-days-save--picture { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: var(--sp-10); width: auto; }
+  /* a phone's row of pictures scrolls sideways, so it holds them all */
+  .waka-days-card .waka-days-frame:nth-child(n + 4) { display: block; }
   .waka-days-pictures {
     flex-wrap: nowrap; gap: var(--sp-8); max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain;
     scroll-snap-type: x proximity; scrollbar-width: none;
   }
   .waka-days-pictures::-webkit-scrollbar { display: none; }
   /* The phone's frames as they were: one size, the rest a little narrower. */
-  .waka-days-frame { width: 88px; height: 112px; border-radius: var(--sp-12); scroll-snap-align: start; }
+  .waka-days-frame { flex: none; width: 88px; height: 112px; border-radius: var(--sp-12); scroll-snap-align: start; }
   .waka-days-frame + .waka-days-frame { width: 70px; }
   .waka-days-frame[data-tall] > .waka-days-photo > img { object-position: center; }
   /* On a phone a card is the column's width, whatever it holds. */
-  .waka-days-saves > li > .waka-list-row.waka-days-save--picture { flex: 1 1 auto; width: auto; }
-  .waka-days-card .waka-list-row.waka-days-save--picture:has(.waka-days-frame:only-child) { flex-wrap: nowrap; }
   .waka-list-lead.waka-thread-words { font-size: var(--t-body); }
   .waka-days-card .waka-list-lead.waka-days-words,
   .waka-days-card .waka-days-save--picture .waka-days-words { flex: none; max-width: none; -webkit-line-clamp: 3; line-clamp: 3; }
