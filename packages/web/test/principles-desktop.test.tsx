@@ -120,7 +120,7 @@ describe("the first principle, found and not yet answered (the founder's screens
       expect(asked.className).toBe(alone.firstElementChild!.className);
       expect(answers(asked)).toEqual(answers(alone));
       expect(answers(asked)).toEqual(locale === "ko-KR" ? ["yes:맞아요", "not-quite:조금 달라요", "no:아니에요"] : ["yes:Yes", "not-quite:Not quite", "no:No"]);
-      expect(asked.querySelector(".jar-char-bubble-of")?.textContent).toBe(locale === "ko-KR" ? "이게 나인가요?" : "Is this you?");
+      expect(asked.querySelector(".jar-char-bubble-of")?.textContent).toBe(locale === "ko-KR" ? "맞는 것 같아요?" : "Is this you?");
       expect(times(STATEMENT)).toBe(1);
       expect(order()).toEqual(["bubble", "creature"]);
       /* What it stands on: the person's save, as the shared save card; never the statement, never the machine's note. */
