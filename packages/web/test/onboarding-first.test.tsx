@@ -177,15 +177,15 @@ afterEach(() => {
 describe("a signed-out visitor", () => {
   it("lands on onboarding's first screen, which carries the only sign-in line", async () => {
     const page = await render("/");
-    expect(page.textContent).toContain("Hi. I’m WAKA.");
-    expect(page.textContent).toContain("Save what stays with you.");
+    expect(page.textContent).toContain("Screenshots you never reopen?");
+    expect(page.textContent).toContain("Leave them here. I’ll link them.");
     expect(button("Begin")).toBeDefined();
     expect(button("Sign in")).toBeDefined();
     expect(page.textContent).not.toContain("Create account");
     /* ONE VOICE (2026-12-26): what it does is the line under its hello, in
        its own bubble, never a headline beside it */
-    expect(page.querySelector(".onb-say h1")?.textContent).toBe("Hi. I’m WAKA.");
-    expect(page.querySelector(".onb-say .onb-say-note")?.textContent).toBe("Save what stays with you.");
+    expect(page.querySelector(".onb-say h1")?.textContent).toBe("Screenshots you never reopen?");
+    expect(page.querySelector(".onb-say .onb-say-note")?.textContent).toBe("Leave them here. I’ll link them.");
     expect(page.querySelectorAll("h1")).toHaveLength(1);
     expect(page.querySelector(".onb-skip, .onb-dots"), "Skip or dots on the first screen").toBeNull();
   });
@@ -202,13 +202,13 @@ describe("a signed-out visitor", () => {
     expect([...page.querySelectorAll(".onb-foot-line button")].map((choice) => choice.textContent)).toEqual(["Other ways", "I’m new here"]);
     expect(page.querySelector(".waka-surface-back"), "a back arrow came back to the corner").toBeNull();
     await press("I’m new here");
-    expect(page.textContent).toContain("Hi. I’m WAKA.");
+    expect(page.textContent).toContain("Screenshots you never reopen?");
 
     await press("Sign in");
     expect(page.querySelector("h1")?.textContent).toBe("Welcome back.");
     await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
     await flush();
-    expect(page.textContent).toContain("Hi. I’m WAKA.");
+    expect(page.textContent).toContain("Screenshots you never reopen?");
   });
 
   it("keeps nothing in a corner: Sign in and the other language share one line under Begin", async () => {
@@ -251,7 +251,7 @@ describe("a signed-out visitor", () => {
     expect(page.textContent).not.toContain("Nothing is kept until you make one."); /* Law 4: Not now explains nothing */
     await press("Not now");
     await settle(300);
-    expect(page.textContent).toContain("Hi. I’m WAKA.");
+    expect(page.textContent).toContain("Screenshots you never reopen?");
   });
 });
 
@@ -275,7 +275,7 @@ describe("making the account, then home", () => {
     expect(currentKeep()).toBeNull();
     expect(page.querySelector("#onboarding-title")?.textContent).toBe("What should I call you?");
     await name(page);
-    expect(page.textContent).not.toContain("Save what stays with you.");
+    expect(page.textContent).not.toContain("Leave them here. I’ll link them.");
     expect(page.querySelector("textarea"), "a question came back").toBeNull();
     await until(atHome);
     expect(page.textContent).toContain("HOME");
@@ -290,7 +290,7 @@ describe("making the account, then home", () => {
     const page = await render("/onboarding");
     expect(page.querySelector("#onboarding-title")?.textContent).toBe("What should I call you?");
     await name(page);
-    expect(page.textContent).toContain("Save what stays with you.");
+    expect(page.textContent).toContain("Leave them here. I’ll link them.");
     expect(updateAuthProfile).not.toHaveBeenCalledWith(expect.objectContaining({ completeOnboarding: true }));
     await press("Start");
     await until(atHome);
@@ -449,7 +449,7 @@ describe("an account made but not yet answering", () => {
     await press("Start over");
     await settle(200);
     expect(currentKeep()).toBeNull();
-    expect(page.textContent).toContain("Hi. I’m WAKA.");
+    expect(page.textContent).toContain("Screenshots you never reopen?");
   });
 });
 
@@ -514,7 +514,7 @@ describe("Escape on the sign-in beat", () => {
 
     await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
     await flush();
-    expect(page.textContent).toContain("Hi. I’m WAKA.");
+    expect(page.textContent).toContain("Screenshots you never reopen?");
     await press("Sign in");
     await press("Other ways");
     expect(page.querySelector("h1")?.textContent).toBe("Welcome back.");

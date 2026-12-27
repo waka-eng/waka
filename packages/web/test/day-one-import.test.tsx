@@ -62,6 +62,14 @@ beforeEach(() => {
 });
 afterEach(() => { world?.unmount(); world = undefined; vi.useRealTimers(); });
 async function settle(ms = 100) { for (let turn = 0; turn < 8; turn += 1) { await world!.step(100); await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); } }
+/* NOT BEFORE THE FIRST SAVE (2026-12-27, "onboarding도 더 공감되고 이쁘고 좋게
+   만들 수 있으면 고쳐봐"). This REPLACES "a new person is asked on landing":
+   with nothing saved the creature asks for the first save, and that ask's
+   first foot word is this one's Photos door (`FirstAsk`,
+   `empty-home-asks.test.tsx`). The bring-in ask is the same ask, once, from
+   the first save on; so the tests of the ask itself start with one save. */
+const ASK = 'Screenshots sitting in your camera roll?';
+const ONE = { id: 'river', text: 'Walked home the long way to hear the river.', daysAgo: 1 };
 const notice = () => world!.container.querySelector('.waka-home-bar-notice')?.textContent ?? '';
 const bubble = () => world!.container.querySelector('.jar-char-bubble')?.textContent ?? '';
 const act_ = (label: string) => [...world!.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble-act')].find(b => b.textContent === label);
@@ -76,19 +84,20 @@ async function pick(door: 'photos' | 'files', files: File[]) {
 }
 
 it('asks a new person once, and Not now is remembered for this profile', async () => {
+  FACTS.inspirations = [ONE];
   world = await mountWorld(FACTS); await settle();
-  expect(bubble()).toContain('Saved things in other apps?');
+  expect(bubble()).toContain(ASK);
   expect(act_('Photos') && act_('Files') && act_('Not now'), 'the ask has no Photos, Files and Not now').toBeTruthy();
   expect(world.container.querySelector('.jar-char-bubble')?.getAttribute('data-invites'), 'a tap on the creature would light the notepad').toBeNull();
   /* One line only (founder: strip descriptive text; Photos and Files already say what comes in). */
   expect(world.container.querySelector('.jar-char-bubble .jar-char-bubble-of'), 'a second line came back under the ask').toBeNull();
   expect(world.container.querySelector('.waka-home-bar-glyph--lit'), 'the bar\'s photo door is not lit beside the ask').not.toBeNull();
   await act(async () => act_('Not now')!.click()); await settle();
-  expect(bubble()).not.toContain('Saved things in other apps?');
+  expect(bubble()).not.toContain(ASK);
   expect(world.container.querySelector('.waka-home-bar-glyph--lit')).toBeNull();
   world.unmount();
   world = await mountWorld(FACTS); await settle();
-  expect(bubble(), 'Not now was forgotten on the next visit').not.toContain('Saved things in other apps?');
+  expect(bubble(), 'Not now was forgotten on the next visit').not.toContain(ASK);
 });
 
 it('makes one save per picked photo, each with its own upload, and lands them all', async () => {
@@ -112,7 +121,7 @@ it('makes one save per picked photo, each with its own upload, and lands them al
   expect(world.container.querySelectorAll('.jar-char-bubble .chat-thinking-dots i')).toHaveLength(3);
   expect(bubble(), 'a count reached the bubble').not.toMatch(/\d/);
   expect(world.container.querySelector('.waka-home-bar-saves:not([data-none])'), 'the saves did not reach the field').not.toBeNull();
-  expect(bubble()).not.toContain('Saved things in other apps?');
+  expect(bubble()).not.toContain(ASK);
 });
 
 it('tries a failed upload once more, quietly, then leaves it out and says where the door is', async () => {
@@ -176,6 +185,7 @@ it('keeps the notice when a hunch takes the bubble, until it is pressed', async 
 /* CODE REVIEW, 2026-11-27: the inputs lived inside the ask, so a pick that
    came back after the ask had gone was lost. They live with the page now. */
 it('lands a pick that comes back after the ask has gone', async () => {
+  FACTS.inspirations = [ONE];
   world = await mountWorld(FACTS); await settle();
   expect(world.container.querySelector('.jar-char-bubble input[type="file"]'), 'a picker still lives in the bubble').toBeNull();
   await act(async () => act_('Not now')!.click()); await settle();
@@ -185,13 +195,13 @@ it('lands a pick that comes back after the ask has gone', async () => {
 });
 
 it('waits for the first ask for a hunch before asking for imports', async () => {
-  FACTS.inspirations = [{ id: 'river', text: 'Walked home the long way to hear the river.', daysAgo: 1 }];
+  FACTS.inspirations = [ONE];
   let answer!: (value: null) => void;
   vi.mocked(fetchHunch).mockImplementation(() => new Promise(resolve => { answer = resolve; }));
   world = await mountWorld(FACTS); await settle();
-  expect(bubble(), 'the ask stood before the hunch was asked for').not.toContain('Saved things in other apps?');
+  expect(bubble(), 'the ask stood before the hunch was asked for').not.toContain(ASK);
   await act(async () => answer(null)); await settle();
-  expect(bubble()).toContain('Saved things in other apps?');
+  expect(bubble()).toContain(ASK);
 });
 
 /* JOURNEYS AUDIT M4, 2026-12-06: onboarding lets a new person in after
@@ -208,13 +218,14 @@ it('says it is still reading the first answers, and keeps the ask back until the
     wait: async () => undefined,
     now: () => 0,
   };
+  FACTS.inspirations = [ONE];
   const read = requestFirstRead(VIEWER_ID, ['answer-1'], deps);
   world = await mountWorld(FACTS); await settle();
   expect(bubble()).toContain('I’m still reading what you told me.');
-  expect(bubble(), 'the ask stood in front of the first read').not.toContain('Saved things in other apps?');
+  expect(bubble(), 'the ask stood in front of the first read').not.toContain(ASK);
   await act(async () => { land(); await read; }); await settle();
   expect(bubble()).not.toContain('I’m still reading what you told me.');
-  expect(bubble()).toContain('Saved things in other apps?');
+  expect(bubble()).toContain(ASK);
 });
 
 /* FINAL REVIEW, 2026-11-27: an account that started empty asked for the hunch
@@ -237,7 +248,7 @@ it('never stands in front of a pattern the bubble is already asking about', asyn
     statementRevision: '1', from: [] }] }) as unknown as Awaited<ReturnType<typeof listClaims>>);
   world = await mountWorld(FACTS); await settle();
   expect(bubble()).toContain('You keep saving rooms with one big window.');
-  expect(bubble(), 'the ask hid the question').not.toContain('Saved things in other apps?');
+  expect(bubble(), 'the ask hid the question').not.toContain(ASK);
   expect(world.container.querySelector('.waka-home-bar-glyph--lit'), 'the ask stood behind the question').toBeNull();
 });
 
@@ -245,18 +256,34 @@ it('never stands in front of a pattern the bubble is already asking about', asyn
    answered, Settings' "Bring in inspirations from other apps" has the creature ask
    again, with the same acts, and a pick still makes one save per photo. */
 it('asks again from Settings after the day-one ask was answered, and brings each pick in as its own save', async () => {
+  FACTS.inspirations = [ONE];
   world = await mountWorld(FACTS); await settle();
   await act(async () => act_('Not now')!.click()); await settle();
-  expect(bubble()).not.toContain('Saved things in other apps?');
+  expect(bubble()).not.toContain(ASK);
   await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Settings"]')!.click()); await settle();
   const row = [...document.querySelectorAll<HTMLButtonElement>('.waka-settings-row')].find(button => button.textContent?.trim() === 'Bring in inspirations from other apps');
   expect(row, 'Settings has no door to bring saves in').toBeTruthy();
   await act(async () => row!.click()); await settle();
   expect(document.querySelector('.waka-settings-row'), 'Settings stayed open over the ask').toBeNull();
-  expect(bubble()).toContain('Saved things in other apps?');
+  expect(bubble()).toContain(ASK);
   expect(act_('Photos') && act_('Files') && act_('Not now')).toBeTruthy();
   await pick('photos', [photo('d.png'), photo('e.png')]);
   await settle(400);
   expect(vi.mocked(createInspiration).mock.calls, 'not one save per photo').toHaveLength(2);
-  expect(bubble()).not.toContain('Saved things in other apps?');
+  expect(bubble()).not.toContain(ASK);
+});
+
+it('does not ask before the first save: the first ask stands, and its first foot word is the photo door', async () => {
+  world = await mountWorld(FACTS); await settle();
+  expect(bubble()).not.toContain(ASK);
+  expect(bubble()).toContain('What keeps coming back to you lately?');
+  expect(act_('A screenshot'), 'the first ask has no door to the photo picker').toBeTruthy();
+  await pick('photos', [photo('first.png'), photo('second.png')]);
+  await settle(400);
+  expect(vi.mocked(createInspiration).mock.calls, 'not one save per photo').toHaveLength(2);
+  /* bringing photos in on day one answers the bring-in ask too: it is not asked afterwards */
+  world.unmount();
+  FACTS.inspirations = [ONE];
+  world = await mountWorld(FACTS); await settle();
+  expect(bubble(), 'asked to bring in after bringing in').not.toContain(ASK);
 });

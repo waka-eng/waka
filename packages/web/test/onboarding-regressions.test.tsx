@@ -134,7 +134,7 @@ describe("naming, when this browser keeps nothing", () => {
     await act(async () => { page.querySelector("form")!.requestSubmit(); });
     await flush();
     expect(page.querySelector('input[name="name"]')).toBeNull();
-    expect(page.textContent).toContain("Save what stays with you.");
+    expect(page.textContent).toContain("Leave them here. I’ll link them.");
     } finally { blocked.mockRestore(); }
   });
 });

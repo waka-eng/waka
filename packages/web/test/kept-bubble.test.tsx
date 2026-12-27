@@ -248,6 +248,24 @@ it('says plainly that nothing is like this yet, at once, with no lights and no m
   expect(vi.mocked(markReactionSaid).mock.calls.map(call => call[0]), 'the outcome was not counted').toEqual(['new-save']);
 });
 
+/* THE VERY FIRST SAVE (2026-12-27, "onboarding도 더 공감되고 이쁘고 좋게 만들 수
+   있으면 고쳐봐"; "post saving experiences are wow-inducing"). "Nothing like
+   this yet" is true of a first save and says nothing: there is nothing for it
+   to be unlike. What is true and useful is that it is the first, and what a
+   second one makes possible. Said only when it is the person's one save. */
+it('says of the very first save that it is the first, and what another would do', async () => {
+  const had = FACTS.inspirations;
+  FACTS.inspirations = [];
+  try {
+    vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'pending', candidates: [] });
+    world = await mountWorld(FACTS); await settle();
+    await saveWords('Glued the chair myself.');
+    await settle(50, 6);
+    expect(bubble()).toBe('Got your first one. Give me another and I’ll link them.');
+    expect(world.container.querySelector('.jar-char-bubble-thinking')).toBeNull();
+  } finally { FACTS.inspirations = had; }
+});
+
 /* THE PROMISE KEPT (founder, 2026-12-26: "i dont want to kill those
    expectations and anticipation with nothing found every time"). A save that
    was told "I'll keep it close" is come back to by a later one: the same

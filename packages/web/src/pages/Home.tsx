@@ -255,6 +255,7 @@ import {
 } from "../lib/api";
 import { FEW_SAVES, bringInImports, importAnswered, rememberImportAnswer, type ImportDoor } from "../lib/day-one-import";
 import { ImportAsk, ImportPickers } from "../components/ImportAsk";
+import { FirstAsk } from "../components/onboarding/FirstAsk";
 import { useFirstReadRunning } from "../lib/first-read";
 import { LoadingHome } from "../components/LoadingHome";
 import { ReadingPausedNotice } from "../components/ReadingPausedNotice";
@@ -5855,7 +5856,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
        behind them, since the reading is the product and the ask only hurries
        it. With saves to guess from, it also waits for the first ask for a
        hunch to answer, so it never stands for a moment and is then replaced. */
-    !lead && !hunch && (savedCount === 0 || hunchAsked) &&
+    /* NOT BEFORE THE FIRST SAVE (2026-12-27): with nothing saved the first
+       ask stands, and its first foot word is this ask's Photos door
+       (`FirstAsk`). Bringing in is offered once there is a save of theirs. */
+    !lead && !hunch && savedCount > 0 && hunchAsked &&
     /* NOR OVER A QUESTION ALREADY ASKED: a pattern still forming is asked in
        the bubble ("Yes" / "Not really"), and it is never hidden (final review,
        2026-11-27). */
@@ -6803,7 +6807,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       there is nothing like it yet. An earlier save alone leaves "Saved",
       unless it is the one that was told it would be kept close: then the
       line says so, in the words that promise used. */
-  const keptReaction = keptLink?.why ?? (keptLink?.kept ? say('worldBubblePromiseKept') : keptMoment?.kind === 'first' ? say('worldBubbleFirstOfKind') : null);
+  const keptReaction = keptLink?.why ?? (keptLink?.kept ? say('worldBubblePromiseKept') : keptMoment?.kind === 'first' ? say(savedCount === 1 ? 'firstSaveLine' : 'worldBubbleFirstOfKind') : null);
   /* ═══ ONE QUESTION, OR NONE (founder, 2026-12-06: "right after saving only
      if it is high quality question (dont ask if not high quality). also no
      penalization for not saving. once saved, that should end experience,
@@ -10857,6 +10861,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
                              and any answer gives the bubble back. */
                           <ImportAsk locale={locale} onOpen={door => (door === 'photos' ? importPhotosRef : importFilesRef).current?.click()}
                             onNotNow={() => answerImport('not_now')} />
+                        ) : asksForFirst ? (
+                          /* ═══ NOTHING SAVED: ONE QUESTION AND THREE THINGS
+                             THEY ALREADY HAVE (2026-12-27, `FirstAsk`) ═══ */
+                          <FirstAsk locale={locale} onShot={() => importPhotosRef.current?.click()}
+                            onWrite={() => document.querySelector<HTMLTextAreaElement>('.waka-home-bar-type textarea')?.focus()} />
                         ) : <>
                           <span className="jar-char-bubble-reading"><BreathWords text={restingWord} /></span>
                           {/* NEVER ON THE AGENT. Founder, 2026-10-15: "you
