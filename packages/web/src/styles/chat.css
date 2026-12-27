@@ -1683,7 +1683,13 @@
    where home keeps its corner marks. */
 .chat-page[data-paper] .chat-creature[data-empty] { position: absolute; inset: 0 0 auto; }
 .chat-page[data-paper] .chat-past {
-  position: absolute; top: calc(var(--sp-8) + env(safe-area-inset-top)); inset-inline-end: var(--sp-8); z-index: 2;
+  /* IN THE CHAT'S COLUMN, NOT THE WINDOW'S CORNER (2026-12-28). On a desk the
+     word stood at the far edge of a 1440 window, hundreds of pixels from the
+     one column everything else in a chat keeps (founder, 2026-12-26:
+     "Placement should also optimize for simplicity and beauty and consistent
+     across entire experience"). Its right edge is now the column's right
+     edge; on a phone the column is the window, so nothing moves there. */
+  position: absolute; top: calc(var(--sp-8) + env(safe-area-inset-top)); inset-inline-end: max(var(--sp-8), calc((100% - var(--bar-width)) / 2 - var(--sp-12))); z-index: 2;
   /* Its name, in the interface's step and quiet ink (2026-12-27: it was the
      bubble glyph, which is "new chat" on the list this opens). */
   display: grid; place-items: center; min-width: var(--sp-44); height: var(--sp-44); padding: 0 var(--sp-12); border: 0; border-radius: 22px; background: none;
