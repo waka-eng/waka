@@ -340,9 +340,15 @@ export type SaveMomentOutcome = "link_with_why" | "link_only" | "first_of_kind";
 /** `keptPromise`: the earlier save had been the first of its kind ("I'll keep
     it close"), and this save is the one that comes back to it. Served once. */
 export type SaveLink = { save: CloseSave; why: string | null; keptPromise?: true };
-export type SaveReaction = { phase: "pending"; candidates?: CloseSave[] }
-  | { phase: "none"; outcome?: SaveMomentOutcome | null; link?: SaveLink | null }
-  | { phase: "ready"; outcome?: SaveMomentOutcome | null; link?: SaveLink | null; ask?: SaveReactionAsk | null };
+/** THE PAIR FIRST, THE SENTENCE WHEN IT IS READY (lead, 2026-12-27). While
+    `pending`, `link` is the first candidate with `why: null`: the pair can be
+    drawn before the line exists. `ready` may then name a DIFFERENT earlier
+    save (the one the line is about), so compare `link.save.id`.
+    `own.words` is the new save as the server shows it: the string
+    `link.save.ownLit` and each candidate's `ownLit` index. */
+export type SaveReaction = { phase: "pending"; candidates?: CloseSave[]; link?: SaveLink | null; own?: OwnShown }
+  | { phase: "none"; outcome?: SaveMomentOutcome | null; link?: SaveLink | null; own?: OwnShown }
+  | { phase: "ready"; outcome?: SaveMomentOutcome | null; link?: SaveLink | null; ask?: SaveReactionAsk | null; own?: OwnShown };
 /** ONE QUESTION, OR NONE (founder, 2026-12-06): asked only when the readings
     of a save genuinely diverge, answered with one press. Null: nothing open. */
 export type SaveReactionAsk = { question: string; options: string[] };
@@ -352,7 +358,34 @@ export async function fetchSaveReaction(id: string, options: ProfileScoped = {},
 
 /** The person's own earlier saves this one is close to: what its line cited,
     then the nearest by meaning, a few at most (founder, 2026-12-26). */
-export type CloseSave = { id: string; words: string; photoId: string | null; savedAt: string };
+/** WHAT MAY BE LIT (the API's `lib/shared-words.ts`, lead 2026-12-27): a
+    span of the string it is served for, as JavaScript string indices, half
+    open, so `shown.slice(start, end) === text`. `text` rides along: when the
+    string on screen is not the one served (clipped, edited since), that
+    equality fails and NOTHING is lit; never search for it or light a near
+    match. A span never splits an emoji or a combined character. */
+export type LitSpan = { start: number; end: number; text: string };
+/** What a span rests on: the person's own quoted words stored for the save
+    ('quote'), the words the stored why-line names in both saves ('line'), or
+    content words both saves hold, found by code ('overlap'). */
+export type LitSource = "quote" | "line" | "overlap";
+/** The save the others are shown beside, in the words `ownLit` indexes. */
+export type OwnShown = { words: string };
+/** An earlier save as the save it is, with all its card needs: no second
+    request. `kind`: 'note' when the person typed words; else its picture
+    (`photoId`), its link (`link.title`, `link.host`), its recording. `words`
+    is what is shown for it (their words; else the words read off the
+    picture or its description; the link's title; the transcript).
+    `lit` are spans of `words`; `ownLit` spans of the response's `own.words`
+    (the save this one is shown beside). Both present or both absent: a pair
+    with no real basis in the words shown has nothing lit. All optional so an
+    older server reads as "nothing lit, a plain card". */
+export type CloseSave = { id: string; words: string; photoId: string | null; savedAt: string;
+  kind?: "note" | "image" | "link" | "audio" | "file"; link?: { title: string | null; host: string | null };
+  lit?: LitSpan[]; ownLit?: LitSpan[]; litFrom?: LitSource };
+/** GET /inspirations/:id/close as it is served: the saves, and the opened
+    save in the words their `ownLit` spans index (absent with no saves). */
+export type CloseSavesBeside = { saves: CloseSave[]; own?: OwnShown };
 export async function fetchCloseSaves(id: string, options: ProfileScoped = {}, signal?: AbortSignal): Promise<CloseSave[]> {
   return (await getJson<{ saves: CloseSave[] }>(apiPath(`/inspirations/${encodeURIComponent(id)}/close${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), "Failed to read what this is close to", signal)).saves ?? [];
 }
@@ -371,7 +404,7 @@ export async function fetchSaveThemes(id: string, options: ProfileScoped = {}, s
 
 /** A line that landed after the person moved on: the newest not yet said
     (founder, 2026-11-28). `text` is the save's own words, maybe empty. */
-export type UnsaidReaction = { inspirationId: string; text: string; link?: SaveLink | null; ask?: SaveReactionAsk | null };
+export type UnsaidReaction = { inspirationId: string; text: string; link?: SaveLink | null; ask?: SaveReactionAsk | null; own?: OwnShown };
 export async function fetchUnsaidReaction(options: ProfileScoped = {}, signal?: AbortSignal): Promise<UnsaidReaction | null> {
   return (await getJson<{ reaction: UnsaidReaction | null }>(apiPath(`/inspirations/reactions/unsaid${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), "Failed to read the reaction", signal)).reaction;
 }

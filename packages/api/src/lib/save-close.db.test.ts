@@ -171,6 +171,7 @@ describe('the words two saves share are lit, in both (lead, 2026-12-27)', () => 
     const earlier = await p.save('🌙🌙 도서관 구석 자리 👩‍💻', '2026-09-15T03:00:00Z', 0);
     const now = await p.save('🫶🏽 오늘도 도서관에서 버텼다', '2027-01-26T12:00:00Z', 0);
     const sent = await p.moment(now);
+    expect(sent.link!.save.id).toBe(earlier);
     expect(texts(sent.link!.save.words, sent.link!.save.lit)).toEqual(['도서관']);
     expect(texts(sent.own!.words, sent.link!.save.ownLit)).toEqual(['도서관']);
     expect(sent.link!.save.lit![0]!.start).toBe(5);

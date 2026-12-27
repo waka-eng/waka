@@ -19,6 +19,15 @@
  *               the looking still ends in the nearest save, or says there
  *               is nothing like it.
  *
+ * THE PAIR FIRST, AND WHAT IS LIT IN IT (lead, 2026-12-27). Every earlier
+ * save sent here is the save itself with all its card needs (`CloseSave`:
+ * what it is, its picture or its link's title and host, its day). While
+ * `pending` with candidates, `link` is the first of them with `why: null`,
+ * so the pair is drawn before the sentence exists. `own.words` is the save
+ * itself as shown; `link.save.lit` are spans of `link.save.words` and
+ * `link.save.ownLit` spans of `own.words`: what the standing line names in
+ * both, else the content words both hold, else absent (`shared-words.ts`).
+ *
  * With no link, `ask` may carry one question with two or three one-press
  * options, while it is open; never beside a link (one thing). POST
  * /:id/reaction/answer {pick} answers it.
@@ -33,7 +42,8 @@
  * of its kind carries `keptPromise`.
  *
  * GET /api/inspirations/:id/close — the earlier saves it is close to: those
- * its line cited, then the nearest by meaning. Empty when there are none.
+ * its line cited, then the nearest by meaning. Empty when there are none. With
+ * them, `own.words` and each save's `lit` / `ownLit`, as above.
  *
  * GET /api/inspirations/:id/themes — what the save became: the live signals
  * that cite it as evidence, active first. An opened save shows its line, the

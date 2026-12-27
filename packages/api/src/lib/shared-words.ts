@@ -322,9 +322,9 @@ export function litGroup(saves: ReadonlyArray<LitSide & { quote?: string | null 
       if (!spans.length) continue;
       const before = out[at]!;
       /* The quote keeps its place; shared words take what room is left. */
-      const room = spans.filter(next => before.lit.every(held => next.end <= held.start || next.start >= held.end)).slice(0, LIT_MAX_SPANS - before.lit.length);
-      if (!room.length) continue;
-      out[at] = { lit: [...before.lit, ...room].sort((x, y) => x.start - y.start), from: before.from ?? 'overlap' };
+      const fitting = spans.filter(next => before.lit.every(held => next.end <= held.start || next.start >= held.end)).slice(0, LIT_MAX_SPANS - before.lit.length);
+      if (!fitting.length) continue;
+      out[at] = { lit: [...before.lit, ...fitting].sort((x, y) => x.start - y.start), from: before.from ?? 'overlap' };
     }
   }
   return out;
