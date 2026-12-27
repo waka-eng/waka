@@ -1613,6 +1613,26 @@ is as wide as what it holds" (audit SAV-02) and the 130 / 160 / 190px
 frames (2026-11-30). Kept: one frame from the first paint, no blank rows,
 Trash on 560, the phone's own frames. Held by `test/saves-rows.test.tsx`.
 
+2026-12-27, audit COH-01 and COH-02 (the week page, behind `WAKA_COHORTS`,
+which stays off). A first pass in dress only. The column is the bar's 560;
+a talk's title is a line at the reading size, not a 30px heading (the "big
+title" the founder refused on the notepad); a line about the person is at
+the bubble's reading size; a classmate's save wears the one save card with
+the saver's name as its quiet line; a save that is only an address says the
+site and the page instead of the raw address; leaving the cohort stands
+apart at the foot. NOT done, and still wrong by this law: the three places
+are tabs across the top and not in the bar's pill; the page has its own
+composer and not home's; the reading shows two lines at once with answers
+as loose words. Kept on purpose: names wear their hue as a glow (founder:
+"names or hues, never a count"), which the audit read as colour used for
+meaning; "leave" stays on this page, because it is the way out of a consent
+and moving it is the founder's call; a classmate's picture is the word
+"사진" because the picture itself is never sent to another member; and the
+page has no "<", because a member's plain open of `/` comes straight back
+here (`RequireAuth`), so a way back would loop. COH-04 (the Shortcut's
+install page cannot be reached) is not changed: it waits on the founder's
+own iCloud link (decision 9). Held by `test/cohort-save-words.test.tsx`.
+
 ## Law 6 — Nothing moves unless the user moved it, and nothing is measured once
 
 > *"the page just feels unbalanced to my eyes"*
