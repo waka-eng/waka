@@ -1,6 +1,6 @@
 # Goal: principles that find people
 
-Status: in progress (2026-12-27). Phase 6: the affinity term FAILED its gate and is reverted; the names of who chose the same way are kept behind the same flags (opposite shown as same 29 of 147 to 2 of 67). Phase 5 passed with both flags off (a person can put one principle in their cohort; `WAKA_SHARED_PRINCIPLES` and `WAKA_COHORTS` stay off until the founder turns them on). Phases 1 to 4 passed (phase 4: a person rewriting a principle may say, in their own words, what it wins over). Phases 1, 2 and 3: the baseline is recorded; a minted principle keeps the grounded trade-off it was chosen over, for its owner alone; the sentence that kept one is asked first, and after a Yes its owner can say "I hadn't seen this". Phase 5 next, behind a flag that is off. Every phase that lets one person see another's principle ships behind a flag that is off; the founder turns it on.
+Status: in progress (2026-12-27). Phase 7: the end-to-end tool holds on everything but the pod, which no code does (phase 6's term was reverted). Phase 6: the affinity term FAILED its gate and is reverted; the names of who chose the same way are kept behind the same flags (opposite shown as same 29 of 147 to 2 of 67). Phase 5 passed with both flags off (a person can put one principle in their cohort; `WAKA_SHARED_PRINCIPLES` and `WAKA_COHORTS` stay off until the founder turns them on). Phases 1 to 4 passed (phase 4: a person rewriting a principle may say, in their own words, what it wins over). Phases 1, 2 and 3: the baseline is recorded; a minted principle keeps the grounded trade-off it was chosen over, for its owner alone; the sentence that kept one is asked first, and after a Yes its owner can say "I hadn't seen this". Phase 5 next, behind a flag that is off. Every phase that lets one person see another's principle ships behind a flag that is off; the founder turns it on.
 Branch: `claude/principles-<phase>`: one branch and one small pull request per phase, each cut from `dev`. Phase 1 is `claude/principles-baseline`.
 Budget: **$0**. No paid run is available. Every gate below is one a free, deterministic check can decide; what only a paid run or a real person can judge is listed under "Deferred" and is not claimed.
 Owner: the founder decides what crosses between people, reads the Korean, writes any consent wording and turns flags on; the coding agent builds and measures.
@@ -589,6 +589,42 @@ same choice said in other words or another language. Paid; not run.
 planted group by this free measure. If that is too loose for the word "same
 way", the names can come out without touching phase 5.
 
+### 2026-12-27. Phase 7: `tools/e2e/principles-resonance.ts`
+
+**Gate, as written above and unchanged.** At $0, flags on in that process
+only: a private principle and all evidence leak nowhere; the fixture's
+generic lines are flagged and its trade-offs pass; two students who each
+shared a matching principle are suggested to each other and, after a mutual
+keep-talking and the organizer's approval, sit in one pod.
+
+**What already existed.** `tools/e2e/cohort-burst.ts`: a tool that makes its
+own database and starts its own API process. This one is built the same way.
+
+**What it proves** (`pnpm e2e:principles-resonance`, run once here, all held;
+45 door answers swept, 20 generic lines flagged, 20 trade-offs passed): a
+yes for one exact sentence shares it and a one-sided share is shown to
+nobody; once two have shared, each is shown the other's sentence, what it
+wins over, a name and a hue in exactly those fields, and each is named under
+the other's principle while the one who chose the opposite is named under
+neither; no private principle, save or signal is in any answer of thirteen
+cohort doors to any of five people; un-share is one press; a rewrite takes
+it out and the old yes is refused (409); erasure removes it from every read
+and table; three more API processes on the same database, with neither flag,
+only `WAKA_COHORTS`, and only `WAKA_SHARED_PRINCIPLES`, answer 404 at all
+three doors.
+
+**Gate: NOT MET in one part, and not softened.** "Suggested to each other
+and sit in one pod" is not proven and cannot be: no matching reads a
+principle, because phase 6's affinity term failed its gate and was reverted.
+What stands in its place is weaker and is named as such: the two are named
+under each other's principle. The tool prints this line every run.
+
+**Found while building it, fixed in phase 6's branch.** With three sharers
+who all hold the same words, a word's rarity among the sharers was zero and
+nobody was named. A word is now weighed against the cohort's students, not
+the sharers alone. The pretend cohort's numbers are unchanged (everybody
+shares there).
+
 ### 2026-12-27. Phase 5, corrected: the exception does not cross
 
 The read door carried `unless_when` beside the sentence. The yes names the
@@ -598,3 +634,7 @@ the read no longer selects it, and the test fails if the word or the
 exception's text is in any cohort answer to anyone. Nothing was stored for
 sharing beyond the placement row, so nothing else changed; a rewrite and a
 change to what it is chosen over still un-share.
+
+The phase 7 tool sweeps for it too: every shared principle there has an
+exception, and its text or a field for it in any of the thirteen doors
+fails the run.
