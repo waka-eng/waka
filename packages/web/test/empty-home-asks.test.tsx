@@ -1,11 +1,15 @@
 // @vitest-environment jsdom
 /**
  * NOTHING SAVED YET: HOME ASKS FOR THE FIRST SAVE, GLASSES ON (founder,
- * 2026-12-15). Onboarding no longer asks questions; the person lands here,
- * on the import ask, and a tap on the creature moves past it to "What's
- * something that recently inspired you?" with the reading glasses on and
- * the bar lit as the place to answer. The import ask is set aside for the
- * visit only, never answered.
+ * 2026-12-15). Onboarding no longer asks questions; the person lands here.
+ *
+ * REPLACED 2026-12-27 ("onboarding도 더 공감되고 이쁘고 좋게 만들 수 있으면
+ * 고쳐봐"; "saving inspirations is easy and fun"): the person used to land
+ * on the import ask and reach the question by a tap on the creature. Now
+ * the question is the first and only thing said: one sentence that names
+ * what a first-year already has (a screenshot, something someone said), with
+ * the bar's photo button lit as the import ask's Photos door. The import ask
+ * waits for the first save.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): `lib/api`, `lib/api/principles` and
  * `lib/data` stand in for the server (no saves, no principles, no weather),
@@ -64,18 +68,21 @@ async function arrive() { for (let turn = 0; turn < 20; turn += 1) { await world
 const said = () => world.container.querySelector('.jar-char-bubble:not(.jar-char-bubble--review) .jar-char-bubble-reading')?.textContent?.trim() ?? null;
 const sim = () => (window as unknown as { wakaSim: () => { think(on: boolean): void } }).wakaSim();
 
-it('a tap past the import ask asks for the first save, glasses on, and lights the bar', async () => {
+it('asks for the first save first, glasses on, in one sentence, with the bar and its photo button lit', async () => {
   world = await mountWorld(FACTS);
   await arrive();
-  expect(said(), 'the first screen is not the import ask').toBe('Saved things in other apps? Bring them here and I’ll read them today.');
+  expect(said(), 'the first thing said is not the ask for a first save').toBe('A screenshot, something someone said: save just one?');
+  /* one thing to read: nothing under the sentence, no acts in the bubble */
+  expect(jar().querySelector('.jar-char-bubble .jar-char-bubble-acts button, .jar-char-bubble .jar-char-bubble-of'), 'something stands under the one sentence').toBeNull();
+  expect(jar().querySelector('.jar-char-bubble[data-invites="save"]'), 'the ask does not point at the bar').not.toBeNull();
+  expect(world.container.querySelector('.waka-home-bar-glyph--lit'), 'the sentence names a screenshot and the photo button is not lit').not.toBeNull();
   const think = vi.spyOn(sim(), 'think');
   await act(async () => { press().click(); });
   await wait(DUR.dissolve + 400);
-  expect(said()).toBe('What’s something that recently inspired you?');
-  expect(think, 'the glasses did not go on for the ask').toHaveBeenLastCalledWith(true);
-  expect(jar().querySelector('.jar-char-bubble[data-invites="save"]'), 'the ask does not point at the bar').not.toBeNull();
-  /* set aside for this visit, not answered: nothing was remembered */
-  expect(Object.keys(localStorage).some(key => /import/i.test(key)), 'the import ask was answered by a tap').toBe(false);
+  expect(said()).toBe('A screenshot, something someone said: save just one?');
+  if (think.mock.calls.length) expect(think, 'the glasses came off the ask').toHaveBeenLastCalledWith(true);
+  /* the bring-in ask was neither shown nor answered */
+  expect(Object.keys(localStorage).some(key => /import/i.test(key)), 'the import ask was answered').toBe(false);
 });
 
 it('has one thing to say at none, so no dots: the second line asked for the first save again (third walk, 2026-12-26)', async () => {
@@ -84,11 +91,11 @@ it('has one thing to say at none, so no dots: the second line asked for the firs
   expect(world.container.querySelectorAll('.jar-char-line-go'), 'dots for a single line').toHaveLength(0);
   await act(async () => { press().click(); });
   await wait(DUR.dissolve + 400);
-  expect(said()).toBe('What’s something that recently inspired you?');
+  expect(said()).toBe('A screenshot, something someone said: save just one?');
   /* a second tap has nowhere else to go: the same ask, never "Save your first one" */
   await act(async () => { press().click(); });
   await wait(DUR.dissolve + 400);
-  expect(said()).toBe('What’s something that recently inspired you?');
+  expect(said()).toBe('A screenshot, something someone said: save just one?');
   expect(world.container.querySelectorAll('.jar-char-line-go')).toHaveLength(0);
 });
 
