@@ -48,7 +48,7 @@ it('reads the week: verdicts, the question and its holdout, and the first "true"
   await save(a, 2.5); await save(a, 3); // two saves after both
 
   const week = await readSeenWeek(t.db, new Date(from), new Date(to));
-  expect(week.verdicts).toEqual([{ targetType: 'top_of_mind_entry', true: 2, partly: 1, notTrue: 1, profiles: 2 }]);
+  expect(week.verdicts).toEqual([{ targetType: 'top_of_mind_entry', true: 2, partly: 1, notTrue: 1, profiles: 2, knew: 0, new: 0 }]);
   expect(week.question).toMatchObject({ reactions: 2, asked: 1, answered: 1, withheld: { holdout: 1 } });
   /* after the asked save (day 1): days 2, 2.5, 3; after the held one (day 2): 2.5, 3 */
   expect(week.question.followingSaves).toEqual({ heldOut: 2, asked: 3, heldOutReactions: 1, askedReactions: 1 });
@@ -121,7 +121,7 @@ it('counts the week\'s saves by what arrived, and the share from outside WAKA', 
   expect(report).not.toContain('It depends');
 });
 
-it('with a group, reads only that group\'s members, and says novelty is not recorded yet', async () => {
+it('with a group, reads only that group\'s members, and counts "I knew this" and "I hadn\'t seen this" by what they were about', async () => {
   const inside = await person(-40);
   const outside = await person(-40);
   const [group] = await t.sql`INSERT INTO groups (name, join_code, created_by_profile_id) VALUES ('코호트 cohort', ${`seen-${Math.random()}`}, ${inside}) RETURNING id`;
@@ -131,12 +131,27 @@ it('with a group, reads only that group\'s members, and says novelty is not reco
       VALUES (${who}, 'top_of_mind_entry', gen_random_uuid(), 'true', ${at(3)})`;
     await t.sql`INSERT INTO inspirations (profile_id, text, created_at) VALUES (${who}, '서울 talk에서 들은 한 줄', ${at(2)})`;
   }
+  /* The second answer under a True or a Partly on a principle (goal
+     principles-find-people, phase 3): one new, one known, one unanswered. */
+  for (const [value, novelty] of [['true', 'new'], ['partly', 'knew'], ['true', null], ['not_true', null]] as const) {
+    await t.sql`INSERT INTO feedback (profile_id, target_type, target_id, value, novelty, created_at)
+      VALUES (${inside}, 'principle', gen_random_uuid(), ${value}, ${novelty}, ${at(4)})`;
+  }
+  await t.sql`INSERT INTO feedback (profile_id, target_type, target_id, value, novelty, created_at)
+    VALUES (${outside}, 'principle', gen_random_uuid(), 'true', 'new', ${at(4)})`;
   const all = await readSeenWeek(t.db, new Date(from), new Date(to));
   const cohort = await readSeenWeek(t.db, new Date(from), new Date(to), { groupId: group!.id as string });
-  expect(all.verdicts[0]).toMatchObject({ true: 2, profiles: 2 });
-  expect(cohort.verdicts).toEqual([{ targetType: 'top_of_mind_entry', true: 1, partly: 0, notTrue: 0, profiles: 1 }]);
+  expect(all.verdicts.find((row) => row.targetType === 'top_of_mind_entry')).toMatchObject({ true: 2, profiles: 2 });
+  expect(all.verdicts.find((row) => row.targetType === 'principle')).toMatchObject({ true: 3, partly: 1, notTrue: 1, knew: 1, new: 2 });
+  expect(cohort.verdicts).toEqual([
+    { targetType: 'principle', true: 2, partly: 1, notTrue: 1, profiles: 1, knew: 1, new: 1 },
+    { targetType: 'top_of_mind_entry', true: 1, partly: 0, notTrue: 0, profiles: 1, knew: 0, new: 0 },
+  ]);
   expect(cohort.arrivals).toEqual([{ shape: 'words', saves: 1, profiles: 1 }]);
   const report = renderSeenReport(cohort);
-  expect(report).toContain('Novelty (I knew this / I hadn\'t seen this): not recorded yet');
+  expect(report).toContain('| About | I knew this | I hadn\'t seen this | Said neither |');
+  expect(report).toContain('| principle | 1 | 1 | 1 |');
+  expect(report).toContain('| top_of_mind_entry | 0 | 0 | 1 |');
+  expect(report).not.toContain('not recorded yet');
   expect(report).not.toMatch(/서울|talk/);
 });

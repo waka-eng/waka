@@ -705,7 +705,8 @@ describe("principles in the person's own nouns", () => {
     const repair = distillPrinciples.mock.calls[1]![0].repair!;
     expect(repair).toEqual([expect.stringMatching(/^Candidate 1: Its passed-over option or exception is not in their saves\..*one-sided\.$/)]);
     expect(repair.join('\n')).not.toContain('fireworks');
-    expect(JSON.parse(logged)).toMatchObject({ voiceRefused: { ungrounded_alternative: 1 }, repaired: true, refusedAfterRepair: 0 });
+    /* `sharp`: how many standing candidates kept a grounded trade-off. A count, never a word. */
+    expect(JSON.parse(logged)).toMatchObject({ voiceRefused: { ungrounded_alternative: 1 }, repaired: true, refusedAfterRepair: 0, sharp: 1 });
     expect(grounded.mock.calls[0]![0].candidates[0]).toMatchObject({ over: 'a queued directive' });
     const [minted] = await t.sql`SELECT statement, chosen_over, unless_when FROM principles WHERE profile_id=${profileId}`;
     expect(minted!.statement).toBe('Prefer small experiments over a queued directive.');

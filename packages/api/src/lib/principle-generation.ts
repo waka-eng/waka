@@ -827,7 +827,7 @@ export async function refreshPrinciplesForProfile(
     .where(and(eq(saveReactions.profileId,input.profileId),inArray(saveReactions.inspirationId,stanceIds)))).map(row=>[row.id,row.stance]):[]);
   console.info('[principles] distillation assessment',JSON.stringify({profileId:input.profileId,mode:material.mode,
     signals:distillInput.signals.length,saves:distillInput.saves?.length??0,excerpts:distillInput.firstSaveExcerpts?.length??0,
-    proposed:distilled.candidates.length,voiceRefused:voiceCounts(refused),repaired:repairRefused!==null,
+    proposed:distilled.candidates.length,sharp:valid.filter(row=>storedTradeoff(row).chosenOver!==null).length,voiceRefused:voiceCounts(refused),repaired:repairRefused!==null,
     refusedFirstPass:refused.length,repairNotes:repairedCount,refusedAfterRepair:repairRefused?.length??0,
     ...(repairRefused?{repairRefused:voiceCounts(repairRefused)}:{}),dropped:result.dropped,
     standing:valid.map(row=>({citedSignalIds:row.citedSignalIds,saveIds:[...new Set(row.citedSignalIds.flatMap(id=>shownSaves.get(id)?.saveIds??[]))],
