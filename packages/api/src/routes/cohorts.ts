@@ -21,6 +21,7 @@
  *
  * Responses are `Cache-Control: private, no-store`.
  */
+import { PRINCIPLE_SHARE_CONSENT_VERSION, readSharedPrinciples, sharePrinciple, sharedPrinciplesAvailable, unsharePrinciple } from '../lib/cohort-principles.js';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { z } from 'zod';
 import { and, eq, sql } from 'drizzle-orm';
@@ -80,6 +81,9 @@ const momentSchema = z.object({
 /** `speakerSaidYes` is the organizer's word that the speaker agreed (ruling 7); without it there is no recording. */
 const recordingSchema = z.object({ startedAt: z.string().datetime(), seconds: z.number().int().min(1).max(TALK_MAX_SECONDS), speakerSaidYes: z.literal(true) }).strict();
 const momentsSchema = z.object({ moments: z.array(momentSchema).max(200) }).strict();
+/** The yes to sharing one principle: the revision of the sentence they were reading, and the wording they were shown. */
+const sharePrincipleSchema = z.object({ statementRevision: z.string().regex(/^[1-9][0-9]{0,18}$/),
+  consentVersion: z.literal(PRINCIPLE_SHARE_CONSENT_VERSION), locale: z.enum(['en-US', 'ko-KR']) }).strict();
 const placeSchema = z.object({ momentId: uuid.nullable().optional() }).strict();
 const podYesSchema = z.object({ city: z.string().trim().max(80).nullable().optional() }).strict();
 const podMetSchema = z.object({ met: z.boolean(), how: z.enum(['in_person', 'online']).optional() }).strict();
@@ -96,6 +100,8 @@ export interface CohortRouteDependencies {
   getDatabase?: typeof getDb;
   authMiddleware?: MiddlewareHandler<AuthEnv>;
   available?: () => boolean;
+  /** The second flag, for a principle its owner puts in the cohort; off unless both are on. */
+  sharedPrinciples?: () => boolean;
   mayOrganize?: (email: string) => boolean;
   /** Asks the queue for a student's week reading; a test runs it in place. */
   askWeekReading?: (profileId: string, groupId: string) => Promise<unknown>;
@@ -492,6 +498,38 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     const decided = await decidePodProposal(getDatabase(), { groupId: membership.groupId, proposalId: proposalId.data, decidedBy: me(c), ...body });
     if (!decided.ok) return decided.reason === 'not_found' ? c.json(NOT_FOUND, 404) : c.json({ error: decided.reason === 'decided' ? 'Already decided' : 'Those members cannot form a pod', reason: decided.reason }, 409);
     return c.json(await listPodProposals(getDatabase(), membership.groupId));
+  });
+
+  /* A PRINCIPLE ITS OWNER PUT IN THE COHORT (`lib/cohort-principles.ts`).
+     Behind both flags: with either unset each of the three doors is not
+     there. The organizer's seat neither shares nor is shown. */
+  const sharing = deps.sharedPrinciples ?? (() => sharedPrinciplesAvailable());
+  routes.get('/:groupId/principles', async (c) => {
+    if (!available() || !sharing()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await seat(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    if (membership.role === 'owner') return c.json({ mine: [], shared: [] });
+    return c.json(await readSharedPrinciples(getDatabase(), membership.groupId, me(c)));
+  });
+  const principleOf = (c: Context<AuthEnv>) => { const id = uuid.safeParse(c.req.param('principleId')); return id.success ? id.data : null; };
+  routes.put('/:groupId/principles/:principleId', async (c) => {
+    if (!available() || !sharing()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await seat(c), principleId = principleOf(c);
+    if (!membership || !principleId) return c.json(NOT_FOUND, 404);
+    if (membership.role === 'owner') return c.json({ error: 'The organizer does not share a principle here' }, 403);
+    const body = await readBody(c, sharePrincipleSchema);
+    if (!body) return c.json({ error: 'Invalid share' }, 400);
+    const outcome = await sharePrinciple(getDatabase(), { groupId: membership.groupId, profileId: me(c), principleId, statementRevision: body.statementRevision, locale: body.locale });
+    if (outcome === 'missing') return c.json({ error: 'Principle not found' }, 404);
+    if (outcome === 'changed') return c.json({ error: 'This principle changed. Read it again before sharing.', code: 'principle_revision_conflict' }, 409);
+    return c.json({ shared: true });
+  });
+  routes.delete('/:groupId/principles/:principleId', async (c) => {
+    if (!available() || !sharing()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await seat(c), principleId = principleOf(c);
+    if (!membership || !principleId) return c.json(NOT_FOUND, 404);
+    await unsharePrinciple(getDatabase(), { groupId: membership.groupId, profileId: me(c), principleId });
+    return c.json({ shared: false });
   });
 
   routes.get('/:groupId/field', async (c) => {

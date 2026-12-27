@@ -67,7 +67,7 @@ function appFor(person: Person | null, getDatabase: () => unknown = () => t.db):
     c.set('session', person.session);
     await next();
   };
-  const deps = { getDatabase: getDatabase as never, authMiddleware: auth, available: () => flagOn, mayOrganize: (email: string) => email === ORGANIZER,
+  const deps = { getDatabase: getDatabase as never, authMiddleware: auth, available: () => flagOn, sharedPrinciples: () => flagOn, mayOrganize: (email: string) => email === ORGANIZER,
     askWeekReading: async () => undefined, askPodSteps: async () => undefined, askMarkQuotes: async () => undefined };
   const app = new Hono<AuthEnv>();
   app.route('/api/inspirations', createCohortPlacementRoutes(deps as never));
@@ -148,6 +148,8 @@ function doors(w: Week) {
     as(jimin!, 'GET /:groupId/moments', `${g}/moments`),
     as(jimin!, 'GET /:groupId/people', `${g}/people`),
     as(jimin!, 'GET /:groupId/field', `${g}/field`),
+    /* the shared-principles door (principles-find-people, phase 5), with its second flag on here */
+    as(jimin!, 'GET /:groupId/principles', `${g}/principles`),
     as(jimin!, 'GET /:groupId/moments/:momentId/after', `${g}/moments/${w.momentId}/after`),
     as(jimin!, 'GET /:groupId/pod', `${g}/pod`),
     as(jimin!, 'PUT /:groupId/pod-yes', `${g}/pod-yes`, json({ city: '서울' }, 'PUT')),

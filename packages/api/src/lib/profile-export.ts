@@ -29,7 +29,7 @@ import { deletedShelfCutoff } from "./deleted-shelf.js";
 import { isPrincipleProposed } from "./principle-proposal.js";
 import {conversations,conversationMessages,conversationReplyRequests} from '../db/schema-conversations.js';
 import {principleGenerationSteps} from '../db/schema-principle-work.js';
-import { groupConsents, groupInspirations } from '../db/schema-cohorts.js';
+import { groupConsents, groupInspirations, groupPrinciples } from '../db/schema-cohorts.js';
 import { groupPlacementEvents, whoElseFirstShown } from '../db/schema-cohort-sharing.js';
 import { groupReadLedger } from '../db/schema-read-ledger.js';
 import { inspirationNoteOrigins, notes } from '../db/schema-notes.js';
@@ -280,6 +280,9 @@ async function readProfileExport(db: ExportReader, profileId: string) {
     inspirationNoteOrigins: await read(db.select().from(inspirationNoteOrigins).where(eq(inspirationNoteOrigins.profileId, profileId)).orderBy(asc(inspirationNoteOrigins.markedAt), asc(inspirationNoteOrigins.inspirationId))),
     cohortConsents: await read(db.select().from(groupConsents).where(eq(groupConsents.profileId, profileId)).orderBy(asc(groupConsents.acceptedAt), asc(groupConsents.id))),
     cohortPlacements: await read(db.select().from(groupInspirations).where(eq(groupInspirations.profileId, profileId)).orderBy(asc(groupInspirations.createdAt), asc(groupInspirations.inspirationId))),
+    /* Which of their principles sit in a cohort, with the yes each was
+       shared under (goal `principles-find-people`, phase 5). */
+    cohortPrinciples: await read(db.select().from(groupPrinciples).where(eq(groupPrinciples.profileId, profileId)).orderBy(asc(groupPrinciples.createdAt), asc(groupPrinciples.principleId))),
     /* What they did with their own sharing: each put-in and take-out, and
        when they were first shown a classmate's name ("what has to be true", 2). */
     cohortPlacementEvents: await read(db.select().from(groupPlacementEvents).where(eq(groupPlacementEvents.profileId, profileId)).orderBy(asc(groupPlacementEvents.at), asc(groupPlacementEvents.id))),

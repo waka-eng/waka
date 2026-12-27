@@ -101,6 +101,8 @@ const REGISTER: Record<string, string> = {
   endIntroduction: "RULED: ending is final for that pair; it erases the line and every message, so there is nothing to restore. Introductions themselves come back with Turn on introductions",
   dismissIntroduction: "RULED: only stops showing an introduction that already ended; nothing is deleted or shared by it",
   sendIntroductionMessage: "RULED: a chat message, like any sent message, is not unsent; ending the introduction deletes every message for both sides",
+  putPrincipleInCohort: "takePrincipleOutOfCohort",
+  takePrincipleOutOfCohort: "putPrincipleInCohort",
   placeInCohort: "RULED: the way back is taking a save out of the cohort (DELETE /api/inspirations/:id/groups/:groupId), which works with the flag off like leaving; its press is in the cohort place (`CohortPlace`, task E4 of `the-week-comes-home`)",
   writeMomentNote: "RULED: writing the note again is its own way back (one note a talk; each write replaces the words), and the note is never material, so nothing downstream needs undoing",
   markNoteLines: "RULED: a mark makes an ordinary save, and its way back is that save's own delete in the archive; the note's words are untouched by a mark, so there is nothing in the note to undo",
