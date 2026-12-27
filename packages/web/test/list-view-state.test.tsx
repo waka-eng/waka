@@ -58,6 +58,9 @@ afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi
 async function settleSearch() { await act(async () => { await vi.advanceTimersByTimeAsync(201); }); }
 async function show(props: Parameters<typeof Lists>[0] = {}) { await act(async () => root.render(<Lists {...props} />)); await settleSearch(); }
 async function search(value: string) {
+  /* SEARCH IS A GLYPH UNTIL IT IS ASKED FOR (2026-12-27), on both lists and
+     every width: the glyph is pressed first where the field is not open. */
+  if (!host.querySelector('input')) await act(async () => host.querySelector<HTMLButtonElement>('.waka-days-find-open')!.click());
   await act(async () => {
     const input = host.querySelector('input')!;
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
@@ -89,12 +92,12 @@ it('restores independent searches, filters and scroll across tabs, including aft
 it('keeps each profile independent and clears preferences when the account changes', async () => {
   await show(); await search('Work'); await scrollTo(220);
   await show({ profile: 'anotherone' });
-  expect(host.querySelector('input')?.value).toBe(''); expect(surface().scrollTop).toBe(0);
+  expect(host.querySelector('input')?.value ?? '', 'an empty search is the glyph, or an empty field').toBe(''); expect(surface().scrollTop).toBe(0);
   await search('Life'); await scrollTo(90);
   await show(); expect(host.querySelector('input')?.value).toBe('Work'); expect(surface().scrollTop).toBe(220);
   await show({ profile: 'anotherone' }); expect(host.querySelector('input')?.value).toBe('Life'); expect(surface().scrollTop).toBe(90);
-  await show({ account: 'other-account' }); expect(host.querySelector('input')?.value).toBe(''); expect(surface().scrollTop).toBe(0);
-  await show(); expect(host.querySelector('input')?.value).toBe('');
+  await show({ account: 'other-account' }); expect(host.querySelector('input')?.value ?? '', 'an empty search is the glyph, or an empty field').toBe(''); expect(surface().scrollTop).toBe(0);
+  await show(); expect(host.querySelector('input')?.value ?? '', 'an empty search is the glyph, or an empty field').toBe('');
 });
 
 it('retains list position through an opened note and resets it when the filter changes', async () => {
