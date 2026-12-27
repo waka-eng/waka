@@ -2646,6 +2646,17 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
 
   /* ---- rooms (v8): session caches that survive the sim effect's re-runs ---- */
   const auth = useOptionalAuth();
+  /* LEAVING RETURNS YOU TO THE DOOR YOU CAME IN BY (desktop audit,
+     2026-12-27, SET-07). Sign out only ended the session, and the guard
+     reads a signed-out visitor at "/" as a first arrival, so somebody who
+     had just signed out met "Hello, I'm WAKA ... Get started". Settings'
+     Sign out goes to the sign-in door, and the session ends as home leaves
+     the screen: ended first, the guard would draw the first-run door for
+     the frames before the address changed (the router's change is a
+     transition; the session's end is not). */
+  const signOutAsHomeLeaves = useRef(false);
+  const authAtLeave = useRef(auth); authAtLeave.current = auth;
+  useEffect(() => () => { if (signOutAsHomeLeaves.current) void authAtLeave.current?.logout(); }, []);
 
   /**
    * THE WORLD IS WHERE "WHOSE" IS DECIDED, AND IT SAYS SO OUT LOUD.
@@ -12782,13 +12793,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
            they belong. */
         account={auth?.account ? { name: auth.profile?.name, email: auth.account.email } : null}
         settings={settingsCard}
-        /* LEAVING RETURNS YOU TO THE DOOR YOU CAME IN BY (desktop audit,
-           2026-12-27, SET-07). Sign out only ended the session, and the
-           guard read a signed-out visitor at "/" as a first arrival, so
-           somebody who had just signed out met "Hello, I'm WAKA ... Get
-           started". The address goes to the sign-in door in the same press
-           that ends the session, so no other screen is drawn between. */
-        onSignOut={auth ? () => { navigate("/login", { replace: true }); void auth.logout(); } : undefined}
+        /* To the sign-in door; the session ends as home leaves (`signOutAsHomeLeaves`). */
+        onSignOut={auth ? () => { signOutAsHomeLeaves.current = true; navigate("/login", { replace: true }); } : undefined}
         /* AND HIDDEN WHILE A SAVED NOTE IS OPEN, which `mouthOpen` already
            does for a new one. Founder: "it should go to the same exact UI
            as when I'm creating a new inspiration." A note is a page you are

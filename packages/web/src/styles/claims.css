@@ -6011,8 +6011,6 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
   background: none;
 }
 .waka-settings-section > .waka-account-out { color: var(--ink); font-size: var(--t-body); }
-.waka-settings-section > .waka-legal-links { gap: 0 var(--sp-16); font-size: var(--t-meta); }
-.waka-settings-section > .waka-legal-links a { color: var(--muted); }
 
 /* ═══ SIGNED-IN DEVICES ARE ROWS OF THE LIST (desktop audit, 2026-12-27,
    SET-02 and SET-04) ═══ They were bare rows on hairlines with no group,
@@ -6229,7 +6227,7 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 
 .waka-account-email {
   color: var(--muted);
-  font-size: var(--t-meta);
+  font-size: var(--t-ui);
   /* AN ADDRESS HAS NO SPACES IN IT, so it is one unbreakable word as far as
      the line breaker is concerned — and the card is `width: max-content`
      under a `max-width`, which means a long address sets the width, hits
@@ -7142,7 +7140,10 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 /* Important settings text uses the reading register; fields keep the iOS-safe input size. */
 .waka-settings-note,
 .waka-settings-row { font-size: var(--t-body); }
-.waka-settings .waka-account-field input { font-size: var(--t-input); }
+.waka-settings .waka-account-field :is(input, select) { font-size: var(--t-input); }
+/* Where nothing zooms a field under 16px (a mouse), a field's value is the
+   row's own size, so the page keeps three sizes (2026-12-27). */
+@media (pointer: fine) { .waka-settings .waka-account-field :is(input, select) { font-size: var(--t-body); } }
 /* Styled as the card's other fields (craft audit, 2026-11-26: it was the
    browser's own black select); its arrow is the one chrome.css draws. */
 .waka-mcp-prompt-scroll { max-height: min(14rem, 36dvh); overflow: auto; overscroll-behavior: contain; }

@@ -256,11 +256,11 @@ export function Menu({ locale, items, current, left, actions, account, settings,
    * implement is worse than no comment: it spends the one chance anyone had
    * to notice.
    *
-   * The scrim is now rendered beside the card, so the two ways out are real
-   * and are the same two the list offers. This effect keeps the key, because
-   * the card is not a `DialogSurface` — it is a `role="note"` inside the bar,
-   * which is right (it is a check, not a sheet to work in) and means nothing
-   * else is listening for Escape on its behalf.
+   * 2026-12-27 (desktop audit, SET-01): the card is a page now and the scrim
+   * went with it (a page covers what there was to press). Its ways out are
+   * the "<" on the bar's line and this key. The effect keeps the key because
+   * the page is not a `DialogSurface`, so nothing else listens for Escape on
+   * its behalf.
    */
   useEffect(() => {
     if (!corner) return;
