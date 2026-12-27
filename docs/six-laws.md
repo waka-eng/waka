@@ -455,6 +455,33 @@ group" (2026-12-15).** Held by `routes/chat-stands.db.test.ts`,
 the pill at 102 to 288 with neither circle, and at 102 to 288 with Chat
 alone at 296 to 360. Not verified: against a live stack.
 
+2026-12-27, *"이것도 진짜 못생김.."* (the first principle, on dev in a desktop
+browser) and *"이것도 진짜 못생겼고"* (a principle opened): the same thing was
+said three times and the one thing nobody had said was printed. On the
+first principle's screen the creature said "첫 원칙을 찾았어요.", a label
+under it said "나의 첫 원칙", the statement stood in large type, and under
+"내 메모에서" the statement stood AGAIN, small and grey. That second copy was
+not evidence falling back to the statement: it was the page's own held
+card showing through a veil drawn over the page (Law 5, this day). Under an
+opened principle the grey English sentence on a Korean page was the
+PATTERN's own statement (`citedSignals[].statement`), the system's working
+note, printed over each quote as if it were the person's. **What a
+principle stands on is the person's saves and nothing else**
+(`principleSaves`, `PrincipleEvidence`): never the pattern's sentence;
+never a save whose words are the statement (compared by letters and digits
+alone, so punctuation and case do not sneak it back); never an empty card
+(a save with no words of its own is its picture or a link's title, from
+the saves the page already holds, and is left out when the page cannot say
+which). With nothing left, nothing is printed. Replaced: the pattern
+excerpt over each quote, and the "An inspiration you saved · date" caption
+(the save's day is on the save, a press away). Kept, and logged because
+the coordinator's read of the screenshot asked for the opposite: no title
+over the held cards (founder, 2026-10-16: "remove your principles text at
+the top"). Held by `test/principles-desktop.test.tsx`. Where else to look:
+`worldPrinciplesNoCandidate` and the waiting ground's seats still print
+pattern statements (`PrinciplesGround`, `.waka-ground-words`), the same
+machine sentence in whatever language it was written in.
+
 ---
 
 ## Law 5 — The product is one material, and every surface wears it
@@ -758,6 +785,80 @@ no round Chat (2026-12-26) and nothing home reads at rest says a chat
 exists (measured: fifteen requests, none of them about chats), so that
 chat is reached only by typing a question; drawing the circle for it needs
 the server to say so on a read home already makes.
+
+2026-12-27, *"이것도 진짜 못생김.."*, *"얘도 못생김"*, *"이것도 진짜
+못생겼고"*, *"why not centered"* (Principles in a desktop browser: the first
+principle, one held, one opened). The first was broken, not plain: things
+were drawn on each other. Reproduced at 1440x900 against a mocked account
+with one newly found principle of three Korean lines and measured, it was
+the RESTING state, identical six seconds later, not a frame of the motion.
+
+**A screen drawn over a page shows the page.** The first principle's
+reveal was `position: fixed; inset: 0` at 82% of the ground's colour, laid
+over the Principles page it belonged to. So the page read through it at a
+fifth of its light: the creature (its body at 659 to 781, 117 to 239)
+stood under the label at 684,144 and the statement at 480,179; the page's
+bubble showed dim above; the held card at 448,317 to 992,429 showed its
+own copy of the statement, and the reveal's answers at 628,371 lay across
+that card. The veil was a child of the page's scrolling column, which
+wears a mask (`.waka-over:has(.waka-ground-being)`), and a mask clips what
+is inside it: the "whole screen" veil was painted only in the column, 650px
+wide (395 to 1045), a dark stripe down the window. And it carried its own
+answers, two of them ("That's me", "Not quite") when the sentence was
+already held, three in other words when it was still asked, beside
+`PrincipleQuestion`'s three.
+
+**Principles is one form now** (`PrinciplesOverlay`, "ONE FORM"). Every
+state with something to show is one group in the bar's column
+(`--bar-width`: the group, each card and the "<" share one left edge, 440
+at 1440; the cards had been 34rem, 448 to 992, in a 650px column) and on
+the centre line both ways, as the waiting ground stands: the creature's
+bubble only when it speaks (the question, in the component and words home
+uses, with the saves it stands on as the shared save card; or, once,
+"첫 원칙을 찾았어요."), the creature at 120, then the held cards, each
+statement once, in the middle of its card, the whole card the way in.
+Nothing is drawn over the page. **The opened principle is that card
+opened** (`home.css`, "THE HELD CARD, OPENED"): the same width (it was 580
+beside 544), the statement in the card's own type (`--t-read`, centred; it
+was the lead size at the left), its saves as the shared save card two
+across (`GroundSaves`; they were a ruled quote with a caption in a third
+size), and one centred row to act (words, then the marks; they were words
+at the left and a pencil at the far right). A press on a save opens the
+save. Both fields that open a sentence are as tall as their words (two
+rows cut a three-line principle as it opened, in the bubble and in the
+opened card).
+
+Measured after, Korean and English, at 1440x900, 390x760 and 496x578: the
+statement is one text node in every state; no word's box meets the
+creature's body; the first principle found at 1440 is bubble 627,225 /
+body 660 to 780 / card 440,479 to 1000,591; one held is the body over the
+card at 440,445; an opened one is 440 to 1000 wide. Walked: none, first
+found (held, and still asked), after each of the three answers, Not quite
+with a long sentence and its save and its failure, a Yes that fails, one,
+two, three and four held (three shown), a long statement, asked and held
+together, loading, failure, opened with one save, three, seven, a picture,
+a link, none and a save that is the statement, the opened card's edit,
+arriving by home's star and with home's question up, and leaving by "<".
+
+Replaced under the standing permission of 2026-12-26 ("simplicity wins"):
+the first principle's reveal (insight goal, phase 5: the saves drifting
+into the creature, the large type, "the meeting's wow moment"); the
+question's `card` form on Principles (2026-12-26); "the creature still
+rises to its place above them" for a held page hung from the top
+(2026-11-26; it is centred with what it holds); the statement at the
+card's left; "one row, two registers: words on the left, marks at the
+row's far end" (2026-12-26; one centred row); and the 580px sky column.
+Held by `test/principles-desktop.test.tsx`, `test/principles-ground.test.tsx`
+and `test/principle-question.test.tsx`.
+
+Where else to look: the opened principle stands on home's sky (no star
+trails, no creature) while the list stands on the Principles page, so
+opening a card still changes the ground under it; they are one card but
+not yet one page. Loading and trouble on Principles are one line at the
+column's top left with the rest of the page empty (the rule of
+2026-12-26), which on a desktop window is a very quiet failure. An
+agent's wall keeps its name, date and Share under each statement and was
+not walked in pictures.
 
 ---
 
@@ -1355,6 +1456,22 @@ register, at its other end) where the law said never the same row. The
 founder's rule that day decided both: simple wins. Where else: any sentence
 the system writes about a person and shows without asking (the top of mind's
 lead, a week's line, an early guess on home).
+
+2026-12-27, *"이것도 진짜 못생김.."* (the first principle): the question
+this law's last entry made had three drawings one day later. Home asked it
+in the creature's bubble (`PrincipleQuestion`); Principles asked it in a
+dark card under a silent creature; and the first principle's own screen
+asked it a third way, in large type with its own words for Yes ("That's
+me" beside the component's "Yes"), and with only TWO answers when the
+sentence had already been taken as held, so "No" was missing from under a
+statement about the person. One drawing now: on Principles the creature
+asks in its bubble with the same component, so the label, the three
+answers, their order and what each does cannot differ (the test compares
+the page's markup with the component mounted alone, in both languages). A
+sentence already held is not asked about at all: the creature says it is
+here, once, and the card opens to the pencil. Under the sentence stand the
+saves it rests on, so the person answers with their own words in view.
+Where else: home's bubble asks the same question with no saves under it.
 
 ## How to use this
 
