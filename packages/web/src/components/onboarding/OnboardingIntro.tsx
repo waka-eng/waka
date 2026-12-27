@@ -22,6 +22,15 @@
  *     there is nothing to skip and nothing to swipe to.
  *   2026-12-15 "Begin hugs its word": the pebble is one width on every page.
  *
+ * AND ONE SENTENCE (2026-12-27). Founder: "onboarding도 더 공감되고 이쁘고
+ * 좋게 만들 수 있으면 고쳐봐"; the same day, of two things under each other,
+ * "now two things to read". The hello was "Hi. I'm WAKA." over "Save what
+ * stays with you.": a name nobody asked for, and an instruction before a
+ * reason. It is one sentence now, and it starts from a habit a first-year
+ * already has (things screenshotted and forgotten) and says the one thing
+ * WAKA does with them. REPLACES "one sentence and one line" (2026-12-26)
+ * for the hello; the account page keeps its line.
+ *
  * Signed out (`welcome`), the quiet line under the pebble carries the only
  * way to sign in and the other language (it relabels everything, so it is
  * offered first). Signed in (the intro was not seen before the account), the
@@ -41,7 +50,7 @@ export function OnboardingIntro({ locale, onDone, welcome }: { locale: Supported
   return (
     <main className="onb onb--lift onb-entry">
       <div className="onb-stage">
-        <Said sayKey={`hello-${locale}`} line={say("onboardingHello")} note={say("onboardingPromise")} />
+        <Said sayKey={`hello-${locale}`} line={say("onboardingHello")} />
         <div className="onb-ways">
           <button type="button" className="onb-peb onb-peb--lit" onClick={onDone}>
             {say(welcome ? "onboardingBegin" : "onboardingStart")}

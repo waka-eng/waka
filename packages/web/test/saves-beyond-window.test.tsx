@@ -57,12 +57,22 @@ async function settle() { for (let turn = 0; turn < 6; turn += 1) { await world!
    and not wow"): the saves stand under the sentence as cards, sent by the
    server with their own words (`groundSaves`), so one outside the loaded
    window is shown without being fetched, and a press opens it. What this
-   guards is unchanged: a save the field had not loaded is not dropped. */
-it('stands a save the field had not loaded under the read, and opens it', async () => {
+   guards is unchanged: a save the field had not loaded is not dropped.
+   REWRITTEN 2026-12-27 (founder: "showing these preview of the inspirations
+   make it more confusing… now two things to read"): the saves no longer
+   stand under the sentence at rest; a press on the sentence opens them. */
+const press = async (node: Element) => act(async () => {
+  node.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 5, clientY: 5 }));
+  node.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 5, clientY: 5 }));
+  node.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 5, clientY: 5 }));
+});
+it('keeps a save the field had not loaded among the saves a press on the read opens, and opens it', async () => {
   let here = '', query = '';
   function Where() { const at = useLocation(); here = at.pathname; query = at.search; return null; }
   world = await mountWorld(FACTS, { routerTools: <Where /> }); await settle();
   expect([...world.container.querySelectorAll('.jar-char-bubble-act')].some(b => b.textContent === 'From your inspirations'), 'the cards and an act both say it').toBe(false);
+  expect(world.container.querySelector('.jar-char-bubble .waka-ground-save'), 'the saves stood under the read at rest').toBeNull();
+  await press(world.container.querySelector('.jar-char-bubble .jar-char-bubble-reading')!); await settle();
   const cards = [...world.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble .waka-ground-save')];
   expect(cards.map(card => card.textContent), 'a save outside the window was dropped').toEqual(['A save in the window', 'An older save, outside the window']);
   await act(async () => cards[1]!.click());
