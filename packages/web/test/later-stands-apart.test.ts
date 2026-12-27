@@ -1,20 +1,30 @@
 /**
- * LATER IS A LINE OF ITS OWN (design audit, 2026-12-06).
+ * LATER IS THE LAST, QUIET ANSWER IN THE BUBBLE'S FOOT (founder, 2026-12-27).
  *
- * "Later" sat 20px under the round Chat about this, centred, and read as
- * that circle's caption. It stays under the answers (founder, 2026-11-29),
- * a clear step below them. jsdom lays nothing out, so this reads the sheet.
+ * REPLACES "Later is a line of its own" (design audit, 2026-12-06) and
+ * "Later stays under the answers" (founder, 2026-11-29). Those kept a small
+ * word a step below a dark slip. The sitting is now said in the creature's
+ * bubble ("why not centered", "i also think this design can be prettier"),
+ * and a bubble's foot holds every answer to what was just said, so Later
+ * stands there as the third, quiet one. jsdom lays nothing out, so this
+ * reads the sheet and the component.
  *
- * WHAT THIS MOCKS, AND WHY (gate G6): nothing; it reads one stylesheet.
+ * WHAT THIS MOCKS, AND WHY (gate G6): nothing; it reads two source files.
  */
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
-const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../src/styles/claims.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+const here = dirname(fileURLToPath(import.meta.url));
+const bare = (p: string) => readFileSync(resolve(here, p), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+const css = bare("../src/styles/claims.css");
+const slip = bare("../src/components/ClaimSlip.tsx");
 
-it("keeps Later a step below the answers, not tucked under the Chat circle", () => {
-  const rule = css.match(/(?:^|\})\s*\.jar-pick-later\s*\{([^}]*)\}/)?.[1] ?? "";
-  expect(rule).toMatch(/margin:\s*var\(--sp-(2[4-9]|[3-9]\d)\)\s+auto\s+0/);
+it("keeps Later in the foot with the answers, quiet and last, with no line of its own", () => {
+  expect(css, "the separate Later line came back").not.toMatch(/\.jar-pick-later\s*\{/);
+  const acts = slip.slice(slip.lastIndexOf('className="jar-char-bubble-acts"'));
+  const order = [...acts.matchAll(/data-answer="(yes|no|later)"/g)].map((m) => m[1]);
+  expect(order).toEqual(["yes", "no", "later"]);
+  expect(acts).toMatch(/jar-char-bubble-act jar-char-bubble-act--quiet jar-pick-act jar-pick-act--later/);
 });

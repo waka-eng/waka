@@ -1790,6 +1790,15 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      the top-of-mind bubble steps aside — and the mode ends when the queue
      runs out or on Esc. */
   const [reviewing, setReviewing] = useState(false);
+  const reviewingRef = useRef(false);
+  reviewingRef.current = reviewing;
+  /* WHAT THE CREATURE SAYS BACK TO AN ANSWER, CARRIED TO THE NEXT CARD
+     (2026-12-27). It asked, so it answers the answer (founder, 2026-11-19);
+     with the sitting in its one bubble, that reply opens the next question
+     ("Good. I'll keep it close." and then what it asks next) and stays for
+     that card. After the last card it is the creature's own line. */
+  const [sittingReply, setSittingReply] = useState<{ line: string; after: string } | null>(null);
+  useEffect(() => { if (!reviewing) setSittingReply(null); }, [reviewing]);
   otherLayerOpenRef.current = mouthOpen || reviewing || panelOpen || Boolean(viewNavigation.view?.open);
   /** A candidate that was swiped away and is being asked "why not". */
   const [harvestWhy, setHarvestWhy] = useState<{ candidate: ApiHarvestCandidate; busy: boolean; failed: boolean } | null>(null);
@@ -5450,10 +5459,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
     ? principleQuestion(askedPrinciples, askingProfileId) : null;
   const principleAsks = readingPlaceOpen && askedPrinciple !== null;
   const readingPlaceFree = readingPlaceOpen && !principleAsks;
-  /* A SITTING'S CARD IS THE CREATURE'S BUBBLE (2026-12-27), and it has one
-     voice: while it answers an answer (`charSay`), turns, or a "why" is
-     asked, the card waits and then takes the bubble back. */
-  const sittingAsks = reviewing && !mouthOpen && !harvestWhy && !charSay && !turning;
+  /* A SITTING'S CARD IS THE CREATURE'S BUBBLE (2026-12-27), and the creature
+     has one voice: while a card is up nothing else is said over it
+     (`sittingCard` closes the creature's own line), a save made by an answer
+     is not announced (the card leaving is the answer landing), and the one
+     thing that must still be said, that a pick could not be saved, is said
+     in the card. */
+  const sittingAsks = reviewing && !mouthOpen && !harvestWhy && !turning;
+  const sittingCard = sittingAsks && Boolean(harvestQueue[0] || (inspirationReviewQueue[0] && storageScope) || claimQueue[0]);
   const introSays = Boolean(intro.stage) && readingPlaceFree;
   useEffect(() => {
     if (phase !== 'ready' || !memoryScope || !composerDraft.ready) return;
@@ -5678,7 +5691,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
         else {
           /* Each save is its own "Kept", even when the words are the same. */
           setKeptSaves(n => n + 1);
-          setCharSay(atWallRef.current.kind === 'self' ? say('worldBubbleKept') : formatMessage(locale, 'worldSavedToProfile', { name: atWallRef.current.name }));
+          /* NOT OVER A SITTING (2026-12-27): a pick saved from its card is
+             answered by the card leaving, and the next one is asked. */
+          if (!reviewingRef.current) setCharSay(atWallRef.current.kind === 'self' ? say('worldBubbleKept') : formatMessage(locale, 'worldSavedToProfile', { name: atWallRef.current.name }));
           feel('success');
         }
         if (initiated) setShareArrived(false);
@@ -10507,6 +10522,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 agoWords(Date.parse(harvestQueue[0].createdAt), Date.now(), locale),
               ].join(' · ')}
               later={sittingLater}
+              failed={charSay === say('worldHarvestKeepFailed') ? charSay : undefined}
               locale={locale}
               onAnswer={(answer) => {
                 const candidate = harvestQueue[0]!;
@@ -10539,12 +10555,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
           {sittingAsks && !harvestQueue[0] && inspirationReviewQueue[0] && storageScope ? (
             <InspirationReviewCard key={`${storageScope.profileId}:${inspirationReviewQueue[0].id}`}
               item={inspirationReviewQueue[0]} profileId={storageScope.profileId} locale={locale} later={sittingLater}
+              before={sittingReply && sittingReply.after !== inspirationReviewQueue[0].id ? sittingReply.line : undefined}
               onChanged={async choice=>{
                 verifyReadingRef.current(true);
                 /* THE CREATURE ANSWERS THE ANSWER (founder, 2026-11-19): it
                    asked, so it says something back before the next card. */
                 replyLineRef.current=say(choice==='relevant'?'worldReviewReplyKeep':'worldReviewReplyLetGo');
                 setCharSay(replyLineRef.current);setReplyBeat(n=>n+1);
+                setSittingReply({line:replyLineRef.current,after:inspirationReviewQueue[0]!.id});
                 if(choice!=='not_relevant')return;
                 const queueAtSend=queueLoadRef.current;
                 // Removing support can retire a signal already in this sitting.
@@ -10563,7 +10581,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
               onChat={(question,text)=>{
                 chatOpener.current={ask:question,quote:text,inspirationId:inspirationReviewQueue[0]!.id,selection:{locale,text:text,source:{kind:'inspiration',id:inspirationReviewQueue[0]!.id,question:'worldInspirationReviewQuestion'}},id:null};chatSwap.current=true;setReviewing(false);
                 viewNavigationRef.current.write({...EMPTY_VIEW,conversationId:'new'});}}
-              onDone={()=>{const id=inspirationReviewQueue[0]!.id;setInspirationReviewQueue(queue=>queue.filter(row=>row.id!==id));}} />
+              onDone={()=>{const id=inspirationReviewQueue[0]!.id;setSittingReply(reply=>reply&&reply.after!==id?null:reply);setInspirationReviewQueue(queue=>queue.filter(row=>row.id!==id));}} />
           ) : null}
           {sittingAsks && !harvestQueue[0] && !inspirationReviewQueue[0] && claimQueue[0] ? (
             /* ═══ A READING, ASKED IN THE BUBBLE (founder, 2026-12-27: "why
@@ -10589,6 +10607,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
               labelNot={say(claimQueue[0].askedAgain ? 'worldNotAnymore' : 'worldNotTrue')}
               savingLabel={say('worldReviewAnswerSaving')}
               failureLabel={say('worldReviewAnswerFailed')}
+              before={sittingReply?.line}
               /* NO CHAT DOOR ON THE CARD. Founder, 2026-10-15: "remove chat
                  about it under the claim." The card asks one thing — still
                  true or not anymore — so `labelChat`/`onChat` are left off,
@@ -10626,6 +10645,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 /* By id and functionally: a refetch during the card's trip
                    must not be overwritten by the queue as it was before. */
                 const answered = claimQueue[0]?.id;
+                setSittingReply(null);
                 setClaimQueue((queue) => {
                   const left = queue.filter((claim) => claim.id !== answered);
                   if (!left.length) setCharSay(say('worldSittingDone'));
@@ -11082,7 +11102,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
               </span>
             </div>
           ) : null}
-          {!(offeredShare && !standingAsAgent) && !mouthOpen && !turning && companionLine ? (
+          {!(offeredShare && !standingAsAgent) && !mouthOpen && !turning && !sittingCard && companionLine ? (
             /* THE SAME WHITE AS THE TOP OF MIND. This bubble wore a lighter
                fill (`--aside`) to step back from the reading; founder,
                2026-10-15: "make all ... the speech bubbles be the same color

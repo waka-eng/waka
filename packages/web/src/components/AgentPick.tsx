@@ -16,7 +16,7 @@ import { t, type SupportedLocale } from "../lib/locales";
 
 export type { PickAnswer };
 
-export function AgentPick({ id, text, source, locale, later, onAnswer, onLeft }: {
+export function AgentPick({ id, text, source, locale, later, failed, onAnswer, onLeft }: {
   id: string;
   /** The person's own words, verbatim. */
   text: string;
@@ -24,6 +24,8 @@ export function AgentPick({ id, text, source, locale, later, onAnswer, onLeft }:
   source: string;
   /** "Later", the quiet last answer. */
   later?: { label: string; onLater: () => void };
+  /** Said in the card when the last one could not be saved and came back. */
+  failed?: string;
   locale: SupportedLocale;
   onAnswer: (answer: PickAnswer) => void;
   onLeft: (answer: PickAnswer) => void;
@@ -37,6 +39,7 @@ export function AgentPick({ id, text, source, locale, later, onAnswer, onLeft }:
       labelKeep={say("worldHarvestKeep")}
       labelNot={say("worldHarvestNotIt")}
       later={later}
+      said={failed}
       onAnswer={onAnswer}
       onLeft={onLeft}
       header={<span className="jar-char-bubble-of jar-pick-source">{source}</span>}

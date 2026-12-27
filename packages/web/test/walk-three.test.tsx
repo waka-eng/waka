@@ -123,12 +123,16 @@ it("Principles keeps the room every page with the way back keeps", () => {
   expect(claims).toMatch(/\.waka-page--timeless > \.waka-over\.waka-over--principles \{ padding-bottom: var\(--sp-24\); \}/);
 });
 
-it("the creature rises for a review sitting only, never for the glasses alone", () => {
+/* REPLACED 2026-12-27 (founder, of the review card on a desktop: "why not
+   centered"): the creature rose to the top third for a sitting (2026-11-29).
+   It now stands where home stands it at every size and asks in its bubble,
+   so the rise has NO caller. The glasses still never lift it. */
+it("the creature stands where home stands it for a review sitting, and the glasses never lift it", () => {
   const sim = bare(read("canvas/simulation.ts"));
   expect(sim).toMatch(/companion\.reviewLift = companion\.sitting && companion\.y > 0/);
   expect(sim, "the glasses lift the creature again").not.toMatch(/companion\.reviewLift = companion\.thinking/);
   const home = bare(read("pages/Home.tsx"));
-  expect(home.match(/\.sit\(([^)]*)\)/g), "the rise has a second caller").toEqual([".sit(reviewing && !mouthOpen)"]);
+  expect(home.match(/\.sit\(([^)]*)\)/g), "something lifts the creature for a sitting again").toBeNull();
 });
 
 it("with nothing saved the creature has one line, and one line draws no dots", () => {

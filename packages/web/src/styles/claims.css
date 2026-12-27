@@ -4063,8 +4063,8 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
    the creature says. They leave toward the answer given; the bubble stays,
    because the creature goes on speaking. */
 .jar-pick-said { display: flex; flex-direction: column; align-items: center; align-self: stretch; gap: var(--sp-4); transition: opacity 0.24s var(--ease-settle), transform 0.24s var(--ease-settle); }
-.jar-pick-slip--leaving-keep .jar-pick-said { opacity: 0; transform: translateX(var(--sp-24)); }
-.jar-pick-slip--leaving-not .jar-pick-said { opacity: 0; transform: translateX(calc(var(--sp-24) * -1)); }
+.jar-pick-slip--leaving-keep .jar-pick-said { opacity: 0.4; transform: translateX(var(--sp-12)); }
+.jar-pick-slip--leaving-not .jar-pick-said { opacity: 0.4; transform: translateX(calc(var(--sp-12) * -1)); }
 .jar-pick-statement { align-self: stretch; }
 .jar-pick-words { display: block; align-self: stretch; }
 /* The person's own words, quoted in the bubble, start at the left as a save

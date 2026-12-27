@@ -11,10 +11,12 @@ import { SavedPhoto } from './SavedPhoto';
 import { SurfaceHeader } from './SurfaceHeader';
 
 /** A check of the original, visually and semantically separate from a signal verdict. */
-export function InspirationReviewCard({item:initial,profileId,locale,later,onDone,onChanged,onChat}: {
+export function InspirationReviewCard({item:initial,profileId,locale,later,before,onDone,onChanged,onChat}: {
   item:InspirationRelevance;profileId:string;locale:SupportedLocale;
   /** "Later", the quiet last answer in the bubble's foot. */
   later?:{label:string;onLater:()=>void};
+  /** The creature's reply to the answer before this one. */
+  before?:string;
   onDone:()=>void;onChanged:(choice:RelevanceChoice)=>void | Promise<void>;
   /** "Chat about this": a chat that opens on this same question, the
       inspiration quoted (founder, 2026-11-12). */
@@ -67,9 +69,9 @@ export function InspirationReviewCard({item:initial,profileId,locale,later,onDon
     finally{saving.current=false;if(alive.current)setBusy(false);}
   }
   const ask=say('worldInspirationReviewQuestion');
-  return <ClaimSlip id={`${item.id}:${item.reviewVersion}:${item.sourceRevision}`} tone="reading" label={ask} later={later}
+  return <ClaimSlip id={`${item.id}:${item.reviewVersion}:${item.sourceRevision}`} tone="reading" label={ask} later={later} before={before}
     labelKeep={say('worldInspirationStillRelevant')} labelNot={say('worldInspirationNotRelevant')}
-    savingLabel={say('worldReviewAnswerSaving')} failureLabel={say(changed?'worldInspirationReviewChanged':'worldReviewAnswerFailed')}
+    savingLabel={say('worldReviewAnswerSaving')}
     onAnswer={choice=>answer(choice==='keep'?'relevant':'not_relevant')} onLeft={onDone}
     /* ═══ ONE BUBBLE: THE QUESTION, THE SAVE, THE ANSWERS (2026-12-27) ═══
        The creature asks in its bubble (founder, 2026-11-29), and the save it

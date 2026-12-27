@@ -65,7 +65,7 @@ export type PickAnswer = "keep" | "not";
    chat button (founder, 2026-10-15: "remove chat about it under the claim"). */
 interface Drag { pointerId: number; startX: number; startY: number; lastX: number; lastAt: number; velocity: number; moved: boolean }
 
-export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, failureLabel, header, later, children, onAnswer, onLeft, onOpen, className }: {
+export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, failureLabel, said, before, header, later, children, onAnswer, onLeft, onOpen, className }: {
   id: string;
   /** A further class on the bubble's root. */
   className?: string;
@@ -77,6 +77,11 @@ export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, f
   labelNot: string;
   savingLabel?:string;
   failureLabel?:string;
+  /** A failure the sitting itself has to say here: its bubble is the creature's only voice. */
+  said?: string;
+  /** What the creature says back to the answer before this one, ahead of
+      asking this (founder, 2026-11-19: it asked, so it answers the answer). */
+  before?: string;
   /** A quiet line over what is asked: who noticed it, or when it was last answered. */
   header?: ReactNode;
   /** "Later": the quiet last answer. Nothing is sent; the sitting is left
@@ -261,10 +266,11 @@ export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, f
       >
         <span className="waka-ask waka-ask--bubble">
           <span className="jar-pick-said">
+            {before ? <span className="jar-char-bubble-of jar-pick-reply" lang={textLang(before)}>{before}</span> : null}
             {header}
             {children}
           </span>
-          {failed&&failureLabel?<span className="waka-ask-failed" role="alert">{failureLabel}</span>:null}
+          {failed&&failureLabel?<span className="waka-ask-failed" role="alert">{failureLabel}</span>:said?<span className="waka-ask-failed" role="alert">{said}</span>:null}
           {/* THE WAIT RENDERS, IT IS NOT PRINTED (founder, 2026-12-22: "Saving…"
               printed between two standing answers, "broken / ugly"). While
               an answer is on its way the foot is the chat's three lights;
@@ -276,7 +282,7 @@ export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, f
                     order every question the creature asks keeps. */}
                 <button type="button" className="jar-char-bubble-act jar-pick-act jar-pick-act--keep" data-answer="yes" disabled={busy} onClick={() => commit("keep")}>{labelKeep}</button>
                 <button type="button" className="jar-char-bubble-act jar-char-bubble-act--quiet jar-pick-act jar-pick-act--not" data-answer="no" disabled={busy} onClick={() => commit("not")}>{labelNot}</button>
-                {later ? <button type="button" className="jar-char-bubble-act jar-char-bubble-act--quiet jar-pick-act jar-pick-act--later" data-answer="later" disabled={busy} onClick={later.onLater}>{later.label}</button> : null}
+                {later ? <button type="button" className="jar-char-bubble-act jar-char-bubble-act--quiet jar-pick-act jar-pick-act--later" data-answer="later" onClick={later.onLater}>{later.label}</button> : null}
               </span>}
         </span>
       </div>
