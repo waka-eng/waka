@@ -56,7 +56,10 @@ it('asks for WAKA’s opening question once when a chat opens from a line, and m
 it('stands the line and its saves at the top as the subject, not as WAKA turns, and a save there opens that save',async()=>{
   await mount(id);
   expect(host.querySelector('.chat-subject .chat-subject-line')?.textContent).toBe(LINE);
-  const cards=[...host.querySelectorAll<HTMLButtonElement>('.chat-subject-saves .chat-save-card')];
+  /* The saves under the line are home's own tiles (`GroundSaves`), not a
+     second kind of card (founder ruling, 2026-12-27: the two surfaces agree;
+     was `.chat-subject-saves .chat-save-card`). */
+  const cards=[...host.querySelectorAll<HTMLButtonElement>('.chat-subject .waka-ground-save')];
   expect(cards.map(card=>card.textContent)).toEqual(['Ship before it feels ready.','A week spent polishing one page.']);
   expect(host.querySelector('.chat-message[data-provenance="application"]'),'the line is said again as a turn').toBeNull();
   expect(host.textContent,'a label names what the eye already sees').not.toContain('behind this');

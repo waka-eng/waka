@@ -142,8 +142,9 @@ it('puts the share after what is already in the notepad, not over it', async () 
   share('https://example.com/later');
   world = await mountWorld(FACTS); await settle();
   await press('Add words');
-  /* The blank line between is the body's first (empty) line; the link is its card. */
-  expect(field()?.value).toBe('half a thought');
+  /* The words and the blank line the share put under them are one field
+     (no line is a title: founder, 2026-12-27); the link is its card. */
+  expect(field()?.value).toBe('half a thought\n');
   expect(world.container.querySelector('.waka-compose-link-url')?.textContent).toBe('https://example.com/later');
 });
 

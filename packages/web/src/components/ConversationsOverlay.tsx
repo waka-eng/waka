@@ -26,13 +26,18 @@
  * save does not.
  *
  * GROUPED BY DAY, BECAUSE THAT IS HOW THE QUESTION IS ASKED. Nobody looks
- * for a conversation by its title; they look for it by WHEN — "that was
- * Tuesday". This is the one part of the rail that was never about being a
- * rail, and it is kept exactly as it was: the archive groups by chapter
- * because a save is remembered by roughly how long ago, a chat by the day
- * it happened on.
+ * for a conversation by its title; they look for it by WHEN ("that was
+ * Tuesday"). Older days stand under their month, as a save's do.
+ *
+ * ON A DESKTOP, WITH A MOUSE (founder, 2026-12-27: "새 대화도 버튼 좀 쓸데없이
+ * 큰 듯", "삭제 위치도 좀 이상하고"). The pass of 2026-12-26 judged this list
+ * at phone width only and never with a mouse. What it left: Delete under
+ * the pointer on the card that opens the chat; New chat a pill of two words
+ * alone at the centre of the foot; "지난 대화" as both the title and the
+ * label of everything older; a search field heavier than the three rows
+ * under it. Each is answered where it stands below.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
 import { deleteConversation, listConversations, type ConversationSummary } from "../lib/api/conversations";
 import { DialogSurface } from "./DialogSurface";
@@ -40,12 +45,15 @@ import { ChatBar } from "./ChatBar";
 import { usePageFollowsKeyboard } from "../lib/use-page-follows-keyboard";
 import { useNativeBack } from "./SurfaceHeader";
 import { t, type SupportedLocale } from "../lib/locales";
-import { dayWords, timeOf } from "../lib/words";
+import { dayWords, monthWords, timeOf } from "../lib/words";
+import { dayKey, monthKey } from "../lib/archive-days";
+import { useDockMenu } from "../lib/use-dock-menu";
+import { HomeActionIcon } from "./HomeActionIcon";
 import { textLang } from "../lib/text-lang";
 import { useListFilters, useListScroll, type ListViewState } from '../lib/list-view-state';
 import { ThreadDay } from "./ArchiveDays";
 
-/** How far a row is pulled before its Delete shows, and how long it is held. */
+/** How far a row is pulled before its menu opens, and how long it is held. */
 const PULL_PX = 24, HOLD_MS = 500, HOLD_SLOP = 8;
 
 type Phase = "loading" | "ready" | "failed";
@@ -127,41 +135,53 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
   const [phase, setPhase] = useState<Phase>("loading");
   const listScroll = useListScroll(memory, phase === 'ready' && search === query.trim(), query, topRequest);
   /**
-   * ERASING ONE — asked on the row, never on the row's own press.
+   * ERASING ONE: IN THE ROW'S OWN ⋯, NEVER ON THE ROW'S PRESS (founder,
+   * 2026-12-27, on a desktop with a mouse: "삭제 위치도 좀 이상하고").
    *
-   * This verb had no home in the product at all for a while. It used to live
-   * in a `···` menu inside the conversation you were reading, which the chat
-   * sweep removed for a good reason the founder gave: "so many different
-   * buttons that I have no idea what its supposed to do" — and inside the
-   * thing you are reading, "delete" sits one slip away from "send".
+   * Last night's pass (2026-12-26) laid the word Delete over the card's own
+   * corner and judged it at phone width only, never with a mouse. With a
+   * mouse there is no pull and no hold, so the word came up under the pointer
+   * on hover, inside the card whose whole face opens the chat, and one press
+   * there erased the chat at once. Unseen it still took the press.
    *
-   * It belongs here, beside the row it would remove, and it asks first. The
-   * ask stays on the row and explains that the chat cannot be reopened.
-   * `failed` is per-row because a failure belongs beside the thing
-   * that failed, and because the honest message is "it is still here" —
-   * which is only true of one row.
+   * So a chat is erased the way an opened save is (`NoteTools`: "the ⋯ keeps
+   * the verbs about the note away from Save"): a quiet ⋯ at the row's end
+   * opens the row's menu, and Delete is a row of that menu. The ⋯ is all a
+   * slip on the card can reach, and it erases nothing. With a pointer the ⋯
+   * shows while the row is under it; from the keyboard it is the stop after
+   * the row; on a phone the row is pulled left or held, as before, and the
+   * same menu opens (the sheet from the foot that ⋯ is on a phone). One
+   * press on Delete still erases ("dont confirm and just delete",
+   * 2026-11-26). The row never changes size.
+   *
+   * `failed` is per-row because a failure belongs beside the thing that
+   * failed, and the honest message is "it is still here".
    */
   const [going, setGoing] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
-  /* ═══ DELETE IS REACHED FOR, NOT PRINTED ON EVERY ROW (the second
-     whole-flow walk, 2026-12-26) ═══ "Every single text and design component
-     must earn its place." With a pointer the word was already unseen until
-     the row was under it; on a phone, where nothing hovers, it stood on
-     every row of a list people scan, so the list read as a list of things
-     to delete. On a phone a row now shows its Delete when it is pulled to
-     the left or held, the way a list row does on that phone, at the end of
-     the row's own second line (over the card's corner: `.waka-rail-item`
-     in claims.css), so nothing moves. One row at a time; a press
-     anywhere else puts it away. Pressing it still deletes at once (founder,
-     2026-11-26: "dont confirm and just delete"), and a failure is still
-     said on the row. */
-  const [reached, setReached] = useState<string | null>(null);
-  const touch = useRef<{ id: number; row: string; x: number; y: number; hold: number; moved: boolean } | null>(null);
-  /* A pull or a hold ends in a click on the row under the finger: that click
-     is the end of the gesture, not a wish to open the chat. */
-  const gestured = useRef(false);
-  const letGo = () => { if (touch.current) window.clearTimeout(touch.current.hold); touch.current = null; };
-  useEffect(() => letGo, []);
+  /* A press that puts a row's menu away is that and nothing more: it does
+     not also open the chat under it. */
+  const menuOpen = useRef(false);
+  const pressClosed = useRef(false);
+  /* The menu closes on the press itself, before or after this list hears
+     of that press, so the two are matched by when they happened. */
+  const pressedAt = useRef(0), closedAt = useRef(0);
+  const SAME_PRESS_MS = 80;
+  const foot = useRef<HTMLButtonElement>(null);
+  const erase = (id: string, li: HTMLElement | null) => {
+    /* Where the keyboard goes once the row is gone: the next chat, the one
+       before, or New chat. */
+    const all = [...(li?.closest("nav")?.querySelectorAll<HTMLButtonElement>(".waka-rail-item > .waka-thread-row") ?? [])];
+    const at = all.findIndex((node) => node.parentElement === li);
+    const next = all[at + 1] ?? all[at - 1] ?? null;
+    setGoing(id);
+    setFailed(null);
+    void deleteConversation(profileId!, id)
+      /* The list holds what was loaded, so it agrees without a refetch. */
+      .then(() => { setRows((all) => all.filter((item) => item.id !== id)); (next ?? foot.current)?.focus(); })
+      .catch(() => setFailed(id))
+      .finally(() => setGoing(null));
+  };
   const live = useRef(true);
   /* BUMPED BY "Try again". The list is fetched by the effect below, so a
      retry is that effect running again rather than a second copy of it. */
@@ -201,50 +221,60 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
   usePageFollowsKeyboard(listScroll.ref);
 
   /**
-   * TODAY, YESTERDAY, THE DAY ITSELF, THEN OLDER.
+   * THE SAVES SHEET'S OWN GROUPS: A MONTH, AND ITS DAYS (2026-12-27).
    *
-   * Named days for the week a person can still place from memory, the date
-   * for the rest of the recent past, and one bucket beyond it — because past
-   * a week "the 14th" stops being a memory and starts being a lookup, and a
-   * heading nobody can use is a line of noise between two rows they can.
+   * Everything older than a week stood under one label, "Older", which in
+   * Korean was "지난 대화": the page's own title, said again 250px under
+   * itself. A label must not restate the title. The saves sheet, one press
+   * away, groups what is older by month and names each day in it
+   * (`ArchiveDays`), so this list says the same words in the same places:
+   * a day is `dayWords` ("Fri 25", "25일 (금)"), and where an earlier month
+   * begins its name is said once in the thread (`monthWords`). This month
+   * is not named: the title is over it and its days need no more.
    *
-   * Built once per render from the rows themselves, so a day with nothing in
-   * it never appears — the headings describe what is there rather than a
-   * calendar the list is being fitted into.
+   * WHAT STAYS A CHAT'S OWN: today and yesterday are said as words, because
+   * a chat is looked for by when ("that was yesterday").
+   *
+   * Built once per render from the rows themselves, so a day with nothing
+   * in it never appears.
    */
-  const groups = (() => {
-    const startOfDay = (value: Date): number =>
-      new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
-    const today = startOfDay(new Date());
-    const out: Array<{ label: string; today: boolean; rows: ConversationSummary[] }> = [];
+  const now = Date.now();
+  const months = (() => {
+    const today = dayKey(now), yesterday = dayKey(now - 86_400_000), thisMonth = monthKey(now);
+    const out: Array<{ key: string; name: string | null; days: Array<{ key: string; label: string; today: boolean; rows: ConversationSummary[] }> }> = [];
     for (const row of rows) {
-      const when = new Date(row.updatedAt);
-      const daysAgo = Number.isNaN(when.getTime())
-        ? Number.POSITIVE_INFINITY
-        : Math.round((today - startOfDay(when)) / 86_400_000);
-      const label =
-        daysAgo <= 0
-          ? say("worldChatsToday")
-          : daysAgo === 1
-            ? say("worldChatsYesterday")
-            : daysAgo <= 7
-              /* THE THREAD'S OWN WORD FOR A DAY (`dayWords`: "Wed 23",
-                 "23일 (수)"), the one the saves sheet's thread says in this
-                 same place (2026-12-26). It was `dateWords` ("Dec 23"),
-                 under a heading with a whole line to itself; in the
-                 thread's 56px column that is 58px in Korean, and in the
-                 first week of a year it carries the year ("2026년 12월
-                 28일") and runs under the card beside it. Inside the last
-                 week the weekday is also how the day is remembered ("that
-                 was Tuesday"), and the month is never in doubt. */
-              ? dayWords(when.getTime(), locale)
-              : say("worldChatsOlder");
-      const last = out[out.length - 1];
-      if (last && last.label === label) last.rows.push(row);
-      else out.push({ label, today: daysAgo <= 0, rows: [row] });
+      const ms = new Date(row.updatedAt).getTime();
+      const known = !Number.isNaN(ms);
+      const month = known ? monthKey(ms) : "", day = known ? dayKey(ms) : "";
+      let section = out[out.length - 1];
+      if (!section || section.key !== month) {
+        section = { key: month, name: known && month !== thisMonth ? monthWords(ms, now, locale) : null, days: [] };
+        out.push(section);
+      }
+      const last = section.days[section.days.length - 1];
+      if (last && last.key === day) last.rows.push(row);
+      else section.days.push({
+        key: day,
+        label: !known ? "" : day === today ? say("worldChatsToday") : day === yesterday ? say("worldChatsYesterday") : dayWords(ms, locale),
+        today: day === today,
+        rows: [row],
+      });
     }
     return out;
   })();
+
+  /* ═══ SEARCH IS A GLYPH UNTIL IT IS ASKED FOR (2026-12-27) ═══ The field
+     stood open under the title, the heaviest thing on a page of three rows.
+     It is the saves sheet's rule now: a glyph at the end of the title's
+     line opens into the field, which takes the line; emptied and left, it
+     is the glyph again. NOTHING TO SEARCH, NO SEARCH stands (founder,
+     2026-12-06, of an empty list: "like wtf is this"): the glyph is there
+     once there is a chat to find, and it earns its place with one chat,
+     because it reads inside the chats, not only their first lines. */
+  const [finding, setFinding] = useState(false);
+  useEffect(() => { if (finding) searchField.current?.focus({ preventScroll: true }); }, [finding]);
+  const findOpen = finding || Boolean(query);
+  const canFind = findOpen || (phase === "ready" && rows.length > 0);
 
   return (
     <div className="waka-page">
@@ -258,24 +288,38 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
           changes — Escape still leaves, and there is no scrim to press
           away on, because `.waka-page` is the ground rather than a film
           over one. */}
-      <DialogSurface {...listScroll} className="waka-over waka-over--chats" motion={still ? undefined : "modal"} aria-label={title} modal={false} escapeLeavesAsModal={false} onClose={onBack}>
-        {/* NOTHING IN THE TOP CORNERS (2026-11-30), as in the chat: the title
-            alone at the top, the way out and New chat in the bar at the foot. */}
-        <h2 className="chat-list-title">{title}</h2>
-        {/* NOTHING TO SEARCH, NO SEARCH (founder, 2026-12-06, of an empty
-            list: "like wtf is this"): the field appears once there is a chat
-            to find. A query typed before stays reachable. */}
-        {phase === "ready" && rows.length === 0 && !query ? null : <div className="waka-over-find">
-          <span className="waka-over-find-glyph" aria-hidden="true" />
-          <input ref={searchField} className="waka-over-search" type="search" maxLength={200}
-            aria-label={say("worldChatsSearch")} placeholder={say("worldChatsSearch")}
-            value={query} onChange={event => setQuery(event.target.value)} />
-          {query ? <button type="button" className="waka-over-find-clear" aria-label={say("worldInspirationsSearchClear")}
-            onClick={() => { setQuery(''); searchField.current?.focus(); }} /> : null}
-        </div>}
+      <DialogSurface {...listScroll} className="waka-over waka-over--chats" focusFirst={false} motion={still ? undefined : "modal"} aria-label={title} modal={false} escapeLeavesAsModal={false} onClose={onBack}>
+        {/* ═══ THE TITLE IS THE PAGE'S FIRST LINE (2026-12-27) ═══ It was a
+            small grey word centred over a column that starts at the left,
+            under which the search field was the loudest thing. It is said
+            the way the saves sheet says the month it is in: in ink, at the
+            column's own edge, with the search glyph at the other end of its
+            line. With the field open the title is still the page's heading
+            for a reader. */}
+        <header className="chat-list-head">
+          <h2 className={`chat-list-title${findOpen ? " sr-only" : ""}`}>{title}</h2>
+          {!canFind ? null : findOpen ? <div className="waka-over-find">
+            <span className="waka-over-find-glyph" aria-hidden="true" />
+            <input ref={searchField} className="waka-over-search" type="search" maxLength={200}
+              aria-label={say("worldChatsSearch")} placeholder={say("worldChatsSearch")}
+              value={query} onChange={event => setQuery(event.target.value)}
+              onBlur={() => { if (!query.trim()) setFinding(false); }} />
+            {query ? <button type="button" className="waka-over-find-clear" aria-label={say("worldInspirationsSearchClear")}
+              onClick={() => { setQuery(''); setFinding(true); searchField.current?.focus(); }} /> : null}
+          </div> : (
+            <button type="button" className="waka-days-find-open" aria-label={say("worldChatsSearch")} onClick={() => setFinding(true)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+            </button>
+          )}
+        </header>
 
         {phase === "loading" ? (
-          <p className="waka-over-status" role="status">{say("worldChatLoading")}</p>
+          /* WAITING: the app's three lights where the list will be, as on
+             the saves sheet; the words are a reader's. */
+          <p className="waka-over-status waka-over-wait" role="status">
+            <span className="chat-thinking-dots" aria-hidden="true"><i /><i /><i /></span>
+            <span className="sr-only">{say("worldChatLoading")}</span>
+          </p>
         ) : phase === "failed" ? (
           /* A FAILURE WITH A WAY ON. This sentence used to be the whole
              screen, and the only thing that could ever change it was leaving
@@ -291,94 +335,152 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
               Founder: "chat and inspirations should have same look and feel
               and workflow and experience."
 
-              AND IT HAD STOPPED BEING THAT (2026-12-26). The saves sheet
-              became a thread of days (2026-11-30) and its rows soft cards,
-              and this list stayed the ruled list under headings that the
-              sheet had left. So it is the same thread now, drawn by the
-              same `ThreadDay`: the day at the left, its light on the line,
-              each chat one card (`.waka-thread-row`). "Every single text
-              and design component must earn its place ... consistent
-              across entire experience."
+              The same thread, drawn by the same `ThreadDay`: the day at the
+              left, its light on the line, each chat one card
+              (`.waka-thread-row`), an earlier month named where it begins
+              (`.waka-days-month-mark`). "Every single text and design
+              component must earn its place ... consistent across entire
+              experience."
 
-              WHAT IS STILL ITS OWN, because a chat is not a save: the days
-              are named the way a chat is looked for (Today, Yesterday, the
-              date, then Older), a row says its hour, and a row can be
+              WHAT IS STILL ITS OWN, because a chat is not a save: today and
+              yesterday are words, a row says its hour, and a row can be
               erased. */
-          <nav className="waka-days-thread" aria-label={title}>
-            {groups.map((group) => (
-              <ThreadDay key={group.label} label={group.label} count={group.rows.length} today={group.today} level={3}>
-                  {group.rows.map((row) => (
-                    <li key={row.id} className="waka-rail-item" data-reached={reached === row.id || failed === row.id || going === row.id ? "" : undefined}
-                      onPointerDown={(event) => {
-                        if (event.pointerType === "mouse") return;
-                        letGo(); gestured.current = false;
-                        const hold = window.setTimeout(() => { gestured.current = true; setReached(row.id); }, HOLD_MS);
-                        touch.current = { id: event.pointerId, row: row.id, x: event.clientX, y: event.clientY, hold, moved: false };
-                      }}
-                      onPointerMove={(event) => {
-                        const at = touch.current;
-                        if (!at || at.id !== event.pointerId) return;
-                        const dx = event.clientX - at.x, dy = event.clientY - at.y;
-                        if (Math.abs(dx) > HOLD_SLOP || Math.abs(dy) > HOLD_SLOP) window.clearTimeout(at.hold);
-                        if (at.moved || Math.abs(dx) < PULL_PX || Math.abs(dy) > Math.abs(dx)) return;
-                        at.moved = true; gestured.current = true;
-                        setReached(dx < 0 ? row.id : null);
-                      }}
-                      onPointerUp={letGo} onPointerCancel={letGo}>
-                      <button type="button" className="waka-list-row waka-thread-row" onClick={() => {
-                        if (gestured.current) { gestured.current = false; return; }
-                        if (reached !== null) { setReached(null); return; }
-                        onOpen(row.id);
-                      }}>
-                        {/* THE FIRST LINE THAT HAS WORDS IN IT, with the
-                            markdown stripped. A preview is for recognising
-                            which conversation this is, and a leading blank
-                            line or a stray backtick spends that recognition
-                            on punctuation. */}
-                        <span className="waka-list-lead waka-thread-words" lang={textLang(lead(row))}>
-                          {lead(row) || say("worldConversationNew")}
-                        </span>
-                        {/* THE SECOND LINE IS THE ONE THAT DECIDES IT, the
-                            same as in the archive: when, and then whatever
-                            did not fit on the first line. The day heading
-                            carries the date, so this carries the time —
-                            which is the thing that distinguishes two chats
-                            on one day, and the only reason this list ever
-                            needed a second line. */}
-                        <span className="waka-list-meta">
-                          <span className="waka-list-date">{clock(row, locale)}</span>
-                          {rest(row) ? <span className="waka-list-rest">{rest(row)}</span> : null}
-                        </span>
-                      </button>
-                      {/* ERASING ONE, ON THE ROW, AT ONCE (founder, 2026-11-26:
-                          "dont confirm and just delete"). The verb sits beside
-                          the row it removes; a failure is said there. */}
-                      {failed === row.id ? <span className="waka-rail-warn" role="alert">{say("worldDeleteFailed")}</span> : null}
-                      <button type="button" className="waka-rail-del" disabled={going === row.id}
-                        onClick={() => {
-                          setGoing(row.id);
-                          setFailed(null);
-                          void deleteConversation(profileId!, row.id)
-                            /* The list holds what was loaded, so it agrees
-                               without a refetch. */
-                            .then(() => { setReached(null); setRows((all) => all.filter((item) => item.id !== row.id)); })
-                            .catch(() => setFailed(row.id))
-                            .finally(() => setGoing(null));
-                        }}>
-                        {say(going === row.id ? "worldDeleting" : "worldDelete")}
-                      </button>
-                    </li>
+          <nav className="chat-list-months" aria-label={title}
+            onPointerDown={() => {
+              pressedAt.current = performance.now();
+              pressClosed.current = menuOpen.current || pressedAt.current - closedAt.current < SAME_PRESS_MS;
+            }}>
+            {months.map((month) => (
+              <section key={month.key} className="waka-days-month" aria-label={month.name ?? undefined}>
+                {month.name ? <h3 className="waka-days-month-mark">{month.name}</h3> : null}
+                <div className="waka-days-thread">
+                  {month.days.map((day) => (
+                    <ThreadDay key={day.key} label={day.label} count={day.rows.length} today={day.today} level={month.name ? 4 : 3}>
+                      {day.rows.map((row) => (
+                        <ChatRow key={row.id} locale={locale} lead={lead(row)} rest={rest(row)} clock={clock(row, locale)}
+                          going={going === row.id} failed={failed === row.id}
+                          onMenu={(open) => {
+                            if (menuOpen.current && !open) {
+                              closedAt.current = performance.now();
+                              if (closedAt.current - pressedAt.current < SAME_PRESS_MS) pressClosed.current = true;
+                            }
+                            menuOpen.current = open;
+                          }}
+                          onOpen={() => {
+                            if (pressClosed.current) { pressClosed.current = false; return; }
+                            onOpen(row.id);
+                          }}
+                          onErase={(li) => erase(row.id, li)} />
+                      ))}
+                    </ThreadDay>
                   ))}
-              </ThreadDay>
+                </div>
+              </section>
             ))}
           </nav>
         )}
-        {/* ═══ ONE BAR, THE CHAT'S (2026-11-30) ═══ The list's way out is the
-            chat's: "Back to now" in a floating pill at the foot, with New
-            chat as its pebble. Escape and the platform's back do the same. */}
+        {/* ═══ THE FOOT: THE WAY OUT AND THE DOOR, ON THE BAR'S LINE
+            (founder, 2026-12-27: "새 대화도 버튼 좀 쓸데없이 큰 듯") ═══ New
+            chat was a pill of two words floating at the centre with the
+            "<" 240px to its left. It is home's own round Chat now: the same
+            door, the same glyph, the same 64px circle of the raised
+            material, at the end of the bar's line, which is the column's
+            right edge; the "<" is at the line's start, the column's left
+            edge, where every page keeps it. Its name is its label and its
+            tooltip. */}
         <ChatBar locale={locale} onBack={onBack} className="chat-list-bar"
-          action={<button type="button" className="waka-over-new chat-list-new chat-pebble" onClick={() => onOpen(null)}>{say("worldConversationNew")}</button>} />
+          action={<button ref={foot} type="button" className="chat-list-new waka-home-bar-round" aria-label={say("worldConversationNew")} title={say("worldConversationNew")}
+            onClick={() => onOpen(null)}><HomeActionIcon kind="bubble" /></button>} />
       </DialogSurface>
     </div>
+  );
+}
+
+/**
+ * ONE CHAT: the thread's card, and its ⋯.
+ *
+ * The card is the whole press and opens the chat. The ⋯ is the row's menu
+ * (`useDockMenu`, the keys and the closing an opened save's ⋯ has), and
+ * Delete is in it. A finger has no hover, so a row pulled left or held opens
+ * the same menu.
+ */
+function ChatRow({ locale, lead, rest, clock, going, failed, onOpen, onErase, onMenu }: {
+  locale: SupportedLocale;
+  lead: string;
+  rest: string;
+  clock: string;
+  going: boolean;
+  failed: boolean;
+  onOpen: () => void;
+  onErase: (row: HTMLLIElement | null) => void;
+  onMenu: (open: boolean) => void;
+}): JSX.Element {
+  const say = (key: Parameters<typeof t>[1]) => t(locale, key);
+  const item = useRef<HTMLLIElement>(null);
+  const menu = useDockMenu(going);
+  const told = useRef(onMenu); told.current = onMenu;
+  useEffect(() => { told.current(menu.open); return () => { if (menu.open) told.current(false); }; }, [menu.open]);
+  const touch = useRef<{ id: number; x: number; y: number; hold: number; moved: boolean } | null>(null);
+  /* A pull or a hold ends in a click on the row under the finger: that click
+     is the end of the gesture, not a wish to open the chat. */
+  const gestured = useRef(false);
+  const letGo = () => { if (touch.current) window.clearTimeout(touch.current.hold); touch.current = null; };
+  useEffect(() => letGo, []);
+  const reach = () => { gestured.current = true; if (!menu.open) menu.buttonProps.onClick(); };
+  const down = (event: ReactPointerEvent<HTMLLIElement>) => {
+    if (event.pointerType === "mouse" || menu.open) return;
+    if (event.target instanceof Element && event.target.closest(".waka-row-more")) return;
+    letGo(); gestured.current = false;
+    const hold = window.setTimeout(reach, HOLD_MS);
+    touch.current = { id: event.pointerId, x: event.clientX, y: event.clientY, hold, moved: false };
+  };
+  const move = (event: ReactPointerEvent<HTMLLIElement>) => {
+    const at = touch.current;
+    if (!at || at.id !== event.pointerId) return;
+    const dx = event.clientX - at.x, dy = event.clientY - at.y;
+    if (Math.abs(dx) > HOLD_SLOP || Math.abs(dy) > HOLD_SLOP) window.clearTimeout(at.hold);
+    if (at.moved || Math.abs(dx) < PULL_PX || Math.abs(dy) > Math.abs(dx)) return;
+    at.moved = true; gestured.current = true;
+    if (dx < 0) reach();
+  };
+  return (
+    <li ref={item} className="waka-rail-item" data-reached={menu.open ? "" : undefined} data-going={going ? "" : undefined}
+      onPointerDown={down} onPointerMove={move} onPointerUp={letGo} onPointerCancel={letGo}>
+      <button type="button" className="waka-list-row waka-thread-row" disabled={going} onClick={() => {
+        if (gestured.current) { gestured.current = false; return; }
+        onOpen();
+      }}>
+        {/* THE FIRST LINE THAT HAS WORDS IN IT, with the markdown stripped. A
+            preview is for recognising which conversation this is, and a
+            leading blank line or a stray backtick spends that recognition
+            on punctuation. */}
+        <span className="waka-list-lead waka-thread-words" lang={textLang(lead)}>
+          {lead || say("worldConversationNew")}
+        </span>
+        {/* THE SECOND LINE IS THE ONE THAT DECIDES IT: the day is at the
+            left of the thread, so this carries the hour, which is what
+            tells two chats on one day apart, and then whatever did not fit
+            on the first line. */}
+        <span className="waka-list-meta">
+          <span className="waka-list-date">{clock}</span>
+          {rest ? <span className="waka-list-rest">{rest}</span> : null}
+        </span>
+      </button>
+      <span ref={menu.wrap} className="jar-note-actions waka-row-acts">
+        <button {...menu.buttonProps} type="button" className="jar-note-actions-trigger waka-row-more" aria-label={say("worldMoreActions")} disabled={going}>
+          <HomeActionIcon kind="more" />
+        </button>
+        {menu.open ? (
+          <div {...menu.menuProps} className="waka-add-menu jar-draft-menu" aria-label={say("worldMoreActions")}>
+            <button type="button" role="menuitem" className="waka-add-row" data-row-delete=""
+              onClick={() => { menu.close(false); onErase(item.current); }}>
+              <HomeActionIcon kind="erase" /><span>{say("worldDelete")}</span>
+            </button>
+          </div>
+        ) : null}
+      </span>
+      {/* A failure is said on the row it belongs to. */}
+      {failed ? <span className="waka-rail-warn" role="alert">{say("worldDeleteFailed")}</span> : null}
+    </li>
   );
 }

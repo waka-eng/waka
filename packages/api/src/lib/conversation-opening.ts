@@ -7,6 +7,7 @@ import {readConversationReadings} from './conversation-readings.js';
 import {personalSignalReadable} from './personal-output.js';
 import {citationStatementCurrent,citationBodyCurrent} from './signal-support-state.js';
 import {loadSignalEvidence} from './review-evidence.js';
+import {GROUND_SAVES_MIN,loadGroundSaves} from './ground-saves.js';
 import {buildTextPreview} from './inspiration-serialization.js';
 import {imageWordsState} from './image-words.js';
 import {assembleTheWeather} from './the-weather.js';
@@ -65,7 +66,14 @@ async function sourceText(db:Reader,profileId:string,source:ConversationSource,i
   }
   return source.text;
 }
-async function whyReferences(db:Reader,profileId:string,entryId:string,wanted?:string[]){
+/** The saves home shows under this line, in home's order; none when home shows none. */
+async function homeGrounds(db:Reader,profileId:string,entryId:string,signalIds?:string[]){
+  const cited=signalIds??(await db.select({id:topOfMindEntrySignals.signalId}).from(topOfMindEntrySignals).where(and(eq(topOfMindEntrySignals.entryId,entryId),eq(topOfMindEntrySignals.ownerProfileId,profileId)))).map(row=>row.id).filter((id):id is string=>typeof id==='string');
+  const [entry]=await db.select({stored:topOfMindEntries.groundSaveIds}).from(topOfMindEntries).where(eq(topOfMindEntries.id,entryId));
+  const ground=(await loadGroundSaves(db,profileId,[{id:entryId,signalIds:cited,storedSaveIds:Array.isArray(entry?.stored)?entry.stored.filter((id):id is string=>typeof id==='string'):null}])).get(entryId)??[];
+  return ground.length<GROUND_SAVES_MIN?[]:ground.map(row=>row.inspirationId);
+}
+async function whyReferences(db:Reader,profileId:string,entryId:string,wanted?:string[],witnesses=false){
   const links=await db.select({id:signals.id}).from(topOfMindEntrySignals)
     .innerJoin(topOfMindEntries,eq(topOfMindEntries.id,topOfMindEntrySignals.entryId))
     .innerJoin(signals,and(eq(signals.id,topOfMindEntrySignals.signalId),eq(signals.profileId,profileId)))
@@ -73,12 +81,28 @@ async function whyReferences(db:Reader,profileId:string,entryId:string,wanted?:s
     .orderBy(asc(topOfMindEntrySignals.createdAt),asc(topOfMindEntrySignals.id)).limit(100);
   const evidence=await loadSignalEvidence(db,profileId,links.map(row=>row.id));
   const available=[...new Set(links.flatMap(link=>(evidence.witnesses.get(link.id)??[]).flatMap(row=>row.lineage?.originIds??[])))];
-  const ids=wanted??available.slice(0,3);
+  /* ═══ THE CHAT SHOWS THE SAVES HOME SHOWS (founder, 2026-12-27) ═══
+     "이 내용으로 대화하기 눌렀을때 이건 좀 이상한데?" Home showed a line
+     with no saves under it and the chat it opened showed two. This read took
+     the first three witnesses of the cited signals; home takes the pair the
+     line was written from, else the serve-time choice, and shows none when
+     fewer than two stand or the only two were one sitting
+     (`lib/ground-saves.ts`). One rule now: with no ids asked for, the saves
+     the chat stands on are home's, in home's order, and none when home
+     shows none. Ids a caller names are still checked against the witnesses,
+     as before. A line home shows alone can still be ASKED about: the
+     opening question reads the line's witnesses itself (`lineWitnesses`). */
+  let ids=wanted;
+  if(!ids)ids=witnesses?available.slice(0,3):(await homeGrounds(db,profileId,entryId,links.map(row=>row.id))).filter(id=>available.includes(id));
   if(ids.some(id=>!available.includes(id))||new Set(ids).size!==ids.length)return null;
   if(!ids.length)return [];
   const context=await readConversationContext(db,profileId,'',ids.map(id=>({kind:'inspiration' as const,id,hash:'prepare'})));
   return ids.map(id=>context.inspirations.find(row=>row.id===id)).every(Boolean)?ids.map(id=>context.inspirations.find(row=>row.id===id)!):null;
 }
+/** The saves a line's cited signals were seen in, up to three: what an
+ * opening question is asked from when home shows the line alone. Never
+ * shown; scoped to the profile by every read under it. */
+export async function lineWitnesses(db:Reader,profileId:string,entryId:string){return await whyReferences(db,profileId,entryId,undefined,true)??[];}
 const sentence=(text:string,lang:'en-US'|'ko-KR')=>lang==='ko-KR'?text:text.charAt(0).toLocaleUpperCase('en-US')+text.slice(1);
 async function activity(db:Reader,profileId:string,lang:'en-US'|'ko-KR',asOf:string){
   const weather=await assembleTheWeather(db as ReturnType<typeof getDb>,{profileId,now:new Date(asOf),includeAntechamber:false,locale:lang});

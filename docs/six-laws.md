@@ -92,6 +92,81 @@ chat by mistake has no one-press "save this" on the chat page (the chat
 screen is being redrawn on another branch); a draft holding a picture is
 still written in the notepad, where a question mark sends nothing to chat.
 
+2026-12-27, the past chats on a desktop with a mouse, *"삭제 위치도 좀 이상하고"* and *"새 대화도 버튼 좀 쓸데없이 큰 듯"* (and of the app that morning: *"이거 말고도 좀 이상한 디자인 많아ㅠㅠ 제대로 다 audit해서 디자인 이쁘게 좀 고쳐봐"*):
+with a mouse there is no pull and no hold, so the word Delete came up under
+the pointer on hover, at the end of the second line INSIDE the card whose
+whole face opens the chat (measured at 1440x900: the card 551 to 1021, the
+word's press 977 to 1021 by 44 tall, over the card's corner). Unseen, it
+still took the press: a slip in the corner of any row erased that chat at
+once, with no question and no way back. A chat is erased now the way an
+opened save is (`NoteTools`: "the ⋯ keeps the verbs about the note away
+from Save"): a quiet ⋯ at the row's end opens the row's own menu and Delete
+is a row of that menu. The ⋯ is all a slip on the card can reach, and it
+erases nothing. With a pointer the ⋯ shows while its row is under it; from
+the keyboard it is the stop after the row, Enter opens the menu, Enter on
+Delete erases, and the keyboard lands on the next chat; on a phone the row
+is pulled left or held as before and the same menu opens (the sheet from
+the foot that ⋯ is on a phone). A press that puts the menu away does not
+also open the chat under it. The card is 428 wide at rest, under the
+pointer and with its menu open (258 at 390). **A destructive word never
+stands on the control that does the row's main act; it is one deliberate
+press away from it, on every kind of pointer.** Replaced: "Delete ... over
+the card's own corner at the end of the row's second line" (2026-12-26),
+and "with a pointer it shows on hover, as before". "dont confirm and just
+delete" (2026-11-26) stands: no question is asked; with a mouse it is now
+two presses (⋯, Delete) where it was a hover and one. Where else: Trash's
+Bring back and Delete stand beside a row that is not a press, which is
+right; any future row that is one whole press and can be erased. Not
+verified: VoiceOver on a real phone.
+
+2026-12-27, *"이거 커지기 보다 그냥 노트 화면 열던게 나았던거 같음"* (rather
+than this growing, it was better when it just opened the note screen), on a
+desk, of the pill that grew into a field under their press on "남기기".
+**The two 2026-12-26 rulings above are withdrawn: "what is drawn as a field
+is a field" (a thought is typed in the bar) and "one box" (a trailing
+question mark sends the words to a chat).** The ruling they replaced stands
+again, whole: *"i want save to open up a notepad"* (#463), *"make this bar
+shorter so it doesn't feel like a text [field] like chat"* (2026-11-10),
+*"THE ANSWER IS NOT A MODE"* and *"NOT AUTO-DETECTED from a trailing ?"*.
+The pill's words are a button that opens the notepad with the caret ready;
+the bar never holds a field, never grows and draws no send of its own; a
+picture and the microphone open the notepad on a fresh page, as they did. A
+question written in the notepad is saved like any other words, and the chat
+about it is one press from where it lands ("Chat about this"). The round
+Chat is the way to a chat. Kept from that day, because none of it was about
+typing: the pill on the centre line in every state, no round Chat with
+nothing saved unless a chat stands, what home says after a save, the lines
+said once. Gone: `lib/bar-send.ts`, the bar's field, its ring and its four
+strings in both languages. Where else, still open: a brand-new person with
+nothing saved has no way from home to ask a question until the first save
+(no round Chat, by the 2026-12-26 ruling, and nothing typed starts one now);
+the chat page's one-press save mark on a message was built for thoughts the
+one box sent there by mistake, and has lost that reason.
+2026-12-27, *"아직 연결되지 않은게 있다고 대화 유도해놓고 이따구면 좀...ㅎ"*
+(home said one of the saves is not connected yet, offered "이 내용으로
+대화하기", and the chat arrived empty with a grey apology over the bar).
+Cause: the bubble's foot offered a chat under EVERY line and sent the said
+SENTENCE as the subject (`Home.tsx`, the generic foot), while the server
+opens a chat only on a stored line, principle or save, a catalogue prompt,
+or the day's sentence in its own wording (`conversation-opening.ts`,
+`prepareConversationOpening`; `routes/conversations.ts` answers 409). Three
+kinds died that way: the unconnected-save line, the day's activity sentence
+in Korean, and the creature's own offer. **A line offers a chat only if the
+chat can open on it** (`lib/chat-offer.ts`): the unconnected-save line opens
+on the newest save nothing cites and that is older than the field's three
+days; "still on your mind" on the newest save of the last two weeks; the
+day's sentence on the newest save; the creature's offer opens a new chat;
+a status, a date, a trouble and the quiet lines offer none. The save is
+read whole at the press, so its words are the ones the server holds; a save
+gone since opens a new chat, never an apology. **REPLACES "no matter what
+the character is saying, clicking on what it says should open up a chat"
+for lines with nothing stored behind them.** Held by
+`test/chat-from-line.test.tsx`, which walks every kind through the server's
+own rule and keeps a control that still lands on the gone state. Where
+else, not changed: the waiting page's line in `PrinciplesGround` still sends
+its sentence (it is a catalogue prompt, so it opens); not verified against
+the founder's real data.
+
 ---
 
 ## Law 2 — Every surface you can enter has a visible way out, and it costs one press
@@ -544,6 +619,54 @@ open decision, not touched). Not verified: on a phone, and by a native
 reader other than the editor; the fifteen least certain choices are listed
 for the founder in the audit's report.
 
+2026-12-27, the past chats on a desktop with a mouse, *"삭제 위치도 좀 이상하고"* and *"새 대화도 버튼 좀 쓸데없이 큰 듯"* (and of the app that morning: *"이거 말고도 좀 이상한 디자인 많아ㅠㅠ 제대로 다 audit해서 디자인 이쁘게 좀 고쳐봐"*):
+three things on that page said what was already said, or said it too
+loudly. *The label over everything older than a week was "지난 대화", the
+page's own title, 250px under itself.* The saves sheet groups what is older
+by month and names each day; the chats list does the same now, in the same
+words: a day is `dayWords` ("18일 (금)", "Fri 18"), and an earlier month is
+named once where it begins (`monthWords`; another year carries its year).
+This month is not named, the title is over it. Today and Yesterday stay
+words, a chat's own. `worldChatsOlder` is gone from both catalogues.
+*The title was a small grey word centred over a column that starts at the
+left, and the search field under it was the heaviest thing on a page of
+three rows.* The title is said the way the saves sheet says its month (the
+same size, in ink, at the column's edge), and search is the sheet's glyph
+at the end of the title's line: it opens into the field, which takes the
+line, and is the glyph again once emptied and left. It is there from the
+first chat, because it reads inside chats and not only their first lines;
+with no chat there is none ("like wtf is this", 2026-12-06, stands).
+**A label never restates the title over it, and a tool is a glyph until it
+is asked for.** The saves sheet follows the same rule on a desk now, where
+its field stood open over a 920px column above five saves: the glyph is at
+the end of the top's line and the field opens in that same line, so the
+month under it does not move (measured: 94 before and after). Replaced:
+the "Older" bucket ("TODAY, YESTERDAY, THE DAY ITSELF, THEN OLDER"); "the
+title alone at the top" as a centred grey word (2026-11-30); for the field
+only, "on a desk it is search and the chips" (2026-11-30). Also: waiting
+for the list is the app's three lights, as on the saves sheet, where it
+was the word "Loading…".
+2026-12-27, the new chat page, *"이것도 항상 suggested convo starter 몇개
+추천해줘"*: the empty chat was a creature over an empty field. It now
+offers up to four things to begin on, each made from what the person
+already stored: the line home says (as the question its writer stored
+beside it, else the line), a principle they hold, their newest save, and a
+save three weeks old or older, each quoting their own words
+(`api/lib/conversation-starters.ts`). No model is called and nothing is
+written when the page opens; the question is asked when a row is pressed,
+by the path "Chat about this" uses. Never another profile's, never a save
+left out of memory or deleted, never the subject of one of the three newest
+chats; read once per opening of the page. With nothing saved there is
+nothing true to offer, so none are shown. **REPLACES the removal of the
+three starter pills ("so many different buttons that I have no idea what
+its supposed to do"): those were fixed sentences about anyone, each SENT
+as the person's message; these are the person's own things and a press
+only opens a chat on one.** And one placeholder for the one bar: the empty
+chat's field read "무슨 생각 중이에요?" and every other chat's "메시지
+입력"; it is "메시지 입력" everywhere (**REPLACES 2026-12-26 "the field
+asks"**). Held by `conversation-starters.db.test.ts` and
+`test/chat-from-line.test.tsx`.
+
 ---
 
 ## Law 5 — The product is one material, and every surface wears it
@@ -893,6 +1016,69 @@ still opens from the poster's "built from" (without the working note, Law
 72px tile, small for recognising a screenshot; the saves sheet in its
 named-few mode keeps the month heading and the date rail for one save.
 
+2026-12-27, *"i dont want first sentence to be big title like this"* (a
+bulleted list pasted into a new note, on a desk): the first line stood in a
+36px serif, twice the size of the rest and in another face; every bullet was
+a little grey box; and the words were a 680px column over a 560px bar, so
+the page had two pairs of edges. Three faults of one material.
+**No line is a title.** This replaces "a short first line may be drawn
+larger on the opened page, unasked" (2026-11-30, the J boards): the first
+line was its own block, its own field and its own class; it is now in the
+one field of words with the lines after it, at `--t-read`, and the title
+class and its rules are gone from both sheets. It was only ever drawn in the
+editor: the opened save, the saves sheet, home's tiles, the chat's pinned
+save and a principle's evidence show a save's words as one text or a
+truncation of it in the same style, never a headline (checked; nothing
+there changed). **A pasted list is plain bullets**: the boxes were "▪" with
+the emoji selector (drawn as a glossy emoji square) and word processors'
+private-use marks (drawn as empty boxes); a line that begins with one gets
+"•" in the reading face, its indent kept, a tab after a mark becoming one
+space (`lib/pasted-list.ts`). Only the clipboard's plain text is read.
+**One column, the bar's**: the writing page, its quick paper and the opened
+save (its day, words, picture, read words and what it became) are
+`--bar-width`, and the opened save's pill runs to the row's end as the
+writing page's does (it stopped 44px short). Measured at 1440: day, words
+and row all 440 to 1000. Where else, still open: a quote line is still an
+italic serif at `--t-lead`; a list line that wraps has no hanging indent (a
+plain field cannot draw one); a list already in a draft or a save keeps the
+marks it was pasted with; on a phone the words begin 6px inside the bar's
+edges, as before.
+
+2026-12-27, *"I also want to build ability to just drag and drop screenshots
+right into the Waka surface"*. On a desk, with home at rest, the whole
+window takes a dropped or pasted picture: the notepad opens on a fresh page
+with it attached and the caret ready, by the bar's picture button's own
+path, so the checks, the refusals and the upload are the same ones. Words or
+a link dragged in open the notepad with them. **While something is held
+over home only light answers**: the creature brightens and the pill, where
+the page will open, wears the lit edge of a primary act; no box, no banner,
+no word; a drag that leaves the window or ends puts everything back
+(Law 6). A drag begun inside the window is not an arrival; a phone is not
+listened to; a drop while a save is being prepared, on home or on the note,
+is refused in words and never lost. Where else, still open: the notepad's
+own held state is still the dashed line and sentence the founder chose on
+2026-11-30 ("Dump anything"), so home and the note answer a held file two
+ways until they say which; the chat page takes no dropped or pasted picture
+(it did not before). A dropped file that is not a picture goes through the
+note's file button's door, so a PDF is taken and what that button refuses
+is refused in its words.
+
+2026-12-27, at a picture dropped into the note, *"I honestly think it's kind
+of ugly though like I don't know why but this feels ugly"*. Measured at
+1440x900: the day and the words began at 440 and a tall picture floated
+centred at 606-834, so one column held three alignments, and the gap above
+the picture (16) was not the gap under it (18). **One left edge for the
+day, the picture and the words; one gap; nothing centred alone in a
+left-aligned column.** The picture keeps its own shape, never taller than
+45% of the window, a wide one reaching the column's right edge, with the
+save object's 20px corner; two stay a pair and more stay a grid, both from
+the same edge to the same edge. The opened save draws it the same way.
+Chosen from five treatments drawn side by side on six cases. Rulings
+replaced: the centring in "a picture first leads" (2026-11-30) and in "the
+picture is the page" (2026-11-27, with its 6px corner and its height of the
+window less 20rem). Where else, still open: the week page and a principle's
+evidence were not looked at for a picture centred in a left-aligned column.
+
 2026-12-27, *"폰트도 다양하게 봐봐 젤 이 프로덕트에 맞는 깔끔한 옵션으로
 부탁해"*, *"i dont want first sentence to be big title like this"*, *"simple
 design is best design … apple style"*: the product was one material in two
@@ -999,6 +1185,52 @@ column's top left with the rest of the page empty (the rule of
 2026-12-26), which on a desktop window is a very quiet failure. An
 agent's wall keeps its name, date and Share under each statement and was
 not walked in pictures.
+
+2026-12-27, the past chats on a desktop with a mouse, *"삭제 위치도 좀 이상하고"* and *"새 대화도 버튼 좀 쓸데없이 큰 듯"* (and of the app that morning: *"이거 말고도 좀 이상한 디자인 많아ㅠㅠ 제대로 다 audit해서 디자인 이쁘게 좀 고쳐봐"*):
+*"New chat" was a pill of two words, 109 by 64 (118 by 74 with its shadow),
+alone at the centre of the foot with the "<" 240px to its left: a phone's
+bar stretched across a desk.* It had been fitted to its words on 2026-12-09
+("isnt this new chat button too big lol") and left a pill. It is home's
+round Chat now: the same door, the same glyph, the same 64px circle of the
+raised material ("raised material is a door"), at the END of the bar's
+line, named by its label and its tooltip. The "<" is where every page keeps
+it, at the line's start. *The column and the bar were two widths* (419 to
+1021 over 440 to 1000): the page is the bar's width now, so at 1440 the
+title starts at 440 where the "<" box starts, and the rows, the search
+glyph's box and the door all end at 1000, on one centre line (720). At
+390: 16 to 374 for the bar, the door 310 to 374. *The thread's line ran
+past the last row and stopped in mid-air* (38px under three chats): it was
+one line the height of the thread; it is drawn by each day that has a day
+after it, from its light to the next, so a thread ends at its last light,
+on the saves sheet too. What scrolls under the foot goes into the night
+(a row's words stood between the "<" and the door). **The same act is the
+same object at the same size wherever it is, and a column and its bar are
+one width.** Replaced: "it HUGS ITS TWO WORDS" (2026-12-09); "New chat
+keeps its pill" in the five looks above (it is still the fifth look, a
+door of raised material); the title "alone at the top" centred. Not
+verified: on the founder's own browser; against a live stack.
+2026-12-27, *"이 내용으로 대화하기 눌렀을때 이건 좀 이상한데?"* (the chat a
+top-of-mind line opens). Measured at 1440x900 before: the line at the top
+left corner at 13px in soft ink, starting at x380 while the bar starts at
+x440; its saves as one-line cards (home's are two lines); the waiting
+lights at y744, some 700px under the line; and home had shown the line
+with no saves while the chat showed two. Now: the line at `--t-read` in
+full ink; **home's own tiles under it (`GroundSaves`, the words home
+showed)**; **one column, the bar's** (`--chat-measure` is `--bar-width`
+here, **REPLACING the 680px chat measure of 2026-11-30**; subject, thread
+and bar start at x440 and are 560 wide); the lights directly under the
+saves and the question arriving in that same place (y241, no jump). The
+server reads the chat's saves by home's rule (`loadGroundSaves`), so the
+two surfaces agree, including on none. **REPLACES "small" in 2026-12-26's
+"the line small at the top".** The gone state (a save deleted in another
+tab) was a grey run-on line in an empty page: it is the creature at the
+empty chat's size with one sentence in its bubble and the way on as the
+word at the bubble's foot; what was typed stays. When the question cannot
+be made, one line says so where it would have stood (trouble has one
+place); it no longer says "your message is still here" about a message
+nobody sent. No creature was added to a chat with a subject (2026-12-26
+stands). Held by `test/chat-from-line.test.tsx` and
+`conversation-opening-grounds.db.test.ts`.
 
 ---
 
@@ -1241,6 +1473,15 @@ the line unless a yes holds it; a save that is edited (not deleted) under
 the line still waits for the day's refresh; a lead written before pairs
 were stored has no stored saves, so losing one of its saves still waits.
 
+2026-12-27, the same chat: between the press and the question the lights
+were drawn in three places and switched off twice (bottom of the page, off,
+over the bar, off, over the bar). They are one drawing in one place from
+the first frame to the question. The opening is asked for at the press
+(`lib/opening-ahead.ts`), not after the page has mounted and read the list
+of chats, and the page shows its subject from what home already held
+instead of waiting for the server to repeat it. The starters on the new
+chat page are read once and do not change while the page is looked at.
+
 2026-12-27, *"why not centered"*. The creature rose to the top third for a
 review sitting (2026-11-29, so a tall save had room under it), which is why
 the review looked like a different screen from the home it was entered from:
@@ -1325,6 +1566,28 @@ on one line; the first line did the same thing for the same reason, and so
 did the bar (Law 6). **A fault reported on one line is looked for on every
 line that gets its words the same way.**
 
+2026-12-27, the past chats on a desktop with a mouse, *"삭제 위치도 좀 이상하고"* and *"새 대화도 버튼 좀 쓸데없이 큰 듯"* (and of the app that morning: *"이거 말고도 좀 이상한 디자인 많아ㅠㅠ 제대로 다 audit해서 디자인 이쁘게 좀 고쳐봐"*):
+**last night's pass (2026-12-26, "ONE ROW") judged this list only at phone
+width, 390, and never with a mouse.** Everything the founder saw the next
+morning on a desktop was in the part nobody had looked at: what hover does
+to a word laid over a card, what a phone's foot looks like 1440 wide, what
+a label reads like when the title above it is the same words. **A surface
+is not judged until it has been looked at on a desk with a mouse and the
+keyboard, and on a phone with a finger; "measured at 390" is half a
+verdict.** This pass was pictured at 1440x900 with a mouse first, then
+390x760 and 496x578 with touch, in Korean and English, in every state: no
+chats, one, many across months and a year, a long first line, loading, a
+list that will not load, a search with and without results, the ⋯ under
+the pointer, the menu from the mouse, the keyboard and a held finger, a
+delete the server refuses, and the last chat deleted. Where else: every
+surface the three walks of 2026-12-26 judged at 390 and 496 only.
+2026-12-27, *"아직 연결되지 않은게 있다고 대화 유도해놓고 이따구면 좀"*:
+reported on the unconnected-save line; the day's sentence and the
+creature's own offer died the same way for the same reason, and status
+lines ("저장했어요", a failure) carried the same control. All of them are
+decided by one rule now (`lib/chat-offer.ts`), and the test lists every
+kind of line home can say rather than the one that was reported.
+
 2026-12-27, the review sitting. The two screenshots showed one card (a
 reading) and one list. The sitting has three cards and the list has two
 entrances, and "why not centered" was true of all of them for one reason:
@@ -1394,6 +1657,17 @@ empty states are held to.
 **The test:** before calling a feature done, exercise it the way the founder
 would, on their machine. If that is impossible, say so in the same sentence
 that reports it built.
+
+2026-12-27. On 2026-12-26 I replaced a standing ruling ("i want save to open
+up a notepad") with typing in home's bar, and built "one box" on top of it,
+on my own reading of "simplicity" and a standing permission to replace
+rulings. The person who uses it reversed both the next morning, in one
+sentence, the first time they pressed it on their own desk: *"이거 커지기
+보다 그냥 노트 화면 열던게 나았던거 같음"*. Fewer screens was my measure of
+simple; theirs was a bar that stays the size it is and a page to write on.
+**A ruling the founder made by using the thing is replaced only by the
+founder using the replacement. Until they have, it is a proposal: say so in
+the report, name the ruling it sets aside, and keep the way back short.**
 
 ---
 
