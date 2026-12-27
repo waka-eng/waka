@@ -23,16 +23,20 @@ import { BreathWords } from "../src/components/BreathWords";
 const STYLES = resolve(dirname(fileURLToPath(import.meta.url)), "../src/styles");
 const sheet = (file: string) => readFileSync(resolve(STYLES, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 
-it("draws the card behind only as an edge below the front one until it is moved", () => {
-  expect(sheet("claims.css")).toMatch(/\.jar-pick--low:not\(\[data-moving\]\) \.jar-pick-behind \{\s*clip-path: inset\(calc\(100% - var\(--sp-6\)\) 0 0 0\);/);
+/* REPLACED 2026-12-27 (founder: "why not centered", "i also think this design
+   can be prettier"): the next card's edge behind the front one (2026-10-15)
+   went with the dark slip. A sitting is one bubble over the creature, and a
+   bubble has nothing behind it. */
+it("draws no second card behind the one being asked", () => {
+  expect(sheet("claims.css")).not.toMatch(/\.jar-pick-behind|\.jar-pick--low/);
 });
 
 
 it("marks a Korean statement as Korean, and leaves an English one to the page", async () => {
   const host = document.createElement("div"); document.body.append(host);
   const root = createRoot(host);
-  const slip = (label: string) => <ClaimSlip id="c" tone="reading" className="jar-pick--low" label={label} labelKeep="Yes" labelNot="Not really"
-    savingLabel="Saving…" failureLabel="Failed" onAnswer={async () => {}}><p className="jar-pick-statement">{label}</p></ClaimSlip>;
+  const slip = (label: string) => <ClaimSlip id="c" tone="reading" label={label} labelKeep="Yes" labelNot="Not really"
+    savingLabel="Saving…" failureLabel="Failed" onAnswer={async () => {}}><span className="jar-pick-statement">{label}</span></ClaimSlip>;
   await act(async () => root.render(slip("사람이 많은 기업은 효율을 내기 어려워질 거라고 생각해요.")));
   expect(host.querySelector(".jar-pick-slip")?.getAttribute("lang")).toBe("ko");
   await act(async () => root.render(slip("Big companies will find it harder to stay efficient.")));

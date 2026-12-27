@@ -145,8 +145,7 @@ let go: ReturnType<typeof useNavigate> | undefined;
 function RouterTools() { go = useNavigate(); return null; }
 async function openNotepad(words = ''): Promise<void> {
   world = await mountWorld(FACTS, { routerTools: <RouterTools /> }); await settle();
-  /* The bar's words are a field since 2026-12-26; the notepad is reached by
-     its address (`openWritingPage`). */
+  /* By the bar's own door (`openWritingPage`): a press on "Save an inspiration". */
   await openWritingPage(world.container); await settle();
   expect(world.container.querySelector('.jar-inspiration-composer'), 'the notepad did not open').toBeTruthy();
   if (words) {
@@ -241,7 +240,10 @@ it('releases the microphone when the notepad closes', async () => {
 it('opens the listening view with no line about where speech goes, even when the bar was already holding a line', async () => {
   await openNotepad('dusk on the hill');
 
-  const unreadable = new File(['bytes'], 'notes.txt', { type: 'text/plain' });
+  /* 2026-12-27: a dropped file that is not a picture goes through the
+     note's file button's door, which takes a text file. This case needs a
+     file the page refuses, so it drops one that button refuses too. */
+  const unreadable = new File(['MZ'], 'setup.exe', { type: 'application/x-msdownload' });
   await act(async () => {
     const drop = new Event('drop', { bubbles: true, cancelable: true });
     Object.defineProperty(drop, 'dataTransfer', { value: { files: [unreadable] } });
