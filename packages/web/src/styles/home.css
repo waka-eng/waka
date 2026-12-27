@@ -3554,6 +3554,18 @@
   user-select: text;
   -webkit-user-select: text;
 }
+/* WHAT A PRINCIPLE WINS OVER, IN ITS OWNER'S WORDS (phase 4). Open, it is
+   one quiet line of the same field under the sentence; saved, the same
+   line read back. The UI size, never the sentence's. */
+.jar-principle-over {
+  display: block; margin-top: var(--sp-8); text-align: center;
+  font-family: var(--waka-face); font-size: var(--t-ui); line-height: 1.5; letter-spacing: 0; color: var(--jar-muted);
+}
+input.jar-principle-over {
+  font-size: var(--t-input); padding-bottom: var(--sp-4); color: var(--jar-ink);
+  border-bottom: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+}
+input.jar-principle-over::placeholder { color: var(--jar-muted); opacity: 1; }
 .jar-ground--answered {
   color: var(--jar-ink);
   text-shadow: 0 0 12px var(--jar-scroll);

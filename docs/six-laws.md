@@ -167,6 +167,16 @@ else, not changed: the waiting page's line in `PrinciplesGround` still sends
 its sentence (it is a catalogue prompt, so it opens); not verified against
 the founder's real data.
 
+2026-12-27, the desktop audit, SET-05, *"two rows that both say only '지우기' (remove), each under a 12px label that sits outside the row's inset; the labels are the content and the acts look like the rows"*:
+on Account each passkey was a small label over a row whose only word was
+its act, so the list read "Remove, Remove". Each passkey is one row of
+Account's list now: its name at the left in the row's size, Remove a word at
+the row's end, named aloud with the passkey it removes. **A row names its
+thing; its act is a word at the row's end.** Applied in the same commit to a
+signed-in device (name over its state, its Disconnect at the end) and to
+every confirm under Settings (Cancel at the row's left, the act at its
+right). Where else to look: the Trash shelf's rows; a chat row's menu.
+
 ---
 
 ## Law 2 — Every surface you can enter has a visible way out, and it costs one press
@@ -214,6 +224,44 @@ stands beside its column, not inside it. The page keeps that room now and
 the list a step under its last card: the column ends at 474 and the last
 card at 450. At 390x760 nothing moves. **A way out keeps the same room on
 every page, or it has to be checked again on each window.**
+
+2026-12-27, the desktop audit, SET-01 (its P0), *"Settings is a 414px box in the top-right corner while its Back sits 780px away at the bottom-left, on every settings page"* and *"Home (bubble, creature, bar) stays visible underneath at 30% so two screens are read at once"*:
+the way out had been moved to the bar's line on 2026-12-06 and the card it
+leaves was never moved with it. Measured at 1440x900: the card x 1009 to
+1423, its "<" x 440 to 484 at y 808. Settings, every page under it, and
+Developer are a page now: the night's own ground over the whole window, the
+words in the bar's column on the centre line (x 440 to 1000, the bar's own
+edges), the title the page's first line at the column's left edge, "<" at
+the left end of the bar's line with the bar's height kept clear above it.
+The same on a phone. The press-away scrim went with the card: a page covers
+what there was to press, and a button no press can reach is not a way out
+(Law 8). **A way out stands beside what it leaves: moving one of the two
+moves both.** Replaced, under the standing permission of 2026-12-26: "more
+of a drop down ... rather than a new page" (2026-10), the card's right-hand
+X (2026-11-27), "centred, and clear of the way back" for the split view
+(2026-12-26). Where else to look: the share sheet and the week's card,
+which are still laid out from the window; `/legal/*`, whose way out is an
+underlined word at the top left.
+
+2026-12-27, the desktop audit, SET-07, *"After 'sign out' the person lands on the first-run hello with '시작하기' (start), not on sign-in"*; the audit's proposed rule, *"leaving returns you to the door you came in by"*:
+Sign out ended the session and nothing else, and the guard reads a
+signed-out visitor at "/" as a first arrival (the account it had confirmed
+is forgotten when the tree under the recording boundary remounts on the
+change of owner). Settings' Sign out goes to the sign-in door, and the
+session ends as home leaves the screen, so the first-run door is never drawn
+between. **Leaving returns you to the door you came in by.** Where else to
+look: `RequireAuth`'s `confirmedRef` does not survive that remount, so a
+session that ends by itself may meet the same first-run door; not changed
+here (sign-out ordering is held by docs/plans/session-expiry.md).
+2026-12-27, the desktop audit, DEL-01, *"After a delete nothing is said and
+nothing on the saves sheet tells where it went; recovery lives under
+Settings → Trash."* The Undo line stays gone (2026-11-26, by ruling). While
+Trash holds something, the saves list ends in the one word Trash, in the
+sheet's own look for a word that acts (`MoreLine`'s), and Trash entered
+there goes back there by its "<" and by Escape; entered from Settings it
+goes back to Settings as before. With Trash empty there is no word. **A
+thing that left a place is reachable from that place.** Held by
+`test/saves-rows.test.tsx`. Where else: a deleted chat has no Trash at all.
 
 ---
 
@@ -741,6 +789,64 @@ chat's field read "무슨 생각 중이에요?" and every other chat's "메시�
 입력"; it is "메시지 입력" everywhere (**REPLACES 2026-12-26 "the field
 asks"**). Held by `conversation-starters.db.test.ts` and
 `test/chat-from-line.test.tsx`.
+
+2026-12-27, the desktop audit, SET-04, *"every device prints a timestamp to the minute; the list has no group; an unnamed device is '이름 없는 기기'"* (the evidence: "마지막 사용 2026. 12. 26. 오전 2:53" at 12px under each of four rows):
+the founder law is *states render, numerals never*. What a person decides
+on that page is whether a device is still theirs to keep signed in, and
+three states answer it: used today, this week, not for a while
+(`deviceUsed`, by calendar day). No numeral is printed on the page. A device
+with no name is "another device", which is what it is to the person, not a
+report that a field is empty. **A time shown to decide something is the
+state that decides it.** Where else to look: Developer still says the day a
+tool last read ("Dec 26"), under the standing ruling that a calendar date is
+a label (`dateWords`); an opened save's stamp.
+
+2026-12-27, the desktop audit, SAV-05, *"Saves search with no result offers
+two ways to clear"*: the field's own x and, 700px to its left, the words
+"Clear search". The x is the way; the words are gone, with `worldClearSearch`
+from both catalogues. "Clear filters" stays only for what the x does not
+clear (a tag, a reading's saves). Trash's search field went the same day
+(TRASH-01: *"Search field ... is present though the shelf holds three
+things"*): a month of deletes at most is read, not searched. Replaces "Trash
+keeps its field" (2026-12-27, the past-chats pass). Held by
+`test/saves-rows.test.tsx` and `test/deleted-shelf.test.tsx`.
+
+2026-12-27, first run, *"onboarding도 더 공감되고 이쁘고 좋게 만들 수 있으면
+고쳐봐"*, *"제발 one shot하지 말고 explore broadly"*, and the same day, of saves
+shown under a sentence, *"now two things to read"*. Walked as a stranger at
+390 and 1440 in both languages, the first run never said anything a
+first-year would call their own. The hello introduced the app ("Hi. I'm
+WAKA.") and gave an instruction before a reason ("Save what stays with
+you."). Home then asked two things before one save: first for what was saved
+in other apps (Photos, Files, Not now), then "What's something that recently
+inspired you?", which asks a person to recall something and to judge it
+worthy. The first save was answered "Nothing like this yet. I'll keep it
+close.", which is true of a first save and says nothing. Six ways to spend
+the first two minutes were written and three were built as pictures
+(the first save before the account; three example saves and a connection
+"found"; one question a person can answer). The first reverses "account
+first" (2026-12-14) and needs an answer to outlive a reload before an account
+exists; the second is the tour that was removed on 2026-12-26 and shows an
+insight nobody earned. What shipped is the third, cut down again to one thing
+to read on each screen: the hello is one sentence that starts from the habit
+(things screenshotted and forgotten) and says the one thing WAKA does with
+them; with nothing saved the creature says one sentence that names what they
+already have (a screenshot, something someone said) and the bar's photo
+button is lit; the bring-in ask waits for the first save; and the very first
+save is answered with what a second one makes possible. No
+request and no model call is added. **Before a person has saved anything, the
+only thing worth saying is something they already know about themselves.**
+Replaced: "one sentence and one line" for the hello (2026-12-26); "a new
+person is asked on landing: Photos, Files, Not now" for a home with nothing
+saved (2026-11-27, flow A); the first ask's words (2026-12-15). A version
+with three foot words under the question (a screenshot, words I heard, a
+thought) was built and taken out the same day: four things to read. Where
+else: the account page still has a line under its sentence; a person who
+arrives with an account (the door, a join link, the share sheet) is still
+shown the hello once, with Start; after the bring-in ask is answered, a
+home with one or two saves says "아직은 할 말이 없어요…" and nothing about
+what a next save would do. Not verified: on a phone with a real keyboard, or
+against a live stack.
 
 ---
 
@@ -1307,6 +1413,110 @@ nobody sent. No creature was added to a chat with a subject (2026-12-26
 stands). Held by `test/chat-from-line.test.tsx` and
 `conversation-opening-grounds.db.test.ts`.
 
+2026-12-27, the desktop audit, SET-02, *"five layouts under one menu, and three button looks that exist nowhere else"*; SET-03, *"the browser's own validation bubble appears, white with an orange icon, in English ('Please fill out this field.') inside a Korean product"*; SET-08, *"the 'introductions' row carries a two-line explaining note inside the list, and '개발자' hangs below the group as a 13px grey word"*:
+"Settings, Account and Developer are one list" (2026-12-26) was applied to
+three pages and five more hung under them. Devices was bare hairlined rows,
+Password and Delete a sentence over an outlined pill, How it works bold
+headings over small lines, Developer grey filled pills, a tool that would
+not load a boxed Try again. Every page under Settings is the one grouped
+list now, in three sizes (the title, the row, the small step). **A page's
+committing or destroying act is the last row of its group, a word in full
+ink (the fourth look); a confirm asks in that row, Cancel beside the act.**
+Change password is dim until both fields hold something and the form takes
+no browser validation, so the only words on the page are the product's; a
+refusal is the page's one trouble line. Refresh is gone from Devices: the
+page reads when it opens, and a failed read carries Try again inside its
+line. Copy, Make a key, Done and Disconnect in a tool's row are the same
+word. The bookmarklet, a door carried to the bookmarks bar, wears the
+raised material (the fifth look) instead of an outline. On the overview a
+row is one line: Introductions opens its page, where the unchanged sentence
+of what is shared stands beside the switch, and Developer is a row of the
+list above Sign out. `.waka-settings-erase`, `.waka-session-*`,
+`.waka-connect-button`, `.waka-settings-quiet` and the unreachable "How it
+works" corner card are deleted. Replaced, under the standing permission of
+2026-12-26: "the answering act is the edged pill" (ONE BUTTON, ONE SHAPE,
+2026-11-27), "the tool card's own filled pill" (2026-11-27), "one quiet
+word at the very foot" (2026-12-26), "a pill ... edged, not filled" for the
+bookmarklet. Where else to look: the checkbox in a tool's first step is the
+browser's own; Terms and Privacy inside Settings are English prose in a
+fourth size (the founder's text, not touched); the public profile and the
+cohort console still draw their own buttons.
+
+2026-12-27, the desktop audit, batches B and C (saves rows, Trash).
+SAV-01, *"A save that is only a link or only a voice note is a blank card in
+the saves list"* and A11Y-01, *"Screen-reader names in English inside the
+Korean product"*: the row drew the person's words or a picture and, having
+neither, drew nothing but an English word for a screen reader. Every kind
+draws something true of it now, with the marks the notepad already uses: a
+link its mark and its title (with no title, its host, never the raw
+address), a recording its mark and the word for one, a file its mark and its
+name (`keptLines`, `ArchiveDays.tsx`); the words come from `attachmentLabel`,
+so what is heard is what is seen. A recording's transcript is not shown: the
+server keeps it off every list (2026-11-28). **A save that cannot be seen is
+deleted to the eye.** SAV-06, *"Save card radius and padding are not the
+converged ones ... Rows are 41px tall for one line"*: `--save-card-r` is 20
+and the padding 12 by 16, changed once in `system.css` for every surface
+that wears the card (replaces 14 and 8/10, 2026-12-26). TRASH-01, *"Trash is
+a ruled table with 12px acts at the far right and four type sizes"*: Trash
+is the thread and the card the saves are (`ThreadDay`, `TrashRow`), by the
+day each was deleted, on the bar's column (title, rows and "<" from one left
+edge: 440 at 1440), in three sizes (the title as the sheet says its month,
+the saves, the small step). Restore and Delete for good are rows of the
+row's ⋯, the menu a past chat's Delete is in; the card's own press opens it
+too, because a finger has no hover and a deleted save cannot be opened.
+Delete for good still asks in place, on one line under the card. A deleted
+picture is named "Photo" with the picture mark, never by its file name.
+Replaced: "HAIRLINES, AND NO SHAPE AROUND THEM" for Trash; the two verbs at
+the row's far end and "on a phone they go under the words" (2026-11-26,
+2026-11-27); the centred grey title on this page. SAV-05, *"the empty list
+is one 13px grey line in the corner of an empty screen"*: said once on the
+centre line, as the empty chats list says it. TRB-02, *"nothing is said. The
+list simply shows."*: an address to a save that is not here says "That
+inspiration isn’t here anymore." (그 메모는 이제 없어요.) where the list begins, and a
+refused delete says so on that same line; it was a boxed pill held at the
+sheet's foot, the one trouble on the sheet said elsewhere in another shape
+(`.waka-over-undo`, removed). **An address that leads nowhere, and an act
+that did not happen, each say so in one line where the content begins.**
+Also, for every row with a ⋯ (the past chats too): the words now stop short
+of it (measured at 1440: they ran to 968 under a ⋯ whose box starts at 952;
+the rule that kept them clear lost to the card's own padding). Held by
+`test/saves-rows.test.tsx`, `test/deleted-shelf.test.tsx`. Where else, still
+open: the opened save's own names for an unnamed picture or recording are
+English (`lib/data.ts`, "Photo" / "Recording", the note page's branch); the
+empty list is not yet said by the creature (the audit's proposal), because
+the sheet has no creature; Trash cannot draw a deleted picture, since the
+server's list of deleted saves carries only that there was one; the
+"30 days" in Trash's one line is a numeral, left for the founder to rule.
+Not verified: on the founder's own browser; against a live stack.
+
+2026-12-27, the audit of the opened save (NOTE-02 to NOTE-06), after the
+founder's *"이거 말고도 좀 이상한 디자인 많아ㅠㅠ 제대로 다 audit해서 디자인
+이쁘게 좀 고쳐봐"*: an opened save was not the note it was written as.
+**An opened save and a note being written are one object.** Measured and
+fixed:
+- pictures stood with no gap and ran on under the bar; on a phone a
+  screenshot was 775px tall in a 760px window and began 6px left of the day
+  and the words. One column, one 8px gap, at most 45% of the window on a
+  desk and on a phone, and the ground closes over what scrolls behind the
+  bar.
+- "not used" and its trouble line began at x=0, 440px left of the words;
+  they take the words' column, and the trouble line no longer calls the act
+  an answer.
+- a link-only save stood under 360px of nothing, in an outline; a save with
+  something attached has no empty floor and the link wears the save card.
+- a recording was played by the browser's white player, the brightest thing
+  on the page; it has the page's own press and a line of lights, and "try
+  again" under it is a word with no box.
+- a link with no title printed its whole address with the query string; it
+  says its host and its path.
+- a picture or recording with no name was called "Photo" / "Recording" to a
+  Korean reader; it is 사진 / 녹음.
+Ruling replaced: "on a phone the picture keeps the column" (2026-11-27
+board). Where else, still open: the saves list, the trash and the chat's
+cited save still read `label` and can say "Photo" in Korean; the browser's
+player is still used wherever else a saved recording is drawn outside the
+opened save; a transcript's own acts under a recording keep their boxes.
+
 ---
 
 ## Law 6 — Nothing moves unless the user moved it, and nothing is measured once
@@ -1568,6 +1778,21 @@ uncalled; `test/walk-three.test.tsx` now holds that nothing calls it).
 Replaced: "the creature rises for a review sitting only" (2026-11-29, and
 the third walk's reading of it on 2026-12-26). It still steps aside for the
 "why not" panel, which is the next thing to bring over.
+2026-12-27, the desktop audit, SAV-02, *"A picture save in the list is a
+788px card that is 80% empty, and it grows from 226 to 376px when the
+picture loads"*: a tall picture was given a taller frame on its `load`, so
+every row under it jumped when its bytes landed. The list carries no
+dimensions, so every picture stands in one frame from the first paint
+(`--frame-w` by `--frame-h`); a tall one is only read from its top in that
+frame, which moves nothing (measured at 1440: 234 before the bytes and
+after). On a desk a picture's card is as wide as what it holds, up to the
+column; a card of words keeps the column. **A box is reserved before what
+fills it arrives, or the arrival moves the page.** Replaced: "a tall picture
+gets a taller frame once it has loaded" (2026-11-30). Held by
+`test/archive-days.test.tsx` and `test/saves-rows.test.tsx`. Where else,
+still open: a picture at its own proportion in the list (as the opened save
+draws it) needs the list to carry width and height, which is the server's
+to add.
 
 ---
 
@@ -1716,6 +1941,15 @@ the web (`agent-ground`, `make-agent`), the email submit outranking Google
 `source-processing` as a whole. **A journey that is gone is said to be
 gone, in the run's own output, not left failing or deleted.** Not verified:
 that the repointed journeys pass against a live stack.
+
+2026-12-27, audit NOTE-01: on a desk the opened save's "more" menu opened
+downward from a bar 38px above the window's foot, so Share was cut in half
+and **Delete could not be seen or pressed at 1440x900**. No test pressed it
+at a desk's size; the phone's sheet was correct and was the size every
+picture was taken at. It opens upward now. Where else, still open: every
+menu hung from the bar line should be opened once at 1440x900 in the walk;
+the past-chats row's menu shares the class and opens downward from a row,
+which is right there, and was not changed.
 
 ---
 

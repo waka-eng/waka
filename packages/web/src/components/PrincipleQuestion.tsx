@@ -29,6 +29,11 @@
  * Saving their own words is a yes too, and is not asked: the words are
  * theirs, so they knew them.
  *
+ * WHAT THEIR OWN WORDS WIN OVER (goal `principles-find-people`, phase 4).
+ * Under the open sentence, one quiet line they may fill or leave: what this
+ * is chosen over, in their words. WAKA never fills it, suggests nothing and
+ * checks nothing; left empty, the save is the save it always was.
+ *
  * WHAT IT STANDS ON (`saves`): on the Principles place the person's own
  * saves stand under the sentence as the shared save card, as they do under a
  * top of mind line. Home's bubble passes none.
@@ -37,7 +42,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { answerFeedbackNovelty, createFeedback, disputePrinciple, updatePrinciple, type ApiPrinciple } from "../lib/api";
 import { t, type SupportedLocale } from "../lib/locales";
-import { principleSaidYes, principleSecondAnswer, principleVisitDone } from "../lib/principle-question";
+import { PRINCIPLE_OVER_MAX, principleSaidYes, principleSecondAnswer, principleVisitDone } from "../lib/principle-question";
 import { GroundSaves, type GroundSaveCard } from "./GroundSaves";
 
 export function PrincipleQuestion({ row, locale, profileId, onAnswered, saves, onOpenSave }: {
@@ -113,10 +118,13 @@ export function PrincipleQuestion({ row, locale, profileId, onAnswered, saves, o
       .finally(() => setBusy(false));
   };
   const no = () => answer(() => disputePrinciple(row.id, row.statementRevision, profile));
+  const [over, setOver] = useState("");
   const save = () => {
     const text = draft?.trim();
     if (!text) return;
-    answer(() => updatePrinciple(row.id, text, profile ? { profile, expectedStatementRevision: row.statementRevision } : undefined));
+    const theirs = over.trim();
+    answer(() => updatePrinciple(row.id, text, profile || theirs
+      ? { ...(profile ? { profile, expectedStatementRevision: row.statementRevision } : {}), ...(theirs ? { chosenOver: theirs } : {}) } : undefined));
   };
   const act = "jar-char-bubble-act";
   const quiet = `${act} ${act}--quiet`;
@@ -148,10 +156,17 @@ export function PrincipleQuestion({ row, locale, profileId, onAnswered, saves, o
           data-jar-interactive="1"
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setDraft(null); } }} />
+        <input type="text" className="waka-ask-edit waka-ask-over" data-principle-over="1" data-jar-interactive="1" maxLength={PRINCIPLE_OVER_MAX}
+          aria-label={say("principleOverAsk")} placeholder={say("principleOverAsk")} value={over} autoComplete="off"
+          onChange={(event) => setOver(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setDraft(null); }
+            else if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); save(); }
+          }} />
         {failed ? <span className="waka-ask-failed" role="alert">{say("worldNotSaved")}</span> : null}
         <span className="jar-char-bubble-acts">
           <button type="button" className={act} data-answer="save" disabled={busy || !draft.trim()} onClick={save}>{say(busy ? "worldSaving" : "worldSave")}</button>
-          <button type="button" className={quiet} disabled={busy} onClick={() => { setFailed(false); setDraft(null); }}>{say("worldLeaveIt")}</button>
+          <button type="button" className={quiet} disabled={busy} onClick={() => { setFailed(false); setDraft(null); setOver(""); }}>{say("worldLeaveIt")}</button>
         </span>
       </>}
     </span>
