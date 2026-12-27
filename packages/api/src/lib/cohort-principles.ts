@@ -22,6 +22,13 @@
  * and revert routes also take the row away, and so does a change to what
  * the sentence is chosen over, which the revision does not count.
  *
+ * WHO CHOSE THE SAME WAY (phase 6): under each of the viewer's own shared
+ * principles, at most three classmates whose shared principle shares a rare
+ * word on the same side of the choice (`principle-sides.ts`), by name and
+ * hue. Never a count, never the opposite choice, nobody when nobody. The
+ * same comparison was tried as a term of the cohort's affinity and taken
+ * back out: it moved neither meetings nor pods (goal Log, 2026-12-27).
+ *
  * BEHIND TWO FLAGS, BOTH OFF. `WAKA_SHARED_PRINCIPLES` only counts together
  * with `WAKA_COHORTS`; with either unset every door here answers 404.
  */
@@ -30,7 +37,8 @@ import { and, eq, sql } from 'drizzle-orm';
 import { groupPrinciples } from '../db/index.js';
 import { cohortsAvailable } from './cohorts.js';
 import type { getDb } from './db.js';
-import { hueOf } from './who-else.js';
+import { sameChoice, sidesOf, type PrincipleSides } from './principle-sides.js';
+import { hueOf, rareWeight } from './who-else.js';
 
 type Db = ReturnType<typeof getDb>;
 type Executor = Pick<Db, 'delete'>;
@@ -85,30 +93,82 @@ export interface SharedPrinciple {
   chosenOver: string | null;
 }
 
+/** At most this many names under one shared principle (phase 6). */
+export const SAME_WAY_LIMIT = 3;
+
+export interface SameWayPerson { profileId: string; name: string; hue: number }
+
 export interface SharedPrinciples {
-  /** Which of my own principles stand shared here, by id. Mine alone. */
-  mine: Array<{ principleId: string }>;
+  /** Which of my own principles stand shared here, by id, each with the few
+      classmates whose shared principle chooses the same way. Names, never a
+      count; nobody when nobody. Mine alone. */
+  mine: Array<{ principleId: string; sameWay: SameWayPerson[] }>;
   /** What classmates shared, shown only while one of mine stands. */
   shared: SharedPrinciple[];
 }
 
 const byName = new Intl.Collator('ko');
 
-export async function readSharedPrinciples(db: Db, groupId: string, viewerProfileId: string): Promise<SharedPrinciples> {
-  /* Every row: placement joined to its principle by id, owner AND revision,
-     and to a current, non-organizer seat. */
-  const rows = await db.execute(sql`
+interface StandingRow { profile_id: string; principle_id: string; name: string; statement: string; chosen_over: string | null }
+
+/** Every principle standing in the cohort: placement joined to its principle
+    by id, owner AND revision, and to a current, non-organizer seat. */
+async function standingRows(db: Db, groupId: string): Promise<StandingRow[]> {
+  return await db.execute(sql`
     SELECT gp.profile_id, gp.principle_id, pr.name, p.statement, p.chosen_over
     FROM group_principles gp
     JOIN principles p ON p.id = gp.principle_id AND p.profile_id = gp.profile_id AND p.statement_revision = gp.statement_revision
     JOIN group_members gm ON gm.group_id = gp.group_id AND gm.profile_id = gp.profile_id AND gm.role <> 'owner'
     JOIN profiles pr ON pr.id = gp.profile_id
     WHERE gp.group_id = ${groupId} AND ${holdable}
-  `) as unknown as Array<{ profile_id: string; principle_id: string; name: string; statement: string; chosen_over: string | null }>;
-  const mine = rows.filter((row) => row.profile_id === viewerProfileId).map((row) => ({ principleId: row.principle_id }))
-    .sort((a, b) => a.principleId.localeCompare(b.principleId));
-  if (mine.length === 0) return { mine, shared: [] };
-  const shared = rows.filter((row) => row.profile_id !== viewerProfileId && row.name.trim() !== '')
+  `) as unknown as StandingRow[];
+}
+
+/** How many students sit in the cohort. Used to weigh a word, never returned. */
+async function seatsIn(db: Db, groupId: string): Promise<number> {
+  const [row] = await db.execute(sql`SELECT count(*)::int AS n FROM group_members WHERE group_id = ${groupId} AND role <> 'owner'`) as unknown as Array<{ n: number }>;
+  return row?.n ?? 0;
+}
+
+/**
+ * The two sides of every standing principle that has both, and how rare each
+ * word is: how few of the cohort's students hold it in a shared principle.
+ * Against the whole cohort, not against the sharers alone, so the first
+ * three who share the same choice are not each other's "everybody".
+ */
+function sidesAmong(rows: readonly StandingRow[], seats: number): { sides: Map<string, PrincipleSides>; weight: (word: string) => number } {
+  const sides = new Map<string, PrincipleSides>();
+  const holders = new Map<string, Set<string>>();
+  for (const row of rows) {
+    const read = sidesOf(row.statement, row.chosen_over);
+    if (!read) continue;
+    sides.set(row.principle_id, read);
+    for (const word of [...read.chosen, ...read.over]) holders.set(word, (holders.get(word) ?? new Set()).add(row.profile_id));
+  }
+  const total = Math.max(seats, new Set(rows.map((row) => row.profile_id)).size);
+  return { sides, weight: (word) => rareWeight(holders.get(word)?.size ?? 0, total) };
+}
+
+export async function readSharedPrinciples(db: Db, groupId: string, viewerProfileId: string): Promise<SharedPrinciples> {
+  const rows = await standingRows(db, groupId);
+  const own = rows.filter((row) => row.profile_id === viewerProfileId);
+  if (own.length === 0) return { mine: [], shared: [] };
+  const { sides, weight } = sidesAmong(rows, await seatsIn(db, groupId));
+  const others = rows.filter((row) => row.profile_id !== viewerProfileId && row.name.trim() !== '');
+  const mine = own.map((row) => {
+    const read = sides.get(row.principle_id);
+    /* each classmate once, by their closest principle; only the same way, never the opposite */
+    const best = new Map<string, { row: StandingRow; score: number }>();
+    if (read) for (const other of others) {
+      const theirs = sides.get(other.principle_id);
+      const score = theirs ? sameChoice(read, theirs, weight) : 0;
+      if (score > 0 && score > (best.get(other.profile_id)?.score ?? 0)) best.set(other.profile_id, { row: other, score });
+    }
+    const sameWay = [...best.values()].sort((a, b) => b.score - a.score || a.row.profile_id.localeCompare(b.row.profile_id)).slice(0, SAME_WAY_LIMIT)
+      .map(({ row: other }) => ({ profileId: other.profile_id, name: other.name, hue: hueOf(other.profile_id) }));
+    return { principleId: row.principle_id, sameWay };
+  }).sort((a, b) => a.principleId.localeCompare(b.principleId));
+  const shared = others
     .sort((a, b) => byName.compare(a.name, b.name) || a.profile_id.localeCompare(b.profile_id) || a.statement.localeCompare(b.statement))
     .map((row) => ({ profileId: row.profile_id, name: row.name, hue: hueOf(row.profile_id), statement: row.statement, chosenOver: row.chosen_over }));
   return { mine, shared };

@@ -9195,6 +9195,21 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                 }}>{say("principleCohortOut")}</button>
                               : <button type="button" className="jar-values-sub jar-principle-cohort" data-principle-cohort="in" disabled={pBusy} onClick={() => setPPutting(pr.id)}>{say("principleCohortPut")}</button>
                           ) : null}
+                          {/* WHO CHOSE THE SAME WAY (phase 6): under a principle of
+                              mine that is in the cohort, the few classmates whose
+                              own shared principle chooses the same way, each by
+                              name in their own light. Names, never a count;
+                              nothing at all when nobody. */}
+                          {pick === pr.id && !pDraft && atWall.kind === "self" && principleCohort.sameWay(pr.id).length ? (
+                            <div className="jar-values-sub jar-principle-same" data-principle-same-way="1">
+                              <span>{say("principleSameWay")}</span>
+                              <ul className="waka-who-else">
+                                {principleCohort.sameWay(pr.id).map((person) => (
+                                  <li key={person.profileId} className="waka-who-else-name" lang={textLang(person.name)} style={{ ["--who-hue" as string]: String(person.hue) }}>{person.name}</li>
+                                ))}
+                              </ul>
+                            </div>
+                          ) : null}
                           {pr.unsupported ? <p className="jar-values-sub">{say("worldPrincipleSupportChanged")}</p> : null}
                           {!pr.unsupported && pr.supportChanged ? <p className="jar-values-sub">{say("worldPrincipleSupportUnconfirmed")}</p> : null}
                           {/* THE VERBS, under the sentence they are about.

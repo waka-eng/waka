@@ -1,6 +1,6 @@
 # Goal: principles that find people
 
-Status: in progress (2026-12-27). Phase 5 passed with both flags off (a person can put one principle in their cohort; `WAKA_SHARED_PRINCIPLES` and `WAKA_COHORTS` stay off until the founder turns them on). Phases 1 to 4 passed (phase 4: a person rewriting a principle may say, in their own words, what it wins over). Phases 1, 2 and 3: the baseline is recorded; a minted principle keeps the grounded trade-off it was chosen over, for its owner alone; the sentence that kept one is asked first, and after a Yes its owner can say "I hadn't seen this". Phase 5 next, behind a flag that is off. Every phase that lets one person see another's principle ships behind a flag that is off; the founder turns it on.
+Status: in progress (2026-12-27). Phase 6: the affinity term FAILED its gate and is reverted; the names of who chose the same way are kept behind the same flags (opposite shown as same 29 of 147 to 2 of 67). Phase 5 passed with both flags off (a person can put one principle in their cohort; `WAKA_SHARED_PRINCIPLES` and `WAKA_COHORTS` stay off until the founder turns them on). Phases 1 to 4 passed (phase 4: a person rewriting a principle may say, in their own words, what it wins over). Phases 1, 2 and 3: the baseline is recorded; a minted principle keeps the grounded trade-off it was chosen over, for its owner alone; the sentence that kept one is asked first, and after a Yes its owner can say "I hadn't seen this". Phase 5 next, behind a flag that is off. Every phase that lets one person see another's principle ships behind a flag that is off; the founder turns it on.
 Branch: `claude/principles-<phase>`: one branch and one small pull request per phase, each cut from `dev`. Phase 1 is `claude/principles-baseline`.
 Budget: **$0**. No paid run is available. Every gate below is one a free, deterministic check can decide; what only a paid run or a real person can judge is listed under "Deferred" and is not claimed.
 Owner: the founder decides what crosses between people, reads the Korean, writes any consent wording and turns flags on; the coding agent builds and measures.
@@ -513,6 +513,81 @@ flag off). **Phase 5 passes, flags off.**
 change. With the flags off, taking a principle out is also not reachable;
 nothing is shown to anyone in that state, and a rewrite or leaving still
 removes the row.
+
+### 2026-12-27. Phase 6: the two sides of a choice (affinity term failed and reverted; names kept, flags off)
+
+**Gate, as written above and unchanged**, with the lead's reading of it:
+three `pnpm eval:cohort` runs must each clear suggestion precision 53.3% and
+pod purity 61.5% (the best baseline run plus the 3.7-point spread; meeting
+precision 46.3%), "the opposite choice shown as the same one" must fall,
+marginal counts as a fail, and a fail means the term comes out.
+
+**What already existed.** `readCohortAffinity` over placed saves (rare words
+plus centred meaning); `principles.chosen_over` since phase 2; the
+principle-only line of the pretend cohort, computed in the eval from the
+statement's hash vector alone.
+
+**What was built.** `lib/principle-sides.ts`: a principle read as two sides
+(chosen, passed over), compared word by word, weighted by how rare a word is
+among the sharers; same sides count for, crossed sides count against. Words
+only, in memory, no vector, no model call. The pretend cohort now writes its
+planted principles and places them (`--principles`).
+
+**The affinity term: FAIL, reverted.** Added to `readCohortAffinity` as
+`score + weight x sameChoice`, floored at zero, three runs at each weight
+(all 52 sharing):
+
+| Weight | Suggestion precision | Pod purity | Meeting precision |
+| --- | --- | --- | --- |
+| baseline (no term) | 51.9 to 52.6% | 54.1 to 57.8% | 44.1 to 45.2% |
+| 1 | 51.9 / 51.9 / 52.6% | 55.2 / 55.2 / 59.3% | 45.2 / 45.2 / 45.6% |
+| 4 | unchanged | 55.6 / 55.6 / 55.6% | 39.8 / 39.8 / 39.8% |
+| 12 | unchanged | 55.6 / 55.2 / 55.6% | 33.7 / 34.7 / 33.7% |
+
+Nothing cleared its bar in any run (61.5% and 46.3%), and the heavier
+weights dropped meeting precision below the worst baseline run by more than
+the spread. Suggestion precision cannot move by this term at all: it is
+measured on the names under a save (`readWhoElse`), which reads no
+principle. `cohort-affinity.ts` is back to what it was, byte for byte; no
+matching reads a principle. Why it could not help: by words alone the
+comparison is right about half the time (below), no better than the save
+affinity it was added to.
+
+**The names under one's own shared principle: kept, flags off.** The same
+comparison, read through the product's door (`readSharedPrinciples`, at most
+three names), against the baseline's statement-vector line:
+
+| | Baseline (statement vector) | Two sides (product) |
+| --- | --- | --- |
+| The opposite choice shown as the same one | 29 of 147 (19.7%) | **2 of 67 (3.0%)** |
+| Precision (from the planted group) | 25.9% (38 of 147) | **52.2% (35 of 67)** |
+| Coverage (members shown one of their own group) | 64.4% (29 of 45) | 57.8% (26 of 45) |
+| Shown across languages | 21 of 147 | 0 of 67 |
+
+Identical in all three runs (it does not depend on the run's ordering). So
+this number moved and that code stays: under a shared principle of one's
+own, up to three classmates' names in their hues, "Chose the same way" /
+"같은 쪽을 고른 사람", nothing when nobody, never a count. What it costs:
+coverage fell 6.6 points, and it names nobody across languages. The two
+opposite choices still shown are one pair, "Cut the fee rather than add a
+feature" beside "The fee over the worker's wage sent home whole": "fee" is on
+the chosen side of both. The names from another planted group share a verb
+or a common word on the same side ("잰다", "먼저다", "Measure"); stricter rules
+(a shared word on both sides, or two shared words) leave 6 and 10 names in
+the whole cohort and were not taken.
+
+**The byte gate.** Pass, by `cohort-principles.db.test.ts`: two classmates
+hold, unshared, the viewer's sentence word for word and the answer is the
+same string; the opposite choice, a principle with no passed-over side and
+an unrelated one are never named; at most three; exact keys; the organizer
+and a non-sharer are shown nobody; every name has its ledger line.
+
+**Deferred, unchanged.** Whether a real embedding of each side separates the
+same choice said in other words or another language. Paid; not run.
+
+**For the founder.** Half the names under a principle are from another
+planted group by this free measure. If that is too loose for the word "same
+way", the names can come out without touching phase 5.
 
 ### 2026-12-27. Phase 5, corrected: the exception does not cross
 

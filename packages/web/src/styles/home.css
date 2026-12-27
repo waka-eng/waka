@@ -1358,6 +1358,11 @@
 }
 .jar-principle-cohort:hover:not(:disabled), .jar-principle-cohort:focus-visible { color: var(--jar-ink); }
 
+/* Under it once it is in: who chose the same way (phase 6). The quiet
+   line's type, the names in the cohort's own name style. */
+.jar-principle-same { display: grid; gap: var(--sp-6); justify-items: center; }
+.jar-principle-same .waka-who-else { justify-content: center; }
+
 /* ---------- the way back up, from the ground ----------
    The count and its caret point down from headquarters and then get out of the
    way; this is the same promise aimed the other way, and while you are down in
