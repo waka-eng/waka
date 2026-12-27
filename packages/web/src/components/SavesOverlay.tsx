@@ -42,7 +42,8 @@
 import { InspirationRelevanceControl } from "./InspirationRelevanceControl";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo } from "react";
 
-import { ArchiveDays, DaysPin, daysMonths, useHeldGround, useObservedHeight } from "./ArchiveDays";
+import { ArchiveDays, DaysPin, ThreadDay, daysMonths, useHeldGround, useObservedHeight } from "./ArchiveDays";
+import { TrashRow } from "./TrashRow";
 import { DialogSurface } from "./DialogSurface";
 import { Grabber } from "./Grabber";
 import { NotePage } from "./NotePage";
@@ -67,9 +68,9 @@ import {
 import { attachToNote } from "../lib/attach-to-note";
 import { useArchiveRecorderContext } from "../lib/archive-recorder";
 import { canKeep, type KeepReadiness } from "../lib/keep-ready";
-import { dateWords } from "../lib/words";
+import { dayWords, monthWords } from "../lib/words";
 import { recentPress } from "../lib/press-origin";
-import { byTime } from "../lib/archive-days";
+import { archiveMonths, byTime, dayKey, monthKey } from "../lib/archive-days";
 import { useMediaQuery } from "../lib/use-media-query";
 import { ShareSheet, inspirationShareTarget, type ShareTarget } from "./ShareSheet";
 /* THE SAME DOOR THE WORLD USES. `loadInspirations` is the archive's own
@@ -78,7 +79,7 @@ import { ShareSheet, inspirationShareTarget, type ShareTarget } from "./ShareShe
    past it to the HTTP layer would have been a second way to read one thing,
    with its own pagination and its own idea of what the archive holds. */
 import { loadInspiration, loadInspirations, type Inspiration } from "../lib/data";
-import { formatMessage, t, type SupportedLocale } from "../lib/locales";
+import { t, type SupportedLocale } from "../lib/locales";
 import { dictationAvailable, useDictation } from "../lib/use-dictation";
 import { ListeningView } from "./ListeningView";
 import { inspectInspirationPhoto } from "../lib/inspiration-photo";
@@ -90,7 +91,6 @@ import { finishInspirationDelete, readAfterInspirationDeletes, trackInspirationD
 import { wordsCanStand } from "../lib/note-words";
 import { useListFilters, useListScroll, type ListViewState } from '../lib/list-view-state';
 import { useArchiveSearch } from '../lib/use-archive-search';
-import { textLang } from "../lib/text-lang";
 import { SaveBecame } from "./SaveBecame";
 
 type Phase = "loading" | "ready" | "failed";
@@ -277,7 +277,11 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
     card.animate([{ opacity: 0 }, { opacity: 1 }], { duration: DUR.fade, easing: scriptEasing("settle") });
     if (from) card.animate([{ transform: towards(card, from) }, { transform: "none" }], { duration: DUR.glide, easing: scriptEasing("float") });
   });
+  /* Trash entered from the list's own last word: its "<", Escape and the
+     system's back all return to the list, not out of the sheet (DEL-01). */
+  const toList = useRef<(() => void) | null>(null);
   const backOut = useCallback(() => {
+    if (toList.current) { toList.current(); return; }
     const card = cardNode();
     if (!card || typeof card.animate !== "function") { onBackNow.current(); return; }
     if (closing.current) return;
@@ -478,6 +482,15 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
   const focusListNext = useRef(false);
   /* Armed delete on an archive with no shelf — see `onErase` below. */
   const [eraseFailed, setEraseFailed] = useState(false);
+  /* ═══ AN ADDRESS THAT LEADS NOWHERE SAYS SO (audit TRB-02, 2026-12-27) ═══
+     "nothing is said. The list simply shows." A link to a save that is not
+     in this archive (deleted, another owner's, stale) dropped the person on
+     the list without a word. One line now, where the list begins; it goes
+     when a save is opened. */
+  const [noteGone, setNoteGone] = useState(false);
+  /* Trash entered from the list's own last word goes back to the list;
+     entered from Settings it goes back there, as before. */
+  const [shelfFromList, setShelfFromList] = useState(false);
   const pendingErase = useRef<{ row: Inspiration; at: number; timer: number } | null>(null);
   const [shareOf, setShareOf] = useState<ShareTarget | null>(null);
   const mounted = useRef(true);
@@ -1311,14 +1324,14 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
     /* Not in this archive (deleted, another owner's, a stale link): the
        address stops naming it rather than promising a page it cannot open. */
     if (phase !== 'ready' || searching && search.phase !== 'ready') return;
-    if (!archiveCursor && (total ?? rows.length) <= rows.length) { tellAddress.current?.('missing', noteAddress); return; }
+    if (!archiveCursor && (total ?? rows.length) <= rows.length) { setNoteGone(true); tellAddress.current?.('missing', noteAddress); return; }
     let active = true;
     setAddressError(false);
     void loadInspiration(noteAddress, profileId ?? undefined).then(detail => {
       if (active) openNote(detail);
     }).catch(error => {
       if (!active) return;
-      if (error instanceof ApiError && [403, 404].includes(error.status)) tellAddress.current?.('missing', noteAddress);
+      if (error instanceof ApiError && [403, 404].includes(error.status)) { setNoteGone(true); tellAddress.current?.('missing', noteAddress); }
       else setAddressError(true);
     });
     return () => { active = false; };
@@ -1329,6 +1342,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
   const cameFrom = useRef<string | null>(null);
   const pressNote = useCallback((row: Inspiration) => {
     cameFrom.current = row.id;
+    setNoteGone(false);
     openNote(row);
     tellAddress.current?.("open", row.id);
   }, [openNote]);
@@ -1364,7 +1378,6 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
   /* Trash is reached from Settings now, so it shows even when empty: an
      empty Trash is a page that says so, not a fall back to the list. */
   const shelfOn = onShelf && !focus;
-  const shelfShown = shelf.filter((item) => !needle || [item.text, item.attachmentName ?? ''].join(' ').toLowerCase().includes(needle));
   /* What the thread shows, read once per change rather than once per render:
      the months, the lights and the pin are all built from it. */
   const shown = useMemo(() => {
@@ -1390,6 +1403,8 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
      comes back into view, so a card left open across midnight lights the
      new today. A save stamped after it is filed as today (`archiveMonths`). */
   const [now, setNow] = useState(() => Date.now());
+  /* By the day each was deleted, newest first: the thread the saves are. */
+  const shelfMonths = useMemo(() => archiveMonths(shelf.map((item) => ({ ...item, capturedMs: Date.parse(item.deletedAt) })).sort((a, b) => b.capturedMs - a.capturedMs), now), [shelf, now]);
   useEffect(() => {
     const tick = () => setNow(Date.now());
     const id = window.setInterval(tick, 60_000);
@@ -1458,9 +1473,11 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
      open over the whole column, the heaviest thing on a sheet of five
      saves; it is the phone's glyph now, at the end of the top's line, and
      opens into the field in that same line, so nothing under it moves.
-     Trash keeps its field, as before. Replaces, for the field only, "on a
-     desk it is search and the chips" (2026-11-30). */
-  const findOpen = shelfOn || finding || Boolean(query);
+     Replaces, for the field only, "on a desk it is search and the chips"
+     (2026-11-30). Trash has no search at all (audit TRASH-01, 2026-12-27:
+     "Search field ... is present though the shelf holds three things"). */
+  const findOpen = !shelfOn && (finding || Boolean(query));
+  toList.current = shelfOn && shelfFromList ? () => { setShelfFromList(false); setForgetting(null); setOnShelf(false); } : null;
   const pinMonths = useMemo(() => daysMonths(shown, now), [shown, now]);
   const pinMonth = pinMonths.find(month => month.key === activeMonth) ?? pinMonths[0]!;
   /* Held on a desk too, but never in Trash, whose own head is held. */
@@ -1838,7 +1855,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                     single text and design component must earn its place"):
                     they are the few saves one sentence stands on, and the
                     field searched nothing here (`searching` is off in focus). */}
-                {focus ? null : findOpen ? findField : (
+                {shelfOn || focus ? null : findOpen ? findField : (
                   <button type="button" className="waka-days-find-open" aria-label={say("worldInspirationsSearch")} onClick={() => setFinding(true)}>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
                   </button>
@@ -1863,64 +1880,49 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                 }}>{say('worldOpenRestored')}</button>
                 {restoredOpenFailed ? <span role="alert">{say('worldNoteOpenFailed')}</span> : null}
               </div> : null}
+              {/* ═══ AN ACT THAT DID NOT HAPPEN, AND AN ADDRESS THAT LEADS NOWHERE,
+                  EACH SAY SO IN ONE LINE WHERE THE CONTENT BEGINS (audit
+                  TRB-02, 2026-12-27) ═══ A refused delete was a small boxed
+                  pill held at the sheet's foot, the one trouble on this
+                  sheet said somewhere else in another shape; it is the
+                  sheet's one trouble line now, at the top of the list the
+                  save is back in. */}
+              {noteGone && !shelfOn ? <p className="waka-over-status" role="alert">{say("worldNoteGone")}</p> : null}
+              {eraseFailed && !shelfOn ? <p className="waka-over-status" role="alert">{say("worldDeleteFailed")}</p> : null}
               {/* only where the person asked for the deleted ones (2026-12-26): it stood on the saves list, over that list's own trouble, as a second sentence with a second Try again */}
               {shelfLoadFailed && onShelf ? <p className="waka-over-status" role="alert">{say('worldDeletedLoadFailed')} <button type="button" onClick={() => void loadShelf()}>{say('worldRetry')}</button></p> : null}
 
               {shelfOn ? (
+                /* ═══ TRASH IS THE SAVES' OWN ROWS (audit TRASH-01, 2026-12-27) ═══
+                   The thread `ThreadDay` draws, by the day each was deleted,
+                   an earlier month named where it begins; each a `TrashRow`.
+                   One quiet line says how long things stay. No search: it
+                   holds a month of deletes at most, and the field was the
+                   heaviest thing on a page of three rows. Replaces the
+                   ruled table ("HAIRLINES, AND NO SHAPE AROUND THEM" for
+                   Trash), "Trash keeps its field" (2026-12-27) and the two
+                   12px verbs at the row's far end (2026-11-26). */
                 <div className="waka-list waka-shelf">
-                  <p className="waka-over-what">{say("worldDeletedKeptFor")}</p>
+                  <p className="waka-over-status waka-shelf-kept">{say("worldDeletedKeptFor")}</p>
                   {shelfFailed ? <p className="waka-over-status" role="alert">{say("worldDeletedBackFailed")}</p> : null}
-                  {shelfShown.length === 0 && !shelf.length ? null : shelfShown.length === 0 ? (
-                    <p className="waka-over-status">{say("worldInspirationsNoHits")} <button type="button" onClick={resetFilters}>{say('worldClearFilters')}</button></p>
-                  ) : (
-                    <ul className="waka-list-rows">
-                      {shelfShown.map((item) => {
-                        const words = item.text.trim();
-                        const breakAt = words.indexOf("\n");
-                        const lead = (breakAt > 0 ? words.slice(0, breakAt) : words).trim();
-                        return (
-                          <li key={item.id} className="waka-shelf-row">
-                            <span className="waka-shelf-words">
-                              <span className="waka-list-lead" lang={textLang(lead)}>{lead || item.attachmentName || say("worldDeletedAttachmentOnly")}</span>
-                              <span className="waka-list-meta">
-                                <span className="waka-list-date">
-                                  {formatMessage(locale, "worldDeletedWhen", { date: dateWords(Date.parse(item.deletedAt), now, locale) })}
-                                </span>
-                                {/* Legacy copies predate attachment retention. */}
-                                {item.hadPhoto && !item.attachmentCount ? <span className="waka-list-rest">{say("worldDeletedAttachmentsGone")}</span> : null}
-                              </span>
-                            </span>
-                            {/* AN UNRECOVERABLE ACT ASKS IN PLACE: the question, then
-                                its verb and Cancel. It used to turn the button into
-                                "Sure? Delete for good", a question you answered by
-                                pressing the same spot twice. */}
-                            {forgetting === item.id ? (
-                              <span className="waka-shelf-acts" role="group" aria-label={say("worldDeletedForgetSure")}>
-                                <span className="waka-shelf-ask">{say("worldDeletedForgetSure")}</span>
-                                <button type="button" className="waka-shelf-back" disabled={shelfBusy} onClick={() => setForgetting(null)}>
-                                  {say("worldCancel")}
-                                </button>
-                                <button type="button" className="waka-shelf-forget waka-shelf-forget--armed"
-                                  disabled={shelfBusy} onClick={() => void forget(item)}>
-                                  {say("worldDelete")}
-                                </button>
-                              </span>
-                            ) : (
-                              <span className="waka-shelf-acts">
-                                <button type="button" className="waka-shelf-back" disabled={shelfBusy} onClick={() => void bringBack(item)}>
-                                  {say("worldDeletedBringBack")}
-                                </button>
-                                <button type="button" className="waka-shelf-forget"
-                                  disabled={shelfBusy} onClick={() => void forget(item)}>
-                                  {say("worldDeletedForget")}
-                                </button>
-                              </span>
-                            )}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
+                  {shelfMonths.map((month) => {
+                    const name = month.key === monthKey(now) ? null : monthWords(month.ms, now, locale);
+                    return (
+                      <section key={month.key} className="waka-days-month" aria-label={name ?? undefined}>
+                        {name ? <h3 className="waka-days-month-mark">{name}</h3> : null}
+                        <div className="waka-days-thread">
+                          {month.days.map((day) => (
+                            <ThreadDay key={day.key} label={dayWords(day.ms, locale)} count={day.rows.length} today={day.key === dayKey(now)} level={name ? 4 : 3}>
+                              {day.rows.map((item) => (
+                                <TrashRow key={item.id} item={item} locale={locale} busy={shelfBusy} asking={forgetting === item.id}
+                                  onRestore={() => void bringBack(item)} onForget={() => void forget(item)} onCancel={() => setForgetting(null)} />
+                              ))}
+                            </ThreadDay>
+                          ))}
+                        </div>
+                      </section>
+                    );
+                  })}
                 </div>
               ) : (searching ? search.phase : phase) === "loading" ? (
                 /* WAITING IS THE APP'S THREE LIGHTS, NOT A SENTENCE (founder,
@@ -1939,9 +1941,10 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                   {say(searching ? 'worldSearchFailed' : "worldInspirationsFail")} <button type="button" onClick={() => searching ? refreshSearch() : void load()}>{say("worldRetry")}</button>
                 </p>
               ) : !searching && rows.length === 0 ? (
-                <>
-                  <p className="waka-over-status">{say("worldInspirationsEmpty")}</p>
-                </>
+                /* AN EMPTY PLACE IS SAID ONCE, ON THE CENTRE LINE (audit SAV-05,
+                   2026-12-27: "one 13px grey line in the corner of an empty
+                   screen"), as the empty chats list says it. */
+                <p className="waka-over-status waka-over-empty">{say("worldInspirationsEmpty")}</p>
               ) : shown.length === 0 ? (
                 /* A FILTER MUST NOT BE A TRAP — this file's own standing rule, one
                    block up: "a chosen category that no longer exists shows
@@ -1956,7 +1959,11 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                   {/* A search alone is cleared as a search, in plain words on the
                       sentence's line (audit, 2026-11-26: "Clear filters" with no
                       filters, as an outlined pill). */}
-                  {(query || category || focus) ? <> <button type="button" className="waka-over-clear" onClick={resetFilters}>{say(query && !category && !focus ? 'worldClearSearch' : 'worldClearFilters')}</button></> : null}
+                  {/* ONE WAY TO CLEAR A SEARCH (audit SAV-05, 2026-12-27: "offers
+                      two ways to clear"): the field's own x. The word stays
+                      only for what the x does not clear, a tag or a
+                      reading's saves. */}
+                  {(category || focus) ? <> <button type="button" className="waka-over-clear" onClick={resetFilters}>{say('worldClearFilters')}</button></> : null}
                 </p>
               ) : searching && search.meaning.length ? (
                 /* WHEN WORDS FAIL, MEANING (journeys audit, item 8): the saves
@@ -1974,6 +1981,15 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                   pinned={pinned} onActiveMonth={setActiveMonth} />
               )}
               {shelfOn ? null : <div ref={endOfList} className="waka-days-end" aria-hidden="true" />}
+              {/* ═══ WHERE A DELETED SAVE WENT, SAID WHERE IT WAS DELETED (audit
+                  DEL-01, 2026-12-27) ═══ "nothing on the saves sheet tells
+                  where it went; recovery lives under Settings → Trash." The
+                  Undo line stays gone (2026-11-26). While Trash holds
+                  something, the list ends in the one word Trash, the
+                  sheet's own word-act (`MoreLine`'s look), and its "<"
+                  comes back here. With Trash empty there is no word. */}
+              {!shelfOn && !searching && !focus && shelf.length > 0 && phase === "ready" && !archiveCursor
+                ? <p className="waka-over-status waka-search-more waka-days-trash"><button type="button" onClick={() => { setShelfFromList(true); setOnShelf(true); }}>{say("worldDeletedShelf")}</button></p> : null}
               {addressError ? <p className="waka-over-status" role="alert">{say('worldNoteOpenFailed')} <button type="button" onClick={() => setAddressAttempt(value => value + 1)}>{say('worldRetry')}</button></p> : null}
               {searching && search.refreshFailed ? <p className="waka-over-status" role="status">{say('worldSearchRefreshFailed')} <button type="button" onClick={refreshSearch}>{say('worldRetry')}</button></p> : null}
               {/* MORE IS A WORD, AND ITS TROUBLE IS THE ONE LINE (third walk, 2026-12-26):
@@ -1986,10 +2002,6 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
               {searching && search.phase === 'ready' && search.cursor
                 ? <MoreLine busy={search.moreBusy || search.refreshing} waiting={search.moreBusy} failed={search.moreFailed} onMore={() => void search.more()}
                     words={{ more: say('worldMoreResults'), failed: say('worldSearchFailed'), retry: say('worldRetry'), busy: say('worldSearchingInspirations') }} /> : null}
-
-              {eraseFailed ? (
-                <p className="waka-over-undo" role="alert">{say("worldDeleteFailed")}</p>
-              ) : null}
             </DialogSurface>
           </div>
         </>

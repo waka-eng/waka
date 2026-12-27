@@ -227,7 +227,7 @@ describe("the export: everything visible, and only yours", () => {
 
     expect((bundle.profile as { id: string }).id).toBe(owner.profileId);
     /* The person's own export carries what their principle was chosen over. */
-    expect((bundle.principles as Array<Record<string, unknown>>)[0]).toMatchObject({ chosenOver: 'breadth', unlessWhen: 'a deadline' });
+    expect((bundle.principles as Array<Record<string, unknown>>)[0]).toMatchObject({ chosenOver: 'breadth', unlessWhen: 'a deadline', chosenOverByOwner: false });
 
     for (const [table, expectedIds] of Object.entries(ownRows)) {
       const served = (bundle[table] as Array<{ id: string }>).map((row) => row.id).sort();

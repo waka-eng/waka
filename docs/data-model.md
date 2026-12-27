@@ -1653,6 +1653,16 @@ artifacts**.
   read, and not in any cohort or organizer response. Among the sentences
   still waiting for an answer, the person's app asks one that kept a
   trade-off first.
+- **Their own "over", beside their own words** (goal
+  `principles-find-people`, phase 4). When a person rewrites a principle
+  they may type what it wins over. It is stored in `principles.chosen_over`
+  with `chosen_over_by_owner` true: their words, bounded only in length (80),
+  checked against nothing, judged by no model and never written or suggested
+  by WAKA. False means the mint grounded it in their saves; the marker never
+  stands without an option (check on the table). Saving new words without
+  one clears it, and reverting to the machine's sentence clears it too. It
+  is served and exported exactly as the grounded one is: to the owner alone.
+  Anything that needs a grounded trade-off must read the marker.
 - **"I knew this" / "I hadn't seen this", about their own principle**
   (goal `principles-find-people`, phase 3). `feedback.novelty` on a verdict
   whose `target_type` is `principle` is written with or without

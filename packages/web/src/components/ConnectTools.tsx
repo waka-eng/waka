@@ -4,10 +4,12 @@
  * just super confusing ... simplify and make this intuitive for a
  * non-technical user") ═══
  *
- * One card per tool, Claude Code and Codex, saying in plain words whether it
+ * One row per tool, Claude Code and Codex, saying in plain words whether it
  * is connected (a lit dot) or not (a dim one). Connect opens three steps in
  * place: make a key, copy a message, paste it into the tool. A connected
- * tool opens to what it read and Disconnect. The words MCP and API key appear
+ * tool opens to what it read and Disconnect. Every act here is a word in
+ * full ink with no box (desktop audit, 2026-12-27, SET-02: Make a key, Copy
+ * and Done wore grey filled pills, a look that exists nowhere else). The words MCP and API key appear
  * nowhere: a key made any other way (before 2026-11-27, or by hand) is its
  * own card under the tools, named as it was named, with Disconnect, so no
  * live key is ever out of sight.
@@ -134,7 +136,7 @@ function Steps({ locale, profile, tool, name, onChanged }: {
             <input type="checkbox" checked={allowSave} onChange={event => setAllowSave(event.currentTarget.checked)} />
             <span>{say('connectAllowSave')}</span>
           </label>
-          <button type="button" className="waka-connect-button" disabled={busy} onClick={() => void make()}>{say('connectMakeKey')}</button>
+          <button type="button" className="waka-over-clear" disabled={busy} onClick={() => void make()}>{say('connectMakeKey')}</button>
           {error ? <p className="waka-account-failed" role="alert">{say('profileApiKeysCreateError')}</p> : null}
         </>}
       </li>
@@ -146,7 +148,7 @@ function Steps({ locale, profile, tool, name, onChanged }: {
       </li>
       <li>
         <span className="waka-connect-step-title">{formatMessage(locale, 'connectStepPaste', { tool: name })}</span>
-        {secret ? <button type="button" className="waka-connect-button" onClick={onChanged}>{say('connectDone')}</button> : null}
+        {secret ? <button type="button" className="waka-over-clear" onClick={onChanged}>{say('connectDone')}</button> : null}
       </li>
     </ol>
   );
@@ -176,13 +178,13 @@ function Connected({ locale, profile, live, reads, onChanged }: {
         {/* Cancel first, the act second, as every other confirm stands
             (polish pass, founder 2026-11-27). */}
         <span className="waka-connect-pair">
-          <button type="button" className="waka-connect-button waka-connect-button--quiet waka-connect-button--cancel" onClick={() => setAsking(false)}>{say('worldCancel')}</button>
-          <button type="button" className="waka-connect-button" disabled={busy}
+          <button type="button" className="waka-over-clear waka-settings-cancel" onClick={() => setAsking(false)}>{say('worldCancel')}</button>
+          <button type="button" className="waka-over-clear" disabled={busy}
             onClick={() => { setBusy(true); void revokeProfileKey(profile, live.id).then(onChanged).finally(() => setBusy(false)); }}>
             {say('connectDisconnect')}
           </button>
         </span>
-      </> : <button type="button" className="waka-connect-button waka-connect-button--quiet" onClick={() => setAsking(true)}>
+      </> : <button type="button" className="waka-over-clear" onClick={() => setAsking(true)}>
         {say('connectDisconnect')}
       </button>}
     </div>

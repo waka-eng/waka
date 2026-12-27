@@ -97,11 +97,19 @@ it("explains permanent deletion and requires a separate confirmation in both lan
     const hint = host.querySelector(".waka-settings-note")?.textContent ?? "";
     expect(hint, `${locale} still asks for a typed word`).not.toMatch(/DELETE|입력/);
     expect(hint).toMatch(locale === "en-US" ? /can’t be undone/ : /되돌릴 수 없어요/);
-    const erase = host.querySelector<HTMLButtonElement>('.waka-settings-body button')!;
-    await act(async () => erase.click());
+    /* 2026-12-27 (desktop audit, SET-02): the act is the last row of the
+       page's one list, a word, not an outlined pill; its confirm stands in
+       that row, Cancel beside it. */
+    const act1 = host.querySelector<HTMLButtonElement>('.waka-settings-list > button[data-settings-commit]')!;
+    expect(act1.parentElement!.lastElementChild, "the act is not the group's last row").toBe(act1);
+    await act(async () => act1.click());
     expect(deletes).toBe(0);
-    expect(erase.textContent).toMatch(locale === 'en-US' ? /^Delete$/ : /^삭제$/);
-    await act(async () => erase.click());
+    const pair = [...host.querySelectorAll<HTMLButtonElement>('.waka-settings-pair > button')];
+    expect(pair.map((b) => b.textContent)).toEqual(locale === 'en-US' ? ['Cancel', 'Delete'] : ['취소', '삭제']);
+    await act(async () => pair[0]!.click());
+    expect(deletes, "Cancel deleted").toBe(0);
+    await act(async () => host.querySelector<HTMLButtonElement>('.waka-settings-list > button[data-settings-commit]')!.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('.waka-settings-pair > button[data-settings-commit]')!.click());
     expect(deletes).toBe(1);
     /* a fresh panel per language: the disclosure is a toggle, and pressing
        it again on a re-render would close it */
@@ -188,34 +196,44 @@ it("opens How WAKA works as a Settings page, and Back returns to Settings", asyn
   expect(onClose, "Back closed Settings instead of going back").not.toHaveBeenCalled();
 });
 
-it("turns introductions on and off from Your data, and shows the switch while they are on even where they are not offered", async () => {
+/* 2026-12-27 (desktop audit, SET-08: "a row is one line"). The switch stood
+   on the overview with two lines of what is shared under it. The overview
+   has one row, Introductions, and its page holds the same sentence and the
+   same switch together. Not a word of the sentence changed. */
+const introRow = () => host.querySelector<HTMLButtonElement>('button[data-settings-target="intro"]');
+const introSwitch = () => host.querySelector<HTMLButtonElement>(".waka-settings-list > button[aria-pressed]");
+it("turns introductions on and off on their own page, beside what is shared, and shows the row while they are on even where they are not offered", async () => {
   vi.mocked(fetchIntroductions).mockResolvedValueOnce({ available: true, consent: { enabled: false, answered: true }, offerConsent: false, introduction: null });
   await render({});
-  const row = () => [...host.querySelectorAll<HTMLButtonElement>("button")].find((b) => /introductions/.test(b.textContent ?? ""));
-  expect(row()?.textContent).toBe("Turn on introductions");
-  expect(host.textContent).toContain("Only light and one line WAKA writes are ever shared.");
-  await act(async () => row()!.click());
+  expect(introRow()?.textContent).toBe("Introductions");
+  expect(host.textContent, "the overview still carries a paragraph").not.toContain("Only light and one line");
+  await act(async () => introRow()!.click());
+  expect(introSwitch()?.textContent).toBe("Turn on introductions");
+  expect(host.textContent).toContain("Only light and one line WAKA writes are ever shared. Your inspirations, readings and principles never are.");
+  await act(async () => introSwitch()!.click());
   expect(vi.mocked(setIntroductionConsent)).toHaveBeenCalledWith(true);
-  expect(row()?.textContent).toBe("Turn off introductions");
+  expect(introSwitch()?.textContent).toBe("Turn off introductions");
   await act(async () => root.unmount());
   root = createRoot(host);
   vi.mocked(fetchIntroductions).mockResolvedValueOnce({ available: false, consent: { enabled: true, answered: true }, offerConsent: false, introduction: null });
   await render({});
-  expect(row()?.textContent, "withdrawing never depends on the feature being offered").toBe("Turn off introductions");
+  expect(introRow(), "withdrawing never depends on the feature being offered").not.toBeNull();
+  await act(async () => introRow()!.click());
+  expect(introSwitch()?.textContent).toBe("Turn off introductions");
   await act(async () => root.unmount());
   root = createRoot(host);
   await render({});
-  expect(row(), "not offered and off: no row").toBeUndefined();
+  expect(introRow(), "not offered and off: no row").toBeNull();
 });
 
-it("rereads introductions when home flips the switch, so the row never offers the act just done", async () => {
+it("rereads introductions when home flips the switch, so the page never offers the act just done", async () => {
   vi.mocked(fetchIntroductions).mockResolvedValueOnce({ available: true, consent: { enabled: true, answered: true }, offerConsent: false, introduction: null });
   await render({});
-  const row = () => [...host.querySelectorAll<HTMLButtonElement>("button")].find((b) => /introductions/.test(b.textContent ?? ""));
-  expect(row()?.textContent).toBe("Turn off introductions");
+  await act(async () => introRow()!.click());
+  expect(introSwitch()?.textContent).toBe("Turn off introductions");
   vi.mocked(fetchIntroductions).mockResolvedValueOnce({ available: true, consent: { enabled: false, answered: true }, offerConsent: false, introduction: null });
   await act(async () => { window.dispatchEvent(new CustomEvent(INTRODUCTIONS_CHANGED, { detail: { enabled: false, source: "home" } })); });
-  expect(row()?.textContent).toBe("Turn on introductions");
+  expect(introSwitch()?.textContent).toBe("Turn on introductions");
 });
 
 /* ═══ NOTHING IS NAMED TWICE (design audit, 2026-12-06, Law 4) ═══
@@ -233,10 +251,12 @@ it("names nothing with the words it already shows, on the overview or the accoun
   expect(host.querySelector("label select[aria-label]"), "a menu inside its label takes the label's name").toBeNull();
 });
 
-/* ONE LIST, AND THE DEVELOPER'S DOOR AT ITS FOOT (founder, 2026-12-26:
-   "Every single text and design component must earn its place so we strip
-   out anything not absolutely necessary"). */
-it("is one list with no headings, keeps every control, and ends in the quiet Developer row, which opens", async () => {
+/* ONE LIST (founder, 2026-12-26: "Every single text and design component
+   must earn its place so we strip out anything not absolutely necessary").
+   2026-12-27 (desktop audit, SET-08): Developer is a row of that list, not
+   a 13px grey word hung under it ("ends in the quiet Developer row" was the
+   ruling this replaces); Sign out, the way out, closes the list. */
+it("is one list with no headings, keeps every control, and Developer is a row of it, which opens", async () => {
   for (const locale of ["en-US", "ko-KR"] as const) {
     let opened = 0;
     await render({ locale, onDeveloper: () => { opened += 1; }, onOpenTrash: () => undefined, onBringIn: () => undefined });
@@ -244,12 +264,12 @@ it("is one list with no headings, keeps every control, and ends in the quiet Dev
     expect(host.querySelectorAll(".waka-settings-list").length).toBe(1);
     const rows = [...host.querySelectorAll(".waka-settings-list .waka-settings-row")].map((row) => row.textContent);
     expect(rows).toEqual(locale === "en-US"
-      ? ["Someonesomeone@example.test", "Download my data", "Bring in inspirations from other apps", "Trash", "How WAKA works", "Terms of Service", "Privacy Policy", "Sign out"]
-      : ["Someonesomeone@example.test", "내 데이터 받기", "다른 앱에 저장한 것 가져오기", "휴지통", "WAKA 사용법", "이용약관(영문)", "개인정보 처리방침(영문)", "로그아웃"]);
-    const buttons = [...host.querySelectorAll<HTMLButtonElement>("button")];
-    const developer = buttons.at(-1)!;
-    expect(developer.hasAttribute("data-settings-developer"), "Developer is not the last thing").toBe(true);
-    expect(developer.textContent).toBe(locale === "en-US" ? "Developer" : "개발자");
+      ? ["Someonesomeone@example.test", "Download my data", "Bring in inspirations from other apps", "Trash", "How WAKA works", "Terms of Service", "Privacy Policy", "Developer", "Sign out"]
+      : ["Someonesomeone@example.test", "내 데이터 받기", "다른 앱에 저장한 것 가져오기", "휴지통", "WAKA 사용법", "이용약관(영문)", "개인정보 처리방침(영문)", "개발자", "로그아웃"]);
+    expect(host.querySelectorAll("button:not(.waka-settings-row):not(.waka-surface-back)").length, "something pressable stands outside the list").toBe(0);
+    expect(host.querySelectorAll(".waka-settings-list p").length, "a paragraph stands in the overview's list").toBe(0);
+    const developer = host.querySelector<HTMLButtonElement>("[data-settings-developer]")!;
+    expect(developer.classList.contains("waka-settings-row")).toBe(true);
     await act(async () => developer.click());
     expect(opened).toBe(1);
   }
