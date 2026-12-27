@@ -78,17 +78,21 @@ const mount = (target: ShareTarget = SAVE) => act(async () => root.render(<Share
 const settle = () => act(async () => vi.advanceTimersByTimeAsync(200));
 /* By visible words or, for the icon buttons, by the name they give a screen reader. */
 const button = (text: string) => [...host.querySelectorAll<HTMLButtonElement>("button")].find((row) => row.textContent === text || row.getAttribute("aria-label") === text);
-it("opens on the one design, unsigned, with the kept words and two icon actions", async () => {
+it("opens on the one design, unsigned, with the kept words and the two acts as words", async () => {
   await mount();
   await settle();
   expect(renderShareCard).toHaveBeenLastCalledWith({ items: [{ text: SAVE.text }], name: "", appearance: "dark", format: "square", kind: "inspiration", proof: SAVE.proof, photo: null });
   expect(host.querySelector("img")?.alt).toContain(SAVE.text);
-  /* Save and share are two plain icons, named for screen readers, no text. */
+  /* 2026-12-27 (audit SHARE-02): the act is the word "Share" in ink and
+     "Download image" the quiet word beside it, as on the week and a
+     principle. This replaces "two plain icons, no text" (founder,
+     2026-10-16); still no filled button. */
   const save = button("Download image")!, share = button("Share image")!;
   expect(save.disabled).toBe(false);
-  expect(save.className).toBe("jar-share-icon");
-  expect(share.className).toBe("jar-share-icon");
-  expect(save.textContent).toBe("");
+  expect(share.className).toBe("jar-share-word");
+  expect(share.textContent).toBe("Share");
+  expect(save.className).toBe("jar-share-word jar-share-word--quiet");
+  expect(host.querySelector("footer svg"), "no bare icons").toBeNull();
   /* No looks, no name switch, no separate wording box. */
   expect(host.querySelector(".jar-share-look"), "one design: no looks row").toBeNull();
   expect(host.querySelector(".jar-share-name"), "always signed: no name switch").toBeNull();

@@ -27,7 +27,22 @@ const OUT = { width: 1080, height: 1920 } as const;
 const K = OUT.width / WEEK_PICTURE.width;
 /** The reveal's measures at 390: label 13, line 28 on 1.3, gaps 16. */
 const SIZE = { label: 13, line: 28, lineLeading: 1.3, foot: 13, mark: 10, gap: 16 } as const;
-const MAX_LINES = 3;
+
+/** THE LINE'S SIZE STEPS DOWN WITH ITS LENGTH (audit SHARE-01, 2026-12-27).
+    The line was set at 28 whatever its length, so a long one ran to twelve
+    lines in the sheet, pushed the dates and the creature off the picture's
+    foot, and could not be drawn as a file at all (Share stayed off). The
+    creature's place is fixed; the words give way: 28, then 22, then the reading size, 17. A
+    Korean or other wide letter counts one, a Latin letter about half, since
+    that is the room each takes on the 318 measure. The sheet and the file
+    ask this one function, so they cannot disagree. */
+export function weekLineSize(line: string): { step: 'large' | 'mid' | 'small'; px: number; leading: number } {
+  let room = 0;
+  for (const letter of line.trim()) room += /[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/u.test(letter) ? 1 : 0.55;
+  if (room <= 40) return { step: 'large', px: SIZE.line, leading: SIZE.lineLeading };
+  if (room <= 72) return { step: 'mid', px: 22, leading: 1.3 };
+  return { step: 'small', px: 17, leading: 1.4 };
+}
 
 function seeded(seed: number): () => number {
   return () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
@@ -66,8 +81,7 @@ export async function renderWeekCard(words: { label: string; statement: string; 
   const textW = WEEK_PICTURE.wordsWidth * K, cx = width / 2;
   const muted = 'rgba(232,237,244,0.6)';
   ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-  ctx.font = `300 ${SIZE.line * K}px ${family}`;
-  if (wrapArtifactText(line, textW, value => ctx.measureText(value).width).length > MAX_LINES + 1) throw new ArtifactLayoutError('too_long');
+  const lineSize = weekLineSize(line);
   let y = 0;
   const words_ = (draw: boolean) => {
     y = WEEK_PICTURE.wordsTop * K;
@@ -76,7 +90,7 @@ export async function renderWeekCard(words: { label: string; statement: string; 
       for (const one of wrapArtifactText(text, textW, value => ctx.measureText(value).width)) { if (draw) ctx.fillText(one, cx, y); y += size * K * leading; }
     };
     say(words.label, SIZE.label, 400, muted); y += SIZE.gap * K;
-    say(line, SIZE.line, 300, '#fff6e6', SIZE.lineLeading); y += SIZE.gap * 2 * K;
+    say(line, lineSize.px, 300, '#fff6e6', lineSize.leading); y += SIZE.gap * 2 * K;
     say(words.foot, SIZE.foot, 400, muted); y += 6 * K;
     ctx.font = `500 ${SIZE.mark * K}px ${family}`; ctx.fillStyle = 'rgba(232,237,244,0.4)';
     if (draw) ctx.fillText('WAKA', cx, y);

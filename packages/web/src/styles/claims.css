@@ -7595,6 +7595,12 @@ body .jar-seek.jar-inspiration-composer, body .jar-seek.jar-inspiration-composer
 }
 .waka-week-picture > .waka-reveal-words { margin-top: calc(var(--sp-48) * 3); margin-bottom: var(--sp-24); width: calc(100% - 2 * var(--sp-36)); }
 .waka-week-picture .waka-reveal-statement { font-size: var(--t-reveal); color: var(--moon-warm); text-wrap: balance; }
+/* A LONG LINE STEPS DOWN, THE CREATURE STAYS (audit SHARE-01, 2026-12-27):
+   `weekLineSize` in lib/week-artifact.ts picks the step for the sheet and
+   for the file alike. At 28 a long line ran twelve lines and pushed the
+   creature through the picture's foot. */
+.waka-week-picture .waka-reveal-statement[data-size="mid"] { font-size: var(--t-bubble-reading); }
+.waka-week-picture .waka-reveal-statement[data-size="small"] { font-size: var(--t-read); line-height: 1.4; font-weight: 400; }
 /* THE CREATURE UNDER THE WORDS, NEVER ON THEM ("so ugly", 2026-12-19: a long
    line ran down into a creature pinned at 520). It sits in the column after
    the words: centred near 513 (693 - 120 - 120/2) while the words are short,

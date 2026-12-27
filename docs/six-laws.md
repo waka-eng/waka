@@ -1275,6 +1275,24 @@ the organizer sees them; "numerals never" is not waived anywhere a student
 looks. The date fields are the browser's own and follow the browser's
 language, not the product's.
 
+2026-12-27, audit SHARE-01 and SHARE-02 (the three share surfaces). The
+week's line was set at 28 whatever its length: a long one ran twelve lines,
+pushed the dates and the creature through the picture's foot, and could not
+be drawn as a file at all. The line steps down with its length (28, 22, 17)
+by one function the sheet and the file both ask (`weekLineSize`), and the
+creature's place is fixed. And the one act had three designs: two bare
+icons on a save, a word on the week, a white square button beside four
+unlabeled swatches on a principle laid out in two columns. All three are the
+picture on the centre line with the word "Share" in ink under it; a save
+and a principle put "Download image" beside it as the quiet word, and a
+principle's four looks are their own names, the chosen one in ink. Replaced:
+"a save button icon and a share button icon ... just put the icon"
+(founder, 2026-10-16) and the looks "shown rather than named" (2026-10-15).
+Not done: the week still stands on its own sheet with a grabber, where the
+other two are pages with the way back on the bar's line. Held by
+`test/share-sheet.test.tsx`, `test/principle-share.test.tsx`,
+`test/weekly-card.test.tsx`.
+
 ## Law 6 — Nothing moves unless the user moved it, and nothing is measured once
 
 > *"the page just feels unbalanced to my eyes"*
