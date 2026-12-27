@@ -2087,6 +2087,18 @@ the report, name the ruling it sets aside, and keep the way back short.**
 
 ---
 
+2026-12-27, decision 8 (made on the founder's behalf): the Terms and the
+Privacy Policy in Korean. The translation had been written and bundled, and
+shown to nobody until a review, so Settings linked a Korean student to
+"이용약관(영문)": a text they agree to and cannot read. It is shown now,
+under one line that says what it is ("영문 원문을 한국어로 옮긴 번역본이에요.
+내용이 다르면 영문 원문이 우선해요.") with the way to the English, which
+stays the text in force (`?text=en`). Replaced: "nobody sees them until
+they are reviewed" (goal `the-week-comes-home`, task C). Still pending and
+not claimed on the page: a lawyer's review, and the university's word. The
+cohort notice, its consent wording and `COHORT_NOTICE_VERSION` are another
+text and were not touched. Held by `test/legal-korean.test.tsx`.
+
 ## Law 10 — An answer collected is an answer read
 
 An input the product collects and then ignores is worse than one it never
