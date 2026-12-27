@@ -588,3 +588,13 @@ same choice said in other words or another language. Paid; not run.
 **For the founder.** Half the names under a principle are from another
 planted group by this free measure. If that is too loose for the word "same
 way", the names can come out without touching phase 5.
+
+### 2026-12-27. Phase 5, corrected: the exception does not cross
+
+The read door carried `unless_when` beside the sentence. The yes names the
+sentence, what it wins over and a name, and the founder's boundary is "a
+shared principle shows its statement and nothing behind it", so it is out:
+the read no longer selects it, and the test fails if the word or the
+exception's text is in any cohort answer to anyone. Nothing was stored for
+sharing beyond the placement row, so nothing else changed; a rewrite and a
+change to what it is chosen over still un-share.
