@@ -24,6 +24,7 @@ import {
 } from "./gemini-http.js";
 import { MODEL_DECLINED } from "./model-provider.js";
 import {recordModelUsage} from './model-usage.js';
+import {issueShapes} from './error-diagnostics.js';
 
 export const GOOGLE_AI_STUDIO_ROUTING={
   only:['google-ai-studio'],
@@ -202,7 +203,7 @@ export async function callOpenRouter(
   if (!envelope.success) {
     console.warn("[openrouter] response envelope failed schema validation", {
       label,
-      issues: envelope.error.issues,
+      issues: issueShapes(envelope.error.issues),
     });
     return null;
   }

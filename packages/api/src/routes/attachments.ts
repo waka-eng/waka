@@ -53,6 +53,7 @@ import {
   type AttachmentEnrichmentStatus,
 } from "../db/index.js";
 import { getDb } from "../lib/db.js";
+import { safeErrorDiagnostic } from "../lib/error-diagnostics.js";
 import { type AuthEnv, profileAccessError, requireAuth, asAccountProfile } from "../lib/middleware.js";
 import { enqueueEnrichAttachment, wakeCommittedBackgroundJobs } from "../lib/queue.js";
 import { attachmentKeyPrefix, getAttachmentsBucket } from '../lib/attachment-storage.js';
@@ -853,7 +854,7 @@ attachmentsRoutes.post("/presign", async (c) => {
   try {
     bucket = getAttachmentsBucket();
   } catch (err) {
-    console.error("[attachments] bucket misconfigured:", err);
+    console.error("[attachments] bucket misconfigured:", err instanceof Error ? err.name : "error", safeErrorDiagnostic(err));
     return c.json({ error: "Attachments bucket is not configured" }, 500);
   }
 
@@ -892,7 +893,7 @@ attachmentsRoutes.post("/presign", async (c) => {
   } catch (err) {
     // Usually missing credentials in a non-Lambda process. Return a stable
     // shape rather than leaking the SDK's message.
-    console.error("[attachments] presign failed:", err);
+    console.error("[attachments] presign failed:", err instanceof Error ? err.name : "error", safeErrorDiagnostic(err));
     return c.json({ error: "Failed to mint upload URL" }, 500);
   }
 

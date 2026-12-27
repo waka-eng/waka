@@ -85,6 +85,7 @@ import {PRINCIPLE_OVER_MAX_CHARS} from '../lib/principle-quality.js';
 import { topOfMindEntryTypeValues } from "../db/index.js";
 import {callOpenRouter,GOOGLE_AI_STUDIO_ROUTING} from '../lib/openrouter-http.js';
 import {aboutThePerson} from '../lib/sensitive-inference.js';
+import {issueShapes} from '../lib/error-diagnostics.js';
 import {
   DeclarationNotConsideredError,
   CONVERSATION_REPLY_OUTPUT_TOKENS,
@@ -537,7 +538,7 @@ export function parseSignalCandidates(payload: unknown, input?: SignalCandidateE
   const parsed = extractedStatementsSchema.safeParse(payload);
   if (!parsed.success) {
     console.warn("[gemini] signal extraction payload failed validation", {
-      issues: parsed.error.issues,
+      issues: issueShapes(parsed.error.issues),
     });
     /* Not "no candidates": that marks the capture derived-with-nothing for
        good. The drain retries this once per request version, then fails the
@@ -1426,7 +1427,7 @@ export function parseTopOfMindSynthesis(payload: unknown): TopOfMindSynthesisRes
   const envelope = synthesisEnvelopeSchema.safeParse(payload);
   if (!envelope.success) {
     console.warn("[gemini] top-of-mind synthesis payload failed validation", {
-      issues: envelope.error.issues,
+      issues: issueShapes(envelope.error.issues),
     });
     throw new Error('Top of mind synthesis returned an invalid artifact');
   }
@@ -1438,7 +1439,7 @@ export function parseTopOfMindSynthesis(payload: unknown): TopOfMindSynthesisRes
     else
       console.warn("[gemini] dropping one malformed synthesis entry", {
         index,
-        issues: one.error.issues,
+        issues: issueShapes(one.error.issues),
       });
   });
 
