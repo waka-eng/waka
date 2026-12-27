@@ -793,6 +793,7 @@
   "worldInspirationReviewChanged": "This inspiration changed. Read it again before answering.",
   "worldInspirationExcluded": "Not used for patterns.",
   "worldInspirationMakeRelevant": "Use for patterns again",
+  "worldInspirationRelevanceFailed": "Couldn’t change this.",
   "worldBarLabel": "Save",
   "worldBarKeepThought": "Save an inspiration",
   "worldBarKeepScreenshot": "Save a screenshot",

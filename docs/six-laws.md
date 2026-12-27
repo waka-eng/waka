@@ -1159,6 +1159,34 @@ nobody sent. No creature was added to a chat with a subject (2026-12-26
 stands). Held by `test/chat-from-line.test.tsx` and
 `conversation-opening-grounds.db.test.ts`.
 
+2026-12-27, the audit of the opened save (NOTE-02 to NOTE-06), after the
+founder's *"이거 말고도 좀 이상한 디자인 많아ㅠㅠ 제대로 다 audit해서 디자인
+이쁘게 좀 고쳐봐"*: an opened save was not the note it was written as.
+**An opened save and a note being written are one object.** Measured and
+fixed:
+- pictures stood with no gap and ran on under the bar; on a phone a
+  screenshot was 775px tall in a 760px window and began 6px left of the day
+  and the words. One column, one 8px gap, at most 45% of the window on a
+  desk and on a phone, and the ground closes over what scrolls behind the
+  bar.
+- "not used" and its trouble line began at x=0, 440px left of the words;
+  they take the words' column, and the trouble line no longer calls the act
+  an answer.
+- a link-only save stood under 360px of nothing, in an outline; a save with
+  something attached has no empty floor and the link wears the save card.
+- a recording was played by the browser's white player, the brightest thing
+  on the page; it has the page's own press and a line of lights, and "try
+  again" under it is a word with no box.
+- a link with no title printed its whole address with the query string; it
+  says its host and its path.
+- a picture or recording with no name was called "Photo" / "Recording" to a
+  Korean reader; it is 사진 / 녹음.
+Ruling replaced: "on a phone the picture keeps the column" (2026-11-27
+board). Where else, still open: the saves list, the trash and the chat's
+cited save still read `label` and can say "Photo" in Korean; the browser's
+player is still used wherever else a saved recording is drawn outside the
+opened save; a transcript's own acts under a recording keep their boxes.
+
 ---
 
 ## Law 6 — Nothing moves unless the user moved it, and nothing is measured once
@@ -1545,6 +1573,15 @@ the web (`agent-ground`, `make-agent`), the email submit outranking Google
 `source-processing` as a whole. **A journey that is gone is said to be
 gone, in the run's own output, not left failing or deleted.** Not verified:
 that the repointed journeys pass against a live stack.
+
+2026-12-27, audit NOTE-01: on a desk the opened save's "more" menu opened
+downward from a bar 38px above the window's foot, so Share was cut in half
+and **Delete could not be seen or pressed at 1440x900**. No test pressed it
+at a desk's size; the phone's sheet was correct and was the size every
+picture was taken at. It opens upward now. Where else, still open: every
+menu hung from the bar line should be opened once at 1440x900 in the walk;
+the past-chats row's menu shares the class and opens downward from a row,
+which is right there, and was not changed.
 
 ---
 

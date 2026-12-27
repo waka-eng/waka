@@ -51,6 +51,7 @@ import { DUR, prefersStillness, scriptEasing } from "../lib/motion";
 import { AttachmentPreview } from "./AttachmentPreview";
 import { InspirationAttachments } from "./InspirationAttachments";
 import { SavedImageWords } from "./ImageWords";
+import { shownAttachmentLabel } from "../lib/attachment-label";
 import { NotePicture } from "./NotePicture";
 import { downloadOriginal } from "../lib/picture-download";
 import { NoteTools } from "./NoteTools";
@@ -1652,7 +1653,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                     said about it. */}
                 {open.attachments.filter(item => item.type === "image").map(item => (
                   <Fragment key={item.id}>
-                    <NotePicture id={item.id} label={item.label} locale={locale} />
+                    <NotePicture id={item.id} label={shownAttachmentLabel(locale, item)} locale={locale} />
                     <SavedImageWords attachmentId={item.id} locale={locale} inline={item.words} />
                   </Fragment>
                 ))}

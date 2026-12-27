@@ -1638,10 +1638,75 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
    note. */
 .waka-over--note .jar-attachment-preview {
   box-sizing: border-box;
+  /* THE SAVE CARD, NOT AN OUTLINE (audit NOTE-04, 2026-12-27): the fill and
+     the corner every save wears in the list (`--save-card-*`), so a link
+     opened is the object it was in the row. */
   padding: var(--sp-12) var(--sp-16);
-  border: 1px solid var(--line);
-  border-radius: var(--waka-r-control);
+  border: 0;
+  border-radius: var(--save-card-r);
+  background: var(--save-card-fill);
 }
+/* One line each, cut with an ellipsis: a title or a path is never a
+   paragraph (NOTE-06). What the page says about itself is the quiet size. */
+.waka-over--note .jar-attachment-preview h3 { font-size: var(--t-read); font-weight: var(--w-read); }
+.waka-over--note .jar-attachment-preview h3 a { display: flex; align-items: center; gap: var(--sp-6); min-height: var(--sp-44); color: var(--ink); text-decoration: none; }
+.waka-over--note .jar-attachment-preview h3,
+.waka-over--note .jar-attachment-preview .jar-link-site { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.waka-over--note .jar-attachment-preview .jar-link-site { margin: 0; font-size: var(--t-ui); }
+.waka-over--note .jar-attachment-preview .jar-link-description { margin: var(--sp-8) 0 0; font-size: var(--t-meta); color: var(--muted); -webkit-line-clamp: 2; }
+
+/* ═══ AN OPENED SAVE IS THE NOTE IT WAS WRITTEN AS (audit batch A, NOTE-01
+   to NOTE-06, 2026-12-27) ═════════════════════════════════════════════════
+   NOTE-04: a save with no words (a link, a picture, a recording) kept the
+   40vh floor an empty page writes on, so its link card stood in the lower
+   half under 360px of nothing. With something attached the field is as
+   tall as its words (one line when it has none, and it still takes
+   typing). Only where the field grows with its words, as above. */
+@supports (field-sizing: content) {
+  .waka-over--note:has(.jar-attachment-preview, .waka-note-picture, .jar-saved-attachment) .waka-note-page { min-height: 1lh; flex-shrink: 0; }
+}
+/* NOTE-02: several pictures stood with no gap between them and ran on
+   under the bar. One gap between them (`--sp-8`); the page's foot keeps
+   the bar's height and its offset clear, so the last one ends above it. */
+.waka-over--note .waka-note-picture { width: 100%; max-width: var(--bar-width); margin: 0 auto var(--sp-8); }
+/* And while the page scrolls under the bar, the ground closes over what
+   passes behind it, so the bar never stands on a picture: light going out,
+   not a new surface. */
+.waka-over--note .waka-over-one > .waka-note-row::before {
+  content: ""; position: absolute; z-index: -1; pointer-events: none;
+  inset: calc(-1 * var(--sp-32)) 0 calc(-1 * var(--bar-bottom));
+  background: linear-gradient(to bottom, transparent, var(--bg) var(--sp-32));
+}
+/* NOTE-03: "not used" and its trouble line began at the window's edge, 440px
+   left of the words they are about. They take the words' column, at the
+   size of a line about the page (`--t-ui`), and trouble is one line where
+   the content begins, its "try again" a full-ink word. */
+.waka-over--note .waka-inspiration-relevance {
+  box-sizing: border-box; width: 100%; max-width: var(--bar-width); margin: 0 auto var(--sp-8);
+  font-size: var(--t-ui); opacity: 1; color: var(--muted);
+}
+.waka-over--note .waka-inspiration-relevance p { margin: 0; }
+.waka-over--note .waka-inspiration-relevance button { padding-inline: 0; margin-inline-start: var(--sp-8); font-size: inherit; color: var(--ink); }
+/* NOTE-01: on a desk the "more" menu opened DOWNWARD from a bar that sits
+   38px above the window's foot, so Share was cut and Delete was off the
+   window. It opens upward, as the add menu does. A phone draws it as a
+   sheet from the foot (below), and is not touched. */
+@media not (pointer: coarse) {
+  .waka-note-bar .jar-note-actions > .waka-add-menu.jar-draft-menu { top: auto; bottom: calc(100% + var(--sp-12)); right: auto; left: 0; }
+}
+/* NOTE-05: a saved recording's own player (see `VoicePlayer`): the press
+   and a line of lights. Nothing here is brighter than ink. */
+.waka-voice { display: flex; align-items: center; gap: var(--sp-12); min-height: var(--sp-44); padding: var(--sp-4) var(--sp-16) var(--sp-4) var(--sp-4); border-radius: var(--save-card-r); background: var(--save-card-fill); }
+.waka-voice .waka-voice-press { display: inline-grid; place-items: center; flex: 0 0 auto; width: var(--sp-44); height: var(--sp-44); min-height: var(--sp-44); padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink); cursor: pointer; }
+.waka-voice .waka-voice-press svg { width: var(--sp-20); height: var(--sp-20); }
+.waka-voice-line { display: flex; align-items: center; justify-content: space-between; flex: 1 1 auto; min-width: 0; height: var(--sp-44); cursor: pointer; }
+.waka-voice-line > i { width: var(--sp-4); height: var(--sp-4); border-radius: 50%; background: currentColor; opacity: 0.22; }
+.waka-voice-line > i[data-lit] { opacity: 1; box-shadow: 0 0 6px currentColor; }
+/* Trouble under an attachment: one line, "try again" a full-ink word with
+   no box (six-laws, trouble). */
+.waka-over--note .jar-saved-attachment p[role="alert"] { margin: var(--sp-8) 0 0; color: var(--muted); }
+.waka-over--note .jar-saved-attachment p[role="alert"] > button,
+.waka-over--note .waka-transcript-retry { padding: 0; margin-inline-start: var(--sp-8); border: 0; border-radius: 0; background: none; color: var(--ink); font: inherit; }
 
 /* ═══ AND THE WORDS ARE SET THE WAY THE NOTEPAD SETS THEM ════════════════
    Founder: "it should go to the same exact UI as when I'm creating a new
@@ -9174,7 +9239,9 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
    with the soft lift and glow the board draws: held, not filed. The frame's
    aspect is the trimmed picture's, and the picture is moved up inside it by
    the trimmed top, so the stored file is shown, never changed. */
-.waka-over--note .waka-note-picture { width: 100%; max-width: var(--bar-width); margin-inline: auto; }
+/* Its column is set with the words' (see NOTE-02 above): declared here it
+   came after the phone's column rule and undid it, so on a phone a picture
+   began 6px left of the day and the words (MEASURED at 390: 16 against 22). */
 .waka-note-picture { margin: 0 0 var(--sp-4); }
 .waka-note-picture .waka-note-picture-open {
   /* ONE LEFT EDGE, AS WHEN IT WAS WRITTEN (founder, 2026-12-27, "this feels
@@ -9221,7 +9288,12 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
    phone on its side: 100dvh less 20rem is 70px, a sliver. Under 560px tall
    the clamp is off and the picture takes the column, to scroll like any
    page; above it the picture is never under 12rem (192px) tall. */
-@media (min-width: 701px) and (min-height: 560px) {
+/* ON A PHONE TOO (audit NOTE-02, 2026-12-27): MEASURED at 390x760, a phone
+   screenshot kept the column's width and stood 775px tall in a 760px
+   window, under the bar. It takes the same 45% there; the short-window
+   exception above stays. This replaces "on a phone the picture keeps the
+   column" of the 2026-11-27 board. */
+@media (min-height: 560px) {
   /* 2026-12-27: never taller than 45% of the window, the height it had on
      the page it was written on (it was 100dvh less 20rem: 580px of 900). */
   .waka-note-picture .waka-note-picture-open { width: min(100%, calc(max(12rem, 45dvh) * var(--pic-ratio, 1))); }
@@ -9934,7 +10006,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .jar-seek.jar-inspiration-composer .waka-compose-page .jar-tile .jar-tile-x { opacity: 0.8; }
   .jar-seek.jar-inspiration-composer .waka-compose-pictures[data-count="3"] .jar-tile,
   .jar-seek.jar-inspiration-composer .waka-compose-pictures[data-count="2"] .jar-tile { height: calc(var(--sp-96) + var(--sp-56) - var(--sp-2)); }
-  .jar-seek.jar-inspiration-composer .waka-compose-lead .jar-tile img { max-height: 50vh; }
+  .jar-seek.jar-inspiration-composer .waka-compose-lead .jar-tile img { max-height: 45vh; }
   .jar-seek.jar-inspiration-composer .waka-compose-pictures.waka-compose-pictures--lead[data-count="2"] .jar-tile { height: min(32vh, 16rem); }
 }
 /* MEASURED (Playwright, touch, 2026-11-30, at 360x780 and 390x844): Photos,
