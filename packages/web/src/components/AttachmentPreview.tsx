@@ -20,6 +20,7 @@
  * — it was passing it to its OWN strings while handing these children none,
  * which is how the gap survived a reading of that file.
  */
+import { linkWords } from '../lib/link-words';
 import { useEffect, useRef, useState } from 'react';
 import { attachmentPreviewImageUrl, fetchAttachmentDetails, retryAttachmentAnalysis, type ApiAttachmentDetails, type ApiAttachmentSummary } from '../lib/api';
 import { formatMessage, t, type SupportedLocale } from '../lib/locales';
@@ -97,15 +98,19 @@ function Preview({ item,locale,readOnly,quiet }: { item: ApiAttachmentSummary;lo
      written (`say(...)` at the point of render, never in the callback). */
   const row = data?.attachment, link = row?.enrichment.link;
   const original = httpUrl(row?.url ?? item.url ?? (item.type === 'link' ? item.label : null));
-  const hostname = original ? new URL(original).hostname : '';
-  const title = link?.title || (item.label && item.label !== original && !/^https?:/i.test(item.label) ? item.label : hostname) || say('worldAttachmentSavedLink');
+  /* A LINK IS ITS TITLE AND WHERE IT IS (audit NOTE-06, 2026-12-27). With no
+     title of its own (a pasted address; some sites give the address back as
+     the title) the card said the whole address, query string and all, over
+     two lines, and then the host again under it. Now the host is the title
+     and the path, without the query, is the line under it. */
+  const { title, where } = linkWords({ title: link?.title, label: item.label, siteName: link?.siteName, original, fallback: say('worldAttachmentSavedLink') });
   const status = data?.analysis.status, reason = row?.enrichment.errorReason ?? '';
   const unavailable = /401|403|auth|login/i.test(reason) ? say('worldAttachmentNeedsAccess')
     : item.type === 'link' ? say('worldAttachmentNoLinkPreview') : say('worldAttachmentNoImageDescription');
   const card = item.type === 'link' ? <>
     {data?.previewImageAvailable && !imageFailed ? <img className="jar-link-thumbnail" src={attachmentPreviewImageUrl(item.id)} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setImageFailed(true)} /> : null}
     <h3>{original ? <a href={original} target="_blank" rel="noreferrer">{title} <span aria-hidden="true">↗</span></a> : title}</h3>
-    {hostname && hostname !== title ? <p className="jar-link-site">{link?.siteName || hostname}</p> : null}
+    {where && where !== title ? <p className="jar-link-site">{where}</p> : null}
     {link?.description ? <p className="jar-link-description">{link.description}</p> : null}
   </> : null;
   const label = say(item.type === 'link' ? 'worldAttachmentLinkPreview' : 'worldAttachmentImageDescription');

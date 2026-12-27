@@ -415,7 +415,11 @@ it('reopens every saved photo, recording and file through an owned read URL', as
   expect([...host.querySelectorAll('.waka-note-picture img')].map(image => image.getAttribute('src')))
     .toEqual(['https://bucket.test/photo-one', 'https://bucket.test/photo-two']);
   expect(host.querySelector('audio')?.getAttribute('src')).toBe('https://bucket.test/recording');
-  expect(host.querySelector('audio')?.hasAttribute('controls')).toBe(true);
+  /* 2026-12-27 (audit NOTE-05): the recording is played by the page's own
+     press, not the browser's white player, so the element has no
+     `controls` and the press beside it carries the name. */
+  expect(host.querySelector('audio')?.hasAttribute('controls')).toBe(false);
+  expect(host.querySelector('.waka-voice-press')?.getAttribute('aria-label')).toBe('Play Recording.m4a');
   const file = [...host.querySelectorAll('a')].find(link => link.textContent === 'notes.txt');
   expect(file?.href).toBe('https://bucket.test/document');
   expect(host.querySelector('img[src*="preview-image"]')).toBeNull();
