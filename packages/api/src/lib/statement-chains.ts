@@ -270,9 +270,11 @@ export async function revertPrincipleStatement(
       reason: "reverted",
       now,
     });
+    /* What the person said their own words were chosen over goes with
+       those words (principles-find-people, phase 4). */
     await tx
       .update(principles)
-      .set({ statement: machine.statement, lockedAt: null, updatedAt: now })
+      .set({ statement: machine.statement, lockedAt: null, updatedAt: now, chosenOver: null, unlessWhen: null, chosenOverByOwner: false })
       .where(eq(principles.id, input.principleId));
 
     return { outcome: "reverted", statement: machine.statement };

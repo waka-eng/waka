@@ -10128,6 +10128,10 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .waka-ask--bubble { align-self: stretch; align-items: center; gap: var(--sp-4); }
 .waka-ask--bubble .waka-ask-words { text-align: center; }
 .waka-ask--bubble .waka-ask-edit { color: var(--waka-on-light); text-align: center; min-width: min(60vw, 16rem); }
+/* What their own words win over: one more line of the same field, a step
+   back in light, and the ask is its placeholder (phase 4). */
+.waka-ask-over { color: color-mix(in srgb, currentColor 72%, transparent); }
+.waka-ask-over::placeholder { color: color-mix(in srgb, currentColor 62%, transparent); opacity: 1; }
 .waka-ask--bubble .waka-ask-failed { color: color-mix(in srgb, var(--waka-on-light) 60%, transparent); }
 .waka-ask--bubble .jar-char-bubble-act:not(.jar-char-bubble-act--quiet):not(:disabled) { color: var(--waka-on-light); }
 }

@@ -2436,6 +2436,10 @@ citations and leaves that principle's stored trade-off as it was. The
 owner's rewrite of the sentence clears both. They are read by the person's
 own app and export only; the context pack does not carry them.
 
+No generation writes or reads an option the person typed themselves
+(`chosen_over_by_owner`, goal `principles-find-people` phase 4): it is
+stored by the rewrite route as typed, with no gate and no model call.
+
 Which waiting sentence the person is asked first is decided where it is
 asked, not at the mint (`principleQuestion` in
 `packages/web/src/lib/principle-question.ts`): a proposed principle that

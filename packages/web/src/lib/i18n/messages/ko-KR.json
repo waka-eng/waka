@@ -967,6 +967,8 @@
   "backNotMe": "나랑은 달라요",
   "backKnew": "알던 거예요",
   "backNew": "처음 알았어요",
+  "principleOverAsk": "뭐 대신 이걸 골라요?",
+  "principleOverLine": "{option} 대신",
   "backSayMore": "이 얘기 더 하기",
   "backSayMoreKeep": "더하기",
   "weekOfferReading": "지금까지 저장한 걸로 정리해 보기",
