@@ -39,6 +39,7 @@ import { AuthProvider, useAuth } from "./lib/auth-context";
 import { ArchiveRecordingBoundary } from "./lib/archive-recording-boundary";
 import { installPreloadRecovery } from "./lib/preload-recovery";
 import { LoadingHome } from "./components/LoadingHome";
+import NotHere from "./pages/NotHere";
 import LoginPage from "./pages/Login";
 import { legalPaths } from "./components/LegalLinks";
 import { MobileShell } from './components/MobileShell';
@@ -354,17 +355,12 @@ if (returnPageAttempt() !== null) {
             world already answers a wrong pattern better, with a counted stance
             that can be undone.
 
-            The catch-all below now takes these paths, so an old bookmark
-            lands at `/` rather than nowhere.
+            The catch-all below takes these paths: an old bookmark is told
+            the page is not here and given the way to WAKA.
           */}
-          {/*
-            Catch-all: route the visitor through "/" so the guard makes the
-            decision in one place. Authenticated users land on home;
-            anonymous users get bounced to /login with their attempted path
-            preserved. Using replace avoids polluting browser history with
-            unreachable URLs.
-          */}
-          <Route path="*" element={<Navigate to="/" replace />} />
+          {/* an address with nothing at it says so (audit ADDR-01, 2026-12-27); it
+              used to draw home, or the first-run hello, without a word */}
+          <Route path="*" element={<SurfaceBoundary surface="an address with nothing at it"><NotHere /></SurfaceBoundary>} />
         </Routes>
         </ArchiveRecordingBoundary>
       </AuthProvider>

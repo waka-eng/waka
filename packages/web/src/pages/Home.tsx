@@ -5135,6 +5135,13 @@ const RETRY_READ_LIMIT_MS = 20_000;
    * not an exit."
    */
   const openTalk = useCallback((id: string | null, principleId: string | null = null) => {
+    /* A CHAT OPENED BY ADDRESS CARRIES NO ONE ELSE'S SUBJECT (2026-12-28). An
+       opener is matched to the chat by id, and an unsent chat from a line
+       has id null, the same as any new chat. The paths that open ON
+       something (`chatOn`, the review's Chat) write the address themselves
+       and never come through here, so a subject cannot ride along from the
+       chat before. */
+    chatOpener.current = null;
     const nav = viewNavigationRef.current;
     nav.write(
       { ...EMPTY_VIEW, wallId: atWallRef.current.kind === 'agent' ? atWallRef.current.id : null, conversationId: id ?? 'new', principleId: id ? null : principleId },
