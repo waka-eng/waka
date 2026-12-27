@@ -1,6 +1,6 @@
 # Goal: principles that find people
 
-Status: in progress (2026-12-27). Phase 1 passed: the baseline is recorded and nothing behaves differently. Phase 2 next. Every phase that lets one person see another's principle ships behind a flag that is off; the founder turns it on.
+Status: in progress (2026-12-27). Phases 1 and 2 passed: the baseline is recorded, and a minted principle now keeps the grounded trade-off it was chosen over, for its owner alone. Phase 3 next. Every phase that lets one person see another's principle ships behind a flag that is off; the founder turns it on.
 Branch: `claude/principles-<phase>`: one branch and one small pull request per phase, each cut from `dev`. Phase 1 is `claude/principles-baseline`.
 Budget: **$0**. No paid run is available. Every gate below is one a free, deterministic check can decide; what only a paid run or a real person can judge is listed under "Deferred" and is not claimed.
 Owner: the founder decides what crosses between people, reads the Korean, writes any consent wording and turns flags on; the coding agent builds and measures.
@@ -90,7 +90,7 @@ fail (`.claude/commands/goal.md`).
 ### Phase 2. Keep the trade-off
 
 - **Work**: store the passed-over option and the exception the gate already
-  accepted (`principles.over`, `principles.unless`, migration `0134`,
+  accepted (`principles.over`, `principles.unless`, migration `0133`,
   additive), cleared when the owner rewrites the sentence; served to the
   owner only.
 - **Gate**: `pnpm db:check`, `generation-doc.test.ts` and the principle flow
@@ -310,3 +310,55 @@ needs the founder's read-only production count; it is not recorded here.
 **Gates.** (a) default numbers unchanged: pass. (b) nothing in generation or
 matching imports `principle-sharpness.ts`; only its test and the eval tool
 do: pass. (c) fixture counts locked: pass. **Phase 1 passes.**
+
+### 2026-12-27. Phase 2: the trade-off is kept
+
+**Gate, named before the work:** every phase 1 number unchanged, and the
+share of minted principles with a stored grounded trade-off countable.
+
+**What changed.** Migration `0133_principle_tradeoff.sql`, additive:
+`principles.chosen_over` and `principles.unless_when`, nullable text, each at
+most 80 characters, an exception never without its option (three checks).
+The columns are named for what they hold because `over` is a SQL word. A
+mint writes them from a candidate that cleared the deterministic gate and
+the grounding judge (`storedTradeoff`); a one-sided rule and a declaration
+store nothing; the owner's rewrite of the sentence clears both and a revert
+does not restore them. Served on the person's own list read (a human
+session that is not a key, reading their own profile) and in their own
+export. Not in the context pack, a key's or an agent session's read, or any
+cohort or organizer response.
+
+**Numbers.**
+
+| Number | Phase 1 | After phase 2 |
+| --- | --- | --- |
+| Suggestion precision, three runs | 52.6 / 51.9 / 51.9% | 52.6 / 51.9 / 52.6% |
+| Pod purity | 57.8 / 54.1 / 54.1% | 57.8 / 54.1 / 57.8% |
+| Meeting precision | 45.2 / 44.1 / 44.1% | 45.2 / 44.1 / 45.2% |
+| Coverage | 84.6% | 84.6% |
+| Principle-only precision | 25.9% (38 of 147) | 25.9% (38 of 147) |
+| Fixture and recorded candidates (`pnpm eval:principle-sharpness --recorded`) | as logged | byte for byte the same output |
+
+The cohort run lands on the same two outcomes as before, number for number;
+which of the two a run lands on is the database-id tie, not this change.
+
+**The share is countable.** `pnpm eval:context` on the fake client now
+prints it: **0 of 3** minted principles carry a stored trade-off. That is
+the fake writer, which never names a passed-over option, so the zero says
+the count works and nothing about real output. On the recorded live
+candidates the gate accepts 11 of 80; what a real run stores is a
+production read after this ships.
+
+**Proven on real Postgres.** A grounded option is stored and an invented one
+never is; a one-sided rule stores nothing; the owner's app reads it, a key
+and an agent session read the statement without it, the context pack does
+not carry it; the owner's rewrite clears it; the export carries it; and in
+`pod-lasting.db.test.ts` no member, bystander or organizer response contains
+a principle, its option or its exception. 144 tests in 13 suites.
+
+The file was first numbered 0134 for a 0133 that no branch held; it is
+0133, directly after `0132_pod_lasting`, and `fresh-migrate.db.test.ts`
+passes whole.
+
+**Gate.** Phase 1 numbers unchanged: pass. Share countable: pass.
+**Phase 2 passes.**
