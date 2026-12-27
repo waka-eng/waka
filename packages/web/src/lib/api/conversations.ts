@@ -1,5 +1,6 @@
 import {isOpeningView,type ConversationOpening,type ConversationOpeningView,type OpeningSelection} from '../conversation-opening';
 import {ApiError,apiPath,deleteJson,getJson,postJson} from './http';
+import {noteChatStands} from '../chat-stands';
 import {isApiMessageAttachment,type ApiMessageAttachment} from './attachments';
 export type ConversationSourceKind='principle'|'top_of_mind_entry'|'inspiration';
 export interface ApiConversationMessage{id:string;profileId:string;conversationId:string;position:number;role:'user'|'assistant';content:string;createdAt:string;correctsMessageId?:string|null;savedInspirationIds?:string[];followUpQuestion?:string|null;memoryChanged?:boolean;replyRequestId?:string|null;
@@ -50,7 +51,23 @@ export async function fetchConversation(profile:string,id:string,signal?:AbortSi
 /** `talkWith` picks whose memory the reply reads — see `conversations.perspective`
     on the server. Absent is the person's own, as every chat before it. */
 /** `inspirationId` pins a save as what the chat is about (design E5): the server keeps it as `initialInspiration`, reads it first for the reply, and the chat shows it on top. */
-export async function createConversation(profile:string,id:string,signal?:AbortSignal,principleId?:string,firstMessage?:{id:string;content:string;requestReply?:boolean;attachmentIds?:string[]},talkWith?:{perspective:'agent'|'both';agentId:string},inspirationId?:string,opening?:ConversationOpening){return checked(await writeWindow(profile,'',{id,...(opening?{opening}:{}),...(principleId?{principleId}:{}),...(inspirationId?{inspirationId}:{}),...(firstMessage?{firstMessage}:{}),...(talkWith?talkWith:{})},'Could not start the conversation.',signal),profile,id);}
+/* A chat begun, or words sent into one, is a chat that stands: home's round
+   Chat hears it here and never asks (`chat-stands`). An opening question
+   nobody has answered is not one yet, so `openConversationWithQuestion`
+   says nothing. */
+export async function createConversation(profile:string,id:string,signal?:AbortSignal,principleId?:string,firstMessage?:{id:string;content:string;requestReply?:boolean;attachmentIds?:string[]},talkWith?:{perspective:'agent'|'both';agentId:string},inspirationId?:string,opening?:ConversationOpening){const made=checked(await writeWindow(profile,'',{id,...(opening?{opening}:{}),...(principleId?{principleId}:{}),...(inspirationId?{inspirationId}:{}),...(firstMessage?{firstMessage}:{}),...(talkWith?talkWith:{})},'Could not start the conversation.',signal),profile,id);noteChatStands(profile,true);return made;}
+/** OPENED FROM A LINE, A PRINCIPLE OR ONE SAVE (founder, 2026-12-26: "WAKA asks
+    one sharp question"). Makes the chat before the person has said anything
+    and asks the server for WAKA's opening question, which arrives as an
+    ordinary reply. A chat already opened from the same thing and not yet
+    answered comes back instead, so the id returned may not be the id sent.
+    Refused (409) when there is nothing to ask from: no chat is made then,
+    and the person speaks first. */
+export async function openConversationWithQuestion(profile:string,id:string,from:{opening?:ConversationOpening;principleId?:string;inspirationId?:string},signal?:AbortSignal){
+  const body=await writeWindow(profile,'',{id,...from,requestOpener:true},'Could not start the conversation.',signal);
+  const made=(body as {conversation?:{id?:unknown}})?.conversation?.id;
+  return checked(body,profile,typeof made==='string'?made:id);
+}
 /* `pinConversationInspiration` WENT WITH THE DRAWER THAT CALLED IT.
    Founder: "let's get rid of the side part and referencing inspiration ...
    it's too complicated right now." The ROUTE is live and tested — PATCH
@@ -58,7 +75,7 @@ export async function createConversation(profile:string,id:string,signal?:AbortS
    `initialInspiration` still arrives on the row below, so bringing this
    back is one wrapper and one panel. See the long note at the removal
    site in `ConversationPanel`. */
-export async function saveConversationMessage(profile:string,id:string,input:{id:string;content:string;revision:number;requestReply?:boolean;correctsMessageId?:string;attachmentIds?:string[]},signal?:AbortSignal,from?:number){return checked(await writeWindow(profile,`/${encodeURIComponent(id)}/messages`,input,'Could not confirm this message. Check your saved messages before retrying.',signal,from),profile,id);}
+export async function saveConversationMessage(profile:string,id:string,input:{id:string;content:string;revision:number;requestReply?:boolean;correctsMessageId?:string;attachmentIds?:string[]},signal?:AbortSignal,from?:number){const saved=checked(await writeWindow(profile,`/${encodeURIComponent(id)}/messages`,input,'Could not confirm this message. Check your saved messages before retrying.',signal,from),profile,id);noteChatStands(profile,true);return saved;}
 /* DELETING A CONVERSATION LEFT WITH THE `···` MENU IT WAS HIDDEN IN.
  * Founder on the surface that held it: "so many different buttons that I have
  * no idea what its supposed to do."
@@ -92,7 +109,10 @@ export async function requestConversationReply(profile:string,id:string,messageI
    its existence — and it reports failure rather than swallowing it, because
    a row that silently stays is a person pressing delete twice. */
 export async function deleteConversation(profile:string,id:string,signal?:AbortSignal){
-  await deleteJson<{deleted:boolean}>(path(profile,`/${encodeURIComponent(id)}`),{},'Could not delete this conversation.',signal);
+  /* The delete answers whether any chat is left, so home's round Chat goes
+     with the last one without a second request. */
+  const body=await deleteJson<{deleted:boolean;hasChat?:boolean}>(path(profile,`/${encodeURIComponent(id)}`),{},'Could not delete this conversation.',signal);
+  if(typeof body?.hasChat==='boolean')noteChatStands(profile,body.hasChat);
 }
 export async function stopConversationReply(profile:string,id:string,requestId:string,signal?:AbortSignal){return checkedReply(await postJson(path(profile,`/${encodeURIComponent(id)}/replies/${encodeURIComponent(requestId)}/stop`),{},'Could not confirm stopping.',signal),profile,id);}
 

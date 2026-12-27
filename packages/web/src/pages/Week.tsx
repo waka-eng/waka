@@ -51,6 +51,7 @@ import { keyboardUp, usePageFollowsKeyboard } from "../lib/use-page-follows-keyb
 import { timeIn } from "../lib/words";
 import { momentAt, nextMoment } from "../lib/week-moment";
 import { enqueueWeekSaves, flushWeekOutbox, splitWeekPress, weekOutboxWaiting } from "../lib/week-outbox";
+import { CREATURE_PRESENT } from "../character/sizes";
 
 type Seat = { kind: "asking" } | { kind: "away" }
   | { kind: "in"; cohortId: string; timezone: string; moments: ApiCohortMoment[]; /** the talk on as the page opened, whose note takes the caret */ landsIn: string | null };
@@ -152,7 +153,6 @@ export default function Week() {
 
   useEffect(() => {
     if (!scope) return;
-    setInCohort(readProfileText(scope, "weekInCohort") === "yes");
     setLastSaveId(readProfileText(scope, "weekLastSave"));
   }, [scope]);
 
@@ -216,7 +216,7 @@ export default function Week() {
     const media: InspirationDraftMedia[] = pictures.map((file) => ({ id: crypto.randomUUID(), type: file.type.startsWith("audio/") ? "audio" : "image", name: file.name, blob: file }));
     const placement = inCohort ? { groupId: seat.cohortId, momentId } : null;
     await enqueueWeekSaves(scope, splitWeekPress(text, media), placement);
-    setText(""); setPictures([]);
+    setText(""); setPictures([]); setInCohort(false);
     const at = Date.now();
     setSaved({ at, people: [] });
     field.current?.focus();
@@ -242,8 +242,10 @@ export default function Week() {
   const toggle = (
     <label className="waka-phone-week-toggle">
       <input type="checkbox" data-act="in-cohort" checked={inCohort} onChange={(event) => {
+        /* EVERY SAVE STARTS PRIVATE ("never default a save to visible",
+           founder, 2026-12-26). The choice used to be remembered, so after
+           one yes the next save started as visible. It is this save's only. */
         setInCohort(event.target.checked);
-        if (scope) writeProfileText(scope, "weekInCohort", event.target.checked ? "yes" : "no");
       }} />
       {say("weekInCohort")}
     </label>
@@ -278,7 +280,7 @@ export default function Week() {
         ) : null}
         {moment && scope
           ? <MomentNote key={moment.id} scope={scope} momentId={moment.id} locale={locale} focus={moment.id === seat.landsIn} inCohort={inCohort} beside={toggle} />
-          : <div className="waka-week-still"><div className="waka-week-body"><Companion size={132} flareKey={saved?.at ?? 0} /></div></div>}
+          : <div className="waka-week-still"><div className="waka-week-body"><Companion size={CREATURE_PRESENT} flareKey={saved?.at ?? 0} /></div></div>}
         {saved ? (
           <section className="waka-week-said" data-saved>
             {/* the line itself says it is saved; heard, it is still said */}

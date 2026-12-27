@@ -122,6 +122,7 @@ import { monthTag } from "../lib/words";
 import { savingLight } from "../lib/aliveness";
 import type { AgentBundle } from "../lib/agent-contract";
 import type { Evidence, Inspiration, Signal } from "../lib/data";
+import { CREATURE_PRESENT } from "../character/sizes";
 /**
  * ── THE LOOP IMPORTED SIX ROOM SHAPES AND NOW IMPORTS NONE (2026-10-15) ──
  *
@@ -251,7 +252,7 @@ export const SELF_WALL_NAME = "Me";
  * `CHAR_MIN` stood here: the floor the body shrank to when headquarters ran
  * out of room. Nothing shrinks now, so there is no floor to name.
  */
-const CHAR_SIZE = 120;
+const CHAR_SIZE = CREATURE_PRESENT;
 /**
  * THE TWO CONSTANTS THAT REPLACED TWO MEASUREMENTS.
  *
@@ -741,6 +742,13 @@ export interface SimApi {
    * little, and blink slower — and a pair of reading glasses goes on.
    */
   think: (on: boolean) => void;
+  /**
+   * A REVIEW SITTING IS ON OR OFF: the creature rises to just under the top
+   * so the save it asks about can stand beneath it (`liftForReview`). Apart
+   * from `think` since 2026-12-26: the glasses also go on to ask for a first
+   * save, where nothing stands beneath, and the rise had come with them.
+   */
+  sit: (on: boolean) => void;
   /**
    * Where the companion stands on screen right now — its centre in viewport
    * pixels and its body width. The crossing into Principles draws its own
@@ -2006,6 +2014,8 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       mood: 0,
       /** reviewing with you: glasses on, eyes up and aside, slower blink — see `think` */
       thinking: false,
+      /** a review sitting is on: the one reason it rises to the top (see `sit`) */
+      sitting: false,
       /** 0 → 1, how far the glasses and the thinking face have come on (eased) */
       thinkNow: 0,
     };
@@ -2994,7 +3004,13 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
        press stand on moves with it, and they follow by their own transition.
        Out of the sitting it comes back the same way. */
     function liftForReview() {
-      companion.reviewLift = companion.thinking && companion.y > 0 ? Math.min(0, REVIEW_CREATURE_Y - companion.y) : 0;
+      /* ONLY FOR THE SITTING, NOT FOR THE GLASSES (third whole-flow walk,
+         2026-12-26). This read `thinking`, and since 2026-12-15 the glasses
+         also go on when home asks for a first save. So a person with nothing
+         saved found the creature 184px above where every other home stands
+         it (MEASURED at 390x760: centre 196 against 380), over an empty
+         screen, with nothing beneath it to have made room for. */
+      companion.reviewLift = companion.sitting && companion.y > 0 ? Math.min(0, REVIEW_CREATURE_Y - companion.y) : 0;
       companion.aside = Math.min(companion.whyAside, companion.reviewLift);
     }
     function measure() {
@@ -6199,6 +6215,13 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
            on a phone, measured at 390 × 844, and not so far that it leaves. */
         companion.whyAside = on ? -companion.size * 0.95 : 0;
         companion.aside = Math.min(companion.whyAside, companion.reviewLift);
+        root?.style.setProperty("--jar-char-mid", `${Math.round(companion.y + companion.aside)}px`);
+        wake();
+      },
+      sit: (on: boolean) => {
+        if (companion.sitting === on) return;
+        companion.sitting = on;
+        liftForReview();
         root?.style.setProperty("--jar-char-mid", `${Math.round(companion.y + companion.aside)}px`);
         wake();
       },

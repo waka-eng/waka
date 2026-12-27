@@ -969,6 +969,37 @@ agent's relayed excerpt, an agent's own observation.
   it with the saver's name; nobody else does; leaving the group or erasing
   the account removes the rows. `visibility` is left as it is.
 
+  **What a student did with their own sharing is kept, for them and for
+  counting (2026-12-26).** Each time a save goes into a cohort and each time
+  it comes out, one line is added to `group_placement_events`: the time, why
+  it came out (taken out, left, save deleted), the notice version, and who
+  did it, which a check constraint holds to the save's owner. Lines are
+  never rewritten (a trigger refuses). `who_else_first_shown` keeps the first
+  time a student was answered with a classmate's name, not who was named.
+  `group_tallies` keeps two counts per cohort with no person and no time:
+  "Not now" pressed on the notice, and members who erased. No route serves
+  any of it; the person's export carries their own lines, and
+  `cohort-baseline.ts --assumptions` prints counts with a floor of five.
+  Erasure removes the person's lines.
+
+  **Every read of a person by someone else is kept, for that person
+  (2026-12-26).** When a cohort door answers somebody with another person in
+  the answer, one line is added to `group_read_ledger` before the answer
+  leaves: whose data, who read it, in which seat (organizer or member),
+  which door, which day. One line per person, reader, door and day. If the
+  line cannot be written the answer is not served. Lines are never rewritten
+  (a trigger refuses, except that a reader who erases their account goes
+  blank in it). No route serves any of it; the person's export carries
+  their own lines summed by day, without which classmate it was; erasing
+  the person removes them.
+
+  **What stays of a pod has nobody in it (2026-12-26).** `pod_lasting` keeps
+  one row per approved pod: whether it formed from two members both saying
+  "keep talking" or from shared saves alone, whether its members gave one
+  city or several (never the city), and the first time it said it had done
+  its step. It outlives the pod's seats and its step, and goes with the
+  cohort. No route serves it.
+
   What is still absolute: **evidence never crosses**. A signal's evidence
   names the exact spans of the memories behind it, and sharing a statement
   has never shipped its grounds. A consequence worth knowing: a shared
@@ -1253,6 +1284,28 @@ agent's relayed excerpt, an agent's own observation.
   feedback on that profile's own signals and entries. Reactions to another
   profile or room remain stored for that context; they are not permission to
   fetch that target's later, potentially private wording into personal prompts.
+- **A person's answers steer their own next reading, and only theirs**
+  (2026-12-26; `packages/api/src/lib/person-answers.ts`, and "The person's
+  answers" in `docs/generation.md`). No new column or table: the answers are
+  rows that already existed. A line of the top of mind is *refused* when its
+  entry is dismissed in the live reading (`top_of_mind_entries.dismissed_at`)
+  or the latest verdict on its wording is `not_true`; *corrected* when the
+  latest verdict carries the person's words (`feedback.correction_text`);
+  *accepted* when the latest verdict is `true` or the entry is locked or
+  pinned. For 30 days a refused line lowers, and never removes, the signals
+  it cited (`top_of_mind_entry_signals`) and the saves it was written from
+  (`top_of_mind_entries.ground_save_ids`) in the next choice, unless an
+  accepted or corrected line stood on them too; the writer is shown the
+  refused lines and the corrections as before and after pairs; and a newly
+  written line that says a refused one again is refused in code. Every read
+  is bound to `feedback.profile_id` and to the reading's own
+  `top_of_minds.profile_id`, so another profile's verdict, or a verdict
+  about another profile's line, cannot count. A line's words are sent only
+  while its support stands and the saves of its stored pair are still in
+  memory. A principle the person rewrote keeps their wording as the one
+  statement every reader uses (`principles.statement`, locked); the sentence
+  it replaced stays in `principle_statements` and is shown only to the
+  proposer, beside their wording. All of it cascades from `profiles`.
 - **Room feedback input is current member stance, not private correction text.**
   Room synthesis receives each current member's latest verdict on current room
   signal wording. Its context is bounded after per-member deduplication and
@@ -1274,6 +1327,40 @@ agent's relayed excerpt, an agent's own observation.
   Verdict, immediate standing changes and their required reading jobs commit
   together. A failed queue insertion cannot leave an accepted but unprocessed
   correction behind.
+
+### What the moment after a save came to (2026-12-26)
+
+`save_reactions` holds one row per save that got a line back, and `line` is
+required there. What the moment after a save came to is kept apart from it, in
+`save_moments` (migration 0130, `lib/save-moment.ts`), one row per save
+whether or not a line was ever written: the first-of-its-kind line is said
+from the cheap check with no model, so the promise it makes cannot depend on
+the model's line.
+
+| Column | |
+| --- | --- |
+| `profile_id`, `inspiration_id` | primary key; foreign key to the save, cascade |
+| `outcome` | `link_with_why`, `link_only`, `first_of_kind` or `none` (checked) |
+| `linked_id` | the person's own earlier save it showed; foreign key to `inspirations (profile_id, id)`, so it is always the same profile's |
+| `kept` | this moment was shown as the promise kept for that earlier save (needs `linked_id`) |
+| `shown_at`, `opened_at` | as the screen reported them |
+| `created_at` | |
+
+Ids, times and one closed word only: there is no column a line or a save's
+words could be put in. Written when the screen reports the moment shown
+(which freezes it), when the `react_to_save` job ends with or without a line,
+and when the earlier save is pressed. Scope: the row and both ids are the
+profile's own; the row goes with its save and with the account (cascade), and
+when its save leaves memory (trigger); `linked_id` and `kept` are cleared when
+the earlier save is deleted (before the delete) or leaves memory (triggers).
+Not in the profile export, as the 0128 column was not. Read only by
+`readSaveMoment` (to serve `keptPromise`) and by
+`scripts/cohort-baseline.ts --moments` (counts, no ids).
+
+`save_reactions.moment` (jsonb, migration 0128) is superseded: 0130 copied its
+rows across (own saves in memory only; an earlier save only while it is the
+same profile's and in memory), and nothing writes or reads it now. The column
+and its trigger are left in place.
 
 ## Harvest candidates (before layer 1)
 
@@ -1543,6 +1630,15 @@ artifacts**.
   `not_true` verdict, or a judged conflict between two principles,
   marked as a pair). Contested stays visible; rank decides operationally
   until the owner resolves.
+- **Proposed, before any state counts** (founder, 2026-12-26). A principle
+  the system writes for a person is a question first: "Is this you?" It is
+  *proposed* while it is minted, unlocked and has no `held_since` (no new
+  column or state value; see `packages/api/src/lib/principle-proposal.ts`),
+  and until the person says yes or saves their own wording it is in no
+  serve but their own app's. A no keeps the row, out of every view, so the
+  sentence is not proposed again. What a person already had, and what they
+  declared themselves, is never asked. Details in
+  [generation.md](generation.md).
 - **Human wording survives evidence loss.** A declared or human-edited
   principle is never automatically deleted when its support changes, even
   when it was originally minted. `unsupported_at` records loss of demonstrated

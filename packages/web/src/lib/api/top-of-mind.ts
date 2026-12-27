@@ -11,6 +11,8 @@
  * about them changed in the move; they had simply never been filed.
  */
 
+import type { ApiAttachmentSummary } from "./attachments";
+import type { LitSource, LitSpan } from "./inspirations";
 import {
   apiPath,
   getJson,
@@ -37,6 +39,23 @@ export type ApiTopOfMindReason =
   | "member_proposal"
   | "human_edit";
 
+/** One save under a top-of-mind entry: its own words and what it carries. */
+export interface ApiGroundSave {
+  inspirationId: string;
+  /** A bounded excerpt of the save's text; empty for a wordless save. */
+  preview: string;
+  /** The person's own words a cited signal quoted from it, when it did. */
+  quote: string | null;
+  attachments: ApiAttachmentSummary[];
+  savedAt: string;
+  /** What may be lit in this save: spans of `preview` (see `LitSpan`). The
+      person's own quoted words where they stand in the preview ('quote'),
+      and the words it shares with another save under the same entry
+      ('overlap' when there is no quote). Absent: nothing is lit. */
+  lit?: LitSpan[];
+  litFrom?: LitSource;
+}
+
 /**
  * One statement inside the artifact. `locked` is the same rule as a signal's:
  * a human edit freezes the words and the server works around them.
@@ -56,6 +75,10 @@ export interface ApiTopOfMindEntry {
       verdict or their own locked words) — computed server-side from the
       feedback and lock records at serve time, never stored. */
   citedSignals: Array<{ id: string; statement: string; statementRevision?: string; answered: boolean; locked: boolean; contested: boolean }>;
+  /** The two or three of the person's own saves the entry rests on, chosen by
+      the server each time it is served (founder, 2026-12-26). Empty when
+      fewer than two stand; absent on an older server. */
+  groundSaves?: ApiGroundSave[];
   createdAt: string;
   supportChanged?: boolean;
 }

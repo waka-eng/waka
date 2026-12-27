@@ -557,8 +557,9 @@ it('sends one durable reply intent and displays the follow-up',async()=>{
   expect(host.textContent).toContain('Your message is sent. WAKA’s reply is pending.');completeReply();await tick();expect(host.textContent).toContain('Which condition matters most today?');
   /* The reply arrived, so nothing is being waited for and the one other
      control on the surface goes away with the sentence it interrupted. */
-  /* The creature stays at the top of every chat since 2026-11-30. */
-  expect(host.textContent).not.toContain('Your message is sent. WAKA’s reply is pending.');expect(named()).toEqual(['WAKA','Add photo','Add file','Send']);
+  /* 2026-12-26: the creature stands only in the empty chat (it replaced
+     2026-11-30 "stays at the top of every chat"). */
+  expect(host.textContent).not.toContain('Your message is sent. WAKA’s reply is pending.');/* 2026-12-26: the person's latest message carries one quiet mark that saves its words. */expect(named()).toEqual(['Save these words','Add photo','Add file','Send']);
 });
 it('stops a pending reply and still shows that the message was saved',async()=>{
   stored.generationEnabled=true;await mount();await type('Keep this question');await click('Send');
@@ -567,7 +568,7 @@ it('stops a pending reply and still shows that the message was saved',async()=>{
   /* AND NO WAY TO RE-RUN THE GENERATOR. "Try again" was the other half of
      this test; a stopped reply now ends in a sentence, and asking again means
      saying something again through the box. */
-  expect(named()).toEqual(['WAKA','Add photo','Add file','Send']);
+  /* 2026-12-26: the person's latest message carries one quiet mark that saves its words. */expect(named()).toEqual(['Save these words','Add photo','Add file','Send']);
   expect(host.querySelector('textarea')!.disabled).toBe(false);
 });
 it('does not jump away from older messages when a new reply arrives',async()=>{
@@ -998,15 +999,20 @@ it('admits the optimistic message and stable wait cue before a delayed save ackn
 });
 
 /* ═══ A CONVENTIONAL CHAT (founder, 2026-11-30: "Horrible and unconventional
-   chatting experience") ═══ An empty chat is the creature in the middle,
-   asking in its bubble; the first message settles it at the top. */
-it('stands the creature in the middle asking, and settles it at the top once something is sent',async()=>{
+   chatting experience") ═══ An empty chat is the creature in the middle.
+   REPLACED 2026-12-26 ("Every single text and design component must earn
+   its place"): no bubble over it and no second, smaller creature over the
+   transcript. The field asks the question; once something is sent the
+   creature is gone and the page is the conversation. */
+it('stands the creature in the middle of an empty chat, the field asking, and takes it away once something is sent',async()=>{
   await act(async()=>root.render(<ConversationPanel key="empty" scope={scope} id={null} locale="en-US" onChoose={choose} onClose={vi.fn()}/>));await tick(0);
-  expect(host.querySelector('.chat-creature[data-empty] .chat-creature-says')?.textContent,'the empty chat does not ask').toBe('What’s on your mind?');
-  /* The question is asked once, by the creature; the field only says where to write. */
-  expect(host.querySelector('footer.chat-composer .chat-bar > .chat-pill textarea')?.getAttribute('placeholder'),'the pill asks the question again').toBe('Write here');
+  expect(host.querySelector('.chat-creature[data-empty] .waka-companion, .chat-creature[data-empty] > *'),'the empty chat has no creature').toBeTruthy();
+  expect(host.querySelector('.chat-creature-says'),'a bubble stands over the creature').toBeNull();
+  /* The question is asked once, by the field. */
+  expect(host.querySelector('footer.chat-composer .chat-bar > .chat-pill textarea')?.getAttribute('placeholder'),'the field does not ask').toBe('What’s on your mind?');
   await type('Something');await click('Send');await tick(0);
-  expect(host.querySelector('.chat-creature')?.hasAttribute('data-empty'),'the creature stayed in the middle after a send').toBe(false);
+  expect(host.querySelector('.chat-creature'),'the creature stayed after a send').toBeNull();
+  expect(host.querySelector('footer.chat-composer .chat-bar > .chat-pill textarea')?.getAttribute('placeholder')).toBe('Write here');
   expect(host.querySelector('.chat-creature-says'),'the bubble stayed over the transcript').toBeNull();
 });
 

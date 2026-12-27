@@ -59,6 +59,7 @@ import {
   type ApiTopOfMind,
   fetchTopOfMindVersion,
   type ApiTopOfMindEntry,
+  type ApiGroundSave,
   type ApiTopOfMindEntryType,
 } from "./api";
 
@@ -239,6 +240,9 @@ export interface Entry {
       `answered` is the ground's ratified standing: the owner has spoken to it
       (a verdict, a star) — false while only the machine believes it. */
   citedSignals: Array<{ id: string; statement: string; statementRevision?: string; answered: boolean; locked: boolean; contested: boolean }>;
+  /** The saves this statement rests on, as the server chose them
+      (2026-12-26); empty when it stands alone or the server is older. */
+  groundSaves?: ApiGroundSave[];
   createdMs: number;
   supportChanged?: boolean;
 }
@@ -338,6 +342,7 @@ function toEntry(row: ApiTopOfMindEntry): Entry {
           contested: Boolean(c.contested),
         }))
       : [],
+    groundSaves: Array.isArray(row.groundSaves) ? row.groundSaves : [],
     createdMs: ms(row.createdAt),
   };
 }

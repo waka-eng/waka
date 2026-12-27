@@ -4,15 +4,10 @@
  * The creature's walk, stated once: a quarter turn to face the way it goes
  * (`turnedPose`'s `yaw`), three steps — a bob per step, the nubs trading
  * heights (`stride`), a small landing squash, a lean into the direction — and
- * a quarter turn back to face you. Two callers draw it:
- *
- *   `CrossingCompanion` walks IN PLACE between Now and Principles while the
- *   sky streams past behind it;
- *   `WalkingCompanion` (onboarding's "find your people") actually travels,
- *   reading `travel` to move across the page while the same feet step.
- *
- * Extracted from `CrossingCompanion` unchanged (2026-11), so the two walks are
- * one walk; a change to a step changes both.
+ * a quarter turn back to face you. `CrossingCompanion` draws it, walking IN
+ * PLACE between Now and Principles while the sky streams past behind it.
+ * (`travel` moved a second walker across onboarding's last intro beat until
+ * the intro became one page, 2026-12-26; it stays for a walker that travels.)
  */
 import { clamp01, easeInOut as ease, smoothstep } from "../lib/num";
 

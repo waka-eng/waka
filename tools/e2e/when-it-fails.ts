@@ -250,12 +250,17 @@ async function breakRoute(
 const SIGNUP_PASSWORD = "when-it-fails-local-password-1";
 
 async function signUp(page: Page, base: string): Promise<void> {
-  await page.goto(`${base}/login`, { waitUntil: "domcontentloaded" });
-  await page.click("#login-tab-signup");
-  await page.fill("input[name=email]", `fails-${uniq()}@example.test`);
-  await page.fill("input[name=password]", SIGNUP_PASSWORD);
-  await page.fill("input[name=name]", "Failure Walker");
-  await page.click("button[type=submit]");
+  /* THE DOOR TODAY (third walk, 2026-12-26; not run, matched to the markup
+     by reading `pages/Login.tsx`): `#login-tab-signup` and the name field
+     have no renderer. A password account is made on `/login?signup=1`, with
+     email behind the quiet line's first word. A new account lands on
+     onboarding, which asks the name; `journeys.ts`'s `signUp` shows the one
+     profile write that finishes it. */
+  await page.goto(`${base}/login?signup=1`, { waitUntil: "domcontentloaded" });
+  await page.locator('.onb-quiet[aria-expanded="false"]').click({ timeout: 8_000 });
+  await page.fill("form.login-form input[name=email]", `fails-${uniq()}@example.test`);
+  await page.fill("form.login-form input[name=password]", SIGNUP_PASSWORD);
+  await page.click("form.login-form button[type=submit]");
   await page.waitForTimeout(6_000);
 }
 
@@ -295,6 +300,11 @@ interface Act {
    * SILENT the instrument is lying and the run stops.
    */
   control?: boolean;
+  /**
+   * RETIRED: the act is no longer in the product, and why. Not walked, and
+   * neither a verdict nor a failure: printed as RETIRED with this reason.
+   */
+  retired?: string;
   /** The one route this act rests on. */
   breaks: (pathname: string, method: string) => boolean;
   /** Get to the surface with the network intact. */
@@ -499,6 +509,9 @@ const ACTS: Act[] = [
   {
     id: "make-agent",
     name: "giving an agent a memory of its own, and the server refuses",
+    retired:
+      "RETIRED 2026-12-26 (third walk). Nothing in packages/web calls createProfile any more and Settings has no Memories group, " +
+      "so a person cannot make an agent from the web; `.waka-settings-add` has no renderer. POST /api/profiles is still live for other clients.",
     /* ═══ REPOINTED, NOT DELETED: THE CAPABILITY MOVED OUT OF THE ROOM ═══
        This reached through the walls list — `.jar-here-more` →
        `.jar-here-row--make` → the `an agent` row of `.jar-newplace-row` —
@@ -603,6 +616,11 @@ async function main(): Promise<void> {
   const results: Array<{ act: Act; reading: Reading | null; error: string | null }> = [];
   try {
     for (const act of acts) {
+      if (act.retired) {
+        console.log(`  ${act.id.padEnd(13)} ${"RETIRED".padEnd(16)} ${act.name}`);
+        console.log(`                 └─ ${act.retired}`);
+        continue;
+      }
       let reading: Reading | null = null;
       let error: string | null = null;
       try {

@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { DialogSurface } from './DialogSurface';
 import { SurfaceHeader } from './SurfaceHeader';
 import { BreathWords } from './BreathWords';
+import { GroundSaves, type GroundSaveCard } from './GroundSaves';
+import { WholeLine } from './WholeLine';
 import { t, type SupportedLocale } from '../lib/locales';
 
 import type { ReadingDetailActions } from './ReadingDetails';
@@ -17,11 +19,19 @@ const ReadingDetails = lazy(() => import('./ReadingDetails'));
  * creature that said it, and its acts are one row at its foot. Why? and
  * Chat about this in words, Share and Edit as icons after them.
  *
+ * REPLACED, 2026-12-26 (founder: "this current top of mind feels so complex
+ * and not wow"). The bubble no longer has to hold everything in words. The
+ * lead is ONE short sentence, and under it stand the two or three of the
+ * person's own saves it rests on (`grounds`, see `GroundSaves`), each opened
+ * by a press. The cards are the Why, so home passes no Why? act beside
+ * them. A reading written before this is still long: it is clamped with its
+ * foot faded, and a press shows the whole of it, as since 2026-12-10.
+ *
  * EDIT IS THE ONE PAGE. Rewriting needs a field and room to type, so Edit
  * opens the quiet page with the words already in the field; leaving it with
  * unsaved words asks first.
  */
-export function ReadingBubbleText({ text, locale, onShare, onChat, chatDisabled, details, why, whyLabel, onWhy, onNotQuite }: {
+export function ReadingBubbleText({ text, locale, onShare, onChat, chatDisabled, details, why, whyLabel, onWhy, onNotQuite, grounds, onOpenGround }: {
   text: string; locale: SupportedLocale;
   onShare?: () => void; onChat?: () => void; chatDisabled?: boolean; details?: ReadingDetailActions;
   /** The saves the read rests on, by their own words. */
@@ -34,6 +44,10 @@ export function ReadingBubbleText({ text, locale, onShare, onChat, chatDisabled,
   whyLabel?: string;
   /** "Not quite": the person says the read is off, and says what is closer. */
   onNotQuite?: () => void;
+  /** The saves this line rests on, shown under it as saves (2026-12-26). */
+  grounds?: readonly GroundSaveCard[];
+  /** Opens one of them, through home's own open-a-save path. */
+  onOpenGround?: (id: string) => void;
 }) {
   const [editing, setEditing] = useState<{ text: string; details: ReadingDetailActions } | null>(null);
   const [editState, setEditState] = useState({ dirty: false, busy: false });
@@ -69,16 +83,27 @@ export function ReadingBubbleText({ text, locale, onShare, onChat, chatDisabled,
     return () => { node.removeEventListener('scroll', check); observer?.disconnect(); };
   }, [text]);
   /* PRESSED, THE WHOLE LINE (founder, 2026-12-26: "clicking on speech bubble
-     should reveal whole thing"). Only when some of it is below: the same
-     bubble, as tall as its words, in the middle of the screen with its two
-     acts; a press anywhere puts it back. A scroll or a hold is not a press. */
+     should reveal whole thing"). Only when some of it is not shown: the
+     sentence runs on below, or a save under it is cut by its two lines
+     (`savesCut`, told by the row itself). The same bubble, as tall as its
+     words, in the middle of the screen with its acts (`WholeLine`); a press
+     anywhere puts it back. A scroll or a hold is not a press. */
   const [whole, setWhole] = useState(false);
+  const [savesCut, setSavesCut] = useState(false);
+  const hasMore = moreBelow || savesCut;
   const from = useRef<{ x: number; y: number; at: number } | null>(null);
   const lift = (event: { clientX: number; clientY: number; timeStamp: number }) => {
     letGo();
     const start = from.current; from.current = null;
-    if (moreBelow && start && event.timeStamp - start.at < 450 && Math.hypot(event.clientX - start.x, event.clientY - start.y) < 10) setWhole(true);
+    pressed.current = Boolean(hasMore && start && event.timeStamp - start.at < 450 && Math.hypot(event.clientX - start.x, event.clientY - start.y) < 10);
   };
+  /* OPENED BY THE CLICK THAT FOLLOWS THE PRESS, NOT BY THE LIFT (measured
+     2026-12-26 with a touch at 390x760): opened at the lift, the bubble was
+     up before the browser sent the tap's click, the click landed on it, and
+     "a press anywhere puts it back" put it back at once. On a phone the
+     press showed nothing. */
+  const pressed = useRef(false);
+  const open = () => { if (!pressed.current) return; pressed.current = false; setWhole(true); };
   const putBack = () => { setWhole(false); words.current?.focus({ preventScroll: true }); };
   const edit = details ? () => { setEditState({ dirty: false, busy: false }); setConfirmDiscard(false); setEditing({ text, details }); } : null;
   return <>
@@ -87,25 +112,22 @@ export function ReadingBubbleText({ text, locale, onShare, onChat, chatDisabled,
           reaches its end too (code review, 2026-11-13). */}
       <span ref={words} className="jar-char-bubble-reading" data-more={moreBelow ? "" : undefined} tabIndex={0} role="region" aria-label={say('worldNowTitle')}
         onContextMenu={onShare || edit || onNotQuite ? event => { event.preventDefault(); setMore(true); } : undefined}
-        onKeyDown={event => { if (event.key === 'Enter' && moreBelow) { event.preventDefault(); setWhole(true); } }}
-        onPointerDown={event => { from.current = { x: event.clientX, y: event.clientY, at: event.timeStamp }; if (onShare || edit || onNotQuite) hold(); }} onPointerUp={lift} onPointerLeave={letGo} onPointerCancel={letGo}><BreathWords text={text} /></span>
+        onKeyDown={event => { if (event.key === 'Enter' && hasMore) { event.preventDefault(); setWhole(true); } }}
+        onPointerDown={event => { from.current = { x: event.clientX, y: event.clientY, at: event.timeStamp }; if (onShare || edit || onNotQuite) hold(); }} onPointerUp={lift} onClick={open} onPointerLeave={letGo} onPointerCancel={letGo}><BreathWords text={text} /></span>
     </span>
+    {grounds?.length ? <GroundSaves saves={grounds} locale={locale} onOpen={onOpenGround} onCut={setSavesCut} /> : null}
     {hasWhy || onChat || onShare || edit || onNotQuite ? <span className="jar-char-bubble-acts">
       {hasWhy && onWhy ? <button type="button" className="jar-char-bubble-act" onClick={onWhy}>{whyLabel ?? say('worldReadingWhy')}</button> : null}
       {onChat ? <button type="button" className="jar-char-bubble-act" disabled={chatDisabled} onClick={onChat}>
         {say('worldTalkAboutThis')}
       </button> : null}
     </span> : null}
-    {whole ? createPortal(<div className="waka-reading-whole" role="dialog" aria-modal="true" aria-label={say('worldNowTitle')} onClick={putBack}
-      onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); putBack(); } }}>
-      <div className="jar-char-bubble-body waka-reading-whole-bubble">
-        <p className="waka-reading-whole-words" tabIndex={0} ref={node => node?.focus({ preventScroll: true })}>{text}</p>
-        {hasWhy || onChat ? <span className="jar-char-bubble-acts">
-          {hasWhy && onWhy ? <button type="button" className="jar-char-bubble-act" onClick={onWhy}>{whyLabel ?? say('worldReadingWhy')}</button> : null}
-          {onChat ? <button type="button" className="jar-char-bubble-act" disabled={chatDisabled} onClick={onChat}>{say('worldTalkAboutThis')}</button> : null}
-        </span> : null}
-      </div>
-    </div>, document.body) : null}
+    {whole ? <WholeLine text={text} label={say('worldNowTitle')} locale={locale} saves={grounds} onOpenSave={onOpenGround} onClose={putBack}>
+      {hasWhy || onChat ? <span className="jar-char-bubble-acts">
+        {hasWhy && onWhy ? <button type="button" className="jar-char-bubble-act" onClick={onWhy}>{whyLabel ?? say('worldReadingWhy')}</button> : null}
+        {onChat ? <button type="button" className="jar-char-bubble-act" disabled={chatDisabled} onClick={onChat}>{say('worldTalkAboutThis')}</button> : null}
+      </span> : null}
+    </WholeLine> : null}
     {more ? createPortal(<div className="waka-action-sheet" role="dialog" aria-modal="true" aria-label={say('worldNowTitle')}
       onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setMore(false); } }}>
       <button type="button" className="waka-action-sheet-scrim" aria-label={say('worldCancel')} tabIndex={-1} onClick={() => setMore(false)} />

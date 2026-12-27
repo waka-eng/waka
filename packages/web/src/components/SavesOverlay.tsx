@@ -42,7 +42,7 @@
 import { InspirationRelevanceControl } from "./InspirationRelevanceControl";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo } from "react";
 
-import { ArchiveDays, DaysPin, daysMonths, goToDay, useHeldGround, useObservedHeight } from "./ArchiveDays";
+import { ArchiveDays, DaysPin, daysMonths, useHeldGround, useObservedHeight } from "./ArchiveDays";
 import { DialogSurface } from "./DialogSurface";
 import { Grabber } from "./Grabber";
 import { NotePage } from "./NotePage";
@@ -1663,7 +1663,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                      then it loads the full thing ... the whole thing changes
                      ... we should just show loading"). A failed read still
                      falls back to the preview below. */
-                  : !loaded && !stored?.failed ? <p className="waka-note-loading" role="status">{say("worldInspirationsLoad")}</p>
+                  : !loaded && !stored?.failed ? <p className="waka-note-loading" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i /><i /><i /></span><span className="sr-only">{say("worldInspirationsLoad")}</span></p>
                   : <textarea
                   className="jar-panel-text waka-note-page"
                   /* UNTIL THE FULL TEXT ARRIVES the list's preview stands in,
@@ -1831,8 +1831,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                 {/* NO ALL / DELETED TABS (founder, 2026-11-26): tabs stand only
                     for real categories, and only while there are two. */}
                 {pinned ? (
-                  <DaysPin month={pinMonth} now={now} locale={locale} chips={chips} finding={findOpen}
-                    onDay={(key) => goToDay(listScroll.ref.current, key)} />
+                  <DaysPin month={pinMonth} now={now} locale={locale} chips={chips} finding={findOpen} />
                 ) : chips}
               </div>
               {restored ? <div className="waka-restore-notice">
@@ -1849,14 +1848,15 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                 }}>{say('worldOpenRestored')}</button>
                 {restoredOpenFailed ? <span role="alert">{say('worldNoteOpenFailed')}</span> : null}
               </div> : null}
-              {shelfLoadFailed ? <p className="waka-over-status" role="alert">{say('worldDeletedLoadFailed')} <button type="button" onClick={() => void loadShelf()}>{say('worldRetry')}</button></p> : null}
+              {/* only where the person asked for the deleted ones (2026-12-26): it stood on the saves list, over that list's own trouble, as a second sentence with a second Try again */}
+              {shelfLoadFailed && onShelf ? <p className="waka-over-status" role="alert">{say('worldDeletedLoadFailed')} <button type="button" onClick={() => void loadShelf()}>{say('worldRetry')}</button></p> : null}
 
               {shelfOn ? (
                 <div className="waka-list waka-shelf">
                   <p className="waka-over-what">{say("worldDeletedKeptFor")}</p>
                   {shelfFailed ? <p className="waka-over-status" role="alert">{say("worldDeletedBackFailed")}</p> : null}
                   {shelfShown.length === 0 && !shelf.length ? null : shelfShown.length === 0 ? (
-                    <p className="waka-over-status">{say("worldInspirationsNoHits")} <button type="button" className="waka-over-retry" onClick={resetFilters}>{say('worldClearFilters')}</button></p>
+                    <p className="waka-over-status">{say("worldInspirationsNoHits")} <button type="button" onClick={resetFilters}>{say('worldClearFilters')}</button></p>
                   ) : (
                     <ul className="waka-list-rows">
                       {shelfShown.map((item) => {
@@ -1908,23 +1908,23 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                   )}
                 </div>
               ) : (searching ? search.phase : phase) === "loading" ? (
-                <p className="waka-over-status" role="status">
-                  {say(searching ? 'worldSearchingInspirations' : "worldInspirationsLoad")}
+                /* WAITING IS THE APP'S THREE LIGHTS, NOT A SENTENCE (founder,
+                   2026-12-26, of "Searching…" alone on this sheet: "off").
+                   The words stay for a screen reader. */
+                <p className="waka-over-status waka-over-wait" role="status">
+                  <span className="chat-thinking-dots" aria-hidden="true"><i /><i /><i /></span>
+                  <span className="sr-only">{say(searching ? 'worldSearchingInspirations' : "worldInspirationsLoad")}</span>
                 </p>
               ) : (searching ? search.phase : phase) === "failed" ? (
-                <>
-                  <p className="waka-over-status" role="alert">
-                    {say(searching ? 'worldSearchFailed' : "worldInspirationsFail")}
-                  </p>
-                  <button type="button" className="waka-over-retry" onClick={() => searching ? refreshSearch() : void load()}>
-                    {say("worldRetry")}
-                  </button>
-                </>
+                /* ONE WAY TO SAY "TRY AGAIN" ON A SHEET (2026-12-26): the sentence
+                   and its quiet word on one line, as every other trouble on
+                   this sheet and in the chat already says it. The boxed
+                   button under it was this state's alone. */
+                <p className="waka-over-status" role="alert">
+                  {say(searching ? 'worldSearchFailed' : "worldInspirationsFail")} <button type="button" onClick={() => searching ? refreshSearch() : void load()}>{say("worldRetry")}</button>
+                </p>
               ) : !searching && rows.length === 0 ? (
                 <>
-                  {/* NOTHING YET STILL HAS A MONTH: this month's strip, unlit, and
-                      the plain sentence under it. */}
-                  {pinned ? null : <ArchiveDays rows={[]} now={now} locale={locale} onOpen={pressNote} emptyNow />}
                   <p className="waka-over-status">{say("worldInspirationsEmpty")}</p>
                 </>
               ) : shown.length === 0 ? (
@@ -1961,19 +1961,16 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
               {shelfOn ? null : <div ref={endOfList} className="waka-days-end" aria-hidden="true" />}
               {addressError ? <p className="waka-over-status" role="alert">{say('worldNoteOpenFailed')} <button type="button" onClick={() => setAddressAttempt(value => value + 1)}>{say('worldRetry')}</button></p> : null}
               {searching && search.refreshFailed ? <p className="waka-over-status" role="status">{say('worldSearchRefreshFailed')} <button type="button" onClick={refreshSearch}>{say('worldRetry')}</button></p> : null}
-              {!searching && !shelfOn && !focus && archiveCursor && phase === 'ready' ? <div className="waka-search-more">
-                {archiveMoreFailed ? <p role="alert">{say('worldInspirationsFail')}</p> : null}
-                <button type="button" className="waka-over-retry" disabled={archiveMoreBusy} onClick={() => void moreArchive()}>
-                  {say(archiveMoreBusy ? 'worldInspirationsLoad' : archiveMoreFailed ? 'worldRetry' : 'worldMoreInspirations')}
-                </button>
-              </div> : null}
+              {/* MORE IS A WORD, AND ITS TROUBLE IS THE ONE LINE (third walk, 2026-12-26):
+                  it was the last boxed button on a sheet, with its failure a
+                  sentence stacked over the box. Law 5, the fourth look. */}
+              {!searching && !shelfOn && !focus && archiveCursor && phase === 'ready'
+                ? <MoreLine busy={archiveMoreBusy} failed={archiveMoreFailed} onMore={() => void moreArchive()}
+                    words={{ more: say('worldMoreInspirations'), failed: say('worldInspirationsFail'), retry: say('worldRetry'), busy: say('worldInspirationsLoad') }} /> : null}
 
-              {searching && search.phase === 'ready' && search.cursor ? <div className="waka-search-more">
-                {search.moreFailed ? <p role="alert">{say('worldSearchFailed')}</p> : null}
-                <button type="button" className="waka-over-retry" disabled={search.moreBusy || search.refreshing} onClick={() => void search.more()}>
-                  {say(search.moreBusy ? 'worldSearchingInspirations' : search.moreFailed ? 'worldRetry' : 'worldMoreResults')}
-                </button>
-              </div> : null}
+              {searching && search.phase === 'ready' && search.cursor
+                ? <MoreLine busy={search.moreBusy || search.refreshing} waiting={search.moreBusy} failed={search.moreFailed} onMore={() => void search.more()}
+                    words={{ more: say('worldMoreResults'), failed: say('worldSearchFailed'), retry: say('worldRetry'), busy: say('worldSearchingInspirations') }} /> : null}
 
               {eraseFailed ? (
                 <p className="waka-over-undo" role="alert">{say("worldDeleteFailed")}</p>
@@ -1984,5 +1981,22 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
       )}
       {shareOf ? <ShareSheet target={shareOf} locale={locale} onClose={() => setShareOf(null)} /> : null}
     </>
+  );
+}
+
+/** The end of a list that has more: one line, the word in full ink. When
+ *  reading on fails the line says so and the word becomes Try again; while
+ *  it reads, the word gives way to the three lights (waiting never speaks). */
+function MoreLine({ busy, waiting = busy, failed, onMore, words }: {
+  busy: boolean; waiting?: boolean; failed: boolean; onMore: () => void;
+  words: { more: string; failed: string; retry: string; busy: string };
+}): JSX.Element {
+  return (
+    <p className="waka-over-status waka-search-more" role={failed ? 'alert' : undefined}>
+      {failed ? <>{words.failed} </> : null}
+      <button type="button" disabled={busy} onClick={onMore}>
+        {waiting ? <><span className="chat-thinking-dots" aria-hidden="true"><i /><i /><i /></span><span className="sr-only">{words.busy}</span></> : failed ? words.retry : words.more}
+      </button>
+    </p>
   );
 }

@@ -36,6 +36,7 @@ import { getDb } from "../lib/db.js";
 import { sweepDeletedShelf } from "../lib/deleted-shelf.js";
 import { reconcilePrinciplesAfterSignalLoss } from "../lib/principle-generation.js";
 import type { AuthEnv } from "../lib/middleware.js";
+import { liveLeadStandsOn } from "../lib/live-lead.js";
 import { enqueueTopOfMindRefresh, wakeCommittedBackgroundJobs } from "../lib/queue.js";
 import {
   acquireSignalDerivationLock,
@@ -44,6 +45,7 @@ import {
 import { validationDetails } from "../lib/validation.js";
 import { attachmentSelection, serializeAttachment } from "./attachments.js";
 import { requestSignalDerivation } from "../lib/inspiration-derivation-requests.js";
+import { recordSaveDeleted } from "../lib/cohort-sharing-record.js";
 import {
   inspirationSelection,
   reflectionSelection,
@@ -271,6 +273,8 @@ export function registerEditingRoutes(
         removedKeys = attachmentRows.flatMap(row => row.s3Key ? [row.s3Key] : []);
       }
 
+      /* a save that sat in a cohort leaves it by being deleted: written down before the row goes */
+      await recordSaveDeleted(tx, { profileId: target.profileId, inspirationId: idCheck.data });
       const removed = await tx
         .delete(inspirations)
         .where(
@@ -294,7 +298,11 @@ export function registerEditingRoutes(
         // A room mind's signals citing this memory still lose that evidence
         // above (deletion integrity, and the data is kept), but no room
         // refresh is asked for: the room engine is retired.
-        if (profileId === target.profileId) await enqueueTopOfMindRefresh(profileId, "signals_changed", tx);
+        /* A save the line on the home screen was written from is gone: the
+           person moved it, so the line is rewritten now (live-lead.ts). Any
+           other deleted save joins the day's refresh as before. */
+        if (profileId === target.profileId) await enqueueTopOfMindRefresh(profileId,
+          await liveLeadStandsOn(tx, profileId, idCheck.data) ? "manual" : "signals_changed", tx);
       }
       return removed;
     });

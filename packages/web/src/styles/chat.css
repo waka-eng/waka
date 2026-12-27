@@ -618,7 +618,6 @@
    was 132 characters in a column that fits about 118, which is why the word
    "is." sat alone on a line. The string was shortened to 69. */
 .chat-notice,
-.chat-opening,
 .chat-message-text p {
   text-wrap: pretty;
 }
@@ -639,13 +638,6 @@
    founder calls their favourite. The negative margin pulls the line back up
    through the aura's lower falloff: the glow box is three times the body, so
    without it the sentence sits a creature's height below the creature. */
-.chat-opening {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  margin: 0;
-  text-align: center;
-}
 
 /* `.chat-opening p` went with the line it set: the empty chat shows the
    creature alone (founder, 2026-11-12: "strip all unnecessary descriptive
@@ -685,31 +677,8 @@
 .chat-waiting .chat-said { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; font-size: var(--t-meta); color: var(--muted); }
 .chat-waiting .chat-thinking { margin-block: var(--sp-8); min-height: 2.8em; letter-spacing: normal; }
 
-.chat-thinking-dots {
-  display: flex;
-  gap: var(--sp-4);
-  align-items: center;
-}
-
-.chat-thinking-dots i {
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: currentColor;
-  animation: chat-thinking-pulse 1.2s var(--ease-settle) infinite;
-}
-
-.chat-thinking-dots i:nth-child(2) { animation-delay: 160ms; }
-.chat-thinking-dots i:nth-child(3) { animation-delay: 320ms; }
-
-@keyframes chat-thinking-pulse {
-  0%, 70%, 100% { opacity: 0.3; transform: translateY(0); }
-  35% { opacity: 1; transform: translateY(-2px); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .chat-thinking-dots i { animation: none; opacity: 0.6; }
-}
+/* The three lights themselves are drawn once, in claims.css (`.chat-thinking-dots`),
+   so every surface that waits shows the same ones. */
 
 /* ---------------------------------------------------------------------------
  * The box
@@ -981,19 +950,11 @@
    chat with me vs my agent or both perspectives." Three words in the
    archive's own tab shape, under the opening line, only before the first
    message. The creatures above them change with the choice. */
-.chat-opening-beings {
-  display: inline-flex;
-  align-items: center;
-}
 
 /* SIDE BY SIDE, CLOSE ENOUGH TO SHARE ONE LIGHT. Each creature's box is four
    times its body (its own glow), so two boxes side by side stood two bodies
    apart; they overlap until the bodies are a nub's width from each other.
    The agent is the smaller, and is set down so their feet meet one line. */
-.chat-opening-beings > .waka-companion + .waka-companion {
-  margin-left: calc(var(--waka-companion-size) * -2.75);
-  translate: 0 6px;
-}
 
 .chat-with {
   display: inline-flex;
@@ -1289,11 +1250,8 @@
    same question in home's own bubble, its tail pointing down at it, so the
    chat reads as the question carried over rather than a page that blinked
    open. */
-.chat-opening--asks { gap: var(--sp-16); }
-.chat-opening--asks .chat-opening-ask { max-width: min(32ch, 100%); }
 /* The creature's box is four times its body (its glow), so it is drawn back
    up under the tail rather than standing a body and a half below it. */
-.chat-opening--asks .chat-opening-beings { margin-top: calc(var(--sp-8) - 96px); }
 }
 
 @layer chrome {
@@ -1384,11 +1342,19 @@
 .chat-page[data-paper] .chat-transcript {
   box-sizing: border-box; max-width: calc(var(--chat-measure) + var(--sp-32)); padding: var(--sp-24) var(--sp-16) var(--sp-32);
 }
+/* AND ITS WORD IS THE LINE'S OWN, IN FULL INK (third whole-flow walk,
+   2026-12-26). MEASURED: "Try again" and "New chat" beside the chat's
+   trouble were weight 300 at 80% ink, from `.chat-page button` above, where
+   a sheet's are the sentence's weight in full ink (`.waka-over-status >
+   button`, `claims.css`). One trouble line, one way. */
+.chat-page .chat-notice > button { color: var(--ink); font-weight: inherit; font-size: inherit; }
 .chat-page[data-paper] > .chat-main > .chat-notice {
   box-sizing: border-box; width: 100%; max-width: calc(var(--chat-measure) + var(--sp-32)); margin: var(--sp-8) auto 0; padding: 0 var(--sp-16);
-  border: 0; background: none; color: var(--compose-quiet); font-size: var(--t-ui); text-align: center;
+  border: 0; background: none; color: var(--compose-quiet); font-size: var(--t-ui); text-align: start;
+  /* a trouble line is set as a sheet sets it (`.waka-over-status`): MEASURED 2026-12-26, it alone inherited the page's 300 */
+  font-weight: 400;
 }
-.chat-page[data-paper] .chat-message .chat-bubble { font-size: var(--t-chat); font-weight: 400; }
+.chat-page[data-paper] .chat-message .chat-bubble { font-size: var(--t-chat); font-weight: var(--w-read); }
 .chat-page[data-paper] .chat-message[data-role="user"] { max-width: 80%; }
 .chat-page[data-paper] .chat-message[data-role="user"] .chat-bubble {
   padding: var(--sp-10) var(--sp-18); border-radius: 22px;
@@ -1423,9 +1389,14 @@
 /* The three lights stand where the answer will land; the sentence for a long
    wait comes beside them. */
 .chat-page[data-paper] .chat-waiting { min-height: 0; margin-top: var(--sp-28); }
-.chat-page[data-paper] .chat-thinking-dots { gap: var(--sp-6); min-height: var(--sp-24); color: var(--ink); }
-.chat-page[data-paper] .chat-thinking-dots i { width: 6px; height: 6px; }
+.chat-page[data-paper] .chat-thinking-dots { min-height: var(--sp-24); color: var(--ink); }
 .chat-page[data-paper] .chat-waiting .chat-said { display: none; }
+/* A chat still being read waits the same way: the lights, low on the page
+   where its words will stand, never a sentence at the top (2026-12-26). */
+.chat-page[data-paper] > .chat-main > .chat-waiting--open {
+  position: absolute; inset-inline: 0; bottom: calc(var(--bar-bottom) + var(--bar-height) + var(--sp-24)); box-sizing: border-box; width: 100%; max-width: calc(var(--chat-measure) + var(--sp-32));
+  margin: 0 auto; padding: 0 var(--sp-16); color: var(--ink);
+}
 .chat-page[data-paper] .chat-waiting .chat-thinking { min-height: 0; margin: 0; color: var(--compose-quiet); font-size: var(--t-ui); }
 
 /* THE FOOT: the status lines, then the one bar row on home's line. */
@@ -1496,8 +1467,8 @@
   box-shadow: inset 0 0 0 1px var(--compose-rule); opacity: 1;
 }
 .chat-pill[data-note-bar] .waka-note-bar-row > .chat-pebble svg { width: var(--sp-20); height: var(--sp-20); }
-.chat-pill[data-note-bar] .waka-note-bar-row > .chat-pebble[data-ready] { color: var(--ink); box-shadow: inset 0 0 0 1px var(--compose-edge), 0 0 22px var(--compose-glow); }
-.chat-pill[data-note-bar] .waka-note-bar-row > .chat-pebble:disabled { opacity: 0.5; }
+.chat-pill[data-note-bar] .waka-note-bar-row > .chat-pebble[data-ready] { color: var(--ink); box-shadow: var(--act-ring); }
+.chat-pill[data-note-bar] .waka-note-bar-row > .chat-pebble:disabled { opacity: var(--act-off); }
 .chat-pill[data-note-bar] .waka-note-bar-row > .chat-pebble.chat-send--stop svg { width: var(--sp-18); height: var(--sp-18); }
 /* The chats list: New chat stands where the chat's pill stands, the whole
    pill its press, but it HUGS ITS TWO WORDS (founder, 2026-12-09: "isnt this
@@ -1558,7 +1529,7 @@
 .waka-page > .waka-over.waka-over--chats { padding-bottom: 0; }
 .waka-over--chats > .chat-list-title {
   margin: 0; padding-top: calc(var(--sp-16) + env(safe-area-inset-top)); color: var(--compose-quiet);
-  font-family: var(--waka-face); font-size: var(--t-body); font-weight: 400; text-align: center;
+  font-family: var(--waka-face); font-size: var(--t-ui); font-weight: 400; text-align: center;
 }
 .waka-over--chats > .chat-bar {
   position: sticky; bottom: var(--bar-bottom); z-index: 2;
@@ -1575,7 +1546,8 @@
   .chat-page[data-paper] .chat-creature > .waka-companion { margin-block: calc(var(--sp-56) * -1); }
   .chat-page[data-paper] .chat-creature { padding-top: calc(var(--sp-10) + env(safe-area-inset-top)); }
   .chat-bar > .chat-back-now { padding: 0 var(--sp-4); }
-  .chat-bar > .waka-note-bar.chat-pill[data-note-bar] { padding-inline-start: var(--sp-16); padding-inline-end: var(--sp-6); }
+  /* the end padding is home's pill's (MEASURED at 390, 2026-12-26: the send ring stood at 324 here and 322 on home) */
+  .chat-bar > .waka-note-bar.chat-pill[data-note-bar] { padding-inline-start: var(--sp-16); padding-inline-end: var(--sp-8); }
 }
 }
 
@@ -1589,6 +1561,8 @@
 .chat-bar.chat-list-bar > .waka-note-bar.chat-pill[data-note-bar] { padding: 0; min-height: var(--bar-height); justify-self: center; width: max-content; }
 .waka-over--chats > .chat-bar.chat-list-bar { margin-top: auto; }
 .waka-over--chats > .waka-over-status { margin: auto 0 0; padding: 0 var(--sp-16); text-align: center; color: var(--ink-soft); font-size: var(--t-body); }
+/* A trouble is not an empty list: it stands where the list would have begun (`.waka-over-status` in claims.css). */
+.waka-over--chats > .waka-over-status[role="alert"] { margin: var(--sp-24) 0 0; padding: 0; text-align: start; color: var(--muted); font-size: var(--t-ui); }
 /* ═══ THE PILL IS CENTRED, NOT THE ROW (design audit, 2026-12-06, P0-2) ═══
    Measured: with Back in the row's flow, the pill's centre stood 22px right
    of the creature's on a phone, and the right gutter was empty while the
@@ -1600,5 +1574,89 @@
 /* The chats list fills its page, so its row stands on the bar line
    (it was capped 48px short of the window). */
 .waka-page > .waka-over.waka-over--chats { max-height: none; height: 100%; }
+
+/* ═══ THE CHAT'S BAR IS HOME'S BAR (founder, 2026-12-26) ════════════════════
+   "so slow and chat experience kinda ugly"; "Placement should also optimize
+   for simplicity and beauty and consistent across entire experience". The
+   2026-12-06 row mirrored Back with an empty 44px column so the pill stood
+   under the creature; the creature no longer stands over a conversation,
+   and that empty column read as a dead band at the pill's right while the
+   pill itself was 88px narrower than home's. So in a chat the pill IS the
+   bar: home's width, home's line, centred, edge to edge of the bar, and
+   Back is the first thing inside it. REPLACES, for the chat only, "the pill
+   is centred, not the row" (P0-2): both of its complaints ("not centered",
+   "space on left and right") are answered by one bar with nothing beside
+   it. The chats list keeps its three columns. */
+.chat-page .chat-bar { grid-template-columns: minmax(0, 1fr); }
+.chat-page .chat-bar > .chat-back-now { grid-column: 1; grid-row: 1; justify-self: start; align-self: end; position: relative; z-index: 1; width: var(--sp-48); padding: 0; }
+.chat-page .chat-bar > .waka-note-bar { grid-column: 1; grid-row: 1; }
+.chat-page .chat-bar > .waka-note-bar.chat-pill[data-note-bar] { padding-inline-start: var(--sp-48); }
+
+/* ═══ THE EMPTY CHAT, AND THE CORNER (2026-12-26) ═══════════════════════════
+   The creature stands only where nothing has been said, at one size, with
+   nothing over or under it. Past chats is one quiet mark in the top corner,
+   where home keeps its corner marks. */
+.chat-page[data-paper] .chat-creature[data-empty] { position: absolute; inset: 0 0 auto; }
+.chat-page[data-paper] .chat-past {
+  position: absolute; top: calc(var(--sp-8) + env(safe-area-inset-top)); inset-inline-end: var(--sp-8); z-index: 2;
+  display: grid; place-items: center; width: var(--sp-44); height: var(--sp-44); padding: 0; border: 0; border-radius: 22px; background: none;
+  color: var(--compose-quiet);
+}
+.chat-page[data-paper] .chat-past svg { width: var(--sp-20); height: var(--sp-20); }
+.chat-page[data-paper] .chat-past:is(:hover, :focus-visible) { color: var(--ink); }
+
+/* ═══ WHAT THE CHAT IS ABOUT, AND THE SAVES UNDER A REPLY (2026-12-26) ══════
+   The line (or the principle) stands at the top in the chat's own measure,
+   whole (founder, 2026-12-26: the reading must never be cut); the saves it rests on are one row of small cards
+   under it. A card is the person's own words on the raised material, one
+   line, and it opens that save. The same card stands under a reply that
+   used a save. With the keyboard up the row of saves steps aside and the
+   line keeps two lines, so the conversation has the room. */
+.chat-page[data-paper] .chat-subject {
+  flex: none; box-sizing: border-box; width: 100%; max-width: calc(var(--chat-measure) + var(--sp-32)); margin: 0 auto;
+  padding: calc(var(--sp-16) + env(safe-area-inset-top)) var(--sp-16) var(--sp-8);
+}
+.chat-page[data-paper] .chat-main:has(> .chat-past) > .chat-subject { padding-inline-end: var(--sp-56); }
+.chat-page[data-paper] .chat-subject-line {
+  margin: 0; color: var(--ink-soft); font-family: var(--waka-face); font-size: var(--t-ui); font-weight: 400; line-height: 1.5;
+}
+.chat-page[data-paper] .chat-subject-saves, .chat-page[data-paper] .chat-used-saves {
+  display: flex; gap: var(--sp-8); margin: var(--sp-10) 0 0; padding: 0; list-style: none; min-width: 0;
+}
+.chat-page[data-paper] .chat-subject-saves > li, .chat-page[data-paper] .chat-used-saves > li { flex: 0 1 auto; min-width: 0; }
+.chat-page[data-paper] .chat-save-card {
+  display: flex; align-items: center; gap: var(--sp-8); box-sizing: border-box; max-width: 100%; min-height: var(--sp-36); margin: 0; padding: var(--save-card-pad);
+  /* the one save card (`--save-card-*`, system.css): home's tile, not a third material */
+  border: 0; border-radius: var(--save-card-r); background: var(--save-card-fill);
+  color: var(--ink-soft); font-family: var(--waka-face); font-size: var(--t-ui); font-weight: 400; line-height: 1.4; text-align: start;
+}
+.chat-page[data-paper] .chat-save-card > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
+.chat-page[data-paper] .chat-save-card > img, .chat-page[data-paper] .chat-save-card > .saved-photo { flex: none; width: var(--sp-24); height: var(--sp-24); border-radius: var(--sp-6); object-fit: cover; }
+.chat-page[data-paper] .chat-save-card:is(:hover, :focus-visible):not(:disabled) { color: var(--ink); background: var(--save-card-fill-lit); }
+/* The corner mark keeps its corner: words scroll under the fade below it,
+   never under the mark; while typing it steps aside with the saves. */
+.chat-page[data-paper] .chat-main:has(> .chat-past):not(:has(> .chat-subject)) > .chat-scroll { margin-top: calc(var(--sp-48) + env(safe-area-inset-top)); }
+.waka-page[data-keyboard] .chat-page[data-paper] .chat-past { display: none; }
+.waka-page[data-keyboard] .chat-page[data-paper] .chat-main:has(> .chat-past):not(:has(> .chat-subject)) > .chat-scroll { margin-top: 0; }
+.waka-page[data-keyboard] .chat-page[data-paper] .chat-main:has(> .chat-past) > .chat-subject { padding-inline-end: var(--sp-16); }
+/* THE PERSON'S LATEST WORDS, SAVED IN ONE PRESS: one quiet mark beside
+   their newest bubble. It lights when the words are a save, and that light
+   is the whole confirmation. */
+/* BESIDE THE BUBBLE, WHATEVER ITS LENGTH (MEASURED at 390, 2026-12-26: the
+   turn's box is as wide as the longest turn may be, so under a three-word
+   message the mark stood 135px from the bubble it belongs to). The turn
+   hugs its bubble, and the mark stands at its edge. */
+.chat-page[data-paper] .chat-message[data-role="user"]:has(> .chat-keep-words) { position: relative; width: fit-content; }
+.chat-page[data-paper] .chat-keep-words {
+  position: absolute; inset-inline-end: 100%; bottom: 0; display: grid; place-items: center; width: var(--sp-44); height: var(--sp-44);
+  margin: 0; padding: 0; border: 0; border-radius: 22px; background: none; color: var(--compose-quiet);
+  transition: color var(--dur-fade) var(--ease-settle), filter var(--dur-fade) var(--ease-settle);
+}
+.chat-page[data-paper] .chat-keep-words svg { width: var(--sp-20); height: var(--sp-20); }
+.chat-page[data-paper] .chat-keep-words[data-kept] { color: var(--ink); filter: drop-shadow(0 0 var(--sp-8) var(--compose-glow)); }
+.chat-page[data-paper] .chat-keep-words:disabled { opacity: 0.5; }
+@media (prefers-reduced-motion: reduce) { .chat-page[data-paper] .chat-keep-words { transition: none; } }
+.waka-page[data-keyboard] .chat-page[data-paper] .chat-subject-saves { display: none; }
+.waka-page[data-keyboard] .chat-page[data-paper] .chat-subject-line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 
 }

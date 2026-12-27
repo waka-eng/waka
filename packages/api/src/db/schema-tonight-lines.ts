@@ -27,6 +27,8 @@ export const tonightLines = pgTable('tonight_lines', {
   /** The saves it rests on: the student's own. */
   inspirationIds: uuid('inspiration_ids').array().notNull().default([]),
   trace: jsonb('trace').$type<TonightLineTrace>().notNull(),
+  /** The language it was written in (null on lines older than the column). */
+  locale: text('locale'),
   writtenAt: timestamp('written_at', { withTimezone: true }).notNull().defaultNow(),
   verdict: text('verdict'),
   novelty: text('novelty'),

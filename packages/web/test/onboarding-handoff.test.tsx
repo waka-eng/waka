@@ -2,8 +2,8 @@
 /**
  * THE ONE CREATURE ACROSS EVERY STEP.
  *
- * However many screens onboarding passes through — the name, then the four
- * intro beats — there is one creature, the same element, never two. (This
+ * However many screens onboarding passes through — the name, then the
+ * hello (one page since 2026-12-26) — there is one creature, the same element, never two. (This
  * file also held the handoff after each onboarding question's Save; the
  * questions left on 2026-12-15 — founder: "we should just not ask for the
  * things" — and those cases with them.)
@@ -102,7 +102,7 @@ afterEach(() => {
 });
 
 describe("one creature", () => {
-  it("is one element from the name through every intro beat, never two", async () => {
+  it("is one element from the name through the hello, never two", async () => {
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
       const slot = this.classList.contains("onb-slot");
       return { x: 10, y: 10, left: 10, top: 10, width: slot ? 116 : 0, height: slot ? 86 : 0, right: 126, bottom: 96, toJSON() { return {}; } } as DOMRect;
@@ -118,15 +118,9 @@ describe("one creature", () => {
     act(() => { setter.call(input, "Mina"); input.dispatchEvent(new Event("input", { bubbles: true })); });
     await act(async () => { page.querySelector("form")!.requestSubmit(); });
     await flush();
-    expect(page.textContent).toContain("How many things have you saved and never looked at again?");
+    expect(page.textContent).toContain("Save what stays with you.");
     expect(creatures()).toHaveLength(1);
     expect(creatures()[0]).toBe(first);
 
-    for (let beat = 0; beat < 3; beat += 1) {
-      press("Next");
-      await flush();
-      expect(creatures()).toHaveLength(1);
-      expect(creatures()[0]).toBe(first);
-    }
   });
 });

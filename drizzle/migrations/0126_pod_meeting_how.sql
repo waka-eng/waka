@@ -1,0 +1,2 @@
+ALTER TABLE "pod_meetings" ADD COLUMN "how" text;--> statement-breakpoint
+ALTER TABLE "pod_meetings" ADD CONSTRAINT "pod_meetings_how_check" CHECK ("pod_meetings"."how" IS NULL OR "pod_meetings"."how" IN ('in_person', 'online'));

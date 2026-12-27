@@ -201,7 +201,9 @@ describe("principles across personal profiles", () => {
     }
     const db = t.db as never;
     expect((await refreshPrinciplesForProfile({ profileId }, { db, modelProvider: provider })).minted).toBe(1);
-    const [stored] = await loadPrincipleViews(db, profileId);
+    /* Still asked of the person ("Is this you?"): support is recounted the
+       same way for a question as for a principle, so this reads both. */
+    const [stored] = await loadPrincipleViews(db, profileId, { proposed: true });
     await t.sql`UPDATE inspirations SET text='An edit with no clear verdict.' WHERE id=${source.id}`;
     const report = await reviewSignalSupport(db, {
       ownerProfileId: profileId, inspirationId: source.id, maxCalls: 1,
@@ -214,7 +216,7 @@ describe("principles across personal profiles", () => {
       VALUES(${profileId},'review_signal_support',${JSON.stringify({ inspirationId: source.id })}::jsonb,
         'succeeded',${`review_signal_support:${source.id}`})`;
 
-    const views = await loadPrincipleViews(db, profileId);
+    const views = await loadPrincipleViews(db, profileId, { proposed: true });
     if (remaining === 3) expect(views).toMatchObject([{ id: stored!.id, supportChanged: false }]);
     else expect(views).toEqual([]);
     expect(JSON.stringify(views)).not.toContain('An edit with no clear verdict.');

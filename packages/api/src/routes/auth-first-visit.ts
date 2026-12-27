@@ -41,6 +41,7 @@ import { APPLE_RELAY_REFUSAL, isAppleRelayEmail } from '../lib/apple-sign-in.js'
 import { wakeCommittedBackgroundJobs } from '../lib/queue.js';
 import { hashPassword, wantsSecureCookie } from '../lib/auth.js';
 import { getDb } from '../lib/db.js';
+import { profileHasStandingChat } from '../lib/conversation-stands.js';
 import { databaseSqlState } from '../lib/error-diagnostics.js';
 import {
   cookieSession, firstVisitStage, GUEST_TTL_MS, GuestCapacityError, guestLimits, guestPlaceholderEmail,
@@ -86,7 +87,10 @@ async function readBody<T>(c: Context, schema: z.ZodType<T>): Promise<T | null> 
 async function identityBody(profileId: string) {
   const identity = await loadIdentity(getDb(), profileId);
   if (!identity) throw new Error('Identity vanished after it was made');
-  return { account: serializeAccount(identity.account), profile: serializeProfile(identity.profile) };
+  /* A sign-in on the page has no load after it, so it says what `/auth/me`
+     says about chats (home's round Chat with nothing saved, 2026-12-26). */
+  return { account: serializeAccount(identity.account), profile: serializeProfile(identity.profile),
+    hasChat: await profileHasStandingChat(getDb(), identity.profile.id) };
 }
 
 const emailSchema = z.string().trim().toLowerCase().email().max(254).refine((value) => !isReservedEmail(value));

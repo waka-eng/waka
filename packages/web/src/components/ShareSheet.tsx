@@ -45,8 +45,10 @@ import { SurfaceHeader } from "./SurfaceHeader";
 import { fetchAttachmentUrl } from "../lib/api";
 import { ArtifactLayoutError, renderShareCard, type PrincipleArtifactContent, type ShareCardLayout } from "../lib/principle-artifact";
 import { formatMessage, t, type SupportedLocale } from "../lib/locales";
+import { cardLocale } from "../lib/text-lang";
 import { dateStamp } from "../lib/words";
 import { SHARE_NOTICE_KEY, useShareImage } from "../lib/use-share-image";
+import { FACE } from "../lib/face";
 
 /** The one design: the first one, dark and square. */
 const CARD_LOOK = { appearance: "dark", format: "square" } as const;
@@ -83,7 +85,7 @@ export function touchEditorScale(shownPx: number, floorPx: number): number {
 const BLANK_LAYOUT: ShareCardLayout = {
   width: 1080, height: 1080,
   bubble: { x: 112, y: 240, w: 856, h: 520, radius: 49, fill: "#d7cdbb" },
-  text: { x: 153, y: 271, w: 774, size: 36, leading: 18.85 / 13, weight: 400, family: 'Jost, Pretendard, "Apple SD Gothic Neo", sans-serif', ink: "#11131a", align: "center" },
+  text: { x: 153, y: 271, w: 774, size: 36, leading: 18.85 / 13, weight: 400, family: FACE, ink: "#11131a", align: "center" },
   edit: { x: 112, y: 240, w: 856, h: 520, padTop: 31, padX: 41, padBottom: 26, radiusTop: 49, radiusBottom: 49, rotation: 0, origin: { x: 540, y: 500 } },
 };
 
@@ -187,7 +189,9 @@ export function ShareSheet({ target, locale, onClose }: {
     format: CARD_LOOK.format,
     kind: target.kind,
     /* The top of mind opens with the home bubble's own line. */
-    ...(target.kind === "topOfMind" ? { frame: say("worldBubbleActMine") } : {}),
+    /* The card's own line speaks the language of its words, never the
+       menus' (founder, 2026-12-26, of an English line on a Korean card). */
+    ...(target.kind === "topOfMind" ? { frame: t(cardLocale(words, locale), "worldBubbleActMine") } : {}),
     ...(target.proof ? { proof: target.proof } : {}),
     /* `say` follows `locale`, which is the dependency. */
   }), [words, target.kind, target.proof, locale]);

@@ -45,6 +45,53 @@ lying.
 effect beyond its label; every place colour or weight carries meaning that
 isn't stated.
 
+2026-12-26, *"i feel like we're not simplifying and making it the most
+frictionless experience possible enough"* (home's bar on a phone): the pill
+was drawn as a field, one word with a picture and a microphone at its end,
+and it was a button. A tap left home for a separate page with its own date
+line, its own toolbar and its own "Save", to write one sentence. **What is
+drawn as a field is a field.** Now the caret goes into the pill where it
+stands and the keyboard comes up under it; the pill grows upward with the
+lines; the arrow that saves is drawn only once there are words, and it is the
+notepad's own save, on the notepad's own draft, so nothing about keeping
+changed. This sets aside two earlier rulings for words alone, on purpose:
+*"i want save to open up a notepad"* (#463) and *"make this bar shorter so it
+doesn't feel like a text [field] like chat"* (2026-11-10); at rest the pill
+still hugs its word. The notepad stays for a picture, a recording, a saved
+note and a draft that already holds one of those. Where else: the bubble's
+"Save an inspiration" and the empty archive's "save" still open the notepad
+for words alone; a picture or the microphone pressed while words wait in the
+bar starts a fresh note and sets those words aside until it is done.
+
+2026-12-26, home's one box (a question goes to chat, a thought to a save): a
+thought sent to chat by mistake had no way to become a save. **Closed here:**
+the person's latest message in a chat carries one quiet save mark; one press
+saves those words (keyed by the message, never twice), the mark lights and
+stays lit, and the message stays in the chat. This closes the item the
+one-box piece logged as open under this law.
+
+2026-12-26, *"one box, save by default; a question mark or an open chat sends
+to chat"*, after *"Audit e2e experience against ... How easy it is to save
+and chat"*: home had one place to type a thought and a different door, with
+its own page and its own field, to type a question. **One box, and its button
+shows what the press will do before it is pressed.** Words typed in home's
+bar are saved; words that end in a question mark (`barSendFor`, the whole
+rule, in `lib/bar-send.ts`) start a chat with them as the first message. The
+ring holds the arrow for a save and the chat glyph for a chat; the other of
+the two stands bare beside it while the caret is in the field (where the mic
+stands otherwise), and one press turns them over. No word explains it. A wrong guess costs one press either way before sending, and a
+question that was saved carries "Chat about this" on the bubble that said
+"Saved". A chat that does not start leaves the words in the field and says
+so over the bar. This sets aside, for home's bar: *"THE ANSWER IS NOT A MODE
+… deciding after you type is an action"* and *"NOT AUTO-DETECTED from a
+trailing ?"* (both notes in `Home.tsx`, kept there with the date they were
+replaced). The round Chat stays, because it is the only way from home to a
+chat that already exists; it steps out while the ring holds the chat glyph,
+so two never stand side by side. Where else, still open: a thought sent to a
+chat by mistake has no one-press "save this" on the chat page (the chat
+screen is being redrawn on another branch); a draft holding a picture is
+still written in the notepad, where a question mark sends nothing to chat.
+
 ---
 
 ## Law 2 — Every surface you can enter has a visible way out, and it costs one press
@@ -67,6 +114,31 @@ works is not an exit.
 **Where else to look:** `/days`, `/profile`, `/onboarding`, the public
 profile page, the review surface, the principle-share surface, the room
 form, the seek/find surface — **and every `DialogSurface` in the codebase.**
+
+2026-12-26, the second whole-flow walk, *"Every single text and design component must earn its place so we strip out anything not absolutely necessary. Placement should also optimize for simplicity and beauty and consistent across entire experience."*:
+Principles was the one page that left by a different mark in a different
+place, a star at the left of the row under the creature, where every other
+page leaves by "<" at the bottom left (16px in, on the bar line, 44 by 64).
+It leaves by that "<" now, the same component in the same place, and Escape
+still closes it. **A way out is one mark in one place, or it has to be found
+again on each page.** The star keeps its other meaning: on home it is the
+door to Principles, shown once there is a principle to see. Replaced under
+the standing permission of this day ("Simplicity wins"): "there should be
+the same star on the left to go back" (2026-11-19), "remove < and bring back
+the star" (2026-11-26) and the star's place in the creature's row
+(2026-11-29).
+
+2026-12-26, the third whole-flow walk, *"Every single text and design component must earn its place so we strip out anything not absolutely necessary. Placement should also optimize for simplicity and beauty and consistent across entire experience."*:
+in a window 496 wide and 578 tall (the founder's iPad split view) Principles'
+column ended 4px inside the box of the "<" beside it, so a card scrolling
+under ran right to the way back (measured with three principles: the column
+ended at 490, the chevron's box began at 486). Every other surface with that
+control keeps the foot's height and a step of air clear at its end ("ROOM
+FOR THE WAY BACK", 2026-12-06); this page had been left out because its foot
+stands beside its column, not inside it. The page keeps that room now and
+the list a step under its last card: the column ends at 474 and the last
+card at 450. At 390x760 nothing moves. **A way out keeps the same room on
+every page, or it has to be checked again on each window.**
 
 ---
 
@@ -134,6 +206,289 @@ the next screen put Terms. Every `:hover` now lives in `@media (hover: hover)`
 focus-visible outside it. **Where else to look:** any `:hover` outside such a
 query, above all on a control that a screen change can slide under a finger.
 
+2026-12-26, *"this current top of mind feels so complex and not wow"* and
+*"idk why we're having such a hard time making wow-inducing top of minds"*:
+the lead sentence had to carry every save in words, so it read like the
+summary of a post. The person already has the saves; printing them again as
+prose is this law. **The decision: the lead is ONE short sentence, and
+directly under it stand the two or three of the person's OWN saves it rests
+on, shown as saves** (their own words, or the picture), side by side, each
+opened by a press. They see their saves collide and judge with their own
+eyes. **This REPLACES the 2026-11-12 ruling that the bubble holds the whole
+reading** (*"on your mind lately should never be cut off like this"*): there
+is no longer a whole reading for the bubble to hold in words. A reading
+written before this is still long; it is clamped with its foot faded and a
+press shows all of it, until its next rewrite. It also replaces the "one or
+two sentences" asked of the writer earlier the same day (Law 10's entry),
+and the "From your inspirations" act of 2026-11-26, which the cards now say
+by standing there. The server picks the saves each time the reading is
+served (`packages/api/src/lib/ground-saves.ts`: a save from each cited
+signal first, never two from one half hour, none when fewer than two
+stand); the writer is asked for about 18 words, or 40 characters in Korean,
+naming the pull between the saves and retelling none.
+
+Later the same day, *"idk why we're having such a hard time making
+wow-inducing top of minds"* again: the saves under the line were picked
+AFTER the line was written, so the proof was not necessarily what the line
+was written from, and the line drifted to a theme. **The order is turned
+round: code chooses one pair of saves first, the writer writes one sentence
+from exactly that pair, code checks the sentence carries a word from each,
+and the pair is stored with the line** (`packages/api/src/lib/lead-collision.ts`,
+`docs/generation.md`). What stands under a line written this way is what it
+was written from; older lines keep the serve-time choice. When no pair of
+saves is close in meaning without being the same, no new line is written
+and the current one stays, for at most seven days; a first line, and a line
+older than that, is written the earlier way, because the closeness numbers
+are not yet tested on real saves. **Where else to look:** any sentence shown over
+evidence that was chosen after the sentence (a principle's saves, the weekly
+line's two saves, a chat reply's sources).
+
+Two rulings the same day ride with it. **"An early guess"**: before there is
+a top of mind the hunch keeps speaking, in the same shape (one sentence over
+the one or two saves it names), under one quiet label saying it is a first
+guess. This puts back one of the eyebrows stripped on 2026-11-12 (*"strip
+all unnecessary descriptive text"*), on purpose: a guess that does not say
+it is one reads as a verdict. **"A soft glow, once"** (Law 6): a new line is
+never swapped in under the reader. It is held until home is left and come
+back to, then it is simply there, and its bubble glows once, the first time
+that wording is seen (`packages/web/src/lib/held-lead.ts`). No badge, no
+word; nothing plays under reduced motion.
+
+**Where else to look:** a principle and its saves; the weekly card (it still
+prints the line alone, by design, and its saves stay ids); any sentence
+WAKA says about the person that retells something they can be shown instead.
+
+
+2026-12-26, *"I took screenshots of all the things that look 'off'"* and
+*"The experience just isnt too great imo"* (the first-run pages): the first
+page stacked seven things and spoke in two voices, a bubble saying hello and a
+headline asking a question; four beats each explained the app before the
+person had saved anything; four dots filled up like a meter while pretending
+to mark a place. The bar set the same day: *"Every single text and design
+component must earn its place so we strip out anything not absolutely
+necessary."* Now the hello is one page: one sentence and one line, both in
+the creature's bubble, and one act. No dots, no Skip, no headline.
+**A second voice on a screen is a second screen laid over it.** Where else to
+look: any surface where the creature's bubble and a heading both speak; any
+tour or coach mark that explains what the next press would have shown.
+
+2026-12-26, *"chat experience SUCKs right now"*; asked what was worst (generic
+replies, slow replies, replies too long, the screen itself): *"Literally all
+of this"*; *"chat about this from top of mind leads to this which feels like
+extremely ugly and poor ux"*. The screen printed what the person could see or
+did not need: "Past chats" under a second, smaller creature on every chat; a
+label ("The saves behind this:") over two cards that were plainly saves; the
+line the person had just pressed, said back to them as a WAKA turn;
+"Still waiting for the reply…" under three waiting lights. And the replies
+printed the person's own message back, with praise, at length. Now: the line
+and its saves stand at the top as the subject with no label; the creature
+stands only in the empty chat, with nothing over or under it, and the field
+asks; Past chats is one mark in the corner; while the lights show they are
+the status; and a reply is one to three sentences held in code
+(`conversation-reply-gates.ts`), never a summary of what was just said.
+**A reply is a surface too: the sentence that repeats the person is the label
+that repeats the screen.** Where else to look: the save card opened from
+chat, the chats list's previews, any model-written line with no length gate.
+
+2026-12-26, the same bar, *"I took screenshots of all the things that look
+'off'"* (Settings and Connect): Settings was four boxes under three small
+headings ("Account" over the one row that was the account), with a chevron,
+a download mark and an arrow at the ends of rows, three marks for "press
+me". Connect stood beside the cog on home as a second icon, offering Claude
+Code and Codex to students who will never use them, each row saying "Not
+connected" and then "Connect". Now Settings is one list of rows whose words
+are enough, with no heading and no mark; home's corner is the cog alone;
+what a developer connects is one quiet word, "Developer", at the foot of
+Settings, and its page has no headings. Every control is where it was or
+one press from it: export, bring in, Trash, the introductions switch and
+its note, terms, privacy, sign out, and Account's password, devices and
+delete. **A heading over one row says the row twice; a mark on every row
+says nothing.** Replaced: "Connect, a door of its own ... a separate button
+outside of settings with a connector icon" (2026-11-27), "four blocks"
+(2026-11-27), the group headings and their 14px edge (2026-11-26,
+2026-11-29), the arrow on Trash (2026-11-27). Where else to look: Account's
+own page (labels over fields), the devices list.
+
+2026-12-26, the same bar (the saves sheet): above the list of days stood a
+row of thirty dots, one per date, that said what the list under it says and
+scrolled to a day anybody scrolls to; and while a search ran the sheet was
+one sentence, "Searching…", alone on an empty sheet. The row of dots and the
+line that explained it are gone; the thread keeps each day's date and its
+light, a busier day a step brighter. Waiting is the app's three lights, with
+the words kept for a screen reader. A save is the soft card it is on home.
+**A summary drawn above the thing it summarises is the thing twice.**
+Replaced: the strip of "C · Days" and its legend (2026-11-30), "no lifted box
+on a row" (2026-11-30). Where else to look: every "…ing" sentence that stands
+where content will be (Connect's keys, the devices list, search in chat).
+
+2026-12-26, the same bar (the week's share card): a framed card stood inside
+a framed sheet; an English line sat under Korean labels; and two lines
+("From your inspirations", "My week ·") said what the label over them had
+said. The sheet is now the one frame and the picture stands on it bare. The
+card's label and dates are in the language of its line, never the menus'
+(`cardLocale`; the top of mind's share card takes its frame line the same
+way). The words are the label, the line, the week's dates and WAKA. One act:
+Share. **A frame inside a frame is one frame too many, and a card speaks one
+language: its line's.** Replaced: "the picture is the first principle's
+reveal, exactly" (2026-11-26) for the two lines removed, and the cream/night
+card with its own outline and shadow. Where else to look: the principle's
+share sheet (`jar-thing-share`: a header, a stage and a card).
+
+2026-12-26, the same bar ("How WAKA works"): four steps, each a title and up
+to three lines naming buttons the person can already see. Each step is now a
+title and one short sentence. It is reached from Settings only.
+
+2026-12-26, the same bar (error words): home said "Failed to load your
+captures (HTTP 404). Please try again." That sentence was never in a
+catalogue: it is the note the API client writes for the console when the
+server gives no reason, and `whyOf` printed it in English. Now a note of the
+client's own (`ApiError.unsaid`), an answer the client refused, and a
+program's error ("Failed to fetch") are never said in either language; the
+screen's own sentence stands alone, and a trouble that may pass adds "Try
+again in a moment." **A sentence written for the console is not copy, and
+no number that is not the person's is ever shown.** Where else to look: any
+place that prints `error.message` (today only `whyOf` does).
+
+2026-12-26, the second whole-flow walk, *"Every single text and design component must earn its place so we strip out anything not absolutely necessary. Placement should also optimize for simplicity and beauty and consistent across entire experience."*:
+on a phone every past chat printed "Delete" at the end of its row, so a list
+of ten chats said it ten times, and none of them was what the list is for.
+Where nothing hovers the word is now reached for: pull a row left, or hold
+it, and that row shows its Delete; pull right or press the row and it goes
+away. With a pointer it shows on hover, as before, and a keyboard still
+reaches it. One press still deletes ("dont confirm and just delete",
+2026-11-26, stands). **A control for the rare case is reached for, not
+printed on every row.** Replaced: "Where there is no hover ... it is simply
+always there." Not verified: that VoiceOver reaches the unseen Delete on a
+real phone; the button stays in the row for it.
+
+The same walk, a server's sentence on the screen: with a server answering
+`{"error": "no"}` and a 500, an English screen said "no. Try again."
+English printed whatever a response's `error` string held; Korean never had.
+Now neither does. A response's status picks one of six sentences this app
+wrote, each in both catalogues (`SAID_REASONS` in `lib/why-failed.ts`,
+held by `test/why-failed-reason.test.ts`); nothing from a response's body
+is printed. This narrows the entry above ("only the server's own reason is
+said"): the reason is still the server's, in this app's words. Replaced:
+"a refusal says the server's reason" (code review, 2026-11-09), for English.
+
+The same walk, one noun: English called what a person saved "an inspiration"
+in fifty rows and "a save" in twenty-five; Korean said 메모 almost everywhere
+and 저장 as a noun in seven (the week page and the organizer's console). The
+founder's word is the first one ("say save inspiration for the button", Law
+1). The verb is Save, the thing is an inspiration, 메모 in Korean; held by
+`test/walk-two.test.tsx`.
+
+2026-12-26, the third whole-flow walk, *"Every single text and design component must earn its place so we strip out anything not absolutely necessary. Placement should also optimize for simplicity and beauty and consistent across entire experience."* and, of the deployed app that
+night, *"i cant tell what changed lol"*: home at rest was pictured in every
+state a returning person can meet, which no earlier walk had done (they
+pictured what follows a press). With nothing saved, the creature asked
+"What's something that recently inspired you?" and its second line asked
+again, "Any moment staying with you? Save your first one.", over a word,
+"Save a thought", that opened what the bar under it already is. Two dots
+stood under the creature to step between the two. With nothing saved there
+is one line now, and one line draws no dots; the dots stay wherever there
+is a second thing to say ("it's not very intuitive that you have to keep
+tapping on it", 2026-11-20, stands). And on the sign-up form
+(`/login?signup=1`) the "Or" rule between the form and Google, and the
+sentence under "Welcome." saying what WAKA is, went with the frame that
+held them (see Law 5). **A second line has to say a second thing.** Held by
+`test/walk-three.test.tsx` and `test/empty-home-asks.test.tsx`.
+
+2026-12-26, home at rest, *"Every single text and design component must earn its place so we strip out anything not absolutely necessary."* and
+*"also this current top of mind feels so complex and not wow"*: the top of
+mind's bubble stood about nine lines tall, because each of the saves under
+the sentence took three lines of its own. A save is there to be recognised,
+not read again; the person wrote it. **Each save clamps to two lines with an
+ellipsis, the same clamp in both languages, and a tile is as tall as its two
+lines** (measured at 390x760: the bubble 226px, now 206px; a tile 72px, now
+52px). *"Fading never deletes"*: a press on the bubble shows every save
+whole, one under the other (`WholeLine`), and a press on a save still opens
+it, there and in the bubble. What the saves are and their order did not
+change. The same for an early guess (Law 7). **This replaces "the words on up
+to three lines" of the entry above, same day.** And the same bar on the bar:
+with nothing saved the round Chat had nothing to chat about, so it is not
+drawn in that state (nor while the count is unknown, the Saves circle's own
+rule); the pill stands alone on the centre line, where it stands between the
+two circles in every other state (see Law 6). A question typed in the pill
+still starts a chat, and that chat's "Past chats" still reaches an earlier
+one. **This replaces, in part, "make … the bottom bar centered with what's
+already there" (2026-12-15), which centred the pill and Chat as a pair, and
+narrows "the round Chat stays" (2026-12-26, `HomeBar`) to homes with a
+save.** Held by `test/reading-bubble-text.test.tsx`,
+`test/home-bar-types.test.tsx` and `test/empty-home-asks.test.tsx`. **Where
+else to look:** a person with nothing saved and an earlier chat reaches it
+only by asking a question in the bar and then "Past chats"; home does not
+read the list of chats at rest, so it cannot know to draw the circle for
+them.
+
+2026-12-26, the whole-flow walk (the day's eight pieces pictured together for
+the first time), *"Every single text and design component must earn its place so we strip out anything not absolutely necessary. Placement should also optimize for simplicity and beauty and consistent across entire experience."*: waiting still spoke in three places after the
+ruling that waiting is three lights. Arriving printed the spaced-out word
+LOADING under the creature, an opening chat printed "Loading…" at its top,
+and first run printed "Keeping your saves…". All three are the lights now,
+and the words stay only as the screen's name for a screen reader. And the
+saves sheet, when everything was down, said two sentences with two Try
+agains: one for the saves, one for the deleted saves nobody had asked to see.
+The second is said only in the trash. Replaced: "LOADING" as the one line
+under the loading creature (2026-08-27).
+
+2026-12-26, the gap named under "home at rest" above (*"Every single text
+and design component must earn its place"*): with nothing saved and an
+earlier chat, the round Chat does earn its place, because without it that
+chat was reached only by typing a question first. Home still makes no
+request about chats. `GET /api/auth/me`, which every load already makes,
+carries `hasChat` (one probe by the owner index, scoped to the profile; the
+same predicate the "Past chats" list reads, so the circle never opens onto
+an empty list: not deleted, and not an opening question nobody answered), a
+sign-in's own answer carries it too, a chat begun or sent into makes it true,
+and a chat's delete answers with whether one is left (`lib/chat-stands`).
+The cached viewer keeps it, so the circle is there at first paint. **The
+round Chat is drawn with nothing saved when a chat of yours still stands,
+and not otherwise.** The pill stays on the centre line (Law 6): while Chat
+is drawn alone the Saves circle holds its place unseen, and gives it up
+when Chat goes, so the first save and the last chat's delete move nothing.
+**This sets aside, for a bar that shows Chat and no Saves (this state, and
+an agent's wall with nothing saved), "the pill and Talk centre as one
+group" (2026-12-15).** Held by `routes/chat-stands.db.test.ts`,
+`test/chat-stands.test.tsx`, `test/empty-home-asks.test.tsx` and
+`test/home-bar-types.test.tsx`. Measured at 390x760 against a mocked API:
+the pill at 102 to 288 with neither circle, and at 102 to 288 with Chat
+alone at 296 to 360. Not verified: against a live stack.
+
+2026-12-27, the Korean voice audit, *"남겼어요 도 좀 이상해. 그냥 전체적으로
+audit the language and korean term used to make it feel natural for 대학교
+1학년 학생들"* (pointing at the bubble after a save: 남겼어요 over 이 내용으로
+대화하기, with 남기기 on the bar) and, the same day of another screen, *"이
+내용으로 대화하기 눌렀을때 이건 좀 이상한데?"*: Korean had two verbs for the one
+act. The bar, the bubble and the picked-sentence card said 남기기 / 남겼어요;
+dozens of other strings said 저장. 남기다 needs an object and its doer is the
+writer, so WAKA saying 남겼어요 had the wrong subject and nothing after it;
+bare, it reads as something left behind. English had been ruled already
+("rather than keep, say save", Law 1) and Korean had not followed. **The act
+is 저장 and its done state is 저장했어요, on every surface; a field that
+invites writing says 적다.** All 1,091 catalog strings and the API's Korean
+were read against one written voice (`docs/korean-voice.md`: who speaks, to
+whom, 해요체 confirmed, what it never sounds like, one word per thing), and
+228 strings changed. The classes, each fixed everywhere it occurred: two
+names for one thing (남기기 beside 저장; 기록 beside 메모; 요즘 마음에 있는 것
+beside 요즘 드는 생각; 읽어 주기 beside 정리; 다음에 and 지금은 아니에요 beside
+나중에; three ways to say no beside 아니에요); translated English (가까이
+둘게요, 돌아온 생각, 이게 나인가요?, 한도에 도달했어요, 나를 읽어 주기); a
+planner's words (이 내용으로, 바탕이 된, 반영되는 비중, 검토, 제외, 여부,
+초안, 작성한); raised honorifics a friend does not use (처음이신가요, 보여
+드릴게요, 남겨 주시면); and WAKA declaring what is on the person's mind
+where it can only guess (자꾸 떠올라요 is now 떠오르나 봐요). Held by
+`test/i18n.test.ts` (남기기, 남겼어요, 초안, 드리다, 작성한 and 바탕이 된 are
+retired there). **Where else to look:** a new string that names saving, a
+draft or a source; the lines the model writes, whose prompts were read and
+not changed because no live run was allowed (the first top-of-mind line the
+founder pictured, "…층위를 어떻게 바꿀지에 관심을 두고 있어요", is the same
+translated voice, written by the model); the cohort notice, which still says
+코호트 and 함께 보기 where the screens say 기수 and 함께 두기 (the founder's
+open decision, not touched). Not verified: on a phone, and by a native
+reader other than the editor; the fifteen least certain choices are listed
+for the founder in the audit's report.
+
 ---
 
 ## Law 5 — The product is one material, and every surface wears it
@@ -184,6 +539,292 @@ composer: the note is the page, a saved line lights where it stands, a photo
 is shown as itself, and the line about the student is the largest thing on
 its screen. **The check that was missing is a picture of the whole screen
 beside home's.** Where else: the organizer's console, Join and Share setup.
+
+2026-12-26, *"I took screenshots of all the things that look 'off'"*; *"The
+experience just isnt too great imo"* (first-run and sign-in): each page was
+calm alone and none shared a frame with the next. The creature stood at three
+sizes in four places, the button changed width and sat 20px lower after
+"Next", the account page's bubble was twice the hello's, and Google sat in
+the same grey as the two links under it. Now one skeleton
+(`components/onboarding/Skeleton.tsx`) for the hello, the account page,
+sign-in and the name: the creature at one size and one height, its bubble the
+only voice and growing upward so nothing under it moves, one solid act (the
+door's, from the day before) at one width in one place, one quiet line under
+it, one row of fine print. **One material is also one frame: the same thing
+in the same place at the same size on every page of a run.** Replaced under
+the founder's standing permission of that day ("Simplicity wins"): the four
+continuous intro beats (2026-11), Skip and the swipe (2026-11-26), "Begin
+hugs its word" and the lit ring (2026-12-15), "never a filled slab". Where
+else to look: the cohort's door (`Door.tsx`) still draws its own creature at
+its own size with a headline instead of the bubble; Join, consent and joined
+should move onto the same skeleton.
+
+2026-12-26, *"so slow and chat experience kinda ugly"*; *"Placement should
+also optimize for simplicity and beauty and consistent across entire
+experience"* (the chat): its bar was 88px narrower than home's and stood
+beside an empty 44px column, the creature came in two sizes, and a save
+looked different in each place it appeared. Now the chat's pill IS home's
+bar (same width, line and height, Back inside it), and one save card
+(`.chat-save-card`) is used under the line and under a reply. Replaced under
+the same standing permission: "the pill is centred, not the row" (2026-12-06,
+for the chat only), "the creature settles small at the top" and "Past chats
+is the one quiet word under the creature" (2026-11-30), "References …
+deleted outright" (2026-10-10; back as at most two save cards), and Why?'s
+saves told as chat turns (2026-11-12). Where else to look: the chats list
+still wears the three-column row; the save card on home (`GroundSaves`) and
+this one should become one component.
+
+2026-12-26, the same day, *"tbh all screens here are too messy and ugly"*
+and *"Every single text and design component must earn its place so we strip
+out anything not absolutely necessary"* (the cohort's door: join, consent,
+joined, share setup): done. `Door.tsx` is now the skeleton itself. The
+invitation, "you're in", "this link isn't open" and the share key are the
+creature saying one thing in its bubble; the one act is the skeleton's
+pebble at the skeleton's width and height from the top; the other way is the
+one quiet line. The notice cannot be a bubble, so it is the one block on its
+page in the creature's place, whole and word for word, scrolling inside
+itself so the yes under it stands where every other page's act stands. A
+closed link's way home is now the page's one solid act, not a grey word.
+Replaced: the door's own 112px creature and headline, the boxed error
+banner, the visible label over the name field (the field now says it).
+
+2026-12-26, the whole-flow walk, *"Every single text and design component must earn its place so we strip out anything not absolutely necessary. Placement should also optimize for simplicity and beauty and consistent across entire experience."* and *"simple design is best design … apple style"*: each of the day's
+eight pieces had been pictured alone; laid side by side, the same thing was
+drawn several ways.
+**A save as a card, four ways:** a tile under a top of mind line (14px
+corners, 8/10, 13px), a card in the chat (12px, 6/12, 12px, a raised rim), a
+card on the saves sheet (14px, 12/14, weight 300) and a ruled row after a
+save. One card now (`--save-card-r`, `--save-card-pad`, `--save-card-fill`
+in `system.css`): the tile, the chat's card, the sheet's card, and the
+earlier save shown after a save, on the week page and under an opened save.
+Replaced: "the row over the foot's hairline" for the earlier save, whose own
+rule was "drawn as the saves list draws a save" on the day the list became
+cards. **Waiting, three drawings:** the lights were 4px in the chat's sheet,
+6px on the chat's page, and drawn a third time, still, for the week page; one
+drawing now, in `claims.css`. **A screen that cannot load, four looks:** home
+(a 190px creature, another typeface and ink written inline, two outlined
+buttons of equal weight), first run (an 88px creature, a grey line, up to
+three bare words), the saves sheet (a boxed button under its sentence) and
+the chat (a quiet word beside its sentence). The two full screens now stand
+on the one skeleton (`Door`): the creature says it in its bubble, Try again
+is the one solid act, any other way is the quiet line. On a sheet and in a
+chat, Try again is the quiet word beside its sentence, brighter than the
+sentence. Smaller: the chat's send ring stood 2px right of home's; the mark
+that saves your own message stood up to 135px from a short bubble; "Past
+chats" was set larger than every other surface's title; a day's date broke
+onto two lines for some days and not others. **The check is the walk
+itself: every state of every piece, in order, on one sheet.** Where else to
+look: the principles page still leaves by a star at its left where every
+other page leaves by "<" at the bottom left; the creature is 104 there, 112
+on the skeleton, 132 on the week page and 60 in an empty chat; the week's
+share card sets English in a different face from the rest of the app; the
+chat's trouble line is centred at the top while a sheet's is at the left.
+
+2026-12-26, the second whole-flow walk, the same words and *"simple design
+is best design ... apple style"*: the four things that entry left open, and
+what the second look found beside them.
+
+**The act that matters most has five looks, and each one means something.**
+They were counted as six and none was written down, which is how a seventh
+arrives. The rule:
+
+1. **A solid pebble** is the one act of a full page that has no bar: every
+   page before home, a door, a screen that cannot load.
+2. **A word in the bubble's foot** answers what the creature just said.
+3. **A ring at the end of a pill** commits what the pill holds: an arrow or
+   the chat glyph in the bar, the word Save in a pill of tools. One token
+   (`--act-ring`; unready it is `--act-off`) wherever a pill is. It had been
+   written out by hand four times.
+4. **A word in full ink with no box** is a sheet's one act (Share) and the
+   way on beside a sentence of trouble (Try again).
+5. **Raised material is a door**: the bar itself, the round Saves and Chat
+   beside it, "New chat" over the list of chats, "Read my week" under the
+   creature on the week page.
+
+A new primary act takes the one of these its place names. Nothing was
+flattened: "New chat" keeps its pill ("isnt this new chat button too big
+lol", 2026-12-09, already fitted it to its words) and Share stays a bare
+word (ONE FRAME, this day: "never filled").
+
+**What is read is one size and one weight.** A chat's turns were 18px, a
+save on its page 18px at weight 300, a principle 17px in English and 16px in
+Korean, the creature's bubble 17px. One token now (`--t-read`, weight
+`--w-read`): the bubble, a chat, an opened save, the compose page, a
+principle card. Replaced: chat at 18 and the save page's "18px on a desk" at
+300 (2026-11-30), the Korean principle card at 16 (2026-11-28).
+
+**One face.** `body` names Pretendard alone, and the week page and every
+sheet are drawn outside the app's root, so English and numerals on the
+week's share card were set in a different face from the creature's bubble
+beside them. Those roots now wear `--waka-face`. The picture that leaves the
+app already drew in it.
+
+**Settings, Account and Developer are one list.** Settings was rows in one
+soft group; Account was loose labelled boxes, then a group, then loose rows;
+Developer was one soft card per tool. Each is one group of hairlined rows
+now (`--list-group-fill`, `--list-group-r`, `--list-row-pad`), a field being
+a row with its label over it. Replaced: "one soft card per tool"
+(2026-11-27).
+
+**Trouble has one place.** It was centred at the top of a chat, centred
+under a creature on Principles with a boxed button, and at the left on a
+sheet. Everywhere now it is one line at the left where the content would
+have begun, Try again a word inside the line in full ink, with a 44px area
+under a thumb although the word is small. A full screen that cannot load
+keeps the skeleton (rule 1).
+
+**Dead rules.** 213 rules for 111 class names that no component, test or
+script names were deleted from the stylesheets (`.onb-go` and its family
+from the old first run, the agent profile and session cards, the note
+hero). The two tests that look for the unreferenced follow imports and
+rendered classes; neither reads a stylesheet for a class nothing wears.
+
+Where else to look: `body`'s own font-family is the root of the face
+problem and still names one face; the saves sheet's "more" and its retry
+are still boxed (`.waka-over-retry`); a row of the chats list and a row of
+the saves sheet are still two components.
+
+2026-12-26, the third whole-flow walk, *"Every single text and design component must earn its place so we strip out anything not absolutely necessary. Placement should also optimize for simplicity and beauty and consistent across entire experience."* and *"simple design is best
+design ... apple style"*: the three things that entry left open, closed.
+
+**The sign-up form is on the skeleton.** `/login?signup=1` (a cohort link's
+"sign up", and the browser the app opens to make a password account) was
+the last page before home with a frame of its own: a creature over a
+headline, an "Or" rule, boxed buttons in a card. It is the frame sign-in
+and "Want me to remember this?" stand on: the creature says the headline
+and whatever came back wrong, Google is the one lit pebble, email and
+password unfold from the quiet line's first word, the switch to the other
+face is its second word, the legal links are the fine print. Every field,
+check, error and legal link is the one it was (the same two form
+components), and no legal sentence changed. The fields start open where
+they are the way in: the app's handoff, and inside KakaoTalk, whose browser
+Google refuses. What Google hands over is said above the pebble, because
+under the fine print it pushed the pebble 47px up from where sign-in keeps
+it. Replaced under the standing permission of this day ("Simplicity wins"):
+"the alternative comes after the thing it is an alternative to" for this
+page (Google had already become the one act on sign-in, 2026-12-06: "so
+many buttons. dont make it overwhelming"), the "Or" rule, the sentence
+under "Welcome.", and "the creature answers the person" (it brightened as a
+field was typed in, here and on no other page).
+
+**A sheet's "more" is a word.** The saves sheet's "See more", "More
+results" and their retries were the last boxed buttons on a sheet, a
+failure stacked over the box as its own sentence. Each is one line now, by
+the fourth look of the rule above: the word in full ink, a failure beside
+it with Try again, and the three lights while it reads on (waiting never
+speaks). `.waka-over-retry` has no rule and no wearer.
+
+**The face, at the root.** `body` named Pretendard and the platform sans,
+over `global.css`'s own `html, body` rule that names the token. Two passes
+patched the roots that showed it (the login shell and the public page in
+2026-11, the week page and six sheets in the second walk). The body wears
+`--waka-face` and both patches are gone. Measured by computed style on
+every root after the change: the app, the week page, the saves sheet, a
+chat, settings, the share sheet and its card all resolve to Jost with
+Pretendard behind it.
+
+Where else to look: the creature's second line at home ("activity") shows
+its question for an instant and is then replaced by what it found to say
+(`sayTheWeather`'s grace), so its words change once without a press.
+
+**One row, and the door's dead sheet (2026-12-26).** Founder: "Every single
+text and design component must earn its place so we strip out anything not
+absolutely necessary. Placement should also optimize for simplicity and
+beauty and consistent across entire experience." Two things the paragraph
+above this one named.
+
+*A row of the past chats and a row of the saves were two sets of rules.*
+The saves sheet became a thread of days (2026-11-30) and its rows soft
+cards (this day); the chats list stayed the ruled list under headings the
+sheet had left, so the same kind of thing was drawn two ways one press
+apart: 14/0 against 8/10 of padding, a 1.4 line running to four against
+1.55 clamped at three, a hairline against a card, a heading above against a
+date at the left, no press state against a step of light, and 40px of every
+chat's row given to an unseen Delete. Both are one row now ("ONE ROW",
+`claims.css`): the day at the left of the thread, said once (`ThreadDay`,
+one component, drawn by both lists); the row the save card
+(`--save-card-*`), 44px at least, a step of light under hover, focus or a
+press; the words at the reading size, three lines at most; Delete, where a
+row has one, over the card's own corner at the end of the row's second
+line, unseen until the row is pulled left or held, so the row's words keep
+the whole card. Measured at 390x760 in both languages: a chat's row and a
+save's row start at 110, are 258 wide, 8/10 inside, 15px on a 23.25 line,
+18 apart; a chat's row is exactly as wide reached for as at rest (and at
+320). The saves sheet is pixel for pixel what it was, at 390, 496 and 1280.
+What a row holds is still each list's own, so the rows are one rule and one
+day component, not one row component: a save's row measures its pictures,
+a chat's row carries its hour, the pull and the hold, and Delete.
+Replaced: "HAIRLINES, AND NO SHAPE AROUND THEM" for the chats list (it
+still rules Trash, which is not a thread); the chats' day heading above
+its rows; `dateWords` for a day inside the last week ("Dec 23"), which is
+now the thread's own `dayWords` ("Wed 23", the saves sheet's word in the
+same place; "12월 23일" is 58px in the thread's 56px column, and in the first
+week of a year it carried the year); and the 560px block that gave the
+delete question its own line, a question nobody has been asked since
+2026-11-26.
+
+*`door.css` dressed a page nothing renders.* 539 lines scoped to
+`.login-shell.waka-door`, which no component has drawn since sign-in and
+sign-up moved to the one skeleton. Every class in it was checked against
+`src` (the lazy routes, the public page, the join page, the share card, the
+legal pages and `index.html`): one rule was alive, the passkey mark's size,
+and it moved to `onboarding.css`. The sheet is gone and sign-in is pixel
+for pixel what it was. Its tests are repointed at the skeleton, not
+deleted (`test/skeleton-material.test.ts`, one case of
+`test/material.test.ts`), and repointing found the reason this law has a
+"measured" habit: **the skeleton's focus light was written and never
+rendered.** `onboarding.css` said `outline: 2px solid` for every button;
+`layers.css` holds an unlayered `:focus-visible { outline: none }`
+(founder, 2026-08-27: "never show this white border ANYWHERE"), whose
+replacement light is scoped to the world. With the keyboard on `/login`,
+Continue with Google and Sign in computed no outline and no shadow. A test
+reading the sheet would have passed on a rule nobody ever saw. The pebbles
+wear the old door's soft rim of light again, as a shadow no hover or press
+redraws; measured after, focused and focused under a pointer.
+
+Where else to look: Trash's rows are still the ruled list (a third row, in
+a list that is not a thread). `chrome.css` still dresses `.login-card`,
+`.login-divider` and `.login-google-hint` for the flat screens; the door no
+longer wears them, and what still does should be counted before they are
+trusted. On the skeleton the creature's own press and the quiet lines'
+focus are colour only. With nothing saved and an earlier chat, home draws
+no round Chat (2026-12-26) and nothing home reads at rest says a chat
+exists (measured: fifteen requests, none of them about chats), so that
+chat is reached only by typing a question; drawing the circle for it needs
+the server to say so on a read home already makes.
+
+2026-12-27, *"폰트도 다양하게 봐봐 젤 이 프로덕트에 맞는 깔끔한 옵션으로
+부탁해"*, *"i dont want first sentence to be big title like this"*, *"simple
+design is best design … apple style"*: the product was one material in two
+typefaces. Latin letters and every numeral were drawn in Jost, Hangul in
+Pretendard, so "실리콘밸리에서 Try to be comfortable 라고 적었다" changed face
+twice in one line and "10:46" changed face beside "오전"; the note page's
+first line wore a third (Fraunces, which has no Hangul). Sixteen faces and
+five pairings were pictured on the real screens before choosing
+(`fonts/REPORT.md` in the session's scratchpad). **One family carries every
+script, or a mixed sentence has a seam.** Now Pretendard Variable alone,
+from the app's own origin: `styles/fonts.css` bundles upstream's slices for
+the web and the phone build alike, `index.html` asks no other host for a
+font (it asked Google Fonts and jsDelivr for six families, in three
+render-blocking stylesheets), and every face token points at `--waka-face`.
+Mono is the device's own. Measured in a browser, Korean and English, phone
+and desktop: Hangul, Latin, numerals and 「」→… all drawn from the one family,
+every font request to the app's origin. `test/type-scale.test.ts` holds it:
+no stack spelled outside the token definitions, exactly one family loaded,
+no face named in a script outside `lib/face.ts`. Replaced, under the
+standing permission of 2026-12-26: the two-face system (*"TWO faces for the
+world"*, `index.html`; *"JOST FIRST, PRETENDARD BEHIND IT"*, 2026-10-15,
+the share card); "the Jost ladder" in this law's opening lines; the serif
+face of the note page's title and quotes (2026-11-30, the chosen mockups);
+JetBrains Mono as the monospace. With one family that has no italic, and
+the browser told not to fake one, a line set in italic now stands upright
+in every script, not only in Korean (2026-12-25). Where else, still open
+and listed line by line in `fonts/SWEEP.md`: weight 300 under 22px (a Jost
+habit that thins Hangul on the night ground), the bubble's 1.4 line height
+for Korean that wraps, label tracking of 0.16em on Hangul, the note page's
+first line still at title size (being removed on another branch), and the
+fallback face's metrics, which need a look on a real Mac, Windows machine
+and Android phone.
 
 ---
 
@@ -294,6 +935,138 @@ and the world asks too before each frame. **Ask the screen when you draw,
 don't wait to be told it changed**: look for any backing store sized from a
 measurement and kept until an event.
 
+2026-12-26, the whole-flow walk, *"Placement should also optimize for
+simplicity and beauty and consistent across entire experience"*: on every
+arrival the creature stood at 190px on the loading screen and shrank to
+home's 120 in the same spot the moment home was ready. Nobody had pressed
+anything. The loading screen now draws it at home's size (see Law 7).
+Measured at rest on the same walk (two pictures 2.5s apart): saves, settings,
+chat and sign-in do not change by one pixel; home changes only in the
+creature and the dust around it ("the atmosphere, not decoration", in
+`canvas/simulation.ts`). Left as it is, and named here so it is a decision.
+
+2026-12-26, the second whole-flow walk: the pages before home drew the
+creature at 112 with its centre 300px down a 760px window; home draws it at
+120 with its centre at 380. So the first thing home did on arrival was move
+the creature 80px and grow it, and nobody had pressed anything. The
+skeleton now stands it where home does (measured: centre 380 on both at
+390x760), at home's size. Still apart, on purpose: in a 496x578 window the
+door's creature is at 289 and home's at 316, because the door has to fit a
+pebble and a quiet line under it; and the sign-up form (`/login?signup=1`)
+is the older page, its creature above a headline.
+
+The same walk asked again whether home at rest should move at all (two
+pictures 2.5s apart differ only in the creature and the dust). The rulings
+stand and were not touched: "AND THE BREATH NEVER STOPS" and "the
+atmosphere, not decoration" in `canvas/simulation.ts`, and the entry above.
+Reduced motion stills it.
+
+2026-12-26, the third whole-flow walk, *"Placement should also optimize for
+simplicity and beauty and consistent across entire experience"*: with
+nothing saved, home stood the creature 184px above where every other home
+has it (measured at 390x760: centre 196 against 380), glasses on, over an
+empty screen. Nobody chose that. The glasses go on to ask for a first save
+(2026-12-15) through `think()`, and `think()` also carried the review
+sitting's rise ("up out of the save's way while it asks", 2026-11-29), which
+exists to clear the save shown beneath the creature. With nothing beneath
+it, the rise only moved the creature away from its place. The rise is the
+sitting's own call now (`sit`); the glasses move nothing. So the creature
+stands at one place on home in every state at rest, the same place the
+pages before home hand it over at. Both rulings stand: glasses for the
+first ask, the rise for a sitting.
+
+The same walk, the sign-up form: its creature stood above a headline at its
+own height. It is on the skeleton, at home's place (centre 380 at 390x760),
+and its pebble is where sign-in keeps its own. This closes "the sign-up
+form is the older page" in the entry above.
+
+2026-12-26, home at rest, *"the world never moves unless the user moved
+it"*: three places where a line was drawn before its words were known, so
+the words changed under the person's eyes with no press. **The cause each
+time was data arriving after first paint, and the fix each time is to hold
+the line until it is known, never to draw a stand-in.**
+(1) The creature's second ("activity") line. Its words come from a request;
+the press drew the line's resting question ("Want to chat about what's on
+your mind?") and the answer replaced it (measured at 390x760 with the answer
+60ms away: the question at +639ms, "You saved two thoughts today." at
++706ms). The line is held for that press (`activityHeld`), the request is
+made at the press and not after the old line has dissolved, and the line
+wells up once in its final words; a request that does not answer is given
+the grace it always had (220ms) and the creature then says its own line,
+which a late answer never replaces. The bubble stands outside the flow, so
+nothing shifts when it arrives. *"sometimes clicking on the character
+doesn't do anything for a while. It feels stuck"* stands: a press is always
+answered within the grace. **Replaced:** that the resting question is drawn
+at once while the answer is out (`test/speech-on-switch.test.tsx`, updated).
+(2) The first line, with saves and no top of mind: "Nothing to say yet…"
+stood for 76ms and was replaced by the early guess, or by the day one ask
+(measured; 430ms with the read 400ms away). It waits for the first read of
+the guess, as it already waited for the reading itself, and its dots come
+with it; a read that has not answered in 3s gives the line back.
+(3) The bar. With nothing saved the pill stood 36px left of centre beside
+Chat (66 to 252 of 390), and jumped to the centre (102 to 288) when the
+first save brought the Saves circle in. With no round Chat at none (Law 4)
+the pill is at 102 to 288 in every state, from first paint, and the first
+save moves nothing: the two circles come in around it.
+And the press that *"should reveal whole thing"* (2026-12-26) had never
+shown anything by touch: the whole was opened at the finger's lift, the
+browser then sent the tap's click, it landed on the whole, and "a press
+anywhere puts it back" put it back at once. It also drew with no fill (it
+stands outside `.jar`, where `--jar-deep` is not named) and ran off both
+ends of the screen when long. It opens on the click, has the bubble's fill,
+and is never taller than the screen. Held by
+`test/activity-line-once.test.tsx` (every text the bubble shows after a
+press is recorded, and a second text fails), `test/hunch-bubble.test.tsx`
+and `test/reading-bubble-text.test.tsx`. **Where else to look:** any line
+whose words come from a request and that has a default to show meanwhile;
+"it should return to top of mind after a few sec" (2026-11-09) still takes
+a pressed line away after six seconds with no press, a ruling left
+standing; the reply to a save (`keptReaction`) arrives after "Saved" by
+design.
+
+2026-12-26, the whole journey walked on the API
+(`packages/api/src/lib/whole-pipeline.db.test.ts`), *"the world never moves
+unless the user moved it"*: the same law, off the screen. The line on the
+home screen is the one thing the backend shows a person every day, and it
+moved when they had not touched it. A yes or a no to a proposed PRINCIPLE
+replaced it, because every verdict asked for a "manual" refresh and a manual
+refresh always rewrites, though the reading reads no verdict on a principle
+(8 to 9 model calls an answer in the walk, 0 now). And a person who said
+"yes, that's me" to the line itself watched the next refresh replace it:
+punished for the best answer they can give. **A refresh is "manual" only
+when the person's own act was on the reading; everything else joins the
+day's refresh, and a line they said yes to stands.** Now: a principle
+verdict asks for no reading; a plain yes holds the lead for up to 14 days
+from the yes, through every refresh including one they ask for, until a
+save it was written from is deleted or left out or they answer it again
+(`acceptedLeadHold`; section 6 of the top of mind in `docs/generation.md`).
+
+The law has a second half, and the walk found it broken too: **when they
+did move it, it may move, and it should move now.** Dismissing the line
+asked for nothing, so home said nothing until the next save or the daily
+refresh; leaving out or deleting a save the line was written from waited
+for the same refresh while the sentence went on naming it. Both now ask for
+the reading at once. Fading never deletes: the dismissed line is kept on
+its row and is never said again in other words; when no other line can be
+written honestly, home says nothing rather than something weak (asserted,
+`packages/api/src/lib/line-holds.db.test.ts`).
+
+The prediction was that other call sites ask for "manual" without the
+person having touched the reading. Audited, every one
+(`enqueueTopOfMindRefresh(…, 'manual')`; the list is in "The whole journey"
+in `docs/generation.md`): one more was found and fixed. The NIGHTLY sweep
+(`principle-refresh.ts`, through `requestPrincipleRefresh`) asked for a
+manual refresh for every eligible profile whose evidence was waiting on its
+review, which skips the day's floor and rewrites the line while the person
+sleeps; so did a plain visit to the principles page. Both now join the
+day's refresh; only their own "Try again" is manual. Left as they are, on
+purpose: "Read it again", a language change, a yes to a hunch (shown only
+while no reading stands), and a verdict on a signal. Where else, not
+changed: a yes to a SIGNAL still asks for a manual refresh, so it rewrites
+the line unless a yes holds it; a save that is edited (not deleted) under
+the line still waits for the day's refresh; a lead written before pairs
+were stored has no stored saves, so losing one of its saves still waits.
+
 ---
 
 ## Law 7 — A ruling is applied to the class, not the instance it was pointed at
@@ -327,6 +1100,45 @@ already did for pages. And Saves and Chat, opened offline, mounted nothing at
 all: a page of sky and a lone Back. That page now says it opens once you are
 back online.
 
+2026-12-26, the whole-flow walk: "character shouldnt be responsive to
+screensize. it should always be consistent size" (2026-08-28) was applied to
+home's canvas and nowhere else, so the loading screen kept its own 190. It is
+120 now. Still open under the same ruling: 104 on the principles page, 132 on
+the week page, 112 on the pages before home, 60 in an empty chat.
+
+2026-12-26, the second whole-flow walk, closing that list. The creature was
+drawn at eleven sizes chosen page by page (120, 112, 96 and 140 by window on
+sign-in, 104, 96 and 88 on Principles, 132 and 104 on the week page, 100 on
+first run, 72 and 60 in a chat, 64 on a sheet). **It has two, and a rule for
+which** (`character/sizes.ts`, `--creature-present`, `--creature-mark`):
+
+- **Present, 120**, wherever the page is the creature's and it is the one
+  speaking: home, loading, every page before home, Principles, the week
+  page, the week's picture.
+- **A mark, 60**, wherever it stands at the head of something else: an
+  empty chat, an introduction's sheet.
+
+A creature drawn inside a control or as one of a pair is sized by that
+control or pair and is not this rule's (the listening button's 40, the two
+at 56 on an introduction). `test/creature-sizes.test.ts` fails on any other
+number passed as a size.
+
+2026-12-26, the third whole-flow walk, two rulings that had been applied to
+the instance. "Can we make the font consistent across all the experience?"
+was answered root by root for three passes while `body` itself named
+another face; it is answered at `body` now (Law 5). And "it should wear the
+glasses" for the first ask (2026-12-15) reused the review's call and took
+the review's rise with it (Law 6). **When a fix is applied to each place
+that shows the fault, look for the one place that causes it.**
+
+2026-12-26, home at rest. The two-line clamp and the press that shows a save
+whole were asked for on the top of mind; an early guess stands the same
+saves under its sentence, so it has both (`WholeLine` is one surface for the
+two). And "the second line changes its words without a press" was reported
+on one line; the first line did the same thing for the same reason, and so
+did the bar (Law 6). **A fault reported on one line is looked for on every
+line that gets its words the same way.**
+
 ---
 
 ## Law 8 — A control's handler must be reachable, and a test must press it
@@ -353,6 +1165,22 @@ rendered perfectly and did nothing.
 effect** — never that it is on screen. Prefer structure over lookup: a visible
 close on an overlay cannot go stale, because there is no destination to
 resolve.
+
+2026-12-26, the third whole-flow walk: three scripts in `tools/e2e`
+(`journeys.ts`, `when-it-fails.ts`, `source-processing.ts`) pressed classes
+no component renders (`#login-tab-signup`, `.waka-home-bar-pull`,
+`.waka-stream-door`, `.waka-settings-add`, `.jar-char-face`,
+`.waka-reading-open`, `.jar-source-previous`). A script that presses
+nothing proves nothing, and two of the three are wired into CI as blocking
+gates. Repointed to what renders today, by reading the markup, not by
+running them: signing up, counting the archive (by its rows; the sheet
+prints no count), sharing a reading. Marked RETIRED, kept and skipped with
+the reason printed where the journey itself is gone: making an agent from
+the web (`agent-ground`, `make-agent`), the email submit outranking Google
+(`doorway`, which the ruling of 2026-12-06 reversed), and
+`source-processing` as a whole. **A journey that is gone is said to be
+gone, in the run's own output, not left failing or deleted.** Not verified:
+that the repointed journeys pass against a live stack.
 
 ---
 
@@ -428,6 +1256,65 @@ plus instead of Photos and a "···"; no minute under every turn; a line opened
 in chat is a first turn, not a bubble cut by the top of the screen; the lead
 reading is one or two sentences. Where else: anything written by a job, with no
 surface that says it came.
+
+2026-12-26, *"chat experience SUCKs right now"* (generic replies): the server
+held every save the person had made, and a reply could be written without
+touching one. **What was collected must be what answers.** Now a reply is
+held to resting on a save whenever code found one close, quotes are checked
+against the person's own words, an older save comes back as an echo, the
+saves a reply used are returned and shown under it, and a chat opened from a
+line begins with one question about the saves under that line. Where else to
+look: the reflection question and the week reading, which can still be
+written without citing a save.
+
+2026-12-26, the same complaint ruled on (*"the experience project right after
+someone saves is just like not providing immediate opportunities to follow up
+on that, find connections with other things that they saved throughout the
+week or in the past"*): what follows "Saved" is THE EARLIER SAVE ITSELF, drawn
+as the saves list draws a save, with one line why when one stands, on home, on
+the week page, in Back to you and under an opened save (`LinkedSave`). Whether
+there is a link is decided in code (`lib/save-link.ts`); the line must hold a
+word of each save and may claim no time or cause. The reaction's free-standing
+line and the "Close to" pill with its label are gone (Law 4: the save says
+what it is). Of the wait: *"Light while it looks, but also if it found
+nothing, make clear what happened. Also the light should make clear what its
+trying to do so the user has anticipations. But i dont want to kill those
+expectations and anticipation with nothing found every time."* So a cheap
+check runs first with no model: nothing near means no lights and one plain
+line, "Nothing like this yet. I'll keep it close."; something near means the
+lights, with the saves being gone through passing dim under them (motion
+explains; reduced motion keeps the lights only), and that looking always ends
+in a save, with its line or alone. Contradicted, simplicity winning: the
+2026-11-28 ruling that the creature says a reaction line to every save (the
+line is still written and stored, and chat still opens on it; it is no longer
+said), and on home the question now shows only when there is no earlier save.
+Where else: the evening line and the week reading still arrive as words about
+saves without showing the saves.
+
+2026-12-26, the promise in that plain line (*"i dont want to kill those
+expectations and anticipation with nothing found every time"*; people should
+*"want to save all their inspirations in waka and nowhere else"*): "Nothing
+like this yet. I'll keep it close." was said and then never read again, since
+the outcome of a moment was only counted. It is now kept for the save, in its own row
+(`save_moments`, migration 0130, `lib/save-moment.ts`: the outcome, the
+earlier save's id, when it was shown and pressed; never words; it does not
+need the model's line, so a save whose line failed still made the promise
+and can have it kept), and when a later save
+links back to a save that was told that, the moment shows THE PROMISE KEPT:
+the same earlier-save row, lit, and where "Saved" would have stood alone, one
+line in the promise's own words, "The one I kept close." / "가까이 뒀던
+거예요." With a line why, the why is the one line and the light says the
+rest. Compared in screenshots against light alone: in the bubble, which is
+already light, a lit row under "Saved" cannot be told from an ordinary one, so
+the line earns its place; it takes the place of "Saved" and adds nothing to
+the count of things in the bubble. Once per kept save, and only in the moment
+after a save (home, the week page), never as a mark on an opened save. Where
+else: a principle or a top of mind line that a person corrected is not yet
+shown to have been read when the next one is written.
+
+2026-12-26, *"We did a lot of explorations on creating the top of minds but why are they still not wow-inducing?"*: the audit this law asks for, run on every answer a person can give, found that "read" had been met at its weakest. A "Not quite" with the person's own words did reach the writer, as one unlabelled line among twenty verdicts, and moved nothing else: not which signals were picked, not which two saves the next line was written from, not any gate. A dismissal was read by an exact-wording check and by no writer at all, so the same line could come back in other words. A principle the person refused was shown to the proposer under "Principles the person already holds". And a fresh lead the person had just answered could be held unchanged for a week because no new pair of saves qualified. **Read by one consumer is not read: name every place the answer should change the outcome, and the ones where it deliberately does not.** Now (`packages/api/src/lib/person-answers.ts`, section 6 of the top of mind in `docs/generation.md`): a no to a line lowers, and never removes, the signals and saves under it for 30 days; a line they accepted or corrected protects them; the writer is shown their corrections as before and after and the refused lines as never again; a new line that says a refused one again is refused in code; an answered lead is never held; the principle proposer is shown what they refused as refused and how they rewrote as the register to write in. Only the person's own answers, and no added model call. Not verified against a live model. Where else: "I hadn't seen that" (`feedback.novelty`) is still read by no generation; a declined hunch teaches the next hunch and not the top of mind; a top-of-mind line edited in place keeps no "before", so there is nothing to show the writer; the week reading and the evening line have their own answers, not audited here.
+
+2026-12-26, the whole journey's walk: the one answer the entry above left unread was the best one. "No" and "not quite" each changed what was written next; **"yes" changed nothing the person could see, and the line they had just accepted was replaced at the next refresh like any other.** The three answers now read as one rule: no, the line is rewritten and never said again; corrected, it is rewritten using their words; yes, it holds (`acceptedLeadHold` in `packages/api/src/lib/person-answers.ts`: up to 14 days from the yes, twice the 7 an unanswered lead may be held, ending sooner when a save under it goes or they answer it again). This replaces "an answered lead is never held" above, which is still true of a no and a correction. Also from the walk: a lead already said lately, word for word, was held back by a prompt line alone; code refuses it now (`already_said`), with the one retry. Not verified against a live model. Where else: a yes to a line under the lead, and a yes to a signal, hold nothing.
 
 ---
 
@@ -514,6 +1401,27 @@ sentence about themselves wears it. When the top of mind did not, the home
 screen carried two sentences about the same person asking for the same thing
 in two different languages — which is Law 5 as well, arriving by a different
 road.
+
+2026-12-26, *"This design is also just very very ugly"* (the principle card):
+under an open principle stood three grey text links, a fourth ruled off under
+them, and a pencil on a line of its own, in a card floating mid-screen. It was
+this law broken twice. The sentence was the system's claim about the person
+and was shown as settled fact, with the answer ("Not really") one of four
+equal links; and the upkeep (the pencil, the rank arrows) had a row to itself.
+Fixed there: a principle the system writes now ARRIVES as the question, "Is
+this you?", asked by the creature in its bubble on home, one at a time, with
+exactly three answers (Yes, Not quite, No) and Yes the one in full light; the
+Principles place holds the same question above what is held, and answering in
+either place answers both. Until it is answered nothing reads it as a
+principle. A held principle's open card is one row: the one thing to do in
+words, then the marks at the row's far end, and "Not really" behind the
+pencil with the wording. Two of this law's earlier readings moved with it and
+are logged, not hidden: the register here has one primary answer where
+`ClaimSlip` has two peers, and the marks share the answers' row (in another
+register, at its other end) where the law said never the same row. The
+founder's rule that day decided both: simple wins. Where else: any sentence
+the system writes about a person and shows without asking (the top of mind's
+lead, a week's line, an early guess on home).
 
 ## How to use this
 

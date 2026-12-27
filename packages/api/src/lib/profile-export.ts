@@ -26,9 +26,12 @@
 
 import { and, asc, eq, getTableColumns, gte, inArray, isNull, sql } from "drizzle-orm";
 import { deletedShelfCutoff } from "./deleted-shelf.js";
+import { isPrincipleProposed } from "./principle-proposal.js";
 import {conversations,conversationMessages,conversationReplyRequests} from '../db/schema-conversations.js';
 import {principleGenerationSteps} from '../db/schema-principle-work.js';
 import { groupConsents, groupInspirations } from '../db/schema-cohorts.js';
+import { groupPlacementEvents, whoElseFirstShown } from '../db/schema-cohort-sharing.js';
+import { groupReadLedger } from '../db/schema-read-ledger.js';
 import { inspirationNoteOrigins, notes } from '../db/schema-notes.js';
 
 import {
@@ -277,6 +280,26 @@ async function readProfileExport(db: ExportReader, profileId: string) {
     inspirationNoteOrigins: await read(db.select().from(inspirationNoteOrigins).where(eq(inspirationNoteOrigins.profileId, profileId)).orderBy(asc(inspirationNoteOrigins.markedAt), asc(inspirationNoteOrigins.inspirationId))),
     cohortConsents: await read(db.select().from(groupConsents).where(eq(groupConsents.profileId, profileId)).orderBy(asc(groupConsents.acceptedAt), asc(groupConsents.id))),
     cohortPlacements: await read(db.select().from(groupInspirations).where(eq(groupInspirations.profileId, profileId)).orderBy(asc(groupInspirations.createdAt), asc(groupInspirations.inspirationId))),
+    /* What they did with their own sharing: each put-in and take-out, and
+       when they were first shown a classmate's name ("what has to be true", 2). */
+    cohortPlacementEvents: await read(db.select().from(groupPlacementEvents).where(eq(groupPlacementEvents.profileId, profileId)).orderBy(asc(groupPlacementEvents.at), asc(groupPlacementEvents.id))),
+    cohortWhoElseFirstShown: await read(db.select().from(whoElseFirstShown).where(eq(whoElseFirstShown.profileId, profileId)).orderBy(asc(whoElseFirstShown.shownAt), asc(whoElseFirstShown.groupId))),
+    /* The ledger of reads by someone else ("what has to be true", 4): every
+       day a cohort door answered other people with this one in the answer:
+       the cohort, the door, the day, the seat of whoever read (the organizer
+       or a member) and how many readers that was. Which classmate it was is
+       not in the export: that would tell this person what a classmate looked
+       at. Summed by day so a week among 150 classmates still fits. And this
+       person's own reads of others, by door and day, without whom. */
+    cohortReadsOfMe: await read(db.select({ groupId: groupReadLedger.groupId, door: groupReadLedger.door, readBy: groupReadLedger.readerSeat, day: groupReadLedger.day,
+      readers: sql<number>`count(*)::int`, firstAt: sql<Date>`min(${groupReadLedger.at})` })
+      .from(groupReadLedger).where(eq(groupReadLedger.readProfileId, profileId))
+      .groupBy(groupReadLedger.groupId, groupReadLedger.door, groupReadLedger.readerSeat, groupReadLedger.day)
+      .orderBy(asc(groupReadLedger.day), asc(groupReadLedger.groupId), asc(groupReadLedger.door), asc(groupReadLedger.readerSeat))),
+    cohortReadsByMe: await read(db.select({ groupId: groupReadLedger.groupId, door: groupReadLedger.door, day: groupReadLedger.day, people: sql<number>`count(*)::int` })
+      .from(groupReadLedger).where(eq(groupReadLedger.readerProfileId, profileId))
+      .groupBy(groupReadLedger.groupId, groupReadLedger.door, groupReadLedger.day)
+      .orderBy(asc(groupReadLedger.day), asc(groupReadLedger.groupId), asc(groupReadLedger.door))),
     attachments: attachmentRows,
     reflections: reflectionRows,
     reviewSessions: await read(db.select().from(reviewSessions).where(eq(reviewSessions.profileId,profileId)).orderBy(asc(reviewSessions.createdAt),asc(reviewSessions.id))),
@@ -304,7 +327,10 @@ async function readProfileExport(db: ExportReader, profileId: string) {
     topOfMindEntries: entryRows.map((row) => ({ ...row, bodyRevision: row.bodyRevision.toString() })),
     topOfMindEntrySignals: entrySignalRows.map((row) => ({ ...row, statementRevision: row.statementRevision?.toString() ?? null,
       entryBodyRevision: row.entryBodyRevision?.toString() ?? null })),
-    principles: principleRows.map((row) => ({ ...row, statementRevision: row.statementRevision.toString() })),
+    /* Every row leaves with the person, a question they have not answered
+       included, and says which it is: `proposed` is "Is this you?" still
+       open or refused (principle-proposal.ts), never a principle they hold. */
+    principles: principleRows.map((row) => ({ ...row, statementRevision: row.statementRevision.toString(), proposed: isPrincipleProposed(row) })),
     principleSignals: principleCitationRows.map((row) => ({ ...row, statementRevision: row.statementRevision?.toString() ?? null,
       principleStatementRevision: row.principleStatementRevision?.toString() ?? null })),
     principleStatements: principleStatementRows,

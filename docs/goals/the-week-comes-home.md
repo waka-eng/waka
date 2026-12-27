@@ -38,6 +38,61 @@ afterwards.
 > Twelve weeks after they fly home, a student can point to a decision they made
 > and a person they met because of what they kept that week.
 
+## What has to be true
+
+WAKA's long-term idea rests on four assumptions. January is the first chance
+to test each. These are measures, not gates: the gates in Phase 11 stand as
+written. All four are read in one place, `cohort-baseline.ts --assumptions
+<groupId>`, read-only, from stored rows. Each "never" is a rule a test
+enforces.
+
+**1. What someone wants can be read from a small number of deliberate signals.**
+
+- Measure: the share of answered readings marked True or Partly, by how many
+  saves the reading was written from (3 to 4, 5 to 7, 8 to 14, 15 or more) and
+  by language; the share marked "I hadn't seen this".
+- Read from: `week_readings` and `tonight_lines` (the saves read, the answer,
+  the language). The pretend cohort (`tools/eval/cohort.ts`) prints the same
+  breakdown; it is a guide, not proof.
+- Never: a save the person did not deliberately make. No passive capture, and
+  nothing brought in from another source without a choice per item.
+
+**2. People will share what they want when they control who sees it.**
+
+- Measure: per student, the share of saves put in the cohort and the share
+  later taken out; the share of students who share nothing; whether sharing
+  rises after a student first sees who else kept something; consent accepted,
+  declined and withdrawn; accounts erased.
+- Read from: an append-only record of each put-in and take-out, the first
+  showing of who-else per student, `group_consents`, and nameless counts of
+  declines and erasures.
+- Never: a save visible by default. Never anything inferred or shown about a
+  person from saves they kept private.
+
+**3. Groups formed this way last without living in the same place.**
+
+- Measure: pods that met at least twice, split by same-city and
+  different-city pods, and by pods formed from mutual "keep talking" against
+  pods formed from shared saves alone; pods that made something. Read at
+  weeks 1, 4 and 12 after the cohort ends.
+- Read from: `pod_meetings` (with in person or online), a city per student
+  (the city only, never an address), the pod's origin stored when it is
+  approved, and a lasting record that a pod made something.
+- Never: one person's "not now" or one-sided yes shown to another person.
+
+**4. WAKA can be paid for without selling the people in it.**
+
+- Measure: nothing to gate in January. The program-level outcomes report is
+  the candidate thing a program would pay for, so it must exist and be right:
+  counts only, with any figure about fewer than a set number of people held
+  back.
+- Read from: the report itself, and a ledger of every read of a person's data
+  by anyone other than that person.
+- Never: an endpoint, export or report that gives an organizer, host, program
+  or any third party a named student's words, readings or pods unless that
+  student made that exact item visible to them. A test fails if such a path
+  exists.
+
 ## The loop and its rules
 
 The founder, 2026-12-23: when doing is cheap, what is scarce is knowing what
@@ -1362,3 +1417,216 @@ Two founder messages: nothing follows a save, and the top of mind must be a reas
 ### 2026-12-26 — the mission's wording
 
 The founder revised the mission's wording in `AGENTS.md` and `GOAL.md` to "Make ambition portable. Where you spend time shapes what you dare to want. You shouldn't have to stay there to keep it.", because place does matter; the claim is that it need not be permanent. The test and the measure are unchanged.
+
+### 2026-12-26 — "We met today"
+
+The week-4 measure ("pods that met at least once") had a table and a count but nothing wrote to it. A pod's part of the cohort place now has one press, "We met today" / "오늘 만났어요": the pod's, by any member, one meeting however many press, taken back by pressing again within twelve hours. Only that they met is kept. It leaves with the member who pressed it (leaving the pod, or erasure). Behind the cohort flag. **Not shown:** that students will press it; the pretend cohort is a guide, not proof.
+
+### 2026-12-26 — what has to be true: the audit
+
+The founder named four assumptions the long-term idea rests on (section "What has to be true"). Audited against `dev` at `bc8b5305` and the open "We met" pull request. No gate changed.
+
+| Assumption | Measure | Exists today | Smallest change |
+| --- | --- | --- | --- |
+| 1 | saves behind each reading | yes for the week (`week_readings.saves_read`); partly for tonight (`trace.read`, no column) | none; count tonight's from the trace |
+| 1 | True / Partly, and "I hadn't seen this" | yes (`verdict`, `novelty` on both tables) | a query by saves read; today's totals take only students with eight saves or more |
+| 1 | by language | no (the writer reads the profile's language and does not keep it) | a `locale` column on both tables |
+| 1 | the same on the pretend cohort | partly (`tools/eval/cohort.ts` has accuracy by language, not by saves read) | add the breakdown |
+| 1 | never: a save nobody made | partly. No passive job exists. A capture key (`read_capture`) can save for its person with no press per item, and no test holds the rule | a source test that lists every place a save is created |
+| 2 | when a save went in, when it came out | partly (`group_inspirations.created_at`; taking out deletes the row) | an append-only table of put-in and take-out |
+| 2 | who can see this, at a glance | no (only the toggle when saving, and "Yours, in the cohort" inside a talk) | one line on every save |
+| 2 | who viewed my cohort saves, by name | no | a view record written where classmates' saves are served |
+| 2 | consent accepted / declined / withdrawn; erased | partly (accepted and withdrawn kept; declined is only a link; erasure leaves no count) | nameless counts per cohort |
+| 2 | sharing before and after first seeing who-else | no | keep the first showing per student |
+| 2 | never: visible by default | **partly: the toggle starts off, but the week page remembers the last choice, so after one yes the next save starts as visible** | start every save off |
+| 2 | never: anything from private saves | yes (who-else, closeness, meetings, pods and steps all start from cohort-placed saves; held by `who-else.db.test.ts`, `pods.db.test.ts`, `cohort-place.db.test.ts`) | none |
+| 3 | city per student | partly (asked only with the pod yes, free text) | compare cities in a normal form |
+| 3 | "we met", in person or online | partly (the press is in the open pull request; no in person / online) | one column |
+| 3 | pods by how they formed | no (the pod's trace keeps the rule, not whether its members had said "keep talking" to each other) | store the origin at approval, without names |
+| 3 | pods that made something | yes, fragile (`pod_steps.answer = done`; the row goes when a member leaves or a cited save changes) | a lasting record |
+| 3 | read at weeks 1, 4, 12 | partly (`--mission` reads "now") | the three dates from the cohort's end |
+| 3 | never: a one-sided answer shown | yes (`meetings.db.test.ts`, payloads and SQL) | none |
+| 4 | outcomes report, counts only, small groups held back | partly (reading and meeting totals are counts; no floor for small groups) | the report, with a floor |
+| 4 | ledger of reads by others | partly (`consultations` covers personal surfaces; no cohort route writes it) | cohort reads written to it |
+| 4 | never: a named student's words, readings or pods to an organizer | **no: the console's roster names who said yes to a pod and who is in one, and pod proposals carry names, cities and the cohort-placed words behind each pod** | see below |
+
+**Tested least well: assumption 2.** The build cannot say when a save left the cohort, whether anyone looked, or whether seeing who-else changed what a student shares; and its one "never" about defaults is not kept. Assumption 4 has the most serious single finding.
+
+**A decision the code cannot make alone (assumption 4).** The organizer forms pods in the console and today sees names, cities and the cohort-placed lines each proposal rests on. The notice a student agrees to says the organizer sees "who has joined and agreed, and never what you did not put in the cohort": names beside placed words are inside that sentence, but a student did not choose to show the organizer their pod yes or their city. Under the new rule either the notice says so plainly (a new notice version, the founder's wording) or the console forms pods without names. Held for the founder; the test for the rule is written against the outcomes report and every other organizer path now, and lists these two routes as the known exceptions until the ruling.
+
+**For a person's own agent, later (not built).** What would block it today: sharing is a join row with no record of the act or the consent version it was made under; taking out or leaving destroys the record; every cohort route refuses agent and keeper keys, and no key is scoped to "what I shared"; the personal export has placements and consents but not week readings or tonight's lines. The append-only placement record in assumption 2 is made with the act and the notice version on each row so this stays open.
+
+### 2026-12-26 — every save starts private (assumption 2, its "never")
+
+**Found by the audit:** "In the cohort" started off, but the week page remembered the last choice (recorded for the founder on E1 as a choice). After one yes, the next save started as visible, which is a default.
+
+**Changed:** the choice belongs to one save. After a save, and whenever the page opens, the toggle is off. A test holds it (`week-page.test.tsx`). The server never placed a save by itself and still does not; the share door places only when its link says so.
+
+**Check on a phone (dev, with the cohort switch on):** save one thing with "In the cohort" on; the toggle is off again for the next one.
+
+### 2026-12-26 — assumption 1: what a reading was written from, and in which language
+
+**Now recorded:** the language of every week reading and every tonight's line (`locale`, migration 0125; older rows read as `unknown`). The saves read were already kept (`week_readings.saves_read`; tonight's from its trace).
+
+**Now counted** (`readReadingAccuracy`, `lib/cohort-assumptions.ts`): per cohort, readings written, answered, True or Partly, Not true and "I hadn't seen this", by saves read (3 to 4, 5 to 7, 8 to 14, 15 or more) and by language. Every reading counts, not only a student's latest; an evening that stayed silent is not a reading. Counts only; its test prints the result and looks for a name, an id and a word. `--assumptions` prints it (T5).
+
+**The never:** `human-made-saves.test.ts` lists the four places the API creates a save, each with the act behind it, and fails when a fifth appears; no queued job creates one. **Not enforced by a test:** a capture key the person made can post a save for them with no press per item. That is the share shortcut's road too, where the press is in iOS. Whether a key may save at all is the founder's.
+
+**The pretend cohort** (`pnpm eval:cohort`, fake model): the week's reading names the planted want for 15 of 52. All 52 readings were written from 8 to 14 saves, so the pretend cohort says nothing about 3 or 5 saves: its people all keep about the same number. It is a guide, not proof, and for this question not even a guide until personas who keep three and five saves are added.
+
+**Check on a phone:** nothing changes on screen.
+
+### 2026-12-26 — assumption 4, first piece: every organizer route is listed
+
+**The "never":** no endpoint gives an organizer a named student's words, readings or pods unless that student made that item visible to them. `organizer-reads.test.ts` now lists all eleven routes the API serves to an organizer and what each returns (counts, a write, or named students), and fails when a twelfth appears or when another route file starts checking for an organizer.
+
+**Not enforced:** two of them do name students today, the roster (names, who said yes to a pod, who is in one) and the pod proposals (names, city, the words of saves placed in the cohort). They are listed as known exceptions, held for the founder's ruling: new notice wording that says so, or forming pods without names.
+
+**Still to build for assumption 4:** the outcomes report with a small-group floor, and the ledger of every read of a person's data by someone else.
+
+
+
+### 2026-12-26 — assumption 3, first piece: "we met", in person or online
+
+**Now recorded:** `pod_meetings.how` (`in_person`, `online`, or not said; migration 0126). The pod's part of the cohort place has two presses, "We met in person today" and "We met online today"; the one pressed stands, and pressing it takes it back. Nothing else about the meeting is kept: a test sends a place in its stead and is refused.
+
+**Still to build for assumption 3:** the pod's origin stored at approval, cities compared, a lasting "made something", and the reads at weeks 1, 4 and 12.
+
+**Check on a phone (dev, cohort switch on, in a pod):** two presses under the pod's names; press one, it stands alone; press it again, both return.
+
+### 2026-12-26 — assumption 2: what a student did with their own sharing
+
+**Now recorded** (migration 0129, three tables, all behind the cohort switch):
+- each time a save goes into a cohort and each time it comes out (`group_placement_events`): the time, why it came out (taken out by choice, left the cohort, deleted the save), the notice version the student had said yes to, and who did it. Who did it is always the student: the table refuses a line that says otherwise, and refuses any change to a line. Saves already in a cohort got their put-in line, dated when they were placed;
+- the first time a student is answered with a classmate's name (`who_else_first_shown`): the time, for the one who asked. Who was named is not written. Kept when the server answers with a name, on the save's who-else and on a talk's after;
+- two counts per cohort with no person and no time in them (`group_tallies`): "Not now" pressed on the notice, and members who erased their account. A guest swept after its week is not counted.
+
+Nobody is served any of it. The student's own data export carries their lines. Erasing an account removes them.
+
+**The "never" rules, and the test that holds each:**
+- never a save visible by default: `cohort-sharing-scope.test.ts` lists the three acts that place a save (the toggle, the share link that says "cohort", a mark made with the toggle on) and fails when a fourth caller or another insert appears; `cohort-sharing-record.db.test.ts` saves and joins and finds no placement and no line; the page's toggle starting off is held by `week-page.test.tsx` (earlier entry);
+- never anything inferred or shown from a private save: `cohort-sharing-record.db.test.ts` records every statement the record runs and fails if one reads `inspirations`, or looks a save up other than through a placement its owner made; a private save pushed at every writer leaves no row; after a classmate takes a save out, nothing served to another student or to the organizer (nineteen payloads) carries the save, the act or its time; `cohort-sharing-scope.test.ts` fails if a route file, or any file but the four listed, names the three tables. The older tests (`who-else.db.test.ts`, `pods.db.test.ts`, `cohort-place.db.test.ts`) still hold who-else, pods and the cohort place;
+- every way out is written down: the same source test lists each file that removes a placement and fails unless it writes the line; the delete door for a save writes it before the row goes.
+
+**Not enforced by a test:**
+- "shown" is the server answering with a name, not the phone drawing it. A student who never opened the answer still counts as shown;
+- "Not now" counts presses, not people: nothing is kept that could tell one person pressing twice from two people;
+- a cohort removed whole takes its lines with it, so no take-out line is written for that.
+
+**Held for the founder (consent wording, not changed):** the notice says what is kept is "what you save… and when you saved it". It does not say that putting a save in and taking it out are kept with their times, nor the first time who-else was shown. `COHORT_NOTICE_VERSION` and both languages are untouched; whether the notice should say so is the founder's.
+
+**Not built, because the section does not ask for it:** the audit's "who can see this, at a glance" line on every save and "who viewed my cohort saves, by name". The section's "read from" names only the put-in and take-out record, the first showing, the consents and the nameless counts.
+
+**Check on a phone (dev, cohort switch on):** nothing new on screen. "Not now" on the notice still goes home at once. Putting a save in the cohort and taking it out behave as before.
+
+### 2026-12-26 — all four assumptions read in one place (`--assumptions`)
+
+`cohort-baseline.ts --assumptions <groupId>` prints the four for one cohort, read-only, counts only, as far as each is recorded:
+1. readings written, answered, True or Partly, Not true and "I hadn't seen this", by saves read and language;
+2. students by how much of what they saved they put in (nothing saved, none, under half, half or more); saves made, put in, still in, and out by choice, by leaving or by deleting; students who took one out; saves made and put in before and after the first showing of who else; the notice said yes to, withdrawn, "Not now" pressed, accounts erased;
+3. pods, members in a pod, pods that met on two or more days, pods that made something, meeting days in person and online;
+4. nothing yet: it says the ledger is not recorded.
+
+**The floor** is five, the one `--moments` uses. A cohort of fewer than five students prints nothing. A count of people from one to four prints as "fewer than 5", and when one part of a split is that small every part of the split is held back, so it cannot be worked out by taking away. A row of readings that fewer than five students stand in is not printed. A pod figure about fewer than five people is held back. Fixture tests in `cohort-assumptions.db.test.ts` print the page and look for an id, a name and a word.
+
+**To read with care:** who else is only ever shown to a student who has already put a save in, so "before the first showing" is never nothing. Before and after is a guide, not proof. Sums of saves (not people) are printed whole once the cohort has five students.
+
+**Not recorded yet, so not printed:** same city or different, how each pod formed, a lasting "made something", the reads at weeks 1, 4 and 12 (assumption 3); the ledger of reads by others (assumption 4).
+
+
+### 2026-12-26 — pick your own of three: a paper test for January 10
+
+**Why.** "True" on a line proves little: a kind, general line earns it too. The test a general line cannot pass is being picked out of three. Nothing could run that test until now.
+
+**Built, as a test tool only (no screen, no migration, no model call, nothing written to the database):** `packages/api/scripts/pick-of-three.ts`, two commands. How to run the day, what to say and what not to say: `docs/operations/pick-of-three.md`.
+- `sheets`: for the profiles given (or a cohort's members), one printable page pair per person in their reading language. Page one: three lines in random order, their own and two foils, and "which one is yours?". Page two, handed over after the pick: their real line and three answers (true and I knew it, true and I hadn't seen it, not true). A sheet carries a random code, never a name, address or id. The key (code to person, and which place was real) is written only where the tester says.
+- `readout`: from the filled-in results, counts against the bars with the exact chance of doing as well by guessing. Five people: at least 4 of 5 (guessing reaches that 4.5% of the time; 3 of 5, 21%). Cohort: 50% pick their own, 25% "true and hadn't seen it", at most 10% "not true"; the floor of five applies, the one `--moments` uses.
+
+**The line on the sheet** is read with the same read the student's phone makes, so a line the app is holding back is not printed.
+
+**The "never", and the test that holds each:**
+- never another participant's words on a sheet unless asked for: `pick-of-three.test.ts` builds fifty sets of sheets and finds only the person's own line and pretend lines on each;
+- never a write, never a person who was not named: `pick-of-three.db.test.ts` writes down every statement the read sends on a read-only connection; each is a read, none carries an id belonging to anyone else, and a write on that connection is refused;
+- the key is written once, outside the sheets folder, and not over an existing file (source test).
+
+**Foils** are about no real person: 16 lines in each language written for the pretend cohort (`pick-of-three-foils.ts`) and the eval fixtures' readings, matched to the person's line by language, number of sentences and length. Fewer than two usable foils for anyone stops the run.
+
+**To read with care:**
+- the pretend lines were written by hand in the lead's shape, not by the lead writer. A real line that sounds different can be picked by its sound;
+- pretend foils are about other topics, so a pass says "this line is about my things", not yet "only I would recognise it". A fail is the strong result.
+
+**Held for the founder (not decided, not built past a switch):**
+1. whether one student's line may be shown to another as a foil. `--foils-from-participants` exists, is off unless typed, and prints a consent warning;
+2. whether a three-card pick is a moment in the app;
+3. a paid run of the real writer over the pretend cohort to make better foils (`--foil-file` takes them).
+
+**Checked** on fixtures and a real local database, and by printing five sheets to paper size. **Not checked:** real students' lines; whether today's leads are long enough to find neighbours (a Korean line under about 14 letters has none and stops the run).
+
+**Check on a phone:** nothing changes on screen.
+
+### 2026-12-26 — assumption 4: the ledger of reads by others, and the outcomes report
+
+**Now recorded** (migration 0131, one table, behind the cohort switch):
+- every time a cohort door answers somebody with another person in the answer (`group_read_ledger`): whose data it was, who read it, in which seat (the organizer's or a member's), through which door, on which day. A read by a classmate is a line as much as a read by the organizer: the section says "anyone other than that person". One line per person, reader, door and day: the first read of a day is the line, a second the same day adds nothing. A line holds ids, a door's name and a time, never a word;
+- the line is written at the door, from what was actually served. One piece of code stands in front of every cohort route, looks at the answer, and writes a line for each person in it other than the asker before the answer leaves. If the line cannot be written the answer is not served; a route that names a person without being a listed door is refused.
+
+The table refuses any change to a line except the reader's id going blank when the reader erases their account. Erasing the person who was read removes their lines. Their own data export carries them, summed by day: the cohort, the door, the seat of whoever read, and how many readers. Nobody else is served any of it.
+
+**The outcomes report** (`GET /api/groups/:groupId/outcomes` for the organizer, and `cohort-baseline.ts --outcomes <groupId>`): how many of the cohort's students saved, put a save in the cohort, were given a reading, answered one, said True or Partly, were introduced to a classmate, both said "keep talking", are in a pod, are in a pod that met on two or more days, are in a pod that made something. Counts of students only.
+
+**The floor** is five, the one `--moments` and `--assumptions` use. A figure about one to four students is held back. So is a figure that leaves one to four out, of the whole cohort or of the figure it is part of: "28 of 30 saved" is a figure about two people, and "six answered" beside "six were given one" of ten says four were given none. A cohort of fewer than five students shows nothing.
+
+`--assumptions` now prints assumption 4 from these: the report, then the ledger by door and seat (people read, lines), a door fewer than five people were read through held back.
+
+**The "never" rule, and the test that holds each part:**
+- no endpoint, export or report gives an organizer a named student's words, readings or pods: `organizer-reads.test.ts` lists the twelve organizer routes (the report is the twelfth, as counts) and fails on a thirteenth; `read-ledger.db.test.ts` holds the report's payload to no person, no id but the cohort's, no word, and the floor, and holds that a student and a signed-out caller are refused it;
+- every read of a person by someone else is written down: `read-ledger.db.test.ts` calls every cohort door as the organizer and as a student and, for each answer, finds a line for every person in it; it fails if a door on the list is not called, if a name is served without the id the door finds people by, if a second read the same day adds a line, or if an answer is served when the line could not be written; `read-ledger-scope.test.ts` lists every cohort route as naming another person or not and fails on a new one, and fails if the door is not mounted in front of all of them;
+- the ledger is the person's: `read-ledger-scope.test.ts` fails if a route file, or any file but the four listed, names the table, or if any code rewrites or deletes a line; `read-ledger.db.test.ts` holds the trigger, the export (own lines only, no classmate's id), and both erasures.
+
+**Not enforced by a test:**
+- the two held doors still name students to the organizer (the roster: names, who said yes to a pod, who is in one; pod proposals: names, city, the placed words behind each pod). Every read through them is now a line the student can ask for. Whether they may name students at all is still the founder's ruling;
+- a route file other than the cohort one that served one person's data to another would not pass the door. `organizer-reads.test.ts` fails when another route file checks for an organizer; nothing fails for a new cross-person route elsewhere;
+- the door finds a person by `profileId`. A payload that named somebody with no id beside the name would pass unrecorded; the test checks every door that exists today, not one written later without being called there;
+- the ledger says who read whom on which day, not how many times;
+- the organizer's older totals (`reading-totals`, `meeting-totals`) are counts with no floor. The console draws them; the floor is on the report and on `--assumptions`;
+- reads outside the API (someone with the database) are not in it.
+
+**Depends on the founder's ruling on names:** nothing in the build. If the console may keep names, the roster and proposals stay doors and keep writing lines. If pods are formed without names, those payloads lose their `profileId`s, write no lines, and the two routes move from `named` to `counts` in `organizer-reads.test.ts`.
+
+**Held for the founder:**
+- the notice (wording and version untouched) does not say that reads are written down, nor that a student can ask for the record of who read them;
+- a student's export says a member read them, not which classmate: naming the classmate would tell one student what another looked at. Whether a student may see that is a decision about classmates' privacy;
+- the report has no screen. The organizer's console does not draw it, because that needs new words in both languages.
+
+**Check on a phone (dev, cohort switch on):** nothing new on screen. The cohort place, who-else, a talk's page, the pod and the console open as before. If any of them shows trouble where it did not, the ledger refused a read: tell me which screen.
+
+### 2026-12-26 — assumption 3: how a pod formed, its cities, a lasting "made something", and the three reads
+
+**Now recorded** (migration 0132, one table, `pod_lasting`, behind the cohort switch, with no person in it):
+- when the organizer approves a pod: how it formed, `mutual` when at least two of its members had both said "keep talking" to each other, `shared_saves` otherwise; and its cities, `same` when every member gave a city and it is one city, `different` when two members gave different ones, `not_said` otherwise. The cities are compared in a normal form (서울 / Seoul / 서울시 / "Seoul, Korea" are one city) and are not kept in the row;
+- the first time a pod says it has done its step. The step itself still goes when a member leaves; this stays. If the pod presses "Not for me" afterwards it is taken back, as on the step. Pods that had already said done got their row in the migration.
+
+A pod approved before today reads as "older than the record": how it formed was not kept and cannot be worked out now.
+
+**Now counted** (`--assumptions`, section 3): pods, pods that met on two or more days and pods that made something, now and at weeks 1, 4 and 12 after the cohort's last talk ended; each split by same city, different cities, city not said, and by from both saying "keep talking" or from shared saves alone. A week that has not come prints "not yet". `--to` reads as of another day. The floor of five people applies to every figure, and a split is held back whole when one part of it is fewer than five people. The program's report counts "made something" from the lasting record too.
+
+**The reads at weeks 1, 4 and 12 are worked out, not stored.** Each is counted from the times on rows that still stand: pods approved by that week, meeting days between the cohort's end and that week, "made something" said by then. Nothing new is written on those three days, because nothing in the build runs by the calendar for a cohort and adding that is its own piece of work.
+
+**The "never" rule, and the test that holds it:** one person's "not now" or one-sided yes is never shown to another person.
+- `pod-lasting.db.test.ts`: one "keep talking" against a "not now", one against silence, and a both-sided pair whose other half is outside the pod, each leave the pod `shared_saves`; afterwards nothing served to either of them, to a pod-mate, to a bystander or to the organizer (twenty-five payloads) carries the other person's answer or any word of the record; the row holds no person, no city and no word, and still holds none after a member erases;
+- `pod-lasting.test.ts`: the writer is handed both-sided pairs only and names no table an answer, a yes or a save lives in; only the four listed files name the table and no route file does;
+- `meetings.db.test.ts` (earlier) still holds the meetings themselves, on payloads and SQL.
+
+**Not enforced by a test:**
+- "met at least twice" is not lasting. A "we met" leaves with the member who pressed it (the ruling in "We met today"), so a read made after that member left or erased counts fewer meetings than a read made on the day would have. `cohort-assumptions.db.test.ts` shows it happening. Keeping a nameless copy of a meeting day would close it and would change that ruling: the founder's;
+- the people counted for the floor are a pod's members now, not at week 1 or 4;
+- a count of `mutual` pods says that somewhere in those pods two people both said yes. It is printed only for five people or more, and both of them already know. Nothing prints a one-sided answer in any form;
+- cities are compared by spelling with a short list of cities written in both languages. Two spellings outside the list ("Pangyo" and "판교") read as different cities.
+
+**Skipped, because it needs a decision or new words:**
+- "a city per student": the city is still asked only with the pod yes, as free text. A student in no pod has none. Asking everyone needs a new question on screen in both languages;
+- the organizer's console does not show any of this. It would need new words.
+
+**Also found, not changed:** in `--assumptions`, sections 2 and 3 hold back a count of one to four people but not a count that leaves one to four out ("members in a pod: 8" of 10 students). The new report holds back both. Making the older sections do the same changes figures already printed for assumption 2, so it is left for a ruling.
+
+**Check on a phone (dev, cohort switch on):** nothing new on screen. In a pod with a step, press Done, then Not for me, then Done: it behaves as before. In the console, approving a pod behaves as before.

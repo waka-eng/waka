@@ -7,34 +7,29 @@
  * an inspiration; an agent’s page explains its own memory without asking
  * the person to write into it. Generator drafts are never previewed here.
  */
-import { useEffect, useState, type MutableRefObject, type ReactNode } from "react";
+import { useEffect, useState, type MutableRefObject } from "react";
 
 import { Companion, type CompanionHandle } from "./Companion";
-import { REST_BLEED } from "../character/raster";
 import { fetchSignals, type ApiPrincipleStatus, type ApiSignal } from "../lib/api";
 import { formatMessage, t, type SupportedLocale } from "../lib/locales";
 import { principleReviewMessage } from "../lib/principle-review-message";
 import { readProfileText, writeProfileText } from "../lib/profile-storage";
 import { numWords } from "../lib/words";
 import { BreathWords } from "./BreathWords";
+import { CREATURE_PRESENT } from "../character/sizes";
 
 /** Maximum number of patterns shown on the card. Eligibility comes from the server. */
 const GROUND_SEATS = 3;
 
 type Phase = "loading" | "ready" | "failed";
 
-/** The creature's row, for the star that stands level with it: `--being`
-    is the body's box, and `--being-box` the box the creature takes in the
-    row, its light's square: four times the drawn box (`.waka-companion` in
-    `claims.css`), the drawn box being the body plus its nub bleed on each
-    side (`Companion`). Layout arithmetic, never a measurement. */
-export function beingRow(size: number, being: number): Record<string, string> {
-  return { ["--being"]: `${being}px`, ["--being-box"]: `${(size + Math.ceil(size * REST_BLEED) * 2) * 4}px` };
+/** The creature's row: `--being` is the body's box, which the row's margins
+    stop short of (`.waka-ground-being`). Layout arithmetic, never a measurement. */
+export function beingRow(size: number): Record<string, string> {
+  return { ["--being"]: `${size + 2}px` };
 }
 
-export function PrinciplesGround({ homeMark = null, creature, locale, profileId, whose = "own", heldAt = null, principleStatus, onChat, onNewSave, newSaveLabel }: {
-  /** The star home, stood in the creature's row (see `PrinciplesOverlay`). */
-  homeMark?: ReactNode;
+export function PrinciplesGround({ creature, locale, profileId, whose = "own", heldAt = null, principleStatus, onChat, onNewSave, newSaveLabel }: {
   /** Filled with the waiting creature's handle (see `PrinciplesOverlay`). */
   creature?: MutableRefObject<CompanionHandle | null>;
   locale: SupportedLocale;
@@ -106,11 +101,8 @@ export function PrinciplesGround({ homeMark = null, creature, locale, profileId,
     }
   }, [phase, lit, profileId]);
 
-  /* With no creature drawn yet, the star home heads the page on its own row
-     (see `PrinciplesOverlay`). */
-  const markRow = homeMark ? <div className="waka-principles-home-row">{homeMark}</div> : null;
   if (phase === "loading") {
-    return <>{markRow}<p className="waka-over-status" role="status">{say("worldGroundLoading")}</p></>;
+    return <p className="waka-over-status" role="status">{say("worldGroundLoading")}</p>;
   }
   if (phase === "failed") {
     /* A FAILED READ SAYS IT FAILED. This used to fall back to "no principles
@@ -119,13 +111,8 @@ export function PrinciplesGround({ homeMark = null, creature, locale, profileId,
        dead connection told that person their thinking had added up to
        nothing, with no way to find out otherwise. */
     return (
-      <>
-        {markRow}
-        <p className="waka-over-status" role="alert">{say("worldGroundFailed")}</p>
-        <button type="button" className="waka-over-retry" onClick={() => setAttempt((n) => n + 1)}>
-          {say("worldRetry")}
-        </button>
-      </>
+      <p className="waka-over-status" role="alert">{say("worldGroundFailed")}{" "}
+        <button type="button" onClick={() => setAttempt((n) => n + 1)}>{say("worldRetry")}</button></p>
     );
   }
 
@@ -150,7 +137,7 @@ export function PrinciplesGround({ homeMark = null, creature, locale, profileId,
     <section className="waka-ground" aria-label={say(agent ? "worldGroundLabelAgent" : "worldGroundLabel")}>
       <div
         className={`waka-ground-hero${count > 0 ? " waka-ground-hero--stirring" : ""}${count >= GROUND_SEATS ? " waka-ground-hero--ready" : ""}`}
-        style={{ ["--charge" as string]: charge, ...beingRow(104, 106), ...(heldAt ? { translate: `${heldAt.dx}px ${heldAt.dy}px` } : {}) }}
+        style={{ ["--charge" as string]: charge, ...beingRow(CREATURE_PRESENT), ...(heldAt ? { translate: `${heldAt.dx}px ${heldAt.dy}px` } : {}) }}
       >
         {/* THE HOME SCREEN'S OWN BUBBLE. Founder, 2026-10-15, of this one
             beside the home screen's: "this also looks different. use exact
@@ -175,10 +162,9 @@ export function PrinciplesGround({ homeMark = null, creature, locale, profileId,
             </span>
           ) : null}
         </div>
-        <span className="waka-ground-being" data-crossing-target="104" style={{ ["--being" as string]: "106px", ...(heldAt ? { scale: String(heldAt.scale) } : {}) }}>
-          <Companion size={104} handle={creature} />
+        <span className="waka-ground-being" data-crossing-target={CREATURE_PRESENT} style={{ ["--being" as string]: `${CREATURE_PRESENT + 2}px`, ...(heldAt ? { scale: String(heldAt.scale) } : {}) }}>
+          <Companion size={CREATURE_PRESENT} handle={creature} />
         </span>
-        {homeMark}
       </div>
       {/* STRIPPED: the card's definition ("A principle is a guide…"), the
           how line ("When patterns repeat…") and the foot ("Your first

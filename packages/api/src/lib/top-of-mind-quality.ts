@@ -79,6 +79,14 @@ export function readingMatchesLocale(text: string, locale: SupportedLocale): boo
     : latin > 0 && latin >= letters * 0.8;
 }
 
+/* ONE SENTENCE OVER THE SAVES (founder, 2026-12-26: "this current top of
+   mind feels so complex and not wow"). The lead no longer carries the saves
+   in words: they are shown under it. So it is one sentence of about this
+   many words in English, or about this many characters in Korean. Asked of
+   the writer and flagged by the judge; not a hard gate, so a reading
+   written before this still stands until its next rewrite. */
+export const READING_LEAD_MAX_WORDS = 18;
+export const READING_LEAD_MAX_KOREAN_CHARS = 40;
 /** At most one quoted span of the person's own words per entry, of at most this many words. */
 export const READING_QUOTE_MAX_WORDS = 8;
 /** An entry is a copy when one source makes up more than this share of it. */
@@ -428,6 +436,8 @@ function feedbackFor(code: string, locale: SupportedLocale): string {
       return 'Cite only signal ids from the supplied list, and only signals whose saves really carry the entry.';
     case 'unresolved_conflict': return 'A contested signal may appear only in a tension that cites both of its sides.';
     case 'human_choice': return 'Do not repeat wording the person dismissed or already kept.';
+    case 'refused_line': return 'This says again, in other words, a line the person said no to. Write about something else these saves show, with different details; never a paraphrase of a refused line.';
+    case 'already_said': return 'This is, word for word, a line already said to this person lately. Say something these saves show that has not been said, with different details.';
     case 'language': return `Write every body, belief and prompt in natural ${language}.`;
     case 'single_source': return 'Connect at least two different saves in each entry; signals from one save count as one.';
     case 'copied_source': return 'Do not copy a sentence from a save. Use your own words, with at most one quote of eight words or fewer.';
@@ -437,6 +447,7 @@ function feedbackFor(code: string, locale: SupportedLocale): string {
     case 'grounding': return 'Remove every event, person, action, habit or quote the saves do not show. Interpretation may stay.';
     case 'synthesis': return 'Name what two or more saves share instead of restating one of them.';
     case 'generic': return 'It would be true of almost anyone. Name the particular thing, act, place or phrase these saves share.';
+    case 'collision_detail': return 'The lead must be written from the two chosen saves only and carry one concrete word or short phrase from EACH of them, in that save\'s own words (a name, an object, a place, a number). A different one for each save.';
     case 'empty': return 'Return at least the lead entry: the sharpest specific shape across these saves.';
     default: return 'Rewrite the lead so it passes every rule in the instruction.';
   }

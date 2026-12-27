@@ -87,7 +87,6 @@ function ToolCard({ locale, profile, tool, name, live, reads, open, onToggle, on
           <span>{name}</span>
           <span className="waka-connect-tool-status">{status}</span>
         </span>
-        <span className="waka-connect-tool-act">{live ? '' : say('connectAction')}<span className="waka-settings-chevron" aria-hidden="true">{open ? '⌄' : '›'}</span></span>
       </button>
       {open ? live ? <Connected locale={locale} profile={profile} live={live} reads={reads} onChanged={onChanged} />
         : tool ? <Steps locale={locale} profile={profile} tool={tool} name={name} onChanged={onChanged} /> : null : null}

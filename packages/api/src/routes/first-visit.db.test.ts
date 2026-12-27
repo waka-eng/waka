@@ -197,7 +197,11 @@ describe('a first visit', () => {
     setDefaultModelProviderForTests({ reactToSave: async () => ({ line: 'A one chair studio. Small on purpose?', anchor: 'chair', connectsTo: [] }) } as unknown as ModelProvider);
     await t.sql`UPDATE background_jobs SET run_after = now() + interval '1 day' WHERE type <> 'react_to_save'`;
     await drainBackgroundJobs({ limit: 5, now: new Date(Date.now() + 1000) });
-    expect(await (await browser.get(`/api/inspirations/${ids[0]}/reaction`)).json()).toMatchObject({ phase: 'ready', line: 'A one chair studio. Small on purpose?' });
+    /* The line is written and kept; the route sends what there is to show
+       for it, and with no earlier save to link there is nothing (founder,
+       2026-12-26: the earlier save itself, or nothing past "Saved"). */
+    expect(await (await browser.get(`/api/inspirations/${ids[0]}/reaction`)).json()).toEqual({ phase: 'ready', outcome: null, link: null, ask: null });
+    expect(await t.sql`SELECT line FROM save_reactions WHERE inspiration_id=${ids[0]!}`).toMatchObject([{ line: 'A one chair studio. Small on purpose?' }]);
     expect(await (await browser.get(`/api/inspirations/${ids[2]}/reaction`)).json()).toEqual({ phase: 'none' });
   });
 

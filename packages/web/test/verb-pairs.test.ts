@@ -121,11 +121,14 @@ const REGISTER: Record<string, string> = {
   answerTonightLine: "RULED: one answer per evening's line, the student's own; pressing another answer replaces it (plan F1)",
   answerWeekReading: "RULED: one answer per reading, the student's own; pressing another answer replaces it (plan F2)",
   decidePodProposal: "RULED: an approved pod's way back is each member's own: leaving the cohort leaves its pods, and erasing the account does the same; a rejected proposal is gone, and asking again proposes afresh",
+  declineCohort: "RULED: pressing Not now on a cohort's notice adds one to a count that holds no person and no time, so there is nobody's press to take back; the way to join after all is the same link and a yes (`the-week-comes-home`, what has to be true, 2)",
   joinCohort: "RULED: the way back is leaving (POST /api/groups/:id/leave), which removes the seat, withdraws the consent and takes every save out of the cohort; erasing the account does the same. The phone surface's Leave is in the cohort place (`CohortPlace`, task E4 of `the-week-comes-home`)",
   answerInWords: "RULED: the person's own words, added to a save they made and shown under it from then on (founder, 2026-12-26); deleting the save takes them too",
   answerSaveReaction: "RULED: one press keeps a reading WAKA offered as the save's reflection (founder, 2026-12-06); it is read as a nod, weaker than the person's words, so a chat correction or an edit of the save outranks it, and deleting the save takes it too. No unpick: the row says what was kept, and the question closes",
+  markLinkOpened: "RULED: counts that the person opened the earlier save the moment after a save showed (founder, 2026-12-26), by outcome and with no id; nothing they wrote changes and nothing is stored about the save, so there is nothing to undo",
   markReactionSaid: "RULED: records that the creature said a save's reaction, so it is said once (founder, 2026-11-28); nothing the person wrote changes, and the reaction itself stays bound to its chat",
   answerHunch: "RULED: answers the creature's guess from the first saves; Yes is the same 'true' a person files on a signal (retracted on the signal's own card), and Not quite writes the person's words, which the next hunch honours and the next reading replaces",
+  setPodMet: "RULED: its own way back: pressing again takes it back (`met: false`); leaving the pod or erasing the account takes the presser's with them",
   revokeProfileKey: "RULED: revocation is permanent; create a new key for the same profile to reconnect",
   revokeSession: "RULED: disconnect ends a credential without deleting memory; reconnect requires fresh consent through the login instructions in Settings",
   // the archive
@@ -259,6 +262,13 @@ const REGISTER: Record<string, string> = {
      RULED, which is the outcome this gate was holding the question open
      for. */
   createConversation: "deleteConversation",
+  /* 2026-12-26: a chat opened from a line is made at once so WAKA can ask its
+     opening question. It is a chat like any other and is erased the same way;
+     until the person answers, it is not listed among past chats at all. */
+  openConversationWithQuestion: "deleteConversation",
+  /* SAVING A MESSAGE'S WORDS FROM THE CHAT (2026-12-26) adds no verb: the
+     panel calls `createInspiration`, whose partner is `deleteInspiration`
+     on the save itself. */
   deleteConversation: "createConversation",
   requestConversationReply: "stopConversationReply",
   stopConversationReply: "RULED: stops an in-flight reply. Retry reply is available only for failed attempts; a stopped reply stays stopped and the composer remains available.",

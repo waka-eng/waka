@@ -1,0 +1,206 @@
+/**
+ * ═══ WHAT A CHAT REPLY MAY BE, DECIDED IN CODE (founder, 2026-12-26) ═══════
+ *
+ * "chat experience SUCKs right now". Asked what was worst (generic replies,
+ * slow replies, replies too long, the screen itself): "Literally all of
+ * this". The rulings that day: chat is for THINKING WITH MY SAVES, in the
+ * voice of a sharp friend, ONE TO THREE SENTENCES, and from a line WAKA
+ * opens with ONE sharp question about the tension in the saves under it.
+ *
+ * The instruction asks the writer for all of that. This file is what holds
+ * when the writer does not listen: every rule here is checked on the words
+ * that came back, a reply that breaks one is asked for once more with the
+ * reason, and if it is broken again the reply is mended here (the quote
+ * that is in no save goes with its sentence, the fourth sentence goes, the
+ * list becomes prose) or, for the opening question, not shown at all, so
+ * the person speaks first. Nothing here calls a model, a database or a
+ * clock: the same words in give the same verdict out.
+ */
+import { FORMAL_KO, GENERIC_ASK, hasContentWord, lineIsKorean } from './save-reaction-gates.js';
+import type { ConversationOpenerInput, ConversationOpenerResult, ConversationReplyInput, ConversationReplyResult } from './model-provider.js';
+
+export const REPLY_LIMITS = {
+  sentences: 3, words: 60, hangul: 120,
+  /* "Unless the person explicitly asked for more detail in their last
+     message": still bounded, so a page is never a turn. */
+  detailSentences: 10, detailWords: 240, detailHangul: 480,
+  /* A kind line that brings it back to their saves, and nothing more. */
+  declineSentences: 2, declineWords: 34, declineHangul: 70,
+  citations: 2,
+} as const;
+export const OPENER_LIMITS = { words: 22, koreanCharacters: 64, detailMin: 2, detailMax: 60 } as const;
+
+export type ReplyProblem = 'long' | 'quote' | 'citation' | 'ungrounded' | 'two_questions' | 'formal';
+export type OpenerProblem = 'not_a_question' | 'long' | 'no_detail' | 'repeats_line' | 'yes_no' | 'generic' | 'about_the_app' | 'language' | 'formal' | 'shape';
+
+const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i;
+const HANGUL = /[가-힣]/gu;
+/* A quoted span. Straight single quotes are apostrophes, so they are not one. */
+const QUOTED = /“([^”]{2,})”|"([^"]{2,})"|「([^」]{2,})」|『([^』]{2,})』|‘([^’]{2,})’/gu;
+const fold = (text: string) => text.normalize('NFKC').toLocaleLowerCase().replace(/[\s\u00a0]+/g, ' ').replace(/[“”"‘’'「」『』]/g, '').trim();
+const core = (text: string) => fold(text).replace(/^[\s.,!?…·:;-]+|[\s.,!?…·:;-]+$/g, '');
+
+/** Whether their last message asks, in words, for more than a short turn. */
+export function replyAsksForDetail(latest: string): boolean {
+  return /\b(?:more detail|in detail|detailed|elaborate|explain (?:more|further|fully|in full)|at length|longer (?:answer|reply|version)|step[- ]by[- ]step|go deeper|full(?:er)? (?:answer|explanation|picture)|list (?:them|all|out|every)|(?:give|make|write) me a list|walk me through)\b/i.test(latest)
+    || /자세히|자세하게|길게|더 설명|구체적으로|상세히|상세하게|하나하나|목록으로|리스트로|전부 다|다 말해|풀어서/u.test(latest);
+}
+
+/** Lists, headings and emphasis marks out; with `keepLines` a requested list stays one item a line. */
+export function tidyReplyText(text: string, keepLines = false): string {
+  const lines = text.replace(/\r/g, '').split('\n').map(line => line
+    .replace(/^\s{0,3}#{1,6}\s+/u, '')
+    .replace(/^\s*(?:[-*•·]|\d{1,2}[.)])\s+/u, '')
+    .replace(/\*\*([^*]+)\*\*/gu, '$1').replace(/__([^_]+)__/gu, '$1').replace(/`([^`]+)`/gu, '$1')
+    .trim()).filter(Boolean);
+  return (keepLines ? lines.join('\n') : lines.join(' ')).replace(/[ \t]{2,}/g, ' ').trim();
+}
+
+export function replySentences(text: string): string[] {
+  return text.split(/\n+/u).flatMap(line => line.match(/[^.!?。？！…]+(?:[.!?。？！…]+["”’」』)]*|$)/gu) ?? []).map(part => part.trim()).filter(part => /[\p{L}\p{N}]/u.test(part));
+}
+export function replyLength(text: string): { sentences: number; words: number; hangul: number } {
+  return { sentences: replySentences(text).length, words: (text.match(/[A-Za-z0-9][A-Za-z0-9'’-]*/g) ?? []).length, hangul: (text.match(HANGUL) ?? []).length };
+}
+type Bounds = { sentences: number; words: number; hangul: number };
+function boundsFor(kind: ConversationReplyResult['kind'], detail: boolean): Bounds {
+  if (kind === 'decline') return { sentences: REPLY_LIMITS.declineSentences, words: REPLY_LIMITS.declineWords, hangul: REPLY_LIMITS.declineHangul };
+  return detail ? { sentences: REPLY_LIMITS.detailSentences, words: REPLY_LIMITS.detailWords, hangul: REPLY_LIMITS.detailHangul }
+    : { sentences: REPLY_LIMITS.sentences, words: REPLY_LIMITS.words, hangul: REPLY_LIMITS.hangul };
+}
+const over = (text: string, bounds: Bounds) => { const size = replyLength(text); return size.sentences > bounds.sentences || size.words > bounds.words || size.hangul > bounds.hangul; };
+const whole = (reply: Pick<ConversationReplyResult, 'answer' | 'followUpQuestion'>) => reply.followUpQuestion ? `${reply.answer} ${reply.followUpQuestion}` : reply.answer;
+
+/** What a reply may quote: every source it was shown, and what the person wrote in this chat. */
+function groundsOf(input: ConversationReplyInput): string[] {
+  return [...input.sources.map(source => source.text), ...input.history.filter(row => row.role === 'user').map(row => row.content),
+    ...(input.applicationOpening?.text ? [input.applicationOpening.text] : [])].map(fold);
+}
+/** Quoted words that are in nothing the person saved or said. */
+export function unsupportedQuotes(text: string, input: ConversationReplyInput): string[] {
+  const grounds = groundsOf(input), missing: string[] = [];
+  for (const match of text.matchAll(QUOTED)) {
+    const quote = core(match[1] ?? match[2] ?? match[3] ?? match[4] ?? match[5] ?? '');
+    if (quote.length >= 2 && !grounds.some(ground => ground.includes(quote))) missing.push(match[0]);
+  }
+  return missing;
+}
+const citationHolds = (citation: { sourceNumber: number; quote: string }, input: ConversationReplyInput) =>
+  Number.isInteger(citation.sourceNumber) && Boolean(input.sources[citation.sourceNumber - 1]?.text.includes(citation.quote));
+
+/**
+ * The reply with its marks tidied, and every rule it still breaks. An empty
+ * list is a reply that may be shown as it stands.
+ */
+export function judgeConversationReply(result: ConversationReplyResult, input: ConversationReplyInput): { reply: ConversationReplyResult; problems: ReplyProblem[] } {
+  const detail = replyAsksForDetail(input.history.at(-1)?.content ?? ''), kind = result.kind === 'decline' ? 'decline' as const : 'reply' as const;
+  const reply: ConversationReplyResult = { kind, answer: tidyReplyText(result.answer, detail), followUpQuestion: result.followUpQuestion ? tidyReplyText(result.followUpQuestion) : null,
+    citations: kind === 'decline' ? [] : result.citations };
+  const problems: ReplyProblem[] = [], text = whole(reply);
+  if (over(text, boundsFor(kind, detail))) problems.push('long');
+  if (unsupportedQuotes(text, input).length) problems.push('quote');
+  const held = reply.citations.filter(citation => citationHolds(citation, input));
+  if (held.length !== reply.citations.length || new Set(reply.citations.map(row => row.sourceNumber)).size !== reply.citations.length) problems.push('citation');
+  if (kind === 'reply' && input.groundingExpected && input.sources.length > 0 && held.length === 0) problems.push('ungrounded');
+  if ((text.match(/[?？]/gu)?.length ?? 0) > 1 && !detail) problems.push('two_questions');
+  if (FORMAL_KO.test(text.replace(QUOTED, ' '))) problems.push('formal');
+  return { reply, problems };
+}
+
+/** What the writer is told when asked once more. Plain sentences, one per rule broken. */
+export function replyRepairLines(problems: readonly ReplyProblem[], input: ConversationReplyInput): string[] {
+  const detail = replyAsksForDetail(input.history.at(-1)?.content ?? '');
+  const says: Record<ReplyProblem, string> = {
+    long: detail ? 'It was too long even for a detailed answer. Cut it to the few sentences that matter.' : 'It was too long. At most three short sentences in all, about 60 English words or 120 Korean characters, the question included.',
+    quote: 'It put quotation marks around words that are in none of the sources and in nothing the person wrote. Quote only exact words from a source or from them, or say it without quotation marks.',
+    citation: 'A citation named a source that is not there, named one twice, or its quote is not copied exactly from that source. Cite only exact words from the numbered source.',
+    ungrounded: 'It did not rest on anything they saved. A source below is close to what they said: use one concrete detail from it and cite it, or connect two of them.',
+    two_questions: 'It asked more than one question. Ask at most one, in followUpQuestion.',
+    formal: 'It used formal 합니다 endings. Use natural polite 해요 endings.',
+  };
+  return problems.map(problem => says[problem]);
+}
+
+/**
+ * The reply as it is shown when asking again did not mend it: mended here.
+ * A sentence carrying a quote that is in no save goes; what is past the
+ * length goes; a citation that does not hold goes. Null: nothing is left to
+ * say, and the reply fails as a reply that never came.
+ */
+export function settleConversationReply(result: ConversationReplyResult, input: ConversationReplyInput): ConversationReplyResult | null {
+  const judged = judgeConversationReply(result, input), detail = replyAsksForDetail(input.history.at(-1)?.content ?? '');
+  let { answer, followUpQuestion } = judged.reply;
+  const supported = (text: string) => unsupportedQuotes(text, input).length === 0;
+  if (!supported(answer)) answer = replySentences(answer).filter(supported).join(' ');
+  if (followUpQuestion && !supported(followUpQuestion)) followUpQuestion = null;
+  if (followUpQuestion && /[?？]/u.test(answer) && !detail) followUpQuestion = null;
+  if (!answer.trim() && followUpQuestion) { answer = followUpQuestion; followUpQuestion = null; }
+  const bounds = boundsFor(judged.reply.kind, detail);
+  if (followUpQuestion && over(`${answer} ${followUpQuestion}`, bounds) && !over(answer, bounds)) followUpQuestion = null;
+  if (over(followUpQuestion ? `${answer} ${followUpQuestion}` : answer, bounds)) {
+    followUpQuestion = null;
+    const kept: string[] = [];
+    for (const sentence of replySentences(answer)) { if (over([...kept, sentence].join(' '), bounds)) break; kept.push(sentence); }
+    answer = kept.join(' ');
+  }
+  if (!answer.trim() || UUID.test(answer)) return null;
+  const seen = new Set<number>();
+  const citations = judged.reply.citations.filter(citation => citationHolds(citation, input) && !seen.has(citation.sourceNumber) && Boolean(seen.add(citation.sourceNumber))).slice(0, REPLY_LIMITS.citations);
+  return { kind: judged.reply.kind, answer: answer.trim(), followUpQuestion, citations };
+}
+
+/* ═══ THE OPENING QUESTION ═══════════════════════════════════════════════ */
+const WH_EN = /\b(?:what|which|how|why|where|when|who|whose)\b/i;
+const WH_KO = /무엇|뭐|뭘|뭔|어떤|어떻게|어째서|왜|어디|언제|누구|누가|어느|얼마|무슨/u;
+const ABOUT_THE_APP = /\bwaka\b|\bthe app\b|\bthis (?:app|chat|conversation)\b|와카|이 앱|앱이|앱을|이 대화/iu;
+const contentWords = (text: string) => (fold(text).match(/[\p{L}\p{N}]{2,}/gu) ?? []).filter(word => word.length >= 3 || /[가-힣]/u.test(word));
+
+/**
+ * The opening question as it may be asked, or why not. It must be ONE
+ * question, short, open, carrying a detail that is verifiably in one of
+ * the saves it was written from, and not the line the person just read.
+ */
+export function gateConversationOpener(result: ConversationOpenerResult, input: ConversationOpenerInput): { question: string; saveNumbers: number[] } | { problems: OpenerProblem[] } {
+  const question = tidyReplyText(result.question ?? '').replace(/^["“'‘](.*)["”'’]$/u, '$1').trim(), problems: OpenerProblem[] = [];
+  if (!question || UUID.test(question)) return { problems: ['shape'] };
+  if (!/[?？]$/u.test(question) || (question.match(/[?？]/gu)?.length ?? 0) !== 1 || replySentences(question).length !== 1) problems.push('not_a_question');
+  const ground = [input.subject?.text ?? '', ...input.saves.map(save => save.text)].join('\n');
+  const korean = ((ground.match(HANGUL)?.length ?? 0) / Math.max(1, (ground.match(HANGUL)?.length ?? 0) + (ground.match(/[A-Za-z]/g)?.length ?? 0))) > 0.5;
+  if (lineIsKorean(question) !== korean) problems.push('language');
+  if (korean ? question.length > OPENER_LIMITS.koreanCharacters : replyLength(question).words > OPENER_LIMITS.words) problems.push('long');
+  if (!(korean ? WH_KO : WH_EN).test(question)) problems.push('yes_no');
+  if (GENERIC_ASK.test(question) || /\btell me\b|말해 ?(?:줘|주세요|줄래요)/iu.test(question)) problems.push('generic');
+  if (ABOUT_THE_APP.test(question)) problems.push('about_the_app');
+  if (FORMAL_KO.test(question)) problems.push('formal');
+  /* A detail counts when it is in its save AND in the question, word for word. */
+  const asked = fold(question), saveNumbers: number[] = [];
+  for (const row of result.details ?? []) {
+    const detail = core(row.detail ?? ''), save = input.saves[row.saveNumber - 1];
+    if (!save || detail.length < OPENER_LIMITS.detailMin || detail.length > OPENER_LIMITS.detailMax || !hasContentWord(detail)) continue;
+    if (fold(save.text).includes(detail) && asked.includes(detail) && !saveNumbers.includes(row.saveNumber)) saveNumbers.push(row.saveNumber);
+  }
+  if (!saveNumbers.length) problems.push('no_detail');
+  /* Not the line again: neither holding it whole nor made of its words. */
+  if (input.subject?.kind !== 'inspiration' && input.subject?.text.trim()) {
+    const line = core(input.subject.text), words = contentWords(question), lineWords = new Set(contentWords(input.subject.text));
+    if (line.length >= 8 && (asked.includes(line) || line.includes(core(question)))
+      || words.length >= 3 && words.filter(word => lineWords.has(word)).length / words.length >= 0.8) problems.push('repeats_line');
+  }
+  return problems.length ? { problems } : { question, saveNumbers };
+}
+
+export function openerRepairLines(problems: readonly OpenerProblem[]): string[] {
+  const says: Record<OpenerProblem, string> = {
+    not_a_question: 'It must be exactly one sentence that ends in a question mark.',
+    long: 'It was too long: at most 20 words, or 60 Korean characters.',
+    no_detail: 'It carried no detail copied exactly from a save. Put a few exact words from one save (better, one from each of two) into the question, and list them in details.',
+    repeats_line: 'It repeated the opening line. They have just read that line: ask about the saves under it.',
+    yes_no: 'It could be answered yes or no. Start from what, which, how, why, where or when.',
+    generic: 'It would fit any save. Ask about the specific tension between these saves.',
+    about_the_app: 'It was about the app or this chat. Ask only about what they saved.',
+    language: 'It was in the wrong language. Use the language the saves are written in.',
+    formal: 'It used formal 합니다 endings. Use polite 해요 endings.',
+    shape: 'It was not a usable question.',
+  };
+  return problems.map(problem => says[problem]);
+}

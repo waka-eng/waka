@@ -32,13 +32,15 @@ import {
 } from "../db/index.js";
 import { getDb } from "../lib/db.js";
 import { requireAuth, type AuthEnv } from "../lib/middleware.js";
-import { enqueueTopOfMindRefresh } from "../lib/queue.js";
+import { readLiveLead } from "../lib/live-lead.js";
+import { enqueueTopOfMindRefresh, wakeCommittedBackgroundJobs } from "../lib/queue.js";
 import { loadTopOfMindRefreshStatus } from "../lib/top-of-mind-refresh-status.js";
 import { projectPersonalEntries } from "../lib/personal-output.js";
 import { readGenerationRevision } from "../lib/generation-revision.js";
 import { acquireTopOfMindArtifactLock } from "../lib/top-of-mind-family-lock.js";
 import { validationDetails } from "../lib/validation.js";
 import { loadWeeklyLine } from "../lib/weekly-line.js";
+import { loadGroundSaves, type GroundSave } from "../lib/ground-saves.js";
 import { loadProfileTarget, resolveProfileScope } from "./signals.js";
 
 type WakaDb = ReturnType<typeof getDb>;
@@ -114,6 +116,12 @@ export interface TopOfMindEntryView {
       stored: the light must move the moment the person answers
       (goals/the-legible-loop.md Phase 4). */
   citedSignals: Array<{ id: string; statement: string; statementRevision?: string; answered: boolean; locked: boolean; contested: boolean }>;
+  /** The two or three of the person's own saves this entry rests on: the
+      pair it was written from when one is stored and still stands, else
+      chosen at serve time from the cited signals' standing evidence
+      (`lib/ground-saves.ts`, founder 2026-12-26). Empty when fewer than two
+      stand: the sentence is then shown alone. */
+  groundSaves: GroundSave[];
   createdAt: string;
   supportChanged?: boolean;
 }
@@ -202,6 +210,10 @@ async function loadEntries(
     else citationsByEntry.set(row.entryId, [cited]);
   }
 
+  const groundSaves = await loadGroundSaves(db, profileId, visible.map((row) => ({
+    id: row.id, signalIds: (citationsByEntry.get(row.id) ?? []).map((cited) => cited.id),
+    storedSaveIds: Array.isArray(row.groundSaveIds) ? row.groundSaveIds.filter((id): id is string => typeof id === "string") : null })));
+
   return { supportChanged: projected.supportChanged, entries: visible.map((row) => ({
     id: row.id,
     type: row.type,
@@ -213,6 +225,7 @@ async function loadEntries(
     dismissed: row.dismissedAt !== null,
     sortOrder: row.sortOrder,
     citedSignals: citationsByEntry.get(row.id) ?? [],
+    groundSaves: groundSaves.get(row.id) ?? [],
     createdAt: row.createdAt.toISOString(),
     supportChanged: row.supportChanged,
   })) };
@@ -340,14 +353,26 @@ export async function updateLiveEntry(
     const target = entry ?? (await resolveSupersededEntry(tx, input));
     if (!target) return null;
 
+    /* DISMISSING THE LINE ON THE HOME SCREEN ASKS FOR THE NEXT ONE NOW
+       (the whole journey's walk, 2026-12-26). Dismissing asked for nothing,
+       so home said nothing until the next save or the daily refresh. The
+       person moved it, so it may move: the same manual refresh "not quite"
+       asks for, queued in this transaction, inside the reading's ordinary
+       spend ceiling. Fading never deletes: the dismissed line is kept on
+       its row and carried into every later version, and it is never said
+       again in other words (`paraphrasesRefusedLine`). Only for the lead:
+       dismissing a line under it leaves the home line where it is. */
+    const wasLead = input.patch.dismissedAt instanceof Date && (await readLiveLead(tx, input.profileId))?.id === target.id;
     await tx
       .update(topOfMindEntries)
       .set({ ...input.patch, updatedAt: new Date() })
       .where(eq(topOfMindEntries.id, target.id));
-    return { topOfMindId: target.topOfMindId, entryId: target.id };
+    if (wasLead) await enqueueTopOfMindRefresh(input.profileId, "manual", tx);
+    return { topOfMindId: target.topOfMindId, entryId: target.id, wasLead };
   });
 
   if (topOfMindId === null) return null;
+  if (topOfMindId.wasLead) await wakeCommittedBackgroundJobs();
   // The owner may release/dismiss a now-withheld entry. Returning its mutation
   // receipt is not the same as serving it as a current generated conclusion.
   const { entries } = await loadEntries(db, input.profileId, topOfMindId.topOfMindId, true, true);

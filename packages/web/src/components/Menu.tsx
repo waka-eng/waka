@@ -268,6 +268,7 @@ export function Menu({ locale, items, current, left, actions, account, settings,
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       if (corner === "settings" && settingsBack.current) settingsBack.current();
+      else if (corner === "connect") void changeCorner("settings");
       else close();
     };
     window.addEventListener("keydown", onKey);
@@ -369,24 +370,12 @@ export function Menu({ locale, items, current, left, actions, account, settings,
         {/* THE "i" LEFT THIS CORNER FOR SETTINGS (founder, 2026-11-26, from the
             simplicity audit): "How WAKA works" repeated onboarding on home,
             so it is a row in Settings' About now, and home keeps one corner. */}
-        {/* ═══ CONNECT, A DOOR OF ITS OWN (founder, 2026-11-27: "use WAKA in
-            Claude Code or Codex ... should be a lot more prominent ... a
-            separate button outside of settings with a connector icon") ═══
-            Two linked rings: WAKA and the tools that read it. */}
-        {settings ? <button
-          type="button"
-          className="waka-corner waka-corner--info waka-corner--connect"
-          aria-label={t(locale, "connectTitle")}
-          title={t(locale, "connectTitle")}
-          aria-expanded={corner === "connect"}
-          onClick={() => void changeCorner(corner === "connect" ? null : "connect")}
-        >
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-            <path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2" />
-            <path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2" />
-          </svg>
-        </button> : null}
-
+        {/* ONE CORNER, ONE DOOR (founder, 2026-12-26: "Every single text and
+            design component must earn its place"). Connect was a second
+            icon here since 2026-11-27 ("a separate button outside of
+            settings with a connector icon"); it is what a developer needs
+            and a student never does, so it is the last, quiet row of
+            Settings now, and this corner is the cog alone. */}
         <button
           type="button"
           ref={settingsTrigger}
@@ -448,7 +437,7 @@ export function Menu({ locale, items, current, left, actions, account, settings,
               name-and-address check really IS a note, and keeps it. */}
           {corner === "connect" ? (
             <span className="waka-account waka-account--settings waka-account--connect">
-              <ConnectPanel locale={locale} onClose={close} />
+              <ConnectPanel locale={locale} back="back" onClose={() => void changeCorner("settings")} />
             </span>
           ) : corner === "info" ? (
             <span className="waka-account waka-account--about">
@@ -463,6 +452,7 @@ export function Menu({ locale, items, current, left, actions, account, settings,
                 onBackHandler={handler => { settingsBack.current = handler; }}
                 email={account?.email ?? null}
                 onSignOut={onSignOut ?? (() => undefined)}
+                onDeveloper={() => void changeCorner("connect")}
                 onClose={close} />
             </span>
           ) : (

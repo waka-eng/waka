@@ -367,11 +367,6 @@ export function dayWords(ms: number, locale: WordsLocale = "en-US"): string {
   return `${d.toLocaleDateString("en-US", { weekday: "short" })} ${d.getDate()}`;
 }
 
-/** The whole date, for a screen reader on a day's light: `Sunday, November 29`. */
-export function dayName(ms: number, locale: WordsLocale = "en-US"): string {
-  return new Date(ms).toLocaleDateString(locale, { weekday: "long", month: "long", day: "numeric" });
-}
-
 /** The coarsest rung the dial rolls up to. `2025` — `2025년`. */
 export function dialYear(ms: number, locale: WordsLocale = "en-US"): string {
   const y = new Date(ms).getFullYear();

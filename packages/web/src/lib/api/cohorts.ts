@@ -21,6 +21,12 @@ export function joinCohort(code: string, noticeVersion: string, locale: Supporte
   return postJson<{ cohort: { id: string; name: string }; alreadyMember: boolean }>(apiPath("/groups/join"), { code, noticeVersion, locale, ...(name ? { name } : {}) }, "Could not join");
 }
 
+/** "Not now" on the notice: the cohort counts the press, with nobody in the
+    count. Sent as the page leaves, and nothing waits on its answer. */
+export function declineCohort(code: string): Promise<void> {
+  return requestVoid(apiPath(`/groups/join/${encodeURIComponent(code)}/decline`), "POST", undefined, "Not counted", undefined, true);
+}
+
 export interface ApiWhoElsePerson { profileId: string; name: string; hue: number }
 
 /** The person's cohorts; none while `WAKA_COHORTS` is off (the door answers 404). */
@@ -110,7 +116,16 @@ export interface ApiPodStanding {
   pod: { line: string | null;
     /** The pod's one small thing to make together (plan F5); its answer is the pod's. */
     step: { body: string; answer: "done" | "not_for_me" | null } | null;
+    /** Somebody in it pressed that they met today. */
+    met?: boolean;
+    /** In person or online, as the one who pressed said. */
+    metHow?: "in_person" | "online" | null;
     members: Array<{ profileId: string; name: string; hue: number; me: boolean }> } | null;
+}
+
+/** We met today: the pod's, by any member; false takes it back. */
+export function setPodMet(groupId: string, met: boolean, how?: "in_person" | "online"): Promise<ApiPodStanding> {
+  return putJson<ApiPodStanding>(apiPath(`/groups/${encodeURIComponent(groupId)}/pod-met`), { met, ...(how ? { how } : {}) }, "Could not keep that you met");
 }
 
 /** The pod's Done / Not for me, pressed by any member; pressing the other one changes it. */

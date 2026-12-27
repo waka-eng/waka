@@ -12,11 +12,11 @@ import { act } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
-import { mountWorld, dataMockFrom, apiMockFrom, openSavesSheet, chooseFromMenu, pressChatCorner, closeOverlay, keepBox, barShape, homeBarShape, pressDockRow, VIEWER_ID, type MountedWorld } from './helpers/render-home';
+import { mountWorld, dataMockFrom, apiMockFrom, openSavesSheet, chooseFromMenu, pressChatCorner, closeOverlay, keepBox, barShape, homeBarShape, pressDockRow, openWritingPage, VIEWER_ID, type MountedWorld } from './helpers/render-home';
 import { pressesAboveTheWords, pressesInTopRow } from './helpers/note-top-row';
 import { openNoteActions } from './helpers/note-actions';
 import { loadInspirations, loadInspiration, type InspirationDetail } from '../src/lib/data';
-import {deleteInspiration,listDeletedInspirations,restoreInspiration,fetchProfiles,fetchPrinciples,updatePrinciple,updateInspiration,reorderPrinciples,type ApiPrinciple} from '../src/lib/api';
+import {deleteInspiration,listDeletedInspirations,restoreInspiration,fetchProfiles,fetchPrinciples,updatePrinciple,disputePrinciple,updateInspiration,reorderPrinciples,type ApiPrinciple} from '../src/lib/api';
 
 /* THE ROOM "Renamed room" IS GONE FROM THESE FACTS (founder, 2026-10-12: "방
    없애"). It held one memory of the viewer's and one of Bo's, and it was the
@@ -28,7 +28,7 @@ const principleState=vi.hoisted(()=>({rows:[] as ApiPrinciple[]}));
 vi.mock('../src/lib/api/principles',async original=>({...await original<typeof import('../src/lib/api/principles')>(),fetchPrincipleRead:vi.fn(async()=>({principles:principleState.rows,status:{phase:'ready',eligible:false}}))}));
 vi.mock('../src/lib/data', async (original) => ({ ...await original<typeof import('../src/lib/data')>(),
   ...dataMockFrom(FACTS), loadInspirations: vi.fn(dataMockFrom(FACTS).loadInspirations), loadInspiration: vi.fn() }));
-vi.mock('../src/lib/api', async (original) => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),fetchProfiles:vi.fn(async()=>[]),fetchPrinciples:vi.fn(async()=>principleState.rows),updatePrinciple:vi.fn(),reorderPrinciples:vi.fn(async()=>principleState.rows),updateInspiration:vi.fn(),deleteInspiration:vi.fn(),restoreInspiration:vi.fn(),listDeletedInspirations:vi.fn(async()=>[]) }));
+vi.mock('../src/lib/api', async (original) => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),fetchProfiles:vi.fn(async()=>[]),fetchPrinciples:vi.fn(async()=>principleState.rows),updatePrinciple:vi.fn(),disputePrinciple:vi.fn(async()=>{}),reorderPrinciples:vi.fn(async()=>principleState.rows),updateInspiration:vi.fn(),deleteInspiration:vi.fn(),restoreInspiration:vi.fn(),listDeletedInspirations:vi.fn(async()=>[]) }));
 vi.mock('../src/lib/auth-context', async (original) => {
   const session = { status: 'authenticated', account: { id: 'account-1', email: 'you@example.test' },
     profile: { id: VIEWER_ID, name: 'You', type: 'human' }, profiles: [], refresh: async () => undefined, signOut: async () => undefined };
@@ -233,7 +233,7 @@ it('steps the bar away in the sky so its way back can be pressed',async()=>{
 it('says how the first principle forms when the sky has none',async()=>{
   principleState.rows=[];
   world=await mountWorld(FACTS,{initialEntries:['/?view=sky'],routerTools:<RouterTools/>});await settle();
-  expect(world.container.querySelector('.jar-values-empty')?.textContent).toBe('Your first principle forms from what keeps coming back in your saves.');
+  expect(world.container.querySelector('.jar-values-empty')?.textContent).toBe('Your first principle forms from what keeps coming back in your inspirations.');
   expect(world.container.querySelector('.jar-principles-list')).toBeNull();
   world.unmount();
   principleState.rows=[{id:'principle-one',statement:'Leave room for thought.',type:'maxim',state:'held',origin:'declared',rank:0,locked:true,heldSince:null,conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[]}];
@@ -331,7 +331,7 @@ it('keeps a one-press way out of the sky and of the ground on your own wall',asy
   expect(caret('.waka-surface-back'),'the sky on your own wall must offer the way down').not.toBeNull();
   await act(async()=>caret('.waka-surface-back')!.click());await settle();
   expect(location.search).toContain('open=principles');
-  await act(async()=>document.querySelector<HTMLButtonElement>('.waka-principles-spark--home')!.click());await settle();
+  await act(async()=>document.querySelector<HTMLButtonElement>('.waka-page--timeless > .waka-surface-foot .waka-surface-back')!.click());await settle();
   expect(location.pathname+location.search).toBe('/');
   await navigate(-1);expect(location.search).toContain('view=sky');
   world.unmount();
@@ -408,6 +408,30 @@ it('an open principle says its own state and nothing about the others or the nex
   expect([...world.container.querySelectorAll('.jar-principles-list [data-state-of]')].map(el=>el.closest('li')!.dataset.principleId)).toEqual(['principle-two']);
   expect(world.container.querySelector('.jar-values-eyebrow')).toBeNull();
 });
+/* ONE ROW UNDER AN OPEN PRINCIPLE (founder, 2026-12-26, of this card: "very
+   very ugly"): three grey links, a ruled-off fourth and the pencil on a line
+   of its own. The pencil ends the row the words are in, nothing sits under
+   it, and "Not really" is behind the pencil with the wording, pressed here. */
+it('an open principle has one row of actions with the pencil in it, and Not really behind the pencil',async()=>{
+  const minted={id:'principle-one',statement:'Leave room for thought.',statementRevision:'3',type:'maxim',state:'held',origin:'minted',rank:0,locked:false,heldSince:'2026-10-03T12:00:00Z',conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[]} as ApiPrinciple;
+  /* A sentence still asked of the person is the creature's question, never a row in this list. */
+  principleState.rows=[minted,{...minted,id:'principle-asked',statement:'Asked, not held.',rank:1,heldSince:null,proposed:true}];
+  world=await mountWorld(FACTS,{routerTools:<RouterTools/>});await settle();await navigate('/principles/principle-one');
+  expect([...world.container.querySelectorAll<HTMLElement>('.jar-principles-list > li')].map(li=>li.dataset.principleId)).toEqual(['principle-one']);
+  const rows=world.container.querySelectorAll('.jar-principles-list .jar-principle-actions');
+  expect(rows).toHaveLength(1);
+  expect(rows[0]!.querySelector('.jar-principle-tools .jar-principle-edit'),'the pencil was not in the row').not.toBeNull();
+  expect(rows[0]!.nextElementSibling,'something stood under the row').toBeNull();
+  expect(world.container.querySelector('.jar-principle-secondary')).toBeNull();
+  /* One thing to do in words; what it rests on is simply open, with no "See why" to press. */
+  expect([...rows[0]!.querySelectorAll(':scope > button')].map(button=>button.textContent)).toEqual(['Chat about this']);
+  await act(async()=>world.container.querySelector<HTMLButtonElement>('.jar-principle-edit')!.click());await settle();
+  const editing=[...world.container.querySelectorAll<HTMLButtonElement>('.jar-principles-list .jar-principle-actions > button')];
+  expect(editing.map(button=>button.textContent)).toEqual(['Save','Cancel','Not really']);
+  await act(async()=>editing[2]!.click());await settle();
+  expect(disputePrinciple).toHaveBeenCalledWith('principle-one','3',VIEWER_ID);
+});
+
 /* NOTHING TO RANK AGAINST (design audit, 2026-12-06, Law 4): one principle
    stood with both arrows greyed, controls that could never do anything.
    They come with the second, and the second's arrow moves it up. */
@@ -431,8 +455,9 @@ it('hides a principle’s expanded evidence when Back closes that principle',asy
   world=await mountWorld(FACTS,{routerTools:<RouterTools/>});await settle();await navigate('/principles/principle-one');
   const buttons = [...world.container.querySelectorAll<HTMLButtonElement>('.jar-principle-actions button')];
   expect(buttons.map(button => button.textContent)).not.toContain('Share');
-  const why = buttons.find(button => button.textContent === 'Why?')!;
-  await act(async()=>why.click());expect(world.container.querySelector('.jar-principle-evidence')).not.toBeNull();
+  /* Open is open (2026-12-26): what it rests on is there without a second press, so no "Why?" is offered. */
+  expect(buttons.map(button => button.textContent)).not.toContain('Why?');
+  expect(world.container.querySelector('.jar-principle-evidence')).not.toBeNull();
   await navigate(-1);expect(location.pathname+location.search).toBe('/');
   expect(world.container.textContent).not.toContain('Chat about this');
   expect(world.container.querySelector('.jar-principle-evidence')).toBeNull();
@@ -745,8 +770,10 @@ it('steps from a new chat to the list of them by Past chats, under the creature'
   expect(location.pathname.startsWith('/chat/'), 'the conversation never opened').toBe(true);
   /* Founder, 2026-11-08: "put Past Chats in top right corner instead"; under
      the creature since 2026-11-30, when the corners left the chat. */
-  const past = world.container.querySelector<HTMLButtonElement>('.chat-creature .chat-past');
-  expect(past?.textContent?.trim(), 'a chat offers no Past chats').toBe('Past chats');
+  const past = world.container.querySelector<HTMLButtonElement>('.chat-main > .chat-past');
+  /* 2026-12-26: one quiet mark in the chat's corner (replaces the word
+     under the creature, 2026-11-30). */
+  expect(past?.getAttribute('aria-label'), 'a chat offers no Past chats').toBe('Past chats');
   await act(async () => past!.click()); await settle();
   expect(location.pathname, 'it stayed in the conversation').not.toContain('/chat/');
   expect(new URLSearchParams(location.search).get('open'), 'Past chats did not land on the chats').toBe('conversations');
@@ -876,12 +903,15 @@ it('leaves Principles by Escape, and by its labelled Back in one visible press',
   await key(world.container.querySelector('.waka-over[data-jar-surface]')!, 'Escape');
   expect(open(), 'Escape no longer closes Principles').toBeNull();
 
-  /* Its visible way out is the star at its left edge (founder, 2026-11-26,
-     after trying a "<": "remove < and bring back the star"). */
+  /* Its visible way out is the one "<" on the bar line, where every page
+     has it (the second whole-flow walk, 2026-12-26: "Placement should also
+     optimize for simplicity and beauty and consistent across entire
+     experience"). REPLACES the star at its left edge (2026-11-26, "remove <
+     and bring back the star"): the star is home's alone now, the door here. */
   await key(document.body, 'ArrowRight'); expect(open()).toBe('principles');
-  expect(document.querySelector('.waka-principles-back'), 'the "<" came back').toBeNull();
-  const back = document.querySelector<HTMLButtonElement>('.waka-principles-spark--home');
-  expect(back?.getAttribute('aria-label'), 'Principles has no visible way home').toBe('Home');
+  expect(document.querySelector('.waka-principles-spark--home'), 'the star came back as a second way home').toBeNull();
+  const back = document.querySelector<HTMLButtonElement>('.waka-page--timeless > .waka-surface-foot > .waka-bar-line > .waka-surface-back');
+  expect(back?.textContent, 'Principles has no visible way home').toBe('Home');
   await act(async () => back!.click()); await settle();
   expect(open(), 'Back on Principles left Principles in place').toBeNull();
   expect(homeBarShape(world.container)).toEqual(['Inspirations', 'Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
@@ -935,7 +965,7 @@ const typeInNote = async (words: string) => {
 
 it('makes a new note from Inspiration, and its Close goes home with the draft kept', async () => {
   world = await mountWorld(FACTS, {routerTools: <RouterTools/>}); await settle();
-  await act(async () => row('Save an inspiration').click()); await settle();
+  await openWritingPage(world.container); await settle();
   const field = world.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text');
   expect(field, 'Inspiration did not open a new note').toBeTruthy();
   expect(new URLSearchParams(location.search).get('compose')).toBe('1');
@@ -958,16 +988,20 @@ it('makes a new note from Inspiration, and its Close goes home with the draft ke
   expect(open(), 'Close on a note went somewhere other than home').toBeNull();
   expect(world.container.querySelector('textarea.jar-composer-text'), 'the note is still up').toBeNull();
   expect(close(), 'home still offers a Close').toBeNull();
-  expect(homeBarShape(world.container), 'home is not back to the home bar').toEqual(['Inspirations', 'Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
+  /* THE DRAFT WAITS IN THE BAR (2026-12-26): the pill's field is the
+     notepad's own draft, so the words are there to go on with, and Save is
+     drawn beside them because there is something to save. */
+  expect(homeBarShape(world.container), 'home is not back to the home bar').toEqual(['Inspirations', 'Save an inspiration', 'Save a screenshot', 'Save your voice', 'Save', 'Chat']);
+  expect(world.container.querySelector<HTMLTextAreaElement>('.waka-home-bar-type textarea')?.value, 'the draft is not in the bar').toBe('half a thought');
 
-  await act(async () => row('Save an inspiration').click()); await settle();
+  await openWritingPage(world.container); await settle();
   expect(world.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text')?.value,
     'going home threw the draft away').toBe('half a thought');
 });
 
 it('leaves an empty note on "<" without asking', async () => {
   world = await mountWorld(FACTS, {routerTools: <RouterTools/>}); await settle();
-  await act(async () => row('Save an inspiration').click()); await settle();
+  await openWritingPage(world.container); await settle();
   expect(world.container.querySelector('.jar-note-actions-trigger, .jar-inspiration-composer .waka-surface-head button[aria-label="More"]'), 'the ⋯ is back in the notepad header').toBeNull();
   await act(async () => close()!.click()); await settle();
   expect(world.container.querySelector('.waka-note-ask'), 'an empty note asked before leaving').toBeNull();
@@ -980,18 +1014,18 @@ it('leaves an empty note on "<" without asking', async () => {
    is held in `inspiration-composer.test.tsx`. */
 it('keeps the words on Later and on Escape, asking nothing', async () => {
   world = await mountWorld(FACTS, {routerTools: <RouterTools/>}); await settle();
-  await act(async () => row('Save an inspiration').click()); await settle();
+  await openWritingPage(world.container); await settle();
   await typeInNote('a line worth keeping');
   await leaveKeepingDraft();
   expect(world.container.querySelector('.waka-note-ask'), 'Later asked').toBeNull();
   expect(new URLSearchParams(location.search).get('compose')).toBeNull();
-  await act(async () => row('Save an inspiration').click()); await settle();
+  await openWritingPage(world.container); await settle();
   const field = world.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text')!;
   expect(field.value, 'Later lost the words').toBe('a line worth keeping');
   await act(async () => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))); await settle();
   expect(world.container.querySelector('.waka-note-ask'), 'Escape asked').toBeNull();
   expect(new URLSearchParams(location.search).get('compose'), 'Escape did not leave like Later').toBeNull();
-  await act(async () => row('Save an inspiration').click()); await settle();
+  await openWritingPage(world.container); await settle();
   expect(world.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text')?.value, 'Escape lost the words').toBe('a line worth keeping');
 });
 
@@ -1001,7 +1035,7 @@ it('keeps archive navigation outside the composer, and reaches chat history from
      Close, no rule. */
   expect(homeBarShape(world.container), 'Now\'s bar is not the home bar').toEqual(['Inspirations', 'Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
 
-  await act(async () => row('Save an inspiration').click()); await settle();
+  await openWritingPage(world.container); await settle();
   /* NOTHING IN THE CORNER (2026-10-15): the archive's door is the first
      word of the note's own bar, not a word beside its date. */
   expect(world.container.querySelector('.jar-note-see-all, .jar-note-lead'), 'the archive door is back in the note\'s corner').toBeNull();
@@ -1020,7 +1054,7 @@ it('keeps archive navigation outside the composer, and reaches chat history from
   await openANewChat(world.container);
   expect(location.pathname, 'Chat did not open a NEW chat').toBe('/chat/new');
   expect(world.container.querySelector('header.jar-chat-top, .jar-chat-see-all'), 'the All chats header is back above the chat').toBeNull();
-  const pastChats = world.container.querySelector<HTMLButtonElement>('.chat-creature .chat-past');
+  const pastChats = world.container.querySelector<HTMLButtonElement>('.chat-main > .chat-past');
   expect(pastChats, 'a new chat offers no way to the chats').toBeTruthy();
   await act(async () => pastChats!.click()); await settle();
   expect(open(), 'Past chats did not open the chats list').toBe('conversations');
@@ -1063,7 +1097,7 @@ it('opens the archive from the handle with nothing lit, and leaves it by "Back"'
 it('returns home from chat history without stepping back into a chat', async () => {
   world = await mountWorld(FACTS, {routerTools: <RouterTools/>}); await settle();
   await openANewChat(world.container);
-  await act(async () => world.container.querySelector<HTMLButtonElement>('.chat-creature .chat-past')!.click()); await settle();
+  await act(async () => world.container.querySelector<HTMLButtonElement>('.chat-main > .chat-past')!.click()); await settle();
   expect(open()).toBe('conversations');
   await closeOverlay(world.container); await settle();
   expect(location.pathname + location.search).toBe('/');
@@ -1125,7 +1159,7 @@ it('gives a new note a labeled Save and separate Close, without archive navigati
   (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition = StubRecognition;
   try {
     world = await mountWorld(FACTS, {routerTools: <RouterTools/>}); await settle();
-    await act(async () => row('Save an inspiration').click()); await settle();
+    await openWritingPage(world.container); await settle();
     /* THE NOTE BAR (design E3): the words across the full width, and under
        them the mic, Add photo and Add file on the left and Save on the right.
        The way out is the labelled Close in the corner, apart from Save. */
@@ -1216,7 +1250,7 @@ it('shows only owned profiles when a signed-in account has no agents', async () 
    where it saves, and "...". The count of saves and its door are gone. */
 it('keeps the count of saves off a new note (founder: "i also dont like seeing 0 inspirations while im saving sth new")', async () => {
   world = await mountWorld(FACTS, {routerTools: <RouterTools/>}); await settle();
-  await act(async () => row('Save an inspiration').click()); await settle();
+  await openWritingPage(world.container); await settle();
   expect(world.container.querySelector('.jar-inspiration-composer'), 'the notepad did not open').toBeTruthy();
   expect(world.container.querySelector('button.waka-note-to-list'), 'the count door came back').toBeNull();
   expect(world.container.textContent, 'a count of saves is printed on the new note').not.toMatch(/\d+ inspirations?/);
@@ -1232,11 +1266,11 @@ it('steps a saved note back to its list by the Back in its bar, then the list ho
 
 
 /* A STAR AT THE CREATURE'S RIGHT (founder, 2026-11-12; beside the creature
-   since 2026-11-30, as Principles' is at its left): home says Principles lie
+   since 2026-11-30; Principles wore one at its left until 2026-12-26): home says Principles lie
    to the right with one small light, level with the creature; a press goes
    there. It stands on home, always, even before a first principle (founder,
    2026-11-19: "yes always shown"). Its place is pinned in
-   `principles-ground.test.tsx`, beside the star it mirrors. */
+   `principles-ground.test.tsx`. */
 it("shows a star at the creature's right on home that walks to Principles", async () => {
   world = await mountWorld(FACTS, { routerTools: <RouterTools/> }); await settle();
   const spark = world.container.querySelector<HTMLButtonElement>('.waka-principles-spark');

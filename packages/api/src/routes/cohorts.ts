@@ -15,6 +15,9 @@
  *      404, never 403, so an id is never confirmed to exist.
  *   4. THE ORGANIZER IS THE OWNER. Creating needs the account on
  *      `WAKA_COHORT_ORGANIZERS`; replacing the schedule needs the owner seat.
+ *   5. A READ OF ANOTHER PERSON IS WRITTEN DOWN. An answer that holds anyone
+ *      but the asker gets its line in the read ledger before it is served,
+ *      and is not served without one (`lib/read-ledger.ts`).
  *
  * Responses are `Cache-Control: private, no-store`.
  */
@@ -23,6 +26,9 @@ import { z } from 'zod';
 import { and, eq, sql } from 'drizzle-orm';
 import { accounts, profiles } from '../db/index.js';
 import { readWhoElse } from '../lib/who-else.js';
+import { countDecline, noteWhoElseShown } from '../lib/cohort-sharing-record.js';
+import { readLedger } from '../lib/read-ledger.js';
+import { readOutcomesReport } from '../lib/outcomes-report.js';
 import { readCohortAfter, readCohortPeople } from '../lib/cohort-place.js';
 import { answerPodStep, podsWithoutStep } from '../lib/pod-steps.js';
 import { answerTonightLine, readTonightLine, readTonightTotals } from '../lib/tonight-line.js';
@@ -30,7 +36,7 @@ import { answerWeekReading, readWeekReading, readWeekReadingTotals, weekReadingD
 import { enqueueMarkQuotes, enqueuePodSteps, enqueueWeekReading } from '../lib/queue.js';
 import { askTalkRecording, takeDownTalkRecording, talkRecordingArrived, talkStore, TALK_MAX_SECONDS, type TalkStore } from '../lib/talk-recordings.js';
 import { answerMeeting, readMeetingTotals, readMyMeetings, suggestMeetings } from '../lib/meetings.js';
-import { clearPodOptIn, decidePodProposal, listPodProposals, POD_EDIT_MAX, POD_LINE_MAX, proposePods, readPodStanding, setPodOptIn } from '../lib/pods.js';
+import { clearPodOptIn, decidePodProposal, listPodProposals, POD_EDIT_MAX, POD_LINE_MAX, proposePods, readPodStanding, setPodMet, setPodOptIn } from '../lib/pods.js';
 
 import {
   cohortsAvailable,
@@ -76,6 +82,7 @@ const recordingSchema = z.object({ startedAt: z.string().datetime(), seconds: z.
 const momentsSchema = z.object({ moments: z.array(momentSchema).max(200) }).strict();
 const placeSchema = z.object({ momentId: uuid.nullable().optional() }).strict();
 const podYesSchema = z.object({ city: z.string().trim().max(80).nullable().optional() }).strict();
+const podMetSchema = z.object({ met: z.boolean(), how: z.enum(['in_person', 'online']).optional() }).strict();
 const podStepAnswerSchema = z.object({ answer: z.enum(['done', 'not_for_me']) }).strict();
 const weekAnswerSchema = z.object({ verdict: z.enum(['true', 'partly', 'not_true']), novelty: z.enum(['knew', 'new']).nullable().optional() }).strict();
 const meetingAnswerSchema = z.object({ answer: z.enum(['keep_talking', 'not_now']) }).strict();
@@ -103,6 +110,11 @@ async function readBody<T>(c: Context, schema: z.ZodType<T>): Promise<T | null> 
   try { const parsed = schema.safeParse(await c.req.json()); return parsed.success ? parsed.data : null; } catch { return null; }
 }
 
+/** Keeping the first showing never costs the student their answer: a write that does not go through is logged and the names are still served. */
+async function whoElseShown(db: Parameters<typeof noteWhoElseShown>[0], input: Parameters<typeof noteWhoElseShown>[1]): Promise<void> {
+  try { await noteWhoElseShown(db, input); } catch (error) { console.error('who-else first showing was not recorded', error instanceof Error ? error.name : 'error'); }
+}
+
 /** Mounted at `/api/groups`. */
 export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<AuthEnv> {
   const routes = new Hono<AuthEnv>();
@@ -116,6 +128,10 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
   routes.use('*', async (c, next) => { c.header('Cache-Control', 'private, no-store'); await next(); });
   routes.use('*', async (c, next) => (isPreview(c) ? next() : auth(c, next)));
   routes.use('*', async (c, next) => (isPreview(c) ? next() : humanSessionsOnly(c, next)));
+  /* THE READ LEDGER ("what has to be true", 4): every answer of this router
+     that holds another person is written down before it leaves, or it does
+     not leave (`lib/read-ledger.ts`). */
+  routes.use('*', readLedger({ getDatabase, readerOf: (c) => (c as Context<AuthEnv>).get('session')?.profile.id ?? null }));
 
   const me = (c: Context<AuthEnv>) => c.get('session').profile.id;
   const seat = async (c: Context<AuthEnv>) => {
@@ -129,6 +145,13 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     if (!available()) return c.json(NOT_AVAILABLE, 404);
     const preview = await readJoinPreview(getDatabase(), c.req.param('code'), normalizeSupportedLocale(c.req.query('locale')));
     return preview ? c.json(preview) : c.json(NOT_FOUND, 404);
+  });
+
+  /* "Not now" on the notice: counted for the cohort, with nobody in the
+     count ("what has to be true", 2). The answer says nothing either way. */
+  routes.post('/join/:code/decline', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    return await countDecline(getDatabase(), c.req.param('code')) ? c.body(null, 204) : c.json(NOT_FOUND, 404);
   });
 
   routes.get('/', async (c) => {
@@ -250,6 +273,8 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     const momentId = uuid.safeParse(c.req.param('momentId'));
     if (!membership || !momentId.success) return c.json(NOT_FOUND, 404);
     const after = await readCohortAfter(getDatabase(), { groupId: membership.groupId, momentId: momentId.data, profileId: me(c) });
+    const named = after?.mine.filter((mark) => mark.alsoBy.length).map((mark) => mark.inspirationId) ?? [];
+    if (named.length) await whoElseShown(getDatabase(), { profileId: me(c), inspirationIds: named, groupId: membership.groupId });
     return after ? c.json(after) : c.json(NOT_FOUND, 404);
   });
 
@@ -281,6 +306,17 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     const body = await readBody(c, podStepAnswerSchema);
     if (!body) return c.json({ error: 'Invalid answer' }, 400);
     if (!await answerPodStep(getDatabase(), { cohortId: membership.groupId, profileId: me(c), answer: body.answer })) return c.json(NOT_FOUND, 404);
+    return c.json(await readPodStanding(getDatabase(), membership.groupId, me(c)));
+  });
+
+  /* We met today: the pod's, by any member; pressed again it is taken back. */
+  routes.put('/:groupId/pod-met', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await seat(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    const body = await readBody(c, podMetSchema);
+    if (!body) return c.json({ error: 'Invalid' }, 400);
+    if (!await setPodMet(getDatabase(), { cohortId: membership.groupId, profileId: me(c), met: body.met, how: body.how })) return c.json(NOT_FOUND, 404);
     return c.json(await readPodStanding(getDatabase(), membership.groupId, me(c)));
   });
 
@@ -407,6 +443,15 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     return c.json({ ...await readWeekReadingTotals(getDatabase(), membership.groupId), ...await readTonightTotals(getDatabase(), membership.groupId) });
   });
 
+  /* The program's outcomes report ("what has to be true", 4): counts of
+     students only, and no figure about fewer than five. */
+  routes.get('/:groupId/outcomes', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await organizer(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    return c.json(await readOutcomesReport(getDatabase(), membership.groupId));
+  });
+
   routes.get('/:groupId/meeting-totals', async (c) => {
     if (!available()) return c.json(NOT_AVAILABLE, 404);
     const membership = await organizer(c);
@@ -472,6 +517,7 @@ export function createCohortPlacementRoutes(deps: CohortRouteDependencies = {}):
   routes.use('/:id/who-else', async (c, next) => { c.header('Cache-Control', 'private, no-store'); await next(); });
   routes.use('/:id/who-else', deps.authMiddleware ?? requireAuth);
   routes.use('/:id/who-else', humanSessionsOnly);
+  routes.use('/:id/who-else', readLedger({ getDatabase, readerOf: (c) => (c as Context<AuthEnv>).get('session')?.profile.id ?? null }));
 
   /* Who else kept this (task D2): names and hues, never a count. Only saves
      their owners put in the cohort are read (`lib/who-else.ts`). */
@@ -479,7 +525,11 @@ export function createCohortPlacementRoutes(deps: CohortRouteDependencies = {}):
     if (!available()) return c.json(NOT_AVAILABLE, 404);
     const id = c.req.param('id');
     if (!uuid.safeParse(id).success) return c.json(NOT_FOUND, 404);
-    return c.json({ people: await readWhoElse(getDatabase(), { inspirationId: id, profileId: c.get('session').profile.id }) });
+    const profileId = c.get('session').profile.id;
+    const people = await readWhoElse(getDatabase(), { inspirationId: id, profileId });
+    /* the first time this student is answered with a name is kept, for them alone ("what has to be true", 2) */
+    if (people.length) await whoElseShown(getDatabase(), { profileId, inspirationIds: [id] });
+    return c.json({ people });
   });
 
   const ids = (c: Context<AuthEnv>) => {

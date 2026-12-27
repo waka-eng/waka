@@ -106,6 +106,12 @@ export interface AuthenticatedSession {
   account: {
     id: string;
     email: string;
+    /**
+     * Whether the address is proven (`accounts.email_verified_at`). Every
+     * lookup that builds a session sets it; anything that reads an
+     * allow-list of addresses treats absent as unproven.
+     */
+    emailVerified?: boolean;
   };
   profile: {
     id: string;
@@ -155,6 +161,7 @@ export async function lookupSession(token: string): Promise<AuthenticatedSession
       preferredLocale: profiles.preferredLocale,
       accountId: accounts.id,
       accountEmail: accounts.email,
+      emailVerifiedAt: accounts.emailVerifiedAt,
       guestExpiresAt: accounts.guestExpiresAt,
     })
     .from(sessions)
@@ -186,7 +193,7 @@ export async function lookupSession(token: string): Promise<AuthenticatedSession
 
   return {
     sessionId: row.sessionId,
-    account: { id: row.accountId, email: row.accountEmail },
+    account: { id: row.accountId, email: row.accountEmail, emailVerified: row.emailVerifiedAt !== null },
     profile: {
       id: row.profileId,
       accountId: row.accountId,

@@ -90,8 +90,8 @@ describe('the save reaction contract', () => {
 
   it('keeps the line when the question is malformed, and drops only the question', () => {
     expect(parseSaveReaction({ line, anchor, connectsTo: [], readings: ['The cabin'], ask: { question: 'The cabin?', options: ['only one'] } }))
-      .toEqual({ line, anchor, connectsTo: [], readings: [], why: null, stance: null, ask: null });
-    expect(parseSaveReaction({ line, anchor, connectsTo: [] })).toEqual({ line, anchor, connectsTo: [], readings: [], why: null, stance: null, ask: null });
+      .toEqual({ line, anchor, connectsTo: [], readings: [], why: null, stance: null, ask: null, links: [] });
+    expect(parseSaveReaction({ line, anchor, connectsTo: [] })).toEqual({ line, anchor, connectsTo: [], readings: [], why: null, stance: null, ask: null, links: [] });
   });
 
   it('keeps a well-formed why apart from the question, and drops a malformed one alone', () => {

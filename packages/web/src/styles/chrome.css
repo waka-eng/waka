@@ -267,41 +267,21 @@ body {
 body {
   background: var(--w-ground);
   color: var(--w-ink);
-  font-family: Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo",
-    "Segoe UI", Roboto, sans-serif;
+  /* THE ONE FACE, AT THE ROOT (third whole-flow walk, 2026-12-26). This
+     rule named Pretendard and the platform sans, over `global.css`'s own
+     `html, body { font-family: var(--font-sans) }`, so whatever was drawn
+     outside a root that asked for `--waka-face` by name (a sheet laid on
+     the body, the week page, a field saying `inherit`) fell through to a
+     second face. Two passes patched the roots that showed it: the login
+     shell and the public page here (2026-11), then the week page and six
+     sheets in `claims.css` (the second walk). Those patches are gone; the
+     body wears the token, and Pretendard is still its second family, which
+     is how Korean keeps its glyphs. Founder: "can we make the font
+     consistent across all the experience?" */
+  font-family: var(--waka-face);
 }
 
-/**
- * ONE FACE, EVERYWHERE — and this is where "everywhere" stopped being true.
- *
- * Founder: "can we make the font consistent across all the experience?"
- * `claims.css` opens with that ruling and answers it by naming `--waka-face`
- * and asking for it on every element the WORLD draws. The rule above is this
- * layer's answer to the same question, and it is a DIFFERENT face: Pretendard
- * and the platform sans.
- *
- * Which would not matter if nothing inherited from it. Everything does. The
- * fields on the door, the fields on the settings page and every submit in
- * both say `font-family: inherit` — so every input a person has ever typed
- * into in this product has been set in the system sans while the sentence
- * they were typing about was set in Jost, three inches above it. Law 3: the
- * ruling landed on the surfaces the founder was looking at, and `chrome.css`
- * dresses the three that had never been looked at.
- *
- * STATED ON THE SHELLS, NOT ON `body`. `body` is shared with the world, whose
- * own stylesheets name their face element by element — changing it there
- * would be a change to screens this pass is not auditing, to no visible
- * effect. These three shells are the ones wearing the wrong face, so these
- * three ask for the right one, and everything inside them inherits it.
- *
- * Pretendard does not leave: it is the SECOND family in `--waka-face`, which
- * is how Korean keeps a face that has the glyphs for it while Latin gets
- * Jost. The stack was always built for both.
- */
-.login-shell,
-.waka-public {
-  font-family: var(--waka-face);
-}.login-subtitle,
+.login-subtitle,
 .login-footer {
   color: var(--w-muted);
 }
@@ -613,7 +593,7 @@ a:focus-visible {
   white-space: nowrap;
 }
 /* THE TAB PAIR IS GONE (sign-in board, 2026-11-28): the door switches
-   faces with one sentence, `.waka-door-switch` in `door.css`. */
+   faces with one quiet line (`#login-switch`, dressed in `onboarding.css`). */
 
 /* ================= THE ACCOUNT SCREEN, IN THE WORLD'S VOICE =================
    The profile page grew rooms, memories and connections — three lists that
@@ -788,7 +768,6 @@ a:focus-visible {
    written to REPLACE wrapper entries and nobody noticed they added nothing.
    The rename made that unmissable: a part reading "the settings heading's
    settings eyebrow" is the same redundancy with the quiet name taken off. */
-.login-eyebrow,
 .field-label {
   color: var(--w-muted);
 }
@@ -1038,9 +1017,9 @@ body .login-shell .login-form .field {
   margin-bottom: 0;
 }
 /* A SHORT WINDOW (a 1280x720 laptop, a phone in a browser with its bars
-   showing) still has "Create account" to fit. The door's own short-window
-   sizes are in `door.css` (it out-ranks this block); these still dress the
-   other `.login-shell` screens. The headline
+   showing) still has "Create account" to fit. Sign-in and sign-up stand on the one
+   skeleton now (`onboarding.css`); these still dress the other
+   `.login-shell` screens. The headline
    steps down to the reading size and the creature's light
    tucks in further, so the submit is on screen without scrolling. */
 @media (max-height: 800px) {
@@ -1076,8 +1055,8 @@ body .login-shell .field {
    name" at 12px; 35px tabs; and the Google note at 16px full ink, louder
    than the subtitle and every label. Now the gutter is the product's 16,
    labels are sentence case like Settings and the note is a quiet 12px line.
-   (The tabs went on 2026-11-28 for one switch; `door.css` dresses the door
-   itself.) */
+   (The tabs went on 2026-11-28 for one switch; the door itself is the one
+   skeleton in `onboarding.css`.) */
 body .login-shell {
   padding-inline: max(var(--sp-16), env(safe-area-inset-left)) max(var(--sp-16), env(safe-area-inset-right));
 }
@@ -1143,8 +1122,7 @@ body .login-shell .field-input {
    button is misplaced". So the native arrow goes, and a drawn one sits
    inside the same inset the text keeps on the left. */
 body select.field-input,
-body .waka-account-field select,
-body .waka-mcp-choice select {
+body .waka-account-field select {
   appearance: none;
   -webkit-appearance: none;
   padding-right: calc(var(--sp-14) + 18px);
@@ -1158,8 +1136,7 @@ body .waka-mcp-choice select {
    boxed selects keep their words `--sp-12` in from the left edge, so the
    arrow sits `--sp-12` in from the right, and the words stop a full inset
    short of it. */
-body .waka-account-field select,
-body .waka-mcp-choice select {
+body .waka-account-field select {
   padding-right: calc(var(--sp-12) * 2 + 12px);
   background-position: right var(--sp-12) center;
 }
@@ -1366,8 +1343,7 @@ body .login-subtitle {
   font-size: var(--t-ui);
 }
 /* labels name the thing under them: they may be quiet, not faint */
-body .field-label,
-body .login-eyebrow {
+body .field-label {
   color: rgba(242, 236, 225, 0.66);
 }
 /* what you typed is the loudest thing in the form, because it is yours */
@@ -1580,14 +1556,6 @@ body .login-shell .login-footer {
  * occupy the same shape — a shelf of mixed rectangles is the thing that made
  * the old list read as debris rather than as a set.
  */
-.jar-shelf {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
-  gap: var(--sp-8);
-  list-style: none;
-  margin: var(--sp-16) 0 0;
-  padding: 0;
-}
 
 .jar-tile {
   position: relative;
@@ -1793,7 +1761,6 @@ button.jar-tile-face,
 .jar-thing-share footer { border-top:1px solid var(--w-edge); padding-top:var(--sp-12); }
 .jar-share-stage { display:grid; place-items:center; min-height:min(60vw,320px); }
 .jar-share-stage img { display:block; width:100%; max-height:min(58dvh,560px); object-fit:contain; border-radius:var(--sp-8); }
-.jar-share-row { display:flex; align-items:center; justify-content:space-between; gap:var(--sp-12); flex-wrap:wrap; }
 .jar-thing-share .jar-share-name { flex-direction:row; align-items:center; min-height:var(--sp-44); }
 .jar-share-wording { display:flex; flex-direction:column; gap:var(--sp-8); }
 .jar-share-actions { display:flex; gap:var(--sp-8); margin-inline-start:auto; }

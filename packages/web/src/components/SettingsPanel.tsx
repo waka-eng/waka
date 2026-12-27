@@ -45,6 +45,8 @@ export interface SettingsPanelProps {
   onOpenTrash?: () => void;
   /** Closes Settings and has the creature ask for saves from other apps again. */
   onBringIn?: () => void;
+  /** Opens what a developer connects (Claude Code, Codex, the browser button). */
+  onDeveloper?: () => void;
 }
 
 /** The current Settings subpage; null is the overview. */
@@ -94,37 +96,25 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
         titleRef={heading}
         title={say(open === "account" ? "settingsGroupAccount" : open === "sessions" ? "profileSessionsTitle" : open === "password" ? "profileChangePassword" : open === "danger" ? "profileDelete" : open === "info" ? "worldHowItWorksTitle" : open === "terms" ? "legalTermsLink" : open === "privacy" ? "legalPrivacyLink" : "worldSettingsOpen")} />
       <div className="waka-settings-content" key={open ?? "overview"}>
-      {/* ═══ FOUR GROUPS, ONE HEADING STYLE (craft audit, 2026-11-26) ══════
-          Founder: "spacing padding can be better ... the workflow
-          categorization design padding Text". The overview was a loose
-          address line, two fields, a label that was really a heading, a bare
-          line of text that was really a row, three rows, underlined links
-          bigger than everything and two bare buttons, each on its own gap.
-          Now: Account, Save from anywhere, Data and connections, About; one
-          small muted heading each, one left edge, 24px between groups. */}
-      {/* ═══ FOUR BLOCKS, AND EVERYTHING ABOUT YOU BEHIND ONE ROW (founder,
-          2026-11-27: "dividers between sections ... a section for sign out
-          and delete account ... more progressive disclosure") ═══ The
-          overview is Account (one row), Your data, About and Sign out, each
-          its own block. Connecting Claude Code or Codex and Save from
-          anywhere left Settings for Connect, a door of its own on home. */}
+      {/* ═══ ONE LIST, ONE ROW (founder, 2026-12-26, of this screen: "I took
+          screenshots of all the things that look 'off'"; "Every single text
+          and design component must earn its place so we strip out anything
+          not absolutely necessary") ═══ It was four boxes under three small
+          headings, with three different marks at the rows' ends. A heading
+          over one row named the row twice, and a mark on every row told
+          nobody anything. Now it is one list of rows that say what they do.
+          Replaces "four blocks, each its own" (2026-11-27), the group
+          headings (2026-11-26) and the arrow that left Settings for Trash
+          (2026-11-27). Everything that was here is here. */}
       {open === null ? <>
-      <section className="waka-settings-section waka-settings-block" aria-labelledby="waka-settings-account">
-        <h3 id="waka-settings-account" className="waka-settings-heading">{say("settingsGroupAccount")}</h3>
+      <section className="waka-settings-section waka-settings-block" aria-label={say("worldSettingsOpen")}>
         <div className="waka-settings-list">
           <button type="button" className="waka-settings-row waka-settings-me" data-settings-target="account" onClick={() => setOpen("account")}>
             <span className="waka-settings-me-text">
               <span>{props.name || say("settingsGroupAccount")}</span>
               {props.email ? <span className="waka-settings-me-email">{props.email}</span> : null}
             </span>
-            <span className="waka-settings-chevron" aria-hidden="true">›</span>
           </button>
-        </div>
-      </section>
-
-      <section className="waka-settings-section waka-settings-block" aria-labelledby="waka-settings-data">
-        <h3 id="waka-settings-data" className="waka-settings-heading">{say("settingsGroupData")}</h3>
-        <div className="waka-settings-list">
           <ProfileExportControl locale={props.locale} />
           <IntroductionsControl locale={props.locale} />
           {/* THE LASTING DOOR IN (goal: principles-as-context, Phase 5). The
@@ -138,75 +128,68 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
           </button> : null}
           {props.onOpenTrash ? <button type="button" className="waka-settings-row" onClick={() => { props.onClose(); props.onOpenTrash?.(); }}>
             {say("worldDeletedShelf")}
-            {/* IT LEAVES SETTINGS FOR A PAGE OF ITS OWN (founder, 2026-11-27:
-                "make clear it's gonna open a separate page"), so it ends in
-                the arrow that goes out, not the ">" that steps within. */}
-            <svg className="waka-settings-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-              strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M8 16 16 8M9 8h7v7" /></svg>
           </button> : null}
-        </div>
-      </section>
-
-      <section className="waka-settings-section waka-settings-block" aria-labelledby="waka-settings-about">
-        <h3 id="waka-settings-about" className="waka-settings-heading">{say("settingsGroupAbout")}</h3>
-        <div className="waka-settings-list">
           <Group id="info" open={open} setOpen={setOpen} label={say("worldHowItWorksTitle")}><HowItWorksBody locale={props.locale} /></Group>
           {/* In Settings, as pages with "<" back (no dead end). */}
           <Group id="terms" open={open} setOpen={setOpen} label={say("legalTermsLink")}><Suspense fallback={null}><LegalArticle kind="terms" /></Suspense></Group>
           <Group id="privacy" open={open} setOpen={setOpen} label={say("legalPrivacyLink")}><Suspense fallback={null}><LegalArticle kind="privacy" /></Suspense></Group>
-        </div>
-      </section>
-
-      {/* NAMED BY WHAT IT HOLDS (design audit, 2026-12-06, Law 4): a region
-          called "Sign out" around a button called "Sign out" was said twice. */}
-      <section className="waka-settings-section waka-settings-block waka-settings-leave">
-        <div className="waka-settings-list">
           <button type="button" className="waka-settings-row waka-account-out" onClick={() => { props.onClose(); props.onSignOut(); }}>
             {say("worldSignOutLower")}
           </button>
         </div>
       </section>
+      {/* THE TOOLS A DEVELOPER CONNECTS (Claude Code, Codex, their keys, the
+          browser button) left home's corner for one quiet word at the very
+          foot: a student never needs them, and whoever does finds them here. */}
+      {props.onDeveloper ? <button type="button" className="waka-settings-quiet" data-settings-developer onClick={props.onDeveloper}>
+        {say("settingsDeveloper")}
+      </button> : null}
       </> : open === "account" ? <>
-      <section className="waka-settings-section" aria-label={say("settingsGroupAccount")}>
-        {/* WHO THIS IS. Not editable: the address identifies the account
-            and changing it is a different act with its own verification.
-            Shown as a read-only value under its own label, like the fields. */}
-        {props.email ? <div className="waka-account-field waka-settings-fact">
-          <span>{say("settingsEmailLabel")}</span>
-          <p className="waka-settings-who">{props.email}</p>
-        </div> : null}
+      {/* ═══ ONE LIST, AS SETTINGS IS (the second whole-flow walk, 2026-12-26) ═══
+          "Placement should also optimize for simplicity and beauty and
+          consistent across entire experience." Settings was one divided
+          list, this page three bordered fields over two more lists, and
+          Developer two cards. All three are the one list now: here the
+          address, the name and the language are rows of it (a small label
+          over the value, the field with no box of its own), then devices,
+          password and, last and quieter, delete. Every control is where it
+          was. */}
+      <section className="waka-settings-section waka-settings-block" aria-label={say("settingsGroupAccount")}>
+        <div className="waka-settings-list">
+          {/* WHO THIS IS. Not editable: the address identifies the account
+              and changing it is a different act with its own verification. */}
+          {props.email ? <div className="waka-account-field waka-settings-field waka-settings-fact">
+            <span>{say("settingsEmailLabel")}</span>
+            <p className="waka-settings-who">{props.email}</p>
+          </div> : null}
 
-        <label className="waka-account-field">
-          <span>{say("profileNickname")}</span>
-          <input type="text" value={props.name} aria-busy={props.nameBusy} autoComplete="name"
-            onChange={(event) => props.onName(event.currentTarget.value)} />
-        </label>
+          <label className="waka-account-field waka-settings-field">
+            <span>{say("profileNickname")}</span>
+            <input type="text" value={props.name} aria-busy={props.nameBusy} autoComplete="name"
+              onChange={(event) => props.onName(event.currentTarget.value)} />
+          </label>
 
-        <label className="waka-account-field">
-          <span>{say("profileLanguageLabel")}</span>
-          {/* STRIPPED: "The language WAKA uses with you." under the label.
-              Founder, 2026-11-12: "strip all unnecessary descriptive text across the experience". */}
-          <select value={props.locale} disabled={props.localeBusy}
-            onChange={(event) => props.onLocale(event.currentTarget.value as SupportedLocale)}>
-            {supportedLocales.map((option) => (
-              <option key={option.code} value={option.code}>{option.nativeLabel}</option>
-            ))}
-          </select>
-        </label>
-
+          <label className="waka-account-field waka-settings-field">
+            <span>{say("profileLanguageLabel")}</span>
+            {/* STRIPPED: "The language WAKA uses with you." under the label.
+                Founder, 2026-11-12: "strip all unnecessary descriptive text across the experience". */}
+            <select value={props.locale} disabled={props.localeBusy}
+              onChange={(event) => props.onLocale(event.currentTarget.value as SupportedLocale)}>
+              {supportedLocales.map((option) => (
+                <option key={option.code} value={option.code}>{option.nativeLabel}</option>
+              ))}
+            </select>
+          </label>
+          {groups}
+          {/* DELETE ACCOUNT AT THE VERY BOTTOM OF ACCOUNT, as iOS keeps it: never
+              on the overview, one page and two presses away. */}
+          {danger}
+        </div>
         {props.failed ? (
           <span className="waka-account-failed" role="alert">{say("profileSaveError")}</span>
         ) : null}
       </section>
       <PasskeysControl locale={props.locale} />
-      <section className="waka-settings-section waka-settings-block" aria-label={say("profileChangePassword")}>
-        <div className="waka-settings-list">{groups}</div>
-      </section>
-      {/* DELETE ACCOUNT AT THE VERY BOTTOM OF ACCOUNT, as iOS keeps it: never
-          on the overview, one page and two presses away. */}
-      <section className="waka-settings-section waka-settings-block waka-settings-leave">
-        <div className="waka-settings-list">{danger}</div>
-      </section>
       </> : <>{groups}{danger}<Group id="info" open={open} setOpen={setOpen} label={say("worldHowItWorksTitle")}><HowItWorksBody locale={props.locale} /></Group>
         <Group id="terms" open={open} setOpen={setOpen} label={say("legalTermsLink")}><Suspense fallback={null}><LegalArticle kind="terms" /></Suspense></Group>
         <Group id="privacy" open={open} setOpen={setOpen} label={say("legalPrivacyLink")}><Suspense fallback={null}><LegalArticle kind="privacy" /></Suspense></Group></>}
@@ -298,16 +281,18 @@ function PasswordChangeForm({ locale }: { locale: SupportedLocale }): JSX.Elemen
 
   return <form className="waka-settings-body" aria-busy={submitting}
     onSubmit={event => { event.preventDefault(); void submit(); }}>
-    <label className="waka-account-field">
-      <span>{say("profileCurrentPassword")}</span>
-      <input type="password" autoComplete="current-password" required maxLength={200}
-        value={currentPassword} disabled={submitting} onChange={event => setCurrentPassword(event.currentTarget.value)} />
-    </label>
-    <label className="waka-account-field">
-      <span>{say("profileNewPassword")}</span>
-      <input type="password" autoComplete="new-password" required minLength={8} maxLength={200}
-        value={newPassword} disabled={submitting} onChange={event => setNewPassword(event.currentTarget.value)} />
-    </label>
+    <div className="waka-settings-section waka-settings-block"><div className="waka-settings-list">
+      <label className="waka-account-field waka-settings-field">
+        <span>{say("profileCurrentPassword")}</span>
+        <input type="password" autoComplete="current-password" required maxLength={200}
+          value={currentPassword} disabled={submitting} onChange={event => setCurrentPassword(event.currentTarget.value)} />
+      </label>
+      <label className="waka-account-field waka-settings-field">
+        <span>{say("profileNewPassword")}</span>
+        <input type="password" autoComplete="new-password" required minLength={8} maxLength={200}
+          value={newPassword} disabled={submitting} onChange={event => setNewPassword(event.currentTarget.value)} />
+      </label>
+    </div></div>
     <p className="waka-settings-note">{say("profilePasswordRevokesSessions")}</p>
     {notice ? <p className="waka-settings-note" role={notice === "profilePasswordChanged" ? "status" : "alert"}>{say(notice)}</p> : null}
     <div className="waka-session-actions">
@@ -369,20 +354,15 @@ function ProfileExportControl({ locale }: { locale: SupportedLocale }) {
     }
   }
 
-  /* A ROW LIKE ITS NEIGHBOURS (craft audit, 2026-11-26: it was a bare line
-     of text with 44px of nothing above and below). It ends in a download
-     glyph rather than a chevron because it does not open a page. */
-  const glyph = <svg className="waka-settings-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-    strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14" /></svg>;
   return (
     <div className="waka-settings-export">
       {url ? (
-        <a className="waka-settings-row" href={url} download="waka-profile.json">{t(locale, "profileExportDownload")}{glyph}</a>
+        <a className="waka-settings-row" href={url} download="waka-profile.json">{t(locale, "profileExportDownload")}</a>
       ) : (
         <button type="button" className="waka-settings-row" disabled={busy} onClick={() => void prepare()}>
           {/* GETTING READY IS THE ROW'S OWN WORDS (founder, 2026-11-27: a
               line under it sat outside the panel's padding), not a line below. */}
-          <span role={busy ? "status" : undefined}>{t(locale, busy ? "profileExportPreparing" : isMobileBuild ? "profileExportInBrowser" : "profileExportPrepare")}</span>{glyph}
+          <span role={busy ? "status" : undefined}>{t(locale, busy ? "profileExportPreparing" : isMobileBuild ? "profileExportInBrowser" : "profileExportPrepare")}</span>
         </button>
       )}
       {isMobileBuild && <p className="waka-settings-note">{t(locale, "profileExportBrowserHint")}</p>}
@@ -626,7 +606,6 @@ function Group({ id, open, setOpen, label, children }: {
     <button type="button" className="waka-settings-row" data-settings-target={id}
       onClick={() => setOpen(id)}>
       {label}
-      <span className="waka-settings-chevron" aria-hidden="true">›</span>
     </button>
   );
 }
@@ -639,7 +618,11 @@ function Group({ id, open, setOpen, label, children }: {
  * knows about you (Claude Code, Codex, their keys and what they read), and
  * the browser button that brings a page in.
  */
-export function ConnectPanel({ locale, onClose }: { locale: SupportedLocale; onClose: () => void }): JSX.Element {
+export function ConnectPanel({ locale, onClose, back = "close" }: {
+  locale: SupportedLocale; onClose: () => void;
+  /** "back" when it was reached from Settings: its "<" steps back there. */
+  back?: "close" | "back";
+}): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   /* React will not render a `javascript:` href, by design; the bookmarklet's
      one is set on the element after it mounts. */
@@ -662,26 +645,25 @@ export function ConnectPanel({ locale, onClose }: { locale: SupportedLocale; onC
     return () => controller.abort();
   }, [attempt]);
   return (
-    <div className="waka-settings waka-connect" role="group" aria-label={say("connectTitle")}>
-      <SurfaceHeader locale={locale} back={{ kind: "close", onBack: onClose }} title={say("connectTitle")} />
+    <div className="waka-settings waka-connect" role="group" aria-label={say("settingsDeveloper")}>
+      <SurfaceHeader locale={locale} back={{ kind: back, onBack: onClose }} title={say("settingsDeveloper")} />
       <div className="waka-settings-content">
-        <section className="waka-settings-section" aria-labelledby="waka-connect-tools">
-          <h3 id="waka-connect-tools" className="waka-settings-heading">{say("connectToolsHeading")}</h3>
+        {/* NO HEADINGS (2026-12-26): a tool's name and whether it is
+            connected say what its row is; a line above them said it again. */}
+        <section className="waka-settings-section" aria-label={say("connectToolsHeading")}>
           {profile ? <ConnectTools key={profile.id} locale={locale} profile={profile} />
             : failed ? <>
               <p className="waka-account-failed" role="alert">{say('profilePersonalMcpLoadError')}</p>
               <button type="button" className="waka-settings-erase" onClick={() => setAttempt(n => n + 1)}>{say('worldRetry')}</button>
             </> : <p className="waka-settings-note" role="status">{say('worldInspirationsLoad')}</p>}
         </section>
-        {isMobileBuild ? null : <section className="waka-settings-section waka-save-anywhere" aria-labelledby="waka-connect-in">
-          <h3 id="waka-connect-in" className="waka-settings-heading">{say("connectBringIn")}</h3>
+        {isMobileBuild ? null : <section className="waka-settings-section waka-save-anywhere" aria-label={say("connectBringIn")}>
           {/* SAVE FROM ANYWHERE, behind its own row: the bookmarklet opens this
               app's /share with the page it was pressed on (lib/bookmarklet.ts). */}
           <section className="waka-connect-tool" aria-label={say("connectBrowserButton")}>
             <button type="button" className="waka-connect-tool-head" aria-expanded={browserOpen} onClick={() => setBrowserOpen(was => !was)}>
               <span className="waka-connect-tool-name"><span>{say("connectBrowserButton")}</span>
                 <span className="waka-connect-tool-status">{say("connectBrowserStatus")}</span></span>
-              <span className="waka-connect-tool-act"><span className="waka-settings-chevron" aria-hidden="true">{browserOpen ? '⌄' : '›'}</span></span>
             </button>
             {/* THREE STEPS, BECAUSE IT DID NOT WORK AS ONE LINE (founder,
                 2026-11-27: "how is this supposed to work? it doesn't work at

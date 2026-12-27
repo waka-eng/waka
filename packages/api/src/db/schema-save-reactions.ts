@@ -1,6 +1,20 @@
 import { sql } from 'drizzle-orm';
-import { check, foreignKey, index, integer, jsonb, pgTable, primaryKey, real, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, foreignKey, index, integer, jsonb, pgTable, primaryKey, real, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { inspirations } from './schema-inspirations';
+
+/** `none`: neither an earlier save nor the first-of-its-kind line was what
+    the moment came to (the one question stood, or nothing was known). */
+export type StoredSaveMomentOutcome = 'link_with_why' | 'link_only' | 'first_of_kind' | 'none';
+export interface StoredSaveMoment {
+  outcome: StoredSaveMomentOutcome;
+  /** The person's own earlier save the moment showed. */
+  linkedId?: string;
+  /** That earlier save had been the first of its kind, and this moment was
+      the one shown as its promise kept. */
+  kept?: true;
+  shownAt?: string;
+  openedAt?: string;
+}
 
 /**
  * WHAT THE CREATURE SAID BACK TO A SAVE (founder, 2026-11-28: "when I save
@@ -61,6 +75,11 @@ export const saveReactions = pgTable('save_reactions', {
      saves reacted to before stances were named. Never shown: it types the
      principles it is evidence for, in shadow. */
   stance: text('stance'),
+  /* SUPERSEDED (migration 0130): what the moment came to is kept in
+     `save_moments` below, which does not need a line to exist. This column
+     is neither written nor read now; its rows were copied across, and it
+     stays only because migrations here are additive. */
+  moment: jsonb('moment').$type<StoredSaveMoment>(),
 }, (table) => ({
   whyShape: check('save_reactions_why_check', sql`(${table.why} IS NULL OR char_length(${table.why}) BETWEEN 8 AND 200)
     AND (${table.whyEmbedding} IS NULL OR (${table.why} IS NOT NULL AND ${table.whyEmbeddingModel} IS NOT NULL))`),
@@ -72,6 +91,46 @@ export const saveReactions = pgTable('save_reactions', {
     foreignColumns: [inspirations.profileId, inspirations.id],
     name: 'save_reactions_inspiration_fk',
   }).onDelete('cascade'),
+}));
+
+/**
+ * ═══ WHAT THE MOMENT AFTER A SAVE CAME TO (migration 0130, 2026-12-26;
+ * `lib/save-moment.ts`) ═══
+ * One row per save, whether or not a line was ever written for it: a save
+ * told "Nothing like this yet. I'll keep it close." was promised that by the
+ * cheap check, with no model, so the promise cannot depend on the model's
+ * line (`save_reactions.line` is required there).
+ *
+ * Which outcome the save ended in, the person's own earlier save it showed
+ * when there was one, whether it was the moment shown as that save's promise
+ * kept (once), and when the screen said it was shown and pressed. The only
+ * text column is the closed outcome word: there is nowhere to put a line.
+ *
+ * Both ids are held to the same profile by foreign keys, so another
+ * person's save cannot be stored. The row goes with its save (cascade) and
+ * when its save leaves memory; `linked_id` and `kept` are taken out when
+ * the earlier save is deleted or leaves memory (triggers, migration 0130).
+ */
+export const saveMoments = pgTable('save_moments', {
+  profileId: uuid('profile_id').notNull(),
+  inspirationId: uuid('inspiration_id').notNull(),
+  outcome: text('outcome').$type<StoredSaveMomentOutcome>().notNull(),
+  linkedId: uuid('linked_id'),
+  kept: boolean('kept').notNull().default(false),
+  shownAt: timestamp('shown_at', { withTimezone: true }),
+  openedAt: timestamp('opened_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.profileId, table.inspirationId], name: 'save_moments_pkey' }),
+  outcomeValue: check('save_moments_outcome_check', sql`${table.outcome} IN ('link_with_why', 'link_only', 'first_of_kind', 'none')`),
+  linkShape: check('save_moments_link_check', sql`(${table.linkedId} IS NULL OR ${table.linkedId} <> ${table.inspirationId}) AND (NOT ${table.kept} OR ${table.linkedId} IS NOT NULL)`),
+  linkedIdx: index('save_moments_linked_idx').on(table.profileId, table.linkedId).where(sql`${table.linkedId} IS NOT NULL`),
+  inspirationFk: foreignKey({ columns: [table.profileId, table.inspirationId], foreignColumns: [inspirations.profileId, inspirations.id],
+    name: 'save_moments_inspiration_fk' }).onDelete('cascade'),
+  /* No action on delete: a trigger clears `linked_id` before the earlier
+     save goes, so the moment itself stays (its outcome and its times). */
+  linkedFk: foreignKey({ columns: [table.profileId, table.linkedId], foreignColumns: [inspirations.profileId, inspirations.id],
+    name: 'save_moments_linked_fk' }),
 }));
 
 /**

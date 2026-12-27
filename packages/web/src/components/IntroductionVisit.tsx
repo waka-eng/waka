@@ -36,6 +36,7 @@ import { DialogSurface } from "./DialogSurface";
 import { SurfaceHeader } from "./SurfaceHeader";
 import type { Introductions } from "../lib/introductions";
 import { t, type SupportedLocale } from "../lib/locales";
+import { CREATURE_MARK } from "../character/sizes";
 
 /** The guest is drawn at this share of your creature's size. */
 const GUEST_SCALE = 0.82;
@@ -159,7 +160,7 @@ export function IntroductionPreview({ intro, locale }: { intro: Introductions; l
         <SurfaceHeader locale={locale} back={{ kind: "close", onBack: intro.closePreview }} />
         <h2 className="waka-intro-sheet-title">{say("introPreviewTitle")}</h2>
         {intro.line ? <LightLine line={intro.line} /> : (
-          <div className="waka-intro-sheet-light" aria-hidden="true"><Companion size={64} pressable={false} /></div>
+          <div className="waka-intro-sheet-light" aria-hidden="true"><Companion size={CREATURE_MARK} pressable={false} /></div>
         )}
         <p className="waka-intro-sheet-note">{say(intro.line ? "introPreviewNote" : "introPreviewLightOnly")}</p>
         <span className="waka-intro-acts-row">

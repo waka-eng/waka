@@ -190,7 +190,8 @@ export async function writeReading(options: WriteReadingOptions): Promise<Writte
     const candidates = rows.map(row => judgeCandidate(row.lead, savesFor));
     // Phase 4: the judge reads every save of every supplied group, not only those a lead cites.
     const ids = [...new Set([...candidates.flatMap(row => row.saveIds), ...(input.distantGroups ?? []).flatMap(group => group.saveIds)])];
-    const material = new Map((input.saves ?? []).map(save => [save.id, save.material]));
+    // The chosen pair is read at its fuller rendering, whether or not it is among the writer's other saves.
+    const material = new Map([...(input.saves ?? []), ...(input.collision?.saves ?? [])].map(save => [save.id, save.material]));
     return {
       preferredLocale: input.preferredLocale,
       candidates,

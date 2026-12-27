@@ -40,6 +40,8 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+import { SAVES_READ_BUCKETS } from '../../packages/api/src/lib/cohort-assumptions.js';
+const bucketOf = (saves: number) => saves >= 15 ? '15+' : saves >= 8 ? '8-14' : saves >= 5 ? '5-7' : saves >= 3 ? '3-4' : 'under-3';
 const args = process.argv.slice(2);
 const flag = (name: string) => args.find(arg => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
 function refuse(message: string): never { console.error(`[eval:cohort] refused: ${message}`); process.exit(2); }
@@ -108,7 +110,7 @@ try {
   /* Each person: the reading pipeline, then the cohort. */
   const profileOf = new Map<string, string>();
   const personOf = new Map<string, (typeof people)[number]>();
-  const reading: Array<{ id: string; lang: string; readings: number; hit: boolean; activeSignals: number; saves: number; week: string; weekHit: boolean }> = [];
+  const reading: Array<{ id: string; lang: string; readings: number; hit: boolean; activeSignals: number; saves: number; week: string; weekHit: boolean; weekSavesRead: number }> = [];
   for (const person of people) {
     const result = await runPersonaPipeline(t, person, { provider, embeddingClient });
     const [profile] = await t.sql`SELECT p.id FROM profiles p JOIN accounts a ON a.id = p.account_id WHERE a.email = ${`${person.id}@reading-eval.test`}`;
@@ -121,7 +123,7 @@ try {
       if (judgement.truthHits.includes(person.truths[0]!.id)) hit = true;
     }
     const row = { id: person.id, lang: person.lang, readings: result.readings.length, hit,
-      activeSignals: result.signals.filter((s) => s.status === 'active').length, saves: person.saves.length, week: 'none', weekHit: false };
+      activeSignals: result.signals.filter((s) => s.status === 'active').length, saves: person.saves.length, week: 'none', weekHit: false, weekSavesRead: 0 };
     reading.push(row);
 
     const joined = await joinCohort(db, { code: cohort.joinCode, profileId, noticeVersion: COHORT_NOTICE_VERSION, locale: person.locale });
@@ -150,6 +152,7 @@ try {
         ids.map((save, k) => ({ ref: `S${k + 1}`, at: person.saves[ordered[k]!]!.at, kind: 'note', words: save.text }))));
       row.weekHit = judged.truthHits.includes(person.truths[0]!.id);
       Object.assign(row, { weekBody: week.body });
+      row.weekSavesRead = Number((await t.sql`SELECT saves_read FROM week_readings WHERE profile_id = ${profileId} AND group_id = ${cohort.id} ORDER BY written_at DESC LIMIT 1`)[0]?.saves_read ?? 0);
       if (row.weekHit) row.hit = true;
     }
   }
@@ -321,6 +324,8 @@ try {
     people: people.length, groups: new Set(people.filter((p) => !p.decoy).map((p) => p.group)).size, decoys: people.filter((p) => p.decoy).length,
     readings: { withAnyReading: reading.filter((r) => r.readings > 0 || r.week === 'written').length, withActiveSignal: reading.filter((r) => r.activeSignals > 0).length,
       week: { written: reading.filter((r) => r.week === 'written').length, hitKorean: pct(ko.filter((r) => r.weekHit).length, ko.length), hitEnglish: pct(en.filter((r) => r.weekHit).length, en.length),
+        /* "What has to be true", assumption 1: does the week's reading name the planted want, by the saves it was written from? */
+        bySavesRead: SAVES_READ_BUCKETS.map((bucket) => { const of = reading.filter((r) => r.week === 'written' && bucketOf(r.weekSavesRead) === bucket); return { bucket, written: of.length, hit: of.filter((r) => r.weekHit).length }; }),
         noActiveSignal: reading.filter((r) => r.activeSignals === 0).length, noActiveSignalHit: reading.filter((r) => r.activeSignals === 0 && r.weekHit).length } },
     suggestions: { pairs, meanPerPerson: Math.round((10 * pairs) / people.length) / 10, appearancesMin: appearances[0], appearancesMedian: appearances[Math.floor(appearances.length / 2)], appearancesMax: appearances.at(-1), neverShown: appearances.filter((n) => n === 0).length },
     pods: { proposed: pods.length, sizes: pods.map((p) => p.size), unplaced: review.waiting.length,
@@ -334,6 +339,7 @@ try {
     '| Number | Value |', '| --- | --- |',
     `| Reading accuracy, Korean and mixed (n=${numbers.readingAccuracy.koreanN}) | ${numbers.readingAccuracy.korean}% |`,
     `| Reading accuracy, English (n=${numbers.readingAccuracy.englishN}) | ${numbers.readingAccuracy.english}% |`,
+    ...detail.readings.week.bySavesRead.map((b) => `| The week's reading names the planted want, written from ${b.bucket} saves | ${b.written ? `${b.hit} of ${b.written}` : 'none written'} |`),
     `| Suggestion precision | ${numbers.suggestionPrecision}% (${inGroup} of ${pairs}) |`,
     `| Pod purity | ${numbers.podPurity}% over ${pods.length} pods |`,
     `| Coverage | ${numbers.coverage}% (${covered} of ${people.length}) |`,

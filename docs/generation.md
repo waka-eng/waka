@@ -95,6 +95,126 @@ proof that an already-published reading remains supported after a later edit.
 
 ---
 
+## The whole journey
+
+One person, from their first save to the erasure of their account, with what
+each step may spend and what decides what they are shown. This is the table
+`packages/api/src/lib/whole-pipeline.db.test.ts` walks, in English and again
+in Korean, on real rows with the real routes and the real queue; the model is
+the repo's fake (`tools/eval/fake-model.ts`), so the walk proves the plumbing
+and the gates, never what a live model writes. The numbers live in
+`packages/api/test/helpers/whole-journey.ts`: the walk fails when a step
+calls a method its row does not name, or more often than its row allows, and
+the drift lock holds both tables below to that file.
+
+| What is spent | Model calls (fewest to most) |
+|---|---|
+| one save | `reactToSave` 1 to 2, `extractSignalCandidates` 1, `judgeSignalMatch` 0 to 2 |
+| a reading | `synthesizeTopOfMind` 1 to 4, `judgeTopOfMindCandidates` 0 to 2, `reviewTopOfMind` 1 to 2 |
+| a reading, if any | `synthesizeTopOfMind` 0 to 4, `judgeTopOfMindCandidates` 0 to 2, `reviewTopOfMind` 0 to 2 |
+| a principle run, if any | `distillPrinciples` 0 to 1, `assessPrincipleGrounding` 0 to 1, `judgePrincipleRelation` 0 to 3 |
+| a hunch, if any | `writeHunch` 0 to 1 |
+| an opening question | `openConversation` 1 to 2 |
+| a reply | `answerConversation` 1 to 2 |
+
+A reading's ceiling is `TOP_OF_MIND_MAX_MODEL_CALLS` (8); a principle run
+distils at most `PRINCIPLE_MAX_CANDIDATES_PER_RUN` (3) candidates. The second
+call of `reactToSave`, `openConversation` and `answerConversation` is each
+one's single repair after a refused first answer.
+
+| Step | Spends | What decides what is shown |
+|---|---|---|
+| The first save | one save; a hunch, if any | `gateSaveReaction`; the outcome is `first_of_kind`, written to `save_moments` |
+| The second save, days later: the first top of mind | one save; a reading, if any; a principle run, if any; a hunch, if any | the reading harness and `reviewTopOfMind`; a lead needs a qualifying pair |
+| Each later save while a top of mind stands | one save | match or mint; `emerging` to `active` at `SIGNAL_PROMOTION_MIN_EVIDENCE` (3) |
+| A save that links back to an earlier one | one save | `judgeSaveLink` (never a newer save, itself, or the same sitting); the promise is kept once |
+| A top of mind refresh the person asks for | a reading; a principle run, if any | `findLeadCollision` chooses the pair; `ground_save_ids` stored; `leadCarriesEachSave` |
+| "Not quite", with their own words | a reading; a principle run, if any | `loadPersonAnswers`: the pair is shown to the writer as you wrote / they answered |
+| Dismissing the line on the home screen | a reading; a principle run, if any | the line is kept and marked, and the next one is asked for now; selection weights lowered; a paraphrase of it is refused in code (`paraphrasesRefusedLine`) |
+| Yes to the line on the home screen | none | `acceptedLeadHold`: the line holds for up to `ACCEPTED_LEAD_HOLD_MAX_DAYS` (14) days; the yes joins the day's refresh |
+| A refresh the person asks for while their yes holds the line | a reading; a principle run, if any | the held line stands, first, over the saves stored with it; only the entries under it are written |
+| Yes or no to a proposed principle | none | `principleProposed`: served only under `?proposed=1` to the person's own session until answered; no reading is asked for |
+| Rewriting a proposed principle | none | their wording is locked and held from that moment |
+| Opening a chat from the top of mind line | an opening question | `gateConversationOpener`: one question, one repair, or none |
+| Each message in the chat | a reply | `judgeConversationReply`, then one repair: quotes and citations must be in the sources; an off-topic ask is declined |
+| Saving their own message from the chat | one save | the idempotency key: a second send is the same save |
+| Leaving out of memory (or deleting) a save the home line was written from | a reading; a principle run, if any | its evidence is removed; links, ground saves and the next reply stop reading it; the line is rewritten now (`liveLeadStandsOn`) and a yes no longer holds it |
+| Deleting (or leaving out) any other save | a reading, if any; a principle run, if any | every place that pointed at it lets go; it joins the day's refresh |
+| Erasing the account | none | no row is left in any table |
+
+**What the first walk found, and what was changed (2026-12-26).** The walk's
+first run recorded four things as they were, not as decisions. Each broke
+one of two founder laws: "the world never moves unless the user moved it",
+and its other half, that when they did move it, it may move.
+
+- **Answering a principle rewrote the line on the home screen.** `POST
+  /api/feedback` asked for a manual refresh for every target type, and a
+  manual refresh always rewrites. A yes or a no to a proposed principle
+  replaced the line with one written from another pair of saves, though the
+  reading reads no verdict on a principle. Now a verdict on a principle asks
+  for no reading, and is not "new material" to one
+  (`READING_VERDICT_TARGETS`). Measured by the walk, in both languages: a
+  yes to a proposed principle made 8 model calls before (a whole reading,
+  and the principle run behind it) and makes 0 now; a no made 9 in English
+  and 8 in Korean, and makes 0 now.
+
+- **Saying yes to the line did not keep it.** The next refresh replaced it
+  like any other. Now a plain yes holds the lead (section 6): the yes itself
+  costs no call and joins the day's refresh, and a refresh the person asks
+  for writes only under the held line (8 calls in the walk, the reading's
+  ordinary spend).
+- **A dismissed line left home empty until the next save or the daily
+  refresh.** Dismissing asked for nothing. Now dismissing the lead asks for
+  the next one at once, the same manual refresh "not quite" asks for (6
+  calls in the walk, one of them the retry after the paraphrase gate). The
+  dismissed line is kept on its row. When no other line can be written
+  honestly, home says nothing rather than the refused line in other words
+  (`packages/api/src/lib/line-holds.db.test.ts`, case 3b).
+- **Leaving out or deleting a save the line was written from waited for the
+  day's refresh**, so the sentence and its stored `ground_save_ids` stayed
+  stale. Now that one case asks for the reading at once (`liveLeadStandsOn`,
+  `packages/api/src/lib/live-lead.ts`); a lead whose stored save is gone is
+  neither held (by the yes or by the pair gate) nor carried forward. Until
+  the refresh lands, what is served under the line is re-chosen from the
+  saves that still stand (`standingStoredSaves`, then `chooseGroundSaves`).
+  Any other save still joins the day's refresh. A lead written before pairs
+  were stored has no stored saves, so it also still waits.
+
+**Who may ask for a reading "now" (`manual`), audited the same day.** A
+manual refresh skips the day's floor and always rewrites, so it is only for
+the person's own act on the reading.
+
+- `POST /api/top-of-mind/refresh`: **now**. They asked to read again.
+- `POST /api/feedback`, a signal: **now**. The reading is written from
+  signals, and they judged one.
+- `POST /api/feedback`, a line, no or "not quite": **now**. They moved the
+  line.
+- `POST /api/feedback`, a line, yes: **the day's refresh** (was: now). The
+  line holds; nothing is written now.
+- `POST /api/feedback`, a principle: **nothing** (was: now). The reading
+  reads no verdict on a principle.
+- `POST /api/top-of-mind/entries/:id/dismiss`, the lead: **now** (was:
+  nothing). They moved the line.
+- Leaving out or deleting a save the lead was written from: **now** (was:
+  the day's refresh). They moved a save under the line.
+- `PATCH /api/auth/me/preferences`, a new language: **now**. They changed
+  the language the line is said in.
+- `POST /api/hunch/:id/answer`, yes: **now**. A hunch is shown only while
+  no reading stands; their yes asks for the first one.
+- `POST /api/principles/refresh?retry=1`: **now**. Their own "Try again"
+  under a reading that failed.
+- `POST /api/principles/refresh` with no retry, and the nightly sweep
+  (`packages/api/src/principle-refresh.ts`): **the day's refresh** (was:
+  now, for every eligible profile with evidence waiting on its review,
+  every night). Nobody touched the reading.
+
+"One sitting" is one number per meaning: `GROUND_SAVES_SITTING_MS` is derived
+from the same half hour as `SAME_SITTING_MINUTES` (30), and the week card's
+return gap is `READING_SITTING_GAP_MS` (43200000) itself
+(`packages/api/src/lib/one-sitting.test.ts`).
+
+---
+
 ## Layer 1 → Layer 2: how a signal is generated
 
 **The whole layer in one table.** Existing support is checked separately before
@@ -520,7 +640,8 @@ citations against exactly that set. Neither is any use without the other.
 | A required earlier read failed or disappeared | Processing recovery restores that outstanding dependency. This does not make every no-change capture buy another synthesis. |
 | A signal is edited or deleted | Always (the artifact may cite it) |
 | An inspiration is deleted | Always (its cascade may have retired signals) |
-| Feedback is given | Always (a verdict changes what synthesis should weigh) |
+| Feedback is given on a signal or on a line of the reading | Always (a verdict changes what synthesis should weigh). A yes to a line joins the day's refresh, because the line holds. A verdict on a principle asks for nothing: the reading reads none ("The whole journey"). |
+| The lead is dismissed, or a save it was written from is deleted or left out | Manual: the person moved the line |
 | `POST /api/top-of-mind/refresh` | Manual, debounced |
 | The profile's language changes | Always (`PATCH /api/auth/me/preferences`) — the artifact must re-speak in the new language, not wait for an unrelated refresh |
 
@@ -629,12 +750,18 @@ comeback = 0 unless the gap before the newest evidence was ≥ 21 days
 
 score = 0.45·confidence + 0.2·support·100 + 0.2·recency·100 + 0.15·comeback·100
         × 0.4 if the owner's latest verdict on this signal is "not_true"
+        × 0.7 if the signal stood under a line of the reading the person
+              said no to in the last 30 days, and under none they accepted
+              or corrected (section 6)
         — clamped to 0..100
 ```
 
 with `SELECTION_CONFIDENCE_WEIGHT` (0.45), `SELECTION_EVIDENCE_WEIGHT`
 (0.2), `SELECTION_RECENCY_WEIGHT` (0.2), `SELECTION_COMEBACK_WEIGHT`
-(0.15), and `SELECTION_DISPUTED_MULTIPLIER` (0.4).
+(0.15), `SELECTION_DISPUTED_MULTIPLIER` (0.4) and
+`SELECTION_REFUSED_LINE_MULTIPLIER` (0.7). The two multipliers are two
+different answers (a no to the signal, a no to a sentence written from it)
+and compound; both only lower, neither removes.
 
 **Worked example.** Confidence 70, four evidence rows, newest 10 days ago,
 no comeback: 0.45×70 + 0.2×66.7 + 0.2×79.4 + 0 ≈ **61**. The same signal
@@ -762,7 +889,9 @@ but cannot add a second stronger inference; human-owned fields remain exact.
 **What the writer reads.** `synthesizeTopOfMind` receives the selected
 signals, the **supporting saves themselves**, the currently supported live
 entries, every **locked or pinned** entry, recent feedback (newest first,
-with the person's own correction text), and the provisional flag. Until
+with the person's own correction text, each clipped to `ANSWER_LINE_CHARS`
+(240) characters), the person's answers about earlier lines (section 6), and
+the provisional flag. Until
 2026-11-28 the writer saw only signal statements, never a save; only the
 reviewer saw originals. Now the signals are the index and citation layer and
 the saves are the material:
@@ -893,6 +1022,115 @@ them on purpose, deterministically and with no model call:
   signals to cite; a save in two groups is shown in the first and named in
   the second, so no save is rendered twice.
 
+**The lead: choose the saves first, write from them, keep the choice**
+(founder, 2026-12-26: "idk why we're having such a hard time making
+wow-inducing top of minds"). Until now the lead was written from every
+selected signal and up to 24 saves, and the two or three saves shown under
+it on home were picked afterwards, at serve time, from the cited signals'
+evidence. The proof under the line was not necessarily what the line was
+written from, and the line drifted to a theme. Now
+`packages/api/src/lib/lead-collision.ts` does the choosing before any model
+is called:
+
+- **When.** Whenever a reading will be written from the material (never on
+  the maintain path). No model call; one read of the candidate saves'
+  stored vectors and one of the person's recent leads, inside a savepoint.
+- **Candidates.** Saves that stand as an inspiration's own evidence under a
+  selected signal with no open dispute, whose material the refresh read,
+  with at least one concrete word (`readingWords`), and with a stored save
+  vector in the profile's readable embedding space. The "hidden twin"
+  why-vector stays in shadow and is not read.
+- **A pair qualifies** when its two saves are `GROUND_SAVES_SITTING_MS`
+  (30 minutes) or more apart, are not the same material saved twice, were
+  not together the grounds of one of the person's last
+  `COLLISION_RECENT_LEADS` (3) leads, and sit close in meaning without
+  saying the same thing: cosine of the two save vectors at least
+  `COLLISION_MIN_COSINE` (0.6) and below `COLLISION_MAX_COSINE` (0.86). The
+  floor is the related-save floor of the earlier embedding space
+  (`RELATED_INSPIRATION_MIN_COSINE`). The vectors read here are the readable
+  space's, whose own related floor is higher (0.75, in
+  `packages/api/src/lib/embedding-policy.ts`); this floor sits below that on
+  purpose, so a pair the closeness lookup after a save would not already
+  show can still meet. The ceiling is the bar at which signal matching
+  treated two texts as the same thing (`SIGNAL_MATCH_MIN_COSINE`). Both are
+  first choices, not calibrated on real saves, which is why the gate fails
+  safe (below).
+- **Score** (`scoreCollision`), factors multiplied, each at most 1:
+  meaning (1 at the middle of the band, 0.5 at either edge); time apart
+  (0.5 on the same day, 1 from `DISTANT_MIN_DAYS` (21) days); different
+  signals (1, or `COLLISION_SAME_SIGNAL_WEIGHT` (0.6) when one selected
+  signal holds both); freshness (`COLLISION_USED_SAVE_WEIGHT` (0.5) for each
+  of the two saves that stood under one of the last leads); the person's
+  answers (`COLLISION_REFUSED_SAVE_WEIGHT` (0.5) for each of the two saves a
+  line they said no to in the last 30 days was written from, unless a line
+  they accepted or corrected was written from it too; section 6). The
+  function takes five factors now; a pair is lowered, never excluded.
+  Highest wins;
+  ties go to the pair whose later save is newest, then by id. Pairs only.
+- **The gate may surface nothing, and it fails safe.** The band is not
+  calibrated on real saves, so the gate may only hold a reading that is
+  already there and still fresh. When closeness was measured and no pair
+  qualifies: a standing reading last written or rewritten less than
+  `COLLISION_HOLD_MAX_DAYS` (7) days ago is kept as it is (the writer is not
+  called, its support is still reviewed, and the refresh records
+  `no_change`; a no-change pass does not make the reading younger). With no
+  reading visible, the first reading is written exactly as before the gate
+  (no pair, nothing stored, serve-time grounds), logged as
+  `none_first_wrote_as_before`: a new person is never left without a top of
+  mind because of an untested threshold. A standing reading older than the
+  limit is likewise written as before on that run, logged as
+  `none_stale_wrote_as_before`. A standing lead the person has answered
+  with a no or a correction is never held either, however fresh
+  (`none_answered_wrote_as_before`): keeping the very line they answered
+  would tell them the answer did not count. When fewer than two candidates have a
+  readable vector (the embedding space is held, or vectors are not made
+  yet) closeness cannot be judged at all; that is `unmeasured`, and the
+  refresh also writes as before, so an embedding outage never freezes every
+  reading.
+- **Written from the pair.** The writer's input gains `collision`: the two
+  saves rendered by `renderSaveMaterial` at `COLLISION_SAVE_CHARS` (800)
+  characters, the signals to cite, one cited statement as a label, and the
+  person's last leads as "already said". That list is now the first part of
+  one block with the lines they said no to and their corrections
+  (`renderPersonAnswers`, section 6), placed after this instruction. The
+  instruction, read just before that block and the closing checks, says the
+  lead is decided: one sentence about the pull
+  between exactly these saves, a concrete detail from each in the save's
+  own words, never a theme or category, never either save retold. Each
+  draft's angle becomes a way of reading the pair (what they share
+  underneath, where they pull against each other, what moved between the
+  earlier and the later). Every other entry is written as before.
+- **Code sets the citations.** The lead cites the strongest selected signal
+  each chosen save stands under, whatever the model named.
+- **The code check** (`leadCarriesEachSave`). The sentence must carry a
+  concrete word from each chosen save, a different word for each, compared
+  as the reading gates compare words (`sameStem`). A save in another script
+  than the sentence cannot be repeated word for word and is left to the
+  reviewer. A draft whose lead fails this, or any other gate, offers no
+  machine entry at all: a secondary entry never steps up to lead. The one
+  retry below is the one repair, told the reason; still failing, the job
+  fails as any rejected reading does and the current lead stands.
+- **Stored.** The pair is written with the entry
+  (`top_of_mind_entries.ground_save_ids`, migration 0127) and carried with
+  the entry's words into later versions. `packages/api/src/lib/ground-saves.ts`
+  serves the stored pair when it still stands and falls back to its
+  serve-time choice otherwise (below).
+- **Spend.** No model call is added. A lead written from a pair costs what
+  a reading cost before (two drafts, one critique, one review; the optional
+  revision and choice; the one retry and its review), inside
+  `TOP_OF_MIND_MAX_MODEL_CALLS` (8). A held lead costs at most the one
+  review of what stands.
+- **Trace.** The publication assessment log carries `leadPair`: the status
+  (`chosen`, `none`, `unmeasured`), the chosen save ids, similarity, days
+  apart and score, or for `none` how many pairs were too close, too far,
+  one sitting or already said, and `held`. The two fail-safe runs carry
+  their own status (`none_first_wrote_as_before`,
+  `none_stale_wrote_as_before`). Ids, numbers and labels only.
+
+The new instruction has not been run against a live model; only the
+recorded provider in `packages/api/src/lib/lead-collision.db.test.ts`
+answers it.
+
 Of #550's two leads, the cross-context lead is told to start from one of
 these groups and explain what its saves, read together, reveal that no
 single one says; when no group holds a real shape, any pairing across
@@ -927,9 +1165,7 @@ immaterial, and the writer never narrates dates.
 perceptive friend naming the shape across the saves that the person has not
 put into words), then the six things a reading that lands does (specific,
 surprising, connective, tension or change, evidenced, confident), then the
-voice: the lead one or two short sentences of at most about 30 words, opening on the person (it is said in a bubble on a phone; founder, 2026-12-26: "so complex and not wow"), every other entry at most about 50 words; the lead names what the saves share
-and what it might mean, and a shape line of twelve words or fewer is
-optional; the opening varies (never a bare list of three things as a habit);
+voice: the lead is ONE sentence of at most about `READING_LEAD_MAX_WORDS` (18) words in English or about `READING_LEAD_MAX_KOREAN_CHARS` (40) characters in Korean, said to the person, naming the tension or pull between the saves it cites and retelling none of them (founder, 2026-12-26: "this current top of mind feels so complex and not wow"; the saves themselves are shown under the sentence by `packages/api/src/lib/ground-saves.ts`: the pair the lead was written from when one is stored and still stands as evidence under a cited signal, else chosen at serve time from the cited signals' standing evidence; so the words no longer carry them; this replaces the one or two sentences of about 30 words asked earlier the same day, and the optional shape line), every other entry at most about 50 words; the lead has no shape line and no explanation after it; the opening varies (never a bare list of three things as a habit);
 no stock phrases ("These saves suggest", "taking shape", "is moving from X to
 Y"); look across contexts (the same behaviour at work and at home, a plain
 phrase that carries more than its words, a change over months); dissolve, never
@@ -984,7 +1220,8 @@ a failed pending row raises the request version and gets the full harness.
    Angled drafts use temperature 0.6 where supported. Other synthesis stays
    at 0. One failed draft leaves the other eligible.
 2. The deterministic gates check citations, contested pairs, dismissed
-   wording, language, two distinct saves, copying and dashes. Only the first
+   wording, a paraphrase of a line the person said no to (section 6),
+   language, two distinct saves, copying and dashes. Only the first
    surviving machine entry of each draft is offered to the judge. Equivalent
    lead wording and evidence are judged once.
 3. One `judgeTopOfMindCandidates` call scores viable leads on six criteria,
@@ -1258,7 +1495,7 @@ no call when claimed: they ask the profile's job and settle.
 | No empty first reading | With no reading yet, a pass whose result shows no entry writes no version and returns `nothing_to_synthesize`. A live reading counts for the hunch (`hasLiveReading`) only while it shows a non-dismissed entry, so an empty or all-dismissed reading never switches the hunch off. |
 | Stale generation cannot replace newer material | A per-profile revision is captured before input reads and locked/rechecked at commit, alongside the artifact-family lock and worker claim. Concurrent source, statement or human edits make generation retry. |
 | Order-shuffled citations are not a change | The no-change comparison treats citations as a set. |
-| Rejected content does not return | Entries whose latest verdict is `not_true` may not come back in the same form; corrections outrank model phrasing. |
+| Rejected content does not return | A dismissed entry's exact words are removed from any proposal. A newly written entry that is a near-paraphrase of a line the person dismissed or judged `not_true` in the last 30 days is refused in code (`paraphrasesRefusedLine`) and repaired by the one retry; a line already published is refused only when it is the refused line itself. Corrections are shown to the writer as before and after pairs and outrank model phrasing. |
 
 Versions form a chain: the previous live artifact is marked superseded and
 points at its replacement. Nothing is mutated in place; history is walkable.
@@ -1294,6 +1531,156 @@ draft (`GROUP_DRAFT_*`) and a room signal's serving
 (`GROUP_SIGNAL_MIN_VOICES`) went with it.
 
 ---
+
+### 6. The person's answers: what is stored, and what reads it
+
+Founder, 2026-12-26: "We did a lot of explorations on creating the top of
+minds but why are they still not wow-inducing?" One cause found by audit
+that day: a person's answers are the only ground truth in the system, and
+they changed almost nothing downstream. The table is what the code did
+before `packages/api/src/lib/person-answers.ts`, verified by reading it, and
+what it does now.
+
+| The answer | Where it is stored | What read it before | What reads it now |
+|---|---|---|---|
+| Top of mind, **Not quite** with what is closer (home sends `POST /api/feedback`, `value: partly`, `correctionText`) | `feedback` (`target_type = top_of_mind_entry`, `correction_text`, `target_revision`) | The writer only: one line among up to 20 mixed verdicts ("entry judged partly: … \| their words: …"), unlabelled as a correction, its text unbounded (up to 2,000 characters a row), and silently dropped once a signal the old line cited was reworded or retired. Selection and the lead pair: nothing. No gate. | The writer, as a before and after pair in the answers block (at most 3, each side 240 characters); selection and the pair, where a corrected line protects its signals and saves from a penalty; still dropped when the line's support is gone (a privacy rule, below). |
+| Top of mind, **judged not true** (`value: not_true`) | `feedback`, as above | The writer only, in the same general block, held to "must not come back in the same form" by instruction alone. | The writer ("said no" list); selection (×0.7 on the cited signals); the lead pair (×0.5 per save it was written from); the paraphrase gate. The line is rewritten at once. |
+| Top of mind, **dismiss** (`POST /api/top-of-mind/entries/:id/dismiss`) | `top_of_mind_entries.dismissed_at`, carried into every later version | Code only: the same words, character for character, could not be published again. The writer was never shown a dismissed line, so a paraphrase could return. Selection and the pair: nothing. | All four, as for not true. Dismissing the lead also asks for the next line at once; the dismissed line is kept on its row. Restoring the entry lifts all of it at the next refresh. |
+| Top of mind, **edit** (`PATCH /api/top-of-mind/entries/:id`) | The entry's `body` is replaced in place and locked; the earlier wording is not kept | The writer reproduces a locked entry verbatim. | Unchanged. It counts as accepted (its signals and saves are never penalised). There is no "before" to show, because none is stored. |
+| Top of mind or signal, **true / partly without words** | `feedback` | `true` on a signal raises its confidence (`computeSignalConfidence`, `affirmed`); the writer sees the verdict line. | Unchanged, and `true` on a line marks its signals and saves as accepted. **A plain `true` on the lead holds it** (below). |
+| Signal, **not true** | `feedback` (`target_type = signal`) | Selection (`SELECTION_DISPUTED_MULTIPLIER`), contested pairs, the writer's verdict line. | Unchanged. |
+| **"I hadn't seen that" / "I knew this"** | `feedback.novelty`, only with `WAKA_COHORTS` on | No generation. Only the operator measurement in `packages/api/src/lib/seen-evaluation.ts`. | Unchanged: still read by no generation. |
+| Hunch, **Not quite** with what is closer | `hunches.status = declined`, `hunches.correction` | The next hunch's writer ("declined hunch" beside "what they said instead"). The top of mind: nothing. | Unchanged. |
+| Principle, **Yes** | `feedback` (`value: true`), `principles.held_since` | Makes the row readable (chat context, the document for other AIs). It also asked for a manual refresh, which rewrote the line on the home screen. | Makes the row readable. Asks for no reading. |
+| Principle, **Not quite** (their own wording, `PATCH /api/principles/:id`) | `principles.statement` and `locked_at`; the replaced sentence in `principle_statements` (`reason = minted`) | Their wording was already the one every reader uses, and generation never rewrites a locked row. The proposer saw it as one more held principle, with no sign it was their rewrite. | The proposer reads the latest 3 as "you wrote / they wrote" and is told to write new candidates in their register. |
+| Principle, **No** | `feedback` (`value: not_true`); the row is kept, out of view | The same sentence matched in code; a paraphrase matched only if the relation judge (a model) said "same". The proposer was shown the refused sentence under "Principles the person already holds". | The proposer is shown it as refused ("never propose one again, and never a paraphrase"); a near-paraphrase is matched to the refused row in code, with no judge call. Asks for no reading (it used to rewrite the line on the home screen). |
+
+**One read, three uses.** `loadPersonAnswers` runs once per refresh, in the
+snapshot transaction, before selection. It reads only rows that already
+exist (no migration): the person's verdicts on lines of their own reading
+inside `ANSWER_WINDOW_DAYS` (30), and the dismissed and kept entries of the
+live reading. A line is one wording (case, spacing and a closing full stop
+ignored); the latest answer on a wording wins, and what the live reading
+says now (dismissed, or kept) outranks an older verdict. A line is *refused*
+when it is dismissed or its latest verdict is `not_true`; *corrected* when
+the latest verdict carries the person's own words; *accepted* when the
+latest verdict is `true` or the entry is locked or pinned. A `partly` with
+no words says neither and protects like an acceptance. A failed read costs
+the steering for that run, never the reading (savepoint; only the error's
+name is logged).
+
+1. **Selection (code, no model).** A signal cited by a refused line, and by
+   no accepted or corrected line, scores `SELECTION_REFUSED_LINE_MULTIPLIER`
+   (0.7) of itself. A save in the stored pair of a refused line
+   (`ground_save_ids`), and of no accepted or corrected one, costs its pair
+   `COLLISION_REFUSED_SAVE_WEIGHT` (0.5) each. Nothing is excluded: the
+   person refused a sentence, and the save may still be the one that
+   matters. A line written before pairs were stored has no stored saves, so
+   only its signals are lowered.
+2. **The writer sees their own words.** One block, built by
+   `renderPersonAnswers` and placed after the lead's instruction and before
+   the closing checks: the lead's earlier wordings ("already said", at most
+   `COLLISION_RECENT_LEADS` (3)); the lines they said no to, "never say any
+   of them again, and never a paraphrase of one" (at most
+   `ANSWER_PROMPT_LINES` (3)); their corrections as pairs, "you wrote / they
+   answered" (at most 3; the two labels are in the language the person
+   reads). Each side is clipped to `ANSWER_LINE_CHARS` (240) characters, and
+   everything typed by a person or written by a model is fenced. A line
+   shown here is not repeated in the general verdict block or in "already
+   said". The block is present with or without a chosen pair, and absent
+   when there is nothing to say.
+3. **The gate (code, not a model judge).** `paraphrasesRefusedLine` compares
+   a newly written entry with up to `ANSWER_GATE_LINES` (12) refused lines,
+   by the reading gates' own words (`readingWords`, `sameStem`): the same
+   wording, or at least `REFUSED_PARAPHRASE_MIN_SHARED` (3) shared concrete
+   words covering `REFUSED_PARAPHRASE_MIN_OVERLAP` (0.7) of the shorter of
+   the two. A match is refused with the code `refused_line`, and the one
+   existing retry is told why. A line in another script than the refused
+   one shares no words and passes: that case is left to the instruction.
+   Words already published are refused only when they are the refused line
+   itself, so the gate never empties a standing reading over a resemblance.
+   A standing lead they answered with a no or a correction is also never
+   held by the pair gate (section 3, "The gate may surface nothing").
+   **Already said.** The same code step refuses a newly written entry that
+   is, word for word (`answerLineKey`: case, spacing and a closing full stop
+   ignored), one of the person's last `COLLISION_RECENT_LEADS` (3) leads,
+   with the code `already_said`. That used to be a prompt line only. The
+   words standing now may be returned unchanged (a reading that did not
+   change is not a repeat), and a lead held by their yes is never judged.
+4. **What each answer does to the line itself.** No: it is rewritten, and
+   never said again. Corrected: it is rewritten using their words. **Yes: it
+   holds.** `acceptedLeadHold` reads a plain `true` (no words of their own)
+   whose wording is the standing lead, and for that run the lead is treated
+   exactly as a line the person locked: the writer is told to reproduce it,
+   no gate judges it again, and it keeps its place, its citations and its
+   stored `ground_save_ids`; the run may still write the entries under it.
+   Nothing is stamped on the row. The hold is read from the yes each time,
+   on every refresh, one the person asks for included, and it ends by
+   itself when:
+   - a save it was written from is deleted or left out of memory
+     (`ground_save_gone`; that act also asks for the reading at once);
+   - they answer the line again with a no, a correction or a dismissal (the
+     latest answer on a wording wins), or edit it (an edited line is locked,
+     which is theirs outright);
+   - `ACCEPTED_LEAD_HOLD_MAX_DAYS` (14) days have passed since the yes
+     (`max_age`). Twice `COLLISION_HOLD_MAX_DAYS` (7), the longest an
+     unanswered lead may be held by the pair gate: an accepted line has
+     earned more than one nobody answered. Not longer, because a top of mind
+     that cannot move for a month has stopped being about now, and it has to
+     stay inside `ANSWER_WINDOW_DAYS` (30), the only span a yes is read in;
+   - its cited support stops standing, or the reviewer no longer finds it
+     supported (`support_gone`): a held line is still reviewed.
+   The run's `publication assessment` log line carries `leadHold`: `held` or
+   `released` with its reason and day counts, never wording. A yes to a line
+   under the lead protects its signals and saves as before and holds nothing.
+5. **Principles.** The proposer (`renderPrincipleDistillContext`) shows the
+   latest 3 refused proposals apart from the held ones, and the latest 3
+   rewrites beside the sentence each replaced, read from the row's own
+   statement chain. `refreshPrinciplesForProfile` matches a candidate that
+   `paraphrasesRefusedLine` calls a paraphrase of a refused row to that row
+   before any judge call. The person's wording was, and stays, the one
+   statement every reader uses.
+
+**Spend.** No model call is added anywhere; the lead's calls are what they
+were (two drafts, one critique, one review, the one retry and its review,
+inside `TOP_OF_MIND_MAX_MODEL_CALLS` (8)), and a paraphrase of a refused
+principle now costs one judge call less. Prompt size: with no answers the
+writer's prompt is byte for byte what it was. One correction of a
+67-character lead with a 47-character answer measured 240 characters added
+to the prompt, against 279 for the same correction in the general verdict
+block it moved out of, so that case is 39 characters shorter than before.
+A dismissal, which the writer never saw before, adds about 150 characters
+plus the line. The block is bounded at under 3,000 characters (three refused
+lines and three pairs at 240 characters a side, plus fixed instruction), and
+the general verdict block, whose corrections were unbounded (20 rows of up
+to 2,000 characters), is now clipped to 240 characters a correction.
+Characters, not tokens: no tokenizer was run.
+
+**Only this person's answers, ever.** Every row is read through
+`feedback.profile_id` and through the owning reading's
+`top_of_minds.profile_id`: a verdict filed by another profile, or filed
+against another profile's line, matches neither. Words leave for the model,
+and are compared by the gate, only while the line's support still stands or
+the person kept it (`personalEntryReadable`, the rule the general verdict
+block already used) and every save in its stored pair is still theirs and
+in memory. Ids used for weighting never leave the process, and the trace
+(`answers` in the publication assessment log) carries counts only.
+**Erasure:** `feedback`, `top_of_minds` and, through them,
+`top_of_mind_entries` and `top_of_mind_entry_signals` cascade from
+`profiles`, as `principles` and `principle_statements` do; nothing this
+reads outlives the profile. Deleting one save does not delete older
+readings' lines or the person's typed corrections. A line stops being sent
+when a save of its stored pair is gone or excluded, or when a cited signal
+stops standing; a typed correction about a line whose signals all still
+stand is still sent. That last case is as it was before this change.
+
+**Not verified.** None of the new instructions has been run against a live
+model; only recorded providers answer them
+(`packages/api/src/lib/person-answers.db.test.ts`,
+`packages/api/src/lib/principle-proposal.db.test.ts`). Every number here is
+a first choice, calibrated on no real person. Whether a writer shown
+before and after pairs actually writes closer to the person is the claim
+the January tests have to settle.
 
 ## The gardener: the standing set, revisited
 
@@ -1471,8 +1858,60 @@ or busy source refuses publication and retains the user message and billed
 attempt. No database lock spans a model/embedding request. Unrelated agents
 remain writable.
 
-Citations must refer to supplied sources with exact quotes; invalid references
-reject the reply. Reopening revalidates identity, hash and quote offsets rather
+### What a reply is held to (founder, 2026-12-26)
+
+"chat experience SUCKs right now": generic replies, slow replies, replies too
+long, "Literally all of this". Ruled that day: chat is for **thinking with my
+saves**, in the voice of **a sharp friend, one to three sentences**, and a chat
+opened from a line begins with **one sharp question** from WAKA.
+
+- **The instruction** (`CONVERSATION_REPLY_INSTRUCTION`, `queue/gemini.ts`) asks
+  for a reply that rests on what the person saved (quote it, connect two saves,
+  push back), in one to three short sentences, with at most one question back,
+  and for one short kind line (`kind: "decline"`) when the message asks for
+  something outside thinking with their saves.
+- **The gates** (`lib/conversation-reply-gates.ts`) hold it in code. After
+  parsing, `judgeConversationReply` checks: at most three sentences and about
+  60 English words or 120 Korean characters (more only when the last message
+  asked for detail in words); quotation marks only around words that are in a
+  source or in the person's own messages; citations that name a real source
+  with exact words; at least one citation when code found a save close (the
+  chat was opened from a line, a principle or a save, or the vector search
+  returned a save); one question at most; no 합니다 endings. Lists, headings and
+  bold are flattened to prose.
+- **One more asking, then a mend.** A reply that breaks a rule is asked for once
+  more with the reasons (only while the account's hour has room), and what is
+  still wrong is mended in code: the sentence carrying an invented quote goes,
+  the fourth sentence goes, a citation that does not hold goes. Only when
+  nothing is left does the reply fail. This second call is **not** counted in
+  the twenty hourly slots (the request row has no column for it); it is bounded
+  at one per reply and logged as `[conversation-gate]`.
+- **An echo.** Each inspiration saved three weeks or more before the message
+  carries `savedAgo`; when the vector search found close saves but chose none
+  that old, the closest older one takes the last place.
+- **Never a save taken out of memory**: the word search now filters
+  `memory_excluded_at` as the vector search always did.
+- **The saves a reply used** are its stored references (at most two), returned
+  with each message as `citations` and shown as save cards under the reply.
+
+### The opening question
+
+A chat opened from a top of mind line, a principle or one save is created at
+once with `requestOpener: true`. The same job that writes a reply writes one
+question, as a reply request that answers no message (`user_message_id` null):
+the saves the line rests on (or the save and its nearest by words; no embedding
+call), one call to `openConversation`, `gateConversationOpener` (one sentence
+ending in a question mark, at most 22 words or 64 Korean characters, open rather
+than yes/no, a detail copied from a save and present in the question, not the
+line again, not about the app), one more asking, and otherwise **no question at
+all**: the person speaks first and nothing is said about it. It counts in the
+hourly budget like a reply, is asked for only when a person opens such a chat
+(never when a line is written), and a chat already opened from the same thing
+and not yet answered is reopened rather than asked for twice. A chat that holds
+only an unanswered opening question is not listed among past chats.
+
+Citations must refer to supplied sources with exact quotes; a reference that
+does not hold is removed from the reply rather than rejecting it (2026-12-26). Reopening revalidates identity, hash and quote offsets rather
 than serving a copied old source. Historical assistant words remain in the
 conversation, marked when their memory changed, and are excluded from future
 model history. Structural quote checking is not a proof that every sentence is
@@ -1761,6 +2200,41 @@ owner's `not_true` verdict, or a judged conflict between two principles,
 marked as a pair for owner adjudication). An explicit, owner-reorderable
 **rank** keeps the set decidable even while a conflict stands — the higher
 rank wins operationally.
+
+**A minted principle arrives as a question (founder decision, 2026-12-26).**
+What generation writes for a person is not yet a principle. It is *proposed*:
+"Is this you?", with three answers. No column of its own carries this; a row
+is proposed while `origin = 'minted'`, `locked_at`, `held_since` and
+`unsupported_at` are all null, and it was created on or after the day asking
+began (the predicate and that date live in
+`packages/api/src/lib/principle-proposal.ts`). So nothing a person already
+had is asked about, and a declaration never asks. A retained agent profile has
+nobody to ask: what is minted there is held at once, as before.
+
+| answer | door | effect |
+|---|---|---|
+| Yes | `POST /api/feedback`, `value: true` | `held_since` is set; it is a principle from that moment |
+| Not quite | `PATCH /api/principles/:id` | the person's wording locks, and saving it is the yes |
+| No | `POST /api/feedback`, `value: not_true` | the existing dispute; the row is kept, shown nowhere, so the sentence is not proposed again |
+
+A proposed principle is read by nothing that reads a held one: the readable
+predicate (`personalPrincipleReadable`) refuses it, so the document for other
+AIs, chat context, the graph and a review's related principles never contain
+it. The person's own app reads it with `GET /api/principles?proposed=1`,
+honoured only for a human session that is not a key; the whole-account export
+carries the row marked `proposed`. It still counts where the system counts its
+own writes: the deed limit, and the standing set a new candidate is compared
+against, so the same sentence is neither written twice while it waits nor
+asked again after a no. Since 2026-12-26 the proposer is shown a refused
+sentence as refused (it used to be listed among the principles the person
+holds), a near-paraphrase of one is matched to it in code before any judge
+call, and a sentence the person rewrote is shown to the proposer beside the
+sentence it replaced (section 6 of the top of mind, "The person's answers").
+A refused row survives losing its support, as the
+memory of the no; an unanswered one is removed like any unsupported machine
+claim. A proposal judged to conflict with a held principle only remembers it
+(`conflicts_with_id`); the pair is marked contested when the person answers,
+never before.
 
 Loss of evidence never deletes a human-edited principle, including one that
 was originally minted. `unsupported_at` records the loss independently of
@@ -2063,12 +2537,41 @@ The authoritative values. Machine-checked against code — see
 | `HOOK_TEXT_CHARS` | 2000 | Characters of each text hooks are mined from |
 | `SEEN_WORDS_WEIGHT` | 0.6 | Hook weight of a screenshot's transcribed words, against the person's own |
 
+### Layer 3 — the pair the lead is written from (`packages/api/src/lib/lead-collision.ts`)
+
+| Constant | Value | One line |
+|---|---|---|
+| `COLLISION_MIN_COSINE` | 0.6 | Below this two saves are not close in meaning (the related-save floor) |
+| `COLLISION_MAX_COSINE` | 0.86 | At or above this two saves say the same thing (the signal-match bar) |
+| `COLLISION_HOLD_MAX_DAYS` | 7 | Longest the gate may hold a standing reading; past it a run with no pair writes as before |
+| `GROUND_SAVES_SITTING_MS` | 1800000 | Two saves closer in time than this (30 minutes) are one sitting: never both under one line, never a lead pair |
+| `COLLISION_RECENT_LEADS` | 3 | The person's last leads that count as already said |
+| `COLLISION_SAVE_CHARS` | 800 | Characters of each chosen save the lead writer reads |
+| `COLLISION_SAME_SIGNAL_WEIGHT` | 0.6 | Score share of a pair behind one signal, against a pair behind two |
+| `COLLISION_USED_SAVE_WEIGHT` | 0.5 | Score factor for each save of the pair that stood under a recent lead |
+
+### Layer 3 — the person's answers (`packages/api/src/lib/person-answers.ts`)
+
+| Constant | Value | One line |
+|---|---|---|
+| `ANSWER_WINDOW_DAYS` | 30 | How long an answer about a line steers what is chosen and written; after it the answer is still stored |
+| `ACCEPTED_LEAD_HOLD_MAX_DAYS` | 14 | Longest a yes holds the lead it was said to, counted from the yes; twice the unanswered hold (`COLLISION_HOLD_MAX_DAYS`) |
+| `ANSWER_PROMPT_LINES` | 3 | Corrections, and refused lines, the writer is shown; also refused proposals and rewrites the principle proposer is shown |
+| `ANSWER_GATE_LINES` | 12 | Refused lines the paraphrase gate compares a new entry against |
+| `ANSWER_LINE_CHARS` | 240 | Characters of one line, or one answer, shown to the writer |
+| `SELECTION_REFUSED_LINE_MULTIPLIER` | 0.7 | Selection score factor for a signal that stood under a refused line and under no accepted or corrected one |
+| `COLLISION_REFUSED_SAVE_WEIGHT` | 0.5 | Lead-pair score factor for each save a refused line was written from |
+| `REFUSED_PARAPHRASE_MIN_OVERLAP` | 0.7 | Share of the shorter line's concrete words that must be in the other for a paraphrase |
+| `REFUSED_PARAPHRASE_MIN_SHARED` | 3 | Fewest shared concrete words for a paraphrase |
+
 ### Layer 3 — the reading harness and its gates (`packages/api/src/lib/top-of-mind-harness.ts`, `packages/api/src/lib/top-of-mind-quality.ts`)
 
 | Constant | Value | One line |
 |---|---|---|
 | `TOP_OF_MIND_CANDIDATES` | 2 | Angled candidate readings written before the judge chooses |
 | `TOP_OF_MIND_MAX_MODEL_CALLS` | 8 | Every model call one refresh may make, counted and logged |
+| `READING_LEAD_MAX_WORDS` | 18 | The lead is one sentence of about this many words in English (asked of the writer, flagged by the judge, not a hard gate) |
+| `READING_LEAD_MAX_KOREAN_CHARS` | 40 | The same lead in Korean, in characters |
 | `READING_QUOTE_MAX_WORDS` | 8 | One quoted span of the person's words per entry, at most this long |
 | `READING_QUOTE_MIN_WORDS` | 3 | Quotes shorter than this do not count toward the one-quote limit |
 | `READING_COPY_MIN_OWN_CHARS` | 12 | With the quote removed, less own text than this is not measured |
@@ -2171,7 +2674,12 @@ providers keep their existing schema encoding. Prompts, selected-language
 rules, citations and human locks retain
 their existing checks.
 
-Hosted PNG/JPEG/WebP inference stays on OpenAI and GIF stays on DeepSeek.
+Hosted PNG/JPEG/WebP inference stays on OpenAI. GIF and HEIC/HEIF go to
+Gemini 3.1 Flash Lite via OpenRouter with Google AI Studio pinned and no
+fallback (security review, 2026-12-27: until then GIF went to DeepSeek with
+no provider named, so the processing country was not controlled; whether the
+pinned provider accepts GIF is not yet verified live, and a refusal leaves
+the GIF undescribed rather than sending it elsewhere).
 The HEIC/HEIF path decodes the primary image locally and sends JPEG inference
 bytes to Gemini 3.1 Flash Lite via OpenRouter. The decoder processes one image
 at a time per worker process. It allows up to 16 million pixels, at most 8,192
@@ -2201,7 +2709,7 @@ browser or OS speech recognition service.
 | Declaration routing (principle vs inspiration) | DeepSeek V4.1 Flash 1017 | `WAKA_MODEL_ROUTE` |
 | Reflection follow-ups and Review question/connection writing | DeepSeek V4.1 Flash 1017 | `WAKA_MODEL_REFLECT` |
 | Chat replies grounded in saved memory | DeepSeek V4.1 Flash 1017 | `WAKA_MODEL_CHAT` |
-| Image description and visible-text extraction | Hosted Terra for PNG/JPEG/WebP, DeepSeek V4.1 Flash 1017 for GIF, Gemini 3.1 Flash Lite for HEIC/HEIF | Native OpenAI or OpenRouter by format. HEIC/HEIF inference locally converts the primary image to JPEG. The original remains stored. |
+| Image description and visible-text extraction | Hosted Terra for PNG/JPEG/WebP, Gemini 3.1 Flash Lite for GIF and HEIC/HEIF | Native OpenAI, or OpenRouter with Google AI Studio pinned, by format. HEIC/HEIF inference locally converts the primary image to JPEG. The original remains stored. |
 | Saved recording transcription | Gemini 2.5 Flash | OpenRouter chat completions with audio input and a transcript schema |
 | Inspiration, signal and search-query embeddings | Embedding2, 768 dimensions | OpenRouter with Google AI Studio pinned and the reviewed model2 profile policy |
 
@@ -2227,12 +2735,80 @@ are deterministic application rules, not separate LLM calls. Current vector rows
 | `MAX_POD_STEP_SAVES` | 30 | Cohort saves one pod's step reads, the pod's members' only (plan F5); written by the `write_pod_steps` job, never in a request |
 | `MAX_TONIGHT_LINE_SAVES` | 12 | The day's saves tonight's line reads (goal `the-week-comes-home`, plan F1); written by the `write_tonight_line` job, never in a request |
 | `MAX_WEEK_READING_SAVES` | 24 | Week saves one week reading reads (goal `the-week-comes-home`, plan F2); written by the `write_week_reading` job, never in a request |
+| `SAVE_REACTION_MAX_OUTPUT_TOKENS` | 520 | Output ceiling of the one call a save gets; raised from 400 so its `links` fit (2026-12-26) |
+| `SAVE_LINKS_OFFERED` | 2 | Earlier saves that one call may offer as a link; code shows at most one (`save-link.ts`) |
+| `SAVE_LINK_MAX_WORDS_EN` | 20 | Longest line why, in English words; longer is refused, never cut |
+| `SAVE_LINK_MAX_KO` | 40 | Longest line why, in Korean characters |
+| `SAME_SITTING_MINUTES` | 30 | An earlier save this near in time is the same sitting and is never linked (the ask's burst window) |
 
-**Right after a save (2026-12-26).** Of the eight earlier saves the line may
-notice, up to three may be older than the newest eight because they sit nearest
-by meaning (`lib/save-reactions.ts`, no extra call). What a save is
-close to is at most three earlier ones: those its line cited, then the nearest
-by stored vectors (`lib/save-close.ts`, no model); the app shows the first. A first week reading is offered from the third
+**Right after a save (2026-12-26).** What follows "Saved" is one of the
+person's own earlier saves, shown as that save, with one line why when one
+stands; the reaction's own line is still written and stored but is no longer
+said. Whether there is a link is decided in code, never by the model
+(`lib/save-link.ts`):
+
+1. *Cheap check, no model* (`readLinkCandidates`, `lib/save-close.ts`): the
+   nearest earlier saves by stored vectors, leaving out the same sitting. None:
+   the outcome is `first_of_kind`, one fixed catalogue line, and the app shows
+   no lights. Some: the app shows its lights with those saves passing dim
+   under them, so a looking always ends in a save.
+2. *The line why* comes from the same single call that writes the reaction
+   (`links`, at most `SAVE_LINKS_OFFERED`; no extra call). Of the eight earlier
+   saves that call reads, up to three may be older than the newest eight
+   because they sit nearest by meaning. A line stands only if it names a
+   concrete word from the new save AND one from the earlier save, makes no
+   claim about time or cause that neither save makes, is not a question, is in
+   the person's language and is within the length caps (`judgeSaveLink`).
+3. *Which one* (`chooseSaveLink`): an echo (`ECHO_MIN_AGE_DAYS` or older) or a
+   save under no shared signal first, then another day, then the same day;
+   never the same sitting.
+4. *Three endings* (`readSaveMoment`): `link_with_why`; `link_only` (the line
+   was refused, or the call failed or ran out: the nearest candidate alone);
+   `first_of_kind`. A link is never shown with a question, and a link that
+   lands after they left is said once on the next visit, as the same card.
+
+Which ending was shown and whether the card was opened are counted as
+`save_moment` operational events (no ids), and kept for the save in its own
+row (`save_moments`, migration 0130, `lib/save-moment.ts`): the outcome
+(`link_with_why`, `link_only`, `first_of_kind`, or `none` when the one question
+stood in its place or nothing was known), the id of the person's own earlier
+save it showed, and when the screen reported it shown and pressed. Never a
+line: the table has no column for one.
+
+*It does not need the line.* "Nothing like this yet. I'll keep it close." is
+said from the cheap check, with no model, so the moment is not stored on the
+reaction row (which requires a line; 0128 put it there, and a save whose call
+failed or whose line was refused twice could then never make or keep the
+promise it had been told). It is written:
+
+- when the screen reports it shown (`POST /:id/reaction/said`), whether or not
+  the job has written anything yet. That freezes it: what the person saw is
+  what stays. A first of its kind that was shown stays `first_of_kind` even if
+  the line lands a moment later with a question. A question already standing
+  when the screen reports is stored `none`, as before. A report with nothing
+  to show (nothing known, no question) freezes nothing;
+- when the `react_to_save` job ends, however it ends (a line written, the call
+  failed, the line refused, nothing to write from, or settled too late to
+  ask), so a save knows its outcome with the screen closed. It never rewrites
+  a moment already shown;
+- when the earlier save is pressed (`POST /:id/reaction/opened`): the time.
+
+Only for the person's own save while it is in memory. A save not made by the
+person at the app has no job and no screen, so nothing is stored for it.
+
+*The promise kept.* A later save whose link is an earlier save with the
+stored outcome `first_of_kind` is served `keptPromise` (`readSaveMoment`), and
+the app shows that earlier save lit, with one fixed catalogue line when no
+line why stands. No model is asked. It is served once: the moment that shows
+it is marked `kept`, and no other save is served it after. The earlier save's
+id is held to the same profile by a foreign key; triggers take it and the
+`kept` mark out when that earlier save is deleted or leaves memory, and
+remove a save's own moment when it leaves memory (it goes with a deleted save
+by cascade). Editing a save's words does not remove its moment: nothing in it
+quotes the save. `scripts/cohort-baseline.ts --moments` reads these rows as
+counts per person; `unrecorded` there is a save with no moment stored (from
+before moments were kept, or never made by the person at the app).
+The `links` wording has not been run on a live model. A first week reading is offered from the third
 save; later ones only when three saves are new and half a day has passed
 (`weekReadingOffered`, `lib/week-reading.ts`). It is written only when pressed.
 
@@ -2445,6 +3021,9 @@ running in the standard unit suite (so CI blocks the drift):
    selection limit, and the existence of the named functions.
 3. **Path integrity.** Every repo path cited in this doc must exist. Rename a
    file and the doc must follow.
+4. **The whole journey's budget.** Both tables under "The whole journey" are
+   compared, row for row, with `packages/api/test/helpers/whole-journey.ts`,
+   the same file the walk holds the real pipeline's model calls to.
 
 The convention that makes this cheap: behavior worth documenting lives behind
 a **named export**. If a change has no named constant or function to point

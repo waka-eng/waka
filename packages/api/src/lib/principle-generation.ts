@@ -24,9 +24,12 @@ import { createHash } from "node:crypto";
 import { readGenerationRevision, assertGenerationRevision, type GenerationRevision } from "./generation-revision.js";
 import { assignFirstPrincipleOrigins, directFirstPrinciplePolicy, deedPrincipleOpen, firstPrincipleOrigins, firstPrincipleWording, isDirectFirstPrinciplePolicy, loadFirstPrincipleExcerpts, usesFirstPrincipleBar, FIRST_PRINCIPLE_SIGNAL_COUNT, type FirstPrincipleSignal } from './first-principle-evidence.js';
 import { personalEntrySupportCurrent, personalPrincipleSupportCurrent, personalSignalReadable, projectPersonalEntries } from "./personal-output.js";
+import { principleProposed, principleRefused } from "./principle-proposal.js";
+import { ANSWER_PROMPT_LINES, paraphrasesRefusedLine } from './person-answers.js';
 import { citationStatementCurrent, evidenceSupportCurrent, loadSignalStatementRevisions } from './signal-support-state.js';
 import {
   principles,
+  principleStatements,
   profilePrincipleHistory,
   principleSignals,
   signals,
@@ -189,10 +192,12 @@ export function nextRank(existing: Array<{ rank: number }>): number {
  * for preserved words, and still-eligible rows are untouched.
  */
 export function reconcileAction(
-  row: { origin: "minted" | "declared"; state: "held" | "aspirational" | "contested"; lockedAt?: Date | null },
+  row: { origin: "minted" | "declared"; state: "held" | "aspirational" | "contested"; lockedAt?: Date | null; refused?: boolean },
   stillEligible: boolean,
 ): "keep" | "demote" | "remove" {
-  if (row.state === "aspirational" || stillEligible) return "keep";
+  /* A refused proposal is shown nowhere; it is the memory of the no, and
+     losing its support is no reason to forget what the person said. */
+  if (row.state === "aspirational" || stillEligible || row.refused) return "keep";
   return row.origin === "declared" || row.lockedAt != null ? "demote" : "remove";
 }
 
@@ -537,16 +542,42 @@ export async function refreshPrinciplesForProfile(
 
   const provider = deps.modelProvider ?? (await getDefaultModelProvider());
   const [profileRow] = await db
-    .select({ preferredLocale: profiles.preferredLocale })
+    .select({ preferredLocale: profiles.preferredLocale, type: profiles.type })
     .from(profiles)
     .where(eq(profiles.id, input.profileId))
     .limit(1);
   const preferredLocale = normalizeSupportedLocale(profileRow?.preferredLocale);
+  /* "Is this you?" is asked of a person. A retained agent profile has nobody
+     to ask, so what is minted there is held as it always was. */
+  const asksThePerson = profileRow?.type === "human";
 
   const existing = await db
-    .select({ ...getTableColumns(principles), supportCurrent: personalPrincipleSupportCurrent(input.profileId, PRINCIPLE_MIN_SIGNALS) })
+    .select({ ...getTableColumns(principles), supportCurrent: personalPrincipleSupportCurrent(input.profileId, PRINCIPLE_MIN_SIGNALS),
+      /* Asked and answered No (principle-proposal.ts): out of every view,
+         and still here so the same sentence is not proposed again. */
+      refused: principleRefused() })
     .from(principles)
     .where(eq(principles.profileId, input.profileId)).orderBy(asc(principles.rank),asc(principles.id));
+
+  /* A PROPOSAL THEY REWROTE (founder, 2026-12-26). The row's statement is
+     their wording and stays the canonical one everywhere; the sentence it
+     replaced is the newest machine row of its own statement chain. The
+     latest few pairs go to the proposer so the next one is written in
+     their register. Only this profile's rows. */
+  const rewrittenIds = existing.filter((row) => row.origin === 'minted' && row.lockedAt !== null)
+    .sort((a, b) => b.lockedAt!.getTime() - a.lockedAt!.getTime()).slice(0, ANSWER_PROMPT_LINES).map((row) => row.id);
+  const rewrittenFrom = new Map<string, string>();
+  if (rewrittenIds.length) {
+    const chain = await db.select({ principleId: principleStatements.principleId, statement: principleStatements.statement })
+      .from(principleStatements)
+      .where(and(eq(principleStatements.profileId, input.profileId), inArray(principleStatements.principleId, rewrittenIds),
+        inArray(principleStatements.reason, ['minted', 'reverted'])))
+      .orderBy(desc(principleStatements.createdAt), desc(principleStatements.id));
+    for (const row of chain) {
+      const current = existing.find((principle) => principle.id === row.principleId)?.statement;
+      if (!rewrittenFrom.has(row.principleId) && row.statement !== current) rewrittenFrom.set(row.principleId, row.statement);
+    }
+  }
 
   const [liveTom] = ordinary ? await db
     .select({ id: topOfMinds.id })
@@ -559,7 +590,12 @@ export async function refreshPrinciplesForProfile(
         .from(topOfMindEntries)
         .where(eq(topOfMindEntries.topOfMindId, liveTom.id))
     : [];
-  const currentEntries = (await projectPersonalEntries(db, input.profileId, storedEntries)).entries.filter((entry) => !entry.supportChanged);
+  /* A line the person said no to is not "current": it is still stored on
+     the live version (fading never deletes) but the proposer must not read
+     it as what is on their mind, nor take its signals as the focus. Chat
+     context already leaves it out (`conversation-readings.ts`). */
+  const currentEntries = (await projectPersonalEntries(db, input.profileId, storedEntries)).entries
+    .filter((entry) => !entry.supportChanged && entry.dismissedAt === null);
 
   const focus=currentEntries.length?await db.select({id:topOfMindEntrySignals.signalId}).from(topOfMindEntrySignals)
     .where(inArray(topOfMindEntrySignals.entryId,currentEntries.map(row=>row.id))):[];
@@ -580,10 +616,13 @@ export async function refreshPrinciplesForProfile(
         ...(stats ? (({ episodes, returns }) => ({ episodes, returns }))(enduranceOf(stats.evidenceAt)) : {}),
       };
     }),
-    currentPrinciples: existing.filter((row) => row.supportCurrent || row.lockedAt !== null || row.origin === 'declared').map((row) => ({
+    currentPrinciples: existing.filter((row) => row.supportCurrent || row.lockedAt !== null || row.origin === 'declared' || row.refused).map((row) => ({
       id: row.id,
       statement: row.statement,
       state: row.supportCurrent || row.state === 'contested' ? row.state : 'aspirational',
+      // The person's answers to earlier proposals, said as what they are.
+      ...(row.refused ? { refused: true as const } : {}),
+      ...(rewrittenFrom.has(row.id) ? { was: rewrittenFrom.get(row.id)! } : {}),
     })),
     currentEntries: currentEntries.map((row) => ({ body: row.body })),
   },new Set(focus.flatMap(row=>row.id?[row.id]:[])));
@@ -805,13 +844,22 @@ export async function refreshPrinciplesForProfile(
 
   // Plan the complete batch before writing. Provisional IDs let a later
   // candidate compare against an earlier mint without persisting it first.
-  const standingSet = existing.filter((row) => row.supportCurrent || row.lockedAt !== null || row.origin === 'declared')
+  /* A refused proposal stands in the comparison whatever became of its
+     support: a candidate that is the same sentence attaches to it and is
+     never asked again. It is not a principle, so nothing conflicts with it. */
+  const standingSet = existing.filter((row) => row.supportCurrent || row.lockedAt !== null || row.origin === 'declared' || row.refused)
     .map((row) => ({ id: row.id, statement: row.statement }));
+  const refusedIds = new Set(existing.filter((row) => row.refused).map((row) => row.id));
   const planned: Array<{ candidate: PrincipleCandidate; matchedId: string | null; conflictingId: string | null; mintedId: string }> = [];
   for (const [candidateIndex,candidate] of valid.entries()) {
     // Compare against the standing set, including earlier planned candidates.
     // An unavailable comparison aborts the entire batch before any write.
-    let matchedId: string | null = existing.find((row) => row.statement === candidate.statement)?.id ?? null;
+    /* The same sentence, or (for a proposal the person refused) the same
+       sentence in other words by the reading gates' own word comparison
+       (`paraphrasesRefusedLine`): decided in code, with no judge call, and
+       attached to the refused row so it is never asked again. */
+    let matchedId: string | null = (existing.find((row) => row.statement === candidate.statement)
+      ?? existing.find((row) => row.refused && paraphrasesRefusedLine(candidate.statement, [row.statement])))?.id ?? null;
     let conflictingId: string | null = null;
     for (let offset=0;offset<standingSet.length;offset+=PRINCIPLE_COMPARISON_LIMITS.items) {
       if (matchedId) break;
@@ -828,7 +876,7 @@ export async function refreshPrinciplesForProfile(
       const {relations}=await work.run(`relation:${candidateIndex}:${offset}`,()=>provider.judgePrincipleRelation(comparisonInput),value=>parsePrincipleRelation(value,comparisonInput));
       for(const {principleId,relation} of relations){
         if (relation === "same") { matchedId = principleId; break; }
-        if (relation === "conflicting" && !conflictingId) conflictingId = principleId;
+        if (relation === "conflicting" && !conflictingId && !refusedIds.has(principleId)) conflictingId = principleId;
       }
     }
     const hex=createHash('sha256').update(`${inputHash}:${candidateIndex}`).digest('hex');
@@ -869,7 +917,7 @@ export async function refreshPrinciplesForProfile(
         const attached = await attachCitations(tx, input.profileId, matchedId, candidate.citedSignalIds);
         result.attached += attached;
         const matched = existing.find((row) => row.id === matchedId);
-        if (matched && (matched.state === "aspirational" || matched.unsupportedAt !== null)) {
+        if (matched && !matched.refused && (matched.state === "aspirational" || matched.unsupportedAt !== null)) {
           const promoted = await promoteIfDemonstrated(tx, input.profileId, matchedId, now);
           if (promoted) result.redeemed += 1;
         }
@@ -897,7 +945,11 @@ export async function refreshPrinciplesForProfile(
           }) ? "aspirational" : "held",
           origin: "minted",
           rank: nextRank(ranks),
-          heldSince: now,
+          /* IT ARRIVES AS A QUESTION (founder, 2026-12-26): "Is this you?"
+             Nothing reads it as a principle until the person says yes or
+             puts it in their own words (principle-proposal.ts), and "held
+             since" starts at that answer, not at this write. */
+          heldSince: asksThePerson ? null : now,
         })
         .returning();
       const revisions = await loadSignalStatementRevisions(tx, candidate.citedSignalIds);
@@ -927,7 +979,16 @@ export async function refreshPrinciplesForProfile(
       });
       result.minted += 1;
 
-      if (conflictingId) {
+      if (conflictingId && asksThePerson) {
+        /* A question is in conflict with nothing yet: it only remembers what
+           it was judged against, and the pair is marked when the person
+           answers (`contestOnConfirmation`, principle-proposal.ts). */
+        await tx
+          .update(principles)
+          .set({ conflictsWithId: conflictingId, updatedAt: now })
+          .where(eq(principles.id, mintedId));
+        result.conflicts += 1;
+      } else if (conflictingId) {
         await tx
           .update(principles)
           .set({ state: "contested", conflictsWithId: conflictingId, updatedAt: now })
@@ -1016,7 +1077,9 @@ export async function promoteIfDemonstrated(
     .update(principles)
     .set({
       state: sql`case when ${principles.state} = 'contested' then 'contested'::principle_state else 'held'::principle_state end`,
-      unsupportedAt: null, heldSince: now, updatedAt: now,
+      /* Demonstrated is not answered: a sentence still asked of the person
+         stays asked (principle-proposal.ts). */
+      unsupportedAt: null, heldSince: sql`case when ${principleProposed()} then null else ${now.toISOString()}::timestamptz end`, updatedAt: now,
     })
     .where(and(eq(principles.id, principleId), eq(principles.profileId, profileId),
       personalPrincipleSupportCurrent(profileId,PRINCIPLE_MIN_SIGNALS),
@@ -1062,7 +1125,7 @@ export async function reconcilePrinciplesAfterSignalLoss(
       // Read standing under the row lock: a committed human edit must be
       // observed before deciding whether automatic deletion is allowed.
       const [row] = await tx
-        .select({...getTableColumns(principles),first:usesFirstPrincipleBar(input.profileId),supportCurrent:personalPrincipleSupportCurrent(input.profileId,PRINCIPLE_MIN_SIGNALS)})
+        .select({...getTableColumns(principles),first:usesFirstPrincipleBar(input.profileId),supportCurrent:personalPrincipleSupportCurrent(input.profileId,PRINCIPLE_MIN_SIGNALS),refused:principleRefused()})
         .from(principles)
         .where(and(eq(principles.id, principleId), eq(principles.profileId, input.profileId)))
         .for("update")

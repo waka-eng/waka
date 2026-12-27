@@ -19,7 +19,7 @@
  * Errors and cancellations change the creature's line, never add a banner.
  * Nothing here has an X: the acts are words (Fewer options, Not now).
  */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { AppleSignInButton, appleErrorMessageKey, appleLoginUrl, appleNeedsVerification } from "../AppleSignIn";
@@ -36,8 +36,7 @@ import { authDoneDestination, openAuthPopup, watchAuthPopups } from "../../lib/a
 import { t, type MessageKey, type SupportedLocale } from "../../lib/locales";
 import { isMobileBuild } from "../../lib/platform";
 import { resolveRedirect } from "../../lib/sign-in-destination";
-import { CreatureSlot } from "./CreatureStage";
-import { SayBubble } from "./SayBubble";
+import { Fine, QuietLine, Said, Unfolding } from "./Skeleton";
 
 
 const CANCELLED = new Set(["oauth_denied", "apple_oauth_denied"]);
@@ -47,45 +46,6 @@ const GOOGLE_VERIFY = new Set(["signup_verification_required", "signup_admission
 function oauthLine(code: string | null): MessageKey | null {
   if (!code) return null;
   return appleErrorMessageKey(code) ?? oauthErrorMessageKey(code);
-}
-
-/** The creature and what it says, above the ways. */
-function Said({ line, note, sayKey }: { line: string; note?: string | null; sayKey: string }): JSX.Element {
-  return (
-    <div className="onb-entry-top">
-      <div className="onb-entry-room">
-        <SayBubble say={sayKey} className="onb-entry-bubble">
-          <h1>{line}</h1>
-          {note ? <p className="onb-say-note" role="status">{note}</p> : null}
-        </SayBubble>
-      </div>
-      <div className="onb-tail-gap" />
-      <CreatureSlot size="large" />
-    </div>
-  );
-}
-
-/** Email and password, folded into one quiet line until asked for. */
-/* Once unfolded the fields stay mounted while folded (hidden), so folding
-   never throws away what was typed. */
-function Unfolding({ locale, open, onOpen, onClose, children, label = "entryUseEmail" }: {
-  locale: SupportedLocale; open: boolean; onOpen: () => void; onClose: () => void; children: ReactNode;
-  /** The one quiet word that unfolds the other ways. */
-  label?: "entryUseEmail" | "entryOtherWays";
-}): JSX.Element {
-  const [ever, setEver] = useState(open);
-  useEffect(() => { if (open) setEver(true); }, [open]);
-  return (
-    <>
-      {open ? null : <button type="button" className="onb-quiet" onClick={onOpen}>{t(locale, label)}</button>}
-      {open || ever ? (
-        <div className="onb-unfold" hidden={!open}>
-          {children}
-          <button type="button" className="onb-quiet" onClick={onClose}>{t(locale, "entryFewerOptions")}</button>
-        </div>
-      ) : null}
-    </>
-  );
 }
 
 /* ═══ SIGN IN ═══════════════════════════════════════════════════════════ */
@@ -131,18 +91,22 @@ export function SignInScreen({ locale }: { locale: SupportedLocale }): JSX.Eleme
         <Said sayKey={`signin-${code ?? ""}`} line={line} note={note} />
         <div className="onb-ways">
           <AppleSignInButton locale={locale} returnTo={returnTo} className="onb-peb onb-peb--apple" needsVerification={appleNeedsVerification(code)} />
-          <GoogleSignInButton locale={locale} returnTo={returnTo} className="onb-peb" needsVerification={code !== null && GOOGLE_VERIFY.has(code)} />
           {/* ONE MAIN WAY, ONE QUIET DOOR TO THE REST (founder, 2026-12-06,
               of four ways in a column: "so many buttons. dont make it
               overwhelming"). Google (and Apple where it is offered) stand
-              alone; a passkey and email wait behind "Other ways to sign in". */}
-          <Unfolding locale={locale} open={open} onOpen={() => setOpen(true)} onClose={() => setOpen(false)} label="entryOtherWays">
+              alone, lit; a passkey and email wait behind "Other ways". */}
+          <GoogleSignInButton locale={locale} returnTo={returnTo} className="onb-peb onb-peb--lit" needsVerification={code !== null && GOOGLE_VERIFY.has(code)} />
+          <Unfolding open={open}>
             <DoorWaysBack locale={locale} passkeys={passkeys} className="onb-peb" />
             <LoginForm locale={locale} />
           </Unfolding>
-          <button type="button" className="onb-quiet" onClick={toFirstScreen}>
-            {t(locale, "entryNewHere")}
-          </button>
+          <QuietLine>
+            <button type="button" className="onb-quiet" aria-expanded={open} onClick={() => setOpen(!open)}>
+              {t(locale, open ? "entryFewerOptions" : "entryOtherWays")}
+            </button>
+            <button type="button" className="onb-quiet" onClick={toFirstScreen}>{t(locale, "entryNewHere")}</button>
+          </QuietLine>
+          <Fine />
         </div>
       </div>
     </main>
@@ -236,7 +200,10 @@ export function RememberScreen({ locale, onNotNow }: {
               <button type="button" className="onb-peb onb-peb--lit" disabled={signingIn} onClick={() => { void signInInstead(); }}>
                 {t(locale, signingIn ? "loginSigningIn" : "entrySignInInstead")}
               </button>
-              <button type="button" className="onb-quiet" onClick={() => { setTaken(null); setSignInError(null); }}>{t(locale, "onboardingOtherWays")}</button>
+              <QuietLine>
+                <button type="button" className="onb-quiet" onClick={() => { setTaken(null); setSignInError(null); }}>{t(locale, "onboardingOtherWays")}</button>
+              </QuietLine>
+              <Fine />
             </>
           ) : (
             <>
@@ -248,18 +215,27 @@ export function RememberScreen({ locale, onNotNow }: {
                 onSignedIn={signedIn} onFailed={endKeep} />
               {/* the app's sheet comes back to onboarding itself, so the page
                   (and an upload) is never navigated away */}
-              <GoogleSignInButton locale={locale} className="onb-peb" returnTo="/onboarding"
+              <GoogleSignInButton locale={locale} className="onb-peb onb-peb--lit" returnTo="/onboarding"
                 needsVerification={code !== null && GOOGLE_VERIFY.has(code)}
                 onPress={viaPopup((returnTo) => googleLoginUrl(returnTo, false, locale))}
                 onNativeStarted={() => { freshAttempt(); keepNative(); }}
                 onNativeEnded={() => { if (currentKeep()?.state === "native") endKeep(); }} />
-              <Unfolding locale={locale} open={open} onOpen={() => setOpen(true)} onClose={() => setOpen(false)}>
+              <Unfolding open={open}>
                 <SignupForm locale={locale} submitLabel="onboardingRememberEmail" handoffNote="onboardingHandoffNote"
                   onSubmitting={() => { freshAttempt(); keepPending(); }} onFailed={endKeep} onSignedIn={signedIn}
                   onEmailTaken={(credentials) => setTaken(credentials)} />
               </Unfolding>
-              <button type="button" className="onb-quiet" onClick={onNotNow}>{t(locale, "onboardingNotNow")}</button>
-              <LegalLinks locale={locale} />
+              {/* GOOGLE IS THE ONE ACT; THE REST IS ONE QUIET LINE (founder,
+                  2026-12-26, of this screen: "off"): email and Not now share
+                  the line Sign in and the language share on the first page,
+                  and the legal links are the fine print under it. */}
+              <QuietLine>
+                <button type="button" className="onb-quiet" aria-expanded={open} onClick={() => setOpen(!open)}>
+                  {t(locale, open ? "entryFewerOptions" : "entryUseEmail")}
+                </button>
+                <button type="button" className="onb-quiet" onClick={onNotNow}>{t(locale, "onboardingNotNow")}</button>
+              </QuietLine>
+              <Fine><LegalLinks locale={locale} /></Fine>
             </>
           )}
         </div>

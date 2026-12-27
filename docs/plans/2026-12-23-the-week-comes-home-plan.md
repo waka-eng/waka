@@ -506,6 +506,19 @@ goal Phase 11 read from stored rows by `cohort-baseline.ts --after`.
 
 ---
 
+## 10a. What has to be true: which task group produces each measure
+
+The four assumptions are in the goal ("What has to be true"). One pull request
+per assumption, then the reader. No existing gate moves.
+
+| Assumption | Measure | Produced by | Built in |
+| --- | --- | --- | --- |
+| 1 | True or Partly by saves read and by language; "I hadn't seen this" | F1 tonight's line, F2 the week read back | T1: language kept on each reading; the breakdown; the pretend cohort's copy of it; the test that lists where a save is made |
+| 2 | put in, taken out, shares nothing, before and after who-else, consent, erasure | C (placement, consent, erasure), D (who-else), E (the save screen) | T2: the placement record, "who can see this" on every save, who viewed, first showing of who-else, nameless counts; every save starts private |
+| 3 | met twice, by city and by origin; made something; weeks 1, 4, 12 | F4 pods, F5 steps, I after the cohort is home | T3: in person or online on "we met", city compared, origin at approval, a lasting "made something", the three dates |
+| 4 | the outcomes report; the ledger | G1 the organizer console | T4: the report with a floor for small groups, cohort reads in the ledger, the test that no organizer path carries a named student's words, readings or pods |
+| all | one place to read it | B (`cohort-baseline.ts`) | T5: `--assumptions <groupId>`, tested against a fixture |
+
 ## 11. Order and dates
 
 | By | Task groups | Students can |

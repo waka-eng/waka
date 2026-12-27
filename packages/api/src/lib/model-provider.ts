@@ -238,6 +238,13 @@ export interface TopOfMindSynthesisInput {
   /** Newest first, bounded by the caller. */
   recentFeedback: TopOfMindRecentFeedback[];
   /**
+   * THE PERSON'S OWN ANSWERS ABOUT EARLIER LINES (`lib/person-answers.ts`):
+   * their latest corrections as before -> after pairs and the lines they
+   * said no to, each bounded by the caller. Rendered in one block with the
+   * lead's `alreadySaid`. Only ever this profile's own answers.
+   */
+  answers?: { corrections: Array<{ before: string; after: string }>; refused: string[] };
+  /**
    * True when emerging signals are included, by cold-start backfill or the
    * bounded recent-focus allowance. Status is per signal; only forming
    * interests are tentative, not established patterns elsewhere in the read.
@@ -269,6 +276,16 @@ export interface TopOfMindSynthesisInput {
    * nothing meaningfully changed (`noChange`) and keep the reading.
    */
   maintain?: boolean;
+  /**
+   * THE SAVES THE LEAD IS WRITTEN FROM (founder, 2026-12-26): one pair of
+   * the person's own saves, chosen by code before this call
+   * (`lib/lead-collision.ts`). The lead is one sentence about the pull
+   * between them, carrying a concrete detail from each, and cites exactly
+   * `signalIds`. `hint` is one cited statement, a label only. `alreadySaid`
+   * are the person's last leads, never to be said again. Absent: the lead is
+   * written as before.
+   */
+  collision?: { saves: Array<{ id: string; material: string }>; signalIds: string[]; hint?: string; alreadySaid: string[] };
   /** Harness only: the angle one candidate looks from first. */
   angle?: TopOfMindCandidateAngle;
   /**
@@ -433,7 +450,14 @@ export interface DistillPrinciplesInput {
    * built from controlled codes and the candidates' own offending words. */
   repair?: string[];
   /** The standing set — context for no-duplication; matching is the judge's job. */
-  currentPrinciples: Array<{ id: string; statement: string; state: string }>;
+  currentPrinciples: Array<{ id: string; statement: string; state: string;
+    /** The person answered No to this proposal ("Is this you?"). It is not a
+     * principle they hold: shown apart, as a sentence never to propose again. */
+    refused?: boolean;
+    /** The sentence the system wrote, when the person rewrote it in their own
+     * words (`statement` is theirs): the proposer reads the pair to write
+     * the next proposal in their register. */
+    was?: string }>;
   /** Live top-of-mind entries — what a principle must generalize beyond, never echo. */
   currentEntries: Array<{ body: string }>;
 }
@@ -720,6 +744,11 @@ export interface SaveReactionResult {
       as a one-press option, or null when the readings do not genuinely
       diverge. `gateSaveReactionAsk` decides whether it is asked. */
   ask?: { question: string; options: string[] } | null;
+  /** Up to two earlier saves (ids from `recent` or `echoes`) that connect
+      with this one, each with ONE short line saying what the two hold in
+      common, copying a detail from each. `chooseSaveLink` decides whether
+      any is shown (`save-link.ts`); the model's say-so is never enough. */
+  links?: Array<{ to: string; line: string }>;
 }
 
 export interface ReviewQuestionInput {
@@ -754,15 +783,37 @@ export interface ConversationReplyInput {
       only the agent's memory; 'both' reads both, each source marked `owner`. */
   perspective?:Exclude<ConversationPerspective,'mine'>;
   history:Array<{role:'user'|'assistant';content:string;correction?:boolean}>;
-  sources:Array<{kind:'principle'|'top_of_mind_entry'|'inspiration';text:string;owner?:'person'|'agent';recordedAt?:string;artifactVersion?:number;historical?:boolean;state?:string;rank?:number;locked?:boolean;supportCurrent?:boolean;truncated:boolean}>;
+  /** `savedAgo` ("months ago"): an inspiration saved three weeks or more
+      before the latest message, so the reply can bring it back as an echo. */
+  sources:Array<{kind:'principle'|'top_of_mind_entry'|'inspiration';text:string;owner?:'person'|'agent';recordedAt?:string;savedAgo?:string;artifactVersion?:number;historical?:boolean;state?:string;rank?:number;locked?:boolean;supportCurrent?:boolean;truncated:boolean}>;
+  /** The chat was opened from a line, a principle or a save, or a saved
+      inspiration came back close to the latest message: the reply is held
+      to resting on at least one source (`conversation-reply-gates.ts`). */
+  groundingExpected?:boolean;
+  /** Asked once more: the reply that broke a rule, and the rules it broke.
+      Never part of what is hashed or stored; set only for the second call. */
+  repair?:{answer:string;followUpQuestion:string|null;problems:string[]};
 }
 export const CONVERSATION_REPLY_OUTPUT_TOKENS=1200;
-export interface ConversationReplyResult {answer:string;followUpQuestion:string|null;citations:Array<{sourceNumber:number;quote:string}>}
+/** `kind` 'decline': the message asked for something outside thinking with
+    their saves, and the answer is one short line that brings it back. */
+export interface ConversationReplyResult {kind?:'reply'|'decline';answer:string;followUpQuestion:string|null;citations:Array<{sourceNumber:number;quote:string}>}
+/** THE OPENING QUESTION (founder, 2026-12-26): what the chat was opened from
+    (a top of mind line, a principle, or one save) and the saves under it. */
+export interface ConversationOpenerInput {
+  preferredLocale:SupportedLocale;
+  subject?:{kind:'top_of_mind_entry'|'principle'|'inspiration';text:string};
+  saves:Array<{text:string;savedAgo?:string}>;
+  repair?:{question:string;problems:string[]};
+}
+export interface ConversationOpenerResult {question:string;details:Array<{saveNumber:number;detail:string}>}
 
 export interface ModelProvider {
   readonly name: string;
   readonly pinnedModel?: string;
   answerConversation(input:ConversationReplyInput):Promise<ConversationReplyResult>;
+  /** Optional so a provider without it opens every chat with no question. */
+  openConversation?(input:ConversationOpenerInput):Promise<ConversationOpenerResult>;
   askReflectionQuestion(input: ReflectionQuestionInput): Promise<ReflectionQuestionResult>;
   /** Optional so a provider without it simply writes no hunch. */
   writeHunch?(input: HunchInput): Promise<HunchResult>;

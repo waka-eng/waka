@@ -313,10 +313,6 @@ describe("nothing visible loses its press", () => {
                holds all of the asterisk's ink. */
             ".waka-principles-mark",
             ".waka-principles-spark-beckon",
-            /* WHAT A DAY'S LIGHT IS (founder, 2026-11-30): one quiet line of
-               text over the strip's end, shown on hover or focus; nothing in
-               it to press, and it must never take the press of a light. */
-            ".waka-days-legend",
             /* THE COPY BEHIND A TALK'S NOTE (2026-12-25): the note's own
                words again, `aria-hidden` and transparent, there to light the
                saved lines through the field that lies over it. */

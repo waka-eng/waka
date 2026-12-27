@@ -5,6 +5,7 @@ import {parseTopOfMindRefreshResult} from './top-of-mind-refresh-status.js';
 import {enqueueReviewAnswerDerivation,enqueueTopOfMindRefresh,STALE_LOCK_SECONDS,wakeCommittedBackgroundJobs} from './queue.js';
 import {personalPrincipleSupportCurrent} from './personal-output.js';
 import {PRINCIPLE_MIN_SIGNALS} from './principle-generation.js';
+import {principleProposed} from './principle-proposal.js';
 import {embeddingPolicyWaitBlocked} from './embedding-policy-wait.js';
 
 type Database=ReturnType<typeof getDb>;
@@ -105,6 +106,7 @@ async function readStatus(db:Reader,profileId:string,sessionId:string):Promise<R
   else state.relatedPrinciples=await db.execute<{id:string;statement:string}>(sql`SELECT principles.id,principles.statement FROM principles
     WHERE principles.profile_id=${profileId}::uuid AND principles.unsupported_at IS NULL
       AND ${personalPrincipleSupportCurrent(profileId,PRINCIPLE_MIN_SIGNALS)}
+      AND NOT ${principleProposed()}
       AND EXISTS(SELECT 1 FROM principle_signals ps JOIN signal_review_evidence e ON e.profile_id=ps.profile_id AND e.signal_id=ps.signal_id
         WHERE ps.principle_id=principles.id AND e.profile_id=${profileId}::uuid AND e.session_id=${sessionId}::uuid
           AND review_evidence_current(e.profile_id,e.signal_id,e.answer_id))

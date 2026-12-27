@@ -95,7 +95,11 @@ it('opens a read\'s chat on WAKA saying it, not on you sending it', async () => 
   expect(location.pathname).toBe('/chat/new');
   /* It is WAKA's first turn, whole, not a bubble the top of the screen cuts
      (founder, 2026-12-26); nothing on your side. */
-  expect(world.container.querySelector('.chat-message[data-role="assistant"] .chat-bubble')?.textContent, 'the creature does not say the read').toContain('You guard your quiet hours.');
+  /* REPLACED 2026-12-26 (same day, later: "chat about this from top of mind
+     leads to this which feels like extremely ugly and poor ux"; "WAKA asks
+     one sharp question"). The read is what the chat is ABOUT, so it stands
+     whole at the top as the subject, and WAKA's turn is its question. */
+  expect(world.container.querySelector('.chat-subject .chat-subject-line')?.textContent, 'the read does not stand at the top').toContain('You guard your quiet hours.');
   expect(world.container.querySelector('.chat-message[data-role="user"]'), 'the read came from your side').toBeNull();
   expect(createConversation, 'a chat was made before you replied').not.toHaveBeenCalled();
 });

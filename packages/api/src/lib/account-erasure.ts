@@ -56,6 +56,7 @@ import {
   topOfMinds,
 } from "../db/index.js";
 import { getDb } from "./db.js";
+import { countErasure } from "./cohort-sharing-record.js";
 import { leaveEveryGroup } from "./group-departure.js";
 
 type WakaDb = ReturnType<typeof getDb>;
@@ -131,6 +132,10 @@ export async function eraseAccount(
        re-proof of an unproven credential): the door is marked before the
        seat goes, live hands are withdrawn, settled ones stay as the group's
        history, and no group is left without an owner. */
+    /* A cohort keeps a count that a student erased their account, and
+       nothing else about them ("what has to be true", 2). A guest swept
+       after its week (`eligible`) chose nothing, so it is not counted. */
+    if (!deps.eligible) await countErasure(tx, profileIds);
     await leaveEveryGroup(tx, profileIds);
 
     /* THE CITATIONS LEAVE BEFORE THE CASCADE RUNS. `entry_signals` points

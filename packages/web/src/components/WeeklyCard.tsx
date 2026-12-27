@@ -1,18 +1,28 @@
 /**
  * ═══ YOUR WEEK, IN ONE LINE (insight goal, phase 5) ═══
  *
- * The picture is the first principle's reveal, exactly (founder, 2026-11-26):
- * the night with the real creature glowing in the middle, and the reveal's
- * own words (`RevealWords`): a small muted "This week you came back to", the
- * week's line in the same large light type, "From n inspirations", and,
- * where the reveal's That's me / Not quite sit, "My week · November 20 to 26"
- * with a tiny WAKA under it. No box, no rule, no buttons in the picture.
+ * ONE FRAME (founder, 2026-12-26, of this sheet among "all the things that
+ * look 'off'"; "Every single text and design component must earn its place
+ * so we strip out anything not absolutely necessary"): the sheet is the
+ * frame. The picture stands on it with no outline, ground or shadow of its
+ * own, where before a framed card stood inside a framed sheet. The file
+ * that is shared still has its own night under it (`lib/week-artifact.ts`).
  *
- * The sheet holds that picture scaled to fit, drawn at the phone's own 390
- * wide so it is the reveal's measure, and one word under it: Share, which
- * sends the same picture drawn as a file (`lib/week-artifact.ts`), the line
- * alone and never the saves' words. The grabber, a tap on the dim and Escape
- * put it down.
+ * ITS WORDS ARE IN THE LINE'S LANGUAGE (same day): the label and the dates
+ * follow the language the week's line is written in, never the menus', so
+ * an English line is never dressed in Korean labels or the other way round
+ * (`weekCardLocale`).
+ *
+ * WHAT IT SAYS: a small muted "This week you came back to", the week's line
+ * in large light type, the week's dates, a tiny WAKA, and the creature
+ * under them. "From your inspirations" and "My week ·" went that day: the
+ * label already says whose week it is and the line is nothing but theirs.
+ * This replaces "the picture is the first principle's reveal, exactly"
+ * (2026-11-26) as far as those two lines go.
+ *
+ * ONE ACT: Share, a word under the picture, which sends the same picture
+ * drawn as a file, the line alone and never the saves' words. The grabber,
+ * a tap on the dim and Escape put it down.
  *
  * NOT A `DialogSurface`: it holds no page and no header, only a picture and
  * one word, so it is a small dialog that takes focus on its grabber and
@@ -22,8 +32,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import { Companion } from './Companion';
-import { RevealWords } from './PrinciplesOverlay';
-import { formatMessage, t, type SupportedLocale } from '../lib/locales';
+import { t, type SupportedLocale } from '../lib/locales';
+import { cardLocale } from '../lib/text-lang';
 import { SHARE_NOTICE_KEY, useShareImage } from '../lib/use-share-image';
 import { renderWeekCard, WEEK_PICTURE } from '../lib/week-artifact';
 import { weekWords } from '../lib/words';
@@ -33,21 +43,27 @@ export function weekRange(fromIso: string, toIso: string, locale: SupportedLocal
   return weekWords(Date.parse(fromIso), Date.parse(toIso), locale, month);
 }
 
+/** The language the card speaks: its line's own (`cardLocale`). */
+export function weekCardLocale(line: string, locale: SupportedLocale): SupportedLocale {
+  return cardLocale(line, locale);
+}
+
 /** The picture's words, the same in the sheet and in the shared file. */
-function weekPictureWords(locale: SupportedLocale, week: { line: string; from: string; to: string; saves: number }) {
+function weekPictureWords(locale: SupportedLocale, week: { line: string; from: string; to: string }) {
+  const spoken = weekCardLocale(week.line, locale);
   return {
-    label: t(locale, 'worldWeekLabel'),
+    lang: spoken === 'ko-KR' ? 'ko' : 'en',
+    label: t(spoken, 'worldWeekLabel'),
     statement: week.line,
-    from: t(locale, 'worldReadingFrom'),
-    foot: formatMessage(locale, 'worldWeekFoot', { range: weekRange(week.from, week.to, locale, 'long') }),
+    foot: weekRange(week.from, week.to, spoken, 'long'),
   };
 }
 
-export function WeeklyCard({ locale, line, from, to, saves, onClose }: {
-  locale: SupportedLocale; line: string; from: string; to: string; saves: number; onClose: () => void;
+export function WeeklyCard({ locale, line, from, to, onClose }: {
+  locale: SupportedLocale; line: string; from: string; to: string; saves?: number; onClose: () => void;
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
-  const words = weekPictureWords(locale, { line, from, to, saves });
+  const words = weekPictureWords(locale, { line, from, to });
   const grab = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
@@ -70,7 +86,7 @@ export function WeeklyCard({ locale, line, from, to, saves, onClose }: {
     let live = true;
     renderWeekCard(words).then(made => { if (live) setBlob(made); }, () => undefined);
     return () => { live = false; };
-  }, [words.label, words.statement, words.from, words.foot]);
+  }, [words.label, words.statement, words.foot]);
   const share = useShareImage(blob, { download: 'waka-my-week.png', share: 'waka-my-week.png' }, { fallback: 'copy' });
 
   return createPortal(<div className="waka-week" role="dialog" aria-modal="true" aria-label={say('worldWeekOffer')}
@@ -81,10 +97,12 @@ export function WeeklyCard({ locale, line, from, to, saves, onClose }: {
       <div ref={frame} className="waka-week-frame">
         <div className="waka-week-picture" style={{ width: WEEK_PICTURE.width, height: WEEK_PICTURE.height, transform: `scale(${scale})` }}>
           <span className="waka-week-being" aria-hidden="true"><Companion size={WEEK_PICTURE.being} pressable={false} /></span>
-          <RevealWords label={words.label} statement={words.statement} from={words.from}>
+          <div className="waka-reveal-words" lang={words.lang}>
+            <span className="waka-reveal-label">{words.label}</span>
+            <span className="waka-reveal-statement">{words.statement}</span>
             <span className="waka-week-foot">{words.foot}</span>
             <span className="waka-week-mark" aria-hidden="true">WAKA</span>
-          </RevealWords>
+          </div>
         </div>
       </div>
       <button type="button" className="waka-week-share" disabled={!blob || share.busy} onClick={() => { void share.share(); }}>{say('worldShare')}</button>

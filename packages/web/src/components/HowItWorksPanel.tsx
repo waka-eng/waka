@@ -6,6 +6,7 @@ const STEPS = [
   { title: "worldHowSaveTitle", body: "worldHowSaveBody" },
   { title: "worldHowNoticeTitle", body: "worldHowNoticeBody" },
   { title: "worldHowRefineTitle", body: "worldHowRefineBody" },
+  { title: "worldHowPrinciplesTitle", body: "worldHowPrinciplesBody" },
 ] as const;
 
 export function HowItWorksPanel({ locale, onClose }: { locale: SupportedLocale; onClose: () => void }): JSX.Element {
@@ -34,9 +35,6 @@ export function HowItWorksBody({ locale }: { locale: SupportedLocale }): JSX.Ele
           <p>{say(step.body)}</p>
         </li>)}
       </ol>
-      <dl className="waka-about-details">
-        <div><dt>{say("worldHowPrinciplesTitle")}</dt><dd>{say("worldHowPrinciplesBody")}</dd></div>
-      </dl>
       </div>
   );
 }

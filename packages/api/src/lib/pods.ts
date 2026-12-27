@@ -27,6 +27,7 @@ import type { getDb } from './db.js';
 import { formPods, podAffinity, POD_RULE_VERSION, type PodCandidate } from './pod-former.js';
 import { readCohortAffinity } from './cohort-affinity.js';
 import { readMutualPairs } from './meetings.js';
+import { citiesOf, originOf, recordPodFormed } from './pod-lasting.js';
 import { wordsIn } from './placed-words.js';
 import { hueOf, rareWeight } from './who-else.js';
 
@@ -95,14 +96,42 @@ async function namesOf(db: Db, ids: string[]): Promise<Map<string, string>> {
 }
 
 /** A student's own standing: their yes, their city, and their pod once approved (names only). */
+/** A press stands for the day they met: long enough to be taken back, gone
+    before the next meeting. */
+const MET_STANDS = sql.raw("interval '12 hours'");
+
+export type PodMetHow = 'in_person' | 'online';
+async function podMetToday(db: Pick<Db, 'execute'>, podId: string): Promise<{ met: boolean; how: PodMetHow | null }> {
+  const [row] = await db.execute(sql`SELECT how FROM pod_meetings WHERE group_id = ${podId} AND met_at > now() - ${MET_STANDS} ORDER BY met_at DESC LIMIT 1`) as unknown as Array<{ how: PodMetHow | null }>;
+  return { met: Boolean(row), how: row?.how ?? null };
+}
+
+/**
+ * "We met today", the pod's, pressed by any member; pressed again it is taken
+ * back. Only that they met, and whether in person or online, is kept: no
+ * place, no words, nobody's absence.
+ * False when the asker sits in no pod of this cohort.
+ */
+export async function setPodMet(db: Db, input: { cohortId: string; profileId: string; met: boolean; how?: PodMetHow }): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const [pod] = await tx.execute(sql`
+      SELECT g.id FROM groups g JOIN group_members gm ON gm.group_id = g.id
+      WHERE g.parent_group_id = ${input.cohortId} AND g.kind = 'pod' AND gm.profile_id = ${input.profileId} FOR UPDATE OF g`) as unknown as Array<{ id: string }>;
+    if (!pod) return false;
+    if (!input.met) await tx.execute(sql`DELETE FROM pod_meetings WHERE group_id = ${pod.id} AND met_at > now() - ${MET_STANDS}`);
+    else if (!(await podMetToday(tx, pod.id)).met) await tx.execute(sql`INSERT INTO pod_meetings (group_id, profile_id, how) VALUES (${pod.id}, ${input.profileId}, ${input.how ?? null})`);
+    return true;
+  });
+}
+
 export async function readPodStanding(db: Db, groupId: string, profileId: string) {
   const [optIn] = await db.select({ city: podOptIns.city }).from(podOptIns).where(and(eq(podOptIns.groupId, groupId), eq(podOptIns.profileId, profileId)));
   const mine = (await podsOf(db, groupId)).find((pod) => pod.members.includes(profileId)) ?? null;
   if (!mine) return { optedIn: Boolean(optIn), city: optIn?.city ?? null, pod: null };
-  const names = await namesOf(db, mine.members);
+  const names = await namesOf(db, mine.members), today = await podMetToday(db, mine.podId);
   return {
     optedIn: Boolean(optIn), city: optIn?.city ?? null,
-    pod: { line: mine.line, step: await readPodStep(db, mine.podId), members: mine.members.map((id) => ({ profileId: id, name: names.get(id) ?? '', hue: hueOf(id), me: id === profileId }))
+    pod: { line: mine.line, step: await readPodStep(db, mine.podId), met: today.met, metHow: today.how, members: mine.members.map((id) => ({ profileId: id, name: names.get(id) ?? '', hue: hueOf(id), me: id === profileId }))
       .sort((a, b) => a.name.localeCompare(b.name, 'ko')) },
   };
 }
@@ -277,7 +306,8 @@ export async function decidePodProposal(db: Db, input: { groupId: string; propos
     }
     const proposed = (await tx.select({ profileId: podProposalMembers.profileId }).from(podProposalMembers).where(eq(podProposalMembers.proposalId, proposal.id))).map((m) => m.profileId);
     const chosen = [...new Set(input.members ?? proposed)];
-    const said = new Set((await tx.select({ profileId: podOptIns.profileId }).from(podOptIns).where(eq(podOptIns.groupId, input.groupId))).map((o) => o.profileId));
+    const yeses = await tx.select({ profileId: podOptIns.profileId, city: podOptIns.city }).from(podOptIns).where(eq(podOptIns.groupId, input.groupId));
+    const said = new Set(yeses.map((o) => o.profileId));
     const seated = new Set((await podsOf(tx as unknown as Db, input.groupId)).flatMap((pod) => pod.members));
     if (chosen.length < POD_EDIT_MIN || chosen.length > POD_EDIT_MAX || chosen.some((id) => !said.has(id) || seated.has(id))) return { ok: false as const, reason: 'members' as const };
 
@@ -286,6 +316,12 @@ export async function decidePodProposal(db: Db, input: { groupId: string; propos
     const [pod] = await tx.insert(groups).values({ name: line || cohort?.name || 'pod', joinCode: `P${randomBytes(9).toString('hex').toUpperCase()}`, kind: 'pod',
       parentGroupId: input.groupId, timezone: cohort?.timezone ?? null, createdByProfileId: input.decidedBy }).returning({ id: groups.id });
     await tx.insert(groupMembers).values(chosen.map((profileId) => ({ groupId: pod!.id, profileId, role: 'member' as const })));
+    /* What stays of the pod, with nobody in it ("what has to be true", 3):
+       whether it formed from a both-sided "keep talking" or from shared saves
+       alone, and whether its members gave one city or several. */
+    await recordPodFormed(tx, { cohortId: input.groupId, podGroupId: pod!.id,
+      origin: originOf(chosen, await readMutualPairs(tx as unknown as Db, input.groupId)),
+      cities: citiesOf(chosen.map((id) => yeses.find((o) => o.profileId === id)?.city ?? null)) });
     await tx.insert(groupMembershipEvents).values(chosen.map((profileId) => ({ groupId: pod!.id, profileId, kind: 'joined' as const })));
     await tx.delete(podProposalMembers).where(eq(podProposalMembers.proposalId, proposal.id));
     await tx.insert(podProposalMembers).values(chosen.map((profileId) => ({ proposalId: proposal.id, groupId: input.groupId, profileId })));

@@ -70,7 +70,7 @@ const press = async (label: string) => {
 it('asks first, says what is never shared under the question, and Turn on introductions turns them on', async () => {
   STATE.now = base({ consent: { enabled: false, answered: false }, offerConsent: true });
   world = await mountWorld(FACTS); await settle();
-  expect(bubble()).toContain('Want to meet someone whose saves feel close to yours?');
+  expect(bubble()).toContain('Want to meet someone whose inspirations feel close to yours?');
   expect(bubble()).toContain('Nothing you save is ever shown to them.');
   expect(scene(), 'no visit yet').toBeNull();
   STATE.now = base({});
@@ -125,7 +125,7 @@ it('once both said hello, the preview shows exactly what they will see; Send app
   const sheet = document.body.querySelector('.waka-intro-sheet');
   expect(sheet?.textContent).toContain('This is all they’ll see');
   expect(sheet?.textContent).toContain(LINE);
-  expect(sheet?.textContent).toContain('Your saves, readings and principles are never shown.');
+  expect(sheet?.textContent).toContain('Your inspirations, readings and principles are never shown.');
   vi.mocked(answerIntroduction).mockResolvedValueOnce({ id: 'i1', stage: 'sent' });
   STATE.now = base({ introduction: { id: 'i1', stage: 'sent' } });
   await press('Send');

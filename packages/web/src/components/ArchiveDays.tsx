@@ -1,18 +1,21 @@
 /**
- * YOUR INSPIRATIONS, BY DAY — months, a strip of day lights, and a thread.
+ * YOUR INSPIRATIONS, BY DAY — months, and a thread of days.
  *
  * Founder, 2026-11-30, choosing "C · Days" over the plain list: "inspiration
  * the time and sequence matters ... how often this is saved ... time is a
  * very important axis, therefore it should be emphasized in how people see
  * inspirations."
  *
- * THE STRIP. One small dot per date of the month. A day you saved on is a
- * lit cream dot with a glow; a day you did not is a faint one, still drawn,
- * because a quiet day is a day you had (fading never deletes). Today is the
- * largest. A busier day burns a step brighter, in three steps, and that is
- * all it says: light is the only meaning channel, and the strip prints no
- * numeral anywhere (`archive-days.test.tsx` reads its text to hold that).
- * A lit day is a real button: pressing it goes to that day on the thread.
+ * NO STRIP OF DOTS (founder, 2026-12-26, of this sheet: "I took screenshots
+ * of all the things that look 'off'"; "Every single text and design
+ * component must earn its place"). Each month had a row of some thirty
+ * dots, one per date, a lit one a press that scrolled to its day. The
+ * thread under it already says the same thing in order (each day's date and
+ * its light), and scrolling is how anybody reaches a day, so the row was a
+ * second, smaller copy of the list above the list. It is gone, with the
+ * line that explained it. Time is still the axis: the thread is by day, and
+ * a busier day's light still burns a step brighter. Replaces the strip of
+ * "C · Days" (2026-11-30).
  *
  * THE THREAD. Each day with saves is one row: its date at the left, its light
  * on a thin fading line, then what was kept that day, pictures whole as soft
@@ -23,30 +26,49 @@
  * `waka-list-lead`, `waka-list-photo`) so a press opens the same note page
  * it always did, by the same handler.
  */
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { leadPicture, onlyAttachments, SavedPhoto } from "./SavedPhoto";
-import { archiveMonths, dayKey, lightLevel, monthKey, monthLights, type ArchiveMonth } from "../lib/archive-days";
-import { dayName, dayWords, monthWords } from "../lib/words";
+import { archiveMonths, dayKey, lightLevel, monthKey, type ArchiveMonth } from "../lib/archive-days";
+import { dayWords, monthWords } from "../lib/words";
 import type { Inspiration } from "../lib/data";
-import { formatMessage, t, type SupportedLocale } from "../lib/locales";
-import { prefersStillness } from "../lib/motion";
+import type { SupportedLocale } from "../lib/locales";
 import { textLang } from "../lib/text-lang";
 
 /** A light's brightness step, as the class that draws it. */
 const LEVEL = ["waka-days-light--0", "waka-days-light--1", "waka-days-light--2", "waka-days-light--3"] as const;
 
 /**
- * TO A DAY: its row (never sticky) is brought to the top, under whatever is
- * held there (the scroller's padding and the row's own margin are those
- * heights), and then its date takes focus where it already stands. The date
- * itself is held while its day is on screen, so it is the wrong thing to
- * scroll to (code review, 2026-11-30).
+ * ═══ ONE DAY OF A THREAD, FOR EVERY LIST THAT IS ONE (2026-12-26) ═══
+ * Founder: "Every single text and design component must earn its place ...
+ * consistent across entire experience." A row of the saves sheet and a row
+ * of the past-chats list were two components under two sets of rules (a
+ * soft card beside its date here, a ruled line under a heading there). A
+ * day is now drawn once: when it was at the left, its light on the line,
+ * and its rows as the one card (`.waka-thread-row`, claims.css). What goes
+ * IN a row stays each list's own: a save's pictures and words, a chat's
+ * first words, its hour and its Delete.
  */
-function goTo(row: HTMLElement | null, focus: HTMLElement | null): void {
-  if (!row || !focus) return;
-  row.scrollIntoView({ block: "start", behavior: prefersStillness() ? "auto" : "smooth" });
-  focus.focus({ preventScroll: true });
+export function ThreadDay({ label, count, today = false, day, level = 4, children }: {
+  /** When, in the list's own words ("Fri 25", "Yesterday"). */
+  label: string;
+  /** How many rows the day holds: a busier day's light burns a step brighter. */
+  count: number;
+  today?: boolean;
+  /** The day's key, where a list can send focus to a day. */
+  day?: string;
+  /** The heading's level under whatever names the list above it. */
+  level?: 3 | 4;
+  children: ReactNode;
+}): JSX.Element {
+  const Heading = level === 3 ? "h3" : "h4";
+  return (
+    <div className="waka-days-day">
+      <Heading className="waka-days-date" {...(day ? { "data-day": day, tabIndex: -1 } : {})}>{label}</Heading>
+      <span className={`waka-days-knot ${LEVEL[lightLevel(count)]}${today ? " waka-days-light--today" : ""}`} aria-hidden="true" />
+      <ul className="waka-days-saves">{children}</ul>
+    </div>
+  );
 }
 
 function SaveRow({ row, onOpen }: { row: Inspiration; onOpen: (row: Inspiration) => void }): JSX.Element {
@@ -83,7 +105,7 @@ function SaveRow({ row, onOpen }: { row: Inspiration; onOpen: (row: Inspiration)
   }, [frames]);
   return (
     <li>
-      <button type="button" className={`waka-list-row waka-days-save${picture ? " waka-days-save--picture" : ""}`} data-save={row.id} onClick={() => onOpen(row)}>
+      <button type="button" className={`waka-list-row waka-thread-row waka-days-save${picture ? " waka-days-save--picture" : ""}`} data-save={row.id} onClick={() => onOpen(row)}>
         {pictures.length ? (
           <span className="waka-days-pictures" ref={setFrames}>
             {pictures.map((id, at) => (
@@ -94,46 +116,10 @@ function SaveRow({ row, onOpen }: { row: Inspiration; onOpen: (row: Inspiration)
           </span>
         ) : null}
         {shown
-          ? <span className="waka-list-lead waka-days-words" lang={textLang(shown)}>{shown}</span>
+          ? <span className="waka-list-lead waka-thread-words waka-days-words" lang={textLang(shown)}>{shown}</span>
           : <span className="sr-only">{words}</span>}
       </button>
     </li>
-  );
-}
-
-/**
- * A month's lights: a dot per date, a lit one a press that goes to its day.
- *
- * WHAT A LIGHT IS, SAID ONLY WHEN ASKED (founder, 2026-11-30): the line
- * "Each light is a day you saved" no longer stands beside the strip. It
- * comes up quietly over the strip's right end when a pointer rests on the
- * strip or focus is in it, and a lit day shows its date under itself
- * ("Thu 17", never a count). Both are drawn by CSS from what is here, for a
- * pointer that can hover; a screen reader has the sentence as the strip's
- * description and each lit day's full date as its name.
- */
-function MonthLights({ month, now, locale, onDay }: {
-  month: ArchiveMonth<Inspiration>;
-  now: number;
-  locale: SupportedLocale;
-  onDay: (key: string) => void;
-}): JSX.Element {
-  const name = monthWords(month.ms, now, locale);
-  const said = useId();
-  return (
-    <div className="waka-days-strip">
-      <ol className="waka-days-lights" aria-label={formatMessage(locale, "worldDaysLights", { month: name })} aria-describedby={said}>
-        {monthLights(month, now).map((light) => {
-          const modifiers = `waka-days-light ${LEVEL[light.level]}${light.today ? " waka-days-light--today" : ""}`;
-          return light.level ? (
-            <li key={light.key}>
-              <button type="button" className={modifiers} aria-label={dayName(light.ms, locale)} data-tip={dayWords(light.ms, locale)} onClick={() => onDay(light.key)} />
-            </li>
-          ) : <li key={light.key} className={modifiers} aria-hidden="true" />;
-        })}
-      </ol>
-      <span className="waka-days-legend" id={said} role="tooltip">{t(locale, "worldDaysLegend")}</span>
-    </div>
   );
 }
 
@@ -143,12 +129,6 @@ export function daysMonths(rows: readonly Inspiration[], now: number): ArchiveMo
   if (found.length) return found;
   const today = new Date(now);
   return [{ key: monthKey(now), ms: new Date(today.getFullYear(), today.getMonth(), 1).getTime(), days: [] }];
-}
-
-/** The day's row on the thread, found from anywhere inside the card. */
-export function goToDay(from: Element | null, key: string): void {
-  const date = from?.querySelector<HTMLElement>(`[data-day="${key}"]`) ?? null;
-  goTo(date?.closest<HTMLElement>(".waka-days-day") ?? null, date);
 }
 
 /**
@@ -178,11 +158,10 @@ export function useObservedHeight(node: HTMLElement | null, name: string, holder
  * (`SavesOverlay` keeps the field in one place in every layout); this is
  * what goes in it, fed the month the thread is showing (`onActiveMonth`).
  */
-export function DaysPin({ month, now, locale, onDay, finding = false, chips }: {
+export function DaysPin({ month, now, locale, finding = false, chips }: {
   month: ArchiveMonth<Inspiration>;
   now: number;
   locale: SupportedLocale;
-  onDay: (key: string) => void;
   /** The field is open, and takes the month's place in the row. */
   finding?: boolean;
   chips: ReactNode;
@@ -190,7 +169,6 @@ export function DaysPin({ month, now, locale, onDay, finding = false, chips }: {
   return (
     <>
       {finding ? null : <h3 className="waka-days-month-name">{monthWords(month.ms, now, locale)}</h3>}
-      <MonthLights month={month} now={now} locale={locale} onDay={onDay} />
       {chips}
     </>
   );
@@ -253,20 +231,18 @@ function HeldMonth({ children, refresh }: { children: ReactNode; refresh: string
   return <div className="waka-days-month-top" ref={setNode}>{children}</div>;
 }
 
-export function ArchiveDays({ rows, now, locale, onOpen, emptyNow = false, pinned = false, onActiveMonth }: {
+export function ArchiveDays({ rows, now, locale, onOpen, pinned = false, onActiveMonth }: {
   /** Newest first, already filtered by whatever search or tag is on. */
   rows: readonly Inspiration[];
   now: number;
   locale: SupportedLocale;
   onOpen: (row: Inspiration) => void;
-  /** Draw this month's strip, unlit, when there is nothing at all yet. */
-  emptyNow?: boolean;
   /** A phone: each month's own name and lights give way to the pinned top
       (`DaysPin`), which is told which month the thread is showing. */
   pinned?: boolean;
   onActiveMonth?: (key: string) => void;
 }): JSX.Element {
-  const months = useMemo<ArchiveMonth<Inspiration>[]>(() => emptyNow ? daysMonths(rows, now) : archiveMonths(rows, now), [rows, emptyNow, now]);
+  const months = useMemo<ArchiveMonth<Inspiration>[]>(() => archiveMonths(rows, now), [rows, now]);
   const today = dayKey(now);
   const root = useRef<HTMLDivElement>(null);
   /* WHICH MONTH THE THREAD IS SHOWING, for the pinned top: the first month
@@ -308,19 +284,13 @@ export function ArchiveDays({ rows, now, locale, onOpen, emptyNow = false, pinne
               <header className="waka-days-month-head">
                 <h3 className="waka-days-month-name">{name}</h3>
               </header>
-              <MonthLights month={month} now={now} locale={locale}
-                onDay={(key) => goToDay(root.current, key)} />
             </HeldMonth>}
             {month.days.length ? (
               <div className="waka-days-thread">
                 {month.days.map((day) => (
-                  <div key={day.key} className="waka-days-day">
-                    <h4 className="waka-days-date" data-day={day.key} tabIndex={-1}>{dayWords(day.ms, locale)}</h4>
-                    <span className={`waka-days-knot ${LEVEL[lightLevel(day.rows.length)]}${day.key === today ? " waka-days-light--today" : ""}`} aria-hidden="true" />
-                    <ul className="waka-days-saves">
-                      {day.rows.map((row) => <SaveRow key={row.id} row={row} onOpen={onOpen} />)}
-                    </ul>
-                  </div>
+                  <ThreadDay key={day.key} label={dayWords(day.ms, locale)} count={day.rows.length} today={day.key === today} day={day.key}>
+                    {day.rows.map((row) => <SaveRow key={row.id} row={row} onOpen={onOpen} />)}
+                  </ThreadDay>
                 ))}
               </div>
             ) : null}

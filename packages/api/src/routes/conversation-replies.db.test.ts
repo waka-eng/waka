@@ -616,7 +616,10 @@ it('hands the reply the picked inspiration and points the focus at it, and drops
   await f.app.request(`/conversations/${id}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({inspirationId:null})});
   await f.post(`/${id}/messages`,{id:randomUUID(),content:'And the quiet morning?',revision:2,requestReply:true});
   await processBackgroundJob(await claim());
-  const next=answer.mock.calls[1][0];
+  /* 2026-12-26: a reply that rests on nothing saved is asked for once more
+   * (`writeGatedReply`), so the second MESSAGE's call is the second call
+   * that is not that second asking. */
+  const next=answer.mock.calls.filter(call=>!call[0].repair)[1][0];
   expect(next.sources.some(source=>source.text.includes('Ferry timetable'))).toBe(false);
   expect(next.focusSourceNumber).toBeUndefined();
   expect(next.sources.some(source=>source.text.includes('quiet morning'))).toBe(true);
@@ -698,7 +701,9 @@ it('omits source openings for deliberate no-memory corrections and does not stal
   expect((await f.post('/'+id+'/messages',{id:randomUUID(),content:words,correctsMessageId:assistant.id,revision:2,requestReply:true})).status).toBe(200);
   during=async()=>{await t.sql`UPDATE top_of_mind_entries SET body='An unrelated edit of the old guide.' WHERE id=${entry.id}`;};
   job=await claim();await processBackgroundJob(job);
-  const input=answer.mock.calls[1][0];expect(input.sources).toEqual([]);expect(input.applicationOpening).toBeUndefined();expect(input.focusSourceNumber).toBeUndefined();expect(input.history.at(-1)).toEqual({role:'user',content:words,correction:true});
+  /* 2026-12-26: the first reply cites nothing from the line it was opened
+   * from, so it is asked for once more; skip that second asking. */
+  const input=answer.mock.calls.filter(call=>!call[0].repair)[1][0];expect(input.sources).toEqual([]);expect(input.applicationOpening).toBeUndefined();expect(input.focusSourceNumber).toBeUndefined();expect(input.history.at(-1)).toEqual({role:'user',content:words,correction:true});
   expect((await t.sql`SELECT status FROM conversation_reply_requests WHERE conversation_id=${id} ORDER BY created_at DESC LIMIT 1`)[0].status).toBe('ready');
   expect(await t.sql`SELECT id FROM conversation_messages WHERE conversation_id=${id} AND role='assistant'`).toHaveLength(2);
 });

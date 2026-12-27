@@ -1,24 +1,16 @@
-// @vitest-environment jsdom
 /**
- * ONE WALK, TWO WALKERS: the crossing between Now and Principles walks in
- * place; onboarding's other person travels. Both read `character/walk.ts`.
+ * THE WALK: the crossing between Now and Principles walks in place, on the
+ * beats of `character/walk.ts`. (Onboarding's other person, who travelled on
+ * the same beats, left with the four intro beats on 2026-12-26.)
  *
- * WHAT THIS MOCKS, AND WHY: nothing. The beats are pure arithmetic, and
- * jsdom has no 2D canvas, so the walker's own guard places it at the end of
- * its walk without drawing — which is the state asserted.
+ * WHAT THIS MOCKS, AND WHY (gate G6): nothing. The beats are pure arithmetic.
  */
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { act } from "react";
-import { createRoot } from "react-dom/client";
 import { describe, expect, it } from "vitest";
 
-import { OWNER_BEING } from "../src/character/body";
 import { WALK_MS, WALK_STEPS_MS, WALK_TURN_MS, walkBeat } from "../src/character/walk";
-import { WalkingCompanion } from "../src/components/WalkingCompanion";
-
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const HERE = dirname(fileURLToPath(import.meta.url));
 
 describe("walkBeat", () => {
@@ -42,20 +34,5 @@ describe("walkBeat", () => {
     expect(crossing).toMatch(/walkBeat\(/);
     expect(crossing).toMatch(/placeStep\(/);
     expect(crossing).not.toMatch(/size \* 0\.07|0\.07 \* walking|size \* 0\.45|\* 0\.05 : 0/);
-  });
-});
-
-describe("WalkingCompanion", () => {
-  it("stands where the walk ends when it cannot walk, and takes no press", () => {
-    const host = document.createElement("div");
-    document.body.appendChild(host);
-    const root = createRoot(host);
-    act(() => root.render(<WalkingCompanion size={88} being={OWNER_BEING} distance={150} />));
-    const walker = host.querySelector<HTMLElement>(".waka-walking")!;
-    expect(walker.style.transform).toBe("translateX(0px)");
-    expect(walker.getAttribute("aria-hidden")).toBe("true");
-    expect(host.querySelector("button")).toBeNull();
-    act(() => root.unmount());
-    host.remove();
   });
 });

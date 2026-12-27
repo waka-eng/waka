@@ -22,7 +22,7 @@
 
 import { safeErrorDiagnostic } from '../lib/error-diagnostics.js';
 import { recordConsultation } from "../lib/consultations.js";
-import { and, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 
 import { buildLikePattern } from "./inspirations-recall.js";
 import { Hono, type MiddlewareHandler } from "hono";
@@ -30,12 +30,10 @@ import { z } from "zod";
 
 import {
   experiences,
-  attachments,
   feedback,
   inspirations,
   principleSignals,
   profiles,
-  reflections,
   signalEvidence,
   signalReviewEvidence,
   reviewAnswers,
@@ -45,10 +43,10 @@ import {
   type SignalStatus,
 } from "../db/index.js";
 import { getDb } from "../lib/db.js";
-import { effectiveAttachmentStatus, effectiveAttachmentText } from '../lib/attachment-material.js';
+import { loadProfileSignalEvidence, truncateEvidencePreview as truncatePreview, type SignalEvidenceItem } from "../lib/signal-evidence-read.js";
+export { loadProfileSignalEvidence, type SignalEvidenceItem };
 import { feedbackWordingCurrent } from '../lib/feedback-revisions.js';
 import { personalSignalReadable } from '../lib/personal-output.js';
-import { quoteForEvidence } from "../lib/salience.js";
 import {
   profileAccessError,
   requireAuth,
@@ -58,7 +56,6 @@ import {
 } from "../lib/middleware.js";
 import { enqueuePrinciplesReconcile, enqueueTopOfMindRefresh, wakeCommittedBackgroundJobs } from "../lib/queue.js";
 import { lockSignalStatementSources, requestSignalStatementWork } from '../lib/signal-statement-work.js';
-import { evidenceSupportCurrent } from '../lib/signal-support-state.js';
 import {loadSignalEvidence,reviewEvidenceCurrent} from '../lib/review-evidence.js';
 import { reconcilePrinciplesAfterSignalLoss } from "../lib/principle-generation.js";
 import {
@@ -78,7 +75,6 @@ type WakaDb = ReturnType<typeof getDb>;
 
 const DEFAULT_SIGNAL_LIMIT = 80;
 const MAX_SIGNAL_LIMIT = 200;
-const MAX_EVIDENCE_PREVIEW_LENGTH = 220;
 const MAX_STATEMENT_LENGTH = 500;
 
 // ---------------------------------------------------------------------------
@@ -183,23 +179,6 @@ export interface SignalSummary {
   createdAt: string;
 }
 
-export interface SignalEvidenceItem {
-  /** Explicitly false for withdrawn/superseded source support. */
-  current: boolean;
-  inspirationId: string;
-  /** A bounded excerpt of the capture — enough to recognize, not the whole. */
-  preview: string;
-  reason: string | null;
-  quote: string | null;
-  /** Whose words the quote is ("own" | "enrichment"). Null when there is no
-      quote, or when the quote predates span verification — a consumer must
-      treat a null-source quote as unverified. */
-  quoteSource: "own" | "enrichment" | null;
-  /** Present only when the quoted words come from this saved reflection. */
-  quoteReflectionId?: string | null;
-  createdAt: string;
-}
-
 export interface SignalDetail extends SignalSummary {
   evidence: SignalEvidenceItem[];
   reviewEvidence?:Array<{answerId:string;sessionId:string;preview:string;createdAt:string}>;
@@ -228,12 +207,6 @@ export interface GetSignalInput {
 function toIso(value: Date | string | null): string | null {
   if (value === null) return null;
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
-}
-
-function truncatePreview(value: string): string {
-  const normalized = value.replace(/\s+/g, " ").trim();
-  if (normalized.length <= MAX_EVIDENCE_PREVIEW_LENGTH) return normalized;
-  return `${normalized.slice(0, MAX_EVIDENCE_PREVIEW_LENGTH - 3).trimEnd()}...`;
 }
 
 /**
@@ -649,44 +622,7 @@ export async function getProfileSignal(
   const [summary] = await decorateSignals(db, input.profileId, [row]);
   if (!summary) return null;
 
-  const evidenceRows = await db
-    .select({
-      inspirationId: signalEvidence.inspirationId,
-      reason: signalEvidence.reason,
-      quote: signalEvidence.quote,
-      quoteSource: signalEvidence.quoteSource,
-      quoteReflectionId: signalEvidence.quoteReflectionId,
-      material: signalEvidence.material,
-      current: evidenceSupportCurrent(),
-      /* dated by the CAPTURE that witnesses it (dev, PR #266): evidence is
-         as old as the memory, not as the pass that noticed it */
-      createdAt: inspirations.createdAt,
-      text: inspirations.text,
-    })
-    .from(signalEvidence)
-    .innerJoin(signals, eq(signals.id, signalEvidence.signalId))
-    .innerJoin(inspirations, eq(inspirations.id, signalEvidence.inspirationId))
-    .where(and(eq(signalEvidence.signalId, input.signalId), eq(signalEvidence.ownerProfileId, input.profileId)))
-    .orderBy(desc(inspirations.createdAt));
-
-  const reflectionIds = evidenceRows.flatMap((row) => row.quoteReflectionId ? [row.quoteReflectionId] : []);
-  const quotedAnswers = reflectionIds.length ? await db.select({ id: reflections.id, answer: reflections.answer })
-    .from(reflections).where(and(eq(reflections.profileId, input.profileId), inArray(reflections.id, reflectionIds),
-      eq(reflections.skipped, false), isNotNull(reflections.answer))) : [];
-  const answersById = new Map(quotedAnswers.map((row) => [row.id, row.answer ?? ""]));
-  const enrichedIds = evidenceRows.filter((row) => row.quoteSource === "enrichment").map((row) => row.inspirationId);
-  const enriched = enrichedIds.length ? await db.select({ inspirationId: attachments.inspirationId, text: effectiveAttachmentText })
-    .from(attachments).where(and(eq(attachments.profileId, input.profileId), inArray(attachments.inspirationId, enrichedIds),
-      eq(effectiveAttachmentStatus, "ready"), isNotNull(effectiveAttachmentText))) : [];
-  // Request-local only: preserve attachment order/first matching quote while
-  // avoiding a full attachment-array scan for every evidence row.
-  const enrichedByInspiration = new Map<string, string[]>();
-  for (const { inspirationId, text } of enriched) {
-    if (inspirationId === null) continue;
-    const texts = enrichedByInspiration.get(inspirationId) ?? [];
-    texts.push(text ?? "");
-    enrichedByInspiration.set(inspirationId, texts);
-  }
+  const evidence = (await loadProfileSignalEvidence(db, { profileId: input.profileId, signalIds: [input.signalId] })).get(input.signalId) ?? [];
   const reviewEvidence=await db.select({answerId:reviewAnswers.id,sessionId:reviewAnswers.sessionId,answer:reviewAnswers.answer,createdAt:reviewAnswers.createdAt})
     .from(signalReviewEvidence).innerJoin(signals,and(eq(signals.profileId,signalReviewEvidence.profileId),eq(signals.id,signalReviewEvidence.signalId)))
     .innerJoin(reviewAnswers,and(eq(reviewAnswers.profileId,signalReviewEvidence.profileId),eq(reviewAnswers.sessionId,signalReviewEvidence.sessionId),eq(reviewAnswers.id,signalReviewEvidence.answerId)))
@@ -696,22 +632,7 @@ export async function getProfileSignal(
   return {
     ...summary,
     reviewEvidence:reviewEvidence.map(item=>({answerId:item.answerId,sessionId:item.sessionId,preview:truncatePreview(item.answer??''),createdAt:item.createdAt.toISOString()})),
-    evidence: evidenceRows.map((evidence) => {
-      const sources = evidence.quoteSource === "enrichment"
-        ? enrichedByInspiration.get(evidence.inspirationId) ?? []
-        : evidence.quoteReflectionId ? [answersById.get(evidence.quoteReflectionId) ?? ""] : [evidence.text];
-      const quote = evidence.current === true ? sources.map((text) => quoteForEvidence(evidence.quote, { text, enrichment: null }, 500)).find(Boolean) ?? null : null;
-      return {
-        inspirationId: evidence.inspirationId,
-        current: evidence.current === true,
-        preview: truncatePreview(evidence.text),
-        reason: evidence.current === true && evidence.material ? evidence.reason : null,
-        quote,
-        quoteSource: quote ? evidence.quoteSource : null,
-        quoteReflectionId: quote ? evidence.quoteReflectionId : null,
-        createdAt: evidence.createdAt.toISOString(),
-      };
-    }),
+    evidence,
   };
 }
 

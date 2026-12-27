@@ -7,7 +7,7 @@
  *
  *   - the home screen's night, with a few faint stars;
  *   - the reveal's words from 144 down: a small muted label, the line in
- *     Jost 300 (28 on the 390 picture), "From n inspirations", and where the
+ *     the one face at 300 (28 on the 390 picture), "From n inspirations", and where the
  *     reveal's acts sit, "My week · November 20 to 26" and a tiny WAKA;
  *   - the real creature at rest in the middle, in its warm light, pushed
  *     down under the words when a line reaches it.
@@ -18,33 +18,34 @@ import { OWNER_BEING } from '../character/body';
 import { restPose } from '../character/raster';
 import { rampFromCss } from '../canvas/palette';
 import { ArtifactLayoutError, wrapArtifactText } from './principle-artifact';
+import { CREATURE_PRESENT } from '../character/sizes';
+import { DEVICE_FACE, FACE, FACE_NAME } from './face';
 
 /** The picture as the sheet lays it out, in CSS px (claims.css `.waka-week-*`). */
-export const WEEK_PICTURE = { width: 390, height: 693, wordsTop: 144, wordsWidth: 318, being: 104, beingCenterY: 520 } as const;
+export const WEEK_PICTURE = { width: 390, height: 693, wordsTop: 144, wordsWidth: 318, being: CREATURE_PRESENT, beingCenterY: 513 } as const;
 const OUT = { width: 1080, height: 1920 } as const;
 const K = OUT.width / WEEK_PICTURE.width;
-/** The reveal's measures at 390: label 13, line 28 on 1.3, from 13, gaps 16. */
-const SIZE = { label: 13, line: 28, lineLeading: 1.3, from: 13, foot: 13, mark: 10, gap: 16 } as const;
+/** The reveal's measures at 390: label 13, line 28 on 1.3, gaps 16. */
+const SIZE = { label: 13, line: 28, lineLeading: 1.3, foot: 13, mark: 10, gap: 16 } as const;
 const MAX_LINES = 3;
 
 function seeded(seed: number): () => number {
   return () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 }
 
-export async function renderWeekCard(words: { label: string; statement: string; from: string; foot: string }): Promise<Blob> {
+export async function renderWeekCard(words: { label: string; statement: string; foot: string }): Promise<Blob> {
   const line = words.statement.trim();
   if (!line) throw new ArtifactLayoutError('empty');
   if (line.length > 400 || words.foot.length > 80) throw new ArtifactLayoutError('too_long');
   let fallbackFont = true, timer: ReturnType<typeof setTimeout> | undefined;
   try {
     if (document.fonts) {
-      const wanted = Promise.all([document.fonts.load(`300 ${SIZE.line * K}px Jost`, line), document.fonts.load(`400 ${SIZE.label * K}px Jost`, words.label),
-        document.fonts.load(`300 ${SIZE.line * K}px Pretendard`, line)]);
+      const wanted = Promise.all([document.fonts.load(`300 ${SIZE.line * K}px "${FACE_NAME}"`, line), document.fonts.load(`400 ${SIZE.label * K}px "${FACE_NAME}"`, words.label)]);
       const loaded = await Promise.race([wanted, new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), 3000); })]);
       fallbackFont = !loaded || loaded.every(faces => !faces.length);
     }
   } catch { /* A device font still makes the whole picture. */ } finally { clearTimeout(timer); }
-  const family = fallbackFont ? 'Arial, "Apple SD Gothic Neo", sans-serif' : 'Jost, Pretendard, "Apple SD Gothic Neo", sans-serif';
+  const family = fallbackFont ? DEVICE_FACE : FACE;
 
   const { width, height } = OUT;
   const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
@@ -75,8 +76,7 @@ export async function renderWeekCard(words: { label: string; statement: string; 
       for (const one of wrapArtifactText(text, textW, value => ctx.measureText(value).width)) { if (draw) ctx.fillText(one, cx, y); y += size * K * leading; }
     };
     say(words.label, SIZE.label, 400, muted); y += SIZE.gap * K;
-    say(line, SIZE.line, 300, '#fff6e6', SIZE.lineLeading); y += SIZE.gap * K;
-    say(words.from, SIZE.from, 400, muted); y += SIZE.gap * 2 * K;
+    say(line, SIZE.line, 300, '#fff6e6', SIZE.lineLeading); y += SIZE.gap * 2 * K;
     say(words.foot, SIZE.foot, 400, muted); y += 6 * K;
     ctx.font = `500 ${SIZE.mark * K}px ${family}`; ctx.fillStyle = 'rgba(232,237,244,0.4)';
     if (draw) ctx.fillText('WAKA', cx, y);

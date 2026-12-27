@@ -16,3 +16,14 @@ export function textLang(text: string | null | undefined): "ko" | undefined {
   if (!text) return undefined;
   return HANGUL.test(text) && !KANA.test(text) ? "ko" : undefined;
 }
+
+/**
+ * THE LANGUAGE A CARD SPEAKS: its line's own (founder, 2026-12-26, of an
+ * English line under Korean labels). A line in Hangul is a Korean card and
+ * a line in Latin letters an English one, whatever the menus are in; a line
+ * that is neither keeps the menus' language.
+ */
+export function cardLocale<L extends string>(line: string, menus: L): L | "ko-KR" | "en-US" {
+  if (textLang(line) === "ko") return "ko-KR";
+  return /[A-Za-z]/.test(line) ? "en-US" : menus;
+}

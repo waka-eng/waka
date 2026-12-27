@@ -56,6 +56,11 @@ export class ApiError extends Error {
   /** A chat send refused as `attachment_not_ready` names the attachment ids
       the server no longer has staged, so the composer can drop just those. */
   readonly missingAttachmentIds?: string[];
+  /** True when `message` is this client's own description of the request
+      ("Failed to load … (HTTP 404)") because the server gave no reason. It
+      is for the console. `whyOf` never prints it: the founder met "Failed
+      to load your captures (HTTP 404)" on home (2026-12-26). */
+  readonly unsaid: boolean;
 
   constructor(input: {
     status: number;
@@ -63,12 +68,14 @@ export class ApiError extends Error {
     fieldErrors?: ApiFieldErrors;
     code?: string;
     missingAttachmentIds?: string[];
+    unsaid?: boolean;
   }) {
     super(input.message);
     this.name = "ApiError";
     this.status = input.status;
     this.fieldErrors = input.fieldErrors;
     this.code = input.code;
+    this.unsaid = input.unsaid === true;
     if (input.missingAttachmentIds) this.missingAttachmentIds = input.missingAttachmentIds;
   }
 }
@@ -140,6 +147,7 @@ export async function getJson<T>(
     throw new ApiError({
       status: 0,
       message: `${fallbackMessage}: network unreachable`,
+      unsaid: true,
     });
   }
 
@@ -157,7 +165,7 @@ export async function getJson<T>(
      typed as whatever the caller asked for, and the caller rendered "you
      have nothing". It is the same fact as a dead connection and says so. */
   if (res.ok && unreadable) {
-    throw new ApiError({ status: 0, message: `${fallbackMessage}: unreadable response` });
+    throw new ApiError({ status: 0, message: `${fallbackMessage}: unreadable response`, unsaid: true });
   }
 
   if (!res.ok) {
@@ -166,6 +174,7 @@ export async function getJson<T>(
       status: res.status,
       message:
         errorBody.error ?? `${fallbackMessage} (HTTP ${res.status}). Please try again.`,
+      unsaid: typeof errorBody.error !== "string",
       fieldErrors: errorBody.details,
       code: typeof errorBody.code === 'string' ? errorBody.code : undefined,
     });
@@ -242,6 +251,7 @@ export async function writeJson<T>(
     throw new ApiError({
       status: 0,
       message: `${fallbackMessage}: network unreachable`,
+      unsaid: true,
     });
   }
 
@@ -265,6 +275,7 @@ export async function writeJson<T>(
       message:
         errorBody.error ??
         `${fallbackMessage} (HTTP ${res.status}). Please try again.`,
+      unsaid: typeof errorBody.error !== "string",
       fieldErrors: errorBody.details,
       code: typeof errorBody.code === 'string' ? errorBody.code : undefined,
       ...(missingAttachmentIds ? { missingAttachmentIds } : {}),
@@ -306,6 +317,7 @@ export async function requestVoid(
     throw new ApiError({
       status: 0,
       message: `${fallbackMessage}: network unreachable`,
+      unsaid: true,
     });
   }
 
@@ -322,6 +334,7 @@ export async function requestVoid(
     status: res.status,
     message:
       errorBody.error ?? `${fallbackMessage} (HTTP ${res.status}). Please try again.`,
+    unsaid: typeof errorBody.error !== "string",
     fieldErrors: errorBody.details,
     code: typeof errorBody.code === 'string' ? errorBody.code : undefined,
   });

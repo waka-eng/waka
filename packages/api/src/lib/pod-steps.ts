@@ -15,6 +15,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import { groupInspirations, groupMembers, podSteps, profiles } from '../db/index.js';
 import type { getDb } from './db.js';
 import type { ModelProvider, PodStepInput } from './model-provider.js';
+import { recordPodStepAnswer } from './pod-lasting.js';
 import { loadSaveMaterials, renderSaveMaterial } from './save-material.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -107,12 +108,16 @@ export async function readPodStep(db: Pick<Db, 'select'>, podGroupId: string): P
 
 /** Any member's press is the pod's; pressing the other one changes it. */
 export async function answerPodStep(db: Db, input: { cohortId: string; profileId: string; answer: 'done' | 'not_for_me' }): Promise<boolean> {
-  const updated = await db.execute(sql`
-    UPDATE pod_steps s SET answer = ${input.answer}, answered_at = now()
-    FROM groups g JOIN group_members gm ON gm.group_id = g.id
-    WHERE s.pod_group_id = g.id AND g.parent_group_id = ${input.cohortId} AND g.kind = 'pod' AND gm.profile_id = ${input.profileId}
-    RETURNING s.pod_group_id`) as unknown as unknown[];
-  return updated.length > 0;
+  return db.transaction(async (tx) => {
+    const updated = await tx.execute(sql`
+      UPDATE pod_steps s SET answer = ${input.answer}, answered_at = now()
+      FROM groups g JOIN group_members gm ON gm.group_id = g.id
+      WHERE s.pod_group_id = g.id AND g.parent_group_id = ${input.cohortId} AND g.kind = 'pod' AND gm.profile_id = ${input.profileId}
+      RETURNING s.pod_group_id`) as unknown as Array<{ pod_group_id: string }>;
+    /* that the pod made something stays after the step has gone with a member who left ("what has to be true", 3) */
+    await recordPodStepAnswer(tx, { podGroupIds: updated.map((row) => row.pod_group_id), answer: input.answer });
+    return updated.length > 0;
+  });
 }
 
 /**

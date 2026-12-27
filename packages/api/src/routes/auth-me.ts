@@ -29,6 +29,7 @@ import { z } from "zod";
 import { accounts, profiles, sessions } from "../db/index.js";
 import { eraseAccount } from "../lib/account-erasure.js";
 import { buildSessionClearCookie } from "../lib/auth.js";
+import { profileHasStandingChat } from "../lib/conversation-stands.js";
 import { getDb } from "../lib/db.js";
 import { databaseSqlState } from "../lib/error-diagnostics.js";
 import { enqueueTopOfMindRefresh, wakeCommittedBackgroundJobs } from "../lib/queue.js";
@@ -136,6 +137,10 @@ export async function meHandler(c: Context<AuthEnv>): Promise<Response> {
   return c.json({
     account: serializeAccount(identity.account),
     profile: serializeProfile(identity.profile),
+    /* WHETHER THIS PROFILE HAS A CHAT THAT STILL STANDS. Home reads this at
+       rest already and makes no read that knows about chats; with nothing
+       saved it draws the round Chat only when this is true (2026-12-26). */
+    hasChat: await profileHasStandingChat(getDb(), identity.profile.id),
     mcp: { version: 2, memoryAccess: c.get("session").keeperAccess ?? (c.get("session").keyScoped ? "read_capture" : "session") },
   });
 }
@@ -184,6 +189,10 @@ export async function preferencesHandler(c: Context<AuthEnv>): Promise<Response>
   return c.json({
     account: serializeAccount(identity.account),
     profile: serializeProfile(identity.profile),
+    /* WHETHER THIS PROFILE HAS A CHAT THAT STILL STANDS. Home reads this at
+       rest already and makes no read that knows about chats; with nothing
+       saved it draws the round Chat only when this is true (2026-12-26). */
+    hasChat: await profileHasStandingChat(getDb(), identity.profile.id),
   });
 }
 

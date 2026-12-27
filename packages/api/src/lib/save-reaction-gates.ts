@@ -34,6 +34,8 @@
  * does not unlock second).
  */
 
+import { SENSITIVE_TRAIT_TERMS } from "./sensitive-inference.js";
+
 export interface SaveReactionGateContext {
   /** The save's own words and what was read off it (`saveGround`). */
   ground: string;
@@ -56,11 +58,11 @@ export const SAVE_REACTION_MAX_KO = 80;
 
 const HANGUL = /[가-힣]/gu;
 const LATIN = /[A-Za-z]/g;
-const hangulShare = (text: string) => {
+export const hangulShare = (text: string) => {
   const ko = text.match(HANGUL)?.length ?? 0, en = text.match(LATIN)?.length ?? 0;
   return ko + en ? ko / (ko + en) : 0;
 };
-const letters = (text: string) => (text.match(HANGUL)?.length ?? 0) + (text.match(LATIN)?.length ?? 0);
+export const letters = (text: string) => (text.match(HANGUL)?.length ?? 0) + (text.match(LATIN)?.length ?? 0);
 
 /* ═══ WORDS ON WORD BOUNDARIES ═══════════════════════════════════════════
    A word character for a boundary includes a hyphen and an apostrophe, so
@@ -90,7 +92,14 @@ const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i
    WORD is allowed only when that same word is in the save itself (a song
    called "Memory"); the formal endings never are. */
 export const BANNED_WORDS = /(?<![\p{L}\p{N}'’-])(?:notes?|signals?|memory)(?![\p{L}\p{N}'’-])|영감|시그널|신호|노트|간직|리뷰|당신|메모리/giu;
-const FORMAL_KO = /니다(?=[\s.?!,]|$)|니까(?=[\s.?!]|$)/u;
+/** Whether `text` names a sensitive trait in a word the person's own
+    material does not use. The person's words may be said back; a conclusion
+    may not be drawn. */
+export function namesUnsaidTrait(text: string, ground: string): boolean {
+  for (const m of text.matchAll(SENSITIVE_TRAIT_TERMS)) if (!saysWord(ground, m[0])) return true;
+  return false;
+}
+export const FORMAL_KO = /니다(?=[\s.?!,]|$)|니까(?=[\s.?!]|$)/u;
 /* "First" or "only" as a claim about their saves: true only of a first save. */
 const FIRST_CLAIM = /\b(?:your|the|my) (?:first|only) (?:one|save|time|inspiration)\b|\bfirst time\b|\bfor the first\b|처음(?:으로|이에요|이네요|이죠| 저장)|첫 번째|첫 저장/iu;
 /* A quoted span: what may carry the save's own digits. */
@@ -109,7 +118,7 @@ const STOP = new Set(['the', 'and', 'for', 'this', 'that', 'these', 'those', 'wi
 const KO_STOP = new Set(['이것', '그것', '저것', '이거', '그거', '사진', '이미지', '스크린샷', '링크', '글', '것', '저장', '영감', '좋은', '멋진']);
 const KO_TAILS = PARTICLE.slice(3, -2).split('|').sort((a, b) => b.length - a.length);
 const koStem = (word: string) => { for (const tail of KO_TAILS) if (word.length - tail.length >= 1 && word.endsWith(tail)) return word.slice(0, -tail.length); return word; };
-function hasContentWord(anchor: string): boolean {
+export function hasContentWord(anchor: string): boolean {
   return (anchor.match(/[\p{L}\p{N}'’]+/gu) ?? []).some(token => {
     if (/[가-힣]/u.test(token)) { const stem = koStem(token); return stem.length >= 2 && !KO_STOP.has(stem); }
     const word = token.toLowerCase().replace(/['’]s$/u, '');
@@ -168,7 +177,7 @@ const RECURS = /\banother\b|\bagain\b|\bonce more\b|\bkeeps? (?:coming|showing) 
 /* A distance back in time ("months ago", "last spring", 몇 달 전). Said
    only with the words code chose for a cited echo, or copied from the save:
    a model's own "a year ago" is a date it does not have. */
-const AGO = /\b(?:(?:days?|weeks?|months?|years?|a while|ages)\s+ago|last\s+(?:week|month|year|spring|summer|autumn|fall|winter)|back in|long ago)\b|(?:주|달|개월|년|해)\s*(?:쯤|도\s*더)?\s*전|지난\s*(?:주|달|해|봄|여름|가을|겨울)|오래\s*전/iu;
+export const AGO = /\b(?:(?:days?|weeks?|months?|years?|a while|ages)\s+ago|last\s+(?:week|month|year|spring|summer|autumn|fall|winter)|back in|long ago)\b|(?:주|달|개월|년|해)\s*(?:쯤|도\s*더)?\s*전|지난\s*(?:주|달|해|봄|여름|가을|겨울)|오래\s*전/iu;
 
 /* "It came back" claims a return: a forgetting, then the subject again
    (`cameBack` in save-echoes.ts). Said only of a cited echo that did. */
@@ -211,6 +220,9 @@ export function judgeSaveReaction(result: { line: string; anchor?: string; conne
   if (UUID.test(line) || HOROSCOPE.test(line) || GENERIC.test(line) || GENERIC_KO.test(line)) return no('stock_phrase');
   if (FORMAL_KO.test(line)) return no('formal_ko');
   for (const m of line.matchAll(BANNED_WORDS)) if (!saysWord(context.ground, m[0])) return no('banned_word');
+  /* A word that names a sensitive trait is theirs to say, never the line's
+     to conclude (`sensitive-inference.ts`): only when the save says it. */
+  if (namesUnsaidTrait(line, context.ground)) return no('banned_word');
 
   /* The anchor: from the save, about something, one to four words. */
   if (!anchor || anchor.split(' ').length > 4 || !saysWord(context.ground, anchor) || !hasContentWord(anchor)) return no('anchor');
@@ -288,26 +300,30 @@ export const SAVE_REACTION_ASK_MAX_KO = 56;
 export const SAVE_REACTION_OPTION_MAX = 36;
 
 /* The survey and the open door: questions that would fit any save. */
-const GENERIC_ASK = /\bwhy (?:did|do) you (?:save|keep|like|pick|choose)\b|\bwhat (?:made|makes|drew|draws|caught|catches)\b|\bwhat do you (?:think|feel|like)\b|\bmake(?:s)? you feel\b|\bhow (?:does|did|do)\b[^?]*\bmake you\b|\b(?:matter|mean) (?:to|for) you\b|\btell me (?:more|about)\b|\bwhat about (?:it|this|that)\b|\bwhy (?:this|that|it)\b|\bwhat stood out\b|왜 저장|왜 골랐|어떤 (?:느낌|점이|부분이)|무엇이 (?:좋|끌)|뭐가 (?:좋|끌)|더 (?:말해|얘기해|이야기해)|어땠어요/iu;
+export const GENERIC_ASK = /\bwhy (?:did|do) you (?:save|keep|like|pick|choose)\b|\bwhat (?:made|makes|drew|draws|caught|catches)\b|\bwhat do you (?:think|feel|like)\b|\bmake(?:s)? you feel\b|\bhow (?:does|did|do)\b[^?]*\bmake you\b|\b(?:matter|mean) (?:to|for) you\b|\btell me (?:more|about)\b|\bwhat about (?:it|this|that)\b|\bwhy (?:this|that|it)\b|\bwhat stood out\b|왜 저장|왜 골랐|어떤 (?:느낌|점이|부분이)|무엇이 (?:좋|끌)|뭐가 (?:좋|끌)|더 (?:말해|얘기해|이야기해)|어땠어요/iu;
 /* What an option may not be: our own escape, or no reading at all. */
 const NON_OPTION = /^(?:something else|other|others|none|neither|both|all of (?:them|it)|not sure|i don'?t know|기타|다른 거|둘 다|모두|없음|모르겠어요)[.!]*$/iu;
 
-/** Whether `text` names at least one content word that is in the save. */
-function namesSomethingFrom(text: string, ground: string): boolean {
-  return (text.match(/[\p{L}\p{N}'’]+/gu) ?? []).some(token => {
+/** The content words of `text` that are really in `ground`, as written
+    there (a Korean word may carry a particle in either). */
+export function wordsFrom(text: string, ground: string): string[] {
+  return (text.match(/[\p{L}\p{N}'’]+/gu) ?? []).filter(token => {
     if (/[가-힣]/u.test(token)) { const stem = koStem(token); return stem.length >= 2 && !KO_STOP.has(stem) && ground.includes(stem); }
     const word = token.toLowerCase().replace(/['’]s$/u, '');
     return /\p{L}/u.test(word) && word.length >= 4 && !STOP.has(word) && saysWord(ground, word);
   });
 }
+/** Whether `text` names at least one content word that is in the save. */
+const namesSomethingFrom = (text: string, ground: string) => wordsFrom(text, ground).length > 0;
 
 function cleanPart(value: string): string {
   return value.replace(/\s+/g, ' ').trim().replace(/^["“'‘](.*)["”'’]$/u, '$1').trim();
 }
 
-function plainEnough(text: string, ground: string): boolean {
+export function plainEnough(text: string, ground: string): boolean {
   if (!text || DASH.test(text) || UUID.test(text) || HOROSCOPE.test(text) || FORMAL_KO.test(text) || /\p{Nd}/u.test(text)) return false;
   for (const m of text.matchAll(BANNED_WORDS)) if (!saysWord(ground, m[0])) return false;
+  if (namesUnsaidTrait(text, ground)) return false;
   return !/\p{Extended_Pictographic}/u.test(text);
 }
 

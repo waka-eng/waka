@@ -38,7 +38,9 @@ vi.mock('../src/lib/data', async original => {
     loadSignals: async () => [{ id: 'sig', statement: 'You keep the quiet hours.', status: 'active', inspirationIds: ['near', 'far', 'further'], lastEvidenceMs: 0 }],
     loadTopOfMind: async () => ({ id: 'tom', version: 1, reason: 'initial', createdMs: 0, entries: [{ id: 'lead', type: 'hypothesis', body: 'You guard your quiet hours.',
       belief: null, prompt: null, locked: false, pinned: true, dismissed: false, sortOrder: 0, createdMs: 0,
-      citedSignals: [{ id: 'sig', statement: 'You keep the quiet hours.', answered: false, locked: false, contested: false }] }] }),
+      citedSignals: [{ id: 'sig', statement: 'You keep the quiet hours.', answered: false, locked: false, contested: false }],
+      groundSaves: [{ inspirationId: 'near', preview: 'A save in the window', quote: null, attachments: [], savedAt: '2026-12-25T00:00:00.000Z' },
+        { inspirationId: 'far', preview: 'An older save, outside the window', quote: null, attachments: [], savedAt: '2026-06-01T00:00:00.000Z' }] }] }),
   };
 });
 vi.mock('../src/lib/api', async original => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS) }));
@@ -49,21 +51,24 @@ beforeEach(() => { localStorage.clear(); });
 afterEach(() => { world?.unmount(); world = undefined; });
 async function settle() { for (let turn = 0; turn < 6; turn += 1) { await world!.step(20); await act(async () => { await Promise.resolve(); }); } }
 
-/* "From your inspirations" (no count since 2026-12-15: numerals never) is the Why now (founder, 2026-11-26: too many
-   acts in the bubble): it opens the sheet on exactly the saves the read
-   rests on, the ones outside the loaded window included. */
-it('opens the saves a read rests on, with a cited save the field had not loaded', async () => {
+/* "From your inspirations" was the Why (2026-11-26) and opened the sheet on
+   the saves the read rests on, the ones outside the loaded window included.
+   REPLACED 2026-12-26 (founder: "this current top of mind feels so complex
+   and not wow"): the saves stand under the sentence as cards, sent by the
+   server with their own words (`groundSaves`), so one outside the loaded
+   window is shown without being fetched, and a press opens it. What this
+   guards is unchanged: a save the field had not loaded is not dropped. */
+it('stands a save the field had not loaded under the read, and opens it', async () => {
   let here = '', query = '';
   function Where() { const at = useLocation(); here = at.pathname; query = at.search; return null; }
   world = await mountWorld(FACTS, { routerTools: <Where /> }); await settle();
-  const from = [...world.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble-act')].find(b => b.textContent === 'From your inspirations');
-  expect(from, 'the read does not say what it came from').toBeTruthy();
-  await act(async () => from!.click());
+  expect([...world.container.querySelectorAll('.jar-char-bubble-act')].some(b => b.textContent === 'From your inspirations'), 'the cards and an act both say it').toBe(false);
+  const cards = [...world.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble .waka-ground-save')];
+  expect(cards.map(card => card.textContent), 'a save outside the window was dropped').toEqual(['A save in the window', 'An older save, outside the window']);
+  await act(async () => cards[1]!.click());
   for (let turn = 0; turn < 6; turn += 1) { await settle(); await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)); }); }
   expect(here, 'it opened a chat').not.toBe('/chat/new');
-  /* No signed-in owner here, so the sheet itself is not drawn;
-     `reading-from-saves.test.tsx` checks what it shows. */
-  expect(new URLSearchParams(query).get('open'), 'the saves did not open').toBe('saves');
+  expect([new URLSearchParams(query).get('open'), new URLSearchParams(query).get('note')], 'the save did not open').toEqual(['saves', 'far']);
 });
 
 it('reads each cited save outside the window once, however the answers land', async () => {

@@ -1,11 +1,19 @@
 // @vitest-environment jsdom
 /**
- * THE INTRO CAN BE SKIPPED, AND SWIPED (founder, 2026-11-26, from the iOS
- * audit: "do all 6"). A quiet Skip top right goes straight on, the way
- * finishing the intro does; a horizontal swipe steps between its beats.
+ * THE HELLO IS ONE PAGE, AND ONE PRESS PASSES IT.
+ *
+ * This file held the 2026-11-26 ruling (the iOS audit, "do all 6"): a quiet
+ * Skip, and a swipe between the intro's four beats. Founder, 2026-12-26, of
+ * the first-run pages: "I took screenshots of all the things that look
+ * 'off'", and the bar, "Every single text and design component must earn its
+ * place so we strip out anything not absolutely necessary", with standing
+ * permission that simplicity replaces an earlier ruling. The four beats are
+ * one page now, so there is nothing to skip and nothing to swipe to; what
+ * that ruling protected (nobody is held in the intro) is held here instead:
+ * one press goes on, at once.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): nothing. `OnboardingIntro` is rendered
- * alone with fake timers, the way `Onboarding` mounts it.
+ * alone, the way `Onboarding` mounts it.
  */
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -16,38 +24,27 @@ let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  vi.useFakeTimers();
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
-afterEach(() => { act(() => root.unmount()); host.remove(); vi.useRealTimers(); });
+afterEach(() => { act(() => root.unmount()); host.remove(); });
 
-const beat = () => host.querySelector("main")?.getAttribute("data-beat");
-const pointer = (type: string, clientX: number) => {
-  const event = new MouseEvent(type, { bubbles: true, clientX, clientY: 300 });
-  host.querySelector("main")!.dispatchEvent(event);
-};
-
-it("skips straight on from the first beat, and has no Skip on the last", async () => {
+it("passes on one press, with no Skip, no dots and no second page", async () => {
   const done = vi.fn();
   await act(async () => root.render(<OnboardingIntro locale="en-US" onDone={done} />));
-  const skip = host.querySelector<HTMLButtonElement>(".onb-skip");
-  expect(skip?.textContent).toBe("Skip");
-  await act(async () => skip!.click());
-  await act(async () => { vi.advanceTimersByTime(300); });
-  expect(done, "Skip did not go on").toHaveBeenCalledTimes(1);
+  expect(host.querySelector(".onb-skip, .onb-dots, .onb-dot")).toBeNull();
+  const buttons = [...host.querySelectorAll("button")];
+  expect(buttons.map((button) => button.textContent), "signed in, the hello has exactly one act").toEqual(["Start"]);
+  await act(async () => buttons[0]!.click());
+  expect(done, "the pebble did not go on at once").toHaveBeenCalledTimes(1);
 });
 
-it("steps forward on a swipe left and back on a swipe right", async () => {
-  await act(async () => root.render(<OnboardingIntro locale="en-US" onDone={() => undefined} />));
-  expect(beat()).toBe("0");
-  await act(async () => { pointer("pointerdown", 300); pointer("pointerup", 200); });
-  expect(beat(), "a swipe left did not step on").toBe("1");
-  await act(async () => { pointer("pointerdown", 100); pointer("pointerup", 120); });
-  expect(beat(), "a small move stepped").toBe("1");
-  await act(async () => { pointer("pointerdown", 100); pointer("pointerup", 220); });
-  expect(beat(), "a swipe right did not step back").toBe("0");
-  for (let i = 0; i < 3; i += 1) await act(async () => host.querySelector<HTMLButtonElement>(".onb-intro-foot .onb-peb")!.click());
-  /* its room is kept so the scene never jumps, but it is gone and cannot be pressed */
-  const skip = host.querySelector<HTMLButtonElement>(".onb-skip");
-  expect(skip?.disabled && skip.classList.contains("onb-quiet--gone"), "Skip stood beside Start").toBe(true);
+it("says one thing in one voice: the creature's bubble, a sentence and one line", async () => {
+  for (const locale of ["en-US", "ko-KR"] as const) {
+    await act(async () => root.render(<OnboardingIntro locale={locale} onDone={() => undefined} />));
+    const bubble = host.querySelector(".onb-say")!;
+    expect(bubble.querySelectorAll("h1, p")).toHaveLength(2);
+    /* nothing is said outside the bubble but the act */
+    const outside = [...host.querySelectorAll("h1, h2, p")].filter((node) => !bubble.contains(node));
+    expect(outside).toEqual([]);
+  }
 });

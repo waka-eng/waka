@@ -69,7 +69,7 @@ describe("principle read", () => {
       ...ready, phase: 'pending', eligible: false, signalCount: 0, topOfMindCount: 0, supportPending: true, supportActive,
     } });
     await act(async () => root.render(<PrincipleRead active locale="en-US" />));
-    expect(host.textContent).toContain('Waiting to check the supporting saves.');
+    expect(host.textContent).toContain('Waiting to check the supporting inspirations.');
     expect(requestPrincipleRead).not.toHaveBeenCalled();
   });
 
@@ -78,7 +78,7 @@ describe("principle read", () => {
       ...ready, phase: 'processing', supportPending: true, supportActive: true,
     } });
     await act(async () => root.render(<PrincipleRead active locale="en-US" />));
-    expect(host.querySelector('[role="status"]')?.textContent).toBe('Checking the supporting saves…');
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('Checking the supporting inspirations…');
     expect(requestPrincipleRead).not.toHaveBeenCalled();
   });
 
@@ -87,7 +87,7 @@ describe("principle read", () => {
       ...ready, phase: 'processing', supportPending: true,
     } });
     await act(async () => root.render(<PrincipleRead active locale="ko-KR" />));
-    expect(host.querySelector('[role="status"]')?.textContent).toBe('검토 결과를 기다리고 있어요.');
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('결과를 기다리고 있어요.');
   });
 
   it('explicitly retries a failed support check even when current eligibility is below the bar', async () => {
@@ -103,7 +103,7 @@ describe("principle read", () => {
     /* THE RETRY FLAG IS THE WHOLE ARGUMENT, and it used to be the SECOND
        argument because the first was the room id. One parameter now. */
     expect(requestPrincipleRead).toHaveBeenCalledWith(true);
-    expect(host.textContent).toContain('Waiting to check the supporting saves.');
+    expect(host.textContent).toContain('Waiting to check the supporting inspirations.');
   });
 
   it("hands the rows it read to its owner rather than listing them itself", async () => {

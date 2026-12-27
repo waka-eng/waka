@@ -47,7 +47,10 @@ import { startAnalytics } from './lib/analytics';
 import { installPebbles } from './lib/pebble';
 import { applyDocumentLocale, readStoredLocale } from './lib/locales';
 import { forgetLegacyHeldStores } from './lib/onboarding-answers';
-if (import.meta.env.VITE_BUILD_TARGET === 'mobile') void import('./styles/mobile-fonts.css');
+// The one typeface, from the app's own origin, for the web and the phone
+// build alike. It holds only @font-face rules, so it may stand before the
+// layer order below.
+import "./styles/fonts.css";
 // FIRST, ALWAYS: declares the layer order every other stylesheet relies on.
 // A @layer statement must precede the rules it orders, so this import cannot
 // move without silently restoring bundle-order precedence.
@@ -73,14 +76,9 @@ import "./styles/chrome.css";
 import "./styles/claims.css";
 import "./styles/legal.css";
 // The one material every surface wears, last in the chrome layer but for
-// the door below, whose page-scoped rules keep the last word on sign in.
+// onboarding's sheet below, whose page-scoped rules keep the last word on
+// the pages before home.
 import "./styles/material.css";
-// The sign-in door's own material. Imported HERE, after `layers.css`, and
-// not from `Login.tsx`: the page is imported eagerly above, so a sheet it
-// pulled in loaded before `layers.css` and its `@layer chrome` declared that
-// layer first, which made chrome the LOWEST layer in the whole app. Measured
-// on the dev server, 2026-11-29: a 102px dark headline on the door.
-import "./styles/door.css";
 // Onboarding's material: the first screen anybody sees, and the sign-in beat
 // on `/login`, which the eager login page draws before onboarding's own
 // chunk could bring it.

@@ -17,7 +17,7 @@
  * what makes it the agent-inspection surface: pick the marketing agent in
  * the web app, see what it has come to hold.
  */
-import { and, desc, eq, inArray, isNull, ne } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { Hono, type MiddlewareHandler } from "hono";
 import { z } from "zod";
 
@@ -30,6 +30,7 @@ import {
   signals,
 } from "../db/index.js";
 import { getDb } from "../lib/db.js";
+import { principleProposed } from "../lib/principle-proposal.js";
 import { requireAuth, type AuthEnv } from "../lib/middleware.js";
 import { validationDetails } from "../lib/validation.js";
 import { resolveTargetProfile } from "./inspirations-tenancy.js";
@@ -85,7 +86,8 @@ export function createGraphRoutes(deps: GraphRouteDependencies = {}): Hono<AuthE
       db
         .select({ id: principles.id, statement: principles.statement })
         .from(principles)
-        .where(eq(principles.profileId, target.profileId))
+        /* Not one still asked of the person (principle-proposal.ts). */
+        .where(and(eq(principles.profileId, target.profileId), sql`NOT ${principleProposed()}`))
         .orderBy(desc(principles.createdAt))
         .limit(MAX_GRAPH_PRINCIPLES),
       db

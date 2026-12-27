@@ -35,9 +35,13 @@ import * as derivationThresholds from "./signal-derivation-thresholds.js";
 import * as synthesis from "./top-of-mind-synthesis.js";
 import * as harness from "./top-of-mind-harness.js";
 import * as distantPairs from "./distant-pairs.js";
+import * as leadCollision from "./lead-collision.js";
+import * as personAnswers from "./person-answers.js";
 import * as quality from "./top-of-mind-quality.js";
 import * as gemini from "../queue/gemini.js";
+import * as saveLink from "./save-link.js";
 import * as signalRoutes from '../routes/signals.js';
+import { JOURNEY_SPENDS, JOURNEY_STEPS, journeyCalls, journeyRow, journeySpendRow, type JourneySpend } from "../../test/helpers/whole-journey.js";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
 const DOC_PATH = resolve(REPO_ROOT, "docs/generation.md");
@@ -76,7 +80,14 @@ const MODULES: Record<string, Record<string, unknown>> = {
   "top-of-mind-quality.ts": quality,
   // Which far-apart saves the writer reads side by side.
   "distant-pairs.ts": distantPairs,
+  // Which pair of saves the lead is written from, and the band that decides.
+  "lead-collision.ts": leadCollision,
+  // How far a person's own answers lower a signal or a save, how much of
+  // them the writer is shown, and when a new line is a refused one again.
+  "person-answers.ts": personAnswers,
   "gemini.ts": gemini,
+  // Whether a save links to an earlier one is decided by these, in code.
+  "save-link.ts": saveLink,
   "inspiration-embeddings.ts": embeddings,
   // What the pipeline is allowed to spend is tuning like any other: the
   // budget decides whether an account's derivation runs now or in an hour,
@@ -218,6 +229,48 @@ describe("docs/generation.md stays true to the code", () => {
       missing,
       `Paths cited in docs/generation.md that no longer exist: ${missing.join(", ")}`,
     ).toEqual([]);
+  });
+});
+
+describe("the doc's whole-journey tables", () => {
+  const section = doc.slice(doc.indexOf("## The whole journey"), doc.indexOf("## Layer 1 → Layer 2"));
+
+  it("has the section", () => {
+    expect(section.length).toBeGreaterThan(500);
+  });
+
+  it("prints every spend and every step exactly as the walk's budget has them", () => {
+    for (const spend of Object.keys(JOURNEY_SPENDS) as JourneySpend[]) expect(section).toContain(journeySpendRow(spend));
+    for (const step of JOURNEY_STEPS) expect(section, step.key).toContain(journeyRow(step));
+  });
+
+  it("prints no row the budget does not have", () => {
+    const rows = section.split("\n").filter((line) => line.startsWith("| ") && !line.startsWith("| What is spent") && !line.startsWith("| Step"));
+    const known = new Set([...(Object.keys(JOURNEY_SPENDS) as JourneySpend[]).map(journeySpendRow), ...JOURNEY_STEPS.map(journeyRow)]);
+    expect(rows.filter((row) => !known.has(row))).toEqual([]);
+    expect(rows).toHaveLength(known.size);
+  });
+
+  it("keeps a reading's ceiling at the harness's own limit", () => {
+    const most = (spend: JourneySpend) => Object.values(JOURNEY_SPENDS[spend]).reduce((sum, [, max]) => sum + max, 0);
+    expect(most("a reading")).toBe(harness.TOP_OF_MIND_MAX_MODEL_CALLS);
+    expect(most("a reading, if any")).toBe(harness.TOP_OF_MIND_MAX_MODEL_CALLS);
+    expect(JOURNEY_SPENDS["a principle run, if any"].judgePrincipleRelation[1]).toBe(principleGeneration.PRINCIPLE_MAX_CANDIDATES_PER_RUN);
+    /* Steps that cost nothing name nothing. */
+    for (const key of ["lead_yes", "principle_answer", "principle_edit", "erase"]) expect(journeyCalls(JOURNEY_STEPS.find((step) => step.key === key)!)).toEqual({});
+  });
+
+  /* THE HOLD (2026-12-26): an accepted lead holds longer than an unanswered
+     one, and inside the only span a yes is read in. The doc prints all three. */
+  it("keeps the accepted lead's hold longer than the unanswered one and inside the answer window", () => {
+    expect(personAnswers.ACCEPTED_LEAD_HOLD_MAX_DAYS).toBeGreaterThan(leadCollision.COLLISION_HOLD_MAX_DAYS);
+    expect(personAnswers.ACCEPTED_LEAD_HOLD_MAX_DAYS).toBeLessThan(personAnswers.ANSWER_WINDOW_DAYS);
+    expect(section).toContain(`\`ACCEPTED_LEAD_HOLD_MAX_DAYS\` (${personAnswers.ACCEPTED_LEAD_HOLD_MAX_DAYS})`);
+    expect(doc).toContain(`\`ACCEPTED_LEAD_HOLD_MAX_DAYS\` (${personAnswers.ACCEPTED_LEAD_HOLD_MAX_DAYS}) days have passed since the yes`);
+    expect(doc).toContain(`Twice \`COLLISION_HOLD_MAX_DAYS\` (${leadCollision.COLLISION_HOLD_MAX_DAYS})`);
+    expect(personAnswers.ACCEPTED_LEAD_HOLD_MAX_DAYS).toBe(2 * leadCollision.COLLISION_HOLD_MAX_DAYS);
+    /* A verdict on a principle is not one a reading reads. */
+    expect([...synthesis.READING_VERDICT_TARGETS]).toEqual(["signal", "top_of_mind_entry"]);
   });
 });
 
