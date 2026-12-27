@@ -147,7 +147,7 @@ it('a notice that changed under them asks them to read it again', async () => {
 it('with cohorts not available, the link is not open and nothing can be pressed', async () => {
   API.preview.mockRejectedValue(new ApiError({ status: 404, message: 'Cohorts are not available' }));
   await open();
-  expect(host.textContent).toContain('이 링크는 지금 열려 있지 않아요.');
+  expect(host.textContent).toContain('지금은 쓸 수 없는 링크예요.');
   expect(host.querySelector('[data-act]')).toBeNull();
 });
 

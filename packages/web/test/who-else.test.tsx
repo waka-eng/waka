@@ -59,7 +59,7 @@ it("names the classmates who kept the same thing, each in their own light, never
   ]);
   await openAs("ko-KR");
   const part = host.querySelector("[data-who-else]");
-  expect(part?.querySelector(".waka-became-what")?.textContent).toBe("같이 남긴 사람");
+  expect(part?.querySelector(".waka-became-what")?.textContent).toBe("같이 저장한 사람");
   const names = [...host.querySelectorAll<HTMLLIElement>(".waka-who-else-name")];
   expect(names.map((li) => li.textContent)).toEqual(["Ben 벤", "지민 Jimin"]);
   expect(names[0]!.style.getPropertyValue("--who-hue")).toBe("212");
