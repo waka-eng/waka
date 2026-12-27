@@ -469,6 +469,34 @@ sentence under "Welcome." saying what WAKA is, went with the frame that
 held them (see Law 5). **A second line has to say a second thing.** Held by
 `test/walk-three.test.tsx` and `test/empty-home-asks.test.tsx`.
 
+2026-12-27, of the list of saves behind a sentence in a review sitting, on a
+desktop, *"this design is ugly"*, under the standing bar *"Every single text
+and design component must earn its place so we strip out anything not
+absolutely necessary."* The page printed things the person already had: the
+sentence again (they had just pressed it), a label saying "Source", the line
+"From what you saved" under the sentence on the card, and under each save
+**the system's working note about that save**, in the third person and with
+a word the product bans ("the capture shows the user is interested in...").
+For a picture saved with no words the note was the ONLY thing in the row, so
+the machine's note stood where the person's save should be. All of it is
+gone. A press on the sentence opens the saves it stands on in the saves
+sheet (Law 5), each one as their save, a picture as its picture. The note
+(`signal_evidence.reason`) is printed nowhere: its one reader was that row.
+The API still returns it on `/signals/:id`; nothing draws it. `/api/claims`
+already carried the saves, so nothing new is asked; it now carries up to
+twelve standing saves instead of four, keeps a picture saved with no words
+(the web dropped rows with an empty preview), and the query itself leaves
+out a save left out of the reading. On the sitting's cards, gone too: "WAKA
+noticed this in your work" over a pick (the line under it says who noticed
+and when), the date line under an own save (it is the reader's title), the
+word on the card's edge during a swipe, and the search field over a
+reading's saves, which searched nothing there. **What the system wrote down
+for itself is never shown as what the person saved.** Replaced, and their
+tests moved with a comment: "each row names a memory AND why it was read
+that way" (`test/home-poster.test.tsx`), four saves per claim, "WAKA noticed
+this" (2026-10-15), the card's date line (2026-11-12). Held by
+`test/walk-four.test.tsx` and `packages/api/src/routes/claims.db.test.ts`.
+
 2026-12-26, home at rest, *"Every single text and design component must earn its place so we strip out anything not absolutely necessary."* and
 *"also this current top of mind feels so complex and not wow"*: the top of
 mind's bubble stood about nine lines tall, because each of the saves under
@@ -932,6 +960,45 @@ reading the sheet would have passed on a rule nobody ever saw. The pebbles
 wear the old door's soft rim of light again, as a shadow no hover or press
 redraws; measured after, focused and focused under a pointer.
 
+2026-12-27, of the review card on a desktop about 1440 wide, *"why not
+centered"* and *"i also think this design can be prettier"*; of the list its
+sentence opened, *"this design is ugly"*; the bar that day, *"simple design
+is best design ... apple style"*. The sitting was the last place that kept a
+material of its own: a dark slip 416 wide hung under a creature that had
+risen to the top third, the sentence set left in it, the two answers at the
+slip's two edges in 13px, "Later" a 12px word 76px lower. Measured before, at
+1440 by 900: creature at y 136 (home stands it at 390), text-align start.
+The creature SAYS these things, and it has one way of saying anything: the
+light bubble over it. **A review sitting is said in the bubble.** All three
+cards (a reading, a pick an agent noticed, an own save asked about again)
+are now the bubble home speaks in, centred over the creature where home
+stands it, the sentence in the reading step, the answers in the bubble's
+foot by the rule "Is this you?" already follows (Law 11). Measured after:
+creature y 390, bubble 320 wide with its centre at 720, sentence 17px
+centred, answers 15px. A pick and an own save stand in the bubble as the one
+save card (`GroundSaves`), which is how a save stands under any line. And a
+reading is the SAME OBJECT as a principle's "Is this you?" that merged the
+same day (`PrincipleQuestion`): the sentence, the two or three saves it
+stands on under it as saves (a press opens that save), then the foot. So the
+list the founder called ugly is mostly not opened at all: the saves are in
+view. Only when a reading stands on more than the three shown does a press
+on the bubble open them all.
+Swiping and the arrow keys still answer. The list the sentence opens is the
+saves sheet itself, in the mode that shows a named few (grabber, the thread
+of rows, a press opens the save), not a page of its own. Replaced, each
+test moved with a comment: the dark low slip and "the card is the save
+itself" (2026-11-29), the pixel-cornered cold slip for a pick, the edge of
+the next card behind, the swipe tag, the film of grain (all 2026-10-15), the
+round "Chat about this" between the answers (2026-11-12; it is a quiet word
+in the reader's foot), and the page of roots a tap opened from the sitting.
+The creature's reply to an own-save answer (2026-11-19) stays, as the line
+that opens the next question in the same bubble; after the last card it is
+the creature's own line. A save made by keeping a pick is not announced over
+the next card. Found on the way, and the reason this law says "measured":
+the bubble rendered pure white because the world's focus light is
+`filter: brightness(1.75)` and the sitting focuses its card; the card takes
+a ring instead (`layers.css`). Held by `test/walk-four.test.tsx`.
+
 Where else to look: Trash's rows are still the ruled list (a third row, in
 a list that is not a thread). `chrome.css` still dresses `.login-card`,
 `.login-divider` and `.login-google-hint` for the flat screens; the door no
@@ -942,6 +1009,12 @@ no round Chat (2026-12-26) and nothing home reads at rest says a chat
 exists (measured: fifteen requests, none of them about chats), so that
 chat is reached only by typing a question; drawing the circle for it needs
 the server to say so on a read home already makes.
+After 2026-12-27: the "why not" panel that follows a declined pick is still
+its own dark panel under a creature that steps aside; the page of roots
+still opens from the poster's "built from" (without the working note, Law
+4), not yet as the saves sheet; a lone picture in the bubble is the ruled
+72px tile, small for recognising a screenshot; the saves sheet in its
+named-few mode keeps the month heading and the date rail for one save.
 
 2026-12-27, *"i dont want first sentence to be big title like this"* (a
 bulleted list pasted into a new note, on a desk): the first line stood in a
@@ -1437,6 +1510,18 @@ of chats, and the page shows its subject from what home already held
 instead of waiting for the server to repeat it. The starters on the new
 chat page are read once and do not change while the page is looked at.
 
+2026-12-27, *"why not centered"*. The creature rose to the top third for a
+review sitting (2026-11-29, so a tall save had room under it), which is why
+the review looked like a different screen from the home it was entered from:
+the one thing the person had not moved was the first thing to move. The
+sitting is in the bubble now (Law 5), which needs no room under the
+creature, so **the creature stands where home stands it for a sitting, at
+every size**, and the rise has no caller (`sit` stays in the simulation,
+uncalled; `test/walk-three.test.tsx` now holds that nothing calls it).
+Replaced: "the creature rises for a review sitting only" (2026-11-29, and
+the third walk's reading of it on 2026-12-26). It still steps aside for the
+"why not" panel, which is the next thing to bring over.
+
 ---
 
 ## Law 7 — A ruling is applied to the class, not the instance it was pointed at
@@ -1530,6 +1615,17 @@ creature's own offer died the same way for the same reason, and status
 lines ("저장했어요", a failure) carried the same control. All of them are
 decided by one rule now (`lib/chat-offer.ts`), and the test lists every
 kind of line home can say rather than the one that was reported.
+
+2026-12-27, the review sitting. The two screenshots showed one card (a
+reading) and one list. The sitting has three cards and the list has two
+entrances, and "why not centered" was true of all of them for one reason:
+they shared the slip. So the slip itself was changed (`ClaimSlip`), not the
+reading's use of it, and a pick, an own save, the "asked again" line, the
+saving and failed states, and the reader's foot came with it; the working
+note was removed from the row that printed it, which also served the
+poster's "built from". Each state was then looked at, at 1440 by 900, 390
+by 760 and 496 by 578, in both languages. **When the pictured card is one
+of a kind of card, change the kind.**
 
 ---
 
@@ -1850,6 +1946,20 @@ sentence already held is not asked about at all: the creature says it is
 here, once, and the card opens to the pencil. Under the sentence stand the
 saves it rests on, so the person answers with their own words in view.
 Where else: home's bubble asks the same question with no saves under it.
+
+2026-12-27, the review sitting (*"why not centered"*, *"i also think this
+design can be prettier"*). The entry above logged a split: "Is this you?"
+has one primary answer in a bubble, `ClaimSlip` had two peers at a dark
+card's edges. Simple won again and the split is closed: a sitting's card is
+asked in the bubble, yes first and in full ink, the no a quiet word beside
+it, and "Later" the quiet last one (it was a line of its own under the card,
+2026-11-29 and 2026-12-06). Korean answers for an own save were shortened to
+fit three in the foot ("중요해요", "아니에요"). While an answer is being
+saved the foot shows the three lights and no answers. Replaced: two peer
+answers with chevrons, no on the left and yes on the right (2026-10-15);
+"Later stays under the answers" and "Later is a line of its own". Nothing
+here administers: no pencil, no rank, no chat door on a reading. Held by
+`test/walk-four.test.tsx` and `test/later-stands-apart.test.ts`.
 
 ## How to use this
 

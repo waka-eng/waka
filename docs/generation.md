@@ -2423,8 +2423,18 @@ with the saves or signal statements behind the rule; across scripts the gate
 is silent and the grounding judge decides). Both repair notes offer the
 one-sided rule as the way out. Grounding receives `over` and `unless` and
 rejects a guide whose passed-over option or exception is invented.
-`PRINCIPLE_GATE_VERSION` is `principle-voice-v4`. Only the statement is
-stored; `over` is not persisted.
+`PRINCIPLE_GATE_VERSION` is `principle-voice-v4`.
+
+The trade-off that survived is kept (`storedTradeoff` in
+`packages/api/src/lib/principle-generation.ts`). A candidate reaches the
+mint only after the deterministic gate and the grounding judge, so at that
+write its `over` is stored as `principles.chosen_over` and its `unless` as
+`principles.unless_when`, trimmed, the exception only beside an option. A
+one-sided rule stores neither, and an option the gates refused is never
+written. A candidate judged the same as a standing principle attaches its
+citations and leaves that principle's stored trade-off as it was. The
+owner's rewrite of the sentence clears both. They are read by the person's
+own app and export only; the context pack does not carry them.
 
 How sharp the result is can be measured without a model, and only measured:
 `packages/api/src/lib/principle-sharpness.ts` asks the gate above whether a

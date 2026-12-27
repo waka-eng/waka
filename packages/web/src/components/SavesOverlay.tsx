@@ -1834,7 +1834,11 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                   always its first child, so crossing the phone width while
                   typing never remounts the input (code review, 2026-11-30). */}
               <div ref={setHeldTop} className={`waka-days-top${pinned ? " waka-days-pin" : held ? " waka-days-top--held" : ""}`}>
-                {findOpen ? findField : (
+                {/* NO SEARCH OVER A READING'S SAVES (founder, 2026-12-27: "every
+                    single text and design component must earn its place"):
+                    they are the few saves one sentence stands on, and the
+                    field searched nothing here (`searching` is off in focus). */}
+                {focus ? null : findOpen ? findField : (
                   <button type="button" className="waka-days-find-open" aria-label={say("worldInspirationsSearch")} onClick={() => setFinding(true)}>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
                   </button>

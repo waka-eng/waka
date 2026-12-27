@@ -38,6 +38,11 @@ export interface ApiPrinciple {
       with another example under this principle ('overlap'). Absent: none. */
   citedSignals: Array<{ id: string; statement: string; examples?: Array<{ text: string; createdAt: string; inspirationId?: string; lit?: LitSpan[]; litFrom?: LitSource }>; reviewExamples?: ApiSignalReviewEvidence[] }>;
   createdAt: string;
+  /** What the statement was chosen over and its exception, as kept at the
+      mint. Sent only to the person's own app; null for a one-sided rule and
+      after they rewrite the sentence. Nothing shows it yet. */
+  chosenOver?: string | null;
+  unlessWhen?: string | null;
   disputeId?: string | null;
   /** "Is this you?" has not been answered. Sent only to a read that asks
       for it (`proposed`); the person holds nothing marked this way yet
