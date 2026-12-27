@@ -42,7 +42,7 @@ const WORDED_FOR: Record<string, { value: number; words: string; wordsKo: string
   TOP_OF_MIND_MIN_SIGNALS: { value: 3, words: "three", wordsKo: "세 개" },
   TOP_OF_MIND_MIN_SHIFT_HOURS: { value: 24, words: "once a day", wordsKo: "하루에 한 번" },
   TOP_OF_MIND_SIGNAL_LIMIT: { value: 12, words: "twelve", wordsKo: "열두" },
-  SELECTION_DISPUTED_MULTIPLIER: { value: 0.4, words: "far back", wordsKo: "비중이 줄어요" },
+  SELECTION_DISPUTED_MULTIPLIER: { value: 0.4, words: "far back", wordsKo: "덜 참고해요" },
   /* The three `GROUP_DRAFT_*` rows came out with the room sentences they
      worded (founder: "방 없애", 2026-10-15). The table is checked for exact
      parity against the registry in both directions — every worded constant

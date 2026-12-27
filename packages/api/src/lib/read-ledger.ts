@@ -30,6 +30,7 @@
 import type { Context, MiddlewareHandler } from 'hono';
 import { baseRoutePath, routePath } from 'hono/route';
 import { sql } from 'drizzle-orm';
+import { safeErrorDiagnostic } from './error-diagnostics.js';
 
 type Executor = { execute: (query: ReturnType<typeof sql>) => Promise<unknown> };
 const rowsOf = <T>(result: unknown): T[] => (Array.isArray(result) ? result : (result as { rows?: T[] }).rows ?? []) as T[];
@@ -137,7 +138,8 @@ export function readLedger(deps: { getDatabase: () => Executor; readerOf: (c: Co
       if (!reader || !door) throw new Error(`read ledger: ${c.req.method} ${declared} names a person and is not a listed door`);
       await noteReads(deps.getDatabase(), { readerProfileId: reader, door, readProfileIds: read, groupId: groupId && UUID.test(groupId) ? groupId : undefined });
     } catch (error) {
-      console.error('a read was not served because its ledger line was not written', error instanceof Error ? error.message : 'error');
+      /* A database failure's own message carries the statement and its values. */
+      console.error('a read was not served because its ledger line was not written', !reader || !door ? `unlisted door ${c.req.method} ${declared}` : safeErrorDiagnostic(error));
       c.res = undefined;
       c.res = c.json(REFUSED, 500);
     }

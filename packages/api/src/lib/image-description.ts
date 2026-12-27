@@ -19,8 +19,10 @@ import {openAiRequest,callOpenAi,OpenAiHttpError} from './openai-http.js';
 import {AnthropicHttpError,callAnthropicImage} from './anthropic-http.js';
 import {heifInferenceJpeg,HeifImageError} from './heif-image.js';
 
-export const IMAGE_DESCRIPTION_MODEL = "deepseek/deepseek-v4.1-flash-1017";
-const GEMINI_IMAGE_DESCRIPTION_MODEL = "google/gemini-3.1-flash-lite";
+/** The one image model on the OpenRouter road. It is always sent with
+    `GOOGLE_AI_STUDIO_ROUTING`, so a person's picture is read by one named
+    provider and never by whichever host happens to serve a model. */
+const PINNED_IMAGE_DESCRIPTION_MODEL = "google/gemini-3.1-flash-lite";
 
 /** Bounded like every other enrichment text: enough to read, not to bloat. */
 export const MAX_IMAGE_DESCRIPTION_CHARS = 2000;
@@ -191,11 +193,19 @@ function base64FromBytes(bytes: Uint8Array): string {
 
 const descriptionSchema = z.object({ description: z.string().trim().min(1) });
 
-async function describeWithOpenRouter(input: { bytes: Uint8Array; contentType: string; apiKey: string; fetchFn?: typeof fetch }, heif:boolean): Promise<string> {
+/**
+ * EVERY image on this road is pinned (security review, 2026-12-27). Until
+ * then only HEIF was: a GIF, and every format when OpenRouter is the selected
+ * provider, went to a model with no provider restriction, so the country a
+ * person's screenshot was processed in was whatever host answered. A format
+ * the pinned provider refuses is a permanent "not described", never a second
+ * unpinned attempt.
+ */
+async function describeWithOpenRouter(input: { bytes: Uint8Array; contentType: string; apiKey: string; fetchFn?: typeof fetch }): Promise<string> {
   let payload: unknown;
   try {
-    payload = await callOpenRouter({ model: heif?GEMINI_IMAGE_DESCRIPTION_MODEL:IMAGE_DESCRIPTION_MODEL,
-      ...(heif?{provider:GOOGLE_AI_STUDIO_ROUTING}:{}),
+    payload = await callOpenRouter({ model: PINNED_IMAGE_DESCRIPTION_MODEL,
+      provider: GOOGLE_AI_STUDIO_ROUTING,
       messages: [{ role: 'system', content: `${DESCRIPTION_PROMPT}\nReturn only JSON with a description string.` },
         { role: 'user', content: [{ type: 'text', text: 'Describe the attached image.' },
           { type: 'image_url', image_url: { url: `data:${input.contentType};base64,${base64FromBytes(input.bytes)}` } }] }],
@@ -203,7 +213,7 @@ async function describeWithOpenRouter(input: { bytes: Uint8Array; contentType: s
       response_format: { type: 'json_schema', json_schema: { name: 'image_description', schema: {
         type: 'object', properties: { description: { type: 'string' } }, required: ['description'], additionalProperties: false,
       } } },
-    }, 'image description', { apiKey: input.apiKey, fetchFn: input.fetchFn, requireStop:heif });
+    }, 'image description', { apiKey: input.apiKey, fetchFn: input.fetchFn, requireStop: true });
   } catch (error) {
     const status = error instanceof OpenRouterHttpError ? error.status : undefined;
     throw new ImageDescriptionError(status ? `Image description failed (HTTP ${status})` : 'Image description transport failed',
@@ -275,5 +285,5 @@ export async function describeImage(input: {
       throw new ImageDescriptionError('HEIF inference image conversion failed', {transient:error instanceof HeifImageError&&error.transient});
     }
   }
-  return describeWithOpenRouter({...input,apiKey,bytes,contentType:heif?'image/jpeg':contentType},heif);
+  return describeWithOpenRouter({...input,apiKey,bytes,contentType:heif?'image/jpeg':contentType});
 }

@@ -106,8 +106,8 @@ describe('the bar alone', () => {
     expect(field().placeholder).toBe('Save');
     expect(host.querySelector('button.waka-home-bar-field'), 'the door to the notepad is still drawn beside the field').toBeNull();
     await draw(typing(), 'ko-KR');
-    expect(field().getAttribute('aria-label')).toBe('생각 남기기');
-    expect(field().placeholder).toBe('남기기');
+    expect(field().getAttribute('aria-label')).toBe('메모 저장하기');
+    expect(field().placeholder).toBe('저장하기');
   });
 
   it('draws no Save over an empty field, or over spaces alone', async () => {
@@ -126,7 +126,7 @@ describe('the bar alone', () => {
     await act(async () => send()!.click());
     expect(type.onSend).toHaveBeenCalledTimes(1);
     await draw(typing({ text: '생각' }), 'ko-KR');
-    expect(send()?.getAttribute('aria-label')).toBe('남기기');
+    expect(send()?.getAttribute('aria-label')).toBe('저장');
   });
 
   it('hands each keystroke to the draft', async () => {
@@ -293,7 +293,7 @@ describe('the bar alone', () => {
     await drawTyping(both({ text: '생각' }), 'ko-KR');
     expect(turn()!.getAttribute('aria-label')).toBe('대화로 바꾸기');
     await act(async () => turn()!.click());
-    expect(turn()!.getAttribute('aria-label')).toBe('남기기로 바꾸기');
+    expect(turn()!.getAttribute('aria-label')).toBe('저장으로 바꾸기');
   });
 
   it('never stands two ringed chat glyphs side by side: the round Chat steps out while the ring holds its glyph', async () => {

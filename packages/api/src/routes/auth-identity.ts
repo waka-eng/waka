@@ -36,6 +36,7 @@ export const accountColumns = {
   email: accounts.email,
   onboardingCompletedAt: accounts.onboardingCompletedAt,
   guestExpiresAt: accounts.guestExpiresAt,
+  emailVerifiedAt: accounts.emailVerifiedAt,
 } as const;
 
 /** Columns of the profile a session acts as. */
@@ -57,6 +58,9 @@ export interface AccountRow {
   onboardingCompletedAt: Date | null;
   /** Set only on a first visit not yet kept (`lib/first-visit.ts`). */
   guestExpiresAt: Date | null;
+  /** When the address was proven; the operator allow-list reads only a
+      proven address (`lib/admin-auth.ts`). Never serialized. */
+  emailVerifiedAt: Date | null;
 }
 
 export interface ProfileRow {
@@ -97,7 +101,7 @@ export function serializeAccount(account: AccountRow) {
     id: account.id,
     email: placeholder ? "" : account.email,
     onboardingCompletedAt: account.onboardingCompletedAt?.toISOString() ?? null,
-    isAdmin: placeholder ? false : isAdminUser({ email: account.email }),
+    isAdmin: placeholder ? false : isAdminUser({ email: account.email, emailVerified: account.emailVerifiedAt !== null }),
     guest: account.guestExpiresAt !== null,
   };
 }
