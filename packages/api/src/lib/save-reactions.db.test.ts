@@ -725,8 +725,11 @@ describe('a line that landed after they moved on (founder, 2026-11-28)', () => {
     await reacted(p, 'A studio with one chair.', 'One chair in the studio, and the baker alone at the ovens.', hoursAgo(3), [earlier]);
     const newer = await reacted(p, 'A garden of herbs on a fire escape.', 'Herbs on a fire escape and the baker at the ovens.', hoursAgo(1), [earlier]);
     const late = await unsaid(p);
-    expect(late).toEqual({ inspirationId: newer, text: 'A garden of herbs on a fire escape.', ask: null,
-      link: { why: 'Herbs on a fire escape and the baker at the ovens.', save: { id: earlier, words: BAKER, photoId: null, savedAt: expect.any(String) } } });
+    /* With the earlier save as the save it is, and what the line names in
+       each lit (lead, 2026-12-27; `shared-words.ts`). */
+    expect(late).toEqual({ inspirationId: newer, text: 'A garden of herbs on a fire escape.', ask: null, own: { words: 'A garden of herbs on a fire escape.' },
+      link: { why: 'Herbs on a fire escape and the baker at the ovens.', save: { id: earlier, words: BAKER, photoId: null, savedAt: expect.any(String), kind: 'note', wordsAre: 'own', litFrom: 'line',
+        lit: [{ start: 4, end: 9, text: 'baker' }, { start: 35, end: 40, text: 'ovens' }], ownLit: [{ start: 12, end: 17, text: 'herbs' }, { start: 23, end: 34, text: 'fire escape' }] } } });
     expect((await said(p, newer)).status).toBe(200);
     expect(await unsaid(p), 'an older line came back after the newest was said').toBeNull();
     expect(await unsaid(p), 'a said line repeated').toBeNull();
@@ -792,7 +795,9 @@ describe('right after a save: the earlier save itself, or nothing', () => {
       ask: { question: 'The potter alone, or the kiln at night?', options: ['Working alone', 'The night hours'] }, links: [{ to: baker, line: WHY }] });
     expect(await write(p, now)).toBe('written');
     expect(react).toHaveBeenCalledTimes(1);
-    expect(await p.served(now)).toEqual({ phase: 'ready', outcome: 'link_with_why', ask: null, link: { why: WHY, save: { id: baker, words: BAKER, photoId: null, savedAt: '2026-11-01T12:00:00.000Z' } } });
+    expect(await p.served(now)).toEqual({ phase: 'ready', outcome: 'link_with_why', ask: null, own: { words: POTTER },
+      link: { why: WHY, save: { id: baker, words: BAKER, photoId: null, savedAt: '2026-11-01T12:00:00.000Z', kind: 'note', wordsAre: 'own', litFrom: 'line',
+        lit: [{ start: 4, end: 9, text: 'baker' }, { start: 35, end: 40, text: 'ovens' }], ownLit: [{ start: 2, end: 8, text: 'potter' }, { start: 33, end: 37, text: 'kiln' }] } } });
     /* Stored for measurement: the line shown, which save, and no question. */
     const [row] = await t.sql`SELECT line, connects_to, question, readings, shown_at FROM save_reactions WHERE inspiration_id=${now}`;
     expect(row).toMatchObject({ line: WHY, connects_to: [baker], question: null, readings: ['Working alone', 'The night hours'], shown_at: null });
