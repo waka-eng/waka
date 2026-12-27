@@ -66,7 +66,7 @@ afterEach(() => { world?.unmount(); world = undefined; vi.useRealTimers(); vi.un
 async function settle(ms = 100, turns = 8) { for (let turn = 0; turn < turns; turn += 1) { await world!.step(4); await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); } }
 /** What the creature's bubble asks, by the sentence's id. */
 const askedOnHome = () => [...world!.container.querySelectorAll<HTMLElement>('.jar-char-bubble [data-principle-question]')].map(node => node.dataset.principleQuestion);
-const askedInPrinciples = () => [...world!.container.querySelectorAll<HTMLElement>('.waka-held-ask [data-principle-question]')].map(node => node.dataset.principleQuestion);
+const askedInPrinciples = () => [...world!.container.querySelectorAll<HTMLElement>('.waka-held-asks [data-principle-question]')].map(node => node.dataset.principleQuestion);
 const press = async (selector: string) => { await act(async () => { world!.container.querySelector<HTMLButtonElement>(selector)!.click(); }); await settle(); };
 /** Home opened again: back from the background. */
 const reopen = async () => { await act(async () => { document.dispatchEvent(new Event('visibilitychange')); }); await settle(); };
@@ -121,7 +121,8 @@ it('the Principles place holds the same question; answering there answers it on 
   /* What is held is listed; a sentence still asked is not among it. */
   expect([...world.container.querySelectorAll('.waka-held .waka-held-words')].map(node => node.textContent)).toEqual(['Sentence held.']);
 
-  await press('.waka-held-ask [data-answer="no"]');
+  /* 2026-12-27: the question stands in the creature's bubble on this page too (it was `.waka-held-ask`, a card). */
+  await press('.waka-held-asks [data-answer="no"]');
   expect(askedInPrinciples()).toEqual([]);
   expect(askedOnHome(), 'home still asked what was answered in Principles').toEqual([]);
   expect([...world.container.querySelectorAll('.waka-held .waka-held-words')].map(node => node.textContent)).toEqual(['Sentence held.']);
