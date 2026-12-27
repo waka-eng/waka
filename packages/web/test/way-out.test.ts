@@ -481,7 +481,11 @@ describe("every surface has a way out you can see", () => {
        and the platform's back all leave by one handler, which answers
        nothing. */
     expect(code(home), "the sitting's way out lost its handler").toMatch(/const leaveReview = useCallback\(\(\) => \{ setReviewing\(false\); \}, \[\]\);/);
-    expect(code(home), "the questions lost \"Later\"").toMatch(/reviewing && !mouthOpen && !harvestWhy \? \(\s*<button type="button" className="jar-pick-later" onClick=\{leaveReview\}>\{say\('worldReviewLater'\)\}<\/button>/);
+    /* 2026-12-27: "Later" is the quiet last answer in the bubble's foot of
+       every card (replaces its own line under the slip, 2026-11-29), still
+       on the one handler. */
+    expect(code(home), "the questions lost \"Later\"").toMatch(/const sittingLater = useMemo\(\(\) => \(\{ label: t\(locale, 'worldReviewLater'\), onLater: leaveReview \}\), \[locale, leaveReview\]\);/);
+    expect(code(home).match(/later=\{sittingLater\}/g) ?? [], "a card of the sitting has no \"Later\"").toHaveLength(3);
     expect(code(home), "the creature is not the way out while it asks").toMatch(/reviewing && !harvestWhy \? \(\s*<button type="button" className="jar-char-press" aria-label=\{say\('worldReviewLeave'\)\}[\s\S]{0,160}onClick=\{leaveReview\}/);
     expect(code(home), "the platform's back does not leave the sitting").toMatch(/useNativeBack\(leaveReview, phase === 'ready' && sittingOnTop \?/);
     expect(code(home), "the corner X came back to the questions").not.toMatch(/kind: 'close', onBack: \(\) => setReviewing\(false\)/);

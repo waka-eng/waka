@@ -1796,6 +1796,15 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      the top-of-mind bubble steps aside — and the mode ends when the queue
      runs out or on Esc. */
   const [reviewing, setReviewing] = useState(false);
+  const reviewingRef = useRef(false);
+  reviewingRef.current = reviewing;
+  /* WHAT THE CREATURE SAYS BACK TO AN ANSWER, CARRIED TO THE NEXT CARD
+     (2026-12-27). It asked, so it answers the answer (founder, 2026-11-19);
+     with the sitting in its one bubble, that reply opens the next question
+     ("Good. I'll keep it close." and then what it asks next) and stays for
+     that card. After the last card it is the creature's own line. */
+  const [sittingReply, setSittingReply] = useState<{ line: string; after: string } | null>(null);
+  useEffect(() => { if (!reviewing) setSittingReply(null); }, [reviewing]);
   otherLayerOpenRef.current = mouthOpen || reviewing || panelOpen || Boolean(viewNavigation.view?.open);
   /** A candidate that was swiped away and is being asked "why not". */
   const [harvestWhy, setHarvestWhy] = useState<{ candidate: ApiHarvestCandidate; busy: boolean; failed: boolean } | null>(null);
@@ -1908,8 +1917,12 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      creature at rest is its plain self, and the review is offered by a tap,
      like every other bubble (`companionPrompt` 'review'). */
   useEffect(() => {
-    /* the rise is the sitting's alone; the glasses are also the first ask's (`sit`) */
-    simApiRef.current?.sit(reviewing && !mouthOpen);
+    /* NO RISE (founder, 2026-12-27, of the creature in the top third of a
+       desk with two thirds of the window empty under it): a sitting is said
+       in the bubble over the creature, so the creature stands where home
+       stands it. It rose (`sit`, the world's `liftForReview`) to give a card
+       beneath it the room; nothing is beneath it now but a "why", which
+       has its own step aside (`stepAside`, above). */
     simApiRef.current?.think(reviewing && !mouthOpen);
   }, [reviewing, mouthOpen]);
   /* A candidate whose card is mid-trip, and those whose keep failed while it
@@ -2951,6 +2964,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const localeRef = useRef(locale);
   localeRef.current = locale;
   const say = useCallback((key: MessageKey) => t(localeRef.current, key), []);
+  /* "Later", the quiet last answer in a sitting's bubble (2026-12-27). */
+  const sittingLater = useMemo(() => ({ label: t(locale, 'worldReviewLater'), onLater: leaveReview }), [locale, leaveReview]);
   /* ═══ THE ACTIVITY LINE IS SAID ONCE, IN ITS FINAL WORDS (founder law:
      "the world never moves unless the user moved it"; 2026-12-26) ═══ Its
      words come from a request. Until that answered, this drew the line's
@@ -5460,6 +5475,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
     ? principleQuestion(askedPrinciples, askingProfileId) : null;
   const principleAsks = readingPlaceOpen && askedPrinciple !== null;
   const readingPlaceFree = readingPlaceOpen && !principleAsks;
+  /* A SITTING'S CARD IS THE CREATURE'S BUBBLE (2026-12-27), and the creature
+     has one voice: while a card is up nothing else is said over it
+     (`sittingCard` closes the creature's own line), a save made by an answer
+     is not announced (the card leaving is the answer landing), and the one
+     thing that must still be said, that a pick could not be saved, is said
+     in the card. */
+  const sittingAsks = reviewing && !mouthOpen && !harvestWhy && !turning;
+  const sittingCard = sittingAsks && Boolean(harvestQueue[0] || (inspirationReviewQueue[0] && storageScope) || claimQueue[0]);
   const introSays = Boolean(intro.stage) && readingPlaceFree;
   useEffect(() => {
     if (phase !== 'ready' || !memoryScope || !composerDraft.ready) return;
@@ -5684,7 +5707,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
         else {
           /* Each save is its own "Kept", even when the words are the same. */
           setKeptSaves(n => n + 1);
-          setCharSay(atWallRef.current.kind === 'self' ? say('worldBubbleKept') : formatMessage(locale, 'worldSavedToProfile', { name: atWallRef.current.name }));
+          /* NOT OVER A SITTING (2026-12-27): a pick saved from its card is
+             answered by the card leaving, and the next one is asked. */
+          if (!reviewingRef.current) setCharSay(atWallRef.current.kind === 'self' ? say('worldBubbleKept') : formatMessage(locale, 'worldSavedToProfile', { name: atWallRef.current.name }));
           feel('success');
         }
         if (initiated) setShareArrived(false);
@@ -7117,24 +7142,22 @@ const RETRY_READ_LIMIT_MS = 20_000;
 
   /**
    * DIVE INTO A CLAIM. Founder, 2026-10-15: "user should be able to click on
-   * the card to dive deeper." The deeper view already exists — the room the
-   * top of mind's "built from" opens: the statement, then every save it
-   * stands on, each with the words that carried it. A claim is a signal, so
-   * its evidence is one `loadSignal` away. If that read fails, the saves the
-   * claim arrived with still open in the archive, which is the shallower
-   * door it always had.
+   * the card to dive deeper." Deeper is the saves the sentence stands on, and
+   * a list of saves has one home: the saves sheet, here showing only those
+   * (`savesFocus`), each as a save is shown there, a press opening it.
+   *
+   * IT WAS A ROOM OF ITS OWN (`.jar-prov-room`), and the founder's word for
+   * it on 2026-12-27 was "this design is ugly": a panel as wide as the
+   * window over the card, the sentence repeated larger than anywhere else, a
+   * "From" label under a title that had said so, and, where the person's
+   * save should have stood, the working note the reading pass wrote about
+   * it (`signal_evidence.reason`), in the third person. A save is shown as
+   * itself; that note is not the person's and is not shown to them.
    */
-  const openClaimRoots = useCallback(async (claim: ApiClaim) => {
-    try {
-      const detail = await loadSignal(claim.id);
-      if (!readingMountedRef.current) return;
-      setProvPick(null);
-      setProv({ lead: claim.statement, rows: detail.evidence, reviewSignalIds: detail.reviewEvidence?.length ? [claim.id] : [] });
-    } catch {
-      if (!readingMountedRef.current || !claim.from?.length) return;
-      setSavesFocus({ label: formatMessage(locale, "worldClaimFromCount", { count: claim.from.length }), ids: claim.from.map((row) => row.id) });
-      openOverHome('saves');
-    }
+  const openClaimSaves = useCallback((claim: ApiClaim) => {
+    if (!claim.from?.length) return;
+    setSavesFocus({ label: t(locale, "worldWhereThisCameFrom"), ids: claim.from.map((row) => row.id) });
+    openOverHome('saves');
   }, [locale]);
 
   /** The verdict's receipt, shown briefly under the answered statement. */
@@ -8431,6 +8454,25 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const picture = leadPicture(row.attachments);
     return { photoId: picture?.id ?? null, words: picture?.line ?? (picture ? '' : row.attachments[0]?.label ?? '') };
   };
+  /* ═══ A READING IN A SITTING RESTS ON SAVES THE SAME WAY (2026-12-27) ═══
+     The sentence is asked as "Is this you?" is asked over a principle: in
+     the bubble, with the two or three saves it stands on under it as saves
+     (`GroundSaves`), a press on one opening it. Not a second design, and
+     not a list to go and open. A save with no words is its picture or what
+     a link calls itself, and is left out when neither is known; a save
+     whose words are the sentence adds nothing. When it stands on more than
+     are shown, a press on the bubble opens them all on the saves sheet. */
+  const CLAIM_GROUNDS_SHOWN = 3;
+  const sittingClaim = claimQueue[0] ?? null;
+  const claimGrounds: GroundSaveCard[] = (sittingClaim?.from ?? []).flatMap(row => {
+    const words = row.preview.split('\n')[0]!.trim();
+    const known = words ? null : principleSaveCard(row.id);
+    const card = { id: row.id, words: words || known?.words || '', photoId: known?.photoId ?? null };
+    if (!card.words && !card.photoId) return [];
+    if (card.words && card.words === sittingClaim!.statement.trim()) return [];
+    return [card];
+  }).slice(0, CLAIM_GROUNDS_SHOWN);
+  const claimHasMore = (sittingClaim?.from?.length ?? 0) > claimGrounds.length;
   /* A principle's address holds nothing else (`view-location`), so its save
      opens as its own place; the browser's Back returns to the principle. */
   const openPrincipleSave = (id: string) => { const nav = viewNavigationRef.current;
@@ -10594,18 +10636,191 @@ const RETRY_READ_LIMIT_MS = 20_000;
               </span>
             </div>
           ) : null}
-          {reviewing && !mouthOpen && !charSay && !turning && !harvestWhy && !harvestQueue[0] && inspirationReviewQueue[0] ? (
-            /* THE REVIEW'S QUESTION, IN THE CREATURE'S BUBBLE (founder,
-               2026-11-29). It is the creature asking, so it is said where
-               the creature speaks, over the save it is asking about
-               (`InspirationReviewCard`), and the answer's reply takes its
-               place. */
-            <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
-              <span className="jar-char-bubble-body">
-                <span className="jar-char-bubble-reading" role="status"><BreathWords text={say('worldInspirationReviewQuestion')} /></span>
-              </span>
-            </div>
+          {/* ═══ A SENTENCE OF YOURS, PICKED FROM YOUR DAY ══════════════
+              The same slip and the same gesture as a reading — right keeps
+              it, left lets it go — because the act is the same act: is
+              this mine to hold. What differs is what
+              happens next. A kept candidate becomes an ordinary save; a
+              let-go one asks why, because a collector that only hears
+              "no" cannot pick better tomorrow. */}
+          {sittingAsks && harvestQueue[0] ? (
+            /* NOT THE READING'S TONE, ON PURPOSE. Founder, 2026-10-15: type
+               two needs "a very clear distinction" — these are what the
+               agent thought mattered, not what WAKA reads in you. Since
+               2026-12-27 the distinction is what is shown: the person's OWN
+               WORDS as a save, under one line saying where it was noticed,
+               where a reading is the creature's sentence. See `AgentPick`. */
+            <AgentPick
+              key={`harvest:${harvestQueue[0].id}`}
+              id={harvestQueue[0].id}
+              text={harvestQueue[0].text}
+              /* WHERE IT CAME FROM, BY NAME. Founder, 2026-10-15: "lets say
+                 sth like 'Inferred from your [claude/gpt/etc] MCP [date]'." */
+              source={[
+                toolName(harvestQueue[0].tool)
+                  ? formatMessage(locale, 'worldHarvestInferred', { tool: toolName(harvestQueue[0].tool)! })
+                  : say('worldHarvestInferredPlain'),
+                agoWords(Date.parse(harvestQueue[0].createdAt), Date.now(), locale),
+              ].join(' · ')}
+              later={sittingLater}
+              failed={charSay === say('worldHarvestKeepFailed') ? charSay : undefined}
+              locale={locale}
+              onAnswer={(answer) => {
+                const candidate = harvestQueue[0]!;
+                harvestLeavingRef.current.add(candidate.id);
+                if (answer === 'keep') {
+                  void keepCandidate(candidate, candidate.text).then((kept) => { if (kept) setCharSay(say('worldHarvestKept')); });
+                } else {
+                  /* LET GO NOW; THE REASON IS A SECOND, OPTIONAL THOUGHT.
+                     The decline lands on the swipe, so a closed tab or an
+                     unanswered "why not" cannot leave the sentence waiting
+                     to be asked again. The reason, if one comes, follows
+                     it — the server takes one reason after a bare decline. */
+                  void declineHarvest(candidate.id).catch(() => undefined);
+                }
+              }}
+              onLeft={(answer) => {
+                const candidate = harvestQueue[0]!;
+                harvestLeavingRef.current.delete(candidate.id);
+                const comesBack = harvestReturnRef.current.delete(candidate.id);
+                /* From the queue as it is NOW, not as this render saw it:
+                   a failed keep may have changed it during the trip. */
+                setHarvestQueue((queue) => {
+                  const rest = queue.filter((row) => row.id !== candidate.id);
+                  return comesBack ? [candidate, ...rest] : rest;
+                });
+                if (answer === 'not') setHarvestWhy({ candidate, busy: false, failed: false });
+              }}
+            />
           ) : null}
+          {sittingAsks && !harvestQueue[0] && inspirationReviewQueue[0] && storageScope ? (
+            <InspirationReviewCard key={`${storageScope.profileId}:${inspirationReviewQueue[0].id}`}
+              item={inspirationReviewQueue[0]} profileId={storageScope.profileId} locale={locale} later={sittingLater}
+              before={sittingReply && sittingReply.after !== inspirationReviewQueue[0].id ? sittingReply.line : undefined}
+              onChanged={async choice=>{
+                verifyReadingRef.current(true);
+                /* THE CREATURE ANSWERS THE ANSWER (founder, 2026-11-19): it
+                   asked, so it says something back before the next card. */
+                replyLineRef.current=say(choice==='relevant'?'worldReviewReplyKeep':'worldReviewReplyLetGo');
+                setCharSay(replyLineRef.current);setReplyBeat(n=>n+1);
+                setSittingReply({line:replyLineRef.current,after:inspirationReviewQueue[0]!.id});
+                if(choice!=='not_relevant')return;
+                const queueAtSend=queueLoadRef.current;
+                // Removing support can retire a signal already in this sitting.
+                // Refresh existing IDs only; never refill the five-card session.
+                try {
+                  const {claims}=await listClaims({limit:REVIEW_CARD_LIMIT});
+                  if(queueAtSend===queueLoadRef.current&&!standingAsAgentRef.current){
+                    setClaimQueue(queue=>queue.flatMap(row=>{const current=claims.find(fresh=>fresh.id===row.id);return current?[current]:[];}));
+                  }
+                } catch {
+                  if(queueAtSend===queueLoadRef.current&&!standingAsAgentRef.current){setClaimQueue([]);setReviewLoadFailed(true);}
+                }
+              }}
+              /* The chat opens on the creature asking this same question,
+                 the inspiration quoted under it (founder, 2026-11-12). */
+              onChat={(question,text)=>{
+                chatOpener.current={ask:question,quote:text,inspirationId:inspirationReviewQueue[0]!.id,selection:{locale,text:text,source:{kind:'inspiration',id:inspirationReviewQueue[0]!.id,question:'worldInspirationReviewQuestion'}},id:null};chatSwap.current=true;setReviewing(false);
+                viewNavigationRef.current.write({...EMPTY_VIEW,conversationId:'new'});}}
+              onDone={()=>{const id=inspirationReviewQueue[0]!.id;setSittingReply(reply=>reply&&reply.after!==id?null:reply);setInspirationReviewQueue(queue=>queue.filter(row=>row.id!==id));}} />
+          ) : null}
+          {sittingAsks && !harvestQueue[0] && !inspirationReviewQueue[0] && claimQueue[0] ? (
+            /* ═══ A READING, ASKED IN THE BUBBLE (founder, 2026-12-27: "why
+               not centered", "i also think this design can be prettier") ═══
+               The creature says its sentence about the person where it
+               says everything, and the answers are the bubble's foot: the
+               form "Is this you?" already has (`PrincipleQuestion`, Law
+               11). It was a dark card under the creature, its words set
+               left, its answers at the card's two edges (`ClaimSlip`). */
+            <ClaimSlip
+              key={claimQueue[0].id}
+              id={claimQueue[0].id}
+              tone="reading"
+              label={claimQueue[0].statement}
+              /* "STILL" AND "ANYMORE" ONLY WHEN IT IS A SECOND ASKING.
+                 Both words presume an earlier yes, and on a reading asked
+                 for the first time there was none (audit f2afcbe2). A first
+                 asking takes the founder's own earlier pair, "True" / "Not
+                 true" (the 2026-10-11 card); a re-ask of an aged yes —
+                 `askedAgain`, the founder's "is this still true?" — keeps
+                 the pair written for it. */
+              labelKeep={say(claimQueue[0].askedAgain ? 'worldStillTrue' : 'worldClaimTrue')}
+              labelNot={say(claimQueue[0].askedAgain ? 'worldNotAnymore' : 'worldNotTrue')}
+              savingLabel={say('worldReviewAnswerSaving')}
+              failureLabel={say('worldReviewAnswerFailed')}
+              before={sittingReply?.line}
+              /* NO CHAT DOOR ON THE CARD. Founder, 2026-10-15: "remove chat
+                 about it under the claim." The card asks one thing — still
+                 true or not anymore — so `labelChat`/`onChat` are left off,
+                 which also drops the pull-down and ArrowDown into a chat.
+                 (The "Say what's true" receipt after a no went too.) */
+              later={sittingLater}
+              /* A PRESS GOES DEEPER (founder, 2026-10-15: "user should be
+                 able to click on the card to dive deeper") only when the
+                 sentence stands on more saves than stand under it here:
+                 then all of them, on the saves sheet. */
+              onOpen={claimHasMore ? () => openClaimSaves(claimQueue[0]!) : undefined}
+              onAnswer={(answer) => {
+                const claim = claimQueue[0]!;
+                /* Keep is `true`, not is `not_true`, filed now — a judgement
+                   about yourself should not wait on a slip finishing its
+                   trip. `partly` is not reachable from here; see the note
+                   above. */
+                return sayVerdict(claim.id, answer === 'keep' ? 'true' : 'not_true', undefined, claim.contested, claim.statementRevision) ?? false;
+                /* NO RECEIPT AFTER A NO. There was one — "Noted. Say what's
+                   true", a door into a chat under the slot — and the
+                   founder took it out, 2026-10-15: "note * say whats true
+                   instead -> remove this flow." The answer is filed; the
+                   next card comes up. */
+              }}
+              onLeft={() => {
+                /* ═══ THE SITTING ENDS ON SOMETHING ════════════════════
+                   Every product that asks for a run of small judgements
+                   terminates the run on a GIFT rather than a receipt:
+                   Readwise's last card is a bonus highlight, Finch's pet
+                   comes back with a story. WAKA's terminal beat is the
+                   person's own top of mind coming back — the statement
+                   band un-yields when this queue empties — and the line
+                   says what is happening rather than claiming the
+                   sentence on screen has already changed. */
+                /* By id and functionally: a refetch during the card's trip
+                   must not be overwritten by the queue as it was before. */
+                const answered = claimQueue[0]?.id;
+                setSittingReply(null);
+                setClaimQueue((queue) => {
+                  const left = queue.filter((claim) => claim.id !== answered);
+                  if (!left.length) setCharSay(say('worldSittingDone'));
+                  return left;
+                });
+              }}
+            >
+              {/* ASKED AGAIN, AND SAYS SO. Founder, 2026-10-15: "is this
+                  still true? ... obviously things go outdated." A reading
+                  you said yes to a season ago comes back; without this
+                  line it would look like WAKA forgot you had answered. The
+                  month is spoken, never printed as a number. It is the
+                  bubble's quiet line over the sentence, where "Is this
+                  you?" stands over a principle. */}
+              {claimQueue[0].askedAgain ? (
+                <span className="jar-char-bubble-of jar-pick-source">
+                  {formatMessage(locale, "worldClaimAskedAgain", { month: monthTag(Date.parse(claimQueue[0].askedAgain.lastAnsweredAt), locale) })}
+                </span>
+              ) : null}
+              <span className="jar-char-bubble-reading waka-ask-words jar-pick-statement">{claimQueue[0].statement}</span>
+              {/* THE SAVES IT STANDS ON, AS SAVES, as under a principle's
+                  question (`PrincipleQuestion`). STRIPPED (2026-12-27): the
+                  "From what you saved" line and the list it opened. */}
+              <GroundSaves saves={claimGrounds} locale={locale} onOpen={openGroundSave} />
+            </ClaimSlip>
+          ) : null}
+          {/* ═══ LATER: THE WAY OUT OF A SITTING (founder, 2026-11-29,
+              choosing it over the corner's X) ═══ Ask me another time.
+              Nothing is answered; the card on screen stays due and is asked
+              again in a later sitting. It is the quiet last answer in the
+              bubble's foot now (`sittingLater`, 2026-12-27; it stood on a
+              line of its own under the card). The creature, a press of it,
+              Escape and the platform's back all leave the same way
+              (`leaveReview`). */}
           {!introSays && readingPlaceFree ? (
             <>
               {/* NOT ON AN AGENT'S WALL. Founder, pressing the creature over
@@ -11032,7 +11247,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
               </span>
             </div>
           ) : null}
-          {!(offeredShare && !standingAsAgent) && !mouthOpen && !turning && companionLine ? (
+          {!(offeredShare && !standingAsAgent) && !mouthOpen && !turning && !sittingCard && companionLine ? (
             /* THE SAME WHITE AS THE TOP OF MIND. This bubble wore a lighter
                fill (`--aside`) to step back from the reading; founder,
                2026-10-15: "make all ... the speech bubbles be the same color
@@ -11193,7 +11408,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
               </div>
             </div>
           ) : null}
-          <div ref={measured.charSay} className={`jar-char-say${reviewing && !mouthOpen && !harvestWhy ? ' jar-char-say--review' : ''}`} data-jar-chrome="1" data-jar-interactive="1">
+          <div ref={measured.charSay} className="jar-char-say" data-jar-chrome="1" data-jar-interactive="1">
             {/* WHAT IT THINKS ABOUT YOU, ASKED WHERE YOU ALREADY ARE. The
                 claims page is gone: this is the one thing the product needs
                 from a person and cannot do alone, so it is asked by the thing
@@ -11280,208 +11495,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
                   });
                 }}
               />
-            ) : null}
-            {/* ═══ A SENTENCE OF YOURS, PICKED FROM YOUR DAY ══════════════
-                The same slip and the same gesture as a reading — right keeps
-                it, left lets it go — because the act is the same act: is
-                this mine to hold. What differs is what
-                happens next. A kept candidate becomes an ordinary save; a
-                let-go one asks why, because a collector that only hears
-                "no" cannot pick better tomorrow. */}
-            {reviewing && !mouthOpen && !harvestWhy && harvestQueue[0] ? (
-              /* NOT THE READING'S TONE, ON PURPOSE. Founder, 2026-10-15: type
-                 two needs "a very clear distinction" — these are what the
-                 agent thought mattered, not what WAKA reads in you. So a line
-                 saying your agent noticed it, your own words in italic, and
-                 the agent's colder light with pixel-stepped corners. See
-                 `AgentPick`. */
-              <AgentPick
-                key={`harvest:${harvestQueue[0].id}`}
-                id={harvestQueue[0].id}
-                text={harvestQueue[0].text}
-                /* WHERE IT CAME FROM, BY NAME. Founder, 2026-10-15: "lets say
-                   sth like 'Inferred from your [claude/gpt/etc] MCP [date]'." */
-                source={[
-                  toolName(harvestQueue[0].tool)
-                    ? formatMessage(locale, 'worldHarvestInferred', { tool: toolName(harvestQueue[0].tool)! })
-                    : say('worldHarvestInferredPlain'),
-                  agoWords(Date.parse(harvestQueue[0].createdAt), Date.now(), locale),
-                ].join(' · ')}
-                next={harvestQueue.length > 1}
-                locale={locale}
-                onAnswer={(answer) => {
-                  const candidate = harvestQueue[0]!;
-                  harvestLeavingRef.current.add(candidate.id);
-                  if (answer === 'keep') {
-                    void keepCandidate(candidate, candidate.text).then((kept) => { if (kept) setCharSay(say('worldHarvestKept')); });
-                  } else {
-                    /* LET GO NOW; THE REASON IS A SECOND, OPTIONAL THOUGHT.
-                       The decline lands on the swipe, so a closed tab or an
-                       unanswered "why not" cannot leave the sentence waiting
-                       to be asked again. The reason, if one comes, follows
-                       it — the server takes one reason after a bare decline. */
-                    void declineHarvest(candidate.id).catch(() => undefined);
-                  }
-                }}
-                onLeft={(answer) => {
-                  const candidate = harvestQueue[0]!;
-                  harvestLeavingRef.current.delete(candidate.id);
-                  const comesBack = harvestReturnRef.current.delete(candidate.id);
-                  /* From the queue as it is NOW, not as this render saw it:
-                     a failed keep may have changed it during the trip. */
-                  setHarvestQueue((queue) => {
-                    const rest = queue.filter((row) => row.id !== candidate.id);
-                    return comesBack ? [candidate, ...rest] : rest;
-                  });
-                  if (answer === 'not') setHarvestWhy({ candidate, busy: false, failed: false });
-                }}
-              />
-            ) : null}
-            {reviewing && !mouthOpen && !harvestWhy && !harvestQueue[0] && inspirationReviewQueue[0] && storageScope ? (
-              <InspirationReviewCard key={`${storageScope.profileId}:${inspirationReviewQueue[0].id}`}
-                item={inspirationReviewQueue[0]} profileId={storageScope.profileId} locale={locale} more={toReview>1}
-                onChanged={async choice=>{
-                  verifyReadingRef.current(true);
-                  /* THE CREATURE ANSWERS THE ANSWER (founder, 2026-11-19): it
-                     asked, so it says something back before the next card. */
-                  replyLineRef.current=say(choice==='relevant'?'worldReviewReplyKeep':'worldReviewReplyLetGo');
-                  setCharSay(replyLineRef.current);setReplyBeat(n=>n+1);
-                  if(choice!=='not_relevant')return;
-                  const queueAtSend=queueLoadRef.current;
-                  // Removing support can retire a signal already in this sitting.
-                  // Refresh existing IDs only; never refill the five-card session.
-                  try {
-                    const {claims}=await listClaims({limit:REVIEW_CARD_LIMIT});
-                    if(queueAtSend===queueLoadRef.current&&!standingAsAgentRef.current){
-                      setClaimQueue(queue=>queue.flatMap(row=>{const current=claims.find(fresh=>fresh.id===row.id);return current?[current]:[];}));
-                    }
-                  } catch {
-                    if(queueAtSend===queueLoadRef.current&&!standingAsAgentRef.current){setClaimQueue([]);setReviewLoadFailed(true);}
-                  }
-                }}
-                /* The chat opens on the creature asking this same question,
-                   the inspiration quoted under it (founder, 2026-11-12). */
-                onChat={(question,text)=>{
-                  chatOpener.current={ask:question,quote:text,inspirationId:inspirationReviewQueue[0]!.id,selection:{locale,text:text,source:{kind:'inspiration',id:inspirationReviewQueue[0]!.id,question:'worldInspirationReviewQuestion'}},id:null};chatSwap.current=true;setReviewing(false);
-                  viewNavigationRef.current.write({...EMPTY_VIEW,conversationId:'new'});}}
-                onDone={()=>{const id=inspirationReviewQueue[0]!.id;setInspirationReviewQueue(queue=>queue.filter(row=>row.id!==id));}} />
-            ) : null}
-            {reviewing && !mouthOpen && !harvestWhy && !harvestQueue[0] && !inspirationReviewQueue[0] && claimQueue[0] ? (
-              /* THE SAME SLIP AS YOUR AGENT'S PICK, IN THE OTHER MATERIAL.
-                 Founder, 2026-10-15: "let's have this design for 'keep it or
-                 not it' for the first type of claim too ... better than the
-                 drag upward, drag down." Sideways, with both answers named
-                 under it. What still tells the two apart is who presents it
-                 (here, the creature above; there, your agent) and what the
-                 slip is (WAKA's plain sentence in warm light; there, your own
-                 words quoted in cool). */
-              <ClaimSlip
-                key={claimQueue[0].id}
-                id={claimQueue[0].id}
-                /* ON THE LOW MATERIAL, NOT A BRIGHT SLAB (founder,
-                   2026-11-29, the same law as the review card's): cream is
-                   the bubble's light, and only the creature speaks in it. */
-                className="jar-pick--low"
-                tone="reading"
-                label={claimQueue[0].statement}
-                /* "STILL" AND "ANYMORE" ONLY WHEN IT IS A SECOND ASKING.
-                   Both words presume an earlier yes, and on a reading asked
-                   for the first time there was none (audit f2afcbe2). A first
-                   asking takes the founder's own earlier pair, "True" / "Not
-                   true" (the 2026-10-11 card); a re-ask of an aged yes —
-                   `askedAgain`, the founder's "is this still true?" — keeps
-                   the pair written for it. */
-                labelKeep={say(claimQueue[0].askedAgain ? 'worldStillTrue' : 'worldClaimTrue')}
-                labelNot={say(claimQueue[0].askedAgain ? 'worldNotAnymore' : 'worldNotTrue')}
-                savingLabel={say('worldReviewAnswerSaving')}
-                failureLabel={say('worldReviewAnswerFailed')}
-                /* NO CHAT DOOR ON THE CARD. Founder, 2026-10-15: "remove chat
-                   about it under the claim." The card asks one thing — still
-                   true or not anymore — so `labelChat`/`onChat` are left off,
-                   which also drops the pull-down and ArrowDown into a chat.
-                   (The "Say what's true" receipt after a no went too.) */
-                more={claimQueue.length > 1}
-                /* A TAP GOES DEEPER: the reading and the saves it stands on,
-                   in the same room the top of mind's "built from" opens. */
-                onOpen={() => { void openClaimRoots(claimQueue[0]!); }}
-                onAnswer={(answer) => {
-                  const claim = claimQueue[0]!;
-                  /* Keep is `true`, not is `not_true`, filed now — a judgement
-                     about yourself should not wait on a slip finishing its
-                     trip. `partly` is not reachable from here; see the note
-                     above. */
-                  return sayVerdict(claim.id, answer === 'keep' ? 'true' : 'not_true', undefined, claim.contested, claim.statementRevision) ?? false;
-                  /* NO RECEIPT AFTER A NO. There was one — "Noted. Say what's
-                     true", a door into a chat under the slot — and the
-                     founder took it out, 2026-10-15: "note * say whats true
-                     instead -> remove this flow." The answer is filed; the
-                     next card comes up. */
-                }}
-                onLeft={() => {
-                  /* ═══ THE SITTING ENDS ON SOMETHING ════════════════════
-                     Every product that asks for a run of small judgements
-                     terminates the run on a GIFT rather than a receipt:
-                     Readwise's last card is a bonus highlight, Finch's pet
-                     comes back with a story. WAKA's terminal beat is the
-                     person's own top of mind coming back — the statement
-                     band un-yields when this queue empties — and the line
-                     says what is happening rather than claiming the
-                     sentence on screen has already changed. */
-                  /* By id and functionally: a refetch during the card's trip
-                     must not be overwritten by the queue as it was before. */
-                  const answered = claimQueue[0]?.id;
-                  setClaimQueue((queue) => {
-                    const left = queue.filter((claim) => claim.id !== answered);
-                    if (!left.length) setCharSay(say('worldSittingDone'));
-                    return left;
-                  });
-                }}
-              >
-                <p className="jar-pick-statement">{claimQueue[0].statement}</p>
-                {/* ASKED AGAIN, AND SAYS SO. Founder, 2026-10-15: "is this
-                    still true? ... obviously things go outdated." A reading
-                    you said yes to a season ago comes back; without this
-                    line it would look like WAKA forgot you had answered. The
-                    month is spoken, never printed as a number. */}
-                {claimQueue[0].askedAgain ? (
-                  <p className="jar-pick-source">
-                    {formatMessage(locale, "worldClaimAskedAgain", { month: monthTag(Date.parse(claimQueue[0].askedAgain.lastAnsweredAt), locale) })}
-                  </p>
-                ) : null /* STRIPPED: "You haven't answered this yet." Founder,
-                    2026-11-12: "strip all unnecessary descriptive text across the experience". */}
-                {/* WHERE IT CAME FROM, IN ONE LINE — unchanged. Founder:
-                    "how do we help the user deep dive into what inspirations
-                    led to this ... without overwhelming the space we have?"
-                    The three-line list was tried and rejected ("makes the
-                    page messy"); one line in the proof register the
-                    principles wear, and pressing it opens the archive on
-                    exactly those saves. Absent when the claim arrived with
-                    no sources, because a line claiming nothing is worse than
-                    no line. It is a control inside the card, so the card's
-                    gesture lets it be. */}
-                {claimQueue[0].from?.length ? (
-                  <button type="button" className="jar-pick-from"
-                    onClick={() => {
-                      const claim = claimQueue[0]!;
-                      setSavesFocus({
-                        label: formatMessage(locale, "worldClaimFromCount", { count: claim.from!.length }),
-                        ids: claim.from!.map((row) => row.id),
-                      });
-                      openOverHome('saves');
-                    }}>
-                    {formatMessage(locale, "worldClaimFromCount", { count: claimQueue[0].from.length })}
-                  </button>
-                ) : null}
-              </ClaimSlip>
-            ) : null}
-            {/* ═══ LATER: THE WAY OUT OF A SITTING (founder, 2026-11-29,
-                choosing it over the corner's X) ═══ A quiet word under the
-                answers: ask me another time. Nothing is answered; the card
-                on screen stays due and is asked again in a later sitting.
-                The creature, a press of it, Escape and the platform's back
-                all leave the same way (`leaveReview`). */}
-            {reviewing && !mouthOpen && !harvestWhy ? (
-              <button type="button" className="jar-pick-later" onClick={leaveReview}>{say('worldReviewLater')}</button>
             ) : null}
             {/* ═══ AND THE SEAT DOES NOT SIT THERE EMPTY ═══════════════════
                 Founder, on a bordered box with nothing inside it: "there
@@ -12138,8 +12151,15 @@ const RETRY_READ_LIMIT_MS = 20_000;
                     else setProvPick(e.inspirationId);
                   }}
                 >
-                  <span className="jar-prov-text">{salience(e)}</span>
-                  {e.reason ? <span className="jar-prov-why">{e.reason}</span> : null}
+                  {/* THE SAVE, NEVER THE NOTE ABOUT IT (2026-12-27). Under each
+                      save stood `reason`: what the reading pass wrote to
+                      itself about why it read the save that way, in the
+                      third person. For a picture with no words that note
+                      was all the row held, so the person was shown the
+                      machine's note as if it were their save. A wordless
+                      save is named as a picture. REPLACES the "explainability
+                      pointer" under a ground (Law 4). */}
+                  <span className="jar-prov-text">{e.preview || e.quote ? salience(e) : say("cohortPhoto")}</span>
                 </button>
               ))}
               <ReviewEvidence rows={(prov.reviewSignalIds??[]).flatMap(id=>reviewEvidenceBySignal.get(id)??[])} locale={locale}/>

@@ -3663,22 +3663,6 @@
     animation: none;
   }
 }
-/* "얘가 이걸 만든 이유가 이거다" — the server's own reason, when it gave one.
-   A third register down, so it never competes with the quotation above it. */
-.jar-prov-why {
-  display: block;
-  margin-top: 3px;
-  font-size: var(--t-meta);
-  line-height: 1.5;
-  /* WAS THE LEAST READABLE TEXT IN THE PRODUCT: `--jar-faint` (2.3:1 on this
-     ground) multiplied by `opacity: 0.72`, so about 1.9:1 — prose set below
-     the threshold at which it is text at all. Three quiet-looking decisions,
-     each defensible alone, stacked into invisibility. The italic went with
-     them: hierarchy is size and weight here, never a change of face. */
-  color: var(--jar-muted);
-}
-
-
 }
 
 /* WHERE THIS ONE IS GOING — both words, the chosen one in full ink and the

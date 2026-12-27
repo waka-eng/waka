@@ -6,13 +6,17 @@ import { dateStamp } from '../lib/words';
 import { createPortal } from 'react-dom';
 import { ClaimSlip } from './ClaimSlip';
 import { DialogSurface } from './DialogSurface';
-import { HomeActionIcon } from './HomeActionIcon';
+import { GroundSaves } from './GroundSaves';
 import { SavedPhoto } from './SavedPhoto';
 import { SurfaceHeader } from './SurfaceHeader';
 
 /** A check of the original, visually and semantically separate from a signal verdict. */
-export function InspirationReviewCard({item:initial,profileId,locale,more,onDone,onChanged,onChat}: {
-  item:InspirationRelevance;profileId:string;locale:SupportedLocale;more:boolean;
+export function InspirationReviewCard({item:initial,profileId,locale,later,before,onDone,onChanged,onChat}: {
+  item:InspirationRelevance;profileId:string;locale:SupportedLocale;
+  /** "Later", the quiet last answer in the bubble's foot. */
+  later?:{label:string;onLater:()=>void};
+  /** The creature's reply to the answer before this one. */
+  before?:string;
   onDone:()=>void;onChanged:(choice:RelevanceChoice)=>void | Promise<void>;
   /** "Chat about this": a chat that opens on this same question, the
       inspiration quoted (founder, 2026-11-12). */
@@ -64,34 +68,27 @@ export function InspirationReviewCard({item:initial,profileId,locale,more,onDone
     catch(error){if(saved)return true;if(!alive.current)return false;setFailed(true);if(error instanceof ApiError&&error.status===409)setChanged(true);return false;}
     finally{saving.current=false;if(alive.current)setBusy(false);}
   }
-  return <ClaimSlip id={`${item.id}:${item.reviewVersion}:${item.sourceRevision}`} tone="reading" label={say('worldInspirationReviewQuestion')}
-    more={more} className={photo?'jar-pick--low jar-pick--photo':'jar-pick--low'}
+  const ask=say('worldInspirationReviewQuestion');
+  return <ClaimSlip id={`${item.id}:${item.reviewVersion}:${item.sourceRevision}`} tone="reading" label={ask} later={later} before={before}
     labelKeep={say('worldInspirationStillRelevant')} labelNot={say('worldInspirationNotRelevant')}
-    savingLabel={say('worldReviewAnswerSaving')} failureLabel={say(changed?'worldInspirationReviewChanged':'worldReviewAnswerFailed')}
+    savingLabel={say('worldReviewAnswerSaving')}
     onAnswer={choice=>answer(choice==='keep'?'relevant':'not_relevant')} onLeft={onDone}
-    /* ═══ A CARD YOU SWIPE (founder, 2026-11-12, choosing "Swipe the card"
-       of six) ═══ The card is the inspiration itself, with the next one
-       behind it. Drag it right for Yes, left for Not really; a tap reads it
-       all over the review. Under it: Not really, a round Chat about this,
-       Yes.
-       THE QUESTION IS THE CREATURE'S LINE, SO IT IS IN ITS BUBBLE (founder,
-       2026-11-29, of the cream card with the question loose above it:
-       "ugly"). Home draws it there while this card is up; the slip keeps it
-       as its name for a screen reader. And THE SAVE IS THE OBJECT, NOT A
-       CREAM SLAB: cream is the bubble's light, the one meaning channel, so a
-       second cream surface competed with the creature. A picture is shown
-       whole, lifted off the night by its own soft shadow; words alone sit on
-       the material every sheet wears (`.jar-pick--low` in `claims.css`). */
-    onOpen={changed?undefined:()=>setReading(true)}
-    middle={<button type="button" className="jar-pick-act jar-pick-act--chat" disabled={busy} aria-label={say('worldTalkAboutThis')} title={say('worldTalkAboutThis')}
-      onClick={()=>onChat(say('worldInspirationReviewQuestion'),quoted)}><HomeActionIcon kind="bubble"/></button>}>
-    {/* STRIPPED: "Your inspiration ·" before the date, and the "Tap to read
-        all" hint below. Founder, 2026-11-12: "strip all unnecessary descriptive text across the experience". */}
-    {photo?<SavedPhoto id={photo} className="waka-review-photo"/>:null}{spoken}
-    {words?<blockquote className="jar-pick-statement waka-inspiration-review-text">{words}</blockquote>:null}
-    {label?<p className="jar-pick-source">{label}</p>:null}
-    {/* The date, small and quiet, under what was saved. */}
-    <p className="jar-pick-source">{when}</p>
+    /* ═══ ONE BUBBLE: THE QUESTION, THE SAVE, THE ANSWERS (2026-12-27) ═══
+       The creature asks in its bubble (founder, 2026-11-29), and the save it
+       asks about stands under the question IN that bubble, as a save stands
+       under a top of mind line: the one save card, its words or its
+       picture. A press on it (or Enter) reads it whole over the review; the
+       answers are the bubble's foot. REPLACES the dark slip under the
+       creature, its date line and the round "Chat about this" between the
+       answers: the date is the reader's title, and the chat door is in the
+       reader's foot (Law 5, 2026-12-27). */
+    onOpen={changed?undefined:()=>setReading(true)}>
+    <span className="jar-char-bubble-reading" role="status">{ask}</span>
+    <span className="jar-pick-statement waka-inspiration-review-text">
+      <GroundSaves saves={[{id:item.id,words:words||label||'',photoId:photo}]} locale={locale} whole={!!photo&&!words}
+        onOpen={changed?undefined:()=>setReading(true)}/>
+    </span>
+    {label&&words&&label!==words?<span className="jar-char-bubble-of jar-pick-source">{label}</span>:null}
     {changed?<button type="button" className="waka-inspiration-review-action" disabled={busy} onClick={()=>{
       setBusy(true);void readInspirationRelevance(item.id,profileId).then(fresh=>{if(!alive.current)return;setItem(fresh);setChanged(false);setFailed(false);intent.current=null;}).catch(()=>{if(alive.current)setFailed(true);}).finally(()=>{if(alive.current)setBusy(false);});
     }}>{say('worldInspirationReviewReload')}</button>:null}
@@ -108,13 +105,16 @@ export function InspirationReviewCard({item:initial,profileId,locale,more,onDone
       </div>
       <div className="waka-review-reader-foot">
         <p className="waka-review-reader-ask">{say('worldInspirationReviewQuestion')}</p>
-        <p className="jar-pick-acts">
-          <button type="button" className="jar-pick-act jar-pick-act--not" disabled={busy||changed} onClick={()=>{void answer('not_relevant').then(ok=>{if(ok&&alive.current){setReading(false);onDone();}});}}><span>{say('worldInspirationNotRelevant')}</span></button>
-          <button type="button" className="jar-pick-act jar-pick-act--keep" disabled={busy||changed} onClick={()=>{void answer('relevant').then(ok=>{if(ok&&alive.current){setReading(false);onDone();}});}}><span>{say('worldInspirationStillRelevant')}</span></button>
+        {/* The same question, the same answers in the same order as the
+            bubble's foot: the yes in full ink, the others quiet words. */}
+        <p className="waka-ask-acts">
+          <button type="button" className="waka-ask-act jar-pick-act jar-pick-act--keep" disabled={busy||changed} onClick={()=>{void answer('relevant').then(ok=>{if(ok&&alive.current){setReading(false);onDone();}});}}>{say('worldInspirationStillRelevant')}</button>
+          <button type="button" className="waka-ask-act waka-ask-act--quiet jar-pick-act jar-pick-act--not" disabled={busy||changed} onClick={()=>{void answer('not_relevant').then(ok=>{if(ok&&alive.current){setReading(false);onDone();}});}}>{say('worldInspirationNotRelevant')}</button>
+          <button type="button" className="waka-ask-act waka-ask-act--quiet jar-pick-act" disabled={busy} onClick={()=>onChat(say('worldInspirationReviewQuestion'),quoted)}>{say('worldTalkAboutThis')}</button>
         </p>
-        {failed?<p className="jar-pick-source" role="alert">{say(changed?'worldInspirationReviewChanged':'worldReviewAnswerFailed')}</p>:null}
+        {failed?<p className="waka-ask-failed" role="alert">{say(changed?'worldInspirationReviewChanged':'worldReviewAnswerFailed')}</p>:null}
       </div>
     </DialogSurface>,document.body):null}
-    {failed?<p role="alert">{say(changed?'worldInspirationReviewChanged':'worldReviewAnswerFailed')}</p>:null}
+    {failed&&!reading?<span className="waka-ask-failed" role="alert">{say(changed?'worldInspirationReviewChanged':'worldReviewAnswerFailed')}</span>:null}
   </ClaimSlip>;
 }
