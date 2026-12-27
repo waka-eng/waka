@@ -1008,8 +1008,11 @@ it('stands the creature in the middle of an empty chat, the field asking, and ta
   await act(async()=>root.render(<ConversationPanel key="empty" scope={scope} id={null} locale="en-US" onChoose={choose} onClose={vi.fn()}/>));await tick(0);
   expect(host.querySelector('.chat-creature[data-empty] .waka-companion, .chat-creature[data-empty] > *'),'the empty chat has no creature').toBeTruthy();
   expect(host.querySelector('.chat-creature-says'),'a bubble stands over the creature').toBeNull();
-  /* The question is asked once, by the field. */
-  expect(host.querySelector('footer.chat-composer .chat-bar > .chat-pill textarea')?.getAttribute('placeholder'),'the field does not ask').toBe('What’s on your mind?');
+  /* ONE PLACEHOLDER FOR THE ONE BAR (founder ruling, 2026-12-27, replacing
+     2026-12-26's "the field asks"): the empty chat's field read "What's on
+     your mind?" and every other chat's read "Write here", two wordings for
+     one bar. It is "Write here" in every state now. */
+  expect(host.querySelector('footer.chat-composer .chat-bar > .chat-pill textarea')?.getAttribute('placeholder'),'the bar has a second placeholder').toBe('Write here');
   await type('Something');await click('Send');await tick(0);
   expect(host.querySelector('.chat-creature'),'the creature stayed after a send').toBeNull();
   expect(host.querySelector('footer.chat-composer .chat-bar > .chat-pill textarea')?.getAttribute('placeholder')).toBe('Write here');

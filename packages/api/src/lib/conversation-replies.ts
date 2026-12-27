@@ -1,6 +1,6 @@
 import {embeddingPolicySql,parseEmbeddingPolicy,embeddingPolicyContextIdentity,embeddingCandidateRules} from './embedding-policy.js';
 import {hasCurrentConversationIndex} from './conversation-retrieval.js';
-import {resolveConversationOpening} from './conversation-opening.js';
+import {lineWitnesses,resolveConversationOpening} from './conversation-opening.js';
 import {chargeChatRequest} from './chat-rate-limit.js';
 import {randomUUID} from 'node:crypto';
 import {and,asc,desc,eq,gte,inArray,sql} from 'drizzle-orm';
@@ -436,8 +436,12 @@ async function openerInputFor(db:Reader,profileId:string,conversation:typeof con
      otherwise the save itself and the saves nearest its words. A word
      search, so asking the question costs one call and no lookup. */
   const supports=bound.slice(1).filter(row=>row.kind==='inspiration');
-  const near=supports.length>=2?[]:(await readConversationContext(db,profileId,pinned.text)).inspirations;
-  const saves=[...(pinned.kind==='inspiration'?[pinned]:[]),...supports,...near].filter((row,index,all)=>row.text.trim()&&all.findIndex(other=>other.id===row.id)===index).slice(0,OPENER_SAVES);
+  /* A line home shows alone (fewer than two saves stand under it there, so
+     the chat shows none either, 2026-12-27) is still asked about from the
+     saves its signals were seen in, before any word search. */
+  const witnessed=supports.length<2&&pinned.kind==='top_of_mind_entry'?await lineWitnesses(db,profileId,pinned.id):[];
+  const near=supports.length+witnessed.length>=2?[]:(await readConversationContext(db,profileId,pinned.text)).inspirations;
+  const saves=[...(pinned.kind==='inspiration'?[pinned]:[]),...supports,...witnessed,...near].filter((row,index,all)=>row.text.trim()&&all.findIndex(other=>other.id===row.id)===index).slice(0,OPENER_SAVES);
   if(!saves.length)return null;
   const at=conversation.createdAt.getTime();
   const input:ConversationOpenerInput={preferredLocale:owner?.locale==='ko-KR'?'ko-KR':'en-US',subject:{kind:pinned.kind,text:pinned.text.slice(0,1200)},
