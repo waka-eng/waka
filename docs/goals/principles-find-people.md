@@ -90,7 +90,7 @@ fail (`.claude/commands/goal.md`).
 ### Phase 2. Keep the trade-off
 
 - **Work**: store the passed-over option and the exception the gate already
-  accepted (`principles.over`, `principles.unless`, migration `0134`,
+  accepted (`principles.over`, `principles.unless`, migration `0133`,
   additive), cleared when the owner rewrites the sentence; served to the
   owner only.
 - **Gate**: `pnpm db:check`, `generation-doc.test.ts` and the principle flow
@@ -318,7 +318,7 @@ do: pass. (c) fixture counts locked: pass. **Phase 1 passes.**
 **Gate, named before the work:** every phase 1 number unchanged, and the
 share of minted principles with a stored grounded trade-off countable.
 
-**What changed.** Migration `0134_principle_tradeoff.sql`, additive:
+**What changed.** Migration `0133_principle_tradeoff.sql`, additive:
 `principles.chosen_over` and `principles.unless_when`, nullable text, each at
 most 80 characters, an exception never without its option (three checks).
 The columns are named for what they hold because `over` is a SQL word. A
@@ -358,11 +358,9 @@ not carry it; the owner's rewrite clears it; the export carries it; and in
 `pod-lasting.db.test.ts` no member, bystander or organizer response contains
 a principle, its option or its exception. 144 tests in 13 suites.
 
-**One thing red until another branch lands.** `fresh-migrate.db.test.ts`
-("no gaps") fails on this branch alone, because 0133 belongs to a branch
-that has not landed: the file is 0134 by the lead's decision. When 0133 is
-on `dev`, this file sits at its own index and the test passes; this
-migration's snapshot then needs its `prevId` pointed at 0133's.
+The file was first numbered 0134 for a 0133 that no branch held; it is
+0133, directly after `0132_pod_lasting`, and `fresh-migrate.db.test.ts`
+passes whole.
 
 **Gate.** Phase 1 numbers unchanged: pass. Share countable: pass.
 **Phase 2 passes.**
