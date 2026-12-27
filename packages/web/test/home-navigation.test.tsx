@@ -390,6 +390,46 @@ it('keeps the selected principle and its route after editing, so Back returns to
   expect(updatePrinciple).toHaveBeenCalledWith('principle-one','Leave unhurried time for thought.', expect.objectContaining({ profile: VIEWER_ID }));
   await navigate(-1);expect(location.pathname+location.search).toBe('/');
 });
+/* WHAT THEIR OWN WORDS WIN OVER (goal principles-find-people, phase 4). One
+   quiet line on the rewrite form: theirs to fill or leave, never pre-filled
+   with anything WAKA wrote, and read back under their sentence once saved. */
+it('the rewrite form offers one optional line for what the words win over, sends only what they typed, and shows it back',async()=>{
+  const own={id:'principle-one',statement:'Leave room for thought.',statementRevision:'4',type:'maxim',state:'held',origin:'minted',rank:0,locked:true,heldSince:'2026-10-03T12:00:00Z',conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[]} as ApiPrinciple;
+  /* The second was written by WAKA and carries a grounded option: that is never put in the field. */
+  principleState.rows=[own,{...own,id:'principle-two',statement:'Small tools over the platform.',rank:1,locked:false,chosenOver:'the platform',chosenOverByOwner:false}];
+  vi.mocked(updatePrinciple).mockImplementation(async(id,text,options)=>{principleState.rows=principleState.rows.map(row=>row.id===id?{...row,statement:text,locked:true,
+    chosenOver:options?.chosenOver??null,chosenOverByOwner:Boolean(options?.chosenOver)}:row);return principleState.rows[0]!;});
+  world=await mountWorld(FACTS,{routerTools:<RouterTools/>});await settle();await navigate('/principles/principle-one');
+  const overLine=()=>world.container.querySelector('[data-principle-over-line]')?.textContent??null;
+  const field=()=>world.container.querySelector<HTMLInputElement>('input[data-principle-over]')!;
+  const type=async(text:string)=>act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(field(),text);field().dispatchEvent(new Event('input',{bubbles:true}));});
+  const save=async()=>{await act(async()=>[...world.container.querySelectorAll<HTMLButtonElement>('.jar-principles-list button')].find(button=>button.textContent==='Save')!.click());await settle();};
+  const edit=async()=>{await act(async()=>world.container.querySelector<HTMLButtonElement>('[aria-label="Edit"]')!.click());};
+  expect(overLine(),'a line stood under a sentence with nothing typed').toBeNull();
+  await edit();
+  expect(world.container.querySelectorAll('input[data-principle-over]'),'the ask stood more than once').toHaveLength(1);
+  expect(field().value).toBe('');
+  expect(field().placeholder).toBe('What does this win over?');
+  expect(field().required).toBe(false);
+  expect(field().maxLength).toBe(80);
+  /* left empty: the save it always was, and nothing is said about it */
+  await save();
+  expect(vi.mocked(updatePrinciple).mock.calls.at(-1)![2]).not.toHaveProperty('chosenOver');
+  expect(world.container.querySelector('[role="alert"]'),'an empty line was treated as a mistake').toBeNull();
+  /* typed: sent as typed, and read back under their sentence */
+  await edit();await type('  a full calendar ');await save();
+  expect(updatePrinciple).toHaveBeenLastCalledWith('principle-one','Leave room for thought.',expect.objectContaining({profile:VIEWER_ID,chosenOver:'a full calendar'}));
+  expect(overLine()).toBe('Over a full calendar');
+  /* opened again it holds their own answer; emptied, theirs is taken away */
+  await edit();expect(field().value).toBe('a full calendar');
+  await type('');await save();
+  expect(vi.mocked(updatePrinciple).mock.calls.at(-1)![2]).toMatchObject({chosenOver:null});
+  expect(overLine()).toBeNull();
+  /* a sentence WAKA wrote: its grounded option is neither shown as theirs nor put in their field */
+  await navigate('/principles/principle-two');
+  expect(overLine()).toBeNull();
+  await edit();expect(field().value,'WAKA filled the line').toBe('');
+});
 it('shows principle management only after choosing the words to read',async()=>{
   principleState.rows=[{id:'principle-one',statement:'Leave room for thought.',type:'maxim',state:'held',origin:'declared',rank:0,locked:true,heldSince:null,conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[]}];
   world=await mountWorld(FACTS,{initialEntries:['/?view=sky'],routerTools:<RouterTools/>});await settle();
