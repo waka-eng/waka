@@ -12782,7 +12782,13 @@ const RETRY_READ_LIMIT_MS = 20_000;
            they belong. */
         account={auth?.account ? { name: auth.profile?.name, email: auth.account.email } : null}
         settings={settingsCard}
-        onSignOut={auth ? () => { void auth.logout(); } : undefined}
+        /* LEAVING RETURNS YOU TO THE DOOR YOU CAME IN BY (desktop audit,
+           2026-12-27, SET-07). Sign out only ended the session, and the
+           guard read a signed-out visitor at "/" as a first arrival, so
+           somebody who had just signed out met "Hello, I'm WAKA ... Get
+           started". The address goes to the sign-in door in the same press
+           that ends the session, so no other screen is drawn between. */
+        onSignOut={auth ? () => { navigate("/login", { replace: true }); void auth.logout(); } : undefined}
         /* AND HIDDEN WHILE A SAVED NOTE IS OPEN, which `mouthOpen` already
            does for a new one. Founder: "it should go to the same exact UI
            as when I'm creating a new inspiration." A note is a page you are

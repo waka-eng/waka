@@ -1,5 +1,4 @@
 import { t, type SupportedLocale } from "../lib/locales";
-import { SurfaceHeader } from "./SurfaceHeader";
 
 // Explain the actions in the order a new user encounters them.
 const STEPS = [
@@ -9,30 +8,27 @@ const STEPS = [
   { title: "worldHowPrinciplesTitle", body: "worldHowPrinciplesBody" },
 ] as const;
 
-export function HowItWorksPanel({ locale, onClose }: { locale: SupportedLocale; onClose: () => void }): JSX.Element {
-  const say = (key: Parameters<typeof t>[1]) => t(locale, key);
-  return (
-    <div className="waka-about" role="group" aria-label={say("worldHowItWorksTitle")}>
-      <SurfaceHeader locale={locale} back={{ kind: "close", onBack: onClose }} title={say("worldHowItWorksTitle")} />
-      <HowItWorksBody locale={locale} />
-    </div>
-  );
-}
-
 /** The steps alone: Settings shows them as its own sub-page, under its own
     header, so "<" goes back to Settings (founder, 2026-11-27: "there's no way
-    to go back. We can only close it and then open it again"). */
+    to go back. We can only close it and then open it again").
+    THEY ARE ROWS OF THE ONE LIST (desktop audit, 2026-12-27, SET-02): four
+    bold headings over small lines were a fifth layout under one menu. Each
+    step is a row now, its name over its line, as Account's row is a name
+    over an address. The card that hung from home's corner (`HowItWorksPanel`)
+    had no door left since 2026-11-26 and is gone. */
 export function HowItWorksBody({ locale }: { locale: SupportedLocale }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   return (
-      <div className="waka-about-content">
+      <div className="waka-about-content waka-settings-section waka-settings-block">
       {/* STRIPPED: the lead line restating the title, and the "One
           companion, your memory" entry below. Founder, 2026-11-12:
           "strip all unnecessary descriptive text across the experience". */}
-      <ol className="waka-about-steps">
-        {STEPS.map(step => <li key={step.title}>
-          <h3>{say(step.title)}</h3>
-          <p>{say(step.body)}</p>
+      <ol className="waka-about-steps waka-settings-list">
+        {STEPS.map(step => <li key={step.title} className="waka-settings-row waka-settings-me">
+          <span className="waka-settings-me-text">
+            <h3>{say(step.title)}</h3>
+            <span className="waka-settings-me-email">{say(step.body)}</span>
+          </span>
         </li>)}
       </ol>
       </div>

@@ -31,7 +31,6 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import { HowItWorksPanel } from "./HowItWorksPanel";
 import { ConnectPanel, SettingsPanel, type SettingsPanelProps } from "./SettingsPanel";
 import { t, type MessageKey, type SupportedLocale } from "../lib/locales";
 import { SurfaceHeader } from "./SurfaceHeader";
@@ -177,7 +176,7 @@ export function Menu({ locale, items, current, left, actions, account, settings,
    * card away, which is also what a person expects from two buttons 44px
    * apart.
    */
-  const [corner, setCorner] = useState<null | "settings" | "info" | "connect">(null);
+  const [corner, setCorner] = useState<null | "settings" | "connect">(null);
   useEffect(() => { if (reopenSettings) setCorner("settings"); }, [reopenSettings]);
   const account_open = corner === "settings";
   useEffect(() => {
@@ -403,19 +402,29 @@ export function Menu({ locale, items, current, left, actions, account, settings,
             Everything that genuinely needs a page is one press further. */}
         {corner ? (
           <>
-            {/* FULL-SCREEN, AND NOT AIMED AT. The same reasoning the list's
-                scrim carries: "a way out you have to aim at is not one." It
-                is a button rather than a div so it is a real press target
-                with a real handler, and `aria-hidden` + `tabIndex={-1}` keep
-                it out of the reading order — Escape is the keyboard's way
-                out, and it now hands focus back to the trigger. */}
-            <button
-              type="button"
-              className="waka-menu-scrim"
-              aria-hidden="true"
-              tabIndex={-1}
-              onClick={close}
-            />
+            {/* ═══ SETTINGS IS A PAGE, IN THE BAR'S COLUMN (desktop audit,
+                2026-12-27, SET-01, the walk's P0: "Settings is a 414px box
+                in the top-right corner while its Back sits 780px away at
+                the bottom-left, on every settings page") ═══ The card hung
+                from the cog (x 1009 to 1423 at 1440) over a home dimmed to
+                30%, so two screens were read at once, and its one way out
+                stood at the other end of the window on the bar's line
+                (x 440). `.waka-account` is the page now: the night's own
+                ground over the whole window, its words in the bar's column
+                on the centre line, its title the first line at the column's
+                left edge, and "<" at the left end of the bar's line, as the
+                past chats and Principles leave.
+
+                THE PRESS-AWAY SCRIM WENT WITH THE CARD. It was a full-screen
+                button behind a 26rem card ("a way out you have to aim at is
+                not one"); a page covers the window, so there is nowhere to
+                press away TO (`dismissal-ledger.test.ts` says the same of
+                every `.waka-page`), and a button nothing can reach is a
+                handler no press can run (Law 8). The ways out are the "<"
+                and Escape, which call one handler. Replaces "a dropdown, not
+                a new page" (2026-10, "how do I kind of make it more of a
+                drop down ... rather than a new page") and the right-hand X
+                of 2026-11-27, under the standing permission of 2026-12-26. */}
           {/* ═══ ONE PAINTED SURFACE, TWO THINGS SAID ON IT ═══════════
               `.waka-account` is the corner's popover surface — the border,
               the raised ground, the measure, the bound that keeps it on a
@@ -436,15 +445,11 @@ export function Menu({ locale, items, current, left, actions, account, settings,
               semantics and the surface supplies the paint. The bare
               name-and-address check really IS a note, and keeps it. */}
           {corner === "connect" ? (
-            <span className="waka-account waka-account--settings waka-account--connect">
+            <span className="waka-account" data-held-scroller="">
               <ConnectPanel locale={locale} back="back" onClose={() => void changeCorner("settings")} />
             </span>
-          ) : corner === "info" ? (
-            <span className="waka-account waka-account--about">
-              <HowItWorksPanel locale={locale} onClose={close} />
-            </span>
           ) : settings ? (
-            <span className="waka-account waka-account--settings">
+            <span className="waka-account" data-held-scroller="">
               {/* THE PANEL OWNS ITS ONE HEADER: Close at its root, Back on a
                   sub-page (one level up). Escape calls the same handler. */}
               <SettingsPanel {...settings} locale={locale}
@@ -461,7 +466,7 @@ export function Menu({ locale, items, current, left, actions, account, settings,
                are and nothing else, so the corner a person reaches for to
                leave could not leave. It is a group, not a note, once it
                holds a control — a note is static commentary. */
-            <span className="waka-account" role={onSignOut ? "group" : "note"}
+            <span className="waka-account" data-held-scroller="" role={onSignOut ? "group" : "note"}
               aria-label={onSignOut ? t(locale, "worldSettingsOpen") : undefined}>
               <SurfaceHeader locale={locale} back={{ kind: "close", onBack: close }} />
               {account?.name ? <span className="waka-account-name">{account.name}</span> : null}

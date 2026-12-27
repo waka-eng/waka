@@ -50,12 +50,26 @@ export interface SettingsPanelProps {
 }
 
 /** The current Settings subpage; null is the overview. */
-type Open = null | "account" | "sessions" | "password" | "danger" | "info" | "terms" | "privacy";
+type Open = null | "account" | "sessions" | "password" | "danger" | "intro" | "info" | "terms" | "privacy";
 /* PROGRESSIVE DISCLOSURE (founder, 2026-11-27: "use more progressive
    disclosure"): everything about you sits behind one Account row, and its
    own pages step back to it, not to the overview. */
-const PARENT: Record<Exclude<Open, null>, Open> = { account: null, info: null, terms: null, privacy: null, password: "account", sessions: "account", danger: "account" };
+const PARENT: Record<Exclude<Open, null>, Open> = { account: null, intro: null, info: null, terms: null, privacy: null, password: "account", sessions: "account", danger: "account" };
+const TITLE: Record<Exclude<Open, null>, Parameters<typeof t>[1]> = {
+  account: "settingsGroupAccount", sessions: "profileSessionsTitle", password: "profileChangePassword", danger: "profileDelete",
+  intro: "settingsIntroductions", info: "worldHowItWorksTitle", terms: "legalTermsLink", privacy: "legalPrivacyLink",
+};
 
+/* ═══ EVERY PAGE UNDER SETTINGS IS ONE GROUPED LIST (desktop audit,
+   2026-12-27, SET-02: "five layouts under one menu, and three button looks
+   that exist nowhere else") ═══ The root and Account were the grouped list;
+   Devices was bare hairlined rows, Password and Delete a loose sentence over
+   an outlined pill, How it works bold headings, Developer grey filled pills.
+   Now each page is the one list (`.waka-settings-list`), and what a page
+   commits or destroys is the LAST ROW of its group, a word in full ink with
+   no box (the fourth of the five looks, six-laws Law 5). A confirm asks in
+   the row's own place, Cancel beside the act. A word that acts on one row
+   (a device's Sign out, a passkey's Remove) stands at that row's end. */
 export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
   const say = useCallback((key: Parameters<typeof t>[1]) => t(props.locale, key), [props.locale]);
   const [open, setOpen] = useState<Open>(null);
@@ -80,21 +94,17 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
   }, []);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  /* The same elements are rows in the overview and pages when one is open. */
-  const groups = <SettingsGroups open={open} setOpen={setOpen} say={say} locale={props.locale} />;
-  const danger = <DangerGroup open={open} setOpen={setOpen} say={say}
-    confirmDelete={confirmDelete} setConfirmDelete={setConfirmDelete} deleting={deleting}
-    onDelete={() => {
-      setDeleting(true);
-      void props.onDeleteAccount().finally(() => { if (alive.current) setDeleting(false); });
-    }} />;
+  const intro = useIntroductions();
+  const row = (id: Exclude<Open, null>, label: string, quiet = false) => (
+    <button type="button" className={`waka-settings-row${quiet ? " waka-settings-delete" : ""}`} data-settings-target={id} onClick={() => setOpen(id)}>{label}</button>
+  );
 
   return (
     <div ref={panel} className="waka-settings" role="group" aria-label={say("worldSettingsOpen")}>
       <SurfaceHeader locale={props.locale}
         back={{ kind: open === null ? "close" : "back", onBack: stepUp }}
         titleRef={heading}
-        title={say(open === "account" ? "settingsGroupAccount" : open === "sessions" ? "profileSessionsTitle" : open === "password" ? "profileChangePassword" : open === "danger" ? "profileDelete" : open === "info" ? "worldHowItWorksTitle" : open === "terms" ? "legalTermsLink" : open === "privacy" ? "legalPrivacyLink" : "worldSettingsOpen")} />
+        title={say(open === null ? "worldSettingsOpen" : TITLE[open])} />
       <div className="waka-settings-content" key={open ?? "overview"}>
       {/* ═══ ONE LIST, ONE ROW (founder, 2026-12-26, of this screen: "I took
           screenshots of all the things that look 'off'"; "Every single text
@@ -106,7 +116,7 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
           Replaces "four blocks, each its own" (2026-11-27), the group
           headings (2026-11-26) and the arrow that left Settings for Trash
           (2026-11-27). Everything that was here is here. */}
-      {open === null ? <>
+      {open === null ? (
       <section className="waka-settings-section waka-settings-block" aria-label={say("worldSettingsOpen")}>
         <div className="waka-settings-list">
           <button type="button" className="waka-settings-row waka-settings-me" data-settings-target="account" onClick={() => setOpen("account")}>
@@ -116,7 +126,13 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
             </span>
           </button>
           <ProfileExportControl locale={props.locale} />
-          <IntroductionsControl locale={props.locale} />
+          {/* A ROW IS ONE LINE (desktop audit, 2026-12-27, SET-08): the
+              introductions switch stood here with two lines of what is
+              shared under it, a paragraph inside a list of words. The row
+              opens its page now, and the sentence stands there beside the
+              switch it is about, so it is read where the choice is made.
+              Shown where the feature is offered, and always while it is on. */}
+          {intro.shown ? row("intro", say("settingsIntroductions")) : null}
           {/* THE LASTING DOOR IN (goal: principles-as-context, Phase 5). The
               day-one ask comes once; after it, screenshots and notes saved
               elsewhere had no way in but the notepad, where files join one
@@ -129,31 +145,31 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
           {props.onOpenTrash ? <button type="button" className="waka-settings-row" onClick={() => { props.onClose(); props.onOpenTrash?.(); }}>
             {say("worldDeletedShelf")}
           </button> : null}
-          <Group id="info" open={open} setOpen={setOpen} label={say("worldHowItWorksTitle")}><HowItWorksBody locale={props.locale} /></Group>
+          {row("info", say("worldHowItWorksTitle"))}
           {/* In Settings, as pages with "<" back (no dead end). */}
-          <Group id="terms" open={open} setOpen={setOpen} label={say("legalTermsLink")}><Suspense fallback={null}><LegalArticle kind="terms" /></Suspense></Group>
-          <Group id="privacy" open={open} setOpen={setOpen} label={say("legalPrivacyLink")}><Suspense fallback={null}><LegalArticle kind="privacy" /></Suspense></Group>
+          {row("terms", say("legalTermsLink"))}
+          {row("privacy", say("legalPrivacyLink"))}
+          {/* THE TOOLS A DEVELOPER CONNECTS (Claude Code, Codex, their keys,
+              the browser button) are a row of the list (desktop audit,
+              2026-12-27, SET-08). It hung under the group as a 13px grey
+              word, a second kind of thing on a page of rows. It is the last
+              door of the list; Sign out, the way out, closes it. Replaces
+              "one quiet word at the very foot" (2026-12-26). */}
+          {props.onDeveloper ? <button type="button" className="waka-settings-row" data-settings-developer onClick={props.onDeveloper}>
+            {say("settingsDeveloper")}
+          </button> : null}
           <button type="button" className="waka-settings-row waka-account-out" onClick={() => { props.onClose(); props.onSignOut(); }}>
             {say("worldSignOutLower")}
           </button>
         </div>
       </section>
-      {/* THE TOOLS A DEVELOPER CONNECTS (Claude Code, Codex, their keys, the
-          browser button) left home's corner for one quiet word at the very
-          foot: a student never needs them, and whoever does finds them here. */}
-      {props.onDeveloper ? <button type="button" className="waka-settings-quiet" data-settings-developer onClick={props.onDeveloper}>
-        {say("settingsDeveloper")}
-      </button> : null}
-      </> : open === "account" ? <>
-      {/* ═══ ONE LIST, AS SETTINGS IS (the second whole-flow walk, 2026-12-26) ═══
+      ) : open === "account" ? (
+      /* ═══ ONE LIST, AS SETTINGS IS (the second whole-flow walk, 2026-12-26) ═══
           "Placement should also optimize for simplicity and beauty and
-          consistent across entire experience." Settings was one divided
-          list, this page three bordered fields over two more lists, and
-          Developer two cards. All three are the one list now: here the
-          address, the name and the language are rows of it (a small label
-          over the value, the field with no box of its own), then devices,
-          password and, last and quieter, delete. Every control is where it
-          was. */}
+          consistent across entire experience." Here the address, the name
+          and the language are rows of the list (a small label over the
+          value, the field with no box of its own), then the passkeys, then
+          devices, password and, last and quieter, delete. */
       <section className="waka-settings-section waka-settings-block" aria-label={say("settingsGroupAccount")}>
         <div className="waka-settings-list">
           {/* WHO THIS IS. Not editable: the address identifies the account
@@ -180,71 +196,59 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
               ))}
             </select>
           </label>
-          {groups}
+          <PasskeysControl locale={props.locale} />
+          {row("sessions", say("profileSessionsTitle"))}
+          {row("password", say("profileChangePassword"))}
           {/* DELETE ACCOUNT AT THE VERY BOTTOM OF ACCOUNT, as iOS keeps it: never
               on the overview, one page and two presses away. */}
-          {danger}
+          {row("danger", say("profileDelete"), true)}
         </div>
         {props.failed ? (
-          <span className="waka-account-failed" role="alert">{say("profileSaveError")}</span>
+          <p className="waka-account-failed" role="alert">{say("profileSaveError")}</p>
         ) : null}
       </section>
-      <PasskeysControl locale={props.locale} />
-      </> : <>{groups}{danger}<Group id="info" open={open} setOpen={setOpen} label={say("worldHowItWorksTitle")}><HowItWorksBody locale={props.locale} /></Group>
-        <Group id="terms" open={open} setOpen={setOpen} label={say("legalTermsLink")}><Suspense fallback={null}><LegalArticle kind="terms" /></Suspense></Group>
-        <Group id="privacy" open={open} setOpen={setOpen} label={say("legalPrivacyLink")}><Suspense fallback={null}><LegalArticle kind="privacy" /></Suspense></Group></>}
+      ) : open === "sessions" ? <div className="waka-settings-body"><ProfileConnections locale={props.locale} /></div>
+        : open === "password" ? <PasswordChangeForm locale={props.locale} />
+        : open === "danger" ? (
+      /* ═══ THE ONE IRREVERSIBLE ACT, LAST AND TWICE-PRESSED ═════════════
+          Behind Account, behind its own page, behind a second press. A
+          destructive confirm always offers Cancel (nav system R8), beside
+          the act, in the row the act stood in. */
+      <div className="waka-settings-body">
+        <section className="waka-settings-section waka-settings-block" aria-label={say("profileDelete")}>
+          <div className="waka-settings-list">
+            <p className="waka-settings-note">{say("profileDeleteHint")}</p>
+            {confirmDelete && !deleting ? <div className="waka-settings-row waka-settings-pair">
+              <button type="button" className="waka-over-clear waka-settings-cancel" onClick={() => setConfirmDelete(false)}>{say("profileConnectionCancel")}</button>
+              <button type="button" className="waka-over-clear" data-settings-commit
+                onClick={() => {
+                  setDeleting(true);
+                  void props.onDeleteAccount().finally(() => { if (alive.current) setDeleting(false); });
+                }}>{say("worldDeleteItAnyway")}</button>
+            </div> : <button type="button" className="waka-settings-row" data-settings-commit disabled={deleting}
+              onClick={() => setConfirmDelete(true)}>
+              {say(deleting ? "profileRemoving" : "profileDelete")}
+            </button>}
+          </div>
+        </section>
+      </div>
+      ) : open === "intro" ? (
+      <div className="waka-settings-body">
+        <section className="waka-settings-section waka-settings-block" aria-label={say("settingsIntroductions")}>
+          <div className="waka-settings-list">
+            <p className="waka-settings-note">{say("introSettingsFine")}</p>
+            {/* One row that names its act: turn on, or turn off. */}
+            <button type="button" className="waka-settings-row" data-settings-commit disabled={intro.busy || !intro.state} aria-pressed={intro.state?.enabled ?? false} onClick={intro.flip}>
+              {say(intro.state?.enabled ? "introTurnOff" : "introTurnOn")}
+            </button>
+          </div>
+          {intro.failed ? <p className="waka-account-failed" role="alert">{say("introChangeFailed")}</p> : null}
+        </section>
+      </div>
+      ) : open === "info" ? <div className="waka-settings-body"><HowItWorksBody locale={props.locale} /></div>
+        : <div className="waka-settings-body"><Suspense fallback={null}><LegalArticle kind={open === "terms" ? "terms" : "privacy"} /></Suspense></div>}
       </div>
     </div>
-  );
-}
-
-function SettingsGroups({ open, setOpen, say, locale }: {
-  open: Open;
-  setOpen: (next: Open) => void;
-  say: (key: Parameters<typeof t>[1]) => string;
-  locale: SupportedLocale;
-}): JSX.Element {
-  return <>
-      <Group id="sessions" open={open} setOpen={setOpen} label={say("profileSessionsTitle")}>
-        <ProfileConnections locale={locale} />
-      </Group>
-
-      <Group id="password" open={open} setOpen={setOpen} label={say("profileChangePassword")}>
-        <PasswordChangeForm locale={locale} />
-      </Group>
-  </>;
-}
-
-function DangerGroup({ open, setOpen, say, confirmDelete, setConfirmDelete, deleting, onDelete }: {
-  open: Open;
-  setOpen: (next: Open) => void;
-  say: (key: Parameters<typeof t>[1]) => string;
-  confirmDelete: boolean;
-  setConfirmDelete: (value: boolean) => void;
-  deleting: boolean;
-  onDelete: () => void;
-}): JSX.Element | null {
-  return (
-      /* ═══ THE ONE IRREVERSIBLE ACT, LAST AND TWICE-PRESSED ═════════════
-          At the foot, behind a disclosure, behind a second press. The page
-          this replaces had it behind a disclosure too and that part was
-          right. */
-      <Group id="danger" open={open} setOpen={setOpen} label={say("profileDelete")}>
-        <p className="waka-settings-note">{say("profileDeleteHint")}</p>
-        {/* A DESTRUCTIVE CONFIRM ALWAYS OFFERS CANCEL (nav system R8), as
-            every other confirm in the product does. */}
-        <div className="waka-session-actions">
-          {confirmDelete && !deleting ? <button type="button" className="waka-settings-erase"
-            onClick={() => setConfirmDelete(false)}>{say("profileConnectionCancel")}</button> : null}
-          <button type="button" className="waka-settings-erase" disabled={deleting}
-            onClick={() => {
-              if (!confirmDelete) { setConfirmDelete(true); return; }
-              onDelete();
-            }}>
-            {say(deleting ? "profileRemoving" : confirmDelete ? "worldDeleteItAnyway" : "profileDelete")}
-          </button>
-        </div>
-      </Group>
   );
 }
 
@@ -255,9 +259,16 @@ function PasswordChangeForm({ locale }: { locale: SupportedLocale }): JSX.Elemen
   const busy = useRef(false);
   const [submitting, setSubmitting] = useState(false);
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
+  /* NOTHING TO SEND UNTIL BOTH ARE TYPED (desktop audit, 2026-12-27, SET-03).
+     The fields were `required`, so an empty press raised the browser's own
+     bubble, white with an orange mark and in the browser's language, inside
+     a Korean product. The form takes no browser validation now: the act is
+     dim until both fields hold something, and what the server refuses is
+     said in the page's one trouble line. */
+  const ready = currentPassword.length > 0 && newPassword.length > 0;
 
   const submit = async () => {
-    if (busy.current) return;
+    if (busy.current || !ready) return;
     busy.current = true;
     setSubmitting(true);
     setNotice(undefined);
@@ -279,24 +290,24 @@ function PasswordChangeForm({ locale }: { locale: SupportedLocale }): JSX.Elemen
     }
   };
 
-  return <form className="waka-settings-body" aria-busy={submitting}
+  return <form className="waka-settings-body" aria-busy={submitting} noValidate
     onSubmit={event => { event.preventDefault(); void submit(); }}>
     <div className="waka-settings-section waka-settings-block"><div className="waka-settings-list">
       <label className="waka-account-field waka-settings-field">
         <span>{say("profileCurrentPassword")}</span>
-        <input type="password" autoComplete="current-password" required maxLength={200}
+        <input type="password" autoComplete="current-password" maxLength={200}
           value={currentPassword} disabled={submitting} onChange={event => setCurrentPassword(event.currentTarget.value)} />
       </label>
       <label className="waka-account-field waka-settings-field">
         <span>{say("profileNewPassword")}</span>
-        <input type="password" autoComplete="new-password" required minLength={8} maxLength={200}
+        <input type="password" autoComplete="new-password" maxLength={200}
           value={newPassword} disabled={submitting} onChange={event => setNewPassword(event.currentTarget.value)} />
       </label>
-    </div></div>
-    <p className="waka-settings-note">{say("profilePasswordRevokesSessions")}</p>
-    {notice ? <p className="waka-settings-note" role={notice === "profilePasswordChanged" ? "status" : "alert"}>{say(notice)}</p> : null}
-    <div className="waka-session-actions">
-      <button type="submit" className="waka-settings-erase" disabled={submitting}>{say("profileChangePassword")}</button>
+      <button type="submit" className="waka-settings-row" data-settings-commit disabled={submitting || !ready}>{say("profileChangePassword")}</button>
+    </div>
+    {notice && notice !== "profilePasswordChanged" ? <p className="waka-account-failed" role="alert">{say(notice)}</p> : null}
+    {/* What the change does elsewhere, until it has been done; then that it was. */}
+    <p className="waka-settings-note" role={notice === "profilePasswordChanged" ? "status" : undefined}>{say(notice === "profilePasswordChanged" ? notice : "profilePasswordRevokesSessions")}</p>
     </div>
   </form>;
 }
@@ -373,16 +384,15 @@ function ProfileExportControl({ locale }: { locale: SupportedLocale }) {
 
 /**
  * INTRODUCTIONS, WHERE THE OTHER PRIVACY CONTROLS LIVE (design "Agent
- * introductions", approved 2026-11-27). One row that names its act: turn
- * on, or turn off. Shown where the feature is offered, and always while it
- * is on, so withdrawing never depends on the feature being offered.
+ * introductions", approved 2026-11-27). Read when Settings opens, and again
+ * whenever home's bubble flips the switch, so the page never offers the act
+ * that was just done. Its row stands where the feature is offered, and
+ * always while it is on, so withdrawing never depends on being offered.
  */
-function IntroductionsControl({ locale }: { locale: SupportedLocale }): JSX.Element | null {
+function useIntroductions(): { state: { available: boolean; enabled: boolean } | null; shown: boolean; busy: boolean; failed: boolean; flip: () => void } {
   const [state, setState] = useState<{ available: boolean; enabled: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  /* Read on open, and again whenever home's bubble flips the switch, so the
-     row never offers the act that was just done. */
   useEffect(() => {
     let live = true;
     const read = (event?: Event) => (event as CustomEvent<{ source?: string }> | undefined)?.detail?.source === "settings" ? undefined : void fetchIntroductions()
@@ -391,8 +401,8 @@ function IntroductionsControl({ locale }: { locale: SupportedLocale }): JSX.Elem
     window.addEventListener(INTRODUCTIONS_CHANGED, read);
     return () => { live = false; window.removeEventListener(INTRODUCTIONS_CHANGED, read); };
   }, []);
-  if (!state || (!state.available && !state.enabled)) return null;
   const flip = () => {
+    if (!state) return;
     const enabled = !state.enabled;
     setBusy(true); setFailed(false);
     /* Home hears it too, so its bubble never speaks for the old switch. */
@@ -402,15 +412,7 @@ function IntroductionsControl({ locale }: { locale: SupportedLocale }): JSX.Elem
     })
       .catch(() => setFailed(true)).finally(() => setBusy(false));
   };
-  return (
-    <div className="waka-settings-introductions">
-      <button type="button" className="waka-settings-row" disabled={busy} aria-pressed={state.enabled} onClick={flip}>
-        {t(locale, state.enabled ? "introTurnOff" : "introTurnOn")}
-      </button>
-      <p className="waka-settings-note">{t(locale, "introSettingsFine")}</p>
-      {failed ? <p className="waka-account-failed" role="alert">{t(locale, "introChangeFailed")}</p> : null}
-    </div>
-  );
+  return { state, shown: Boolean(state && (state.available || state.enabled)), busy, failed, flip };
 }
 
 /**
@@ -419,6 +421,12 @@ function IntroductionsControl({ locale }: { locale: SupportedLocale }): JSX.Elem
  * none. The last way into an account (no password, no Google, no address)
  * is refused by the server, and said so here. No dates: states render,
  * numerals never.
+ *
+ * A ROW NAMES ITS THING, AND ITS ACT IS A WORD AT THE ROW'S END (desktop
+ * audit, 2026-12-27, SET-05). Each passkey was a 12px label, set outside
+ * the rows' inset, over a row that said only "Remove": the label was the
+ * content and the act looked like the row, twice. One row a passkey now,
+ * in Account's own list.
  */
 function PasskeysControl({ locale }: { locale: SupportedLocale }): JSX.Element | null {
   const [keys, setKeys] = useState<ApiPasskey[] | null>(null);
@@ -437,18 +445,30 @@ function PasskeysControl({ locale }: { locale: SupportedLocale }): JSX.Element |
       .finally(() => setBusy(null));
   };
   return (
-    <section className="waka-settings-section waka-settings-block" aria-label={t(locale, "settingsPasskeys")}>
-      <div className="waka-settings-list">
-        {keys.map((key) => (
-          <div key={key.id} className="waka-account-field waka-settings-fact">
-            <span>{t(locale, key.synced ? "settingsPasskeySynced" : "settingsPasskeyHere")}</span>
-            <button type="button" className="waka-settings-row" disabled={busy !== null} onClick={() => remove(key.id)}>{t(locale, "settingsPasskeyRemove")}</button>
-          </div>
-        ))}
-      </div>
+    <>
+      {keys.map((key) => {
+        const name = t(locale, key.synced ? "settingsPasskeySynced" : "settingsPasskeyHere");
+        return <div key={key.id} className="waka-settings-row waka-settings-pair" data-passkey>
+          <span>{name}</span>
+          <button type="button" className="waka-over-clear" disabled={busy !== null} aria-label={`${name}: ${t(locale, "settingsPasskeyRemove")}`} onClick={() => remove(key.id)}>{t(locale, "settingsPasskeyRemove")}</button>
+        </div>;
+      })}
       {problem ? <p className="waka-account-failed" role="alert">{t(locale, problem === "last" ? "settingsPasskeyLast" : "settingsPasskeyFailed")}</p> : null}
-    </section>
+    </>
   );
+}
+
+/* ═══ WHEN A DEVICE WAS LAST USED IS A STATE, NOT A READOUT (desktop audit,
+   2026-12-27, SET-04; founder law: states render, numerals never) ═══ Each
+   device printed "Last used 2026. 12. 26. 오전 2:53", a timestamp to the
+   minute, four times down the page. What the person is deciding is whether
+   a device is still theirs to keep signed in, and three states answer it:
+   used today, this week, or not for a while. By calendar day, in the
+   reader's own zone. */
+export function deviceUsed(usedAt: number, now: number): "profileConnectionUsedToday" | "profileConnectionUsedThisWeek" | "profileConnectionUsedAWhileAgo" {
+  const day = (ms: number) => { const d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
+  const days = Math.round((day(now) - day(usedAt)) / 86_400_000);
+  return days <= 0 ? "profileConnectionUsedToday" : days < 7 ? "profileConnectionUsedThisWeek" : "profileConnectionUsedAWhileAgo";
 }
 
 /** Device access can be revoked without selecting or deleting a memory owner. */
@@ -457,10 +477,10 @@ function ProfileConnections({ locale }: { locale: SupportedLocale }): JSX.Elemen
   const [sessions, setSessions] = useState<ApiSession[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<"load" | "end" | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
-  const list = useRef<HTMLUListElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const confirmation = useRef<HTMLParagraphElement>(null);
   const previousConfirmation = useRef<string | null>(null);
   useEffect(() => {
@@ -469,18 +489,22 @@ function ProfileConnections({ locale }: { locale: SupportedLocale }): JSX.Elemen
     previousConfirmation.current = confirm;
   }, [confirm]);
   const alive = useRef(true);
+  /* READ WHEN THE PAGE OPENS (desktop audit, 2026-12-27, SET-02): a "Refresh"
+     word stood beside "Sign out everywhere else", a second act on a line
+     that had one. Opening the page reads the list; when the read fails, the
+     trouble line carries Try again, as trouble does everywhere. */
   const load = useCallback(async () => {
     setLoading(true);
-    setError("");
+    setError(null);
     try {
       const rows = await fetchSessions();
       if (alive.current) setSessions(rows);
     } catch {
-      if (alive.current) setError(say("profileConnectionsError"));
+      if (alive.current) setError("load");
     } finally {
       if (alive.current) setLoading(false);
     }
-  }, [say]);
+  }, []);
   useEffect(() => {
     alive.current = true;
     void load();
@@ -489,7 +513,7 @@ function ProfileConnections({ locale }: { locale: SupportedLocale }): JSX.Elemen
 
   const disconnect = async (session: ApiSession) => {
     setBusy(session.id);
-    setError("");
+    setError(null);
     setNotice("");
     try {
       await revokeSession(session.id);
@@ -499,17 +523,17 @@ function ProfileConnections({ locale }: { locale: SupportedLocale }): JSX.Elemen
         setNotice(formatMessage(locale, "profileConnectionDisconnected", { name: session.deviceLabel || say("profileConnectionUnnamed") }));
       }
     } catch {
-      if (alive.current) setError(say("profileConnectionDisconnectError"));
+      if (alive.current) setError("end");
     } finally {
       if (alive.current) setBusy(null);
     }
   };
 
   // The current browser already has Sign out. Never offer to disconnect it here.
-  const live = sessions?.filter(row => new Date(row.expiresAt).getTime() > Date.now());
+  const now = Date.now();
+  const live = sessions?.filter(row => new Date(row.expiresAt).getTime() > now);
   const current = live?.find(row => row.current);
   const others = live?.filter(row => !row.current);
-  const date = (value: string) => new Date(value).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
 
   /* ONE PRESS FOR EVERY OTHER DEVICE (craft audit, 2026-11-26: thirty
      identical cards and no way out of them but thirty presses). The API
@@ -518,7 +542,7 @@ function ProfileConnections({ locale }: { locale: SupportedLocale }): JSX.Elemen
   const disconnectOthers = async () => {
     if (!others?.length) return;
     setBusy("others");
-    setError("");
+    setError(null);
     setNotice("");
     const ended: string[] = [];
     for (const session of others) {
@@ -529,85 +553,59 @@ function ProfileConnections({ locale }: { locale: SupportedLocale }): JSX.Elemen
     setConfirm(null);
     setBusy(null);
     if (ended.length === others.length) setNotice(say("profileConnectionSignOutOthersDone"));
-    else setError(say("profileConnectionDisconnectError"));
+    else setError("end");
   };
 
-  return <>
-    {error ? <span className="waka-account-failed" role="alert">{error}</span> : null}
-    {notice ? <p className="waka-settings-note" role="status">{notice}</p> : null}
-    {loading ? <p className="waka-settings-note" role="status">{say("worldInspirationsLoad")}</p> : null}
-    {/* THIS DEVICE FIRST, so the list starts from the one you are holding. */}
-    {current ? <div className="waka-session-current">
-      <span className="waka-session-name">{current.deviceLabel || say("profileConnectionUnnamed")}</span>
-      <span className="waka-session-meta">{say("profileConnectionThisDevice")}</span>
-    </div> : null}
-    {others?.length === 0 && !loading ? <p className="waka-settings-note">
-      {say('profileAccountConnectionsEmpty')}
-    </p> : null}
-    {/* THE ACTS COME BEFORE THE LIST, so "Sign out everywhere else" is not
-        under eighty rows (the look account had 82). */}
-    <div className="waka-session-foot">
-      {others && others.length > 1 ? (confirm === "others" ? <div className="waka-session-confirm">
-        <p ref={confirmation} tabIndex={-1}>{say("profileConnectionSignOutOthersHint")}</p>
-        <div className="waka-session-actions">
-          <button type="button" className="waka-settings-erase" disabled={busy !== null} onClick={() => setConfirm(null)}>{say("profileConnectionCancel")}</button>
-          <button type="button" className="waka-settings-erase" disabled={busy !== null} onClick={() => void disconnectOthers()}>
-            {say(busy === "others" ? "profileConnectionDisconnecting" : "profileConnectionSignOutOthersConfirm")}</button>
-        </div>
-      </div> : <button type="button" className="waka-settings-erase" data-session-id="others" disabled={loading || busy !== null}
-        onClick={() => { setConfirm("others"); setNotice(""); }}>{say("profileConnectionSignOutOthers")}</button>) : null}
-      <button type="button" className="waka-settings-erase" disabled={loading || busy !== null} onClick={() => void load()}>
-        {say("profileConnectionsRefresh")}
-      </button>
+  /* A confirm stands in the row it answers: the question, then Cancel
+     beside the act. */
+  const ask = (key: string, question: string, act: string, label: string | undefined, onYes: () => void) => (
+    <div key={key} className="waka-settings-confirm">
+      <p ref={confirmation} tabIndex={-1} className="waka-settings-note">{question}</p>
+      <div className="waka-settings-row waka-settings-pair">
+        <button type="button" className="waka-over-clear waka-settings-cancel" disabled={busy !== null} onClick={() => setConfirm(null)}>{say("profileConnectionCancel")}</button>
+        <button type="button" className="waka-over-clear" disabled={busy !== null} aria-label={label} onClick={onYes}>{act}</button>
+      </div>
     </div>
-    <ul ref={list} className="waka-session-list" aria-busy={loading}>
+  );
+
+  return <section className="waka-settings-section waka-settings-block" aria-label={say("profileSessionsTitle")}>
+    {error ? <p className="waka-account-failed" role="alert">{say(error === "load" ? "profileConnectionsError" : "profileConnectionDisconnectError")}
+      {error === "load" ? <>{" "}<button type="button" className="waka-over-clear" onClick={() => void load()}>{say("worldRetry")}</button></> : null}</p> : null}
+    {loading && !sessions ? <p className="waka-settings-note" role="status">{say("worldInspirationsLoad")}</p> : null}
+    {live ? <div ref={list} className="waka-settings-list" aria-busy={loading}>
+      {/* THIS DEVICE FIRST, so the list starts from the one you are holding. */}
+      {current ? <div className="waka-settings-row waka-settings-me">
+        <span className="waka-settings-me-text">
+          <span>{current.deviceLabel || say("profileConnectionUnnamed")}</span>
+          <span className="waka-settings-me-email">{say("profileConnectionThisDevice")}</span>
+        </span>
+      </div> : null}
+      {others?.length === 0 ? <p className="waka-settings-note">{say("profileAccountConnectionsEmpty")}</p> : null}
       {others?.map((session) => {
         const name = session.deviceLabel || say("profileConnectionUnnamed");
-        return <li key={session.id} className="waka-session-card">
-          <div className="waka-session-line">
-            <span className="waka-session-text">
-              <span className="waka-session-name">{name}</span>
-              <span className="waka-session-meta">{say("profileConnectionLastUsed")} {date(session.verifiedAt ?? session.lastSeenAt)}</span>
-            </span>
-            {confirm === session.id ? null : <button type="button" className="waka-settings-erase" disabled={loading || busy !== null} onClick={() => { setConfirm(session.id); setNotice(""); }}
-              data-session-id={session.id}
-              aria-label={formatMessage(locale, "profileConnectionDisconnectLabel", { name })}>
-              {say("profileConnectionDisconnect")}
-            </button>}
-          </div>
-          {confirm === session.id ? <div className="waka-session-confirm">
-            <p ref={confirmation} tabIndex={-1}>{formatMessage(locale, "profileConnectionDisconnectHint", { name })}</p>
-            <div className="waka-session-actions">
-              <button type="button" className="waka-settings-erase" disabled={busy !== null} onClick={() => setConfirm(null)}>{say("profileConnectionCancel")}</button>
-              <button type="button" className="waka-settings-erase" disabled={busy !== null} onClick={() => void disconnect(session)}
-                aria-label={formatMessage(locale, "profileConnectionDisconnectLabel", { name })}>{say(busy === session.id ? "profileConnectionDisconnecting" : "profileConnectionDisconnect")}</button>
-            </div>
-          </div> : null}
-        </li>;
+        if (confirm === session.id) return ask(session.id, formatMessage(locale, "profileConnectionDisconnectHint", { name }),
+          say(busy === session.id ? "profileConnectionDisconnecting" : "profileConnectionDisconnect"),
+          formatMessage(locale, "profileConnectionDisconnectLabel", { name }), () => void disconnect(session));
+        return <div key={session.id} className="waka-settings-row waka-settings-pair waka-settings-me" data-session>
+          <span className="waka-settings-me-text">
+            <span>{name}</span>
+            <span className="waka-settings-me-email">{say(deviceUsed(new Date(session.verifiedAt ?? session.lastSeenAt).getTime(), now))}</span>
+          </span>
+          <button type="button" className="waka-over-clear" disabled={loading || busy !== null} onClick={() => { setConfirm(session.id); setNotice(""); }}
+            data-session-id={session.id}
+            aria-label={formatMessage(locale, "profileConnectionDisconnectLabel", { name })}>
+            {say("profileConnectionDisconnect")}
+          </button>
+        </div>;
       })}
-    </ul>
-  </>;
-}
-
-/** Overview rows navigate; only the selected section's content is mounted. */
-function Group({ id, open, setOpen, label, children }: {
-  id: Exclude<Open, null>;
-  open: Open;
-  setOpen: (next: Open) => void;
-  label: string;
-  children: React.ReactNode;
-}): JSX.Element | null {
-  if (open === id) return <div className="waka-settings-body">{children}</div>;
-  /* Its row stands only on the page above it. */
-  if (open !== PARENT[id]) return null;
-  if (id === 'danger') return <button type="button" className="waka-settings-row waka-settings-delete"
-    data-settings-target={id} onClick={() => setOpen(id)}>{label}</button>;
-  return (
-    <button type="button" className="waka-settings-row" data-settings-target={id}
-      onClick={() => setOpen(id)}>
-      {label}
-    </button>
-  );
+      {/* THE PAGE'S ONE ACT IS ITS LAST ROW. */}
+      {others && others.length > 1 ? (confirm === "others"
+        ? ask("others", say("profileConnectionSignOutOthersHint"), say(busy === "others" ? "profileConnectionDisconnecting" : "profileConnectionSignOutOthersConfirm"), undefined, () => void disconnectOthers())
+        : <button type="button" className="waka-settings-row" data-settings-commit data-session-id="others" disabled={loading || busy !== null}
+          onClick={() => { setConfirm("others"); setNotice(""); }}>{say("profileConnectionSignOutOthers")}</button>) : null}
+    </div> : null}
+    {notice ? <p className="waka-settings-note" role="status">{notice}</p> : null}
+  </section>;
 }
 
 /**
@@ -652,10 +650,12 @@ export function ConnectPanel({ locale, onClose, back = "close" }: {
             connected say what its row is; a line above them said it again. */}
         <section className="waka-settings-section" aria-label={say("connectToolsHeading")}>
           {profile ? <ConnectTools key={profile.id} locale={locale} profile={profile} />
-            : failed ? <>
-              <p className="waka-account-failed" role="alert">{say('profilePersonalMcpLoadError')}</p>
-              <button type="button" className="waka-settings-erase" onClick={() => setAttempt(n => n + 1)}>{say('worldRetry')}</button>
-            </> : <p className="waka-settings-note" role="status">{say('worldInspirationsLoad')}</p>}
+            /* TROUBLE IS ONE LINE, TRY AGAIN A WORD INSIDE IT (six-laws Law 5,
+               "trouble has one place"; desktop audit 2026-12-27, SET-02: this
+               one stood as a boxed button under its sentence). */
+            : failed ? <p className="waka-account-failed" role="alert">{say('profilePersonalMcpLoadError')}{' '}
+              <button type="button" className="waka-over-clear" onClick={() => setAttempt(n => n + 1)}>{say('worldRetry')}</button></p>
+            : <p className="waka-settings-note" role="status">{say('worldInspirationsLoad')}</p>}
         </section>
         {isMobileBuild ? null : <section className="waka-settings-section waka-save-anywhere" aria-label={say("connectBringIn")}>
           {/* SAVE FROM ANYWHERE, behind its own row: the bookmarklet opens this
