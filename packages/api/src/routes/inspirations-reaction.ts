@@ -19,6 +19,15 @@
  *               the looking still ends in the nearest save, or says there
  *               is nothing like it.
  *
+ * THE PAIR FIRST, AND WHAT IS LIT IN IT (lead, 2026-12-27). Every earlier
+ * save sent here is the save itself with all its card needs (`CloseSave`:
+ * what it is, its picture or its link's title and host, its day). While
+ * `pending` with candidates, `link` is the first of them with `why: null`,
+ * so the pair is drawn before the sentence exists. `own.words` is the save
+ * itself as shown; `link.save.lit` are spans of `link.save.words` and
+ * `link.save.ownLit` spans of `own.words`: what the standing line names in
+ * both, else the content words both hold, else absent (`shared-words.ts`).
+ *
  * With no link, `ask` may carry one question with two or three one-press
  * options, while it is open; never beside a link (one thing). POST
  * /:id/reaction/answer {pick} answers it.
@@ -33,7 +42,8 @@
  * of its kind carries `keptPromise`.
  *
  * GET /api/inspirations/:id/close — the earlier saves it is close to: those
- * its line cited, then the nearest by meaning. Empty when there are none.
+ * its line cited, then the nearest by meaning. Empty when there are none. With
+ * them, `own.words` and each save's `lit` / `ownLit`, as above.
  *
  * GET /api/inspirations/:id/themes — what the save became: the live signals
  * that cite it as evidence, active first. An opened save shows its line, the
@@ -50,7 +60,7 @@ import type { getDb } from "../lib/db.js";
 import type { AuthEnv } from "../lib/middleware.js";
 import { markReactionAnswered, markReactionSaid, pickedAnswer, readSaveReaction, readUnsaidReaction } from "../lib/save-reactions.js";
 import { recordSaveMoment } from "../lib/save-moment.js";
-import { readCloseSaves, readLinkCandidates, readSaveLink, readSaveMoment, type SaveMomentOutcome } from "../lib/save-close.js";
+import { readCloseSaves, readLooking, readSaveLink, readSaveMoment, type SaveMomentOutcome } from "../lib/save-close.js";
 import { emitOperationalMetric } from "../lib/operational-metrics.js";
 import { reflectionSelection, serializeReflection } from "./inspirations-serialization.js";
 import { resolveTargetProfile } from "./inspirations-tenancy.js";
@@ -67,10 +77,11 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
     const target = await resolveTargetProfile(db, c.get("session"), query.data.profile, "write");
     if (!target.ok) return c.json(target.body, target.status);
     const row = await readUnsaidReaction(db, target.profileId);
-    const link = row ? await readSaveLink(db, target.profileId, row.inspirationId, row) : null;
+    const held = row ? await readSaveLink(db, target.profileId, row.inspirationId, row) : null;
+    const link = held ? { save: held.save, why: held.why } : null;
     const ask = link ? null : row?.ask ?? null;
     /* Nothing to show for it (no link, no open question): nothing is said. */
-    return c.json({ reaction: row && (link || ask) ? { inspirationId: row.inspirationId, text: row.text, link, ask } : null }, 200);
+    return c.json({ reaction: row && (link || ask) ? { inspirationId: row.inspirationId, text: row.text, link, ask, ...(held ? { own: held.own } : {}) } : null }, 200);
   });
 
   routes.post("/:id/reaction/said", async (c) => {
@@ -163,7 +174,7 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
     if (reaction) {
       const moment = await readSaveMoment(db, target.profileId, id, reaction);
       /* ONE THING: a question never stands beside an earlier save. */
-      return c.json({ phase: "ready" as const, outcome: moment.outcome, link: moment.link, ask: moment.link ? null : reaction.ask }, 200);
+      return c.json({ phase: "ready" as const, outcome: moment.outcome, link: moment.link, ask: moment.link ? null : reaction.ask, ...(moment.own ? { own: moment.own } : {}) }, 200);
     }
     const [job] = await db.select({ status: backgroundJobs.status }).from(backgroundJobs)
       .where(and(eq(backgroundJobs.profileId, target.profileId), eq(backgroundJobs.idempotencyKey, saveReactionJobKey(target.profileId, id)))).limit(1);
@@ -171,8 +182,14 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
        none is coming. A job waiting for its read is still pending. */
     /* What is not known yet is left out, not sent as null. */
     if (job && (job.status === "pending" || job.status === "running")) {
-      const candidates = await readLinkCandidates(db, target.profileId, id);
-      return c.json({ phase: "pending" as const, ...(candidates ? { candidates } : {}) }, 200);
+      /* THE PAIR FIRST (lead, 2026-12-27): with candidates comes the first
+         of them as `link` (why null: the sentence is still being written)
+         and the new save's own words, so the pair can be drawn now. When the
+         line lands, `ready` may name a different earlier save: the one the
+         line is about (`link_with_why` comes before `link_only`). */
+      const looking = await readLooking(db, target.profileId, id);
+      return c.json({ phase: "pending" as const, ...(looking.candidates ? { candidates: looking.candidates } : {}),
+        ...(looking.link ? { link: looking.link } : {}), ...(looking.own ? { own: looking.own } : {}) }, 200);
     }
     const moment = await readSaveMoment(db, target.profileId, id, null);
     return c.json({ phase: "none" as const, ...(moment.outcome ? moment : {}) }, 200);
@@ -188,7 +205,8 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
     const db = getDatabase();
     const target = await resolveTargetProfile(db, c.get("session"), query.data.profile, "read");
     if (!target.ok) return c.json(target.body, target.status);
-    return c.json({ saves: await readCloseSaves(db, target.profileId, idCheck.data.toLowerCase()) }, 200);
+    const close = await readCloseSaves(db, target.profileId, idCheck.data.toLowerCase());
+    return c.json({ saves: close.saves, ...(close.own ? { own: close.own } : {}) }, 200);
   });
 
   /* At most this many themes: an opened note says what it feeds, it does
