@@ -147,10 +147,15 @@ it("A11Y-01: nothing on a Korean list is named in English, seen or heard", async
   expect(host!.querySelector('[data-save="photo"] [data-picture="i1"]'), "the picture's frame is missing").not.toBeNull();
 });
 
-it("SAV-02: a picture stands in one frame from the first paint, and its card hugs what it holds", () => {
+it("SAV-02: a picture stands in one frame from the first paint, and every row takes the column", () => {
   const claims = css("claims");
   expect(claims, "a second, taller frame came back").not.toMatch(/--frame-tall-[wh]:|\.waka-days-frame--tall/);
-  expect(claims).toContain(".waka-days-saves > li > .waka-list-row.waka-days-save--picture { flex: 0 1 auto; width: fit-content; max-width: 100%; }");
+  /* 2026-12-27, on the 1040 measure: every row takes the column and a
+     picture is a thumbnail at its start. "Its card hugs what it holds" made
+     ragged right edges (190 wide, then 580) and is replaced. */
+  expect(claims).toContain(".waka-days-saves > li > .waka-list-row.waka-days-save--picture { flex: 1 1 auto; width: auto; flex-wrap: nowrap; align-items: center; gap: var(--sp-16); }");
+  expect(claims).toContain("--frame-w: var(--sp-48); --frame-h: var(--sp-48);");
+  expect(claims, "a picture's card hugs its content again").not.toMatch(/waka-days-save--picture[^{]*\{[^}]*fit-content/);
   /* A tall picture is read from its top in that frame: a crop, not a box. */
   expect(claims).toContain(".waka-days-frame[data-tall] > .waka-days-photo > img { object-position: top; }");
   const frame = /\.waka-days-frame \{([^}]*)\}/.exec(claims)![1]!;
