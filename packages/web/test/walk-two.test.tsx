@@ -58,8 +58,12 @@ it("the ring that commits what a pill holds is one token, wherever a pill is", (
     expect(css.match(/0 0 22px var\(--compose-glow\)/g) ?? [], `${name} draws the ring by hand again`).toEqual([]);
     expect(css, `${name} never wears the ring`).toContain("box-shadow: var(--act-ring);");
   }
-  /* Home's send, an opened save's Save, the compose page's Save, chat's send. */
-  expect((claims.match(/box-shadow: var\(--act-ring\);/g) ?? []).length).toBeGreaterThanOrEqual(3);
+  /* An opened save's Save, the compose page's Save, chat's send. Home's bar
+     had a send of its own for one day (2026-12-26, "typing in the bar");
+     the founder withdrew that ruling on 2026-12-27 ("그냥 노트 화면 열던게
+     나았던거 같음"), the bar opens the notepad again and has nothing to
+     commit, so the count is two here and not three. */
+  expect((claims.match(/box-shadow: var\(--act-ring\);/g) ?? []).length).toBeGreaterThanOrEqual(2);
   expect(chat).toMatch(/\.chat-pebble\[data-ready\] \{[^}]*box-shadow: var\(--act-ring\);/);
 });
 
