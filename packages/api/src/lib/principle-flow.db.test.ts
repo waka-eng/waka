@@ -766,5 +766,45 @@ describe("principles in the person's own nouns", () => {
     expect(edited.status).toBe(200);
     expect((await t.sql`SELECT statement, chosen_over, unless_when FROM principles WHERE id=${row!.id}`)[0])
       .toEqual({ statement: 'Small experiments, always.', chosen_over: null, unless_when: null });
+
+    /* THEIR OWN "OVER", BESIDE THEIR OWN WORDS (phase 4). Typed by the
+       owner, stored as typed, marked as theirs; never required, never
+       refused for what it says; and as private as the grounded one. */
+    const patch = (body: Record<string, unknown>) => app({ type: 'human' }).request(`/principles/${row!.id}`, { method: 'PATCH',
+      headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const stored = async () => (await t.sql`SELECT statement, chosen_over, unless_when, chosen_over_by_owner, statement_revision::text AS revision FROM principles WHERE id=${row!.id}`)[0]!;
+    const revision = (await stored()).revision;
+    /* the sentence is already theirs: adding what it wins over is not a new wording */
+    expect((await patch({ statement: 'Small experiments, always.', chosenOver: '  큰 계획 a grand plan ', expectedStatementRevision: revision })).status).toBe(200);
+    expect(await stored()).toEqual({ statement: 'Small experiments, always.', chosen_over: '큰 계획 a grand plan', unless_when: null, chosen_over_by_owner: true, revision });
+    /* a save that says nothing about it leaves it; the same save twice changes nothing */
+    expect((await patch({ statement: 'Small experiments, always.' })).status).toBe(200);
+    expect((await patch({ statement: 'Small experiments, always.', chosenOver: '큰 계획 a grand plan' })).status).toBe(200);
+    expect(await stored()).toMatchObject({ chosen_over: '큰 계획 a grand plan', chosen_over_by_owner: true, revision });
+    /* owner's own read marks it theirs; a key, an agent and the context pack carry none of it */
+    const again = await (await app({ type: 'human' }).request('/principles')).json() as { principles: Array<Record<string, unknown>> };
+    expect(again.principles[0]).toMatchObject({ chosenOver: '큰 계획 a grand plan', unlessWhen: null, chosenOverByOwner: true });
+    for (const session of [{ type: 'human' as const, keyScoped: true as const }, { type: 'agent' as const }]) {
+      expect(await (await app(session).request('/principles')).text()).not.toMatch(/chosenOver|ByOwner|grand plan|큰 계획/);
+    }
+    const ownPack = renderPrinciplesMarkdown({ name: 'Test', type: 'human' }, await loadPrincipleViews(t.db as never, profileId, { tradeoff: true }), new Date());
+    expect(ownPack).toContain('Small experiments, always.');
+    expect(ownPack).not.toMatch(/grand plan|큰 계획/);
+    /* new words with a new option; then new words with none: stored unchanged, never refused */
+    expect((await patch({ statement: 'One small test first.', chosenOver: 'a roadmap' })).status).toBe(200);
+    expect(await stored()).toMatchObject({ statement: 'One small test first.', chosen_over: 'a roadmap', chosen_over_by_owner: true });
+    expect((await patch({ statement: 'One small test, then the next.' })).status).toBe(200);
+    expect(await stored()).toMatchObject({ statement: 'One small test, then the next.', chosen_over: null, chosen_over_by_owner: false });
+    /* emptied by the owner: gone, and the marker with it */
+    await patch({ statement: 'One small test, then the next.', chosenOver: 'x' });
+    expect((await patch({ statement: 'One small test, then the next.', chosenOver: '   ' })).status).toBe(200);
+    expect(await stored()).toMatchObject({ chosen_over: null, chosen_over_by_owner: false });
+    /* the one bound is length, and the marker never stands without an option */
+    expect((await patch({ statement: 'One small test, then the next.', chosenOver: 'y'.repeat(81) })).status).toBe(400);
+    await expect(t.sql`UPDATE principles SET chosen_over_by_owner = true WHERE id = ${row!.id}`).rejects.toThrow(/principles_owner_over_needs_chosen_over/);
+    /* going back to the machine's sentence takes their option with their words */
+    await patch({ statement: 'One small test, then the next.', chosenOver: 'a roadmap' });
+    expect((await app({ type: 'human' }).request(`/principles/${row!.id}/revert`, { method: 'POST' })).status).toBe(200);
+    expect(await stored()).toMatchObject({ statement: 'Prefer small experiments over a queued directive.', chosen_over: null, chosen_over_by_owner: false });
   });
 });

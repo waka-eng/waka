@@ -168,10 +168,14 @@ describe("one left edge inside a card", () => {
     }
   });
 
-  it("Connect's loading, failure and Retry stand on the same edge", () => {
+  /* 2026-12-27 (desktop audit, SET-02): Retry is a word inside the trouble
+     line, not a third thing under it, and the rule holds every page under
+     Settings, not Connect alone: what stands under a group is on the rows'
+     own inset. */
+  it("a line under a group (loading, a note, a trouble) stands on the rows' inset, on every settings page", () => {
     expect(
-      declared(".waka-account .waka-connect .waka-settings-section > :is(.waka-settings-note, .waka-account-failed, .waka-settings-erase)", "padding-inline-start"),
-    ).toEqual(["var(--sp-14)"]);
+      declared(".waka-account .waka-settings-section > :is(.waka-settings-note, .waka-account-failed)", "padding-inline"),
+    ).toEqual(["var(--list-row-pad)"]);
   });
 
   it("Connect's groups keep the same 24px between them that Settings' do", () => {

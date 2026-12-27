@@ -152,9 +152,13 @@ describe("a phone turned sideways keeps its chrome out of the notch (#15)", () =
       expect(body(selector), selector).toMatch(/safe-area-inset-right/);
     }
   });
-  it("the corner card's height bound leaves the home indicator's band", () => {
+  /* 2026-12-27 (desktop audit, SET-01): the corner's card is a page. It has
+     no height bound; it scrolls, and its foot keeps the bar's line clear,
+     which stands above the home indicator's band (`--bar-bottom`). */
+  it("the settings page scrolls and keeps the bar's line, above the home indicator's band, clear at its foot", () => {
     const account = rules(sheet("claims.css"), (s) => s === ".waka-account").map(([, b]) => b).join("\n");
-    expect(account).toMatch(/max-height:[^;]*safe-area-inset-bottom/);
+    expect(account).toMatch(/padding:[^;]*safe-area-inset-top[^;]*--bar-bottom[^;]*--bar-height/);
+    expect(sheet("system.css")).toMatch(/--bar-bottom:[^;]*safe-area-inset-bottom/);
     expect(account).toMatch(/overflow-y:\s*auto/);
   });
 });

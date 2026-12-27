@@ -6,7 +6,7 @@ import {createRoot, type Root} from 'react-dom/client';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {SettingsPanel} from '../src/components/SettingsPanel';
 import {fetchProfiles} from '../src/lib/api/profiles';
-import {HowItWorksPanel} from '../src/components/HowItWorksPanel';
+import {HowItWorksBody} from '../src/components/HowItWorksPanel';
 vi.mock('../src/lib/api/profiles',()=>({fetchProfiles:vi.fn()}));
 let host:HTMLDivElement,root:Root;
 beforeEach(()=>{globalThis.IS_REACT_ACT_ENVIRONMENT=true;host=document.createElement('div');document.body.append(host);root=createRoot(host);});
@@ -24,7 +24,7 @@ it.each([0,1,3])('offers no agent management with %i retained stacks',async coun
  expect(host.querySelector('[data-settings-target="account"]')).not.toBeNull();
 });
 it('explains how WAKA works without decorative entries or switching instructions',async()=>{
- await act(async()=>root.render(<HowItWorksPanel locale="en-US" onClose={()=>{}}/>));
+ await act(async()=>root.render(<HowItWorksBody locale="en-US"/>));
  /* Founder, 2026-11-12: "strip all unnecessary descriptive text across the
     experience". */
  expect(host.textContent).not.toContain('One companion, your memory');
