@@ -1820,6 +1820,12 @@ of a kind of card, change the kind.**
 
 ---
 
+2026-12-27, decision 1 (made on the founder's behalf). A desk has two
+measures and no third: one column is the bar's 560, more than one is
+`--wide`, 1040. The saves list had its own 920 (founder, 2026-11-30) and
+1120 past 1600; both are replaced by `--wide`. Trash stays on 560. Held by
+`test/wide-measure.test.ts`.
+
 ## Law 8 — A control's handler must be reachable, and a test must press it
 
 > The one-press return to the top of mind rendered, read "Your top of mind",
