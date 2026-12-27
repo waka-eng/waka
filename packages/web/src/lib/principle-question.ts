@@ -41,6 +41,10 @@ interface Visit {
   /** They said yes: the sentence and the verdict the second answer belongs to. */
   second: { row: ApiPrinciple; feedbackId: string } | null;
 }
+/** The longest "over" a person can type: the server's bound on it
+    (`PRINCIPLE_OVER_MAX_CHARS`), so the field stops where the save would. */
+export const PRINCIPLE_OVER_MAX = 80;
+
 const visits = new Map<string, Visit>();
 const listeners = new Set<() => void>();
 const key = (profileId: string | null | undefined) => profileId ?? "";

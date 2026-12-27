@@ -5,7 +5,7 @@ import {fetchInspiration} from '../lib/api';
 import { startJourney } from '../lib/journey-performance';
 import { ReadingBubbleText } from '../components/ReadingBubbleText';
 import { PrincipleQuestion } from '../components/PrincipleQuestion';
-import { heldPrinciples, principleQuestion, principleVisitDone, principleVisitOpened, principleVisitVersion, subscribePrincipleVisit } from '../lib/principle-question';
+import { PRINCIPLE_OVER_MAX, heldPrinciples, principleQuestion, principleVisitDone, principleVisitOpened, principleVisitVersion, subscribePrincipleVisit } from '../lib/principle-question';
 import { textLang } from '../lib/text-lang';
 import { firstPhoto, leadPicture, onlyAttachments } from '../components/SavedPhoto';
 import { GroundSaves, type GroundSaveCard } from '../components/GroundSaves';
@@ -910,7 +910,10 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     const top=row.getBoundingClientRect().top-list.getBoundingClientRect().top+list.scrollTop;
     if(top<list.scrollTop||top+row.offsetHeight>list.scrollTop+list.clientHeight)list.scrollTop=Math.max(0,top);
   },[pick,pickedPrincipleExists,viewNavigation.view?.sharePrinciple]);
-  const [pDraft, setPDraft] = useState<{ id: string; text: string } | null>(null);
+  /* `over`: what they say these words win over, typed by them or empty
+     (principles-find-people, phase 4). Opened with their own earlier answer
+     and never with anything WAKA wrote. */
+  const [pDraft, setPDraft] = useState<{ id: string; text: string; over: string } | null>(null);
   const [pGoing, setPGoing] = useState<string | null>(null);
   useEffect(() => { setPDraft(null); setPGoing(null); }, [memoryProfileId]);
   /**
@@ -2665,6 +2668,17 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
 
   /* ---- rooms (v8): session caches that survive the sim effect's re-runs ---- */
   const auth = useOptionalAuth();
+  /* LEAVING RETURNS YOU TO THE DOOR YOU CAME IN BY (desktop audit,
+     2026-12-27, SET-07). Sign out only ended the session, and the guard
+     reads a signed-out visitor at "/" as a first arrival, so somebody who
+     had just signed out met "Hello, I'm WAKA ... Get started". Settings'
+     Sign out goes to the sign-in door, and the session ends as home leaves
+     the screen: ended first, the guard would draw the first-run door for
+     the frames before the address changed (the router's change is a
+     transition; the session's end is not). */
+  const signOutAsHomeLeaves = useRef(false);
+  const authAtLeave = useRef(auth); authAtLeave.current = auth;
+  useEffect(() => () => { if (signOutAsHomeLeaves.current) void authAtLeave.current?.logout(); }, []);
 
   /**
    * THE WORLD IS WHERE "WHOSE" IS DECIDED, AND IT SAYS SO OUT LOUD.
@@ -7357,7 +7371,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const text = draft.text.trim();
     if (text === "") return;
     setPBusy(true);
-    void updatePrinciple(draft.id, text, memoryScope ? { profile: memoryScope.profileId, expectedStatementRevision: principles.find(row => row.id === draft.id)?.statementRevision } : undefined)
+    const before = principles.find(row => row.id === draft.id);
+    const over = draft.over.trim();
+    /* Sent when they typed one, and as null when they emptied their own. */
+    const theirs = over ? { chosenOver: over } : before?.chosenOverByOwner ? { chosenOver: null } : {};
+    void updatePrinciple(draft.id, text, memoryScope ? { profile: memoryScope.profileId, expectedStatementRevision: before?.statementRevision, ...theirs }
+      : 'chosenOver' in theirs ? theirs : undefined)
       .then(() => reloadPrinciples())
       .then(() => {
         setPDraft(null);
@@ -9016,7 +9035,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                 rows={2}
                                 autoFocus
                                 onChange={(e) =>
-                                  setPDraft({ id: pr.id, text: e.target.value })
+                                  setPDraft({ id: pr.id, text: e.target.value, over: pDraft.over })
                                 }
                                 onKeyDown={(e) => {
                                   if (e.key === "Escape") {
@@ -9025,6 +9044,16 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                   }
                                 }}
                               />
+                              {/* ONE QUIET LINE, THEIRS TO FILL OR LEAVE (phase 4):
+                                  what these words win over. Never required,
+                                  never checked, never filled by WAKA. */}
+                              <input type="text" className="jar-ground-edit jar-principle-over" data-principle-over="1" maxLength={PRINCIPLE_OVER_MAX}
+                                aria-label={say("principleOverAsk")} placeholder={say("principleOverAsk")} value={pDraft.over} autoComplete="off"
+                                onChange={(e) => setPDraft({ id: pr.id, text: pDraft.text, over: e.target.value })}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Escape") { e.preventDefault(); setPDraft(null); }
+                                  else if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); savePrinciple(); }
+                                }} />
                               {/* ONE ROW, AND THE WAY OUT OF THE SENTENCE IS IN IT
                                   (founder, 2026-12-26, of this card: "very
                                   very ugly"). Fixing the words and saying the
@@ -9088,6 +9117,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
                               {pr.statement}
                             </button>
                           )}
+                          {/* WHAT THEY SAID IT WINS OVER, in their words, under
+                              their sentence. Only theirs: a grounded option
+                              is already in the sentence WAKA wrote. */}
+                          {pr.chosenOverByOwner && pr.chosenOver && pick === pr.id && pDraft?.id !== pr.id
+                            ? <span className="jar-principle-over" data-principle-over-line="1">{formatMessage(locale, "principleOverLine", { option: pr.chosenOver })}</span> : null}
                           {pr.state === "contested" ? (
                             /* An unarbitrated conflict, one layer up — the
                                same truth #307 gave signals: the record holds
@@ -9158,7 +9192,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                 className="jar-principle-edit"
                                 aria-label={say("worldPrincipleEdit")}
                                 title={say("worldPrincipleEdit")}
-                                onClick={() => { setPGoing(null); setPDraft({ id: pr.id, text: pr.statement }); }}
+                                onClick={() => { setPGoing(null); setPDraft({ id: pr.id, text: pr.statement, over: pr.chosenOverByOwner ? pr.chosenOver ?? "" : "" }); }}
                               >
                                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
                                   <path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15v5Z" />
@@ -12911,7 +12945,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
            they belong. */
         account={auth?.account ? { name: auth.profile?.name, email: auth.account.email } : null}
         settings={settingsCard}
-        onSignOut={auth ? () => { void auth.logout(); } : undefined}
+        /* To the sign-in door; the session ends as home leaves (`signOutAsHomeLeaves`). */
+        onSignOut={auth ? () => { signOutAsHomeLeaves.current = true; navigate("/login", { replace: true }); } : undefined}
         /* AND HIDDEN WHILE A SAVED NOTE IS OPEN, which `mouthOpen` already
            does for a new one. Founder: "it should go to the same exact UI
            as when I'm creating a new inspiration." A note is a page you are

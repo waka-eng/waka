@@ -118,7 +118,7 @@ it('retries a failed personal profile load and speaks Korean', async () => {
   expect(host.querySelector('[role="alert"]')?.textContent).toContain('내 프로필을 불러오지 못했어요');
   expect(calls.every(c => c.path === '/api/profiles')).toBe(true);
   fail = null;
-  await act(async () => host.querySelector<HTMLButtonElement>('.waka-settings-erase')!.click());
+  await act(async () => host.querySelector<HTMLButtonElement>('[role="alert"] button')!.click());
   expect(host.querySelector('section[aria-label="AI 도구에 WAKA 연결하기"] .waka-connect-tool')).not.toBeNull();
   await openCard('Claude Code');
   await click('메시지 복사');

@@ -1,0 +1,2 @@
+ALTER TABLE "principles" ADD COLUMN "chosen_over_by_owner" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "principles" ADD CONSTRAINT "principles_owner_over_needs_chosen_over" CHECK (NOT "principles"."chosen_over_by_owner" OR "principles"."chosen_over" IS NOT NULL);

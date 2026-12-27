@@ -75,6 +75,14 @@ export const principles = pgTable(
      */
     chosenOver: text("chosen_over"),
     unlessWhen: text("unless_when"),
+    /**
+     * WHO SAID WHAT IT IS CHOSEN OVER (phase 4). False: the mint stored it,
+     * grounded in the person's saves. True: the person typed it beside a
+     * sentence they wrote or rewrote themselves, in their own words, checked
+     * by nothing. Kept apart so that nothing which needs a grounded
+     * trade-off ever takes a typed one for it.
+     */
+    chosenOverByOwner: boolean("chosen_over_by_owner").notNull().default(false),
     /** Stored derivation policy, including historic room tags or an exact direct first-Principle source binding. */
     inputPolicy: text("input_policy"),
     /** Minted under the first-Principle (deed) evidence bar: two
@@ -133,6 +141,8 @@ export const principles = pgTable(
     unlessWhenLength: check("principles_unless_when_length", sql`char_length(${table.unlessWhen}) <= 80`),
     /* An exception belongs to a trade-off: never stored alone. */
     unlessNeedsOver: check("principles_unless_needs_chosen_over", sql`${table.unlessWhen} IS NULL OR ${table.chosenOver} IS NOT NULL`),
+    /* The marker says whose option it is: never set with no option. */
+    ownerOverNeedsOver: check("principles_owner_over_needs_chosen_over", sql`NOT ${table.chosenOverByOwner} OR ${table.chosenOver} IS NOT NULL`),
   }),
 );
 
