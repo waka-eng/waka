@@ -125,3 +125,25 @@ it('closes new production signup without admission config while enrollment is of
  expect(await fixture.sql`SELECT e.profile_id FROM profile_embedding_indexes e JOIN profiles p ON p.id=e.profile_id JOIN accounts a ON a.id=p.account_id WHERE a.email=${email}`).toHaveLength(0);
  expect(await fixture.sql`SELECT id FROM embedding_index_attempts`).toHaveLength(0);
 });
+
+/* The operator allow-list names an address, so it reads only a PROVEN one
+   (security review, 2026-12-27). A password sign-up proves nothing: whoever
+   registers an operator's address first is not an operator. */
+it('gives no operator standing to a password sign-up on an allow-listed address until the address is proven', async () => {
+  const {requireAuth}=await import('../lib/middleware.js');
+  const {requireAdminUser}=await import('../lib/admin-auth.js');
+  const guarded=new Hono().use('*',requireAuth as never).use('*',requireAdminUser as never).get('/operator',c=>c.json({ok:true}));
+  const email=randomUUID()+'@example.test';
+  vi.stubEnv('WAKA_ADMIN_EMAILS',email);
+  const signup=await send('/signup',email,'synthetic password');expect(signup.status).toBe(201);
+  const {token,account}=await signup.json() as {token:string;account:{isAdmin:boolean}};
+  expect(account.isAdmin).toBe(false);
+  const ask=()=>guarded.request('/operator',{headers:{Authorization:`Bearer ${token}`}});
+  const me=async()=>(await (await app.request('/me',{headers:{Authorization:`Bearer ${token}`}})).json() as {account:{isAdmin:boolean}}).account.isAdmin;
+  expect((await ask()).status).toBe(403);
+  expect(await me()).toBe(false);
+  /* What a sign-in provider that vouches for the address records. */
+  await fixture.sql`UPDATE accounts SET email_verified_at=now() WHERE email=${email}`;
+  expect((await ask()).status).toBe(200);
+  expect(await me()).toBe(true);
+});
