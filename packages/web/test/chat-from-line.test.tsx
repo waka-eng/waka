@@ -116,7 +116,7 @@ describe('a line offers a chat only if the chat can open on it',()=>{
     expect(openConversationWithQuestion).toHaveBeenCalledTimes(1);
   });
   it('CONTROL: what home used to send (the said sentence itself) is refused by the server and lands on the gone state',async()=>{
-    for(const sentence of [ko.worldSayFrontier1,'오늘 메모 2개를 저장했어요.',ko.worldConversationFirst]){
+    for(const sentence of [ko.worldSayFrontier1,'오늘 메모 2개를 저장했어요.','무슨 생각 중이에요?']){
       expect(()=>server({locale:'ko-KR',text:sentence}),sentence).toThrow();}
     await open({locale:'ko-KR',text:ko.worldSayFrontier1},{ask:ko.worldSayFrontier1},'ko-KR');
     for(let turn=0;turn<6&&!host.querySelector('.chat-gone');turn++){await act(async()=>{vi.useRealTimers();await new Promise(done=>setTimeout(done,30));vi.useFakeTimers({toFake:['setTimeout','clearTimeout']});});await tick(0);}
