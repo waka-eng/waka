@@ -107,9 +107,10 @@ without recounting the approved monitoring cost envelope.
 
 ## Media and embedding routes
 
-- The selected direct provider handles supported PNG, JPEG, and WebP. Claude accepts up to 7,500,000 raw bytes per image. GIF uses
-  OpenRouter DeepSeek. HEIC and HEIF use OpenRouter Gemini 3.1 Flash Lite
-  with Google AI Studio pinned. The worker decodes a bounded derivative for
+- The selected direct provider handles supported PNG, JPEG, and WebP. Claude accepts up to 7,500,000 raw bytes per image. GIF, HEIC
+  and HEIF use OpenRouter Gemini 3.1 Flash Lite with Google AI Studio pinned
+  (GIF was unpinned on DeepSeek until 2026-12-27; `test/openrouter-pinned-routes.test.ts`
+  fails on any new unpinned request). The worker decodes a bounded derivative for
   inference and retains the original file. A transport failure does not
   trigger a second paid provider request.
 - Audio transcription uses OpenRouter Gemini 2.5 Flash with Google AI Studio

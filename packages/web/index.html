@@ -23,45 +23,18 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="#05080f" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800;900&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&family=Caveat:wght@500;600;700&family=Fraunces:ital,opsz,wght@0,9..144,300;1,9..144,300;1,9..144,400&display=swap"
-      rel="stylesheet"
-    />
-    <!--
-      TWO faces for the world, and the split is about script coverage, not taste.
-
-      The archive is majority Korean and none of the five Latin families above
-      cover Hangul, so a single sentence rendered Latin in the webfont and
-      Korean in the system sans — a visible seam mid-sentence. The world uses
-      only these two; the families above stay loaded for the surface routes.
-
-        Pretendard (400, 500) — Latin AND Korean in one voice. Everything that
-                                can contain user-captured text: body, archive,
-                                UI, labels, meta, nav, form fields. The
-                                default, and the answer whenever a role's
-                                script is uncertain.
-        Jost (300, 400, 500, i300, i400) — the voice face. A geometric in the Futura
-                                line, which is where luxury sans lives. It
-                                covers no Hangul, so it is restricted to
-                                reliably-Latin roles: the generated ambition
-                                (300) and headings / reading titles (400).
-                                500 is loaded for the few medium settings
-                                (the share card's WAKA mark among them);
-                                nothing heavier.
-
-      No third face in the world. If a role might hold Korean, it is Pretendard.
-    -->
-    <link
-      rel="stylesheet"
-      href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard-dynamic-subset.css"
-    />
-    <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Jost:ital,wght@0,300;0,400;0,500;1,300;1,400&display=swap"
-    />
+    <!-- ONE TYPEFACE, FROM THIS ORIGIN (founder, 2026-12-27: "simple design is
+         best design … apple style"). No stylesheet or font is asked of
+         another host: `src/styles/fonts.css` bundles Pretendard Variable in
+         upstream's ninety-two slices. These are the slices home, the door
+         and the first screens draw with (MEASURED 2026-12-27, Korean and
+         English, phone and desktop), fetched alongside the script so the
+         first words are drawn in the real face; the bundler rewrites each
+         address to the fingerprinted file the stylesheet uses. -->
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="/node_modules/pretendard/dist/web/variable/woff2-dynamic-subset/PretendardVariable.subset.91.woff2" />
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="/node_modules/pretendard/dist/web/variable/woff2-dynamic-subset/PretendardVariable.subset.90.woff2" />
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="/node_modules/pretendard/dist/web/variable/woff2-dynamic-subset/PretendardVariable.subset.89.woff2" />
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="/node_modules/pretendard/dist/web/variable/woff2-dynamic-subset/PretendardVariable.subset.88.woff2" />
   </head>
   <body>
     <div id="root"></div>

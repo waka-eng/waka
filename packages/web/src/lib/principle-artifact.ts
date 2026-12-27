@@ -1,6 +1,7 @@
 import {OWNER_BEING} from '../character/body';
 import {restPose} from '../character/raster';
 import {rampFromCss} from '../canvas/palette';
+import {DEVICE_FACE,FACE,FACE_NAME} from './face';
 export type ArtifactAppearance='dark'|'light';
 export type ArtifactFormat='square'|'portrait';
 export interface PrincipleArtifactContent {
@@ -176,20 +177,20 @@ export async function renderShareCard(content:PrincipleArtifactContent):Promise<
   const words=content.items.map(item=>item.text).join('\n');
   let fallbackFont=true,timer:ReturnType<typeof setTimeout>|undefined;
   try{
-    /* JOST FIRST, PRETENDARD BEHIND IT (founder, 2026-10-15, approved): the
-       app's own voice for Latin, and Korean falling through to Pretendard
-       glyph by glyph — the same stack the app sets everywhere — so a card
-       finally looks like WAKA rather than like a generic quote. Both are
-       asked for; the card is only "on the device's font" when neither came. */
+    /* THE APP'S OWN FACE (founder, 2026-10-15, approved, then Jost over
+       Pretendard): the same family the app sets everywhere, so a card looks
+       like WAKA rather than like a generic quote. One family since
+       2026-12-27 (`lib/face.ts`); the card is only "on the device's font"
+       when it did not come. */
     if(document.fonts){
-      const wanted=Promise.all([document.fonts.load('400 64px Jost',words),document.fonts.load('300 64px Jost',words),document.fonts.load('400 64px Pretendard',words)]);
+      const wanted=Promise.all([document.fonts.load(`400 64px "${FACE_NAME}"`,words),document.fonts.load(`300 64px "${FACE_NAME}"`,words)]);
       const loaded=await Promise.race([wanted,new Promise<null>(resolve=>{timer=setTimeout(()=>resolve(null),3000);})]);
       fallbackFont=!loaded||loaded.every(faces=>!faces.length);
     }
   }catch{/* A device font still renders the same complete preview/export. */}
   finally{clearTimeout(timer);}
-  const family=fallbackFont?'Arial, "Apple SD Gothic Neo", sans-serif':'Jost, Pretendard, "Apple SD Gothic Neo", sans-serif';
-  /* A principle stands alone in the sky, in Jost's light weight; everything
+  const family=fallbackFont?DEVICE_FACE:FACE;
+  /* A principle stands alone in the sky, in the light weight; everything
      held in the creature's hands is the regular one. */
   const kind=content.kind??'principle';
   const wordWeight=kind==='principle'?300:400;

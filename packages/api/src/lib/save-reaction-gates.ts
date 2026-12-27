@@ -34,6 +34,8 @@
  * does not unlock second).
  */
 
+import { SENSITIVE_TRAIT_TERMS } from "./sensitive-inference.js";
+
 export interface SaveReactionGateContext {
   /** The save's own words and what was read off it (`saveGround`). */
   ground: string;
@@ -90,6 +92,13 @@ const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i
    WORD is allowed only when that same word is in the save itself (a song
    called "Memory"); the formal endings never are. */
 export const BANNED_WORDS = /(?<![\p{L}\p{N}'’-])(?:notes?|signals?|memory)(?![\p{L}\p{N}'’-])|영감|시그널|신호|노트|간직|리뷰|당신|메모리/giu;
+/** Whether `text` names a sensitive trait in a word the person's own
+    material does not use. The person's words may be said back; a conclusion
+    may not be drawn. */
+export function namesUnsaidTrait(text: string, ground: string): boolean {
+  for (const m of text.matchAll(SENSITIVE_TRAIT_TERMS)) if (!saysWord(ground, m[0])) return true;
+  return false;
+}
 export const FORMAL_KO = /니다(?=[\s.?!,]|$)|니까(?=[\s.?!]|$)/u;
 /* "First" or "only" as a claim about their saves: true only of a first save. */
 const FIRST_CLAIM = /\b(?:your|the|my) (?:first|only) (?:one|save|time|inspiration)\b|\bfirst time\b|\bfor the first\b|처음(?:으로|이에요|이네요|이죠| 저장)|첫 번째|첫 저장/iu;
@@ -211,6 +220,9 @@ export function judgeSaveReaction(result: { line: string; anchor?: string; conne
   if (UUID.test(line) || HOROSCOPE.test(line) || GENERIC.test(line) || GENERIC_KO.test(line)) return no('stock_phrase');
   if (FORMAL_KO.test(line)) return no('formal_ko');
   for (const m of line.matchAll(BANNED_WORDS)) if (!saysWord(context.ground, m[0])) return no('banned_word');
+  /* A word that names a sensitive trait is theirs to say, never the line's
+     to conclude (`sensitive-inference.ts`): only when the save says it. */
+  if (namesUnsaidTrait(line, context.ground)) return no('banned_word');
 
   /* The anchor: from the save, about something, one to four words. */
   if (!anchor || anchor.split(' ').length > 4 || !saysWord(context.ground, anchor) || !hasContentWord(anchor)) return no('anchor');
@@ -311,6 +323,7 @@ function cleanPart(value: string): string {
 export function plainEnough(text: string, ground: string): boolean {
   if (!text || DASH.test(text) || UUID.test(text) || HOROSCOPE.test(text) || FORMAL_KO.test(text) || /\p{Nd}/u.test(text)) return false;
   for (const m of text.matchAll(BANNED_WORDS)) if (!saysWord(ground, m[0])) return false;
+  if (namesUnsaidTrait(text, ground)) return false;
   return !/\p{Extended_Pictographic}/u.test(text);
 }
 

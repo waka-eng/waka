@@ -10,6 +10,13 @@
  * The allowlist is keyed by **account email**, not by profile: an agent
  * profile and its human share one login, and administering the queue is the
  * account's privilege rather than something an agent session inherits.
+ *
+ * The address must be PROVEN (`accounts.email_verified_at`: a verified
+ * email, or a sign-in provider that vouched for it). A password sign-up has
+ * a session before anyone has shown they own the address, so an allow-list
+ * read on the bare address would hand the surface to whoever registered an
+ * operator's address first (security review, 2026-12-27; the cohort
+ * organizer list has the same guard). Unknown counts as unproven.
  */
 
 import type { MiddlewareHandler } from "hono";
@@ -34,9 +41,9 @@ export function getAdminEmailAllowlist(): Set<string> {
 }
 
 export function isAdminUser(
-  account: Pick<AuthenticatedSession["account"], "email"> | null | undefined,
+  account: Pick<AuthenticatedSession["account"], "email" | "emailVerified"> | null | undefined,
 ): boolean {
-  if (!account?.email) return false;
+  if (!account?.email || account.emailVerified !== true) return false;
   return getAdminEmailAllowlist().has(normalizeEmail(account.email));
 }
 

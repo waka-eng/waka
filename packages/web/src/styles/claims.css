@@ -29,10 +29,21 @@
      points `--font-sans` and `--font-serif` here too, so the flat screens and
      the world finally read in the same voice — see the note there for why
      they did not, and what the web build was actually rendering instead. */
-  --waka-face: Jost, Pretendard, "Futura", "Century Gothic", sans-serif;
-  /* The dump-anything page's title and quotes only (2026-11-30, the chosen
-     mockups); see the withdrawn `--waka-read` below for why it is nowhere else. */
-  --waka-page-serif: Fraunces, Georgia, Pretendard, serif;
+  /* ONE TYPEFACE (founder, 2026-12-27: "폰트도 다양하게 봐봐 젤 이 프로덕트에
+     맞는 깔끔한 옵션으로 부탁해"; "simple design is best design … apple
+     style"). Pretendard alone, served from the app's own origin
+     (`fonts.css`): Latin, numerals and Hangul in one family, so a sentence
+     that mixes them has no seam. This replaces Jost-over-Pretendard (Latin
+     and numerals in one face, Hangul in another) wherever the notes below
+     and in `global.css` still say Jost. After the family: the local face
+     `fonts.css` fits to Pretendard's metrics, then each platform's own
+     Korean sans, for the moment before the files arrive. */
+  --waka-face: "Pretendard Variable", Pretendard, "WAKA Fallback", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
+  /* Was Fraunces, for the dump-anything page's title and quotes
+     (2026-11-30, the chosen mockups). Replaced 2026-12-27 ("i dont want
+     first sentence to be big title like this"): the same one face. The
+     name stays until its two call sites go. */
+  --waka-page-serif: var(--waka-face);
   /**
    * ═══ ONE FACE, AND A SERIF TRIED AND WITHDRAWN IN AN AFTERNOON ══════
    *
