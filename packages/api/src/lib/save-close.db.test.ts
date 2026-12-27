@@ -68,7 +68,7 @@ async function person() {
     if (about !== undefined) await ensureInspirationEmbedding({ db: t.db as never, profileId, inspirationId: row!.id as string, client: { model: EMBEDDING_2_SPACE.id, embed: async () => axis(about) } });
     return row!.id as string;
   };
-  type Shown = { id: string; words: string; photoId: string | null; savedAt: string; kind: string; link?: { title: string | null; host: string | null }; lit?: Span[]; ownLit?: Span[]; litFrom?: string };
+  type Shown = { id: string; words: string; photoId: string | null; savedAt: string; kind: string; wordsAre?: string; link?: { title: string | null; host: string | null }; lit?: Span[]; ownLit?: Span[]; litFrom?: string };
   const close = async (id: string) => { const res = await app.request(`/api/inspirations/${id}/close`); const body = (await res.json()) as { saves?: Shown[]; own?: { words: string } }; return { status: res.status, saves: body.saves, ...(body.own ? { own: body.own } : {}) }; };
   const moment = async (id: string) => (await app.request(`/api/inspirations/${id}/reaction`)).json() as Promise<{ phase: string; candidates?: Shown[]; outcome?: string | null; link?: { save: Shown; why: string | null; keptPromise?: true } | null; ask?: unknown; own?: { words: string } }>;
   const post = async (id: string, act: 'said' | 'opened') => (await app.request(`/api/inspirations/${id}/reaction/${act}`, { method: 'POST' })).json();
@@ -131,7 +131,7 @@ describe('the words two saves share are lit, in both (lead, 2026-12-27)', () => 
     const now = await p.save(NEW, '2027-01-26T12:00:00Z', 0);
     await waiting(p, now);
     const looking = await p.moment(now);
-    const shown = { id: earlier, words: '끝까지 남는 사람을 믿는다', photoId: null, savedAt: '2026-09-15T03:00:00.000Z', kind: 'note', litFrom: 'overlap',
+    const shown = { id: earlier, words: '끝까지 남는 사람을 믿는다', photoId: null, savedAt: '2026-09-15T03:00:00.000Z', kind: 'note', wordsAre: 'own', litFrom: 'overlap',
       lit: [{ start: 7, end: 9, text: '사람' }], ownLit: [{ start: 6, end: 8, text: '사람' }] };
     expect(looking).toEqual({ phase: 'pending', candidates: [shown], link: { save: shown, why: null }, own: { words: NEW } });
     expect(texts(looking.own!.words, looking.link!.save.ownLit)).toEqual(['사람']);
@@ -162,7 +162,7 @@ describe('the words two saves share are lit, in both (lead, 2026-12-27)', () => 
     await t.sql`UPDATE save_reactions SET line='밤새 고친 사람 이야기네요' WHERE inspiration_id=${now}`;
     const after = await p.moment(now);
     expect(after.outcome).toBe('link_only');
-    expect(after.link!.save).toEqual({ id: earlier, words: EARLIER, photoId: null, savedAt: '2026-09-15T03:00:00.000Z', kind: 'note' });
+    expect(after.link!.save).toEqual({ id: earlier, words: EARLIER, photoId: null, savedAt: '2026-09-15T03:00:00.000Z', kind: 'note', wordsAre: 'own' });
     expect((await p.close(now)).saves![0]).toEqual(after.link!.save);
   });
 
@@ -195,21 +195,21 @@ describe('the words two saves share are lit, in both (lead, 2026-12-27)', () => 
 
     const beside = async (about: number, words: string) => (await p.moment(await p.save(words, `2027-01-2${about}T12:00:00Z`, about))).link!.save;
     const asPicture = await beside(1, '도서관 구석 자리가 좋다');
-    expect(asPicture).toMatchObject({ id: picture.id, kind: 'image', photoId: picture.attachmentId, words: '도서관은 밤에 더 조용하다', savedAt: '2026-09-15T03:00:00.000Z', litFrom: 'overlap' });
+    expect(asPicture).toMatchObject({ id: picture.id, kind: 'image', wordsAre: 'read', photoId: picture.attachmentId, words: '도서관은 밤에 더 조용하다', savedAt: '2026-09-15T03:00:00.000Z', litFrom: 'overlap' });
     expect(texts(asPicture.words, asPicture.lit), 'words really in the picture may be lit').toEqual(['도서관']);
     expect(asPicture.link).toBeUndefined();
 
     /* A picture with no words is shown by a machine's description: nobody's
        words, so code lights nothing in it even though "library" is in both. */
     const asScene = await beside(2, 'The library lamp at night');
-    expect(asScene).toEqual({ id: scene.id, kind: 'image', photoId: scene.attachmentId, words: 'A lamp in a library at night.', savedAt: '2026-09-16T03:00:00.000Z' });
+    expect(asScene).toEqual({ id: scene.id, kind: 'image', wordsAre: 'scene', photoId: scene.attachmentId, words: 'A lamp in a library at night.', savedAt: '2026-09-16T03:00:00.000Z' });
 
     const asLink = await beside(3, '도서관에서 버틴 겨울');
-    expect(asLink).toMatchObject({ id: link.id, kind: 'link', photoId: null, words: '도서관에서 보낸 일 년', link: { title: '도서관에서 보낸 일 년', host: 'brunch.example' }, savedAt: '2026-09-17T03:00:00.000Z' });
+    expect(asLink).toMatchObject({ id: link.id, kind: 'link', wordsAre: 'read', photoId: null, words: '도서관에서 보낸 일 년', link: { title: '도서관에서 보낸 일 년', host: 'brunch.example' }, savedAt: '2026-09-17T03:00:00.000Z' });
     expect(texts(asLink.words, asLink.lit), 'the title is what is shown, so the title is what is lit').toEqual(['도서관에서']);
 
     const asVoice = await beside(4, '도서관 가는 길');
-    expect(asVoice).toMatchObject({ id: voice.id, kind: 'audio', photoId: null, words: '도서관 가는 길에 생각났는데', savedAt: '2026-09-18T03:00:00.000Z' });
+    expect(asVoice).toMatchObject({ id: voice.id, kind: 'audio', wordsAre: 'read', photoId: null, words: '도서관 가는 길에 생각났는데', savedAt: '2026-09-18T03:00:00.000Z' });
     expect(texts(asVoice.words, asVoice.lit)).toEqual(['도서관 가는']);
   });
 
@@ -288,7 +288,7 @@ describe('the moment after a save: a cheap check first, and three endings', () =
     /* The line names the potter and her kiln in one, the baker and the ovens
        in the other: those words are what is lit, in each. */
     expect(await p.moment(now)).toEqual({ phase: 'ready', outcome: 'link_with_why', ask: null, own: { words: POTTER },
-      link: { why: WHY, save: { id: baker, words: BAKER, photoId: null, savedAt: '2026-12-01T12:00:00.000Z', kind: 'note', litFrom: 'line',
+      link: { why: WHY, save: { id: baker, words: BAKER, photoId: null, savedAt: '2026-12-01T12:00:00.000Z', kind: 'note', wordsAre: 'own', litFrom: 'line',
         lit: [{ start: 4, end: 9, text: 'baker' }, { start: 35, end: 40, text: 'ovens' }],
         ownLit: [{ start: 2, end: 8, text: 'potter' }, { start: 33, end: 37, text: 'kiln' }] } } });
   });
@@ -302,7 +302,7 @@ describe('the moment after a save: a cheap check first, and three endings', () =
     const sent = await p.moment(refused);
     /* No line stands and the two share no content word: the pair is shown,
        and nothing in it is lit. */
-    expect(sent).toEqual({ phase: 'ready', outcome: 'link_only', ask: null, own: { words: POTTER }, link: { why: null, save: { id: baker, words: BAKER, photoId: null, savedAt: '2026-12-01T12:00:00.000Z', kind: 'note' } } });
+    expect(sent).toEqual({ phase: 'ready', outcome: 'link_only', ask: null, own: { words: POTTER }, link: { why: null, save: { id: baker, words: BAKER, photoId: null, savedAt: '2026-12-01T12:00:00.000Z', kind: 'note', wordsAre: 'own' } } });
     expect(JSON.stringify(sent), 'the unheld line is never sent').not.toContain('firing');
     /* The model failed or timed out: no row at all, and the job is over. */
     const failed = await p.save(POTTER, '2027-01-27T12:00:00Z', 0);

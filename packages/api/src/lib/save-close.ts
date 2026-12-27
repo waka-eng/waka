@@ -36,7 +36,10 @@ const CLOSE_SAVE_CHARS = 600;
  * `kind`: 'note' when the person typed words (whatever else it carries),
  * else what its first attachment is. `words` is then the words read off the
  * picture (else its description), the link's title (else its page), or the
- * recording's transcript.
+ * recording's transcript. `wordsAre` says whose they are: the person's
+ * ('own'), words really in what they saved ('read'), or a machine's
+ * description of a picture that holds no words ('scene', which a screen
+ * may choose not to show as text, and which code never lights by matching).
  *
  * LIT (`shared-words.ts`): `lit` are spans of THIS save's `words`, `ownLit`
  * spans of the save it is shown beside (the response's `own.words`), both
@@ -47,6 +50,7 @@ const CLOSE_SAVE_CHARS = 600;
 export interface CloseSave {
   id: string; words: string; photoId: string | null; savedAt: string;
   kind: 'note' | 'image' | 'link' | 'audio' | 'file';
+  wordsAre?: 'own' | 'read' | 'scene';
   link?: { title: string | null; host: string | null };
   lit?: LitSpan[]; ownLit?: LitSpan[]; litFrom?: LitSource;
 }
@@ -96,7 +100,8 @@ function asShown(save: SaveMaterial, photoId: string | null): CloseSave | null {
      recording, in that order whatever order the rows were read in. */
   const kind = save.text.trim() ? 'note' as const : photoId ? 'image' as const : linked ? 'link' as const
     : save.attachments.some(row => row.type === 'audio') ? 'audio' as const : save.attachments[0]?.type ?? 'note' as const;
-  return { id: save.id, words, photoId, savedAt: save.createdAt.toISOString(), kind,
+  const wordsAre = words ? saveExcerptSource(save) : null;
+  return { id: save.id, words, photoId, savedAt: save.createdAt.toISOString(), kind, ...(wordsAre ? { wordsAre } : {}),
     ...(linked ? { link: { title: linked.title?.replace(/\s+/g, ' ').trim() || null, host: linked.hostname || null } } : {}) };
 }
 

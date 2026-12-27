@@ -375,13 +375,15 @@ export type OwnShown = { words: string };
     request. `kind`: 'note' when the person typed words; else its picture
     (`photoId`), its link (`link.title`, `link.host`), its recording. `words`
     is what is shown for it (their words; else the words read off the
-    picture or its description; the link's title; the transcript).
+    picture or its description; the link's title; the transcript), and
+    `wordsAre` whose: the person's ('own'), words really in what they saved
+    ('read'), or a machine's description of a wordless picture ('scene').
     `lit` are spans of `words`; `ownLit` spans of the response's `own.words`
     (the save this one is shown beside). Both present or both absent: a pair
     with no real basis in the words shown has nothing lit. All optional so an
     older server reads as "nothing lit, a plain card". */
 export type CloseSave = { id: string; words: string; photoId: string | null; savedAt: string;
-  kind?: "note" | "image" | "link" | "audio" | "file"; link?: { title: string | null; host: string | null };
+  kind?: "note" | "image" | "link" | "audio" | "file"; wordsAre?: "own" | "read" | "scene"; link?: { title: string | null; host: string | null };
   lit?: LitSpan[]; ownLit?: LitSpan[]; litFrom?: LitSource };
 /** GET /inspirations/:id/close as it is served: the saves, and the opened
     save in the words their `ownLit` spans index (absent with no saves). */
