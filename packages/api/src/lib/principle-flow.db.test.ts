@@ -705,9 +705,66 @@ describe("principles in the person's own nouns", () => {
     const repair = distillPrinciples.mock.calls[1]![0].repair!;
     expect(repair).toEqual([expect.stringMatching(/^Candidate 1: Its passed-over option or exception is not in their saves\..*one-sided\.$/)]);
     expect(repair.join('\n')).not.toContain('fireworks');
-    expect(JSON.parse(logged)).toMatchObject({ voiceRefused: { ungrounded_alternative: 1 }, repaired: true, refusedAfterRepair: 0 });
+    /* `sharp`: how many standing candidates kept a grounded trade-off. A count, never a word. */
+    expect(JSON.parse(logged)).toMatchObject({ voiceRefused: { ungrounded_alternative: 1 }, repaired: true, refusedAfterRepair: 0, sharp: 1 });
     expect(grounded.mock.calls[0]![0].candidates[0]).toMatchObject({ over: 'a queued directive' });
-    const [minted] = await t.sql`SELECT statement FROM principles WHERE profile_id=${profileId}`;
+    const [minted] = await t.sql`SELECT statement, chosen_over, unless_when FROM principles WHERE profile_id=${profileId}`;
     expect(minted!.statement).toBe('Prefer small experiments over a queued directive.');
+    /* The grounded option is kept; the invented one was never written. */
+    expect(minted).toMatchObject({ chosen_over: 'a queued directive', unless_when: null });
+    expect(JSON.stringify(await t.sql`SELECT * FROM principles WHERE profile_id=${profileId}`)).not.toContain('fireworks');
+  });
+
+  /* THE TRADE-OFF IS KEPT, FOR ITS OWNER ONLY (goal principles-find-people,
+     phase 2). Stored at the mint from what passed the gates; a one-sided
+     rule stores nothing; the person's own app reads it; a key, an agent
+     session and the context pack never do; their own rewrite clears it. */
+  it('keeps a grounded trade-off for the owner alone, and drops it when they rewrite the sentence', async () => {
+    const sided = await run(rule('Prefer small experiments before a queued directive.'));
+    expect((await t.sql`SELECT chosen_over, unless_when FROM principles WHERE profile_id=${sided.profileId}`)[0])
+      .toEqual({ chosen_over: null, unless_when: null });
+
+    const { profileId, result } = await run(async input => ({ candidates: [{ statement: 'Prefer small experiments over a queued directive.',
+      type: 'maxim' as const, citedSignalIds: input.signals.map(row => row.id), over: '  a queued directive ', unless: 'the trade-off' }] }));
+    expect(result).toMatchObject({ minted: 1 });
+    const [row] = await t.sql`SELECT id, chosen_over, unless_when FROM principles WHERE profile_id=${profileId}`;
+    expect(row).toMatchObject({ chosen_over: 'a queued directive', unless_when: 'the trade-off' });
+    /* An exception never stands without its option, whoever writes the row. */
+    await expect(t.sql`UPDATE principles SET chosen_over = NULL WHERE id = ${row!.id}`).rejects.toThrow(/principles_unless_needs_chosen_over/);
+    await expect(t.sql`UPDATE principles SET chosen_over = ${'x'.repeat(81)} WHERE id = ${row!.id}`).rejects.toThrow(/principles_chosen_over_length/);
+
+    const [owner] = await t.sql`SELECT account_id FROM profiles WHERE id=${profileId}`;
+    /* a real session row: a list read is written to the consultation record */
+    const [signedIn] = await t.sql`INSERT INTO sessions(profile_id,token_hash,expires_at) VALUES(${profileId},${randomUUID().replaceAll('-','').padEnd(64,'0')},now()+interval '1 day') RETURNING id`;
+    const app = (session: { type: 'human' | 'agent'; keyScoped?: true }) => {
+      const routes = new Hono<AuthEnv>();
+      routes.route('/principles', createPrincipleRoutes({ getDatabase: () => t.db as never, authMiddleware: async (c, next) => {
+        c.set('session', { sessionId: signedIn!.id, account: { id: owner!.account_id, email: 'owner@example.test' }, ...(session.keyScoped ? { keyScoped: true } : {}),
+          profile: { id: profileId, accountId: owner!.account_id, type: session.type, name: 'Owner', preferredLocale: 'en-US' } } as never);
+        await next();
+      } }));
+      return routes;
+    };
+    await t.sql`UPDATE principles SET held_since = now() WHERE id = ${row!.id}`;
+    const mine = await (await app({ type: 'human' }).request('/principles')).json() as { principles: Array<Record<string, unknown>> };
+    expect(mine.principles[0]).toMatchObject({ chosenOver: 'a queued directive', unlessWhen: 'the trade-off' });
+    for (const session of [{ type: 'human' as const, keyScoped: true as const }, { type: 'agent' as const }]) {
+      const read = await app(session).request('/principles');
+      expect(read.status).toBe(200);
+      const body = await read.text();
+      expect(body).toContain('Prefer small experiments over a queued directive.');
+      expect(body, `${session.type}${session.keyScoped ? ' key' : ''} read the stored trade-off`).not.toMatch(/chosenOver|unlessWhen|the trade-off/);
+    }
+    const views = await loadPrincipleViews(t.db as never, profileId);
+    expect(views[0]).not.toHaveProperty('chosenOver');
+    const pack = renderPrinciplesMarkdown({ name: 'Test', type: 'human' }, await loadPrincipleViews(t.db as never, profileId, { tradeoff: true }), new Date());
+    expect(pack).toContain('Prefer small experiments over a queued directive.');
+    expect(pack).not.toContain('the trade-off');
+
+    const edited = await app({ type: 'human' }).request(`/principles/${row!.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ statement: 'Small experiments, always.' }) });
+    expect(edited.status).toBe(200);
+    expect((await t.sql`SELECT statement, chosen_over, unless_when FROM principles WHERE id=${row!.id}`)[0])
+      .toEqual({ statement: 'Small experiments, always.', chosen_over: null, unless_when: null });
   });
 });

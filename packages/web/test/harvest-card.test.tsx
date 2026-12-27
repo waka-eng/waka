@@ -73,7 +73,7 @@ const button = (label: string) => {
   if (!found) throw new Error(`no button named ${label}`);
   return found;
 };
-/* The FRONT slip's words: the next one is previewed behind it. */
+/* What the bubble is asking about: a pick's words, or a reading. */
 const statement = () => (world.container.querySelector(".jar-pick-slip .jar-pick-words") ?? world.container.querySelector(".jar-pick-slip .jar-pick-statement"))?.textContent ?? "";
 const leaves = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, LEAVE_MS + 30)); });
 
@@ -103,12 +103,21 @@ it('offers at most five reviews total, with agent picks before readings',async()
   expect(world.container.querySelector('.jar-pick-slip')).toBeNull();
 });
 
-it("asks about a picked sentence before any reading, in the agent's voice, and says where it came from", async () => {
+/* REPLACED 2026-12-27 (founder: "i also think this design can be prettier";
+   "every single text and design component must earn its place"): the
+   "WAKA noticed this in your work" line over a pick, and the pixel-cornered
+   cold slip (2026-10-15). The line under it already says who noticed and
+   when. The "very clear distinction" from a reading (founder, 2026-10-15)
+   is now what is shown: a pick is the person's OWN WORDS as a save, a
+   reading is the creature's sentence. */
+it("asks about a picked sentence before any reading, as the person's own words, and says where it came from", async () => {
   await withBasket([CANDIDATE], [CLAIM]);
   expect(statement()).toBe(CANDIDATE.text);
   /* NOT THE CLAIM CARD. Founder: type two needs "a very clear distinction". */
   expect(world.container.querySelector(".jar-pick--reading"), "a pick must not wear the reading's tone").toBeNull();
-  expect(world.container.querySelector(".jar-pick-who")?.textContent).toContain("WAKA noticed this");
+  expect(world.container.querySelector(".jar-pick .jar-pick-who"), "a second line saying who noticed is back").toBeNull();
+  expect(world.container.querySelector(".jar-pick-words .waka-ground-save")?.textContent, "the pick is not shown as a save").toContain(CANDIDATE.text);
+  expect(world.container.querySelector(".jar-pick .jar-char-bubble-reading"), "a pick is said as if it were the creature's reading").toBeNull();
   expect(world.container.querySelector(".jar-pick-source")?.textContent).toContain("Noticed while you worked with Claude");
 });
 
@@ -270,5 +279,5 @@ it("closes the why panel on Escape, and keeps the sitting", async () => {
   expect(why(), "the why panel did not open").not.toBeNull();
   await act(async () => { document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
   expect(why(), "Escape left the why panel up").toBeNull();
-  expect(world.container.querySelector(".jar-pick-later"), "Escape ended the sitting under the why panel").not.toBeNull();
+  expect(world.container.querySelector('.jar-pick [data-answer="later"]'), "Escape ended the sitting under the why panel").not.toBeNull();
 });

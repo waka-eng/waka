@@ -192,6 +192,7 @@ const REGISTER: Record<string, string> = {
      settings page the founder folded into the gear's dropdown. The ROUTE
      stands; what is gone is the verb this product offers. */
   createFeedback: "RULED: a verdict is answered by giving a different one, not by withdrawing it",
+  answerFeedbackNovelty: "RULED: the second answer after a Yes is optional and asked once; pressing it is the whole act, and leaving it unpressed is its way back (lead, 2026-12-27)",
   keepHarvest: "RULED: keeping makes an ordinary inspiration, and that inspiration is deleted like any other; the basket's copy of the words is gone by design",
   declineHarvest: "RULED: letting a candidate go deletes its words at once (the Harvest design), so there is nothing to restore; the same sentence is not proposed again",
   updateTopOfMindEntry: "releaseTopOfMindEntry",

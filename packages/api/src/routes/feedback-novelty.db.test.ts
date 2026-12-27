@@ -5,7 +5,11 @@
  * Asked only after True or Partly, so it can say whether a reading that was
  * right was also new. The answer belongs to the reader's own verdict and to
  * nothing else; the database refuses it on a Not true; with `WAKA_COHORTS`
- * unset the door is not there.
+ * unset the door is not there, except for a verdict on the person's own
+ * principle (lead's ruling, 2026-12-27, goal `principles-find-people` phase
+ * 3: it is the owner's answer about their own sentence and reaches nobody
+ * else, so it is asked everywhere; every other target stays as ruling 5
+ * left it).
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): the session is injected through the
  * route's `authMiddleware` dependency and the flag through
@@ -43,9 +47,9 @@ async function seedPerson(): Promise<Person> {
   };
 }
 
-async function verdict(person: Person, value: 'true' | 'partly' | 'not_true'): Promise<string> {
+async function verdict(person: Person, value: 'true' | 'partly' | 'not_true', about: 'top_of_mind_entry' | 'principle' | 'signal' = 'top_of_mind_entry'): Promise<string> {
   const [row] = await t.sql`INSERT INTO feedback (profile_id, target_type, target_id, value, correction_text)
-    VALUES (${person.profileId}, 'top_of_mind_entry', gen_random_uuid(), ${value}, ${MIXED}) RETURNING id`;
+    VALUES (${person.profileId}, ${about}, gen_random_uuid(), ${value}, ${MIXED}) RETURNING id`;
   return row!.id as string;
 }
 
@@ -91,12 +95,29 @@ it('refuses a Not true, another person\'s verdict, an unknown id and a made-up a
   await expect(t.sql`UPDATE feedback SET novelty = 'new' WHERE id = ${disagreed}`).rejects.toThrow(/feedback_novelty_after_agreement/);
 });
 
-it('with WAKA_COHORTS unset the door is not there', async () => {
+it('with WAKA_COHORTS unset the door is not there for a reading or a signal', async () => {
   const a = await seedPerson();
-  const agreed = await verdict(a, 'true');
   flagOn = false;
-  expect((await answer(a, agreed, 'new')).status).toBe(404);
-  expect((await t.sql`SELECT novelty FROM feedback WHERE id = ${agreed}`)[0]!.novelty).toBeNull();
+  for (const about of ['top_of_mind_entry', 'signal'] as const) {
+    const agreed = await verdict(a, 'true', about);
+    expect((await answer(a, agreed, 'new')).status).toBe(404);
+    expect((await t.sql`SELECT novelty FROM feedback WHERE id = ${agreed}`)[0]!.novelty).toBeNull();
+  }
+});
+
+it('with WAKA_COHORTS unset a Yes on their own principle still takes the answer, and only theirs, only on a yes', async () => {
+  const a = await seedPerson();
+  const b = await seedPerson();
+  flagOn = false;
+  const yes = await verdict(a, 'true', 'principle');
+  expect((await answer(b, yes, 'new')).status, 'another person answered it').toBe(404);
+  const res = await answer(a, yes, 'new');
+  expect(res.status).toBe(200);
+  expect(((await res.json()) as { feedback: { novelty: string; targetType: string } }).feedback).toMatchObject({ novelty: 'new', targetType: 'principle' });
+  expect((await answer(a, yes, 'knew')).status).toBe(200);
+  expect((await t.sql`SELECT novelty FROM feedback WHERE id = ${yes}`)[0]!.novelty).toBe('knew');
+  const no = await verdict(a, 'not_true', 'principle');
+  expect((await answer(a, no, 'new')).status).toBe(404);
 });
 
 it('answers only the latest verdict on a thing: a True since followed by Not true takes nothing', async () => {

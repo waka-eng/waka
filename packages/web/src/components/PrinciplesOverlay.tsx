@@ -102,8 +102,11 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
      agent's wall: nobody is there to ask. */
   const [all, setRows] = useState<ApiPrinciple[]>([]);
   useSyncExternalStore(subscribePrincipleVisit, principleVisitVersion);
-  const rows = heldPrinciples(all);
   const asked = agent ? null : principleQuestion(all, profileId);
+  /* SHOWN ONCE: after a yes the sentence stays in the bubble for the second
+     answer ("I knew this" / "I hadn't seen this") and joins the list when
+     that step ends, never both at once. */
+  const rows = heldPrinciples(all).filter((row) => row.id !== asked?.id);
   /**
    * THE FIRST ONE IS MET, ONCE.
    *
