@@ -295,3 +295,33 @@ export interface ApiReadingTotals { eveningsRead: number; eveningsSaid: number; 
 export function readReadingTotals(groupId: string, signal?: AbortSignal): Promise<ApiReadingTotals> {
   return getJson<ApiReadingTotals>(apiPath(`/groups/${encodeURIComponent(groupId)}/reading-totals`), "Could not read the totals", signal);
 }
+
+/* ── A principle its owner put in the cohort (goal `principles-find-people`, phase 5) ── */
+
+/** The wording of the yes asked at the moment of sharing (`principleCohortAsk`); the server refuses any other. */
+export const PRINCIPLE_SHARE_CONSENT_VERSION = "principle-share-2026-12-27";
+
+/** What a classmate shared: the sentence, its trade-off, a name and a hue. Nothing behind it. */
+export interface ApiSharedPrinciple { profileId: string; name: string; hue: number; statement: string; chosenOver: string | null; unlessWhen: string | null }
+export interface ApiSharedPrinciples { mine: Array<{ principleId: string }>; shared: ApiSharedPrinciple[] }
+
+/** Which of my principles stand in the cohort, and classmates' once one of mine does. Null while the door is not there (either flag off). */
+export async function readSharedPrinciples(groupId: string, signal?: AbortSignal): Promise<ApiSharedPrinciples | null> {
+  try {
+    return await getJson<ApiSharedPrinciples>(apiPath(`/groups/${encodeURIComponent(groupId)}/principles`), "The cohort did not answer", signal);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
+}
+
+/** The yes: this exact sentence (its revision), under the wording shown, in the language it was read in. */
+export function putPrincipleInCohort(groupId: string, principleId: string, statementRevision: string, locale: SupportedLocale): Promise<void> {
+  return requestVoid(apiPath(`/groups/${encodeURIComponent(groupId)}/principles/${encodeURIComponent(principleId)}`), "PUT",
+    { statementRevision, consentVersion: PRINCIPLE_SHARE_CONSENT_VERSION, locale }, "The cohort did not take it");
+}
+
+/** One press, at once. */
+export function takePrincipleOutOfCohort(groupId: string, principleId: string): Promise<void> {
+  return requestVoid(apiPath(`/groups/${encodeURIComponent(groupId)}/principles/${encodeURIComponent(principleId)}`), "DELETE", undefined, "The cohort still holds it");
+}

@@ -1,6 +1,6 @@
 # Goal: principles that find people
 
-Status: in progress (2026-12-27). Phases 1 to 4 passed (phase 4: a person rewriting a principle may say, in their own words, what it wins over). Phases 1, 2 and 3: the baseline is recorded; a minted principle keeps the grounded trade-off it was chosen over, for its owner alone; the sentence that kept one is asked first, and after a Yes its owner can say "I hadn't seen this". Phase 5 next, behind a flag that is off. Every phase that lets one person see another's principle ships behind a flag that is off; the founder turns it on.
+Status: in progress (2026-12-27). Phase 5 passed with both flags off (a person can put one principle in their cohort; `WAKA_SHARED_PRINCIPLES` and `WAKA_COHORTS` stay off until the founder turns them on). Phases 1 to 4 passed (phase 4: a person rewriting a principle may say, in their own words, what it wins over). Phases 1, 2 and 3: the baseline is recorded; a minted principle keeps the grounded trade-off it was chosen over, for its owner alone; the sentence that kept one is asked first, and after a Yes its owner can say "I hadn't seen this". Phase 5 next, behind a flag that is off. Every phase that lets one person see another's principle ships behind a flag that is off; the founder turns it on.
 Branch: `claude/principles-<phase>`: one branch and one small pull request per phase, each cut from `dev`. Phase 1 is `claude/principles-baseline`.
 Budget: **$0**. No paid run is available. Every gate below is one a free, deterministic check can decide; what only a paid run or a real person can judge is listed under "Deferred" and is not claimed.
 Owner: the founder decides what crosses between people, reads the Korean, writes any consent wording and turns flags on; the coding agent builds and measures.
@@ -467,3 +467,49 @@ grounded ones only (0 of 3 on the fake run, as before).
 and `principle-question.test.tsx`. (6): pass. **Phase 4 passes.**
 Pictures of both forms at 1440 and 390, Korean and English, before and
 after, were taken for the lead.
+
+### 2026-12-27. Phase 5: one principle in the cohort (both flags off)
+
+**Gate, as written above and unchanged.** An unshared principle's words and
+id are in no response to anyone else; a shared one shows the statement, the
+trade-off, a name and a hue and nothing behind it; taking it out, editing
+it, leaving and erasure each remove it; every cohort read of `principles`
+joins the placement row by id, owner and revision; with either flag unset
+every new door answers 404. Added by the lead: never a count; a one-sided
+share is shown to nobody; the organizer does not see shared principles.
+
+**Founder's decisions used** (made on their behalf, 2026-12-27, decision 6):
+the yes is asked at the moment of sharing, for that exact statement; the
+cohort notice and `COHORT_NOTICE_VERSION` are untouched.
+
+**What already existed.** `group_inspirations` and its pattern: a placement
+row with composite foreign keys, doors behind `WAKA_COHORTS`, names with
+hues, the read ledger. Principles were read by no cohort door.
+
+**What changed.** Migration `0135_group_principles.sql`. Three doors under
+`/api/groups/:groupId/principles`, each 404 unless both flags are on:
+read, put in (needs the sentence's revision and the consent wording's
+version; 409 if the sentence changed), take out (one press). Shown only to
+classmates who have one of their own standing there. On an open principle,
+for a student whose cohort has the door: one quiet line under the sentence,
+"Share with your cohort" / "기수에 공유하기"; pressed, the row asks in place
+"Classmates who shared one too will see this sentence, what it wins over,
+and your name. Nothing else." / "원칙을 공유한 기수 사람들한테 이 문장, 뭐
+대신 골랐는지, 내 이름만 보여요." with Cancel and Share; once in, the line
+reads "Stop sharing" / "공유 끄기" and one press takes it out. Phase 5 draws
+nobody else's principle: that is phase 6.
+
+**Number.** None is meant to move: nothing is matched yet. Baseline numbers
+are untouched (no matching code changed).
+
+**Gate.** Pass, by `cohort-principles.db.test.ts` (exact keys of what
+crosses; one-sided share shown to nobody; organizer and non-sharers shown
+none in any door; stale revision joins nothing; un-share, rewrite, change of
+trade-off, dispute, leaving and erasure each remove it; database refuses a
+row that is not its owner's or not a member's; every door 404 with either
+flag off). **Phase 5 passes, flags off.**
+
+**For the founder.** The consent wording above is new and is theirs to
+change. With the flags off, taking a principle out is also not reachable;
+nothing is shown to anyone in that state, and a rewrite or leaving still
+removes the row.

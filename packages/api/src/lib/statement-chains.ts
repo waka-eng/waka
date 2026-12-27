@@ -27,6 +27,7 @@
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 
 import {
+  groupPrinciples,
   MACHINE_STATEMENT_REASONS,
   principleStatements,
   principles,
@@ -271,7 +272,9 @@ export async function revertPrincipleStatement(
       now,
     });
     /* What the person said their own words were chosen over goes with
-       those words (principles-find-people, phase 4). */
+       those words (principles-find-people, phase 4), and so does any
+       cohort's share of them (phase 5). */
+    await tx.delete(groupPrinciples).where(and(eq(groupPrinciples.principleId, input.principleId), eq(groupPrinciples.profileId, input.profileId)));
     await tx
       .update(principles)
       .set({ statement: machine.statement, lockedAt: null, updatedAt: now, chosenOver: null, unlessWhen: null, chosenOverByOwner: false })

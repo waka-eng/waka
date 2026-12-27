@@ -2,7 +2,9 @@
 /** WHAT THIS MOCKS, AND WHY (gate G6): `lib/data` supplies the three layers and
  * direct detail reads, `lib/api` supplies principle edits (it supplied the
  * group reads too, until rooms were removed on 2026-10-12),
- * `lib/api/principles` supplies principle reads, `lib/api/inspiration-processing`
+ * `lib/api/principles` supplies principle reads, `lib/api/cohorts` supplies
+ * the person's cohort and its principle door (none by default, as with the
+ * flags off) and records the two presses that put a principle in or take it out, `lib/api/inspiration-processing`
  * supplies profile-owned processing metadata, `lib/auth-context` supplies the
  * session. `helpers/render-home` and `helpers/canvas-stub` replace canvas/viewport/clock/randomness, but the real
  * world simulation and React Router history run. `helpers/note-top-row` replaces
@@ -16,6 +18,8 @@ import { mountWorld, dataMockFrom, apiMockFrom, openSavesSheet, chooseFromMenu, 
 import { pressesAboveTheWords, pressesInTopRow } from './helpers/note-top-row';
 import { openNoteActions } from './helpers/note-actions';
 import { loadInspirations, loadInspiration, type InspirationDetail } from '../src/lib/data';
+import { putPrincipleInCohort, takePrincipleOutOfCohort } from '../src/lib/api/cohorts';
+import { forgetCohortMembership } from '../src/lib/cohort-membership';
 import {deleteInspiration,listDeletedInspirations,restoreInspiration,fetchProfiles,fetchPrinciples,updatePrinciple,disputePrinciple,updateInspiration,reorderPrinciples,type ApiPrinciple} from '../src/lib/api';
 
 /* THE ROOM "Renamed room" IS GONE FROM THESE FACTS (founder, 2026-10-12: "방
@@ -25,6 +29,10 @@ import {deleteInspiration,listDeletedInspirations,restoreInspiration,fetchProfil
    can reach cheaply now: an agent's needs an agent roster and a bundle. */
 const FACTS = vi.hoisted(() => ({ inspirations: [{ id: 'loaded', text: 'Current inspiration', daysAgo: 1 }] }));
 const principleState=vi.hoisted(()=>({rows:[] as ApiPrinciple[]}));
+/* The person's cohort and what its principle door answers; `read: null` is the door not being there (either flag off). */
+const cohortState=vi.hoisted(()=>({cohorts:[] as Array<{id:string;name:string;timezone:string;role?:string}>,read:null as null|{mine:Array<{principleId:string}>;shared:unknown[]}}));
+vi.mock('../src/lib/api/cohorts',async original=>({...await original<typeof import('../src/lib/api/cohorts')>(),listMyCohorts:vi.fn(async()=>cohortState.cohorts),
+  readSharedPrinciples:vi.fn(async()=>cohortState.read),putPrincipleInCohort:vi.fn(async()=>undefined),takePrincipleOutOfCohort:vi.fn(async()=>undefined)}));
 vi.mock('../src/lib/api/principles',async original=>({...await original<typeof import('../src/lib/api/principles')>(),fetchPrincipleRead:vi.fn(async()=>({principles:principleState.rows,status:{phase:'ready',eligible:false}}))}));
 vi.mock('../src/lib/data', async (original) => ({ ...await original<typeof import('../src/lib/data')>(),
   ...dataMockFrom(FACTS), loadInspirations: vi.fn(dataMockFrom(FACTS).loadInspirations), loadInspiration: vi.fn() }));
@@ -43,7 +51,7 @@ const detail: InspirationDetail = { id: 'older', text: 'An older inspiration bey
     { id: 'answer-2', question: 'Next?', answer: 'My later words', skipped: false, createdMs: 1700000001000 },
   ] };
 beforeAll(() => { installCanvasStub(); setViewport(1280, 900); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
-beforeEach(() => { vi.mocked(fetchProfiles).mockReset().mockResolvedValue([]); /* One principle held by default: the walk right exists only once there is one (2026-12-19). */ principleState.rows=[{id:'principle-one',statement:'Leave room for thought.',type:'maxim',state:'held',origin:'declared',rank:0,locked:true,heldSince:null,conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[]}];vi.mocked(updatePrinciple).mockReset();vi.mocked(fetchPrinciples).mockClear();localStorage.clear(); vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); vi.mocked(loadInspirations).mockClear(); vi.mocked(loadInspiration).mockReset().mockResolvedValue(detail); });
+beforeEach(() => { cohortState.cohorts=[];cohortState.read=null;forgetCohortMembership();vi.mocked(putPrincipleInCohort).mockClear();vi.mocked(takePrincipleOutOfCohort).mockClear();vi.mocked(fetchProfiles).mockReset().mockResolvedValue([]); /* One principle held by default: the walk right exists only once there is one (2026-12-19). */ principleState.rows=[{id:'principle-one',statement:'Leave room for thought.',type:'maxim',state:'held',origin:'declared',rank:0,locked:true,heldSince:null,conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[]}];vi.mocked(updatePrinciple).mockReset();vi.mocked(fetchPrinciples).mockClear();localStorage.clear(); vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); vi.mocked(loadInspirations).mockClear(); vi.mocked(loadInspiration).mockReset().mockResolvedValue(detail); });
 afterEach(() => { world?.unmount(); vi.useRealTimers(); });
 async function settle() {
   for (let turn = 0; turn < 8; turn += 1) { await world.step(100); await act(async () => { await vi.advanceTimersByTimeAsync(100); }); }
@@ -428,6 +436,48 @@ it('the rewrite form offers one optional line for what the words win over, sends
   await navigate('/principles/principle-two');
   expect(overLine()).toBeNull();
   await edit();expect(field().value,'WAKA filled the line').toBe('');
+});
+/* ONE QUIET WORD: PUT THIS PRINCIPLE IN MY COHORT (goal principles-find-people,
+   phase 5). Offered only when the server has the door; the yes is asked in
+   place for that exact sentence; taking it out is one press; nothing about
+   anyone else is drawn, and never a count. */
+it('an open principle can be put in the cohort after a yes asked in place, and taken out in one press',async()=>{
+  const own={id:'principle-one',statement:'Leave room for thought.',statementRevision:'4',type:'maxim',state:'held',origin:'minted',rank:0,locked:true,heldSince:'2026-10-03T12:00:00Z',conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[]} as ApiPrinciple;
+  principleState.rows=[own];
+  cohortState.cohorts=[{id:'cohort-1',name:'SNUTI',timezone:'Asia/Seoul',role:'member'}];cohortState.read={mine:[],shared:[{profileId:'someone',name:'Ben 벤',hue:20,statement:'Their sentence.',chosenOver:null,unlessWhen:null}]};
+  world=await mountWorld(FACTS,{routerTools:<RouterTools/>});await settle();await navigate('/principles/principle-one');await settle();
+  const word=(which:string)=>world.container.querySelector<HTMLButtonElement>(`[data-principle-cohort="${which}"]`);
+  expect(word('in')?.textContent).toBe('Share with your cohort');
+  expect(/jar-values-sub/.test(word('in')!.className),'the word was not the quiet line').toBe(true);
+  /* the row of verbs under it is unchanged: the word is not one more thing in it */
+  expect([...world.container.querySelectorAll<HTMLButtonElement>('.jar-principles-list .jar-principle-actions > button')].map(button=>button.textContent)).toEqual(['Chat about this']);
+  await act(async()=>word('in')!.click());
+  expect(putPrincipleInCohort,'it went in before the yes').not.toHaveBeenCalled();
+  expect(world.container.querySelector('[data-principle-cohort-ask]')?.textContent).toBe('Classmates who shared one too will see this sentence, what it wins over, and your name. Nothing else.');
+  expect([...world.container.querySelectorAll<HTMLButtonElement>('.jar-principles-list .jar-principle-actions > button')].map(button=>button.textContent)).toEqual(['Cancel','Share']);
+  /* Cancel is a no: nothing is sent */
+  await act(async()=>[...world.container.querySelectorAll<HTMLButtonElement>('.jar-principle-actions > button')].find(button=>button.textContent==='Cancel')!.click());
+  expect(putPrincipleInCohort).not.toHaveBeenCalled();expect(word('in')).not.toBeNull();
+  /* the yes: this sentence's revision, in the language it was read in */
+  await act(async()=>word('in')!.click());await act(async()=>word('yes')!.click());await settle();
+  expect(putPrincipleInCohort).toHaveBeenCalledWith('cohort-1','principle-one','4','en-US');
+  expect(word('out')?.textContent).toBe('Stop sharing');expect(word('in')).toBeNull();
+  /* nothing of anyone else's, and no numeral, is drawn here */
+  expect(world.container.querySelector('.jar-principles-list')!.textContent).not.toMatch(/Their sentence|Ben|\d/);
+  await act(async()=>word('out')!.click());await settle();
+  expect(takePrincipleOutOfCohort).toHaveBeenCalledWith('cohort-1','principle-one');
+  expect(word('in')).not.toBeNull();
+});
+it('with the door not there (either flag off), or in the organizer\'s seat, an open principle offers no cohort word',async()=>{
+  const own={id:'principle-one',statement:'Leave room for thought.',statementRevision:'4',type:'maxim',state:'held',origin:'minted',rank:0,locked:true,heldSince:'2026-10-03T12:00:00Z',conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[]} as ApiPrinciple;
+  for(const [cohorts,read] of [[[{id:'cohort-1',name:'SNUTI',timezone:'Asia/Seoul',role:'member'}],null],[[{id:'cohort-1',name:'SNUTI',timezone:'Asia/Seoul',role:'owner'}],{mine:[],shared:[]}],[[],{mine:[],shared:[]}]] as const){
+    principleState.rows=[own];cohortState.cohorts=[...cohorts];cohortState.read=read;forgetCohortMembership();
+    world=await mountWorld(FACTS,{routerTools:<RouterTools/>});await settle();await navigate('/principles/principle-one');await settle();
+    expect(world.container.querySelector('.jar-principle-edit'),'the principle was not open').not.toBeNull();
+    expect(world.container.querySelector('[data-principle-cohort]')).toBeNull();
+    world.unmount();
+  }
+  world=await mountWorld(FACTS,{routerTools:<RouterTools/>});
 });
 it('shows principle management only after choosing the words to read',async()=>{
   principleState.rows=[{id:'principle-one',statement:'Leave room for thought.',type:'maxim',state:'held',origin:'declared',rank:0,locked:true,heldSince:null,conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[]}];

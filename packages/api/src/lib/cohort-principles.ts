@@ -1,0 +1,113 @@
+/**
+ * A PRINCIPLE ITS OWNER PUT IN THEIR COHORT (goal `principles-find-people`,
+ * phase 5). The only writer and the only cohort reader of `group_principles`
+ * (`db/schema-cohorts.ts`).
+ *
+ * WHAT CROSSES, AND NOTHING ELSE: the sentence, what it is chosen over and
+ * its exception, and the sharer's name and hue (with the profile id every
+ * cohort payload carries beside a name, for the read ledger). Never a save,
+ * a signal, evidence, a date, a rank, the principle's id or a count.
+ *
+ * WHO IS SHOWN IT: classmates who have themselves put a principle in the
+ * same cohort, and only while theirs stands. Somebody who has shared nothing
+ * is shown nothing, so a one-sided yes is seen by nobody. The organizer's
+ * seat neither shares nor is shown (founder's decision 6, 2026-12-27).
+ *
+ * THE YES IS FOR ONE EXACT SENTENCE. Every read joins the placement to the
+ * principle by id, owner and `statement_revision`: a sentence rewritten
+ * after the yes has no row to join and is shared with nobody. The rewrite
+ * and revert routes also take the row away, and so does a change to what
+ * the sentence is chosen over, which the revision does not count.
+ *
+ * BEHIND TWO FLAGS, BOTH OFF. `WAKA_SHARED_PRINCIPLES` only counts together
+ * with `WAKA_COHORTS`; with either unset every door here answers 404.
+ */
+import { and, eq, sql } from 'drizzle-orm';
+
+import { groupPrinciples } from '../db/index.js';
+import { cohortsAvailable } from './cohorts.js';
+import type { getDb } from './db.js';
+import { hueOf } from './who-else.js';
+
+type Db = ReturnType<typeof getDb>;
+type Executor = Pick<Db, 'delete'>;
+
+/** The wording of the yes asked at the moment of sharing (`principleShareAsk`
+    in the web catalogs). Its own version: the cohort's notice is not this. */
+export const PRINCIPLE_SHARE_CONSENT_VERSION = 'principle-share-2026-12-27';
+
+export function sharedPrinciplesAvailable(env: Record<string, string | undefined> = process.env): boolean {
+  return cohortsAvailable(env) && env.WAKA_SHARED_PRINCIPLES === '1';
+}
+
+/* A sentence the person holds and has not disputed: said yes to, put in
+   their own words, or declared. A question still asked of them is not one. */
+const holdable = sql`(p.held_since IS NOT NULL OR p.locked_at IS NOT NULL OR p.origin = 'declared') AND p.state <> 'contested'`;
+
+export type ShareOutcome = 'ok' | 'missing' | 'changed';
+
+export async function sharePrinciple(db: Db, input: { groupId: string; profileId: string; principleId: string; statementRevision: string; locale: string }): Promise<ShareOutcome> {
+  return db.transaction(async (tx) => {
+    const [row] = await tx.execute(sql`
+      SELECT p.statement_revision::text AS revision FROM principles p
+      WHERE p.id = ${input.principleId} AND p.profile_id = ${input.profileId} AND ${holdable}
+      FOR UPDATE`) as unknown as Array<{ revision: string }>;
+    if (!row) return 'missing';
+    /* The yes was given to the sentence they were reading. If it is not that sentence any more, it is not a yes. */
+    if (row.revision !== input.statementRevision) return 'changed';
+    await tx.insert(groupPrinciples).values({ groupId: input.groupId, principleId: input.principleId, profileId: input.profileId,
+      statementRevision: BigInt(input.statementRevision), consentVersion: PRINCIPLE_SHARE_CONSENT_VERSION, consentLocale: input.locale })
+      .onConflictDoUpdate({ target: [groupPrinciples.groupId, groupPrinciples.principleId],
+        set: { statementRevision: BigInt(input.statementRevision), consentVersion: PRINCIPLE_SHARE_CONSENT_VERSION, consentLocale: input.locale, createdAt: new Date() } });
+    return 'ok';
+  });
+}
+
+/** One press, at once: the row is gone and so is every read of it. */
+export async function unsharePrinciple(db: Executor, input: { groupId: string; profileId: string; principleId: string }): Promise<void> {
+  await db.delete(groupPrinciples).where(and(eq(groupPrinciples.groupId, input.groupId), eq(groupPrinciples.principleId, input.principleId),
+    eq(groupPrinciples.profileId, input.profileId)));
+}
+
+/** The words changed, or what they are chosen over did: no cohort holds this principle until its owner chooses again. */
+export async function unsharePrincipleEverywhere(db: Executor, input: { profileId: string; principleId: string }): Promise<void> {
+  await db.delete(groupPrinciples).where(and(eq(groupPrinciples.principleId, input.principleId), eq(groupPrinciples.profileId, input.profileId)));
+}
+
+export interface SharedPrinciple {
+  profileId: string;
+  name: string;
+  hue: number;
+  statement: string;
+  chosenOver: string | null;
+  unlessWhen: string | null;
+}
+
+export interface SharedPrinciples {
+  /** Which of my own principles stand shared here, by id. Mine alone. */
+  mine: Array<{ principleId: string }>;
+  /** What classmates shared, shown only while one of mine stands. */
+  shared: SharedPrinciple[];
+}
+
+const byName = new Intl.Collator('ko');
+
+export async function readSharedPrinciples(db: Db, groupId: string, viewerProfileId: string): Promise<SharedPrinciples> {
+  /* Every row: placement joined to its principle by id, owner AND revision,
+     and to a current, non-organizer seat. */
+  const rows = await db.execute(sql`
+    SELECT gp.profile_id, gp.principle_id, pr.name, p.statement, p.chosen_over, p.unless_when
+    FROM group_principles gp
+    JOIN principles p ON p.id = gp.principle_id AND p.profile_id = gp.profile_id AND p.statement_revision = gp.statement_revision
+    JOIN group_members gm ON gm.group_id = gp.group_id AND gm.profile_id = gp.profile_id AND gm.role <> 'owner'
+    JOIN profiles pr ON pr.id = gp.profile_id
+    WHERE gp.group_id = ${groupId} AND ${holdable}
+  `) as unknown as Array<{ profile_id: string; principle_id: string; name: string; statement: string; chosen_over: string | null; unless_when: string | null }>;
+  const mine = rows.filter((row) => row.profile_id === viewerProfileId).map((row) => ({ principleId: row.principle_id }))
+    .sort((a, b) => a.principleId.localeCompare(b.principleId));
+  if (mine.length === 0) return { mine, shared: [] };
+  const shared = rows.filter((row) => row.profile_id !== viewerProfileId && row.name.trim() !== '')
+    .sort((a, b) => byName.compare(a.name, b.name) || a.profile_id.localeCompare(b.profile_id) || a.statement.localeCompare(b.statement))
+    .map((row) => ({ profileId: row.profile_id, name: row.name, hue: hueOf(row.profile_id), statement: row.statement, chosenOver: row.chosen_over, unlessWhen: row.unless_when }));
+  return { mine, shared };
+}

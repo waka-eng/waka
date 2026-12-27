@@ -66,6 +66,7 @@ Korean word for a cohort.
 | The students of one program, joined by one link | `groups.kind = 'cohort'` (a kind of group, not a new table) | Cohort / 코호트 | the people who lived the same week | planned |
 | One talk, visit or coffee chat of the week, with a time window | `group_moments` | Moment / 순간 | the talk or visit this was kept during | planned |
 | One save its owner put in their cohort | `group_inspirations` (per save, optional `group_moment_id`). **Not** `inspirations.visibility = 'public'`, a room-era flag no surface reads | In the cohort / 함께 보기 | your classmates see this one, with your name | planned |
+| One principle its owner put in their cohort | `group_principles` (per principle, bound to `statement_revision`, with its own consent version). Behind `WAKA_SHARED_PRINCIPLES=1` as well as `WAKA_COHORTS=1` | Share with your cohort / 기수에 공유하기 | classmates who shared one too see this sentence, what it wins over, and your name | built, flags off |
 | A student's consent to the cohort's notice | `group_consents` (notice version, locale, accepted, withdrawn) | Join / 참여하기 | what is kept, who sees what, how to leave and erase | planned |
 | A talk's notes | `notes` — never an inspiration, never read by derivation, embeddings or any prompt | Note / 노트 | your notes from this talk, for you | planned |
 | A line of a note marked as moving | `inspiration_note_origins` — the mark *is* an inspiration, with its origin | Marked / 표시함 | this line moved you | planned |
