@@ -477,7 +477,7 @@ to read on each screen: the hello is one sentence that starts from the habit
 them; with nothing saved the creature says one sentence that names what they
 already have (a screenshot, something someone said) and the bar's photo
 button is lit; the bring-in ask waits for the first save; and the very first
-save is answered as the first, with what a second one makes possible. No
+save is answered with what a second one makes possible. No
 request and no model call is added. **Before a person has saved anything, the
 only thing worth saying is something they already know about themselves.**
 Replaced: "one sentence and one line" for the hello (2026-12-26); "a new
