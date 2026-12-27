@@ -83,7 +83,7 @@ it('does not tell someone to capture their first inspiration until both reads co
   rememberImportAnswer({accountId:'owner',profileId:VIEWER_ID},'not_now');
   facts.inspirations=[];world=await mountWorld(facts);expectLoading();
   await act(async()=>reads.requests[0]!.resolve(null));
-  expect(settled()?.textContent).toContain('What keeps coming back to you lately?');
+  expect(settled()?.textContent).toContain('A screenshot, something someone said: save just one?');
   expect(world.container.textContent).not.toContain('Loading your reading…');
 });
 it('shows a read failure, preserves a Capture draft, and coalesces explicit read-only retries',async()=>{

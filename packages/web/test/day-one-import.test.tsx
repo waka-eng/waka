@@ -64,9 +64,9 @@ afterEach(() => { world?.unmount(); world = undefined; vi.useRealTimers(); });
 async function settle(ms = 100) { for (let turn = 0; turn < 8; turn += 1) { await world!.step(100); await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); } }
 /* NOT BEFORE THE FIRST SAVE (2026-12-27, "onboarding도 더 공감되고 이쁘고 좋게
    만들 수 있으면 고쳐봐"). This REPLACES "a new person is asked on landing":
-   with nothing saved the creature asks for the first save, and that ask's
-   first foot word is this one's Photos door (`FirstAsk`,
-   `empty-home-asks.test.tsx`). The bring-in ask is the same ask, once, from
+   with nothing saved the creature asks for the first save in one sentence,
+   and the bar's lit photo button is this ask's Photos door
+   (`empty-home-asks.test.tsx`). The bring-in ask is the same ask, once, from
    the first save on; so the tests of the ask itself start with one save. */
 const ASK = 'Screenshots sitting in your camera roll?';
 const ONE = { id: 'river', text: 'Walked home the long way to hear the river.', daysAgo: 1 };
@@ -273,11 +273,10 @@ it('asks again from Settings after the day-one ask was answered, and brings each
   expect(bubble()).not.toContain(ASK);
 });
 
-it('does not ask before the first save: the first ask stands, and its first foot word is the photo door', async () => {
+it('does not ask before the first save: the first ask stands, and photos picked then are brought in the same way', async () => {
   world = await mountWorld(FACTS); await settle();
   expect(bubble()).not.toContain(ASK);
-  expect(bubble()).toContain('What keeps coming back to you lately?');
-  expect(act_('A screenshot'), 'the first ask has no door to the photo picker').toBeTruthy();
+  expect(bubble()).toContain('A screenshot, something someone said: save just one?');
   await pick('photos', [photo('first.png'), photo('second.png')]);
   await settle(400);
   expect(vi.mocked(createInspiration).mock.calls, 'not one save per photo').toHaveLength(2);

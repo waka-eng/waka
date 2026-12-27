@@ -255,7 +255,6 @@ import {
 } from "../lib/api";
 import { FEW_SAVES, bringInImports, importAnswered, rememberImportAnswer, type ImportDoor } from "../lib/day-one-import";
 import { ImportAsk, ImportPickers } from "../components/ImportAsk";
-import { FirstAsk } from "../components/onboarding/FirstAsk";
 import { useFirstReadRunning } from "../lib/first-read";
 import { LoadingHome } from "../components/LoadingHome";
 import { ReadingPausedNotice } from "../components/ReadingPausedNotice";
@@ -5856,9 +5855,15 @@ const RETRY_READ_LIMIT_MS = 20_000;
        behind them, since the reading is the product and the ask only hurries
        it. With saves to guess from, it also waits for the first ask for a
        hunch to answer, so it never stands for a moment and is then replaced. */
-    /* NOT BEFORE THE FIRST SAVE (2026-12-27): with nothing saved the first
-       ask stands, and its first foot word is this ask's Photos door
-       (`FirstAsk`). Bringing in is offered once there is a save of theirs. */
+    /* NOT BEFORE THE FIRST SAVE (2026-12-27, "onboarding도 더 공감되고 이쁘고
+       좋게 만들 수 있으면 고쳐봐"; the same day, "now two things to read").
+       A person who had saved nothing met this ask first and the ask for a
+       first save only after answering it: two things to read before one
+       save. With nothing saved the creature says ONE sentence, which names
+       what a first-year already has (a screenshot, something someone said),
+       and the bar's photo button is lit as this ask's Photos door. Bringing
+       in is asked once there is a save of theirs. REPLACES "a new person is
+       asked on landing" (2026-11-27, flow A) for a home with nothing saved. */
     !lead && !hunch && savedCount > 0 && hunchAsked &&
     /* NOR OVER A QUESTION ALREADY ASKED: a pattern still forming is asked in
        the bubble ("Yes" / "Not really"), and it is never hidden (final review,
@@ -10861,11 +10866,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
                              and any answer gives the bubble back. */
                           <ImportAsk locale={locale} onOpen={door => (door === 'photos' ? importPhotosRef : importFilesRef).current?.click()}
                             onNotNow={() => answerImport('not_now')} />
-                        ) : asksForFirst ? (
-                          /* ═══ NOTHING SAVED: ONE QUESTION AND THREE THINGS
-                             THEY ALREADY HAVE (2026-12-27, `FirstAsk`) ═══ */
-                          <FirstAsk locale={locale} onShot={() => importPhotosRef.current?.click()}
-                            onWrite={() => document.querySelector<HTMLTextAreaElement>('.waka-home-bar-type textarea')?.focus()} />
                         ) : <>
                           <span className="jar-char-bubble-reading"><BreathWords text={restingWord} /></span>
                           {/* NEVER ON THE AGENT. Founder, 2026-10-15: "you
@@ -12726,7 +12726,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
             photoDisabled: !composerDraft.available,
             /* While the creature asks for photos, the bar's photo button is
                lit: it is the same door once the ask is answered. */
-            photoLit: askToImport,
+            photoLit: askToImport || asksForFirst,
           }}
           /* NO ROUND CHAT WITH NOTHING SAVED (founder, 2026-12-26: "Every
              single text and design component must earn its place"): there is

@@ -261,7 +261,7 @@ it('says of the very first save that it is the first, and what another would do'
     world = await mountWorld(FACTS); await settle();
     await saveWords('Glued the chair myself.');
     await settle(50, 6);
-    expect(bubble()).toBe('Got your first one. Give me another and I’ll link them.');
+    expect(bubble()).toBe('That’s your first. Save one more and I’ll see if they connect.');
     expect(world.container.querySelector('.jar-char-bubble-thinking')).toBeNull();
   } finally { FACTS.inspirations = had; }
 });
