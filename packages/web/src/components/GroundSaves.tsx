@@ -1,6 +1,6 @@
-import { useEffect, useRef } from 'react';
 import { SavedPhoto } from './SavedPhoto';
 import { t, type SupportedLocale } from '../lib/locales';
+import { litParts, type LitSpan } from '../lib/lit-words';
 import { textLang } from '../lib/text-lang';
 
 /** One of the person's own saves a line rests on, as the bubble shows it. */
@@ -9,6 +9,9 @@ export interface GroundSaveCard {
   /** The save's own words (their quoted span, else its first line); empty for a picture with none. */
   words: string;
   photoId?: string | null;
+  /** The words this save shares with the one beside it, as spans of `words`
+      (`lib/lit-words.ts`). Lit only where they stand exactly. */
+  lit?: readonly LitSpan[];
 }
 
 /**
@@ -24,45 +27,44 @@ export interface GroundSaveCard {
  * on", no date: a save under a sentence says what it is. A press opens it.
  *
  * TWO LINES EACH (founder, 2026-12-26: "Every single text and design
- * component must earn its place"; the bubble stood about nine lines tall).
- * A save's words clamp to two lines with an ellipsis, the same in both
- * languages. Fading never deletes: a press on the bubble shows each save
- * whole (`whole`, in `WholeLine`), and a press on a save still opens it.
+ * component must earn its place"). A save's words clamp to two lines with
+ * an ellipsis, the same in both languages, where the saves stand in a row
+ * (a chat's subject, a principle).
+ *
+ * NOT UNDER HOME'S SENTENCE AT REST (founder, 2026-12-27: "showing these
+ * preview of the inspirations make it more confusing… now two things to
+ * read"; of the row of tiles: "didnt we decide this is too noisy"). Home's
+ * sentence stands alone; a press on it opens these in place, `whole`: one
+ * under the other, each in full, with the words the saves share LIT
+ * (`lit`). Lit is light and nothing else: the rest of the save steps back
+ * and the shared words keep the full ink. No underline, no chip, no count.
  */
-export function GroundSaves({ saves, locale, onOpen, whole, onCut }: {
+export function GroundSaves({ saves, locale, onOpen, whole }: {
   saves: readonly GroundSaveCard[]; locale: SupportedLocale; onOpen?: (id: string) => void;
-  /** Each save's words in full, one under the other: what a press on the bubble shows. */
+  /** Each save's words in full, one under the other: what a press on home's sentence opens. */
   whole?: boolean;
-  /** Told whether any save's words are cut by the two-line clamp, so the
-      bubble knows a press has more to show. Observed, never measured once. */
-  onCut?: (cut: boolean) => void;
 }) {
-  const row = useRef<HTMLSpanElement>(null);
-  const tell = useRef(onCut); tell.current = onCut;
-  const words = saves.map(save => save.words).join('\n');
-  useEffect(() => {
-    const node = row.current;
-    if (!node || whole) return;
-    const lines = [...node.querySelectorAll<HTMLElement>('.jar-char-bubble-close-to-words')];
-    const check = () => tell.current?.(lines.some(line => line.scrollHeight - line.clientHeight > 1));
-    check();
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(check);
-    for (const line of lines) observer?.observe(line);
-    return () => { observer?.disconnect(); tell.current?.(false); };
-  }, [words, whole]);
   if (!saves.length) return null;
   return (
-    <span ref={row} className={whole ? 'waka-ground-saves waka-ground-saves--whole' : 'waka-ground-saves'}>
+    <span className={whole ? 'waka-ground-saves waka-ground-saves--whole' : 'waka-ground-saves'}>
       {saves.map(save => (
         <button key={save.id} type="button" className="jar-char-bubble-close-to waka-ground-save" data-ground-save={save.id}
           disabled={!onOpen} onClick={() => onOpen?.(save.id)}>
           {save.photoId ? <SavedPhoto id={save.photoId} className="jar-char-bubble-close-to-photo" /> : null}
           {save.words
-            ? <span className="jar-char-bubble-close-to-words" lang={textLang(save.words)}>{save.words}</span>
+            ? <Words text={save.words} lit={save.lit} />
             /* A picture with no words is its picture; it is named for a screen reader only. */
             : <span className="sr-only">{t(locale, 'cohortPhoto')}</span>}
         </button>
       ))}
     </span>
   );
+}
+
+function Words({ text, lit }: { text: string; lit?: readonly LitSpan[] }) {
+  const parts = litParts(text, lit);
+  const some = parts.some(part => part.lit);
+  return <span className="jar-char-bubble-close-to-words" lang={textLang(text)} data-lit={some ? '' : undefined}>
+    {some ? parts.map((part, at) => part.lit ? <mark key={at} className="waka-lit">{part.text}</mark> : part.text) : text}
+  </span>;
 }

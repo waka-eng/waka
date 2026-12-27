@@ -572,6 +572,81 @@ only by asking a question in the bar and then "Past chats"; home does not
 read the list of chats at rest, so it cannot know to draw the circle for
 them.
 
+2026-12-27, home at rest, *"I feel like showing these preview of the inspirations make it more confusing… now two things to read"* and, the same day, at the
+row of save tiles under the creature's sentence (a text tile, a picture
+tile, a link tile), *"didnt we decide this is too noisy"*: the sentence was
+written FROM the saves, so the saves under it are the sentence said twice,
+and the eye had two things to read where the creature says one. **At rest,
+what home says stands alone. Nothing is drawn under the sentence but its one
+act.** This is the class, not the lead (Law 7): the top of mind, an early
+guess, the day's activity, the frontier line and "still on your mind" all
+stand alone, and `test/home-line-alone.test.tsx` reads the page itself so a
+line added later with tiles under it at rest fails. **A press on the
+sentence opens the saves it stands on, in place** (the same bubble, grown
+upward by the press and by nothing else): the existing tile (`GroundSaves`,
+`whole`), each save in full, one under the other, **with the words the saves
+share lit**. Lit is light only: the save's other words step back to 58% ink
+and the shared words keep the full ink; no underline, no fill, no weight, no
+numeral. The server says which words (`packages/api/src/lib/shared-words.ts`)
+and a span is lit only when the shown words hold exactly that text at
+exactly that place (`lib/lit-words.ts`); otherwise the save is shown and
+nothing in it is lit. A press on the sentence again, a press outside the
+bubble, or Escape puts the saves away; a new sentence starts shut. The saves
+take the bubble's width and add none, so the sentence keeps its lines while
+they open (measured at 390x844 and 1440x900, Korean and English: the bubble
+320 wide before and after, the sentence on two lines before and after, the
+bubble's foot and the creature where they were). Nothing moves at rest when
+the saves' data arrives, because nothing of it is drawn. **The pair is shown
+without a press only right after a save** (`LinkedSave`, `LookingSaves`),
+unchanged. "Chat about this" and its rule (`lib/chat-offer.ts`) are
+unchanged, and the chat a line opens still stands on the line's saves: home
+sends them from what the server served, not from what it has drawn.
+**What says the sentence can be pressed is nothing new**: a pointer, the
+sentence's own ink answering under it (78%, as an act in the foot row
+answers), a focus ring, and the sentence named as the control for a screen
+reader (`aria-expanded`). Three were pictured: bare (chosen); a second word
+in the foot row ("From your saves"), which is a second thing to read and
+the act 2026-12-26 removed; two small lights under the sentence, which
+repeat the two dots under the creature and read as waiting. **On a phone
+nothing at rest says the sentence opens**; that is the cost of "quiet and
+existing", and it is named here rather than hidden.
+**REPLACES:** "directly under it stand the two or three of the person's OWN
+saves it rests on, shown as saves … side by side" (2026-12-26, the entry
+above) for home at rest; "an early guess … one sentence over the one or two
+saves it names" (2026-12-26) for the same; "each save clamps to two lines …
+and a press on the bubble shows every save whole, one under the other
+(`WholeLine`)" (2026-12-26, home at rest): the two-line clamp stays where
+saves stand in a row (a chat's subject, a principle), home's opened saves
+are whole from the start, and `WholeLine` is now only for a sentence too
+long for its slot with no saves behind it; and "home's own tiles under it
+… the words home showed" (2026-12-27, the chat a line opens) now means the
+saves home opens on a press. The 2026-11-26 "From your inspirations" act
+stays removed. Held by `test/home-line-alone.test.tsx`,
+`test/reading-bubble-text.test.tsx`, `test/lit-words.test.ts`,
+`test/hunch-bubble.test.tsx`, `test/reading-from-saves.test.tsx` and
+`test/saves-beyond-window.test.tsx`. **Where else to look:** the chat a line
+opens still draws the tiles under the line at rest, and an opened principle
+draws its saves under the statement; both are the same "two things to read"
+and neither lights the shared words yet, though the server sends the spans
+for a principle. The review sitting's question (`ClaimSlip`, 2026-12-27)
+draws its saves under the statement too; it is a question the person
+opened and answers by those saves, so it was left, and named in the test.
+The earlier save after a save (`LinkedSave`) does not light
+`lit` / `ownLit` yet either. A reading written before 2026-12-26 that is
+both long and has saves scrolls in the bubble when opened; it no longer
+opens in the middle of the screen. **And the two lines**: the writer is
+asked for about 18 words, or 40 characters in Korean. Measured in the 320px
+bubble (17px type, 284px of text): Korean holds 43 to 51 characters on two
+lines, so 40 fits; English holds 12 to 16 words (64 to 76 characters), so
+an 18-word English line runs to three. Of the lines in the repository: the
+five one-sentence leads in `lead-collision.db.test.ts` all take two lines;
+home's own 16 catalogue lines take one or two in both languages; all 20
+"good reading" fixtures (`test/fixtures/specific-readings.ts`, two
+sentences each, written before the one-sentence rule) take three or four.
+No writer output is recorded in the repository, so the share for real lines
+is not known. Nothing was clamped and no prompt was changed. Not verified:
+on the founder's own browser; against a live stack; with real served spans.
+
 2026-12-26, the whole-flow walk (the day's eight pieces pictured together for
 the first time), *"Every single text and design component must earn its place so we strip out anything not absolutely necessary. Placement should also optimize for simplicity and beauty and consistent across entire experience."*: waiting still spoke in three places after the
 ruling that waiting is three lights. Arriving printed the spaced-out word

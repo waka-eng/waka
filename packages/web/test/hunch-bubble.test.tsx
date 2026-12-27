@@ -76,16 +76,24 @@ it('says the hunch before any reading, and Not quite takes the answer in the bar
 });
 
 /* AN EARLY GUESS (founder, 2026-12-26): before there is a top of mind, home
-   says its first guess, marked as one, in the shape of the new lead: one
-   sentence over the one or two saves it rests on, each opened by a press. */
-it('marks the hunch as an early guess and stands the saves it rests on under it', async () => {
+   says its first guess, marked as one.
+   REWRITTEN 2026-12-27 (founder: "I feel like showing these preview of the
+   inspirations make it more confusing… now two things to read"; "didnt we
+   decide this is too noisy"): this pinned the one or two saves standing
+   under the guess at rest. The guess stands alone, as the top of mind does
+   (Law 7), and a press on it opens the saves it rests on in place. */
+it('marks the hunch as an early guess that stands alone, and a press on it opens the saves it rests on', async () => {
   world = await mountWorld(FACTS, { routerTools: <Where /> }); await settle();
   const said = world.container.querySelector('.jar-char-bubble .jar-char-bubble-body')!;
   expect(said.querySelector('.jar-char-bubble-of')?.textContent).toBe('An early guess');
+  /* label, sentence, answers: in that order, and nothing else */
+  expect([...said.children].map(child => child.className.split(' ')[0])).toEqual(['jar-char-bubble-of', 'jar-char-bubble-reading', 'jar-char-bubble-acts']);
+  const guess = said.querySelector<HTMLElement>('.jar-char-bubble-reading')!;
+  expect([guess.getAttribute('role'), guess.getAttribute('aria-expanded')]).toEqual(['button', 'false']);
+  await act(async () => guess.click());
   const cards = [...said.querySelectorAll<HTMLButtonElement>('.waka-ground-save')];
   expect(cards.map(card => [card.dataset.groundSave, card.textContent])).toEqual([
     ['river', 'Walked home the long way to hear the river.'], ['quit', 'I want to quit my job and build something of my own.']]);
-  /* label, sentence, saves, answers: in that order, and nothing else */
   expect([...said.children].map(child => child.className.split(' ')[0])).toEqual(
     ['jar-char-bubble-of', 'jar-char-bubble-reading', 'waka-ground-saves', 'jar-char-bubble-acts']);
   await act(async () => cards[0]!.click()); await settle();
