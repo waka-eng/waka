@@ -53,10 +53,11 @@ import {
   type AttachmentEnrichmentStatus,
 } from "../db/index.js";
 import { getDb } from "../lib/db.js";
+import { safeErrorDiagnostic } from "../lib/error-diagnostics.js";
 import { type AuthEnv, profileAccessError, requireAuth, asAccountProfile } from "../lib/middleware.js";
 import { enqueueEnrichAttachment, wakeCommittedBackgroundJobs } from "../lib/queue.js";
 import { attachmentKeyPrefix, getAttachmentsBucket } from '../lib/attachment-storage.js';
-import { ALLOWED_ATTACHMENT_CONTENT_TYPE, MAX_ATTACHMENT_UPLOAD_BYTES, MAX_INSPIRATION_ATTACHMENTS, isAllowedFileContentType, isRasterImageContentType } from '../lib/inspiration-attachment-input.js';
+import { ALLOWED_ATTACHMENT_CONTENT_TYPE, attachmentReadOverrides, MAX_ATTACHMENT_UPLOAD_BYTES, MAX_INSPIRATION_ATTACHMENTS, isAllowedFileContentType, isRasterImageContentType } from '../lib/inspiration-attachment-input.js';
 import { InspirationAttachmentError, assertAttachmentKeysUnused, lockAttachmentKeys, verifyUploadedAttachment, type AttachmentHead } from '../lib/inspiration-attachments.js';
 import { ConversationAttachmentError, MAX_MESSAGE_ATTACHMENTS, MAX_STAGED_MESSAGE_ATTACHMENTS, discardStagedAttachment, messageAttachmentSelection, serializeMessageAttachment, stagedCapCutoff, unreferencedAttachmentKeys } from '../lib/conversation-attachments.js';
 import { sweepAttachmentObjects, type DeleteAttachmentObjects } from '../lib/attachment-sweep.js';
@@ -504,7 +505,7 @@ attachmentsRoutes.get('/:attachmentId/url', async c => {
   if (!id.success) return c.json({ error: 'Invalid attachment' }, 400);
   const db = getDatabase(), session = c.get('session');
   const [row] = await db.select({ id: attachments.id, profileId: attachments.profileId, key: attachments.s3Key,
-    url: attachments.url, conversationId: attachments.conversationId, accountId: profiles.accountId, type: profiles.type }).from(attachments)
+    url: attachments.url, conversationId: attachments.conversationId, contentType: attachments.contentType, accountId: profiles.accountId, type: profiles.type }).from(attachments)
     .innerJoin(profiles, eq(profiles.id, attachments.profileId)).where(eq(attachments.id, id.data)).limit(1);
   if (!row || row.accountId !== session.profile.accountId) return c.json({ error: 'Attachment not found' }, 404);
   /* A chat's photos and files are as private as the chat: conversations are
@@ -520,7 +521,7 @@ attachmentsRoutes.get('/:attachmentId/url', async c => {
     return c.json({ attachmentId: row.id, url: row.url, expiresAt: null });
   }
   try {
-    const url = await getSignedUrl(getS3(), new GetObjectCommand({ Bucket: getAttachmentsBucket(), Key: row.key }), { expiresIn: PRESIGN_TTL_SECONDS });
+    const url = await getSignedUrl(getS3(), new GetObjectCommand({ Bucket: getAttachmentsBucket(), Key: row.key, ...attachmentReadOverrides(row.contentType) }), { expiresIn: PRESIGN_TTL_SECONDS });
     return c.json({ attachmentId: row.id, url, expiresAt: new Date(Date.now() + PRESIGN_TTL_SECONDS * 1000).toISOString() });
   } catch { return c.json({ error: 'Could not open this attachment. Try again.' }, 503); }
 });
@@ -853,7 +854,7 @@ attachmentsRoutes.post("/presign", async (c) => {
   try {
     bucket = getAttachmentsBucket();
   } catch (err) {
-    console.error("[attachments] bucket misconfigured:", err);
+    console.error("[attachments] bucket misconfigured:", err instanceof Error ? err.name : "error", safeErrorDiagnostic(err));
     return c.json({ error: "Attachments bucket is not configured" }, 500);
   }
 
@@ -892,7 +893,7 @@ attachmentsRoutes.post("/presign", async (c) => {
   } catch (err) {
     // Usually missing credentials in a non-Lambda process. Return a stable
     // shape rather than leaking the SDK's message.
-    console.error("[attachments] presign failed:", err);
+    console.error("[attachments] presign failed:", err instanceof Error ? err.name : "error", safeErrorDiagnostic(err));
     return c.json({ error: "Failed to mint upload URL" }, 500);
   }
 

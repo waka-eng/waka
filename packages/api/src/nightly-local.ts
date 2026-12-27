@@ -19,6 +19,7 @@
  */
 import { config as loadDotenv } from "dotenv";
 import { resolve } from "node:path";
+import { safeErrorDiagnostic } from "./lib/error-diagnostics.js";
 
 if (process.argv.includes("--watch")) {
   console.error("[principle-refresh] Periodic database checks are disabled. Run nightly once when needed.");
@@ -38,7 +39,7 @@ process.env.WAKA_BACKGROUND_JOB_AUTODRAIN = "0";
 const { handler } = await import("./principle-refresh.js");
 try { await handler(); }
 catch (error) {
-  console.error("[principle-refresh] local pass failed", error);
+  console.error("[principle-refresh] local pass failed", error instanceof Error ? error.name : "error", safeErrorDiagnostic(error));
   process.exit(1);
 }
 process.exit(0);

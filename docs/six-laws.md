@@ -479,6 +479,40 @@ group" (2026-12-15).** Held by `routes/chat-stands.db.test.ts`,
 the pill at 102 to 288 with neither circle, and at 102 to 288 with Chat
 alone at 296 to 360. Not verified: against a live stack.
 
+2026-12-27, the Korean voice audit, *"남겼어요 도 좀 이상해. 그냥 전체적으로
+audit the language and korean term used to make it feel natural for 대학교
+1학년 학생들"* (pointing at the bubble after a save: 남겼어요 over 이 내용으로
+대화하기, with 남기기 on the bar) and, the same day of another screen, *"이
+내용으로 대화하기 눌렀을때 이건 좀 이상한데?"*: Korean had two verbs for the one
+act. The bar, the bubble and the picked-sentence card said 남기기 / 남겼어요;
+dozens of other strings said 저장. 남기다 needs an object and its doer is the
+writer, so WAKA saying 남겼어요 had the wrong subject and nothing after it;
+bare, it reads as something left behind. English had been ruled already
+("rather than keep, say save", Law 1) and Korean had not followed. **The act
+is 저장 and its done state is 저장했어요, on every surface; a field that
+invites writing says 적다.** All 1,091 catalog strings and the API's Korean
+were read against one written voice (`docs/korean-voice.md`: who speaks, to
+whom, 해요체 confirmed, what it never sounds like, one word per thing), and
+228 strings changed. The classes, each fixed everywhere it occurred: two
+names for one thing (남기기 beside 저장; 기록 beside 메모; 요즘 마음에 있는 것
+beside 요즘 드는 생각; 읽어 주기 beside 정리; 다음에 and 지금은 아니에요 beside
+나중에; three ways to say no beside 아니에요); translated English (가까이
+둘게요, 돌아온 생각, 이게 나인가요?, 한도에 도달했어요, 나를 읽어 주기); a
+planner's words (이 내용으로, 바탕이 된, 반영되는 비중, 검토, 제외, 여부,
+초안, 작성한); raised honorifics a friend does not use (처음이신가요, 보여
+드릴게요, 남겨 주시면); and WAKA declaring what is on the person's mind
+where it can only guess (자꾸 떠올라요 is now 떠오르나 봐요). Held by
+`test/i18n.test.ts` (남기기, 남겼어요, 초안, 드리다, 작성한 and 바탕이 된 are
+retired there). **Where else to look:** a new string that names saving, a
+draft or a source; the lines the model writes, whose prompts were read and
+not changed because no live run was allowed (the first top-of-mind line the
+founder pictured, "…층위를 어떻게 바꿀지에 관심을 두고 있어요", is the same
+translated voice, written by the model); the cohort notice, which still says
+코호트 and 함께 보기 where the screens say 기수 and 함께 두기 (the founder's
+open decision, not touched). Not verified: on a phone, and by a native
+reader other than the editor; the fifteen least certain choices are listed
+for the founder in the audit's report.
+
 ---
 
 ## Law 5 — The product is one material, and every surface wears it

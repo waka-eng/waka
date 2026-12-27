@@ -104,8 +104,8 @@ describe('the bar alone', () => {
     expect([...host.querySelectorAll('.waka-home-bar-pill button')].map(node => node.getAttribute('aria-label')))
       .toEqual(['Save an inspiration', 'Save a screenshot', 'Save your voice']);
     await draw('ko-KR');
-    expect(door().getAttribute('aria-label')).toBe('생각 남기기');
-    expect(door().textContent!.trim()).toBe('남기기');
+    expect(door().getAttribute('aria-label')).toBe('메모 저장하기');
+    expect(door().textContent!.trim()).toBe('저장하기');
     expect(noField(), 'the Korean bar holds a field').toBeNull();
   });
 
