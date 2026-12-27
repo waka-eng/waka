@@ -1615,8 +1615,9 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 .waka-over--note .jar-attachment-preview {
   width: 100%;
   /* The save page's column, so the words stay put between saving and
-     reading (2026-11-30: 680px, as the open save page's). */
-  max-width: 680px;
+     reading (2026-11-30: 680px, as the open save page's; 2026-12-27: the
+     bar's own width, so the words and the row under them share edges). */
+  max-width: var(--bar-width);
   margin-inline: auto;
 }
 
@@ -8340,7 +8341,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 .waka-page.waka-page--note { background: var(--page-veil); }
 .waka-over--note .waka-over-one > .waka-note-day {
   /* 48px under the top, as the save page: the page already pads 12 */
-  width: 100%; max-width: 680px; margin: calc(var(--sp-48) - var(--sp-12)) auto var(--sp-16);
+  width: 100%; max-width: var(--bar-width); margin: calc(var(--sp-48) - var(--sp-12)) auto var(--sp-16);
   color: var(--compose-quiet); font-family: var(--waka-face); font-size: var(--t-ui); font-weight: 400; line-height: normal;
 }
 .waka-over--note .waka-over-one > .waka-note-row > .waka-note-bar--saved {
@@ -9197,7 +9198,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
    with the soft lift and glow the board draws: held, not filed. The frame's
    aspect is the trimmed picture's, and the picture is moved up inside it by
    the trimmed top, so the stored file is shown, never changed. */
-.waka-over--note .waka-note-picture { width: 100%; max-width: 680px; margin-inline: auto; }
+.waka-over--note .waka-note-picture { width: 100%; max-width: var(--bar-width); margin-inline: auto; }
 .waka-note-picture { margin: 0 0 var(--sp-4); }
 .waka-note-picture .waka-note-picture-open {
   display: block; box-sizing: border-box; width: 100%; min-height: 0; margin: 0 auto; padding: 0;
@@ -9244,7 +9245,10 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 }
 
 /* "THE WORDS I READ" in the words' column, at body size (see `.waka-note-read`). */
-.waka-over--note .waka-note-read { width: 100%; max-width: 680px; margin-inline: auto; box-sizing: border-box; }
+.waka-over--note .waka-note-read { width: 100%; max-width: var(--bar-width); margin-inline: auto; box-sizing: border-box; }
+/* ONE COLUMN ON A SAVED NOTE TOO (2026-12-27): what a save became stands
+   in the words' column, which is the bar's. */
+.waka-over--note .waka-became { max-width: var(--bar-width); }
 .waka-note-read .waka-note-read-text { font-size: var(--t-body); line-height: 1.5; text-wrap: pretty; }
 .waka-note-read .waka-note-read-act {
   flex: none; min-height: var(--sp-44); padding: 0 var(--sp-4); border: 0; background: none;
@@ -9563,10 +9567,11 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   color: var(--ink); font-family: var(--waka-face); font-weight: var(--w-read); font-size: var(--t-page-body); line-height: 1.6;
 }
 .jar-seek.jar-inspiration-composer .waka-compose-page .waka-compose-field::placeholder { color: var(--compose-faint); font: inherit; letter-spacing: inherit; text-transform: none; }
-/* The first line, large, in the reading serif the chosen mockups set it in. */
-.jar-seek.jar-inspiration-composer .waka-compose-page .waka-compose-field--title {
-  font-family: var(--waka-page-serif); font-size: var(--t-page-title); line-height: 1.2;
-}
+/* NO LINE IS A TITLE (founder, 2026-12-27: "i dont want first sentence to be
+   big title like this"). The first line is in the field, face and size of
+   every line after it; the large serif first line is gone. A pasted list
+   keeps its indent, a tab drawn four spaces wide. */
+.jar-seek.jar-inspiration-composer .waka-compose-page .waka-compose-field { tab-size: 4; }
 .jar-seek.jar-inspiration-composer .waka-compose-page .waka-compose-field--quote {
   padding-inline-start: var(--sp-20); box-shadow: inset 2px 0 0 var(--line);
   font-family: var(--waka-page-serif); font-style: italic; font-size: var(--t-lead); line-height: 1.5;
@@ -9747,7 +9752,11 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 /* The reading column: no box, no edge, no shadow; the page is the window. */
 .jar-seek.jar-inspiration-composer .waka-compose-paper {
   order: 1; box-sizing: border-box; display: flex; flex-direction: column; gap: var(--sp-16);
-  width: min(680px, calc(100% - var(--sp-32))); flex: 1 1 auto; min-height: 0;
+  /* ONE COLUMN, THE BAR'S (founder, 2026-12-27, of a desk: phone layouts
+     stretched, "why not centered"). The words stood 680px wide over a 560px
+     bar, so the page had two pairs of edges. The column is `--bar-width`:
+     the day, the words and the row under them begin and end together. */
+  width: var(--bar-width); flex: 1 1 auto; min-height: 0;
   margin: 0; padding: calc(var(--sp-48) + env(safe-area-inset-top)) 0 0; background: none; box-shadow: none; border-radius: 0;
 }
 .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-compose-page {
@@ -9843,7 +9852,11 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    measures against, and the empty column left the pill's end 44px short of
    the paper's. Back starts on the paper's left edge, the pill ends on its
    right one. */
-.jar-seek.jar-inspiration-composer .jar-composer-body > .waka-compose-row > .waka-note-bar {
+.jar-seek.jar-inspiration-composer .jar-composer-body > .waka-compose-row > .waka-note-bar,
+.waka-over--note .waka-over-one > .waka-note-row > .waka-note-bar--saved {
+  /* The opened save wears the same row (2026-12-27): its pill stopped 44px
+     short of the row's end, so a saved note and a new one had different
+     right edges. */
   grid-column: 2 / 4; justify-self: stretch; max-width: none;
 }
 .jar-seek.jar-inspiration-composer .jar-composer-body > .waka-compose-row > .waka-note-bar .waka-note-bar-state { flex: 1 1 auto; }
@@ -9857,7 +9870,8 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   opacity: 0; transition: opacity var(--compose-ease);
 }
 .jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open]) .waka-compose-paper {
-  width: min(600px, calc(100% - var(--sp-28))); flex: 0 1 auto;
+  /* The quick paper's own edges are the row's too (it was 600 over 560). */
+  width: var(--bar-width); flex: 0 1 auto;
   padding: var(--sp-30) calc(var(--sp-32) + var(--sp-2)) var(--sp-26);
 }
 .jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open]) .waka-compose-paper::before { opacity: 1; }
