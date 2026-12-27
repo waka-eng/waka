@@ -230,11 +230,11 @@ const SHEET_WORDS: Record<SupportedLocale, { lang: string; ask: string; reveal: 
   },
   'ko-KR': {
     lang: 'ko',
-    ask: '셋 중 하나만 내가 저장한 것에서 나온 문장이에요. 어느 것이 내 것인가요?',
+    ask: '셋 중 하나만 내가 저장한 것에서 나온 문장이에요. 어느 게 내 문장일까요?',
     reveal: '이 문장이 내가 저장한 것에서 나왔어요.',
     knew: '맞아요, 알던 거예요',
     fresh: '맞아요, 처음 알았어요',
-    notTrue: '저랑은 달라요',
+    notTrue: '나랑은 달라요',
   },
 };
 

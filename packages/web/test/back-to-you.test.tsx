@@ -83,10 +83,10 @@ it('the last save\'s line and who else, then the week read on request, with its 
   /* nothing is written until the student asks */
   expect(line()).toBeUndefined();
   expect(server.asks).toBe(0);
-  expect(host.querySelector('[data-act="read-week"]')?.textContent).toBe('이번 주 읽어 주기');
+  expect(host.querySelector('[data-act="read-week"]')?.textContent).toBe('이번 주 정리해 보기');
   await act(async () => host.querySelector<HTMLButtonElement>('[data-act="read-week"]')!.click()); await settle();
   /* while it reads, it says so, and there is nothing to press twice */
-  expect(host.querySelector('[data-reading-now]')?.textContent).toBe('이번 주를 읽고 있어요…');
+  expect(host.querySelector('[data-reading-now]')?.textContent).toBe('이번 주를 정리하고 있어요…');
   expect(host.querySelector('[data-act="read-week"]')).toBeNull();
   await wait(3_100); await settle();
   expect(host.querySelector('[data-reading-now]')).toBeNull();
@@ -122,7 +122,7 @@ it('Not me asks nothing more, and replaces an earlier answer; newer saves offer 
   await press('not-me');
   expect(server.answers).toEqual([['w-1', 'not_true', null]]);
   expect(host.querySelector('[data-act="knew"]')).toBeNull();
-  expect(host.querySelector('[data-act="read-again"]')?.textContent).toBe('새로 저장한 것까지 다시 읽기');
+  expect(host.querySelector('[data-act="read-again"]')?.textContent).toBe('새로 저장한 것까지 다시 정리하기');
 });
 
 it('too few saves this week says so, and draws no reading', async () => {
@@ -130,7 +130,7 @@ it('too few saves this week says so, and draws no reading', async () => {
   await open(null);
   await press('read-week');
   expect(line()).toBeUndefined();
-  expect(host.querySelector('[data-reading-wait]')?.textContent).toBe('아직 읽을 만큼 이번 주가 쌓이지 않았어요.');
+  expect(host.querySelector('[data-reading-wait]')?.textContent).toBe('이번 주는 아직 정리할 만큼 쌓이지 않았어요.');
 });
 
 it("tonight's line stands above the week with its saves and is answered on its own; none, and nothing is drawn", async () => {

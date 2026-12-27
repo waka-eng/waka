@@ -12,6 +12,7 @@
  */
 
 import type { ApiAttachmentSummary } from "./attachments";
+import type { LitSource, LitSpan } from "./inspirations";
 import {
   apiPath,
   getJson,
@@ -47,6 +48,12 @@ export interface ApiGroundSave {
   quote: string | null;
   attachments: ApiAttachmentSummary[];
   savedAt: string;
+  /** What may be lit in this save: spans of `preview` (see `LitSpan`). The
+      person's own quoted words where they stand in the preview ('quote'),
+      and the words it shares with another save under the same entry
+      ('overlap' when there is no quote). Absent: nothing is lit. */
+  lit?: LitSpan[];
+  litFrom?: LitSource;
 }
 
 /**

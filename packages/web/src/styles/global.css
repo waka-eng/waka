@@ -87,9 +87,16 @@
    * values are the one place a second face carries information rather than
    * decoration, and `ui-monospace` resolves to a loaded system face.
    * ─────────────────────────────────────────────────────────────────────── */
-  --font-sans: Jost, Pretendard, "Futura", "Century Gothic", sans-serif;
-  --font-serif: Jost, Pretendard, "Futura", "Century Gothic", sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  /* ───────────────────────────────────────────────────────────────────────
+   * ONE TYPEFACE (founder, 2026-12-27: "폰트도 다양하게 봐봐 젤 이 프로덕트에
+   * 맞는 깔끔한 옵션으로 부탁해"; "simple design is best design … apple
+   * style"). The face named above as Jost over Pretendard is Pretendard
+   * alone now, spelled once in `claims.css` (`--waka-face`); these two only
+   * point at it. Mono names no webfont: it is the device's own monospace.
+   * ─────────────────────────────────────────────────────────────────────── */
+  --font-sans: var(--waka-face);
+  --font-serif: var(--waka-face);
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* ---------------------------------------------------------------------
    * Spacing scale (4px base)
@@ -178,6 +185,9 @@ body {
   color: var(--ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+  /* One family carries every weight on its own axis and Hangul has no
+     italic, so the browser never fakes a bold or a slant (2026-12-27). */
+  font-synthesis: none;
 }
 
 /* KOREAN BREAKS BETWEEN WORDS, NEVER INSIDE ONE — ON EVERY SURFACE

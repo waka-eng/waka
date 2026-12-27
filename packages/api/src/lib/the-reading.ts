@@ -81,7 +81,7 @@ export const READING_LINES: ReadingLine[] = [
     sentence:
       "A new thought joins one of those sentences only when they are all but the same thought; otherwise it stands on its own.",
     sentenceKo:
-      "새 메모가 기존 패턴과 거의 같은 뜻일 때만 함께 묶어요. 다른 뜻이면 별개의 패턴으로 남겨요.",
+      "새 메모가 원래 있던 패턴과 거의 같은 뜻일 때만 함께 묶어요. 뜻이 다르면 다른 패턴으로 둬요.",
     backing: {
       kind: "constant",
       constant: "SIGNAL_MATCH_MIN_COSINE",
@@ -94,7 +94,7 @@ export const READING_LINES: ReadingLine[] = [
     sentence:
       "A sentence nobody feeds cools. Half of its warmth is gone in about a month and a half.",
     sentenceKo:
-      "관련 메모가 더 쌓이지 않으면 그 패턴의 비중은 약 한 달 반마다 절반으로 줄어요.",
+      "비슷한 메모가 더 쌓이지 않으면 그 패턴은 한 달 반쯤마다 절반씩 덜 참고해요.",
     backing: {
       kind: "constant",
       constant: "CONFIDENCE_RECENCY_HALF_LIFE_DAYS",
@@ -159,13 +159,13 @@ export const READING_LINES: ReadingLine[] = [
     sentence:
       "A sentence you called untrue steps far back in the choosing, and is never erased.",
     sentenceKo:
-      "내 얘기가 아니라고 답한 패턴은 이후에 반영되는 비중이 줄어요. 내용은 그대로 남아요.",
+      "내 얘기가 아니라고 답한 패턴은 앞으로 덜 참고해요. 지워지지는 않아요.",
     backing: {
       kind: "constant",
       constant: "SELECTION_DISPUTED_MULTIPLIER",
       value: SELECTION_DISPUTED_MULTIPLIER,
       words: "far back",
-      wordsKo: "비중이 줄어요",
+      wordsKo: "덜 참고해요",
     },
   },
   /* ── FOUR SENTENCES ABOUT ROOMS CAME OUT HERE (2026-10-15) ─────────────
@@ -203,7 +203,7 @@ export const READING_LINES: ReadingLine[] = [
     sentence:
       "Hand a sentence back, and WAKA may write it again; released words that nothing supports are let go to retire.",
     sentenceKo:
-      "문장을 WAKA에 다시 맡기면 표현이 달라질 수 있어요. 뒷받침할 메모가 없으면 더 이상 표시하지 않을 수 있어요.",
+      "문장을 WAKA에 다시 맡기면 표현이 달라질 수 있어요. 이 문장이 나온 메모가 없으면 더는 안 나올 수 있어요.",
     backing: {
       kind: "contract",
       testPath: "packages/api/src/lib/signal-lock-contract.db.test.ts",

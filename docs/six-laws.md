@@ -480,6 +480,40 @@ group" (2026-12-15).** Held by `routes/chat-stands.db.test.ts`,
 the pill at 102 to 288 with neither circle, and at 102 to 288 with Chat
 alone at 296 to 360. Not verified: against a live stack.
 
+2026-12-27, the Korean voice audit, *"남겼어요 도 좀 이상해. 그냥 전체적으로
+audit the language and korean term used to make it feel natural for 대학교
+1학년 학생들"* (pointing at the bubble after a save: 남겼어요 over 이 내용으로
+대화하기, with 남기기 on the bar) and, the same day of another screen, *"이
+내용으로 대화하기 눌렀을때 이건 좀 이상한데?"*: Korean had two verbs for the one
+act. The bar, the bubble and the picked-sentence card said 남기기 / 남겼어요;
+dozens of other strings said 저장. 남기다 needs an object and its doer is the
+writer, so WAKA saying 남겼어요 had the wrong subject and nothing after it;
+bare, it reads as something left behind. English had been ruled already
+("rather than keep, say save", Law 1) and Korean had not followed. **The act
+is 저장 and its done state is 저장했어요, on every surface; a field that
+invites writing says 적다.** All 1,091 catalog strings and the API's Korean
+were read against one written voice (`docs/korean-voice.md`: who speaks, to
+whom, 해요체 confirmed, what it never sounds like, one word per thing), and
+228 strings changed. The classes, each fixed everywhere it occurred: two
+names for one thing (남기기 beside 저장; 기록 beside 메모; 요즘 마음에 있는 것
+beside 요즘 드는 생각; 읽어 주기 beside 정리; 다음에 and 지금은 아니에요 beside
+나중에; three ways to say no beside 아니에요); translated English (가까이
+둘게요, 돌아온 생각, 이게 나인가요?, 한도에 도달했어요, 나를 읽어 주기); a
+planner's words (이 내용으로, 바탕이 된, 반영되는 비중, 검토, 제외, 여부,
+초안, 작성한); raised honorifics a friend does not use (처음이신가요, 보여
+드릴게요, 남겨 주시면); and WAKA declaring what is on the person's mind
+where it can only guess (자꾸 떠올라요 is now 떠오르나 봐요). Held by
+`test/i18n.test.ts` (남기기, 남겼어요, 초안, 드리다, 작성한 and 바탕이 된 are
+retired there). **Where else to look:** a new string that names saving, a
+draft or a source; the lines the model writes, whose prompts were read and
+not changed because no live run was allowed (the first top-of-mind line the
+founder pictured, "…층위를 어떻게 바꿀지에 관심을 두고 있어요", is the same
+translated voice, written by the model); the cohort notice, which still says
+코호트 and 함께 보기 where the screens say 기수 and 함께 두기 (the founder's
+open decision, not touched). Not verified: on a phone, and by a native
+reader other than the editor; the fifteen least certain choices are listed
+for the founder in the audit's report.
+
 2026-12-27, the new chat page, *"이것도 항상 suggested convo starter 몇개
 추천해줘"*: the empty chat was a creature over an empty field. It now
 offers up to four things to begin on, each made from what the person
@@ -804,6 +838,39 @@ no round Chat (2026-12-26) and nothing home reads at rest says a chat
 exists (measured: fifteen requests, none of them about chats), so that
 chat is reached only by typing a question; drawing the circle for it needs
 the server to say so on a read home already makes.
+
+2026-12-27, *"폰트도 다양하게 봐봐 젤 이 프로덕트에 맞는 깔끔한 옵션으로
+부탁해"*, *"i dont want first sentence to be big title like this"*, *"simple
+design is best design … apple style"*: the product was one material in two
+typefaces. Latin letters and every numeral were drawn in Jost, Hangul in
+Pretendard, so "실리콘밸리에서 Try to be comfortable 라고 적었다" changed face
+twice in one line and "10:46" changed face beside "오전"; the note page's
+first line wore a third (Fraunces, which has no Hangul). Sixteen faces and
+five pairings were pictured on the real screens before choosing
+(`fonts/REPORT.md` in the session's scratchpad). **One family carries every
+script, or a mixed sentence has a seam.** Now Pretendard Variable alone,
+from the app's own origin: `styles/fonts.css` bundles upstream's slices for
+the web and the phone build alike, `index.html` asks no other host for a
+font (it asked Google Fonts and jsDelivr for six families, in three
+render-blocking stylesheets), and every face token points at `--waka-face`.
+Mono is the device's own. Measured in a browser, Korean and English, phone
+and desktop: Hangul, Latin, numerals and 「」→… all drawn from the one family,
+every font request to the app's origin. `test/type-scale.test.ts` holds it:
+no stack spelled outside the token definitions, exactly one family loaded,
+no face named in a script outside `lib/face.ts`. Replaced, under the
+standing permission of 2026-12-26: the two-face system (*"TWO faces for the
+world"*, `index.html`; *"JOST FIRST, PRETENDARD BEHIND IT"*, 2026-10-15,
+the share card); "the Jost ladder" in this law's opening lines; the serif
+face of the note page's title and quotes (2026-11-30, the chosen mockups);
+JetBrains Mono as the monospace. With one family that has no italic, and
+the browser told not to fake one, a line set in italic now stands upright
+in every script, not only in Korean (2026-12-25). Where else, still open
+and listed line by line in `fonts/SWEEP.md`: weight 300 under 22px (a Jost
+habit that thins Hangul on the night ground), the bubble's 1.4 line height
+for Korean that wraps, label tracking of 0.16em on Hangul, the note page's
+first line still at title size (being removed on another branch), and the
+fallback face's metrics, which need a look on a real Mac, Windows machine
+and Android phone.
 
 2026-12-27, *"이 내용으로 대화하기 눌렀을때 이건 좀 이상한데?"* (the chat a
 top-of-mind line opens). Measured at 1440x900 before: the line at the top

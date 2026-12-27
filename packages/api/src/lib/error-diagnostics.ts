@@ -69,3 +69,18 @@ export function isTransportFailure(failure: Failure): boolean {
   if (failure.category !== 'database' || !code) return false;
   return systemCodes.has(code) || code.startsWith('08') || shutdownStates.has(code);
 }
+
+/**
+ * The SHAPE of a schema failure, for a log: which check failed and where.
+ * A validation issue's message, and for some checks its listed keys or
+ * values, can repeat what a model wrote, and a model writes with the
+ * person's words in front of it. A path step is kept only when it is an
+ * index or a plain field name (security review, 2026-12-27).
+ */
+export function issueShapes(issues: ReadonlyArray<{ code?: unknown; path?: ReadonlyArray<unknown> }>): Array<{ code: string; path: string }> {
+  return issues.slice(0, 20).map((issue) => ({
+    code: typeof issue.code === 'string' && /^[a-z_]{1,40}$/.test(issue.code) ? issue.code : 'invalid',
+    path: (issue.path ?? []).map((step) => typeof step === 'number' ? String(step)
+      : typeof step === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(step) ? step : '?').join('.'),
+  }));
+}
