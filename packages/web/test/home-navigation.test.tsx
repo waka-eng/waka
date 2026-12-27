@@ -861,7 +861,7 @@ it('renders no engineering comment as text on screen', async () => {
  */
 const open = () => new URLSearchParams(location.search).get('open');
 const lit = () => world.container.querySelector<HTMLButtonElement>('.waka-dock .waka-dock-item[aria-current="page"]');
-const row = (name: string) => [...world.container.querySelectorAll<HTMLButtonElement>('.waka-dock .waka-dock-item, .waka-surface-back, .waka-days-card > .waka-grabber, .waka-home-bar button, .waka-over-new')]
+const row = (name: string) => [...world.container.querySelectorAll<HTMLButtonElement>('.waka-dock .waka-dock-item, .waka-surface-back, .waka-days-card > .waka-grabber, .waka-home-bar button, .chat-list-new')]
   .find(node => node.textContent?.trim() === name || node.getAttribute('aria-label') === name)!;
 const key = async (target: EventTarget, name: string) => {
   await act(async () => { target.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })); });
@@ -1236,7 +1236,7 @@ it('keeps background inspiration processing out of the Saves sheet', async () =>
 
 it('leaves the archive\'s top right empty: the bar\'s Save is the one way to save', async () => {
   world = await mountWorld(FACTS, { initialEntries: ['/?open=saves'], routerTools: <RouterTools/> }); await settle();
-  expect(world.container.querySelector('.waka-over-new')).toBeNull();
+  expect(world.container.querySelector('.chat-list-new')).toBeNull();
   expect(world.container.textContent).not.toContain('New inspiration');
 });
 

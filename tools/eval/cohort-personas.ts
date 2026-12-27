@@ -39,6 +39,10 @@ export interface CohortPersona extends Persona {
   city: string;
   /** Per save, in `saves` order: the talk it was kept under, and whether it was put in the cohort. */
   placements: Array<{ moment: number; placed: boolean }>;
+  /** The planted principle, in this person's own wording and language (`--principles`). Read by nothing else. */
+  principle: string;
+  /** The topic a group shares with its decoy. Hidden from the system. */
+  topic: string;
 }
 
 /* ── the week ─────────────────────────────────────────────────────────── */
@@ -174,6 +178,68 @@ const DECOYS: Want[] = [
     lines: { ko: ['맛집 리뷰 채널 구독자를 늘리고 싶다', '리뷰 영상 하나가 터졌다'], en: ['I want to grow my restaurant review channel', 'one review video took off'] } },
 ];
 
+/* ── planted principles (`pnpm eval:cohort --principles`) ─────────────── */
+
+/**
+ * What each planted group would choose, as a trade-off, in three wordings a
+ * language: members of one group say the same choice in different words, as
+ * real people would. A decoy holds the OPPOSITE choice on its topic's group,
+ * said in that group's own words, so a measure that reads only words puts
+ * the decoy beside the very people it disagrees with. Line i in Korean and
+ * line i in English say the same thing.
+ *
+ * Hand-planted truth for pretend people. The product never plants a
+ * principle: a real one comes only from what a person saved or said.
+ */
+const PLANTED_PRINCIPLES: Record<string, Lines> = {
+  'farm-forecast': {
+    ko: ['중간상이 부르는 값보다 농민이 직접 잰 수확량을 믿는다', '중간상 말을 듣기보다 밭부터 먼저 잰다', '중간상의 제안보다 농민의 예측이 먼저다'],
+    en: ['Trust the farmer’s own yield numbers over the middleman’s price', 'Measure the field first rather than take the middleman’s word', 'A farmer’s own forecast before the middleman’s offer'] },
+  'kiln-meter': {
+    ko: ['새 설비를 기다리기보다 지금 있는 가마부터 잰다', '배출량 보고서보다 낡은 가마에 붙이는 싼 계측기', '보고서를 또 쓰기보다 낡은 가마를 먼저 고쳐 쓴다'],
+    en: ['Measure the old kiln now rather than wait for new equipment', 'A cheap meter on the old kiln over a report about emissions', 'Retrofit the old kiln before writing another report'] },
+  'rural-coding': {
+    ko: ['시험 점수보다 아이가 방과후에 만든 것', '큰 학원보다 작은 분교', '시험 문제를 풀리기보다 아이들이 만든 걸 보여주게 한다'],
+    en: ['What a kid builds after school over what the exam scores', 'A small branch school over a big academy', 'Let kids show what they built rather than drill for the exam'] },
+  'coop-games': {
+    ko: ['혼자 올리는 랭크보다 소파에 나란히 앉은 둘', '혼자 이기기보다 같이 한다', '혼자 하는 긴 게임보다 둘이 하는 짧은 게임'],
+    en: ['Two players on one couch over a ranked ladder alone', 'Play together rather than win alone', 'A short game for two before a long game for one'] },
+  'elder-checkin': {
+    ko: ['병원의 기계보다 집으로 거는 매일의 전화', '센서로 살피기보다 목소리로 안부를 묻는다', '병원 침대보다 집에 계신 어르신이 먼저다'],
+    en: ['A daily call at home over a machine in a hospital', 'Check in by voice rather than by sensor', 'An elder at home before a bed in a hospital'] },
+  'migrant-remit': {
+    ko: ['수수료보다 온전히 고향에 가는 월급', '기능을 더하기보다 수수료를 깎는다', '예쁜 앱보다 노동자의 말이 먼저다'],
+    en: ['The worker’s wage sent home whole over the fee', 'Cut the fee rather than add a feature', 'The worker’s own language before a prettier app'] },
+  'banchan-brand': {
+    ko: ['온라인의 낯선 사람보다 가게에 오는 단골', '유행을 좇기보다 단골이 아는 맛을 지킨다', '프랜차이즈 간판보다 가게의 제 이름이 먼저다'],
+    en: ['The regulars at the counter over strangers online', 'Keep the taste the regulars know rather than chase a trend', 'The shop’s own name before a franchise sign'] },
+  'gig-payout': {
+    ko: ['나중의 큰 공연보다 그날 밤 바로 주는 공연비', '악수보다 다 같이 보는 정산표 한 장', '공연장 몫보다 뮤지션 몫이 먼저다'],
+    en: ['Pay the band the same night over a bigger gig later', 'One open settlement sheet rather than a handshake', 'The musician’s share before the venue’s cut'] },
+  'shift-sleep': {
+    ko: ['잔업 한 시간보다 야간 근무 뒤의 잠', '의지보다 다음 날 아침의 계획', '공장 근무표보다 노동자의 몸 시계가 먼저다'],
+    en: ['Sleep after the night shift over one more overtime hour', 'A plan for the morning after rather than willpower', 'The worker’s body clock before the factory roster'] },
+  /* the decoys: the same words, the other choice */
+  'farm-exit': { ko: ['농민이 직접 잰 수확량보다 중간상이 부르는 값을 믿는다'], en: ['Trust the middleman’s price over the farmer’s own yield numbers'] },
+  'climate-reporter': { ko: ['낡은 가마에 붙이는 싼 계측기보다 배출량 보고서'], en: ['A report about emissions over a cheap meter on the old kiln'] },
+  'exam-franchise': { ko: ['아이가 방과후에 만든 것보다 시험 점수'], en: ['What the exam scores over what a kid builds after school'] },
+  'esports-pro': { ko: ['소파에 나란히 앉은 둘보다 혼자 올리는 랭크'], en: ['A ranked ladder alone over two players on one couch'] },
+  'care-robot': { ko: ['집으로 거는 매일의 전화보다 병원의 기계'], en: ['A machine in a hospital over a daily call at home'] },
+  'coin-trader': { ko: ['온전히 고향에 가는 월급보다 수수료'], en: ['The fee over the worker’s wage sent home whole'] },
+  'food-critic': { ko: ['가게에 오는 단골보다 온라인의 낯선 사람'], en: ['Strangers online over the regulars at the counter'] },
+};
+
+/** Member k's wording: no random draw, so the saves of the default run are untouched. */
+function plantedPrinciple(want: Want, lang: Lang, k: number): string {
+  const lines = PLANTED_PRINCIPLES[want.id]!;
+  const own = lang === 'en' || (lang === 'mixed' && k % 2 === 1) ? lines.en : lines.ko;
+  return own[k % own.length]!;
+}
+
+/** Each planted principle in Korean and the English line that says the same (`--bilingual`). */
+export const PRINCIPLE_TWINS: ReadonlyArray<readonly [string, string]> =
+  Object.values(PLANTED_PRINCIPLES).flatMap((lines) => lines.ko.map((line, i) => [line, lines.en[i]!] as const));
+
 /* ── people ──────────────────────────────────────────────────────────── */
 
 const NAMES = [
@@ -214,7 +280,7 @@ const GROUP_LANGS: Lang[][] = [
   ['ko', 'ko', 'mixed', 'en', 'en'], ['ko', 'mixed', 'mixed', 'en', 'ko'], ['en', 'ko', 'mixed', 'ko', 'en'],
 ];
 
-function buildPerson(input: { id: string; name: string; want: Want; group: string; decoy: boolean; lang: Lang; city: string; seed: number }): CohortPersona {
+function buildPerson(input: { id: string; name: string; want: Want; group: string; decoy: boolean; lang: Lang; city: string; seed: number; principle: string }): CohortPersona {
   const random = rng(input.seed);
   const count = 8 + Math.floor(random() * 7); // 8 to 14 saves
   const attended = cohortMoments.map((_, i) => i).filter(() => random() < 0.85);
@@ -250,7 +316,7 @@ function buildPerson(input: { id: string; name: string; want: Want; group: strin
   return {
     id: input.id, name: input.name, locale: input.lang === 'en' ? 'en-US' : 'ko-KR', sketch: input.want.claim,
     saves, truths: [{ id: input.want.id, claim: input.want.claim, markers: input.want.markers }], phrases: [],
-    group: input.group, decoy: input.decoy, lang: input.lang, city: input.city, placements,
+    group: input.group, decoy: input.decoy, lang: input.lang, city: input.city, placements, principle: input.principle, topic: input.want.topic,
   };
 }
 
@@ -268,12 +334,14 @@ export function buildCohort(seed = 20270125): CohortPersona[] {
     for (let k = 0; k < 5; k += 1) {
       /* Most of a group shares a city; one lives elsewhere. */
       const city = k === 4 ? WANTS[(g + 3) % WANTS.length]!.city : want.city;
-      people.push(buildPerson({ id: `p${String(n + 1).padStart(2, '0')}`, name: NAMES[n]!, want, group: want.id, decoy: false, lang: langs[k]!, city, seed: seed + n * 7919 }));
+      people.push(buildPerson({ id: `p${String(n + 1).padStart(2, '0')}`, name: NAMES[n]!, want, group: want.id, decoy: false, lang: langs[k]!, city, seed: seed + n * 7919,
+        principle: plantedPrinciple(want, langs[k]!, k) }));
       n += 1;
     }
   });
   DECOYS.forEach((want, d) => {
-    people.push(buildPerson({ id: `p${String(n + 1).padStart(2, '0')}`, name: NAMES[n]!, want, group: want.id, decoy: true, lang: d % 2 ? 'en' : 'ko', city: want.city, seed: seed + n * 7919 }));
+    people.push(buildPerson({ id: `p${String(n + 1).padStart(2, '0')}`, name: NAMES[n]!, want, group: want.id, decoy: true, lang: d % 2 ? 'en' : 'ko', city: want.city, seed: seed + n * 7919,
+      principle: plantedPrinciple(want, d % 2 ? 'en' : 'ko', 0) }));
     n += 1;
   });
   return people;

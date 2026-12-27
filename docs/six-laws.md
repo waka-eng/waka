@@ -92,6 +92,33 @@ chat by mistake has no one-press "save this" on the chat page (the chat
 screen is being redrawn on another branch); a draft holding a picture is
 still written in the notepad, where a question mark sends nothing to chat.
 
+2026-12-27, the past chats on a desktop with a mouse, *"삭제 위치도 좀 이상하고"* and *"새 대화도 버튼 좀 쓸데없이 큰 듯"* (and of the app that morning: *"이거 말고도 좀 이상한 디자인 많아ㅠㅠ 제대로 다 audit해서 디자인 이쁘게 좀 고쳐봐"*):
+with a mouse there is no pull and no hold, so the word Delete came up under
+the pointer on hover, at the end of the second line INSIDE the card whose
+whole face opens the chat (measured at 1440x900: the card 551 to 1021, the
+word's press 977 to 1021 by 44 tall, over the card's corner). Unseen, it
+still took the press: a slip in the corner of any row erased that chat at
+once, with no question and no way back. A chat is erased now the way an
+opened save is (`NoteTools`: "the ⋯ keeps the verbs about the note away
+from Save"): a quiet ⋯ at the row's end opens the row's own menu and Delete
+is a row of that menu. The ⋯ is all a slip on the card can reach, and it
+erases nothing. With a pointer the ⋯ shows while its row is under it; from
+the keyboard it is the stop after the row, Enter opens the menu, Enter on
+Delete erases, and the keyboard lands on the next chat; on a phone the row
+is pulled left or held as before and the same menu opens (the sheet from
+the foot that ⋯ is on a phone). A press that puts the menu away does not
+also open the chat under it. The card is 428 wide at rest, under the
+pointer and with its menu open (258 at 390). **A destructive word never
+stands on the control that does the row's main act; it is one deliberate
+press away from it, on every kind of pointer.** Replaced: "Delete ... over
+the card's own corner at the end of the row's second line" (2026-12-26),
+and "with a pointer it shows on hover, as before". "dont confirm and just
+delete" (2026-11-26) stands: no question is asked; with a mouse it is now
+two presses (⋯, Delete) where it was a hover and one. Where else: Trash's
+Bring back and Delete stand beside a row that is not a press, which is
+right; any future row that is one whole press and can be erased. Not
+verified: VoiceOver on a real phone.
+
 2026-12-27, the desktop audit, SET-05, *"two rows that both say only '지우기' (remove), each under a 12px label that sits outside the row's inset; the labels are the content and the acts look like the rows"*:
 on Account each passkey was a small label over a row whose only word was
 its act, so the list read "Remove, Remove". Each passkey is one row of
@@ -494,6 +521,33 @@ group" (2026-12-15).** Held by `routes/chat-stands.db.test.ts`,
 the pill at 102 to 288 with neither circle, and at 102 to 288 with Chat
 alone at 296 to 360. Not verified: against a live stack.
 
+2026-12-27, *"이것도 진짜 못생김.."* (the first principle, on dev in a desktop
+browser) and *"이것도 진짜 못생겼고"* (a principle opened): the same thing was
+said three times and the one thing nobody had said was printed. On the
+first principle's screen the creature said "첫 원칙을 찾았어요.", a label
+under it said "나의 첫 원칙", the statement stood in large type, and under
+"내 메모에서" the statement stood AGAIN, small and grey. That second copy was
+not evidence falling back to the statement: it was the page's own held
+card showing through a veil drawn over the page (Law 5, this day). Under an
+opened principle the grey English sentence on a Korean page was the
+PATTERN's own statement (`citedSignals[].statement`), the system's working
+note, printed over each quote as if it were the person's. **What a
+principle stands on is the person's saves and nothing else**
+(`principleSaves`, `PrincipleEvidence`): never the pattern's sentence;
+never a save whose words are the statement (compared by letters and digits
+alone, so punctuation and case do not sneak it back); never an empty card
+(a save with no words of its own is its picture or a link's title, from
+the saves the page already holds, and is left out when the page cannot say
+which). With nothing left, nothing is printed. Replaced: the pattern
+excerpt over each quote, and the "An inspiration you saved · date" caption
+(the save's day is on the save, a press away). Kept, and logged because
+the coordinator's read of the screenshot asked for the opposite: no title
+over the held cards (founder, 2026-10-16: "remove your principles text at
+the top"). Held by `test/principles-desktop.test.tsx`. Where else to look:
+`worldPrinciplesNoCandidate` and the waiting ground's seats still print
+pattern statements (`PrinciplesGround`, `.waka-ground-words`), the same
+machine sentence in whatever language it was written in.
+
 2026-12-27, the Korean voice audit, *"남겼어요 도 좀 이상해. 그냥 전체적으로
 audit the language and korean term used to make it feel natural for 대학교
 1학년 학생들"* (pointing at the bubble after a save: 남겼어요 over 이 내용으로
@@ -527,6 +581,34 @@ translated voice, written by the model); the cohort notice, which still says
 open decision, not touched). Not verified: on a phone, and by a native
 reader other than the editor; the fifteen least certain choices are listed
 for the founder in the audit's report.
+
+2026-12-27, the past chats on a desktop with a mouse, *"삭제 위치도 좀 이상하고"* and *"새 대화도 버튼 좀 쓸데없이 큰 듯"* (and of the app that morning: *"이거 말고도 좀 이상한 디자인 많아ㅠㅠ 제대로 다 audit해서 디자인 이쁘게 좀 고쳐봐"*):
+three things on that page said what was already said, or said it too
+loudly. *The label over everything older than a week was "지난 대화", the
+page's own title, 250px under itself.* The saves sheet groups what is older
+by month and names each day; the chats list does the same now, in the same
+words: a day is `dayWords` ("18일 (금)", "Fri 18"), and an earlier month is
+named once where it begins (`monthWords`; another year carries its year).
+This month is not named, the title is over it. Today and Yesterday stay
+words, a chat's own. `worldChatsOlder` is gone from both catalogues.
+*The title was a small grey word centred over a column that starts at the
+left, and the search field under it was the heaviest thing on a page of
+three rows.* The title is said the way the saves sheet says its month (the
+same size, in ink, at the column's edge), and search is the sheet's glyph
+at the end of the title's line: it opens into the field, which takes the
+line, and is the glyph again once emptied and left. It is there from the
+first chat, because it reads inside chats and not only their first lines;
+with no chat there is none ("like wtf is this", 2026-12-06, stands).
+**A label never restates the title over it, and a tool is a glyph until it
+is asked for.** The saves sheet follows the same rule on a desk now, where
+its field stood open over a 920px column above five saves: the glyph is at
+the end of the top's line and the field opens in that same line, so the
+month under it does not move (measured: 94 before and after). Replaced:
+the "Older" bucket ("TODAY, YESTERDAY, THE DAY ITSELF, THEN OLDER"); "the
+title alone at the top" as a centred grey word (2026-11-30); for the field
+only, "on a desk it is search and the chips" (2026-11-30). Also: waiting
+for the list is the app's three lights, as on the saves sheet, where it
+was the word "Loading…".
 
 2026-12-27, the desktop audit, SET-04, *"every device prints a timestamp to the minute; the list has no group; an unnamed device is '이름 없는 기기'"* (the evidence: "마지막 사용 2026. 12. 26. 오전 2:53" at 12px under each of four rows):
 the founder law is *states render, numerals never*. What a person decides
@@ -876,6 +958,104 @@ first line still at title size (being removed on another branch), and the
 fallback face's metrics, which need a look on a real Mac, Windows machine
 and Android phone.
 
+2026-12-27, *"이것도 진짜 못생김.."*, *"얘도 못생김"*, *"이것도 진짜
+못생겼고"*, *"why not centered"* (Principles in a desktop browser: the first
+principle, one held, one opened). The first was broken, not plain: things
+were drawn on each other. Reproduced at 1440x900 against a mocked account
+with one newly found principle of three Korean lines and measured, it was
+the RESTING state, identical six seconds later, not a frame of the motion.
+
+**A screen drawn over a page shows the page.** The first principle's
+reveal was `position: fixed; inset: 0` at 82% of the ground's colour, laid
+over the Principles page it belonged to. So the page read through it at a
+fifth of its light: the creature (its body at 659 to 781, 117 to 239)
+stood under the label at 684,144 and the statement at 480,179; the page's
+bubble showed dim above; the held card at 448,317 to 992,429 showed its
+own copy of the statement, and the reveal's answers at 628,371 lay across
+that card. The veil was a child of the page's scrolling column, which
+wears a mask (`.waka-over:has(.waka-ground-being)`), and a mask clips what
+is inside it: the "whole screen" veil was painted only in the column, 650px
+wide (395 to 1045), a dark stripe down the window. And it carried its own
+answers, two of them ("That's me", "Not quite") when the sentence was
+already held, three in other words when it was still asked, beside
+`PrincipleQuestion`'s three.
+
+**Principles is one form now** (`PrinciplesOverlay`, "ONE FORM"). Every
+state with something to show is one group in the bar's column
+(`--bar-width`: the group, each card and the "<" share one left edge, 440
+at 1440; the cards had been 34rem, 448 to 992, in a 650px column) and on
+the centre line both ways, as the waiting ground stands: the creature's
+bubble only when it speaks (the question, in the component and words home
+uses, with the saves it stands on as the shared save card; or, once,
+"첫 원칙을 찾았어요."), the creature at 120, then the held cards, each
+statement once, in the middle of its card, the whole card the way in.
+Nothing is drawn over the page. **The opened principle is that card
+opened** (`home.css`, "THE HELD CARD, OPENED"): the same width (it was 580
+beside 544), the statement in the card's own type (`--t-read`, centred; it
+was the lead size at the left), its saves as the shared save card two
+across (`GroundSaves`; they were a ruled quote with a caption in a third
+size), and one centred row to act (words, then the marks; they were words
+at the left and a pencil at the far right). A press on a save opens the
+save. Both fields that open a sentence are as tall as their words (two
+rows cut a three-line principle as it opened, in the bubble and in the
+opened card).
+
+Measured after, Korean and English, at 1440x900, 390x760 and 496x578: the
+statement is one text node in every state; no word's box meets the
+creature's body; the first principle found at 1440 is bubble 627,225 /
+body 660 to 780 / card 440,479 to 1000,591; one held is the body over the
+card at 440,445; an opened one is 440 to 1000 wide. Walked: none, first
+found (held, and still asked), after each of the three answers, Not quite
+with a long sentence and its save and its failure, a Yes that fails, one,
+two, three and four held (three shown), a long statement, asked and held
+together, loading, failure, opened with one save, three, seven, a picture,
+a link, none and a save that is the statement, the opened card's edit,
+arriving by home's star and with home's question up, and leaving by "<".
+
+Replaced under the standing permission of 2026-12-26 ("simplicity wins"):
+the first principle's reveal (insight goal, phase 5: the saves drifting
+into the creature, the large type, "the meeting's wow moment"); the
+question's `card` form on Principles (2026-12-26); "the creature still
+rises to its place above them" for a held page hung from the top
+(2026-11-26; it is centred with what it holds); the statement at the
+card's left; "one row, two registers: words on the left, marks at the
+row's far end" (2026-12-26; one centred row); and the 580px sky column.
+Held by `test/principles-desktop.test.tsx`, `test/principles-ground.test.tsx`
+and `test/principle-question.test.tsx`.
+
+Where else to look: the opened principle stands on home's sky (no star
+trails, no creature) while the list stands on the Principles page, so
+opening a card still changes the ground under it; they are one card but
+not yet one page. Loading and trouble on Principles are one line at the
+column's top left with the rest of the page empty (the rule of
+2026-12-26), which on a desktop window is a very quiet failure. An
+agent's wall keeps its name, date and Share under each statement and was
+not walked in pictures.
+
+2026-12-27, the past chats on a desktop with a mouse, *"삭제 위치도 좀 이상하고"* and *"새 대화도 버튼 좀 쓸데없이 큰 듯"* (and of the app that morning: *"이거 말고도 좀 이상한 디자인 많아ㅠㅠ 제대로 다 audit해서 디자인 이쁘게 좀 고쳐봐"*):
+*"New chat" was a pill of two words, 109 by 64 (118 by 74 with its shadow),
+alone at the centre of the foot with the "<" 240px to its left: a phone's
+bar stretched across a desk.* It had been fitted to its words on 2026-12-09
+("isnt this new chat button too big lol") and left a pill. It is home's
+round Chat now: the same door, the same glyph, the same 64px circle of the
+raised material ("raised material is a door"), at the END of the bar's
+line, named by its label and its tooltip. The "<" is where every page keeps
+it, at the line's start. *The column and the bar were two widths* (419 to
+1021 over 440 to 1000): the page is the bar's width now, so at 1440 the
+title starts at 440 where the "<" box starts, and the rows, the search
+glyph's box and the door all end at 1000, on one centre line (720). At
+390: 16 to 374 for the bar, the door 310 to 374. *The thread's line ran
+past the last row and stopped in mid-air* (38px under three chats): it was
+one line the height of the thread; it is drawn by each day that has a day
+after it, from its light to the next, so a thread ends at its last light,
+on the saves sheet too. What scrolls under the foot goes into the night
+(a row's words stood between the "<" and the door). **The same act is the
+same object at the same size wherever it is, and a column and its bar are
+one width.** Replaced: "it HUGS ITS TWO WORDS" (2026-12-09); "New chat
+keeps its pill" in the five looks above (it is still the fifth look, a
+door of raised material); the title "alone at the top" centred. Not
+verified: on the founder's own browser; against a live stack.
+
 2026-12-27, the desktop audit, SET-02, *"five layouts under one menu, and three button looks that exist nowhere else"*; SET-03, *"the browser's own validation bubble appears, white with an orange icon, in English ('Please fill out this field.') inside a Korean product"*; SET-08, *"the 'introductions' row carries a two-line explaining note inside the list, and '개발자' hangs below the group as a 13px grey word"*:
 "Settings, Account and Developer are one list" (2026-12-26) was applied to
 three pages and five more hung under them. Devices was bare hairlined rows,
@@ -1218,6 +1398,22 @@ on one line; the first line did the same thing for the same reason, and so
 did the bar (Law 6). **A fault reported on one line is looked for on every
 line that gets its words the same way.**
 
+2026-12-27, the past chats on a desktop with a mouse, *"삭제 위치도 좀 이상하고"* and *"새 대화도 버튼 좀 쓸데없이 큰 듯"* (and of the app that morning: *"이거 말고도 좀 이상한 디자인 많아ㅠㅠ 제대로 다 audit해서 디자인 이쁘게 좀 고쳐봐"*):
+**last night's pass (2026-12-26, "ONE ROW") judged this list only at phone
+width, 390, and never with a mouse.** Everything the founder saw the next
+morning on a desktop was in the part nobody had looked at: what hover does
+to a word laid over a card, what a phone's foot looks like 1440 wide, what
+a label reads like when the title above it is the same words. **A surface
+is not judged until it has been looked at on a desk with a mouse and the
+keyboard, and on a phone with a finger; "measured at 390" is half a
+verdict.** This pass was pictured at 1440x900 with a mouse first, then
+390x760 and 496x578 with touch, in Korean and English, in every state: no
+chats, one, many across months and a year, a long first line, loading, a
+list that will not load, a search with and without results, the ⋯ under
+the pointer, the menu from the mouse, the keyboard and a held finger, a
+delete the server refuses, and the last chat deleted. Where else: every
+surface the three walks of 2026-12-26 judged at 390 and 496 only.
+
 ---
 
 ## Law 8 — A control's handler must be reachable, and a test must press it
@@ -1501,6 +1697,22 @@ register, at its other end) where the law said never the same row. The
 founder's rule that day decided both: simple wins. Where else: any sentence
 the system writes about a person and shows without asking (the top of mind's
 lead, a week's line, an early guess on home).
+
+2026-12-27, *"이것도 진짜 못생김.."* (the first principle): the question
+this law's last entry made had three drawings one day later. Home asked it
+in the creature's bubble (`PrincipleQuestion`); Principles asked it in a
+dark card under a silent creature; and the first principle's own screen
+asked it a third way, in large type with its own words for Yes ("That's
+me" beside the component's "Yes"), and with only TWO answers when the
+sentence had already been taken as held, so "No" was missing from under a
+statement about the person. One drawing now: on Principles the creature
+asks in its bubble with the same component, so the label, the three
+answers, their order and what each does cannot differ (the test compares
+the page's markup with the component mounted alone, in both languages). A
+sentence already held is not asked about at all: the creature says it is
+here, once, and the card opens to the pencil. Under the sentence stand the
+saves it rests on, so the person answers with their own words in view.
+Where else: home's bubble asks the same question with no saves under it.
 
 ## How to use this
 

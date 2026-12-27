@@ -8404,6 +8404,19 @@ const RETRY_READ_LIMIT_MS = 20_000;
     return [{ id, photoId: picture?.id ?? null,
       words: onlyAttachments(row.preview, row.attachments) ? picture?.line ?? (picture ? '' : row.preview) : row.preview.split('\n')[0]!.trim() }];
   }).slice(0, 2);
+  /* A SAVE UNDER A PRINCIPLE THAT HAS NO WORDS OF ITS OWN (2026-12-27): its
+     picture, or what a link calls itself, from the saves already on this
+     page; the server sends only words. Unknown here, it is left out. */
+  const principleSaveCard = (id: string) => {
+    const row = inspirations?.find(item => item.id === id);
+    if (!row) return null;
+    const picture = leadPicture(row.attachments);
+    return { photoId: picture?.id ?? null, words: picture?.line ?? (picture ? '' : row.attachments[0]?.label ?? '') };
+  };
+  /* A principle's address holds nothing else (`view-location`), so its save
+     opens as its own place; the browser's Back returns to the principle. */
+  const openPrincipleSave = (id: string) => { const nav = viewNavigationRef.current;
+    nav.write({ ...EMPTY_VIEW, wallId: nav.view?.wallId ?? null, open: 'saves', note: id }); };
   /* ═══ A PATTERN STILL FORMING, ASKED IN THE BUBBLE (design F3) ════════
      Only before there is a read — with one, the read is what the bubble is
      for — and never on an agent's wall, whose patterns are the agent's. */
@@ -8858,6 +8871,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                 className="jar-ground-edit"
                                 aria-label={say("worldPrincipleInYourWords")}
                                 value={pDraft.text}
+                                /* As tall as its words (2026-12-27): two rows cut a three-line principle as it opened. */
+                                ref={node => { if (node) { node.style.height = 'auto'; node.style.height = `${node.scrollHeight}px`; } }}
                                 rows={2}
                                 autoFocus
                                 onChange={(e) =>
@@ -8981,7 +8996,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                               Opening the sentence is already asking why, so
                               the saves under it are simply there. */}
                           {pick === pr.id && !pDraft && pr.citedSignals.length > 0 ? (
-                            <PrincipleEvidence signals={pr.citedSignals} locale={locale} />
+                            <PrincipleEvidence row={pr} locale={locale} onOpenSave={openPrincipleSave} cardFor={principleSaveCard} />
                           ) : null}
                           {pick === pr.id && !pDraft ? (
                             <div className="jar-ask jar-principle-actions">
@@ -12907,7 +12922,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         /* Always the plain act here (audit, 2026-11-26: "Continue draft" on
            Principles read like a bug); the notepad still opens on the draft. */
         newSaveLabel={say('worldDockSaves')}
-        onAnswered={reloadPrinciples}
+        onAnswered={reloadPrinciples} onOpenSave={openPrincipleSave} saveCard={principleSaveCard}
         onClose={closePage} gesture={principlesCrossing ? null : viewNavigation.href}
         /* Opening one REPLACES the overlay rather than stacking on it: the
            principle's own surface is the next thing to read, not a sheet on

@@ -51,7 +51,9 @@ async function show(node: JSX.Element): Promise<void> {
 }
 
 const press = async (label: string): Promise<void> => {
-  const button = [...host.querySelectorAll("button")].find((node) => node.textContent === label);
+  /* By its words, or by its name where it is a glyph (New chat and a row's
+     ⋯ since 2026-12-27). */
+  const button = [...host.querySelectorAll("button")].find((node) => node.textContent === label || node.getAttribute("aria-label") === label);
   if (!button) throw new Error(`no "${label}" on screen: ${host.textContent}`);
   await act(async () => button.click());
   await act(async () => undefined);
@@ -86,8 +88,12 @@ describe("the chat list", () => {
 
 
 /* A CHAT'S DELETE DELETES (founder, 2026-11-26: "dont confirm and just
-   delete"): one press sends it; a failure says so on the row and keeps it. */
-it('offers a new chat from a populated list and deletes one on a single press', async () => {
+   delete"): no question is asked; a failure says so on the row and keeps it.
+   WHERE IT IS (founder, 2026-12-27, with a mouse: "삭제 위치도 좀 이상하고"):
+   in the row's own ⋯, not over the card that opens the chat, so it is the
+   ⋯ and then Delete. That replaces "on a single press" for a pointer (it
+   was a hover and a press); it is still one press on the word. */
+it('offers a new chat from a populated list and deletes one from its ⋯ with no question', async () => {
   vi.mocked(listConversations).mockResolvedValue({ conversations: [{
     id: 'chat-1', profileId: 'profile-1', revision: 1,
     updatedAt: '2026-10-23T12:00:00Z', preview: 'A question worth keeping',
@@ -97,13 +103,16 @@ it('offers a new chat from a populated list and deletes one on a single press', 
   await press('New chat');
   expect(open).toHaveBeenCalledWith(null);
   vi.mocked(deleteConversation).mockRejectedValueOnce(new Error('offline'));
+  expect([...host.querySelectorAll('button')].some((node) => node.textContent === 'Delete'), 'Delete stands on the row before its ⋯ is pressed').toBe(false);
+  await press('More');
   await press('Delete');
   expect(host.textContent, 'a question came back before deleting').not.toContain('Delete this chat?');
   expect(deleteConversation).toHaveBeenCalledWith('profile-1', 'chat-1');
   expect(host.querySelector('[role="alert"]')?.textContent).toContain("It’s still here");
   expect(host.textContent).toContain('A question worth keeping');
   vi.mocked(deleteConversation).mockResolvedValueOnce(undefined);
+  await press('More');
   await press('Delete');
   expect(host.textContent).not.toContain('A question worth keeping');
-  expect(host.querySelectorAll('.waka-over-new')).toHaveLength(1);
+  expect(host.querySelectorAll('.chat-list-new')).toHaveLength(1);
 });
