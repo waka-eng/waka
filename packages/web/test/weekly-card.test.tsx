@@ -170,3 +170,14 @@ it('speaks the language of its line, whatever the menus are in', () => {
   expect(weekCardLocale('API를 얇게 만드는 일.', 'en-US'), 'a Korean line that names something in Latin letters').toBe('ko-KR');
   expect(weekCardLocale('…', 'ko-KR'), 'a line in neither keeps the menus\' language').toBe('ko-KR');
 });
+
+/* 2026-12-27 (audit SHARE-01): a long line steps down, 28 then 22 then the
+   reading size, so the creature under it is never pushed off the picture.
+   One function for the sheet and the file. */
+it('steps the line down by its length, counting a Korean letter as wider than a Latin one', async () => {
+  const { weekLineSize } = await import('../src/lib/week-artifact');
+  expect(weekLineSize('Making the next step small enough to take.')).toMatchObject({ step: 'large', px: 28 });
+  expect(weekLineSize('아무도 못 건드리는 저녁을 바라면서, 그런 저녁이 없던 사람들을 계속 담아 두네요.')).toMatchObject({ step: 'mid', px: 22 });
+  expect(weekLineSize('일이 끝난 뒤의 조용한 저녁을 계속 바란다고 적으면서도, 정작 마음이 가는 사람들은 새벽까지 답장을 하던 사람들이에요. 쉬고 싶은 것과 누군가에게 꼭 필요한 사람이고 싶은 것 사이에서요.')).toMatchObject({ step: 'small', px: 17 });
+  expect(weekLineSize('You keep saving people who protect a quiet evening, and then answering mail until two in the morning.').step).toBe('mid');
+});

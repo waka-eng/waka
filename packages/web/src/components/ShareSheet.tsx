@@ -399,22 +399,20 @@ export function ShareSheet({ target, locale, onClose }: {
 
           {photo.step === "failed" ? <p className="jar-share-quiet" role="status">{say("worldSharePhotoLeftOut")}</p> : null}
         </div>
-        {/* TWO ICONS, NO FILLED BUTTONS. Founder, 2026-10-16: "a save button
-            icon and a share button icon ... just put the icon ... without
-            like the button being colored". Each names itself to a screen
-            reader and on hover; the outcome is said once, under them. */}
+        {/* THE ACT IS THE WORD "SHARE" (audit SHARE-02, 2026-12-27). A save,
+            the week and a principle each had their own design for the one
+            act: two bare icons here, a word on the week, a white square
+            button on a principle. All three say "Share" as a word in full
+            ink under the picture, and the save and the principle put
+            "Download image" beside it as the quiet second word. This
+            replaces "a save button icon and a share button icon ... just
+            put the icon" (founder, 2026-10-16): still no filled button, but
+            a bare icon names nothing (Law 1) and is not one of the looks an
+            act may wear. */}
         <footer>
           <span className="jar-share-actions">
-            <button type="button" className="jar-share-icon" aria-label={say("worldShareDownload")} title={say("worldShareDownload")} disabled={!ready || busy} onClick={download}>
-              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14" />
-              </svg>
-            </button>
-            <button type="button" className="jar-share-icon" aria-label={say("worldShareSheet")} title={say("worldShareSheet")} disabled={!ready || busy} onClick={() => void share()}>
-              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M8 11H6.5A1.5 1.5 0 0 0 5 12.5v6A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-6a1.5 1.5 0 0 0-1.5-1.5H16" />
-              </svg>
-            </button>
+            <button type="button" className="jar-share-word" aria-label={say("worldShareSheet")} disabled={!ready || busy} onClick={() => void share()}>{say("worldShare")}</button>
+            <button type="button" className="jar-share-word jar-share-word--quiet" disabled={!ready || busy} onClick={download}>{say("worldShareDownload")}</button>
           </span>
           {notice ? (
             <p role="status" className="jar-share-quiet">
