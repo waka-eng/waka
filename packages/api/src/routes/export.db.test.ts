@@ -124,8 +124,8 @@ async function seedStack(profileId: string): Promise<Record<string, string[]>> {
   );
 
   const [principle] = await t.sql`
-    INSERT INTO principles (profile_id, statement, type, state, origin, rank)
-    VALUES (${profileId}, ${"Depth over breadth."}, 'maxim', 'held', 'minted', 1) RETURNING id`;
+    INSERT INTO principles (profile_id, statement, type, state, origin, rank, chosen_over, unless_when)
+    VALUES (${profileId}, ${"Depth over breadth."}, 'maxim', 'held', 'minted', 1, 'breadth', 'a deadline') RETURNING id`;
   await one("principles", [principle]);
   await one(
     "principleSignals",
@@ -226,6 +226,8 @@ describe("the export: everything visible, and only yours", () => {
     };
 
     expect((bundle.profile as { id: string }).id).toBe(owner.profileId);
+    /* The person's own export carries what their principle was chosen over. */
+    expect((bundle.principles as Array<Record<string, unknown>>)[0]).toMatchObject({ chosenOver: 'breadth', unlessWhen: 'a deadline' });
 
     for (const [table, expectedIds] of Object.entries(ownRows)) {
       const served = (bundle[table] as Array<{ id: string }>).map((row) => row.id).sort();
