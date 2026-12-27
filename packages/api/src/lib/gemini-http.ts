@@ -1,4 +1,5 @@
 import {recordModelUsage} from './model-usage.js';
+import {refuseAtModelCeiling} from './model-spend-meter.js';
 const DEFAULT_MODEL_REQUEST_TIMEOUT_MS = 25_000;
 
 /**
@@ -111,6 +112,10 @@ export async function fetchModelWithTimeout(
   label?:string,
   responsePolicy?: { maxBytes: number; skipErrorBody?: boolean },
 ): Promise<Response> {
+  /* The one road to every provider, so the one place a ceiling refuses
+     (`model-spend-meter.ts`). Before anything is sent or counted. */
+  const ceiling = refuseAtModelCeiling();
+  if (ceiling) await ceiling;
   const started=performance.now();let google=false,usageRecorded=false,operation=label??'other';
   try{const url=new URL(typeof input==='string'?input:input instanceof URL?input.href:input.url);google=url.hostname==='generativelanguage.googleapis.com';
     if(!label&&url.pathname.endsWith(':embedContent'))operation='embedding';}catch{/* Unknown destinations carry no provider attribution. */}

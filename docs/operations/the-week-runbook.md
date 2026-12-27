@@ -16,8 +16,8 @@ person can be both, except during a talk.
 ## Before the week
 
 - [ ] Rulings 1–4 and 7 in the plan read **Confirmed**.
-- [ ] The two model ceilings are the founder's numbers: `COHORT_MODEL_CEILING_USD`
-      in `packages/api/src/lib/model-budget.ts`. Until then they are proposals.
+- [x] The two model ceilings are confirmed (2026-12-27): US$1 an account and US$35 a cohort, a month.
+      `COHORT_MODEL_CEILING_USD` in `packages/api/src/lib/model-budget.ts`.
 - [ ] `WAKA_COHORTS=1` and the organizer's address are set for the stage students use, and deployed.
       `sst.config.ts` passes neither to the API or the worker today, on purpose: turning the cohort on is a reviewed change.
 - [ ] `pnpm e2e:cohort-burst` passes on the commit that is deployed.
@@ -48,8 +48,12 @@ API or worker log says which.
 | `api_5xx` | Another request failed. | Look at the route in the log. |
 
 At a ceiling **every save is still kept**. WAKA only stops answering, and looks
-again every hour. Raising a ceiling is a change to the file above and a deploy.
-Costs are counted per finished job, so a worker that dies midway is not counted.
+again every hour. Search by meaning and recall cannot wait, so at a ceiling they
+answer that they are unavailable, and no model is asked. Raising a ceiling is a
+change to the file above and a deploy. Costs are counted per finished job and
+per finished request, so a worker that dies midway is not counted. The ceilings
+cover members of a cohort while `WAKA_COHORTS` is on; an account in no cohort
+has no dollar ceiling, only the hourly limits.
 
 **What no alert will tell you.** A phone that never reaches the server (venue
 wifi) is invisible to us, and so is a queue no worker is looking at. That is
