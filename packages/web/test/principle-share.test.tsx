@@ -37,6 +37,7 @@ afterEach(async()=>{
 });
 const mount=()=>act(async()=>root.render(<PrincipleShare scope={scope} id={id} name="Agi" locale="en-US" onClose={close} onChoose={()=>{}}/>));
 const settle=()=>act(async()=>vi.advanceTimersByTimeAsync(200));
+/* 2026-12-27 (audit SHARE-02): the act is the word "Share"; it read "Share image" on a filled button. */
 const button=(text:string)=>[...host.querySelectorAll<HTMLButtonElement>('button')].find(row=>row.textContent===text)!;
 const type=(text:string)=>act(async()=>{const area=host.querySelector('textarea')!;Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(area,text);area.dispatchEvent(new Event('input',{bubbles:true}));});
 const changeMode=()=>act(async()=>{const select=[...host.querySelectorAll('select')].find(row=>[...row.options].some(option=>option.value==='change'))!;select.value='change';select.dispatchEvent(new Event('change',{bubbles:true}));});
@@ -71,9 +72,9 @@ it('never enables export from a late preview of earlier wording',async()=>{
 });
 it('keeps wording after native cancellation and never claims it was published',async()=>{
   nativeCanShare.mockReturnValue(true);nativeShare.mockRejectedValueOnce(new DOMException('Canceled','AbortError'));
-  await mount();await type('Words I chose for the card');await settle();await act(async()=>button('Share image').click());
+  await mount();await type('Words I chose for the card');await settle();await act(async()=>button('Share').click());
   expect(host.querySelector('textarea')!.value).toBe('Words I chose for the card');expect(host.textContent).not.toMatch(/published|posted|Share sheet closed/);
-  nativeShare.mockResolvedValueOnce(undefined);await act(async()=>button('Share image').click());expect(nativeShare).toHaveBeenCalledTimes(2);expect(host.textContent).toContain('Share sheet closed.');
+  nativeShare.mockResolvedValueOnce(undefined);await act(async()=>button('Share').click());expect(nativeShare).toHaveBeenCalledTimes(2);expect(host.textContent).toContain('Share sheet closed.');
 });
 it('hides an obsolete preview after a render failure and retries without changing the draft',async()=>{
   await mount();await settle();
@@ -97,7 +98,7 @@ it('exports the preview blob and preserves the draft when download handoff fails
 });
 it('falls back to download after native sharing fails and sends only the preview image',async()=>{
   nativeCanShare.mockReturnValue(true);nativeShare.mockRejectedValueOnce(new DOMException('Unavailable','NotAllowedError'));
-  await mount();await settle();await act(async()=>button('Share image').click());
+  await mount();await settle();await act(async()=>button('Share').click());
   expect(host.textContent).toContain('Download the image instead.');expect(button('Download image').disabled).toBe(false);
   const payload=nativeShare.mock.calls[0][0];expect(Object.keys(payload)).toEqual(['files']);
   expect(payload.files).toHaveLength(1);expect(payload.files[0].type).toBe('image/png');

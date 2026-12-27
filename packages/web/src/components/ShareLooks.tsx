@@ -1,5 +1,12 @@
 /**
- * FOUR LOOKS, SHOWN RATHER THAN NAMED.
+ * FOUR LOOKS, AS WORDS (audit SHARE-02, 2026-12-27). They were four small
+ * unlabeled swatches, named only on hover, which a phone does not have: a
+ * control that does not say what it does (Law 1). Each is its own name now
+ * ("Dark · Square"), the chosen one in full ink and the rest quiet, and the
+ * picture above is what shows the look. The history below is why there are
+ * four and why they are one press each.
+ *
+ * FOUR LOOKS, SHOWN RATHER THAN NAMED (2026-10-15, replaced as above).
  *
  * The share sheet asked for a size from one dropdown and a style from
  * another — two form fields to answer one question, "what will it look
@@ -42,15 +49,10 @@ export function ShareLooks({ appearance, format, disabled, locale, onChange }: {
             type="button"
             className="jar-share-look"
             aria-pressed={chosen}
-            aria-label={label}
-            title={label}
             disabled={disabled}
             onClick={() => onChange(look)}
           >
-            <span className={`jar-share-swatch jar-share-swatch--${look.appearance} jar-share-swatch--${look.format}`} aria-hidden="true">
-              <span className="jar-share-swatch-line" />
-              <span className="jar-share-swatch-line jar-share-swatch-line--short" />
-            </span>
+            {label}
           </button>
         );
       })}

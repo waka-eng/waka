@@ -265,6 +265,16 @@ thing that left a place is reachable from that place.** Held by
 
 ---
 
+2026-12-27, audit COH-03, ADDR-01, PUB-01. Three pages with no way out or a
+wrong one. The organizer's console had none: it has the one way back on the
+bar's line (`SurfaceHeader`). An address with nothing at it drew home, or
+the first-run hello, without a word: it is `pages/NotHere.tsx` now, the
+creature saying the page is not here in the sentence the public page uses,
+and the pebble is the way to WAKA (`main.tsx` `*`, and a one-word address
+that is not a handle). The public page's way on was a 13px word in the
+corner that pushed the title aside on a phone: it is the pebble at the foot.
+Where else: old addresses that still draw old screens (audit ADDR-02).
+
 ## Law 3 — A change to the system lands on every surface, not the one being looked at
 
 > *"why this screen so different? it should get the full changes from [the other screen]"*
@@ -1519,6 +1529,55 @@ opened save; a transcript's own acts under a recording keep their boxes.
 
 ---
 
+2026-12-27, audit PUB-01 (the public page `/@handle`). The one page a
+stranger sees had no creature and no light, five sizes of type from a left
+edge of its own, and its one act as a 13px word in the corner. It stands on
+the skeleton every page before home stands on: the creature on the centre
+line at its present size, what is most on the person's mind in its bubble at
+the one reading size with whose page it is above it, the rest as a short
+list under the creature in falling ink, the act as the lit pebble at the
+foot. Opening, not opened and not here go through `components/Door.tsx`, as
+a closed cohort link does. Where else: `/share-setup` and the cohort console's
+"not the organizer" were the other one-line pages; the console's is on
+`Door` in this change. Held by `test/public-page.test.tsx`.
+
+2026-12-27, audit JOIN-01 (`/join/:code`, the notice). At 1440 the notice a
+student reads before saying yes was a 297px strip of grey at the top with
+500px of nothing under it, and what went wrong was centred over the pebble.
+On a desk window the words to read take the 560 column in full ink and
+stand in the middle of the room above the act; the trouble line is one line
+at the notice's left edge. The notice's words, the consent and its version
+are untouched. Where else: `/share-setup`'s steps use the same block and
+take the same column.
+
+2026-12-27, audit COH-03 (the organizer's console). A raw form: a 36px
+title, a 664 column, four fields to a row so a talk's title was cut at
+162px, two loose tables of counts. It is the 560 column with grouped lists
+on `--list-group-fill`: one talk to a group, the title the whole width, the
+two times side by side where there is room and stacked where there is not.
+The counts stay, because they are what the organizer's gates read and only
+the organizer sees them; "numerals never" is not waived anywhere a student
+looks. The date fields are the browser's own and follow the browser's
+language, not the product's.
+
+2026-12-27, audit SHARE-01 and SHARE-02 (the three share surfaces). The
+week's line was set at 28 whatever its length: a long one ran twelve lines,
+pushed the dates and the creature through the picture's foot, and could not
+be drawn as a file at all. The line steps down with its length (28, 22, 17)
+by one function the sheet and the file both ask (`weekLineSize`), and the
+creature's place is fixed. And the one act had three designs: two bare
+icons on a save, a word on the week, a white square button beside four
+unlabeled swatches on a principle laid out in two columns. All three are the
+picture on the centre line with the word "Share" in ink under it; a save
+and a principle put "Download image" beside it as the quiet word, and a
+principle's four looks are their own names, the chosen one in ink. Replaced:
+"a save button icon and a share button icon ... just put the icon"
+(founder, 2026-10-16) and the looks "shown rather than named" (2026-10-15).
+Not done: the week still stands on its own sheet with a grabber, where the
+other two are pages with the way back on the bar's line. Held by
+`test/share-sheet.test.tsx`, `test/principle-share.test.tsx`,
+`test/weekly-card.test.tsx`.
+
 ## Law 6 — Nothing moves unless the user moved it, and nothing is measured once
 
 > *"the page just feels unbalanced to my eyes"*
@@ -1900,6 +1959,19 @@ by 760 and 496 by 578, in both languages. **When the pictured card is one
 of a kind of card, change the kind.**
 
 ---
+
+2026-12-27, decision 1 (made on the founder's behalf). A desk has two
+measures and no third: one column is the bar's 560, more than one is
+`--wide`, 1040. The saves list had its own 920 (founder, 2026-11-30) and
+1120 past 1600; both are replaced by `--wide`. Trash stays on 560. Held by
+`test/wide-measure.test.ts`.
+
+2026-12-27, decision 3 (made on the founder's behalf). The converged save
+card (12 by 16, audit SAV-06) reached home's tiles too, where two or three
+stand side by side about 100px wide at 390: a title lost 12px of its measure
+and clipped. The tile keeps the card's corners and fill and its own tighter
+room, 8 by 10 (`--save-tile-pad`). A ruling for the class has to name the
+members it does not fit. Held by `test/wide-measure.test.ts`.
 
 ## Law 8 — A control's handler must be reachable, and a test must press it
 
