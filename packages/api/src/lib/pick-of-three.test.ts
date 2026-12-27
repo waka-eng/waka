@@ -78,7 +78,7 @@ describe('choosing two foils', () => {
     expect(foils.every((foil) => foil.locale === 'en-US')).toBe(true);
     const built = buildPickSheets({ lines: [{ profileId: id(9), locale: 'ko-KR', line: people[3]!.line! }], pretend, seed: 'x' });
     expect(built.sheets[0]!.lines.every((line) => lineLanguage(line) === 'en-US')).toBe(true);
-    expect(renderPickSheets(built.sheets)).toContain('어느 것이 내 것인가요?');
+    expect(renderPickSheets(built.sheets)).toContain('어느 게 내 문장일까요?');
   });
 
   it('fails loudly, and makes no sheet at all, when two usable foils are not there', () => {
@@ -195,8 +195,8 @@ describe('the printed page', () => {
 
   it('asks in Korean with no English, and in English with no Korean', () => {
     const korean = renderPickSheets([sheetOf(id(1))]);
-    expect(korean).toContain('셋 중 하나만 내가 저장한 것에서 나온 문장이에요. 어느 것이 내 것인가요?');
-    for (const words of ['이 문장이 내가 저장한 것에서 나왔어요.', '맞아요, 알던 거예요', '맞아요, 처음 알았어요', '저랑은 달라요']) expect(korean).toContain(words);
+    expect(korean).toContain('셋 중 하나만 내가 저장한 것에서 나온 문장이에요. 어느 게 내 문장일까요?');
+    for (const words of ['이 문장이 내가 저장한 것에서 나왔어요.', '맞아요, 알던 거예요', '맞아요, 처음 알았어요', '나랑은 달라요']) expect(korean).toContain(words);
     expect(korean).toContain('<html lang="ko">');
     expect(korean.replace(/<style>[\s\S]*?<\/style>/, '').replace(/<[^>]+>/g, '').replace(sheetOf(id(1)).code, '')).not.toMatch(/[A-Za-z]{3,}/);
     expect(korean).not.toMatch(/노트|메모리|간직|당신|영감|니다/);

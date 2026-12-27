@@ -2674,7 +2674,12 @@ providers keep their existing schema encoding. Prompts, selected-language
 rules, citations and human locks retain
 their existing checks.
 
-Hosted PNG/JPEG/WebP inference stays on OpenAI and GIF stays on DeepSeek.
+Hosted PNG/JPEG/WebP inference stays on OpenAI. GIF and HEIC/HEIF go to
+Gemini 3.1 Flash Lite via OpenRouter with Google AI Studio pinned and no
+fallback (security review, 2026-12-27: until then GIF went to DeepSeek with
+no provider named, so the processing country was not controlled; whether the
+pinned provider accepts GIF is not yet verified live, and a refusal leaves
+the GIF undescribed rather than sending it elsewhere).
 The HEIC/HEIF path decodes the primary image locally and sends JPEG inference
 bytes to Gemini 3.1 Flash Lite via OpenRouter. The decoder processes one image
 at a time per worker process. It allows up to 16 million pixels, at most 8,192
@@ -2704,7 +2709,7 @@ browser or OS speech recognition service.
 | Declaration routing (principle vs inspiration) | DeepSeek V4.1 Flash 1017 | `WAKA_MODEL_ROUTE` |
 | Reflection follow-ups and Review question/connection writing | DeepSeek V4.1 Flash 1017 | `WAKA_MODEL_REFLECT` |
 | Chat replies grounded in saved memory | DeepSeek V4.1 Flash 1017 | `WAKA_MODEL_CHAT` |
-| Image description and visible-text extraction | Hosted Terra for PNG/JPEG/WebP, DeepSeek V4.1 Flash 1017 for GIF, Gemini 3.1 Flash Lite for HEIC/HEIF | Native OpenAI or OpenRouter by format. HEIC/HEIF inference locally converts the primary image to JPEG. The original remains stored. |
+| Image description and visible-text extraction | Hosted Terra for PNG/JPEG/WebP, Gemini 3.1 Flash Lite for GIF and HEIC/HEIF | Native OpenAI, or OpenRouter with Google AI Studio pinned, by format. HEIC/HEIF inference locally converts the primary image to JPEG. The original remains stored. |
 | Saved recording transcription | Gemini 2.5 Flash | OpenRouter chat completions with audio input and a transcript schema |
 | Inspiration, signal and search-query embeddings | Embedding2, 768 dimensions | OpenRouter with Google AI Studio pinned and the reviewed model2 profile policy |
 

@@ -42,7 +42,7 @@ it('opens the matching install description while keeping the same app and share 
   applyDocumentLocale('en-US');
   const { description: en, lang: enLocale, ...enApp } = readManifest();
   expect([koLocale, enLocale]).toEqual(['ko-KR', 'en-US']);
-  expect(ko).toContain('메모');
+  expect(ko).toContain('저장'); /* 2026-12-27, Korean voice audit: the act is 저장, as the English says Save */
   expect(en).toContain('Save');
   expect(koApp).toEqual(enApp);
 });

@@ -88,6 +88,7 @@ export async function lookupAgentKeySession(
       preferredLocale: profiles.preferredLocale,
       accountId: accounts.id,
       accountEmail: accounts.email,
+      emailVerifiedAt: accounts.emailVerifiedAt,
     })
     .from(agentKeys)
     .innerJoin(profiles, eq(profiles.id, agentKeys.profileId))
@@ -115,7 +116,7 @@ export async function lookupAgentKeySession(
      included, because the matrix (not this lookup) is what governs access */
   return {
     sessionId: `agent-key:${row.keyId}`,
-    account: { id: row.accountId, email: row.accountEmail },
+    account: { id: row.accountId, email: row.accountEmail, emailVerified: row.emailVerifiedAt !== null },
     profile: {
       id: row.profileId,
       accountId: row.accountId,

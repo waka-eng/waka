@@ -1071,7 +1071,10 @@
   left: 50%;
   top: var(--jar-sky-top, -58vh);
   transform: translate(-50%, -50%);
-  width: min(580px, calc(100vw - 56px));
+  /* THE BAR'S COLUMN (2026-12-27): an opened principle is the held card
+     opened, so it is exactly as wide, on the same centre line, its left
+     edge over the "<". It was 580 beside the list's 544. */
+  width: var(--bar-width);
   text-align: center;
   pointer-events: none;
 }
@@ -1142,15 +1145,26 @@
 .jar-principles-list > .jar-values-held + .jar-values-held { margin-top: var(--sp-12); }
 /* The ones not open stand back; pressing one opens it instead. */
 .jar-principles-list:has(> li[data-expanded="true"]) > li[data-expanded="false"] > .jar-values-value { color: var(--jar-muted); }
+/* THE HELD CARD, OPENED (founder, 2026-12-27, of this card: "이것도 진짜
+   못생겼고"). Four sizes and three alignments stood in it: the statement
+   large at the left, a grey sentence under it, a ruled quote with a caption,
+   then words at the left and a pencil at the far right. It is the card the
+   Principles page holds, opened: the statement in that card's own type
+   (`.waka-held-words`: `--t-read`, in the middle), the saves it stands on
+   as the shared save card, and one centred row to act on it. */
 .jar-principles-list .jar-values-value,
 .jar-principles-list .jar-values-held--first .jar-values-value {
   display: block;
   width: 100%;
-  text-align: left;
-  font-size: var(--t-lead);
-  line-height: 1.6;
-  text-wrap: pretty;
+  text-align: center;
+  font-size: var(--t-read);
+  font-weight: var(--w-read);
+  line-height: 1.45;
+  letter-spacing: -0.005em;
+  text-shadow: var(--glow-ink);
+  text-wrap: balance;
 }
+:lang(ko) .jar-principles-list .jar-values-value { line-height: 1.6; letter-spacing: -0.01em; }
 .jar-principles-list button.jar-values-value { min-height: 44px; }
 .jar-principles-list button:focus-visible,
 .jar-principles-list summary:focus-visible {
@@ -1159,13 +1173,15 @@
   border-radius: 3px;
 }
 .jar-principles-list .jar-values-sub,
-.jar-principles-list .jar-ask { text-align: left; }
+.jar-principles-list .jar-ask,
+.jar-principles-list .jar-ground-edit { text-align: center; }
 .jar-principles-list .jar-values-sub { margin-top: 0; }
 .jar-principles-list summary { cursor: pointer; padding: var(--sp-6) 0; }
 .jar-principle-actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 0 var(--sp-20);
   margin-top: var(--sp-8);
 }
@@ -1178,15 +1194,17 @@
 .jar-principle-actions > button.jar-principle-quiet { color: var(--jar-muted); }
 .jar-principle-actions > button.jar-principle-quiet:hover:not(:disabled),
 .jar-principle-actions > button.jar-principle-quiet:focus-visible { color: var(--jar-ink); }
-.jar-principle-actions > button.jar-principle-disagree { margin-left: auto; }
+
+/* The way out of the sentence stands a step apart from Save and Leave it
+   in the one centred row (it had been pushed to the row's far end). */
+.jar-principle-actions > button.jar-principle-disagree { margin-inline-start: var(--sp-8); }
 
 .jar-board-acts button.jar-board-act { font-size:var(--t-ui); letter-spacing:normal; text-transform:none; }
 .jar-principle-tools {
   display: flex;
   align-items: center;
-  margin-left: auto;
-  /* The last mark's glyph meets the card's text edge, not its own box's. */
-  margin-right: calc(-1 * var(--sp-14));
+  /* The marks follow the words in the one centred row (2026-12-27); they
+     ended the row at the card's far side, a third alignment. */
 }
 .jar-principle-tools button {
   appearance: none;
@@ -1238,22 +1256,10 @@
   opacity: 0.5;
   cursor: default;
 }
-.jar-principle-evidence { margin-top: var(--sp-16); text-align: left; }
-.jar-principle-reference + .jar-principle-reference { margin-top: var(--sp-20); }
-.jar-principle-reference > p {
-  margin: 0;
-  color: var(--jar-muted);
-  font-size: var(--t-ui);
-  line-height: 1.5;
-}
-.jar-principle-reference blockquote {
-  margin: var(--sp-8) 0 0;
-  padding-left: var(--sp-12);
-  border-left: 1px solid var(--jar-faint);
-  color: var(--jar-ink);
-}
-.jar-principle-reference blockquote p { margin: 0; font-size: var(--t-ui); line-height: 1.5; }
-.jar-principle-reference footer { margin-top: var(--sp-6); font-size: var(--t-label); color: var(--jar-muted); }
+/* What it stands on: the person's saves, as the shared save card
+   (`GroundSaves`), two across, each two lines and a press from the save. */
+.jar-principle-evidence { margin-top: var(--sp-12); text-align: start; color: var(--jar-ink); }
+/* Their arrangement is beside the save card's own rules (`claims.css`, PRINCIPLES, ONE FORM). */
 .jar-review-evidence { margin:var(--sp-12) 0; padding-left:var(--sp-12); border-left:1px solid var(--jar-faint); color:var(--jar-ink); overflow-wrap:anywhere; }
 .jar-review-evidence p,.jar-principle-reference .jar-review-evidence p { margin:0; font-size:var(--t-body); line-height:1.6; white-space:pre-wrap; }
 .jar-review-evidence footer { margin-top:var(--sp-6); color:var(--jar-muted); font-size:var(--t-label); }
@@ -3016,14 +3022,14 @@
    sections must read as one world wherever you stand. */
 .jar-wallcol[data-kind="agent"] .jar-poster,
 .jar-wallcol[data-kind="agent"] .jar-forming {
-  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  font-family: var(--font-mono);
   /* a monospace sets wider per character, so the measure comes back in */
   font-size: clamp(19px, 2vw, 27px);
   letter-spacing: -0.01em;
   line-height: 1.45;
 }
 .jar-wallcol[data-kind="agent"] .jar-wall-empty {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   font-style: normal;
   font-size: var(--t-ui);
 }

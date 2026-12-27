@@ -29,10 +29,21 @@
      points `--font-sans` and `--font-serif` here too, so the flat screens and
      the world finally read in the same voice — see the note there for why
      they did not, and what the web build was actually rendering instead. */
-  --waka-face: Jost, Pretendard, "Futura", "Century Gothic", sans-serif;
-  /* The dump-anything page's title and quotes only (2026-11-30, the chosen
-     mockups); see the withdrawn `--waka-read` below for why it is nowhere else. */
-  --waka-page-serif: Fraunces, Georgia, Pretendard, serif;
+  /* ONE TYPEFACE (founder, 2026-12-27: "폰트도 다양하게 봐봐 젤 이 프로덕트에
+     맞는 깔끔한 옵션으로 부탁해"; "simple design is best design … apple
+     style"). Pretendard alone, served from the app's own origin
+     (`fonts.css`): Latin, numerals and Hangul in one family, so a sentence
+     that mixes them has no seam. This replaces Jost-over-Pretendard (Latin
+     and numerals in one face, Hangul in another) wherever the notes below
+     and in `global.css` still say Jost. After the family: the local face
+     `fonts.css` fits to Pretendard's metrics, then each platform's own
+     Korean sans, for the moment before the files arrive. */
+  --waka-face: "Pretendard Variable", Pretendard, "WAKA Fallback", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
+  /* Was Fraunces, for the dump-anything page's title and quotes
+     (2026-11-30, the chosen mockups). Replaced 2026-12-27 ("i dont want
+     first sentence to be big title like this"): the same one face. The
+     name stays until its two call sites go. */
+  --waka-page-serif: var(--waka-face);
   /**
    * ═══ ONE FACE, AND A SERIF TRIED AND WITHDRAWN IN AN AFTERNOON ══════
    *
@@ -2543,11 +2554,6 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 @keyframes waka-ground-breathe {
   0%, 100% { transform: translateY(0) scale(1, 1); }
   50% { transform: translateY(calc(var(--sp-4) * -1)) scale(1.015, 0.985); }
-}
-
-/* The first principle's arrival wears the same hero, a little smaller. */
-.waka-held-first-hero {
-  margin-block-end: var(--sp-16);
 }
 
 /* ═══ THE CARD THAT ISN'T THERE YET — soft, not dashed ════════════════════
@@ -7806,44 +7812,19 @@ body .jar-seek.jar-inspiration-composer, body .jar-seek.jar-inspiration-composer
   .jar-note-actions > .jar-draft-menu > .waka-add-row + .waka-add-row { border-top: 1px solid var(--line); }
 }
 @media (pointer: coarse) and (prefers-reduced-motion: reduce) { .jar-note-actions > .waka-add-menu.jar-draft-menu { animation: none; } }
-/* ═══ THE FIRST PRINCIPLE'S REVEAL (insight goal, phase 5) ═══════════════
-   Over the page, on its own sky: the saves drift down into the creature as
-   light, then the words form. Light only; the acts are words. */
-.waka-reveal {
-  position: fixed; inset: 0; z-index: 70; display: flex; align-items: flex-start; justify-content: center;
-  background: color-mix(in srgb, var(--bg) 72%, transparent);
-  animation: waka-reveal-in 400ms var(--ease-settle) both;
-}
-@keyframes waka-reveal-in { from { opacity: 0; } }
-/* Once the words have formed, the sky behind them settles a step darker. */
-.waka-reveal--formed { background: color-mix(in srgb, var(--bg) 82%, transparent); transition: background-color 600ms var(--ease-settle); }
-.waka-reveal-mote {
-  position: absolute; left: 50%; top: 58%; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  padding: var(--sp-4) var(--sp-12); border-radius: var(--r-pill); font-size: var(--t-meta);
-  color: color-mix(in srgb, var(--ink) 90%, transparent); background: color-mix(in srgb, var(--moon-warm, var(--ink)) 10%, transparent);
-  box-shadow: 0 0 18px color-mix(in srgb, var(--moon-warm, var(--ink)) 35%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--moon-warm, var(--ink)) 22%, transparent);
-  animation: waka-reveal-drift 1.9s var(--ease-float) both;
-}
-@keyframes waka-reveal-drift {
-  0% { opacity: 0; transform: translate(calc(-50% + var(--from-x)), var(--from-y)) scale(1); }
-  20% { opacity: 1; }
-  100% { opacity: 0; transform: translate(-50%, 0) scale(0.2); }
-}
+/* ═══ THE WEEK CARD'S WORDS ═════════════════════════════════════════════
+   These were the first principle's reveal: a veil over the Principles page
+   with the saves drifting into the creature and the statement in large
+   type. The veil is gone (founder, 2026-12-27: "이것도 진짜 못생김.."; see
+   `PrinciplesOverlay`, ONE FORM): it let the page show through, so the
+   creature stood behind the words and the statement was read twice. What
+   stays is the type the week's card borrowed from it (`WeeklyCard`). */
 .waka-reveal-words {
   margin-top: calc(var(--sp-48) * 3 + env(safe-area-inset-top)); width: min(100% - 2 * var(--sp-36), 30rem);
   display: flex; flex-direction: column; align-items: center; gap: var(--sp-16); text-align: center;
-  animation: waka-reveal-form 900ms var(--ease-float) both;
 }
-@keyframes waka-reveal-form { from { opacity: 0; transform: translateY(8px); filter: blur(4px); } }
-.waka-reveal-label, .waka-reveal-from { font-size: var(--t-ui); color: var(--muted); }
+.waka-reveal-label { font-size: var(--t-ui); color: var(--muted); }
 .waka-reveal-statement { font-size: clamp(24px, 6vw, 32px); line-height: 1.3; font-weight: 300; letter-spacing: -0.01em; color: var(--ink); }
-.waka-reveal-acts { display: flex; gap: var(--sp-36); margin-top: var(--sp-16); }
-.waka-reveal-acts > button {
-  min-height: var(--sp-44); padding: 0 var(--sp-4); border: 0; background: none; cursor: pointer;
-  color: var(--ink); font-family: var(--waka-face); font-size: var(--t-input);
-}
-.waka-reveal-acts > .waka-reveal-act--quiet { color: var(--muted); }
-@media (prefers-reduced-motion: reduce) { .waka-reveal, .waka-reveal-words, .waka-reveal-mote { animation: none; } }
 /* "Not quite": the answered line, struck and fading, while it rethinks. */
 .waka-reading-old {
   display: block; margin-bottom: var(--sp-6); font-size: var(--t-ui); line-height: 1.4;
@@ -9646,22 +9627,9 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    sentence, and three answers. Yes is the one in full light; Not quite and
    No stand back (light is the only meaning channel, so the obvious answer is
    the bright one and nothing is filled). The same block is the creature's
-   bubble on home and the card at the top of the Principles place. */
+   bubble on home and the creature's bubble on the Principles place
+   (2026-12-27: the card form is gone, one question is one drawing). */
 .waka-ask { display: flex; flex-direction: column; }
-.waka-ask--card { gap: var(--sp-8); }
-.waka-ask--card .waka-ask-label { font-family: var(--waka-face); font-size: var(--t-ui); color: var(--muted); }
-.waka-ask--card .waka-ask-words {
-  font-family: var(--waka-face); font-size: var(--t-lead); line-height: 1.5; letter-spacing: -0.01em;
-  color: var(--ink); text-wrap: pretty;
-}
-.waka-ask-acts { display: flex; align-items: center; gap: var(--sp-24); margin-top: var(--sp-4); }
-.waka-ask-act {
-  appearance: none; min-height: var(--sp-44); padding: 0; border: 0; background: none; cursor: pointer;
-  font-family: var(--waka-face); font-size: var(--t-body); color: var(--ink); white-space: nowrap;
-}
-.waka-ask-act:hover:not(:disabled), .waka-ask-act:focus-visible { color: var(--ink); }
-.waka-ask-act:disabled { opacity: 0.5; cursor: default; }
-.waka-ask-act:focus-visible { outline: 1px solid var(--ink); outline-offset: var(--sp-4); border-radius: var(--r-paper); }
 .waka-ask-failed { font-family: var(--waka-face); font-size: var(--t-ui); color: var(--muted); }
 .waka-ask-edit {
   display: block; width: 100%; box-sizing: border-box; resize: none; margin: 0; padding: 0; border: 0;
@@ -9670,12 +9638,6 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   /* A line under the words while they are open: what says this is a field. */
   padding-bottom: var(--sp-8); border-bottom: 1px solid color-mix(in srgb, currentColor 22%, transparent);
 }
-/* The card it stands in is a held card's own material (`.waka-held-card`),
-   one step apart from the list under it. Its sentence is not a door, so the
-   card does not light up under the pointer. */
-/* The page spaces its blocks by --sp-20; the question stands a card's gap
-   (--sp-12) from the list, as the cards do from each other. */
-.waka-held-ask { max-width: 34rem; margin: 0 auto calc(var(--sp-12) - var(--sp-20)); min-height: 0; height: auto; padding-block: var(--sp-16) var(--sp-12); }
 /* In the bubble: the label over the sentence, both centred as everything the
    creature says is; the two quiet answers a step softer than the first. */
 .waka-ask--bubble { align-self: stretch; align-items: center; gap: var(--sp-4); }
@@ -9735,3 +9697,51 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 }
 @media (prefers-reduced-motion: reduce) { .jar-char-bubble[data-new-line] { animation: none; } }
 }
+
+@layer chrome {
+/* ═══ PRINCIPLES, ONE FORM (founder, 2026-12-27) ═════════════════════════
+   "이것도 진짜 못생김.." (the first principle), "얘도 못생김" (one held),
+   "why not centered", and the standing bar: "simple design is best design
+   ... apple style". One group for every state that has something to show:
+   the creature (its bubble only when it speaks) and the cards.
+
+   THE COLUMN IS THE BAR'S (`--bar-width`), so the group, each card and the
+   "<" under them share one left edge and one centre line; the cards were
+   34rem in a 650px column, 8px inside the chevron. ON THE CENTRE LINE BOTH
+   WAYS: auto margins stand the group in the middle of the page, as the
+   waiting ground stands (2026-11-12), and yield to a group taller than the
+   page instead of hiding its top. One card on a desktop window is then a
+   composed page, not a list of one hung from the top.
+   REPLACED: "the creature still rises to its place above them"
+   (2026-11-26) for the held page's top-hung column. */
+.waka-principles {
+  display: flex; flex-direction: column; align-items: center; gap: var(--sp-16);
+  box-sizing: border-box; width: 100%; max-width: var(--bar-width); margin: auto; padding-block: var(--sp-8);
+}
+.waka-principles > .waka-held-hero { margin: 0; }
+.waka-principles > .waka-held { max-width: none; }
+/* THE STATEMENT STANDS IN THE MIDDLE OF ITS CARD, both ways: it sat at the
+   card's left under a creature on the centre line. THE WHOLE CARD IS THE
+   WAY IN: the statement's button reaches the card's edge (its `::after`),
+   so the hand the pointer shows and the light the card takes say the same
+   thing, and a press on the card's air is not lost (Law 1). */
+.waka-held-open { position: static; text-align: center; }
+.waka-held-open::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.waka-held-card { border-radius: var(--r-surface-plump); }
+.waka-held-open:focus-visible::after { box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 55%, transparent); border-radius: var(--r-surface-plump); }
+.waka-held-words { display: block; text-align: center; text-wrap: balance; }
+.waka-held-foot { position: relative; z-index: 1; }
+/* THE QUESTION IN THE CREATURE'S BUBBLE, with the saves it stands on: wide
+   enough for two saves side by side, never wider than the column. */
+.waka-held-asks { box-sizing: border-box; width: min(100%, 26rem); max-width: 100%; }
+/* UNDER AN OPENED PRINCIPLE the same save cards stand two across, in as
+   many rows as there are saves (a principle can stand on six or more, and
+   in one row they were slivers of two letters); one alone takes the row. */
+.jar-principle-evidence > .waka-ground-saves { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.jar-principle-evidence > .waka-ground-saves:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
+/* The open sentence grows with its words (`PrincipleQuestion`), to about
+   seven lines; past that it scrolls inside itself, so the answers under it
+   never leave the bubble. */
+.waka-ask-edit { max-height: calc(var(--t-input) * 1.5 * 7 + var(--sp-8)); overflow-y: auto; }
+}
+

@@ -142,7 +142,7 @@ const type = async (value: string) => {
 
 it('three places and nothing else: Save, Back to you, Cohort', async () => {
   await open();
-  expect([...host.querySelectorAll('[data-place]')].map((b) => b.textContent)).toEqual(['저장', '나에게 돌아온 것', '기수']);
+  expect([...host.querySelectorAll('[data-place]')].map((b) => b.textContent)).toEqual(['저장', '돌아보기', '기수']);
   await act(async () => $<HTMLButtonElement>('[data-place="cohort"]')!.click());
   expect($('[data-cohort-place]')).not.toBeNull();
   expect($('[data-act="save"]')).toBeNull();
@@ -270,7 +270,7 @@ it('with the network cut the save waits, and arrives by itself when the network 
   await act(async () => $<HTMLButtonElement>('[data-act="save"]')!.click());
   await settle();
   expect(net.created).toEqual([]);
-  expect($('[data-waiting]')?.textContent).toBe('네트워크를 기다리는 중이에요. 연결되면 알아서 보내요.');
+  expect($('[data-waiting]')?.textContent).toBe('인터넷 연결을 기다리는 중이에요. 연결되면 알아서 보낼게요.');
   net.up = true;
   await act(async () => { window.dispatchEvent(new Event('online')); });
   await settle();
@@ -340,7 +340,7 @@ it('after a save with nothing like it: one plain line, and no lights at any poin
   const lights: boolean[] = [];
   for (let i = 0; i < 40; i += 1) { await settle(1); lights.push(Boolean($('[data-saved] .chat-thinking-dots'))); }
   expect(lights.some(Boolean), 'lights though the check found nothing').toBe(false);
-  expect($('[data-saved] [data-first]')?.textContent).toBe('이런 건 아직 처음이에요. 가까이 둘게요.');
+  expect($('[data-saved] [data-first]')?.textContent).toBe('이런 건 처음이네요. 잘 기억해 둘게요.');
   expect($('[data-saved]')!.querySelectorAll('button, [data-linked-save]')).toHaveLength(0);
 });
 
@@ -355,7 +355,7 @@ it('while it looks, the earlier saves pass under its lights, and it ends in the 
     await act(async () => $<HTMLButtonElement>('[data-act="save"]')!.click());
     for (let i = 0; i < 60 && !$('[data-saved] .chat-thinking-dots'); i += 1) await tick(50);
     expect($('[data-saved] .chat-thinking-dots'), 'no lights though there were saves to go through').not.toBeNull();
-    expect($('[data-saved] .waka-saved-looking .sr-only')?.textContent).toBe('남겨 둔 것들을 살펴보는 중');
+    expect($('[data-saved] .waka-saved-looking .sr-only')?.textContent).toBe('저장한 것들을 살펴보는 중');
     expect([...host.querySelectorAll('[data-saved] .waka-looking-save .waka-list-lead')].map((one) => one.textContent)).toEqual(['작은 팀이 더 빨리 배운다', '둘째']);
     await tick(1_500); await tick(1_500);
     expect($('[data-saved] .chat-thinking-dots'), 'the lights stayed on').toBeNull();
@@ -392,7 +392,7 @@ it('when there is a reading to be had it is the one thing offered, and one press
   Object.assign(after, { line: '셋이서 만들었네요', offered: true });
   await open();
   await keep('셋째 save');
-  expect($('[data-act="read-now"]')?.textContent).toBe('지금까지 저장한 걸로 나를 읽어 주기');
+  expect($('[data-act="read-now"]')?.textContent).toBe('지금까지 저장한 걸로 정리해 보기');
   expect($('[data-saved]')!.querySelectorAll('button')).toHaveLength(1);
   expect(after.asks, 'nothing is read until they press').toBe(0);
   await press('[data-act="read-now"]');
@@ -420,7 +420,7 @@ it("a line written this evening lights Back to you until it is looked at", async
   await open();
   const back = () => $<HTMLButtonElement>('[data-place="back"]')!;
   expect(back().hasAttribute('data-waiting-line')).toBe(true);
-  expect(back().getAttribute('title')).toBe('새로 돌아온 것이 있어요');
+  expect(back().getAttribute('title')).toBe('새로 온 게 있어요');
   await press('[data-place="back"]');
   expect(back().hasAttribute('data-waiting-line')).toBe(false);
   await act(async () => root.unmount()); root = createRoot(host);

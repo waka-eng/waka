@@ -483,6 +483,67 @@ group" (2026-12-15).** Held by `routes/chat-stands.db.test.ts`,
 the pill at 102 to 288 with neither circle, and at 102 to 288 with Chat
 alone at 296 to 360. Not verified: against a live stack.
 
+2026-12-27, *"이것도 진짜 못생김.."* (the first principle, on dev in a desktop
+browser) and *"이것도 진짜 못생겼고"* (a principle opened): the same thing was
+said three times and the one thing nobody had said was printed. On the
+first principle's screen the creature said "첫 원칙을 찾았어요.", a label
+under it said "나의 첫 원칙", the statement stood in large type, and under
+"내 메모에서" the statement stood AGAIN, small and grey. That second copy was
+not evidence falling back to the statement: it was the page's own held
+card showing through a veil drawn over the page (Law 5, this day). Under an
+opened principle the grey English sentence on a Korean page was the
+PATTERN's own statement (`citedSignals[].statement`), the system's working
+note, printed over each quote as if it were the person's. **What a
+principle stands on is the person's saves and nothing else**
+(`principleSaves`, `PrincipleEvidence`): never the pattern's sentence;
+never a save whose words are the statement (compared by letters and digits
+alone, so punctuation and case do not sneak it back); never an empty card
+(a save with no words of its own is its picture or a link's title, from
+the saves the page already holds, and is left out when the page cannot say
+which). With nothing left, nothing is printed. Replaced: the pattern
+excerpt over each quote, and the "An inspiration you saved · date" caption
+(the save's day is on the save, a press away). Kept, and logged because
+the coordinator's read of the screenshot asked for the opposite: no title
+over the held cards (founder, 2026-10-16: "remove your principles text at
+the top"). Held by `test/principles-desktop.test.tsx`. Where else to look:
+`worldPrinciplesNoCandidate` and the waiting ground's seats still print
+pattern statements (`PrinciplesGround`, `.waka-ground-words`), the same
+machine sentence in whatever language it was written in.
+
+2026-12-27, the Korean voice audit, *"남겼어요 도 좀 이상해. 그냥 전체적으로
+audit the language and korean term used to make it feel natural for 대학교
+1학년 학생들"* (pointing at the bubble after a save: 남겼어요 over 이 내용으로
+대화하기, with 남기기 on the bar) and, the same day of another screen, *"이
+내용으로 대화하기 눌렀을때 이건 좀 이상한데?"*: Korean had two verbs for the one
+act. The bar, the bubble and the picked-sentence card said 남기기 / 남겼어요;
+dozens of other strings said 저장. 남기다 needs an object and its doer is the
+writer, so WAKA saying 남겼어요 had the wrong subject and nothing after it;
+bare, it reads as something left behind. English had been ruled already
+("rather than keep, say save", Law 1) and Korean had not followed. **The act
+is 저장 and its done state is 저장했어요, on every surface; a field that
+invites writing says 적다.** All 1,091 catalog strings and the API's Korean
+were read against one written voice (`docs/korean-voice.md`: who speaks, to
+whom, 해요체 confirmed, what it never sounds like, one word per thing), and
+228 strings changed. The classes, each fixed everywhere it occurred: two
+names for one thing (남기기 beside 저장; 기록 beside 메모; 요즘 마음에 있는 것
+beside 요즘 드는 생각; 읽어 주기 beside 정리; 다음에 and 지금은 아니에요 beside
+나중에; three ways to say no beside 아니에요); translated English (가까이
+둘게요, 돌아온 생각, 이게 나인가요?, 한도에 도달했어요, 나를 읽어 주기); a
+planner's words (이 내용으로, 바탕이 된, 반영되는 비중, 검토, 제외, 여부,
+초안, 작성한); raised honorifics a friend does not use (처음이신가요, 보여
+드릴게요, 남겨 주시면); and WAKA declaring what is on the person's mind
+where it can only guess (자꾸 떠올라요 is now 떠오르나 봐요). Held by
+`test/i18n.test.ts` (남기기, 남겼어요, 초안, 드리다, 작성한 and 바탕이 된 are
+retired there). **Where else to look:** a new string that names saving, a
+draft or a source; the lines the model writes, whose prompts were read and
+not changed because no live run was allowed (the first top-of-mind line the
+founder pictured, "…층위를 어떻게 바꿀지에 관심을 두고 있어요", is the same
+translated voice, written by the model); the cohort notice, which still says
+코호트 and 함께 보기 where the screens say 기수 and 함께 두기 (the founder's
+open decision, not touched). Not verified: on a phone, and by a native
+reader other than the editor; the fifteen least certain choices are listed
+for the founder in the audit's report.
+
 ---
 
 ## Law 5 — The product is one material, and every surface wears it
@@ -825,6 +886,113 @@ still opens from the poster's "built from" (without the working note, Law
 4), not yet as the saves sheet; a lone picture in the bubble is the ruled
 72px tile, small for recognising a screenshot; the saves sheet in its
 named-few mode keeps the month heading and the date rail for one save.
+
+2026-12-27, *"폰트도 다양하게 봐봐 젤 이 프로덕트에 맞는 깔끔한 옵션으로
+부탁해"*, *"i dont want first sentence to be big title like this"*, *"simple
+design is best design … apple style"*: the product was one material in two
+typefaces. Latin letters and every numeral were drawn in Jost, Hangul in
+Pretendard, so "실리콘밸리에서 Try to be comfortable 라고 적었다" changed face
+twice in one line and "10:46" changed face beside "오전"; the note page's
+first line wore a third (Fraunces, which has no Hangul). Sixteen faces and
+five pairings were pictured on the real screens before choosing
+(`fonts/REPORT.md` in the session's scratchpad). **One family carries every
+script, or a mixed sentence has a seam.** Now Pretendard Variable alone,
+from the app's own origin: `styles/fonts.css` bundles upstream's slices for
+the web and the phone build alike, `index.html` asks no other host for a
+font (it asked Google Fonts and jsDelivr for six families, in three
+render-blocking stylesheets), and every face token points at `--waka-face`.
+Mono is the device's own. Measured in a browser, Korean and English, phone
+and desktop: Hangul, Latin, numerals and 「」→… all drawn from the one family,
+every font request to the app's origin. `test/type-scale.test.ts` holds it:
+no stack spelled outside the token definitions, exactly one family loaded,
+no face named in a script outside `lib/face.ts`. Replaced, under the
+standing permission of 2026-12-26: the two-face system (*"TWO faces for the
+world"*, `index.html`; *"JOST FIRST, PRETENDARD BEHIND IT"*, 2026-10-15,
+the share card); "the Jost ladder" in this law's opening lines; the serif
+face of the note page's title and quotes (2026-11-30, the chosen mockups);
+JetBrains Mono as the monospace. With one family that has no italic, and
+the browser told not to fake one, a line set in italic now stands upright
+in every script, not only in Korean (2026-12-25). Where else, still open
+and listed line by line in `fonts/SWEEP.md`: weight 300 under 22px (a Jost
+habit that thins Hangul on the night ground), the bubble's 1.4 line height
+for Korean that wraps, label tracking of 0.16em on Hangul, the note page's
+first line still at title size (being removed on another branch), and the
+fallback face's metrics, which need a look on a real Mac, Windows machine
+and Android phone.
+
+2026-12-27, *"이것도 진짜 못생김.."*, *"얘도 못생김"*, *"이것도 진짜
+못생겼고"*, *"why not centered"* (Principles in a desktop browser: the first
+principle, one held, one opened). The first was broken, not plain: things
+were drawn on each other. Reproduced at 1440x900 against a mocked account
+with one newly found principle of three Korean lines and measured, it was
+the RESTING state, identical six seconds later, not a frame of the motion.
+
+**A screen drawn over a page shows the page.** The first principle's
+reveal was `position: fixed; inset: 0` at 82% of the ground's colour, laid
+over the Principles page it belonged to. So the page read through it at a
+fifth of its light: the creature (its body at 659 to 781, 117 to 239)
+stood under the label at 684,144 and the statement at 480,179; the page's
+bubble showed dim above; the held card at 448,317 to 992,429 showed its
+own copy of the statement, and the reveal's answers at 628,371 lay across
+that card. The veil was a child of the page's scrolling column, which
+wears a mask (`.waka-over:has(.waka-ground-being)`), and a mask clips what
+is inside it: the "whole screen" veil was painted only in the column, 650px
+wide (395 to 1045), a dark stripe down the window. And it carried its own
+answers, two of them ("That's me", "Not quite") when the sentence was
+already held, three in other words when it was still asked, beside
+`PrincipleQuestion`'s three.
+
+**Principles is one form now** (`PrinciplesOverlay`, "ONE FORM"). Every
+state with something to show is one group in the bar's column
+(`--bar-width`: the group, each card and the "<" share one left edge, 440
+at 1440; the cards had been 34rem, 448 to 992, in a 650px column) and on
+the centre line both ways, as the waiting ground stands: the creature's
+bubble only when it speaks (the question, in the component and words home
+uses, with the saves it stands on as the shared save card; or, once,
+"첫 원칙을 찾았어요."), the creature at 120, then the held cards, each
+statement once, in the middle of its card, the whole card the way in.
+Nothing is drawn over the page. **The opened principle is that card
+opened** (`home.css`, "THE HELD CARD, OPENED"): the same width (it was 580
+beside 544), the statement in the card's own type (`--t-read`, centred; it
+was the lead size at the left), its saves as the shared save card two
+across (`GroundSaves`; they were a ruled quote with a caption in a third
+size), and one centred row to act (words, then the marks; they were words
+at the left and a pencil at the far right). A press on a save opens the
+save. Both fields that open a sentence are as tall as their words (two
+rows cut a three-line principle as it opened, in the bubble and in the
+opened card).
+
+Measured after, Korean and English, at 1440x900, 390x760 and 496x578: the
+statement is one text node in every state; no word's box meets the
+creature's body; the first principle found at 1440 is bubble 627,225 /
+body 660 to 780 / card 440,479 to 1000,591; one held is the body over the
+card at 440,445; an opened one is 440 to 1000 wide. Walked: none, first
+found (held, and still asked), after each of the three answers, Not quite
+with a long sentence and its save and its failure, a Yes that fails, one,
+two, three and four held (three shown), a long statement, asked and held
+together, loading, failure, opened with one save, three, seven, a picture,
+a link, none and a save that is the statement, the opened card's edit,
+arriving by home's star and with home's question up, and leaving by "<".
+
+Replaced under the standing permission of 2026-12-26 ("simplicity wins"):
+the first principle's reveal (insight goal, phase 5: the saves drifting
+into the creature, the large type, "the meeting's wow moment"); the
+question's `card` form on Principles (2026-12-26); "the creature still
+rises to its place above them" for a held page hung from the top
+(2026-11-26; it is centred with what it holds); the statement at the
+card's left; "one row, two registers: words on the left, marks at the
+row's far end" (2026-12-26; one centred row); and the 580px sky column.
+Held by `test/principles-desktop.test.tsx`, `test/principles-ground.test.tsx`
+and `test/principle-question.test.tsx`.
+
+Where else to look: the opened principle stands on home's sky (no star
+trails, no creature) while the list stands on the Principles page, so
+opening a card still changes the ground under it; they are one card but
+not yet one page. Loading and trouble on Principles are one line at the
+column's top left with the rest of the page empty (the rule of
+2026-12-26), which on a desktop window is a very quiet failure. An
+agent's wall keeps its name, date and Share under each statement and was
+not walked in pictures.
 
 ---
 
@@ -1445,6 +1613,22 @@ register, at its other end) where the law said never the same row. The
 founder's rule that day decided both: simple wins. Where else: any sentence
 the system writes about a person and shows without asking (the top of mind's
 lead, a week's line, an early guess on home).
+
+2026-12-27, *"이것도 진짜 못생김.."* (the first principle): the question
+this law's last entry made had three drawings one day later. Home asked it
+in the creature's bubble (`PrincipleQuestion`); Principles asked it in a
+dark card under a silent creature; and the first principle's own screen
+asked it a third way, in large type with its own words for Yes ("That's
+me" beside the component's "Yes"), and with only TWO answers when the
+sentence had already been taken as held, so "No" was missing from under a
+statement about the person. One drawing now: on Principles the creature
+asks in its bubble with the same component, so the label, the three
+answers, their order and what each does cannot differ (the test compares
+the page's markup with the component mounted alone, in both languages). A
+sentence already held is not asked about at all: the creature says it is
+here, once, and the card opens to the pencil. Under the sentence stand the
+saves it rests on, so the person answers with their own words in view.
+Where else: home's bubble asks the same question with no saves under it.
 
 2026-12-27, the review sitting (*"why not centered"*, *"i also think this
 design can be prettier"*). The entry above logged a split: "Is this you?"

@@ -195,65 +195,63 @@ it("meets the first principle once, and only for someone who waited for it", asy
   expect(host.querySelector(".waka-held-first"), "the greeting is once").toBeNull();
 });
 
-/* THE FIRST PRINCIPLE, ONCE, IN LIGHT (insight goal, phase 5): the saves
-   drift in, then the words form, answerable. That's me affirms it. */
-it("reveals the first principle from its saves, and That's me affirms it", async () => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  try {
-    const overlay = () => act(async () => root.render(
-      <PrinciplesOverlay locale="en-US" profileId={PROFILE} name="Agi" title="Principles" onClose={() => {}} onOpen={() => {}} />,
-    ));
-    vi.mocked(fetchSignals).mockResolvedValue([]);
-    vi.mocked(fetchPrinciples).mockResolvedValue([]);
-    vi.mocked(createFeedback).mockResolvedValue({} as never);
-    await overlay();
-    vi.mocked(fetchPrinciples).mockResolvedValue([{ ...PRINCIPLE, citedSignals: [{ id: "s", statement: "x",
-      examples: [{ text: "Walked home the long way", createdAt: "" }, { text: "I want to quit my job", createdAt: "" }] }] }]);
-    await act(async () => root.unmount());
-    root = createRoot(host);
-    await overlay();
-    expect([...host.querySelectorAll(".waka-reveal-mote")].map(node => node.textContent)).toEqual(["Walked home the long way", "I want to quit my job"]);
-    expect(host.querySelector(".waka-reveal-statement"), "the words formed before the saves gathered").toBeNull();
-    await act(async () => { await vi.advanceTimersByTimeAsync(2700); });
-    expect(host.querySelector(".waka-reveal-statement")?.textContent).toBe("Choose what you can undo.");
-    expect(host.querySelector(".waka-reveal-from")?.textContent).toBe("From your inspirations");
-    const yes = [...host.querySelectorAll<HTMLButtonElement>(".waka-reveal-acts button")].find(b => b.textContent === "That’s me")!;
-    await act(async () => yes.click());
-    expect(vi.mocked(createFeedback)).toHaveBeenCalledWith({ targetType: "principle", targetId: PRINCIPLE.id, value: "true" });
-    expect(host.querySelector(".waka-reveal"), "the reveal stayed after the answer").toBeNull();
-  } finally { vi.useRealTimers(); }
+/* ONE FORM (founder, 2026-12-27, of the first principle's own screen: "이것도
+   진짜 못생김.."). REPLACES "reveals the first principle from its saves, and
+   That's me affirms it" (insight goal, phase 5): that screen was a veil over
+   this page, so the statement was read twice and the creature stood under
+   the words. A held first principle is said once by the creature and stands
+   once, in its card; nothing is drawn over the page and nothing asks about a
+   sentence already held. */
+it("says the first principle once and shows it once, with nothing drawn over the page", async () => {
+  const overlay = () => act(async () => root.render(
+    <PrinciplesOverlay locale="en-US" profileId={PROFILE} name="Agi" title="Principles" onClose={() => {}} onOpen={() => {}} />,
+  ));
+  vi.mocked(fetchSignals).mockResolvedValue([]);
+  vi.mocked(fetchPrinciples).mockResolvedValue([]);
+  await overlay();
+  vi.mocked(fetchPrinciples).mockResolvedValue([{ ...PRINCIPLE, citedSignals: [{ id: "s", statement: "x",
+    examples: [{ text: "Walked home the long way", createdAt: "" }, { text: "I want to quit my job", createdAt: "" }] }] }]);
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  await overlay();
+  expect(host.querySelector(".waka-reveal, [role=dialog][aria-modal=true]"), "a screen was drawn over the page").toBeNull();
+  expect(host.querySelector(".waka-held-first")?.textContent).toBe("Here it is. Your first principle.");
+  expect(host.textContent!.split(PRINCIPLE.statement), "the statement was printed more than once").toHaveLength(2);
+  expect(host.querySelector("[data-principle-question]"), "a held sentence was asked about").toBeNull();
+  expect(host.querySelectorAll("[data-answer]")).toHaveLength(0);
+  expect(vi.mocked(createFeedback)).not.toHaveBeenCalled();
 });
 
 /* A FIRST ONE STILL ASKED IS NOT ANNOUNCED AS FACT (founder, 2026-12-26,
-   "Is this you?"): the reveal asks, with the third answer, and the page does
-   not say "Here it is. Your first principle." over a sentence the person has
-   not accepted. No sends the dispute that removes it and remembers it. */
+   "Is this you?"): the creature asks, in the component home asks with, with
+   all three answers, and the page does not say "Here it is. Your first
+   principle." over a sentence the person has not accepted. No sends the
+   dispute that removes it and remembers it. (2026-12-27: it was the reveal
+   that asked, with its own words for Yes.) */
 it("asks about a first principle that is still a question, and No refuses it", async () => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  try {
-    const answered = vi.fn();
-    const overlay = () => act(async () => root.render(
-      <PrinciplesOverlay locale="en-US" profileId={PROFILE} name="Agi" title="Principles" onClose={() => {}} onOpen={() => {}} onAnswered={answered} />,
-    ));
-    vi.mocked(fetchSignals).mockResolvedValue([]);
-    vi.mocked(fetchPrinciples).mockResolvedValue([]);
-    vi.mocked(disputePrinciple).mockResolvedValue();
-    await overlay();
-    vi.mocked(fetchPrinciples).mockResolvedValue([{ ...PRINCIPLE, proposed: true, statementRevision: "1" }]);
-    await act(async () => root.unmount());
-    root = createRoot(host);
-    await overlay();
-    await act(async () => { await vi.advanceTimersByTimeAsync(2700); });
-    expect(host.querySelector(".waka-reveal-label")?.textContent).toBe("Is this you?");
-    expect([...host.querySelectorAll(".waka-reveal-acts button")].map(b => b.textContent)).toEqual(["That’s me", "Not quite", "No"]);
-    expect(host.querySelector(".waka-held-first"), "an unanswered sentence was announced as a principle").toBeNull();
-    expect(host.querySelectorAll(".waka-held .waka-held-card"), "an unanswered sentence stood in the held list").toHaveLength(0);
-    vi.mocked(fetchPrinciples).mockResolvedValue([]);
-    await act(async () => [...host.querySelectorAll<HTMLButtonElement>(".waka-reveal-acts button")].find(b => b.textContent === "No")!.click());
-    expect(vi.mocked(disputePrinciple)).toHaveBeenCalledWith(PRINCIPLE.id, "1", PROFILE);
-    expect(answered, "home was not told the question was answered").toHaveBeenCalled();
-    expect(host.querySelector("[data-principle-question]"), "a refused sentence was still asked").toBeNull();
-  } finally { vi.useRealTimers(); }
+  const answered = vi.fn();
+  const overlay = () => act(async () => root.render(
+    <PrinciplesOverlay locale="en-US" profileId={PROFILE} name="Agi" title="Principles" onClose={() => {}} onOpen={() => {}} onAnswered={answered} />,
+  ));
+  vi.mocked(fetchSignals).mockResolvedValue([]);
+  vi.mocked(fetchPrinciples).mockResolvedValue([]);
+  vi.mocked(disputePrinciple).mockResolvedValue();
+  await overlay();
+  vi.mocked(fetchPrinciples).mockResolvedValue([{ ...PRINCIPLE, proposed: true, statementRevision: "1" }]);
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  await overlay();
+  const asks = host.querySelector(".waka-held-hero .waka-held-asks [data-principle-question]")!;
+  expect(asks.querySelector(".jar-char-bubble-of")?.textContent).toBe("Is this you?");
+  expect([...asks.querySelectorAll("button")].map(b => b.textContent)).toEqual(["Yes", "Not quite", "No"]);
+  expect(host.textContent!.split(PRINCIPLE.statement), "the asked sentence was printed more than once").toHaveLength(2);
+  expect(host.querySelector(".waka-held-first"), "an unanswered sentence was announced as a principle").toBeNull();
+  expect(host.querySelectorAll(".waka-held .waka-held-card"), "an unanswered sentence stood in the held list").toHaveLength(0);
+  vi.mocked(fetchPrinciples).mockResolvedValue([]);
+  await act(async () => asks.querySelector<HTMLButtonElement>('[data-answer="no"]')!.click());
+  expect(vi.mocked(disputePrinciple)).toHaveBeenCalledWith(PRINCIPLE.id, "1", PROFILE);
+  expect(answered, "home was not told the question was answered").toHaveBeenCalled();
+  expect(host.querySelector("[data-principle-question]"), "a refused sentence was still asked").toBeNull();
 });
 
 it("does not greet principles that were already there on the first visit", async () => {
@@ -374,7 +372,7 @@ it("explains an agent’s empty memory in Korean without offering to write into 
     <PrinciplesOverlay locale="ko-KR" profileId={PROFILE} name="Bot" title="에이전트의 원칙" whose="agent"
       onClose={() => {}} onOpen={() => {}} onNewSave={add} onChat={() => {}} />,
   ));
-  expect(line()).toBe("에이전트가 남긴 메모에서 반복되는 선택을 찾으면 첫 원칙이 생겨요.");
+  expect(line()).toBe("에이전트가 저장한 메모에서 반복되는 선택을 찾으면 첫 원칙이 생겨요.");
   expect(host.querySelector(".waka-ground-how"), "the explaining line came back").toBeNull();
   expect(host.querySelector(".waka-ground-example")).toBeNull();
   expect(host.querySelector(".waka-ground-bubble button")).toBeNull();

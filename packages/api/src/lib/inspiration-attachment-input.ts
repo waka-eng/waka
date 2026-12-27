@@ -62,8 +62,11 @@ export function isRasterImageContentType(value: string): boolean {
  * (`zip`, `json`, `octet-stream`) earlier clients may still send to the
  * inspiration finalize route, whose behaviour is unchanged.
  */
+/** Text a browser would run or render as a page. Never signed for upload:
+    nothing in the product keeps one (security review, 2026-12-27). */
+const ACTIVE_TEXT = 'html|xml|xsl|css|javascript|ecmascript|jscript|livescript|vbscript|x-component|x-javascript|x-ecmascript|x-server-parsed-html';
 const OFFICE = 'msword|rtf|vnd\\.openxmlformats-officedocument\\.(wordprocessingml\\.document|spreadsheetml\\.sheet|presentationml\\.presentation)|vnd\\.ms-excel|vnd\\.ms-powerpoint|vnd\\.oasis\\.opendocument\\.(text|spreadsheet|presentation)';
-export const ALLOWED_ATTACHMENT_CONTENT_TYPE = new RegExp(`^(image\\/[a-z0-9.+-]+|audio\\/(webm|mp4|mpeg|wav|x-wav|ogg)(;\\s*codecs=[a-z0-9., _-]+)?|application\\/(pdf|zip|json|octet-stream|${OFFICE})|text\\/[a-z0-9.+-]+)$`, 'i');
+export const ALLOWED_ATTACHMENT_CONTENT_TYPE = new RegExp(`^(image\\/[a-z0-9.+-]+|audio\\/(webm|mp4|mpeg|wav|x-wav|ogg)(;\\s*codecs=[a-z0-9., _-]+)?|application\\/(pdf|zip|json|octet-stream|${OFFICE})|text\\/(?!(?:${ACTIVE_TEXT})$)[a-z0-9.+-]+)$`, 'i');
 const name = z.string().trim().max(255).optional();
 export const inspirationAttachmentInputSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('link'), url: z.string().trim().url().max(2048).refine((value) => /^https?:\/\//i.test(value), 'Use an HTTP or HTTPS link'), name }).strict(),
@@ -80,3 +83,22 @@ export const inspirationAttachmentInputSchema = z.discriminatedUnion('type', [
     size: z.number().int().positive().max(MAX_ATTACHMENT_UPLOAD_BYTES) }).strict(),
 ]);
 export type InspirationAttachmentInput = z.infer<typeof inspirationAttachmentInputSchema>;
+
+/**
+ * HOW A STORED FILE IS HANDED BACK (security review, 2026-12-27).
+ *
+ * A read link opens on the file host, in the person's browser. A photo, a
+ * recording, a PDF and plain text open as what they are. Anything a browser
+ * would RUN is handed over as a download instead: an SVG keeps its type (it
+ * still draws inside a picture frame, where it cannot run script) and is
+ * never opened as a page; any other text, any other image subtype and a file
+ * of unknown type lose their type as well. Older rows hold types the
+ * presigner no longer signs, so this is decided when the link is made.
+ */
+const OPENS_AS_ITSELF = /^(?:audio\/[a-z0-9.+-]+|application\/(?!xhtml|xml|javascript|x-javascript|ecmascript)[a-z0-9.+-]+|text\/(?:plain|markdown|csv))$/;
+export function attachmentReadOverrides(contentType: string | null | undefined): { ResponseContentDisposition?: 'attachment'; ResponseContentType?: 'application/octet-stream' } {
+  const type = (contentType ?? '').split(';')[0]!.trim().toLowerCase();
+  if (isRasterImageContentType(type) || OPENS_AS_ITSELF.test(type)) return {};
+  if (type === 'image/svg+xml') return { ResponseContentDisposition: 'attachment' };
+  return { ResponseContentDisposition: 'attachment', ResponseContentType: 'application/octet-stream' };
+}

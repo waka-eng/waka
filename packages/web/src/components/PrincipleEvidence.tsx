@@ -1,6 +1,6 @@
 import type { ApiPrinciple } from "../lib/api/principles";
-import { t, type SupportedLocale } from "../lib/i18n";
-import { dateWords } from "../lib/words";
+import type { SupportedLocale } from "../lib/i18n";
+import { GroundSaves, type GroundSaveCard } from "./GroundSaves";
 import {ReviewEvidence} from './ReviewEvidence';
 
 /** A display excerpt, never a rewrite of the saved statement or its evidence. */
@@ -19,33 +19,75 @@ export function principleEvidenceExcerpt(value: string, limit = 150): string {
   return `${slice.slice(0, boundary > limit / 2 ? boundary : limit).trim()}…`;
 }
 
-export function PrincipleEvidence({ signals, locale }: {
-  signals: ApiPrinciple["citedSignals"]; locale: SupportedLocale;
+/** Letters and digits only, so a save that IS the statement is caught whatever its punctuation. */
+const bare = (value: string) => value.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+
+/**
+ * ═══ WHAT A PRINCIPLE STANDS ON, AS SAVES (founder, 2026-12-27) ═══════════
+ *
+ * "이것도 진짜 못생겼고" (the opened principle); "이것도 진짜 못생김.." (the
+ * first one). Under the Korean statement stood an English sentence in small
+ * grey, then a quote behind a rule with a caption in a third size. The grey
+ * sentence was the PATTERN's own statement (`citedSignals[].statement`): the
+ * system's working note, in whatever language it was written in, never the
+ * person's words. And on the arrival screen the statement itself was printed
+ * a second time under "From your inspirations".
+ *
+ * So what a principle stands on is the person's SAVES and nothing else: the
+ * shared save card (`GroundSaves`, the one the creature's bubble draws under
+ * a line), each a press away from the save itself. Three things never show:
+ *
+ *   the pattern's sentence   a machine note;
+ *   the statement again      a save whose words are the statement adds
+ *                            nothing the eye does not already hold (Law 4);
+ *   an empty card            a save with no words of its own (a picture, a
+ *                            link) is drawn as its picture or its title when
+ *                            the caller can say which (`cardFor`), and is
+ *                            left out when it cannot.
+ *
+ * No heading, no "based on", no date: a save under a sentence says what it
+ * is, and its day is on the save. REPLACED: the pattern excerpt over each
+ * quote, the ruled quote, and its "An inspiration you saved · date" footer.
+ */
+export function principleSaves(row: Pick<ApiPrinciple, "statement" | "citedSignals">,
+  cardFor?: (inspirationId: string) => Pick<GroundSaveCard, "words" | "photoId"> | null): GroundSaveCard[] {
+  const said = bare(row.statement);
+  const seen = new Set<string>();
+  const cards: GroundSaveCard[] = [];
+  for (const signal of row.citedSignals) for (const example of signal.examples ?? []) {
+    const id = example.inspirationId ?? `words:${example.text}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const own = principleEvidenceExcerpt(example.text, 180);
+    const known = example.inspirationId ? cardFor?.(example.inspirationId) ?? null : null;
+    const words = own || known?.words || "";
+    const photoId = known?.photoId ?? null;
+    if (!words && !photoId) continue;
+    if (words && bare(words) === said) continue;
+    cards.push({ id, words, photoId });
+  }
+  return cards;
+}
+
+export function PrincipleEvidence({ row, locale, onOpenSave, cardFor }: {
+  row: Pick<ApiPrinciple, "statement" | "citedSignals">; locale: SupportedLocale;
+  /** A press on a save opens that save. */
+  onOpenSave?: (inspirationId: string) => void;
+  /** What a save with no words of its own is drawn as: its picture, or a link's title. */
+  cardFor?: (inspirationId: string) => Pick<GroundSaveCard, "words" | "photoId"> | null;
 }) {
-  const shown = new Set<string>();
+  const saves = principleSaves(row, cardFor);
   const shownAnswers = new Set<string>();
+  const reviews = row.citedSignals.flatMap(signal => signal.reviewExamples ?? [])
+    .filter(answer => { if (shownAnswers.has(answer.answerId)) return false; shownAnswers.add(answer.answerId); return true; });
+  if (!saves.length && !reviews.length) return null;
+  /* Only a save that names itself can be opened; words alone (an older
+     server) are still shown, and are not a door. */
+  const doors = saves.every(save => !save.id.startsWith("words:"));
   return <div className="jar-principle-evidence">
-    {signals.map((signal) => {
-      const excerpt = principleEvidenceExcerpt(signal.statement);
-      const example = signal.examples?.find((item) => !shown.has(item.text));
-      if (example) shown.add(example.text);
-      const sourceText = example ? principleEvidenceExcerpt(example.text, 180) : "";
-      const reviews=(signal.reviewExamples??[]).filter(row=>{if(shownAnswers.has(row.answerId))return false;shownAnswers.add(row.answerId);return true;});
-      if (!excerpt && !sourceText && !reviews.length) return null;
-      return <div className="jar-principle-reference" key={signal.id}>
-        {excerpt ? <p>{excerpt}</p> : null}
-        {sourceText && example ? <blockquote>
-          <p>{sourceText}</p>
-          {/* THE SAME DATE WORD THE QUOTE BELOW IT WEARS — see
-              `ReviewEvidence`, which carried the identical option bag and the
-              identical missing year rule. Two footers under one principle,
-              saying when, out of two hand-written `Intl` calls: they agreed
-              today and had nothing holding them together. `dateWords` is the
-              one place that question is answered. */}
-          <footer>{t(locale, "worldPrincipleSavedExample")} · {Number.isFinite(Date.parse(example.createdAt))?dateWords(Date.parse(example.createdAt),Date.now(),locale):''}</footer>
-        </blockquote> : null}
-        <ReviewEvidence rows={reviews} locale={locale}/>
-      </div>;
-    })}
+    <GroundSaves saves={saves} locale={locale} onOpen={doors ? onOpenSave : undefined} />
+    {/* What the person wrote in an answer, not a save: it keeps its own quote
+        and label, so it never passes for one (`ReviewEvidence`). */}
+    <ReviewEvidence rows={reviews} locale={locale}/>
   </div>;
 }

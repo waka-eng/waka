@@ -54,7 +54,7 @@ against emitted source without printing them. Production output excludes the
 development diagnostics module. Sync refuses a different bundle target, and
 Android checks the selected native variant against its packaged metadata.
 
-WAKA's existing font families are packaged locally, including Korean glyphs.
+WAKA's one typeface (Pretendard Variable) is packaged locally, Korean glyphs included.
 License texts are included in `www/licenses`. Native source/project files are
 tracked. Compiled assets, dependency paths, caches and local signing state are
 generated/ignored. Web deployment and installed mobile UI releases have separate
