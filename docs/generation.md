@@ -2423,8 +2423,16 @@ with the saves or signal statements behind the rule; across scripts the gate
 is silent and the grounding judge decides). Both repair notes offer the
 one-sided rule as the way out. Grounding receives `over` and `unless` and
 rejects a guide whose passed-over option or exception is invented.
-`PRINCIPLE_GATE_VERSION` is `principle-voice-v3`. Only the statement is
+`PRINCIPLE_GATE_VERSION` is `principle-voice-v4`. Only the statement is
 stored; `over` is not persisted.
+
+How sharp the result is can be measured without a model, and only measured:
+`packages/api/src/lib/principle-sharpness.ts` asks the gate above whether a
+candidate carries a grounded passed-over option, and a cheap word-level proxy
+whether the line would fit anyone (a stock phrase, nothing of the person's
+named, or held to them by a single word). It refuses nothing and no
+generation path calls it; `pnpm eval:principle-sharpness` prints its counts
+on a hand-written fixture. A reader's judgment is not replaced by it.
 
 Distillation input is separately bounded: at most 48 signals, 24 standing
 Principles as advisory context, seven current entries and 16,000 serialized

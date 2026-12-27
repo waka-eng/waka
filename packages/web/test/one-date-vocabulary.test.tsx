@@ -213,21 +213,26 @@ describe("every surface that prints a date says it in the world's words", () => 
     }
   });
 
-  it("dates both evidence footers under a principle alike", async () => {
+  /* 2026-12-27 (founder, of the opened principle: "이것도 진짜 못생겼고"):
+     a save under a principle is the shared save card, which carries no date
+     of its own (its day is on the save, a press away). This used to check
+     that the save's footer and the answer's footer printed one date word;
+     the answer's quote still does, and the save prints none. REPLACES "dates
+     both evidence footers under a principle alike". */
+  it("dates the answer under a principle in the world's words, and prints no second date on the save", async () => {
     for (const locale of ["en-US", "ko-KR"] as const) {
       await act(async () => root.render(
         <>
-          <PrincipleEvidence locale={locale} signals={PRINCIPLE.citedSignals} />
+          <PrincipleEvidence locale={locale} row={PRINCIPLE} />
           <ReviewEvidence locale={locale} rows={[
             { answerId: "a1", preview: "what I actually wrote", createdAt: ISO,
               sessionId: "r1", questionId: "q1" } as never,
           ]} />
         </>,
       ));
-      /* ONE STRING, TWICE. The two footers carried two hand-written option
-         bags; if either drifts, one of these two occurrences disappears. */
+      expect(said()).toContain("put it out tonight");
       const wanted = dateWords(HELD, HELD, locale);
-      expect(said().split(wanted)).toHaveLength(3);
+      expect(said().split(wanted)).toHaveLength(2);
     }
   });
 
