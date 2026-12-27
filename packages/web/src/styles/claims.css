@@ -3950,18 +3950,6 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
   pointer-events: auto;
 }
 
-/* ═══ THE CEILING LIFTS WHILE THE CARD IS IN THE HAND ═══════════════════
-   The scroller above clips everything outside its own box, which is right
-   for a long claim at rest and wrong for a slip that is being moved: it
-   cut the card off at the edge mid-drag and hid the tag travelling with it
-   — measured in a browser on 2026-10-15, on the vertical card this slip
-   replaced, and the sideways throw and the downward pull leave the same box.
-   While a slip is held or leaving, nothing is scrolled and nothing is long,
-   so the clip has no job for those few hundred milliseconds. At rest it comes straight back, and
-   with it the reason it exists. */
-.jar-char-say:has(.jar-pick[data-moving]) {
-  overflow: visible;
-}
 
 /* IT HANGS FROM THE BOTTOM BY AN AUTO MARGIN, NOT BY `justify-content`.
    Caught by `phone-breakpoints` on the way in, which is the third time this
@@ -4027,325 +4015,44 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
    Both kinds of claim are a `ClaimSlip` now: the `.jar-pick` rules below,
    with a `--reading` tone. The history is in git under this file. */
 
-/* ═══ THE CLAIM SLIP — and the agent's pick is the base tone ═════════════
-   Founder, 2026-10-15: type two needs "a very clear distinction" from a
-   reading. Both share the slip and its gestures (`ClaimSlip.tsx`); the
-   distinction is material. The pick wears the agent's colder light
-   (`--jar-fade`, the same cool the world mixes into an agent's body) and
-   pixel-stepped corners; a reading wears the warm edge (`--reading`,
-   below). The eye knows who is speaking before it reads a word. */
-.jar-pick {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--sp-10);
-  width: min(26rem, 100%);
-}
-
-.jar-pick-who {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-8);
-  margin: 0;
-  color: color-mix(in srgb, var(--jar-fade) 85%, var(--ink));
-  font-family: var(--waka-face);
-  font-size: var(--t-meta);
-  letter-spacing: 0.02em;
-}
-
-.jar-pick-pile {
-  position: relative;
-  width: 100%;
-}
-
-/* THE NEXT ONE, BEHIND — AN EDGE, NOT A PREVIEW. Founder, 2026-10-15: "we
-   just want to show that there is something more behind, but we shouldn't
-   have to show too much preview — a very very slight indication that
-   there's another card in the back is more than enough." So it is the
-   slip's own outline, a hair narrower, showing a few pixels below the
-   front one, with nothing written on it. */
-.jar-pick-pile:has(> .jar-pick-behind) {
-  padding-bottom: var(--sp-6);
-}
-
-/* No edge or fill of its own: each tone brings both — the reading's below,
-   the pick's in its pixel-corner layers at the foot of this file. */
-.jar-pick-behind {
-  position: absolute;
-  inset: var(--sp-6) var(--sp-12) 0;
-  box-sizing: border-box;
-  border: 1px solid transparent;
-  border-radius: var(--waka-r-hand);
-  pointer-events: none;
-}
-
-.jar-pick-slip {
-  position: relative;
-  z-index: 1;
-  box-sizing: border-box;
-  width: 100%;
-  padding: var(--sp-20) var(--sp-24) var(--sp-16);
-  /* THE EDGE AND THE FILL ARE THE TONE'S. Both fills are opaque over the
-     ground, because the slip must cover the pile edge behind it: the
-     reading's warm one is set below, the pick's cool one is a clipped layer
-     inside its pixel corners at the foot of this file. */
-  border: 1px solid transparent;
-  border-radius: var(--waka-r-hand);
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-  cursor: grab;
-  will-change: transform;
-  transition: transform 0.24s var(--ease-settle), opacity 0.24s var(--ease-settle);
-}
-
-.jar-pick-slip:focus-visible {
-  outline: 2px solid var(--jar-fade);
-  outline-offset: 2px;
-}
-
-.jar-pick-slip--held {
-  cursor: grabbing;
-  transition: none;
-}
-
-.jar-pick-slip--leaving-keep {
-  transform: translateX(120%) rotate(8deg);
-  opacity: 0;
-}
-
-.jar-pick-slip--leaving-not {
-  transform: translateX(-120%) rotate(-8deg);
-  opacity: 0;
-}
-
-.jar-pick-words {
-  margin: var(--sp-8) 0 0;
-  color: var(--ink);
-  font-family: var(--waka-face);
-  /* the same voice as a reading's, in italic: your words, quoted */
-  font-size: var(--t-body);
-  font-style: italic;
-  font-weight: 400;
-  line-height: 1.5;
-  letter-spacing: -0.005em;
-  text-wrap: balance;
-}
-
-.jar-pick-source {
-  margin: var(--sp-12) 0 0;
-  color: var(--muted);
-  font-family: var(--waka-face);
-  font-size: var(--t-meta);
-}
-
-/* THE ANSWER FORMS IN LIGHT (see `ClaimSlip.tsx`). `--near` runs 0 to 1
-   as the slip travels; the stamp that printed the answer on the words went
-   on the founder's word. Toward keeping, the slip's edge and glow warm; toward
-   letting go, the slip dims; and the matching answer underneath lights up
-   and its chevron leans out. */
-.jar-pick--toward-keep .jar-pick-slip {
-  border-color: color-mix(in srgb, var(--moon-warm) calc(24% + 40% * var(--near, 0)), transparent);
-  box-shadow: 0 0 calc(36px * var(--near, 0)) color-mix(in srgb, var(--moon-warm) calc(26% * var(--near, 0)), transparent);
-}
-
-/* The words and the edge dim, never the slip itself: a see-through slip
-   showed the pile behind it as a tangle of outlines. */
-/* Not the grain: it is part of the card, not its words, and lifting its
-   opacity to "half dimmed" turned a breath of film into static (founder,
-   2026-10-15: "dont grain it out"). */
-.jar-pick--toward-not .jar-pick-slip > *:not(.jar-pick-grain) {
-  opacity: calc(1 - 0.5 * var(--near, 0));
-}
-
-.jar-pick--toward-not .jar-pick-slip {
-  border-color: color-mix(in srgb, var(--line) calc(100% - 50% * var(--near, 0)), transparent);
-}
-
-.jar-pick--toward-keep .jar-pick-act--keep,
-.jar-pick--toward-not .jar-pick-act--not {
-  color: color-mix(in srgb, var(--ink) calc(100% * var(--near, 0)), var(--muted));
-}
-
-.jar-pick--toward-keep .jar-pick-act--keep svg {
-  transform: translateX(calc(4px * var(--near, 0)));
-}
-
-.jar-pick--toward-not .jar-pick-act--not svg {
-  transform: translateX(calc(-4px * var(--near, 0)));
-}
-
-/* THE TAG: a soft pill on the slip's top edge, half outside it, so it is
-   never over the words. Keeping wears the creature's bubble — warm cream,
-   dark ink, the same glow; letting go is a quiet dark pill. It fades in and
-   grows a touch with the drag (`--near`), and leans with the slip. */
-.jar-pick-tag {
-  position: absolute;
-  top: calc(var(--sp-14) * -1);
-  z-index: 2;
-  padding: var(--sp-4) var(--sp-14);
-  border-radius: var(--waka-r-hand-sm);
-  font-family: var(--waka-face);
-  font-size: var(--t-ui);
-  font-weight: 400;
-  line-height: 1.4;
-  white-space: nowrap;
-  pointer-events: none;
-  opacity: var(--near, 0);
-}
-
-/* ON THE TRAILING EDGE, the one that stays on screen: dragging right to
-   keep, the tag rides the slip's left shoulder; dragging left to let go, its
-   right. Measured on a 390px phone: on the leading edge it slid off the
-   screen exactly when it mattered. */
-.jar-pick-tag--keep {
-  left: var(--sp-20);
-  --bubble-fill: color-mix(in srgb, var(--jar-live) 84%, var(--jar-deep));
-  background: var(--bubble-fill);
-  color: var(--waka-on-light);
-  box-shadow:
-    0 0 12px color-mix(in srgb, var(--jar-live) 22%, transparent),
-    0 0 30px color-mix(in srgb, var(--jar-live) 10%, transparent);
-  transform: rotate(-4deg) scale(calc(0.88 + 0.12 * var(--near, 0)));
-}
-
-.jar-pick-tag--not {
-  right: var(--sp-20);
-  background: color-mix(in srgb, var(--jar-fade) 16%, var(--bg));
-  color: var(--ink);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--jar-fade) 22%, transparent);
-  transform: rotate(4deg) scale(calc(0.88 + 0.12 * var(--near, 0)));
-}
-
-/* The tag must not dim with the words it is answering for. */
-.jar-pick--toward-not .jar-pick-slip > .jar-pick-tag {
-  opacity: var(--near, 0);
-}
-
-.jar-pick-acts {
-  display: grid;
-  /* THE TWO ANSWERS AT THE SLIP'S TWO EDGES. The middle seat held "Chat
-     about it" until the founder took it off the card (2026-10-15); the
-     grid stays so the answers keep their places either way. */
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  width: 100%;
-  margin: 0;
-}
-
-.jar-pick-act--not { justify-self: start; }
-/* An answer on its way: the two answers step back (their places kept, so
-   nothing jumps) and the three lights stand where the slip was asked. */
-.jar-pick[data-saving] .jar-pick-acts { visibility: hidden; }
-.jar-pick-wait { display: flex; justify-content: center; margin: var(--sp-16) 0 0; color: var(--ink-label); }
-.jar-pick-act--keep { justify-self: end; grid-column: 3; }
-
-.jar-pick-act {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-8);
-  min-height: 44px;
-  padding: 0 var(--sp-12);
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font-family: var(--waka-face);
-  font-size: var(--t-ui);
-  cursor: pointer;
-  transition: color 0.2s var(--ease-settle);
-}
-
-.jar-pick-act:hover,
-.jar-pick-act:focus-visible {
-  color: var(--ink);
-}
-
-.jar-pick-act:focus-visible {
-  outline: 2px solid var(--ink);
-  outline-offset: -2px;
-  border-radius: var(--waka-r-hand-sm);
-}
-
-.jar-pick-act svg {
-  transition: transform 0.2s var(--ease-settle);
-}
-
-.jar-pick-act--keep:hover svg { transform: translateX(2px); }
-.jar-pick-act--not:hover svg { transform: translateX(-2px); }
-
-.jar-pick-act:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-/* ═══ THE READING TONE ══════════════════════════════════════════════════
-   The same slip as the agent's pick, in WAKA's own material: the warm edge
-   the reading note always wore, a breath of warm light for its fill, and
-   WAKA's plain sentence where the pick has your quoted words. The big
-   creature above is the one asking, so there is no header. */
-.jar-pick--reading .jar-pick-slip {
-  border-color: color-mix(in srgb, var(--moon-warm) 24%, transparent);
-  background: color-mix(in srgb, var(--moon-warm) 5%, var(--bg));
-  text-align: center;
-}
-
-.jar-pick--reading .jar-pick-slip:focus-visible {
-  outline-color: var(--moon-warm);
-}
-
-.jar-pick--reading .jar-pick-behind {
-  border-color: color-mix(in srgb, var(--moon-warm) 16%, transparent);
-  background: color-mix(in srgb, var(--moon-warm) 3%, var(--bg));
-}
-
-/* A slip that opens says so to the pointer: the hand, until it is held. */
-.jar-pick-slip--opens {
-  cursor: pointer;
-}
-
-/* THE SLIP SPEAKS IN THE BUBBLE'S VOICE. Founder, 2026-10-15, on a reading
-   set in Jost 300 at lead size: "font size and style is ugly." Thin strokes
-   at a large size on the night read as spindly, and the slip was speaking
-   louder and thinner than the creature's own bubble — the type the founder
-   chose ("I prefer this font"). So: Jost at its regular weight, body size,
-   balanced so a line never ends on a lone word, and a hair of negative
-   tracking, which is what keeps a geometric sans from looking airy. */
-.jar-pick-statement {
-  margin: 0;
-  color: var(--ink);
-  font-family: var(--waka-face);
-  font-size: var(--t-body);
-  font-weight: 400;
-  line-height: 1.5;
-  letter-spacing: -0.005em;
-  text-wrap: balance;
-}
-
-/* Where a reading came from: one quiet line that opens those saves. */
-.jar-pick-from {
-  min-height: 44px;
-  margin-top: var(--sp-4);
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font-family: var(--waka-face);
-  font-size: var(--t-meta);
-  cursor: pointer;
-  transition: color 0.2s var(--ease-settle);
-}
-
-.jar-pick-from:hover,
-.jar-pick-from:focus-visible {
-  color: var(--ink);
-}
-
-
+/* ═══ A REVIEW SITTING IS SAID IN THE BUBBLE (founder, 2026-12-27) ══════
+   "why not centered" and "i also think this design can be prettier", of a
+   dark card under the creature with its answers at the card's two edges
+   and "Later" loose below it. Every card of a sitting is the creature's
+   bubble now (`ClaimSlip.tsx`): the bubble's own material, tail, width and
+   type, the answers in its foot. So this family draws almost nothing: the
+   bubble's rules draw it, and what is here is only what a card you can
+   throw sideways needs. The slip's own material (a dark card, pixel-stepped
+   corners for a pick, a tag on its edge, the next card's edge behind it,
+   chevrons) went with it; the history is in git under this file. */
+.jar-pick-slip { touch-action: pan-y; user-select: none; -webkit-user-select: none; transition: transform 0.24s var(--ease-settle); }
+.jar-pick-slip--opens { cursor: pointer; }
+/* Focus is a halo of the bubble's own light: brightening a light surface
+   washes it white (`layers.css` leaves this card out of that rule). */
+.jar .jar-pick-slip:focus-visible { filter: drop-shadow(0 0 var(--sp-6) color-mix(in srgb, var(--jar-live) 80%, transparent)); }
+.jar-pick-slip--held { cursor: grabbing; transition: none; }
+/* What is asked: its parts one under the other, centred like every line
+   the creature says. They leave toward the answer given; the bubble stays,
+   because the creature goes on speaking. */
+.jar-pick-said { display: flex; flex-direction: column; align-items: center; align-self: stretch; gap: var(--sp-4); transition: opacity 0.24s var(--ease-settle), transform 0.24s var(--ease-settle); }
+.jar-pick-slip--leaving-keep .jar-pick-said { opacity: 0.4; transform: translateX(var(--sp-12)); }
+.jar-pick-slip--leaving-not .jar-pick-said { opacity: 0.4; transform: translateX(calc(var(--sp-12) * -1)); }
+.jar-pick-statement { align-self: stretch; }
+.jar-pick-words { display: block; align-self: stretch; }
+/* The person's own words, quoted in the bubble, start at the left as a save
+   does everywhere, and have no gap of their own above the card. */
+.jar-pick :is(.jar-pick-words, .jar-pick-statement) > .waka-ground-saves > .waka-ground-save { margin-top: var(--sp-4); }
+.jar-pick :is(.jar-pick-words, .jar-pick-statement) > .waka-ground-saves > .waka-ground-save:disabled { color: inherit; opacity: 1; }
+/* Three answers share the foot by their own widths: the Korean pair is
+   longer than a third of the bubble each. */
+.jar-pick .jar-char-bubble-act { flex: 1 1 auto; padding-inline: var(--sp-10); }
+/* The answer the bubble is moving toward lights in the foot. */
+.jar-pick--toward-keep .jar-pick-act--keep, .jar-pick--toward-not .jar-pick-act--not { color: var(--waka-on-light); }
+.jar-pick--toward-keep .jar-pick-act:not(.jar-pick-act--keep), .jar-pick--toward-not .jar-pick-act:not(.jar-pick-act--not) { opacity: 0.45; }
+/* An answer on its way: the three lights stand in the foot, at its height. */
+.jar-pick-wait { align-items: center; justify-content: center; min-height: var(--bubble-act-h); }
 @media (prefers-reduced-motion: reduce) {
-  .jar-pick-slip,
-  .jar-pick-act svg {
-    transition: none;
-  }
+  .jar-pick-slip, .jar-pick-said { transition: none; }
 }
 
 /* ═══ WHY NOT — a list you read down ═══════════════════════════════════════
@@ -4355,9 +4062,10 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
    visible border — the very-low-alpha layered fills of the reference the
    founder named, rather than outlines. Skip sits at the head's far end, so it
    costs no row (see `HarvestReasons.tsx`). */
-/* And it wears the slip's material, so the agent's question and the agent's
-   pick are visibly the same voice. */
 .jar-harvest-why {
+  display: flex;
+  flex-direction: column;
+  width: min(26rem, 100%);
   box-sizing: border-box;
   padding: var(--sp-16) var(--sp-20);
   border: 1px solid color-mix(in srgb, var(--jar-fade) 40%, transparent);
@@ -4371,6 +4079,12 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 }
 
 .jar-harvest-why .jar-pick-who {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-8);
+  margin: 0;
+  font-family: var(--waka-face);
+  letter-spacing: 0.02em;
   align-self: stretch;
   color: var(--ink);
   font-size: var(--t-ui);
@@ -5324,8 +5038,7 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 /* ONE FILM, TWO STRENGTHS. The bubble's grain and the claim slip's are the
    same tile (`--jar-grain`) laid the same way; each says only how strong
    (`--grain-strength`) and, for the bubble, how it blends. */
-.jar-char-bubble-body::before,
-.jar-pick-grain {
+.jar-char-bubble-body::before {
   position: absolute;
   inset: 0;
   z-index: -1;
@@ -7047,98 +6760,6 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
   }
 }
 
-/* ---------------------------------------------------------------------------
- * The agent's card has pixel corners
- *
- * Founder, 2026-10-15, after trying two whole new cards: "just bring back
- * the old card that was best", then "just make the agent related claim have
- * pixelated corners". So both cards are the old ones, and the agent's pick
- * alone has its corners stepped at the same pixel step its body is drawn
- * at — the agent's identity in the card's shape, where its face used to be.
- *
- * The steps are two clipped layers behind the content — the edge colour,
- * then the fill one pixel in — so the outline follows the steps (a real
- * border would be cut at every corner) and the tag riding the card's top
- * edge is never clipped.
- * ------------------------------------------------------------------------- */
-.jar-pick:not(.jar-pick--reading) {
-  --pixel-steps: polygon(
-    0 12px, 4px 12px, 4px 8px, 8px 8px, 8px 4px, 12px 4px, 12px 0,
-    calc(100% - 12px) 0, calc(100% - 12px) 4px, calc(100% - 8px) 4px, calc(100% - 8px) 8px, calc(100% - 4px) 8px, calc(100% - 4px) 12px, 100% 12px,
-    100% calc(100% - 12px), calc(100% - 4px) calc(100% - 12px), calc(100% - 4px) calc(100% - 8px), calc(100% - 8px) calc(100% - 8px), calc(100% - 8px) calc(100% - 4px), calc(100% - 12px) calc(100% - 4px), calc(100% - 12px) 100%,
-    12px 100%, 12px calc(100% - 4px), 8px calc(100% - 4px), 8px calc(100% - 8px), 4px calc(100% - 8px), 4px calc(100% - 12px), 0 calc(100% - 12px)
-  );
-}
-
-.jar-pick:not(.jar-pick--reading) .jar-pick-slip {
-  /* Kept transparent against the toward-states' edge colours, which the
-     stepped layers below carry instead. */
-  border-color: transparent;
-  border-radius: 0;
-}
-
-.jar-pick:not(.jar-pick--reading) .jar-pick-slip::before,
-.jar-pick:not(.jar-pick--reading) .jar-pick-slip::after {
-  content: "";
-  position: absolute;
-  clip-path: var(--pixel-steps);
-  pointer-events: none;
-}
-
-/* The edge: the old card's border colour, warming toward a keep. */
-.jar-pick:not(.jar-pick--reading) .jar-pick-slip::before {
-  inset: -1px;
-  z-index: -3;
-  background: color-mix(in srgb, var(--jar-fade) 40%, transparent);
-}
-
-.jar-pick:not(.jar-pick--reading).jar-pick--toward-keep .jar-pick-slip::before {
-  background: color-mix(in srgb, var(--moon-warm) calc(24% + 40% * var(--near, 0)), transparent);
-}
-
-/* The fill: the old card's own, one pixel inside the edge. */
-.jar-pick:not(.jar-pick--reading) .jar-pick-slip::after {
-  inset: 0;
-  z-index: -2;
-  background: color-mix(in srgb, var(--jar-fade) 7%, var(--bg));
-}
-
-/* A rounded glow around a stepped card would draw the old corners back. */
-.jar-pick:not(.jar-pick--reading).jar-pick--toward-keep .jar-pick-slip,
-.jar-pick:not(.jar-pick--reading).jar-pick--toward-not .jar-pick-slip {
-  border-color: transparent;
-  box-shadow: none;
-}
-
-/* The card behind: the same stepped edge and a fill as quiet as the old
-   one's, so a drag that uncovers it shows an outline, not a slab. */
-.jar-pick:not(.jar-pick--reading) .jar-pick-behind {
-  border: 0;
-  border-radius: 0;
-  background: color-mix(in srgb, var(--jar-fade) 20%, transparent);
-  clip-path: var(--pixel-steps);
-}
-
-.jar-pick:not(.jar-pick--reading) .jar-pick-behind::after {
-  content: "";
-  position: absolute;
-  inset: 1px;
-  background: color-mix(in srgb, var(--jar-fade) 4%, var(--bg));
-  clip-path: var(--pixel-steps);
-}
-
-/* THE CARD'S GRAIN: the same tile the world and the bubble wear
-   (`--jar-grain`), at about half the bubble's strength — on a dark card the
-   film only has to break the flatness, not be seen. Under the words, over
-   the fill, and stepped with the agent's corners. */
-.jar-pick-grain {
-  --grain-strength: 0.045;
-}
-
-.jar-pick:not(.jar-pick--reading) .jar-pick-grain {
-  clip-path: var(--pixel-steps);
-}
-
 /* ═══ THE ＋ AND ITS TWO ROWS (2026-10-16) ═══════════════════════════════
    Founder: "Pressing ＋ opens a small pop-up menu with two rows: 'Add photo'
    and 'Add file'" — on a note and in a chat. `AddMenu` draws it in all three
@@ -8394,168 +8015,28 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
    card a darker sheet behind it. Dragged, it tilts toward its answer and a
    dark tag names it. A tap reads it all over the review. */
 /* `.waka-review-ask` IS GONE: the question is the creature's, in its bubble. */
-.jar-pick--reading .jar-pick-slip {
-  /* ONE PAPER, FIXED (founder, 2026-11-12: "this color is good, but the
-     bright white is horrible"): the bubble's warm paper from the two root
-     tokens, so nothing scoped to the world can lift it toward white. */
-  --bubble-fill: color-mix(in srgb, var(--moon-warm) 84%, var(--moon-ground));
-  background-color: var(--bubble-fill);
-  /* IT FITS UNDER THE CREATURE (founder, 2026-11-12: "this shouldn't cover
-     the character ... the bottom of this card is not even showing"). The
-     answers hang in `.jar-char-say`, which stops at 46% of the window so it
-     never reaches the creature; the card was taller than that, so the block
-     scrolled and hid its own answer row. It sizes to its words now, five
-     lines at most, and a tap on the card opens the rest. */
-  display: flex; flex-direction: column; gap: var(--sp-8);
-  padding: var(--sp-20) var(--sp-20) var(--sp-16);
-  border: 0; border-radius: 22px; text-align: start;
-  background: var(--bubble-fill); color: var(--waka-on-light);
-  box-shadow: 0 18px 40px color-mix(in srgb, var(--jar-deep) 70%, transparent);
-}
-.jar-pick--reading .jar-pick-slip .jar-pick-statement { color: var(--waka-on-light); font-size: var(--t-writing); line-height: 1.55; text-align: start; text-wrap: pretty; }
-.jar-pick--reading .jar-pick-slip .waka-inspiration-review-text { -webkit-line-clamp: 5; margin: 0; }
+
+
+
 /* Three lines on a short window. Here, after the five-line rule it narrows,
    because two equal selectors in one layer go to the later one (code
    review, 2026-11-12: the earlier copy never won). MEASURED 320×568 in the
    rule this replaces. */
 @media (max-height: 740px) {
-  .jar-pick--reading .jar-pick-slip .waka-inspiration-review-text { -webkit-line-clamp: 3; }
+  
 }
-.jar-pick--reading .jar-pick-slip .jar-pick-source { margin: 0; color: color-mix(in srgb, var(--waka-on-light) 62%, transparent); }
-.jar-pick--reading .jar-pick-slip .waka-inspiration-review-action { align-self: flex-start; color: var(--waka-on-light); }
-.jar-pick--reading .jar-pick-behind {
-  inset: var(--sp-16) var(--sp-14) 0; border: 0; border-radius: 22px;
-  background: color-mix(in srgb, var(--jar-live) 16%, var(--jar-deep));
-}
-/* The answer forming as you drag: a dark tag on the paper. */
-.jar-pick--reading .jar-pick-tag { background: var(--jar-deep); color: var(--ink); box-shadow: none; }
-/* ═══ A SAVE OF YOURS, UNDER REVIEW: THE SAVE IS THE OBJECT (founder,
-   2026-11-29, of the cream card: "ugly") ═══════════════════════════════
-   No cream slab: cream is the bubble's light, and the question is in the
-   bubble now. Words alone sit on the material every sheet and card wears,
-   only just above the night; a picture is shown whole, its corners soft,
-   lifted off the night by its own shadow and a breath of warm bloom, with
-   nothing around it. The date is small and quiet under it. */
-.jar-pick--low .jar-pick-slip {
-  isolation: isolate;
-  display: flex; flex-direction: column; gap: var(--sp-12);
-  padding: var(--sp-20) var(--sp-24) var(--sp-16);
-  border: 0; border-radius: var(--r-surface-plump);
-  background: var(--mat-card); box-shadow: var(--mat-card-shadow);
-  color: var(--ink); text-align: start;
-}
-.jar-pick--low .jar-pick-slip .jar-pick-statement { color: var(--ink); text-shadow: var(--glow-ink); }
-.jar-pick--low .jar-pick-slip .jar-pick-source { margin: 0; color: var(--ink-label); font-size: var(--t-meta); }
-.jar-pick--low .jar-pick-slip .waka-inspiration-review-action { color: var(--ink); }
-.jar-pick--low .jar-pick-behind {
-  inset: var(--sp-16) var(--sp-14) 0; border: 0; border-radius: var(--r-surface-plump);
-  background: var(--mat-card); opacity: 0.6;
-}
-/* THE CARD BEHIND SHOWS ONLY ITS EDGE (founder, 2026-12-23, of a principle
-   card: "idk y but this is so ugly"). The card material is glass, nearly
-   clear, so the next card showed THROUGH the front one as a second, smaller
-   card inside it: a card in a card (Law 5, one material). Until the front
-   card is moved, only the sliver below it is drawn: the "very very slight
-   indication" asked for on 2026-10-15. A drag uncovers the whole of it. */
-.jar-pick--low:not([data-moving]) .jar-pick-behind {
-  clip-path: inset(calc(100% - var(--sp-6)) 0 0 0);
-}
-/* ═══ WHILE IT ASKS, THE SAVE HAS THE ROOM (founder, 2026-11-29: "the save
-   is the object of the question"; the real case is a screenshot of text,
-   which has to be readable) ═══ The creature rises for the sitting (the
-   world's `liftForReview`, which moves `--jar-char-mid`), the bar is not
-   there, so the block hangs from just above the window's foot and reaches
-   up to just under the creature's chin. `--review-room` is that height;
-   the picture takes what is left of it once the words, the date, the
-   answers and Later have theirs (`--review-rest`, their measured sum at
-   440x956 and 1280x800), never more than 46% of the window. */
-.jar-char-say.jar-char-say--review {
-  --review-room: calc(100dvh - var(--jar-char-mid, 50dvh) - var(--jar-char, 120px) * 0.62 - var(--sp-12) - var(--sp-20) - env(safe-area-inset-bottom));
-  --review-rest: 196px;
-  /* It hangs from just under the creature rather than from the foot, so a
-     short card (words only, or one of WAKA's readings) sits by the one who
-     asks instead of across an empty middle from it. */
-  top: calc(var(--jar-char-mid, 50dvh) + var(--jar-char, 120px) * 0.62 + var(--sp-12));
-  bottom: auto;
-  max-height: var(--review-room);
-  transition: top 600ms var(--ease-settle);
-}
-.jar-char-say.jar-char-say--review > :first-child { margin-block-start: 0; }
-@media (prefers-reduced-motion: reduce) { .jar-char-say.jar-char-say--review { transition: none; } }
-/* A reading's "From what you saved" stands under its words, at their edge. */
-.jar-pick--low .jar-pick-from { align-self: flex-start; }
-/* A picture: the slip is the picture and the words under it, on the night.
-   Whole, at its own proportions (never cropped to a shape), its corners
-   soft, as large as the room allows: the column's width on a phone, up to
-   520px on a wide window. */
-.jar-pick--photo .jar-pick-slip { align-items: center; gap: var(--sp-8); padding: 0; background: none; box-shadow: none; text-align: center; }
-.jar-pick--photo .jar-pick-behind { display: none; }
-.jar-pick--photo .waka-saved-photo.waka-review-photo {
-  display: flex; align-items: center; justify-content: center;
-  width: auto; max-width: min(100%, 520px); height: auto; max-height: none;
-  border-radius: 14px; background: none; overflow: visible;
-}
-.jar-pick--photo .waka-saved-photo.waka-review-photo:empty {
-  width: min(16rem, 100%); height: min(46dvh, calc(var(--review-room, 46dvh) - var(--review-rest, 196px)));
-  border-radius: 14px; background: var(--mat-card);
-}
-.jar-pick--photo .waka-saved-photo.waka-review-photo > img {
-  display: block; width: auto; max-width: 100%; height: auto;
-  max-height: min(46dvh, calc(var(--review-room, 46dvh) - var(--review-rest, 196px)));
-  object-fit: contain; border-radius: 14px;
-  box-shadow: 0 18px 44px color-mix(in srgb, black 45%, transparent), 0 0 48px color-mix(in srgb, var(--mat-warm) 7%, transparent);
-}
-/* Its words: two lines at most, ending in an ellipsis; a tap reads it all. */
-.jar-pick--photo .jar-pick-slip .waka-inspiration-review-text { text-align: center; -webkit-line-clamp: 2; }
+
+
+
 /* The bubble and the press follow the creature up and back down, on the
    world's own step-aside ease. */
 .jar-char-press { transition: top 600ms var(--ease-settle); }
 @media (prefers-reduced-motion: reduce) { .jar-char-press { transition: none; } }
-/* THE ANSWERS ARE LIGHT, NEVER A FILL (the dreamy pass): words in the
-   quieter ink with a faint glow, full light under a pointer or the drag;
-   Chat about this is a raised pebble of the material, as the bar's is. */
-.jar-pick--low .jar-pick-act { color: var(--ink-soft); text-shadow: var(--glow-quiet); }
-.jar-pick--low .jar-pick-act:is(:hover, :focus-visible),
-.jar-pick--low.jar-pick--toward-keep .jar-pick-act--keep,
-.jar-pick--low.jar-pick--toward-not .jar-pick-act--not { color: white; text-shadow: var(--glow-lit); }
-.jar-pick--low .jar-pick-act--chat {
-  isolation: isolate; border: 0; color: var(--ink-soft);
-  background: var(--mat-raised); box-shadow: var(--mat-raised-shadow);
-}
-.jar-pick--low .jar-pick-act--chat svg { filter: var(--glow-glyph); }
-.jar-pick--low .jar-pick-act--chat:is(:hover, :focus-visible) { color: white; }
-/* While dragged, the save warms at its edge as the reading's slip does. */
-.jar-pick--low.jar-pick--toward-keep .jar-pick-slip {
-  box-shadow: var(--mat-card-shadow), 0 0 calc(36px * var(--near, 0)) color-mix(in srgb, var(--moon-warm) calc(18% * var(--near, 0)), transparent);
-}
-.jar-pick--photo.jar-pick--toward-keep .jar-pick-slip { box-shadow: none; }
-.jar-pick--low .jar-pick-tag { background: var(--mat-raised); color: var(--ink); box-shadow: var(--mat-raised-shadow); }
-
-/* LATER, THE SITTING'S WAY OUT: a quiet word under the answers, in the
-   interface sans, dim, lit under a pointer, never filled. */
-/* A LINE OF ITS OWN, NOT A CAPTION (design audit, 2026-12-06): 20px under
-   the round Chat about this, centred, "Later" read as that circle's name.
-   The distance says it is the sitting's way out, under the answers. */
-.jar-pick-later {
-  display: block; min-height: 36px; margin: var(--sp-24) auto 0; padding: 0 var(--sp-16);
-  border: 0; background: none; color: var(--ink-label);
-  font-family: var(--waka-face); font-size: var(--t-meta); cursor: pointer;
-  transition: color 280ms var(--ease-settle), text-shadow 280ms var(--ease-settle);
-}
-.jar-pick-later:is(:hover, :focus-visible) { color: var(--ink); text-shadow: var(--glow-quiet); outline: none; }
-
-/* The middle seat: Chat about this, between the two answers. */
-.jar-pick-acts-middle { grid-column: 2; justify-self: center; }
-.jar-pick-act--chat {
-  justify-content: center; width: var(--sp-48); height: var(--sp-48); min-height: 0; padding: 0;
-  border: 1px solid color-mix(in srgb, var(--ink) 30%, transparent); border-radius: 50%; color: var(--ink);
-}
-.jar-pick-act--chat svg { width: var(--sp-20); height: var(--sp-20); }
-
 /* ═══ OPEN: THE WHOLE INSPIRATION, OVER THE REVIEW ════════════════════════
    A full page on the ground over the card, the shared header's "<" back to
-   it, the words in a readable column, and the question with Not really and
-   Yes at its foot so an answer never needs the way back first. */
+   it, the words in a readable column, and the question with its answers at
+   its foot (the yes in full ink, the others quiet words) so an answer never
+   needs the way back first. */
 .waka-review-reader {
   position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column;
   box-sizing: border-box; padding: calc(var(--sp-12) + env(safe-area-inset-top)) var(--sp-16) calc(var(--sp-28) + env(safe-area-inset-bottom));
@@ -8567,7 +8048,11 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 }
 .waka-review-reader-page { flex: 1; min-height: 0; overflow-y: auto; width: min(40rem, 100%); margin: var(--sp-16) auto 0; }
 .waka-review-reader-text { margin: 0; font-size: var(--t-writing); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.waka-review-reader-page > .jar-pick-source { margin: var(--sp-12) 0 0; color: var(--muted); font-size: var(--t-meta); }
 .waka-review-reader-foot { width: min(40rem, 100%); margin: var(--sp-16) auto 0; text-align: center; }
+.waka-review-reader-foot .waka-ask-acts { justify-content: center; }
+.waka-review-reader-foot .waka-ask-act--quiet { color: var(--muted); }
+.waka-review-reader-foot .waka-ask-act--quiet:is(:hover, :focus-visible) { color: var(--ink); }
 .waka-review-reader-ask { margin: 0 0 var(--sp-8); color: var(--muted); font-size: var(--t-ui); }
 }
 
