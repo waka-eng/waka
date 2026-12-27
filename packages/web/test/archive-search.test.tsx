@@ -44,6 +44,8 @@ async function show(nextProfile = profile, visible = true) {
 }
 async function settle() { await act(async () => { await vi.advanceTimersByTimeAsync(201); }); }
 async function search(value: string) {
+  /* Search is a glyph until it is asked for, on a desk too (2026-12-27). */
+  if (!host.querySelector('input')) await act(async () => host.querySelector<HTMLButtonElement>('.waka-days-find-open')!.click());
   await act(async () => {
     const input = host.querySelector('input')!;
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);

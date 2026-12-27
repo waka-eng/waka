@@ -92,6 +92,33 @@ chat by mistake has no one-press "save this" on the chat page (the chat
 screen is being redrawn on another branch); a draft holding a picture is
 still written in the notepad, where a question mark sends nothing to chat.
 
+2026-12-27, the past chats on a desktop with a mouse, *"삭제 위치도 좀 이상하고"* and *"새 대화도 버튼 좀 쓸데없이 큰 듯"* (and of the app that morning: *"이거 말고도 좀 이상한 디자인 많아ㅠㅠ 제대로 다 audit해서 디자인 이쁘게 좀 고쳐봐"*):
+with a mouse there is no pull and no hold, so the word Delete came up under
+the pointer on hover, at the end of the second line INSIDE the card whose
+whole face opens the chat (measured at 1440x900: the card 551 to 1021, the
+word's press 977 to 1021 by 44 tall, over the card's corner). Unseen, it
+still took the press: a slip in the corner of any row erased that chat at
+once, with no question and no way back. A chat is erased now the way an
+opened save is (`NoteTools`: "the ⋯ keeps the verbs about the note away
+from Save"): a quiet ⋯ at the row's end opens the row's own menu and Delete
+is a row of that menu. The ⋯ is all a slip on the card can reach, and it
+erases nothing. With a pointer the ⋯ shows while its row is under it; from
+the keyboard it is the stop after the row, Enter opens the menu, Enter on
+Delete erases, and the keyboard lands on the next chat; on a phone the row
+is pulled left or held as before and the same menu opens (the sheet from
+the foot that ⋯ is on a phone). A press that puts the menu away does not
+also open the chat under it. The card is 428 wide at rest, under the
+pointer and with its menu open (258 at 390). **A destructive word never
+stands on the control that does the row's main act; it is one deliberate
+press away from it, on every kind of pointer.** Replaced: "Delete ... over
+the card's own corner at the end of the row's second line" (2026-12-26),
+and "with a pointer it shows on hover, as before". "dont confirm and just
+delete" (2026-11-26) stands: no question is asked; with a mouse it is now
+two presses (⋯, Delete) where it was a hover and one. Where else: Trash's
+Bring back and Delete stand beside a row that is not a press, which is
+right; any future row that is one whole press and can be erased. Not
+verified: VoiceOver on a real phone.
+
 ---
 
 ## Law 2 — Every surface you can enter has a visible way out, and it costs one press
@@ -516,6 +543,34 @@ open decision, not touched). Not verified: on a phone, and by a native
 reader other than the editor; the fifteen least certain choices are listed
 for the founder in the audit's report.
 
+2026-12-27, the past chats on a desktop with a mouse, *"삭제 위치도 좀 이상하고"* and *"새 대화도 버튼 좀 쓸데없이 큰 듯"* (and of the app that morning: *"이거 말고도 좀 이상한 디자인 많아ㅠㅠ 제대로 다 audit해서 디자인 이쁘게 좀 고쳐봐"*):
+three things on that page said what was already said, or said it too
+loudly. *The label over everything older than a week was "지난 대화", the
+page's own title, 250px under itself.* The saves sheet groups what is older
+by month and names each day; the chats list does the same now, in the same
+words: a day is `dayWords` ("18일 (금)", "Fri 18"), and an earlier month is
+named once where it begins (`monthWords`; another year carries its year).
+This month is not named, the title is over it. Today and Yesterday stay
+words, a chat's own. `worldChatsOlder` is gone from both catalogues.
+*The title was a small grey word centred over a column that starts at the
+left, and the search field under it was the heaviest thing on a page of
+three rows.* The title is said the way the saves sheet says its month (the
+same size, in ink, at the column's edge), and search is the sheet's glyph
+at the end of the title's line: it opens into the field, which takes the
+line, and is the glyph again once emptied and left. It is there from the
+first chat, because it reads inside chats and not only their first lines;
+with no chat there is none ("like wtf is this", 2026-12-06, stands).
+**A label never restates the title over it, and a tool is a glyph until it
+is asked for.** The saves sheet follows the same rule on a desk now, where
+its field stood open over a 920px column above five saves: the glyph is at
+the end of the top's line and the field opens in that same line, so the
+month under it does not move (measured: 94 before and after). Replaced:
+the "Older" bucket ("TODAY, YESTERDAY, THE DAY ITSELF, THEN OLDER"); "the
+title alone at the top" as a centred grey word (2026-11-30); for the field
+only, "on a desk it is search and the chips" (2026-11-30). Also: waiting
+for the list is the app's three lights, as on the saves sheet, where it
+was the word "Loading…".
+
 ---
 
 ## Law 5 — The product is one material, and every surface wears it
@@ -927,6 +982,30 @@ column's top left with the rest of the page empty (the rule of
 agent's wall keeps its name, date and Share under each statement and was
 not walked in pictures.
 
+2026-12-27, the past chats on a desktop with a mouse, *"삭제 위치도 좀 이상하고"* and *"새 대화도 버튼 좀 쓸데없이 큰 듯"* (and of the app that morning: *"이거 말고도 좀 이상한 디자인 많아ㅠㅠ 제대로 다 audit해서 디자인 이쁘게 좀 고쳐봐"*):
+*"New chat" was a pill of two words, 109 by 64 (118 by 74 with its shadow),
+alone at the centre of the foot with the "<" 240px to its left: a phone's
+bar stretched across a desk.* It had been fitted to its words on 2026-12-09
+("isnt this new chat button too big lol") and left a pill. It is home's
+round Chat now: the same door, the same glyph, the same 64px circle of the
+raised material ("raised material is a door"), at the END of the bar's
+line, named by its label and its tooltip. The "<" is where every page keeps
+it, at the line's start. *The column and the bar were two widths* (419 to
+1021 over 440 to 1000): the page is the bar's width now, so at 1440 the
+title starts at 440 where the "<" box starts, and the rows, the search
+glyph's box and the door all end at 1000, on one centre line (720). At
+390: 16 to 374 for the bar, the door 310 to 374. *The thread's line ran
+past the last row and stopped in mid-air* (38px under three chats): it was
+one line the height of the thread; it is drawn by each day that has a day
+after it, from its light to the next, so a thread ends at its last light,
+on the saves sheet too. What scrolls under the foot goes into the night
+(a row's words stood between the "<" and the door). **The same act is the
+same object at the same size wherever it is, and a column and its bar are
+one width.** Replaced: "it HUGS ITS TWO WORDS" (2026-12-09); "New chat
+keeps its pill" in the five looks above (it is still the fifth look, a
+door of raised material); the title "alone at the top" centred. Not
+verified: on the founder's own browser; against a live stack.
+
 ---
 
 ## Law 6 — Nothing moves unless the user moved it, and nothing is measured once
@@ -1239,6 +1318,22 @@ two). And "the second line changes its words without a press" was reported
 on one line; the first line did the same thing for the same reason, and so
 did the bar (Law 6). **A fault reported on one line is looked for on every
 line that gets its words the same way.**
+
+2026-12-27, the past chats on a desktop with a mouse, *"삭제 위치도 좀 이상하고"* and *"새 대화도 버튼 좀 쓸데없이 큰 듯"* (and of the app that morning: *"이거 말고도 좀 이상한 디자인 많아ㅠㅠ 제대로 다 audit해서 디자인 이쁘게 좀 고쳐봐"*):
+**last night's pass (2026-12-26, "ONE ROW") judged this list only at phone
+width, 390, and never with a mouse.** Everything the founder saw the next
+morning on a desktop was in the part nobody had looked at: what hover does
+to a word laid over a card, what a phone's foot looks like 1440 wide, what
+a label reads like when the title above it is the same words. **A surface
+is not judged until it has been looked at on a desk with a mouse and the
+keyboard, and on a phone with a finger; "measured at 390" is half a
+verdict.** This pass was pictured at 1440x900 with a mouse first, then
+390x760 and 496x578 with touch, in Korean and English, in every state: no
+chats, one, many across months and a year, a long first line, loading, a
+list that will not load, a search with and without results, the ⋯ under
+the pointer, the menu from the mouse, the keyboard and a held finger, a
+delete the server refuses, and the last chat deleted. Where else: every
+surface the three walks of 2026-12-26 judged at 390 and 496 only.
 
 ---
 
