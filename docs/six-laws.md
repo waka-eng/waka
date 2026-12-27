@@ -793,6 +793,39 @@ exists (measured: fifteen requests, none of them about chats), so that
 chat is reached only by typing a question; drawing the circle for it needs
 the server to say so on a read home already makes.
 
+2026-12-27, *"폰트도 다양하게 봐봐 젤 이 프로덕트에 맞는 깔끔한 옵션으로
+부탁해"*, *"i dont want first sentence to be big title like this"*, *"simple
+design is best design … apple style"*: the product was one material in two
+typefaces. Latin letters and every numeral were drawn in Jost, Hangul in
+Pretendard, so "실리콘밸리에서 Try to be comfortable 라고 적었다" changed face
+twice in one line and "10:46" changed face beside "오전"; the note page's
+first line wore a third (Fraunces, which has no Hangul). Sixteen faces and
+five pairings were pictured on the real screens before choosing
+(`fonts/REPORT.md` in the session's scratchpad). **One family carries every
+script, or a mixed sentence has a seam.** Now Pretendard Variable alone,
+from the app's own origin: `styles/fonts.css` bundles upstream's slices for
+the web and the phone build alike, `index.html` asks no other host for a
+font (it asked Google Fonts and jsDelivr for six families, in three
+render-blocking stylesheets), and every face token points at `--waka-face`.
+Mono is the device's own. Measured in a browser, Korean and English, phone
+and desktop: Hangul, Latin, numerals and 「」→… all drawn from the one family,
+every font request to the app's origin. `test/type-scale.test.ts` holds it:
+no stack spelled outside the token definitions, exactly one family loaded,
+no face named in a script outside `lib/face.ts`. Replaced, under the
+standing permission of 2026-12-26: the two-face system (*"TWO faces for the
+world"*, `index.html`; *"JOST FIRST, PRETENDARD BEHIND IT"*, 2026-10-15,
+the share card); "the Jost ladder" in this law's opening lines; the serif
+face of the note page's title and quotes (2026-11-30, the chosen mockups);
+JetBrains Mono as the monospace. With one family that has no italic, and
+the browser told not to fake one, a line set in italic now stands upright
+in every script, not only in Korean (2026-12-25). Where else, still open
+and listed line by line in `fonts/SWEEP.md`: weight 300 under 22px (a Jost
+habit that thins Hangul on the night ground), the bubble's 1.4 line height
+for Korean that wraps, label tracking of 0.16em on Hangul, the note page's
+first line still at title size (being removed on another branch), and the
+fallback face's metrics, which need a look on a real Mac, Windows machine
+and Android phone.
+
 ---
 
 ## Law 6 — Nothing moves unless the user moved it, and nothing is measured once
