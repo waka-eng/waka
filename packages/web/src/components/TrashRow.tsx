@@ -95,7 +95,7 @@ export function TrashRow({ item, locale, busy, asking, onRestore, onForget, onCa
         ) : null}
       </span>
       {asking ? (
-        <p className="waka-over-status waka-rail-ask" role="group" aria-label={say("worldDeletedForgetSure")}>
+        <p className="waka-over-status waka-shelf-ask" role="group" aria-label={say("worldDeletedForgetSure")}>
           {say("worldDeletedForgetSure")}{" "}
           <button type="button" data-ask-cancel="" disabled={busy} onClick={onCancel}>{say("worldCancel")}</button>
           <button type="button" data-ask-forget="" disabled={busy} onClick={onForget}>{say("worldDelete")}</button>

@@ -369,7 +369,7 @@ this room never answers one. `claims.css`. 1 call site: `pages/Home.tsx`.
 **OURS.** 302 lines. `DialogSurface.waka-over` → `header > h2` →
 `nav.waka-list` grouped by day → `.waka-list-row` buttons (deliberately the
 same row as `SavesOverlay`) plus a two-step delete per row
-(`.waka-rail-ask` / `.waka-rail-go`). `claims.css`. 1 call site: `pages/Home.tsx`.
+(`.waka-shelf-ask` / `.waka-rail-go`). `claims.css`. 1 call site: `pages/Home.tsx`.
 
 **THE REFERENCE.** `List` + `ListItem`, `Item`, `ChatSystemMessage` (divider variant),
 `MoreMenu`, `AlertDialog`, `useContainerReveal`, `EmptyState`.

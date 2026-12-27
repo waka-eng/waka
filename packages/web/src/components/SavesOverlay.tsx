@@ -276,7 +276,11 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
     card.animate([{ opacity: 0 }, { opacity: 1 }], { duration: DUR.fade, easing: scriptEasing("settle") });
     if (from) card.animate([{ transform: towards(card, from) }, { transform: "none" }], { duration: DUR.glide, easing: scriptEasing("float") });
   });
+  /* Trash entered from the list's own last word: its "<", Escape and the
+     system's back all return to the list, not out of the sheet (DEL-01). */
+  const toList = useRef<(() => void) | null>(null);
   const backOut = useCallback(() => {
+    if (toList.current) { toList.current(); return; }
     const card = cardNode();
     if (!card || typeof card.animate !== "function") { onBackNow.current(); return; }
     if (closing.current) return;
@@ -1472,7 +1476,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
      (2026-11-30). Trash has no search at all (audit TRASH-01, 2026-12-27:
      "Search field ... is present though the shelf holds three things"). */
   const findOpen = !shelfOn && (finding || Boolean(query));
-  const shelfBack = shelfFromList ? () => { setShelfFromList(false); setForgetting(null); setOnShelf(false); } : backOut;
+  toList.current = shelfOn && shelfFromList ? () => { setShelfFromList(false); setForgetting(null); setOnShelf(false); } : null;
   const pinMonths = useMemo(() => daysMonths(shown, now), [shown, now]);
   const pinMonth = pinMonths.find(month => month.key === activeMonth) ?? pinMonths[0]!;
   /* Held on a desk too, but never in Trash, whose own head is held. */
@@ -1816,7 +1820,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
               className="waka-over waka-over--archive waka-days-card"
               aria-label={shelfOn ? say("worldDeletedShelf") : focus ? focus.label : title}
               escapeLeavesAsModal={false}
-              onClose={shelfOn ? shelfBack : backOut}
+              onClose={backOut}
             >
               {/* THE GRABBER, the place's way out (2026-12-06): Saves rose
                   from the round Saves on the bar, so it goes back down: press,
@@ -1826,7 +1830,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
               {/* TRASH IS REACHED FROM SETTINGS and its "<" goes back there
                   (founder, 2026-11-27: "always have a place to come back to"). */}
               {shelfOn ? <SurfaceHeader locale={locale} gesture={gesture} className="waka-days-shelf-head"
-                back={{ kind: "back", onBack: shelfBack }} title={say("worldDeletedShelf")} /> : null}
+                back={{ kind: "back", onBack: backOut }} title={say("worldDeletedShelf")} /> : null}
               {/* A READING'S SAVES: what you are looking at, and the way back
                   to all of them, in one quiet line. */}
               {focus && !shelfOn ? (

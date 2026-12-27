@@ -6496,7 +6496,7 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 
 /* THE CONFIRM ROW'S OWN LINE UNDER 560 IS GONE WITH THE CONFIRM ROW
    (2026-12-26). A chat's Delete has asked nothing since 2026-11-26 ("dont
-   confirm and just delete"), so `.waka-rail-ask` had no renderer and the
+   confirm and just delete"), so `.waka-shelf-ask` had no renderer and the
    560 block wrapped a row for a question nobody is asked. What it protected
    is still held, by layout rather than by a breakpoint: Delete is laid over
    the row's own corner (`.waka-rail-item`, above), so the words that say
@@ -6747,8 +6747,8 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
    row's ⋯ (`.waka-rail-item`, the past chats' own), and three sizes: the
    title as the saves sheet says its month, the saves at the reading size,
    the day and the one quiet line at the small step. The ruled rows and
-   their two 12px verbs (`.waka-shelf-row`, `-acts`, `-back`, `-forget`,
-   `-ask`) are gone. */
+   their two 12px verbs (`.waka-shelf-row`, `-acts`, `-back`, `-forget`)
+   are gone; `-ask` is the question's one line now. */
 .waka-shelf { display: flex; flex-direction: column; }
 .waka-shelf > .waka-shelf-kept { margin: 0 0 var(--sp-20); }
 .waka-shelf > .waka-over-status[role="alert"] { margin: 0 0 var(--sp-16); }
@@ -6756,7 +6756,7 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 .waka-shelf .waka-days-thread { --days-gutter: 0px; }
 /* THE QUESTION AN UNRECOVERABLE ACT ASKS, under the card it is about: the
    sheet's one line with words to press (`.waka-over-status`). */
-.waka-rail-item > .waka-rail-ask { grid-area: 2 / 1; padding: var(--sp-10) var(--save-card-pad-x) 0; }
+.waka-rail-item > .waka-shelf-ask { grid-area: 2 / 1; padding: var(--sp-10) var(--save-card-pad-x) 0; }
 /* A FINGER PRESSES THE CARD, which opens the same menu (`TrashRow`): where
    nothing hovers the ⋯ is not drawn over the words, unless a keyboard is
    on it. And the menu, a sheet from the foot there, lies over the page's

@@ -22,7 +22,8 @@
  *            "<" comes back to the list.
  *   TRASH-01 is held in `deleted-shelf.test.tsx`, beside the rest of Trash.
  *
- * WHAT THIS MOCKS, AND WHY (gate G6): `lib/data` (the archive's rows are
+ * WHAT THIS MOCKS, AND WHY (gate G6): `helpers/note-actions` opens the real
+ * header menu. `lib/data` (the archive's rows are
  * fixtures; reading them is a network act) and `lib/api` (the server's
  * search, the delete verb and the list of deleted saves, for the same
  * reason; the delete is made to refuse in one case). The dock the note's

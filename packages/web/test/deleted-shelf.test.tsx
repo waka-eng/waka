@@ -119,14 +119,14 @@ it("opens on Trash, says how long it keeps things, and brings a thing back from 
   await rowAct('forget');
   expect(calls.forgotten, "one press deleted for good").toEqual([]);
   /* AN UNRECOVERABLE ACT ASKS IN PLACE: the question, Cancel and Delete. */
-  const ask = () => host!.querySelector(".waka-rail-ask");
+  const ask = () => host!.querySelector(".waka-shelf-ask");
   expect(ask()?.getAttribute("aria-label")).toBe("Delete for good?");
   expect(ask()?.textContent).toContain("Delete for good?");
-  await press(byText(".waka-rail-ask button", "Cancel"));
+  await press(byText(".waka-shelf-ask button", "Cancel"));
   expect(ask(), "Cancel left the question up").toBeNull();
   expect(calls.forgotten, "Cancel deleted for good").toEqual([]);
   await rowAct('forget');
-  await press(byText(".waka-rail-ask button", "Delete"));
+  await press(byText(".waka-shelf-ask button", "Delete"));
   expect(calls.forgotten, "the question's Delete did not delete for good").toEqual(["z"]);
   expect(host!.querySelector(".waka-shelf .waka-rail-item"), "the forgotten save is still listed").toBeNull();
 });
