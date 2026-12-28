@@ -3401,20 +3401,6 @@ against a live model. Held by `drawing-layout.test.ts`,
 `save-drawing.test.tsx`, `save-drawing-gates.test.ts` and
 `save-drawings.db.test.ts`.
 
-2026-12-28, WAKA leads through a whole talk (law 12). The founder: "정말
-적극적으로 다가와야 돼. 좋은 생각을 할 수 있고 좋은 질문을 할 수 있도록"; "대화 수준도 너무
-이상해..ㅋㅋ". The first line was good and by the third turn WAKA was asking
-question after question. A short "응" found none of their saves, so it had
-nothing to bring. Now a nod gets the next thought, from a save the chat has not
-used; a no changes the direction; there are never two questions in a row unless
-they asked; a change of subject is followed; and a goodbye is let go with one
-warm line. REPLACES asking a neutral question of anyone weighing a change
-before saying anything: what their saves put on each side comes first. Held by
-`conversation-five-turn-talks.test.ts` and
-`conversation-thinking-with-saves.db.test.ts`.
-**Where else:** the questions answered ahead under a line may no longer say the
-line, or each other, again. The one opening question is unchanged.
-
 **2026-12-28, the same, of what WAKA says in a chat:** "help me visualize my
 thoughts, ask the next questions better", "generated upon demand". *Law 12 (and
 Law 5: the opened inspiration's drawing, not a second kind).* When a reply is
@@ -3447,6 +3433,24 @@ said once nothing is still being written. "No acts in the empty home's bubble"
 linked" (2026-12-26), for a person's first three only. "The queue's place for a
 new account ends with onboarding" (2026-12-06). Held by `kept-bubble.test.tsx`,
 `empty-home-asks.test.tsx`, `first-day.db.test.ts` and `queue-fairness.db.test.ts`.
+
+**2026-12-28, of the wait for a reply:** "답변 속도도 너무너무너무 느리고..",
+"체팅 경험 너무 느리고". *Law 12 (WAKA brings the thought), and Law 7 (the class,
+not the instance).* The offered questions were answered at once that morning; a
+message someone typed still took most of its time in travel. The database is far
+from the server, and a reply asked it a hundred things one at a time, several of
+them twice. The class: **a person waiting while a server asks one question after
+another that did not need each other's answers.** Questions that do not need each
+other now go together (`lib/together.ts`, in the order written, so locks are
+still held first); the writer is woken before the send's own response is read;
+what was read for "has anything changed" is not read again in the same breath;
+and the reply arrives with the news of it. Every check a reply passes is where
+it was, and no word is shown before all of them. REPLACED: "a check cut off at
+the next one's slot is thrown away" (2026-12-28, earlier): once it has found the
+reply it is kept, and whichever brings it first is shown. Where to look next:
+the reading page and a save's own page, which still ask in single file. Held by
+`conversation-sooner.db.test.ts`, `use-conversation-reply.test.tsx` and
+`conversation-window-api.test.ts`.
 
 **2026-12-28, every screen looked at as a stranger (found by looking).** *Law 5
 (one material), of what can be pressed.* The founder: "simple design is best",

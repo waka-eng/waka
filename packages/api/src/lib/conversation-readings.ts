@@ -1,7 +1,8 @@
-import {and,asc,desc,eq,inArray,isNull,ne,notInArray,sql} from 'drizzle-orm';
+import {and,asc,desc,eq,inArray,isNull,ne,sql} from 'drizzle-orm';
 import {topOfMindEntries,topOfMinds} from '../db/index.js';
 import type {getDb} from './db.js';
 import {hiddenLiveLines} from './hidden-lines.js';
+import {together} from './together.js';
 import {personalEntryReadable,personalEntrySupportCurrent} from './personal-output.js';
 
 type Reader=Pick<ReturnType<typeof getDb>,'select'>;
@@ -26,8 +27,9 @@ export async function readConversationReadings(db:Reader,profileId:string,questi
   const comparing=asksAboutThinkingChange(question);
   /* What home no longer says is not offered to a chat. A line named by id is
      still read above: a chat already begun on it keeps the words it began with. */
-  const hidden=(await hiddenLiveLines(db,profileId)).map(line=>line.id);
-  const live=await selection().where(and(visible,eq(topOfMinds.status,'live'),hidden.length?notInArray(topOfMindEntries.id,hidden):undefined)).orderBy(asc(topOfMindEntries.sortOrder),asc(topOfMindEntries.id)).limit(comparing?CONVERSATION_READING_LIMITS.comparisonLive:CONVERSATION_READING_LIMITS.live);
+  const [hiddenLines,standing]=await together(()=>hiddenLiveLines(db,profileId),()=>selection().where(and(visible,eq(topOfMinds.status,'live'))).orderBy(asc(topOfMindEntries.sortOrder),asc(topOfMindEntries.id)));
+  const hidden=new Set(hiddenLines.map(line=>line.id));
+  const live=standing.filter(row=>!hidden.has(row.id)).slice(0,comparing?CONVERSATION_READING_LIMITS.comparisonLive:CONVERSATION_READING_LIMITS.live);
   if(!comparing)return map(live);
   const prior=db.select({id:topOfMinds.id}).from(topOfMinds)
     .where(and(eq(topOfMinds.profileId,profileId),eq(topOfMinds.status,'superseded'),ne(topOfMinds.reason,'no_change')))
