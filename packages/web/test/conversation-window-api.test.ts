@@ -1,7 +1,7 @@
 /** WHAT THIS MOCKS, AND WHY: `fetch` supplies contiguous/malformed wire
  * windows. The real client preserves total revisions and request scope. */
 import {afterEach,expect,it,vi} from 'vitest';
-import {fetchConversation,saveConversationMessage} from '../src/lib/api/conversations';
+import {fetchConversation,fetchConversationReply,saveConversationMessage} from '../src/lib/api/conversations';
 afterEach(()=>vi.unstubAllGlobals());
 const createdAt='2026-10-05T12:00:00Z';
 const row={id:'conversation',profileId:'profile',revision:40,createdAt,updatedAt:createdAt,messageWindowStart:11,
@@ -30,4 +30,20 @@ it('falls back only for an older server query refusal, keeping durable write ide
 it('does not replay ambiguous or actual window failures',async()=>{
   const fetch=vi.fn().mockResolvedValue(new Response(JSON.stringify({error:'Invalid message window.'}),{status:400}));vi.stubGlobal('fetch',fetch);
   await expect(saveConversationMessage('profile','conversation',{id:'durable',content:'Owned words.',revision:0})).rejects.toThrow();expect(fetch).toHaveBeenCalledOnce();
+});
+const state={profileId:'profile',conversationId:'conversation',messageId:'message-40',requestId:'request',phase:'ready',revision:40,failureCode:null,retryAfter:null,runAfter:null,canRetry:false,generationEnabled:true};
+it('asks for the chat along with the news of a reply, and believes it on the same terms',async()=>{
+  const fetch=vi.fn().mockImplementation(async()=>new Response(JSON.stringify({...state,conversation:row})));vi.stubGlobal('fetch',fetch);
+  const news=await fetchConversationReply('profile','conversation',undefined,{revision:39,from:11});
+  expect(fetch.mock.calls[0][0]).toBe('/api/conversations/conversation/reply?profile=profile&from=11&after=39');
+  expect(news.conversation?.messages).toHaveLength(30);expect(news.phase).toBe('ready');
+  for(const wrong of [{profileId:'someone-else'},{id:'another'},{revision:41}]){
+    vi.stubGlobal('fetch',vi.fn().mockResolvedValue(new Response(JSON.stringify({...state,conversation:{...row,...wrong}}))));
+    await expect(fetchConversationReply('profile','conversation',undefined,{revision:39,from:11})).rejects.toMatchObject({code:'invalid_conversation'});
+  }
+});
+it('a server from before the news carried the chat is asked as it was',async()=>{
+  const fetch=vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({error:'Invalid profile'}),{status:400})).mockResolvedValueOnce(new Response(JSON.stringify(state)));vi.stubGlobal('fetch',fetch);
+  expect(await fetchConversationReply('profile','conversation',undefined,{revision:39})).toEqual(state);
+  expect(fetch.mock.calls[1][0]).toBe('/api/conversations/conversation/reply?profile=profile');
 });

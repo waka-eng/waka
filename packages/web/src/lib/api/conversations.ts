@@ -103,7 +103,15 @@ export async function saveConversationMessage(profile:string,id:string,input:{id
  * because saved messages still carry citation metadata on the wire and it is
  * still checked before anything is believed. */
 function checkedReply(row:ConversationReplyState,profile:string,id:string){if(!row||row.profileId!==profile||row.conversationId!==id||!['idle','pending','running','ready','failed','stopped','stale'].includes(row.phase)||!Number.isSafeInteger(row.revision)||typeof row.canRetry!=='boolean'||typeof row.generationEnabled!=='boolean'||![row.retryAfter,row.runAfter].every(value=>value===null||Number.isFinite(Date.parse(value)))||![row.messageId,row.requestId].every(value=>value===null||typeof value==='string'))throw invalid();return row;}
-export async function fetchConversationReply(profile:string,id:string,signal?:AbortSignal){return checkedReply(await getJson(path(profile,`/${encodeURIComponent(id)}/reply`),'Could not check the reply.',signal),profile,id);}
+/** `seen`: the newest message on screen. When the chat has moved past it the server sends the chat along with
+ * the news, so a reply's words do not wait for a second request. A server that does not know to is asked as before. */
+export async function fetchConversationReply(profile:string,id:string,signal?:AbortSignal,seen?:{revision:number;from?:number}):Promise<ConversationReplyState&{conversation?:ApiConversation}>{
+  type Answer=ConversationReplyState&{conversation?:ApiConversation};const suffix=`/${encodeURIComponent(id)}/reply`,message='Could not check the reply.';let answer:Answer;
+  try{answer=await getJson<Answer>(seen?windowPath(profile,suffix,seen.from)+`&after=${seen.revision}`:path(profile,suffix),message,signal);}
+  catch(error){if(!seen||!legacyWindowRefusal(error))throw error;answer=await getJson<Answer>(path(profile,suffix),message,signal);}
+  const {conversation,...state}=checkedReply(answer,profile,id) as Answer;
+  return conversation===undefined?state:{...state,conversation:checked({conversation,generationEnabled:state.generationEnabled},profile,id)};
+}
 /** Retry the existing message. The previous request id prevents duplicate generations. */
 export async function requestConversationReply(profile:string,id:string,messageId:string,afterRequestId:string,signal?:AbortSignal){
   return checkedReply(await postJson(path(profile,`/${encodeURIComponent(id)}/replies`),{messageId,afterRequestId},'Could not retry the reply.',signal),profile,id);
