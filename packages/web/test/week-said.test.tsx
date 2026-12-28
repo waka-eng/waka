@@ -4,8 +4,8 @@
  * "Back to you", goal `the-week-comes-home`, task E3; plan F2). One bubble
  * over the creature holds one line: this evening's, or the week's reading,
  * or the press that asks for a reading ("Read my week"). A line is drawn
- * with the saves it rests on as save cards and its answers in the bubble's
- * foot, Yes / Partly / Not me and, after a Yes or a Partly, known or new.
+ * alone, with its answers in the bubble's foot and the saves it rests on
+ * behind one press there: Yes / Partly / Not me and, after a Yes or a Partly, known or new.
  * The answer is kept on the server (one per line): reopening shows the one
  * they gave in ink, and a second press replaces it. Not me asks nothing
  * more. Too few saves says so; a newer reading can be asked for after new
@@ -72,6 +72,7 @@ const press = async (name: string) => { await act(async () => host.querySelector
 /* The week reading is written by the queue: the page looks again after a pause. */
 const wait = (ms: number) => act(async () => { await new Promise((done) => setTimeout(done, ms)); });
 const line = () => host.querySelector('[data-reading] [data-said-line]')?.textContent;
+const from = async () => { await act(async () => host.querySelector<HTMLButtonElement>('.waka-week-says .jar-char-bubble-more')!.click()); await settle(); };
 const cards = (within = '[data-reading]') => [...host.querySelectorAll(`${within} [data-reading-saves] .jar-char-bubble-close-to-words`)].map((one) => one.textContent);
 
 it('nothing is written until asked; the week read on request, with its saves as cards; Yes, then known or new', async () => {
@@ -91,10 +92,14 @@ it('nothing is written until asked; the week read on request, with its saves as 
   expect(host.querySelector('.waka-week-arriving')).not.toBeNull();
   expect(server.asks).toBe(1);
   expect(line()).toBe('이번 주 저장은 당도계와 yield forecast 쪽으로 돌아와요');
+  /* 2026-12-28 ("뭔지 모르겠는데 좀 이상함"): no card and no visible label in the
+     bubble; what it came from is behind one press at the foot */
+  expect(cards()).toEqual([]); expect(host.querySelector('.waka-week-says .jar-char-bubble-of')).toBeNull();
+  await from();
   expect(cards()).toEqual(['밭마다 센서를 달아 당도계 숫자를 모으고 싶다', 'a yield forecast must be simple enough for a farmer']);
   /* the answers are the bubble's own, in its foot: the yes in ink, the others quiet */
   const foot = host.querySelector('.waka-week-says .jar-char-bubble-acts')!;
-  expect([...foot.querySelectorAll('button')].map((b) => [b.dataset.act, b.className.includes('--quiet')])).toEqual([['yes', false], ['partly', true], ['not-me', true]]);
+  expect([...foot.querySelectorAll<HTMLButtonElement>('button[data-act]')].map((b) => [b.dataset.act, b.className.includes('--quiet')])).toEqual([['yes', false], ['partly', true], ['not-me', true]]);
   expect(host.querySelector('[data-act="knew"]')).toBeNull();
   await press('yes');
   expect(server.answers).toEqual([['w-1', 'true', null]]);
@@ -142,6 +147,8 @@ it("ONE LINE AT A TIME: tonight's line stands first and alone, answered on its o
   server.reading = written();
   await open();
   expect(host.querySelector('[data-tonight] [data-said-line]')?.textContent).toBe('오늘 두 번이나 작은 팀 쪽에 멈췄어요');
+  expect(cards('[data-tonight]')).toEqual([]);
+  await from();
   expect(cards('[data-tonight]')).toEqual(['작은 팀으로 시작한다']);
   /* one sentence drawn, one bubble, one row of answers */
   expect(host.querySelectorAll('[data-said-line]').length).toBe(1);

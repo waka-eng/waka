@@ -7,7 +7,7 @@
  * has no cohort choice. That is also everyone while `WAKA_COHORTS` is off,
  * because the cohort door then answers "none". For a member the corner
  * holds one word, a link to the week, and never a count; the note screen
- * offers "In the cohort", off until chosen.
+ * says Private, until it is changed (`PublicChoice`).
  *
  * The corner is drawn here exactly as home draws it: the real `Menu`, fed
  * by the real `useCohortSeat` (the seat) through the same expression.
@@ -75,7 +75,7 @@ it('outside a cohort (and with the flag off) home\'s corner draws nothing about 
 
 it('for a member the corner is one word, a link to the week, never a count', async () => {
   net.cohorts = [{ id: 'cohort-1', name: 'SNUTI 2027 기수', timezone: 'Asia/Seoul' }];
-  for (const [locale, word] of [['ko-KR', '기수'], ['en-US', 'Cohort']] as const) {
+  for (const [locale, word] of [['ko-KR', '강연'], ['en-US', 'Talks']] as const) {
     await open(locale);
     const doors = host.querySelectorAll<HTMLAnchorElement>('[data-door="week"]');
     expect(doors.length).toBe(1);
@@ -93,7 +93,7 @@ it('a seat this phone has seen draws the word at once; leaving the profile draws
   await act(async () => root.unmount()); root = createRoot(host);
   /* first paint, before any answer */
   await act(async () => root.render(<MemoryRouter><Corner locale="ko-KR" /></MemoryRouter>));
-  expect(host.querySelector('[data-door="week"]')?.textContent).toBe('기수');
+  expect(host.querySelector('[data-door="week"]')?.textContent).toBe('강연');
 });
 
 it('in home\'s own file every cohort thing stands behind the seat, and only on the person\'s own ground', () => {
@@ -102,7 +102,7 @@ it('in home\'s own file every cohort thing stands behind the seat, and only on t
   expect(home.match(/to="\/week"/g)?.length).toBe(1);
   expect(home).toContain(`left={cohort.seat && atWall.kind === 'self' ? <Link to="/week" className="waka-corner waka-corner-word" data-door="week">{say('weekPlaceCohort')}</Link> : undefined}`);
   /* the note screen's choice: behind the seat, and off for every save until chosen */
-  expect(home).toContain(`cohort={cohort.seat && atWall.kind === 'self' ? { on: noteInCohort, onToggle: () => setNoteInCohort(on => !on) } : undefined}`);
+  expect(home).toContain(`cohort={cohort.seat && atWall.kind === 'self' ? { on: noteInCohort, onChange: setNoteInCohort, scope: storageScope } : undefined}`);
   expect(home).toMatch(/const \[noteInCohort, setNoteInCohort\] = useState\(false\);/);
   /* a save is placed only by the choice its own press wrote, for this profile, with a seat */
   expect(home).toContain('(noteInCohort && cohort.seat ? {');
@@ -115,7 +115,7 @@ it('in home\'s own file every cohort thing stands behind the seat, and only on t
   expect(gate).not.toMatch(/Navigate to="\/week"/);
   /* the note screen draws the choice only when it is handed one */
   const note = readFileSync(resolve(__dirname, '../src/components/InspirationComposer.tsx'), 'utf8');
-  expect(note.match(/data-act="in-cohort"/g)?.length).toBe(1);
+  expect(note.match(/<PublicChoice /g)?.length).toBe(1);
   expect(note).toMatch(/\{props\.cohort \? <div className="waka-compose-top">/);
-  for (const [locale, word] of [['ko-KR', '기수에 함께 두기'], ['en-US', 'In the cohort']] as const) expect(t(locale, 'weekInCohort')).toBe(word);
+  for (const [locale, word] of [['ko-KR', '비공개'], ['en-US', 'Private']] as const) expect(t(locale, 'publicOff')).toBe(word);
 });

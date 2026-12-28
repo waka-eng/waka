@@ -3515,6 +3515,146 @@ week to read, and the invitation says what the next page does. The other reasons
 a Save can be off already stand where they are (a marked file, a running
 recording). Held by `day-one-import`, `week-said` and `join-cohort`.
 
+**2026-12-28, a game that ended with the person alone (law 12, a moment leaves
+them with somewhere to go).** Founder: "The fun is people and the creature;
+never points, counts or streaks." Found by playing the pair through: once it was
+found there was a question for WAKA and nothing for anyone else. Under it now
+stands "Ask a friend": the two as a picture, WAKA asking what they share, the
+answer left off. **The class: a share says what was concluded; this one asks.**
+A machine's description of a photo is never said as their words, on the picture
+or to a screen reader. Held by `pair-share` and
+`pair-to-find`.
+
+**2026-12-28, a fresh look as a stranger and as someone with a year in it.**
+Found by walking every screen in both languages, upright and on its side.
+**Law 1, a control says what it will do:** "Delete for good?" stood where the
+words it would delete had been; it is asked under them now. **Law 4, once is enough:**
+the same thing written twice was two identical cards wherever WAKA showed what
+a line rests on; it is one card (`eachOnce`). Right after a save, when WAKA has
+no thought of its own, it says the day: "You wrote this on Oct 14, too." A picture's file
+name ("shot9.png") stood in the size of the person's words; it is gone, even a
+tidy one (REPLACES 2026-12-27, "the name the person gave the file"). **Law 12,
+do the work:** a search that found nothing opened an empty page; the words come
+along. "ㅋㅋ" was told that nothing like it was here yet and that WAKA would say
+when something connects; it is only saved. **Law 6, measured in one window only:** on a
+phone on its side WAKA stood over what it says and pushed it off the screen;
+wherever a page stands on that skeleton (Principles, its waiting, the week) it stands
+beside. A chat's picture lost its lit word under the question, a share sheet's
+words broke letter by letter, and sign-in's second line was cut. Upright and short, the week
+page's field to write in is on its first screen. Held by `same-words`,
+`saves-rows`, `settings-one-frame` and `save-close.db`.
+
+**2026-12-28, one figure, one light, three words (law 4, everything earns its
+place).** Founder, of the drawings in an opened inspiration and in a chat: "I
+feel like Waka's drawing can be even more simplified and simple beautiful." It
+drew all that was named: up to seven things in three kinds of box, trays and
+arrowheads, a diagram to read. It is one line or one circle now, the light
+where the point is, and at most two other things truly linked to it (three,
+only where they go round); what is theirs is chosen first, and opens by a fine
+line under its words. What the figure leaves out is not read aloud either, and
+an inspiration left out is still listed under it. Held by `drawing-layout`
+over 4,000 specs.
+
+**2026-12-28, WAKA texts first (law 1, a thing looks like what it is).** Founder,
+of the bubble over a small creature in a new chat: "이것보단 그냥 유저 또는
+상대방한테 온 텍스트로 보여주는게 나은 듯". It comes from WAKA's side: WAKA is who
+thought it, and what the person might say back already stands on theirs. It is
+a turn like any other, over the bar, with WAKA small beside it, and it stays
+when they answer. REPLACES the bubble before the first word and the title over
+the talk after it. **The class: in a chat everything said is a message.** Held
+by `chat-from-line`.
+
+**2026-12-28, all of them together are "내 영감" (law 4, one word for one
+thing).** Founder, of the label over what a line came from: "내가 저장한 건 말고
+그냥 내 영감 이렇게 하는 게 나을 것 같아." The same things were "내가 저장한 것"
+there and "저장한 메모" on the bar and over the list. One name now, everywhere it
+stands as a name; inside a sentence one of them is still 메모. REPLACES the ban
+on 영감 for this one name. Held by `i18n`. The gap at the left of the message
+field, reported again the same day ("too much space on the left that is being
+unused"), measured at six sizes: 16 from 900 wide, where the "<" stands outside
+it; under that the "<" is what stands there.
+
+**2026-12-28, the small faults the January 10 rehearsal left (no founder words;
+found by walking the day as five made-up people).** **Law 4, once is enough, on the
+server too:** the same words written twice took two of the places a week's
+reading, an evening's line and the close list have, and a line could rest on one
+thought as if it were two. They take one. **Law 12, do the work or say
+less:** one bare word was still told that nothing like it was here yet, which
+fits any word (REPLACES "one word is enough", earlier today); an emoji, a letter
+or a picture nothing was read from stood over an earlier inspiration that "came
+to mind" by chance, and was sent to the writer. They are only saved. **Law 1, a
+control that is somewhere is where the thing is:** "In the cohort" stood only
+where a save is made, so one saved without it could never go there; it stands at
+the same end of the day's line on the opened inspiration. Once in, it is lit and
+reads "Take out of the cohort": a lit and an unlit "In the cohort" on something
+saved days ago looked alike. **Law 1, a zero is not an answer:** the console's row of
+zeros read as "nobody answered" when nobody could be counted yet; it says so. Held by
+`week-reading.db`, `save-close.db`, `january-five.db`, `cohorts.db`,
+`save-in-cohort` and `cohort-console`.
+
+**2026-12-28, the founder's notes on the audit page: public or private, one that
+did not save, "nothing to say yet", the week.**
+*"기수라는 단어가 이상해. public vs private으로 가자"* (**Law 1:** a control says
+what is so.) One control wherever someone decides who sees something of theirs:
+비공개 / 공개, the word with its own mark, so it is never told by brightness
+alone. The first press says who public is and asks; it starts private every time.
+기수 is gone from what a student reads except the sentence they consent to when
+they share a principle, which is a stored yes. REPLACES "In the cohort" and "Take
+out of the cohort" (earlier today). Looked at and not taken: both words side by
+side (only brightness told which), and an outlined pill (louder than the words).
+*"저장하지 못한 게 있다는 문구랑 열기 버튼의 위치가 별로야"* (**one thing is
+said, by WAKA.**) It is WAKA's line, with one row that opens it, and stands alone
+until opened. *"아직은 할 많이 없다는게 좀 이상해"* (**Law 12.**) When what waited
+arrives WAKA says that; a home with no reading yet says what WAKA is doing and
+when it will speak. Not taken: "하나만 더 들려줄래요?" (asks for more right after
+a save, ruled out 2026-12-06), "오늘 눈에 들어온 거 있어요?" (fits anyone, any
+day), "천천히 읽고 있어요" (a wait with nothing after it), a line from an old
+inspiration (a second thing to read). *"뭔지 모르겠는데 좀 이상함"* of the week:
+WAKA, a label, a sentence and two cards stood over the talk they had come for.
+During a talk its time, title and field are first, then WAKA with the sentence
+and its answers; what it came from is behind the ⋯. With no talk on, WAKA is
+first. Three were pictured: where it came from as the one row (it put January's
+three answers a press further away), both rows (a stack), and this. Held by
+`public-save`, `cohort-place`, `week-page`, `week-said`, `home-capture-recovery`
+and `home-reading-state`.
+
+**2026-12-28, the desktop at 1000 and 1440 wide, and a phone on its side.**
+Found by walking every screen; the founder's words: "back button placement 좀
+이상하지 않아?", "this e2e journey to deep dive into the saved inspiration is
+so messy and long". **Law 6, measured in one window only:** Back stood at the
+top beside the title from 1200 wide, so at about 1000, where the founder looks, it was
+still at the foot in three places; it is at the top from 900 (REPLACES the 1200 of
+the same day), and the list gives up the room for it. On its side, home drew WAKA under what
+it says and pushed the words off the top; it stands beside them now, as on Principles, and so does
+sign-in while there is something to type. A share card left its last choice in the
+fade; the card gives way. **Law 12, do the work:** an opened inspiration asked what comes
+next only when it had a drawing; a written thought asks too, in the words home uses.
+**Law 2:** Escape in a search left the whole list; it leaves the search. Waiting for
+Principles is the three lights in the middle, not a word under the "<". Held by
+`back-at-a-desk`, `waka-beside-what-it-says`, `became-beside-words` and `leaving-a-search`.
+
+**2026-12-28, the top of mind states, then asks and claims.** The founder: "top of mind는
+확실히 질문이 아닌 top of mind가 있어야하고, 그 뒤에는 이런저런 thought provoking questions and
+claims 있으면 좋을 듯". **Law 10, written and never read:** the writer was told to put a
+claim second and a question third, and only the second is scored, so no question could reach
+home. One draft now puts its question second, the other its claim. The examples taught one
+sentence ("not this, it turns on that"), and five leads in six copied it; they no longer do.
+Numbers, all from stand-ins: `docs/goals/lines-worth-reading.md`. Held by
+`personal-synthesis-policy`.
+
+**2026-12-28, every page waited for one answer before asking the next question
+(the same complaint as the slow chat; found by counting trips on a slow
+wire).** The server and its database are far apart, and home, the list, one
+inspiration, its thought, Principles and a save each paid that distance once
+per question. Questions that do not need each other go together now; every lock
+is still held before what it guards is read. A save's words leave at the press,
+because what had to be asked first is asked while they are being written. Home
+and the week load while the session is being checked, and show nothing before
+it is. And a thought already written no longer waits fifteen seconds because
+the save's own other work held the memory for a moment: the write tries again.
+Held by `pages-sooner.db.test.ts`, which counts the trips, `home-ahead.test.ts`,
+`authored-save.test.tsx`, `cohort-place.test.tsx` and `save-reactions.db.test.ts`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

@@ -44,26 +44,29 @@ describe('any spec the grammar allows', () => {
         if (width === 342) { drawn += 1; as.set(drawing.as, (as.get(drawing.as) ?? 0) + 1); }
         expect(drawingFault(drawing), `seed ${seed} at ${width}`).toBeNull();
         expect(drawing.height).toBeLessThanOrEqual(DRAWING_MAX_HEIGHT);
-        expect(drawing.nodes.map(node => node.id).sort(), `seed ${seed} loses a thing`).toEqual(spec.things.map(thing => thing.id).sort());
+        /* One light, and no more than two others (three, only going round). */
+        expect(drawing.nodes.filter(node => node.lit).map(node => node.id), `seed ${seed} loses its light`).toEqual([spec.lit]);
+        expect(drawing.nodes.length).toBeGreaterThan(drawing.as === 'ways' ? 0 : 1); expect(drawing.nodes.length).toBeLessThanOrEqual(drawing.as === 'round' ? 4 : 3);
         for (const node of drawing.nodes) expect(node.lines.join(' ')).toBe(spec.things.find(thing => thing.id === node.id)!.words);
-        for (const path of [...drawing.lines.flatMap(line => [line.d, line.head ?? '']), drawing.lens?.d ?? '']) expect(path).toMatch(/^[MLAZ\d .-]*$/u);
+        for (const path of drawing.lines.map(line => line.d)) expect(path).toMatch(/^[ML\d .-]*$/u);
       }
     }
     if (process.env.SHOW_DRAWN) console.info({ valid, drawn, as });
     expect(valid).toBeGreaterThan(1500);
     /* Most of what the grammar allows can be drawn, and every arrangement is reached. */
     expect(drawn / valid).toBeGreaterThan(0.5);
-    expect([...as.keys()].sort()).toEqual(['beside', 'circling', 'inside', 'rows', 'time', 'two_ways', 'weighing']);
+    expect([...as.keys()].sort()).toEqual(['corners', 'inside', 'meet', 'pair', 'part', 'round', 'through', 'ways', 'weigh']);
   }, 60_000);
   it('the check itself sees each fault it is there for', () => {
-    const node = (over: Partial<DrawnNode>): DrawnNode => ({ id: 'a', form: 'idea', lit: false, x: 20, y: 20, w: 60, h: 20, lines: ['밤'], textY: 20, size: 14, leading: 20, dot: null, step: 0, ...over });
-    const line = (points: Array<[number, number]>) => ({ d: '', points, dotted: false, lit: false, head: null, step: 0, of: [] });
-    const base = { width: 342, height: 200, nodes: [node({})], lines: [], words: [], shapes: [] };
+    const node = (over: Partial<DrawnNode>): DrawnNode => ({ id: 'a', form: 'idea', lit: false, x: 20, y: 20, w: 60, h: 20, lines: ['밤'], size: 14, leading: 20, dot: null, step: 0, ...over });
+    const line = (points: Array<[number, number]>) => ({ d: '', points, dotted: false, lit: false, quiet: false, step: 0 });
+    const base = { width: 342, height: 200, nodes: [node({})], lines: [], words: [], rings: [] };
     expect(drawingFault(base)).toBeNull();
     expect(drawingFault({ ...base, nodes: [node({}), node({ id: 'b', x: 70 })] })).toMatch(/meets/);
     expect(drawingFault({ ...base, nodes: [node({ x: 300 })] })).toMatch(/leaves/);
     expect(drawingFault({ ...base, lines: [line([[10, 30], [40, 30]])] })).toMatch(/crosses/);
     expect(drawingFault({ ...base, nodes: [node({ lines: ['아주 길어서 들어가지 않는 말'] })] })).toMatch(/fit/);
+    expect(drawingFault({ ...base, rings: [{ x: 60, y: 60, r: 40, lit: false, dotted: false, step: 0 }] })).toMatch(/circle crosses/);
     expect(drawingFault({ ...base, height: DRAWING_MAX_HEIGHT + 1 })).toBe('too tall');
   });
 });
@@ -71,20 +74,20 @@ describe('any spec the grammar allows', () => {
 describe('the worked examples, which are the known good arrangements', () => {
   const thing = (id: string, words: string, over: Partial<DrawingThing> = {}): DrawingThing => ({ id, words, ...over });
   const cases: Array<[string, DrawingSpec, Array<[string, DrawingForm]>]> = [
-    ['rows', { arrange: 'meeting', things: [thing('a', '밤에 혼자 가마 앞'), thing('b', '새벽 빵집의 불'), thing('c', '비어 있는 시간'), thing('d', '남들이 없는 시간에 제일 나답다', { from: 3 })], links: [{ from: 'a', to: 'c', how: 'leads' }, { from: 'b', to: 'c', how: 'leads' }, { from: 'd', to: 'c', how: 'holds_up' }], lit: 'c' }, [['a', 'inspiration'], ['b', 'inspiration'], ['d', 'principle']]],
-    ['weighing', { arrange: 'weighing', things: [thing('p', 'Your best work happens alone', { from: 3 }), thing('a', 'the empty top floor'), thing('c', 'posters with the club')], links: [{ from: 'a', to: 'p', how: 'holds_up' }, { from: 'c', to: 'p', how: 'pulls' }], lit: 'c' }, [['p', 'line'], ['a', 'inspiration']]],
-    ['circling', { arrange: 'circling', things: [thing('a', 'a rough talk'), thing('b', 'a gap people see'), thing('c', 'someone asks')], links: [{ from: 'a', to: 'b', how: 'leads' }, { from: 'b', to: 'c', how: 'leads' }, { from: 'c', to: 'a', how: 'feeds' }], lit: 'c' }, []],
-    ['rows', { arrange: 'branching', things: [thing('a', '발표 부탁'), thing('b', '거절', { state: 'not_taken' }), thing('c', '일단 하기'), thing('d', '다음 부탁')], links: [{ from: 'a', to: 'b', how: 'leads' }, { from: 'a', to: 'c', how: 'leads' }, { from: 'c', to: 'd', how: 'leads' }, { from: 'd', to: 'c', how: 'feeds' }], lit: 'd' }, []],
-    ['beside', { arrange: 'beside', things: [thing('a', '드러머의 기다림'), thing('b', '빵 반죽의 밤'), thing('c', '안 하는 시간')], links: [{ from: 'a', to: 'c', how: 'shares' }, { from: 'b', to: 'c', how: 'shares' }], lit: 'c', ends: ['전에', '지금'] }, [['b', 'inspiration']]],
+    ['meet', { arrange: 'meeting', things: [thing('a', '밤에 혼자 가마 앞'), thing('b', '새벽 빵집의 불'), thing('c', '비어 있는 시간'), thing('d', '남들이 없는 시간에 제일 나답다', { from: 3 })], links: [{ from: 'a', to: 'c', how: 'leads' }, { from: 'b', to: 'c', how: 'leads' }, { from: 'd', to: 'c', how: 'holds_up' }], lit: 'c' }, [['a', 'inspiration'], ['b', 'inspiration'], ['d', 'principle']]],
+    ['weigh', { arrange: 'weighing', things: [thing('p', 'Your best work happens alone', { from: 3 }), thing('a', 'the empty top floor'), thing('c', 'posters with the club')], links: [{ from: 'a', to: 'p', how: 'holds_up' }, { from: 'c', to: 'p', how: 'pulls' }], lit: 'c' }, [['p', 'line'], ['a', 'inspiration']]],
+    ['round', { arrange: 'circling', things: [thing('a', 'a rough talk'), thing('b', 'a gap people see'), thing('c', 'someone asks')], links: [{ from: 'a', to: 'b', how: 'leads' }, { from: 'b', to: 'c', how: 'leads' }, { from: 'c', to: 'a', how: 'feeds' }], lit: 'c' }, []],
+    ['through', { arrange: 'branching', things: [thing('a', '발표 부탁'), thing('b', '거절', { state: 'not_taken' }), thing('c', '일단 하기'), thing('d', '다음 부탁')], links: [{ from: 'a', to: 'b', how: 'leads' }, { from: 'a', to: 'c', how: 'leads' }, { from: 'c', to: 'd', how: 'leads' }, { from: 'd', to: 'c', how: 'feeds' }], lit: 'd' }, []],
+    ['meet', { arrange: 'beside', things: [thing('a', '드러머의 기다림'), thing('b', '빵 반죽의 밤'), thing('c', '안 하는 시간')], links: [{ from: 'a', to: 'c', how: 'shares' }, { from: 'b', to: 'c', how: 'shares' }], lit: 'c', ends: ['전에', '지금'] }, [['b', 'inspiration']]],
   ];
   it.each(cases)('%s', (as, spec, kinds) => {
     expect(drawingShapeIssue(spec, new Map([[3, 'line']]))).toBeNull();
     expect(layDrawing(spec, new Map(kinds), 342)?.as).toBe(as);
     expect(drawable(spec, new Map(kinds))).toBe(true);
   });
-  it('one that cannot stand as asked is drawn as plain rows', () => {
+  it('one that does not go round is not drawn as if it did', () => {
     const spec = { ...cases[0]![1], arrange: 'circling' as const };
-    expect(layDrawing(spec, new Map(cases[0]![2]), 342)?.as).toBe('rows');
+    expect(layDrawing(spec, new Map(cases[0]![2]), 342)?.as).toBe('meet');
   });
   it('says the same thing in words, with the particles Korean needs', () => {
     expect(drawingInWords(cases[0]![1], true)).toContain('‘남들이 없는 시간에 제일 나답다’가 ‘비어 있는 시간’을 받쳐 줘요');

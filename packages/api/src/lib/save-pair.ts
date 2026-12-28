@@ -31,7 +31,7 @@ import type { getDb } from './db.js';
 import { asShown, firstPhotos, nearest, readSaveLink, type CloseSave, type ShownSaveLink } from './save-close.js';
 import { loadSaveMaterials } from './save-material.js';
 import { lineOverEarlier } from './save-thought.js';
-import { overlapSpans } from './shared-words.js';
+import { letters, overlapSpans } from './shared-words.js';
 
 type Db = ReturnType<typeof getDb>;
 
@@ -52,7 +52,6 @@ export interface PairToFind { own: CloseSave; pair: Pick<ShownSaveLink, 'save' |
 
 const order = (seed: string) => createHash('sha256').update(seed).digest('hex');
 const byOrder = <Row extends { id: string }>(rows: Row[]) => rows.map(row => ({ row, at: order(row.id) })).sort((a, b) => a.at < b.at ? -1 : 1).map(({ row }) => row);
-const letters = (words: string) => words.replace(/https?:\/\/\S+/giu, ' ').match(/[\p{L}\p{N}]/gu)?.filter(one => !/[ㄱ-ㆎ]/u.test(one)).length ?? 0;
 /** Something to choose by: its picture, or words that say something. */
 const tells = (save: CloseSave) => save.photoId !== null || letters(save.words) >= CARD_MIN_LETTERS;
 /** How different two cards look, before a word of either is read. */

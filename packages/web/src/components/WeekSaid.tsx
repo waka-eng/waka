@@ -7,13 +7,18 @@
  * statements stacked ... three 15px grey answer words"). Founder, 2026-12-27,
  * of home: "now two things to read". A sentence at rest stands alone.
  *
- * So it is the form every question the creature asks already has (the
- * review sitting's `ClaimSlip`, home's `PrincipleQuestion`): ONE bubble over
- * the creature; a quiet line saying which this is; the sentence at the one
- * reading size; the saves it rests on as the save cards a sitting shows;
- * and the answers in the bubble's foot, the yes in full ink, the others
- * quiet. When there are two lines (this evening's, the week's) the dots
- * under the creature step between them, as home's do; one line draws none.
+ * So it is the form every question the creature asks already has: ONE bubble
+ * over the creature, the sentence at the one reading size, and the answers in
+ * the bubble's foot, the yes in full ink, the others quiet. When there are
+ * two lines (this evening's, the week's) the dots under the creature step
+ * between them, as home's do; one line draws none.
+ *
+ * THE SENTENCE AND ITS ANSWERS, NOTHING ELSE (founder, 2026-12-28, of this
+ * bubble with a label over it and two cards in it: "뭔지 모르겠는데 좀 이상함").
+ * What it came from is behind the ⋯ at the foot. The three answers stay out,
+ * one press away, because January reads them. REPLACES the quiet line naming
+ * which line this is (a screen reader still hears it) and "the saves it rests
+ * on as the save cards a sitting shows".
  *
  * WHAT THE LINES ARE (plans F1 and F2; nothing about them changed):
  *   · tonight's line: one line about the day, written in the evening;
@@ -40,6 +45,7 @@ import { answerTonightLine, answerWeekReading, askWeekReading, readTonightLine, 
 import { formatMessage, t, type SupportedLocale } from "../lib/i18n";
 import { textLang } from "../lib/text-lang";
 import { BreathWords } from "./BreathWords";
+import { BubbleMore } from "./BubbleMore";
 import { Companion } from "./Companion";
 import { GroundSaves } from "./GroundSaves";
 import { CREATURE_PRESENT } from "../character/sizes";
@@ -179,26 +185,32 @@ function Said({ kind, said, arriving = false, locale, onAnswer, onOpenSave }: { 
   /* Nothing answered: the yes leads. Answered: the one they gave is in ink. */
   const ink = (mine: ApiWeekVerdict) => (verdict ? verdict === mine : mine === "true") ? act : quiet;
   const second = (verdict === "true" || verdict === "partly") && !novelty;
+  /* THE SEAM: where a line came from is to be the page home's line opens too
+     (branch `claude/one-thing-on-home`). Until it lands, the save cards that
+     stood in the bubble wait behind this one press; then `more` opens that
+     page with `said.saves`, and `from` and the cards below go. */
+  const [from, setFrom] = useState(false);
+  const more = said.saves.length ? <BubbleMore open={from} onToggle={() => setFrom(!from)} locale={locale} saves /> : null;
+  const answers = second ? (
+    <span className="jar-char-bubble-acts">
+      <button type="button" className={quiet} data-act="knew" aria-pressed={false} onClick={() => onAnswer(verdict!, "knew")}>{say("backKnew")}</button>
+      <button type="button" className={quiet} data-act="new" aria-pressed={false} onClick={() => onAnswer(verdict!, "new")}>{say("backNew")}</button>
+      {more}
+    </span>
+  ) : (
+    <span className="jar-char-bubble-acts">
+      <button type="button" className={ink("true")} data-act="yes" aria-pressed={verdict === "true"} onClick={() => onAnswer("true", null)}>{say("worldClaimTrue")}</button>
+      <button type="button" className={ink("partly")} data-act="partly" aria-pressed={verdict === "partly"} onClick={() => onAnswer("partly", null)}>{say("backPartly")}</button>
+      <button type="button" className={ink("not_true")} data-act="not-me" aria-pressed={verdict === "not_true"} onClick={() => onAnswer("not_true", null)}>{say("backNotMe")}</button>
+      {more}
+    </span>
+  );
   return (
     <span className="waka-ask waka-ask--bubble" {...(kind === "tonight" ? { "data-tonight": "" } : { "data-reading": "" })}>
-      <span className="jar-char-bubble-of">{say(kind === "tonight" ? "backTonightLabel" : "backWeekLabel")}</span>
+      <span className="sr-only">{say(kind === "tonight" ? "backTonightLabel" : "backWeekLabel")}</span>
       <span className={`jar-char-bubble-reading waka-ask-words${arriving ? " waka-week-arriving" : ""}`} data-said-line lang={textLang(said.body)}><BreathWords text={said.body} /></span>
-      {/* What it rests on: their own saves, as the cards a sitting shows. The
-          talk a save was made in is not repeated here; the cohort's list
-          under the creature says it. */}
-      {said.saves.length ? <span data-reading-saves aria-label={say("backWeekFrom")}><GroundSaves saves={said.saves.map((save) => ({ id: save.id, words: save.text }))} locale={locale} onOpen={onOpenSave} /></span> : null}
-      {second ? (
-        <span className="jar-char-bubble-acts">
-          <button type="button" className={quiet} data-act="knew" aria-pressed={false} onClick={() => onAnswer(verdict!, "knew")}>{say("backKnew")}</button>
-          <button type="button" className={quiet} data-act="new" aria-pressed={false} onClick={() => onAnswer(verdict!, "new")}>{say("backNew")}</button>
-        </span>
-      ) : (
-        <span className="jar-char-bubble-acts">
-          <button type="button" className={ink("true")} data-act="yes" aria-pressed={verdict === "true"} onClick={() => onAnswer("true", null)}>{say("worldClaimTrue")}</button>
-          <button type="button" className={ink("partly")} data-act="partly" aria-pressed={verdict === "partly"} onClick={() => onAnswer("partly", null)}>{say("backPartly")}</button>
-          <button type="button" className={ink("not_true")} data-act="not-me" aria-pressed={verdict === "not_true"} onClick={() => onAnswer("not_true", null)}>{say("backNotMe")}</button>
-        </span>
-      )}
+      {from ? <span data-reading-saves aria-label={say("backWeekFrom")}><GroundSaves saves={said.saves.map((save) => ({ id: save.id, words: save.text }))} locale={locale} onOpen={onOpenSave} /></span> : null}
+      {answers}
     </span>
   );
 }

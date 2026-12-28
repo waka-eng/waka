@@ -3,6 +3,7 @@ import { HomeActionIcon } from './HomeActionIcon';
 import { SavedPhoto } from './SavedPhoto';
 import { t, type SupportedLocale } from '../lib/locales';
 import { litParts, type LitSpan } from '../lib/lit-words';
+import { eachOnce } from '../lib/same-words';
 import { textLang } from '../lib/text-lang';
 
 /** One of the person's own saves a line rests on, as the bubble shows it. */
@@ -62,7 +63,7 @@ export function GroundSaves({ saves, locale, onOpen, whole }: {
   if (!saves.length) return null;
   return (
     <span ref={list} className={whole ? 'waka-ground-saves waka-ground-saves--whole' : 'waka-ground-saves'}>
-      {saves.map(save => (
+      {eachOnce(saves).map(save => (
         <button key={save.id} type="button" className="jar-char-bubble-close-to waka-ground-save" data-ground-save={save.id}
           disabled={!onOpen} onClick={() => onOpen?.(save.id)}>
           {save.photoId ? <SavedPhoto id={save.photoId} className="jar-char-bubble-close-to-photo" /> : null}
@@ -92,7 +93,7 @@ export function LineSaves({ saves, locale, onOpen }: { saves: readonly GroundSav
   return <span className="waka-line-saves" role="group" aria-labelledby={caption}>
     <LineSavesCaption id={caption} locale={locale} />
     <span className="waka-line-saves-row">
-      {saves.map(save => <LineSave key={save.id} save={save} locale={locale} onOpen={onOpen} />)}
+      {eachOnce(saves).map(save => <LineSave key={save.id} save={save} locale={locale} onOpen={onOpen} />)}
     </span>
   </span>;
 }

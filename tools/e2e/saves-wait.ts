@@ -21,7 +21,8 @@
  *    does, though the browser never said it was offline.
  * 4. SIGNED OUT AND IN on the same phone: another person sees and sends
  *    nothing of it, and the first person's saves arrive when they are back.
- * 5. REFUSED: said above the bar, the one behind it arrives, and it opens.
+ * 5. REFUSED: the one behind it arrives, then WAKA says this one did not save,
+ *    and it opens from there.
  * 6. TEN PICTURES AT ONCE with no network: ten saves.
  */
 import assert from "node:assert/strict";
@@ -231,9 +232,10 @@ async function main(): Promise<void> {
       await saveWords(page, "거절될 글"); await saveWords(page, "그 뒤의 글");
       await context.setOffline(false);
       await until(() => kept().length === 1, 10_000, "the one behind it");
-      await page.locator(".waka-home-bar-notice-ask").waitFor(); await page.waitForTimeout(2_500);
-      assert.match(await page.locator(".jar-char-bubble").innerText(), /저장했어요|Saved/, "the one that arrived is answered"); await shot(page, "5-refused");
-      await page.locator(".waka-home-bar-notice-ask").click(); await page.locator(FIELD).waitFor();
+      await page.getByText(/기다리던 걸 저장했어요|What was waiting is saved/).first().waitFor(); await shot(page, "5-arrived");
+      /* then, in the same bubble, the one that did not */
+      await page.locator("[data-refused]").waitFor(); await shot(page, "5-refused");
+      await page.locator("[data-refused] .jar-char-bubble-act").click(); await page.locator(FIELD).waitFor();
       assert.equal(await page.locator(FIELD).inputValue(), "거절될 글");
       await page.waitForTimeout(600); await shot(page, "6-refused-open");
       console.log("5. a refused save says so, opens with its words, and the one behind it arrived");

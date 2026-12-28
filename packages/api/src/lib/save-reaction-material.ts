@@ -16,6 +16,7 @@
  *                connection.
  */
 import { splitImageReading, type SaveMaterial } from './save-material.js';
+import { letters } from './shared-words.js';
 
 const clip = (value: string, max: number) => value.length > max ? `${value.slice(0, max).trimEnd()}…` : value;
 const tidy = (value: string | null | undefined) => (value ?? '').replace(/\s+/g, ' ').trim();
@@ -38,6 +39,11 @@ export function saveGround(save: Parts): string {
   return [save.text, ...save.reflections.map(row => row.answer), ...save.attachments.flatMap(row => readOff(row, true))]
     .filter(value => value.trim()).join('\n');
 }
+
+/** An emoji, a letter ("꿈" is a word, "k" is not), "ㅋㅋ", a picture or a page nothing was read from:
+ * there is nothing in it to answer. What its vector is near is chance, and
+ * what a model says of it would fit anything. It is only saved. */
+export const saysNothing = (save: Parts) => letters(saveGround(save)) < 2 && !/[가-힣\p{Script=Han}]/u.test(saveGround(save));
 
 /** A link's address is nobody's words. Its letters are Latin, so a Korean
  * student who saved a bare link was read as writing English, and the Korean

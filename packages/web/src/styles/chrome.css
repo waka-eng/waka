@@ -1758,6 +1758,11 @@ button.jar-tile-face,
 .jar-share-name input { width:var(--sp-20); height:var(--sp-20); }
 .jar-share-preview { min-width:0; align-self:start; grid-column:1; grid-row:1; }
 .jar-share-controls { grid-column:1; grid-row:2; }
+/* THE CHOICES UNDER THE CARD ARE ON THE SCREEN WITH IT: the card gives them
+   the room. MEASURED at 390x664 and 1000x700: "Show my name" stood half in
+   the fade over the bar's line. A square card is as wide as it is tall, so
+   it stands on the column's middle. */
+.jar-principle-share .jar-share-preview img { max-height:min(var(--share-col), max(200px, 100dvh - 380px)); margin-inline:auto; }
 .jar-share-controls details { border-bottom:1px solid var(--w-edge); padding-block:var(--sp-8); }
 .jar-share-controls summary { min-height:var(--sp-44); padding-block:var(--sp-12); box-sizing:border-box; cursor:pointer; font-size:var(--t-lead); }
 /* the card starts on the column's edge; a square one fills the column, a
@@ -1775,17 +1780,19 @@ button.jar-tile-face,
    still fits) that the card, the choices AND the bar's line all take; the
    act stands on the bar's line beside the way back, as a chat's pill does;
    and what scrolls fades out above that line instead of being cut. */
-.jar-seek.jar-thing-share, .jar-seek.jar-principle-share { --share-col:min(var(--bar-width), 56dvh); }
+.jar-seek.jar-thing-share, .jar-seek.jar-principle-share { --share-col:min(var(--bar-width), 56dvh); --share-bar:min(var(--bar-width), max(56dvh, 20rem), 100%); }
 .jar-seek:is(.jar-thing-share, .jar-principle-share) > :not(.waka-surface-head) { width:min(100%, var(--share-col)); }
 /* every way back on screen while a share sheet is open: home lifts a
    principle's header into a strip beside the sheet, and it must not stand
    28px left of the sheet's own */
-body:has(.jar-seek:is(.jar-thing-share, .jar-principle-share)) .waka-surface-foot .waka-bar-line { width:min(var(--bar-width), 56dvh, 100%); }
+body:has(.jar-seek:is(.jar-thing-share, .jar-principle-share)) .waka-surface-foot .waka-bar-line { width:min(var(--bar-width), max(56dvh, 20rem), 100%); }
 .jar-seek:is(.jar-thing-share, .jar-principle-share) > footer {
   position:fixed; z-index:41; left:50%; bottom:var(--bar-bottom); translate:-50% 0; box-sizing:border-box;
   display:flex; flex-direction:column-reverse; flex-wrap:nowrap; align-items:center; justify-content:flex-start; gap:0;
   min-height:var(--bar-height); margin:0; padding:0 var(--sp-44); border:0; pointer-events:none;
 }
+/* never narrower than its words: MEASURED at 844x390, 56dvh is 218px and "Download image" broke letter by letter */
+.jar-seek:is(.jar-thing-share, .jar-principle-share) > footer:not(.waka-surface-head) { width:var(--share-bar); }
 .jar-seek:is(.jar-thing-share, .jar-principle-share) > footer > * { pointer-events:auto; }
 .jar-seek:is(.jar-thing-share, .jar-principle-share) > footer > .jar-share-actions { min-height:var(--bar-height); align-items:center; flex-wrap:nowrap; }
 .jar-seek:is(.jar-thing-share, .jar-principle-share) > footer > p { flex:none; margin:0; text-align:center; color:var(--w-muted); font-size:var(--t-meta); }
@@ -1855,6 +1862,8 @@ body:has(.jar-seek:is(.jar-thing-share, .jar-principle-share)) .waka-surface-foo
    failed draw the field scrolls: all of it can be seen, to know what to cut. */
 .jar-thing-share .jar-share-inline.jar-share-inline--live { overflow:auto; }
 .jar-share-card--blank { background:var(--w-ground); }
+/* What it says while there is no picture yet, or none came (`PairShare`), in the middle of the picture's place. */
+.jar-share-card--blank > p { position:absolute; inset:0; margin:0; display:grid; place-content:center; justify-items:center; gap:var(--sp-12); text-align:center; }
 .jar-share-hint-line { display:flex; justify-content:center; align-items:center; gap:var(--sp-8); margin:0; min-height:var(--sp-24); text-align:center; }
 .jar-share-hint-line .jar-share-link { min-height:0; padding:0; font-size:var(--t-meta); }
 .jar-thing-share footer { border-top:0; padding-top:0; justify-content:center; }

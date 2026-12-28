@@ -62,6 +62,11 @@ export function placeInCohort(inspirationId: string, groupId: string, momentId: 
     momentId ? { momentId } : {}, "Could not put it in the cohort", signal);
 }
 
+/** Whether this inspiration of mine is in the cohort. */
+export async function readPlacement(inspirationId: string, groupId: string, signal?: AbortSignal): Promise<boolean> {
+  return (await getJson<{ inCohort: boolean }>(apiPath(`/inspirations/${encodeURIComponent(inspirationId)}/groups/${encodeURIComponent(groupId)}`), "Could not read the cohort", signal)).inCohort;
+}
+
 export interface ApiCohortPerson { profileId: string; name: string; hue: number; organizer: boolean; me: boolean }
 
 /** The cohort's people (task E4): names and hues, never a count. */

@@ -98,18 +98,6 @@ export function ThreadDay({ label, count, today = false, day, level = 4, childre
  */
 type Kept = { id: string; kind: "link" | "record" | "file"; lead: string; from: string | null };
 const isAddress = (value: string) => /^https?:\/\//i.test(value);
-/** A picture's file name, when a person gave it one. What a camera or a
-    phone names a file ("IMG_4001.jpg", "Screenshot 2026-12-27 at 10.02.11",
-    "KakaoTalk_20261227_1002", a string of digits) says nothing about the
-    picture and is not shown; neither is an address in storage. */
-export function givenPictureName(label: string | null | undefined): string | null {
-  const name = label?.trim() ?? "";
-  if (!name || isAddress(name)) return null;
-  const stem = name.replace(/\.[a-z0-9]{2,5}$/i, "");
-  if (/^(img|dsc|dscn|dscf|pxl|mvimg|vid|image|photo|picture|screenshot|screen shot|스크린샷|화면 캡처|kakaotalk|temp|file|untitled|제목 없음)([\s_\-.(]|\d|$)/i.test(stem)) return null;
-  if (stem.replace(/[\d\s_\-.()]/g, "").length < 2) return null;
-  return name;
-}
 const hostOf = (value: string) => { try { return new URL(value).hostname.replace(/^www\./, ""); } catch { return null; } };
 export function keptLines(attachments: readonly ApiAttachmentSummary[], locale: SupportedLocale): Kept[] {
   return attachments.filter((item) => item.type !== "image").map((item) => {
@@ -138,14 +126,10 @@ function SaveRow({ row, locale, onOpen }: { row: Inspiration; locale: SupportedL
   /* A save that is only pictures says the first line read off it, or
      nothing: no scene description, no "Photo". Its name stays for a screen
      reader, in the reader's language. */
-  /* A PICTURE-ONLY ROW IS NOT A THUMBNAIL IN AN EMPTY ROW WHEN SOMETHING
-     TRUE CAN STAND BESIDE IT (2026-12-27): the line read off the picture,
-     else the name the person's file came with, in quiet ink because neither
-     is words they wrote. Nothing is made up: an unnamed picture with no
-     read line stays a picture alone. */
-  const named = picture ? row.attachments.find((item) => item.id === picture.id) : undefined;
-  const pictureName = named && !named.unnamed ? givenPictureName(named.label) : null;
-  const beside = wordless ? picture?.line ?? pictureName : null;
+  /* Beside a picture stands the line read off it, or nothing. Its file's
+     name went on 2026-12-28 ("shot9.png" in the size of their own words): it
+     says how the picture was stored, and the picture is right there. */
+  const beside = wordless ? picture?.line ?? null : null;
   const shown = wordless ? beside : words;
   /* A LINK SAVED WITH A WORD KEEPS ITS LINK (2026-12-28): "read again later"
      alone does not say what. A recording or a file with words says enough. */

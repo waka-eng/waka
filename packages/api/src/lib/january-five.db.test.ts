@@ -204,7 +204,7 @@ describe('January 10, by five people at once', () => {
     await say(seoa, '막차 놓치면 그냥 걷는데 그때가 제일', 'cohort');
     await say(seoa, '첫차 기사님은 손님 얼굴을 외운다', 'mine', laptop);
     await say(seoa, '첫차 기사님은 손님 얼굴을 외운다', 'mine'); // the same thing, typed twice
-    await say(seoa, `노선도를 거꾸로 들고 걸었던 밤. ${'가로등 사이가 길어질 때마다 발소리가 달라졌다. '.repeat(60)}`.trim(), 'mine');
+    await say(seoa, `막차도 없던 밤, 노선도를 거꾸로 들고 걸었다. ${'가로등 사이가 길어질 때마다 발소리가 달라졌다. '.repeat(60)}`.trim(), 'mine');
     expect((await ask(seoa, 'GET', '/api/inspirations')).inspirations).toHaveLength(4);
     /* 도윤: a line somebody else said, one letter, and one put in the cohort */
     await say(doyun, '“반죽은 서두르는 사람을 알아본다”', 'cohort');
@@ -278,6 +278,8 @@ describe('January 10, by five people at once', () => {
     await drain();
     const { reading } = await ask(seoa, 'GET', at('/week-reading'));
     expect(reading.body).toMatch(/[가-힣]/u);
+    /* what 서아 typed twice is one thing under the line, not two cards alike */
+    expect(new Set(reading.saves.map((one: Json) => one.text)).size).toBe(reading.saves.length);
     await ask(seoa, 'PUT', at(`/week-reading/${reading.id}/answer`), { verdict: 'not_true' });
     /* a talk about one save */
     const chat = randomUUID(), said = '걷다 보면 막차 생각이 안 나요';

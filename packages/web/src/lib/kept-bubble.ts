@@ -10,6 +10,7 @@
  * not lost: they are on the saved note.
  */
 import type { CloseSave, SaveReaction, SaveReactionAsk } from './api';
+import { wroteBefore } from './same-words';
 
 export const LINE_STAY_MS = 4_000;
 /* Twenty seconds since the save became a question (founder meeting,
@@ -91,7 +92,7 @@ export function bubbleStayMs(input: { kept: boolean; waitingForWords: boolean; e
 export type SavedMoment =
   /** `own`: the new save's words as the server shows them, the string its lit words are read in. */
   | { kind: 'looking'; saves: CloseSave[]; own?: string }
-  | { kind: 'link'; save: CloseSave; own?: string; why: string | null; kept: boolean; asks?: readonly string[] }
+  | { kind: 'link'; save: CloseSave; own?: string; why: string | null; kept: boolean; /** These very words, on another day (`wroteBefore`). */ again?: true; asks?: readonly string[] }
   | { kind: 'thought'; line: string; /** The person's next questions after it, when it opens any. */ asks?: readonly string[] }
   | { kind: 'first' }
   | { kind: 'ask'; ask: SaveReactionAsk };
@@ -107,7 +108,7 @@ export function savedMoment(answer: SaveReaction | null, gaveUp = false, reading
   const thought = answer.phase === 'ready' && !answer.link?.why && !answer.link?.keptPromise ? answer.thought : undefined;
   const asks = answer.phase === 'ready' && answer.asks?.length ? { asks: answer.asks } : {};
   if (thought) return { kind: 'thought', line: thought, ...asks };
-  if (answer.link) return { kind: 'link', save: answer.link.save, ...own, why: answer.link.why, kept: answer.link.keptPromise === true, ...(answer.link.why ? asks : {}) };
+  if (answer.link) return { kind: 'link', save: answer.link.save, ...own, why: answer.link.why, kept: answer.link.keptPromise === true, ...(!answer.link.why && wroteBefore(answer.own?.words ?? '', answer.link.save) ? { again: true as const } : {}), ...(answer.link.why ? asks : {}) };
   const ask = answer.phase === 'ready' ? answer.ask ?? null : null;
   if (ask) return { kind: 'ask', ask };
   return answer.outcome === 'first_of_kind' ? { kind: 'first' } : null;

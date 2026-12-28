@@ -31,6 +31,7 @@
  * previous system hid its failures in exactly that gap.
  */
 
+import { nothingStated } from './nothing-stated.js';
 import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { readGenerationRevision, assertGenerationRevision } from "./generation-revision.js";
 import { personalEntryReadable, personalSignalReadable, projectPersonalEntries } from "./personal-output.js";
@@ -1601,7 +1602,8 @@ export async function refreshTopOfMindForProfile(
     /* So is one the person is no longer shown because a word of it was left in
        English (`leavesForeignWord`): keeping it would keep an empty place. */
     const oldRule = liveVisible && (beforeLineBar(live?.createdAt ?? null, now) ||
-      (liveBefore?.entries ?? []).some(entry => entry.dismissedAt === null && !isHumanTouched(entry) && leavesForeignWord(entry.body)));
+      (liveBefore?.entries ?? []).some(entry => entry.dismissedAt === null && !isHumanTouched(entry) && leavesForeignWord(entry.body)) ||
+      nothingStated(liveBefore?.entries ?? [], live?.createdAt ?? null, now));
     const maintain = liveVisible && input.reason !== 'manual' && !newMaterial && !oldRule;
     /* DISTANT SAVES THAT MEET (phase 4), only when a reading will actually be
        written from the material: never on the maintain path, and only when

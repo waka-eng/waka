@@ -349,6 +349,16 @@
   .onb-entry:has(form > .onb-well-label) { --onb-say-floor: max(84px, calc(50dvh - 190px - env(safe-area-inset-top))); }
   .onb-entry:has(form > .onb-well-label) .onb-stage { padding-top: calc(var(--sp-20) + env(safe-area-inset-top)); padding-bottom: calc(var(--sp-8) + env(safe-area-inset-bottom)); }
 }
+/* MEASURED at 844x390 (a phone on its side): the second line under the button
+   ("Other ways", "I have an account") was cut by the window's foot. */
+@media (max-height: 500px) and (min-width: 600px) {
+  .onb-entry:has(.onb-quiet) .onb-stage { padding-top: calc(var(--sp-16) + env(safe-area-inset-top)); padding-bottom: calc(var(--sp-12) + env(safe-area-inset-bottom)); }
+  /* A page with something to type: WAKA beside it, not over it, so the
+     button under the fields is on the screen (it stood at 404 of 390). */
+  .onb-entry:has(.onb-unfold:not([hidden]), form > .onb-well-label) .onb-stage { flex-direction: row; align-items: center; justify-content: center; gap: var(--sp-40); }
+  .onb-entry:has(.onb-unfold:not([hidden]), form > .onb-well-label) .onb-entry-top { flex: 0 1 300px; padding-bottom: 0; }
+  .onb-entry:has(.onb-unfold:not([hidden]), form > .onb-well-label) :is(.onb-ways, .onb-stage > form) { flex: 0 1 var(--onb-act); }
+}
 .onb-entry-top { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; padding-bottom: var(--sp-24); }
 .onb-entry-say { position: relative; align-self: stretch; flex: none; height: var(--onb-say-floor); }
 .onb .onb-entry-bubble { position: absolute; bottom: 0; left: 50%; translate: -50% 0; width: max-content; max-width: min(300px, 100%); }

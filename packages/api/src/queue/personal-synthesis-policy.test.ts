@@ -77,6 +77,12 @@ describe('the reading instruction leads with what a reading is for',()=>{
     }
     expect([...examples.matchAll(/^Lead[^:]*: ([^]*?)\n\n/gm)]).toHaveLength(3);
   });
+  /* "그 뒤에는 이런저런 thought provoking questions and claims" (founder, 2026-12-28). Only a
+     draft's lead and second entry are scored, and an unscored line is not published. */
+  it('puts the question second in one draft and the claim second in the other, so both are read',()=>{
+    expect(user(buildTopOfMindSynthesisRequest({...input,angle:'cross_context'}))).toContain('The second entry is the question');
+    for(const angle of ['tension','change'] as const)expect(user(buildTopOfMindSynthesisRequest({...input,angle}))).toContain('The second entry is the claim');
+  });
   it('carries three invented examples and five anti-examples, written without dashes',()=>{
     const examples=TOP_OF_MIND_SYNTHESIS_SYSTEM_INSTRUCTION.slice(TOP_OF_MIND_SYNTHESIS_SYSTEM_INSTRUCTION.indexOf('EXAMPLES'));
     expect(examples.match(/^Lead/gm)).toHaveLength(3);

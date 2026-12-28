@@ -704,6 +704,11 @@ outcome, never provider errors or source text. Clients fetch that completed
 or a newer live version before reporting success. Worker claim checks fence
 job settlement; source-revision fencing is a separate requirement.
 
+**A reading that only asks is written again** (founder, 2026-12-28: the first
+thing home says is a statement). Nothing new has to arrive, and it happens at
+most once a day; one statement anywhere in it, or one line the person kept, and
+it stands (`nothing-stated.ts`).
+
 **And the board shifts at most once a day.** An automatic
 (`signals_changed`) refresh that arrives while the latest CONTENT version —
 reason ≠ `no_change`; the honest no-change rows record that a read
@@ -1226,7 +1231,9 @@ a failed pending row raises the request version and gets the full harness.
    wording, a paraphrase of a line the person said no to (section 6),
    language, two distinct saves, copying and dashes. The first two
    surviving machine entries of each draft are offered to the judge
-   (`SCORED_LINES` (4); only the first until 2026-12-28). Equivalent
+   (`SCORED_LINES` (4); only the first until 2026-12-28). The second entry is
+   the question in the first draft and the claim in the other, so one of each
+   is read; a draft's third entry is never scored, so never shown. Equivalent
    lead wording and evidence are judged once.
 3. One `judgeTopOfMindCandidates` call scores viable leads on the bar's six criteria
    (`next`, `stance`, `new`, `matters`, `evidenced`, `clear`, 2026-12-28),
@@ -1240,7 +1247,7 @@ a failed pending row raises the request version and gets the full harness.
    selection. Among unflagged leads the highest total wins, with cross-context
    first on an exact tie. What is published beside the lead is only a line
    this call read and that cleared the same floor, the losing draft's lead
-   among them, at most `READING_OTHER_LINES` (1) and never two that say the
+   among them only when a question or a claim leaves a place, at most `READING_OTHER_LINES` (2; 1 until 2026-12-28) and never two that say the
    same thing (`sameThought`). An unread line is not published. When the
    judge does not answer, the draft is published as it was written.
 4. The writer can revise a lead once when there is concrete feedback and two
@@ -2872,7 +2879,7 @@ Nothing shown reads these (`docs/what-lands.md`).
 | `TOP_OF_MIND_MAX_MODEL_CALLS` | 8 | Every model call one refresh may make, counted and logged |
 | `LINE_FLOOR` | 3 | Lowest score a lead may have on every criterion and still be shown; below it nothing is written and what stands is kept |
 | `SCORED_LINES` | 4 | Lines the one scoring call reads: each draft's lead and its second line (2026-12-28); a line it did not read is not published |
-| `READING_OTHER_LINES` | 1 | Most lines published beside the lead, cleared by `LINE_FLOOR`, the losing draft's lead among them |
+| `READING_OTHER_LINES` | 2 | Most lines published after the lead, the questions and claims, cleared by `LINE_FLOOR`, the losing draft's lead among them |
 | `SAME_THOUGHT_SHARE` | 0.45 | Share of the shorter line's own words found in the other at which two lines are one thought, and only the better is published |
 | `READING_LEAD_MAX_WORDS` | 28 | The lead is one sentence, or two short ones, of about this many words in English (asked of the writer, flagged by the judge, not a hard gate) |
 | `READING_LEAD_MAX_KOREAN_CHARS` | 65 | The same lead in Korean, in characters |

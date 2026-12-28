@@ -329,3 +329,25 @@ export function litGroup(saves: ReadonlyArray<LitSide & { quote?: string | null 
   }
   return out;
 }
+
+/** How many letters say something: not an address, not "ㅋㅋㅋ". */
+export const letters = (words: string) => words.replace(/https?:\/\/\S+/giu, ' ').match(/[\p{L}\p{N}]/gu)?.filter(one => !/[ㄱ-ㆎ]/u.test(one)).length ?? 0;
+
+/** One bare word, whatever stands round it. In a script people also write
+    without spaces, only a short run is a word: a longer one is a sentence. */
+export function oneWord(words: string): boolean {
+  const said = words.split(/\s+/).filter(one => letters(one) > 0);
+  return said.length === 1 && (!/[\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(said[0]!) || letters(said[0]!) <= 4);
+}
+
+const plain = (words: string) => words.normalize('NFC').toLowerCase().replace(/[\s.,!?…~"'“”‘’。]+/gu, '');
+/** The rows with each thing said once, in their order (`same-words.ts` on the
+    web). `wordsOf`: a row's words, or null when it is never another's double. */
+export function eachOnce<Row>(rows: readonly Row[], wordsOf: (row: Row) => string | null): Row[] {
+  const said = new Set<string>();
+  return rows.filter((row) => {
+    const words = plain(wordsOf(row) ?? '');
+    if (!words) return true;
+    return !said.has(words) && Boolean(said.add(words));
+  });
+}

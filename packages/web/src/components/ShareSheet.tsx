@@ -42,7 +42,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { DialogSurface } from "./DialogSurface";
 import { SurfaceHeader } from "./SurfaceHeader";
-import { fetchAttachmentUrl } from "../lib/api";
+import { cardPhoto } from "../lib/card-photo";
 import { ArtifactLayoutError, renderShareCard, type PrincipleArtifactContent, type ShareCardLayout } from "../lib/principle-artifact";
 import { formatMessage, t, type SupportedLocale } from "../lib/locales";
 import { cardLocale } from "../lib/text-lang";
@@ -164,12 +164,7 @@ export function ShareSheet({ target, locale, onClose }: {
     const timeout = window.setTimeout(() => controller.abort(), 15_000);
     void (async () => {
       try {
-        const url = await fetchAttachmentUrl(target.photoId!, controller.signal);
-        const response = await fetch(url, { signal: controller.signal });
-        if (!response.ok) throw new Error("photo unavailable");
-        const image = await createImageBitmap(await response.blob());
-        if (controller.signal.aborted) throw new Error("photo timed out");
-        photoRef.current = image;
+        photoRef.current = await cardPhoto(target.photoId!, controller.signal);
         setPhoto({ step: "ready" });
       } catch {
         if (!closed) setPhoto({ step: "failed" });

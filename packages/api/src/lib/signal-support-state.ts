@@ -1,5 +1,6 @@
 /** Revision predicates shared by serving and generation. Missing lineage
  * denotes baseline standing only; it never follows a changed statement. */
+import { together } from './together.js';
 import { inArray, sql } from 'drizzle-orm';
 import { signals } from '../db/index.js';
 import type { getDb } from './db.js';
@@ -55,9 +56,8 @@ export async function loadPendingSignalSupportSources(db: Pick<ReturnType<typeof
 /** Scope includes only the profile's own sources and jobs landing on it —
  * never a retired room job the same person's save once fanned out. */
 export async function loadSignalSupportWorkState(db: Pick<ReturnType<typeof getDb>, 'execute'>, profileId: string) {
-  const sources = await loadPendingSignalSupportSources(db, profileId);
   type WorkState = { status: string; runAfter: string | Date; lockedAt: string | Date | null; embeddingPolicyWaiting: boolean };
-  const jobs = await db.execute<WorkState & { inspirationId: string; type: string }>(sql`
+  const [sources, jobs, reviewJobs] = await together(() => loadPendingSignalSupportSources(db, profileId), () => db.execute<WorkState & { inspirationId: string; type: string }>(sql`
     SELECT j.status::text, j.type::text, j.run_after AS "runAfter", j.locked_at AS "lockedAt",
       ${embeddingPolicyWaitBlocked('j')} AS "embeddingPolicyWaiting", j.payload->>'inspirationId' AS "inspirationId"
     FROM background_jobs j JOIN inspirations i ON i.id::text = j.payload->>'inspirationId' AND i.profile_id = j.profile_id
@@ -66,16 +66,15 @@ export async function loadSignalSupportWorkState(db: Pick<ReturnType<typeof getD
       -- A legacy room job (deriveIntoProfileId set) never counts as the
       -- owner's own work; the worker settles it unrun.
       AND j.profile_id = p.id AND ${withoutLegacyGroupDestination(sql`j.payload`)}
-      AND i.profile_id = p.id`);
-  const pendingIds = new Set(sources.map((source) => source.inspirationId));
-  const relevant = jobs.filter((job) => pendingIds.has(job.inspirationId) ||
-    ((job.type === 'review_signal_support' || job.type === 'assess_signal_support') && (job.status === 'pending' || job.status === 'running')));
-  const reviewJobs=await db.execute<WorkState>(sql`SELECT DISTINCT j.status::text,j.run_after AS "runAfter",j.locked_at AS "lockedAt",
+      AND i.profile_id = p.id`), () => db.execute<WorkState>(sql`SELECT DISTINCT j.status::text,j.run_after AS "runAfter",j.locked_at AS "lockedAt",
     ${embeddingPolicyWaitBlocked('j')} AS "embeddingPolicyWaiting"
     FROM background_jobs j JOIN review_answers a ON a.id::text=j.payload->>'answerId' AND a.profile_id=j.profile_id
     WHERE j.profile_id=${profileId}::uuid AND j.type::text='derive_review_answer'
       AND EXISTS(SELECT 1 FROM signal_review_evidence e WHERE e.profile_id=a.profile_id AND e.answer_id=a.id
-        AND review_evidence_current(e.profile_id,e.signal_id,e.answer_id) IS NOT TRUE)`);
+        AND review_evidence_current(e.profile_id,e.signal_id,e.answer_id) IS NOT TRUE)`));
+  const pendingIds = new Set(sources.map((source) => source.inspirationId));
+  const relevant = jobs.filter((job) => pendingIds.has(job.inspirationId) ||
+    ((job.type === 'review_signal_support' || job.type === 'assess_signal_support') && (job.status === 'pending' || job.status === 'running')));
   const activeJobs = [...relevant,...reviewJobs].filter((job) => job.status === 'pending' || job.status === 'running');
   const nextRun = activeJobs.length ? Math.min(...activeJobs.map((job) => job.status === 'running' ? Date.now() : new Date(job.runAfter).getTime())) : null;
   const latestClaimAt = activeJobs.reduce((latest, job) => job.status === 'running' && job.lockedAt

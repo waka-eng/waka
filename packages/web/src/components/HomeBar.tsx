@@ -83,12 +83,12 @@ export function HomeBar(props: {
   /** "Saved", for a moment after a save lands; it takes the pull's place. */
   saved?: boolean;
   /** A line that must outlast the bubble (day one import: what did not come
-      in; a save that was refused, with the one act that opens it). It takes
+      in). It takes
       the pull's place, before "Saved"; a press puts it away. `waiting`: saves
       on this device that have not reached the server: a still light, and why
       unless the creature is saying it. It stands until they have, and has
       nothing to press. */
-  notice?: { text: string; onDismiss?: () => void; act?: { label: string; onPress: () => void }; waiting?: 'said' | 'light' };
+  notice?: { text: string; onDismiss?: () => void; waiting?: 'said' | 'light' };
   /** The Saves circle: opens your saves. Absent at none or while unknown:
       the circle then keeps its place, unseen. */
   pull?: { onOpen: () => void };
@@ -125,7 +125,6 @@ export function HomeBar(props: {
         <div className="waka-home-bar-notice" aria-live="polite" {...(props.notice.waiting ? { 'data-waiting': props.notice.waiting } : {})}>
           <span>{props.notice.waiting === 'light' ? <span className="sr-only">{props.notice.text}</span> : props.notice.text}</span>
           {props.notice.onDismiss ? <button type="button" className="waka-home-bar-notice-close" aria-label={say('worldClose')} onClick={props.notice.onDismiss} /> : null}
-          {props.notice.act ? <button type="button" className="waka-home-bar-notice-ask" onClick={props.notice.act.onPress}>{props.notice.act.label}</button> : null}
         </div>
       ) : props.saved ? (
         <p className="waka-home-bar-saved" role="status">{say('worldBubbleKept')}</p>

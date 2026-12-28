@@ -494,6 +494,8 @@ const THINK_OFF_BLINK_MS = 420;
 /** Where the creature's middle stands while a review sits under it: room for
     a one or two line bubble above it and the top corners, and no more. */
 const REVIEW_CREATURE_Y = 196;
+/** How far left of the middle it stands beside its bubble, on a phone on its side. */
+const BESIDE_PX = 212;
 const THINK_FLARE = 0.45;
 const GLASS_DROP = 0.5;
 /* The thinking head: a cocked tilt (radians, toward the gaze) and a slow sway
@@ -1998,6 +2000,9 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       wayDown: 0,
       wayNeed: null as number | null,
       asideNow: 0,
+      /* px left of the middle: on a phone on its side it stands beside what
+         it says (`measure`), 0 on every other window. */
+      beside: 0,
       /* the two reasons it steps up, kept apart so neither undoes the other:
          a "why" asked beneath it, and a review sitting (`reviewLift`) */
       whyAside: 0,
@@ -3008,6 +3013,8 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
        The lowest place is the one where the body and the dots under it still
        clear the bar as it is drawn; past that there is no half measure. */
     function wayForBubble(): 'clear' | 'out' {
+      /* Beside the words, nothing under them is over it. */
+      if (companion.beside) { companion.wayDown = 0; return companion.y <= 0 ? 'out' : 'clear'; }
       const lifted = companion.y + Math.min(companion.whyAside, companion.reviewLift);
       const down = companion.wayNeed === null || companion.y <= 0 ? 0 : Math.max(0, Math.ceil(companion.wayNeed + 12 + companion.size / 2 - lifted));
       const bar = root!.querySelector<HTMLElement>(".waka-home-bar")?.getBoundingClientRect();
@@ -3476,6 +3483,13 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       companion.y = compactHome
         ? -view.h * 3
         : Math.min(Math.max(Math.max(Y_MIN, view.h * 0.5), 0), Math.max(floor, CHAR_SIZE));
+      /* A PHONE ON ITS SIDE: BESIDE WHAT IT SAYS, as on Principles
+         (2026-12-28). Over it, the bubble had 105 of the 300px there are, so
+         a thought of two lines faded its second. The window is claims.css's
+         own (`max-height: 500px`, `min-width: 600px`), which hangs the bubble
+         off `--jar-char-x`. */
+      companion.beside = view.h <= 500 && view.w >= 600 ? -BESIDE_PX : 0;
+      root!.style.setProperty("--jar-char-x", `${companion.beside}px`);
       liftForReview();
       wayForBubble();
       companion.aside = Math.min(companion.whyAside, companion.reviewLift) + companion.wayDown;
@@ -4305,7 +4319,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
            one who travels, so the layout slides under it — and during a
            transition it rides ahead of centre by charOff, near the leading
            third of the screen, still bobbing. */
-        const charSX = cam.x + view.w / 2 + companion.off + (move?.dx ?? 0);
+        const charSX = cam.x + view.w / 2 + companion.beside + companion.off + (move?.dx ?? 0);
 
         /* ──────── THE ROOM'S COMPANY STOOD HERE: 292 LINES ────────
            founder, 2026-08-27: "if room is group, show the character as many
@@ -5392,7 +5406,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
 
     function overChar(cx: number, wy: number): boolean {
       if (covered || asideRef.current) return false;
-      const dx = cx - (view.w / 2 + companion.off);
+      const dx = cx - (view.w / 2 + companion.beside + companion.off);
       const dy = wy - (companion.y + companion.asideNow);
       const r = companion.size * 0.55;
       return dx * dx + dy * dy <= r * r;
@@ -5587,7 +5601,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
     }
 
     function attendTo(wx: number, wy: number) {
-      const dx = wx - (cam.x + view.w / 2);
+      const dx = wx - (cam.x + view.w / 2 + companion.beside);
       const dy = wy - companion.y;
       const d = Math.hypot(dx, dy) || 1;
       /* overshoot: it commits to the direction before it has finished moving */
@@ -5607,7 +5621,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
         return;
       }
       /* presence: the eyes drift a couple of pixels toward the last touch */
-      const dx = e.clientX - view.w / 2;
+      const dx = e.clientX - (view.w / 2 + companion.beside);
       const dy = e.clientY + cam.y - companion.y;
       const d = Math.hypot(dx, dy) || 1;
       if (performance.now() < companion.attendUntil) return; /* it is looking at something */
@@ -6118,7 +6132,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
            walk home lands there, after the move is long over. */
         const move = options?.resting ? null : companion.flourishes.pose(performance.now(), companion.size);
         return {
-          x: box.left + view.w / 2 + companion.off + (move?.dx ?? 0),
+          x: box.left + view.w / 2 + companion.beside + companion.off + (move?.dx ?? 0),
           y: box.top + companion.y + companion.lift + companion.asideNow - cam.y + (move?.lift ?? 0),
           size: companion.size,
         };
@@ -6338,7 +6352,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
         if (!b) return null;
         const M = 20; /* never closer than this to an edge */
         const w = Math.min(Math.max(360, Math.min(view.w * 0.3, 500)), view.w - 48);
-        const cx = view.w / 2; /* the companion holds the middle of the frame */
+        const cx = view.w / 2 + companion.beside; /* where the companion stands */
         const cy = companion.y - cam.y;
         /* which side is the memory on? the words go to the other one */
         const orbX = b ? b.x - cam.x : cx;

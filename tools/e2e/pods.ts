@@ -152,7 +152,6 @@ async function main() {
     await phone.addCookies([{ name: "waka_session", value: member.token, url: origin, httpOnly: true, secure: true, sameSite: "Lax" }]);
     const week = await phone.newPage();
     await week.goto(`${baseUrl}/week`);
-    await week.locator('[data-place="cohort"]').click();
     await week.locator("[data-pod]").waitFor();
     const podText = await week.locator("[data-pod]").innerText();
     assert.ok(podText.includes("작게 시작하는 사람들 start small"));

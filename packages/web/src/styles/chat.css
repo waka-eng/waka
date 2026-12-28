@@ -1713,37 +1713,17 @@
 .chat-page[data-paper] .chat-past:is(:hover, :focus-visible) { color: var(--ink); }
 
 /* ═══ WHAT THE CHAT IS ABOUT, AND THE SAVES UNDER A REPLY (2026-12-26) ══════
-   The line (or the principle) stands at the top in the chat's own measure,
-   whole (founder, 2026-12-26: the reading must never be cut); the saves it rests on are one row of small cards
-   under it. A card is the person's own words on the raised material, one
+   The line (or the principle) is WAKA's first message (founder, 2026-12-28:
+   "그냥 … 상대방한테 온 텍스트로"), whole, in the weight and leading of any turn
+   of WAKA's; another thought is the quiet word under it. A card is the person's own words on the raised material, one
    line, and it opens that save. The same card stands under a reply that
-   used a save. With the keyboard up the row of saves steps aside and the
-   line keeps two lines, so the conversation has the room. */
-.chat-page[data-paper] .chat-subject {
-  flex: none; box-sizing: border-box; width: 100%; max-width: calc(var(--chat-measure) + var(--sp-32)); margin: 0 auto;
-  /* BELOW THE CORNER, NOT AGAINST THE EDGE (2026-12-27): the line stood 16px
-     from the top of the window. A tenth of the page, never less than the
-     corner mark's own height, so the mark and the line never share a row. */
-  padding: calc(max(var(--sp-56), var(--chat-height, 100dvh) * 0.1) + env(safe-area-inset-top)) var(--sp-16) var(--sp-8);
-}
-/* THE LINE IS READ HERE AS IT WAS ON HOME (2026-12-27): the reading step
-   (`--t-read`) in full ink, the weight and leading of a turn of WAKA's,
-   because it is one. It was the interface's 13px in soft ink: the thing the
-   person chose to talk about was the smallest thing on the page.
-   REPLACES "small" in 2026-12-26's "they stand at the top, small". */
-.chat-page[data-paper] .chat-subject-line {
-  margin: 0; color: var(--ink); font-family: var(--waka-face); font-size: var(--t-read); font-weight: var(--w-read); line-height: 1.6; text-wrap: pretty;
-}
-/* HOME'S TILES, ON THE NIGHT: `GroundSaves` draws them (two lines, equal
-   widths, a picture filling its tile); here they only take the page's ink
-   and sit a step under the line. */
-/* (the fill and corner are said again because `.chat-page button` clears every button's) */
-/* THE THREAD BEGINS UNDER ITS SUBJECT (2026-12-27). A chat with nothing over
-   it grows up from the bar; one that stands on a line begins where the line
-   ends, so the lights wait directly under what was pressed and the question
-   takes their place without the page moving. (The lights stood at the foot
-   of the page, about 700px below the line on a desktop.) */
-.chat-page[data-paper] .chat-main:has(> .chat-subject) > .chat-scroll > .chat-transcript { margin-top: 0; }
+   used a save. */
+.chat-page[data-paper] .chat-lead-line { margin: 0; color: var(--ink); font-family: var(--waka-face); font-size: var(--t-read); font-weight: var(--w-read); line-height: 1.6; text-wrap: pretty; }
+.chat-page[data-paper] .chat-lead-who { display: flow-root; width: var(--creature-mark); height: var(--sp-56); margin: 0 0 var(--sp-12);pointer-events: none; }
+/* The creature's box is four of its bodies wide, for its light: it is drawn about the mark it takes here. */
+.chat-page[data-paper] .chat-lead-who > .waka-companion { margin: calc(-1.5 * var(--creature-mark)) 0 0 calc(-1.5 * var(--creature-mark)); }
+.chat-page[data-paper] .chat-lead-another { justify-self: start; min-height: var(--sp-44); margin: 0; padding: 0 var(--sp-16) 0 0; border: 0; background: none; color: var(--compose-quiet); font-family: var(--waka-face); font-size: var(--t-ui); line-height: 1.4; text-align: start; }
+.chat-page[data-paper] .chat-lead-another:is(:hover, :focus-visible) { color: var(--ink); }
 .chat-page[data-paper] .chat-messages > .chat-waiting:first-child { margin-top: 0; }
 .chat-page[data-paper] .chat-messages > .chat-notice { color: var(--compose-quiet); font-size: var(--t-ui); }
 .chat-page[data-paper] .chat-used { min-width: 0; max-width: 100%; }
@@ -1766,10 +1746,9 @@
 .chat-page[data-paper] .chat-save-card:is(:hover, :focus-visible):not(:disabled) { color: var(--ink); background: var(--save-card-fill-lit); }
 /* The corner mark keeps its corner: words scroll under the fade below it,
    never under the mark; while typing it steps aside with the saves. */
-.chat-page[data-paper] .chat-main:has(> .chat-past):not(:has(> .chat-subject)) > .chat-scroll { margin-top: calc(var(--sp-48) + env(safe-area-inset-top)); }
+.chat-page[data-paper] .chat-main:has(> .chat-past) > .chat-scroll { margin-top: calc(var(--sp-48) + env(safe-area-inset-top)); }
 .waka-page[data-keyboard] .chat-page[data-paper] .chat-past { display: none; }
-.waka-page[data-keyboard] .chat-page[data-paper] .chat-main:has(> .chat-past):not(:has(> .chat-subject)) > .chat-scroll { margin-top: 0; }
-.waka-page[data-keyboard] .chat-page[data-paper] .chat-subject { padding-top: calc(var(--sp-16) + env(safe-area-inset-top)); }
+.waka-page[data-keyboard] .chat-page[data-paper] .chat-main:has(> .chat-past) > .chat-scroll { margin-top: 0; }
 /* THE PERSON'S LATEST WORDS, SAVED IN ONE PRESS: one quiet word beside
    their newest bubble. It says so and lights when the words are a save. */
 /* BESIDE THE BUBBLE, WHATEVER ITS LENGTH (MEASURED at 390, 2026-12-26: the
@@ -1785,7 +1764,6 @@
 .chat-page[data-paper] .chat-keep-words[data-kept] { color: var(--ink); filter: drop-shadow(0 0 var(--sp-8) var(--compose-glow)); }
 .chat-page[data-paper] .chat-keep-words:disabled { opacity: 0.5; }
 @media (prefers-reduced-motion: reduce) { .chat-page[data-paper] .chat-keep-words { transition: none; } }
-.waka-page[data-keyboard] .chat-page[data-paper] .chat-subject-line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 
 /* ═══ WHAT IT WAS ABOUT IS GONE (2026-12-27) ═══════════════════════════════
    The creature where the empty chat keeps it, its bubble over it (the
@@ -1796,17 +1774,6 @@
 .chat-page[data-paper] .chat-gone > .jar-char-bubble-acts { margin: 0; }
 .chat-page[data-paper] .chat-gone .jar-char-bubble-act { color: var(--waka-on-light); font-family: var(--waka-face); }
 .waka-page[data-keyboard] .chat-page[data-paper] .chat-creature[data-gone] { display: none; }
-
-/* WAKA SAYING THE LINE, BEFORE ANYONE HAS SPOKEN (2026-12-28). The empty
-   chat's creature in its one place, the line and its saves in the bubble's
-   own ink and tiles. With the keyboard up the creature steps out and the
-   words keep two lines at the top, as the subject does. */
-.chat-page[data-paper] .chat-subject[data-unsaid] { display: contents; }
-.chat-page[data-paper] .chat-subject[data-unsaid] .chat-creature-says { --says-width: min(calc(var(--bar-width) - var(--sp-32)), 30ch + var(--sp-56)); width: max-content; max-width: var(--says-width); }
-.chat-page[data-paper] .chat-subject[data-unsaid] .chat-subject-line { color: inherit; line-height: inherit; text-wrap: balance; }
-.waka-page[data-keyboard] .chat-page[data-paper] .chat-subject[data-unsaid] .chat-creature { position: static; transform: none; padding: calc(var(--sp-16) + env(safe-area-inset-top)) 0 0; }
-.waka-page[data-keyboard] .chat-page[data-paper] .chat-subject[data-unsaid] .chat-creature-says { position: relative; bottom: auto; left: auto; translate: none; margin: 0 auto; }
-.waka-page[data-keyboard] .chat-page[data-paper] .chat-subject[data-unsaid] .waka-companion { display: none; }
 
 /* A REPLY, SEEN AS A PICTURE (2026-12-28; `ReplyPicture`). The act, the lights
    and the one line when there is none stand in the same height, so a press
@@ -1843,5 +1810,14 @@
 /* MEASURED at 844x390 (a phone on its side): stacked, the first question ran
    into WAKA's side. The row is wide there, so they stand next to each other. */
 @media (max-height: 500px) and (min-width: 600px) { .chat-page[data-paper] .chat-asks { flex-flow: row wrap; justify-content: flex-end; } }
+/* MEASURED at 844x390: the talk had 190px and a picture needs 224, so its lit
+   word, the point of it, stood under the question. The drawing is on the left
+   there and the question on the right, so while a picture stands the talk
+   runs down beside the question. */
+@media (max-height: 500px) and (min-width: 600px) {
+  .chat-page[data-paper]:has(.chat-picture > .waka-drawing) .chat-asks { position: relative; z-index: 1; margin-top: calc(-1 * var(--sp-56)); padding-top: 0; pointer-events: none; }
+  .chat-page[data-paper]:has(.chat-picture > .waka-drawing) .chat-ask { background: var(--bg); pointer-events: auto; }
+  .chat-picture > .waka-drawing { padding-bottom: var(--sp-8); }
+}
 
 }

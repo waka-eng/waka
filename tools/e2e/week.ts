@@ -6,15 +6,24 @@
  * against the real stack (uploads go to the local object-store stub that
  * `pnpm dev:local` starts). Each criterion is measured, not assumed:
  *
- *   1. open during the talk and be typing in its note in under 3 s;
+ *   1. open the week during the talk, press its note and be typing in it in
+ *      under 3 s (the caret is the person's to place since 2026-12-28);
  *   2. a marked line is a save; an unmarked line is in no table but `notes`
  *      (every text and JSON column of every other table is searched);
- *   3. a screenshot is kept in under 5 s (from choosing it to the save and
- *      its picture being in the database);
- *   4. ten screenshots import at once: one press, ten saves, a picture each
- *      (a save holds at most six; a screenshot is a thing that moved you);
- *   5. a save made with the network cut arrives by itself when it returns;
- *   6. text reflows at 200%: at half the width, no place scrolls sideways.
+ *   3. from home, a screenshot is kept in under 5 s (from choosing it to the
+ *      save and its picture being in the database);
+ *   4. ten screenshots import at once: choosing them is all, ten saves, a
+ *      picture each (a save holds at most six; a screenshot is a thing that moved you);
+ *   5. a save made with the network cut waits, says so on home, and arrives by
+ *      itself when it returns, in the cohort because that was chosen for it;
+ *      nothing else saved here is in the cohort;
+ *   6. one saved without the choice is put in the cohort later, from where it
+ *      is opened, and taken out again;
+ *   7. text reflows at 200%: at half the width, no place scrolls sideways.
+ *
+ * Saves are made on home's one note screen (the week's own bar went on
+ * 2026-12-28), so 3 to 5 start there. `saves-wait.ts` holds what waiting must
+ * survive, with a stand-in for the server; this is once through the real one.
  *
  * ── RUNNING IT ──────────────────────────────────────────────────────────────
  *
@@ -38,6 +47,9 @@ const ORGANIZER_PASSWORD = `organizer-${randomBytes(12).toString("hex")}`;
 const UNMARKED = `e2e-unmarked-${randomBytes(4).toString("hex")}`;
 const KEEP = `KEEP 작은 팀 ${randomBytes(3).toString("hex")}`;
 const OFFLINE = `offline 지하 강의실 ${randomBytes(3).toString("hex")}`;
+
+/* Home's bar and its note screen, as `saves-wait.ts` presses them. */
+const HOME_FIELD = ".waka-home-bar-field", NOTE_FIELD = "textarea.jar-composer-text", SAVE = ".waka-dock-save", WAITING = ".waka-home-bar-notice[data-waiting]";
 
 const args = process.argv.slice(2);
 const baseUrl = (args.includes("--base-url") ? args[args.indexOf("--base-url") + 1] : undefined) ?? DEFAULT_BASE_URL;
@@ -106,6 +118,8 @@ async function main() {
     const preview = await fetch(`${baseUrl}/api/groups/join/${joinCode}?locale=ko-KR`).then((r) => r.json()) as { notice: { version: string } };
     assert.equal((await call(student, "POST", "/api/groups/join", { code: joinCode, noticeVersion: preview.notice.version, locale: "ko-KR" })).status, 200);
 
+    await sql`UPDATE profiles SET preferred_locale = 'ko-KR' WHERE id = ${student.profileId}`;
+
     const origin = new URL(baseUrl).origin;
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "ko-KR", hasTouch: true, isMobile: true });
     await context.addCookies([{ name: "waka_session", value: student.token, url: origin, httpOnly: true, secure: true, sameSite: "Lax" }]);
@@ -115,8 +129,7 @@ async function main() {
     const opened = Date.now();
     await page.goto(`${baseUrl}/week`);
     const note = page.locator("[data-note] textarea");
-    await until(() => page.evaluate(() => document.activeElement?.closest("[data-note]") !== null), 10_000, "the caret in the talk's note")
-      .catch(async (error) => { console.log(`    at ${page.url()}: ${(await page.locator("body").innerText()).slice(0, 300).replace(/\n/g, " / ")}; focused ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 120))}`); throw error; });
+    await note.click();
     await page.keyboard.type("첫");
     await until(async () => (await note.inputValue()).includes("첫"), 10_000, "the typed syllable");
     verdict("open to typing in the note", Date.now() - opened, 3_000);
@@ -150,10 +163,17 @@ async function main() {
       JOIN attachments a ON a.inspiration_id = i.id WHERE i.profile_id = ${student.profileId} AND i.created_at >= ${since} GROUP BY i.id`;
 
     step("3. a screenshot is kept");
+    await page.goto(`${baseUrl}/`);
+    await page.locator(HOME_FIELD).waitFor();
+    const choose = async (files: Array<{ name: string; mimeType: string; buffer: Buffer }>) => {
+      const choosing = page.waitForEvent("filechooser");
+      await page.locator(".waka-home-bar-glyph").first().click();
+      await (await choosing).setFiles(files);
+    };
     const before3 = new Date(Date.now() - 1);
     const chosen = Date.now();
-    await page.locator('[data-act="pictures"] input').setInputFiles([{ name: "screenshot-1.png", mimeType: "image/png", buffer: png(3) }]);
-    await page.locator('[data-act="save"]').click();
+    await choose([{ name: "screenshot-1.png", mimeType: "image/png", buffer: png(3) }]);
+    await page.locator(SAVE).click();
     const one = await until(async () => { const rows = await picturesOf(before3); return rows.length ? rows : null; }, 15_000, "the screenshot's save");
     verdict("screenshot to kept", Date.now() - chosen, 5_000);
     assert.deepEqual(one.map((row) => row.pictures), [1]);
@@ -161,36 +181,56 @@ async function main() {
     step("4. ten screenshots at once");
     const before4 = new Date();
     const pressed = Date.now();
-    await page.locator('[data-act="pictures"] input').setInputFiles(Array.from({ length: 10 }, (_, i) => ({ name: `화면 ${i + 1}.png`, mimeType: "image/png", buffer: png(4 + i) })));
-    await page.locator('[data-act="save"]').click();
+    await choose(Array.from({ length: 10 }, (_, i) => ({ name: `화면 ${i + 1}.png`, mimeType: "image/png", buffer: png(4 + i) })));
     const ten = await until(async () => { const rows = await picturesOf(before4); return rows.length === 10 ? rows : null; }, 30_000, "ten saves");
     assert.deepEqual(ten.map((row) => row.pictures), Array(10).fill(1), "each screenshot is its own save");
     console.log(`    ten screenshots: ten saves, a picture each, all in ${Date.now() - pressed}ms`);
 
     step("5. a save made with the network cut arrives by itself");
     await context.setOffline(true);
-    await page.locator(".waka-phone-week-field").fill(OFFLINE);
-    await page.locator('[data-act="save"]').click();
-    await page.locator("[data-waiting]").waitFor();
+    await page.locator(HOME_FIELD).click();
+    await page.locator(NOTE_FIELD).fill(OFFLINE);
+    await page.locator('[data-act="in-cohort"]').click();
+    await page.locator('[data-act="public-yes"]').click();
+    await page.locator(SAVE).click();
+    await page.locator(NOTE_FIELD).waitFor({ state: "detached" });
+    await page.locator(WAITING).waitFor();
     const [early] = await sql`SELECT count(*)::int AS n FROM inspirations WHERE profile_id = ${student.profileId} AND text = ${OFFLINE}`;
     assert.equal(early!.n, 0, "nothing reached the server while offline");
     const restored = Date.now();
     await context.setOffline(false);
     await until(async () => { const [row] = await sql`SELECT count(*)::int AS n FROM inspirations WHERE profile_id = ${student.profileId} AND text = ${OFFLINE}`; return row!.n === 1; }, 15_000, "the offline save");
     console.log(`    arrived ${Date.now() - restored}ms after the network returned, with no press`);
-    await page.locator("[data-waiting]").waitFor({ state: "detached" });
+    await page.locator(WAITING).waitFor({ state: "detached" });
+    const inCohort = async () => (await sql`SELECT i.id, i.text, g.group_moment_id AS talk FROM group_inspirations g JOIN inspirations i ON i.id = g.inspiration_id WHERE g.group_id = ${cohortId}`)
+      .map((row) => [row.text, row.talk]);
+    await until(async () => (await inCohort()).length > 0, 15_000, "its place in the cohort");
+    assert.deepEqual(await inCohort(), [[OFFLINE, momentId]], "in the cohort, under the talk that was on, and nothing else is");
 
-    step("6. text reflows at 200%: no place scrolls sideways at half the width");
+    step("6. one saved without the choice is put in the cohort later, and taken out again");
+    await page.goto(`${baseUrl}/?open=saves&note=${marked[0]!.id}`);
+    const choice = page.locator('.waka-over [data-act="in-cohort"]');
+    await choice.click();
+    await page.locator('.waka-over [data-act="in-cohort"][data-in]').waitFor();
+    assert.deepEqual((await inCohort()).map(([text]) => text).sort(), [KEEP, OFFLINE].sort());
+    await choice.click();
+    await page.locator('.waka-over [data-act="in-cohort"]:not([data-in])').waitFor();
+    assert.deepEqual(await inCohort(), [[OFFLINE, momentId]]);
+    console.log("    in with one press, out with the next");
+
+    step("7. text reflows at 200%: no place scrolls sideways at half the width");
     /* Against the screen, not the page's own idea of its width: a phone's
        page grows to fit what sticks out of it, and then agrees with itself. */
-    for (const width of [390, 195]) for (const place of ["save", "back", "cohort"]) {
+    const places = { home: ["/", HOME_FIELD], "the week": ["/week", "[data-note] textarea"], "an opened inspiration": [`/?open=saves&note=${marked[0]!.id}`, ".waka-note-page"] } as const;
+    for (const width of [390, 195]) for (const [place, [path, there]] of Object.entries(places)) {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 422 });
-      await page.locator(`[data-place="${place}"]`).click();
+      await page.goto(`${baseUrl}${path}`);
+      await page.locator(there).waitFor();
       await page.waitForTimeout(200);
       const scroll = await page.evaluate(() => document.documentElement.scrollWidth);
       assert.ok(scroll <= width + 1, `${place} scrolls sideways on a ${width}px screen: ${scroll}`);
     }
-    console.log("    save, back to you and cohort fit the screen, at full size and at 200%");
+    console.log(`    ${Object.keys(places).join(", ")} fit the screen, at full size and at 200%`);
     await context.close();
   } finally {
     await browser.close();
