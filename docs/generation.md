@@ -1226,7 +1226,9 @@ a failed pending row raises the request version and gets the full harness.
    wording, a paraphrase of a line the person said no to (section 6),
    language, two distinct saves, copying and dashes. The first two
    surviving machine entries of each draft are offered to the judge
-   (`SCORED_LINES` (4); only the first until 2026-12-28). Equivalent
+   (`SCORED_LINES` (4); only the first until 2026-12-28). The second entry is
+   the question in the first draft and the claim in the other, so one of each
+   is read; a draft's third entry is never scored, so never shown. Equivalent
    lead wording and evidence are judged once.
 3. One `judgeTopOfMindCandidates` call scores viable leads on the bar's six criteria
    (`next`, `stance`, `new`, `matters`, `evidenced`, `clear`, 2026-12-28),
