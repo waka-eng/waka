@@ -2124,8 +2124,12 @@ export async function refreshTopOfMindForProfile(
   }
   /* Nothing good enough came of the saves under a line they put right. That is
      an answer and not a fault, so it is not run again: a version is written,
-     and home crosses the line out and says their words (`theirWordsFor`). */
-  if (chosenPair?.back && generationFailure instanceof TopOfMindPublicationError) { generationFailure = null; generated = generated.filter(keptWording); modelSaidNoChange = true; }
+     and home crosses the line out and says their words (`theirWordsFor`).
+     So it is whenever this run's writer said again what they refused or put
+     right, and its one retry did no better (2026-12-28): thrown, it ran twice
+     more on the same rows and left a failed job behind a dismissed line. */
+  const saidAnswered = Boolean(rejected.checks_refused_line || rejected.checks_their_words || rejected.checks_human_choice);
+  if ((chosenPair?.back || saidAnswered) && generationFailure instanceof TopOfMindPublicationError) { generationFailure = null; generated = generated.filter(keptWording); modelSaidNoChange = true; }
   // Still nothing after the retry: the current reading stands unchanged.
   if (generationFailure === null && emptyReply) modelSaidNoChange = true;
   // A held lead the reviewer no longer finds supported is let go, like any standing line.

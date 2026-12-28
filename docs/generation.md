@@ -1620,9 +1620,9 @@ the steering for that run, never the reading (savepoint; only the error's
 name is logged).
 
 1. **Selection (code, no model).** A signal cited by a refused line, and by
-   no accepted or corrected line, scores `SELECTION_REFUSED_LINE_MULTIPLIER`
+   no accepted line and none put right since that no, scores `SELECTION_REFUSED_LINE_MULTIPLIER`
    (0.7) of itself. A save in the stored pair of a refused line
-   (`ground_save_ids`), and of no accepted or corrected one, costs its pair
+   (`ground_save_ids`), and of no accepted one or one put right since, costs its pair
    `COLLISION_REFUSED_SAVE_WEIGHT` (0.5) each. Nothing is excluded: the
    person refused a sentence, and the save may still be the one that
    matters. A line written before pairs were stored has no stored saves, so
@@ -1645,7 +1645,9 @@ name is logged).
    wording, or at least `REFUSED_PARAPHRASE_MIN_SHARED` (3) shared concrete
    words covering `REFUSED_PARAPHRASE_MIN_OVERLAP` (0.7) of the shorter of
    the two. A match is refused with the code `refused_line`, and the one
-   existing retry is told why. A line in another script than the refused
+   existing retry is told why. When that retry does no better the run ends
+   as "nothing better came": nothing is published, what stands (or the
+   dismissed line's silence) stays, and no job fails or runs again. A line in another script than the refused
    one shares no words and passes: that case is left to the instruction.
    Words already published are refused only when they are the refused line
    itself, so the gate never empties a standing reading over a resemblance.

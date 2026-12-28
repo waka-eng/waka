@@ -116,9 +116,9 @@ export interface PersonAnswers {
   corrections: Array<{ before: string; after: string }>;
   /** Lines they said no to, newest first, at most `ANSWER_GATE_LINES`. */
   refused: string[];
-  /** Signals cited by a refused line and by no accepted or corrected one. Ids only. */
+  /** Signals cited by a refused line, and by no accepted one or one put right since. Ids only. */
   refusedSignalIds: ReadonlySet<string>;
-  /** Saves a refused line was written from, and no accepted or corrected one. Ids only. */
+  /** Saves a refused line was written from, and no accepted one or one put right since. Ids only. */
   refusedSaveIds: ReadonlySet<string>;
   /** Lines whose latest answer is a plain yes (`true`, no words of their own),
    * newest first, with when they said it. Compared in code only (the hold);
@@ -269,13 +269,14 @@ export async function loadPersonAnswers(db: Db, profileId: string, now: Date,
 
   for (const line of all) if (line.under) signalsOf.set(line.entryId, [line.entryId]);
 
-  // Down-weighted: under a refused line, and under no accepted or corrected one.
+  /* Down-weighted: under a refused line, and under no accepted one, nor one put right
+     SINCE. A line written from the saves they went back to, and refused, is the newest
+     word on those saves: the correction before it no longer speaks for them. */
   const refusedLines = all.filter(line => line.standing === 'refused');
-  const spared = all.filter(line => line.standing !== 'refused');
-  const sparedSignals = new Set(spared.flatMap(line => signalsOf.get(line.entryId) ?? []));
-  const sparedSaves = new Set(spared.flatMap(line => line.saveIds));
-  const refusedSignalIds = new Set(refusedLines.flatMap(line => signalsOf.get(line.entryId) ?? []).filter(id => !sparedSignals.has(id)));
-  const refusedSaveIds = new Set(refusedLines.flatMap(line => line.saveIds).filter(id => !sparedSaves.has(id)));
+  const weighed = (idsOf: (line: Line) => readonly string[]) => new Set(refusedLines.flatMap(no => idsOf(no).filter(id =>
+    !all.some(line => (line.standing === 'accepted' || line.standing === 'corrected' && line.at > no.at) && idsOf(line).includes(id)))));
+  const refusedSignalIds = weighed(line => signalsOf.get(line.entryId) ?? []);
+  const refusedSaveIds = weighed(line => line.saveIds);
 
   /* WHICH WORDS MAY LEAVE. A line is shown to the writer (and compared by
      the gate) only while its support stands or the person kept it, and

@@ -524,3 +524,21 @@ it('5b. erasure: the words stop leaving when a save behind the line goes, and ev
     expect(await loadPersonAnswers(t.db as never, me.profileId, later)).toMatchObject({ refused: [], corrections: [] });
   });
 });
+
+it('12. a line written from the saves they went back to, then dismissed: the no is the newest word on those saves, and a writer with nothing else to say fails nothing', async () => {
+  const me = await teacher(), other = await teacher();
+  await quiet(async info => {
+    for (const who of [me, other]) { await corrected(who); await refresh(who, naming(who, () => FROM_BOTH), new Date(now.getTime() + 120_000)); }
+    await dismiss(me, (await liveLead(me))!.id as string, new Date(now.getTime() + 180_000));
+    const read = await loadPersonAnswers(t.db as never, me.profileId, new Date(now.getTime() + DAY));
+    expect(read.refused).toEqual([FROM_BOTH]);
+    expect([...read.refusedSaveIds].sort()).toEqual([me.saves.rubric, me.saves.home].sort());
+    expect([...read.refusedSignalIds].sort()).toEqual([me.signals.teach, me.signals.family].sort());
+    /* Put right and never refused, the other person's saves weigh what they did. */
+    expect((await loadPersonAnswers(t.db as never, other.profileId, new Date(now.getTime() + DAY))).refusedSaveIds.size).toBe(0);
+    expect(await refresh(me, recordedProvider(me, () => FROM_BOTH), new Date(now.getTime() + DAY))).toMatchObject({ reason: 'no_change' });
+    expect(assessment(info).rejected.checks_human_choice, 'the very words they dismissed').toBeGreaterThan(0);
+    expect(await liveLead(me)).toBeUndefined();
+    expect((await liveLead(other))!.body).toBe(FROM_BOTH);
+  });
+});
