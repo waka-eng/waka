@@ -6,6 +6,7 @@
  * closed a cycle through the signals route once already and left the route
  * unmounted (`test/import-cycles.test.ts`).
  */
+import { together } from './together.js';
 import { and, asc, desc, eq, inArray, isNotNull } from "drizzle-orm";
 
 import { attachments, inspirations, reflections, signalEvidence, signals } from "../db/index.js";
@@ -78,14 +79,14 @@ export async function loadProfileSignalEvidence(
     .orderBy(desc(inspirations.createdAt), asc(inspirations.id));
 
   const reflectionIds = evidenceRows.flatMap((row) => row.quoteReflectionId ? [row.quoteReflectionId] : []);
-  const quotedAnswers = reflectionIds.length ? await db.select({ id: reflections.id, answer: reflections.answer })
-    .from(reflections).where(and(eq(reflections.profileId, input.profileId), inArray(reflections.id, reflectionIds),
-      eq(reflections.skipped, false), isNotNull(reflections.answer))) : [];
-  const answersById = new Map(quotedAnswers.map((row) => [row.id, row.answer ?? ""]));
   const enrichedIds = evidenceRows.filter((row) => row.quoteSource === "enrichment").map((row) => row.inspirationId);
-  const enriched = enrichedIds.length ? await db.select({ inspirationId: attachments.inspirationId, text: effectiveAttachmentText })
+  const [quotedAnswers, enriched] = await together(() => reflectionIds.length ? db.select({ id: reflections.id, answer: reflections.answer })
+    .from(reflections).where(and(eq(reflections.profileId, input.profileId), inArray(reflections.id, reflectionIds),
+      eq(reflections.skipped, false), isNotNull(reflections.answer))) : [],
+    () => enrichedIds.length ? db.select({ inspirationId: attachments.inspirationId, text: effectiveAttachmentText })
     .from(attachments).where(and(eq(attachments.profileId, input.profileId), inArray(attachments.inspirationId, enrichedIds),
-      eq(effectiveAttachmentStatus, "ready"), isNotNull(effectiveAttachmentText))) : [];
+      eq(effectiveAttachmentStatus, "ready"), isNotNull(effectiveAttachmentText))) : []);
+  const answersById = new Map(quotedAnswers.map((row) => [row.id, row.answer ?? ""]));
   // Request-local only: preserve attachment order/first matching quote while
   // avoiding a full attachment-array scan for every evidence row.
   const enrichedByInspiration = new Map<string, string[]>();

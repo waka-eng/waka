@@ -40,11 +40,13 @@
  * output is capped at 1500 tokens (three thoughts read back and marked, readings, at most one
  * question with its options, and at most two links).
  */
-import { and, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import { databaseSqlState } from './error-diagnostics.js';
+import { and, desc, eq, gt, inArray, isNull, lt, ne, sql } from 'drizzle-orm';
 import { attachments, inspirations, profiles, reflections, chatOpenings, saveReactions, signalEvidence } from '../db/index.js';
 import type { getDb } from './db.js';
 import { isSupportedLocale } from './locales.js';
 import type { ModelProvider, SaveReactionInput, SaveReactionResult } from './model-provider.js';
+import { together } from './together.js';
 import { loadSaveMaterials, renderSaveMaterial, type SaveMaterial } from './save-material.js';
 import { saveExcerpt, saveGround, saveVoice, saysNothing } from './save-reaction-material.js';
 import { gateStance } from './save-stance.js';
@@ -81,27 +83,28 @@ const day = (at: Date) => at.toISOString().slice(0, 10);
 export const SAVE_REACTION_MATERIAL_CHARS = 2_400;
 
 /** Every save made before this one, in memory or not. */
-export async function countEarlierSaves(db: Reader, profileId: string, own: { id: string; createdAt: Date }): Promise<number> {
+export async function countEarlierSaves(db: Reader, profileId: string, inspirationId: string): Promise<number> {
   const [row] = await db.select({ count: sql<number>`count(*)::int` }).from(inspirations)
-    .where(and(eq(inspirations.profileId, profileId), or(lt(inspirations.createdAt, own.createdAt), and(eq(inspirations.createdAt, own.createdAt), lt(inspirations.id, own.id)))));
+    .where(and(eq(inspirations.profileId, profileId), madeBefore(db, profileId, inspirationId)));
   return row?.count ?? 0;
 }
+/* Asked of the save itself, so it needs no earlier answer. Their order is the order they were made in, and by id at the same instant. */
+const madeBefore = (db: Reader, profileId: string, inspirationId: string) => sql`(${inspirations.createdAt}, ${inspirations.id}) < (${db.select({ at: sql`made.created_at`, id: sql`made.id` })
+  .from(sql`${inspirations} AS made`).where(sql`made.profile_id = ${profileId}::uuid AND made.id = ${inspirationId}::uuid`)})`;
 
 /** What a reaction is written from, or null for a save it cannot speak about. */
 export async function loadSaveReactionInput(db: Reader, profileId: string, inspirationId: string, findEchoes?: FindEchoes) {
-  const [[profile], [own]] = await Promise.all([
-    db.select({ preferredLocale: profiles.preferredLocale, seasonZone: profiles.seasonZone }).from(profiles).where(eq(profiles.id, profileId)).limit(1),
-    db.select({ id: inspirations.id, createdAt: inspirations.createdAt }).from(inspirations)
-      .where(and(eq(inspirations.profileId, profileId), eq(inspirations.id, inspirationId), isNull(inspirations.memoryExcludedAt))).limit(1),
-  ]);
-  if (!profile || !own) return null;
   /* "One of their first saves" is decided from every earlier save, read or
      not, never from the excerpts that happened to be offered. */
-  const earlierCount = await countEarlierSaves(db, profileId, own);
-  const newest = await db.select({ id: inspirations.id }).from(inspirations)
-    .where(and(eq(inspirations.profileId, profileId), ne(inspirations.id, inspirationId), isNull(inspirations.memoryExcludedAt),
-      or(lt(inspirations.createdAt, own.createdAt), and(eq(inspirations.createdAt, own.createdAt), lt(inspirations.id, own.id)))))
-    .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(SAVE_REACTION_RECENT);
+  const [[profile], [own], earlierCount, newest] = await together(
+    () => db.select({ preferredLocale: profiles.preferredLocale, seasonZone: profiles.seasonZone }).from(profiles).where(eq(profiles.id, profileId)).limit(1),
+    () => db.select({ id: inspirations.id, createdAt: inspirations.createdAt }).from(inspirations)
+      .where(and(eq(inspirations.profileId, profileId), eq(inspirations.id, inspirationId), isNull(inspirations.memoryExcludedAt))).limit(1),
+    () => countEarlierSaves(db, profileId, inspirationId),
+    () => db.select({ id: inspirations.id }).from(inspirations)
+      .where(and(eq(inspirations.profileId, profileId), ne(inspirations.id, inspirationId), isNull(inspirations.memoryExcludedAt), madeBefore(db, profileId, inspirationId)))
+      .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(SAVE_REACTION_RECENT));
+  if (!profile || !own) return null;
   /* Older saves nearest this one by meaning, from across the whole history
      (`save-echoes.ts`); never one already among the recent ones. */
   const found = findEchoes ? await findEchoes({ profileId, inspirationId, savedBefore: echoCutoff(own.createdAt) }) : { older: [], near: [] };
@@ -129,7 +132,10 @@ export async function loadSaveReactionInput(db: Reader, profileId: string, inspi
       .orderBy(desc(inspirations.createdAt)).limit(SAVE_ECHO_BETWEEN_READ);
     returned.set(id, cameBack(echoAt, own.createdAt, found.near.filter(row => row.id !== own.id), between.map(row => row.at)));
   }
-  const materials = await loadSaveMaterials(db, profileId, [own.id, ...recent.map(row => row.id), ...echoIds]);
+  const wanted = [own.id, ...recent.map(row => row.id), ...echoIds];
+  const [materials, held] = await together(() => loadSaveMaterials(db, profileId, wanted),
+    () => db.select({ inspirationId: signalEvidence.inspirationId, signalId: signalEvidence.signalId }).from(signalEvidence)
+      .where(and(eq(signalEvidence.ownerProfileId, profileId), inArray(signalEvidence.inspirationId, wanted))));
   const save = materials.get(own.id);
   if (!save) return null;
   /* A screenshot or a link with nothing read off it yet has nothing to
@@ -164,8 +170,7 @@ export async function loadSaveReactionInput(db: Reader, profileId: string, inspi
      (`save-link.ts`): its own ground, whether it cleared the closeness bar,
      and whether a signal already holds it together with this save. */
   const offered = [...input.recent, ...input.echoes ?? []].map(row => row.id);
-  const evidence = offered.length ? await db.select({ inspirationId: signalEvidence.inspirationId, signalId: signalEvidence.signalId }).from(signalEvidence)
-    .where(and(eq(signalEvidence.ownerProfileId, profileId), inArray(signalEvidence.inspirationId, [own.id, ...offered]))) : [];
+  const evidence = offered.length ? held : [];
   const mine = new Set(evidence.filter(row => row.inspirationId === own.id).map(row => row.signalId));
   const closeIds = new Set([...found.near, ...found.older].map(row => row.id));
   const candidates: SaveLinkCandidate[] = offered.map(id => {
@@ -318,7 +323,7 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
   const line = link && !thoughtJoins ? link.line : thought!.line, cites = link && !thoughtJoins ? [link.to] : thought!.connectsTo;
   /* What they might ask next, only under the thought it was written after. */
   const next = thought && line === thought.line ? gateOpeningAsks(asks, line) : null;
-  return db.transaction(async (tx) => {
+  return whenFree(() => db.transaction(async (tx) => {
     await input.beforeCommit?.(tx);
     /* The save it reacted to is still the save (its words, question,
        answers and what was read off it) and each save it cites still reads
@@ -326,15 +331,18 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
        share locks so an edit cannot slip between the check and the write.
        Otherwise the line is about something gone. */
     const ids = [input.inspirationId, ...cites];
-    const held = await tx.select({ id: inspirations.id }).from(inspirations)
-      .where(and(eq(inspirations.profileId, input.profileId), inArray(inspirations.id, ids), isNull(inspirations.memoryExcludedAt))).for('share');
+    /* One trip: every lock is written before the read it is held for. */
+    const [held, , , material] = await together(
+      () => tx.select({ id: inspirations.id }).from(inspirations)
+        .where(and(eq(inspirations.profileId, input.profileId), inArray(inspirations.id, ids), isNull(inspirations.memoryExcludedAt))).for('share'),
+      () => tx.select({ id: attachments.id }).from(attachments)
+        .where(and(eq(attachments.profileId, input.profileId), inArray(attachments.inspirationId, ids))).for('share'),
+      () => tx.select({ id: reflections.id }).from(reflections)
+        .where(and(eq(reflections.profileId, input.profileId), inArray(reflections.inspirationId, ids))).for('share'),
+      () => loadSaveMaterials(tx, input.profileId, ids));
     if (held.length !== ids.length) return 'skipped';
-    await tx.select({ id: attachments.id }).from(attachments)
-      .where(and(eq(attachments.profileId, input.profileId), inArray(attachments.inspirationId, ids))).for('share');
-    await tx.select({ id: reflections.id }).from(reflections)
-      .where(and(eq(reflections.profileId, input.profileId), inArray(reflections.inspirationId, ids))).for('share');
     const before = fingerprint(loaded.materials, input.inspirationId, cites);
-    const now = fingerprint(await loadSaveMaterials(tx, input.profileId, ids), input.inspirationId, cites);
+    const now = fingerprint(material, input.inspirationId, cites);
     if (!before || before !== now) return 'skipped';
     /* Never replace a stored line: it may have been said, or bound to a chat. */
     const written = await tx.insert(saveReactions).values({ profileId: input.profileId, inspirationId: input.inspirationId, line, connectsTo: cites,
@@ -343,7 +351,26 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
     if (written.length && next) await tx.insert(chatOpenings).values({ profileId: input.profileId, subjectHash: openingSubjectHash('inspiration', input.inspirationId, ''), line, asks: next, inspirationId: input.inspirationId, otherInspirationId: cites[0] ?? null })
       .onConflictDoUpdate({ target: [chatOpenings.profileId, chatOpenings.subjectHash], set: { line, asks: next, answers: null, otherInspirationId: cites[0] ?? null } });
     return written.length ? 'written' : 'skipped';
-  });
+  }));
+}
+
+/* THE LINE WAITS A MOMENT FOR ITS TURN, NOT A QUARTER OF A MINUTE
+   (2026-12-28). The other work a save starts writes this person's memory at
+   the same time, and a row it holds refuses this write at once, on purpose
+   (`assertBackgroundJobOwnership`). The whole job was then put off for fifteen
+   seconds or more, its finished line thrown away and paid for again. The write
+   alone is tried again: a refused one holds nothing and wrote nothing, and
+   every lock and check in it is taken afresh. Reading a save for patterns can
+   hold the memory for five seconds across a slow wire; past eight this is put
+   off as before. */
+const TURNS_MS = [100, 200, 400, 800, 1_500, 2_500, 2_500];
+async function whenFree<T>(write: () => Promise<T>): Promise<T> {
+  for (const wait of TURNS_MS) {
+    try { return await write(); }
+    catch (error) { if (databaseSqlState(error) !== '55P03') throw error; }
+    await new Promise(done => setTimeout(done, wait));
+  }
+  return write();
 }
 
 /** What `askWithheld` decides from: the earlier questions, the saves since
@@ -365,12 +392,12 @@ async function readAskHistory(db: Reader, profileId: string, inspirationId: stri
 }
 
 export async function readSaveReaction(db: Reader, profileId: string, inspirationId: string) {
-  const [row] = await db.select({ line: saveReactions.line, connectsTo: saveReactions.connectsTo, question: saveReactions.question,
+  const [row] = await db.select({ line: saveReactions.line, connectsTo: saveReactions.connectsTo, held: heldOf(profileId), question: saveReactions.question,
     options: saveReactions.options, answeredAt: saveReactions.answeredAt }).from(saveReactions)
     .where(and(eq(saveReactions.profileId, profileId), eq(saveReactions.inspirationId, inspirationId))).limit(1);
   if (!row) return null;
-  const { question, options, answeredAt, ...rest } = row;
-  return { ...rest, connectsTo: await stillHeld(db, profileId, row.connectsTo), ask: openAsk({ question, options, answeredAt }) };
+  const { question, options, answeredAt, held, ...rest } = row;
+  return { ...rest, connectsTo: row.connectsTo.filter(id => held.includes(id)), ask: openAsk({ question, options, answeredAt }) };
 }
 
 /**
@@ -380,13 +407,8 @@ export async function readSaveReaction(db: Reader, profileId: string, inspiratio
  * written is not offered: the line keeps its words, the citation goes.
  * Read in the order the line cited them.
  */
-async function stillHeld(db: Reader, profileId: string, cited: readonly string[]): Promise<string[]> {
-  if (!cited.length) return [];
-  const held = await db.select({ id: inspirations.id }).from(inspirations)
-    .where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, [...cited]), isNull(inspirations.memoryExcludedAt)));
-  const ids = new Set(held.map(row => row.id));
-  return cited.filter(id => ids.has(id));
-}
+const heldOf = (profileId: string) => sql<string[]>`coalesce((SELECT jsonb_agg(kept.id) FROM ${inspirations} AS kept
+  WHERE kept.profile_id = ${profileId}::uuid AND kept.id = ANY(${sql`${sql.identifier('save_reactions')}.${sql.identifier('connects_to')}`}) AND kept.memory_excluded_at IS NULL), '[]'::jsonb)`;
 
 /**
  * ═══ A LINE THAT LANDED AFTER THEY MOVED ON (founder, 2026-11-28) ═══════
@@ -398,7 +420,7 @@ async function stillHeld(db: Reader, profileId: string, cited: readonly string[]
 export const LATE_LINE_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 export async function readUnsaidReaction(db: Reader, profileId: string, now = new Date()) {
-  const [row] = await db.select({ inspirationId: saveReactions.inspirationId, line: saveReactions.line, connectsTo: saveReactions.connectsTo, text: inspirations.text,
+  const [row] = await db.select({ inspirationId: saveReactions.inspirationId, line: saveReactions.line, connectsTo: saveReactions.connectsTo, held: heldOf(profileId), text: inspirations.text,
     question: saveReactions.question, options: saveReactions.options, answeredAt: saveReactions.answeredAt })
     .from(saveReactions)
     .innerJoin(inspirations, and(eq(inspirations.profileId, saveReactions.profileId), eq(inspirations.id, saveReactions.inspirationId)))
@@ -406,8 +428,8 @@ export async function readUnsaidReaction(db: Reader, profileId: string, now = ne
       gt(inspirations.createdAt, new Date(now.getTime() - LATE_LINE_WINDOW_MS))))
     .orderBy(desc(saveReactions.createdAt), desc(saveReactions.inspirationId)).limit(1);
   if (!row) return null;
-  const { question, options, answeredAt, ...rest } = row;
-  return { ...rest, connectsTo: await stillHeld(db, profileId, row.connectsTo), ask: openAsk({ question, options, answeredAt }) };
+  const { question, options, answeredAt, held, ...rest } = row;
+  return { ...rest, connectsTo: row.connectsTo.filter(id => held.includes(id)), ask: openAsk({ question, options, answeredAt }) };
 }
 
 /** The question still open on a reaction: asked, and not yet answered. */

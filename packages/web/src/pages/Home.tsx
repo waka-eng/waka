@@ -1640,6 +1640,9 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
       already in `draft`, and `linkText` is only ever set while the restored
       link field is open. */
   const composerHasWords = Boolean(draft.trim() || inputMedia.length || (composerDraft.draft.linkText ?? '').trim());
+  /* Words are being written: what a save must know first is asked now, not at the press. */
+  const prepareSave = inspirationSave.prepare;
+  useEffect(() => { if (composerHasWords && phase === 'ready' && !offline) prepareSave(); }, [composerHasWords, phase, offline, prepareSave]);
   /* the words where a callback can reach them without re-binding per keystroke */
   const draftRef = useRef("");
   draftRef.current = draft;

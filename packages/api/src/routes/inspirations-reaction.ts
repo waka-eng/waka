@@ -62,6 +62,7 @@ import { markReactionAnswered, markReactionSaid, pickedAnswer, readSaveReaction,
 import { readReactionAsks } from "../lib/chat-openings.js";
 import { recordSaveMoment } from "../lib/save-moment.js";
 import { readCloseSaves, readLooking, readSaveLink, readSaveMoment, standingThought, type SaveMomentOutcome } from "../lib/save-close.js";
+import { together } from "../lib/together.js";
 import { emitOperationalMetric } from "../lib/operational-metrics.js";
 import { reflectionSelection, serializeReflection } from "./inspirations-serialization.js";
 import { resolveTargetProfile } from "./inspirations-tenancy.js";
@@ -168,24 +169,27 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
     const target = await resolveTargetProfile(db, c.get("session"), query.data.profile, "read");
     if (!target.ok) return c.json(target.body, target.status);
     const id = idCheck.data.toLowerCase();
-    const [save] = await db.select({ id: inspirations.id, source: inspirations.source, excluded: inspirations.memoryExcludedAt }).from(inspirations)
-      .where(and(eq(inspirations.profileId, target.profileId), eq(inspirations.id, id))).limit(1);
+    /* Three facts about one save of theirs, none waiting on another (each names the owner itself).
+       The job is read before the line: a line written in between is found, never missed. */
+    const [[save], [job], reaction] = await together(() => db.select({ id: inspirations.id, source: inspirations.source, excluded: inspirations.memoryExcludedAt }).from(inspirations)
+      .where(and(eq(inspirations.profileId, target.profileId), eq(inspirations.id, id))).limit(1),
+      () => db.select({ status: backgroundJobs.status }).from(backgroundJobs)
+        .where(and(eq(backgroundJobs.profileId, target.profileId), eq(backgroundJobs.idempotencyKey, saveReactionJobKey(target.profileId, id)))).limit(1),
+      () => readSaveReaction(db, target.profileId, id));
     if (!save) return c.json({ error: "Inspiration not found" }, 404);
-    const reaction = await readSaveReaction(db, target.profileId, id);
     /* Out of memory: nothing is looked for, and nothing is said. */
     if (save.excluded && !reaction) return c.json({ phase: "none" as const }, 200);
     if (reaction) {
-      const moment = await readSaveMoment(db, target.profileId, id, reaction);
+      const [moment, alone, next] = await together(() => readSaveMoment(db, target.profileId, id, reaction),
+        () => standingThought(db, target.profileId, id, reaction), () => readReactionAsks(db, target.profileId, id, reaction.line));
       /* ONE THING: a question never stands beside an earlier save. */
       /* A thought about this save alone (founder, 2026-12-28): said when no
          earlier save carries a line of its own. */
-      const thought = moment.link?.why ? null : await standingThought(db, target.profileId, id, reaction);
+      const thought = moment.link?.why ? null : alone;
       /* What they might ask next, under the line it was written after and no other. */
-      const asks = (thought ?? moment.link?.why) === reaction.line ? await readReactionAsks(db, target.profileId, id, reaction.line) : null;
+      const asks = (thought ?? moment.link?.why) === reaction.line ? next : null;
       return c.json({ phase: "ready" as const, outcome: moment.outcome, link: moment.link, ...(thought ? { thought } : {}), ...(asks ? { asks } : {}), ask: moment.link ? null : reaction.ask, ...(moment.own ? { own: moment.own } : {}) }, 200);
     }
-    const [job] = await db.select({ status: backgroundJobs.status }).from(backgroundJobs)
-      .where(and(eq(backgroundJobs.profileId, target.profileId), eq(backgroundJobs.idempotencyKey, saveReactionJobKey(target.profileId, id)))).limit(1);
     /* The save decided at save time whether it gets a line: no job means
        none is coming. A job waiting for its read is still pending. */
     /* What is not known yet is left out, not sent as null. */
