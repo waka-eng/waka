@@ -4,7 +4,7 @@ import { sameWords } from '../lib/same-words';
 import {chatOnSubject} from '../lib/chat-subjects';
 import { startJourney } from '../lib/journey-performance';
 import { AskWords, ReadingBubbleText, BubbleFoot, type BubbleRow } from '../components/ReadingBubbleText';
-import { PrincipleQuestion } from '../components/PrincipleQuestion';
+import { PrincipleQuestion, type PrincipleOnward } from '../components/PrincipleQuestion';
 import { usePrincipleCohort } from '../lib/use-principle-cohort';
 import { takeHandedToHome } from '../lib/bar-handoff';
 import { chooseCohortForSave, placeChosenSave, takeCohortChoice } from '../lib/cohort-placement';
@@ -97,7 +97,7 @@ import { createConversation, listConversations } from "../lib/api/conversations"
 import { useChatStands } from "../lib/chat-stands";
 import { DialogSurface } from "../components/DialogSurface";
 import { SurfaceHeader, useNativeBack } from "../components/SurfaceHeader";
-import { principleAnswers, principleSaves } from "../components/PrincipleEvidence";
+import { principleAnswers, principleSaves, strainingSave } from "../components/PrincipleEvidence";
 import { Link, useNavigate } from "react-router-dom";
 import { useViewNavigation } from '../lib/use-view-navigation';
 import { EMPTY_VIEW, readViewLocation, resolveViewWall, viewHref, type ViewLocation, type ViewOpen } from '../lib/view-location';
@@ -8760,10 +8760,19 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (said) return { said, label: say("worldAskHear"), run: () => chatOnPrinciple(pr, said) };
     return askUnder(pr.statement, pr.asks, next => chatOnPrinciple(pr, next)) ?? { label: say("worldPrincipleTalk"), run: () => chatOn({}, pr.id) };
   };
+  /** Where a yes leads: the day of theirs that went another way, else the principle's one way on. */
+  const afterYes = (asked: ApiPrinciple): PrincipleOnward | null => {
+    if (offline) return null;
+    const pr = principleRows.find(row => row.id === asked.id) ?? asked, against = strainingSave(pr, principleSaves(pr, principleSaveCard));
+    if (against) return { of: say("worldPrincipleAnotherWay"), says: against.words, row: { label: say("worldPrincipleSideBySide"), run: () => openLine(principleLine(pr)) } };
+    const next = principleAsk(pr)!;
+    return { says: next.said ?? pr.statement, row: { label: next.label, chat: true, run: next.run } };
+  };
   const principleLine = (pr: ApiPrinciple, beside?: { above?: string; below?: string }): LineContent => {
     const move = (past: string) => { movePrinciple(pr.id, past); viewNavigation.closePrinciple(); };
-    const answers = principleAnswers(pr);
-    return { id: pr.id, line: pr.statement, first: true, saves: inOrder(principleSaves(pr, principleSaveCard)),
+    const answers = principleAnswers(pr), all = principleSaves(pr, principleSaveCard), against = strainingSave(pr, all);
+    return { id: pr.id, line: pr.statement, first: true, saves: inOrder(all.filter(save => save !== against)),
+      ...(against ? { against: { title: say("worldPrincipleAnotherWay"), save: against } } : {}),
       facts: principleFacts(pr), field: editPrinciple(pr) ?? undefined,
       after: answers.length ? <ReviewEvidence rows={answers} locale={locale} /> : undefined,
       ask: storageScope && !offline ? principleAsk(pr) : undefined,
@@ -10773,7 +10782,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
             /* "IS THIS YOU?", in the reading's place (see `principleAsks`). */
             <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
               <span className="jar-char-bubble-body">
-                <PrincipleQuestion key={askedPrinciple.id} row={askedPrinciple} locale={locale} profileId={askingProfileId} variant="bubble" onAnswered={reloadPrinciples} onFrom={pageFrom(askedLine(askedPrinciple))} />
+                <PrincipleQuestion key={askedPrinciple.id} row={askedPrinciple} locale={locale} profileId={askingProfileId} variant="bubble" onAnswered={reloadPrinciples} onFrom={pageFrom(askedLine(askedPrinciple))} onward={afterYes(askedPrinciple)} />
               </span>
             </div>
           ) : null}
@@ -13143,7 +13152,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         /* Always the plain act here (audit, 2026-11-26: "Continue draft" on
            Principles read like a bug); the notepad still opens on the draft. */
         newSaveLabel={say('worldDockSaves')}
-        onAnswered={reloadPrinciples} askedFrom={row => pageFrom(askedLine(row))}
+        onAnswered={reloadPrinciples} askedFrom={row => pageFrom(askedLine(row))} afterYes={atWall.kind === 'agent' ? undefined : afterYes}
         onClose={closePage} gesture={principlesCrossing || openPrinciple ? null : viewNavigation.href}
         /* Its page is over this one: "<" there comes back here. */
         openId={pick} latest={principlesRead ? principleRows : null}

@@ -1,4 +1,5 @@
 import type { ApiPrinciple } from "../lib/api/principles";
+import { readingWords, sameStem } from "../lib/same-thought";
 import type { GroundSaveCard } from "./GroundSaves";
 
 /** A display excerpt, never a rewrite of the saved statement or its evidence. */
@@ -65,6 +66,26 @@ export function principleSaves(row: Pick<ApiPrinciple, "statement" | "citedSigna
     cards.push({ id, words, photoId, savedAt: example.createdAt });
   }
   return cards;
+}
+
+/**
+ * A DAY OF THEIR OWN THAT WENT ANOTHER WAY (first-week audit, 2026-12-28).
+ * WAKA never argues against a principle: "it reveals, it never prescribes".
+ * What it may do is show one of their own inspirations that is an exception to
+ * it. That is known only where the sentence was written with one
+ * (`unlessWhen`), which the writer may name only when a cited inspiration
+ * shows it, and which code and a second reader both checked. This finds the
+ * one that says it, by the exception's own words. Not said when no single one
+ * does, when the words were theirs to begin with, or once it is rewritten.
+ */
+export function strainingSave(row: Pick<ApiPrinciple, "unlessWhen" | "chosenOverByOwner" | "supportChanged">, saves: readonly GroundSaveCard[]): GroundSaveCard | null {
+  const words = [...new Set(readingWords(row.unlessWhen ?? ""))];
+  if (!words.length || row.chosenOverByOwner || row.supportChanged) return null;
+  const says = saves.filter(save => {
+    const own = readingWords(save.words), shared = words.filter(word => own.some(other => sameStem(word, other))).length;
+    return shared === words.length || shared >= 2 && shared / words.length >= 0.6;
+  });
+  return says.length === 1 && !says[0]!.id.startsWith("words:") ? says[0]! : null;
 }
 
 /** What the person wrote in an answer, not an inspiration: it keeps its own

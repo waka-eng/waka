@@ -71,6 +71,10 @@ async function settle(ms = 100, turns = 8) { for (let turn = 0; turn < turns; tu
 const askedOnHome = () => [...world!.container.querySelectorAll<HTMLElement>('.jar-char-bubble [data-principle-question]')].map(node => node.dataset.principleQuestion);
 const askedInPrinciples = () => [...world!.container.querySelectorAll<HTMLElement>('.waka-held-asks [data-principle-question]')].map(node => node.dataset.principleQuestion);
 const press = async (selector: string) => { await act(async () => { world!.container.querySelector<HTMLButtonElement>(selector)!.click(); }); await settle(); };
+/** What the bubble says after the second answer, and the rows under it. */
+const onward = () => { const node = world!.container.querySelector('.jar-char-bubble [data-principle-onward]');
+  return node && { says: node.querySelector('.jar-char-bubble-reading')!.textContent, rows: [...node.querySelectorAll('button')].map(button => button.textContent) }; };
+const elsewhere = async () => { await act(async () => { document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })); }); await settle(); };
 /** Home opened again: back from the background. */
 const reopen = async () => { await act(async () => { document.dispatchEvent(new Event('visibilitychange')); }); await settle(); };
 
@@ -106,9 +110,43 @@ it('after a yes the bubble keeps the sentence for one optional press, then the v
   expect([...bubble.querySelectorAll('button')].map(button => button.textContent)).toEqual(['I knew this', "I hadn't seen this"]);
   await press('.jar-char-bubble [data-answer="new"]');
   expect(answerFeedbackNovelty).toHaveBeenCalledWith('verdict-1', 'new');
+  /* 2026-12-28: that answer is a measure of ours, so the bubble goes on once more; no question is written yet, so it offers the talk. */
+  expect(onward()).toEqual({ says: 'Sentence sharp.', rows: ['Talk about this'] });
+  await elsewhere();
   expect(askedOnHome()).toEqual([]);
   await reopen();
   expect(askedOnHome()).toEqual(['a']);
+});
+
+/* WHAT A YES LEADS TO IS THEIRS (first-week audit, 2026-12-28). */
+const strained = (over: Partial<ApiPrinciple> = {}): ApiPrinciple => ({ ...row('eat', 1), chosenOver: 'the counter', unlessWhen: 'when I am starving', citedSignals: [{ id: 's', statement: 'Meals',
+  examples: [{ text: 'Set the table for one tonight.', createdAt: '2026-12-02T00:00:00Z', inspirationId: 'table' }, { text: 'Starving, so I ate at the counter.', createdAt: '2026-12-09T00:00:00Z', inspirationId: 'counter' }] }], ...over });
+const sayYes = async (then: 'knew' | 'new' = 'knew') => {
+  vi.mocked(createFeedback).mockImplementationOnce(async input => {
+    server.rows = server.rows.map(item => item.id === input.targetId ? { ...item, proposed: undefined, heldSince: '2026-12-27T00:00:00Z' } : item);
+    return { id: 'verdict-3' } as never;
+  });
+  await press('.jar-char-bubble [data-answer="yes"]'); await press(`.jar-char-bubble [data-answer="${then}"]`);
+};
+it('a yes is followed by the one day of theirs that went another way, in its own words, and the row puts it beside the principle', async () => {
+  server.rows = [strained()];
+  world = await mountWorld(FACTS); await settle(); await sayYes();
+  expect(onward()).toEqual({ says: 'Starving, so I ate at the counter.', rows: ['See it beside the principle'] });
+  expect(world.container.querySelector('.jar-char-bubble [data-ground-save]'), 'the bubble held a card').toBeNull();
+  await press('.jar-char-bubble [data-principle-onward] button');
+  const page = document.querySelector('.waka-over--line')!;
+  expect(page.querySelector('.waka-line-said')?.textContent).toBe('Sentence eat.');
+  expect([...page.querySelectorAll('[data-against], [data-ground-save]')].map(node => node.getAttribute('data-ground-save') ?? node.textContent)).toEqual(['table', 'But this day went another way', 'counter']);
+});
+it.each([
+  ['no exception was ever shown', { unlessWhen: null }],
+  ['none of theirs says it', { unlessWhen: 'when guests come over' }],
+  ['the words are their own', { chosenOverByOwner: true }],
+  ['its support changed', { supportChanged: true }],
+])('WAKA stays quiet about another way when %s, and their next question comes instead', async (_why, over) => {
+  server.rows = [strained({ asks: ['What does a table change?'], ...over })];
+  world = await mountWorld(FACTS); await settle(); await sayYes('new');
+  expect(onward()).toEqual({ says: 'What does a table change?', rows: ['Hear the answer'] });
 });
 
 it('never asks right after a save: the question waits for the next time home is opened', async () => {
@@ -167,6 +205,9 @@ it('after a yes in the Principles place the sentence is shown once: in the bubbl
   expect(listed(), 'the sentence stood in the bubble and in the list at once').toEqual(['Sentence held.']);
   await press('.waka-held-asks [data-answer="knew"]');
   expect(answerFeedbackNovelty).toHaveBeenCalledWith('verdict-2', 'knew');
+  expect(world.container.querySelector('.waka-held-asks [data-principle-onward]'), 'the yes led nowhere').not.toBeNull();
+  expect(listed(), 'the sentence stood in the bubble and in the list at once').toEqual(['Sentence held.']);
+  await elsewhere();
   expect(askedInPrinciples()).toEqual([]);
   expect(listed()).toEqual(['Sentence held.', 'Sentence a.']);
 });

@@ -2887,6 +2887,14 @@ the line stays crossed out, on home, on its page, and for an early guess. The pu
 and chat stop using the crossed line too. Held by `person-answers.db` and
 `reading-not-quite`.
 
+And: **a yes was answered with a survey.** After 맞아요 to a principle the bubble asked
+알던 거예요 / 처음 알았어요 and then went away. That question is a measure of ours (goal
+`principles-find-people`, phase 3) and stays, but it may not be the last thing. The class:
+**a question asked for WAKA's sake, with nothing after it for the person's.** The same
+bubble now goes on once: to a day of their own that went another way, in its own words,
+where one is known; else to their next question. WAKA does not argue the other side: with
+no such day it is quiet about it. Held by `principle-question-home`.
+
 ---
 
 ## Law 11 — Under a statement about the person, the controls answer it; they never administer it

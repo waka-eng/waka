@@ -59,6 +59,8 @@ export interface LineContent {
   first?: boolean;
   /** Quiet facts about it, under the statement. */
   facts?: ReactNode;
+  /** One of them that went another way (`strainingSave`), under its own name. */
+  against?: { title: string; save: GroundSaveCard };
   /** Their own words that are not an inspiration (an answer they once wrote). */
   after?: ReactNode;
   /** The statement as a field, in the page's place while it is being written. */
@@ -105,6 +107,7 @@ export function LinePage({ content, arrives, locale, asking, gesture = null, onO
       {row(save, pair && at === 1)}
     </Fragment>)}
   </ul> : null;
+  const against = content?.against ? <><h2 className="waka-line-title" data-against="">{content.against.title}</h2><ul className="waka-line-froms">{row(content.against.save, false)}</ul></> : null;
   const stem = <i className="waka-line-stem" aria-hidden="true" />;
   const said = content ? <>{content.old ? <del className="waka-line-old" lang={textLang(content.old)}>{content.old}</del> : null}<p className="waka-line-said" lang={textLang(content.line)}>{content.line}</p></> : null;
   return <div className="waka-page">
@@ -113,7 +116,7 @@ export function LinePage({ content, arrives, locale, asking, gesture = null, onO
       {content?.first ? null : title}
       <div className="waka-line-body">{!content ? <span className="waka-line-column" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i /><i /><i /></span><span className="sr-only">{say('worldSourceChecking')}</span></span>
         : content.field ? <div className="waka-line-column waka-line-field">{content.field}</div>
-        : content.first ? <div className="waka-line-column">{said}{content.facts}{froms || content.after ? <>{stem}{title}{froms}{content.after}</> : null}</div>
+        : content.first ? <div className="waka-line-column">{said}{content.facts}{froms || content.after ? <>{stem}{title}{froms}{content.after}</> : null}{against}</div>
         : <div className="waka-line-column">{froms ? <>{froms}{stem}</> : null}{said}</div>}</div>
       {content?.confirm && !content.field ? <div className="waka-line-asks">{content.confirm}</div> : !content?.field && (content?.ask || content?.aside) ? <div className="waka-line-asks">
         {content.ask?.said ? <p className="waka-line-next" lang={textLang(content.ask.said)}>{content.ask.said}</p> : null}
