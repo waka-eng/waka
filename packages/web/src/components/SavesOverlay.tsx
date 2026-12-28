@@ -1886,14 +1886,14 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                    quiet line that says so, never passed off as matches. */
                 <>
                   {shown.some(row => !search.meaning.includes(row.id)) ? <ArchiveDays rows={shown.filter(row => !search.meaning.includes(row.id))} now={now} locale={locale} onOpen={pressNote}
-                    pinned={pinned} onActiveMonth={setActiveMonth} /> : null}
+                    pinned={pinned} found={Boolean(query.trim())} onActiveMonth={setActiveMonth} /> : null}
                   <p className="waka-over-status waka-search-meaning">{say('worldSearchCloseInMeaning')}</p>
                   <ArchiveDays rows={shown.filter(row => search.meaning.includes(row.id))} now={now} locale={locale} onOpen={pressNote}
-                    pinned={pinned} onActiveMonth={setActiveMonth} />
+                    pinned={pinned} found={Boolean(query.trim())} onActiveMonth={setActiveMonth} />
                 </>
               ) : (
                 <ArchiveDays rows={shown} now={now} locale={locale} onOpen={pressNote}
-                  pinned={pinned} onActiveMonth={setActiveMonth} />
+                  pinned={pinned} found={Boolean(query.trim())} onActiveMonth={setActiveMonth} />
               )}
               <div ref={endOfList} className="waka-days-end" aria-hidden="true" />
               {addressError ? <p className="waka-over-status" role="alert">{say('worldNoteOpenFailed')} <button type="button" onClick={() => setAddressAttempt(value => value + 1)}>{say('worldRetry')}</button></p> : null}

@@ -249,6 +249,12 @@ Matters less, standing back. A step that goes nowhere is still not drawn.
 on the right"). Where else: none left; a save's and a line's other acts are a
 ⋯ whose rows are words. Held by `test/home-navigation.test.tsx`.
 
+2026-12-28, the same walk, a search on a phone. The field stands where the
+month's name was, so a save found in October said "14일 (수)" and nothing else,
+in December. While there are words in the field the first month is named in
+the thread, as the later ones always were; a desk kept its month and needed
+nothing. Held by `test/archive-days.test.tsx`.
+
 ## Law 2 — Every surface you can enter has a visible way out, and it costs one press
 
 > *"after I click on it, I feel like I'm lost how to go back to the previous screen"*

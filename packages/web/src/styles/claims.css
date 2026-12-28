@@ -4397,10 +4397,6 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
   display: grid;
   gap: var(--sp-4);
 }
-/* Trash opened over the saves is this page as a surface of its own: the
-   whole window, not a surface's 100dvh less 48px (2026-12-28). */
-.waka-account[data-jar-surface] { max-height: none; border: 0; border-radius: 0; }
-.waka-account .waka-settings-section > .waka-settings-note > .waka-over-clear { font-size: inherit; }
 
 /**
  * ONE RAMP, AND IT IS THE RAMP.
@@ -5346,6 +5342,9 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
   display: flex;
   flex-direction: column;
   gap: var(--sp-4);
+  /* Trash over the saves is this page as a surface of its own: the whole
+     window, not a surface's 100dvh less 48px (2026-12-28). */
+  max-height: none;
 }
 
 .waka-account-name {
@@ -5751,7 +5750,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 .waka-account .waka-settings-row[data-settings-commit]:disabled { opacity: var(--act-off); cursor: default; }
 /* What stands under a group (what a password change does elsewhere, what
    was just done, a trouble) is the small step, on the rows' inset. */
-.waka-account .waka-settings-section > .waka-settings-note { font-size: var(--t-ui); }
+.waka-account .waka-settings-section > .waka-settings-note, .waka-account .waka-settings-section > .waka-settings-note > .waka-over-clear { font-size: var(--t-ui); }
 /* ═══ A WORD THAT CAN BE PRESSED ANSWERS IN LIGHT, NOT A LINE (founder,
    2026-11-27: "dont underline the buttons") ═══ Every word button that sat
    in a sentence wearing an underline (Try again, Undo, Retry, Start again,

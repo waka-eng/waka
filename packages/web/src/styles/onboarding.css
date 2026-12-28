@@ -420,7 +420,7 @@
 .onb .onb-ways:has(.login-recover) > .onb-ways-hint:not([data-kakao-hint]) { display: none; }
 .onb-well-label { display: block; width: 100%; }
 /* the air the email form keeps between its last field and its pebble */
-form > .onb-well-label { margin-bottom: 22px; }
+form > .onb-well-label { margin-bottom: var(--sp-22); }
 
 /* ─── WORDS TO READ, IN THE CREATURE'S PLACE (`Door.tsx`, 2026-12-26) ───
    A notice somebody says yes to, or steps to follow. A bubble cannot hold
