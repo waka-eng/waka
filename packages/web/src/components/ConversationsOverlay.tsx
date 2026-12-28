@@ -356,7 +356,7 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
               WHAT IS STILL ITS OWN, because a chat is not a save: today and
               yesterday are words, a row says its hour, and a row can be
               erased. */
-          <nav className="chat-list-months" aria-label={title}
+          <nav aria-label={title}
             onPointerDown={() => {
               pressedAt.current = performance.now();
               pressClosed.current = menuOpen.current || pressedAt.current - closedAt.current < SAME_PRESS_MS;
