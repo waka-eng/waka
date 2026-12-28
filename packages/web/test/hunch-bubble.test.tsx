@@ -220,6 +220,23 @@ it('keeps a guess while its page is open and while it is being corrected, and le
   expect(bubble(), 'another guess was put up to be corrected').not.toContain('You keep going back to the water');
 });
 
+it('a newer guess that lands while they say what is closer does not take the question away', async () => {
+  world = await mountWorld(FACTS); await settle();
+  await pressHomeBar(world.container, 'Save an inspiration'); await settle();
+  const words = world.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text')!;
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(words, 'The river again.'); words.dispatchEvent(new Event('input', { bubbles: true })); });
+  await settle();
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.waka-dock-save')!.click());
+  for (let turn = 0; turn < 28 && !bubble().includes('Two of your saves'); turn += 1) await settle(125);
+  await more(); await act(async () => row_('Not quite')!.click()); await settle();
+  const asked = vi.mocked(fetchHunch).mock.calls.length;
+  HUNCH.now = { id: 'h4', body: 'You keep going back to the water. Am I close?', inspirationIds: ['river'], status: 'pending' };
+  await settle(1000);
+  expect(vi.mocked(fetchHunch).mock.calls.length, 'nothing was asked, so this proves nothing').toBeGreaterThan(asked);
+  expect(world.container.querySelector('.waka-home-bar-answer-field'), 'the answer they were writing was taken away').not.toBeNull();
+  expect(bubble()).toContain('Two of your saves are about leaving somewhere');
+});
+
 /* The choice outlived its dot (review, 2026-12-28): answered, and the guess read on its page, the next question was up with no press. */
 it('does not put the next question up by itself after the one they chose was answered', async () => {
   const review = { id: '66666666-6666-4666-8666-666666666666', text: 'Build a business I can run alone.', kind: 'note', createdAt: '2026-08-01T12:00:00Z', sourceRevision: '3', reviewVersion: 0, memoryExcludedAt: null, reviewAfter: null, attachmentLabel: null, photoId: null, labelType: null };

@@ -500,11 +500,9 @@ describe('the page spends nothing', () => {
     }
   });
   it('reads the earlier save with a plain GET only', () => {
-    const home = source('pages/Home.tsx');
-    const at = home.indexOf('"the experience project right after someone saves');
-    expect(at, 'the after-save block moved').toBeGreaterThan(0);
-    const block = home.slice(at, home.indexOf('const keptMoment', at));
-    const calls = [...block.matchAll(/\b(fetch|create|update|post|request|ask|derive|generate)[A-Z]\w*\(/g)].map(match => match[0]);
+    /* The looking moved out of Home into one list (`lib/kept-lines`, 2026-12-28); Home itself asks nothing about it. */
+    const calls = [...source('lib/kept-lines.ts').matchAll(/\b(fetch|create|update|post|request|ask|derive|generate)[A-Z]\w*\(/g)].map(match => match[0]);
+    expect(source('pages/Home.tsx'), 'a second place looks for what was said').not.toMatch(/fetchSaveReaction\(/);
     expect([...new Set(calls)]).toEqual(['fetchSaveReaction(']);
   });
 });

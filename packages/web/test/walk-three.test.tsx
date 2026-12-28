@@ -147,9 +147,11 @@ it("the creature stands where home stands it for a review sitting, and the glass
 
 it("with nothing saved the creature has one line, and one line draws no dots", () => {
   const home = bare(read("pages/Home.tsx"));
-  /* 2026-12-28: a save's settled moment may stand first, so the list is built in a few lines; without one
-     (`keptPlace` null) and with nothing saved, every part of it but the reading is empty. */
-  expect(home).toMatch(/promptLines = useMemo<CompanionPrompt\[\]>\(\(\) => \{\s*if \(correcting\) return \['reading'\];\s*const first = keptPlace === 'first' \? \['kept' as const\] : \[\];\s*if \(refused\) return \[\.\.\.first, 'refused'\];\s*return \[\.\.\.first, \.\.\.\(keptPlace && keptIsFirstLine \? \[\] : \['reading' as const\]\),/);
+  /* 2026-12-28: a save's settled moment may stand first, so the list is built in a few lines; with nothing
+     saved no moment stands (`keptStands` empty), and every part of it but the reading is empty. */
+  expect(home).toMatch(/promptLines = useMemo<CompanionPrompt\[\]>\(\(\) => \{\s*if \(correcting\) return \['reading'\];\s*const first = keptStands\.filter\(row => !row\.after\)\.map\(keptKey\);\s*if \(refused\) return \[\.\.\.first, 'refused'\];\s*return \[\.\.\.first, \.\.\.\(keptIsFirstLine \? \[\] : \['reading' as const\]\),/);
+  expect(home, "the reading can go with no moment standing first").toMatch(/keptIsFirstLine = Boolean\(firstSaid && keptWordsSaid\.some\(/);
+  expect(home).toMatch(/keptWordsSaid = useMemo\(\(\) => keptStands\.map\(/);
   expect(home).toMatch(/homeChromeShown && promptLines\.length > 1 \?/);
 });
 

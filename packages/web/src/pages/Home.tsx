@@ -2308,7 +2308,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
          the guess then took its place. */
       void fetchHunch({ profile: hunchProfile }).then(next => {
         if (run !== hunchPolls.current) return;
-        if (next && next.id !== notId) { if (guessRead.current) nextGuess.current = next; else { nextGuess.current = null; setHunch(next); } setHunchStep(null); return; }
+        if (next && next.id !== notId) { if (guessRead.current) nextGuess.current = next; else { nextGuess.current = null; setHunch(next); setHunchStep(null); } return; }
         if (!next && notId === null) setHunch(null);
         again();
       }).catch(again).finally(() => setHunchAsked(true));

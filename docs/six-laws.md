@@ -3842,6 +3842,20 @@ page's light between them (it pushed WAKA down on a phone). REPLACES the sentenc
 what WAKA does. Told once a visit; still, it is all there at once. Held by `first-run` and
 `onboarding-intro-skip`.
 
+**2026-12-28, a line lost, wrong or unpressed (found by a review of the stays above).**
+**Law 6.** The line that stays could still go: a waiting save that landed took its place for
+good, one that landed on a phone in a pocket was marked as said and cleared by morning, and
+one bad request ended the looking on a lesser line and spent the real one. It could stand
+wrongly, about a save since edited or left out. And a choice outlived its dot, so the next
+line of that kind came up with no press. **The class: a fact about the request, the clock or
+the arrival, taken for a fact about the person.** What came by itself is always a later dot;
+said means it was on a screen they had in front of them, in those words; a line whose save
+changed is asked about again and stays only if it still holds; what is chosen ends with its
+dot. A guess is held while its page is open and while they say what is closer. A later day
+opens on a statement even when a newer thought asks. One list holds it (`kept-lines`). Held
+by `kept-lines`, `kept-bubble`, `hunch-bubble`, `inspiration-review`, `held-lead`, `api`,
+`save-reactions.db` and `save-close.db`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
