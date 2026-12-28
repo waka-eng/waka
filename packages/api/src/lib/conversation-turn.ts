@@ -54,6 +54,13 @@ export const leansOnEarlier = (text: string): boolean => {
   return move === 'short' || move === 'no' && (text.match(/[\p{L}\p{N}]+/gu)?.length ?? 0) <= 3;
 };
 
+/* NOT A TALK TO LEAD. "죽고 싶어" is four letters, and every rule here would have
+   met it with a thought to argue with. When they write of dying or of hurting
+   themselves, and for the turns just after, all of this steps aside. */
+const HEAVY = /\b(?:kill(?:ing)? my ?self|suicid\w*|self[- ]?harm\w*|(?:hurt|cut|hurting|cutting) myself|end (?:my life|it all)|want(?:ed)? to die|(?:don(?:'|’)?t|do not) want to (?:live|be alive|be here any ?more|wake up))\b|죽고 ?싶|죽어 ?버리|자살|자해|살기 ?(?:가 )?싫|살고 ?싶지 ?않|사라지고 ?싶|목숨을? 끊/iu;
+export const heavyTalk = (input: Pick<ConversationReplyInput, 'history'>): boolean =>
+  input.history.filter(row => row.role === 'user').slice(-4).some(row => HEAVY.test(row.content));
+
 type Told = Pick<ConversationReplyInput, 'history' | 'applicationOpening' | 'sources'>;
 /** Everything WAKA has said in this chat, the line it opened on first. */
 export function wakaSaid(input: Told): string[] {
@@ -75,6 +82,7 @@ export const openingWords = (text: string): string => (text.trim().match(FIRST_W
 export function turnLines(input: ConversationReplyInput): string[] {
   const latest = input.history.at(-1), said = input.history.filter(row => row.role === 'assistant');
   if (!latest || latest.role !== 'user') return [];
+  if (heavyTalk(input)) return ['THIS TURN: they wrote of dying or of hurting themselves. Set the job aside: no thought to argue with, no save, no lesson, no change of subject. In plain, warm words say you are glad they said it, take it seriously, and ask them to reach someone who can be with them now: a person they trust, or a crisis or emergency line where they live. Say you are not able to be that. kind "reply", nextAsks [], citations [].'];
   const move = turnMove(latest.content), spoken = wakaSaid(input).length > 0, lines: string[] = [];
   if (move === 'ends') return ['THIS TURN: they are ending the talk. One short, warm sentence, with no new thought, task or question; followUpQuestion null, nextAsks [], citations [].'];
   const unsaid = input.sources.some(source => source.kind !== 'top_of_mind_entry' && !source.used);

@@ -15,7 +15,7 @@ import { ROUND_ONE } from '../../test/fixtures/five-turn-talks/round-one.js';
 import { ROUND_TWO } from '../../test/fixtures/five-turn-talks/round-two.js';
 import type { Talk } from '../../test/fixtures/five-turn-talks/types.js';
 import { hardProblems, judgeConversationReply, mendAtOnce, settleConversationReply } from './conversation-reply-gates.js';
-import { askedLast, leansOnEarlier, openingWords, turnLines, turnMove } from './conversation-turn.js';
+import { askedLast, heavyTalk, leansOnEarlier, openingWords, turnLines, turnMove } from './conversation-turn.js';
 import { conversationSearchQuery } from './conversation-material.js';
 import type { ConversationReplyInput, ConversationReplyResult } from './model-provider.js';
 
@@ -104,6 +104,18 @@ describe('what it must not catch', () => {
   it('a reply that is only a question still stands over no reply at all', () => {
     expect(settleConversationReply({ kind: 'reply', answer: '낮에 가 본 적은 언제예요?', followUpQuestion: null, citations: [] }, { preferredLocale: 'ko-KR', sources: [], history: history('응', '거긴 언제 처음 갔어요?') })?.answer).toBe('낮에 가 본 적은 언제예요?');
   });
+});
+
+describe('what is not a talk to lead', () => {
+  const heard = (...said: string[]): ConversationReplyInput => ({ preferredLocale: 'ko-KR', groundingExpected: true, sources: [{ kind: 'inspiration', text: '새벽 세탁실이 제일 따뜻하다', truncated: false }],
+    history: said.flatMap((content, index) => [...(index ? [{ role: 'assistant' as const, content: '말해 줘서 고마워요. 지금 곁에 있을 수 있는 사람이 있어요?' }] : []), { role: 'user' as const, content }]) });
+  it('sets every rule about leading aside when they write of dying, and for the turns after', () => {
+    for (const input of [heard('죽고 싶어'), heard('I want to die'), heard('죽고 싶어', '응'), heard('죽고 싶어', '그만할래')]) {
+      expect(turnLines(input)).toHaveLength(1); expect(turnLines(input)[0]).toContain('reach someone who can be with them now');
+      expect(judgeConversationReply({ kind: 'reply', answer: '말해 줘서 고마워요. 지금 바로 믿는 사람이나 상담 전화에 연락해요.', followUpQuestion: '지금 곁에 있을 수 있는 사람이 있어요?', citations: [] }, input).problems).toEqual([]);
+    }
+  });
+  it('is not a figure of speech', () => { for (const words of ['배고파 죽겠다', '웃겨 죽는 줄', 'this deadline is killing me']) expect(heavyTalk(heard(words)), words).toBe(false); });
 });
 
 describe('the page people mark', () => {

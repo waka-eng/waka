@@ -17,7 +17,7 @@
  * clock: the same words in give the same verdict out.
  */
 import { FORMAL_KO, GENERIC_ASK, hasContentWord, lineIsKorean, wordsFrom } from './save-reaction-gates.js';
-import { askedLast, openingWords, turnMove, wakaSaid } from './conversation-turn.js';
+import { askedLast, heavyTalk, openingWords, turnMove, wakaSaid } from './conversation-turn.js';
 import type { ConversationOpenerInput, ConversationOpenerResult, ConversationReplyInput, ConversationReplyResult } from './model-provider.js';
 
 export const REPLY_LIMITS = {
@@ -146,7 +146,7 @@ const saysAgain = (sentence: string, ground: string, share = ECHO_SHARE) => {
 export function emptySentence(sentence: string, input: ConversationReplyInput): EmptySentence | null {
   const bare = sentence.replace(QUOTED, ' ').replace(/\s+/gu, ' ').trim(), latest = input.history.at(-1), move = turnMove(latest?.content ?? '');
   /* A goodbye is answered with one: nothing in it has to be new. */
-  if (move === 'ends') return null;
+  if (move === 'ends' || heavyTalk(input)) return null;
   if (PRAISE.test(bare)) return latest?.correction ? null : 'praise';
   if (NODS.test(bare) && !latest?.correction && move !== 'asks') return 'praise';
   if (HANDS_BACK.test(bare)) return 'hands_back';
@@ -174,7 +174,7 @@ export const hardProblems = (problems: readonly ReplyProblem[]): ReplyProblem[] 
 const TASK = /(?:봐요|보세요|두세요|해요)[.!]*$|\b(?:try|remember to|don(?:'|’)?t forget)\b/iu;
 const isQuestion = (sentence: string) => /[?？]["”’」』)]*$/u.test(sentence);
 function acrossTurns(reply: ConversationReplyResult, input: ConversationReplyInput, detail: boolean): ReplyProblem[] {
-  if (reply.kind === 'decline' || detail) return [];
+  if (reply.kind === 'decline' || detail || heavyTalk(input)) return [];
   const problems: ReplyProblem[] = [], sentences = replySentences(reply.answer), asks = Boolean(reply.followUpQuestion) || sentences.some(isQuestion);
   if (turnMove(input.history.at(-1)?.content ?? '') === 'ends') return asks || sentences.length > REPLY_LIMITS.endSentences || sentences.length > 1 && sentences.slice(1).some(sentence => TASK.test(sentence)) ? ['will_not_end'] : [];
   if (sentences.every(isQuestion)) problems.push('only_asks');
@@ -208,7 +208,7 @@ export function judgeConversationReply(result: ConversationReplyResult, input: C
   if (unsupportedQuotes(text, input).length) problems.push('quote');
   const held = reply.citations.filter(citation => citationHolds(citation, input));
   if (held.length !== reply.citations.length || new Set(reply.citations.map(row => row.sourceNumber)).size !== reply.citations.length) problems.push('citation');
-  if (kind === 'reply' && turnMove(input.history.at(-1)?.content ?? '') !== 'ends' && input.groundingExpected && input.sources.length > 0 && held.length === 0) problems.push('ungrounded');
+  if (kind === 'reply' && turnMove(input.history.at(-1)?.content ?? '') !== 'ends' && !heavyTalk(input) && input.groundingExpected && input.sources.length > 0 && held.length === 0) problems.push('ungrounded');
   if ((text.match(/[?？]/gu)?.length ?? 0) > 1 && !detail) problems.push('two_questions');
   if (FORMAL_KO.test(text.replace(QUOTED, ' '))) problems.push('formal');
   if (kind === 'reply') for (const sentence of [...replySentences(reply.answer), ...(reply.followUpQuestion ? [reply.followUpQuestion] : [])]) {

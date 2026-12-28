@@ -1950,6 +1950,10 @@ the words already in the chat, with no model:
 - **Moving on is allowed.** Past the first message, when the vector search ran
   and found nothing near a full message, the opening no longer has to be used.
 - **A goodbye ends it**: no lookup, no question, nothing to press.
+- **Words about dying or self-harm are not led** (`heavyTalk`): every rule here
+  steps aside for that message and the turns just after, and the writer is told
+  to take it seriously and point to a person or a crisis line. No number is
+  written in code; which line to name is the founders' to decide.
 
 The gates read across turns too: a reply that only asks, a second question in a
 row when they asked nothing, the opening line said again, the same idea after a

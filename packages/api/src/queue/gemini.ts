@@ -86,7 +86,7 @@ import {PRINCIPLE_OVER_MAX_CHARS} from '../lib/principle-quality.js';
 import { topOfMindEntryTypeValues } from "../db/index.js";
 import {callOpenRouter,GOOGLE_AI_STUDIO_ROUTING} from '../lib/openrouter-http.js';
 import {aboutThePerson} from '../lib/sensitive-inference.js';
-import {askedLast,turnLines,turnMove} from '../lib/conversation-turn.js';
+import {askedLast,heavyTalk,turnLines,turnMove} from '../lib/conversation-turn.js';
 import {issueShapes} from '../lib/error-diagnostics.js';
 import {
   DeclarationNotConsideredError,
@@ -3112,7 +3112,7 @@ export function buildConversationReplyRequest(input:ConversationReplyInput):Gene
        enough inspiration saved to pull from to sustain a conversation, ask
        questions more proactively"). Said in the content, beside the facts
        it depends on. */
-    ...(input.sources.length<3&&!input.history.at(-1)?.correction&&!askedLast(input)&&turnMove(input.history.at(-1)!.content)!=='ends'?['Little is saved for this person yet. Give one thought of your own first. Unless they asked for no question, set followUpQuestion to one concrete, open question about what they just said, so there is something to answer.']:[]),
+    ...(input.sources.length<3&&!input.history.at(-1)?.correction&&!askedLast(input)&&turnMove(input.history.at(-1)!.content)!=='ends'&&!heavyTalk(input)?['Little is saved for this person yet. Give one thought of your own first. Unless they asked for no question, set followUpQuestion to one concrete, open question about what they just said, so there is something to answer.']:[]),
     /* THE SAVES ARE CLOSE, SO USE ONE: said only when code found them close
        (the chat was opened from them, or one came back near the message). */
     ...(input.groundingExpected&&input.sources.length?['The sources below were chosen as close to this conversation. Rest the reply on at least one of them, with a concrete detail from it, and cite it.']:[]),

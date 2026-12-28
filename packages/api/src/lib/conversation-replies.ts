@@ -11,7 +11,7 @@ import {CONVERSATION_LIMITS,conversationHash,conversationMemory,conversationRepl
 import {getDefaultModelProvider,type ConversationReplyInput} from './model-provider.js';
 import {conversationInputForReply,parseConversationReply,parseConversationOpener} from '../queue/gemini.js';
 import {REPLY_LIMITS,gateConversationOpener,hardProblems,type ReplyProblem,judgeConversationReply,mendAtOnce,openerRepairLines,replyRepairLines,settleConversationReply} from './conversation-reply-gates.js';
-import {leansOnEarlier,turnMove} from './conversation-turn.js';
+import {heavyTalk,leansOnEarlier,turnMove} from './conversation-turn.js';
 import {gateNextAsks} from './chat-opening-gates.js';
 import {readyAnswerFor} from './chat-openings.js';
 import {ECHO_MIN_AGE_DAYS,agoWords,echoCutoff} from './save-echoes.js';
@@ -209,7 +209,7 @@ async function inputFor(db:Reader,profileId:string,id:string,userMessageId:strin
        the message. Otherwise a reply may stand on the message alone. Once
        they are past their first message and the search ran and found nothing
        near a full one, they have moved on, and the opening no longer holds it. */
-    ...(sources.length&&move!=='ends'&&((openingSources.length||focusIndex>=0)&&!(queryVector&&!context.close&&move==='says'&&history.filter(row=>row.role==='user').length>1)||context.close===true)?{groundingExpected:true}:{})};
+    ...(sources.length&&move!=='ends'&&!heavyTalk({history})&&((openingSources.length||focusIndex>=0)&&!(queryVector&&!context.close&&move==='says'&&history.filter(row=>row.role==='user').length>1)||context.close===true)?{groundingExpected:true}:{})};
   return {input,searchQuery,sources,memory,retrievalTrace,revision:conversation.revision,hash:conversationHash({input,...(embeddingPolicyContextIdentity((memory.embeddingPolicies??[]).filter(p=>memoryProfiles(memory).includes(p.profileId)))?{embeddingPolicies:embeddingPolicyContextIdentity((memory.embeddingPolicies??[]).filter(p=>memoryProfiles(memory).includes(p.profileId)))}:{}),identities:sources.map(({kind,id,hash})=>({kind,id,hash})),revision:conversation.revision})};
 }
 async function replyState(db:Reader,profileId:string,id:string){
@@ -449,7 +449,7 @@ async function writeGatedReply(input:ConversationReplyInput,repairAllowed:boolea
   const reply=await writeHeldReply(input,repairAllowed,requestId,asks=>{offered=asks??offered;});
   const said=input.history.filter(row=>row.role==='user').map(row=>row.content);
   /* They said goodbye: nothing is put in front of them. */
-  if(turnMove(said.at(-1)??'')==='ends')return {...reply,nextAsks:[]};
+  if(turnMove(said.at(-1)??'')==='ends'||heavyTalk(input))return {...reply,nextAsks:[]};
   /* A QUESTION IS NOT HANDED BACK: they asked, so the way on is theirs too. */
   const theirs=turnMove(said.at(-1)??'')==='asks'&&reply.followUpQuestion?gateNextAsks(offered,{...reply,followUpQuestion:null},said):[];
   if(theirs.length)return {...reply,followUpQuestion:null,nextAsks:theirs};
