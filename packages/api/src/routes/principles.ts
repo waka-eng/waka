@@ -62,6 +62,7 @@ import {
   type ModelProvider,
 } from "../lib/model-provider.js";
 import { PRINCIPLE_OVER_MAX_CHARS } from "../lib/principle-quality.js";
+import { forgetPrincipleOpenings, principleOpenings } from "../lib/chat-openings.js";
 import { unsharePrincipleEverywhere } from "../lib/cohort-principles.js";
 import {
   PRINCIPLE_MAX_STATEMENT_LENGTH,
@@ -153,6 +154,11 @@ export interface PrincipleView {
   /** "Is this you?" has not been answered (principle-proposal.ts). Only ever
    * true on a list read with `proposed`; absent from every other serve. */
   proposed?: boolean;
+  /** What the person might ask next about it, written ahead, and the chat that
+      already stands on it (`principleOpenings`). Added by the list route to the
+      owner's own human session alone; no other serve has them. */
+  asks?: string[];
+  chatId?: string;
 }
 
 /**
@@ -380,7 +386,9 @@ export function createPrincipleRoutes(deps: PrincipleRouteDependencies = {}): Ho
       session: c.get("session"),
       surface: "principles",
     });
-    return c.json({ principles: views });
+    /* The same door as the trade-off: the person, at their own app, on their own profile. */
+    const ahead = resolved.tradeoff ? await principleOpenings(db, resolved.profileId, views) : null;
+    return c.json({ principles: ahead ? views.map((view) => ({ ...view, ...ahead.get(view.id) })) : views });
   });
 
   routes.get("/status", async (c) => {
@@ -610,6 +618,7 @@ export function createPrincipleRoutes(deps: PrincipleRouteDependencies = {}): Ho
          was for the old sentence. The read would refuse it by revision
          anyway; the row goes too, so nothing stale waits to come back. */
       await unsharePrincipleEverywhere(tx,{profileId:scope.profileId,principleId:params.data.principleId});
+      await forgetPrincipleOpenings(tx, scope.profileId, params.data.principleId);
       await writePrincipleStatementChain(tx, {
         profileId: scope.profileId,
         principleId: params.data.principleId,
@@ -718,6 +727,7 @@ export function createPrincipleRoutes(deps: PrincipleRouteDependencies = {}): Ho
             eq(principles.conflictsWithId, params.data.principleId),
           ),
         );
+      await forgetPrincipleOpenings(tx, scope.profileId, params.data.principleId);
       return tx
         .delete(principles)
         .where(

@@ -1,6 +1,6 @@
 import {embeddingPolicySql,parseEmbeddingPolicy,embeddingPolicyContextIdentity,embeddingCandidateRules} from './embedding-policy.js';
 import {hasCurrentConversationIndex} from './conversation-retrieval.js';
-import {lineWitnesses,resolveConversationOpening} from './conversation-opening.js';
+import {lineWitnesses,principleWitnesses,resolveConversationOpening} from './conversation-opening.js';
 import {chargeChatRequest} from './chat-rate-limit.js';
 import {randomUUID} from 'node:crypto';
 import {and,asc,desc,eq,gte,inArray,sql} from 'drizzle-orm';
@@ -523,9 +523,10 @@ export async function openerSavesFor(db:Reader,profileId:string,pinned:Conversat
   const supports=bound.slice(1).filter(row=>row.kind==='inspiration');
   /* A line home shows alone (fewer than two saves stand under it there, so
      the chat shows none either, 2026-12-27) is still asked about from the
-     saves its signals were seen in, before any word search. */
-  const witnessed=supports.length<2&&pinned.kind==='top_of_mind_entry'?await lineWitnesses(db,profileId,pinned.id):[];
-  const near=supports.length+witnessed.length>=2?[]:(await readConversationContext(db,profileId,pinned.text)).inspirations;
+     saves its signals were seen in, before any word search. A principle is
+     asked about from the saves it rests on, and even one of those is enough. */
+  const witnessed=supports.length<2&&pinned.kind==='top_of_mind_entry'?await lineWitnesses(db,profileId,pinned.id):pinned.kind==='principle'?await principleWitnesses(db,profileId,pinned.id):[];
+  const near=supports.length+witnessed.length>=(pinned.kind==='principle'?1:2)?[]:(await readConversationContext(db,profileId,pinned.text)).inspirations;
   return [...(pinned.kind==='inspiration'?[pinned]:[]),...supports,...witnessed,...near];
 }
 async function openerInputFor(db:Reader,profileId:string,conversation:typeof conversations.$inferSelect){

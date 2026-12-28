@@ -336,6 +336,8 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
       try{if(receipt.current){clearConversationDraft(receipt.current);clearDraftLineage(scope,receipt.current.key);}}catch{setStorageFailed(true);}
       receipt.current=undefined;draftRef.current=null;setDraft(null);setError(null);
       if(!id){const about=requestedOpener?.selection?.source;if(about)noteChatOn(scope.profileId,about.kind==='top_of_mind_entry'||about.kind==='inspiration'&&about.hunch?requestedOpener!.selection!.text:about.id,next.id);onCreated?.(next);onChoose(next.id);}
+      /* Answered in a chat WAKA opened on a principle: that is the chat to go on with. */
+      else if(next.initialPrinciple)noteChatOn(scope.profileId,next.initialPrinciple.id,next.id);
     }
   };
   const reply=useConversationReply(scope.profileId,id,Boolean(conversation?.generationEnabled),conversation?.revision??0,observe,conversation?.messageWindowStart);
@@ -922,7 +924,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   const gone=openingUnavailable&&!id&&!draft?.pending;
   const chatWithoutIt=()=>{const held=draftRef.current;const next:Draft=held?{...held,opening:null,updatedAt:Date.now()}:{id:crypto.randomUUID(),writer:writer.current,content:'',revision:0,pending:false,updatedAt:Date.now(),opening:null};if(keep(next)){setOpeningView(null);setOpeningFailed(false);setOpeningReadFailed(false);setOpeningBusy(false);}};
   const lineBinding=resolvedOpening?.binding??(conversation?.opening||detached?undefined:openingView?.binding);
-  const aboutLine=lineBinding?lineBinding.kind==='source'&&(lineBinding.source.kind==='top_of_mind_entry'||lineBinding.hunch!==undefined):(!id||!conversation)&&!detached&&(selection?.source?.kind==='top_of_mind_entry'||selection?.source?.hunch!==undefined)&&Boolean(opener);
+  const aboutLine=lineBinding?lineBinding.kind==='source'&&(lineBinding.source.kind!=='inspiration'||lineBinding.hunch!==undefined):(!id||!conversation)&&!detached&&(selection?.source?.kind==='top_of_mind_entry'||selection?.source?.kind==='principle'||selection?.source?.hunch!==undefined)&&Boolean(opener);
   const subjectText=aboutLine?opener?.ask?.trim():first?.statement;
   /* The saves a reply used, under it: at most two. */
   const usedSaves=(message:ApiConversation['messages'][number])=>message.role!=='assistant'?[]:citedOnce(message.citations??[]).slice(0,2);

@@ -9237,6 +9237,8 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .waka-line-said { max-width: 100%; margin: 0; color: var(--moon-warm); font-family: var(--waka-face); font-size: var(--t-read); font-weight: 400; line-height: 1.55; text-shadow: var(--glow-lit); text-wrap: balance; overflow-wrap: anywhere; }
 .waka-line-asks { flex: none; display: grid; justify-items: center; gap: var(--sp-4); padding: var(--sp-12) 0; }
 .waka-line-ask { box-sizing: border-box; max-width: 100%; min-height: var(--sp-44); margin: 0; padding: var(--ask-pad); border: 0; border-radius: var(--save-card-r); background: none; box-shadow: var(--ask-ring); color: var(--ink); font-family: var(--waka-face); font-size: var(--t-ui); line-height: 1.4; text-align: center; text-wrap: balance; cursor: pointer; }
+/* Their next question about a principle, in its own words; the row under it says what a press gives. */
+.waka-line-next { margin: var(--sp-6); color: var(--ink); font-family: var(--waka-face); font-size: var(--t-ui); line-height: 1.4; text-align: center; text-wrap: balance; }
 .waka-line-aside { min-height: var(--sp-44); margin: 0; padding: 0 var(--sp-16); border: 0; background: none; color: var(--ink-label); font-family: var(--waka-face); font-size: var(--t-ui); cursor: pointer; }
 .waka-line-aside:hover { color: var(--ink); }
 :is(.waka-line-ask, .waka-line-aside):focus-visible { outline: 2px solid var(--ink) !important; outline-offset: 2px; }
@@ -9268,7 +9270,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .waka-line-light { width: var(--sp-40); height: var(--sp-40); margin: 0; }
   .waka-line-from > .jar-char-bubble-close-to-words { -webkit-line-clamp: 3; line-clamp: 3; }
   .waka-line-stem { height: var(--sp-16); margin: var(--sp-6) 0; }
-  .waka-line-asks { display: flex; justify-content: center; padding: var(--sp-4) 0; }
+  .waka-line-asks { display: flex; justify-content: center; align-items: center; padding: var(--sp-4) 0; }
 }
 /* The next question can run to a second line. */
 .jar-char-bubble-act[data-invites="chat"] { white-space: normal; text-wrap: balance; padding-block: var(--sp-10); line-height: 1.4; overflow-wrap: anywhere; }

@@ -179,6 +179,23 @@ describe('the chat a line opens',()=>{
     expect(sent[4]).toMatchObject({content:ASKS[1]});expect(JSON.stringify(sent)).toContain(ENTRY);
     expect(choose).toHaveBeenCalledWith(stored.id);expect(chatOnSubject(scope.profileId,LINE)).toBe(stored.id);
   });
+  /* A principle is a line too (2026-12-28): its chat opens on its sentence, and the question pressed on its page is already said. */
+  it('a principle opens as a line does: its sentence is WAKA’s, the question is sent once, bound to it, and that chat is the one to go on with',async()=>{
+    const selection={locale:'en-US' as const,text:'Show the rough version first.',source:{kind:'principle' as const,id:ENTRY}};
+    const view={binding:{version:1 as const,locale:'en-US' as const,hash:'c'.repeat(64),kind:'source' as const,source:{kind:'principle' as const,id:ENTRY,hash:'h'},why:false,supports:[]},available:true,provenance:'application' as const,ask:selection.text,sources:[]};
+    vi.mocked(prepareConversationOpening).mockResolvedValue(view as never);
+    vi.mocked(createConversation).mockImplementation(async(_profile,id,_a,_b,first)=>{const said=first as {id:string;content:string};stored={...stored,id,revision:2,opening:view,messages:[
+      {id:said.id,position:1,role:'user',content:said.content,createdAt:'2026-12-28T00:00:00Z'},
+      {id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',position:2,role:'assistant',content:'Dana, tonight.',createdAt:'2026-12-28T00:00:00Z',citations:[],nextAsks:[]}]} as unknown as ApiConversation;return structuredClone(stored);});
+    askAhead(scope.profileId,selection);await tick(0);
+    await open(selection,{ask:selection.text,asks:ASKS,say:ASKS[0]});await tick(0);await tick(0);
+    expect(host.querySelector('.chat-lead .chat-lead-line')?.textContent).toBe(selection.text);
+    expect(host.textContent!.split(selection.text),'the principle was said twice').toHaveLength(2);
+    expect(prepareConversationOpening).toHaveBeenCalledTimes(1);expect(openConversationWithQuestion,'a model was asked for a question to the person').not.toHaveBeenCalled();
+    expect(createConversation).toHaveBeenCalledTimes(1);expect(vi.mocked(createConversation).mock.calls[0]![4]).toMatchObject({content:ASKS[0]});
+    expect([...host.querySelectorAll('.chat-message[data-role="assistant"]')].at(-1)?.textContent).toContain('Dana, tonight.');
+    expect(chatOnSubject(scope.profileId,ENTRY)).toBe(stored.id);
+  });
   it('an answer that was ready comes back with the press and is on screen with nothing waited for',async()=>{
     vi.mocked(prepareConversationOpening).mockResolvedValue(server(lineSelection) as never);
     vi.mocked(createConversation).mockImplementation(async(_profile,id,_a,_b,first)=>{const said=first as {id:string;content:string};stored={...stored,id,revision:2,messages:[

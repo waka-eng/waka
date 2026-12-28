@@ -21,7 +21,7 @@ export const conversationRepliesEnabled=()=>process.env.WAKA_CONVERSATION_REPLIE
 export const conversationCapabilities=()=>({generationEnabled:conversationRepliesEnabled(),limits:{...CONVERSATION_LIMITS,modelCalls:conversationRepliesEnabled()?CONVERSATION_LIMITS.modelCalls:0}});
 type Reader=Pick<ReturnType<typeof getDb>,'select'>;
 export const conversationHash=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
-export interface ConversationSource {kind:'principle'|'top_of_mind_entry'|'inspiration';id:string;text:string;hash:string;owner?:'person'|'agent';legacyHash?:string;revision?:string;recordedAt?:string;artifactVersion?:number;historical?:boolean;state?:string;rank?:number;locked?:boolean;supportCurrent?:boolean;truncated:boolean}
+export interface ConversationSource {kind:'principle'|'top_of_mind_entry'|'inspiration';id:string;text:string;hash:string;owner?:'person'|'agent';legacyHash?:string;/** A principle by its words alone, for a chat that opens on it. */wordsHash?:string;revision?:string;recordedAt?:string;artifactVersion?:number;historical?:boolean;state?:string;rank?:number;locked?:boolean;supportCurrent?:boolean;truncated:boolean}
 /** The provider receives dated prose, not private record IDs or proof hashes. */
 /** `createdAt::text` as Postgres writes it ("2026-10-03 12:00:00+00"), or ISO. */
 const savedAt=(value:string)=>Date.parse(value.replace(' ','T').replace(/([+-]\d\d)$/,'$1:00'));
@@ -118,7 +118,7 @@ export async function readConversationContext(db:Reader,profileId:string,questio
     if(allowance<=0)return [];const text=row.text.slice(0,Math.min(1600,allowance));allowance-=text.length;
     return [{...row,kind,text,hash:'hash' in row&&typeof row.hash==='string'?row.hash:conversationHash(row),truncated:text.length<row.text.length||('truncated' in row&&row.truncated===true)}];
   });
-  return {profileId,close,principles:bound('principle',p,referenceIds?16000:8000),reading:bound('top_of_mind_entry',r,referenceIds?8000:4000),inspirations:bound('inspiration',i,referenceIds?9600:4000),...conversationCapabilities()};
+  return {profileId,close,principles:bound('principle',p.map(row=>({...row,hash:conversationHash(row),wordsHash:'principle-words:'+conversationHash([row.id,row.text])})),referenceIds?16000:8000),reading:bound('top_of_mind_entry',r,referenceIds?8000:4000),inspirations:bound('inspiration',i,referenceIds?9600:4000),...conversationCapabilities()};
   });
 }
 /** The newest saves this chat has not stood on yet, for a turn whose words find
@@ -139,7 +139,7 @@ async function readConversationReferenceSources(db:Reader,profileId:string,refer
   return [...sources,...legacy.map(row=>({...row,kind:'inspiration' as const,hash:conversationHash(row),truncated:row.text.length>1600,text:row.text.slice(0,1600)}))];
 }
 const matchesReference=(source:ConversationSource,reference:ConversationReference)=>source.kind===reference.kind&&source.id===reference.id&&
-  (source.hash===reference.hash||source.kind==='top_of_mind_entry'&&source.legacyHash===reference.hash);
+  (source.hash===reference.hash||source.wordsHash!==undefined&&source.wordsHash===reference.hash||source.kind==='top_of_mind_entry'&&source.legacyHash===reference.hash);
 /** Whose sources a read may find: one profile (a chat about the person's own
  * memory, or a caller with no chat), or a chat's memory. */
 export type ConversationScope=string|ConversationMemory;
