@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { saveVoice, unquoted } from './save-reaction-material.js';
+import { judgeSaveReaction } from './save-reaction-gates.js';
 import { countStances, gateStance, ownWordCount, readAmbition } from './save-stance.js';
 
 describe('a save\'s stance, held to the person\'s own words', () => {
@@ -60,5 +61,15 @@ describe('a quoted line is not the person\'s voice', () => {
     expect(gateStance('did', saveVoice(spoken as never))).toBe('did');
     const page = { text: '', reflections: [], attachments: [{ type: 'link', title: 'Refastening a hull', text: 'Work one plank at a time and never pull every fastener.' }] };
     expect(gateStance('did', saveVoice(page as never))).toBe('admires');
+  });
+  /* A Korean student who saved a bare link was read as writing English by the
+     letters of its address, so every Korean line about the page was refused. */
+  it('never hears a link\'s address as the person\'s language', () => {
+    expect(saveVoice(parts('https://example.com/night-bus-map'))).toBe('');
+    expect(saveVoice(parts('www.example.com/a 이거 읽어 보기'))).toBe(' 이거 읽어 보기');
+    expect(saveVoice(parts('https://example.com/a를 봤다'))).toBe('를 봤다');
+    const said = { line: '막차를 놓친 사람들이 진짜 노선도를 그리는지도 몰라요.', anchor: '막차', connectsTo: [] };
+    const link = { text: 'https://example.com/night-bus-map', reflections: [], attachments: [] };
+    expect(judgeSaveReaction(said, { ground: `${link.text}\n막차가 끊긴 뒤의 도시`, voice: saveVoice(link), preferredLocale: 'ko-KR', recent: [], earlierCount: 0 })).toMatchObject({ line: said.line });
   });
 });
