@@ -70,7 +70,7 @@ export const LINE_BAR_RULES = [
  * is not replaced. Until this moment only a line refused by its own wording
  * is hidden (`hidden-lines.ts`).
  */
-export const LINE_BAR_SINCE = new Date('2026-12-28T06:00:00Z');
+export const LINE_BAR_SINCE = new Date('2026-12-28T06:45:00Z');
 /** Whether a reading last written at `writtenAt` predates the bar. */
 export const beforeLineBar = (writtenAt: Date | null, now: Date): boolean =>
   writtenAt !== null && now.getTime() >= LINE_BAR_SINCE.getTime() && writtenAt.getTime() < LINE_BAR_SINCE.getTime();

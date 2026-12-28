@@ -18,15 +18,15 @@ import {createTestDatabase,type TestDatabase} from '../../test/helpers/index.js'
 import {createConversationRoutes} from './conversations.js';
 import type {AuthEnv} from '../lib/middleware.js';
 import {getDb} from '../lib/db.js';
-import {setDefaultModelProviderForTests,type ConversationOpenerInput,type ConversationReplyInput,type ConversationReplyResult,type ModelProvider} from '../lib/model-provider.js';
+import {setDefaultModelProviderForTests,type NextQuestionsResult,type ConversationOpenerInput,type ConversationReplyInput,type ConversationReplyResult,type ModelProvider} from '../lib/model-provider.js';
 import {postgresBackgroundJobStore,processBackgroundJob} from '../lib/queue.js';
-import {readStandingOpenings,standingChatFor,writeChatOpenings} from '../lib/chat-openings.js';
+import {answerReactionAsks,openingSubjectHash,readStandingOpenings,standingChatFor,writeChatOpenings} from '../lib/chat-openings.js';
 import {openerSavesFor,openerWork} from '../lib/conversation-replies.js';
 import {getLiveTopOfMind} from './top-of-mind.js';
 let t:TestDatabase;const connection=process.env.DB_CONNECTION_URL!;
 const SHIP='Ship before it feels ready. The page is never done.',POLISH='A week spent polishing one page taught me what I was afraid of.',LINE='You keep circling the gap between finishing and releasing.';
 const ASKS=['What would shipping the page today cost?','When did the polishing start?'];
-const next=vi.fn<(input:ConversationOpenerInput)=>Promise<{asks:string[]}>>(async()=>({asks:ASKS}));
+const next=vi.fn<(input:ConversationOpenerInput)=>Promise<NextQuestionsResult>>(async()=>({asks:ASKS}));
 const answer=vi.fn<(input:ConversationReplyInput)=>Promise<ConversationReplyResult>>(async input=>{const at=input.sources.findIndex(source=>source.text===POLISH);return {kind:'reply',answer:'Lately the polishing: you saved “polishing one page” last.',followUpQuestion:null,citations:at>=0?[{sourceNumber:at+1,quote:'polishing one page'}]:[]};});
 const provider=()=>({name:'openings-fixture',answerConversation:answer,askNextQuestions:next} as unknown as ModelProvider);
 beforeAll(async()=>{vi.stubEnv('WAKA_DB_POOL_MAX','1');t=await createTestDatabase();const url=new URL(connection);url.searchParams.set('options',`-c search_path=${t.schemaName}`);process.env.DB_CONNECTION_URL=url.toString();});
@@ -134,4 +134,101 @@ it('a line no longer said takes its questions with it',async()=>{
   await t.sql`UPDATE top_of_mind_entries SET body='A different line altogether.' WHERE id=${l.entryId}`;
   await write(f);
   const rows=await t.sql`SELECT line FROM chat_openings WHERE profile_id=${f.profileId}`;expect(rows.map(row=>row.line)).not.toContain(LINE);
+});
+
+/* Founder, 2026-12-28: "답변 속도도 너무너무너무 느리고". The answer to a question
+   WAKA offered is written with the question and said by the press itself. */
+const SAID=['It tells you what a week of polishing cannot. You saved “polishing one page” as the lesson already.','Around the week you saved “polishing one page”, by your own account.'];
+const answered=async(input:ConversationOpenerInput):Promise<NextQuestionsResult>=>{const at=input.saves.findIndex(save=>save.text===POLISH)+1;
+  return {asks:ASKS,answers:SAID.map(said=>({answer:said,citations:[{saveNumber:at,quote:'polishing one page'}]}))};};
+const press=async(f:Awaited<ReturnType<typeof person>>,entryId:string,content:string)=>{const id=randomUUID();
+  const made=await f.post('',{id,opening:await binding(f,entryId),firstMessage:{id:randomUUID(),content,requestReply:true}});return {id,made,conversation:(await made.json() as any).conversation};};
+
+it('answers a pressed question in the press itself: no job, no model call, its save under it and the other question after it',async()=>{
+  const f=await person(),l=await line(f);next.mockImplementation(answered);await write(f);
+  expect(next).toHaveBeenCalledTimes(1);
+  const {id,made,conversation}=await press(f,l.entryId,ASKS[0]!);
+  expect(made.status).toBe(200);
+  expect(conversation.messages.map((row:any)=>[row.role,row.content])).toEqual([['user',ASKS[0]],['assistant',SAID[0]]]);
+  expect(conversation.messages[1]).toMatchObject({followUpQuestion:null,nextAsks:[ASKS[1]],citations:[{kind:'inspiration',id:l.polish,available:true}]});
+  expect((await f.get(`/${id}/reply`))).toMatchObject({phase:'ready'});
+  expect(await work()).toBeNull();expect(answer).not.toHaveBeenCalled();
+  /* The other one, asked in the same chat, is ready too. */
+  const second=await f.post(`/${id}/messages`,{id:randomUUID(),revision:2,content:ASKS[1],requestReply:true});
+  expect(second.status).toBe(200);
+  const now=(await f.get(`/${id}`)).conversation.messages;expect(now.at(-1)).toMatchObject({role:'assistant',content:SAID[1],nextAsks:[]});
+  expect(await work()).toBeNull();expect(answer).not.toHaveBeenCalled();
+});
+
+it('goes to the writer for their own words, a changed save, or a save taken out of memory',async()=>{
+  const f=await person(),l=await line(f);next.mockImplementation(answered);await write(f);
+  expect((await press(f,l.entryId,'What would you do?')).conversation.messages).toHaveLength(1);
+  await t.sql`UPDATE inspirations SET text='A week spent resting.' WHERE id=${l.polish}`;
+  await press(f,l.entryId,ASKS[0]!);
+  const [said]=await t.sql`SELECT count(*)::int AS n FROM conversation_messages WHERE profile_id=${f.profileId} AND role='assistant'`;expect(said.n).toBe(0);
+  const other=await person(),theirs=await line(other);await write(other);const bound=await binding(other,theirs.entryId);
+  await t.sql`UPDATE inspirations SET memory_excluded_at=now() WHERE id=${theirs.ship}`;
+  await other.post('',{id:randomUUID(),opening:bound,firstMessage:{id:randomUUID(),content:ASKS[0],requestReply:true}});
+  const [none]=await t.sql`SELECT count(*)::int AS n FROM conversation_messages WHERE profile_id=${other.profileId} AND role='assistant'`;expect(none.n).toBe(0);
+});
+
+it('never says one person’s answer to another, though the line and the question are the same words',async()=>{
+  const f=await person(),l=await line(f);next.mockImplementation(answered);await write(f);
+  const stranger=await person(),theirs=await line(stranger);
+  expect((await press(stranger,theirs.entryId,ASKS[0]!)).conversation.messages).toHaveLength(1);
+  expect((await press(f,l.entryId,ASKS[0]!)).conversation.messages).toHaveLength(2);
+});
+
+it('the answers are erased with either save, and an answer that breaks a rule is not kept',async()=>{
+  const f=await person(),l=await line(f);
+  next.mockImplementation(async input=>({asks:ASKS,answers:[{answer:'It is still up to you. What do you think?',citations:[{saveNumber:1,quote:'nowhere in it'}]},(await answered(input)).answers![1]!]}));
+  await write(f);
+  const [row]=await t.sql`SELECT answers FROM chat_openings WHERE profile_id=${f.profileId}`;
+  expect(row.answers.rows.map((kept:any)=>kept.ask)).toEqual([ASKS[1]]);
+  expect((await press(f,l.entryId,ASKS[0]!)).conversation.messages).toHaveLength(1);
+  await t.sql`DELETE FROM inspirations WHERE id=${l.polish}`;
+  expect((await t.sql`SELECT 1 FROM chat_openings WHERE profile_id=${f.profileId}`)).toHaveLength(0);
+});
+
+it('writes a line again once when its questions are from before answers, and not after that',async()=>{
+  const f=await person();await line(f);await write(f);
+  await t.sql`UPDATE chat_openings SET answers=NULL`;next.mockImplementation(answered);
+  expect(await write(f)).toBe(1);expect(await write(f)).toBe(0);
+  const rows=await t.sql`SELECT answers FROM chat_openings WHERE profile_id=${f.profileId}`;expect(rows).toHaveLength(1);expect(rows[0]!.answers.rows).toHaveLength(2);
+});
+
+/* A SAVE'S OWN QUESTIONS (2026-12-28), written with its reaction and answered
+   just after it. */
+const REACTED='The page and the fear were the same thing.';
+async function reacted(f:Awaited<ReturnType<typeof person>>){
+  const polish=await f.save(POLISH),ship=await f.save(SHIP);
+  await t.sql`INSERT INTO chat_openings(profile_id,subject_hash,line,asks,inspiration_id,other_inspiration_id) VALUES(${f.profileId},${openingSubjectHash('inspiration',polish,'')},${REACTED},${JSON.stringify(ASKS)}::jsonb,${polish},${ship})`;
+  return {polish,ship};
+}
+const answerSave=(f:Awaited<ReturnType<typeof person>>,id:string)=>answerReactionAsks(getDb(),f.profileId,id,{provider:provider(),openerWork});
+const stored=async(f:Awaited<ReturnType<typeof person>>)=>(await t.sql`SELECT answers FROM chat_openings WHERE profile_id=${f.profileId}`)[0]?.answers;
+it('answers a save’s own questions once, as they were shown, and the press waits for nothing',async()=>{
+  const f=await person(),{polish}=await reacted(f);next.mockImplementation(answered);
+  expect(await answerSave(f,polish)).toBe(true);
+  expect(next.mock.calls[0]![0]).toMatchObject({given:ASKS,subject:{text:REACTED},saves:[{text:POLISH},{text:SHIP}]});
+  expect(await answerSave(f,polish)).toBe(false);expect(next).toHaveBeenCalledTimes(1);
+  const made=await f.post('',{id:randomUUID(),inspirationId:polish,firstMessage:{id:randomUUID(),content:ASKS[0],requestReply:true}});
+  expect(made.status).toBe(200);
+  expect((await made.json() as any).conversation.messages.map((row:any)=>row.content)).toEqual([ASKS[0],SAID[0]]);
+  expect(answer).not.toHaveBeenCalled();
+});
+it('keeps an answer only under the question it answers',async()=>{
+  const f=await person(),{polish}=await reacted(f);
+  next.mockImplementation(async input=>{const said=await answered(input);return {asks:[ASKS[1]!,'Something else entirely?'],answers:[said.answers![1]!,said.answers![0]!]};});
+  await answerSave(f,polish);
+  expect((await stored(f)).rows.map((row:any)=>[row.ask,row.answer])).toEqual([[ASKS[1],SAID[1]]]);
+});
+it('writes no answer for a reaction that changed while it was being written, a save out of memory, or another person’s save',async()=>{
+  const f=await person(),{polish,ship}=await reacted(f);
+  next.mockImplementation(async input=>{await t.sql`UPDATE chat_openings SET line='A newer line.' WHERE profile_id=${f.profileId}`;return answered(input);});
+  expect(await answerSave(f,polish)).toBe(false);expect(await stored(f)).toBeNull();
+  const stranger=await person();next.mockClear();
+  expect(await answerSave(stranger,polish)).toBe(false);
+  await t.sql`UPDATE inspirations SET memory_excluded_at=now() WHERE id=${ship}`;
+  expect(await answerSave(f,polish)).toBe(false);expect(next).not.toHaveBeenCalled();
 });

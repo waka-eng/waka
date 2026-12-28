@@ -77,7 +77,7 @@ export function readViewLocation(pathname: string, search = ''): ViewLocation | 
        bookmark now returns null here and the app says the link is
        unavailable, in words, rather than opening an empty world. */
     } else if(segments[0]==='principles'&&id(segments[1]??null)&&(segments.length===2||segments.length===3&&segments[2]==='share')){
-      view.principleId=segments[1];view.wallId=id(params.get('profile'));view.sharePrinciple=segments.length===3;view.section='sky';return view;
+      view.principleId=segments[1];view.wallId=id(params.get('profile'));view.sharePrinciple=segments.length===3;return view;
     } else return null;
   }
   view.inspirationId ??= id(params.get('inspiration'));

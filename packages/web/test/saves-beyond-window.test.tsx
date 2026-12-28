@@ -71,9 +71,9 @@ it('keeps a save the field had not loaded among the saves a press on the read op
   function Where() { const at = useLocation(); here = at.pathname; query = at.search; return null; }
   world = await mountWorld(FACTS, { routerTools: <Where /> }); await settle();
   expect([...world.container.querySelectorAll('.jar-char-bubble-act')].some(b => b.textContent === 'From your inspirations'), 'the cards and an act both say it').toBe(false);
-  expect(world.container.querySelector('.jar-char-bubble .waka-ground-save'), 'the saves stood under the read at rest').toBeNull();
+  expect(world.container.querySelector('.jar-char-bubble .waka-line-save'), 'the saves stood under the read at rest').toBeNull();
   await press(world.container.querySelector('.jar-char-bubble .jar-char-bubble-reading')!); await settle();
-  const cards = [...world.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble .waka-ground-save')];
+  const cards = [...world.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble .waka-line-save')];
   expect(cards.map(card => card.textContent), 'a save outside the window was dropped').toEqual(['A save in the window', 'An older save, outside the window']);
   await act(async () => cards[1]!.click());
   for (let turn = 0; turn < 6; turn += 1) { await settle(); await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)); }); }

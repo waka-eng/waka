@@ -3,6 +3,11 @@ import { check, foreignKey, jsonb, pgTable, text, timestamp, unique, uuid } from
 import { inspirations } from './schema-inspirations';
 import { profiles } from './schema-profiles';
 
+/** `grounds`: every save the answers were written from, as it read then. One changed or gone, and no answer here is used. */
+export interface ReadyAnswers {
+  grounds: Array<{ id: string; hash: string }>;
+  rows: Array<{ ask: string; answer: string; citations: Array<{ inspirationId: string; quote: string }> }>;
+}
 /**
  * ═══ WHAT THE PERSON MIGHT ASK NEXT UNDER A LINE, WRITTEN AHEAD (2026-12-28) ═
  *
@@ -25,6 +30,8 @@ export const chatOpenings = pgTable('chat_openings', {
   subjectHash: text('subject_hash').notNull(),
   line: text('line').notNull(),
   asks: jsonb('asks').$type<string[]>().notNull(),
+  /** What WAKA says when one of `asks` is pressed, written with them (0138); null: written before that. */
+  answers: jsonb('answers').$type<ReadyAnswers>(),
   inspirationId: uuid('inspiration_id').notNull(),
   otherInspirationId: uuid('other_inspiration_id'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

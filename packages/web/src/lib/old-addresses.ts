@@ -15,9 +15,12 @@
  *
  * LEFT ALONE, ON PURPOSE: an address with `reflection=` or `member=` (they
  * mean a state the saves sheet does not have), anything under `/w/`, an
- * address that already says `open=`, `/?view=sky` (a deploy check opens it,
- * `tools/e2e/dev-generation.ts`), and `/days` (set aside by ruling; it
+ * address that already says `open=`, and `/days` (set aside by ruling; it
  * still answers, `lib/page-menu.ts`).
+ *
+ * `/?view=sky` IS THE PRINCIPLES PAGE (2026-12-28). It drew a second list of
+ * the same sentences; they open on their own page now, so the old address
+ * goes there.
  */
 const ID = /^[A-Za-z0-9_-]{1,120}$/;
 
@@ -27,6 +30,11 @@ export function todaysAddress(pathname: string, search: string, hash = ""): stri
   const params = new URLSearchParams(search);
   if (params.has("open") || params.has("reflection") || params.has("member")) return null;
   const save = params.get("inspiration");
+  if (save === null && params.get("view") === "sky" && params.get("find") !== "1") {
+    params.delete("view");
+    const rest = params.toString();
+    return `/?open=principles${rest ? `&${rest}` : ""}${hash}`;
+  }
   const field = params.get("view") === "field";
   const find = params.get("find") === "1";
   if (save !== null && !ID.test(save)) return null;

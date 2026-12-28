@@ -29,7 +29,6 @@ vi.mock("../src/lib/api", async (importOriginal) => ({
   fetchSaveReaction: vi.fn(),
   markReactionSaid: vi.fn(async () => undefined),
   markLinkOpened: vi.fn(async () => undefined),
-  fetchSaveThemes: async () => [],
   fetchCloseSaves: async () => [],
 }));
 vi.mock("../src/lib/api/cohorts", async (importOriginal) => ({

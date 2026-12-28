@@ -45,3 +45,12 @@ export function removeInspirationLink(text: string, url: string) {
     return parsed && parsed.canonical === target ? raw.slice(parsed.written.length) : raw;
   });
 }
+/** Words that are nothing but the addresses of the links saved with them (a
+ * pasted link). The link's own card says it better, so a row draws only the
+ * link and an opened save steps the address back (2026-12-28). */
+export function onlyLinks(text: string, attachments: readonly { type: string; url?: string | null; label?: string | null }[]): boolean {
+  const written = inspirationLinks(text);
+  if (!written.length || written.reduce((rest, link) => removeInspirationLink(rest, link.url!), text).trim()) return false;
+  const held = new Set(attachments.filter(item => item.type === 'link').map(item => canonicalLink(item.url ?? item.label ?? undefined)));
+  return written.every(link => held.has(link.url));
+}

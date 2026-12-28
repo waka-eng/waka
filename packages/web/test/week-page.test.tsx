@@ -30,7 +30,7 @@
  */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const NOW = Date.parse('2027-01-24T10:30:00+09:00');
@@ -244,4 +244,23 @@ it("this evening's line is what the creature says first; the press that asks for
   expect($('[data-act="read-week"]')).toBeNull();
   await click('[data-line="ask"]');
   expect($('[data-act="read-week"]')).not.toBeNull();
+});
+
+/* ONE PRESS IN, ONE PRESS BACK (2026-12-28): the saves under a line opened
+   nothing here, though the same card opens everywhere else. A press opens the
+   save, and the step back is this page, on the line it was pressed on. */
+it('a save under a line opens, and its one way back is this page on that line', async () => {
+  after.tonight = { id: 't-1', evening: '2027-01-24', body: '오늘은 small teams 쪽에 두 번 멈췄어요', saves: [{ id: 'save-1', text: '작게 시작하고 매일 고친다', talk: null }], verdict: null, novelty: null };
+  let here = '', over: unknown, go: (delta: number) => void = () => {};
+  const Probe = () => { const location = useLocation(), navigate = useNavigate(); go = navigate; here = location.pathname + location.search; over = (location.state as { wakaView?: { noteOver?: string } } | null)?.wakaView?.noteOver; return null; };
+  await act(async () => root.render(
+    <MemoryRouter initialEntries={['/week']}><Probe /><Routes><Route path="/week" element={<Week />} /><Route path="/" element={<p>home</p>} /></Routes></MemoryRouter>,
+  ));
+  await settle();
+  await click('[data-reading-saves] [data-ground-save="save-1"]');
+  expect(here).toBe('/?open=saves&note=save-1');
+  expect(over, 'the save forgot where it was pressed').toBe('/week');
+  await act(async () => go(-1)); await settle();
+  expect(here).toBe('/week');
+  expect($('[data-week-said="tonight"]')).not.toBeNull();
 });

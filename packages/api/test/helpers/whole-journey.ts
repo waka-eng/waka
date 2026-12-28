@@ -35,7 +35,7 @@ export const JOURNEY_SPENDS = {
   "a hunch, if any": { writeHunch: [0, 1] },
   /* What the person might ask next under each of home's lines (OPENING_LINES,
      3), each with one repair, written once a line (2026-12-28). */
-  "the next questions, if any": { askNextQuestions: [0, 6] },
+  "the next questions, if any": { askNextQuestions: [0, 7] },
   "a reply": { answerConversation: [1, 2] },
 } as const satisfies Record<string, JourneyCalls>;
 export type JourneySpend = keyof typeof JOURNEY_SPENDS;

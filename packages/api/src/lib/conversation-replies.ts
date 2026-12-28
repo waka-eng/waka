@@ -10,8 +10,9 @@ import type {getDb} from './db.js';
 import {CONVERSATION_LIMITS,conversationHash,conversationMemory,conversationRepliesEnabled,currentConversationReferences,currentConversationReferenceGroups,memoryProfiles,readPerspectiveContext,conversationPromptSources,type ConversationMemory} from './conversation-context.js';
 import {getDefaultModelProvider,type ConversationReplyInput} from './model-provider.js';
 import {conversationInputForReply,parseConversationReply,parseConversationOpener} from '../queue/gemini.js';
-import {REPLY_LIMITS,gateConversationOpener,judgeConversationReply,openerRepairLines,replyRepairLines,settleConversationReply} from './conversation-reply-gates.js';
+import {REPLY_LIMITS,gateConversationOpener,judgeConversationReply,mendAtOnce,openerRepairLines,replyRepairLines,settleConversationReply} from './conversation-reply-gates.js';
 import {gateNextAsks} from './chat-opening-gates.js';
+import {readyAnswerFor} from './chat-openings.js';
 import {ECHO_MIN_AGE_DAYS,agoWords,echoCutoff} from './save-echoes.js';
 import {readConversationContext,type ConversationSource} from './conversation-context.js';
 import {ModelDidNotAnswerError,type ConversationOpenerInput,type ConversationReplyResult} from './model-provider.js';
@@ -250,7 +251,23 @@ export async function requestConversationReplyInTransaction(tx:Tx,profileId:stri
     if(recent.length>=CONVERSATION_LIMITS.attemptsPerMessage)throw new ConversationReplyError(429,'Please wait before retrying this reply. Your message is saved.');
     await tx.update(conversationReplyRequests).set({status:'stale',finishedAt:new Date(),failureCode:'superseded'})
       .where(and(eq(conversationReplyRequests.profileId,profileId),eq(conversationReplyRequests.conversationId,id),inArray(conversationReplyRequests.status,['pending','running'])));
-    const requestId=randomUUID();await tx.insert(conversationReplyRequests).values({id:requestId,profileId,conversationId:id,userMessageId:input.messageId,conversationRevision:work.revision,contextHash:work.hash,contextSources:work.sources.map(({kind,id,hash})=>({kind,id,hash}))});
+    const requestId=randomUUID();
+    /* PRESSED, AND ANSWERED AT ONCE (founder, 2026-12-28: "답변 속도도
+       너무너무너무 느리고"). The answer to a question offered under the line
+       was written with it: said here, in the press's own write, with no job
+       and no model call, while every save it was written from still reads the
+       same. Anything else goes to the writer below. */
+    const ready=latest?null:await readyAnswerFor(tx,profileId,conversation.subjectHash,work.input.history,references=>currentConversationReferences(tx,work.memory,references));
+    if(ready){
+      const assistantId=randomUUID();
+      await tx.insert(conversationMessages).values({id:assistantId,profileId,conversationId:id,position:conversation.revision+1,role:'assistant',content:ready.answer});
+      await tx.insert(conversationReplyRequests).values({id:requestId,profileId,conversationId:id,userMessageId:input.messageId,conversationRevision:work.revision,contextHash:work.hash,contextSources:work.sources.map(({kind,id,hash})=>({kind,id,hash})),
+        status:'ready',assistantMessageId:assistantId,references:ready.references,nextAsks:ready.nextAsks.length?ready.nextAsks:null,finishedAt:new Date()});
+      await tx.update(conversations).set({revision:conversation.revision+1,updatedAt:new Date()}).where(eq(conversations.id,id));
+      if(quotaAccountId)await chargeChatRequest(tx,quotaAccountId);
+      return observed(await replyState(tx,profileId,id),'new');
+    }
+    await tx.insert(conversationReplyRequests).values({id:requestId,profileId,conversationId:id,userMessageId:input.messageId,conversationRevision:work.revision,contextHash:work.hash,contextSources:work.sources.map(({kind,id,hash})=>({kind,id,hash}))});
     const job=await enqueueConversationReply(profileId,id,requestId,tx);
     await tx.update(conversationReplyRequests).set({jobId:job.jobId}).where(eq(conversationReplyRequests.id,requestId));
     const accepted=await replyState(tx,profileId,id);
@@ -400,13 +417,19 @@ export async function processConversationReply(db:Db,job:BackgroundJob,id:string
 async function writeGatedReply(input:ConversationReplyInput,repairAllowed:boolean,requestId:string):Promise<ConversationReplyResult>{
   let offered:string[]|undefined;
   const reply=await writeHeldReply(input,repairAllowed,requestId,asks=>{offered=asks??offered;});
-  return {...reply,nextAsks:gateNextAsks(offered,reply,input.history.filter(row=>row.role==='user').map(row=>row.content))};
+  const said=input.history.filter(row=>row.role==='user').map(row=>row.content);
+  /* A QUESTION IS NOT HANDED BACK: they asked, so the way on is theirs too. */
+  const theirs=/[?？]\s*$/u.test(said.at(-1)??'')&&reply.followUpQuestion?gateNextAsks(offered,{...reply,followUpQuestion:null},said):[];
+  if(theirs.length)return {...reply,followUpQuestion:null,nextAsks:theirs};
+  return {...reply,nextAsks:gateNextAsks(offered,reply,said)};
 }
 async function writeHeldReply(input:ConversationReplyInput,repairAllowed:boolean,requestId:string,offer:(asks:string[]|undefined)=>void):Promise<ConversationReplyResult>{
   const provider=await getDefaultModelProvider(),shown=conversationInputForReply(input);
   const first=judgeConversationReply(parseConversationReply(await provider.answerConversation(input),input),shown);
   offer(first.reply.nextAsks);
   if(!first.problems.length)return first.reply;
+  const mended=mendAtOnce(first.reply,first.problems,shown);
+  if(mended){console.info('[conversation-gate]',JSON.stringify({requestId,first:first.problems,second:null,repaired:true}));return mended;}
   let last=first.reply,again:string[]|null=null;
   if(repairAllowed){
     try{
@@ -436,7 +459,9 @@ const reference=({kind,id,hash}:ConversationSource)=>({kind,id,hash});
  * hash that says neither has changed. Shared by the press (below) and by the
  * next questions written ahead (`chat-openings.ts`, `asks`). */
 export function openerWork(pinned:ConversationSource,found:ConversationSource[],at:number,locale:string|null|undefined,asks?:true){
-  const saves=found.filter((row,index,all)=>row.text.trim()&&all.findIndex(other=>other.id===row.id)===index).slice(0,OPENER_SAVES);
+  const saves=found.filter((row,index,all)=>row.text.trim()&&all.findIndex(other=>other.id===row.id)===index)
+    /* What is WRITTEN AHEAD rests on the two saves its row goes with, so deleting either takes every word with it. */
+    .slice(0,asks?2:OPENER_SAVES);
   if(!saves.length)return null;
   const input:ConversationOpenerInput={preferredLocale:locale==='ko-KR'?'ko-KR':'en-US',subject:{kind:pinned.kind,text:pinned.text.slice(0,1200)},
     saves:saves.map(row=>{const days=row.recordedAt?Math.floor((at-Date.parse(row.recordedAt.replace(' ','T').replace(/([+-]\d\d)$/,'$1:00')))/86400000):NaN;

@@ -20,7 +20,7 @@
  * untouched: fairness decides WHICH of an account's due jobs spends the
  * budget next, never how much budget there is.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createTestDatabase, type TestDatabase } from "../../test/helpers/index.js";
 import { postgresBackgroundJobStore } from "./queue.js";
@@ -148,6 +148,32 @@ describe("a new account's first read is watched for", () => {
 
   /* Security audit (2026-12-10): a newcomer that never finishes onboarding
      and keeps saving must not hold the front of everyone's queue. */
+  /* Founder, 2026-12-28: "답변 속도도 너무너무너무 느리고". */
+  it("serves a chat reply someone is waiting on before everything, and lets an old one take its turn", async () => {
+    const profileId = await seedProfile();
+    await seedJob(profileId, "derive_signals", 50);
+    const reaction = await seedJob(profileId, "react_to_save", 10);
+    const old = await seedJob(profileId, "generate_conversation_reply", 600);
+    const reply = await seedJob(profileId, "generate_conversation_reply", 2);
+    expect((await postgresBackgroundJobStore.headOfQueue(NOW))?.jobId).toBe(reply);
+    expect((await postgresBackgroundJobStore.claimNext(NOW))?.id).toBe(reply);
+    expect((await postgresBackgroundJobStore.claimNext(NOW))?.id).toBe(reaction);
+    expect((await postgresBackgroundJobStore.claimNext(NOW))?.id).not.toBe(old);
+  });
+
+  it("keeps two seats for waiting replies when four slow jobs hold the rest", async () => {
+    vi.stubEnv("AWS_LAMBDA_FUNCTION_NAME", "fixture");
+    try {
+      for (let i = 0; i < 6; i += 1) await seedJob(await seedProfile(), "derive_signals", 100 - i);
+      for (let i = 0; i < 4; i += 1) expect(await postgresBackgroundJobStore.claimNext(NOW)).not.toBeNull();
+      expect(await postgresBackgroundJobStore.claimNext(NOW), "a fifth slow job took a seat").toBeNull();
+      for (let i = 0; i < 3; i += 1) await seedJob(await seedProfile(), "generate_conversation_reply", 2);
+      expect((await postgresBackgroundJobStore.claimNext(NOW))?.type).toBe("generate_conversation_reply");
+      expect((await postgresBackgroundJobStore.claimNext(NOW))?.type).toBe("generate_conversation_reply");
+      expect(await postgresBackgroundJobStore.claimNext(NOW), "replies have no ceiling").toBeNull();
+    } finally { vi.unstubAllEnvs(); }
+  });
+
   it("gives no jump to a new account that has saved more than onboarding makes", async () => {
     const busy = await seedProfile();
     const oldest = await seedJob(busy, "derive_signals", 600);

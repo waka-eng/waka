@@ -114,7 +114,7 @@ the drift lock holds both tables below to that file.
 | a reading, if any | `synthesizeTopOfMind` 0 to 4, `judgeTopOfMindCandidates` 0 to 2, `reviewTopOfMind` 0 to 2 |
 | a principle run, if any | `distillPrinciples` 0 to 1, `assessPrincipleGrounding` 0 to 1, `judgePrincipleRelation` 0 to 3 |
 | a hunch, if any | `writeHunch` 0 to 1 |
-| the next questions, if any | `askNextQuestions` 0 to 6 |
+| the next questions, if any | `askNextQuestions` 0 to 7 |
 | a reply | `answerConversation` 1 to 2 |
 
 A reading's ceiling is `TOP_OF_MIND_MAX_MODEL_CALLS` (8); a principle run
@@ -1888,13 +1888,32 @@ opened from a line begins with **one sharp question** from WAKA.
   chat was opened from a line, a principle or a save, or the vector search
   returned a save); one question at most; no 합니다 endings. Lists, headings and
   bold are flattened to prose.
-- **One more asking, then a mend.** A reply that breaks a rule is asked for once
+- **An answer is an answer** (2026-12-28, "대화 수준도 너무
+  이상해"). The first sentence answers; the reason or the next concrete thing
+  follows. WAKA's own line is WAKA's words: it is explained or dropped, never
+  laid at a save's door. Never "still open". Someone who asked is not asked
+  back when there are questions of theirs to offer. Honorific verbs about them
+  are made plain in code (`plainAddress`).
+- **A cut at once, or one more asking, then a mend.** What a cut mends (too
+  long, an invented quote, a citation that does not hold, a second question) is
+  cut with no second call (`mendAtOnce`, "답변 속도도 너무너무너무 느리고"), unless
+  that leaves under half of it or nothing of theirs. Any other reply that breaks
+  a rule is asked for once
   more with the reasons (only while the account's hour has room), and what is
   still wrong is mended in code: the sentence carrying an invented quote goes,
   the fourth sentence goes, a citation that does not hold goes. Only when
   nothing is left does the reply fail. This second call is **not** counted in
   the twenty hourly slots (the request row has no column for it); it is bounded
   at one per reply and logged as `[conversation-gate]`.
+- **A save's own questions are answered too** (2026-12-28). They are written with
+  its reaction; once that line is stored, one more call to the chat route
+  answers them (`answerReactionAsks`, `lib/chat-openings.ts`), held to the same
+  gates and matched by the question, never by its place. The reaction itself
+  waits for none of it.
+- **It waits behind nothing** (2026-12-28). A fresh reply is claimed before any
+  other job and has two seats of its own past the four live claims
+  (`waitedReply`, `lib/queue.ts`); it used to take its turn behind every read of
+  a save.
 - **An echo.** Each inspiration saved three weeks or more before the message
   carries `savedAgo`; when the vector search found close saves but chose none
   that old, the closest older one takes the last place.
@@ -1919,6 +1938,16 @@ nothing is stored and nothing stands in. The two or three questions are kept in
 of mind serves each line with them (`opening`) and with `chatId`, the chat that
 already stands on it (`subject_hash`: the line's words, so a new version of the
 reading does not lose it).
+
+**The answers are written with them** (`chat_openings.answers`, 0138): the same
+call returns what WAKA says when each is pressed, held to every rule of a
+written reply (`gateReadyAnswers`). A press on an offered question is then
+answered in its own request, with no job and no model call (`readyAnswerFor`),
+while everything said in the chat so far was an offered question and both saves
+still read the same. Anything else goes to the writer. What is written ahead
+rests on at most two saves, the two its row is deleted with. A line whose
+questions predate this is written once more. A save's own questions
+(`save-reactions.ts`) have no answer yet.
 
 ### The opening question
 
