@@ -8568,8 +8568,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const tentativeUpRef = useRef(false);
   /* Read when a save lands — which is while the notepad is still up, so it
      asks whether the bubble WILL be asking when home comes back, not
-     whether home is on screen this instant. */
-  tentativeUpRef.current = Boolean(tentativeClaim) && !reviewing;
+     whether home is on screen this instant.
+     AN EARLY GUESS STANDS IN FRONT OF IT (rehearsal, 2026-12-28): with one
+     up the pattern is not asked, so there is no question to keep. A first
+     save has both by the time the app is opened again, and every save after
+     it then got only "Saved" by the bar, its own thought never said. */
+  tentativeUpRef.current = Boolean(tentativeClaim) && !hunch && !reviewing;
   const [answering, setAnswering] = useState(false);
   const [answerFailed, setAnswerFailed] = useState(false);
   /* Yes / Not really: the same verdict the review sends, then the claim
