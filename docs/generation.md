@@ -1829,7 +1829,8 @@ ownership is rechecked on each read. Their existing unavailable-agent fallback
 is the human owner's memory, as specified in the data model. No new perspective
 selector or cross-profile sharing is introduced by this review.
 
-The reply uses at most eight complete messages from this conversation, bounded
+The reply uses at most ten complete messages from this conversation (five
+turns whole; eight until 2026-12-28), bounded
 to 8,000 characters. It drops assistant turns whose cited memory changed and
 discloses missing earlier context. It never loads another chat's transcript.
 Search uses human message text; a short continuation can include an earlier
@@ -1934,6 +1935,42 @@ opened from a line begins with **one sharp question** from WAKA.
   `memory_excluded_at` as the vector search always did.
 - **The saves a reply used** are its stored references (at most two), returned
   with each message as `citations` and shown as save cards under the reply.
+
+### The whole talk, not one reply (2026-12-28, goal item 4)
+
+"정말 적극적으로 다가와야 돼." Twelve marked talks of five turns showed where a
+chat died (`docs/craft/five-turn-talks.md`). `lib/conversation-turn.ts` reads
+the words already in the chat, with no model:
+
+- **What kind of turn it is** (`turnMove`): `ends`, `no`, `short`, `asks` or
+  `says`. The writer gets one to three short lines about this turn only
+  (`turnLines`), in place of rules every reply carried.
+- **What to search with.** A nod or a bare no is searched with the person's
+  last full message, never with WAKA's guess.
+- **What has been used.** A source an earlier reply cited carries `used: true`.
+- **What is still unsaid.** On a nod, a no, or words that find nothing, up to
+  `UNSAID_SAVES` (3) saves this chat has not used stand in: the ones the opening
+  line was seen in when home shows that line alone, then the newest. In memory
+  only, theirs only, none newer than the message, 600 characters each, inside
+  the same 4,000. One or two small reads; no model call, no embedding.
+- **A bare no changes the direction**: the saves the refused turn stood on are
+  left out for that turn while another is there; the opening stays.
+- **Moving on is allowed.** Past the first message, when the vector search ran
+  and found nothing near a full message, the opening no longer has to be used.
+- **A goodbye ends it**: no lookup, no question, nothing to press.
+- **Words about dying or self-harm are not led** (`heavyTalk`): every rule here
+  steps aside for that message and the turns just after, and the writer is told
+  to take it seriously and point to a person or a crisis line. In Korean it
+  names 109, the national line open day and night, and 119 for danger now;
+  elsewhere it names no number unless they say where they are.
+
+The gates read across turns too: a reply that only asks, a second question in a
+row when they asked nothing, the opening line said again, the same idea after a
+nod or a no (`AGAIN_SHARE`, 0.6 of its words, where it is 0.8 elsewhere), a nod
+in place of a thought, an unasked "you should", and anything new after a
+goodbye (`REPLY_LIMITS.endSentences`, 2). All but the first are cut in code; a
+reply that only asks is asked for once more. A repeated beginning is logged and
+named if the reply is being written again anyway, and never waited for alone.
 
 ### The next questions, written ahead
 

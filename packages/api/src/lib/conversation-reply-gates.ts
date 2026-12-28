@@ -17,6 +17,7 @@
  * clock: the same words in give the same verdict out.
  */
 import { FORMAL_KO, GENERIC_ASK, hasContentWord, lineIsKorean, wordsFrom } from './save-reaction-gates.js';
+import { askedLast, heavyTalk, openingWords, turnMove, wakaSaid } from './conversation-turn.js';
 import type { ConversationOpenerInput, ConversationOpenerResult, ConversationReplyInput, ConversationReplyResult } from './model-provider.js';
 
 export const REPLY_LIMITS = {
@@ -27,10 +28,12 @@ export const REPLY_LIMITS = {
   /* A kind line that brings it back to their saves, and nothing more. */
   declineSentences: 2, declineWords: 34, declineHangul: 70,
   citations: 2,
+  /* They said goodbye: one line, or two. */
+  endSentences: 2,
 } as const;
 export const OPENER_LIMITS = { words: 22, koreanCharacters: 64, detailMin: 2, detailMax: 60 } as const;
 
-export type ReplyProblem = 'long' | 'quote' | 'citation' | 'ungrounded' | 'two_questions' | 'formal' | EmptySentence;
+export type ReplyProblem = 'long' | 'quote' | 'citation' | 'ungrounded' | 'two_questions' | 'formal' | 'only_asks' | 'asks_again' | 'will_not_end' | 'same_opening' | EmptySentence;
 export type OpenerProblem = 'not_a_question' | 'long' | 'no_detail' | 'repeats_line' | 'yes_no' | 'generic' | 'about_the_app' | 'language' | 'formal' | 'shape';
 
 const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i;
@@ -62,6 +65,9 @@ export function replySentences(text: string): string[] {
 export function replyLength(text: string): { sentences: number; words: number; hangul: number } {
   return { sentences: replySentences(text).length, words: (text.match(/[A-Za-z0-9][A-Za-z0-9'’-]*/g) ?? []).length, hangul: (text.match(HANGUL) ?? []).length };
 }
+/* The longer length: they asked for detail, or they are in distress and what
+   they need may be the last sentence, where the length rule would cut it. */
+const needsMore = (input: ConversationReplyInput) => heavyTalk(input) || replyAsksForDetail(input.history.at(-1)?.content ?? '');
 type Bounds = { sentences: number; words: number; hangul: number };
 function boundsFor(kind: ConversationReplyResult['kind'], detail: boolean): Bounds {
   if (kind === 'decline') return { sentences: REPLY_LIMITS.declineSentences, words: REPLY_LIMITS.declineWords, hangul: REPLY_LIMITS.declineHangul };
@@ -113,36 +119,77 @@ const citationHolds = (citation: { sourceNumber: number; quote: string }, input:
      shrugs       it says the matter is open, or up to them
      offers       it offers help instead of giving it
      echo         it says back what they just wrote
-     said_before  WAKA already said it in this chat
+     said_before  WAKA already said it in this chat, its opening line included
+     prescribes   it tells them, unasked, what they must do
 
    Never applied to a one-line decline. Words in quotation marks are theirs or
    a save's, so they are not read for the first four. */
-export type EmptySentence = 'praise' | 'hands_back' | 'shrugs' | 'offers' | 'echo' | 'said_before';
+export type EmptySentence = 'praise' | 'hands_back' | 'shrugs' | 'offers' | 'echo' | 'said_before' | 'prescribes';
 /* The whole sentence is the praise: "좋은 질문이에요, 그런데 …" carries on and is kept. */
 const PRAISE = /^(?:(?:that(?:'|’)?s|that is|what) (?:a |an )?)?(?:really |so |very )?(?:great|good|excellent|wonderful|fantastic|interesting|lovely|beautiful|nice|insightful)(?: (?:question|point|thought|idea|insight|observation|one))?[.!]*$|^(?:that (?:totally |really )?makes (?:total |a lot of )?sense|i (?:totally |completely )?(?:agree|understand|hear you)|absolutely|totally|exactly)[.!]*$|^(?:정말 |참 |아주 |너무 )?(?:좋은|멋진|훌륭한|흥미로운|재미있는|재밌는|깊은) (?:질문|생각|관점|통찰|발견|아이디어|이야기|포인트)(?:이에요|예요|이네요|네요|인 것 같아요)[.!]*$|^(?:정말 |참 |아주 )?(?:멋지|훌륭하|흥미롭|대단하|좋)네요[.!]*$|^(?:충분히 |완전히? |정말 )?(?:이해(?:해요|돼요|가 (?:가요|돼요))|공감(?:해요|돼요|이 가요)|그럴 수 있(?:어요|죠))[.!]*$/iu;
-const HANDS_BACK = /\bwhat do you think\b|\bhow do you feel about (?:that|this|it)\b|\bwhy did you save\b|\btell me more\b|\b(?:can|could|would) you (?:tell|say|share)(?: me)?(?: a (?:bit|little))? more\b|\bdoes (?:that|this) (?:resonate|sound right|make sense)\b|\bwhat comes to mind\b|어떻게 생각(?:하세요|해요|하나요|하시나요)|(?:이|그)것?(?:에 대해|에 대한)? ?생각이 (?:어때요|궁금해요)|왜 저장(?:했|하)|더 (?:말해|얘기해|이야기해|들려) ?(?:줘|주세요|줄래요|볼래요|볼까요)|어떤 (?:느낌|생각)이 (?:드세요|들어요|드나요|들었어요|들었나요)|떠오르는 (?:게|것이|생각이) 있(?:어요|나요|으세요)/iu;
+const HANDS_BACK = /\bwhat do you think\b|\bhow do you feel about (?:that|this|it)\b|\bwhy did you save\b|\btell me more\b|\b(?:can|could|would) you (?:tell|say|share)(?: me)?(?: a (?:bit|little))? more\b|\bdoes (?:that|this) (?:resonate|sound right|make sense)\b|\bwhat comes to mind\b|어떻게 생각(?:하세요|해요|하나요|하시나요)|(?:이|그)것?(?:에 대해|에 대한)? ?생각이 (?:어때요|궁금해요)|왜 저장(?:했|하)|(?:알려|들려|말해) ?(?:주세요|줘요|줄래요)[.!?]*$|더 (?:말해|얘기해|이야기해|들려) ?(?:줘|주세요|줄래요|볼래요|볼까요)|어떤 (?:느낌|생각)이 (?:드세요|들어요|드나요|들었어요|들었나요)|떠오르는 (?:게|것이|생각이) 있(?:어요|나요|으세요)/iu;
 const SHRUGS = /\b(?:it(?:'|’)?s|that(?:'|’)?s|is) (?:really |entirely |all )?up to you\b|\bonly you can (?:decide|know|answer|say)\b|\bthere(?:'|’)?s no (?:right|single|one) answer\b|\bit (?:really |all )?depends\b(?! on)|\b(?:is|it(?:'|’)?s) still (?:open|undecided)\b|아직 (?:열려 ?있|정해지지 않)|정답은 없|답은 없어요|(?:에게|한테) 달(?:려|렸)|스스로 (?:정|결정|판단)(?:하면|할 (?:일|문제))|상황에 따라 (?:달라|다르)/iu;
 const OFFERS = /\blet me know if\b|\bfeel free to\b|\bi(?:'|’)?m (?:always )?here (?:if|to|for)\b|\b(?:happy|glad) to help\b|\bif you(?:'|’)?d like,? i can\b|\bwant me to\b|언제든(?:지)? (?:말|물어|편하게|이야기)|(?:궁금한|필요한) (?:게|것이|점이) (?:있으면|생기면)|도와 ?(?:줄게요|줄까요|드릴게요|드릴까요)|(?:알려|말해) (?:주시면|주면) (?:제가|도와)/iu;
+/* A nod back. As the answer to a question ("맞아?") it is one, so it is read only when they asked nothing. */
+const NODS = /^(?:(?:(?:아|그럼),? )?(?:맞아요|좋아요|그럴 수도 있(?:죠|어요)|그렇군요|그랬군요|그렇죠|그러네요|그렇네요|알겠어요|그럴 만(?:해요|하네요)|그런 날도 있(?:죠|어요)|네|다행이(?:에요|네요)|잘됐네요)|(?:oh,? )?(?:right|got it|fair(?: enough)?|i see|makes sense|sure|okay|of course|glad (?:to hear (?:it|that)|(?:it|that) helps?)))(?:[,.!]+|$)(?:\s*$)/iu;
+/* A must laid on them. What a save or a rule requires is said about IT, never as "you should". */
+const PRESCRIBES = /(?:^|[,;] ?|\b(?:but|so|then|maybe|perhaps|and) )you (?:really |just |probably )?(?:should|need to|must|ought to)\b|(?:^|\s)(?:꼭|반드시|무조건|당장|이제는?|우선) .*야 (?:해요|돼요|하죠)[.!]*$|는 게 좋(?:겠어요|을 거예요)[.!]*$|(?:하|보|두|쓰|가)는 (?:걸|것을) (?:추천|권)/iu;
 /* Enough words of its own to be a restatement, and nearly all of them already said. */
 const ECHO_WORDS = 4, ECHO_SHARE = 0.8;
+/* After a nod or a no the same idea in half new words is still the same idea. */
+const AGAIN_SHARE = 0.6;
 const ANSWERS = /^(?:yes|no|yeah|nope|not |maybe|응|네|아니|그럼요|맞아요)/iu;
 const sentenceWords = (text: string) => { const all = wordsFrom(text, text); return [...new Set(all.map(word => word.toLocaleLowerCase()))]; };
-const saysAgain = (sentence: string, ground: string) => {
+const saysAgain = (sentence: string, ground: string, share = ECHO_SHARE) => {
   const words = sentenceWords(sentence);
-  return words.length >= ECHO_WORDS && new Set(wordsFrom(sentence, ground).map(word => word.toLocaleLowerCase())).size / words.length >= ECHO_SHARE;
+  return words.length >= ECHO_WORDS && new Set(wordsFrom(sentence, ground).map(word => word.toLocaleLowerCase())).size / words.length >= share;
 };
 
 /** What makes this sentence one they lose nothing by not reading, or null. */
 export function emptySentence(sentence: string, input: ConversationReplyInput): EmptySentence | null {
-  const bare = sentence.replace(QUOTED, ' ').replace(/\s+/gu, ' ').trim(), latest = input.history.at(-1);
+  const bare = sentence.replace(QUOTED, ' ').replace(/\s+/gu, ' ').trim(), latest = input.history.at(-1), move = turnMove(latest?.content ?? '');
+  /* A goodbye is answered with one: nothing in it has to be new. */
+  if (move === 'ends' || heavyTalk(input)) return null;
   if (PRAISE.test(bare)) return latest?.correction ? null : 'praise';
+  if (NODS.test(bare) && !latest?.correction && move !== 'asks') return 'praise';
   if (HANDS_BACK.test(bare)) return 'hands_back';
   if (SHRUGS.test(bare)) return 'shrugs';
   if (OFFERS.test(bare)) return 'offers';
+  if (PRESCRIBES.test(bare) && move !== 'asks') return 'prescribes';
   /* An answer uses the question's words, and a correction is taken in theirs. */
-  if (latest && !latest.correction && !/[?？]\s*$/u.test(latest.content) && !ANSWERS.test(bare) && saysAgain(sentence, latest.content)) return 'echo';
-  if (input.history.some(row => row.role === 'assistant' && saysAgain(sentence, row.content))) return 'said_before';
+  if (latest && !latest.correction && move !== 'asks' && !ANSWERS.test(bare) && saysAgain(sentence, latest.content)) return 'echo';
+  if (wakaSaid(input).some(said => saysAgain(sentence, said, move === 'short' || move === 'no' ? AGAIN_SHARE : ECHO_SHARE))) return 'said_before';
   return null;
+}
+/* ═══ ACROSS TURNS (goal item 4, 2026-12-28) ════════════════════════════════
+   "정말 적극적으로 다가와야 돼." One reply can pass on its own and still be the
+   third question in a row, or go on after a goodbye.
+
+     only_asks     nothing is said, only asked
+     asks_again    WAKA asked last turn too, and they did not ask
+     will_not_end  they said goodbye and it brings something new
+     same_opening  it begins as one of its last turns did: said when it is asked
+                   again for another reason, never worth a second wait alone */
+const SOFT: readonly ReplyProblem[] = ['same_opening'];
+/** What a reply may not be shown with. */
+export const hardProblems = (problems: readonly ReplyProblem[]): ReplyProblem[] => problems.filter(problem => !SOFT.includes(problem));
+/* Homework on the way out. */
+const TASK = /(?:봐요|보세요|두세요|해요)[.!]*$|\b(?:try|remember to|don(?:'|’)?t forget)\b/iu;
+const isQuestion = (sentence: string) => /[?？]["”’」』)]*$/u.test(sentence);
+function acrossTurns(reply: ConversationReplyResult, input: ConversationReplyInput, detail: boolean): ReplyProblem[] {
+  if (reply.kind === 'decline' || detail || heavyTalk(input)) return [];
+  const problems: ReplyProblem[] = [], sentences = replySentences(reply.answer), asks = Boolean(reply.followUpQuestion) || sentences.some(isQuestion);
+  if (turnMove(input.history.at(-1)?.content ?? '') === 'ends') return asks || sentences.length > REPLY_LIMITS.endSentences || sentences.length > 1 && sentences.slice(1).some(sentence => TASK.test(sentence)) ? ['will_not_end'] : [];
+  if (sentences.every(isQuestion)) problems.push('only_asks');
+  else if (asks && askedLast(input) && turnMove(input.history.at(-1)?.content ?? '') !== 'asks') problems.push('asks_again');
+  const opens = openingWords(reply.answer);
+  if (opens.includes(' ') && input.history.filter(row => row.role === 'assistant').slice(-3).some(row => openingWords(row.content) === opens)) problems.push('same_opening');
+  return problems;
+}
+/** The question out, where they were asked last turn or are leaving; never when nothing else was said. */
+function withoutAsking(reply: Pick<ConversationReplyResult, 'answer' | 'followUpQuestion'>, ending = false): Pick<ConversationReplyResult, 'answer' | 'followUpQuestion'> {
+  const said = replySentences(reply.answer).filter((sentence, index) => !isQuestion(sentence) && !(ending && index && TASK.test(sentence))).slice(0, ending ? REPLY_LIMITS.endSentences : undefined);
+  return said.length ? { answer: said.join(' '), followUpQuestion: null } : reply;
 }
 /** The empty sentences out. Null when nothing would be left: then it stands as it was written. */
 function withoutEmpty(reply: ConversationReplyResult, input: ConversationReplyInput): Pick<ConversationReplyResult, 'answer' | 'followUpQuestion'> {
@@ -156,7 +203,7 @@ function withoutEmpty(reply: ConversationReplyResult, input: ConversationReplyIn
  * list is a reply that may be shown as it stands.
  */
 export function judgeConversationReply(result: ConversationReplyResult, input: ConversationReplyInput): { reply: ConversationReplyResult; problems: ReplyProblem[] } {
-  const detail = replyAsksForDetail(input.history.at(-1)?.content ?? ''), kind = result.kind === 'decline' ? 'decline' as const : 'reply' as const;
+  const detail = needsMore(input), kind = result.kind === 'decline' ? 'decline' as const : 'reply' as const;
   const reply: ConversationReplyResult = { kind, answer: plainAddress(tidyReplyText(result.answer, detail)), followUpQuestion: result.followUpQuestion ? plainAddress(tidyReplyText(result.followUpQuestion)) : null,
     citations: kind === 'decline' ? [] : result.citations, ...(result.nextAsks?.length ? { nextAsks: result.nextAsks } : {}) };
   const problems: ReplyProblem[] = [], text = whole(reply);
@@ -164,13 +211,14 @@ export function judgeConversationReply(result: ConversationReplyResult, input: C
   if (unsupportedQuotes(text, input).length) problems.push('quote');
   const held = reply.citations.filter(citation => citationHolds(citation, input));
   if (held.length !== reply.citations.length || new Set(reply.citations.map(row => row.sourceNumber)).size !== reply.citations.length) problems.push('citation');
-  if (kind === 'reply' && input.groundingExpected && input.sources.length > 0 && held.length === 0) problems.push('ungrounded');
+  if (kind === 'reply' && turnMove(input.history.at(-1)?.content ?? '') !== 'ends' && !heavyTalk(input) && input.groundingExpected && input.sources.length > 0 && held.length === 0) problems.push('ungrounded');
   if ((text.match(/[?？]/gu)?.length ?? 0) > 1 && !detail) problems.push('two_questions');
   if (FORMAL_KO.test(text.replace(QUOTED, ' '))) problems.push('formal');
   if (kind === 'reply') for (const sentence of [...replySentences(reply.answer), ...(reply.followUpQuestion ? [reply.followUpQuestion] : [])]) {
     const empty = emptySentence(sentence, input);
     if (empty && !problems.includes(empty)) problems.push(empty);
   }
+  problems.push(...acrossTurns(reply, input, detail));
   return { reply, problems };
 }
 
@@ -190,6 +238,11 @@ export function replyRepairLines(problems: readonly ReplyProblem[], input: Conve
     offers: 'It offered help instead of giving it. Give the thing itself.',
     echo: 'It said back what they just wrote. Say something they did not: a connection, a distinction, a first step.',
     said_before: 'You already said that in this conversation. Bring the next thought, not the same one again.',
+    prescribes: 'It told them what they must do. Offer it as a thought, or as something small they could try.',
+    only_asks: 'It only asked. Say one thought of your own first.',
+    asks_again: 'You asked them something last turn too. Say something instead, with followUpQuestion null.',
+    will_not_end: 'They are ending the talk. One short warm sentence, no question, nothing new.',
+    same_opening: 'It began the way one of your last turns did. Begin another way.',
   };
   return problems.map(problem => says[problem]);
 }
@@ -201,7 +254,7 @@ export function replyRepairLines(problems: readonly ReplyProblem[], input: Conve
  * say, and the reply fails as a reply that never came.
  */
 export function settleConversationReply(result: ConversationReplyResult, input: ConversationReplyInput): ConversationReplyResult | null {
-  const judged = judgeConversationReply(result, input), detail = replyAsksForDetail(input.history.at(-1)?.content ?? '');
+  const judged = judgeConversationReply(result, input), detail = needsMore(input);
   let { answer, followUpQuestion } = judged.reply;
   /* What gives them nothing goes first; a reply that is nothing else stands, over no reply at all. */
   const full = withoutEmpty(judged.reply, input);
@@ -211,6 +264,8 @@ export function settleConversationReply(result: ConversationReplyResult, input: 
   if (followUpQuestion && !supported(followUpQuestion)) followUpQuestion = null;
   if (followUpQuestion && /[?？]/u.test(answer) && !detail) followUpQuestion = null;
   if (!answer.trim() && followUpQuestion) { answer = followUpQuestion; followUpQuestion = null; }
+  const broke = acrossTurns({ ...judged.reply, answer, followUpQuestion }, input, detail);
+  if (broke.includes('will_not_end') || broke.includes('asks_again')) ({ answer, followUpQuestion } = withoutAsking({ answer, followUpQuestion }, broke.includes('will_not_end')));
   const bounds = boundsFor(judged.reply.kind, detail);
   if (followUpQuestion && over(`${answer} ${followUpQuestion}`, bounds) && !over(answer, bounds)) followUpQuestion = null;
   if (over(followUpQuestion ? `${answer} ${followUpQuestion}` : answer, bounds)) {
@@ -226,7 +281,7 @@ export function settleConversationReply(result: ConversationReplyResult, input: 
 }
 
 /** What cutting in code mends, so nobody waits for the whole reply to be written again. */
-const CUT_IN_CODE: readonly ReplyProblem[] = ['long', 'quote', 'citation', 'two_questions', 'praise', 'hands_back', 'shrugs', 'offers', 'echo', 'said_before'];
+const CUT_IN_CODE: readonly ReplyProblem[] = ['long', 'quote', 'citation', 'two_questions', 'praise', 'hands_back', 'shrugs', 'offers', 'echo', 'said_before', 'prescribes', 'asks_again', 'will_not_end', 'same_opening'];
 /**
  * The reply mended at once, or null when only writing it again would help
  * (founder, 2026-12-28: "답변 속도도 너무너무너무 느리고"). Null too when the
@@ -235,7 +290,9 @@ const CUT_IN_CODE: readonly ReplyProblem[] = ['long', 'quote', 'citation', 'two_
 export function mendAtOnce(result: ConversationReplyResult, problems: readonly ReplyProblem[], input: ConversationReplyInput): ConversationReplyResult | null {
   if (!problems.length || problems.some(problem => !CUT_IN_CODE.includes(problem))) return null;
   const settled = settleConversationReply(result, input);
-  if (!settled || settled.answer.length * 2 < tidyReplyText(result.answer).length || judgeConversationReply(settled, input).problems.length) return null;
+  /* A goodbye cut to its first words is still a goodbye. */
+  const enough = turnMove(input.history.at(-1)?.content ?? '') === 'ends' ? 1 : tidyReplyText(result.answer).length / 2;
+  if (!settled || settled.answer.length < enough || hardProblems(judgeConversationReply(settled, input).problems).length) return null;
   return settled;
 }
 
