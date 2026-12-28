@@ -11,9 +11,11 @@
  */
 import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm';
 
-import { attachments, inspirationEmbeddings, inspirations, saveMoments } from '../db/index.js';
+import { attachments, inspirationEmbeddings, inspirations, saveMoments, saveReactions } from '../db/index.js';
 import type { getDb } from './db.js';
 import { readEmbeddingIndexPolicy } from './embedding-index-coordination.js';
+import { lineBarIssue } from './line-bar.js';
+import { AGO, plainEnough, TIME_APART, wordsFrom } from './save-reaction-gates.js';
 import { judgeSaveLink, linkTier, SAME_SITTING_MINUTES } from './save-link.js';
 import { loadSaveMaterials, type SaveMaterial } from './save-material.js';
 import { saveExcerpt, saveExcerptSource, saveGround, saveVoice } from './save-reaction-material.js';
@@ -113,6 +115,45 @@ function linkStands(own: SaveMaterial, earlier: SaveMaterial, line: string): str
 }
 
 /**
+ * ═══ THE THOUGHT, OVER THE SAVE IT JOINS (founder, 2026-12-28) ═══
+ * The founder saved something and the bubble said only "Saved" with "Chat
+ * about this": WAKA has to bring the thought. A line that puts one on the
+ * table ("maybe the drummer waiting is why the band lasted") is not a
+ * statement of what two saves have in common, so the link's own checks
+ * refuse it. It stands here when it is plain, passes the bar every line is
+ * held to (`line-bar.ts`) and comes from another sitting. It was held to
+ * the reaction's gates when it was written, and a trigger removes it when
+ * either save's words change.
+ */
+function thoughtJoins(own: SaveMaterial, earlier: SaveMaterial, line: string): string | null {
+  if (linkTier({ savedAt: earlier.createdAt, sharesSignal: null }, own.createdAt) === null) return null;
+  /* It names something of the earlier save, or says when it was saved in the
+     words it was given: otherwise that save is not what it is about. */
+  if (!wordsFrom(line, saveGround(earlier)).length && !AGO.test(line)) return null;
+  return thoughtHolds([own, earlier], line);
+}
+function thoughtHolds(saves: SaveMaterial[], line: string): string | null {
+  if (!plainEnough(line, saves.map(saveGround).join('\n'))) return null;
+  if (TIME_APART.test(line) && !saves.some(save => TIME_APART.test(saveGround(save)))) return null;
+  const issue = lineBarIssue(line, saves.map(save => ({ id: save.id, texts: [saveGround(save)] })));
+  return issue && issue !== 'names_no_save' ? null : line;
+}
+/** The stored line when it is a thought about this save alone: what the
+    bubble says when no earlier save is shown with it. A line that rested on
+    a save since deleted or left out of memory may repeat that save's words,
+    so it is not said at all: the stored citations are read, not the ones
+    still held. */
+export async function standingThought(db: Db, profileId: string, inspirationId: string, reaction: { line: string } | null): Promise<string | null> {
+  if (!reaction) return null;
+  const [row] = await db.select({ cited: saveReactions.connectsTo }).from(saveReactions)
+    .where(and(eq(saveReactions.profileId, profileId), eq(saveReactions.inspirationId, inspirationId))).limit(1);
+  if (!row) return null;
+  const materials = await loadSaveMaterials(db, profileId, [inspirationId, ...row.cited]);
+  const rests = [inspirationId, ...row.cited].map(id => materials.get(id));
+  return rests.every(save => save !== undefined) ? thoughtHolds(rests as SaveMaterial[], reaction.line) : null;
+}
+
+/**
  * The earlier save with what is lit in the pair (`shared-words.ts`): what
  * the standing line names in both, else the words both hold, else nothing.
  * Computed from the two saves' displayed words alone, both read for this
@@ -142,7 +183,7 @@ export async function readSaveLink(db: Db, profileId: string, inspirationId: str
   const [materials, photos] = await Promise.all([loadSaveMaterials(db, profileId, [inspirationId, to]), firstPhotos(db, profileId, [to])]);
   const own = materials.get(inspirationId), earlier = materials.get(to);
   if (!own || !earlier) return null;
-  const why = linkStands(own, earlier, reaction.line);
+  const why = linkStands(own, earlier, reaction.line) ?? thoughtJoins(own, earlier, reaction.line);
   const save = why ? asShown(earlier, photos.get(to) ?? null) : null;
   return save && why ? { save: lit(own, earlier, save, why), why, own: { words: shownWords(own) } } : null;
 }

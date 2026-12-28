@@ -25,6 +25,16 @@ export const TOP_OF_MIND_CANDIDATES = 2;
  */
 export const TOP_OF_MIND_MAX_MODEL_CALLS = 8;
 
+/**
+ * GOOD ENOUGH TO SHOW (founder, 2026-12-28; docs/goals/lines-worth-reading.md).
+ * Until now the better of two drafts was published whatever it scored. A lead
+ * must now reach this on every criterion; a high score elsewhere does not
+ * make up for leaving the person nowhere to go. REPLACES "a reserve price
+ * that surfaces nothing" being turned down (docs/goals/wow-insights.md).
+ */
+export const LINE_FLOOR = 3;
+const clearsFloor = (scores: Record<TopOfMindJudgeCriterion, number>) => Object.values(scores).every(score => score >= LINE_FLOOR);
+
 export type ReadingCallStep = 'candidate' | 'critique' | 'revise' | 'select' | 'review' | 'retry';
 
 export class ReadingCallBudgetError extends Error {
@@ -86,7 +96,7 @@ export interface SurfacedRecord {
 export interface WrittenReading {
   result: TopOfMindSynthesisResult;
   /** Which path produced the result, for the refresh's log line. */
-  chosen: 'single' | 'candidate' | 'revision' | 'abstained';
+  chosen: 'single' | 'candidate' | 'revision' | 'abstained' | 'below_bar';
   candidates: number;
   viable: number;
   /** Totals of the six scores of the published lead, when a judge scored it. */
@@ -210,7 +220,7 @@ export async function writeReading(options: WriteReadingOptions): Promise<Writte
       const candidate = rows[verdict.index]!;
       return rejectedLeadKeys.has(candidate.key) ? [] : [{ candidate, verdict,
         score: Object.values(verdict.scores).reduce((sum, value) => sum + value, 0) }];
-    }).sort((a, b) => b.score - a.score || a.verdict.index - b.verdict.index);
+    }).sort((a, b) => Number(clearsFloor(b.verdict.scores)) - Number(clearsFloor(a.verdict.scores)) || b.score - a.score || a.verdict.index - b.verdict.index);
   };
   let ranked;
   try {
@@ -224,8 +234,10 @@ export async function writeReading(options: WriteReadingOptions): Promise<Writte
   const [best] = ranked;
   if (!best) return finish(viable[0]!.result, 'abstained');
   const { candidate, score } = best;
+  /** The best draft, or nothing when even it leaves the person nowhere to go. */
+  const keepDraft = () => finish(candidate.result, clearsFloor(best.verdict.scores) ? 'candidate' : 'below_bar', score);
   const reasons = [...new Set([...candidate.reasons, ...best.verdict.reasons])];
-  if (!reasons.length || discretionary() < 2) return finish(candidate.result, 'candidate', score);
+  if (!reasons.length || discretionary() < 2) return keepDraft();
 
   let revised: Viable | null;
   try {
@@ -241,20 +253,20 @@ export async function writeReading(options: WriteReadingOptions): Promise<Writte
     revised = assess(result);
   } catch (error) {
     console.warn('[top-of-mind] revision unavailable', JSON.stringify({ step: 'revise', error: error instanceof Error ? error.name : 'unknown' }));
-    return finish(candidate.result, 'candidate', score);
+    return keepDraft();
   }
-  if (!revised || byLead.has(revised.key)) return finish(candidate.result, 'candidate', score);
+  if (!revised || byLead.has(revised.key)) return keepDraft();
 
   try {
     const compared = [candidate, revised];
     const selected = rank(compared, await budget.spend('select', () => judgeNow(judgeInput(compared))));
     const [winner] = selected;
     if (winner) decided = selected;
-    if (winner) return finish(winner.candidate.result, winner.candidate === revised ? 'revision' : 'candidate', winner.score);
+    if (winner) return finish(winner.candidate.result, !clearsFloor(winner.verdict.scores) ? 'below_bar' : winner.candidate === revised ? 'revision' : 'candidate', winner.score);
     const fallback = ranked.find(row => !rejectedLeadKeys.has(row.candidate.key));
-    return fallback ? finish(fallback.candidate.result, 'candidate', fallback.score) : finish(candidate.result, 'abstained');
+    return fallback ? finish(fallback.candidate.result, clearsFloor(fallback.verdict.scores) ? 'candidate' : 'below_bar', fallback.score) : finish(candidate.result, 'abstained');
   } catch (error) {
     console.warn('[top-of-mind] candidate judge unavailable', JSON.stringify({ step: 'select', error: error instanceof Error ? error.name : 'unknown' }));
-    return finish(candidate.result, 'candidate', score);
+    return keepDraft();
   }
 }
