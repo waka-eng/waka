@@ -1039,6 +1039,19 @@ button ran off a 390x844 screen under 290px of empty sky. Opening the form is
 the person's move, so on a phone the creature rises and the form fits, the
 legal words untouched. Held by `test/page-trouble.test.ts`.
 
+2026-12-28, of sign-up with its errors showing: *"조잡하고 못생겼는데?"*. The
+fix above only made it fit. The page held two ways in at once (Google and its
+explanation over an email form), and a sentence under each field cut the one
+card in half. Now one way in at a time: choosing email puts the others away
+and the quiet line's "뒤로" brings them back; one thing to fix at a time, in
+air already kept for it, the cursor in the field it is about; the fields are
+two pebbles like the button. Sign-in and "Want me to remember this?" are the
+same page and changed with it. What Google hands over is said wherever Google
+can be pressed, unchanged. REPLACED: "email and password: one card of two
+rows" (2026-12-25), "접기" (2026-12-26). **A page asks for one thing. Making a
+crowded page fit is not fixing it.** Held by `test/walk-three.test.tsx` and
+`test/page-trouble.test.ts`.
+
 ## Law 5 — The product is one material, and every surface wears it
 
 > *"Speech bubble doesn't match the grainy texture of the character and the product"*

@@ -230,6 +230,7 @@ function PasswordForm({
     }
     if (Object.keys(local).length > 0) {
       setFieldErrors(local);
+      e.currentTarget.querySelector<HTMLInputElement>(`input[name="${local.email ? "email" : "password"}"]`)?.focus();
       return;
     }
 
@@ -335,11 +336,6 @@ function PasswordForm({
           aria-invalid={emailError ? true : undefined}
           aria-describedby={emailError ? "signup-email-error" : undefined}
         />
-        {emailError ? (
-          <span id="signup-email-error" className="field-error">
-            {emailError}
-          </span>
-        ) : null}
       </label>
 
       <label className="field">
@@ -357,15 +353,11 @@ function PasswordForm({
           onChange={(e) => handleChange("password", e.target.value)}
           aria-invalid={passwordError ? true : undefined}
           aria-describedby={
-            passwordError ? "signup-password-error" : undefined
+            passwordError && !emailError ? "signup-password-error" : undefined
           }
         />
-        {passwordError ? (
-          <span id="signup-password-error" className="field-error">
-            {passwordError}
-          </span>
-        ) : null}
       </label>
+      <FieldTrouble form="signup" email={emailError} password={passwordError} />
 
       {/* `btn-doorway`: the login page's own submit, and NOT `.profile-card`'s
           save or onboarding's. `.login-card` is shared by four screens, so
@@ -377,6 +369,15 @@ function PasswordForm({
       </button>
     </form>
   );
+}
+
+/** ONE THING TO FIX AT A TIME, under the fields (founder, 2026-12-28, of a
+    sentence under each field: "조잡하고 못생겼는데?"). Two sentences cut the
+    one card of two rows in half; the field it is about is where the cursor
+    already stands. */
+function FieldTrouble({ form, email, password }: { form: "signup" | "login"; email?: string; password?: string }): JSX.Element | null {
+  const line = email ?? password;
+  return line ? <span id={`${form}-${email ? "email" : "password"}-error`} className="field-error" role="alert">{line}</span> : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -441,6 +442,7 @@ export function LoginForm({ locale = readStoredLocale(), onSubmitting, destinati
     if (!values.password) local.password = [t(locale, "loginPasswordRequired")];
     if (Object.keys(local).length > 0) {
       setFieldErrors(local);
+      e.currentTarget.querySelector<HTMLInputElement>(`input[name="${local.email ? "email" : "password"}"]`)?.focus();
       return;
     }
 
@@ -543,11 +545,6 @@ export function LoginForm({ locale = readStoredLocale(), onSubmitting, destinati
           aria-invalid={emailError ? true : undefined}
           aria-describedby={emailError ? "login-email-error" : undefined}
         />
-        {emailError ? (
-          <span id="login-email-error" className="field-error">
-            {emailError}
-          </span>
-        ) : null}
       </label>
 
       <label className="field">
@@ -563,14 +560,10 @@ export function LoginForm({ locale = readStoredLocale(), onSubmitting, destinati
           value={values.password}
           onChange={(e) => handleChange("password", e.target.value)}
           aria-invalid={passwordError ? true : undefined}
-          aria-describedby={passwordError ? "login-password-error" : undefined}
+          aria-describedby={passwordError && !emailError ? "login-password-error" : undefined}
         />
-        {passwordError ? (
-          <span id="login-password-error" className="field-error">
-            {passwordError}
-          </span>
-        ) : null}
       </label>
+      <FieldTrouble form="login" email={emailError} password={passwordError} />
 
       {/* `btn-doorway`: the login page's own submit, and NOT `.profile-card`'s
           save or onboarding's. `.login-card` is shared by four screens, so

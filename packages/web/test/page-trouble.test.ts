@@ -24,3 +24,8 @@ it("opens a saved picture large on a phone, and lifts the creature for the open 
   expect(read("styles/claims.css")).toContain(".waka-note-picture .waka-note-picture-open { width: min(100%, calc(68dvh * var(--pic-ratio, 1))); }");
   expect(read("styles/onboarding.css")).toMatch(/\.onb-entry:has\(\.onb-unfold:not\(\[hidden\]\)\) \{ --onb-say-floor:/);
 });
+
+it("shows one way in at a time: email open puts Google, Apple and Google's line away, unless the words say to use them", () => {
+  const css = read("styles/onboarding.css");
+  expect(css).toContain(".onb .onb-ways:has(> .onb-unfold:not([hidden])):not(:has(.login-recover)) > :is(.onb-peb--lit, .onb-peb--apple, .onb-ways-hint:not([data-kakao-hint])) { display: none; }");
+});
