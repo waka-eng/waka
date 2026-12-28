@@ -4139,6 +4139,14 @@ what a reply stands on is still held to the press before it is written and again
 shown. REPLACES the check of everything before the search (2026-12-26). Held by
 `conversation-sooner.db`, `conversation-replies.db`, `chat-from-line` and `chat-list-pages`.
 
+**2026-12-28, a web address WAKA made up.** Found by asking what a reply could still carry that nobody
+gave it. **Law 12: the thought it brings is one it has.** **The class: anything a model can write that looks like
+a fact and is checked by no one.** An address that is not, whole, in what the person sent or saved is
+cut out with its sentence, at once and with no second wait; no question to press, opening question,
+line, thought about an inspiration or answer under it may carry one either. One they sent may be said
+again. And an address on the screen is words: nothing in a reply is ever a link. Held by
+`made-up-address` and `conversation-text`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

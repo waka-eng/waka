@@ -34,6 +34,7 @@
  * does not unlock second).
  */
 
+import { madeUpAddress } from "./made-up-address.js";
 import { SENSITIVE_TRAIT_TERMS } from "./sensitive-inference.js";
 
 export interface SaveReactionGateContext {
@@ -276,6 +277,8 @@ export function judgeSaveReaction(result: { line: string; anchor?: string; conne
   /* A word that names a sensitive trait is theirs to say, never the line's
      to conclude (`sensitive-inference.ts`): only when the save says it. */
   if (namesUnsaidTrait(line, context.ground)) return no('banned_word');
+  /* Nor an address nobody gave it: this save's own, or a cited one's, may be said. */
+  if (madeUpAddress(line, [context.ground, ...[...context.recent, ...context.echoes ?? []].map(row => row.excerpt ?? '')])) return no('banned_word');
 
   /* The anchor: from the save, about something, one to four words. */
   if (!anchor || anchor.split(' ').length > 4 || !saysWord(context.ground, anchor) || !hasContentWord(anchor)) return no('anchor');
@@ -398,7 +401,7 @@ export function gateSaveReactionAsk(ask: { question: string; options: string[] }
   if (!ask) return null;
   if (/[?？]\s*$/u.test(context.line)) return null;
   const question = cleanPart(ask.question);
-  if (!/[?？]$/u.test(question) || !plainEnough(question, context.ground) || GENERIC_ASK.test(question)) return null;
+  if (!/[?？]$/u.test(question) || madeUpAddress([question, ...ask.options].join(' '), [context.ground]) || !plainEnough(question, context.ground) || GENERIC_ASK.test(question)) return null;
   const korean = lineIsKorean(question, context.anchor ?? '');
   if (korean !== lineIsKorean(context.line, context.anchor ?? '')) return null;
   if (question.length > (korean ? SAVE_REACTION_ASK_MAX_KO : SAVE_REACTION_ASK_MAX_EN)) return null;
