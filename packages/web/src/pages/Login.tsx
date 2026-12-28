@@ -46,7 +46,7 @@
  * different on purpose.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { CreatureStage } from "../components/onboarding/CreatureStage";
@@ -175,7 +175,7 @@ function PasswordForm({
 }: SignupFormProps&{admissionOff?:boolean}): JSX.Element {
   const navigate = useNavigate();
   const location = useLocation();
-  const { signup } = useAuth();
+  const { signup, login } = useAuth();
 
   const [values, setValues] = useState<SignupValues>(() => ({
     ...EMPTY_SIGNUP,
@@ -186,7 +186,16 @@ function PasswordForm({
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [admissionReady,setAdmissionReady]=useState(admissionOff);
-  const [uncertain,setUncertain]=useState(false);
+  /* ═══ NO ANSWER IS NEVER THE END OF THE WAY IN (2026-12-28) ═══════════
+     A dropped connection or a server error used to shut this form for good,
+     so an account that might exist was not asked for twice. Asking twice is
+     safe, and the server is what makes it so: an address that has an account
+     is a 409 before a creation slot or a hash is spent, the unique index
+     settles two requests at once, and a human check already used is refused
+     and asked for again (`signup_*` below). So the button stays, and this
+     holds the address that went unanswered: a 409 for it is most likely the
+     account that press made, and what was typed signs in to it. */
+  const unanswered=useRef<string|null>(null);
   const [admissionRevision,setAdmissionRevision]=useState(0);
 
   useEffect(() => {
@@ -208,12 +217,12 @@ function PasswordForm({
         return next;
       });
     }
-    if (formError&&!uncertain) setFormError(null);
+    if (formError) setFormError(null);
   }
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>): Promise<void> {
     e.preventDefault();
-    if (submitting||!admissionReady||uncertain) return;
+    if (submitting||!admissionReady) return;
 
     // Cheap pre-flight validation so common typos don't even hit the network.
     const local: SignupFieldErrors = {};
@@ -238,6 +247,10 @@ function PasswordForm({
     onSubmitting?.();
     setFormError(null);
     setFieldErrors({});
+    const enter = (viewer: ApiViewer) => {
+      if (onSignedIn) onSignedIn(viewer);
+      else navigate(destination ?? resolveRedirect(location, viewer.account.id), { replace: true });
+    };
     try {
       const created = await signup({
         email,
@@ -252,40 +265,31 @@ function PasswordForm({
       // AuthContext has already cached the user; the route guard on `/`
       // (or the user's pre-redirect destination) will see them as
       // authenticated on the very next render.
-      if (onSignedIn) onSignedIn(created);
-      else navigate(destination ?? resolveRedirect(location, created.account.id), { replace: true });
+      enter(created);
     } catch (err) {
+      if (err instanceof ApiError && err.status === 409 && unanswered.current === email) {
+        unanswered.current = null;
+        /* not theirs after all, or no answer again: the 409 is said below */
+        const made = await login({ email, password: values.password }).catch(() => null);
+        if (made) { enter(made); return; }
+      }
       onFailed?.();
       if (err instanceof ApiError) {
-        /* STATUS 0 IS A DEAD CONNECTION, NOT AN ANSWER — and this branch is
-           new because the door lost its own words to a fix made elsewhere.
-
-           `writeJson` did not wrap its fetch, so a dead network threw a raw
-           `TypeError` and landed in the `else` below, which says
-           `loginNetworkError`: "We couldn't reach the server. Check your
-           connection and try again." Wrapping it (2026-08-26, so the world
-           would stop showing people the browser's `Failed to fetch`) turned
-           that TypeError into an `ApiError { status: 0 }` — which no longer
-           matches `else`, and fell through to `err.message`:
-
-               "Login failed: network unreachable"
-
-           The API client's voice, on the product's first surface. The fix for
-           the world quietly regressed the door, and only pressing the door's
-           submit with the network dead showed it. */
-        if (err.status === 0) {
-          setUncertain(true);setFormError(t(locale,"signupOutcomeUnknown"));
-        } else if(err.code === "signup_capacity"){
+        /* STATUS 0 IS A DEAD CONNECTION, NOT AN ANSWER, and neither is a
+           server error: whether an account was made is not known here. (The
+           connection used to surface as the API client's own "network
+           unreachable"; only pressing this with the network dead showed it.) */
+        if (err.status === 0 || err.status >= 500 && (!err.code?.startsWith("signup_") || err.code === "signup_outcome_unknown")) {
+          unanswered.current = email;
+          setFormError(t(locale, err.status === 0 && navigator.onLine === false ? "loginNetworkError" : "signupPressAgain"));
+        } else if(err.code === "signup_capacity"||err.code === "signup_busy"){
           if(!admissionOff){setAdmissionReady(false);setAdmissionRevision(v=>v+1);}
           setFormError(t(locale,"signupCapacity"));
-        } else if(err.code?.startsWith("signup_")&&err.code!=="signup_outcome_unknown"){
+        } else if(err.code?.startsWith("signup_")){
           setAdmissionReady(false);setAdmissionRevision(v=>v+1);setFormError(t(locale,"signupVerificationUnavailable"));
-        } else if(err.status>=500){
-          setUncertain(true);setFormError(t(locale,"signupOutcomeUnknown"));
-
         } else {
           // OFF has no widget to restore readiness. Ordinary correctable
-          // errors keep the legacy native form usable; policy/unknown paths
+          // errors keep the legacy native form usable; the policy refusals
           // above still hold new attempts.
           if(!admissionOff){setAdmissionReady(false);setAdmissionRevision(v=>v+1);}
           const fields: SignupFieldErrors = {};
@@ -299,9 +303,8 @@ function PasswordForm({
           else if (!Object.keys(fields).length) setFormError(t(locale, "signupInputInvalid"));
         }
       } else {
-        setUncertain(true);setFormError(
-          t(locale, "signupOutcomeUnknown"),
-        );
+        unanswered.current = email;
+        setFormError(t(locale, "signupPressAgain"));
       }
     } finally {
       setSubmitting(false);
@@ -357,8 +360,8 @@ function PasswordForm({
           save or onboarding's. `.login-card` is shared by four screens, so
           the weight this control needs had to be asked for by name rather
           than inherited by ancestor. */}
-      {!uncertain&&!admissionOff&&<SignupAdmission key={admissionRevision} flow="password" locale={locale} onReady={setAdmissionReady}/>}
-      <button className="btn-primary btn-doorway" type="submit" disabled={submitting||!admissionReady||uncertain}>
+      {!admissionOff&&<SignupAdmission key={admissionRevision} flow="password" locale={locale} onReady={setAdmissionReady}/>}
+      <button className="btn-primary btn-doorway" type="submit" disabled={submitting||!admissionReady}>
         {submitting ? t(locale, "loginCreatingAccount") : t(locale, submitLabel)}
       </button>
     </form>
@@ -386,12 +389,13 @@ interface LoginValues {
 
 const EMPTY_LOGIN: LoginValues = { email: "", password: "" };
 
-export function LoginForm({ locale = readStoredLocale(), onSubmitting, destination, onFailed, onSignedIn }: { locale?: SupportedLocale; onSubmitting?: () => void; destination?: string; onFailed?: () => void; onSignedIn?: (viewer: ApiViewer) => void } = {}): JSX.Element {
+/** `email`: an address already typed on the way here, so it is not asked twice. */
+export function LoginForm({ locale = readStoredLocale(), email: carried = "", onSubmitting, destination, onFailed, onSignedIn }: { locale?: SupportedLocale; email?: string; onSubmitting?: () => void; destination?: string; onFailed?: () => void; onSignedIn?: (viewer: ApiViewer) => void } = {}): JSX.Element {
   const navigate = useNavigate();
   const location = useLocation();
   const { login } = useAuth();
 
-  const [values, setValues] = useState<LoginValues>(EMPTY_LOGIN);
+  const [values, setValues] = useState<LoginValues>({ ...EMPTY_LOGIN, email: carried });
   const [fieldErrors, setFieldErrors] = useState<LoginFieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   /**
@@ -667,6 +671,8 @@ function TodaysDoor({ passkeys }: { passkeys: boolean }): JSX.Element {
      the press, focus moves to the creature's line, which names the new face
      aloud for a screen reader (a field would raise a phone's keyboard). */
   const [switched, setSwitched] = useState(false);
+  /* The address signing up found an account for goes to the sign-in face. */
+  const [taken, setTaken] = useState("");
   const flip = (): void => { setSwitched(true); setMode((now) => (now === "login" ? "signup" : "login")); };
   useEffect(() => {
     if (!switched) return;
@@ -705,9 +711,10 @@ function TodaysDoor({ passkeys }: { passkeys: boolean }): JSX.Element {
                 {/* A PASSKEY SIGNS IN ON THIS DOOR TOO, whatever the first
                     visit's flags say (`DoorWaysBack`). */}
                 <DoorWaysBack locale={locale} passkeys={passkeys} className="onb-peb" />
-                {mode === "login" ? <LoginForm locale={locale} /> : (
+                {mode === "login" ? <LoginForm locale={locale} email={taken} /> : (
                   <SignupForm
                     locale={locale}
+                    onEmailTaken={({ email }) => setTaken(email)}
                     onLocaleChange={(next) => {
                       setLocale(next);
                       /* remembered, so the sign-in face and the next visit

@@ -36,7 +36,11 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-it("keeps a long share from a signed-out visitor through the way to sign-in", async () => {
+/* "Good to see you again" was said to a person meeting WAKA for the first
+   time (2026-12-28): a share is sign-in only where somebody has signed in. */
+it.each([["LOGIN", true], ["HELLO", false]])("keeps a long share from a signed-out visitor through the way in: %s", async (lands, seen) => {
+  localStorage.clear();
+  if (seen) localStorage.setItem("waka.auth.seenHere", "1");
   vi.mocked(fetchCurrentViewer).mockResolvedValue(null);
   const words = "오래 기억하고 싶은 문장. ".repeat(300);
   const path = `/share?text=${encodeURIComponent(words)}&url=${encodeURIComponent("https://example.test/a")}&via=bookmarklet`;
@@ -51,6 +55,7 @@ it("keeps a long share from a signed-out visitor through the way to sign-in", as
           <Routes>
             <Route path="/share" element={<ShareArrival />} />
             <Route path="/login" element={<main>LOGIN</main>} />
+            <Route path="/onboarding" element={<main>HELLO</main>} />
             <Route path="/" element={<RequireAuth><main>HOME</main></RequireAuth>} />
           </Routes>
         </AuthProvider>
@@ -58,7 +63,7 @@ it("keeps a long share from a signed-out visitor through the way to sign-in", as
     );
   });
   for (let i = 0; i < 8; i += 1) await act(async () => { await Promise.resolve(); });
-  expect(host.textContent).toContain("LOGIN");
+  expect(host.textContent).toContain(lands);
   const kept = JSON.parse(sessionStorage.getItem(SHARED_KEY) ?? "null");
   expect(kept?.text).toBe(words.slice(0, 20000));
   expect(kept?.via).toBe("bookmarklet");

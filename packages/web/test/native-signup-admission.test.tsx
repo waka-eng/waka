@@ -53,7 +53,8 @@ it('keeps native OFF signup usable after duplicate email, then submits the corre
  await fill({email:'corrected@example.test'});await act(async()=>host.querySelector('form')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));
  expect(f.signup.mock.calls.map(c=>c[0].email)).toEqual(['duplicate@example.test','corrected@example.test']);expect(calls).toHaveLength(1);expect(f.openBrowser).not.toHaveBeenCalled();
 });
-it.each([new ApiError({status:503,message:'unknown'}),new ApiError({status:403,message:'policy closed',code:'signup_closed'})])('does not reopen native OFF signup after unknown/policy refusal %#',async error=>{
+/* 2026-12-28: an unknown outcome (a 503) no longer holds the form; see `signup-way-on.test.tsx`. A policy refusal still does. */
+it.each([new ApiError({status:403,message:'policy closed',code:'signup_closed'}),new ApiError({status:403,message:'verify first',code:'signup_verify_required'})])('does not reopen native OFF signup after a policy refusal %#',async error=>{
  mode={mode:'off'};f.signup.mockRejectedValueOnce(error);await render(createElement(SignupForm,{locale:'en-US'}));await fill({email:'synthetic@example.test',password:'synthetic-password-123'});
  const form=host.querySelector('form')!;await act(async()=>form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));expect(host.querySelector<HTMLButtonElement>('button[type=submit]')!.disabled).toBe(true);await act(async()=>form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));expect(f.signup).toHaveBeenCalledOnce();
 });

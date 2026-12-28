@@ -194,7 +194,8 @@ describe("a signed-out visitor", () => {
   it("opens the sign-in beat from that line; the foot line and Escape return to the first screen", async () => {
     const page = await render("/onboarding");
     await press("Sign in");
-    expect(page.querySelector("h1")?.textContent).toBe("Welcome back.");
+    /* nobody has signed in on this browser (2026-12-28) */
+    expect(page.querySelector("h1")?.textContent).toBe("Welcome.");
     expect(button("Other ways")).toBeDefined();
     /* the same frame as the hello (2026-12-26): Google is the one act, then
        one quiet line, then the fine print's row */
@@ -206,7 +207,8 @@ describe("a signed-out visitor", () => {
     expect(page.textContent).toContain("I connect the things you saved and forgot.");
 
     await press("Sign in");
-    expect(page.querySelector("h1")?.textContent).toBe("Welcome back.");
+    /* nobody has signed in on this browser (2026-12-28) */
+    expect(page.querySelector("h1")?.textContent).toBe("Welcome.");
     await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
     await flush();
     expect(page.textContent).toContain("I connect the things you saved and forgot.");
@@ -518,7 +520,8 @@ describe("Escape on the sign-in beat", () => {
     expect(page.textContent).toContain("I connect the things you saved and forgot.");
     await press("Sign in");
     await press("Other ways");
-    expect(page.querySelector("h1")?.textContent).toBe("Welcome back.");
+    /* nobody has signed in on this browser (2026-12-28) */
+    expect(page.querySelector("h1")?.textContent).toBe("Welcome.");
     /* the round trip through the first screen kept where this visit was going */
     vi.mocked(login).mockImplementation(async () => { current = viewer({ name: "Mina", done: "2026-01-01T00:00:00.000Z" }); return current; });
     setField('input[name="email"]', "mina@example.test");
