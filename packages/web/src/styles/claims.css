@@ -2751,20 +2751,10 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
   color: var(--waka-on-light);
 }
 
-.waka-held-card--arriving {
-  animation: waka-held-arrive 1.8s var(--ease-settle) both;
-}
-
-@keyframes waka-held-arrive {
-  from { border-color: color-mix(in srgb, var(--moon-warm) 70%, transparent); box-shadow: 0 0 32px color-mix(in srgb, var(--moon-warm) 22%, transparent); }
-  to { border-color: var(--line); box-shadow: none; }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .waka-ground-card { transition: none; }
   .waka-ground-hero--stirring .waka-ground-being { animation: none; }
-  .waka-ground-seat--new .waka-ground-words,
-  .waka-held-card--arriving { animation: none; }
+  .waka-ground-seat--new .waka-ground-words { animation: none; }
 }
 
 .waka-held {
@@ -2775,48 +2765,19 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
   grid-template-columns: 1fr;
   width: 100%;
   max-width: 34rem;
-  gap: var(--sp-12);
+  gap: var(--sp-8);
   margin: 0 auto;
   padding: 0;
   list-style: none;
 }
 
-.waka-held-card {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: var(--sp-12);
-  width: 100%;
-  height: 100%;
-  /* A CARD, NOT A LINE — so it has the proportions of the thing it would be
-     exported as. Squarish rather than tall: a statement is one or two lines
-     and the space under it is what makes the sentence look held rather than
-     listed. */
-  min-height: 6.5rem;
-  padding: var(--sp-16);
-  border: 1px solid var(--line);
-  border-radius: var(--waka-r-surface);
-  background: var(--cell);
-  text-align: left;
-  /* NO `cursor: pointer` HERE. It had one while the card WAS the button; the
-     card is a container now and the statement inside it is the control, so a
-     hand on the padding promised a press the padding does not answer. Law 1:
-     a control names what it does, and a cursor is the smallest label there
-     is. */
-}
+/* A statement on the night, no card (founder, 2026-12-28). */
+.waka-held-one { position: relative; display: grid; justify-items: center; }
 
-.waka-held-card:hover,
-.waka-held-card:focus-visible {
-  border-color: var(--ink);
-  outline: none;
-}
-
-/* The statement button fills the available space inside the card. */
+/* The whole row is the press. */
 .waka-held-open {
-  flex: 1 1 auto;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-10);
-  width: 100%;
-  padding: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  width: 100%; min-height: var(--sp-56); padding: var(--sp-14) var(--sp-12);
   border: 0;
   background: transparent;
   text-align: center;
@@ -4745,7 +4706,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
    bubble to be the foot of, it is an outline (`--ask-ring`): a drawing's
    question, a chat's next ones, an open principle's first word, an empty
    page's one step. The line is drawn 4px inside a thumb's 44. */
-.waka-over .waka-over-empty > button, .waka-days-card .waka-over-empty > button, .jar-principles-list .jar-principle-actions > button:not(.jar-principle-quiet) {
+.waka-over .waka-over-empty > button, .waka-days-card .waka-over-empty > button {
   box-sizing: border-box;
   min-width: var(--sp-44);
   min-height: var(--sp-44);
@@ -9451,31 +9412,18 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 }
 .waka-principles > .waka-held-hero { margin: 0; }
 .waka-principles > .waka-held { max-width: none; }
-/* THE STATEMENT STANDS IN THE MIDDLE OF ITS CARD, both ways: it sat at the
-   card's left under a creature on the centre line. THE WHOLE CARD IS THE
-   WAY IN: the statement's button reaches the card's edge (its `::after`),
-   so the hand the pointer shows and the light the card takes say the same
-   thing, and a press on the card's air is not lost (Law 1). */
-.waka-held-open { position: static; }
-/* THE CARD SAYS IT OPENS (2026-12-28, Law 1): the same small mark every row
-   that leads on wears, under the statement because the statement is centred.
-   Nothing on the card said a press did anything. (`::after` is the press.) */
-.waka-held-open::before {
-  content: ""; order: 1; flex: none; width: 6px; height: 6px; transform: rotate(45deg);
+/* IT SAYS IT OPENS (2026-12-28, Law 1): the same small mark every row that
+   leads on wears. */
+.waka-held-open { border-radius: var(--sp-16); }
+.waka-held-words::after {
+  content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 0 0.18em var(--sp-8); transform: rotate(-45deg);
   border: solid color-mix(in srgb, var(--ink) 45%, transparent); border-width: 0 1.5px 1.5px 0;
 }
-.waka-held-open::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
-/* OPEN WHERE IT STANDS (2026-12-28): the mark turns over, the press is the
-   sentence's own box again so what is under it can be pressed, and the cards
-   not open stand back. */
-.waka-held-card[data-expanded="true"] { gap: 0; }
-.waka-held-open[aria-expanded="true"] { position: relative; }
-.waka-held-open[aria-expanded="true"]::before { transform: translateY(3px) rotate(225deg); }
-.waka-held:has(> [data-expanded="true"]) > [data-expanded="false"] .waka-held-words { color: var(--muted); }
-.waka-held-under { position: relative; margin-top: var(--sp-12); }
+.waka-held-open:hover .waka-held-words { text-shadow: var(--glow-lit); }
+.waka-held-open:focus-visible { outline: 2px solid var(--ink) !important; outline-offset: -2px; }
+/* One is open on its own page over this: only the night stays. */
+.waka-page--timeless[data-under] > .waka-over--principles { visibility: hidden; }
 .waka-held-gone { text-align: center; }
-.waka-held-card { border-radius: var(--r-surface-plump); }
-.waka-held-open:focus-visible::after { box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 55%, transparent); border-radius: var(--r-surface-plump); }
 .waka-held-words { display: block; text-align: center; text-wrap: balance; }
 .waka-held-foot { position: relative; z-index: 1; }
 /* THE QUESTION IN THE CREATURE'S BUBBLE, with the saves it stands on: wide
@@ -9505,11 +9453,6 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .waka-ground-hero > .waka-ground-being .waka-companion { --waka-companion-spread: 0.55 !important; }
   .waka-ground-hero > .waka-ground-bubble.waka-ground-bubble::after { content: none; }
 }
-/* UNDER AN OPENED PRINCIPLE the same save cards stand two across, in as
-   many rows as there are saves (a principle can stand on six or more, and
-   in one row they were slivers of two letters); one alone takes the row. */
-.jar-principle-evidence > .waka-ground-saves { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.jar-principle-evidence > .waka-ground-saves:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
 /* The open sentence grows with its words (`PrincipleQuestion`), to about
    seven lines; past that it scrolls inside itself, so the answers under it
    never leave the bubble. */

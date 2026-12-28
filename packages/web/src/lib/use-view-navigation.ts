@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { EMPTY_VIEW, personalView, readViewLocation, viewHref, type ViewLocation } from './view-location';
 
-interface StoredView { scope: string; query: string; composerFrom?: string;shareFrom?:string;conversationFrom?:string;openFrom?:string;noteFrom?:string;noteOver?:string }
+interface StoredView { scope: string; query: string; composerFrom?: string;shareFrom?:string;conversationFrom?:string;principleFrom?:string;openFrom?:string;noteFrom?:string;noteOver?:string }
 /** How long a traversal may take to land before a close stops waiting on it. */
 const POP_LIMIT_MS = 1500;
 type WriteOptions = { replace?: boolean; query?: string; observed?: boolean };
@@ -61,6 +61,9 @@ export function useViewNavigation(scope: string | null) {
     const composerFrom = next.compose ? (!before?.compose && !options.replace ? previous
       : stored?.scope === current.scope ? stored.composerFrom : undefined) : undefined;
     const shareFrom=next.sharePrinciple?(!before?.sharePrinciple&&!options.replace?previous:stored?.scope===current.scope?stored.shareFrom:undefined):undefined;
+    /* A principle opened from the list goes back to the list; one reached any
+       other way (a link) goes home, like every page. */
+    const principleFrom=next.principleId&&!next.conversationId&&!next.sharePrinciple?(before?.open==='principles'&&!options.replace?previous:stored?.scope===current.scope?stored.principleFrom:undefined):undefined;
     const conversationFrom=next.conversationId?(!before?.conversationId&&!options.replace?previous:stored?.scope===current.scope?stored.conversationFrom:undefined):undefined;
     /* WHERE THE WORLD WAS WHEN AN OVERLAY WENT UP. Remembered for the same
        reason the composer's origin is: dismissing has to be a RETURN through
@@ -85,7 +88,7 @@ export function useViewNavigation(scope: string | null) {
        again (the canonicaliser) is not a press, so it records nothing. */
     const noteOver = nextNote ? (!options.replace && (before?.open !== 'saves' || (before.note && before.note !== nextNote)) ? previous
       : options.replace && stored?.scope === current.scope ? stored.noteOver : undefined) : undefined;
-    current.navigate(to, { replace: options.replace, state: { wakaView: { scope: current.scope, query: options.query ?? '', ...(composerFrom ? { composerFrom } : {}),...(shareFrom?{shareFrom}:{}),...(conversationFrom?{conversationFrom}:{}),...(openFrom?{openFrom}:{}),...(noteFrom?{noteFrom}:{}),...(noteOver?{noteOver}:{}) } } });
+    current.navigate(to, { replace: options.replace, state: { wakaView: { scope: current.scope, query: options.query ?? '', ...(composerFrom ? { composerFrom } : {}),...(shareFrom?{shareFrom}:{}),...(conversationFrom?{conversationFrom}:{}),...(principleFrom?{principleFrom}:{}),...(openFrom?{openFrom}:{}),...(noteFrom?{noteFrom}:{}),...(noteOver?{noteOver}:{}) } } });
   }, []);
   /**
    * PUTTING DOWN AN OPEN SAVED NOTE, onto the list it was opened over.
@@ -140,6 +143,14 @@ export function useViewNavigation(scope: string | null) {
    * straight to `/?open=saves` has no history behind it to return to, and
    * there the world's own address IS the way back.
    */
+  /** Back from a principle's page. False when it was not opened from the list. */
+  const closePrinciple=useCallback(():boolean=>{
+    const current=latest.current,before=readViewLocation(current.location.pathname,current.location.search);
+    const stored=(current.location.state as {wakaView?:StoredView}|null)?.wakaView;
+    if(!before?.principleId||stored?.scope!==current.scope||!stored.principleFrom)return false;
+    if(!traversing(current.location.key)){own.current=null;traverse(-1);}
+    return true;
+  },[]);
   const closeOpen=useCallback(()=>{
     const current=latest.current,before=readViewLocation(current.location.pathname,current.location.search);
     if(!before?.open)return;
@@ -189,5 +200,5 @@ export function useViewNavigation(scope: string | null) {
     leaving();
     write({ ...EMPTY_VIEW, wallId: before.wallId, label: before.label }, { replace: true });
   }, [write]);
-  return { view, href, key: location.key, query, write, closeComposer,closeShare,closeOpen,closeConversation,closeNote,closeToHome, own };
+  return { view, href, key: location.key, query, write, closeComposer,closeShare,closeOpen,closeConversation,closePrinciple,closeNote,closeToHome, own };
 }

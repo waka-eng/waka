@@ -15,7 +15,8 @@ import { PRINCIPLE_OVER_MAX, heldPrinciples, principleQuestion, principleVisitDo
 import { textLang } from '../lib/text-lang';
 import { firstPhoto, leadPicture, onlyAttachments } from '../components/SavedPhoto';
 import { LinePage, type LineContent } from '../components/LinePage';
-import { asksThem, homeLines } from '../lib/home-lines';
+import { asksOrOffers } from '../lib/line-asks';
+import { homeLines } from '../lib/home-lines';
 import { GroundSaves, type GroundSaveCard } from '../components/GroundSaves';
 import { anyLit } from '../lib/lit-words';
 import { otherWords } from '../lib/other-words';
@@ -91,7 +92,7 @@ import { createConversation, listConversations } from "../lib/api/conversations"
 import { useChatStands } from "../lib/chat-stands";
 import { DialogSurface } from "../components/DialogSurface";
 import { SurfaceHeader, useNativeBack } from "../components/SurfaceHeader";
-import { PrincipleEvidence, principleSaves } from "../components/PrincipleEvidence";
+import { principleAnswers, principleSaves } from "../components/PrincipleEvidence";
 import { Link, useNavigate } from "react-router-dom";
 import { useViewNavigation } from '../lib/use-view-navigation';
 import { EMPTY_VIEW, readViewLocation, resolveViewWall, viewHref, type ViewLocation, type ViewOpen } from '../lib/view-location';
@@ -892,7 +893,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /* Which principle is being asked "put this in your cohort?" (phase 5):
      the yes is asked in place, for that sentence, each time. */
   const [pPutting, setPPutting] = useState<string | null>(null);
-  useEffect(() => { setPDraft(null); setPGoing(null); }, [memoryProfileId]);
+  useEffect(() => { setPDraft(null); setPGoing(null); setPPutting(null); }, [memoryProfileId, pick]);
   /**
    * WHAT A PRINCIPLE GREW FROM — the one edge the world could not draw.
    *
@@ -8461,84 +8462,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const picture = leadPicture(row.attachments);
     return { photoId: picture?.id ?? null, words: picture?.line ?? (picture ? '' : row.attachments[0]?.label ?? '') };
   };
-  /* ═══ WHERE A LINE CAME FROM IS A PAGE (founder, 2026-12-28: "it should
-     open up a page just to show it ... too much going on") ═══ What each of
-     home's lines puts on it (`LinePage`). The bubble says the line and has one
-     row, which opens this; an address of its own, so an inspiration opened
-     from it comes back to it. */
-  const inOrder = (saves: GroundSaveCard[]) => [...saves].sort((a, b) => Date.parse(a.savedAt ?? '') - Date.parse(b.savedAt ?? '') || 0);
-  const backHomeTo = (then: () => void) => () => { closePage(); then(); };
-  const goOn = (chat: string) => ({ label: say('worldKeepTalking'), run: () => { chatSwap.current = false; openTalk(chat); } });
-  const entryLine = (entry: Entry): LineContent => {
-    const chat = chatOnEntryNow(entry), next = nextAsks(entry)[0];
-    return { id: entry.id, line: entry.body, saves: inOrder(pageSaves(entry.groundSaves)),
-      ask: chat ? goOn(chat) : next ? { label: next, run: () => chatOnEntry(entry, next) } : undefined,
-      ...(storageScope && !offline ? {
-        edit: { profileId: storageScope.profileId, onMutation: beginReadingMutation, onUpdated: () => verifyReadingRef.current(true) },
-        acts: [
-          /* The rethinking is said in the first bubble, of the first line. */
-          ...(entry === shownLead ? [{ icon: 'bubble' as const, label: say('worldReadingNotQuite'), run: backHomeTo(() => setNotQuite({ entryId: entry.id, old: entry.body, phase: 'asking' })) }] : []),
-          { icon: 'share' as const, label: say('worldShare'), run: () => setThingShare({ kind: 'topOfMind', text: entry.body, proof: formatMessage(locale, 'worldShareOnMyMind', { date: dateStamp(Date.now(), locale) }) }) },
-        ] } : {}) };
-  };
-  const guessLine = (guess: ApiHunch): LineContent => ({ id: guess.id, line: guess.body, saves: inOrder(hunchGrounds),
-    ask: hunchChat ? goOn(hunchChat) : guess.asks?.[0] ? { label: guess.asks[0], run: () => chatOnHunch(guess, guess.asks?.[0]) } : undefined,
-    acts: offline ? [] : [{ icon: 'bubble', label: say('worldReadingNotQuite'), run: backHomeTo(() => setHunchStep({ phase: 'asking', old: guess.body })) }] });
-  const keptLine = (): LineContent | null => {
-    if (!keptLink || !visibleInspiration || !keptReaction) return null;
-    const id = visibleInspiration.id, own = visibleInspiration.own.trim(), words = keptLink.own ?? own, next = keptAsks?.[0], said = keptReaction;
-    return { id, line: said, saves: inOrder([{ ...keptLink.save }, ...(words || keptImageId ? [{ id, words, photoId: keptImageId, lit: keptLink.save.ownLit, savedAt: new Date().toISOString() }] : [])]),
-      ask: next ? { label: next, run: () => chatOn({ ask: said, turn: true, quote: own, inspirationId: id, asks: keptAsks, say: next,
-        selection: { locale, text: own, source: { kind: 'inspiration', id, reaction: true } } }) } : undefined };
-  };
-  const pairLine = (): LineContent | null => {
-    if (!pairGame?.picked) return null;
-    const { own, pair, asks } = pairGame.pair, next = asks?.[0];
-    return { id: own.id, line: pair.why, saves: inOrder([{ ...own, lit: pair.save.ownLit }, pair.save]),
-      ask: next ? { label: next, run: () => chatOn({ ask: pair.why, turn: true, quote: own.words, inspirationId: own.id, asks: asks ?? undefined, say: next,
-        selection: { locale, text: own.words, source: { kind: 'inspiration', id: own.id, reaction: true } } }) } : undefined,
-      aside: { label: say('pairAskFriend'), run: () => setThingShare({ kind: 'pair', saves: [own, pair.save] }) } };
-  };
-  const principlePage = (): LineContent | null => todaysPrinciple
-    ? { id: todaysPrinciple.id, line: todaysPrinciple.statement, saves: inOrder(principleSaves(todaysPrinciple, principleSaveCard).filter(card => !card.id.startsWith('words:')).slice(0, 3)) } : null;
-  /* What was opened stays as it was opened: the moment after a save passes
-     on home while its page is being read. The top of mind is the live one,
-     so an edit made here shows here. */
-  const openedLine = useRef<LineContent | null>(null);
-  const lineArrives = useRef(false);
-  const openLine = (page: LineContent | null) => {
-    if (!page) return;
-    openedLine.current = page; lineArrives.current = true;
-    if (page.id === shownLead?.id) lineOpened();
-    if (keptLink && page.id === visibleInspiration?.id) void markLinkOpened(page.id, memoryScope?.profileId ? { profile: memoryScope.profileId } : {}).catch(() => { /* a count, never in the way */ });
-    viewNavigation.write({ ...EMPTY_VIEW, wallId: atWall.kind === 'agent' ? atWall.id : null, open: 'line', line: page.id });
-  };
-  const lineAsked = viewNavigation.view?.open === 'line' ? viewNavigation.view.line : null;
-  const leadWasOpen = useRef(false);
-  const linePage = ((): LineContent | null => {
-    if (!lineAsked) { leadWasOpen.current = false; return null; }
-    if (shownLead && !standingAsAgent && (shownLead.id === lineAsked || leadWasOpen.current)) { leadWasOpen.current = true; return entryLine(shownLead); }
-    const entry = linesBehind.find(row => row.id === lineAsked);
-    if (entry && !standingAsAgent) return entryLine(entry);
-    if (openedLine.current?.id === lineAsked) return openedLine.current;
-    if (hunch?.id === lineAsked) return guessLine(hunch);
-    const principle = principlePage();
-    return principle?.id === lineAsked ? principle : null;
-  })();
-  /* AN ADDRESS THAT NAMES NOTHING HERE ANY MORE goes home rather than wait on nothing. */
-  const lineLost = Boolean(lineAsked) && !linePage && phase === 'ready';
-  useEffect(() => {
-    if (!lineLost) return;
-    const timer = window.setTimeout(() => viewNavigationRef.current.closeToHome(), 4_000);
-    return () => window.clearTimeout(timer);
-  }, [lineLost]);
-  /** The one row under a line: its page, or for a line that itself asks, the chat that answers it. */
-  const entryRow = (entry: Entry): BubbleRow | undefined => {
-    const chat = chatOnEntryNow(entry);
-    if (asksThem(entry.body)) return offline ? undefined : { chat: true, disabled: talking, ...(chat ? goOn(chat) : { label: say('worldLineAnswer'), run: () => chatOnEntry(entry) }) };
-    const page = entryLine(entry);
-    return page.saves.length || page.ask || page.acts?.length ? { label: say('worldLineOpens'), run: () => openLine(page) } : undefined;
-  };
   /* ═══ A READING IN A SITTING RESTS ON SAVES THE SAME WAY (2026-12-27) ═══
      The sentence is asked as "Is this you?" is asked over a principle: in
      the bubble, with the two or three saves it stands on under it as saves
@@ -8594,54 +8517,20 @@ const RETRY_READ_LIMIT_MS = 20_000;
           if (e.key === "Escape") { e.preventDefault(); setPDraft(null); }
           else if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); savePrinciple(); }
         }} />
-      {/* ONE ROW, AND THE WAY OUT OF THE SENTENCE IS IN IT
-          (founder, 2026-12-26, of this card: "very
-          very ugly"). Fixing the words and saying the
-          sentence is not theirs are the same door:
-          the pencil. So "Not really" (a sentence the
-          system wrote) and "Remove" (one they wrote)
-          stand here, at the row's far end, instead of
-          as a third grey link under every open card. */}
+      {/* The way out of the sentence itself ("Not my principle", Remove) is
+          behind the page's ⋯ with every other act (`principleLine`). */}
       <span className="jar-ask jar-principle-actions">
-        {pGoing === pr.id ? <>
-          {/* ASKED IN PLACE: the question, Cancel,
-              then the verb (the one destructive
-              pattern for what cannot be undone). */}
-          <span className="jar-principle-ask">{say("worldPrincipleRemoveQuestion")}</span>
-          <button type="button" className="jar-principle-quiet" onClick={() => setPGoing(null)}>
-            {say("worldCancel")}
-          </button>
-          <button type="button" disabled={pBusy} onClick={() => removePrinciple(pr.id)}>
-            {pBusy ? say("worldWithdrawing") : say("worldYesWithdrawIt")}
-          </button>
-        </> : <>
         <button type="button" disabled={pBusy} onClick={savePrinciple}>
           {pBusy ? say("worldSaving") : say("worldSave")}
         </button>
         <button type="button" className="jar-principle-quiet" onClick={() => setPDraft(null)}>
           {say("worldLeaveIt")}
         </button>
-        {/* WHOSE SENTENCE IT IS DECIDES WHICH WAY OUT
-            IT HAS (2026-08-26): you ANSWER what the
-            machine claims (`origin: minted`, a
-            counted stance, and fading never deletes),
-            and you WITHDRAW what you said yourself
-            (`declared`). Never both on one sentence. */}
-        {pr.origin === "minted" ? !pr.disputeId ? (
-          <button type="button" disabled={pBusy} className="jar-principle-quiet jar-principle-disagree"
-            onClick={() => { setPDraft(null); disputeThisPrinciple(pr.id, undefined, pr.statementRevision); }}>
-            {say("worldNotMine")}
-          </button>
-        ) : null : (
-          <button type="button" className="jar-principle-quiet jar-principle-disagree" onClick={() => setPGoing(pr.id)}>
-            {say("worldWithdraw")}
-          </button>
-        )}
-        </>}
       </span>
     </>
   );
-  const underPrinciple = (pr: ApiPrinciple, above: string | null, below: string | null) => (
+  /** The quiet facts under an opened principle. */
+  const principleFacts = (pr: ApiPrinciple) => (
     <>
       {/* WHAT THEY SAID IT WINS OVER, in their words, under
           their sentence. Only theirs: a grounded option
@@ -8675,20 +8564,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
            into their own hand. */
         <p className="jar-values-sub" data-state-of>{say("worldWrittenByHand")}</p>
       ) : null}
-      {/* ONE QUIET WORD, UNDER THE SENTENCE (phase 5): there
-          only for a student whose cohort has the door,
-          on their own wall. Out: the press asks first,
-          in the row below. In: one press takes it out,
-          at once. A line of its own, so the row of
-          verbs under it stays one row. */}
-      {pPutting !== pr.id && atWall.kind === "self" && principleCohort.available && !offline && pr.state !== "contested" && pr.statementRevision ? (
-        principleCohort.isIn(pr.id)
-          ? <button type="button" className="jar-values-sub jar-principle-cohort" data-principle-cohort="out" disabled={pBusy} onClick={() => {
-              setPBusy(true);
-              void principleCohort.takeOut(pr.id).then((went) => { if (!went) setCharSay(say("worldNotSaved")); }).finally(() => setPBusy(false));
-            }}>{say("principleCohortOut")}</button>
-          : <button type="button" className="jar-values-sub jar-principle-cohort" data-principle-cohort="in" disabled={pBusy} onClick={() => setPPutting(pr.id)}>{say("principleCohortPut")}</button>
-      ) : null}
       {/* WHO CHOSE THE SAME WAY (phase 6): under a principle of
           mine that is in the cohort, the few classmates whose
           own shared principle chooses the same way, each by
@@ -8706,53 +8581,151 @@ const RETRY_READ_LIMIT_MS = 20_000;
       ) : null}
       {pr.unsupported ? <p className="jar-values-sub">{say("worldPrincipleSupportChanged")}</p> : null}
       {!pr.unsupported && pr.supportChanged ? <p className="jar-values-sub">{say("worldPrincipleSupportUnconfirmed")}</p> : null}
-      {/* OPEN IS OPEN (founder, 2026-12-26, of this card:
-          "very very ugly"; and the same day, every
-          control must earn its place). What a principle
-          rests on used to wait behind a second press,
-          "See why", one more grey link in the row.
-          Opening the sentence is already asking why, so
-          the saves under it are simply there. */}
-      {pr.citedSignals.length > 0 ? (
-        <PrincipleEvidence row={pr} locale={locale} onOpenSave={openPrincipleSave} cardFor={principleSaveCard} />
-      ) : null}
-        <div className="jar-ask jar-principle-actions">
-          {/* PUTTING IT IN THE COHORT IS ASKED IN PLACE, FOR
-              THIS SENTENCE (phase 5): what will be seen
-              and by whom, Cancel, then the verb. While it
-              is asked the row holds nothing else. */}
-          {pPutting === pr.id ? <>
-            <span className="jar-principle-ask" data-principle-cohort-ask="1">{say("principleCohortAsk")}</span>
-            <button type="button" className="jar-principle-quiet" onClick={() => setPPutting(null)}>{say("worldCancel")}</button>
-            <button type="button" disabled={pBusy} data-principle-cohort="yes" onClick={() => {
-              setPBusy(true);
-              void principleCohort.putIn(pr.id, pr.statementRevision ?? "", locale)
-                .then((went) => { if (went) setPPutting(null); else setCharSay(say("worldNotSaved")); })
-                .finally(() => setPBusy(false));
-            }}>{say("worldSharePrinciple")}</button>
-          </> : <>
-          {atWall.kind === "agent" && storageScope && !offline ? (
-            <button type="button" onClick={() => viewNavigation.write({...EMPTY_VIEW, wallId:atWall.id, principleId:pr.id, sharePrinciple:true})}>
-              {say("worldSharePrinciple")}
-            </button>
-          ) : null}
-          {storageScope&&!offline?<button type="button" onClick={()=>chatOn({},pr.id)}>{say('worldBarChat')}</button>:null}
-          {/* EVERY ACT IS A WORD (2026-12-28; three were pictured at 390x664:
-              marks, a ⋯, words). They were a pencil and bare arrows, and "↓"
-              beside a sentence reads as download, not "matters less"; a ⋯'s
-              menu is cut by the list it stands in. Chat stands in full light,
-              the rest back. ONLY A STEP THAT GOES SOMEWHERE (Law 4): the
-              first has no way up, the last no way down. */}
-          <button type="button" className="jar-principle-quiet jar-principle-edit"
-            onClick={() => { setPGoing(null); setPDraft({ id: pr.id, text: pr.statement, over: pr.chosenOverByOwner ? pr.chosenOver ?? "" : "" }); }}>
-            {say("worldPrincipleEdit")}
-          </button>
-          {above ? <button type="button" className="jar-principle-quiet jar-principle-move" disabled={pBusy} onClick={() => movePrinciple(pr.id, above)}>{say("worldMattersMore")}</button> : null}
-          {below ? <button type="button" className="jar-principle-quiet jar-principle-move" disabled={pBusy} onClick={() => movePrinciple(pr.id, below)}>{say("worldMattersLess")}</button> : null}
-          </>}
-        </div>
     </>
   );
+  /* ═══ AN OPENED PRINCIPLE IS THE PAGE EVERY LINE OPENS (founder,
+     2026-12-28, of the card that opened into more cards: "too ugly") ═══
+     Its statement first, lit; what it stands on under it; one ask; and every
+     act behind the ⋯. `beside`: the ones above and below it in the list, when
+     it was opened from there. */
+  const principleLine = (pr: ApiPrinciple, beside?: { above?: string; below?: string }): LineContent => {
+    const cohort = atWall.kind === "self" && principleCohort.available && !offline && pr.state !== "contested" && pr.statementRevision;
+    const move = (past: string) => { movePrinciple(pr.id, past); viewNavigation.closePrinciple(); };
+    const answers = principleAnswers(pr);
+    return { id: pr.id, line: pr.statement, first: true, saves: inOrder(principleSaves(pr, principleSaveCard)),
+      facts: principleFacts(pr), field: editPrinciple(pr) ?? undefined,
+      after: answers.length ? <ReviewEvidence rows={answers} locale={locale} /> : undefined,
+      ask: storageScope && !offline ? { label: say("worldPrincipleTalk"), run: () => chatOn({}, pr.id) } : undefined,
+      confirm: pGoing === pr.id ? <>
+        {/* ASKED IN PLACE: the question, Cancel, then the verb (the one
+            destructive pattern for what cannot be undone). */}
+        <span className="jar-principle-ask">{say("worldPrincipleRemoveQuestion")}</span>
+        <span className="jar-ask jar-principle-actions">
+          <button type="button" className="jar-principle-quiet" onClick={() => setPGoing(null)}>{say("worldCancel")}</button>
+          <button type="button" disabled={pBusy} onClick={() => removePrinciple(pr.id)}>{pBusy ? say("worldWithdrawing") : say("worldYesWithdrawIt")}</button>
+        </span>
+      </> : pPutting === pr.id ? <>
+        {/* PUTTING IT IN THE COHORT IS ASKED IN PLACE, FOR THIS SENTENCE
+            (phase 5): what will be seen and by whom, Cancel, then the verb. */}
+        <span className="jar-principle-ask" data-principle-cohort-ask="1">{say("principleCohortAsk")}</span>
+        <span className="jar-ask jar-principle-actions">
+          <button type="button" className="jar-principle-quiet" onClick={() => setPPutting(null)}>{say("worldCancel")}</button>
+          <button type="button" disabled={pBusy} data-principle-cohort="yes" onClick={() => {
+            setPBusy(true);
+            void principleCohort.putIn(pr.id, pr.statementRevision ?? "", locale)
+              .then((went) => { if (went) setPPutting(null); else setCharSay(say("worldNotSaved")); })
+              .finally(() => setPBusy(false));
+          }}>{say("worldSharePrinciple")}</button>
+        </span>
+      </> : undefined,
+      acts: [
+        { label: say("worldPrincipleEdit"), run: () => { setPGoing(null); setPPutting(null); setPDraft({ id: pr.id, text: pr.statement, over: pr.chosenOverByOwner ? pr.chosenOver ?? "" : "" }); } },
+        /* ONLY A STEP THAT GOES SOMEWHERE (Law 4): the first has no way up,
+           the last no way down. Moved, the list is where it shows. */
+        ...(beside?.above ? [{ label: say("worldMattersMore"), disabled: pBusy, run: () => move(beside.above!) }] : []),
+        ...(beside?.below ? [{ label: say("worldMattersLess"), disabled: pBusy, run: () => move(beside.below!) }] : []),
+        ...(cohort ? [principleCohort.isIn(pr.id)
+          ? { label: say("principleCohortOut"), disabled: pBusy, run: () => {
+            setPBusy(true);
+            void principleCohort.takeOut(pr.id).then((went) => { if (!went) setCharSay(say("worldNotSaved")); }).finally(() => setPBusy(false));
+          } }
+          : { label: say("principleCohortPut"), disabled: pBusy, run: () => { setPGoing(null); setPPutting(pr.id); } }] : []),
+        ...(atWall.kind === "agent" && storageScope && !offline ? [{ label: say("worldSharePrinciple"), run: () => viewNavigation.write({ ...EMPTY_VIEW, wallId: atWall.id, principleId: pr.id, sharePrinciple: true }) }] : []),
+        /* WHOSE SENTENCE IT IS DECIDES WHICH WAY OUT IT HAS (2026-08-26): you
+           ANSWER what the machine claims (`origin: minted`, and fading never
+           deletes), and you WITHDRAW what you said yourself (`declared`). */
+        ...(pr.origin !== "minted" ? [{ label: say("worldWithdraw"), run: () => { setPPutting(null); setPGoing(pr.id); } }]
+          : pr.disputeId ? [] : [{ label: say("worldNotMine"), disabled: pBusy, run: () => disputeThisPrinciple(pr.id, undefined, pr.statementRevision) }]),
+      ] };
+  };
+  /* ═══ WHERE A LINE CAME FROM IS A PAGE (founder, 2026-12-28: "it should
+     open up a page just to show it ... too much going on") ═══ What each of
+     home's lines puts on it (`LinePage`). The bubble says the line and has one
+     row, which opens this; an address of its own, so an inspiration opened
+     from it comes back to it. */
+  const inOrder = (saves: GroundSaveCard[]) => [...saves].sort((a, b) => Date.parse(a.savedAt ?? '') - Date.parse(b.savedAt ?? '') || 0);
+  const backHomeTo = (then: () => void) => () => { closePage(); then(); };
+  const goOn = (chat: string) => ({ label: say('worldKeepTalking'), run: () => { chatSwap.current = false; openTalk(chat); } });
+  const entryLine = (entry: Entry): LineContent => {
+    const chat = chatOnEntryNow(entry), next = nextAsks(entry)[0];
+    return { id: entry.id, line: entry.body, saves: inOrder(pageSaves(entry.groundSaves)),
+      ask: chat ? goOn(chat) : next ? { label: next, run: () => chatOnEntry(entry, next) } : undefined,
+      ...(storageScope && !offline ? {
+        edit: { profileId: storageScope.profileId, onMutation: beginReadingMutation, onUpdated: () => verifyReadingRef.current(true) },
+        acts: [
+          /* The rethinking is said in the first bubble, of the first line. */
+          ...(entry === shownLead ? [{ icon: 'bubble' as const, label: say('worldReadingNotQuite'), run: backHomeTo(() => setNotQuite({ entryId: entry.id, old: entry.body, phase: 'asking' })) }] : []),
+          { icon: 'share' as const, label: say('worldShare'), run: () => setThingShare({ kind: 'topOfMind', text: entry.body, proof: formatMessage(locale, 'worldShareOnMyMind', { date: dateStamp(Date.now(), locale) }) }) },
+        ] } : {}) };
+  };
+  const guessLine = (guess: ApiHunch): LineContent => ({ id: guess.id, line: guess.body, saves: inOrder(hunchGrounds),
+    ask: hunchChat ? goOn(hunchChat) : guess.asks?.[0] ? { label: guess.asks[0], run: () => chatOnHunch(guess, guess.asks?.[0]) } : undefined,
+    acts: offline ? [] : [{ icon: 'bubble', label: say('worldReadingNotQuite'), run: backHomeTo(() => setHunchStep({ phase: 'asking', old: guess.body })) }] });
+  const keptLine = (): LineContent | null => {
+    if (!keptLink || !visibleInspiration || !keptReaction) return null;
+    const id = visibleInspiration.id, own = visibleInspiration.own.trim(), words = keptLink.own ?? own, next = keptAsks?.[0], said = keptReaction;
+    return { id, line: said, saves: inOrder([{ ...keptLink.save }, ...(words || keptImageId ? [{ id, words, photoId: keptImageId, lit: keptLink.save.ownLit, savedAt: new Date().toISOString() }] : [])]),
+      ask: next ? { label: next, run: () => chatOn({ ask: said, turn: true, quote: own, inspirationId: id, asks: keptAsks, say: next,
+        selection: { locale, text: own, source: { kind: 'inspiration', id, reaction: true } } }) } : undefined };
+  };
+  const pairLine = (): LineContent | null => {
+    if (!pairGame?.picked) return null;
+    const { own, pair, asks } = pairGame.pair, next = asks?.[0];
+    return { id: own.id, line: pair.why, saves: inOrder([{ ...own, lit: pair.save.ownLit }, pair.save]),
+      ask: next ? { label: next, run: () => chatOn({ ask: pair.why, turn: true, quote: own.words, inspirationId: own.id, asks: asks ?? undefined, say: next,
+        selection: { locale, text: own.words, source: { kind: 'inspiration', id: own.id, reaction: true } } }) } : undefined,
+      aside: { label: say('pairAskFriend'), run: () => setThingShare({ kind: 'pair', saves: [own, pair.save] }) } };
+  };
+  /* What was opened stays as it was opened: the moment after a save passes
+     on home while its page is being read. The top of mind is the live one,
+     so an edit made here shows here. */
+  const openedLine = useRef<LineContent | null>(null);
+  const lineArrives = useRef(false);
+  const openLine = (page: LineContent | null) => {
+    if (!page) return;
+    openedLine.current = page; lineArrives.current = true;
+    if (page.id === shownLead?.id) lineOpened();
+    if (keptLink && page.id === visibleInspiration?.id) void markLinkOpened(page.id, memoryScope?.profileId ? { profile: memoryScope.profileId } : {}).catch(() => { /* a count, never in the way */ });
+    viewNavigation.write({ ...EMPTY_VIEW, wallId: atWall.kind === 'agent' ? atWall.id : null, open: 'line', line: page.id });
+  };
+  const lineAsked = viewNavigation.view?.open === 'line' ? viewNavigation.view.line : null;
+  const leadWasOpen = useRef(false);
+  const linePage = ((): LineContent | null => {
+    if (!lineAsked) { leadWasOpen.current = false; return null; }
+    if (shownLead && !standingAsAgent && (shownLead.id === lineAsked || leadWasOpen.current)) { leadWasOpen.current = true; return entryLine(shownLead); }
+    const entry = linesBehind.find(row => row.id === lineAsked);
+    if (entry && !standingAsAgent) return entryLine(entry);
+    const held = principles.find(row => row.id === lineAsked);
+    if (held) return principleLine(held);
+    if (openedLine.current?.id === lineAsked) return openedLine.current;
+    return hunch?.id === lineAsked ? guessLine(hunch) : null;
+  })();
+  /* AN ADDRESS THAT NAMES NOTHING HERE ANY MORE goes home rather than wait on nothing. */
+  const lineLost = Boolean(lineAsked) && !linePage && phase === 'ready';
+  useEffect(() => {
+    if (!lineLost) return;
+    const timer = window.setTimeout(() => viewNavigationRef.current.closeToHome(), 4_000);
+    return () => window.clearTimeout(timer);
+  }, [lineLost]);
+  /* The one `/principles/:id` names, among what is held; one still being
+     asked ("Is this you?") is asked on the page under it instead. */
+  const openPrinciple = ((): LineContent | null => {
+    if (!pick || !principlesRead || !storageScope) return null;
+    const asked = atWall.kind === 'agent' ? null : principleQuestion(principleRows, memoryProfileId);
+    const order = principles.filter(row => row.id !== asked?.id).sort((a, b) => a.rank - b.rank), at = order.findIndex(row => row.id === pick);
+    return at < 0 ? null : principleLine(order[at]!, { above: order[at - 1]?.id, below: at < 2 ? order[at + 1]?.id : undefined });
+  })();
+  const leavePrinciple = () => {
+    if (pDraft) { setPDraft(null); return; }
+    if (!viewNavigation.closePrinciple()) closePage();
+  };
+  /** The one row under a line: its page, or for a line that itself asks, the chat that answers it. */
+  const entryRow = (entry: Entry): BubbleRow | undefined => {
+    const chat = chatOnEntryNow(entry);
+    if (asksOrOffers(entry.body)) return offline ? undefined : { chat: true, disabled: talking, ...(chat ? goOn(chat) : { label: say('worldLineAnswer'), run: () => chatOnEntry(entry) }) };
+    const page = entryLine(entry);
+    return page.saves.length || page.ask || page.acts?.length ? { label: say('worldLineOpens'), run: () => openLine(page) } : undefined;
+  };
   /* A principle's address holds nothing else (`view-location`), so its save
      opens as its own place, and its one way back is the principle, open as it was. */
   const openPrincipleSave = (id: string) => { const nav = viewNavigationRef.current;
@@ -11030,7 +11003,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                               is one: a question is never called that. What it was
                               written from, the next question, Not quite, Edit and
                               Share are its page's (`entryLine`). */}
-                          {asksThem(shownLead.body) ? null : <span className="jar-char-bubble-of">{say('worldTopOfMind')}</span>}
+                          {asksOrOffers(shownLead.body) ? null : <span className="jar-char-bubble-of">{say('worldTopOfMind')}</span>}
                           <ReadingBubbleText key={atWall.kind === 'agent' ? atWall.id : 'human'} text={shownLead.body} locale={locale}
                             row={entryRow(shownLead)} onWhole={() => openLine(entryLine(shownLead))} />
                         </>
@@ -11117,7 +11090,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                     read"); the ⋯ at the foot shows them
                                     (2026-12-28). */}
                                 <ReadingBubbleText key="hunch" text={hunch.body} locale={locale}
-                                  row={asksThem(hunch.body) ? offline ? undefined : { chat: true, disabled: talking, ...(hunchChat ? goOn(hunchChat) : { label: say('worldLineAnswer'), run: () => chatOnHunch(hunch) }) }
+                                  row={asksOrOffers(hunch.body) ? offline ? undefined : { chat: true, disabled: talking, ...(hunchChat ? goOn(hunchChat) : { label: say('worldLineAnswer'), run: () => chatOnHunch(hunch) }) }
                                     : { label: say('worldLineOpens'), run: () => openLine(guessLine(hunch)) }} />
                               </>
                         ) : tentativeClaim ? (
@@ -11179,7 +11152,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
             <div className="jar-char-bubble" data-invites="star" data-jar-chrome="1" data-jar-interactive="1">
               <span className="jar-char-bubble-body">
                 <span className="jar-char-bubble-reading" role="status"><BreathWords text={ownPrinciple} /></span>
-                {principlePage()?.saves.length ? <BubbleFoot row={{ label: say('worldLineOpens'), run: () => openLine(principlePage()) }} /> : null}
+                {todaysPrinciple ? <BubbleFoot row={{ label: say('worldLineOpens'), run: () => openLine(principleLine(todaysPrinciple)) }} /> : null}
               </span>
             </div>
           ) : null}
@@ -11315,7 +11288,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                   keptLink ? <BubbleFoot row={keptLink.again ? { label: say('worldLineThen'), run: () => openLinked(keptLink.save.id) } : { label: say('worldLineOpens'), run: () => openLine(keptLine()) }} />
                     : keptReaction && keptAsks?.length && visibleInspiration && !offline ? (() => {
                       /* No other inspiration to go and see: its next question, or, where the thought asks, the answer to that. */
-                      const own = visibleInspiration.own.trim(), id = visibleInspiration.id, asks = asksThem(keptReaction);
+                      const own = visibleInspiration.own.trim(), id = visibleInspiration.id, asks = asksOrOffers(keptReaction);
                       return <BubbleFoot row={{ chat: true, disabled: talking, label: asks ? say('worldLineAnswer') : keptAsks[0]!, run: () => chatOn({ ask: keptReaction, turn: true, quote: own, inspirationId: id, asks: keptAsks, ...(asks ? {} : { say: keptAsks[0] }),
                         selection: { locale, text: own, source: { kind: 'inspiration', id, reaction: true } } }) }} />;
                     })() : null
@@ -12961,10 +12934,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
         newSaveLabel={say('worldDockSaves')}
         onAnswered={reloadPrinciples} onOpenSave={openPrincipleSave} saveCard={principleSaveCard}
         onClose={closePage} gesture={principlesCrossing ? null : viewNavigation.href}
-        /* A card opens in place, so its address replaces the page's: "<" is
-           one press home from either. */
-        openId={pick} editing={pDraft?.id ?? null} edit={editPrinciple} under={underPrinciple} latest={principlesRead ? principleRows : null}
-        onOpen={id=>viewNavigation.write({...EMPTY_VIEW,wallId:atWall.kind==='agent'?atWall.id:null,...(id?{principleId:id}:{open:'principles' as const})},{replace:true})}
+        /* Its page is over this one: "<" there comes back here. */
+        openId={pick} latest={principlesRead ? principleRows : null}
+        onOpen={id=>{ lineArrives.current = true; viewNavigation.write({...EMPTY_VIEW,wallId:atWall.kind==='agent'?atWall.id:null,principleId:id}); }}
         onShare={atWall.kind === "agent" ? id => viewNavigation.write({...EMPTY_VIEW, wallId:atWall.id, principleId:id, sharePrinciple:true}) : undefined}
         crossing={principlesCrossing}
         /* Home, the world takes the creature back in the rest pose the walk
@@ -12975,6 +12947,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
         onCrossed={(crossed, walked) => { if (walked && crossed && crossed === principlesCrossing && crossed.going === 'out') simApiRef.current?.settleIn(); setPrinciplesCrossing((current) => (current === crossed ? null : current)); }}/>:null}
       {lineAsked ? <LinePage key={lineAsked} content={linePage && offline ? { ...linePage, ask: undefined } : linePage} arrives={lineArrives.current} locale={locale} asking={talking}
         onOpen={id => { lineArrives.current = false; openGroundSave(id); }} onBack={backPage} /> : null}
+      {openPrinciple && !principlesCrossing ? <LinePage key={openPrinciple.id} content={openPrinciple} arrives={lineArrives.current} locale={locale} asking={talking}
+        onOpen={id => { lineArrives.current = false; openPrincipleSave(id); }} onBack={leavePrinciple} /> : null}
       {/* Chats, their drafts, and their memory all belong to the profile in the address. */}
       {conversationScope&&conversationProfile&&viewNavigation.view?.open==='conversations'?<ConversationsOverlay
         key={`${conversationScope.accountId}:${conversationScope.profileId}:talks`}

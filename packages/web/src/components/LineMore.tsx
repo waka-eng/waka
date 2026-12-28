@@ -3,7 +3,7 @@ import { t, type SupportedLocale } from '../lib/locales';
 import { useDockMenu } from '../lib/use-dock-menu';
 
 /** One thing the person can do with a line, as a row of its page's menu. */
-export interface LineAct { icon: 'bubble' | 'edit' | 'share'; label: string; run: () => void }
+export interface LineAct { icon?: 'bubble' | 'edit' | 'share'; label: string; run: () => void; disabled?: boolean }
 
 /** What answers a line, behind the ⋯ at the end of its page's foot
     (`LinePage`): the menu, keys and sheet every other ⋯ in the product has. */
@@ -12,8 +12,8 @@ export function LineMore({ locale, acts }: { locale: SupportedLocale; acts: read
   return <span ref={menu.wrap} className="jar-note-actions waka-line-more">
     <button {...menu.buttonProps} type="button" className="waka-home-bar-round" aria-label={name}><HomeActionIcon kind="more" /></button>
     {menu.open ? <div {...menu.menuProps} className="waka-add-menu jar-draft-menu" aria-label={name}>
-      {acts.map(act => <button key={act.label} type="button" role="menuitem" className="waka-add-row" onClick={() => { menu.close(); act.run(); }}>
-        <HomeActionIcon kind={act.icon} /><span>{act.label}</span></button>)}
+      {acts.map(act => <button key={act.label} type="button" role="menuitem" className="waka-add-row" disabled={act.disabled} onClick={() => { menu.close(); act.run(); }}>
+        {act.icon ? <HomeActionIcon kind={act.icon} /> : null}<span>{act.label}</span></button>)}
     </div> : null}
   </span>;
 }

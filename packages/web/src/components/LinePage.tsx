@@ -8,7 +8,7 @@
  * line down, and what WAKA made of them. Then one question.
  *
  * ONE PAGE FOR EVERY LINE: the top of mind, an early guess, the moment after a
- * save, a pair they found. It is an address over home (`?open=line&line=`), so
+ * save, a pair they found, a principle. It is an address over home (`?open=line&line=`), so
  * Back, Escape and "<" are what they are on every page, and an inspiration
  * opened from it comes back to it.
  *
@@ -18,7 +18,7 @@
  * REPLACES the cards that stood under home's bubble (`LineSaves`), the pair
  * drawn there (`SavesMeet`) and the bubble's own ⋯ (all 2026-12-28).
  */
-import { Fragment, lazy, Suspense, useState } from 'react';
+import { Fragment, lazy, Suspense, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 import { t, type SupportedLocale } from '../lib/locales';
@@ -50,6 +50,17 @@ export interface LineContent {
   acts?: readonly LineAct[];
   /** The line can be put in their own words. */
   edit?: ReadingDetailActions;
+  /** A PRINCIPLE (founder, 2026-12-28, of the opened card: "this is also too
+      ugly"): theirs to hold, so it stands first and what it rests on is under it. */
+  first?: boolean;
+  /** Quiet facts about it, under the statement. */
+  facts?: ReactNode;
+  /** Their own words that are not an inspiration (an answer they once wrote). */
+  after?: ReactNode;
+  /** The statement as a field, in the page's place while it is being written. */
+  field?: ReactNode;
+  /** Something asked in place before it is done, where the question stands. */
+  confirm?: ReactNode;
 }
 
 export function LinePage({ content, arrives, locale, asking, onOpen, onBack }: {
@@ -64,35 +75,40 @@ export function LinePage({ content, arrives, locale, asking, onOpen, onBack }: {
   const [once] = useState(arrives);
   const saves = eachOnce(content?.saves ?? []), pair = saves.length === 2;
   const edit = content?.edit;
-  const acts: LineAct[] = content ? [
+  const acts: readonly LineAct[] = content?.field ? [] : content && edit ? [
     ...(content.acts ?? []).filter(act => act.icon === 'bubble'),
-    ...(edit ? [{ icon: 'edit' as const, label: say('worldEditWording'), run: () => setEditing({ text: content.line, details: edit }) }] : []),
+    { icon: 'edit', label: say('worldEditWording'), run: () => setEditing({ text: content.line, details: edit }) },
     ...(content.acts ?? []).filter(act => act.icon !== 'bubble'),
-  ] : [];
+  ] : content?.acts ?? [];
   const row = (save: GroundSaveCard, last: boolean) => {
-    const day = save.savedAt ? <span className="waka-line-day">{dateWords(Date.parse(save.savedAt), Date.now(), locale)}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="m9.5 6 6 6-6 6" /></svg></span> : null;
-    return <li><button type="button" className="waka-line-from" data-ground-save={save.id} onClick={() => onOpen(save.id)}>
+    const day = save.savedAt ? <span className="waka-line-day">{dateWords(Date.parse(save.savedAt), Date.now(), locale)}{save.id.startsWith('words:') ? null : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="m9.5 6 6 6-6 6" /></svg>}</span> : null;
+    return <li><button type="button" className="waka-line-from" data-ground-save={save.id} disabled={save.id.startsWith('words:')} onClick={() => onOpen(save.id)}>
       {last ? null : day}
       {save.photoId ? <SavedPhoto id={save.photoId} className="waka-line-photo" /> : null}
       {save.words && !save.photoId ? <SaveWords text={save.words} lit={save.lit} /> : <span className="sr-only">{save.words || say('cohortPhoto')}</span>}
       {last ? day : null}
     </button></li>;
   };
+  /* Words an older server sent without saying which inspiration they are of are shown, and are not a door. */
+  const title = saves.length ? <h2 className="waka-line-title"><HomeActionIcon kind="saves" />{say('worldFromYourSaves')}</h2> : null;
+  const froms = saves.length ? <ul className="waka-line-froms">
+    {saves.map((save, at) => <Fragment key={save.id}>
+      {at ? <li className="waka-line-light" aria-hidden="true" /> : null}
+      {/* Two stand either side of the light, their days on the outside. */}
+      {row(save, pair && at === 1)}
+    </Fragment>)}
+  </ul> : null;
+  const stem = <i className="waka-line-stem" aria-hidden="true" />;
+  const said = content ? <p className="waka-line-said" lang={textLang(content.line)}>{content.line}</p> : null;
   return <div className="waka-page">
     <DialogSurface className="waka-over waka-over--line" motion="modal" modal={false} focusFirst={false} escapeLeavesAsModal={false}
-      aria-label={say(saves.length ? 'worldFromYourSaves' : 'worldNowTitle')} data-way-out="line" data-arrives={once ? '' : undefined} onClose={onBack}>
-      {saves.length ? <h2 className="waka-line-title"><HomeActionIcon kind="saves" />{say('worldFromYourSaves')}</h2> : null}
-      {content ? <div className="waka-line-body"><div className="waka-line-column">
-        {saves.length ? <><ul className="waka-line-froms">
-          {saves.map((save, at) => <Fragment key={save.id}>
-            {at ? <li className="waka-line-light" aria-hidden="true" /> : null}
-            {/* Two stand either side of the light, their days on the outside. */}
-            {row(save, pair && at === 1)}
-          </Fragment>)}
-        </ul><i className="waka-line-stem" aria-hidden="true" /></> : null}
-        <p className="waka-line-said" lang={textLang(content.line)}>{content.line}</p>
-      </div></div> : <div className="waka-line-body"><span className="waka-line-column" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i /><i /><i /></span><span className="sr-only">{say('worldSourceChecking')}</span></span></div>}
-      {content?.ask || content?.aside ? <div className="waka-line-asks">
+      aria-label={content?.first ? content.line : say(saves.length ? 'worldFromYourSaves' : 'worldNowTitle')} data-way-out="line" data-first={content?.first ? '' : undefined} data-arrives={once ? '' : undefined} onClose={onBack}>
+      {content?.first ? null : title}
+      <div className="waka-line-body">{!content ? <span className="waka-line-column" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i /><i /><i /></span><span className="sr-only">{say('worldSourceChecking')}</span></span>
+        : content.field ? <div className="waka-line-column waka-line-field">{content.field}</div>
+        : content.first ? <div className="waka-line-column">{said}{content.facts}{froms || content.after ? <>{stem}{title}{froms}{content.after}</> : null}</div>
+        : <div className="waka-line-column">{froms ? <>{froms}{stem}</> : null}{said}</div>}</div>
+      {content?.confirm && !content.field ? <div className="waka-line-asks">{content.confirm}</div> : !content?.field && (content?.ask || content?.aside) ? <div className="waka-line-asks">
         {content.ask ? <button type="button" className="waka-line-ask" lang={textLang(content.ask.label)} data-invites="chat" disabled={asking} onClick={content.ask.run}>{content.ask.label}</button> : null}
         {content.aside ? <button type="button" className="waka-line-aside" onClick={content.aside.run}>{content.aside.label}</button> : null}
       </div> : null}

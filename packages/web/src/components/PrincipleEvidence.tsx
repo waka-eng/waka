@@ -1,7 +1,5 @@
 import type { ApiPrinciple } from "../lib/api/principles";
-import type { SupportedLocale } from "../lib/i18n";
-import { GroundSaves, type GroundSaveCard } from "./GroundSaves";
-import {ReviewEvidence} from './ReviewEvidence';
+import type { GroundSaveCard } from "./GroundSaves";
 
 /** A display excerpt, never a rewrite of the saved statement or its evidence. */
 export function principleEvidenceExcerpt(value: string, limit = 150): string {
@@ -34,8 +32,8 @@ const bare = (value: string) => value.normalize("NFKC").toLowerCase().replace(/[
  * a second time under "From your inspirations".
  *
  * So what a principle stands on is the person's SAVES and nothing else: the
- * shared save card (`GroundSaves`, the one the creature's bubble draws under
- * a line), each a press away from the save itself. Three things never show:
+ * page every line of WAKA's opens (`LinePage`), each a press away from the
+ * save itself. Three things never show:
  *
  *   the pattern's sentence   a machine note;
  *   the statement again      a save whose words are the statement adds
@@ -45,8 +43,8 @@ const bare = (value: string) => value.normalize("NFKC").toLowerCase().replace(/[
  *                            the caller can say which (`cardFor`), and is
  *                            left out when it cannot.
  *
- * No heading, no "based on", no date: a save under a sentence says what it
- * is, and its day is on the save. REPLACED: the pattern excerpt over each
+ * No "based on": the page's own small title says whose they are, and each
+ * says its day. REPLACED: the pattern excerpt over each
  * quote, the ruled quote, and its "An inspiration you saved · date" footer.
  */
 export function principleSaves(row: Pick<ApiPrinciple, "statement" | "citedSignals">,
@@ -69,25 +67,6 @@ export function principleSaves(row: Pick<ApiPrinciple, "statement" | "citedSigna
   return cards;
 }
 
-export function PrincipleEvidence({ row, locale, onOpenSave, cardFor }: {
-  row: Pick<ApiPrinciple, "statement" | "citedSignals">; locale: SupportedLocale;
-  /** A press on a save opens that save. */
-  onOpenSave?: (inspirationId: string) => void;
-  /** What a save with no words of its own is drawn as: its picture, or a link's title. */
-  cardFor?: (inspirationId: string) => Pick<GroundSaveCard, "words" | "photoId"> | null;
-}) {
-  const saves = principleSaves(row, cardFor);
-  const shownAnswers = new Set<string>();
-  const reviews = row.citedSignals.flatMap(signal => signal.reviewExamples ?? [])
-    .filter(answer => { if (shownAnswers.has(answer.answerId)) return false; shownAnswers.add(answer.answerId); return true; });
-  if (!saves.length && !reviews.length) return null;
-  /* Only a save that names itself can be opened; words alone (an older
-     server) are still shown, and are not a door. */
-  const doors = saves.every(save => !save.id.startsWith("words:"));
-  return <div className="jar-principle-evidence">
-    <GroundSaves saves={saves} locale={locale} onOpen={doors ? onOpenSave : undefined} />
-    {/* What the person wrote in an answer, not a save: it keeps its own quote
-        and label, so it never passes for one (`ReviewEvidence`). */}
-    <ReviewEvidence rows={reviews} locale={locale}/>
-  </div>;
-}
+/** What the person wrote in an answer, not an inspiration: it keeps its own
+    quote and label, so it never passes for one. Each once (`ReviewEvidence`). */
+export const principleAnswers = (row: Pick<ApiPrinciple, "citedSignals">) => row.citedSignals.flatMap(signal => signal.reviewExamples ?? []);
