@@ -907,6 +907,17 @@ written from is there, in memory and unedited since; it was not taken away or an
 within `EARLIER_DAYS` (30). Failing that, the first principle they said yes to. No call is made for it, and `nothing-stated`'s one-day wait before asking
 the writer again is unchanged.
 
+**And when what it states was read on an earlier day (2026-12-29).** A reading with nothing
+new under it stands for weeks, and home said its one sentence on every day of them. Home's
+read now always carries, on its first line, `also`: up to eight such lines of earlier
+readings (newest first, each with its own saves) and up to three principles they said yes
+to, no two saying the same thing, by the same rules as above; none beside a line they
+pinned. Which lines were read, on which day, is kept on the device alone
+(`web/src/lib/lines-read.ts`), and home chooses there (`home-lines.ts`): a pinned line; else
+a line not read before today, in the order reading, pattern under a question, earlier line,
+principle; else the one read longest ago, and of those the one that stood first longest ago.
+What is read today changes nothing until tomorrow, so the first line is one line all day.
+
 ### 3. Synthesis: the reader sees the saves, and a bounded harness writes
 
 **What the writer reads.** `synthesizeTopOfMind` receives the selected

@@ -256,6 +256,8 @@ export interface Entry {
   supportChanged?: boolean;
   /** What this line, which asks, rests on, said as a statement (`stated-for`); undefined from an older server. */
   states?: ApiStates | null;
+  /** On the first line: what else can be said first on a later day (`home-lines`). */
+  also?: ApiStates[];
   /** Home's first line when it is not one of the reading's own (`home-lines`). `id` is
       then that of the pattern, the line of an earlier reading or the principle. */
   from?: 'signal' | 'earlier' | 'principle' | 'nothing';
@@ -364,6 +366,7 @@ function toEntry(row: ApiTopOfMindEntry): Entry {
     chatId: typeof row.chatId === 'string' ? row.chatId : null,
     createdMs: ms(row.createdAt),
     ...(row.states !== undefined ? { states: row.states } : {}),
+    ...(Array.isArray(row.also) ? { also: row.also } : {}),
   };
 }
 

@@ -6,7 +6,7 @@
  * its questions rests on (`web/src/lib/stated-for.ts`). When there is neither, "too
  * soon to say it" would be false of someone who has saved for months: patterns are
  * written in the language of the save, and older Korean ones are notes, not speech.
- * So, in this order, and asked only then:
+ * So, in this order:
  *
  *   THE NEWEST LINE OF AN EARLIER READING THAT STILL HOLDS. It was their top of
  *   mind, in words written to be said to them. What every reader of a stored line
@@ -17,6 +17,12 @@
  *   A PRINCIPLE THEY SAID YES TO. It is about how they are and not about this week,
  *   so it comes after what was on their mind. But it states, it is theirs by their
  *   own answer, and it is never false, which "too soon" would be.
+ *
+ * AND WHEN EVERY LINE THAT STATES WAS READ ON AN EARLIER DAY (2026-12-29). With no new
+ * save the reading stands for weeks, and home opened on the same sentence every day of
+ * them. What was read is known on their own device only (`web/src/lib/lines-read.ts`), so
+ * the server offers a few of each, newest first, no two saying the same thing, and home
+ * takes one they have not read (`web/src/lib/home-lines.ts`).
  *
  * NO OLDER THAN `EARLIER_DAYS` SINCE IT WAS LAST SAID, not since it was written: a
  * line carried for weeks was their top of mind until it was replaced. Thirty days is
@@ -43,10 +49,20 @@ export const EARLIER_DAYS = ANSWER_WINDOW_DAYS;
 /** Newest earlier readings looked at: more than a month of daily ones. */
 const EARLIER_READINGS = 40;
 
+/** How many of each are offered: with the reading's own lines, about two weeks of days. */
+const EARLIER_OFFERED = 8, PRINCIPLES_OFFERED = 3;
+
 export interface EarlierStatement { id: string; body: string; signalIds: string[]; groundSaveIds: string[] }
 
+/** The first few that say something neither those standing nor one before them says. */
+function eachNew<Row>(rows: readonly Row[], words: (row: Row) => string, standing: readonly string[], most: number): Row[] {
+  const chosen: Row[] = [];
+  for (const row of rows) if (chosen.length < most && standsFirstOver(words(row), [...standing, ...chosen.map(words)])) chosen.push(row);
+  return chosen;
+}
+
 /** `standing`: every line of the reading in front of them, the ones that ask first. */
-export async function earlierStatement(db: Db, profileId: string, standing: readonly string[], now = new Date()): Promise<EarlierStatement | null> {
+export async function earlierStatements(db: Db, profileId: string, standing: readonly string[], now = new Date()): Promise<EarlierStatement[]> {
   const since = new Date(now.getTime() - EARLIER_DAYS * 86_400_000).toISOString();
   const rows = await db.select({ id: topOfMindEntries.id, body: topOfMindEntries.body, groundSaveIds: topOfMindEntries.groundSaveIds,
     lockedAt: topOfMindEntries.lockedAt, pinnedAt: topOfMindEntries.pinnedAt, dismissedAt: topOfMindEntries.dismissedAt,
@@ -77,17 +93,16 @@ export async function earlierStatement(db: Db, profileId: string, standing: read
     .orderBy(desc(topOfMinds.version), asc(topOfMindEntries.sortOrder));
   const fits = rows.filter(row => standsFirstOver(row.body, standing));
   const hidden = fits.length ? await hiddenLineIds(db, profileId, fits, now) : new Set<string>();
-  const row = fits.find(each => !hidden.has(each.id));
-  return row ? { id: row.id, body: row.body, signalIds: row.signalIds,
-    groundSaveIds: Array.isArray(row.groundSaveIds) ? row.groundSaveIds.filter((id): id is string => typeof id === 'string') : [] } : null;
+  return eachNew(fits.filter(row => !hidden.has(row.id)), row => row.body, standing, EARLIER_OFFERED).map(row => ({ id: row.id, body: row.body, signalIds: row.signalIds,
+    groundSaveIds: Array.isArray(row.groundSaveIds) ? row.groundSaveIds.filter((id): id is string => typeof id === 'string') : [] }));
 }
 
-/** The principle they put first, of those they said yes to: declared, in their own words, or answered. One WAKA
-    wrote before it asked was never said yes to. */
-export async function confirmedPrinciple(db: Db, profileId: string, standing: readonly string[]): Promise<{ id: string; statement: string } | null> {
+/** The principles they put first, of those they said yes to: declared, in their own words, or answered. One WAKA
+    wrote before it asked was never said yes to, and one in conflict with another is not held. */
+export async function confirmedPrinciples(db: Db, profileId: string, standing: readonly string[]): Promise<Array<{ id: string; statement: string }>> {
   const rows = await db.select({ id: principles.id, statement: principles.statement }).from(principles)
     .where(and(eq(principles.profileId, profileId), eq(principles.state, 'held'), personalPrincipleReadable(profileId, PRINCIPLE_MIN_SIGNALS),
       sql`(${principles.lockedAt} IS NOT NULL OR ${principles.origin} = 'declared' OR (${principles.heldSince} IS NOT NULL AND ${principles.createdAt} >= ${PRINCIPLE_ASK_SINCE}::timestamptz))`))
     .orderBy(asc(principles.rank), asc(principles.id)).limit(20);
-  return rows.find(row => standsFirstOver(row.statement, standing)) ?? null;
+  return eachNew(rows, row => row.statement, standing, PRINCIPLES_OFFERED);
 }

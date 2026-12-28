@@ -5442,7 +5442,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const readingPlaceFree = readingPlaceOpen && !principleAsks;
   /* What a later day may open on is what was not read before it (`lines-read`). */
   useLineRead(standingAsAgent ? null : storageScope?.profileId ?? null, leadAway || !atNowView || mouthOpen || charSay ? null
-    : readingPlaceFree ? leadSaid?.body ?? null : lineBehind?.body ?? null);
+    : readingPlaceFree ? leadSaid?.body ?? null : lineBehind?.body ?? null, readingPlaceFree);
   /* A SITTING'S CARD IS THE CREATURE'S BUBBLE (2026-12-27), and the creature
      has one voice: while a card is up nothing else is said over it
      (`sittingCard` closes the creature's own line), a save made by an answer

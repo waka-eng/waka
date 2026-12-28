@@ -4040,6 +4040,17 @@ Neither is called the right one. With the other one gone, no conflict is claimed
 principle of the day passes over a contested one, which read as settled there. Held by
 `home-navigation`.
 
+### 2026-12-29, home opened on the same sentence every day (found by using it for months)
+
+**Law 12 and Law 6, a door that opens on yesterday.** Someone with hundreds of inspirations
+who saved nothing for a while met one sentence every day until they did. What else is true of
+them was there, and was asked for only when nothing in the reading stated. **The class: a
+fallback written for "there is nothing" was the answer to "you have read it" as well.** Now a
+day opens on a statement they have not just read, under the same name: the reading's, the
+pattern under one of its questions, an earlier line that still holds, a principle they said
+yes to; then the one read longest ago. Nothing is written for it. It does not change within
+a day, and a pinned line keeps its place. Held by `held-lead` and `earlier-statement.db`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

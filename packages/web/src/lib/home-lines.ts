@@ -14,12 +14,17 @@
  *   the newest line of an earlier reading that still holds, then a principle they
  *   said yes to (both chosen by the server, `earlier-statement`);
  *   plainly, that it is too soon to say it in one line (`from: 'nothing'`; home has the words).
+ *
+ * AND A DAY OPENS ON ONE THEY HAVE NOT JUST READ (2026-12-29). With no new save the
+ * reading stands, and home said its one sentence every day of a month. So once every
+ * line that states was read on an earlier day, all of the above take turns: one never
+ * read, then the one read longest ago. The day decides, and nothing within it.
  */
 import type { ApiStates } from './api/top-of-mind';
 import type { Entry } from './data';
 import { asksOrOffers } from './line-asks';
 import { sameWords } from './same-words';
-import { statedFor } from './stated-for';
+import { standsFirstOver, statedFor } from './stated-for';
 
 /** How many of the lines behind it get a dot of their own. */
 const BEHIND = 2;
@@ -33,24 +38,30 @@ function insteadOf(entry: Entry, bodies: readonly string[]): Entry | null {
     const found = statedFor(entry, bodies, row => !row.answered || row.locked);
     return found && { signalId: found.id, text: found.statement, groundSaves: undefined };
   })();
-  if (!chosen || !asksOrOffers(entry.body) || asksOrOffers(chosen.text)) return null;
+  return chosen && asksOrOffers(entry.body) ? said(entry, chosen) : null;
+}
+/** A line of its own, in the place of one of the reading's. */
+function said(entry: Entry, chosen: ApiStates): Entry | null {
   const id = chosen.signalId ?? chosen.entryId ?? chosen.principleId;
-  if (!id) return null;
-  return { ...entry, id, from: chosen.signalId ? 'signal' : chosen.entryId ? 'earlier' : 'principle', body: chosen.text, old: undefined, type: 'pattern', belief: null, prompt: null, states: null, locked: false, pinned: false,
+  if (!id || asksOrOffers(chosen.text)) return null;
+  return { ...entry, id, from: chosen.signalId ? 'signal' : chosen.entryId ? 'earlier' : 'principle', body: chosen.text, old: undefined, type: 'pattern', belief: null, prompt: null, states: null, also: undefined, locked: false, pinned: false,
     citedSignals: entry.citedSignals.filter(row => row.id === id), groundSaves: chosen.groundSaves, asks: [], chatId: null };
 }
 
 /** `first`: their top of mind, which never asks; null only with no line at all.
-    One read on an earlier day (`read`) gives its place to one that was not,
-    and stands behind it; one they pinned gives its place to nothing. A question
-    they pinned is the first of those behind.
+    `read`: when each was last read on an earlier day (`lines-read`). One that was gives
+    its place to one that was not, or was longer ago, and stands behind it; one they
+    pinned gives its place to nothing. A question they pinned is the first of those behind.
     `behind`: the others, in the reading's own order. */
-export function homeLines(entries: readonly Entry[] | null, read?: (body: string) => boolean): { first: Entry | null; behind: Entry[] } {
+export function homeLines(entries: readonly Entry[] | null, read?: (body: string) => string | null): { first: Entry | null; behind: Entry[] } {
   const order = [...(entries ?? [])].sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.sortOrder - b.sortOrder);
   if (!order.length) return { first: null, behind: [] };
-  const bodies = order.map(row => row.body), stated = order.filter(row => !asksOrOffers(row.body));
-  const can = stated.length ? stated : order.flatMap(row => insteadOf(row, bodies) ?? []);
-  const first: Entry = (stated[0]?.pinned ? stated[0] : can.find(row => !read?.(row.body)) ?? can[0])
+  const bodies = order.map(row => row.body), stated = order.filter(row => !asksOrOffers(row.body)), says = stated.map(row => row.body);
+  const instead = order.flatMap(row => insteadOf(row, bodies) ?? []).filter(row => !says.length || standsFirstOver(row.body, says));
+  const can = [...stated, ...instead, ...order.flatMap(row => (row.also ?? []).flatMap(one => said(row, one) ?? []))]
+    .filter((row, at, all) => all.findIndex(one => sameWords(one.body, row.body)) === at);
+  const when = new Map(can.map(row => [row, read?.(row.body) ?? '']));
+  const first: Entry = (stated[0]?.pinned ? stated[0] : [...can].sort((a, b) => when.get(a)! < when.get(b)! ? -1 : when.get(a)! > when.get(b)! ? 1 : 0)[0])
     ?? { ...order[0]!, id: NOTHING_STATED, from: 'nothing', body: '', belief: null, prompt: null, locked: false, pinned: false, citedSignals: [], groundSaves: [], asks: [], chatId: null };
   const behind: Entry[] = [], most = first.from ? BEHIND + 1 : BEHIND;
   for (const row of order) if (row !== first && behind.length < most && ![first, ...behind].some(one => sameWords(one.body, row.body))) behind.push(row);

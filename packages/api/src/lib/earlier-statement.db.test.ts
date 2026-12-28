@@ -170,3 +170,25 @@ describe('a principle they said yes to', () => {
     expect(await says(who.profileId)).toBe('작은 식탁이 좋아요.');
   });
 });
+
+describe('what else can be said first on a later day', () => {
+  const also = async (profileId: string) => (await getLiveTopOfMind(t.db as never, { profileId }))!.entries.map(row => row.also?.map(one => one.text) ?? null);
+  const HELD = '밥은 같이 먹어요.', THIRD = '산책은 비 온 뒤에 가는 걸 좋아해요.';
+  it('is offered beside a reading that states, newest first, each with its own saves, no two the same thing', async () => {
+    const who = await person([{ lines: [THIRD] }, { lines: [OLD, '한 사람 목소리가 들릴 만큼 작은 자리를 찾고 있어요!'] }], [NEWER, ASK]);
+    await principle(who.profileId, HELD); await principle(who.profileId, '늦게까지 남아요.', { state: 'contested' });
+    expect(await also(who.profileId)).toEqual([[OLD, THIRD, HELD], null]);
+    const [first] = (await getLiveTopOfMind(t.db as never, { profileId: who.profileId }))!.entries;
+    expect(first!.also![0]).toMatchObject({ entryId: who.lines[OLD] }); expect(first!.also![0]!.groundSaves.map(save => save.inspirationId)).toEqual(who.saves);
+    expect((await getTopOfMindVersion(t.db as never, { profileId: who.profileId, artifactId: who.readings[2]! }))!.entries[0], 'a page of history offers it').not.toHaveProperty('also');
+  });
+  it('is only theirs, never one that no longer holds, and nothing beside one they pinned', async () => {
+    const who = await person([{ lines: [OLD] }], [NEWER]), other = await person([{ lines: [THIRD] }], [NEWER]);
+    await principle(other.profileId, HELD);
+    expect(await also(who.profileId)).toEqual([[OLD]]); expect(await also(other.profileId)).toEqual([[THIRD, HELD]]);
+    await t.sql`UPDATE top_of_mind_entries SET pinned_at=now() WHERE id=${other.lines[NEWER]!}`;
+    expect(await also(other.profileId)).toEqual([null]);
+    await t.sql`DELETE FROM inspirations WHERE id=${who.saves[1]!}`;
+    expect(await also(who.profileId)).toEqual([null]);
+  });
+});

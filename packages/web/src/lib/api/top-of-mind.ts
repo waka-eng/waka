@@ -92,6 +92,8 @@ export interface ApiTopOfMindEntry {
   chatId?: string | null;
   /** Set on a line that asks when one of its patterns can be said (2026-12-29); absent on an older server. */
   states?: ApiStates | null;
+  /** On the first entry: what else can be said first once what states was read on an earlier day; absent on an older server. */
+  also?: ApiStates[];
   createdAt: string;
   supportChanged?: boolean;
 }

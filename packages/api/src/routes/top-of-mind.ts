@@ -46,7 +46,7 @@ import { validationDetails } from "../lib/validation.js";
 import { together } from "../lib/together.js";
 import { feedbackWordingCurrent } from "../lib/feedback-revisions.js";
 import { leavesForeignWord, pointsAtNothing } from "../lib/line-bar.js";
-import { confirmedPrinciple, earlierStatement } from "../lib/earlier-statement.js";
+import { confirmedPrinciples, earlierStatements } from "../lib/earlier-statement.js";
 import { hiddenLineIds } from "../lib/hidden-lines.js";
 import { theirWordsFor } from "../lib/person-answers.js";
 import { askForHiddenLineRewrite } from "../lib/hidden-line-rewrite.js";
@@ -149,6 +149,9 @@ export interface TopOfMindEntryView {
       has one, the first of them carries a line of an earlier reading, or a principle
       they said yes to (`earlier-statement.ts`). Null when nothing can be said. */
   states?: { signalId?: string; entryId?: string; principleId?: string; text: string; groundSaves: GroundSave[] } | null;
+  /** On the first line of what home reads: what else of theirs can be said first, once what the
+      reading states was read on an earlier day (`earlier-statement.ts`, newest first). */
+  also?: Array<{ entryId?: string; principleId?: string; text: string; groundSaves: GroundSave[] }>;
   createdAt: string;
   supportChanged?: boolean;
 }
@@ -267,11 +270,15 @@ async function loadEntries(
       (cited) => !refused.has(cited.id) && !leavesForeignWord(cited.statement) && !pointsAtNothing(cited.statement));
     return said ? [[row.id, said] as const] : [];
   }));
-  /* Nothing in the reading states, nor under it. One more read, and only then. */
-  const standing = forHome && asking.length === visible.length && !states.size
+  /* What else can be said first, on a day when what the reading states was read
+     before (`earlier-statement.ts`). One they pinned gives its place to nothing. */
+  const standing = forHome && !visible.some((row) => row.pinnedAt !== null && !asksOrOffers(row.body))
     ? [...asking.map((row) => row.body), ...entryRows.map((row) => row.body)] : null;
-  const earlier = standing && await earlierStatement(db, profileId, standing);
-  const principle = standing && !earlier ? await confirmedPrinciple(db, profileId, standing) : null;
+  const [earliers, principlesHeld] = standing ? await together(
+    () => earlierStatements(db, profileId, standing), () => confirmedPrinciples(db, profileId, standing)) : [[], []];
+  /* Nothing in the reading states, nor under it: the first of them stands in for its first line. */
+  const alone = asking.length === visible.length && !states.size;
+  const earlier = alone ? earliers[0] : undefined, principle = alone && !earlier ? principlesHeld[0] : undefined;
   const instead = new Map(visible.flatMap((row, index): Array<[string, { signalId?: string; entryId?: string; principleId?: string; text: string }]> => {
     const said = states.get(row.id);
     if (said) return [[row.id, { signalId: said.id, text: said.statement }]];
@@ -279,7 +286,8 @@ async function loadEntries(
     return [[row.id, earlier ? { entryId: earlier.id, text: earlier.body } : { principleId: principle!.id, text: principle!.statement }]];
   }));
   const groundSaves = await loadGroundSaves(db, profileId, [...[...states].map(([id, said]) => ({ id: `states:${id}`, signalIds: [said.id], min: 1 })),
-    ...(earlier ? [{ id: `states:${visible[0]!.id}`, signalIds: earlier.signalIds, storedSaveIds: earlier.groundSaveIds, min: 1 }] : []), ...visible.map((row) => ({
+    ...(earlier ? [{ id: `states:${visible[0]!.id}`, signalIds: earlier.signalIds, storedSaveIds: earlier.groundSaveIds, min: 1 }] : []),
+    ...earliers.map((row) => ({ id: `also:${row.id}`, signalIds: row.signalIds, storedSaveIds: row.groundSaveIds, min: 1 })), ...visible.map((row) => ({
     id: row.id, signalIds: (citationsByEntry.get(row.id) ?? []).map((cited) => cited.id),
     storedSaveIds: Array.isArray(row.groundSaveIds) ? row.groundSaveIds.filter((id): id is string => typeof id === "string") : null }))]);
 
@@ -290,7 +298,9 @@ async function loadEntries(
      nothing to ask. Two reads for the whole reading. */
   const openingFor = (row: { id: string; body: string }) => { const found = openings.find((opening) => opening.subjectHash === openingSubjectHash("top_of_mind_entry", row.id, row.body)); return found ? { id: found.id, asks: found.asks } : null; };
 
-  return { supportChanged: projected.supportChanged, entries: visible.map((row) => ({
+  const also = [...earliers.map((row) => ({ entryId: row.id, text: row.body, groundSaves: groundSaves.get(`also:${row.id}`) ?? [] })),
+    ...principlesHeld.map((row) => ({ principleId: row.id, text: row.statement, groundSaves: [] }))];
+  return { supportChanged: projected.supportChanged, entries: visible.map((row, index) => ({
     opening: openingFor(row),
     chatId: chats.get(row.id) ?? null,
     id: row.id,
@@ -306,6 +316,7 @@ async function loadEntries(
     citedSignals: citationsByEntry.get(row.id) ?? [],
     groundSaves: groundSaves.get(row.id) ?? [],
     ...(asksOrOffers(row.body) ? { states: instead.has(row.id) ? { ...instead.get(row.id)!, groundSaves: groundSaves.get(`states:${row.id}`) ?? [] } : null } : {}),
+    ...(index === 0 && also.length ? { also } : {}),
     createdAt: row.createdAt.toISOString(),
     supportChanged: row.supportChanged,
   })) };
