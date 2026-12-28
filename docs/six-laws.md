@@ -3870,6 +3870,14 @@ opens on a statement even when a newer thought asks. One list holds it (`kept-li
 by `kept-lines`, `kept-bubble`, `hunch-bubble`, `inspiration-review`, `held-lead`, `api`,
 `save-reactions.db` and `save-close.db`.
 
+**2026-12-28, the word that joins two saves was a gap (found by walking a student's first
+week).** **Light is the only meaning channel, and it was off.** Under an opened inspiration the
+earlier one lit the word they share in the dark ink made for WAKA's pale bubble, on a dark
+card: 1.07 to 1. **The class: an ink named for one ground, used on another.** A lit word is
+light wherever it stands now, and dark only inside the pale bubble; the words beside it step
+back a little. Held by `lit-contrast`, which works out the real contrast in each place a lit
+word is drawn and fails when a new place draws one unmeasured.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
