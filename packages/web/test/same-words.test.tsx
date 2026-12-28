@@ -10,7 +10,7 @@ import { GroundSaves, LineSaves } from '../src/components/GroundSaves';
 import { SavesMeet, wroteThen } from '../src/components/SavesMeet';
 import type { CloseSave, SaveReaction } from '../src/lib/api';
 import { savedMoment } from '../src/lib/kept-bubble';
-import { eachOnce, sameWords, wroteBefore } from '../src/lib/same-words';
+import { citedOnce, eachOnce, sameWords, wroteBefore } from '../src/lib/same-words';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root | null = null, host: HTMLElement | null = null;
@@ -37,6 +37,11 @@ describe('the same words are said once', () => {
     const view = draw(<Cards locale="ko-KR" saves={[{ id: 'a', words: SEA }, { id: 'b', words: SEA }, { id: 'c', words: '다른 말' }]} />);
     expect([...view.querySelectorAll('[data-ground-save]')].map(card => card.getAttribute('data-ground-save'))).toEqual(['a', 'c']);
   });
+});
+
+it('a deleted source, or a chat with the same words, never hides one that can be opened', () => {
+  const row = (id: string, over = {}) => ({ id, kind: 'inspiration', available: true, preview: SEA, ...over });
+  expect(citedOnce([row('gone', { available: false }), row('chat', { kind: 'conversation' }), row('here'), row('again'), row('here')]).map(one => one.id)).toEqual(['here']);
 });
 
 describe('written again on another day', () => {

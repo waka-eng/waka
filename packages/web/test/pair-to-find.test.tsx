@@ -5,8 +5,8 @@
  * person's saves and two earlier ones, one of them joined to it. Held here:
  * where it may stand and where never, that both answers are met the same way
  * with nothing scored, that it is kept while they are home and not offered
- * again on this device, one a day, and what the keyboard and a screen reader
- * are given.
+ * again on this device, one a day, what the keyboard and a screen reader
+ * are given, and that a friend can be asked only once it is found.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): through `helpers/render-home`,
  * `lib/data` (three saves, one reading), `lib/api` (`fetchPairToFind`, the
@@ -14,7 +14,8 @@
  * `lib/auth-context` (a signed-in owner), `components/ConversationPanel`
  * (a stand-in recording what home hands the chat), and `helpers/canvas-stub`
  * (the canvas and the viewport) and the clock; `lib/motion`'s
- * `prefersStillness` is answered yes in one test. The home, its lines and the hook that keeps the pair are real.
+ * `prefersStillness` is answered yes in one test, and
+ * `lib/pair-card`'s drawing is a blank picture in one (jsdom has no canvas). The home, its lines and the hook that keeps the pair are real.
  * All words are invented.
  */
 import { readFileSync } from 'node:fs';
@@ -29,6 +30,7 @@ import { fetchPairToFind, fetchUnsaidReaction, type PairToFind } from '../src/li
 import { dayKey } from '../src/lib/archive-days';
 import en from '../src/lib/i18n/messages/en-US.json';
 import ko from '../src/lib/i18n/messages/ko-KR.json';
+import * as pairCard from '../src/lib/pair-card';
 import { pairSides, readPlayed, usePairToFind } from '../src/lib/pair-to-find';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [1, 2, 3].map(n => ({ id: `kept-${n}`, text: `Something ${n}`, daysAgo: n })) }));
@@ -224,7 +226,30 @@ it('ends on their own next question, which opens a chat on what was said', async
 it('offers no chat when no question was stored for the line', async () => {
   vi.mocked(fetchPairToFind).mockResolvedValue({ ...PAIR, asks: null });
   await open(); await press(id(2));
-  expect($('.jar-char-bubble-acts')).toBeNull();
+  expect([...world.container.querySelectorAll('.jar-char-bubble-act')].map(one => one.textContent)).toEqual([en.pairAskFriend]);
+  expect($('.jar-char-bubble-act[data-invites="chat"]')).toBeNull();
+});
+
+it('lets them ask a friend about the two once they are found, whichever they picked, and comes back to where it was', async () => {
+  const card = vi.spyOn(pairCard, 'renderPairCard').mockResolvedValue(new Blob(['card'], { type: 'image/png' }));
+  Object.assign(URL, { createObjectURL: () => 'blob:card', revokeObjectURL: () => undefined });
+  try {
+    await open();
+    expect(world.container.textContent, 'it was offered before there was anything to ask about').not.toContain(en.pairAskFriend);
+    await press(id(3));
+    const acts = [...world.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble-act')];
+    expect(acts.map(one => one.textContent), 'a friend stood before their own question').toEqual([ASK, en.pairAskFriend]);
+    acts[1]!.focus();
+    await act(async () => { acts[1]!.click(); }); await settle();
+    const sheet = $('[role="dialog"].jar-thing-share')!;
+    expect(sheet.getAttribute('aria-label')).toBe(en.pairAskFriend);
+    expect(card.mock.calls[0]![0].sides.map(side => side.words)).toEqual([OWN, OLD]);
+    expect(sheet.innerHTML, 'the answer was shown on the way to being asked').not.toContain(WHY);
+    await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); }); await settle();
+    expect($('[role="dialog"].jar-thing-share')).toBeNull();
+    expect(says(), 'Escape on the sheet put the pair away too').toBe(`${en.pairMine} ${WHY}`);
+    expect(document.activeElement?.textContent).toBe(en.pairAskFriend);
+  } finally { card.mockRestore(); }
 });
 
 it('puts the joined one on a side of its own: the same each time, and either', () => {
@@ -235,7 +260,7 @@ it('puts the joined one on a side of its own: the same each time, and either', (
 });
 
 it('scores nobody, in either language', () => {
-  const lines = [en, ko].flatMap(words => [words.pairAsk, words.pairSame, words.pairMine]);
+  const lines = [en, ko].flatMap(words => [words.pairAsk, words.pairSame, words.pairMine, words.pairAskFriend, words.pairCardAsks]);
   expect(lines.every(Boolean)).toBe(true);
   for (const line of lines) expect(line).not.toMatch(/wrong|right|correct|score|again|\d|틀렸|맞았|정답|점|다시/iu);
 });

@@ -1108,5 +1108,7 @@
   "worldChatWordsSaved": "저장했어요",
   "pairAsk": "이건 어느 쪽이랑 이어질까요?",
   "pairSame": "저도 여기요.",
-  "pairMine": "저는 여기였어요."
+  "pairMine": "저는 여기였어요.",
+  "pairAskFriend": "친구한테 물어보기",
+  "pairCardAsks": "이 둘은 뭐가 닮았을까요?"
 }

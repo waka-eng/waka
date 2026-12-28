@@ -9407,6 +9407,28 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .waka-saves-meet[data-found="now"] .jar-char-bubble-close-to-words[data-lit] { animation: waka-pair-dim 560ms var(--ease) backwards; }
 .jar-char-bubble-body:has(> [data-found="now"]) > :is(.waka-pair-says, .jar-char-bubble-acts) { animation: waka-pair-come 420ms 300ms var(--ease) backwards; }
 .waka-saves-meet[data-found="before"], .waka-saves-meet[data-found="before"] :is(.waka-lit, .waka-line-save--earlier, .waka-meet-light) { animation: none; }
+/* Whose they are was said when they were asked about; a screen reader still hears it. The room is WAKA's
+   (MEASURED at 390x664: with it and both rows, a sentence of three lines left WAKA nowhere to stand). */
+.waka-saves-meet[data-found] > .waka-line-saves-caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* TWO WAYS ON (2026-12-28): their question for WAKA, and under it the two of
+   them for a friend (`PairShare`), on the foot row's own hairline. Under the
+   cards, as an outline, it pushed WAKA off a 390x664 phone. */
+.waka-pair-acts { flex-direction: column; }
+.waka-pair-acts > .jar-char-bubble-act.jar-char-bubble-act { flex: none; padding-inline: var(--sp-20); border-radius: 0; }
+.waka-pair-acts > .jar-char-bubble-act + .jar-char-bubble-act::before {
+  inset: 0 0 auto; width: auto; height: 1px;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--waka-on-light) 12%, transparent) 22%, color-mix(in srgb, var(--waka-on-light) 12%, transparent) 78%, transparent);
+}
+.waka-pair-acts > .jar-char-bubble-act.jar-char-bubble-act:last-child { border-radius: 0 0 28px 28px; }
+/* Drawn inside its own row: outside, all but one side of it fell on the night or behind the other row. */
+.waka-pair-acts > .jar-char-bubble-act:focus-visible { outline-offset: calc(var(--sp-4) * -1); }
+/* MEASURED at 844x390: a second row took WAKA's words to one line; the bubble is 440px wide there, and the two stand side by side. */
+@media (max-height: 500px) and (min-width: 600px) {
+  .waka-pair-acts { flex-direction: row; }
+  .waka-pair-acts > .jar-char-bubble-act.jar-char-bubble-act { flex: 1 1 auto; }
+  .waka-pair-acts > .jar-char-bubble-act + .jar-char-bubble-act::before { inset: 10px auto 10px 0; width: 1px; height: auto; background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--waka-on-light) 12%, transparent), transparent); }
+  .waka-pair-acts > .jar-char-bubble-act.jar-char-bubble-act:is(:first-child, :last-child) { border-radius: 0; }
+}
 @keyframes waka-pair-word { from { color: inherit; text-shadow: none; } }
 @keyframes waka-pair-come { from { opacity: 0; } }
 @keyframes waka-pair-dim { from { color: var(--ink); } }

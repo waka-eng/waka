@@ -20,3 +20,10 @@ export function eachOnce<Row extends { words: string; photoId?: string | null }>
 export function wroteBefore(own: string, save: CloseSave, now = Date.now()): boolean {
   return save.kind === 'note' && !save.photoId && sameWords(own, save.words) && new Date(save.savedAt).toDateString() !== new Date(now).toDateString();
 }
+
+/** What a chat reply used that can still be opened, each said once. Judged
+    among those alone: a deleted one never hides one that is there. */
+export function citedOnce<Row extends { id: string; kind: string; available?: boolean; preview?: string | null }>(rows: readonly Row[]): Row[] {
+  const there = rows.filter(row => row.kind === 'inspiration' && row.available && Boolean(row.preview?.trim()));
+  return there.filter((row, at) => there.findIndex(other => other.id === row.id || sameWords(other.preview!, row.preview!)) === at);
+}

@@ -21,6 +21,7 @@
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 
+import type { CloseSave } from '../lib/api';
 import { feel } from '../lib/haptics';
 import { t, type SupportedLocale } from '../lib/locales';
 import { DUR, prefersStillness, scriptEasing } from '../lib/motion';
@@ -45,13 +46,15 @@ const placeOf = (card: HTMLElement, under: HTMLElement): Place => {
   return { left: at.left - from.left, top: at.top - from.top, width: at.width, height: at.height };
 };
 
-export function PairToFind({ game, onPick, onAway, locale, makeWay, onOpen, onChat, chatDisabled }: {
+export function PairToFind({ game, onPick, onAway, locale, makeWay, onOpen, onChat, chatDisabled, onAskFriend }: {
   game: PairGame; onPick: (id: string) => void; locale: SupportedLocale; makeWay?: MakeWay;
   /** Pressed beside it, or Escape: back to the first line, as an opened line shuts. */
   onAway: () => void;
   onOpen: (id: string) => void;
   /** Their next question, pressed: a chat that opens on what was just said. */
   onChat?: (ask: string) => void; chatDisabled?: boolean;
+  /** The two of them, handed to a friend as a question (`PairShare`). */
+  onAskFriend?: (saves: [CloseSave, CloseSave]) => void;
 }): JSX.Element {
   const { pair, picked } = game, joined = pair.pair.save;
   const caption = useId(), question = useId();
@@ -116,8 +119,10 @@ export function PairToFind({ game, onPick, onAway, locale, makeWay, onOpen, onCh
         style={leaving ? { transitionDelay: `${leaveMs(leaving === joined.id) - LETTING_GO_MS}ms` } : undefined}>
         {met ? <><span key="said">{said} </span><span key="why" lang={textLang(pair.pair.why)}>{pair.pair.why}</span></> : <BreathWords text={t(locale, 'pairAsk')} />}
       </span>
-      {met && asks && onChat ? <span className="jar-char-bubble-acts">
-        <button type="button" className="jar-char-bubble-act" data-invites="chat" lang={textLang(asks)} disabled={chatDisabled} onClick={() => onChat(asks)}>{asks}</button>
+      {/* TWO WAYS ON, ONE UNDER THE OTHER: ask WAKA, or ask a friend. */}
+      {met && ((asks && onChat) || onAskFriend) ? <span className="jar-char-bubble-acts waka-pair-acts">
+        {asks && onChat ? <button type="button" className="jar-char-bubble-act" data-invites="chat" lang={textLang(asks)} disabled={chatDisabled} onClick={() => onChat(asks)}>{asks}</button> : null}
+        {onAskFriend ? <button type="button" className="jar-char-bubble-act" onClick={() => onAskFriend([pair.own, joined])}>{t(locale, 'pairAskFriend')}</button> : null}
       </span> : null}
       {met ? <SavesMeet own={pair.own} link={joined} found={moved ? 'now' : 'before'} locale={locale} onOpen={onOpen} onOpenOwn={onOpen} />
         : <span className="waka-line-saves waka-pair-pick">

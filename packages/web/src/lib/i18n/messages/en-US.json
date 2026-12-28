@@ -1108,5 +1108,7 @@
   "worldChatWordsSaved": "Saved",
   "pairAsk": "Which one does this go with?",
   "pairSame": "I picked that one too.",
-  "pairMine": "I went with this one."
+  "pairMine": "I went with this one.",
+  "pairAskFriend": "Ask a friend",
+  "pairCardAsks": "What do these two share?"
 }
