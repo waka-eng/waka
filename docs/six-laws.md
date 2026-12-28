@@ -3692,6 +3692,31 @@ own next question stands on the line's page, and is still what the press says fo
 one that rewords its line gives way to the next (`askBeyond`), there and on an opened
 inspiration. Held by `line-page`, which reads every row in both languages.
 
+**2026-12-28, two dots said the same thing, the third time (found by a review, before the founder met it).**
+"1번이랑 2번 똑같은데?", then "둘이 같은거라서", and it could still happen. **The world never
+moves unless the user moved it, half kept.** Each earlier fix compared the lines with each
+other: the day's activity went, a principle that repeats the first line is passed over, two
+lines of one reading are compared. It came back because the two were never of ONE reading:
+the first line was held while it was looked at and the dots were not, so a reading that
+landed put the held line's own words behind it as a second one, and took away a dot being
+read. **The class: holding part of a thing.** The whole reading is held now
+(`useHeldReading`) and the first line and the dots are both drawn from it, so there is no
+second source to disagree with. The same fault stood on a line's page, which followed the
+newest first line: it holds the line it was opened on, and what is pressed there acts on
+that one. Held by `held-lead` and `home-line-held`.
+
+**2026-12-28, a line that could not be answered, and an answer that went nowhere (the same
+review).** **Law 8.** A question had a row to the chat and no page, so what it came from and
+Not quite were out of reach, and a reading of questions could not be corrected at all:
+its words open the page now, and say so to a screen reader. Not quite asked "What's
+closer?" twice and hid the sentence it asked about (Law 4 and Law 11): the sentence stays,
+unstruck, and only the field asks. An answer that did not go was "Rethinking" for a minute
+and a half: the words come back to the field and it says so. "Let me see what it connects
+to" was said over a drawing being made, and with no network, when nothing was being looked
+for: a wait says what is running, or nothing. A phone's own back skipped the list, and "<"
+threw away typed words: it is the same "<" everywhere, and typed words are asked about.
+Held by `home-line-held`, `surface-header`, `kept-bubble` and `hunch-bubble`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
