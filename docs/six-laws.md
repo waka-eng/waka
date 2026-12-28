@@ -3442,8 +3442,8 @@ no longer touches WAKA's head.
 **Left on purpose:** a wrong turn's "Try again", a sheet's Save, and settings'
 rows keep their own looks: they are controls, not something WAKA said.
 
-**2026-12-28, what WAKA made of an inspiration waited its turn (law 8, a press
-answers at once).** Its thought, its drawing and what it connects to were asked
+**2026-12-28, what WAKA made of an inspiration waited its turn (law 6,
+nothing moves under the reader).** Its thought, its drawing and what it connects to were asked
 for only after the full words had come back. They are asked for with the press,
 in parallel, and shown only once the words stand, so nothing moves under the
 reader. Held by `became-beside-words.test.tsx`.
