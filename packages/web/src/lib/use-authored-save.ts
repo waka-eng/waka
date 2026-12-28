@@ -106,9 +106,11 @@ export function useAuthoredSave(options: {
   const own = useRef<Set<string> | null>(null), firstMount = useRef(true);
   /** What the run in flight has done: a re-run must not re-POST over 'posted'. */
   const inFlight = useRef<'reading' | 'sending' | 'posted'>('reading');
+  /** This page's server has answered in the language of save identities. */
+  const honored = useRef(false), asking = useRef(false);
   const isOwn = (intent: AuthoredSaveIntent | null | undefined) => Boolean(intent && own.current?.has(intent.requestId));
 
-  const run = useCallback(async (intent: AuthoredSaveIntent, write: boolean, pressed = write) => {
+  const run = useCallback(async (intent: AuthoredSaveIntent, write: boolean, pressed = write, fresh = false) => {
     const owner = live.current, key = owner.prefix;
     if (!mounted.current || working.current || !key || !owner.scope || owner.enabled === false || (document.hidden && !write)) return;
     if (intent.rejected) { setPhase('rejected'); return; }
@@ -131,14 +133,20 @@ export function useAuthoredSave(options: {
     const work = async (): Promise<AuthoredSaveResult> => {
       let saved = intent.acknowledged;
       let created: ApiInspiration | null = null;
-      try {
+      /* A request made in this same press was never sent, so there is nothing
+         to find; looking also proves the server honors a save's identity, and
+         once that is known (`prepare`) the words leave at the press instead
+         of a trip there and back later. Every other send looks first. */
+      if (!fresh || !honored.current) try {
         const found = await fetchInspirationSaveRequest(intent.requestId, scoped, controller.signal); current();
         if (found.operation !== intent.operation) throw new Error('Unexpected save identity');
+        honored.current = true;
         saved = { inspirationId: found.inspirationId, reflectionId: found.reflectionId, processing: found.processing };
       } catch (error) {
         current();
         if (!(error instanceof ApiError) || error.status !== 404) throw error;
         if (error.code !== 'save_not_found') throw new ApiError({ status: 404, code: 'save_protocol_unavailable', message: 'Save recovery is unavailable' });
+        honored.current = true;
       }
       if (!saved) {
         if (!write) throw new Error('Save not yet observed');
@@ -248,10 +256,25 @@ export function useAuthoredSave(options: {
       const intent: AuthoredSaveIntent = { ...copy, ...at.scope, version: 1, requestId: crypto.randomUUID(), createdAt: Date.now(), checksum: checksum(copy) };
       persist(at.prefix, intent); // no request may precede durable ownership/words
       resendOwed.current = false; own.current?.add(intent.requestId); writeOwn(own.current ?? new Set([intent.requestId]));
-      intentRef.current = intent; setPending(intent); void run(intent, true);
+      intentRef.current = intent; setPending(intent); void run(intent, true, true, true);
       return true;
     } catch { setPhase('storage_error'); return false; }
   }, [run, scan]);
+
+  /** While the words are still being written: ask once, about an identity
+      nobody has used, whether this server honors them. A failure is silence;
+      the save then looks first, as it always did. */
+  const prepare = useCallback(() => {
+    const at = live.current;
+    if (honored.current || asking.current || !at.scope || at.enabled === false) return;
+    asking.current = true;
+    const profile = at.scope.profileId;
+    void (async () => {
+      try { await fetchInspirationSaveRequest(crypto.randomUUID(), { profile }); }
+      catch (error) { if (error instanceof ApiError && error.status === 404 && error.code === 'save_not_found') honored.current = true; }
+      finally { asking.current = false; }
+    })();
+  }, []);
 
   const editRejected = () => {
     const intent = intentRef.current, at = live.current;
@@ -278,6 +301,6 @@ export function useAuthoredSave(options: {
     } catch { setPhase('storage_error'); }
   };
 
-  return { pending, phase, busy, start, retry: () => intentRef.current ? run(intentRef.current, true) : Promise.resolve(scan()),
+  return { pending, phase, busy, start, prepare, retry: () => intentRef.current ? run(intentRef.current, true) : Promise.resolve(scan()),
     check: scan, editRejected, resetInvalid, dismiss: () => { if (!intentRef.current) setPhase('idle'); } };
 }
