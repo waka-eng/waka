@@ -32,6 +32,7 @@ import {pruneGuestKeepAttempts,sweepExpiredGuests} from './lib/first-visit.js';
 import {pruneUsedAppleNonces} from './lib/apple-sign-in.js';
 import {eraseAccount} from './lib/account-erasure.js';
 import {getDb} from './lib/db.js';
+import {sql} from 'drizzle-orm';
 import {reconcileLegacyDerivationFailures} from './lib/job-failure-recovery.js';
 import {deliverTerminalJobNotices} from './lib/job-failure-notices.js';
 import {recordOperationalFault,recordDailySweep} from './lib/operational-fault.js';
@@ -139,6 +140,8 @@ async function runHandler(event?:unknown, context?: WorkerContext) {
   const deadline = canClaim ? { canClaim } : {};
   const mode = event && typeof event === 'object' ? (event as { mode?: unknown }).mode : undefined;
   const empty = { claimed: 0, held: 0, succeeded: 0, retried: 0, failed: 0, deferred: 0, passes: 0, exhaustedPasses: false };
+  /* Someone opened a chat (`warmReplyWorker`): load what a reply needs, take no work. */
+  if (mode === 'warm') { await Promise.allSettled([(async () => getDb().execute(sql`SELECT 1`))(), import('./lib/conversation-replies.js'), import('./lib/model-provider.js').then(module => module.getDefaultModelProvider())]); return empty; }
   if (mode === 'wake_recovery') { await recoverBackgroundJobWakes(context?.invokedFunctionArn); return empty; }
   const deliveredWake = mode === 'job_wake' ? readBackgroundJobWake((event as { wake?: unknown }).wake) : null;
   if (mode === 'job_wake') {

@@ -52,3 +52,15 @@ question; the ones only the founder can do are at the end.
 - The install link of the iPhone shortcut, from their own iCloud.
 
 ## Log
+
+- 2026-12-28, item 6 (speed), first slice. Questions WAKA offers under a line
+  or a new save are answered ahead; a waiting reply is first in the queue with
+  two seats of its own; opening a chat starts the worker before anything is
+  asked; the chat looks for its reply twice a second for the first ten
+  seconds. **Not measured in production:** the median is still to be read from
+  `[conversation-timing]` once this is live.
+- 2026-12-28, found on the way. The question WAKA asks after a save could not
+  open its chat: the opening had carried a `reaction` key since 2026-11-28 and
+  the table's check never allowed it, so the press ended in an error. Migration
+  0139 allows it; a test presses the question through the real route and
+  database.
