@@ -13,7 +13,7 @@
  * things can be neither offered to the writer nor shown.
  */
 import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
-import { attachments, feedback, inspirations, principles, profiles, reflections, saveDrawings, type StoredDrawingSource } from '../db/index.js';
+import { attachments, feedback, inspirations, principles, profiles, reflections, saveDrawings, topOfMindEntries, topOfMinds, type StoredDrawingSource } from '../db/index.js';
 import { liveLinesHome, OPENING_LINES } from './chat-openings.js';
 import type { getDb } from './db.js';
 import { isSupportedLocale } from './locales.js';
@@ -137,8 +137,12 @@ export async function writeSaveDrawing(db: Db, provider: Pick<ModelProvider, 'dr
       const standing = await standingPrinciples(tx, profileId, showsPrinciples);
       if (drawn!.from.some(row => row.kind === 'principle' && standing.get(row.id) !== row.words)) return 'skipped';
     }
+    const lineIds = of('line'), writtenFrom = lineIds.length ? new Map((await tx.select({ id: topOfMindEntries.id, under: topOfMindEntries.groundSaveIds }).from(topOfMindEntries).innerJoin(topOfMinds, eq(topOfMinds.id, topOfMindEntries.topOfMindId))
+      .where(and(eq(topOfMinds.profileId, profileId), inArray(topOfMindEntries.id, lineIds)))).map(row => [row.id, row.under ?? []])) : new Map<string, string[]>();
+    const sources: StoredDrawingSource[] = (drawn?.from ?? []).map(row => row.kind === 'line' && writtenFrom.get(row.id)?.length ? { ...row, under: writtenFrom.get(row.id)! } : row);
+    if (!await linesStand(tx, profileId, sources.filter(row => row.kind === 'line'))) return 'skipped';
     const written = await tx.insert(saveDrawings).values({ profileId, inspirationId, outcome, shows, showsPrinciples,
-      ...(drawn ? { spec: drawn.spec as unknown as Record<string, unknown>, sentence: drawn.sentence, question: drawn.question, sources: drawn.from } : {}) })
+      ...(drawn ? { spec: drawn.spec as unknown as Record<string, unknown>, sentence: drawn.sentence, question: drawn.question, sources } : {}) })
       .onConflictDoNothing().returning({ id: saveDrawings.inspirationId });
     return written.length ? outcome : 'skipped';
   });
@@ -148,6 +152,17 @@ type Reader = Pick<Db, 'select'>;
 async function standingPrinciples(db: Reader, profileId: string, ids: readonly string[]) {
   if (!ids.length) return new Map<string, string>();
   return new Map((await db.select({ id: principles.id, statement: principles.statement }).from(principles).where(and(saidYesTo(profileId), inArray(principles.id, [...ids])))).map(row => [row.id, row.statement.trim()]));
+}
+/** Whether every line shown may still be: nobody dismissed those words or answered them with anything but a yes, and what they were written from is all in memory. */
+async function linesStand(db: Reader, profileId: string, lines: readonly StoredDrawingSource[]): Promise<boolean> {
+  if (!lines.length) return true;
+  const under = [...new Set(lines.flatMap(line => line.under ?? []))];
+  const [refused, held] = await Promise.all([
+    db.select({ id: topOfMindEntries.id }).from(topOfMindEntries).innerJoin(topOfMinds, eq(topOfMinds.id, topOfMindEntries.topOfMindId))
+      .where(and(eq(topOfMinds.profileId, profileId), or(inArray(topOfMindEntries.id, lines.map(line => line.id)), inArray(topOfMindEntries.body, lines.map(line => line.words))),
+        or(sql`${topOfMindEntries.dismissedAt} IS NOT NULL`, sql`EXISTS (SELECT 1 FROM ${feedback} no WHERE no.profile_id = ${profileId}::uuid AND no.target_type = 'top_of_mind_entry' AND no.target_id = "top_of_mind_entries"."id" AND no.value <> 'true')`))).limit(1),
+    under.length ? db.select({ id: inspirations.id }).from(inspirations).where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, under), isNull(inspirations.memoryExcludedAt))) : []]);
+  return !refused.length && held.length === under.length;
 }
 async function storedDrawing(db: Reader, profileId: string, inspirationId: string) {
   const [row] = await db.select().from(saveDrawings).where(and(eq(saveDrawings.profileId, profileId), eq(saveDrawings.inspirationId, inspirationId))).limit(1);
@@ -166,10 +181,10 @@ export async function readSaveDrawing(db: Db, profileId: string, inspirationId: 
   const spec = row.outcome === 'drawn' ? usableDrawingSpec(row.spec, row.sources) : null;
   if (row.outcome === 'drawn' && !spec) return { state: 'nothing' };
   if (!spec) return { state: 'nothing' };
-  const [standing, held, lines] = await Promise.all([standingPrinciples(db, profileId, row.showsPrinciples),
+  const [standing, held, lines, stand] = await Promise.all([standingPrinciples(db, profileId, row.showsPrinciples),
     row.shows.length ? db.select({ id: inspirations.id }).from(inspirations).where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, row.shows), isNull(inspirations.memoryExcludedAt))) : [],
-    row.sources.some(one => one.kind === 'line') ? liveLinesHome(db, profileId, OPENING_LINES) : []]);
-  if (row.sources.some(one => one.kind === 'principle' && standing.get(one.id) !== one.words) || held.length !== row.shows.length) return { state: 'gone' };
+    row.sources.some(one => one.kind === 'line') ? liveLinesHome(db, profileId, OPENING_LINES) : [], linesStand(db, profileId, row.sources.filter(one => one.kind === 'line'))]);
+  if (!stand || row.sources.some(one => one.kind === 'principle' && standing.get(one.id) !== one.words) || held.length !== row.shows.length) return { state: 'gone' };
   return { state: 'ready', drawing: { spec, sentence: row.sentence!, question: row.question!, first: !row.seenAt,
     from: row.sources.map(one => ({ thing: one.thing, kind: one.kind, id: one.id, opens: one.kind !== 'line' || lines.some(line => line.id === one.id && line.text.trim() === one.words) })) } };
 }

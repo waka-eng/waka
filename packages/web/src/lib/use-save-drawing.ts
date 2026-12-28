@@ -3,7 +3,7 @@ import { fetchSaveDrawing, openSaveDrawing, type SaveDrawing } from './api/inspi
 
 /** The pauses between looks while it is being drawn. After the last, the page
     settles without it, and it stands the next time this is opened. */
-export const DRAWING_LOOKS = [700, 700, 900, 1_100, 1_400, 1_600, 1_800] as const;
+const DRAWING_LOOKS = [700, 700, 900, 1_100, 1_400, 1_600, 1_800] as const;
 
 export interface DrawingRead { /** Something may still come: nothing is put under what they read until it has. */ coming: boolean; /** It is being drawn, said by the server. */ making?: boolean; drawing: SaveDrawing | null }
 /**

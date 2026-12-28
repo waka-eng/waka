@@ -7,7 +7,7 @@
 import type { DrawingLink, DrawingSpec, DrawingThing } from './drawing-spec';
 
 /** 이/가, 은/는 and the rest, by whether the word before ends closed. */
-export function withParticle(word: string, closed: string, open: string): string {
+function withParticle(word: string, closed: string, open: string): string {
   const last = [...word.replace(/[^\p{L}\p{N}]+$/u, '')].at(-1) ?? '', code = last.charCodeAt(0) - 0xac00;
   const isClosed = code >= 0 && code < 11172 ? code % 28 > 0 : /[lmnrLMNR]/u.test(last);
   return `‘${word}’${isClosed && !(closed === '으로' && code % 28 === 8) ? closed : open}`;

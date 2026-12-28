@@ -1991,7 +1991,10 @@ quoted and still means little. That rests on the instruction and the fit mark.
 **It goes with what it shows.** Triggers on `save_drawings` delete it when its
 inspiration, one it shows, or a principle it shows is changed, deleted or
 leaves memory; the next opening draws it again. A top-of-mind line is kept in
-the words it was drawn with, and can be pressed only while home still says it.
+the words it was drawn with, and can be pressed only while home still says it;
+once the person dismisses it or answers it with anything but a yes, or an
+inspiration it was written from is deleted or left out of memory, the drawing
+is not shown.
 
 **Where the spec is written was chosen on cost and on the wait.** Measured
 with the o200k tokenizer on the real instruction and on 36 stand-in answers:
@@ -2899,6 +2902,7 @@ are deterministic application rules, not separate LLM calls. Current vector rows
 | `SAVE_DRAWING_KNOWN_CHARS` | 200 | Most of each earlier inspiration, line or principle it reads |
 | `SAVE_DRAWING_PRINCIPLES` | 5 | Principles they said yes to that it is offered |
 | `DRAWING_FIT_FLOOR` | 4 | Lowest fit (of 5) at which another thing of theirs may stand in a drawing |
+| `DRAWING_MAX_WOVEN` | 3 | Most earlier inspirations, lines and principles one drawing may show |
 | `DRAWING_SENTENCE_MAX_EN` | 140 | Longest sentence under a drawing, in English characters |
 | `DRAWING_SENTENCE_MAX_KO` | 64 | The same in Korean characters |
 | `SAVE_LINKS_OFFERED` | 2 | Earlier saves that one call may offer as a link; code shows at most one (`save-link.ts`) |

@@ -21,7 +21,7 @@
 /* A thing of this inspiration: its words in the night, a point of light over them. */
 .waka-drawing-thing { position: absolute; box-sizing: border-box; margin: 0; padding: 0; border: 0; background: none; color: color-mix(in srgb, var(--moon-ink) 88%, transparent); font-family: inherit; text-align: center; letter-spacing: 0; }
 .waka-drawing-thing > span { display: block; white-space: nowrap; }
-.waka-drawing-thing[data-lit] { color: var(--moon-warm); font-weight: 600; text-shadow: var(--glow-lit); }
+.waka-drawing-thing[data-lit] { color: var(--moon-warm); font-weight: 500; text-shadow: var(--glow-lit); }
 .waka-drawing-thing[data-state] { color: var(--ink-label); }
 .waka-drawing-thing[data-state][data-lit] { color: var(--moon-warm); font-weight: 500; }
 .waka-drawing-dot { position: absolute; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: color-mix(in srgb, var(--moon-warm) 74%, transparent); }
@@ -33,7 +33,7 @@
 /* A LINE OF WAKA'S: the pale light WAKA speaks in, never a fact about them. */
 .waka-drawing-thing[data-form='line'] { padding: 9px 0; border-radius: 18px; background: color-mix(in srgb, var(--moon-warm) 84%, var(--moon-ground)); color: var(--moon-ground); text-shadow: none; }
 /* A PRINCIPLE THEY SAID YES TO: set down between two rules. */
-.waka-drawing-thing[data-form='principle'] { padding: 9px 0; border-radius: 0; color: var(--moon-ink); font-weight: 600; background: linear-gradient(color-mix(in srgb, var(--moon-warm) 62%, transparent), color-mix(in srgb, var(--moon-warm) 62%, transparent)) top / 100% 1px no-repeat, linear-gradient(color-mix(in srgb, var(--moon-warm) 62%, transparent), color-mix(in srgb, var(--moon-warm) 62%, transparent)) bottom / 100% 1px no-repeat; }
+.waka-drawing-thing[data-form='principle'] { padding: 9px 0; border-radius: 0; color: var(--moon-ink); font-weight: 500; background: linear-gradient(color-mix(in srgb, var(--moon-warm) 62%, transparent), color-mix(in srgb, var(--moon-warm) 62%, transparent)) top / 100% 1px no-repeat, linear-gradient(color-mix(in srgb, var(--moon-warm) 62%, transparent), color-mix(in srgb, var(--moon-warm) 62%, transparent)) bottom / 100% 1px no-repeat; }
 .waka-drawing-thing[data-form]:not([data-form='idea'])[data-lit] { box-shadow: 0 0 26px color-mix(in srgb, var(--moon-warm) 26%, transparent); }
 button.waka-drawing-thing { cursor: pointer; }
 /* Its press reaches a finger's width, though it is drawn smaller. */
@@ -41,8 +41,8 @@ button.waka-drawing-thing::after { content: ''; position: absolute; inset: -5px;
 button.waka-drawing-thing:focus-visible, .waka-drawing-ask:focus-visible { outline: 2px solid var(--moon-warm); outline-offset: 3px; }
 .waka-drawing-end { position: absolute; color: var(--ink-label); font-size: 12.5px; line-height: 17px; text-align: center; white-space: nowrap; }
 
-.waka-drawing-says { max-width: 34ch; color: var(--moon-ink); font-size: var(--t-page-body); line-height: 1.5; text-align: center; text-wrap: balance; word-break: keep-all; }
-.waka-drawing-ask { max-width: 36ch; min-height: var(--sp-44); margin: calc(-1 * var(--sp-8)) 0 0; padding: var(--sp-8) var(--sp-12); border: 0; border-radius: var(--r-pill); background: none; color: color-mix(in srgb, var(--moon-ink) 82%, transparent); font: inherit; font-size: var(--t-ui); line-height: 1.45; text-align: center; text-wrap: balance; word-break: keep-all; }
+.waka-drawing-says { max-width: 34ch; color: var(--moon-ink); font-size: var(--t-page-body); line-height: 1.5; text-align: center; text-wrap: balance; }
+.waka-drawing-ask { max-width: 36ch; min-height: var(--sp-44); margin: calc(-1 * var(--sp-8)) 0 0; padding: var(--sp-8) var(--sp-12); border: 0; border-radius: var(--r-pill); background: none; color: color-mix(in srgb, var(--moon-ink) 82%, transparent); font: inherit; font-size: var(--t-ui); line-height: 1.45; text-align: center; text-wrap: balance; }
 button.waka-drawing-ask { cursor: pointer; }
 
 /* IT DRAWS ITSELF ONCE, in the order it should be thought: about a second and

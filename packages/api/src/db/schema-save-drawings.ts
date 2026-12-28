@@ -3,7 +3,7 @@ import { check, foreignKey, index, jsonb, pgTable, primaryKey, text, timestamp, 
 import { inspirations } from './schema-inspirations';
 
 /** One thing in a drawing that is something of theirs, with its words as shown when it was drawn. */
-export interface StoredDrawingSource { thing: string; kind: 'inspiration' | 'line' | 'principle'; id: string; words: string }
+export interface StoredDrawingSource { thing: string; kind: 'inspiration' | 'line' | 'principle'; id: string; words: string; /** A line only: the inspirations it was written from. */ under?: string[] }
 
 /**
  * ═══ WHAT WAKA DREW OF AN OPENED INSPIRATION (founder, 2026-12-28) ═══
@@ -22,7 +22,8 @@ export interface StoredDrawingSource { thing: string; kind: 'inspiration' | 'lin
  * inspiration, or one it shows, is changed, deleted or leaves memory, or when
  * a principle it shows is rewritten, disputed or deleted; opening it then
  * draws it again. A top-of-mind line changes often, so its words are kept as
- * they were shown and the read decides whether it can still be opened.
+ * they were shown and the read decides whether it can still be opened, or, once
+ * the person refused it or what it was written from is gone, shown at all.
  */
 export const saveDrawings = pgTable('save_drawings', {
   profileId: uuid('profile_id').notNull(),

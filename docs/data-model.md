@@ -1380,8 +1380,10 @@ inspiration, written the first time the person opens it.
 **It is derived, and it goes with what it shows.** Triggers delete the row
 when its inspiration (or an answer or attachment of it), an inspiration in
 `shows`, or a principle in `shows_principles` is changed, deleted or leaves
-memory. A top-of-mind line is kept as the words it was drawn with; the read
-says whether it can still be opened. Read and written by the person's own
+memory. A top-of-mind line is kept as the words it was drawn with, with the
+ids of the inspirations it was written from (`under`); the read says whether it
+can still be opened, and shows no drawing once the person refused the line or
+one of those inspirations is gone. Read and written by the person's own
 session on their own profile; another person's id is a 404; none for guests,
 keys or agents. Erased with the account (cascade) and in the profile export
 (`saveDrawings`, the drawn ones). How it is written: `docs/generation.md`,

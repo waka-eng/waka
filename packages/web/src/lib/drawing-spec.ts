@@ -45,16 +45,14 @@ export interface DrawingSpec {
 /** What a thing that is not of this inspiration is: decides its form alone. */
 export type DrawingSource = 'inspiration' | 'line' | 'principle';
 
-export const DRAWING_MAX_THINGS = 7;
-export const DRAWING_MAX_LINKS = 8;
-/** How many earlier inspirations, lines and principles one drawing may show. */
-export const DRAWING_MAX_WOVEN = 3;
+const DRAWING_MAX_THINGS = 7;
+const DRAWING_MAX_LINKS = 8;
 /** Longest words on one thing, in characters. A line or a principle is a sentence, so it gets more. */
-export const DRAWING_WORDS = { ko: 18, en: 34, koSentence: 24, enSentence: 46, koEnd: 6, enEnd: 10 } as const;
+const DRAWING_WORDS = { ko: 18, en: 34, koSentence: 24, enSentence: 46, koEnd: 6, enEnd: 10 } as const;
 
-export const isKoreanText = (text: string): boolean => /[가-힣]/u.test(text);
+const isKoreanText = (text: string): boolean => /[가-힣]/u.test(text);
 /** Whether the words fit the bound for what they are on. */
-export function drawingWordsFit(words: string, sentence = false): boolean {
+function drawingWordsFit(words: string, sentence = false): boolean {
   const max = isKoreanText(words) ? (sentence ? DRAWING_WORDS.koSentence : DRAWING_WORDS.ko) : (sentence ? DRAWING_WORDS.enSentence : DRAWING_WORDS.en);
   const longest = Math.max(0, ...words.split(/\s+/u).map(word => [...word].length));
   return words.trim().length > 0 && [...words].length <= max && longest <= (isKoreanText(words) ? 8 : 14);

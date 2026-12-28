@@ -21,7 +21,7 @@
  * means "not refused".
  */
 import { drawable, type DrawingForm } from '../../../web/src/lib/drawing-layout.js';
-import { DRAWING_MAX_WOVEN, drawingShapeIssue, type DrawingSource, type DrawingSpec } from '../../../web/src/lib/drawing-spec.js';
+import { drawingShapeIssue, type DrawingSource, type DrawingSpec } from '../../../web/src/lib/drawing-spec.js';
 import { gateOneAsk } from './chat-opening-gates.js';
 import { lineBarIssue, leavesForeignWord } from './line-bar.js';
 import type { RawDrawing } from './model-provider.js';
@@ -34,6 +34,8 @@ export interface GatedDrawing { spec: DrawingSpec; sentence: string; question: s
 
 /** Lowest mark (of 5) a woven thing may have been given for being seen at once beside this save. */
 export const DRAWING_FIT_FLOOR = 4;
+/** How many earlier inspirations, lines and principles one drawing may show. */
+export const DRAWING_MAX_WOVEN = 3;
 /* An errand, a reminder, a deadline: nothing a thought can stand on. */
 const ERRAND = /^(?:buy|renew|return|call|email|pay|book|order|pick up|drop off|check|ask about|remember to|cancel|print|clean|wash|fix|reply)\b|\b(?:appointment|deadline|due|invoice|refund|receipt|tue|wed|thu|fri)\b|(?:하기|사기|가기|사야 ?(?:함|해|지)|해야 ?(?:함|해|지)|할 것|예약|접수|마감|반납|반품|환불|할인|납부|결제|빨래|택배)(?:\s?\S{0,6})?$|(?:접수|마감|할인|환불|택배|빨래)/iu;
 /**

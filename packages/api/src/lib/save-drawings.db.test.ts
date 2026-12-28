@@ -141,6 +141,22 @@ it('keeps a top-of-mind line in the words it was drawn with, and opens it only w
   await t.sql`DELETE FROM top_of_mind_entries WHERE id=${line}`; expect(await opens()).toMatchObject({ opens: false });
 });
 
+it('is not shown once they refuse a line in it, or what the line was written from is gone', async () => {
+  for (const [why, act] of [
+    ['dismissed', (line: string) => t.sql`UPDATE top_of_mind_entries SET dismissed_at=now() WHERE id=${line}`],
+    ['not quite', (line: string, _under: string, who: string) => t.sql`INSERT INTO feedback(profile_id,target_type,target_id,value) VALUES (${who},'top_of_mind_entry',${line},'partly')`],
+    ['its ground left memory', (_line: string, under: string) => t.sql`UPDATE inspirations SET memory_excluded_at=now() WHERE id=${under}`],
+    ['its ground was deleted', (_line: string, under: string) => t.sql`DELETE FROM inspirations WHERE id=${under}`],
+  ] as Array<[string, (line: string, under: string, who: string) => Promise<unknown>]>) {
+    const p = await person(), own = await p.save(SAVE), under = await p.save('a plan for every hour', '2026-11-02T00:00:00Z'), line = await p.line(LINE);
+    await t.sql`UPDATE top_of_mind_entries SET ground_save_ids=jsonb_build_array(${under}::text) WHERE id=${line}`;
+    expect(await writeSaveDrawing(t.db as never, { drawSave: async input => answer(input, ['line']) }, { profileId: p.profileId, inspirationId: own }), why).toBe('drawn');
+    const before = (await p.call('GET', `${own}/drawing`)).body; expect(before.phase, why).toBe('ready'); expect(Object.keys(before.drawing!.from[0]!)).not.toContain('under');
+    await act(line, under, p.profileId);
+    expect((await p.call('GET', `${own}/drawing`)).body, why).toEqual({ phase: 'none' });
+  }
+});
+
 it("never gives the writer another person's things, and another person's id gives nothing", async () => {
   const p = await person(), other = await person(), own = await p.save(SAVE), theirs = await other.save(EARLIER, '2026-11-01T00:00:00Z');
   await other.line(LINE); await other.principle(PRINCIPLE, { locked: true });
