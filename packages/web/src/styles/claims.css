@@ -9212,6 +9212,15 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 :is(.waka-compose-row, .waka-note-row) > .waka-note-bar .waka-note-bar-row > :is(.waka-dock-save, .waka-compose-save):first-of-type,
 :is(.waka-compose-row, .waka-note-row) > .waka-note-bar .waka-note-bar-tools + :is(.waka-note-bar-state, :not(.waka-note-bar-state)) ~ .waka-dock-save { margin-inline-start: auto; }
 :is(.waka-compose-row, .waka-note-row) > .waka-note-bar .waka-note-bar-state { flex: 1 1 auto; min-width: 0; }
+/* A SENTENCE WITH ITS ACT TAKES ITS OWN LINE (2026-12-28). "This can't be
+   saved right now. Your words are still here." and Try again stood between
+   the tools and Save, one word wide and eight lines tall. It is the first
+   line of the bar now, across its whole width, and the tools stay on theirs;
+   a one-word state (Saving) still sits on the row. */
+:is(.waka-compose-row, .waka-note-row) > .waka-note-bar.waka-note-bar:not([data-field]):has(.waka-note-bar-state button) { border-radius: var(--r-surface-plump); padding-bottom: var(--sp-6); }
+:is(.waka-compose-row, .waka-note-row) > .waka-note-bar .waka-note-bar-row:has(> .waka-note-bar-state button) { display: flex; flex-wrap: wrap; }
+:is(.waka-compose-row, .waka-note-row) > .waka-note-bar .waka-note-bar-row > .waka-note-bar-state:has(button) { order: -1; flex: 1 0 100%; padding: var(--sp-12) var(--sp-12) 0; }
+:is(.waka-compose-row, .waka-note-row) > .waka-note-bar .waka-note-bar-state:has(button) > .jar-source-status { flex-wrap: wrap; gap: 0 var(--sp-12); text-wrap: balance; font-size: var(--t-ui); }
 :is(.waka-compose-row, .waka-note-row) > .waka-note-bar .waka-note-bar-tools::after,
 :is(.waka-compose-row, .waka-note-row) > .waka-note-bar .waka-note-bar-tools:not(:empty)::after { display: none; }
 .jar-seek.jar-inspiration-composer .waka-compose-row > .chat-back-now.waka-compose-back,

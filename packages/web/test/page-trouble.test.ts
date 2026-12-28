@@ -33,3 +33,17 @@ it("shows one way in at a time: email open puts Google, Apple and Google's line 
 it("an openable principle says so before it is pressed", () => {
   expect(read("styles/claims.css")).toMatch(/\.waka-held-open::before \{[^}]*content: ""/);
 });
+
+it("says a wrong password under the fields, and offers Google after the words that offer it", () => {
+  const css = read("styles/onboarding.css");
+  const login = read("pages/Login.tsx");
+  expect(css).toContain(".onb .onb-ways:has(.login-recover) > .onb-unfold { order: -1; }");
+  expect(login).toContain('<FieldTrouble form="login" email={emailError} password={passwordError} said={formError} />');
+  expect(login).not.toContain('<div className="form-error"');
+  expect(login.indexOf('className="login-recover"')).toBeGreaterThan(login.indexOf('"loginSigningIn"'));
+});
+
+it("says an empty search in the middle, with one step", () => {
+  expect(read("components/SavesOverlay.tsx")).toMatch(/waka-over-status waka-over-empty">\s*\{say\(focus \? "worldClaimFromGone" : "worldInspirationsNoHits"\)\}/);
+  expect(read("components/ConversationsOverlay.tsx")).toMatch(/waka-over-empty"><span role="status">\{say\("worldChatsNoMatches"\)\}/);
+});

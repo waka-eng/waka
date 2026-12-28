@@ -29,7 +29,7 @@
   "signupAppleRelay": "Apple로 로그인할 때 만든 주소예요. ‘Apple로 계속하기’로 들어와 주세요.",
   "loginInvalidCredentials": "이메일 또는 비밀번호가 맞지 않아요.",
   "loginNetworkError": "연결하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.",
-  "loginNoResetYet": "아직 비밀번호를 다시 설정할 수 없어요. 같은 이메일의 Google 계정이 있으면 ‘Google로 계속하기’로 로그인할 수 있어요.",
+  "loginNoResetYet": "아직 비밀번호를 다시 설정할 수 없어요. 같은 이메일의 Google 계정이 있으면 이걸로 들어올 수 있어요.",
   "loginPassword": "비밀번호",
   "loginPasswordMin": "비밀번호는 {count}자 이상 입력해 주세요.",
   "loginPasswordRequired": "비밀번호를 입력해 주세요.",
