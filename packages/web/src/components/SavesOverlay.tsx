@@ -1955,7 +1955,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                    and its quiet word on one line, as every other trouble on
                    this sheet and in the chat already says it. The boxed
                    button under it was this state's alone. */
-                <p className="waka-over-status" role="alert">
+                <p className={`waka-over-status${searching ? "" : " waka-over-empty"}`} role="alert">
                   {say(searching ? 'worldSearchFailed' : "worldInspirationsFail")} <button type="button" onClick={() => searching ? refreshSearch() : void load()}>{say("worldRetry")}</button>
                 </p>
               ) : !searching && rows.length === 0 ? (

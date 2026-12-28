@@ -9213,7 +9213,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                a dispute, so the page must not read settled.
                                Rank decides meanwhile; your verbs settle it. */
                             <span className="jar-principle-verdict">
-                              <span className="jar-label">{say(pr.disputeId ? "worldPrincipleDisputed" : "worldValueContested")}</span>
+                              <span className="jar-values-sub">{say(pr.disputeId ? "worldPrincipleDisputed" : "worldValueContested")}</span>
                               {pr.disputeId ? <button type="button" className="jar-principle-restore" disabled={pBusy}
                                 onClick={() => disputeThisPrinciple(pr.id, pr.disputeId!)}>
                                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">

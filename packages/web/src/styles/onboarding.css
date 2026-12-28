@@ -333,6 +333,13 @@
   --onb-say-floor: max(96px, calc(50dvh - 130px - env(safe-area-inset-top)));
 }
 .onb-entry .onb-stage { padding: calc(var(--sp-56) + env(safe-area-inset-top)) var(--sp-28) calc(var(--sp-20) + env(safe-area-inset-bottom)); }
+/* THE FORM OPEN ON A PHONE (2026-12-28): with two field errors showing, the
+   form's own button ran off a 390x844 screen while 290px stood empty above
+   the bubble. Opening the form is the person's move, so the creature rises to
+   make room for it. */
+@media (max-width: 700px) {
+  .onb-entry:has(.onb-unfold:not([hidden])) { --onb-say-floor: max(96px, calc(50dvh - 270px - env(safe-area-inset-top))); }
+}
 .onb-entry-top { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; padding-bottom: var(--sp-24); }
 .onb-entry-say { position: relative; align-self: stretch; flex: none; height: var(--onb-say-floor); }
 .onb .onb-entry-bubble { position: absolute; bottom: 0; left: 50%; translate: -50% 0; width: max-content; max-width: min(300px, 100%); }

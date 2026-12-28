@@ -346,10 +346,9 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
             {say("worldPrinciplesLoading")}
           </p>
         ) : phase === "failed" ? (
-          /* A TROUBLE IS ONE LINE: its sentence, then Try again as the quiet
-             word beside it, where the content would have begun (2026-12-26,
-             the rule in `claims.css` at `.waka-over-status`). */
-          <p className="waka-over-status" role="alert">
+          /* A PAGE WITH NOTHING ELSE ON IT says its trouble where an empty
+             one speaks: the middle, Try again under it (2026-12-28). */
+          <p className="waka-over-status waka-over-empty" role="alert">
             {say(agent ? "worldPrinciplesFailedAgent" : "worldPrinciplesFailed")}{" "}
             <button type="button" onClick={() => void load()}>{say("worldRetry")}</button>
           </p>

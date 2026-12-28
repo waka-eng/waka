@@ -406,6 +406,19 @@ the past chats kept a bare mark, across from the round new-chat door on the
 same line. It is the round door there too. Held by
 `test/past-chats-desktop.test.tsx`.
 
+2026-12-28, the same walk: one page, two places for its one sentence. An
+empty page spoke from the middle; a page that could not load put a small grey
+line in its top corner. REPLACED, under the standing permission of
+2026-12-26: "a trouble stands where the list would have begun" (2026-12-26)
+now holds only beside a list; with nothing else on the page, the trouble
+stands in the middle with Try again under it (saves, past chats, Principles).
+And one picture, two sizes: a screenshot opened at 45% of a phone's height,
+176px wide in a 346px column. On a phone it may take 68% of the height, in
+the page being written and in the opened save alike; a desk is unchanged.
+The words under a contested principle wear the voice of every other line
+under a principle. Held by `test/page-trouble.test.ts`. Where else to look:
+two date forms for one save; the principle share's two folds.
+
 ## Law 4 — Don't print what the person can already see or already knows
 
 > *"remove things not 100% necessary"* (pointing at "Enter to keep")
@@ -1020,6 +1033,11 @@ four quiet words at the foot. Six layouts were drawn at both widths first.
 "Settings is one list of rows" (2026-12-26); "Developer is a row of the
 list" (SET-08, 2026-12-27); the name, address and language as fields of
 Account (2026-12-26).
+
+2026-12-28, the same walk: with two field errors showing, sign-up's own
+button ran off a 390x844 screen under 290px of empty sky. Opening the form is
+the person's move, so on a phone the creature rises and the form fits, the
+legal words untouched. Held by `test/page-trouble.test.ts`.
 
 ## Law 5 — The product is one material, and every surface wears it
 

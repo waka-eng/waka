@@ -2251,6 +2251,16 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 }
 :is(.waka-over-status, .chat-notice) > button + button { margin-inline-start: var(--sp-12); }
 .waka-over-status[role="alert"] { text-align: start; }
+/* A PAGE THAT COULD NOT LOAD HAS NOTHING ELSE ON IT (2026-12-28): its one
+   sentence was a small grey line in the top corner, while an empty page
+   spoke from the middle. Both speak from the middle now, the step under the
+   sentence; a trouble beside a list keeps its line at the edge. */
+.waka-over-status.waka-over-empty[role="alert"] { text-align: center; color: var(--ink-soft); font-size: var(--t-body); }
+/* Principles' column is as tall as what it holds, so its line takes the
+   page's own height to stand on the same middle. */
+.waka-over--principles > .waka-over-status.waka-over-empty[role="alert"] {
+  display: grid; align-content: center; min-height: calc(100dvh - var(--bar-bottom) - var(--bar-height) - var(--sp-56));
+}
 /* "Close in meaning": the line between the saves the words found and the
    ones near the query in meaning, set apart from both by air. */
 .waka-search-meaning { margin: var(--sp-24) 0 var(--sp-8); }
@@ -8473,6 +8483,11 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
      the page it was written on (it was 100dvh less 20rem: 580px of 900). */
   .waka-note-picture .waka-note-picture-open { width: min(100%, calc(max(12rem, 45dvh) * var(--pic-ratio, 1))); }
 }
+/* and on a phone, where the picture is what was saved, as tall as the page
+   being written lets it stand (2026-12-28) */
+@media (max-width: 899px) and (min-height: 560px) {
+  .waka-note-picture .waka-note-picture-open { width: min(100%, calc(68dvh * var(--pic-ratio, 1))); }
+}
 
 /* "THE WORDS I READ" in the words' column, at body size (see `.waka-note-read`). */
 .waka-over--note .waka-note-read { width: 100%; max-width: var(--bar-width); margin-inline: auto; box-sizing: border-box; }
@@ -9187,7 +9202,10 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .jar-seek.jar-inspiration-composer .waka-compose-page .jar-tile .jar-tile-x { opacity: 0.8; }
   .jar-seek.jar-inspiration-composer .waka-compose-pictures[data-count="3"] .jar-tile,
   .jar-seek.jar-inspiration-composer .waka-compose-pictures[data-count="2"] .jar-tile { height: calc(var(--sp-96) + var(--sp-56) - var(--sp-2)); }
-  .jar-seek.jar-inspiration-composer .waka-compose-lead .jar-tile img { max-height: 45vh; }
+  /* ON A PHONE THE PICTURE IS WHAT WAS SAVED (2026-12-28): 45% of the window
+     left a screenshot at 176px of a 346px column, too small to read. */
+  .jar-seek.jar-inspiration-composer .waka-compose-lead .jar-tile img,
+  .jar-seek.jar-inspiration-composer .waka-compose-pictures[data-count="1"] .jar-tile img { max-height: 68dvh; }
   .jar-seek.jar-inspiration-composer .waka-compose-pictures.waka-compose-pictures--lead[data-count="2"] .jar-tile { height: min(32vh, 16rem); }
 }
 /* MEASURED (Playwright, touch, 2026-11-30, at 360x780 and 390x844): Photos,
