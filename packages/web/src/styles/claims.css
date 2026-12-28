@@ -2299,7 +2299,7 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 .waka-week-says > .waka-ask { display: flex; flex-direction: column; align-items: stretch; }
 .waka-week-arriving .jar-bubble-ph { animation: jar-bubble-focus var(--dur-focus) var(--ease-settle) backwards; animation-delay: calc(180ms + var(--ph, 0) * var(--dur-stagger)); }
 /* The saves a line rests on are read, not pressed: full ink, as a sitting's. */
-.waka-week-says .waka-ground-saves { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); align-self: stretch; }
+.waka-week-says .waka-ground-saves { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); align-self: stretch; }
 .waka-week-says .waka-ground-saves > .waka-ground-save:disabled { color: inherit; opacity: 1; }
 /* Only the press that asks: no rule above it, there is nothing over it to part from. */
 .waka-week-says > .waka-ask > .jar-char-bubble-acts:first-child { margin-top: 0; padding-top: 0; }

@@ -35,7 +35,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const NOW = Date.parse('2027-01-24T10:30:00+09:00');
 const net = vi.hoisted(() => ({ up: true, cohorts: [] as Array<{ id: string; name: string; timezone: string }>, placed: [] as unknown[], who: [] as unknown[], left: [] as string[] }));
-const after = vi.hoisted(() => ({ offered: false, tonight: null as null | { id: string; evening: string; body: string; saves: never[]; verdict: null; novelty: null }, asks: 0 }));
+const after = vi.hoisted(() => ({ tonight: null as null | { id: string; evening: string; body: string; saves: never[]; verdict: null; novelty: null }, asks: 0 }));
 /* A fresh profile per test, so membership asked once per profile is asked again. */
 vi.mock('../src/lib/auth-context', () => ({ useAuth: () => ({
   account: { id: 'account-a' }, profile: { id: `profile-${(globalThis as { run?: number }).run ?? 0}`, name: '지민 Jimin', preferredLocale: 'ko-KR' },
@@ -48,7 +48,6 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
     { id: 'm-2', title: 'Second talk: 두 번째', speaker: null, startsAt: '2027-01-24T13:00:00+09:00', endsAt: '2027-01-24T14:00:00+09:00' },
   ],
   getWhoElse: async () => net.who,
-  weekReadingOffered: async () => after.offered,
   readWeekReading: async () => null,
   askWeekReading: async () => { after.asks += 1; return { outcome: 'too_few', reading: null }; },
   readTonightLine: async () => after.tonight,
@@ -79,7 +78,7 @@ beforeEach(() => {
   vi.spyOn(Date, 'now').mockReturnValue(NOW);
   localStorage.clear(); takeHandedToHome();
   Object.assign(net, { up: true, cohorts: [{ id: 'cohort-1', name: 'SNUTI 2027', timezone: 'Asia/Seoul' }], placed: [], who: [], left: [] });
-  Object.assign(after, { offered: false, tonight: null, asks: 0 });
+  Object.assign(after, { tonight: null, asks: 0 });
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks(); });

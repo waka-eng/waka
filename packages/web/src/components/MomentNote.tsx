@@ -156,7 +156,6 @@ export function MomentNote({ scope, momentId, locale, focus = false, inCohort = 
 
   return (
     <section className="waka-moment-note" data-note>
-      <div className="waka-moment-note-page">
         <div className="waka-moment-note-sheet">
           <div className="waka-moment-note-behind" aria-hidden="true" lang={textLang(text)}>
             {lines.map((line, at) => <span key={at} className={lit.has(at) ? "waka-moment-note-lit" : undefined}>{line}{"\n"}</span>)}
@@ -164,7 +163,6 @@ export function MomentNote({ scope, momentId, locale, focus = false, inCohort = 
           <textarea ref={field} className="waka-moment-note-field" value={text} rows={1} lang={textLang(text)}
             aria-label={say("weekNoteLabel")} placeholder={say("weekNoteLabel")} onChange={(event) => change(event.target.value)} />
         </div>
-      </div>
       {lit.size ? (
         <ul className="sr-only" data-lit>
           {lines.map((line, at) => (lit.has(at) ? <li key={at} lang={textLang(line)}>{line}</li> : null))}

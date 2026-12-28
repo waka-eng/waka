@@ -1701,7 +1701,9 @@ phone's); the week's own offline outbox for new saves (`lib/week-outbox`
 only sends what an older build left waiting; a new save is home's, and
 the placement waits in its own queue); and what the last save became drawn on the
 week, with who else and the offer of a first reading after a save (home
-answers every save in the creature's bubble). Not changed: the consent
+answers every save in the creature's bubble). Its words went with
+it (eleven messages, `weekReadingOffered`); `SavedMoment` in
+`SaveBecame.tsx` is left with its test and nothing draws it. Not changed: the consent
 words, the notice version, erasure, leaving, and what the server returns.
 Where else: the voice door pressed on the week reaches home's note screen
 after the page has changed, so a browser that wants the press itself for
