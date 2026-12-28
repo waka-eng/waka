@@ -103,7 +103,7 @@ import {dictationAvailable,useDictation} from '../lib/use-dictation';
 import {ApiError,fetchPrinciples,type ApiPrinciple} from '../lib/api';
 import {createInspiration} from '../lib/api/inspirations';
 import {t,type SupportedLocale} from '../lib/locales';
-import {readConversationDrafts,leftUnsent,storeConversationDraft,clearConversationDraft,type ConversationDraft as Draft,type ConversationDraftAttachment,type StoredConversationDraft} from '../lib/conversation-drafts';
+import {readConversationDrafts,leftUnsent,storeConversationDraft,clearConversationDraft,dropConversationDrafts,type ConversationDraft as Draft,type ConversationDraftAttachment,type StoredConversationDraft} from '../lib/conversation-drafts';
 import {holdChat} from '../lib/chat-outbox';
 import {clearDraftLineage,recordDraftStored} from '../lib/draft-lineage';
 import {NoteBarAttach} from './NoteBar';
@@ -520,6 +520,9 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
         if(mine(owner)){observe(next);setError(null);}}
       if(!id&&initialPrincipleId){const available=await run(signal=>fetchPrinciples({profile:scope.profileId},signal));if(mine(owner)){const focus=available.find(row=>row.id===initialPrincipleId)??null;setFocusPrinciple(focus);setFocusFailed(!focus);}}
     }catch(reason){
+      /* Deleted somewhere else, it takes its unsent words with it, as it does here: left behind, they
+         made the chat button open this chat that is gone, every time (2026-12-28). */
+      if(id&&mine(owner)&&reason instanceof ApiError&&reason.status===404)dropConversationDrafts(scope,id);
       if(mine(owner)&&draftRef.current?.pending&&mayStillGo(reason))setWaits(offlineNow()?'network':'server');
       /* SAY WHICH THING COULD NOT BE REACHED (audit f2afcbe2, desk/93). A
          new chat has nothing to open, so "This conversation couldn't be

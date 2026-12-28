@@ -4168,6 +4168,11 @@ network pulled. **Law 4:** under one message stood "goes when connected", "could
 two buttons; a message that waits to go says it alone. **Law 1:** a paste longer than a message holds
 lost its end without a word; the chat says where it stopped. Held by `chat-goes-again`.
 
+**2026-12-28, the chat button that opened a deleted chat for ever.** Found when a chat with a half-written
+line in it was deleted elsewhere: home goes back to words left unsent, the chat was gone, and every
+press of 대화 opened "couldn't open". **Law 2, and Law 7:** "a deleted chat takes its unsent words with
+it" held only where the deleting was done. It holds wherever the chat is found gone. Held by `chat-outbox`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

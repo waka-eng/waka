@@ -20,6 +20,7 @@ import {createConversation,fetchConversation,fetchConversationReply,listConversa
 import {ConversationPanel} from '../src/components/ConversationPanel';
 import {WeekOutboxFlush} from '../src/components/WeekOutboxFlush';
 import {forgetChatOutbox} from '../src/lib/chat-outbox';
+import {leftUnsent} from '../src/lib/conversation-drafts';
 const scope={accountId:me.account.id,profileId:me.profile.id},id='33333333-3333-4333-8333-333333333333';
 let root:Root,host:HTMLDivElement,online:boolean,refuses:boolean;const kept=new Map<string,string>();
 const chat=(at=id):ApiConversation=>({id:at,profileId:scope.profileId,revision:kept.size,createdAt:'2026-12-28T00:00:00Z',updatedAt:'2026-12-28T00:00:00Z',generationEnabled:false,messages:[...kept].map(([message,content],n)=>({id:message,content,role:'user',profileId:scope.profileId,conversationId:at,position:n+1,createdAt:'2026-12-28T00:00:00Z'}))} as unknown as ApiConversation);
@@ -65,4 +66,11 @@ it('never goes as another person who signs in on the same phone',async()=>{
   await show(id);online=false;await write('내 말');await press();await show(false);
   signedIn=other;await show(false);await back();await tick(20_000);
   expect(kept.size).toBe(0);
+});
+it('a chat deleted on another device takes its unsent words with it, so the chat button does not open it for ever; one that only could not be read keeps them',async()=>{
+  await show(id);await write('다 못 쓴 말');await show(false);expect(leftUnsent(scope,undefined,undefined,true)?.journal).toBe(id);
+  vi.mocked(fetchConversation).mockImplementation(async()=>{throw new ApiError({status:500,message:'HTTP 500'});});
+  await show(id);await show(false);expect(leftUnsent(scope,undefined,undefined,true)?.journal).toBe(id);
+  vi.mocked(fetchConversation).mockImplementation(async()=>{throw new ApiError({status:404,message:'no such chat'});});
+  await show(id);await show(false);expect(leftUnsent(scope,undefined,undefined,true)).toBeNull();
 });
