@@ -264,6 +264,9 @@ describe('a picture that has not landed (2026-12-29)', () => {
     expect($('.waka-photo-instead')?.textContent).toBe('의자 소리는 그대로 뒀다');
     expect($('.waka-line-photo > img')!.getAttribute('loading'), 'held under the edge by its own words, a lazy one never comes').toBeNull();
     expect(source('styles/claims.css')).toMatch(/\.waka-photo-instead \+ img \{ position: absolute; opacity: 0;/);
+    /* And it holds the height a picture lands at, so nothing under it slides when it does. */
+    const height = /\.waka-line-photo > img \{[^}]*max-height: (\d+px)/.exec(source('styles/claims.css'))![1]!;
+    expect(source('styles/claims.css')).toMatch(new RegExp(`\\.waka-line-photo:has\\(> \\.waka-photo-instead\\) \\{[^}]*min-height: ${height};`));
   });
   it('under a principle too, three or more are drawn small', async () => {
     await draw({ first: true }); expect($('.waka-line-column')!.dataset.many).toBe('');
