@@ -3534,6 +3534,24 @@ words broke letter by letter, and sign-in's second line was cut. Upright and sho
 page's field to write in is on its first screen. Held by `same-words`,
 `saves-rows`, `settings-one-frame` and `save-close.db`.
 
+**2026-12-28, the small faults the January 10 rehearsal left (no founder words;
+found by walking the day as five made-up people).** **Law 4, once is enough, on the
+server too:** the same words written twice took two of the places a week's
+reading, an evening's line and the close list have, and a line could rest on one
+thought as if it were two. They take one. **Law 12, do the work or say
+less:** one bare word was still told that nothing like it was here yet, which
+fits any word (REPLACES "one word is enough", earlier today); an emoji, a letter
+or a picture nothing was read from stood over an earlier inspiration that "came
+to mind" by chance, and was sent to the writer. They are only saved. **Law 1, a
+control that is somewhere is where the thing is:** "In the cohort" stood only
+where a save is made, so one saved without it could never go there; it stands at
+the same end of the day's line on the opened inspiration. Once in, it is lit and
+reads "Take out of the cohort": a lit and an unlit "In the cohort" on something
+saved days ago looked alike. **Law 1, a zero is not an answer:** the console's row of
+zeros read as "nobody answered" when nobody could be counted yet; it says so. Held by
+`week-reading.db`, `save-close.db`, `january-five.db`, `cohorts.db`,
+`save-in-cohort` and `cohort-console`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
