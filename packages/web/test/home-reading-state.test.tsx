@@ -217,3 +217,18 @@ it('shows the paused-reading notice with Retry on the board even when principles
   expect(world.container.textContent).toContain('WAKA is paused for now. Everything you saved is safe.');
   expect([...world.container.querySelectorAll<HTMLButtonElement>('.jar-board-acts button')].some(row=>row.textContent?.trim()==='Try again')).toBe(true);
 });
+it('a tab left open asks for the newest line when it is looked at again, and shows it',async()=>{
+  world=await mountWorld(facts);await act(async()=>reads.requests[0]!.resolve(board()));await world.step(2);
+  const said=()=>world!.container.querySelector('.jar-char-bubble')?.textContent??'';
+  expect(said()).toContain('Leave room for a small experiment.');
+  const state=vi.spyOn(document,'visibilityState','get'),hidden=vi.spyOn(document,'hidden','get'),clock=vi.spyOn(Date,'now');
+  const see=async(now:'hidden'|'visible')=>{state.mockReturnValue(now);hidden.mockReturnValue(now==='hidden');await act(async()=>{document.dispatchEvent(new Event('visibilitychange'));});};
+  try{
+    const began=performance.timeOrigin+performance.now();clock.mockReturnValue(began);
+    await see('hidden');clock.mockReturnValue(began+31_000);await see('visible');
+    expect(reads.requests,'coming back did not ask for the newest reading').toHaveLength(2);
+    const next=board('A line written while the tab was open.');
+    await act(async()=>reads.requests[1]!.resolve({...next,id:'reading-next',version:2,entries:[{...next.entries[0]!,id:'entry-two'}]}));await world.step(2);
+    expect(said()).toContain('A line written while the tab was open.');
+  }finally{state.mockRestore();hidden.mockRestore();clock.mockRestore();}
+});
