@@ -132,6 +132,8 @@ const REGISTER: Record<string, string> = {
   markReactionSaid: "RULED: records that the creature said a save's reaction, so it is said once (founder, 2026-11-28); nothing the person wrote changes, and the reaction itself stays bound to its chat",
   openSaveDrawing: "RULED: says an inspiration was opened, so WAKA draws it once (founder, 2026-12-28); nothing the person wrote changes, and the drawing goes when the inspiration, or anything it shows, is changed or deleted",
   markDrawingSeen: "RULED: records that a drawing has drawn itself once, so it stands from then on (founder, 2026-12-28); it goes with the drawing, and there is nothing to undo",
+  askTalkDrawing: "RULED: asks WAKA to draw one of its own replies, once (founder, 2026-12-28); nothing the person wrote changes, and the picture goes when the chat, or anything it was made from, is changed or deleted",
+  markTalkDrawingSeen: "RULED: records that a reply's picture has drawn itself once, so it stands from then on (founder, 2026-12-28); it goes with the picture, and there is nothing to undo",
   answerHunch: "RULED: answers the creature's guess from the first saves; Yes is the same 'true' a person files on a signal (retracted on the signal's own card), and Not quite writes the person's words, which the next hunch honours and the next reading replaces",
   setPodMet: "RULED: its own way back: pressing again takes it back (`met: false`); leaving the pod or erasing the account takes the presser's with them",
   revokeProfileKey: "RULED: revocation is permanent; create a new key for the same profile to reconnect",

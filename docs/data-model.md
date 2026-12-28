@@ -1404,6 +1404,16 @@ keys or agents. Erased with the account (cascade) and in the profile export
 (`saveDrawings`, the drawn ones). How it is written: `docs/generation.md`,
 "An opened inspiration, drawn once".
 
+**A chat reply's picture** (`conversation_drawings`, migration 0144,
+`lib/conversation-drawings.ts`) is the same row for the same thing drawn: the
+same columns, shape, rules for being forgotten, and place in the export
+(`conversationDrawings`). Its key is `profile_id`, `conversation_id`,
+`message_id`, with a foreign key to that message, cascade, so it goes with the
+chat. It is a table of its own because its owner is a message, and one table
+with two half-empty owners could not be held to either. A row exists only once
+the person asked. How it is written: `docs/generation.md`, "A reply, seen as a
+picture".
+
 ## Harvest candidates (before layer 1)
 
 `harvest_candidates`, added 2026-10-15 (migration 0072). A sentence of the

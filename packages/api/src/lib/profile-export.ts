@@ -51,6 +51,7 @@ import {
   reflections,
   reviewSessions,
   saveDrawings,
+  conversationDrawings,
   reviewItems,
   reviewAnswers,
   reviewAnswerSources,
@@ -307,6 +308,8 @@ async function readProfileExport(db: ExportReader, profileId: string) {
       .orderBy(asc(groupReadLedger.day), asc(groupReadLedger.groupId), asc(groupReadLedger.door))),
     /* What WAKA drew of the inspirations they opened: its words, and which of their own things it shows. */
     saveDrawings: await read(db.select().from(saveDrawings).where(and(eq(saveDrawings.profileId, profileId), eq(saveDrawings.outcome, 'drawn'))).orderBy(asc(saveDrawings.createdAt), asc(saveDrawings.inspirationId))),
+    /* And of the replies they asked to see. */
+    conversationDrawings: await read(db.select().from(conversationDrawings).where(and(eq(conversationDrawings.profileId, profileId), eq(conversationDrawings.outcome, 'drawn'))).orderBy(asc(conversationDrawings.createdAt), asc(conversationDrawings.messageId))),
     attachments: attachmentRows,
     reflections: reflectionRows,
     reviewSessions: await read(db.select().from(reviewSessions).where(eq(reviewSessions.profileId,profileId)).orderBy(asc(reviewSessions.createdAt),asc(reviewSessions.id))),

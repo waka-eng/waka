@@ -151,6 +151,7 @@ import { onViewportSettle, renderScale } from "../canvas/scale";
 import { useEditing } from "../space/editing";
 import { deriveAgentChrome } from "../space-kinds/agent";
 import { buildPalette, FILM_CSS_PX, type Palette } from "../canvas/palette";
+import type { DrawnFrom } from '../components/ThoughtDrawing';
 import { SavesOverlay } from "../components/SavesOverlay";
 import { inspectAttachmentFile, FileRefused } from "../lib/api/file-accept";
 import { deleteAccount } from "../lib/api/auth";
@@ -8279,6 +8280,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
        home no longer draws them at rest, and the chat still stands on them (2026-12-27). */
     sources: groundCards(entry.groundSaves).map(card => ({ id: card.id, preview: card.words, photoId: card.photoId, wordless: !card.words })),
     asks: nextAsks(entry), say: saying });
+  /* What a drawing shows opens, wherever it stands: a line the chat home opens on it, a principle its own page. */
+  const openDrawn = (from: DrawnFrom) => { const entry = from.kind === 'line' ? notes?.find(row => row.id === from.id) : undefined;
+    if (entry) { const chat = chatOnEntryNow(entry); if (chat) openTalk(chat); else chatOnEntry(entry, nextAsks(entry)[0]); }
+    else if (from.kind === 'principle') viewNavigation.write({ ...EMPTY_VIEW, principleId: from.id }); };
   /* ═══ A NEW CHAT OPENS ON SOMETHING WAKA BRINGS (founder, 2026-12-28: "우리
      측에서 먼저 야 이런 생각은 안 해봤지 … 정말 적극적으로 다가와야 돼") ═══ The first
      line of the reading that has its next questions and no chat yet, in
@@ -12749,13 +12754,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
         title={say('worldMenuField')}
         focus={savesFocus} onClearFocus={() => setSavesFocus(null)}
         onNewSave={conversationProfile.type === 'human' ? startNewInspiration : undefined}
-        /* THINK IN PICTURES (2026-12-28): a line in an inspiration's drawing
-           opens the chat home opens on it, a principle its own page, and the
-           question under it a chat on the inspiration. */
+        /* THINK IN PICTURES (2026-12-28): what an inspiration's drawing shows
+           opens (`openDrawn`), and the question under it begins a chat on
+           the inspiration. */
         onDrawn={conversationProfile.type === 'human' && conversationScope.profileId === storageScope?.profileId ? {
-          open: from => { const entry = from.kind === 'line' ? notes?.find(row => row.id === from.id) : undefined;
-            if (entry) { const chat = chatOnEntryNow(entry); if (chat) openTalk(chat); else chatOnEntry(entry, nextAsks(entry)[0]); }
-            else if (from.kind === 'principle') viewNavigation.write({ ...EMPTY_VIEW, principleId: from.id }); },
+          open: openDrawn,
           ask: ({ id, text, sentence, question }) => { if (!offline) chatOn({ ask: sentence, turn: true, quote: text, inspirationId: id, asks: [question], say: question,
             selection: { locale, text, source: { kind: 'inspiration', id, drawing: true } } }); },
         } : undefined}
@@ -12863,6 +12866,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
               /* A save under a reply opens at its own address, as the
                  "close to" card on home does; Back returns to the chat. */
               onOpenSave={id => { const nav = viewNavigationRef.current; carryToSave(id, () => nav.write({ ...(nav.view ?? EMPTY_VIEW), open: 'saves', note: id, compose: false, conversationId: null })); }}
+              onOpenDrawn={openDrawn}
               onAnother={(() => { const now = chatOpener.current; if (talkId || !now?.another || !now.ask || freshEntries().filter(row => row.body !== now.ask).length === 0) return undefined;
                 return () => { passedOver.current.add(now.ask!); openNewChat(); }; })()}
               onPastChats={viewNavigation.view?.sharePrinciple || !hasOtherChats(talkId) ? undefined : () => { chatSwap.current = true; openOverHome('conversations'); }}

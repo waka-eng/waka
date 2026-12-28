@@ -3401,19 +3401,24 @@ against a live model. Held by `drawing-layout.test.ts`,
 `save-drawing.test.tsx`, `save-drawing-gates.test.ts` and
 `save-drawings.db.test.ts`.
 
-2026-12-28, WAKA leads through a whole talk (law 12). The founder: "정말
-적극적으로 다가와야 돼. 좋은 생각을 할 수 있고 좋은 질문을 할 수 있도록"; "대화 수준도 너무
-이상해..ㅋㅋ". The first line was good and by the third turn WAKA was asking
-question after question. A short "응" found none of their saves, so it had
-nothing to bring. Now a nod gets the next thought, from a save the chat has not
-used; a no changes the direction; there are never two questions in a row unless
-they asked; a change of subject is followed; and a goodbye is let go with one
-warm line. REPLACES asking a neutral question of anyone weighing a change
-before saying anything: what their saves put on each side comes first. Held by
-`conversation-five-turn-talks.test.ts` and
-`conversation-thinking-with-saves.db.test.ts`.
-**Where else:** the questions answered ahead under a line may no longer say the
-line, or each other, again. The one opening question is unchanged.
+**2026-12-28, the same, of what WAKA says in a chat:** "help me visualize my
+thoughts, ask the next questions better", "generated upon demand". *Law 12 (and
+Law 5: the opened inspiration's drawing, not a second kind).* When a reply is
+about how things stand to each other, one act stands under it, "See it as a
+picture". Pressed, or typed for, the picture stands in the act's place, from what
+they said and the inspirations the reply stood on, and its one question takes the
+place of the next questions, where every next question is.
+Compared at 390x664: WAKA adding it by itself (lands under someone already
+reading or typing: Law 6), only on typing "그려 줘" ("no user would know"), and
+this. The act in bare words read as a caption; in the filled shape it read as one
+more saved card; in an outline it is plainly pressed, and it stands on WAKA's side
+with its mark, where the questions stand on theirs.
+Nothing moves for it: the wait has the act's own height, and the talk goes up only
+to bring in the picture they just asked for, not if they went elsewhere. One that
+lands after they have gone on is there the next time.
+**Left without it on purpose:** a goodbye, a nod, a no, a heavy day; older
+replies (the act is under the newest only). Not verified against a live model. Held by `talk-drawing.test.ts`,
+`conversation-drawings.db.test.ts` and `reply-picture.test.tsx`.
 
 **2026-12-28, a first day walked as a new person (no founder words; found by
 walking).** *Law 12 (WAKA brings the thought), and Law 4 (one state, said once).* A bubble said "nothing like this yet" while the thought about that
