@@ -448,6 +448,7 @@ function feedbackFor(code: string, locale: SupportedLocale): string {
     case 'synthesis': return 'Name what two or more saves share instead of restating one of them.';
     case 'generic': return 'It would be true of almost anyone. Name the particular thing, act, place or phrase these saves share.';
     case 'collision_detail': return 'The lead must be written from the two chosen saves only and carry one concrete word or short phrase from EACH of them, in that save\'s own words (a name, an object, a place, a number). A different one for each save.';
+    case 'lead_saves': return 'leadSaveIds must name two or three of the saves you were given, copied exactly, each standing behind a listed signal that is not contested. Write the lead from those saves.';
     case 'empty': return 'Return at least the lead entry: the sharpest specific shape across these saves.';
     default: return 'Rewrite the lead so it passes every rule in the instruction.';
   }

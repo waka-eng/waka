@@ -32,16 +32,29 @@ export const LINE_BAR_RULES = [
   '- think something new about a choice, a belief, a relationship or a direction of theirs;',
   '- or do one small thing they already wanted, by their own saves, that is now clearly within reach.',
   'If they could answer "true" or "huh" and put the phone down, the line has failed, however accurate it is.',
-  'PUT A THOUGHT ON THE TABLE: something they can agree with, argue with or run with in one reply. Only observing them is not enough, and neither is only asking. Be bold about the thing (the shop, the thesis, the visit), never about the person. When the thought goes past what the saves say, let it be plainly yours ("maybe", "what if"; in Korean "~일지도 몰라요", "~면 어때요?"), and do not open every line the same way.',
+  'PUT A THOUGHT ON THE TABLE: something they can agree with, argue with or run with in one reply. Only observing them is not enough, and neither is only asking. Be bold about the thing (the shop, the thesis, the visit), never about the person. When the thought goes past what the saves say, let it be plainly yours ("maybe", "what if"; in Korean "~일지도 몰라요", "~면 어때요?"), and only once. A fact followed by an offer, or a question that carries the thought, does as well. Never begin or end every line the same way.',
   'NEVER:',
   '- the language, format, length, date, time or number of their saves, or that two of them share a word;',
   '- two saves laid side by side ("you saved X, and Y"), or one save said again;',
   '- a contradiction the saves do not hold. Two things can both be true of a person;',
   '- an event, feeling, motive or person no save shows, or a guess stated as a fact about someone. A saved article is attention, not agreement;',
   '- a line that would fit someone else\'s saves;',
+  '- comfort, or something their newest saves already worked out or already do;',
   '- a verdict on who they are, a diagnosis, praise, or an instruction. Something noticed and offered.',
   'Use the real things in the saves (the person, the object, the act), so they know at once what it is about. Plain words a nineteen-year-old uses: if a sentence needs reading twice, say the concrete thing instead.',
 ].join('\n');
+
+/**
+ * WHEN THIS BAR BEGAN. A lead WAKA wrote before this moment was written by
+ * the old rule (code picked two saves, the writer named a pull between
+ * them). Such a lead is replaced once, by the ordinary refresh: it is never
+ * kept because nothing new arrived. A line the person kept, pinned or said
+ * yes to is theirs and is not touched. Set to the day this shipped.
+ */
+export const LINE_BAR_SINCE = new Date('2026-12-28T05:00:00Z');
+/** Whether a reading last written at `writtenAt` predates the bar. */
+export const beforeLineBar = (writtenAt: Date | null, now: Date): boolean =>
+  writtenAt !== null && now.getTime() >= LINE_BAR_SINCE.getTime() && writtenAt.getTime() < LINE_BAR_SINCE.getTime();
 
 export type LineBarIssue = 'surface' | 'invitation' | 'template' | 'verdict' | 'names_no_save' | 'one_save' | 'bare_question';
 export interface LineBarSave { id: string; texts: readonly string[] }

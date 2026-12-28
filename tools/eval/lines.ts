@@ -101,18 +101,25 @@ export const chunk = <T>(rows: readonly T[], size: number): T[][] => Array.from(
 
 if (args[0] === 'write') {
   const set = args[1]!, version = flag('version') ?? 'today', round = flag('round') ?? '1', index = readAnswer<Record<string, Index>>(`0-index-${set}.json`);
-  for (const [n, people] of chunk(peopleOf(set), 2).entries()) {
+  for (const [n, people] of chunk(peopleOf(set), Number(flag('per') ?? 2)).entries()) {
     const systems = new Map<string, string>(), blocks: string[] = [];
     const ask = (key: string, instruction: string, request: Request) => {
       systems.set(instruction, systemOf(request));
       const fields = JSON.stringify(request.generationConfig?.responseSchema);
+      /* The second draft differs from the first by one paragraph: say only that. */
+      const first = key.replace('/lead2', '/lead1'), look = (text: string) => text.split('\n\n').find(part => part.startsWith('For this draft'));
+      if (first !== key && look(userOf(request))) {
+        blocks.push(`===== REQUEST ${key}\nExactly the request ${first} again (same instruction, material and reply shape), answered separately, with its paragraph that starts "For this draft" replaced by:\n${look(userOf(request))}\n===== END ${key}`);
+        return;
+      }
       blocks.push(`===== REQUEST ${key}\nInstruction to follow: ${instruction}\nReply shape (JSON schema): ${fields}\n----- material\n${userOf(request)}\n===== END ${key}`);
     };
     for (const person of people) {
       const own = index[person.id]!, base = synthesisInput(person, own), last = person.saves.length - 1;
       ask(`${person.id}/lead1`, 'READING', buildTopOfMindSynthesisRequest({ ...base, angle: 'cross_context' }));
       ask(`${person.id}/lead2`, 'READING', buildTopOfMindSynthesisRequest({ ...base, angle: 'tension' }));
-      const early = person.saves.slice(0, Math.min(person.saves.length, 4)).map((save, k) => ({ id: refOf(k), text: 'text' in save ? save.text ?? '' : '', prompt: null, material: renderSaveMaterial(materialOf(save, refOf(k)), 500) })).reverse();
+      /* The newest ten, as the product reads them. The development rounds gave the first four and judged against all, which made every guess look stale. */
+      const early = person.saves.map((save, k) => ({ id: refOf(k), text: 'text' in save ? save.text ?? '' : '', prompt: null, material: renderSaveMaterial(materialOf(save, refOf(k)), 500) })).reverse().slice(0, 10);
       ask(`${person.id}/hunch`, 'HUNCH', buildHunchRequest({ preferredLocale: person.locale, saves: early, declined: [] }));
       const pair = pairOf(person, own);
       const openingFile = flag('opening');
@@ -126,7 +133,7 @@ if (args[0] === 'write') {
       const recent = person.saves.slice(Math.max(0, last - 8), last).map((save, k) => ({ id: refOf(Math.max(0, last - 8) + k), savedOn: save.at.slice(0, 10), excerpt: saveWords(save).slice(0, 200) })).reverse();
       ask(`${person.id}/reaction`, 'REACTION', buildSaveReactionRequest({ preferredLocale: person.locale, save: { savedOn: person.saves[last]!.at.slice(0, 10), material: renderSaveMaterial(materialOf(person.saves[last]!, refOf(last)), 2400) },
         recent, earlierCount: last } as never));
-      if (version === 'today') ask(`${person.id}/tonight`, 'TONIGHT', buildTonightLineRequest({ preferredLocale: person.locale, saves: person.saves.slice(-3).map((save, k) => ({ id: refOf(person.saves.length - 3 + k), material: renderSaveMaterial(materialOf(save, refOf(person.saves.length - 3 + k)), 600), talk: null })).reverse() }));
+      if (args.includes('--tonight')) ask(`${person.id}/tonight`, 'TONIGHT', buildTonightLineRequest({ preferredLocale: person.locale, saves: person.saves.slice(-3).map((save, k) => ({ id: refOf(person.saves.length - 3 + k), material: renderSaveMaterial(materialOf(save, refOf(person.saves.length - 3 + k)), 600), talk: null })).reverse() }));
     }
     const out = resolve(ANSWERS, `${round}-write-${set}-${version}-${n + 1}.json`);
     packet(`${round}-write-${set}-${version}-${n + 1}.md`, `You are standing in for a language model. Below are instructions, then requests. Answer each request on its own, following only the instruction it names and the material inside it, exactly as if that were all you had been sent. Never carry anything from one request to another, except where a request says {{...}}. Follow the instruction as written, even where you would have written it differently. Do not explain. Do not mention this frame.
