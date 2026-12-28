@@ -941,7 +941,9 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
      person's side. They leave once anything is typed or said.
      REPLACES the quoted-save starters of 2026-12-27 ("이건 왜 저장했어요?")
      and 2026-10's "a press never sends". */
-  const wakaFirst=goesOn&&!openerOff&&!openerFailed&&!detached&&!openingFailed&&generationEnabled!==false;
+  /* Until WAKA has gone on, or it is known that it cannot (a refusal, a
+     question its gate would not let through), theirs are not offered yet. */
+  const wakaFirst=goesOn&&(lineExpectsQuestion||openerAsking||openerPending);
   const unsaid=!id&&!conversation&&!saying&&!sending&&!draft?.pending&&!openerAsking&&!error&&!hasOpeningQuote;
   /* A PICTURE UNDER THE REPLY ASKS ONE THING, AND IT IS ASKED WHERE EVERY NEXT
      QUESTION IS (2026-12-28): the chips step down to the picture's own. */
@@ -950,7 +952,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   /* AND UNDER EACH REPLY THAT ASKS NOTHING BACK (founder, 2026-12-28: "그 이후
      경험도 이상함"): an answer used to end in an empty field. The newest reply's
      own next questions stand where the first ones stood. */
-  const newest=conversation?.messages.at(-1),asksOffered=wakaFirst&&!conversation?.messages.length?[]:!id&&!conversation||goesOn&&openerFailed?(requestedOpener?.asks??[]).slice(0,3):newest?.role==='assistant'&&!awaitingReply&&!busy?pictureAsk?[pictureAsk]:newest.nextAsks??[]:[];
+  const newest=conversation?.messages.at(-1),asksOffered=wakaFirst&&!conversation?.messages.length?[]:!id&&!conversation||goesOn&&conversation&&!conversation.messages.length?(requestedOpener?.asks??[]).slice(0,3):newest?.role==='assistant'&&!awaitingReply&&!busy?pictureAsk?[pictureAsk]:newest.nextAsks??[]:[];
   const asksShown=!saying&&!sending&&!openingUnavailable&&!error&&!dictation.active&&!draft?.content.trim()&&!draft?.attachments?.length&&!uploads.length?asksOffered:[];
   /* WHAT WAS HERE WHEN THE CHAT OPENED DID NOT ARRIVE JUST NOW: a picture asked
      for in words begins by itself only under a reply that landed while they

@@ -181,6 +181,12 @@ it('goes on by itself when they asked for more: WAKA speaks, nothing is said for
   expect(host.querySelector('.chat-message[data-role="user"]')).toBeNull();
   expect([...host.querySelectorAll('.chat-message[data-role="assistant"] .chat-bubble')].map(turn=>turn.textContent)).toEqual([LINE,QUESTION]);
 });
+it('offers its questions when what WAKA wrote did not pass its gate, in the chat already made',async()=>{
+  replyState={...replyState,phase:'idle',requestId:null};
+  await act(async()=>root.render(<ConversationPanel scope={scope} id={id} locale="en-US" initialConversation={stored} onChoose={choose} onClose={vi.fn()} opener={{selection,ask:LINE,turn:true,asks:['Which page was it?'],goesOn:true}}/>));await tick(1100);await tick(0);
+  expect(host.querySelector('.chat-waiting')).toBeNull();
+  expect([...host.querySelectorAll('.chat-ask')].map(node=>node.textContent)).toEqual(['Which page was it?']);
+});
 it('offers its questions to press when WAKA has nothing to go on with',async()=>{
   vi.mocked(openConversationWithQuestion).mockRejectedValue(new ApiError({status:409,code:'conversation_opener_unavailable',message:'none'}));
   await act(async()=>root.render(<ConversationPanel scope={scope} id={null} locale="en-US" onChoose={choose} onClose={vi.fn()} opener={{selection,ask:LINE,turn:true,asks:['Which page was it?'],goesOn:true}}/>));await tick(0);await tick(0);
