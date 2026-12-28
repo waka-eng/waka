@@ -9258,7 +9258,12 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    for every screen drew it as a stub against the right edge (2026-12-28).
    MEASURED at 390x844 with a mouse: hung under its button it was off the foot. */
 @media (max-width: 899px) and (pointer: fine) {
-  .waka-line-more.jar-note-actions > .waka-add-menu.jar-draft-menu { top: auto; bottom: calc(100% + var(--sp-8)); }
+  .waka-line-more.jar-note-actions > .waka-add-menu.jar-draft-menu { top: auto; bottom: calc(100% + var(--sp-8)); left: auto; right: 0; }
+}
+/* MEASURED at 1000x800 with a mouse: the bar's own rule (NOTE-01) opens a ⋯ at the
+   foot upward, and this one stands at the top: its menu was off the window. */
+@media (min-width: 900px) and (pointer: fine) {
+  .waka-line-more.jar-note-actions > .waka-add-menu.jar-draft-menu { top: calc(100% + var(--sp-8)); bottom: auto; left: auto; right: 0; }
 }
 /* MEASURED at 1000x700 (390x664 keeps both at the foot): "<" stands at the top there, so its ⋯ stands across from it. */
 @media (min-width: 900px) {

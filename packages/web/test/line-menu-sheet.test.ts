@@ -29,3 +29,13 @@ it('places the menu of an opened line only for a mouse, so a phone keeps the she
   expect(rules.length).toBeGreaterThan(0);
   for (const rule of rules) expect(under(rule.index - 1)).toContain('(pointer: fine)');
 });
+
+/* The bar's own rule opens every ⋯ at the foot upward and from the left (NOTE-01). Above 900px this
+   ⋯ stands at the top right, so the menu left the window (walked with a mouse at 1000x800, 2026-12-29). */
+it('opens down from the top of a wide window, and stays inside its right edge at every width', () => {
+  const rules = [...css.matchAll(/\.waka-line-more[^{},]*\.jar-draft-menu[^{}]*\{([^}]*)\}/g)].map(rule => ({ when: under(rule.index - 1), does: rule[1]! }));
+  const wide = rules.find(rule => rule.when.includes('min-width: 900px')), narrow = rules.find(rule => rule.when.includes('max-width: 899px'));
+  expect(wide?.does).toMatch(/top: calc\(100%.*bottom: auto/);
+  expect(narrow?.does).toMatch(/top: auto; bottom: calc\(100%/);
+  for (const rule of [wide, narrow]) expect(rule?.does).toContain('left: auto; right: 0');
+});
