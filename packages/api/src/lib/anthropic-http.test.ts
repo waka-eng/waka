@@ -114,6 +114,19 @@ describe('the explicit Claude route',()=>{
     expect(reviewBody).toMatchObject({model:SONNET,thinking:{type:'adaptive'},output_config:{effort:'low'}});
     expect(compareBody).toMatchObject({model:HAIKU,thinking:{type:'adaptive'},max_tokens:1800,output_config:{effort:'low'}});
   });
+
+  it('disables adaptive thinking for chat on Haiku while retaining adaptive thinking when overridden to Sonnet',async()=>{
+    fetchFn.mockResolvedValueOnce(mockMessage({answer:'ok'}));
+    expect(await ask()).toEqual({answer:'ok'});
+    const haikuBody=JSON.parse(String(fetchFn.mock.calls[0]![1]?.body));
+    expect(haikuBody).toMatchObject({model:HAIKU,thinking:{type:'disabled'}});
+    expect(haikuBody.output_config).not.toHaveProperty('effort');
+    vi.stubEnv('WAKA_MODEL_CHAT',SONNET);
+    fetchFn.mockResolvedValueOnce(mockMessage({answer:'ok'},{},SONNET));
+    expect(await ask()).toEqual({answer:'ok'});
+    const sonnetBody=JSON.parse(String(fetchFn.mock.calls[1]![1]?.body));
+    expect(sonnetBody).toMatchObject({model:SONNET,thinking:{type:'adaptive'},output_config:{effort:'low'}});
+  });
 });
 
 describe('bounded failures',()=>{

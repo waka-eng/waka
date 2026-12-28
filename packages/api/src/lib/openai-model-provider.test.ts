@@ -150,13 +150,14 @@ const claudeTier = (name: string) =>
 
 it.each(cases)('uses the same %s prompt, parser, and 3-tier Opus/Sonnet/Haiku split in the direct Claude transport',async(name,invoke,payload,nativeModel='gpt-6.1-terra',cap=8192)=>{
   const claudeModel = claudeTier(name);
-  const claudeThinking = {type:'adaptive'};
+  const chatDisabled = name === 'chat' && claudeModel === 'claude-haiku-5-5';
+  const claudeThinking = chatDisabled ? {type:'disabled'} : {type:'adaptive'};
   fetchMock.mockResolvedValueOnce(response(payload,nativeModel));
   const baseline = await invoke(createOpenAiModelProvider());
   fetchMock.mockResolvedValueOnce(Response.json({
     type:'message',role:'assistant',model:claudeModel,stop_reason:'end_turn',
     content:[{type:'text',text:JSON.stringify(payload)}],
-    usage:{input_tokens:18,cache_read_input_tokens:3,cache_creation_input_tokens:4,output_tokens:8,output_tokens_details:{thinking_tokens:2},cost:999},
+    usage:{input_tokens:18,cache_read_input_tokens:3,cache_creation_input_tokens:4,output_tokens:8,output_tokens_details:{thinking_tokens:chatDisabled?0:2},cost:999},
   }));
   expect(await invoke(createAnthropicModelProvider())).toEqual(baseline);
   expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -168,16 +169,17 @@ it.each(cases)('uses the same %s prompt, parser, and 3-tier Opus/Sonnet/Haiku sp
   const ref=JSON.parse(fetchMock.mock.calls[0]![1].body);
   const body=JSON.parse(init.body);
   expect(body).toMatchObject({model:claudeModel,stream:false,max_tokens:cap,thinking:claudeThinking,
-    output_config:{effort:['synthesis','hunch'].includes(name)?'medium':'low',format:{type:'json_schema',schema:{type:'object',additionalProperties:false}}},
+    output_config:{...(chatDisabled?{}:{effort:['synthesis','hunch'].includes(name)?'medium':'low'}),format:{type:'json_schema',schema:{type:'object',additionalProperties:false}}},
     system:[{type:'text',text:ref.input.filter((row:{role:string})=>row.role==='system').at(-1).content[0].text,cache_control:{type:'ephemeral'}}],
     messages:[{role:'user',content:[{type:'text',text:ref.input.find((row:{role:string})=>row.role==='user').content[0].text}]}],
   });
+  if (chatDisabled) expect(body.output_config).not.toHaveProperty('effort');
   expect(Object.keys(body).sort()).toEqual(['max_tokens','messages','model','output_config','stream','system','thinking']);
   const logs=write.mock.calls.map(([line])=>String(line)).filter(line=>line.startsWith('{')).map(line=>JSON.parse(line));
   const anthropic=logs.filter(row=>row.Provider==='anthropic');
   expect(anthropic).toHaveLength(2);
-  expect(anthropic[0]).toMatchObject({event:'model_usage',model:claudeModel,ModelRequests:1,UnpricedRequests:1,costStatus:'unknown',
-    inputTokens:25,cachedInputTokens:3,cacheCreationInputTokens:4,outputTokens:8,reasoningTokens:2});
+  expect(anthropic[0]).toMatchObject({event:'model_usage',model:claudeModel,reasoning:chatDisabled?'none':['synthesis','hunch'].includes(name)?'medium':'low',ModelRequests:1,UnpricedRequests:1,costStatus:'unknown',
+    inputTokens:25,cachedInputTokens:3,cacheCreationInputTokens:4,outputTokens:8,reasoningTokens:chatDisabled?0:2});
   expect(anthropic[0]).not.toHaveProperty('_aws');
   expect(anthropic[0]).not.toHaveProperty('CostUsd');
   expect(anthropic[1]).toMatchObject({event:'model_result',model:claudeModel,outcome:'accepted'});

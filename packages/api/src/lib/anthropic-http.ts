@@ -89,9 +89,13 @@ async function callMessages(task: GenerationTask, system: string, content: Conte
     model, max_tokens: maxTokens, stream: false,
     ...(system ? { system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }] } : {}),
     messages: [{role:'user',content}],
-    // Opus 5.6, Sonnet 5.6, and Haiku 5.5 all use adaptive thinking with effort.
-    thinking: { type: 'adaptive' },
-    output_config: {effort,format:{type:'json_schema',schema:structuredSchema(schema)}},
+    // Chat on Haiku 5.5 disables thinking to cut latency and avoid burning the
+    // 1,200-token reply budget on reasoning tokens; all other tasks use adaptive.
+    thinking: effort === 'none' ? { type: 'disabled' } : { type: 'adaptive' },
+    output_config: {
+      ...(effort === 'none' ? {} : { effort }),
+      format: { type: 'json_schema', schema: structuredSchema(schema) },
+    },
   };
   const started = performance.now();
   let raw: unknown = null;
