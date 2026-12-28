@@ -139,6 +139,7 @@ one's single repair after a refused first answer.
 | Rewriting a proposed principle | none | their wording is locked and held from that moment |
 | Opening a chat from the top of mind line | none | the line itself opens it; `gateOpeningAsks` held its next questions when they were written |
 | Each message in the chat | a reply | `judgeConversationReply`, then one repair: quotes and citations must be in the sources; an off-topic ask is declined |
+| Asking to see a reply as a picture | a drawing | `worthDrawing` decides in code whether it is offered; `judgeDrawing`, then the layout; `conversation_drawings` holds what came of it; it goes with the chat and with anything it was made from |
 | Saving their own message from the chat | one save; the next questions, if any | the idempotency key: a second send is the same save |
 | Leaving out of memory (or deleting) a save the home line was written from | a reading; the next questions, if any; a principle run, if any | its evidence is removed; links, ground saves and the next reply stop reading it; the line is rewritten now (`liveLeadStandsOn`) and a yes no longer holds it |
 | Deleting (or leaving out) any other save | a reading, if any; the next questions, if any; a principle run, if any | every place that pointed at it lets go; it joins the day's refresh |
@@ -2065,6 +2066,66 @@ tokens thinking, a drawing is about $0.0056.
 `SAVE_DRAWINGS_PER_DAY` (20) bounds one person; the account's and the day's
 ceilings hold as for any job. `WAKA_PICTURES=0` stops new ones.
 
+### A reply, seen as a picture (founder, 2026-12-28)
+
+> "I feel like Claude does a really good job of using visuals to really help me
+> think better, help me visualize my thoughts, ask the next questions better."
+
+The same drawing, of a thought in a chat: same spec, layout, gates, job type,
+switch and limits (`packages/api/src/lib/conversation-drawings.ts`). Under the
+newest reply stands one act in words, "See it as a picture", and only when code
+sees that it is likely worth a press. Pressing it, or typing "그려 줘" / "draw
+it", asks for the picture once. The reply is finished and readable before any
+of this, and its own call is the same call it was.
+
+**When it is offered** (`worthDrawing`, `packages/api/src/lib/talk-drawing-worth.ts`,
+no model): the reply says how things stand to each other (against, shared,
+round, passed over, resting on), and stands on two of their inspirations, or on
+one and on what they have been saying. Never after a goodbye, a nod or a no, and
+never when they said something heavy in the last
+`TALK_DRAWING_MESSAGES` (24) messages, asked for or not. A guest, an
+agent, a key, a chat with replies turned off and `WAKA_PICTURES=0` get no act. On
+the 120 replies of the five-turn talks it stands under 13, in 8 of 24 talks.
+
+**What the writer is given**: their last `TALK_DRAWING_SAID` (4) messages; the
+reply, marked as WAKA's guess and never as their words; the inspirations the
+reply cites and those cited just before it, up to `TALK_DRAWING_INSPIRATIONS`
+(5); up to `TALK_DRAWING_LINES` (2) lines home says; up to
+`TALK_DRAWING_PRINCIPLES` (3) principles they said yes to. Two gates are its
+own: a sentence that says the reply again is refused (`said_already`), and no
+more than one thing may be named in words nobody used. A thing the reply itself
+stood on may be joined by the reply's words; anything else only by theirs.
+
+**It goes with what it shows**, by the rules above, and with its chat. "None"
+and "refused" are stored, so the act does not come back: pressed, it says once
+that this says more in words, and next time nothing is there.
+
+**Ways compared**, on real screens at 390x664, and what each costs per 1,000
+replies. One drawing is about $0.0040 at Terra's price without reasoning tokens
+(2,152 tokens of instruction, 392 of schema, 156 of the talk, 166 written, one
+in seven asked for twice), $0.0013 with the instruction cached. How many
+people press is not known; a third is an assumption.
+
+| Way | Drawings per 1,000 replies | Cost | What it is like |
+|---|---|---|---|
+| **One act when likely worth it, and typing for it** | 36 (a third press); 110 if all do | **$0.15**; $0.44 | seen without being told; nothing comes unasked |
+| WAKA adds it by itself, one a talk at most | 67 | $0.27 | lands under someone already reading or typing; paid for unseen |
+| Drawn ahead, so a press shows it at once | 110 | $0.44 | the same act with no wait; two of three thrown away |
+| Only when they type for it | about 10 (assumed) | $0.04 | nobody would know it exists |
+| Written in the reply's own call | every reply | about $3 | every reply slower |
+
+On Haiku 5.5 each is about a tenth. `SAVE_DRAWINGS_PER_DAY` (20) is one limit
+over both kinds of drawing, inside the account's and the day's ceilings.
+
+**A stand-in, not a model.** Thirty invented talks were answered by hand from the
+instruction (`packages/api/test/fixtures/drawn-talks.ts`). Of the first twenty,
+fifteen were drawn; read harshly, about nine were good and four were weak
+(saying the reply again, or a relation that was not true). The instruction was
+changed for that. Of ten fresh ones eight were drawn, six good and two weak. The
+offer's words were then widened on all thirty, so they are not a clean test of
+the offer. **What code cannot tell** is still a relation that is well quoted
+and not true.
+
 ### The opening question
 
 A chat opened from a top of mind line, a principle or one save is created at
@@ -2969,6 +3030,13 @@ are deterministic application rules, not separate LLM calls. Current vector rows
 | `SAVE_DRAWING_MATERIAL_CHARS` | 1600 | Most of one inspiration the drawing's writer reads |
 | `SAVE_DRAWING_KNOWN_CHARS` | 200 | Most of each earlier inspiration, line or principle it reads |
 | `SAVE_DRAWING_PRINCIPLES` | 5 | Principles they said yes to that it is offered |
+| `TALK_DRAWING_SAID` | 4 | Their latest messages the writer of a reply's picture reads (`conversation-drawings.ts`, 2026-12-28) |
+| `TALK_DRAWING_SAID_CHARS` | 400 | Most of each of them |
+| `TALK_DRAWING_THOUGHT_CHARS` | 700 | Most of the reply it reads |
+| `TALK_DRAWING_INSPIRATIONS` | 5 | Cited inspirations it is offered, this reply's first |
+| `TALK_DRAWING_LINES` | 2 | Lines home says now that it is offered |
+| `TALK_DRAWING_PRINCIPLES` | 3 | Principles they said yes to that it is offered |
+| `TALK_DRAWING_MESSAGES` | 24 | Latest messages read to decide whether a picture is offered |
 | `DRAWING_FIT_FLOOR` | 4 | Lowest fit (of 5) at which another thing of theirs may stand in a drawing |
 | `DRAWING_MAX_WOVEN` | 3 | Most earlier inspirations, lines and principles one drawing may show |
 | `DRAWING_SENTENCE_MAX_EN` | 140 | Longest sentence under a drawing, in English characters |

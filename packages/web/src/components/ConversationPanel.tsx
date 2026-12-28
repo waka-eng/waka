@@ -84,7 +84,7 @@ import { startJourney, startReplyTiming, observeReplyTiming, cancelReplyTiming }
  * left; a reply that fails, stops or is rate-limited still prints a sentence
  * saying which. A quiet surface is not the same as a quiet failure.
  */
-import {useEffect,useLayoutEffect,useRef,useState} from 'react';
+import {useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {prepareConversationOpening,createConversation,openConversationWithQuestion,fetchConversation,listConversations,saveConversationMessage,type ApiConversation} from '../lib/api/conversations';
 import {profileStorageKey,type ProfileStorageScope} from '../lib/profile-storage';
 import {useConversationReply} from '../lib/use-conversation-reply';
@@ -96,6 +96,8 @@ import {usePageFollowsKeyboard} from '../lib/use-page-follows-keyboard';
 import {SavedPhoto} from './SavedPhoto';
 import {shownPreview} from '../lib/inspiration-preview';
 import {timeOf} from '../lib/words';
+import {ReplyPicture} from './ReplyPicture';
+import type {DrawnFrom} from './ThoughtDrawing';
 import {dictationAvailable,useDictation} from '../lib/use-dictation';
 import {ApiError,fetchPrinciples,type ApiPrinciple} from '../lib/api';
 import {createInspiration} from '../lib/api/inspirations';
@@ -172,6 +174,8 @@ type ConversationPanelProps={scope:ProfileStorageScope;id:string|null;initialPri
   onAnother?:()=>void;
   /** Opens one save (a card under a reply, or under the line the chat is about). */
   onOpenSave?:(id:string)=>void;
+  /** What a line or a principle in a reply's picture opens. */
+  onOpenDrawn?:(from:DrawnFrom)=>void;
   /** The creature's question the chat was opened from ("Chat about this"
       under it on home): it asks it again here, in its own bubble, so the
       first message is an answer to it (founder, 2026-11-12). */
@@ -203,7 +207,7 @@ export function ConversationPanel(props:ConversationPanelProps){
   const key=props.id??(selection?instant??journal!.key:`new:${props.initialPrincipleId??'general'}`);
   return <ConversationPanelBody {...props} key={`${props.scope.accountId}:${props.scope.profileId}:${key}`} journal={key}/>;
 }
-function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,locale,onChoose,onCreated,onHistory,onClose,onPastChats,onAnother,onOpenSave,opener:requestedOpener,journal:boundJournal}:ConversationPanelProps&{journal:string}){
+function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,locale,onChoose,onCreated,onHistory,onClose,onPastChats,onAnother,onOpenSave,onOpenDrawn,opener:requestedOpener,journal:boundJournal}:ConversationPanelProps&{journal:string}){
   /* THE MIC AND THE ATTACH TOOLS LIVE IN THIS PANEL'S OWN NOTE BAR (`NoteBar`,
      2026-11-08): the page's bar no longer lends them a slot. */
   const selection=selectionFor({scope,id,locale,onChoose,opener:requestedOpener});
@@ -886,12 +890,30 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
      REPLACES the quoted-save starters of 2026-12-27 ("이건 왜 저장했어요?")
      and 2026-10's "a press never sends". */
   const unsaid=!id&&!conversation&&!saying&&!sending&&!draft?.pending&&!openerAsking&&!error&&!hasOpeningQuote;
-  const pressedAsks=new Set([requestedOpener?.say,...(requestedOpener?.asks??[]),...(conversation?.messages??[]).flatMap(message=>message.nextAsks??[])].flatMap(ask=>ask?.trim()?[ask.trim()]:[]));
+  /* A PICTURE UNDER THE REPLY ASKS ONE THING, AND IT IS ASKED WHERE EVERY NEXT
+     QUESTION IS (2026-12-28): the chips step down to the picture's own. */
+  const [pictureAsk,setPictureAsk]=useState<string|null>(null),pictureAsked=useRef(new Set<string>());if(pictureAsk)pictureAsked.current.add(pictureAsk);
+  const pressedAsks=new Set([requestedOpener?.say,...pictureAsked.current,...(requestedOpener?.asks??[]),...(conversation?.messages??[]).flatMap(message=>message.nextAsks??[])].flatMap(ask=>ask?.trim()?[ask.trim()]:[]));
   /* AND UNDER EACH REPLY THAT ASKS NOTHING BACK (founder, 2026-12-28: "그 이후
      경험도 이상함"): an answer used to end in an empty field. The newest reply's
      own next questions stand where the first ones stood. */
-  const newest=conversation?.messages.at(-1),asksOffered=!id&&!conversation?(requestedOpener?.asks??[]).slice(0,3):newest?.role==='assistant'&&!awaitingReply&&!busy?newest.nextAsks??[]:[];
+  const newest=conversation?.messages.at(-1),asksOffered=!id&&!conversation?(requestedOpener?.asks??[]).slice(0,3):newest?.role==='assistant'&&!awaitingReply&&!busy?pictureAsk?[pictureAsk]:newest.nextAsks??[]:[];
   const asksShown=!saying&&!sending&&!openingUnavailable&&!error&&!dictation.active&&!draft?.content.trim()&&!draft?.attachments?.length&&!uploads.length?asksOffered:[];
+  /* WHAT WAS HERE WHEN THE CHAT OPENED DID NOT ARRIVE JUST NOW: a picture asked
+     for in words begins by itself only under a reply that landed while they
+     were watching. */
+  const hereAtFirst=useRef<Set<string>|null>(null);if(!hereAtFirst.current&&conversation)hereAtFirst.current=new Set(conversation.messages.map(message=>message.id));
+  const newestSeen=useRef(new Set<string>());if(newest?.role==='assistant')newestSeen.current.add(newest.id);
+  const arrivedLive=(messageId:string)=>Boolean(hereAtFirst.current&&!hereAtFirst.current.has(messageId));
+  /* THE PICTURE THEY ASKED FOR COMES INTO VIEW, AND NO FURTHER: up until its
+     whole is seen, or its top is at the top. If they went elsewhere in the
+     talk meanwhile, nothing moves. */
+  const pictureStands=useCallback((question:string|null,asked:HTMLElement|null)=>{
+    setPictureAsk(question);const node=body.current;if(!asked||!node||!nearBottom.current)return;
+    nearBottom.current=false;const from=node.scrollTop;
+    requestAnimationFrame(()=>{const view=node.getBoundingClientRect(),picture=asked.getBoundingClientRect(),by=Math.min(picture.bottom+16-view.bottom,picture.top-view.top-16);
+      if(by>0&&Math.abs(node.scrollTop-from)<2)node.scrollTo({top:node.scrollTop+by,behavior:window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});});
+  },[]);
   const gone=openingUnavailable&&!id&&!draft?.pending;
   const chatWithoutIt=()=>{const held=draftRef.current;const next:Draft=held?{...held,opening:null,updatedAt:Date.now()}:{id:crypto.randomUUID(),writer:writer.current,content:'',revision:0,pending:false,updatedAt:Date.now(),opening:null};if(keep(next)){setOpeningView(null);setOpeningFailed(false);setOpeningReadFailed(false);setOpeningBusy(false);}};
   const lineBinding=resolvedOpening?.binding??(conversation?.opening||detached?undefined:openingView?.binding);
@@ -1201,6 +1223,8 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                 {/* AND THEY SAY WHOSE THEY ARE (founder, 2026-12-28: "이것들이 inspiration인것도 티가 하나도 안 나고"): home's words and mark for the same thing. */}
                 {usedSaves(message).length?<div className="chat-used"><p className="chat-used-caption"><HomeActionIcon kind="saves"/>{say('worldFromYourSaves')}</p><ul className="chat-used-saves">{usedSaves(message).map(row=><li key={row.id}>
                   <button type="button" className="chat-save-card" disabled={!onOpenSave} onClick={()=>onOpenSave?.(row.id)}><span>{shownPreview(locale,row.preview??'')}</span></button></li>)}</ul></div>:null}
+                {message.role==='assistant'&&(message.picture||newestSeen.current.has(message.id))?<ReplyPicture key={message.id} message={message} locale={locale} standing={message===newest&&!sending&&!saying} live={arrivedLive(message.id)}
+                  onOpen={onOpenSave?from=>from.kind==='inspiration'?onOpenSave(from.id):onOpenDrawn?.(from):undefined} onStands={pictureStands}/>:null}
                 {run.endsWith('l')&&message.createdAt?<p className="chat-meta chat-meta--time">{timeOf(Date.parse(message.createdAt),locale)}</p>:null}
               </article>;
             })}

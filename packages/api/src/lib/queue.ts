@@ -202,6 +202,7 @@ import { tonightDue, writeTonightLine } from './tonight-line.js';
 import { writeWeekReading } from './week-reading.js';
 import { writePodSteps } from './pod-steps.js';
 import { writeSaveReaction } from './save-reactions.js';
+import { writeTalkDrawing } from './conversation-drawings.js';
 import { writeSaveDrawing } from './save-drawings.js';
 import { recordSaveMoment } from './save-moment.js';
 import { embeddingEchoes } from './save-echoes.js';
@@ -444,6 +445,7 @@ async function enqueueKeyedJob(input: {
     | {answerId:string;sessionId:string;signalIds?:string[]}
     | GenerateHunchPayload
     | { inspirationId: string }
+    | { conversationId: string; messageId: string }
     | { groupId: string }
     | { groupId: string; evening: string; due: string }
     | { momentId: string }
@@ -889,6 +891,11 @@ export const saveDrawingJobKey = (profileId: string, inspirationId: string) => `
  * One attempt: they are looking at it now, and opening it again asks again. */
 export const enqueueSaveDrawing = (profileId: string, inspirationId: string, transaction: Pick<ReturnType<typeof getDb>, "execute">): Promise<EnqueueResult> =>
   enqueueKeyedJob({ profileId, type: "draw_save", payload: { inspirationId }, idempotencyKey: saveDrawingJobKey(profileId, inspirationId), maxAttempts: 1 }, transaction);
+
+/** A reply's picture is the same kind of job, so one day's limit counts both. */
+export const talkDrawingJobKey = (profileId: string, messageId: string) => `draw_save:${profileId}:talk:${messageId}`;
+export const enqueueTalkDrawing = (profileId: string, conversationId: string, messageId: string, transaction: Pick<ReturnType<typeof getDb>, "execute">): Promise<EnqueueResult> =>
+  enqueueKeyedJob({ profileId, type: "draw_save", payload: { conversationId, messageId }, idempotencyKey: talkDrawingJobKey(profileId, messageId), maxAttempts: 1 }, transaction);
 
 /** The read a waiting reaction was waiting for has landed: wake it, once
  * nothing of the save is still being read. Only a job the save itself
@@ -1611,10 +1618,15 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
       return;
     }
     case "draw_save": {
-      const save = readString(job.payload, "inspirationId");
-      if (!save) return dropPoisonPayload(job);
+      const save = readString(job.payload, "inspirationId"), conversationId = readString(job.payload, "conversationId"), messageId = readString(job.payload, "messageId");
+      if (!save && !(conversationId && messageId)) return dropPoisonPayload(job);
       /* They have long closed it: opening it again asks again. */
       if (Date.now() - Math.max(coerceDate(job.createdAt).getTime(), coerceDate(job.runAfter).getTime()) > SAVE_REACTION_STALE_MS) return;
+      if (!save) {
+        await writeTalkDrawing(getDb(), await getPictureModelProvider(), { profileId: job.profileId, conversationId: conversationId!, messageId: messageId!,
+          beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true) });
+        return;
+      }
       await writeSaveDrawing(getDb(), await getPictureModelProvider(), { profileId: job.profileId, inspirationId: save,
         beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true) });
       return;

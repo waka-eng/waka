@@ -86,6 +86,8 @@ export const JOURNEY_STEPS: readonly JourneyStep[] = [
     gates: "the line itself opens it; `gateOpeningAsks` held its next questions when they were written" },
   { key: "chat_message", step: "Each message in the chat", spends: ["a reply"],
     gates: "`judgeConversationReply`, then one repair: quotes and citations must be in the sources; an off-topic ask is declined" },
+  { key: "chat_picture", step: "Asking to see a reply as a picture", spends: ["a drawing"],
+    gates: "`worthDrawing` decides in code whether it is offered; `judgeDrawing`, then the layout; `conversation_drawings` holds what came of it; it goes with the chat and with anything it was made from" },
   { key: "chat_save", step: "Saving their own message from the chat", spends: ["one save", "the next questions, if any"],
     gates: "the idempotency key: a second send is the same save" },
   { key: "exclude_save", step: "Leaving out of memory (or deleting) a save the home line was written from", spends: READING_AND_AFTER,
