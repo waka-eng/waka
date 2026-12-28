@@ -1194,7 +1194,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                 the question stays above your answer once you give one. */}
             {hasOpeningQuote?<article className="chat-message chat-message--shared" data-role="assistant" data-provenance="application" data-run={opener?.ask?'fm':'fl'}>
               <p className="chat-said">{say('worldConversationWaka')}</p>
-              <figure className="chat-shared"><figcaption>{say('worldInspirationReviewOriginal')}</figcaption>{opener?.photoId?<SavedPhoto id={opener.photoId}/>:null}{opener?.quote?(opener.wordless?<span className="sr-only">{opener.quote}</span>:<ConversationText text={opener.quote}/>):null}</figure>
+              <figure className="chat-shared"><figcaption>{say('worldInspirationReviewOriginal')}</figcaption>{opener?.photoId?<SavedPhoto id={opener.photoId}/>:null}{opener?.quote?(opener.wordless?<span className="sr-only">{shownPreview(locale,opener.quote)}</span>:<ConversationText text={opener.quote}/>):null}</figure>
             </article>:null}
             {opener?.ask&&!aboutLine&&!empty&&(hasOpeningQuote||opener.turn||conversation?.messages.length||sending||!loading&&!error&&!dictation.active)?<article className="chat-message" data-role="assistant" data-provenance="application" data-run={hasOpeningQuote?'ml':opener.sources?.length?'fm':'fl'}>
               <p className="chat-said">{say('worldConversationWaka')}</p>

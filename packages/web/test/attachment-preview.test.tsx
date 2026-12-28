@@ -5,7 +5,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { AttachmentPreview } from '../src/components/AttachmentPreview';
+import { AttachmentPreview, readOffPicture } from '../src/components/AttachmentPreview';
 import { fetchAttachmentDetails, retryAttachmentAnalysis, type ApiAttachmentDetails } from '../src/lib/api';
 
 vi.mock('../src/lib/api', async original => ({ ...await original<typeof import('../src/lib/api')>(),
@@ -101,4 +101,10 @@ it('bounds read-only polling and offers an explicit check after waiting', async 
   await mount(); await act(async () => vi.advanceTimersByTimeAsync(90_000));
   expect(fetchAttachmentDetails).toHaveBeenCalledTimes(20);
   expect(button('Check preview')).toBeDefined(); expect(retryAttachmentAnalysis).not.toHaveBeenCalled();
+});
+
+it('what was read off a picture is said without the labels it is filed under', () => {
+  expect(readOffPicture('Words: 작은 방에서 먼저\nImage: Paper taped to a wall.')).toBe('작은 방에서 먼저\nPaper taped to a wall.');
+  expect(readOffPicture('**Words:** none\n**Image:** A cat on a sofa.')).toBe('A cat on a sofa.');
+  expect(readOffPicture('Words matter here: a poster.')).toBe('Words matter here: a poster.');
 });

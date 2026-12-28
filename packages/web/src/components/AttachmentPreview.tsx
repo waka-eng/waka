@@ -40,6 +40,9 @@ function httpUrl(value?: string | null) {
    analysis is pending (the same bounded loop), silently, so the card fills
    in when the title arrives. And if the read FAILS it falls back to a bare
    card built from the row alone — the note must never lose its link. */
+/** What was read off a picture, without the two English labels it is filed under. */
+export const readOffPicture = (text: string) => text.replace(/^[*#_ \t]*(?:words|image)[*_ \t]*:[*_ \t]*(?:none[.]?[ \t]*(?=\n|$))?/gimu, '').trim();
+
 export function AttachmentPreview({ item, locale, readOnly=false, quiet=false }: { item: ApiAttachmentSummary; locale: SupportedLocale; readOnly?:boolean; quiet?: boolean }) {
   return <Preview key={item.id} item={item} locale={locale} readOnly={readOnly || quiet} quiet={quiet} />;
 }
@@ -121,7 +124,7 @@ function Preview({ item,locale,readOnly,quiet }: { item: ApiAttachmentSummary;lo
     {status === 'pending' ? <p role="status">{say(item.type === 'link' ? 'worldAttachmentReadingLink' : 'worldAttachmentReadingPhoto')}</p> : null}
     {status === 'failed' ? <p>{say('worldAttachmentPreviewFailed')}</p> : null}
     {status === 'unavailable' ? <p>{unavailable}</p> : null}
-    {status === 'ready' && row?.enrichment.text ? <details><summary>{say(item.type === 'link' ? 'worldAttachmentPageText' : 'worldAttachmentImageDescription')}</summary><p className="jar-attachment-excerpt">{row.enrichment.text}</p></details> : null}
+    {status === 'ready' && row?.enrichment.text ? <details><summary>{say(item.type === 'link' ? 'worldAttachmentPageText' : 'worldAttachmentImageDescription')}</summary><p className="jar-attachment-excerpt">{item.type === 'image' ? readOffPicture(row.enrichment.text) : row.enrichment.text}</p></details> : null}
     {/* THE CLOCK READS IN THE READER'S LOCALE TOO. `toLocaleTimeString([])`
         takes the BROWSER's language, which is a different setting from the
         one this person chose in WAKA — so a Korean sentence could carry an

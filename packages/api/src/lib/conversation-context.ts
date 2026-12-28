@@ -7,6 +7,7 @@ import type {getDb} from './db.js';
 import {personalPrincipleReadable,personalPrincipleSupportCurrent} from './personal-output.js';
 import {PRINCIPLE_MIN_SIGNALS} from './principle-generation.js';
 import {CONVERSATION_REPLY_OUTPUT_TOKENS,type ConversationReplyInput} from './model-provider.js';
+import {linkTitle,saveKinds,savedAs} from './quoted-save.js';
 import {conversationSearchTerms,readConversationMaterial} from './conversation-material.js';
 import {rankConversationCandidates,readSemanticConversationCandidates,type ConversationRetrievalTrace} from './conversation-retrieval.js';
 import {measurePerformanceStage} from './performance-stages.js';
@@ -21,7 +22,7 @@ export const conversationRepliesEnabled=()=>process.env.WAKA_CONVERSATION_REPLIE
 export const conversationCapabilities=()=>({generationEnabled:conversationRepliesEnabled(),limits:{...CONVERSATION_LIMITS,modelCalls:conversationRepliesEnabled()?CONVERSATION_LIMITS.modelCalls:0}});
 type Reader=Pick<ReturnType<typeof getDb>,'select'>;
 export const conversationHash=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
-export interface ConversationSource {kind:'principle'|'top_of_mind_entry'|'inspiration';id:string;text:string;/** What its card says when it is only a link (`quoted-save.ts`). */quoted?:string;hash:string;owner?:'person'|'agent';legacyHash?:string;/** A principle by its words alone, for a chat that opens on it. */wordsHash?:string;revision?:string;recordedAt?:string;artifactVersion?:number;historical?:boolean;state?:string;rank?:number;locked?:boolean;supportCurrent?:boolean;truncated:boolean}
+export interface ConversationSource {kind:'principle'|'top_of_mind_entry'|'inspiration';id:string;text:string;/** What its card says of a save: `text` is written for the model (`savedAs`). */quoted?:string;hash:string;owner?:'person'|'agent';legacyHash?:string;/** A principle by its words alone, for a chat that opens on it. */wordsHash?:string;revision?:string;recordedAt?:string;artifactVersion?:number;historical?:boolean;state?:string;rank?:number;locked?:boolean;supportCurrent?:boolean;truncated:boolean}
 /** The provider receives dated prose, not private record IDs or proof hashes. */
 /** `createdAt::text` as Postgres writes it ("2026-10-03 12:00:00+00"), or ISO. */
 const savedAt=(value:string)=>Date.parse(value.replace(' ','T').replace(/([+-]\d\d)$/,'$1:00'));
@@ -134,9 +135,9 @@ async function readConversationReferenceSources(db:Reader,profileId:string,refer
   // Old citations refer only to the original text. Preserve their exact hash
   // and offsets; do not relabel a plain-text quote as enriched material.
   const legacyIds=references.filter(row=>row.kind==='inspiration'&&/^[a-f0-9]{64}$/.test(row.hash)).map(row=>row.id);
-  const legacy=legacyIds.length?await db.select({id:inspirations.id,text:inspirations.text,recordedAt:sql<string>`${inspirations.createdAt}::text`,revision:sql<string>`${inspirations.updatedAt}::text`})
+  const legacy=legacyIds.length?await db.select({title:linkTitle(),kinds:saveKinds(),id:inspirations.id,text:inspirations.text,recordedAt:sql<string>`${inspirations.createdAt}::text`,revision:sql<string>`${inspirations.updatedAt}::text`})
     .from(inspirations).where(and(eq(inspirations.profileId,profileId),inArray(inspirations.id,legacyIds))).limit(6):[];
-  return [...sources,...legacy.map(row=>({...row,kind:'inspiration' as const,hash:conversationHash(row),truncated:row.text.length>1600,text:row.text.slice(0,1600)}))];
+  return [...sources,...legacy.map(({title,kinds,...row})=>({...row,quoted:savedAs({text:row.text,title,kinds}),kind:'inspiration' as const,hash:conversationHash(row),truncated:row.text.length>1600,text:row.text.slice(0,1600)}))];
 }
 const matchesReference=(source:ConversationSource,reference:ConversationReference)=>source.kind===reference.kind&&source.id===reference.id&&
   (source.hash===reference.hash||source.wordsHash!==undefined&&source.wordsHash===reference.hash||source.kind==='top_of_mind_entry'&&source.legacyHash===reference.hash);

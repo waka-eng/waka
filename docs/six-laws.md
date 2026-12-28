@@ -3878,6 +3878,16 @@ light wherever it stands now, and dark only inside the pale bubble; the words be
 back a little. Held by `lit-contrast`, which works out the real contrast in each place a lit
 word is drawn and fails when a new place draws one unmeasured.
 
+**2026-12-28, "Saved text: http://… Link content: …" in a Korean chat (the same week).** **Law 7,
+the second time: how a thing was kept, shown as the thing.** The card under a reply was cut
+from the text prepared for the model, labels and all. **The class: one string with two
+readers.** What a save is called on a card is its own answer now, and the model's text never
+reaches one: their own words, else the link's title, else its site, else what they answered
+about it, else what kind of thing it is in their language. The same leak stood in the reading
+of a picture ("Words: … Image: …"), in the name a screen reader was given for a save with no
+words, and as an empty card for a voice note a line rests on. Held by `cited-save-words` and
+`attachment-preview`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
