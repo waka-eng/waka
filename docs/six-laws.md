@@ -868,6 +868,20 @@ person gave the file. A camera's or a phone's own file name ("IMG_4001.jpg",
 is neither the picture stands alone: an empty row is better than a made-up
 line. Held by `test/saves-rows.test.tsx`.
 
+2026-12-28, the second look, the past chats (CLIP-01): a chat that opened
+with a long message drew its first eighty characters, cut inside a word, and
+then printed the tail beside the hour: "오후 11:54 ght", "오후 11:54 더
+중요해졌거든." (*"Every single text and design component must earn its
+place"*). A tail of a sentence beside a time is not a second fact, it is the
+first one spilled. **A line is cut by the style sheet, once, with an
+ellipsis; code never cuts it and prints the rest somewhere else.** The row's
+lead is the whole opening, held to three lines; beside the hour there is
+nothing, except in a search, where it is the place the words were found.
+REPLACES "then whatever did not fit on the first line" (2026-12-06). Held by
+`past-chats-desktop.test.tsx`. Where else to look: any `slice(` on words a
+person wrote (`ReviewEvidence` cuts at 240 with its own ellipsis and prints
+nothing after it, which is the allowed form).
+
 ## Law 5 — The product is one material, and every surface wears it
 
 > *"Speech bubble doesn't match the grainy texture of the character and the product"*

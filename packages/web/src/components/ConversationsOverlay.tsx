@@ -78,12 +78,20 @@ function plain(row: ConversationSummary): string[] {
     .filter(Boolean);
 }
 
+/* ═══ THE ROW SAYS HOW THE CHAT BEGAN, WHOLE, AND THE STYLE SHEET CUTS IT
+   (the second look, 2026-12-28) ═══ The lead was the first eighty characters
+   and "whatever did not fit" was printed after the hour, so a long opening
+   broke inside a word and its tail stood beside the time ("오후 11:54 ght").
+   The lead is the whole flattened preview now, held to three lines with an
+   ellipsis by `.waka-thread-words`; the second line is the hour alone.
+   REPLACES "then whatever did not fit on the first line" (2026-12-06). */
 function lead(row: ConversationSummary): string {
-  return plain(row)[0]?.slice(0, 80) ?? "";
+  return plain(row).join(" ");
 }
 
+/* Only a search has a second thing to say: where the words were found. */
 function rest(row: ConversationSummary): string {
-  return row.match ?? plain(row).join(" ").slice(80);
+  return row.match ?? "";
 }
 
 /**
@@ -459,8 +467,8 @@ function ChatRow({ locale, lead, rest, clock, going, failed, onOpen, onErase, on
         </span>
         {/* THE SECOND LINE IS THE ONE THAT DECIDES IT: the day is at the
             left of the thread, so this carries the hour, which is what
-            tells two chats on one day apart, and then whatever did not fit
-            on the first line. */}
+            tells two chats on one day apart; in a search, where the words
+            were found. */}
         <span className="waka-list-meta">
           <span className="waka-list-date">{clock}</span>
           {rest ? <span className="waka-list-rest">{rest}</span> : null}
