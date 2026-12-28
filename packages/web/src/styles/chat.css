@@ -1819,9 +1819,9 @@
   display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-8); box-sizing: border-box; width: var(--bar-width); margin: 0 0 var(--sp-16);
 }
 .chat-page[data-paper] .chat-ask {
-  box-sizing: border-box; max-width: 88%; min-height: var(--sp-44); margin: 0; padding: var(--sp-12) var(--sp-16); border: 0; border-radius: var(--save-card-r);
+  box-sizing: border-box; max-width: 88%; min-height: var(--sp-44); margin: 0; padding: var(--ask-pad); border: 0; border-radius: var(--save-card-r);
   /* An outline, never a fill: under a reply the filled cards are what they saved (2026-12-28). */
-  background: transparent; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 26%, transparent); color: var(--ink); font-family: var(--waka-face); font-size: var(--t-ui); font-weight: 400; line-height: 1.5; text-align: start; text-wrap: pretty; overflow-wrap: anywhere;
+  background: transparent; box-shadow: var(--ask-ring); color: var(--ink); font-family: var(--waka-face); font-size: var(--t-ui); font-weight: 400; line-height: 1.5; text-align: start; text-wrap: pretty; overflow-wrap: anywhere;
 }
 .chat-page[data-paper] .chat-ask:is(:active, :focus-visible) { background: var(--save-card-fill-lit); }
 /* Only where there is a pointer: on a phone the next question arrives under

@@ -17,8 +17,9 @@ import { expect, it } from "vitest";
 const css = readFileSync(resolve(__dirname, "../src/styles/claims.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 const rule = (selector: string) => css.split("}").map((part) => part.split("{")).filter(([head]) => head?.trim() === selector).map(([, body]) => body).join(";");
 
-it("centres the words of the bubble that only asks: its row cancels the bubble's top padding as well as its bottom", () => {
-  expect(rule(".waka-week-says > .waka-ask > .jar-char-bubble-acts:first-child")).toContain("margin-top: calc(-1 * var(--bubble-pad-y))");
+it("centres the words of the bubble that only asks: its row is as far from the bubble's top as from its bottom", () => {
+  expect(rule(".waka-week-says > .waka-ask > .jar-char-bubble-acts:first-child")).toContain("margin-top: calc(-1 * var(--sp-6))");
+  expect(rule(".jar-char-bubble-acts")).toContain("margin: var(--sp-2) 0 calc(-1 * var(--sp-6))");
 });
 
 it("gives the talk's note an edge, lit while it is written in, and stands its two acts side by side", () => {

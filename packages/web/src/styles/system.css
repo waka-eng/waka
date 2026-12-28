@@ -348,7 +348,14 @@
   --bubble-lh: 1.4;
   --bubble-ls: -0.01em;
   --bubble-label: var(--t-ui);
-  --bubble-act: var(--t-body);
+  --bubble-act: var(--t-ui);
+  /* ═══ WHAT CAN BE SAID NEXT IS AN OUTLINE (2026-12-28) ═══ Read, words
+     stand on their ground; pressed, they stand in a line of their own ink.
+     One shape for the question under a drawing, in the creature's bubble and
+     over the chat's field (`chat-ask`, whose shape it was). Never a fill:
+     a filled card is something the person saved. */
+  --ask-ring: inset 0 0 0 1px color-mix(in srgb, currentColor 30%, transparent);
+  --ask-pad: var(--sp-10) var(--sp-16);
   --bubble-act-h: var(--waka-corner);
   --bubble-max: min(320px, 100% - var(--sp-32));
   --bubble-pad-y: var(--sp-12);

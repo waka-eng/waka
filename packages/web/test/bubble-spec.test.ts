@@ -65,7 +65,7 @@ describe("every speech bubble reads one shared spec", () => {
       "--bubble-lh": "1.4",
       "--bubble-ls": "-0.01em",
       "--bubble-label": "var(--t-ui)",
-      "--bubble-act": "var(--t-body)",
+      "--bubble-act": "var(--t-ui)",
       "--bubble-act-h": "var(--waka-corner)",
       "--bubble-max": "min(320px, 100% - var(--sp-32))",
       "--bubble-pad-y": "var(--sp-12)",
@@ -106,9 +106,18 @@ describe("every speech bubble reads one shared spec", () => {
     expect(decl(act?.body ?? "", "font-size")).toBe("var(--bubble-act)");
     expect(decl(act?.body ?? "", "min-height")).toBe("var(--bubble-act-h)");
     const acts = ALL.find((r) => r.selectors.includes(".jar-char-bubble-acts") && decl(r.body, "margin"));
-    expect(decl(acts?.body ?? "", "margin")).toBe(
-      "var(--sp-4) calc(var(--bubble-pad-x) * -1) calc(var(--bubble-pad-y) * -1)",
-    );
+    /* A row inside the bubble since 2026-12-28, no longer its foot from edge to edge. */
+    expect(decl(acts?.body ?? "", "margin")).toBe("var(--sp-2) 0 calc(-1 * var(--sp-6))");
+  });
+
+  it("draws what can be pressed in an outline, one line everywhere, and never draws a sentence in one", () => {
+    /* The founder and a stranger both read past a question set as grey text
+       (2026-12-28): the bubble's acts, an open principle's first word, an
+       empty page's one step, a chat's next questions and a drawing's. */
+    const outlined = [...ALL, ...rules("drawing.css")].filter((r) => decl(r.body, "box-shadow") === "var(--ask-ring)").flatMap((r) => r.selectors);
+    for (const s of [".jar-char-bubble-act", ".waka-over .waka-over-empty > button", ".jar-principles-list .jar-principle-actions > button:not(.jar-principle-quiet)",
+      ".chat-page[data-paper] .chat-ask", "button.waka-drawing-ask"]) expect(outlined, s).toContain(s);
+    for (const s of outlined) expect(s, "an outline round something that is only read").toMatch(/button|-act$|-ask$/);
   });
 
   it("lets no surface override the bubble's size, measure or padding", () => {
