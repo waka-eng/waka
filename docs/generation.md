@@ -115,11 +115,12 @@ the drift lock holds both tables below to that file.
 | a principle run, if any | `distillPrinciples` 0 to 1, `assessPrincipleGrounding` 0 to 1, `judgePrincipleRelation` 0 to 3 |
 | a hunch, if any | `writeHunch` 0 to 1 |
 | the next questions, if any | `askNextQuestions` 0 to 8 |
+| a drawing | `drawSave` 1 to 2 |
 | a reply | `answerConversation` 1 to 2 |
 
 A reading's ceiling is `TOP_OF_MIND_MAX_MODEL_CALLS` (8); a principle run
 distils at most `PRINCIPLE_MAX_CANDIDATES_PER_RUN` (3) candidates. The second
-call of `reactToSave`, `openConversation` and `answerConversation` is each
+call of `reactToSave`, `drawSave`, `openConversation` and `answerConversation` is each
 one's single repair after a refused first answer.
 
 | Step | Spends | What decides what is shown |
@@ -128,6 +129,7 @@ one's single repair after a refused first answer.
 | The second save, days later: the first top of mind | one save; a reading, if any; the next questions, if any; a principle run, if any; a hunch, if any | the reading harness and `reviewTopOfMind`; a lead needs a qualifying pair |
 | Each later save while a top of mind stands | one save; the next questions, if any | match or mint; `emerging` to `active` at `SIGNAL_PROMOTION_MIN_EVIDENCE` (3) |
 | A save that links back to an earlier one | one save; the next questions, if any | `judgeSaveLink` (never a newer save, itself, or the same sitting); the promise is kept once |
+| Opening an inspiration for the first time | a drawing | `judgeDrawing`, then the layout; `save_drawings` holds what came of it, so it is never asked for again; it goes when anything it shows does |
 | A top of mind refresh the person asks for | a reading; the next questions, if any; a principle run, if any | `findLeadCollision` offers a pair; the writer names the saves (`leadSaveIds`), code checks them and stores `ground_save_ids`; `lineBarIssue` and `LINE_FLOOR` (3) |
 | "Not quite", with their own words | a reading; the next questions, if any; a principle run, if any | `loadPersonAnswers`: the pair is shown to the writer as you wrote / they answered |
 | Dismissing the line on the home screen | a reading; the next questions, if any; a principle run, if any | the line is kept and marked, and the next one is asked for now; selection weights lowered; a paraphrase of it is refused in code (`paraphrasesRefusedLine`) |
@@ -1997,6 +1999,67 @@ rests on at most two saves, the two its row is deleted with. A line whose
 questions predate this is written once more. A save's own questions
 (`save-reactions.ts`) have no answer yet.
 
+### An opened inspiration, drawn once (founder, 2026-12-28)
+
+> "that same visual should also like bring in things they saved before, their
+> current top of mind principle, etc. ... I do want to be cautious about like
+> the model cost that is required."
+
+The first time a person opens an inspiration, `POST /api/inspirations/:id/drawing`
+puts one `draw_save` job on the queue, and `writeSaveDrawing`
+(`packages/api/src/lib/save-drawings.ts`) asks once for a **spec**: at most
+seven things in short words, at most eight relations between them, one lit,
+one arrangement, one sentence and one question. No coordinates, no SVG and no
+HTML: `packages/web/src/lib/drawing-layout.ts` draws it on the device, and a
+spec it cannot draw cleanly takes the nearest simpler arrangement or is not
+drawn. "None" is a full answer, and it is stored, so it is paid for once.
+
+**What the writer is given**, numbered and fenced as data: the inspiration;
+its joined earlier inspiration and nearest candidates (`readSaveLink`,
+`readLinkCandidates`), errands left out; the lines home says now; up to
+`SAVE_DRAWING_PRINCIPLES` (5) principles they said yes to. Early guesses are
+never given. Only the person's own profile is read.
+
+**What code holds it to** (`judgeDrawing`,
+`packages/api/src/lib/save-drawing-gates.ts`): every thing with a number
+resolves to one supplied and shares its words; the writer names the words on
+each side that make them meet and marks the fit, and under
+`DRAWING_FIT_FLOOR` (4) of 5 the thing is refused; at least one label is in
+the person's own words; no numerals, invented feelings, motives or advice; "not there
+yet" only of what is shown; the sentence and question pass the gates that
+lines and next questions pass. A refusal is asked for once more with its
+reason, then nothing is drawn. **What code cannot tell:** a link that is well
+quoted and still means little. That rests on the instruction and the fit mark.
+
+**It goes with what it shows.** Triggers on `save_drawings` delete it when its
+inspiration, one it shows, or a principle it shows is changed, deleted or
+leaves memory; the next opening draws it again. A top-of-mind line is kept in
+the words it was drawn with, and can be pressed only while home still says it;
+once the person dismisses it or answers it with anything but a yes, or an
+inspiration it was written from is deleted or left out of memory, the drawing
+is not shown.
+
+**Where the spec is written was chosen on cost and on the wait.** Measured
+with the o200k tokenizer on the real instruction and on 36 stand-in answers:
+2,143 tokens of instruction, 392 of schema, about 200 of the person's words,
+138 written on average (236 at most). At Terra's price ($1 in, $0.05 cached,
+$5 out, per million), without reasoning tokens, which are not known before a
+live run, with one in seven asked for twice and, for (3), a link on half of saves:
+
+| Where it is written | Each save | 1,000 saves, one in five opened | 1,000 saves, all opened | With the instruction cached |
+|---|---|---|---|---|
+| (1) in the one call every save gets | $0.0046 | $4.60 | $4.60 | $2.10 |
+| **(2) its own small call, at the first opening** | **$0.0039 when opened, else nothing** | **$0.80** | **$3.90** | **$0.25 to $1.20** |
+| (3) in the save's call when a link was found there, else at the opening | $0.0027 for the instruction alone, on every save | $4.00 | $5.60 | $1.30 to $1.80 |
+
+(1) and (3) carry the instruction on every save, opened or not; a refused
+drawing would ask the whole save call again; and the line after a save would
+wait for 138 more tokens. (2) is chosen: the save's call is untouched. On
+Haiku 5.5 ($0.10 and $0.50) it is about $0.0004 a drawing. If Terra spends 300
+tokens thinking, a drawing is about $0.0056.
+`SAVE_DRAWINGS_PER_DAY` (20) bounds one person; the account's and the day's
+ceilings hold as for any job. `WAKA_PICTURES=0` stops new ones.
+
 ### The opening question
 
 A chat opened from a top of mind line, a principle or one save is created at
@@ -2865,6 +2928,7 @@ browser or OS speech recognition service.
 | Declaration routing (principle vs inspiration) | DeepSeek V4.1 Flash 1017 | `WAKA_MODEL_ROUTE` |
 | Reflection follow-ups and Review question/connection writing | DeepSeek V4.1 Flash 1017 | `WAKA_MODEL_REFLECT` |
 | Chat replies grounded in saved memory | DeepSeek V4.1 Flash 1017 | `WAKA_MODEL_CHAT` |
+| An opened inspiration, drawn once | GPT-6.1 Terra (hosted profile), Haiku 5.5 on the Claude profile | `WAKA_MODEL_PICTURE`; `WAKA_PICTURE_PROVIDER` sends it alone to another provider |
 | Image description and visible-text extraction | Hosted Terra for PNG/JPEG/WebP, Gemini 3.1 Flash Lite for GIF and HEIC/HEIF | Native OpenAI, or OpenRouter with Google AI Studio pinned, by format. HEIC/HEIF inference locally converts the primary image to JPEG. The original remains stored. |
 | Saved recording transcription | Gemini 2.5 Flash | OpenRouter chat completions with audio input and a transcript schema |
 | Inspiration, signal and search-query embeddings | Embedding2, 768 dimensions | OpenRouter with Google AI Studio pinned and the reviewed model2 profile policy |
@@ -2895,6 +2959,15 @@ are deterministic application rules, not separate LLM calls. Current vector rows
 | `SAVE_REACTION_DRAFTS` | 3 | Different thoughts written for one save in its one call; at most one is said (2026-12-28) |
 | `HUNCH_DRAFTS` | 3 | Different thoughts written in one early guess call; at most one is said (2026-12-28) |
 | `SAVE_REACTION_MAX_OUTPUT_TOKENS` | 1500 | Output ceiling of the one call a save gets; raised from 400 so its `links` fit (2026-12-26) and from 520 so three thoughts, each with its `next`, and the checks code picks by fit (2026-12-28). `next` is two questions the person might ask after the line, held by `gateOpeningAsks`, stored in `chat_openings` under the save. A ceiling, not a cost: about 800 are written |
+| `SAVE_DRAWING_MAX_OUTPUT_TOKENS` | 900 | Output ceiling of one drawing's spec (`save-drawing-request.ts`, 2026-12-28); about 140 are written |
+| `SAVE_DRAWINGS_PER_DAY` | 20 | Drawings one person can have begun in a day, inside every other ceiling |
+| `SAVE_DRAWING_MATERIAL_CHARS` | 1600 | Most of one inspiration the drawing's writer reads |
+| `SAVE_DRAWING_KNOWN_CHARS` | 200 | Most of each earlier inspiration, line or principle it reads |
+| `SAVE_DRAWING_PRINCIPLES` | 5 | Principles they said yes to that it is offered |
+| `DRAWING_FIT_FLOOR` | 4 | Lowest fit (of 5) at which another thing of theirs may stand in a drawing |
+| `DRAWING_MAX_WOVEN` | 3 | Most earlier inspirations, lines and principles one drawing may show |
+| `DRAWING_SENTENCE_MAX_EN` | 140 | Longest sentence under a drawing, in English characters |
+| `DRAWING_SENTENCE_MAX_KO` | 64 | The same in Korean characters |
 | `SAVE_LINKS_OFFERED` | 2 | Earlier saves that one call may offer as a link; code shows at most one (`save-link.ts`) |
 | `SAVE_LINK_MAX_WORDS_EN` | 20 | Longest line why, in English words; longer is refused, never cut |
 | `SAVE_LINK_MAX_KO` | 40 | Longest line why, in Korean characters |

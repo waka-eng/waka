@@ -261,6 +261,21 @@ stood among the tools rather than where Save had been, their tops cut off as
 they rose. The sentence has its line at every width now, and the lights stand
 at the bar's end, whole. Held by `test/note-bar-trouble-line.test.ts`.
 
+**2026-12-28, an audit of every press ("the most frictionless and beautiful"):**
+*a press that shows nothing is a control that has not said it heard.* Held for
+a tenth of a second at 390x664, 26 kinds of control on eleven screens changed
+nothing: every save, every past chat, the star, the cog, every ⋯, a note's
+tools, a principle's own words, the sentence that opens its saves. They now
+answer as the bar does, from the one list (`lib/pebble`): a glyph or a word
+lights; a card gives a little, less than a button because it is wide, with
+light under the finger; the sentence in the bubble only gives.
+Three were compared, held, on the saves list and under a line: light and a
+small give (chosen); the whole card lit (it reads as chosen, not pressed); a
+deep give with no light (the neighbours look moved).
+REPLACES: a pressed state on the bar, the bubble's acts and the tags only
+(2026-11-29). Held by `test/pebble.test.ts`. **Still silent on purpose:** a
+text field (the caret is its answer) and WAKA itself in a chat and on Principles.
+
 ## Law 2 — Every surface you can enter has a visible way out, and it costs one press
 
 > *"after I click on it, I feel like I'm lost how to go back to the previous screen"*
@@ -486,6 +501,17 @@ the page being written and in the opened save alike; a desk is unchanged.
 The words under a contested principle wear the voice of every other line
 under a principle. Held by `test/page-trouble.test.ts`. Where else to look:
 two date forms for one save; the principle share's two folds.
+
+**2026-12-28, Principles on a phone on its side (844x390):** the question was
+laid over WAKA and the column's foot cut WAKA to a slice of its head; with a
+principle of two lines nothing of it showed. The upright layout had been given
+to a window with no height. WAKA now stands beside what it asks, whole, and its
+light ends before the column's edge. Drawn first: WAKA beside (chosen), WAKA
+small under the bubble (still cut), and no WAKA (then nobody is asking).
+Upright is untouched, and so is 1000x760. REPLACES the column of question over
+creature (2026-12-27, "one form") on a short wide window only.
+Held by `test/carry-to-save.test.ts`. **Where else to look:** any column that stacks the
+creature under words, seen at 390 high.
 
 ## Law 4 — Don't print what the person can already see or already knows
 
@@ -2148,6 +2174,11 @@ share page lost its word Share and a save's kept it (it copies the picture).
 The two words are on both, always, and do the same. Held by
 `test/principle-share.test.tsx`.
 
+2026-12-28, an opened inspiration is drawn (Law 12's section has the ruling): the
+drawing is made of forms this product already has, and one lit point is its only
+emphasis. Its thing-in-the-night, card, pale line and ruled principle are the
+four; a fifth kind of thing needs a ruling, not a new shape.
+
 ## Law 6 — Nothing moves unless the user moved it, and nothing is measured once
 
 > *"the page just feels unbalanced to my eyes"*
@@ -2424,6 +2455,27 @@ draws it) needs the list to carry width and height, which is the server's
 to add.
 
 ---
+
+**2026-12-28, between places ("frictionless and beautiful"):** *the thing pressed
+becomes the place it opens.* Filmed at 390x664, every save opened the same way:
+the place vanished in one frame, the screen stood black for 100 to 250ms, and
+the page cleared in from nothing; back did it again. Now the old place stays
+until the page is ready, then the save's own picture or words travel to where
+the page keeps them while the two cross; back is the reverse. The saves list
+goes back into the button it rose from with home already under it. One way for
+every door (the list, under a line, after a save, a principle, a chat, the
+week), `lib/carry`, one tempo (320ms) and one easing. Three ways for words that
+wrap differently were filmed: stretched, both at once (double text), and the
+first gone before the second is in (chosen).
+It is bounded: 280ms going in, 90ms coming back, because a list asks for its
+pictures again as it returns, and "<" may not wait for them; a picture that has
+not come is not carried into an empty frame.
+Less motion asked for, or a WebView without it: the change simply happens.
+REPLACES: the opened save's page fading in from nothing, and the list's own
+420ms shrink over black (kept only where the platform cannot).
+Held by `test/carry-to-save.test.ts` and `test/motion-tokens.test.ts`.
+**Where it is still broken:** settings still arrives in one frame, and a chat
+fades in rather than growing from the line that asked.
 
 ## Law 7 — A ruling is applied to the class, not the instance it was pointed at
 
@@ -3299,6 +3351,39 @@ which one was being asked about), and the one asked about centred over the two
 crossing: the three fading into the pair (the same two texts in new places,
 with nothing saying they are the same ones).
 Held by `pair-to-find.test.tsx` and `inspirations-pair.db.test.ts`.
+
+**2026-12-28, of what WAKA does with a saved inspiration:** "Claude does a
+really good job of like using visuals to really like help me think better ...
+visualize that inspiration in a way I can like understand it further." And:
+"that same visual should also like bring in things they saved before, their
+current top of mind principle, etc." *Law 12 (and Law 5: one material).* The
+first time an inspiration is opened WAKA draws it: a few of its own words, how
+they stand to each other, one of them lit, with an earlier inspiration, a line
+home says or a principle they said yes to woven in only when its words bear on
+it. Under it one sentence and one question that opens a chat. The model says
+what the things are and how they relate; the app decides every place, so no
+word ever meets a line (`drawing-layout.ts`). It draws itself once, in the order it
+is thought, then stands. "None" is a common and proper answer.
+REPLACES the written thought (or the line why and its card) on the opened
+inspiration, when there is a drawing: never both.
+**Not the connection lines and previews removed before because "It's
+confusing" and "too noisy"** (Law 4, 2026-12-27; that ruling on home stands):
+those showed THAT two things connect, across a night full of them, with no
+words. This says HOW, in words, about the one thing they opened.
+Where a thing comes from is its form, with no legend: an inspiration is the
+card it is everywhere, WAKA's line is the pale light WAKA speaks in, a
+principle stands between two rules. Compared: three treatments of line and
+type; and at 390x664 three ways to have it in the moment after a save. In
+place of the two cards it is taller than the night over WAKA and covers its
+face; on a press of the pair it is a second layer over home; so home keeps the
+pair, and pressing the new one opens the page where it is drawn.
+Also found: under anything taller than the screen the opened inspiration's own
+words were squeezed to half a line. They no longer give way.
+**Left different on purpose:** Back to you and the talk's page keep the written
+thought; they are one line in passing, not a page to think on. Not verified
+against a live model. Held by `drawing-layout.test.ts`,
+`save-drawing.test.tsx`, `save-drawing-gates.test.ts` and
+`save-drawings.db.test.ts`.
 
 2026-12-28, WAKA leads through a whole talk (law 12). The founder: "정말
 적극적으로 다가와야 돼. 좋은 생각을 할 수 있고 좋은 질문을 할 수 있도록"; "대화 수준도 너무

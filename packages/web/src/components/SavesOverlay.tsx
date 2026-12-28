@@ -54,6 +54,7 @@ import { InspirationAttachments } from "./InspirationAttachments";
 import { SavedImageWords } from "./ImageWords";
 import { shownAttachmentLabel } from "../lib/attachment-label";
 import { NotePicture } from "./NotePicture";
+import { carryToSave, lowerSheet } from "../lib/carry";
 import { downloadOriginal } from "../lib/picture-download";
 import { NoteTools } from "./NoteTools";
 import {
@@ -88,6 +89,7 @@ import { wordsCanStand } from "../lib/note-words";
 import { useListFilters, useListScroll, type ListViewState } from '../lib/list-view-state';
 import { useArchiveSearch } from '../lib/use-archive-search';
 import { SaveBecame } from "./SaveBecame";
+import type { DrawnFrom } from "./ThoughtDrawing";
 
 type Phase = "loading" | "ready" | "failed";
 /** How long a note's full-text read may take before it is a failed read. */
@@ -117,7 +119,9 @@ function towards(card: HTMLElement, from: DOMRect): string {
     background, an engine that skips it). */
 const LEAVE_SLACK_MS = 120;
 
-export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, locale, profileId, scope = null, ownerName, title, focus, onClearFocus, onNoteOpen, onBack, gesture = null, note: noteAddress, onNoteAddress, viewState, topRequest, onNewSave }: {
+export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, locale, profileId, scope = null, ownerName, title, focus, onClearFocus, onNoteOpen, onBack, gesture = null, note: noteAddress, onNoteAddress, viewState, topRequest, onNewSave, onDrawn }: {
+  /** What a line or a principle in an inspiration's drawing opens, and the chat its question begins. Only on the person's own. */
+  onDrawn?: { open: (from: DrawnFrom) => void; ask: (of: { id: string; text: string; sentence: string; question: string }) => void };
   canReview?:boolean; onRelevanceChanged?:()=>void;
   /** The server has confirmed a change to the live archive. */
   onArchiveChanged?: () => void;
@@ -315,6 +319,8 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
     }
     const ms = DUR.close;
     const from = opener?.isConnected ? opener.getBoundingClientRect() : openerRect.current;
+    /* Home is there under it as it goes, where the platform can (`lib/carry`). */
+    if (lowerSheet(card, from && (from.width || from.height) ? towards(card, from) : "none", leave)) return;
     const fade = card.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: scriptEasing("settle"), fill: "forwards" });
     if (from && (from.width || from.height)) {
       card.animate([{ transform: "none" }, { transform: towards(card, from) }], { duration: ms, easing: scriptEasing("settle"), fill: "forwards" });
@@ -1253,10 +1259,12 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
      at the scroll it was left at, rather than the card's first control. */
   const cameFrom = useRef<string | null>(null);
   const pressNote = useCallback((row: Inspiration) => {
-    cameFrom.current = row.id;
-    setNoteGone(false);
-    openNote(row);
-    tellAddress.current?.("open", row.id);
+    carryToSave(row.id, () => {
+      cameFrom.current = row.id;
+      setNoteGone(false);
+      openNote(row);
+      tellAddress.current?.("open", row.id);
+    });
   }, [openNote]);
   /* A save the open one is close to, opened in its place: from the list if it
      is there, else read by its id. A failed read stays on this note. */
@@ -1548,7 +1556,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
 
                DELETE IS ONE PRESS, and a month in Trash (`eraseOpen`). It used
                to ask first, because it could not be taken back; it can now. */}
-            <article className="waka-over-one">
+            <article className="waka-over-one" data-note={open.id}>
               {/* ═══ THE SAME PAGE A NEW NOTE IS ═════════════════════════════
                   Founder: "when clicking on a saved inspiration, it should go
                   to the same exact UI as when I'm creating a new inspiration
@@ -1652,6 +1660,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                     readings it feeds (`SaveBecame`). Its saves open in place
                     only while no unsaved word could be left behind. */}
                 {loaded ? <SaveBecame id={open.id} profileId={profileId ?? null} locale={locale}
+                  pictures={onDrawn ? { open: onDrawn.open, ask: (sentence, question) => onDrawn.ask({ id: open.id, text: (stored?.text ?? "").trim(), sentence, question }) } : undefined}
                   onOpen={saving || draft.trim() !== (stored?.text ?? "").trim() ? undefined : toConnected} /> : null}
 
                 {/* ═══ AND ITS STATE GOES TO THE BAR WITH EVERYTHING ELSE'S ══

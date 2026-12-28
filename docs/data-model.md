@@ -1377,6 +1377,33 @@ rows across (own saves in memory only; an earlier save only while it is the
 same profile's and in memory), and nothing writes or reads it now. The column
 and its trigger are left in place.
 
+### An opened inspiration, drawn (2026-12-28)
+
+`save_drawings` (migration 0143, `lib/save-drawings.ts`), one row per
+inspiration, written the first time the person opens it.
+
+| Column | |
+| --- | --- |
+| `profile_id`, `inspiration_id` | primary key; foreign key to the inspiration, cascade |
+| `outcome` | `drawn`, `none` (no picture says more than the words) or `refused` (nothing passed the checks); the last two hold no words, so opening it again never pays again |
+| `spec` | things in short words, relations, one lit, one arrangement: never SVG, HTML or a position |
+| `sentence`, `question` | what the picture makes visible, and what the person might ask next |
+| `sources` | each thing that is something else of theirs: kind, id, and its words as drawn |
+| `shows`, `shows_principles` | the inspirations and principles it shows |
+| `created_at`, `seen_at` | `seen_at` null: it still draws itself once |
+
+**It is derived, and it goes with what it shows.** Triggers delete the row
+when its inspiration (or an answer or attachment of it), an inspiration in
+`shows`, or a principle in `shows_principles` is changed, deleted or leaves
+memory. A top-of-mind line is kept as the words it was drawn with, with the
+ids of the inspirations it was written from (`under`); the read says whether it
+can still be opened, and shows no drawing once the person refused the line or
+one of those inspirations is gone. Read and written by the person's own
+session on their own profile; another person's id is a 404; none for guests,
+keys or agents. Erased with the account (cascade) and in the profile export
+(`saveDrawings`, the drawn ones). How it is written: `docs/generation.md`,
+"An opened inspiration, drawn once".
+
 ## Harvest candidates (before layer 1)
 
 `harvest_candidates`, added 2026-10-15 (migration 0072). A sentence of the
