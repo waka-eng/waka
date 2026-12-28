@@ -1688,6 +1688,12 @@ when a save of its stored pair is gone or excluded, or when a cited signal
 stops standing; a typed correction about a line whose signals all still
 stand is still sent. That last case is as it was before this change.
 
+**Which kind of line lands, in shadow (2026-12-28).** Off unless
+`WAKA_LINE_LANDING=1`. When on, beside each new home
+line the refresh records the line the person's own past reactions would have
+put first. It changes nothing shown, is read by no writer and no choice, and
+costs no model call: `docs/what-lands.md`.
+
 **Not verified.** None of the new instructions has been run against a live
 model; only recorded providers answer them
 (`packages/api/src/lib/person-answers.db.test.ts`,
@@ -2652,6 +2658,26 @@ The authoritative values. Machine-checked against code — see
 | `COLLISION_REFUSED_SAVE_WEIGHT` | 0.5 | Lead-pair score factor for each save a refused line was written from |
 | `REFUSED_PARAPHRASE_MIN_OVERLAP` | 0.7 | Share of the shorter line's concrete words that must be in the other for a paraphrase |
 | `REFUSED_PARAPHRASE_MIN_SHARED` | 3 | Fewest shared concrete words for a paraphrase |
+
+### Layer 3 — what lands with this person, in shadow (`packages/api/src/lib/line-landing.ts`, `packages/api/src/lib/line-landing-report.ts`)
+
+Nothing shown reads these (`docs/what-lands.md`).
+
+| Constant | Value | One line |
+|---|---|---|
+| `LANDING_RULE` | landing-1 | Name stored with each shadow choice; changed whenever a number below is |
+| `LANDING_WINDOW_DAYS` | 120 | How far back a person's own lines are read, and the span of the report |
+| `LANDING_HISTORY_READINGS` | 150 | Newest readings looked at inside that window |
+| `LANDING_HALF_LIFE_DAYS` | 30 | A reaction this old counts half |
+| `LANDING_PRIOR_WEIGHT` | 5 | Weight of "no opinion", in reactions, that every kind of line starts with |
+| `LANDING_MAX_SHIFT` | 0.15 | Most a past may move a line's score, either way |
+| `LANDING_OPENED_VALUE` | 0.5 | What opening a line is worth, against a yes at 1 and a no at -1 |
+| `LANDING_CORRECTED_VALUE` | -0.5 | What a correction is worth |
+| `LANDING_PASSED_WEIGHT` | 0.1 | Weight of a line seen and left alone, against an answer's 1 |
+| `LANDING_SETTLE_DAYS` | 3 | Days after it was seen before a line left alone counts as passed over |
+| `LANDING_MIN_PEOPLE` | 20 | People with both agreed and differed lines before the comparison is read |
+| `LANDING_MIN_DIFFERED` | 60 | Seen lines the shadow would have replaced before it is read |
+| `LANDING_MIN_MARGIN` | 0.1 | How much more often the agreed lines must land |
 
 ### Layer 3 — the reading harness and its gates (`packages/api/src/lib/top-of-mind-harness.ts`, `packages/api/src/lib/top-of-mind-quality.ts`)
 

@@ -2,7 +2,8 @@
  * The weekly "that's me" reading (`src/lib/seen-evaluation.ts`): verdicts,
  * the post-save question and its holdout, time to the first "true", and, when the
  * founder's files are given, judge kappas and lineup tests. Read-only; no
- * env file is loaded; no save's words are read or printed.
+ * env file is loaded; no save's words are read or printed. It also sets today's
+ * order of home's lines beside the order by what lands (docs/what-lands.md).
  *
  *   DB_CONNECTION_URL=... npx tsx scripts/weekly-seen-report.ts \
  *     [--to 2026-12-07] [--group <group uuid>] [--labels labels.csv] [--lineups lineups.csv] [--twin-labels twins.csv] [--out report.md]
@@ -17,6 +18,7 @@ import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 
 import { judgeKappas, lineupResults, readSeenWeek, renderSeenReport } from "../src/lib/seen-evaluation.js";
+import { readLandingReport } from "../src/lib/line-landing-report.js";
 import { joinTwinOutcomes, twinLabelVerdict } from "../src/lib/twin-labels.js";
 
 const { values } = parseArgs({ options: {
@@ -35,6 +37,7 @@ if (values.help) {
     const db = drizzle(client);
     const week = await readSeenWeek(db, from, to, { groupId: values.group });
     const report = renderSeenReport(week, {
+      landing: await readLandingReport(db as never, to, { groupId: values.group }),
       judges: values.labels ? judgeKappas(readFileSync(values.labels, "utf8")) : undefined,
       lineups: values.lineups ? lineupResults(readFileSync(values.lineups, "utf8")) : undefined,
       twins: values["twin-labels"] ? await joinTwinOutcomes(db, twinLabelVerdict(readFileSync(values["twin-labels"], "utf8"))) : undefined,

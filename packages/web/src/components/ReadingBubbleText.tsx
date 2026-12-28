@@ -40,7 +40,7 @@ const ReadingDetails = lazy(() => import('./ReadingDetails'));
  * opens the quiet page with the words already in the field; leaving it with
  * unsaved words asks first.
  */
-export function ReadingBubbleText({ text, locale, onShare, onChat, chatLabel, chatDisabled, details, why, whyLabel, onWhy, onNotQuite, grounds, onOpenGround, makeWay }: {
+export function ReadingBubbleText({ text, locale, onShare, onChat, chatLabel, chatDisabled, details, why, whyLabel, onWhy, onNotQuite, grounds, onOpenGround, onOpened, makeWay }: {
   text: string; locale: SupportedLocale;
   onShare?: () => void; onChat?: () => void; chatDisabled?: boolean;
   /** THE ACT IS THE NEXT MOVE THE LINE OPENS (founder, 2026-12-28: "이걸로
@@ -62,6 +62,8 @@ export function ReadingBubbleText({ text, locale, onShare, onChat, chatLabel, ch
   grounds?: readonly GroundSaveCard[];
   /** Opens one of them, through home's own open-a-save path. */
   onOpenGround?: (id: string) => void;
+  /** The person opened this line. Nothing changes on screen for it (`lib/line-met.ts`). */
+  onOpened?: () => void;
   /** The world's own answer to the bubble opening (`SimApi.makeWay`). */
   makeWay?: MakeWay;
 }) {
@@ -83,6 +85,9 @@ export function ReadingBubbleText({ text, locale, onShare, onChat, chatLabel, ch
   const edit = details ? () => { setEditState({ dirty: false, busy: false }); setConfirmDiscard(false); setEditing({ text, details }); } : null;
   const hasSaves = Boolean(grounds?.length), hasActs = Boolean(onNotQuite || edit || onShare);
   const { open, toggle, close: shut } = useLineOpen(words, text, hasSaves || hasActs || moreBelow || openedLong === text, makeWay);
+  const opened = useRef(onOpened);
+  opened.current = onOpened;
+  useEffect(() => { if (open) opened.current?.(); }, [open, text]);
   useEffect(() => {
     const node = words.current;
     if (!node) return;

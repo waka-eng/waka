@@ -115,6 +115,10 @@ export interface WrittenReading {
   /** Private comparison identities used only to keep known rejected claims
    * out of another draft or the unscored publication repair. */
   rejectedLeadKeys: ReadonlySet<string>;
+  /** Every line that cleared the bar AND may lead, in today's order: the
+   * first is the lead of `result`. Empty when nothing was scored or nothing
+   * stands. Read only by the shadow record (`line-landing.ts`). */
+  couldLead: Array<{ entry: TopOfMindSynthesisEntry; score: number }>;
 }
 
 /** Whether the two complementary drafts are written: a judge to choose
@@ -191,7 +195,7 @@ export async function writeReading(options: WriteReadingOptions): Promise<Writte
     const result = await budget.spend('candidate', () => provider.synthesizeTopOfMind(input));
     const lead = check(result).lead;
     return { result, chosen: 'single', candidates: 1, viable: lead ? 1 : 0, score: null, rejectedLeadKeys,
-      surfaced: { angle: null, revised: false, scores: null, beat: [], saveIds: lead ? [...new Set(savesFor(lead))] : [] } };
+      surfaced: { angle: null, revised: false, scores: null, beat: [], saveIds: lead ? [...new Set(savesFor(lead))] : [] }, couldLead: [] };
   }
 
   // readingDraftsRun answered for the judge: it is there from here on.
@@ -231,13 +235,16 @@ export async function writeReading(options: WriteReadingOptions): Promise<Writte
     const mine = new Set([row.lead, ...row.others].map(entry => entry.body));
     const pool = [...cleared.values()].sort((a, b) => b.score - a.score);
     const own = cleared.get(row.key);
-    for (const lead of own ? [own, ...pool] : pool) {
+    const stood: Array<{ published: TopOfMindSynthesisResult; lead: (typeof pool)[number] }> = [];
+    for (const lead of own ? [own, ...pool.filter(line => line !== own)] : pool) {
       const lines = [lead.entry];
       for (const { entry } of pool) if (lines.length <= READING_OTHER_LINES && !lines.some(line => sameThought(line.body, entry.body))) lines.push(entry);
       const published = { ...result, entries: [...result.entries.filter(entry => !mine.has(entry.body)), ...lines] };
-      if (check(published).lead?.body === lead.entry.body) return { published, lead };
+      if (check(published).lead?.body === lead.entry.body) stood.push({ published, lead });
     }
-    return null;
+    /* The first that may lead is what is published, as before; the rest are
+       only named beside it. */
+    return stood[0] ? { ...stood[0], couldLead: stood.map(({ lead }) => ({ entry: lead.entry, score: lead.score })) } : null;
   };
   const finish = (result: TopOfMindSynthesisResult, chosen: WrittenReading['chosen'], score: number | null = null): WrittenReading => {
     const winner = decided.find(row => row.candidate.result === result), row = winner?.candidate ?? viable.find(each => each.result === result);
@@ -249,7 +256,7 @@ export async function writeReading(options: WriteReadingOptions): Promise<Writte
     return { result: stands?.published ?? result, chosen: outcome, candidates: written.length, viable: viable.length, score: stands?.lead.score ?? score, rejectedLeadKeys,
       surfaced: { ...label(stands?.lead.from ?? result), scores: stands ? { ...stands.lead.scores } : winner ? { ...winner.verdict.scores } : null,
         beat: decided.filter(each => stands ? each.candidate.lead !== stands.lead.entry : each !== winner).map(row => ({ ...label(row.candidate.result), scores: { ...row.verdict.scores } })),
-        saveIds: lead ? [...new Set(savesFor(lead))] : [] } };
+        saveIds: lead ? [...new Set(savesFor(lead))] : [] }, couldLead: stands?.couldLead ?? [] };
   };
   // Preserve the deterministic reasons for the existing publication repair.
   if (!viable.length) return finish(written[0]!, 'candidate');
