@@ -9,7 +9,7 @@
  * reading stands. AT MOST ONCE A DAY: when the writer again finds nothing it
  * can state, the next look waits, so this can never become a loop of calls.
  */
-import { asksOrOffers } from '../../../web/src/lib/line-asks.js';
+import { asksOrOffers } from './line-asks.js';
 
 interface StandingLine { body: string; dismissedAt: Date | null; lockedAt: Date | null; pinnedAt: Date | null }
 

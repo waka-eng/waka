@@ -16,7 +16,7 @@ import type {
   TopOfMindSynthesisResult,
 } from './model-provider.js';
 import { readingWords, sameStem } from './top-of-mind-quality.js';
-import { asksOrOffers } from '../../../web/src/lib/line-asks.js';
+import { asksOrOffers } from './line-asks.js';
 
 /** Candidate readings written per refresh before the judge chooses. */
 export const TOP_OF_MIND_CANDIDATES = 2;
