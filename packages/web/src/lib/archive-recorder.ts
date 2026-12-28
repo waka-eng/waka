@@ -313,6 +313,14 @@ export function useArchiveRecorderContext(): ArchiveRecorder {
   return recorder;
 }
 
+/** What Trash in Settings owes a recording when its note comes back, or goes
+    for good (`unforget`, `drop`). Settings is also drawn on pages with no
+    recorder above it, where there is no clip to tell. */
+export function useRestoredClips(): Pick<ArchiveRecorder, "unforget" | "drop"> {
+  return useContext(RecorderContext) ?? NO_CLIPS;
+}
+const NO_CLIPS = { unforget: () => undefined, drop: () => undefined };
+
 /** What `Home` needs from the archive's recorder, and nothing that ticks. */
 export function useArchiveClips(): ArchiveClips {
   const clips = useContext(ClipsContext);

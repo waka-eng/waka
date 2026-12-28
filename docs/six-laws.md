@@ -877,6 +877,19 @@ person gave the file. A camera's or a phone's own file name ("IMG_4001.jpg",
 is neither the picture stands alone: an empty row is better than a made-up
 line. Held by `test/saves-rows.test.tsx`.
 
+2026-12-28, the founder on a phone, *"I just feel like the settings section
+can be even better. I don't know how to explain, but it just feels really
+ugly"*, with *"simple design is best design"*: nine rows of one weight, from
+a person's own things to a key for a program, and the name and address
+twice, as a row and again behind it. The person is the page's title now, the
+name changed where it stands; three short groups by what somebody came for;
+and what is read once or by few (how it works, terms, privacy, developer) is
+four quiet words at the foot. Six layouts were drawn at both widths first.
+**When every row weighs the same, none has been placed.** Replaced:
+"Settings is one list of rows" (2026-12-26); "Developer is a row of the
+list" (SET-08, 2026-12-27); the name, address and language as fields of
+Account (2026-12-26).
+
 ## Law 5 — The product is one material, and every surface wears it
 
 > *"Speech bubble doesn't match the grainy texture of the character and the product"*
@@ -1655,6 +1668,24 @@ deploy check opens it (`tools/e2e/dev-generation.ts`); `/days` is left
 because a ruling set it aside and says it still answers
 (`lib/page-menu.ts`). Held by `test/old-addresses.test.ts`.
 
+2026-12-28, the founder on a phone, *"after I click on the first section,
+like my name and email, the next page, it's not consistent. Like this one
+changes size, so it feels weird"*: measured at 390, rows were 44, 45, 55, 60,
+62, 65, 66 and 69px by page, the first group's top moved, and Account's grew
+from 329 to 374px about 60ms after it was drawn, when the passkeys came.
+Every settings page is drawn by one frame now (`SettingsFrame`): title at 20,
+a quiet line at 48 whose room is kept when it is empty, the first card at 84,
+rows of 56, the way out at one place; what a page needs is asked for when
+Settings opens. `test/settings-one-frame.test.tsx` finds every page by
+pressing and holds it to that. **Sharing a style is not sharing a frame: if
+a page can lay itself out, it will.** Replaced: a device's and a passkey's
+word at the row's end (SET-02, SET-04, SET-05, 2026-12-27; the row asks now,
+and a passkey is no longer removed on one press); "Disconnect" for a device
+(it is Sign out, as its question says); How WAKA works as rows (SET-02);
+Trash from Settings in the saves' sheet (2026-11-27; the sheet's own Trash
+stays). Where else to look: Principles, past chats and the week each still
+lay out their own title.
+
 ## Law 6 — Nothing moves unless the user moved it, and nothing is measured once
 
 > *"the page just feels unbalanced to my eyes"*
@@ -2101,6 +2132,21 @@ the past-chats row's menu shares the class and opens downward from a row,
 which is right there, and was not changed.
 
 ---
+
+2026-12-28, the founder on a phone, *"Some of these are dead ends, such as
+like bring from a different app"*: the row closed Settings and had the
+creature ask in its bubble, and the bubble says a reading, a first guess and
+a forming pattern before that ask, so for anybody who had one the press did
+nothing at all. Bringing in is a page now, finished where it begins:
+screenshots, files, or a copied link or words pasted in, then "Saved" and
+the way to see it. It promises no connection to another app, and no share
+menu on an iPhone, because neither exists. The others found by pressing
+every row: my data never said it had arrived; Change password was offered to
+accounts with none; the English legal text left for a page with no way back;
+How WAKA works had nothing to do on it; Developer offered a phone a step only
+a computer can finish; an empty Trash was a press. **A row is finished when
+the person is, on the device in their hand.** Replaced: "Settings closes and
+the creature asks again" (principles-as-context, Phase 5).
 
 ## Law 9 — A feature the founder cannot exercise is not shipped
 

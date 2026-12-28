@@ -48,13 +48,19 @@ const base: SettingsPanelProps = {
 async function render(props: Partial<SettingsPanelProps>): Promise<void> {
   await act(async () => root.render(<SettingsPanel {...base} {...props} />));
 }
-/* Name, language, password, devices and Delete account sit behind the one
-   Account row now (founder, 2026-11-27: "use more progressive disclosure"). */
+/* Devices, password, passkeys and Delete account sit behind the one Account
+   row (founder, 2026-11-27: "use more progressive disclosure"). The name and
+   the language stand on the first page since 2026-12-28: the name is the
+   page's title and is changed there, the language is its first row. */
 async function renderAccount(props: Partial<SettingsPanelProps>): Promise<void> {
   await render(props);
   const row = host.querySelector<HTMLButtonElement>('button[data-settings-target="account"]');
   if (!row) throw new Error("Settings has no Account row");
   await act(async () => row.click());
+}
+async function renderNaming(props: Partial<SettingsPanelProps>): Promise<void> {
+  await render(props);
+  await act(async () => host.querySelector<HTMLButtonElement>("button[data-settings-name]")!.click());
 }
 
 const nameField = () => host.querySelector<HTMLInputElement>("input[autocomplete='name']")!;
@@ -73,14 +79,14 @@ afterEach(async () => {
 });
 
 it("keeps the name field typeable while its own write is in flight", async () => {
-  await renderAccount({ nameBusy: true });
+  await renderNaming({ nameBusy: true });
   expect(nameField().disabled).toBe(false);
   expect(nameField().getAttribute("aria-busy")).toBe("true");
   expect(languageField().disabled, "a name write does not lock the language").toBe(false);
 });
 
 it("locks only the language while the language is being written", async () => {
-  await renderAccount({ localeBusy: true });
+  await renderNaming({ localeBusy: true });
   expect(languageField().disabled).toBe(true);
   expect(nameField().disabled).toBe(false);
 });
@@ -124,18 +130,27 @@ it("offers an owned JSON export and releases the temporary file URL on close", a
   const fetchMock = vi.fn(async (_input: RequestInfo | URL) => new Response(JSON.stringify({ export: { profile: { name: "Synthetic" } } })));
   vi.stubGlobal("fetch", fetchMock);
   try {
+    /* 2026-12-28 (founder: "Some of these are dead ends"): the row opens a
+       page that says what is in the file, and its one act makes it, hands it
+       over and says so. It was a row that downloaded in its own place and
+       never said it had. */
     await render({});
+    await act(async () => host.querySelector<HTMLButtonElement>('button[data-settings-target="data"]')!.click());
+    expect(host.textContent).toContain("The photos and files themselves aren’t in it.");
     /* One press downloads (founder, 2026-11-27: "it's just like stuck here
        ... I don't get the purpose of this"). */
     const started = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-    const prepare = [...host.querySelectorAll("button")].find(button => button.textContent === "Download my data");
+    const prepare = [...host.querySelectorAll("button")].find(button => button.textContent === "Save the file");
     expect(prepare).toBeDefined();
     await act(async () => prepare?.click());
-    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/export");
+    /* Settings reads how the person signs in when it opens; the export is its own call. */
+    expect(fetchMock.mock.calls.filter(call => call[0] === "/api/export")).toHaveLength(1);
     expect(download).toHaveBeenCalledOnce();
     expect(started, "the download did not start on the one press").toHaveBeenCalledOnce();
+    const link = started.mock.contexts[0] as HTMLAnchorElement;
+    expect([link.download, link.getAttribute("href")]).toEqual(["waka-profile.json", "blob:test-profile-export"]);
+    expect(host.querySelector("[data-export]")?.textContent, "nothing says it arrived").toBe("Save the fileDownloaded");
     started.mockRestore();
-    expect(host.querySelector('a[download="waka-profile.json"]')?.getAttribute("href")).toBe("blob:test-profile-export");
     await act(async () => root.render(null));
     expect(release).toHaveBeenCalledWith("blob:test-profile-export");
   } finally {
@@ -184,7 +199,8 @@ it("clears both fields when a password change is confirmed", async () => {
 it("opens How WAKA works as a Settings page, and Back returns to Settings", async () => {
   const onClose = vi.fn();
   await render({ onClose });
-  const row = [...document.querySelectorAll<HTMLButtonElement>(".waka-settings-row")].find(button => button.textContent?.includes("How WAKA works"));
+  /* A quiet word at the first page's foot since 2026-12-28, not a row. */
+  const row = document.querySelector<HTMLButtonElement>('button[data-settings-target="info"]');
   expect(row, "Settings has no How WAKA works row").toBeTruthy();
   await act(async () => row!.click());
   expect(document.querySelector(".waka-surface-title")?.textContent).toBe("How WAKA works");
@@ -192,20 +208,22 @@ it("opens How WAKA works as a Settings page, and Back returns to Settings", asyn
   const back = document.querySelector<HTMLButtonElement>(".waka-surface-back")!;
   expect(back.textContent).toBe("Back");
   await act(async () => back.click());
-  expect(document.querySelector(".waka-surface-title")?.textContent).toBe("Settings");
+  /* The first page's title is the person's own name (2026-12-28). */
+  expect(document.querySelector(".waka-surface-title")?.textContent).toBe("Someone");
   expect(onClose, "Back closed Settings instead of going back").not.toHaveBeenCalled();
 });
 
 /* 2026-12-27 (desktop audit, SET-08: "a row is one line"). The switch stood
    on the overview with two lines of what is shared under it. The overview
    has one row, Introductions, and its page holds the same sentence and the
-   same switch together. Not a word of the sentence changed. */
+   same switch together. Not a word of the sentence changed.
+   2026-12-28: the row stands on Account, with whether it is on at its end. */
 const introRow = () => host.querySelector<HTMLButtonElement>('button[data-settings-target="intro"]');
 const introSwitch = () => host.querySelector<HTMLButtonElement>(".waka-settings-list > button[aria-pressed]");
 it("turns introductions on and off on their own page, beside what is shared, and shows the row while they are on even where they are not offered", async () => {
   vi.mocked(fetchIntroductions).mockResolvedValueOnce({ available: true, consent: { enabled: false, answered: true }, offerConsent: false, introduction: null });
-  await render({});
-  expect(introRow()?.textContent).toBe("Introductions");
+  await renderAccount({});
+  expect(introRow()?.textContent).toBe("IntroductionsOff");
   expect(host.textContent, "the overview still carries a paragraph").not.toContain("Only light and one line");
   await act(async () => introRow()!.click());
   expect(introSwitch()?.textContent).toBe("Turn on introductions");
@@ -216,19 +234,19 @@ it("turns introductions on and off on their own page, beside what is shared, and
   await act(async () => root.unmount());
   root = createRoot(host);
   vi.mocked(fetchIntroductions).mockResolvedValueOnce({ available: false, consent: { enabled: true, answered: true }, offerConsent: false, introduction: null });
-  await render({});
+  await renderAccount({});
   expect(introRow(), "withdrawing never depends on the feature being offered").not.toBeNull();
   await act(async () => introRow()!.click());
   expect(introSwitch()?.textContent).toBe("Turn off introductions");
   await act(async () => root.unmount());
   root = createRoot(host);
-  await render({});
+  await renderAccount({});
   expect(introRow(), "not offered and off: no row").toBeNull();
 });
 
 it("rereads introductions when home flips the switch, so the page never offers the act just done", async () => {
   vi.mocked(fetchIntroductions).mockResolvedValueOnce({ available: true, consent: { enabled: true, answered: true }, offerConsent: false, introduction: null });
-  await render({});
+  await renderAccount({});
   await act(async () => introRow()!.click());
   expect(introSwitch()?.textContent).toBe("Turn off introductions");
   vi.mocked(fetchIntroductions).mockResolvedValueOnce({ available: true, consent: { enabled: false, answered: true }, offerConsent: false, introduction: null });
@@ -251,27 +269,42 @@ it("names nothing with the words it already shows, on the overview or the accoun
   expect(host.querySelector("label select[aria-label]"), "a menu inside its label takes the label's name").toBeNull();
 });
 
-/* ONE LIST (founder, 2026-12-26: "Every single text and design component
-   must earn its place so we strip out anything not absolutely necessary").
-   2026-12-27 (desktop audit, SET-08): Developer is a row of that list, not
-   a 13px grey word hung under it ("ends in the quiet Developer row" was the
-   ruling this replaces); Sign out, the way out, closes the list. */
-it("is one list with no headings, keeps every control, and Developer is a row of it, which opens", async () => {
-  for (const locale of ["en-US", "ko-KR"] as const) {
-    let opened = 0;
-    await render({ locale, onDeveloper: () => { opened += 1; }, onOpenTrash: () => undefined, onBringIn: () => undefined });
-    expect(host.querySelectorAll("h3").length, "a heading is back").toBe(0);
-    expect(host.querySelectorAll(".waka-settings-list").length).toBe(1);
-    const rows = [...host.querySelectorAll(".waka-settings-list .waka-settings-row")].map((row) => row.textContent);
-    expect(rows).toEqual(locale === "en-US"
-      ? ["Someonesomeone@example.test", "Download my data", "Bring in inspirations from other apps", "Trash", "How WAKA works", "Terms of Service", "Privacy Policy", "Developer", "Sign out"]
-      /* 2026-12-27, decision 8: the Korean legal rows lost "(영문)"; a Korean reader is shown the marked translation. */
-      : ["Someonesomeone@example.test", "내 데이터 받기", "다른 앱에 저장한 것 가져오기", "휴지통", "WAKA 사용법", "이용약관", "개인정보 처리방침", "개발자", "로그아웃"]);
-    expect(host.querySelectorAll("button:not(.waka-settings-row):not(.waka-surface-back)").length, "something pressable stands outside the list").toBe(0);
-    expect(host.querySelectorAll(".waka-settings-list p").length, "a paragraph stands in the overview's list").toBe(0);
-    const developer = host.querySelector<HTMLButtonElement>("[data-settings-developer]")!;
-    expect(developer.classList.contains("waka-settings-row")).toBe(true);
-    await act(async () => developer.click());
-    expect(opened).toBe(1);
-  }
+/* THREE SHORT GROUPS AND A QUIET FOOT (founder, 2026-12-28: "I just feel
+   like the settings section can be even better"). REPLACES "is one list with
+   no headings, and Developer is a row of it" (2026-12-26 and SET-08,
+   2026-12-27). What that case held is held still: no heading, every control
+   there, no paragraph among the rows. */
+it("is the person, three groups with no headings and four quiet words, and keeps every control", async () => {
+  const bringIn = { state: "idle" as const, trouble: [], onPhotos: () => undefined, onFiles: () => undefined, onWords: async () => undefined, onSaves: () => undefined };
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ deleted: [], passkeys: [] })));
+  try {
+    for (const locale of ["en-US", "ko-KR"] as const) {
+      await render({ locale, bringIn, activeProfileId: "p" });
+      expect(host.querySelectorAll("h3").length, "a heading is back").toBe(0);
+      expect(host.querySelector("h2")?.textContent).toBe("Someone");
+      expect(host.querySelector(".waka-settings-line")?.textContent).toBe("someone@example.test");
+      const words = (node: Element) => { const copy = node.cloneNode(true) as Element; copy.querySelector("select")?.remove(); return copy.textContent; };
+      expect([...host.querySelectorAll(".waka-settings-list")].map((list) => [...list.children].map(words))).toEqual(locale === "en-US"
+        ? [["LanguageEnglish", "Account"], ["Bring in from other apps", "TrashEmpty", "Download my data"], ["Sign out"]]
+        : [["언어한국어", "계정"], ["다른 앱에서 가져오기", "휴지통비어 있어요", "내 데이터 받기"], ["로그아웃"]]);
+      expect([...host.querySelectorAll(".waka-settings-foot > button")].map((b) => b.textContent)).toEqual(locale === "en-US"
+        ? ["How it works", "Terms", "Privacy", "Developer"] : ["사용법", "이용약관", "개인정보 처리방침", "개발자"]);
+      expect(host.querySelectorAll(".waka-settings-list p").length, "a paragraph stands among the rows").toBe(0);
+    }
+  } finally { vi.unstubAllGlobals(); }
+});
+
+/* The name is changed where it stands (2026-12-28). It saves itself as it is
+   typed, so Done and Enter only put the field away. */
+it("changes the name in the title's own place", async () => {
+  const names: string[] = [];
+  await renderNaming({ onName: (value) => { names.push(value); } });
+  expect(nameField().closest("h2"), "the name is changed somewhere else").not.toBeNull();
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(nameField(), "New");
+    nameField().dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(names).toEqual(["New"]);
+  await act(async () => nameField().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+  expect(nameField()).toBeNull();
 });

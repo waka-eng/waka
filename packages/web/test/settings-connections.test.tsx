@@ -13,18 +13,19 @@ beforeEach(()=>{globalThis.IS_REACT_ACT_ENVIRONMENT=true;host=document.createEle
  vi.stubGlobal('fetch',vi.fn(async(input,init)=>{const path=String(input),method=init?.method??'GET';requests.push({path,method});if(method==='GET'&&failRead||method==='DELETE'&&failDelete)return Response.json({error:'Offline'},{status:500});return Response.json(method==='GET'?{sessions:rows}:{id:path.split('/').at(-1),endedCurrent:false});}));
 });
 afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals();});
+/* 2026-12-28 (founder: "it's not consistent"): the row itself asks, and the word is Sign out, as the question says; it was a "Disconnect" at the row's end. */
 /* Signed-in devices sits on the Account page (founder, 2026-11-27: "use more progressive disclosure"). */
 async function open(){await act(async()=>root.render(<SettingsPanel {...props}/>));await act(async()=>host.querySelector<HTMLButtonElement>('button[data-settings-target="account"]')!.click());await act(async()=>button('Signed-in devices').click());}
 it('lists devices from retained credentials without selecting or managing profiles',async()=>{
  await open();expect(host.textContent).toContain('Work laptop');expect(host.textContent).toContain('Other laptop');expect(host.textContent).not.toMatch(/Secret|Agent profiles|Set up MCP/);expect(host.querySelectorAll('[data-session]')).toHaveLength(2);
 });
 it('requires confirmation and disconnects only one device without profile writes',async()=>{
- await open();await act(async()=>button('Disconnect Work laptop').click());expect(requests.filter(r=>r.method==='DELETE')).toEqual([]);
- await act(async()=>button('Disconnect Work laptop').click());expect(requests.filter(r=>r.method==='DELETE')).toEqual([{path:'/api/sessions/legacy-one',method:'DELETE'}]);expect(host.textContent).toContain('Other laptop');expect(requests.some(r=>r.path.includes('/profiles'))).toBe(false);
+ await open();await act(async()=>button('Work laptop').click());expect(requests.filter(r=>r.method==='DELETE')).toEqual([]);
+ await act(async()=>button('Sign out Work laptop').click());expect(requests.filter(r=>r.method==='DELETE')).toEqual([{path:'/api/sessions/legacy-one',method:'DELETE'}]);expect(host.textContent).toContain('Other laptop');expect(requests.some(r=>r.path.includes('/profiles'))).toBe(false);
 });
 it('keeps failed revocation recoverable and its credential on screen',async()=>{
- await open();failDelete=true;await act(async()=>button('Disconnect Work laptop').click());await act(async()=>button('Disconnect Work laptop').click());expect(host.textContent).toContain('Work laptop');expect(host.querySelector('[role="alert"]')).not.toBeNull();
- failDelete=false;await act(async()=>button('Disconnect Work laptop').click());expect(host.querySelectorAll('[data-session]')).toHaveLength(1);
+ await open();failDelete=true;await act(async()=>button('Work laptop').click());await act(async()=>button('Sign out Work laptop').click());expect(host.textContent).toContain('Work laptop');expect(host.querySelector('[role="alert"]')).not.toBeNull();
+ failDelete=false;await act(async()=>button('Sign out Work laptop').click());expect(host.querySelectorAll('[data-session]')).toHaveLength(1);
 });
 /* 2026-12-27 (desktop audit, SET-02): the standing "Refresh" word is gone; the page reads on open, and a failed read carries Try again in its own line. */
 it('distinguishes failure from empty and reads again from the trouble line',async()=>{

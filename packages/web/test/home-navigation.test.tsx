@@ -99,11 +99,13 @@ it.each([0, 60])('keeps Saves reachable through archive deletion and restore, wi
     /* Trash is in Settings now (founder, 2026-11-26: "put trash in profile"). */
     await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Settings"]')!.click()); await settle();
     await act(async () => [...document.querySelectorAll<HTMLButtonElement>('.waka-settings-row')].find(row => row.textContent?.replace('›', '').trim() === 'Trash')!.click()); await settle();
-    /* It rises as the bar's sheet does (founder, 2026-11-27). */
-    expect(world.container.querySelector('.waka-days-card'), 'Trash opened as a page, not the days card').not.toBeNull();
-    /* Restore is a row of the deleted save's own ⋯ (audit TRASH-01, 2026-12-27). */
-    await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-shelf .waka-rail-item .waka-row-more')!.click());
-    await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-shelf [role="menu"] [data-row-restore]')!.click());
+    /* A page of Settings' own frame (founder, 2026-12-28: "the next page,
+       it's not consistent"). REPLACES "it rises as the bar's sheet does"
+       (2026-11-27), which left Settings for another ground and came back. */
+    expect(world.container.querySelector('.waka-account [data-settings-frame] h2')?.textContent).toBe('Trash');
+    expect(world.container.querySelector('.waka-days-card'), 'Trash left Settings').toBeNull();
+    await act(async () => world.container.querySelector<HTMLButtonElement>('[data-trash-row="loaded"]')!.click());
+    await act(async () => world.container.querySelector<HTMLButtonElement>('[data-trash-restore]')!.click()); await settle();
     expect(restoreMock).toHaveBeenCalledWith('loaded', { profile: VIEWER_ID });
     await navigate('/');
     expect(count()).toBe('saves');
