@@ -146,6 +146,9 @@ export async function writeHunchForProfile(db: Db, provider: Pick<ModelProvider,
   const material = await loadHunchInput(db, input.profileId);
   if (!material) return 'skipped';
   const result = await provider.writeHunch(material);
+  /* Several thoughts in one call, the best marked first (`parseHunchDrafts`,
+     2026-12-28); when even that one is under the bar there is no guess. */
+  if (result.belowBar) return 'skipped';
   return db.transaction(async (tx) => {
     await lockProfileHunches(tx, input.profileId);
     await input.beforeCommit?.(tx);

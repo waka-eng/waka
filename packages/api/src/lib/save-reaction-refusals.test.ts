@@ -24,7 +24,25 @@ describe('a refused line says which check refused it', () => {
     expect(judge('One chair, by the hour.', 'chair', ['not-offered'])).toEqual({ refused: 'uncited_save' });
     expect(judge(`One chair. ${'Small on purpose, and quiet, and yours. '.repeat(8)}`)).toEqual({ refused: 'too_long' });
     expect(judge('의자 하나, 시간 단위로.')).toEqual({ refused: 'wrong_language' });
-    expect(judge('By the hour. Small on purpose?', 'studio')).toEqual({ refused: 'anchor_unused' });
+    /* Since 2026-12-28 any content word of the save is enough, not only the anchor's. */
+    expect(judge('Small things can wait.', 'studio')).toEqual({ refused: 'anchor_unused' });
+  });
+
+  /* A held-out reading, 2026-12-28: the opening sentence named "2호점", its
+     digit was refused, and "자리가 많으면 ... 으니까요." was said alone. */
+  it('never says what is left when the sentence it leaned on was cut', () => {
+    expect(judge('Would the 2nd chair pay for itself? One chair may be the point.')).toEqual({ refused: 'nothing_left' });
+    expect(judge('One chair may be the point. Would the 2nd pay for itself?')).toEqual({ line: 'One chair may be the point.', connectsTo: [] });
+  });
+
+  /* A reviewer's probe, 2026-12-28: "time" is in the save and says nothing about it. */
+  it('is not about a save through a word any save might hold, in either language', () => {
+    const potter = { ground: 'A potter in Icheon who fires her kiln only at night, when there is time to be alone.', recent: [], preferredLocale: 'en-US' as const };
+    expect(judgeSaveReaction({ line: 'Maybe you could give yourself more time this week.', anchor: 'potter', connectsTo: [] }, potter)).toEqual({ refused: 'anchor_unused' });
+    expect(judgeSaveReaction({ line: 'Maybe a kiln at night needs nobody else.', anchor: 'potter', connectsTo: [] }, potter)).not.toHaveProperty('refused');
+    const korean = { ground: '밤에만 가마에 불을 때는 도예가. 혼자 있는 시간이 필요해서래요.', recent: [], preferredLocale: 'ko-KR' as const };
+    expect(judgeSaveReaction({ line: '이번 주에는 나를 위한 시간을 조금 더 내보면 어때요?', anchor: '도예가', connectsTo: [] }, korean)).toEqual({ refused: 'anchor_unused' });
+    expect(judgeSaveReaction({ line: '가마에 불을 때는 날이 쉬는 날일지도 몰라요.', anchor: '도예가', connectsTo: [] }, korean)).not.toHaveProperty('refused');
   });
 
   it('refuses in gateSaveReaction exactly when it names a reason', () => {

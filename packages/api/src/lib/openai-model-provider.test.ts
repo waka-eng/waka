@@ -37,11 +37,11 @@ const cases:Array<[string,(p:ModelProvider)=>Promise<unknown>,unknown,string?,nu
   ['hunch',p=>p.writeHunch!({...locale,saves:[{id:'a',text:'',prompt:null,material:'Image: a smaller test on the workbench.'}],declined:[]}),
     {hunch:'You kept the smaller test, not the finished one.',inspirationIds:['a']},'gpt-6.1-sol'],
   ['save reaction',p=>p.reactToSave!({...locale,save:{id:'a',savedOn:'2026-11-28',material:source.text},recent:[],earlierCount:0}),
-    {line:'Small tests can make the next choice clearer.',anchor:'small tests',connectsTo:[],readings:[],ask:null},'gpt-6.1-terra',600],
+    {line:'Small tests can make the next choice clearer.',anchor:'small tests',connectsTo:[],readings:[],ask:null},'gpt-6.1-terra',1500],
   // The reviewer and the reading judge run on the strong model, at low effort (2026-11-28).
   ['publication review',p=>p.reviewTopOfMind({...locale,entries:[],inspirations:[]}),{entries:[]},'gpt-6.1-sol',2400],
   ['reading judge',p=>p.judgeTopOfMindCandidates!({...locale,candidates:[{body:'A reading.',saveIds:['a']}],saves:[{id:'a',material:'saved 2026-11-01 · note'}]}),
-    {candidates:[{index:0,next:4,stance:3,new:3,matters:2,evidenced:4,clear:4,inventsFacts:false,reasons:[]}]},'gpt-6.1-sol',1600],
+    {candidates:[{index:0,next:4,stance:3,new:3,matters:2,evidenced:4,clear:4,inventsFacts:false,reasons:[]}]},'gpt-6.1-sol',2000],
   // Principles and their grounding run on the strong model (2026-12-09): on the
   // same saves the everyday model proposed one principle in nine tries, Sol nine.
   ['principles',p=>p.distillPrinciples({...profile,signals:[],currentPrinciples:[],currentEntries:[]}),{candidates:[]},'gpt-6.1-sol'],

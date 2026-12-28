@@ -2993,6 +2993,8 @@ stay. On a small phone the name's page left its top empty and pushed the way
 out under the foot (law 3); the creature rises there. Held by
 `test/conversation-opening.test.tsx`.
 
+2026-12-28, "keep exploring and iterating to make new 100% or close to it" (law 12, WAKA's written lines). A line gives its reason in the same sentence, three thoughts are written and read back in one call, and only a line read against the bar reaches home. The readings, what was missed, and the rulings replaced are in `docs/goals/lines-worth-reading.md`, "Round two".
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

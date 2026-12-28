@@ -15,7 +15,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 import type { AuthEnv } from './middleware.js';
 import { setDefaultModelProviderForTests, type ModelProvider, type SaveReactionInput, type SaveReactionResult } from './model-provider.js';
-import { buildSaveReactionRequest } from '../queue/gemini.js';
+import { buildSaveReactionRequest, parseSaveReaction } from '../queue/gemini.js';
 import { drainBackgroundJobs, enqueueSaveReaction, settleReactionAfterFailedRead } from './queue.js';
 import { createInspirationsRoutes } from '../routes/inspirations.js';
 import { loadSaveReactionInput, readSaveReaction, readUnsaidReaction, transientReactionFailure, writeSaveReaction } from './save-reactions.js';
@@ -793,11 +793,14 @@ describe('right after a save: the earlier save itself, or nothing', () => {
   const line = 'A potter firing her kiln at night.';
   const write = (p: Awaited<ReturnType<typeof person>>, id: string) => writeSaveReaction(t.db as never, provider, { profileId: p.profileId, inspirationId: id });
 
-  it('leads with the earlier save and the one line why, and never the reaction line or a question beside it', async () => {
+  /* NEW RULING (2026-12-28, lines worth reading): the line that only names
+     what two saves share is said when no thought passed; until then it also
+     stood over a thought about this save alone. */
+  it('with no thought that passed, leads with the earlier save and the one line why, and never a question beside it', async () => {
     const p = await person();
     const baker = await save(p.profileId, BAKER, '2026-11-01T12:00:00Z');
     const now = await save(p.profileId, POTTER, '2026-12-20T12:00:00Z');
-    react.mockResolvedValue({ line, connectsTo: [], readings: ['Working alone', 'The night hours'],
+    react.mockResolvedValue({ line: 'Nice find!', anchor: 'potter', connectsTo: [], readings: ['Working alone', 'The night hours'],
       ask: { question: 'The potter alone, or the kiln at night?', options: ['Working alone', 'The night hours'] }, links: [{ to: baker, line: WHY }] });
     expect(await write(p, now)).toBe('written');
     expect(react).toHaveBeenCalledTimes(1);
@@ -847,7 +850,7 @@ describe('right after a save: the earlier save itself, or nothing', () => {
     expect(await write(p, now)).toBe('written');
     expect(await p.served(now)).toEqual({ phase: 'ready', outcome: null, link: null, thought: line, ask: null });
     const next = await save(p.profileId, POTTER, '2026-12-20T12:00:01Z');
-    react.mockResolvedValue({ line, connectsTo: [], links: [{ to: today, line: WHY }, { to: old, line: WHY }] });
+    react.mockResolvedValue({ line: 'Nice find!', anchor: 'potter', connectsTo: [], links: [{ to: today, line: WHY }, { to: old, line: WHY }] });
     expect(await write(p, next)).toBe('written');
     expect((await p.served(next)).link?.save.id).toBe(old);
   });
@@ -885,6 +888,45 @@ describe('right after a save: the earlier save itself, or nothing', () => {
     react.mockResolvedValue({ line, connectsTo: [], links: [], next: ['Why did you save the potter?', 'What do you think of the potter?'] });
     expect(await write(p, other)).toBe('written');
     expect(await p.served(other)).toMatchObject({ thought: line }); expect(await p.served(other)).not.toHaveProperty('asks');
+  });
+
+  it('says the best marked of three thoughts, with its own questions; says nothing, and asks nothing more, when every one is marked under the bar (2026-12-28)', async () => {
+    const p = await person(), now = await save(p.profileId, POTTER, '2026-12-20T12:00:00Z');
+    const mark = (level: number) => ({ doubt: 'a doubt', new: level, holds: level, matters: level, clear: level });
+    const draft = (line: string, next: string[]) => ({ after: 'So maybe', line, anchor: 'potter', connectsTo: [], next });
+    const best = 'Maybe the potter fires alone at night because nobody asks yet.', asks = ['Who would pass by the potter at that hour?', 'What would the potter lose with a visitor?'];
+    const drafts = [draft('Maybe the potter would teach one person at the kiln.', []), draft(best, asks)];
+    const model = { reactToSave: vi.fn(async () => parseSaveReaction({ drafts, checks: [mark(3), mark(4)] })) };
+    expect(await writeSaveReaction(t.db as never, model, { profileId: p.profileId, inspirationId: now })).toBe('written');
+    expect(await p.served(now)).toMatchObject({ thought: best, asks });
+    const other = await save(p.profileId, POTTER, '2026-12-21T12:00:00Z');
+    model.reactToSave.mockClear(); model.reactToSave.mockImplementation(async () => parseSaveReaction({ drafts, checks: [mark(2), { ...mark(5), holds: 2 }] }));
+    expect(await writeSaveReaction(t.db as never, model, { profileId: p.profileId, inspirationId: other })).toBe('refused');
+    expect(model.reactToSave, 'a call the save did not cost before').toHaveBeenCalledTimes(1);
+    /* With an earlier save to lead with, that is what they get, still in one call. */
+    const baker = await save(p.profileId, BAKER, '2026-11-01T12:00:00Z'), third = await save(p.profileId, POTTER, '2026-12-22T12:00:00Z');
+    model.reactToSave.mockClear(); model.reactToSave.mockImplementation(async () => parseSaveReaction({ drafts, checks: [mark(2), mark(2)], links: [{ to: baker, line: WHY }] }));
+    expect(await writeSaveReaction(t.db as never, model, { profileId: p.profileId, inspirationId: third })).toBe('written');
+    expect(model.reactToSave).toHaveBeenCalledTimes(1);
+    expect(await p.served(third)).toMatchObject({ outcome: 'link_with_why', link: { why: WHY, save: { id: baker } } });
+  });
+
+  /* The write chose by its own rule and the read refused by another, so the
+     line was never shown and the link it replaced was gone (review, 2026-12-28). */
+  it('never stores a thought the read would refuse: the next one that is shown, else the earlier save', async () => {
+    const p = await person();
+    const baker = await save(p.profileId, BAKER, '2026-11-01T12:00:00Z');
+    const bare = { line: 'Who else is awake when the potter fires?', anchor: 'potter', connectsTo: [] };
+    const again = { line: 'A potter who fires her kiln only at night, alone.', anchor: 'potter', connectsTo: [] };
+    const good = { line: 'Maybe the potter would teach one person at the kiln.', anchor: 'potter', connectsTo: [] };
+    react.mockClear();
+    for (const [at, others, seen] of [['2026-12-20T12:00:00Z', [again, good], { thought: good.line }], ['2026-12-21T12:00:00Z', [again], { outcome: 'link_with_why', link: { why: WHY } }]] as const) {
+      const now = await save(p.profileId, POTTER, at);
+      react.mockResolvedValue({ ...bare, others: [...others], links: [{ to: baker, line: WHY }] });
+      expect(await write(p, now)).toBe('written');
+      expect(await p.served(now)).toMatchObject(seen);
+    }
+    expect(react).toHaveBeenCalledTimes(2);
   });
 
   it('a link stands though the reaction line was refused, with no second ask', async () => {

@@ -127,6 +127,23 @@ it('chooses the pair before writing, writes from it, stores it, and serves exact
   expect(served.groundSaves.map(save => save.inspirationId)).toEqual([saves.rubric, saves.home]);
 });
 
+/* A second line scored 4 beside two leads scored 2. It was put in the lead, the
+   pair's own check refused it there, and the repair published a lead unread. */
+it('says nothing when only a second line cleared the bar and it cannot stand for the pair', async () => {
+  const provider = recordedProvider(input => input.angle === 'cross_context' ? GOOD : 'The rubric could ask one essay to refill a glass, as dad does.');
+  const base = provider.synthesizeTopOfMind.getMockImplementation()!;
+  const second = 'Maybe the long run along the river is where the next lesson gets planned.';
+  provider.synthesizeTopOfMind.mockImplementation(async input => { const { entries } = await base(input); return { entries: [...entries, { ...entries[0]!, body: second, citedSignalIds: [signals.run!, signals.teach!] }] }; });
+  provider.judgeTopOfMindCandidates.mockImplementation(async input => ({ candidates: input.candidates.map((row, index) => ({ index, scores: scores(row.body === second ? 4 : 2), inventsFacts: false, reasons: [] })) }));
+  const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+  try {
+    await refresh(provider, RUBRIC_MEETS_HOME);
+    expect(provider.judgeTopOfMindCandidates.mock.calls[0]![0].candidates.map(row => row.body)).toContain(second);
+    expect(assessment(info).modelCalls).toMatchObject({ total: 3, retry: 0 });
+  } finally { info.mockRestore(); }
+  expect(await liveLead()).toBeUndefined();
+});
+
 it('repairs once a lead that carries no word from each save, telling the writer why', async () => {
   const provider = recordedProvider(input => input.revision ? GOOD : THEME);
   const info = vi.spyOn(console, 'info').mockImplementation(() => {});
