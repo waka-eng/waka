@@ -1,0 +1,105 @@
+# Goal: lines worth reading
+
+Status: the bar, the target and the revert rule were written before any line was
+produced or any prompt changed (2026-12-28). Results are added below as they are taken.
+
+The founder, 2026-12-28, looking at the line on their own home: "this doesn't feel too
+impressive because what am I supposed to think or ask or do after I see this, right? It
+should either help, again, top of mind needs to help the human either ask a better next
+question, have a better next thought, have a clear, or like promote a clear next action."
+
+## The bar
+
+One person reads one line once. It passes only when every gate below holds.
+
+**Gate 1, the next move.** After one reading the person has one of these, and a stranger
+holding the line and the saves can say which one, in words that would not fit another line:
+
+- a better next **question** than the one they were holding;
+- a better next **thought**: a sharper or new idea, or something about themselves they had
+  likely not noticed, that changes how they see a choice, a belief or a direction;
+- a clear next **act**: small, doable, and already wanted in their own saves. Offered,
+  never prescribed. A task nobody in the saves wanted fails.
+
+"Huh", "that's true" and "I agree" are not moves.
+
+| Gate | Passes | Fails |
+| --- | --- | --- |
+| 1. Next move | You can write what they now ask, think or do, and it belongs to this line only. | Nothing to do with it; or the move would follow from any line. |
+| 2. New | It is in no single save. | One save said again, or two saves laid side by side. |
+| 3. Matters | It touches a choice, a belief, a relationship or a direction. | It notices the language, format, length, date, time or number of saves, or that two words appear. |
+| 4. True | Every fact is in the saves it rests on, and the reading is fair to them. | An invented fact, feeling or motive; a contradiction the saves do not hold. |
+| 5. Theirs | Put under another person's saves it would be wrong. | It would fit anyone else in the set. |
+| 6. One reading | Understood at once by a first-year student; about two lines on a phone. | A clause to untangle, an abstract noun doing the work, four lines. |
+| 7. Offered | Something noticed. | A verdict on who they are, a diagnosis, a therapist's voice, advice. |
+
+A line that is only interesting stops at gate 1. This is the difference from the six
+criteria of [wow-insights](wow-insights.md): a line can be specific, surprising,
+connective, tense, evidenced and confident, and leave the person with nothing to do.
+
+## Anchors
+
+All from invented people. The move is written after the arrow.
+
+**Pass, Korean**
+
+1. "포스터는 새벽까지 했는데, 누가 만들었냐는 말엔 과에서 만들었다고 했어요. 다음엔 내 이름을 적어 볼까요?" → act: sign the next one.
+2. "회사에 없는 건 재미가 아니라 끝일지도 몰라요. 협탁도 가게도 그날 끝이 보였어요." → question: is it the job, or never finishing?
+3. "단골이 안 떠나는 게 제일 중요하다고 들어 놓고, 투자자한테는 그 얘기를 한 줄만 썼어요." → thought: the strongest number is the one being hidden.
+4. "베이스는 드럼이 기다려 줘서 늘었는데, 방학 계획은 혼자 도서관이에요." → act: say yes to the study group.
+5. "엄마한테 숨긴 건 전과일까요, 아직 자신 없다는 마음일까요?" → question.
+6. "반가웠던 건 찌개가 아니라 옆에 누가 산다는 거였어요. 룸메 글을 지운 이유가 정말 돈이었을까요?" → question.
+
+**Pass, English**
+
+7. "You fix their tickets because it's faster. The tomatoes you saved say that's what keeps roots shallow." → thought: helping is keeping them shallow.
+8. "Leo said 'good' twice while stuck. Your old boss did the same to you." → act: tell Leo one thing you are unsure of.
+9. "You save rooms after everyone has left. Would 14 months of rooms you strike by 6am feed that, or starve it?" → question about the tour.
+10. "You can ask Grandma to tell the persimmon story again without it being a goodbye. She already does." → act: record it.
+11. "The bakery scale calms you because someone else set the number. Who sets yours?" → question.
+12. "You keep asking how to be braver on stage. Both times you were, someone was waiting for you." → thought.
+
+**Fail, Korean**
+
+13. "미국 진출을 준비하면서 목표는 영어로 적어 두었어요." Gate 3: the language of a note. Gate 1: nothing follows.
+14. "의자 하나를 4년 만든 사람을 저장하고, 포스터 글자 간격을 스무 번 바꿨어요." Gate 2: two saves side by side.
+15. "혼자 있는 시간과 함께하는 시간 사이에서 균형을 찾고 있어요." Gate 5: anyone.
+16. "완벽하지 않아도 괜찮아요. 당신은 이미 잘하고 있어요." Gate 7.
+17. "무언가를 원하는 일과 그것을 말하는 일은 같은 방향이 아닐 수도 있어요." Gate 6: true, abstract, unusable.
+18. "요즘 무슨 생각 해요?" Gate 1: a bare question that fits anyone.
+
+**Fail, English**
+
+19. "You saved three things about chairs this month." Gate 3.
+20. "You love finishing things, yet you saved an unfinished chair." Gate 4: a contradiction the saves do not hold.
+21. "Something about empty rooms keeps coming back to you." Gate 1: "huh".
+22. "You are someone who hides behind helping others." Gate 7.
+23. "Try making a weekly plan for your goals." Gate 1: a task no save wanted.
+24. "The stairwell lamp and the unpainted lease both leave something on for whoever comes next." Gate 6: pretty, and nobody can say what it means.
+
+## How it is measured
+
+- **People.** Sixteen invented people: eight to work on (`DEV_PEOPLE`), eight held out
+  (`HELD_OUT_PEOPLE`), in `packages/api/test/fixtures/lines-people`. They include Korean
+  first-year students, accounts of four to eight saves, mixed-language savers, picture and
+  link savers, and a founder with a year of saves. All written for this.
+- **Writer.** A stand-in, given exactly the instruction and material the code builds
+  (`tools/eval/lines.ts`) and nothing else. It is not the production model. A rate here
+  compares instructions; it is not how often production passes.
+- **Two judges per line**, fresh, never told which version wrote it or that versions
+  exist, lines shuffled. Each first writes the next move, then answers every gate, then
+  names any other person in the packet the line would fit. A line passes when both judges
+  pass it on every gate. Agreement is the share of lines they rule alike, with Cohen's kappa.
+
+**Known gaps.** Signals and closeness come from a stand-in reader, not from derivation and
+embeddings. The choice among close saves is the code's own scoring. Critique and revision
+calls are not reproduced for either version, so both are measured as first drafts. The
+judges and the writer may share tastes, since both are stand-ins.
+
+## Target and revert rule (set before the baseline)
+
+- **Target**: on the held-out people, at least **60%** of home leads pass both judges.
+- **Keep** a new version of a line type only when, on the held-out people, its pass rate is
+  at least **25 points** above today's, with no more gate 4 (true) failures than today's.
+- **Otherwise revert** that line type and say so here.
+- The held-out people are written for and judged once. No prompt changes after that.
