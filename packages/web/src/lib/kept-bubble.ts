@@ -77,24 +77,26 @@ export function bubbleStayMs(input: { kept: boolean; waitingForWords: boolean; e
  * the first of the saves it was looking through.
  */
 export type SavedMoment =
-  | { kind: 'looking'; saves: CloseSave[] }
-  | { kind: 'link'; save: CloseSave; why: string | null; kept: boolean; asks?: readonly string[] }
+  /** `own`: the new save's words as the server shows them, the string its lit words are read in. */
+  | { kind: 'looking'; saves: CloseSave[]; own?: string }
+  | { kind: 'link'; save: CloseSave; own?: string; why: string | null; kept: boolean; asks?: readonly string[] }
   | { kind: 'thought'; line: string; /** The person's next questions after it, when it opens any. */ asks?: readonly string[] }
   | { kind: 'first' }
   | { kind: 'ask'; ask: SaveReactionAsk };
 
 export function savedMoment(answer: SaveReaction | null, gaveUp = false): SavedMoment | null {
   if (!answer) return null;
+  const own = answer.own ? { own: answer.own.words } : {};
   if (answer.phase === 'pending') {
     if (!answer.candidates) return null;
     const [nearest] = answer.candidates;
     if (!nearest) return { kind: 'first' };
-    return gaveUp ? { kind: 'link', save: nearest, why: null, kept: false } : { kind: 'looking', saves: answer.candidates };
+    return gaveUp ? { kind: 'link', save: nearest, ...own, why: null, kept: false } : { kind: 'looking', saves: answer.candidates, ...own };
   }
   const thought = answer.phase === 'ready' && !answer.link?.why && !answer.link?.keptPromise ? answer.thought : undefined;
   const asks = answer.phase === 'ready' && answer.asks?.length ? { asks: answer.asks } : {};
   if (thought) return { kind: 'thought', line: thought, ...asks };
-  if (answer.link) return { kind: 'link', save: answer.link.save, why: answer.link.why, kept: answer.link.keptPromise === true, ...(answer.link.why ? asks : {}) };
+  if (answer.link) return { kind: 'link', save: answer.link.save, ...own, why: answer.link.why, kept: answer.link.keptPromise === true, ...(answer.link.why ? asks : {}) };
   const ask = answer.phase === 'ready' ? answer.ask ?? null : null;
   if (ask) return { kind: 'ask', ask };
   return answer.outcome === 'first_of_kind' ? { kind: 'first' } : null;

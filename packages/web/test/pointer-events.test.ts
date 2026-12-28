@@ -243,6 +243,9 @@ describe("nothing visible loses its press", () => {
             /* Day one import (2026-11-27): the lights rising from the bar into
                the creature are aria-hidden paint, one span each. */
             ".waka-import-lights",
+            /* Two saves meet (2026-12-28): the light between their cards, an
+               empty aria-hidden element pressed through to the card under it. */
+            ".waka-meet-light",
             ".jar-atmos",
             ".jar-topbar",
             ".jar-offline",
