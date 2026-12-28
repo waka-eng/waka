@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from 'react';
 import { type ApiAttachmentSummary } from '../lib/api';
 import {useThumbnailStore} from '../lib/thumbnail-reads';
 import { inspirationPreview } from '../lib/inspiration-preview';
+import { textLang } from '../lib/text-lang';
 
 /** The first picture of a save, if it has one. */
 export function firstPhoto(attachments: readonly ApiAttachmentSummary[]): string | null {
@@ -34,15 +35,20 @@ export function onlyAttachments(preview: string, attachments: readonly ApiAttach
   return attachments.length > 0 && preview === inspirationPreview('', [...attachments]);
 }
 
-export function SavedPhoto({ id, className }: { id: string; className?: string }): JSX.Element {
+/** `instead`: what stands in its place until it has landed, and stays when it never does.
+    Given wherever the picture stands for the words, which are then said nowhere else
+    (2026-12-29: a photo that did not load left a day over an empty place). */
+export function SavedPhoto({ id, className, instead }: { id: string; className?: string; instead?: string }): JSX.Element {
   const store=useThumbnailStore(),node=useRef<HTMLSpanElement>(null);
   const [shown,setShown]=useState<{store:typeof store;id:string;url:string|null}|null>(null);
   useEffect(() => {
     if(!store||!node.current)return;
     return store.observe(node.current,id,url=>setShown({store,id,url}));
   }, [id,store]);
+  const [landed,setLanded]=useState<string|null>(null);
   const url=shown?.store===store&&shown.id===id?shown.url:null;
   return <span ref={node} className={`waka-saved-photo${className ? ` ${className}` : ''}`} aria-hidden="true">
-    {url ? <img src={url} alt="" loading="lazy" decoding="async" onError={()=>store?.invalidate(id)} /> : null}
+    {instead && landed !== id ? <span className="waka-photo-instead" lang={textLang(instead)}>{instead}</span> : null}
+    {url ? <img src={url} alt="" loading="lazy" decoding="async" onLoad={()=>setLanded(id)} onError={()=>{setLanded(null);store?.invalidate(id);}} /> : null}
   </span>;
 }

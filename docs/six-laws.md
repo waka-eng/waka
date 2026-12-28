@@ -4071,6 +4071,17 @@ for it: only for someone who opens home and has read all of it, one a day at mos
 next day, never over a line in front of them. Cost and calls are in `docs/generation.md`.
 Held by `new-from-old.db` and `all-read`.
 
+### 2026-12-29, a day over an empty place (found by the lead, in a picture)
+
+**Law 1.** Where a picture stands for an inspiration its words are not drawn, so a photo that
+was slow or never came left a date and nothing under it, though the words were there. **The
+class: whatever stands in place of words says them until it is really there.** `SavedPhoto`
+takes `instead` (their words, else 사진) wherever the picture is alone: the page of a line or
+a principle, the two to pick between, the one a question is about. A recording or a file with no
+words is said by what it is, never by its file's name. And on a phone held sideways three or
+more inspirations stand one under another; five side by side were two characters wide.
+Held by `line-page`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

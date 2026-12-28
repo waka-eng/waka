@@ -2,6 +2,8 @@
 /** WHAT THIS MOCKS, AND WHY (gate G6): `components/ReadingDetails` reads the entry from
  * the API; here it is a stand-in that shows its words in a field, because this file tests
  * the page, not the edit flow. The page, its menu and home's order of lines are real.
+ * One test hands the page its picture addresses in place of the store that reads them, so a slow
+ * and a failed picture can be made.
  *
  * WHERE IT CAME FROM IS A PAGE (founder, 2026-12-28: "it should open up a page just to show
  * it ... too much going on"). REPLACES what `reading-bubble-text.test.tsx` held of the bubble:
@@ -17,6 +19,8 @@ import { homeLines } from '../src/lib/home-lines';
 import en from '../src/lib/i18n/messages/en-US.json';
 import ko from '../src/lib/i18n/messages/ko-KR.json';
 import { askBeyond } from '../src/lib/same-thought';
+import { inspirationPreview, shownPreview } from '../src/lib/inspiration-preview';
+import { ThumbnailProvider, ThumbnailStore } from '../src/lib/thumbnail-reads';
 
 vi.mock('../src/components/ReadingDetails', () => ({ default: ({ text }: { text: string }) => <textarea readOnly value={text} /> }));
 
@@ -213,5 +217,39 @@ describe('a row says what pressing it gives', () => {
     const page = home.slice(home.indexOf('const askUnder = '), home.indexOf('const openedLine = '));
     expect(page).toMatch(/const beyond = askBeyond\(line, asks\)[\s\S]*?label: beyond \?\? say\('worldLineMore'\)/);
     expect(page.match(/\bask: [^\n]*/g)!.filter(row => !/askUnder\(|ask: (?:said|pair\.why), turn/.test(row))).toEqual([]);
+  });
+});
+
+describe('a picture that has not landed (2026-12-29)', () => {
+  it('is said in its place by its words, or by what it is, and gives way when it lands', async () => {
+    let urls: ((url: string | null) => void)[] = [];
+    vi.spyOn(ThumbnailStore.prototype, 'observe').mockImplementation((_node, _id, change) => { urls.push(change); return () => {}; });
+    const page = (locale: 'en-US' | 'ko-KR') => act(async () => root.render(<ThumbnailProvider owner="p1"><LinePage content={{ id: 'l', line: LINE, first: true,
+      saves: [{ id: 'x', words: 'The app is gone and nothing was lost', photoId: 'p-1' }, { id: 'y', words: '', photoId: 'p-2' }] }} locale={locale} onOpen={open} onBack={back} /></ThumbnailProvider>));
+    const instead = () => all('.waka-line-photo').map(node => node.querySelector('.waka-photo-instead')?.textContent ?? null);
+    await page('ko-KR');
+    expect(instead()).toEqual(['The app is gone and nothing was lost', '사진']);
+    /* An address is not a picture: the words stay until it is really there, and come back if it fails. */
+    await act(async () => urls[0]!('blob:one'));
+    expect(instead()[0]).not.toBeNull();
+    const img = $<HTMLImageElement>('.waka-line-photo > img')!;
+    await act(async () => { img.dispatchEvent(new Event('load')); });
+    expect(instead()).toEqual([null, '사진']);
+    /* Scrolled out of sight its address goes: a picture seen once does not turn into words. */
+    await act(async () => urls[0]!(null)); expect(instead()[0]).toBeNull();
+    await act(async () => urls[0]!('blob:two'));
+    await act(async () => { $('.waka-line-photo > img')!.dispatchEvent(new Event('error')); });
+    expect(instead()[0]).toBe('The app is gone and nothing was lost');
+    urls = [];
+  });
+  it('one with no picture and no words is said by what it is, never by a file name', () => {
+    const home = source('pages/Home.tsx');
+    expect(home).not.toMatch(/attachments\[0\]\?\.label/);
+    expect(home.match(/calledBy\(/g)!.length).toBeGreaterThanOrEqual(2);
+    const attached = (type: 'audio' | 'file', label: string) => [{ type, label }];
+    for (const [type, word] of [['audio', '녹음'], ['file', '파일']] as const) expect(shownPreview('ko-KR', inspirationPreview('', attached(type, 'a.m4a')), attached(type, 'a.m4a'))).toBe(word);
+  });
+  it('three or more stand one under another on a phone held sideways', () => {
+    expect(source('styles/claims.css')).toMatch(/\.waka-line-froms:has\(> li:nth-child\(4\)\) \{ flex-direction: column/);
   });
 });

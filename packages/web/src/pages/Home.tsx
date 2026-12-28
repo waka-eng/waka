@@ -8600,11 +8600,13 @@ const RETRY_READ_LIMIT_MS = 20_000;
      reading (`groundSaves`); here they become the bubble's save cards. The
      person's quoted words first, else the save's first line, else what a
      picture says of itself; a picture with no words is its picture. */
+  /** One with no words and no picture is said by what it is (녹음, 파일), or a link by its title: never a file's name. */
+  const calledBy = (attachments: Parameters<typeof leadPicture>[0]) => attachments.length ? shownPreview(locale, inspirationPreview('', [...attachments]), attachments) : '';
   const groundCards = (saves: Entry['groundSaves']): GroundSaveCard[] => (saves ?? []).map(save => {
     const picture = leadPicture(save.attachments);
     const own = (save.quote || (save.preview.trim() ? inspirationPreview(save.preview, save.attachments) : '')).split('\n')[0]!.trim();
     return { id: save.inspirationId, photoId: picture?.id ?? null,
-      words: own || picture?.line || (picture ? '' : save.attachments[0]?.label ?? '') };
+      words: own || picture?.line || (picture ? '' : calledBy(save.attachments)) };
   });
   /* ON ITS PAGE EACH IS WHOLE, WITH THE SHARED WORDS LIT (founder, 2026-12-27).
      The server's spans index the save's `preview`, so a save that carries any
@@ -8696,7 +8698,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const row = inspirations?.find(item => item.id === id);
     if (!row) return null;
     const picture = leadPicture(row.attachments);
-    return { photoId: picture?.id ?? null, words: picture?.line ?? (picture ? '' : row.attachments[0]?.label ?? ''), attachments: row.attachments };
+    return { photoId: picture?.id ?? null, words: picture?.line ?? (picture ? '' : calledBy(row.attachments)), attachments: row.attachments };
   };
   /* ═══ A HELD PRINCIPLE, OPENED WHERE IT STANDS (2026-12-28) ═══════════
      What the Principles page draws inside a card: the sentence as a field
