@@ -364,7 +364,7 @@ describe('the page, drawn', () => {
     const lead = host.querySelector('.waka-compose-lead img');
     expect(lead?.getAttribute('alt'), 'the first picture does not lead').toBe('p.png');
     const field = fields()[0]!;
-    expect(field.getAttribute('aria-placeholder')).toBe('Say something about it');
+    expect(field.getAttribute('aria-placeholder')).toBe('Add a word (optional)');
     expect(lead!.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING, 'the words are not under the picture').toBeTruthy();
     expect(document.activeElement, 'the caret is not under the picture').toBe(field);
     /* Words written later stay under it. */

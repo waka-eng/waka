@@ -25,7 +25,7 @@ const net = vi.hoisted(() => ({ organizer: false, takenOut: [] as string[], left
   stepAnswers: [] as string[],
   yes: [] as Array<string | null>, no: 0,
   meetings: [] as Array<{ id: string; with: { profileId: string; name: string; hue: number }; suggestedAt: string; mine: 'keep_talking' | 'not_now' | null; both: boolean }>,
-  answers: [] as string[], empty: [] as string[] }));
+  answers: [] as string[], empty: [] as string[], many: false, hold: null as null | Promise<void> }));
 const save = (id: string, text: string, name: string, mine = false, kind: 'image' | null = null) => ({ inspirationId: id, text, kind, saver: { profileId: `p-${name}`, name }, momentId: 'm-1', savedAt: '', mine });
 vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/lib/api/cohorts')>(),
@@ -33,7 +33,7 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
     { profileId: 'p-a', name: '지민 Jimin', hue: 10, organizer: net.organizer, me: true },
     { profileId: 'p-b', name: '학생 B', hue: 200, organizer: !net.organizer, me: false },
   ],
-  listCohortSaves: async (_g: string, momentId: string) => net.empty.includes(momentId) ? [] : [save('s-b', '학생 B: small teams 같은 생각', '학생 B'), save('s-mine', '내 것, in the cohort', '지민 Jimin', true)],
+  listCohortSaves: async (_g: string, momentId: string) => { if (net.hold) await net.hold; return net.many ? ['하나 one', '둘 two', '셋 three', '넷 four', '다섯 five'].map((text, at) => save(`s-${at}`, text, '학생 B')) : net.empty.includes(momentId) ? [] : [save('s-b', '학생 B: small teams 같은 생각', '학생 B'), save('s-mine', '내 것, in the cohort', '지민 Jimin', true)]; },
   readCohortAfter: async (_groupId: string, momentId: string) => momentId === 'm-1'
     ? { ended: true, mine: [{ inspirationId: 's-mine', text: '내 것, in the cohort', quote: 'small teams learn faster', quoteKo: '작은 팀이 더 빨리 배워요', alsoBy: [{ profileId: 'p-b', name: '학생 B', hue: 200 }] }, { inspirationId: 's-time', text: '', alsoBy: [] }], others: [save('s-b', '학생 B: small teams 같은 생각', '학생 B'), save('s-photo', '', '학생 B', false, 'image')] }
     : { ended: false, mine: [], others: [] },
@@ -66,7 +66,7 @@ const moments = [
 let host: HTMLDivElement, root: Root, left = 0;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  Object.assign(net, { organizer: false, takenOut: [], left: [], forgot: 0, pod: { optedIn: false, city: null, pod: null }, yes: [], no: 0, meetings: [], answers: [], stepAnswers: [], empty: [] }); left = 0;
+  Object.assign(net, { organizer: false, takenOut: [], left: [], forgot: 0, pod: { optedIn: false, city: null, pod: null }, yes: [], no: 0, meetings: [], answers: [], stepAnswers: [], empty: [], many: false, hold: null }); left = 0;
   vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-01-24T08:00:00+09:00'));
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
@@ -75,40 +75,45 @@ afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi
 const settle = async () => { for (let i = 0; i < 20; i += 1) await act(async () => { await Promise.resolve(); }); };
 const open = async () => { await act(async () => root.render(<CohortPlace cohortId="c-1" moments={moments} timezone="Asia/Seoul" locale="ko-KR" onLeft={() => { left += 1; }} />)); await settle(); };
 const click = async (el: Element | null) => { await act(async () => (el as HTMLElement).click()); await settle(); };
+const opened = () => host.querySelector<HTMLElement>('[data-opened]')?.dataset.moment;
+const row = (id: string) => host.querySelector(`[data-talks] [data-moment="${id}"] button`);
+const rows = () => [...host.querySelectorAll('[data-talks] .waka-cohort-moment')].map((el) => [...el.children].map((part) => part.textContent));
 const texts = (selector: string) => [...host.querySelectorAll(selector)].map((el) => el.textContent);
 
 it('a talk opens to what classmates saved and, once ended, my marks with who else; mine is taken out in one press', async () => {
   await open();
-  expect(texts('.waka-cohort-moment')).toEqual(['첫 talk: Founders · 오전 10:00', 'Second talk 둘째 · 오후 1:00']);
-  await click(host.querySelector('[data-moment="m-1"] button'));
-  expect(texts('[data-after-mine] .waka-cohort-save-words')).toEqual(['내 것, in the cohort', '그 순간만']);
-  expect(texts('[data-after-mine] .waka-who-else-name')).toEqual(['학생 B']);
+  /* before the first talk nothing is open: every talk is a row, its title over its day and time */
+  expect(rows()).toEqual([['첫 talk: Founders', '일요일 오전 10:00'], ['Second talk 둘째', '일요일 오후 1:00']]);
+  await click(row('m-1'));
+  expect(texts('[data-mine] .waka-cohort-save-words')).toEqual(['내 것, in the cohort', '그 순간만']);
+  expect(texts('[data-mine] .waka-who-else-name')).toEqual(['학생 B']);
   expect(texts('[data-others] .waka-cohort-save-words')).toEqual(['학생 B: small teams 같은 생각', '사진']);
   await click(host.querySelector('[data-act="take-out"]'));
   expect(net.takenOut).toEqual(['s-mine']);
-  expect(host.querySelector('[data-mine-in]')).toBeNull();
-  await click(host.querySelector('[data-moment="m-1"] button'));
-  expect(host.querySelector('.waka-cohort-opened')).toBeNull();
+  /* 2026-12-28: it was drawn twice, under "what you marked" and under
+     "yours, in the cohort". It is one card; taken out, the card stays (it is
+     still theirs) and only the act goes. */
+  expect(host.querySelector('[data-act="take-out"]')).toBeNull();
+  expect(texts('[data-mine] .waka-cohort-save-words')).toEqual(['내 것, in the cohort', '그 순간만']);
 
   /* a talk not yet ended shows the classmates' saves, and no "after" */
-  await click(host.querySelector('[data-moment="m-2"] button'));
-  expect(host.querySelector('[data-after-mine]')).toBeNull();
+  await click(row('m-2'));
+  expect(opened()).toBe('m-2');
+  expect(host.querySelector('[data-quote]')).toBeNull();
   expect(texts('[data-others] .waka-cohort-save-words')).toEqual(['학생 B: small teams 같은 생각']);
 });
 
-it('opens on the talk just heard, under its day; before the first talk nothing is opened for them', async () => {
+it('opens on the talk just heard, its day and time under its title; before the first talk nothing is opened for them', async () => {
   await open();
-  expect(texts('[data-day]')).toEqual(['일요일']);
-  expect(host.querySelector('.waka-cohort-opened')).toBeNull();
+  expect(opened()).toBeUndefined();
   await act(async () => root.unmount());
   root = createRoot(host);
   vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-01-24T11:30:00+09:00'));
   await open();
-  expect(host.querySelector('[data-moment="m-1"] button')?.getAttribute('aria-expanded')).toBe('true');
-  expect(texts('[data-after-mine] .waka-who-else-name')).toEqual(['학생 B']);
-  /* a press still closes it, and it stays closed */
-  await click(host.querySelector('[data-moment="m-1"] button'));
-  expect(host.querySelector('.waka-cohort-opened')).toBeNull();
+  expect(opened()).toBe('m-1');
+  expect(host.querySelector('[data-opened] .waka-week-title')?.textContent).toBe('첫 talk: Founders');
+  expect(host.querySelector('[data-opened] .waka-cohort-when')?.textContent).toBe('일요일 오전 10:00');
+  expect(texts('[data-mine] .waka-who-else-name')).toEqual(['학생 B']);
 });
 
 /* 2026-12-28 (docs/six-laws.md, Law 5, "no tabs"): this read "a talk only
@@ -121,17 +126,17 @@ it('the talk on the clock is the one opened, even with nothing in it yet; one th
   vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-01-24T13:05:00+09:00'));
   net.empty = ['m-2'];
   await open();
-  expect(host.querySelector('[data-moment="m-2"] button')?.getAttribute('aria-expanded')).toBe('true');
+  expect(opened()).toBe('m-2');
   expect(host.querySelector('[data-talk-empty]')).toBeNull();
   await act(async () => root.unmount()); root = createRoot(host);
   vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-01-24T16:00:00+09:00'));
   await open();
-  expect(host.querySelector('[data-moment="m-1"] button')?.getAttribute('aria-expanded')).toBe('true');
+  expect(opened()).toBe('m-1');
   expect(host.querySelector('[data-talk-empty]')).toBeNull();
   await act(async () => root.unmount()); root = createRoot(host);
   net.empty = [];
   await open();
-  expect(host.querySelector('[data-moment="m-2"] button')?.getAttribute('aria-expanded')).toBe('true');
+  expect(opened()).toBe('m-2');
 });
 
 it('the people by name, never counted; leaving takes two presses and forgets the membership', async () => {
@@ -203,7 +208,7 @@ it('the pod\'s step: one thing to make together, and the pod\'s Done / Not for u
     { profileId: 'p-a', name: '지민 Jimin', hue: 10, me: true }, { profileId: 'p-b', name: '학생 B', hue: 200, me: false }] } };
   await open();
   expect(texts('[data-pod-step] .waka-cohort-save-words')).toEqual(['이번 주에 당도계 숫자로 yield sheet 한 장을 같이 만들어 보세요']);
-  expect(host.querySelector('[data-pod-step] .waka-became-what')?.textContent).toBe('이번 주에 같이 만들어 볼 것');
+  expect(host.querySelector('[data-pod-step] .waka-cohort-saver')?.textContent).toBe('이번 주에 같이 만들어 볼 것');
   expect(host.querySelector('[data-act="step-done"]')?.getAttribute('aria-pressed')).toBe('false');
   await click(host.querySelector('[data-act="step-done"]'));
   expect(net.stepAnswers).toEqual(['done']);
@@ -239,7 +244,7 @@ it('names someone to meet; one press lights only my own; "you both" only when bo
   await open();
   expect(texts('[data-meetings] .waka-who-else-name')).toEqual(['Ben 벤']);
   expect(host.querySelector('[data-both]')).toBeNull();
-  expect(host.querySelector('[data-private]')?.textContent).toBe('누른 건 나만 봐요.');
+  expect(host.querySelector('[data-private]')?.textContent).toBe('만나고 나서 눌러요. 누른 건 나만 봐요.');
   await click(host.querySelector('[data-act="not-now"]'));
   expect(net.answers).toEqual(['mt-1:not_now']);
   expect(host.querySelector('[data-act="not-now"]')?.getAttribute('aria-pressed')).toBe('true');
@@ -263,4 +268,61 @@ it('shows no meeting part with no suggestion, and none to the organizer', async 
   net.meetings = [{ id: 'mt-1', with: { profileId: 'p-b', name: 'Ben 벤', hue: 200 }, suggestedAt: '', mine: null, both: false }];
   await open();
   expect(host.querySelector('[data-meetings]')).toBeNull();
+});
+
+/* 2026-12-28 (docs/six-laws.md, Law 5, "ONE TALK IS THE PAGE"). It was one
+   list by day: a day's name, a title with its time run on after a dot, then
+   five small grey labels in a row, and the talk on now under every talk
+   before it. */
+it('one talk is the page: it stands open and once, every other talk is a row, and a press on a row puts that talk in its place', async () => {
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-01-24T13:05:00+09:00'));
+  await open();
+  /* the talk on now is before the list, not under the talks that came first */
+  const order = [...host.querySelectorAll('[data-opened], [data-talks]')].map((el) => el.hasAttribute('data-opened') ? 'open' : 'rows');
+  expect(order).toEqual(['open', 'rows']);
+  expect(opened()).toBe('m-2');
+  expect(rows()).toEqual([['첫 talk: Founders', '일요일 오전 10:00']]);
+  expect(host.querySelectorAll('[data-moment="m-2"]').length).toBe(1);
+  await click(row('m-1'));
+  expect(opened()).toBe('m-1');
+  expect(rows()).toEqual([['Second talk 둘째', '일요일 오후 1:00']]);
+  /* a time never begins with a dot, wherever the title wraps */
+  expect(texts('.waka-cohort-when').join(' ')).not.toContain('·');
+  /* one part of a talk is named; what is mine needs no label under my own note */
+  expect(texts('[data-opened] .waka-week-head')).toEqual(['같은 기수 사람들이 저장한 것']);
+});
+
+it('a press on a talk is answered at once, before the network is', async () => {
+  let release = () => {};
+  await open();
+  net.hold = new Promise<void>((done) => { release = done; });
+  await click(row('m-1'));
+  expect(opened()).toBe('m-1');
+  expect(host.querySelector('[data-talk-waiting] .chat-thinking-dots')).not.toBeNull();
+  expect(host.querySelector('[data-talk-empty]')).toBeNull();
+  await act(async () => { release(); }); await settle();
+  expect(host.querySelector('[data-talk-waiting]')).toBeNull();
+  expect(texts('[data-mine] .waka-cohort-save-words')).toEqual(['내 것, in the cohort', '그 순간만']);
+});
+
+it('the first few of what classmates saved, then the rest behind one press, with no count', async () => {
+  net.many = true;
+  await open();
+  await click(row('m-2'));
+  expect(texts('[data-others] .waka-cohort-save-words')).toEqual(['하나 one', '둘 two', '셋 three']);
+  expect(host.querySelector('[data-act="more"]')?.textContent).toBe('더 보기');
+  await click(host.querySelector('[data-act="more"]'));
+  expect(texts('[data-others] .waka-cohort-save-words').length).toBe(5);
+  expect(host.querySelector('[data-act="more"]')).toBeNull();
+});
+
+it('with no talks set the page says so and gives the one thing to do; an ended talk with nothing in it does too', async () => {
+  await act(async () => root.render(<CohortPlace cohortId="c-1" moments={[]} timezone="Asia/Seoul" locale="ko-KR" onLeft={() => {}} />)); await settle();
+  expect(host.querySelector('[data-no-talks]')?.textContent).toBe('강연이 정해지면 여기에 보여요. 떠오르는 건 먼저 저장해 두세요.');
+  expect(host.querySelector('[data-talks]')).toBeNull();
+  await act(async () => root.unmount()); root = createRoot(host);
+  net.empty = ['m-2'];
+  await open();
+  await click(row('m-2'));
+  expect(host.querySelector('[data-talk-empty]')?.textContent).toBe('이 강연에서 함께 둔 게 아직 없어요. 기억나는 한마디를 저장해 보세요.');
 });

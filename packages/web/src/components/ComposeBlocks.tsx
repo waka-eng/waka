@@ -591,7 +591,7 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
         {/* THE HINT IS THE PAGE'S OWN WORDS, NOT THE BROWSER'S PLACEHOLDER
             (founder, 2026-12-28): an iPhone drew the placeholder in pure
             white, brighter than writing, whatever colour it was given. */}
-        {placeholder && !block.value ? <span className="waka-compose-hint" aria-hidden="true">{placeholder}</span> : null}
+        {placeholder && !block.value && !props.readOnly ? <span className="waka-compose-hint" aria-hidden="true">{placeholder}</span> : null}
         <textarea
           ref={refFor(key)}
           /* THE FIRST FIELD IS STILL THE NOTEPAD'S FIELD to everything that

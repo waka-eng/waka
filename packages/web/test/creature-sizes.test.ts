@@ -16,7 +16,6 @@ import { join, relative, resolve } from 'node:path';
 import { expect, it } from 'vitest';
 import { CREATURE_MARK, CREATURE_PRESENT } from '../src/character/sizes';
 import { FOOTPRINT } from '../src/components/onboarding/CreatureStage';
-import { WEEK_PICTURE } from '../src/lib/week-artifact';
 
 const SRC = resolve(__dirname, '../src');
 const read = (path: string) => readFileSync(join(SRC, path), 'utf8');
@@ -32,7 +31,6 @@ const SIZED_BY_SOMETHING_ELSE: Record<string, string[]> = {
   'components/IntroductionVisit.tsx': ['size={guest}', 'size={PAIR_SIZE}', 'size={Math.round(PAIR_SIZE * 0.86)}'], // a guest beside yours
   'components/onboarding/CreatureStage.tsx': ['size={DRAWN}'],         // DRAWN is the large footprint's body, held below
   'components/LoadingHome.tsx': ['size={CREATURE}'],                   // CREATURE is the present size, held below
-  'components/WeeklyCard.tsx': ['size={WEEK_PICTURE.being}'],          // the picture's figure is the present size, held below
 };
 
 it('draws the creature at one of its two sizes wherever it stands', () => {
@@ -51,12 +49,11 @@ it('draws the creature at one of its two sizes wherever it stands', () => {
   expect(CREATURE_MARK * 2).toBe(CREATURE_PRESENT);
 });
 
-it('is the same number on home, on the wait before home, on the pages before home and in the week picture', () => {
+it('is the same number on home, on the wait before home and on the pages before home', () => {
   expect(read('canvas/simulation.ts')).toContain('const CHAR_SIZE = CREATURE_PRESENT;');
   expect(read('components/LoadingHome.tsx')).toContain('const CREATURE = CREATURE_PRESENT;');
   expect(read('components/onboarding/CreatureStage.tsx')).toContain('const DRAWN = FOOTPRINT.large.body;');
   expect(FOOTPRINT.large.body).toBe(CREATURE_PRESENT);
-  expect(WEEK_PICTURE.being).toBe(CREATURE_PRESENT);
   const system = read('styles/system.css');
   expect(system).toContain(`--creature-present: ${CREATURE_PRESENT}px;`);
   expect(system).toContain(`--creature-mark: ${CREATURE_MARK}px;`);

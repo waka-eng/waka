@@ -21,8 +21,8 @@
  * `cohort-placement.test.ts`; the readings by `week-said.test.tsx`.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6). HTTP only: in `lib/api/cohorts` the
- * cohort list, the schedule, the readings, the cohort place's people and
- * saves, and leaving; in `lib/api/notes` the talk note's read and write.
+ * cohort list, the schedule, the readings, the cohort place's people,
+ * saves and a talk's after, and leaving; in `lib/api/notes` the talk note's read and write.
  * Membership, the seat, the hand-over to home and moment-by-the-clock are
  * the real modules. The session (`useAuth` in `lib/auth-context`) is
  * injected. A cohort request that never answers stands for venue wifi.
@@ -35,6 +35,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const NOW = Date.parse('2027-01-24T10:30:00+09:00');
 const net = vi.hoisted(() => ({ up: true, cohorts: [] as Array<{ id: string; name: string; timezone: string }>, placed: [] as unknown[], who: [] as unknown[], left: [] as string[] }));
+const talk = vi.hoisted(() => ({ note: null as unknown, mine: [] as unknown[] }));
 const after = vi.hoisted(() => ({ tonight: null as null | { id: string; evening: string; body: string; saves: never[]; verdict: null; novelty: null }, asks: 0 }));
 /* A fresh profile per test, so membership asked once per profile is asked again. */
 vi.mock('../src/lib/auth-context', () => ({ useAuth: () => ({
@@ -54,6 +55,7 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   listCohortPeople: async () => [{ profileId: 'p-a', name: '지민 Jimin', hue: 10, organizer: false, me: true }, { profileId: 'p-b', name: '학생 B', hue: 200, organizer: true, me: false }],
   leaveCohort: async (id: string) => { net.left.push(id); },
   listCohortSaves: async () => [],
+  readCohortAfter: async () => ({ ended: true, mine: talk.mine, others: [] }),
   placeInCohort: async (inspirationId: string, groupId: string, momentId: string | null) => {
     if (!net.up) throw new TypeError('Failed to fetch');
     net.placed.push([inspirationId, groupId, momentId]);
@@ -62,7 +64,7 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
 
 vi.mock('../src/lib/api/notes', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/lib/api/notes')>(),
-  readMomentNote: async () => null,
+  readMomentNote: async () => talk.note,
   writeMomentNote: async (_momentId: string, text: string) => ({ id: 'note-1', momentId: 'm-1', text, updatedAt: '', marks: [] }),
 }));
 
@@ -78,7 +80,7 @@ beforeEach(() => {
   vi.spyOn(Date, 'now').mockReturnValue(NOW);
   localStorage.clear(); takeHandedToHome();
   Object.assign(net, { up: true, cohorts: [{ id: 'cohort-1', name: 'SNUTI 2027', timezone: 'Asia/Seoul' }], placed: [], who: [], left: [] });
-  Object.assign(after, { tonight: null, asks: 0 });
+  Object.assign(after, { tonight: null, asks: 0 }); Object.assign(talk, { note: null, mine: [] });
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks(); });
@@ -92,6 +94,13 @@ const open = async () => {
 };
 const $ = <T extends Element>(selector: string) => host.querySelector<T>(selector);
 const click = async (selector: string) => { await act(async () => $<HTMLButtonElement>(selector)!.click()); await settle(4); };
+const write = async (words: string) => {
+  const field = $<HTMLTextAreaElement>('[data-note] textarea')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, words);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+};
 const scope = () => ({ accountId: 'account-a', profileId: `profile-${(globalThis as { run?: number }).run}` });
 
 it('ONE PAGE, NO TABS: what the creature says, the cohort under it, and home\'s bar; no composer of its own', async () => {
@@ -144,11 +153,19 @@ it('the bar\'s doors open home\'s note screen: the press is handed to home, once
 
 it('during a talk that talk is open, with its note and the cohort choice off; before any talk, none', async () => {
   await open();
-  expect($('[data-moment="m-1"] button')?.getAttribute('aria-expanded')).toBe('true');
-  expect($('[data-moment="m-1"] [data-note] textarea')).not.toBeNull();
-  expect($('[data-moment="m-1"] [data-act="in-cohort"]')?.getAttribute('aria-pressed')).toBe('false');
+  expect($('[data-opened]')?.getAttribute('data-moment')).toBe('m-1');
+  expect($('[data-opened] [data-note] textarea')?.getAttribute('placeholder')).toBe('들은 말을 적어 보세요');
+  /* 2026-12-28: with nothing written the act names what it saves, the
+     moment, and there is no line to put in the cohort. Once there are words
+     both are the line's, side by side. */
+  expect($('[data-act="mark"]')?.textContent).toBe('이 순간 저장');
+  expect($('[data-act="in-cohort"]')).toBeNull();
   /* the page takes no caret for itself (2026-12-28): nothing is under the keyboard on arrival */
   expect(document.activeElement).toBe(document.body);
+  await write('작은 팀이 더 빨리 배운다');
+  expect($('[data-act="mark"]')?.textContent).toBe('이 줄 저장');
+  expect($('[data-act="mark"]')?.nextElementSibling?.getAttribute('data-act')).toBe('in-cohort');
+  expect($('[data-act="in-cohort"]')?.getAttribute('aria-pressed')).toBe('false');
   await act(async () => root.unmount()); root = createRoot(host);
   (globalThis as { run?: number }).run! += 1;
   vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-01-24T08:00:00+09:00'));
@@ -158,11 +175,23 @@ it('during a talk that talk is open, with its note and the cohort choice off; be
 
 it('the cohort choice in a talk\'s note is one line\'s: saving that line puts it back to off', async () => {
   await open();
+  await write('small teams learn faster');
   const pressed = () => $('[data-moment="m-1"] [data-act="in-cohort"]')?.getAttribute('aria-pressed');
   await click('[data-moment="m-1"] [data-act="in-cohort"]');
   expect(pressed()).toBe('true');
   await click('[data-moment="m-1"] [data-act="mark"]'); await settle();
   expect(pressed()).toBe('false');
+});
+
+/* 2026-12-28 (Law 4): a saved line was lit in the note and printed again
+   under "what you marked". */
+it('a line lit in the note is not said again under it, unless there is something to add to it', async () => {
+  const line = 'constraints 제약은 모양이다', other = '저녁에 판단한다';
+  talk.note = { id: 'note-1', momentId: 'm-1', text: `${line}\n${other}`, updatedAt: '', marks: [{ inspirationId: 's-1', lineStart: 0, lineEnd: 0, markedAt: '' }, { inspirationId: 's-2', lineStart: 1, lineEnd: 1, markedAt: '' }] };
+  talk.mine = [{ inspirationId: 's-1', text: line, alsoBy: [] }, { inspirationId: 's-2', text: other, quote: 'judgment comes from the evening', quoteKo: null, alsoBy: [] }];
+  await open();
+  expect([...host.querySelectorAll('[data-lit] li')].map((one) => one.textContent)).toEqual([line, other]);
+  expect([...host.querySelectorAll('[data-mine] .waka-cohort-save-words')].map((one) => one.textContent)).toEqual([other]);
 });
 
 it('leaving the cohort is on this page: two presses, and the seat is forgotten', async () => {
