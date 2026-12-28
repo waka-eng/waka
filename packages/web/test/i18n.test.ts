@@ -120,7 +120,7 @@ describe("i18n catalog", () => {
     /* THE FOUNDER'S EXCEPTION (2026-12-28: "그냥 영감 저장 이렇게만 해"): the
        hint in an empty save field, those words exactly and nowhere else. */
     const FOUNDER_SAID: Record<string, string> = Object.fromEntries(
-      ["worldKeepPlaceholderMine", "worldKeepPlaceholderTouch", "worldMomentPlaceholder", "worldComposeBodyPlaceholder"].map((key) => [key, "영감 저장"]));
+      ["worldKeepPlaceholderMine", "worldKeepPlaceholderTouch", "worldComposeBodyPlaceholder"].map((key) => [key, "영감 저장"]));
     const offenders: string[] = [];
     for (const locale of supportedLocaleValues) {
       for (const [key, value] of Object.entries(messageCatalogs[locale])) {

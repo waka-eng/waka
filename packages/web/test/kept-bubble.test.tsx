@@ -243,7 +243,7 @@ it('says plainly that nothing is like this yet, at once, with no lights and no m
   world = await mountWorld(FACTS); await settle();
   await saveWords('Glued the chair myself.');
   await settle(50, 6);
-  expect(bubble()).toBe("Nothing like this yet. I'll keep it close.");
+  expect(bubble()).toBe("Nothing like this yet. I’ll tell you when something connects.");
   expect(world.container.querySelector('.jar-char-bubble-thinking'), 'the lights were shown though the check found nothing').toBeNull();
   expect(world.container.querySelector('.jar-char-bubble [data-linked-save], .jar-char-bubble .waka-looking-saves')).toBeNull();
   expect(world.container.querySelector('.jar-char-bubble-acts')?.textContent ?? '').toBe('');
@@ -282,7 +282,7 @@ it('shows the first-of-its-kind save come back to as the promise kept: lit, and 
   world = await mountWorld(FACTS); await settle();
   await saveWords('Glued the chair myself.');
   await settle(50, 6);
-  expect(bubble()).toBe('The one I kept close.');
+  expect(bubble()).toBe('Something connects to this one now.');
   expect(card()?.classList.contains('waka-linked-save--lit')).toBe(true);
   expect(world.container.querySelectorAll('.jar-char-bubble [data-linked-save]'), 'one save, nothing beside it').toHaveLength(1);
   expect(vi.mocked(markReactionSaid).mock.calls.map(call => call[0])).toEqual(['new-save']);
