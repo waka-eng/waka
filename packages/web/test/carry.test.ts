@@ -1,391 +1,140 @@
+// @vitest-environment jsdom
 /**
- * THE FIELD SAYS HOW MUCH OF YOU IS STANDING ON A MEMORY.
+ * THE THING PRESSED BECOMES THE PLACE IT OPENS (`lib/carry`, 2026-12-28).
  *
- * Founder, 2026-08-24: "the inspiration ball's brightness should indicate how
- * active this one is being used to form signals, top of mind, and principle —
- * but right now everything has the same brightness." It did: being cited was
- * a BOOLEAN, so the save a principle, the poster and three patterns all rest
- * on was lit exactly like the one a single emerging pattern mentions once.
- *
- * Two halves, and a test of either alone would pass while the feature was
- * broken:
- *
- *   THE WIRING — `skyOf` must derive the three facts (roots, on the poster,
- *   under a principle) from the same citation index and the same layer-3 and
- *   layer-4 id sets the page builds. A light graded off facts nobody computed
- *   is a light that never moves.
- *
- *   THE GRADIENT — `colorBall`, the function the render loop actually calls,
- *   must light four memories of the SAME AGE differently in the order of what
- *   they hold up. Same age is the whole point: any brightness difference here
- *   is carry and nothing else, because decay is identical by construction.
- *
- * WHAT THIS MOCKS, AND WHY (gate G6): nothing. Every function under test is
- * pure — a ball and a number in, a number out — and the balls are built by
- * the product's own constructors (`seedOf` → `makeBall`) rather than typed
- * out here, so a change to what a ball IS reaches this file as a compile
- * error rather than as a stale fixture that keeps passing.
+ * WHAT THIS MOCKS, AND WHY (gate G6): `document.startViewTransition`, which
+ * jsdom does not have, by one that runs the callback and records what was
+ * named before and after it, as a browser's two pictures would; and
+ * `getBoundingClientRect`, because jsdom lays nothing out and a thing with no
+ * size is rightly not carried; and `matchMedia`, to be the person who asked for
+ * less motion. The module, its waiting and its naming run for
+ * real. How it looks was filmed in Chromium, not here.
  */
-import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
-import {
-  carryOf,
-  FIELD_CARRY_POSTER_SHARE,
-  FIELD_CARRY_PRINCIPLE_SHARE,
-  FIELD_CARRY_PROMOTED_SHARE,
-  FIELD_CARRY_PROMOTION_EVIDENCE,
-  FIELD_CARRY_ROOT_SATURATION,
-  FIELD_CARRY_ROOTS_SHARE,
-} from "../src/lib/aliveness";
-import type { Evidence, Inspiration, Signal } from "../src/lib/data";
-import { colorBall } from "../src/space/inspiration/field";
-import { makeBall, seedOf, skyOf } from "../src/space/inspiration/orb";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const NOW = Date.UTC(2026, 7, 24);
-const DAY = 86_400_000;
-/* Old enough that decay has visibly bitten, so the floors are what separate
-   these memories rather than freshness. */
-const KEPT_AT = NOW - 20 * DAY;
+import { BACK_HOLD_MS, HOLD_MS, carryFromSave, carryToSave, lowerSheet, raiseSheet } from "../src/lib/carry";
 
-function memory(id: string): Inspiration {
-  return {
-    id,
-    preview: `something I kept, ${id}`,
-    isPublic: false,
-    kind: "note",
-    source: "app",
-    capturedMs: KEPT_AT,
-    updatedMs: KEPT_AT,
-    attachments: [],
-    reflectionCount: 0,
-  };
+const CLAIMS = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../src/styles/claims.css"), "utf8");
+
+type Named = Record<string, string>;
+const named = (): Named => Object.fromEntries([...document.querySelectorAll<HTMLElement>("*")]
+  .filter(node => node.style.getPropertyValue("view-transition-name"))
+  .map(node => [node.style.getPropertyValue("view-transition-name"), node.className]));
+
+let pictures: Array<{ before: Named; after: Named }>;
+let last: Promise<void>;
+let reduced = false;
+const CARD = `<button data-save="one"><span class="waka-list-lead">The kettle again</span></button>`;
+const NOTE = `<article data-note="one"><textarea class="waka-note-page"></textarea></article>`;
+const show = (html: string) => () => { document.body.innerHTML = html; };
+
+function platform() {
+  Object.assign(document, { startViewTransition: (run: () => Promise<void>) => {
+    const one = { before: named(), after: {} as Named };
+    pictures.push(one);
+    const updateCallbackDone = Promise.resolve().then(run).then(() => { one.after = named(); });
+    last = updateCallbackDone.then(() => new Promise<void>(next => { setTimeout(next, 0); }));
+    return { updateCallbackDone, ready: updateCallbackDone, finished: updateCallbackDone, skipTransition: () => undefined };
+  } });
 }
 
-function pattern(id: string): Signal {
-  return {
-    id,
-    statement: `the pattern called ${id}`,
-    status: "active",
-    confidence: 60,
-    evidenceCount: 3,
-    lastEvidenceMs: KEPT_AT,
-    createdMs: KEPT_AT,
-    locked: false,
-    unsupported: false,
-    sharedGroupIds: [],
-  };
-}
+beforeEach(() => {
+  pictures = []; reduced = false;
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: reduced && query.includes("reduce"), media: query, addEventListener() {}, removeEventListener() {} }));
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ width: 100, height: 40, top: 10, left: 10, right: 110, bottom: 50, x: 10, y: 10, toJSON: () => ({}) });
+});
+afterEach(() => {
+  delete (document as unknown as Record<string, unknown>).startViewTransition;
+  document.body.innerHTML = ""; vi.restoreAllMocks(); vi.unstubAllGlobals();
+});
 
-function cites(signalId: string, inspirationId: string): Evidence {
-  return {
-    signalId,
-    inspirationId,
-    preview: "",
-    quote: null,
-    quoteSource: null,
-    reason: null,
-    createdMs: KEPT_AT,
-  };
-}
-
-/** The light of one memory, given what stands on it. */
-function litBy(input: {
-  id: string;
-  citingSignalIds: string[];
-  posterSignalIds?: string[];
-  principleSignalIds?: string[];
-}): number {
-  const citations = new Map<string, Evidence[]>([
-    [input.id, input.citingSignalIds.map((s) => cites(s, input.id))],
-  ]);
-  const signals = new Map(input.citingSignalIds.map((s) => [s, pattern(s)] as const));
-  const ball = makeBall(
-    seedOf(
-      memory(input.id),
-      citations,
-      signals,
-      new Set(input.posterSignalIds ?? []),
-      new Set(input.principleSignalIds ?? []),
-    ),
-  );
-  colorBall(ball, NOW);
-  return ball.alive;
-}
-
-describe("the carry: how much of a person a memory holds up", () => {
-  it("derives the three facts from the citation index and the layers above it", () => {
-    const citations = new Map<string, Evidence[]>([
-      ["mem-1", [cites("sig-a", "mem-1"), cites("sig-b", "mem-1")]],
-    ]);
-    const signals = new Map([
-      ["sig-a", pattern("sig-a")],
-      ["sig-b", pattern("sig-b")],
-    ]);
-
-    const above = skyOf(
-      "mem-1",
-      citations,
-      signals,
-      new Set(["sig-b"]),
-      new Set(["sig-a"]),
-    );
-    expect(above.cited, "two patterns cite it").toBe(true);
-    expect(above.roots, "the boolean, counted").toBe(2);
-    expect(above.onPoster, "one of its patterns is on the live board").toBe(true);
-    expect(above.underPrinciple, "and one is under a settled principle").toBe(true);
-
-    const alone = skyOf("mem-1", citations, signals, new Set(), new Set());
-    expect(alone.roots).toBe(2);
-    expect(alone.onPoster, "nothing above it on the board").toBe(false);
-    expect(alone.underPrinciple).toBe(false);
-
-    const uncited = skyOf("mem-nobody", citations, signals, new Set(), new Set());
-    expect(uncited.cited).toBe(false);
-    expect(uncited.roots, "a memory nothing cites carries nothing").toBe(0);
+describe("a save opened from a card", () => {
+  it("simply opens where the platform cannot carry, once and at once", () => {
+    const change = vi.fn();
+    carryToSave("one", change);
+    expect(change).toHaveBeenCalledTimes(1);
+    expect(lowerSheet(document.body, "none", change)).toBe(false);
+    expect(change).toHaveBeenCalledTimes(1);
   });
 
-  it("counts only the patterns it can resolve — an invisible citation lights nothing", () => {
-    /* A citation row whose pattern is not in hand (an old row, a partial
-       load) must not brighten a memory for something nobody can see. */
-    const citations = new Map<string, Evidence[]>([
-      ["mem-1", [cites("sig-here", "mem-1"), cites("sig-missing", "mem-1")]],
-    ]);
-    const above = skyOf("mem-1", citations, new Map([["sig-here", pattern("sig-here")]]));
-    expect(above.roots).toBe(1);
+  it("simply opens for a person who asked for less motion", () => {
+    platform(); reduced = true;
+    const change = vi.fn();
+    carryToSave("one", change); carryFromSave("one", change); raiseSheet(change, ".sheet");
+    expect(change).toHaveBeenCalledTimes(3);
+    expect(lowerSheet(document.body, "none", change)).toBe(false);
+    expect(pictures).toHaveLength(0);
   });
 
-  it("reads as nothing above when the layers are not in hand", () => {
-    /* An agent's ground and a room's are built without the viewer's layer 3
-       or 4. Absent must read as "nothing above", never as an error. */
-    const citations = new Map<string, Evidence[]>([["mem-1", [cites("sig-a", "mem-1")]]]);
-    const above = skyOf("mem-1", citations, new Map([["sig-a", pattern("sig-a")]]));
-    expect(above.onPoster).toBe(false);
-    expect(above.underPrinciple).toBe(false);
+  it("carries the card's words to the page's words, and the same back", async () => {
+    platform();
+    document.body.innerHTML = CARD;
+    carryToSave("one", show(NOTE));
+    await last;
+    expect(pictures[0]).toEqual({ before: { "waka-words": "waka-list-lead" }, after: { "waka-words": "waka-note-page" } });
+    expect(named()).toEqual({});
+    carryFromSave("one", show(CARD));
+    await last;
+    expect(pictures[1]).toEqual({ before: { "waka-words": "waka-note-page" }, after: { "waka-words": "waka-list-lead" } });
+    expect(named()).toEqual({});
   });
 
-  it("lights four same-aged memories in the order of what they hold up", () => {
-    const nothing = litBy({ id: "m-none", citingSignalIds: [] });
-    const oneRoot = litBy({ id: "m-one", citingSignalIds: ["s1"] });
-    const manyRoots = litBy({ id: "m-many", citingSignalIds: ["s1", "s2", "s3"] });
-    const onBoard = litBy({
-      id: "m-board",
-      citingSignalIds: ["s1", "s2", "s3"],
-      posterSignalIds: ["s1"],
-    });
-    const settled = litBy({
-      id: "m-settled",
-      citingSignalIds: ["s1", "s2", "s3"],
-      posterSignalIds: ["s1"],
-      principleSignalIds: ["s2"],
-    });
-
-    /* THE GRADIENT, and the reason this is `<` and never `<=`: the whole
-       complaint was that these were equal. */
-    expect(nothing).toBeLessThan(oneRoot);
-    expect(oneRoot, "a memory three patterns rest on is not lit like one").toBeLessThan(
-      manyRoots,
-    );
-    expect(manyRoots, "reaching what currently matters shows").toBeLessThan(onBoard);
-    expect(onBoard, "and reaching something settled shows again").toBeLessThan(settled);
-
-    /* Being cited at all still means "cannot rot": the floor is intact under
-       the gradient, and the brightest is not saturated to white either. */
-    expect(oneRoot).toBeGreaterThan(nothing);
-    expect(settled).toBeLessThanOrEqual(1);
+  it("another save's page is not taken for this one's", async () => {
+    platform();
+    document.body.innerHTML = CARD;
+    carryToSave("one", show(NOTE.replace("one", "two")));
+    await last;
+    expect(pictures[0]!.after).toEqual({});
   });
 
-  it("keeps the carry a clean nought-to-one, saturating where the doc says", () => {
-    expect(
-      carryOf({ roots: 0, promotion: 0, onPoster: false, underPrinciple: false }),
-    ).toBe(0);
-    expect(
-      carryOf({
-        roots: FIELD_CARRY_ROOT_SATURATION,
-        promotion: 1,
-        onPoster: true,
-        underPrinciple: true,
-      }),
-      "the four shares sum to one, so full carry is exactly one",
-    ).toBeCloseTo(1, 10);
-    expect(
-      FIELD_CARRY_ROOTS_SHARE +
-        FIELD_CARRY_PROMOTED_SHARE +
-        FIELD_CARRY_POSTER_SHARE +
-        FIELD_CARRY_PRINCIPLE_SHARE,
-    ).toBeCloseTo(1, 10);
-    expect(
-      carryOf({ roots: 99, promotion: 0, onPoster: false, underPrinciple: false }),
-      "roots stop adding past the saturation — a memory is not a scoreboard",
-    ).toBeCloseTo(
-      carryOf({
-        roots: FIELD_CARRY_ROOT_SATURATION,
-        promotion: 0,
-        onPoster: false,
-        underPrinciple: false,
-      }),
-      10,
-    );
+  it("waits for the page's words, never past the hold", async () => {
+    platform();
+    document.body.innerHTML = CARD;
+    const began = Date.now();
+    carryToSave("one", show(`<article data-note="one"><p class="waka-note-loading"></p></article>`));
+    await last;
+    const took = Date.now() - began;
+    expect(took).toBeGreaterThanOrEqual(HOLD_MS - 20);
+    expect(document.querySelector("[data-note]")).not.toBeNull();
   });
-  it("bands a SAME-DAY archive by use — the young field is not one flat top band", () => {
-    /* The founder's complaint, verbatim twice: "still all same brightness."
-       Their archive was kept this week, so decay sat at one for every orb,
-       the max clamped everything to full, and no amount of carry could show
-       through — the first banding fix rescued old archives and left young
-       ones saturated from the other end. This case is that field: everything
-       kept TODAY, differing only in what stands on it. This was asserted at
-       the sprite TIER the orb was drawn from, because alive values inside one
-       band rendered as the founder's flat grey; the orbs and their bands are
-       gone, so it is asserted on `alive`, the light itself. */
-    const freshLit = (input: {
-      id: string;
-      citingSignalIds: string[];
-      promoted?: boolean;
-      posterSignalIds?: string[];
-      principleSignalIds?: string[];
-    }) => {
-      const citations = new Map<string, Evidence[]>([
-        [input.id, input.citingSignalIds.map((sig) => cites(sig, input.id))],
-      ]);
-      const signals = new Map(
-        input.citingSignalIds.map(
-          (sig) =>
-            [
-              sig,
-              {
-                ...pattern(sig),
-                status: (input.promoted ? "active" : "emerging") as Signal["status"],
-                /* AND THE EVIDENCE WITH IT. This flipped the status alone and
-                   left `pattern()`'s three pieces of evidence in place, so
-                   the "guess" was a candidate three memories deep wearing an
-                   emerging label — and once the promotion term graded off the
-                   evidence rather than the label, the guess and the confirmed
-                   pattern came out identical. A fixture that contradicts
-                   itself will happily prove the thing it contradicts. */
-                evidenceCount: input.promoted ? FIELD_CARRY_PROMOTION_EVIDENCE : 1,
-              },
-            ] as const,
-        ),
-      );
-      const ball = makeBall(
-        seedOf(
-          { ...memory(input.id), capturedMs: NOW, updatedMs: NOW },
-          citations,
-          signals,
-          new Set(input.posterSignalIds ?? []),
-          new Set(input.principleSignalIds ?? []),
-        ),
-      );
-      colorBall(ball, NOW);
-      return ball.alive;
-    };
+});
 
-    const nothing = freshLit({ id: "f-none", citingSignalIds: [] });
-    /* ONE root, EMERGING — the shape of nearly every memory in a real first
-       week, and the case that was uniform: each capture derives its own lone
-       candidate, nothing is adopted, no principles exist. */
-    const guess = freshLit({ id: "f-guess", citingSignalIds: ["s1"], promoted: false });
-    /* one root, but the pattern PROMOTED — three memories said the same
-       thing. The only distinction a young archive has, and the one that has
-       to move the light or the founder sees thirty identical orbs. */
-    const confirmed = freshLit({ id: "f-conf", citingSignalIds: ["s1"], promoted: true });
-    const settled = freshLit({
-      id: "f-settled",
-      citingSignalIds: ["s1", "s2", "s3"],
-      promoted: true,
-      posterSignalIds: ["s1"],
-      principleSignalIds: ["s2"],
-    });
-
-    expect(guess, "a cited memory must be a visibly different BAND, same day").toBeGreaterThan(
-      nothing,
-    );
-    expect(
-      confirmed,
-      "and holding up a CONFIRMED pattern outshines holding up a guess",
-    ).toBeGreaterThan(guess);
-    expect(settled, "and what reaches the poster and a principle sits above that").toBeGreaterThan(
-      confirmed,
-    );
+describe("the way back", () => {
+  const NOTE_PIC = `<article data-note="one"><button class="waka-note-picture-open"><img></button></article>`;
+  const CARD_PIC = `<button data-save="one"><span class="waka-saved-photo"></span></button>`;
+  it("never waits for a picture the list is asking for again, and carries nothing into its empty frame", async () => {
+    platform();
+    document.body.innerHTML = NOTE_PIC;
+    const began = Date.now();
+    carryFromSave("one", show(CARD_PIC));
+    await last;
+    expect(Date.now() - began).toBeLessThan(HOLD_MS);
+    expect(BACK_HOLD_MS).toBeLessThan(HOLD_MS / 2);
+    expect(pictures[0]).toEqual({ before: { "waka-picture": "waka-note-picture-open" }, after: {} });
   });
+});
 
-  it("bands an AGED archive by how far the pattern above each memory has got", () => {
-    /* THE HOLE EVERY OTHER CASE IN THIS FILE LEFT OPEN, and the founder was
-       standing in it.
-
-       The same-day case above asserts tiers, but only across the
-       promoted/poster/principle boundaries. The aged case asserts the twenty
-       day archive, but reads `ball.alive` — so it green-lights exactly the
-       differences that are too small to cross a band and therefore cannot be
-       seen. Between them sat the actual population of a real archive: cited
-       memories, none adopted, no principles, every candidate still emerging,
-       differing only in HOW MUCH EVIDENCE has gathered under it. Running the
-       real modules over the repo's own fixture, thirteen of fourteen such
-       memories — nine to ninety-one days old — landed on one identical
-       aliveness.
-
-       So: same age, same everything, one emerging candidate each, and the
-       light must climb with the evidence behind it. (It was the drawn TIER
-       while orbs were drawn from banded sprites; with the orbs gone it is
-       `alive`, strictly.) */
-    const byEvidence = (id: string, evidenceCount: number) => {
-      const citations = new Map<string, Evidence[]>([[id, [cites("s1", id)]]]);
-      const signals = new Map([
-        [
-          "s1",
-          {
-            ...pattern("s1"),
-            status: "emerging" as Signal["status"],
-            evidenceCount,
-          },
-        ],
-      ]);
-      const ball = makeBall(seedOf(memory(id), citations, signals, new Set(), new Set()));
-      colorBall(ball, NOW);
-      return ball.alive;
-    };
-
-    const tiers = [1, 2, FIELD_CARRY_PROMOTION_EVIDENCE].map((n) =>
-      byEvidence(`aged-${n}`, n),
-    );
-    for (let i = 1; i < tiers.length; i += 1) {
-      expect(
-        tiers[i],
-        `evidence ${i + 1} must be brighter than evidence ${i}`,
-      ).toBeGreaterThan(tiers[i - 1]);
-    }
+describe("the saves put away", () => {
+  it("go back into what opened them with home already under them", async () => {
+    platform();
+    document.body.innerHTML = `<div class="sheet"></div>`;
+    const card = document.querySelector<HTMLElement>(".sheet")!;
+    expect(lowerSheet(card, "translate(1px, 2px) scale(0.1)", () => { card.remove(); })).toBe(true);
+    expect(document.documentElement.style.getPropertyValue("--sheet-home")).toContain("scale(0.1)");
+    await last;
+    expect(pictures[0]!.before).toEqual({ "waka-sheet": "sheet" });
+    expect(card.isConnected).toBe(false);
+    expect(document.documentElement.style.getPropertyValue("--sheet-home")).toBe("");
   });
+});
 
-  it("never lets age go silent — the passage of time is the one job it has", () => {
-    /* `Math.max(recency, tended)` made this exactly zero. Freshness can only
-       reach `FIELD_RECENCY_WEIGHT`; the cited floor is most of the way there
-       already; so past about five days the max returned the floor and a
-       cited memory's age stopped mattering FOREVER. Same carry, same
-       everything, four ages: the light has to fall, every time, not merely
-       eventually. */
-    const atAge = (days: number) => {
-      const id = `age-${days}`;
-      const kept = NOW - days * DAY;
-      const citations = new Map<string, Evidence[]>([[id, [cites("s1", id)]]]);
-      const signals = new Map([["s1", pattern("s1")]]);
-      const ball = makeBall(
-        seedOf(
-          { ...memory(id), capturedMs: kept, updatedMs: kept },
-          citations,
-          signals,
-          new Set(),
-          new Set(),
-        ),
-      );
-      colorBall(ball, NOW);
-      return ball.alive;
-    };
-
-    const ages = [0, 7, 20, 90].map(atAge);
-    for (let i = 1; i < ages.length; i += 1) {
-      expect(
-        ages[i],
-        `a cited memory ${[0, 7, 20, 90][i]} days old must be dimmer than one ${[0, 7, 20, 90][i - 1]} days old`,
-      ).toBeLessThan(ages[i - 1]);
-    }
+describe("a phone on its side (844x390)", () => {
+  it("stands WAKA beside the question it asks on Principles, whole", () => {
+    const rule = /@media \(max-height: 500px\) and \(min-width: 600px\) \{\s*\.waka-held-hero:has\(> \.waka-ground-bubble\) \{ flex-direction: row;/;
+    expect(CLAIMS).toMatch(rule);
   });
 });

@@ -21,6 +21,9 @@ import { prefersStillness } from "./motion";
 
 /** How long the old place may wait for the new one before it goes anyway. */
 export const HOLD_MS = 280;
+/** And on the way back: a list asks for its pictures again as it returns
+    (MEASURED at 390x664: 260ms), and a press on "<" may not wait for that. */
+export const BACK_HOLD_MS = 90;
 const LOOK_MS = 12;
 
 const idIs = (mark: string, id: string) => `[${mark}="${typeof CSS !== "undefined" && CSS.escape ? CSS.escape(id) : id}"]`;
@@ -60,7 +63,7 @@ function settleArrivals(keep?: string): void {
   }
 }
 
-function cross(change: () => void, ready: () => boolean, before: Same, after: () => Same, keep?: string): void {
+function cross(change: () => void, ready: () => boolean, before: Same, after: () => Same, keep?: string, hold = HOLD_MS): void {
   if (typeof document.startViewTransition !== "function" || prefersStillness() || document.visibilityState === "hidden") { change(); return; }
   running?.skipTransition();
   /* One of the two is carried, and which is known from where it starts: the
@@ -75,7 +78,7 @@ function cross(change: () => void, ready: () => boolean, before: Same, after: ()
   const transition = document.startViewTransition(async () => {
     ran = true;
     change();
-    const until = Date.now() + HOLD_MS;
+    const until = Date.now() + hold;
     while (!ready() && Date.now() < until) await new Promise(next => window.setTimeout(next, LOOK_MS));
     clear();
     const to = after()[kind];
@@ -96,7 +99,7 @@ export function carryToSave(id: string, change: () => void): void {
 
 /** An open save put down, onto the card it was opened from when that shows. */
 export function carryFromSave(id: string, change: () => void): void {
-  cross(change, () => { const card = document.querySelector(cardsOf(id)); return !pageOf(id) && Boolean(card && drawn(card)); }, inPage(id), () => inCard(id));
+  cross(change, () => { const card = document.querySelector(cardsOf(id)); return !pageOf(id) && Boolean(card && drawn(card)); }, inPage(id), () => { const card = inCard(id); /* nothing travels into an empty frame */ return card.picture && !drawn(card.picture.parentElement ?? card.picture) ? { ...card, picture: null } : card; }, undefined, BACK_HOLD_MS);
 }
 
 /** The saves, raised out of the control that opened them: home stays until

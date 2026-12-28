@@ -537,14 +537,6 @@
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, black 48px);
   mask-image: linear-gradient(to bottom, transparent 0, black 48px);
 }
-/* On its side (844x390) 48px is an eighth of the window and dimmed the top of
-   the question; the foot fades too, so a card passing under it is not cut. */
-@media (max-height: 500px) and (min-width: 600px) {
-  .waka-page--timeless > .waka-over:has(.waka-ground-being) {
-    -webkit-mask-image: linear-gradient(to bottom, transparent 0, black 12px, black calc(100% - 32px), transparent);
-    mask-image: linear-gradient(to bottom, transparent 0, black 12px, black calc(100% - 32px), transparent);
-  }
-}
 /* ═══ TYPE, SOFTENED ════════════════════════════════════════════════════
    Light words carry a faint glow of the creature's light; labels sit in the
    quieter ink; nothing is set thinner than 400 on the night. */

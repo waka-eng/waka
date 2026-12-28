@@ -261,6 +261,21 @@ stood among the tools rather than where Save had been, their tops cut off as
 they rose. The sentence has its line at every width now, and the lights stand
 at the bar's end, whole. Held by `test/note-bar-trouble-line.test.ts`.
 
+**2026-12-28, an audit of every press ("the most frictionless and beautiful"):**
+*a press that shows nothing is a control that has not said it heard.* Held for
+a tenth of a second at 390x664, 26 kinds of control on eleven screens changed
+nothing: every save, every past chat, the star, the cog, every ⋯, a note's
+tools, a principle's own words, the sentence that opens its saves. They now
+answer as the bar does, from the one list (`lib/pebble`): a glyph or a word
+lights; a card gives a little, less than a button because it is wide, with
+light under the finger; the sentence in the bubble only gives.
+Three were compared, held, on the saves list and under a line: light and a
+small give (chosen); the whole card lit (it reads as chosen, not pressed); a
+deep give with no light (the neighbours look moved).
+REPLACES: a pressed state on the bar, the bubble's acts and the tags only
+(2026-11-29). Held by `test/pebble.test.ts`. **Still silent on purpose:** a
+text field (the caret is its answer) and WAKA itself in a chat and on Principles.
+
 ## Law 2 — Every surface you can enter has a visible way out, and it costs one press
 
 > *"after I click on it, I feel like I'm lost how to go back to the previous screen"*
@@ -486,6 +501,17 @@ the page being written and in the opened save alike; a desk is unchanged.
 The words under a contested principle wear the voice of every other line
 under a principle. Held by `test/page-trouble.test.ts`. Where else to look:
 two date forms for one save; the principle share's two folds.
+
+**2026-12-28, Principles on a phone on its side (844x390):** the question was
+laid over WAKA and the column's foot cut WAKA to a slice of its head; with a
+principle of two lines nothing of it showed. The upright layout had been given
+to a window with no height. WAKA now stands beside what it asks, whole, and its
+light ends before the column's edge. Drawn first: WAKA beside (chosen), WAKA
+small under the bubble (still cut), and no WAKA (then nobody is asking).
+Upright is untouched, and so is 1000x760. REPLACES the column of question over
+creature (2026-12-27, "one form") on a short wide window only.
+Held by `test/carry.test.ts`. **Where else to look:** any column that stacks the
+creature under words, seen at 390 high.
 
 ## Law 4 — Don't print what the person can already see or already knows
 
@@ -2424,6 +2450,27 @@ draws it) needs the list to carry width and height, which is the server's
 to add.
 
 ---
+
+**2026-12-28, between places ("frictionless and beautiful"):** *the thing pressed
+becomes the place it opens.* Filmed at 390x664, every save opened the same way:
+the place vanished in one frame, the screen stood black for 100 to 250ms, and
+the page cleared in from nothing; back did it again. Now the old place stays
+until the page is ready, then the save's own picture or words travel to where
+the page keeps them while the two cross; back is the reverse. The saves list
+goes back into the button it rose from with home already under it. One way for
+every door (the list, under a line, after a save, a principle, a chat, the
+week), `lib/carry`, one tempo (320ms) and one easing. Three ways for words that
+wrap differently were filmed: stretched, both at once (double text), and the
+first gone before the second is in (chosen).
+It is bounded: 280ms going in, 90ms coming back, because a list asks for its
+pictures again as it returns, and "<" may not wait for them; a picture that has
+not come is not carried into an empty frame.
+Less motion asked for, or a WebView without it: the change simply happens.
+REPLACES: the opened save's page fading in from nothing, and the list's own
+420ms shrink over black (kept only where the platform cannot).
+Held by `test/carry.test.ts` and `test/motion-tokens.test.ts`.
+**Where it is still broken:** settings still arrives in one frame, and a chat
+fades in rather than growing from the line that asked.
 
 ## Law 7 — A ruling is applied to the class, not the instance it was pointed at
 

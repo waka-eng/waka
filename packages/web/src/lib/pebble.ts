@@ -39,10 +39,15 @@ const PEBBLE_CARDS = [
   ".waka-settings-row",
   ".waka-add-row",
   ".waka-note-picture-open",
+  ".jar-char-bubble-reading[data-opens]",
 ] as const;
 /** Drawn as a word or a glyph with nothing round it: it lights, and no light
     is drawn in the shape of a button that is not there. */
 const BARE = ".jar-char-line-go, .waka-principles-spark, .waka-corner, .waka-days-find-open, .waka-dock-tool, .jar-note-actions-trigger, .chat-past, .waka-held-open, .jar-principle-actions button, .jar-principle-quiet, .waka-settings-edit, .waka-settings-foot-word, .onb-quiet, .waka-tab";
+
+/** The sentence that opens its saves: its box ends at its words, so a light
+    under the finger would be cut flat there. It only gives. */
+const WORDS = ".jar-char-bubble-reading";
 
 export const PEBBLES = [
   ".waka-home-bar-door",
@@ -93,10 +98,11 @@ const lastSpring = new WeakMap<HTMLElement, string>();
 /** What ground a pebble sits on, which decides what its light is. */
 export function groundOf(pebble: Element): PebbleGround {
   if (pebble.closest(".waka-home-bar")) return "bar";
-  /* A tab's press is 44px and its ring 30, so a bloom stood past the ring
-     and was cut flat (founder, 2026-12-28). Its word lights, as a bar's does. */
+  /* A line's saves hang from the bubble but lie on the night. */
   if (pebble.matches(".waka-line-save")) return "night";
   if (pebble.closest(".jar-char-bubble-body")) return "ink";
+  /* A tab's press is 44px and its ring 30, so a bloom stood past the ring
+     and was cut flat (founder, 2026-12-28). Its word lights, as a bar's does. */
   if (pebble.matches(BARE)) return "bar";
   return "night";
 }
@@ -116,7 +122,7 @@ function press(pebble: HTMLElement, x: string, y: string) {
   pebble.dataset.pressed = "";
   delete pebble.dataset.sprung;
   delete pebble.dataset.bloomed;
-  pebble.dataset.bloom = flip(pebble.dataset.bloom);
+  if (!pebble.matches(WORDS)) pebble.dataset.bloom = flip(pebble.dataset.bloom);
 }
 
 function release(pebble: HTMLElement) {
