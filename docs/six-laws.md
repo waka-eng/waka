@@ -201,7 +201,8 @@ reachable only by a long press, a pull, a swipe or a hover; the visible way
 comes first and the gesture is a shortcut to the same thing.** The bubble has
 one small chevron under its words, and one opened state: the line whole,
 however long; its saves, which scroll if anything must; the three acts as
-plain words; the chat act. It may grow down over the creature. Drawn three
+plain words; the chat act. The creature steps down to stand clear of it, or
+is out of sight where the bar leaves no room: never half behind the words. Drawn three
 ways (boxed saves, acts above the saves, saves as hairlined lines); the third
 was kept. **REPLACES** the long press and its sheet (2026-11-26), the page a
 long line opened on (`WholeLine`, 2026-12-26) and "nothing new is drawn to
@@ -214,6 +215,14 @@ a button), the edge swipe (the bar's "<"). A picture opened whole zooms by
 double tap, double click or pinch, as pictures do everywhere, and hides no
 act. Held by the last test of `test/reading-bubble-text.test.tsx`, which
 names every listener for a hold or a right click with its visible way.
+
+2026-12-28, the third look, of a principle's card: the whole card opens and
+nothing on it said so. It wears the small mark every row that leads on wears.
+In the same round: the principle share's
+"수정" and "꾸미기" are one fold, its words first; a new note and an opened one
+say their moment in one form; a picture's centred words are evened as the
+page's are. Held by `test/page-trouble.test.ts`, `test/principle-share.test.tsx`
+and `test/principle-artifact.test.ts`.
 
 ## Law 2 — Every surface you can enter has a visible way out, and it costs one press
 
@@ -427,6 +436,19 @@ the saves do (they were 22 in). REPLACED: "when it is stands 48px under the top"
 the past chats kept a bare mark, across from the round new-chat door on the
 same line. It is the round door there too. Held by
 `test/past-chats-desktop.test.tsx`.
+
+2026-12-28, the same walk: one page, two places for its one sentence. An
+empty page spoke from the middle; a page that could not load put a small grey
+line in its top corner. REPLACED, under the standing permission of
+2026-12-26: "a trouble stands where the list would have begun" (2026-12-26)
+now holds only beside a list; with nothing else on the page, the trouble
+stands in the middle with Try again under it (saves, past chats, Principles).
+And one picture, two sizes: a screenshot opened at 45% of a phone's height,
+176px wide in a 346px column. On a phone it may take 68% of the height, in
+the page being written and in the opened save alike; a desk is unchanged.
+The words under a contested principle wear the voice of every other line
+under a principle. Held by `test/page-trouble.test.ts`. Where else to look:
+two date forms for one save; the principle share's two folds.
 
 ## Law 4 — Don't print what the person can already see or already knows
 
@@ -1072,6 +1094,24 @@ four quiet words at the foot. Six layouts were drawn at both widths first.
 "Settings is one list of rows" (2026-12-26); "Developer is a row of the
 list" (SET-08, 2026-12-27); the name, address and language as fields of
 Account (2026-12-26).
+
+2026-12-28, the same walk: with two field errors showing, sign-up's own
+button ran off a 390x844 screen under 290px of empty sky. Opening the form is
+the person's move, so on a phone the creature rises and the form fits, the
+legal words untouched. Held by `test/page-trouble.test.ts`.
+
+2026-12-28, of sign-up with its errors showing: *"조잡하고 못생겼는데?"*. The
+fix above only made it fit. The page held two ways in at once (Google and its
+explanation over an email form), and a sentence under each field cut the one
+card in half. Now one way in at a time: choosing email puts the others away
+and the quiet line's "뒤로" brings them back; one thing to fix at a time, in
+air already kept for it, the cursor in the field it is about; the fields are
+two pebbles like the button. Sign-in and "Want me to remember this?" are the
+same page and changed with it. What Google hands over is said wherever Google
+can be pressed, unchanged. REPLACED: "email and password: one card of two
+rows" (2026-12-25), "접기" (2026-12-26). **A page asks for one thing. Making a
+crowded page fit is not fixing it.** Held by `test/walk-three.test.tsx` and
+`test/page-trouble.test.ts`.
 
 ## Law 5 — The product is one material, and every surface wears it
 
@@ -2767,6 +2807,20 @@ arriving share, the review card's reader.
 
 The empty saves list and the empty chats list said only that nothing was
 there. Each now has its one step (2026-12-28): save one, start a chat.
+
+2026-12-28, four more lines held to it. After a share landed, WAKA asked why
+it stuck; it now says what saving it will do. "Which principles are guiding
+you lately?" asked the person to remember their own list; it says one of
+theirs and asks if they are choosing that way. "No principle is clear yet"
+and "Nothing new yet" ended there; each now names the one thing that helps.
+Held by `test/claim-correction.test.tsx`, `test/share-lands-in-notepad.test.tsx`
+and `test/principle-read.test.tsx`.
+
+2026-12-28, the same day, editing a principle. Two ruled fields made the open
+card a form, and "Not really" beside "Cancel" did not say what it would do.
+The sentence is now edited in its own type, one hairline sets the second field
+apart, and the act says "Not my principle". REPLACES "Not really" there only;
+where WAKA asks a question it is still the answer.
 
 ## How to use this
 

@@ -8538,7 +8538,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
     return [{ id, photoId: picture?.id ?? null,
       words: onlyAttachments(row.preview, row.attachments) ? picture?.line ?? (picture ? '' : shownPreview(locale, row.preview, row.attachments)) : row.preview.split('\n')[0]!.trim() }];
   }).slice(0, 2);
-  const hunchSaves = useLineOpen(hunchLine, hunch?.body ?? '', hunchGrounds.length > 0 && !hunchStep);
+  const makeRoom = useCallback((need: number | null) => simApiRef.current?.makeRoom(need), []);
+  const hunchSaves = useLineOpen(hunchLine, hunch?.body ?? '', hunchGrounds.length > 0 && !hunchStep, makeRoom);
   /* A SAVE UNDER A PRINCIPLE THAT HAS NO WORDS OF ITS OWN (2026-12-27): its
      picture, or what a link calls itself, from the saves already on this
      page; the server sends only words. Unknown here, it is left out. */
@@ -9107,7 +9108,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                 value={pDraft.text}
                                 /* As tall as its words (2026-12-27): two rows cut a three-line principle as it opened. */
                                 ref={node => { if (node) { node.style.height = 'auto'; node.style.height = `${node.scrollHeight}px`; } }}
-                                rows={2}
+                                rows={1}
                                 autoFocus
                                 onChange={(e) =>
                                   setPDraft({ id: pr.id, text: e.target.value, over: pDraft.over })
@@ -9203,7 +9204,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                a dispute, so the page must not read settled.
                                Rank decides meanwhile; your verbs settle it. */
                             <span className="jar-principle-verdict">
-                              <span className="jar-label">{say(pr.disputeId ? "worldPrincipleDisputed" : "worldValueContested")}</span>
+                              <span className="jar-values-sub">{say(pr.disputeId ? "worldPrincipleDisputed" : "worldValueContested")}</span>
                               {pr.disputeId ? <button type="button" className="jar-principle-restore" disabled={pBusy}
                                 onClick={() => disputeThisPrinciple(pr.id, pr.disputeId!)}>
                                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
@@ -11190,7 +11191,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                           </>
                       ) : shownLead && !standingAsAgent ? (
                         <>
-                          <ReadingBubbleText key={atWall.kind === 'agent' ? atWall.id : 'human'} text={shownLead.body} locale={locale}
+                          <ReadingBubbleText key={atWall.kind === 'agent' ? atWall.id : 'human'} text={shownLead.body} locale={locale} makeRoom={makeRoom}
                             /* ═══ THE SAVES ARE THE WHY, AND A PRESS OPENS
                                THEM (founder, 2026-12-27: "showing these
                                preview of the inspirations make it more
@@ -11244,7 +11245,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                            review, 2026-10-16). */
                         <>
                           <span className="jar-char-bubble-of">{say('worldBubbleActAgentMine')}</span>
-                          <ReadingBubbleText key={atWall.kind === 'agent' ? atWall.id : 'human'} text={agentSays} locale={locale} />
+                          <ReadingBubbleText key={atWall.kind === 'agent' ? atWall.id : 'human'} text={agentSays} locale={locale} makeRoom={makeRoom} />
                         </>
                       ) : (
                         /* ═══ AND THE EMPTY LINE IS A DOOR AFTER ALL ═════

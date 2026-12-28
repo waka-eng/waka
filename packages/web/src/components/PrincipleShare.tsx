@@ -36,7 +36,7 @@ export function PrincipleShare({scope,id,name,locale,onClose,onChoose}:{scope:Pr
   const current=useRef<StoredPrincipleArtifactDraft|null>(null),writer=useRef(crypto.randomUUID());
   const [preview,setPreview]=useState<{key:string;url:string;blob:Blob;fallbackFont:boolean;words:string}|null>(null),[renderError,setRenderError]=useState<string|null>(null);
   const [renderAttempt,setRenderAttempt]=useState(0);
-  const [editingWords,setEditingWords]=useState(false),[customizing,setCustomizing]=useState(false);
+  const [customizing,setCustomizing]=useState(false);
   const [statements,setStatements]=useState<ApiPrincipleStatements|null>(null),[historyFailed,setHistoryFailed]=useState(false),[historyAttempt,setHistoryAttempt]=useState(0);
   const say=(key:Parameters<typeof t>[1])=>t(locale,key);
   const source=rows?.find(row=>row.id===id);
@@ -78,7 +78,7 @@ export function PrincipleShare({scope,id,name,locale,onClose,onChoose}:{scope:Pr
   };
   const change=draft?.value.mode==='change';
   useEffect(()=>{if(change)setCustomizing(true);},[change]);
-  useEffect(()=>{if(renderError==='empty'||renderError==='too_long')setEditingWords(true);},[renderError]);
+  useEffect(()=>{if(renderError==='empty'||renderError==='too_long')setCustomizing(true);},[renderError]);
   useEffect(()=>{
     if(!change)return;const controller=new AbortController();setStatements(null);setHistoryFailed(false);
     const timer=window.setTimeout(()=>{controller.abort();setHistoryFailed(true);},15000);
@@ -161,16 +161,16 @@ export function PrincipleShare({scope,id,name,locale,onClose,onChoose}:{scope:Pr
           <ShareLooks appearance={draft.value.appearance} format={draft.value.format} disabled={busy} locale={locale}
             onChange={look=>update({...draft.value,...look})}/>
           <label className="jar-share-name"><input type="checkbox" checked={draft.value.showName} disabled={busy||!name} onChange={event=>update({...draft.value,showName:event.target.checked})}/>{say('worldShareName')}{name?` · ${name}`:''}</label>
-          {!change?<details className="jar-share-word-editor" open={editingWords} onToggle={event=>setEditingWords(event.currentTarget.open)}>
-            <summary>{say('worldPrincipleEdit')}</summary>
-            {draft.value.entries.map((entry,index)=><div className="jar-share-wording" key={entry.principleId}>
+          <details className="jar-share-customize" open={customizing} onToggle={event=>setCustomizing(event.currentTarget.open)}><summary>{say('worldShareCustomize')}</summary>
+          {/* ONE FOLD (2026-12-28): "Edit" and "Customize" were two folds, two
+              rules and two words for one act, changing this card. The words
+              come first, because they are what most people change. */}
+          {!change?draft.value.entries.map((entry,index)=><div className="jar-share-wording" key={entry.principleId}>
               <label>{say('worldShareWords')}{draft.value.entries.length>1?` ${index+1}`:''}<textarea rows={4} maxLength={2000} value={entry.text} disabled={busy} onChange={event=>update({...draft.value,entries:draft.value.entries.map((item,i)=>i===index?{...item,text:event.target.value}:item)})}/></label>
               {entry.originalStatement!==rows.find(row=>row.id===entry.principleId)?.statement?<p role="status">{say('worldShareSourceChanged')}</p>:null}
               <button type="button" disabled={busy} onClick={()=>{const original=rows.find(row=>row.id===entry.principleId);if(original)update({...draft.value,entries:draft.value.entries.map((item,i)=>i===index?{...item,text:original.statement,originalStatement:original.statement}:item)});}}>{say('worldShareOriginal')}</button>
               {index>0?<button type="button" disabled={busy} onClick={()=>update({...draft.value,entries:draft.value.entries.filter((_,i)=>i!==index)})}>{say('worldShareRemove')}</button>:null}
-            </div>)}
-          </details>:null}
-          <details className="jar-share-customize" open={customizing} onToggle={event=>setCustomizing(event.currentTarget.open)}><summary>{say('worldShareCustomize')}</summary>
+            </div>):null}
           {rows.length>1?<label>{say('worldShareChoose')}<select value={source.id} disabled={busy||storageFailed} onChange={event=>onChoose(event.target.value)}>{rows.map(row=><option key={row.id} value={row.id}>{row.statement}</option>)}</select></label>:null}
           <label>{say('worldShareType')}<select value={draft.value.mode??'card'} disabled={busy} onChange={event=>update({...draft.value,mode:event.target.value as 'card'|'change'})}><option value="card">{say('worldShareCard')}</option><option value="change">{say('worldShareChange')}</option></select></label>
           {drafts.length>1?<label>{say('worldShareDrafts')}<select value={draft.key} disabled={busy||storageFailed||askingDiscard!==null} onChange={event=>{const row=drafts.find(item=>item.key===event.target.value);if(row)useDraft(row);}}>{drafts.map((row,index)=><option key={row.key} value={row.key}>{index+1}. {row.value.entries[0].text.slice(0,45)}</option>)}</select></label>:null}

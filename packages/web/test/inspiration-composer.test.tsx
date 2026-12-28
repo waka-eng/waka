@@ -134,7 +134,7 @@ it('opens straight into the words, under the moment and the way back',async()=>{
      it is the clock — but it must be a real stamp rather than an empty node,
      which is what a missing `noteStamp` would leave behind. */
   /* The day, said as a person says it (2026-11-30): "Monday evening, Nov 30". */
-  expect(host.querySelector('.waka-compose-day')?.textContent).toMatch(/^[A-Z][a-z]+ (morning|afternoon|evening|night), [A-Z][a-z]{2} \d+$/);
+  expect(host.querySelector('.waka-compose-day')?.textContent).toMatch(/^[A-Z][a-z]{2} \d+, \d+:\d\d [AP]M$/);
   /* A QUICK NOTE (2026-11-30, the J boards): one field, inviting the words.
      Short, and nothing about a title (founder, 2026-11-30). */
   const fields = [...host.querySelectorAll('textarea')];

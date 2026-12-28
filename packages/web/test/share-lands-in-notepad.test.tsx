@@ -70,7 +70,7 @@ async function press(label: string) {
 it('offers the share in the bubble and leaves the notepad alone until asked', async () => {
   share('a line someone sent me', 'https://example.com/post');
   world = await mountWorld(FACTS); await settle();
-  expect(bubbleText()).toContain('Want to say why?');
+  expect(bubbleText()).toContain('Save it and I’ll look for something of yours it connects to.');
   expect(bubbleText()).toContain('a line someone sent me');
   expect(field(), 'the notepad opened with the share before any press').toBeNull();
   expect(sessionStorage.getItem(SHARED_KEY), 'the share was left to be taken twice').toBeNull();
@@ -115,7 +115,7 @@ it('offers no one-press save while the notepad holds words of its own', async ()
   world.unmount();
   share('words from someone else');
   world = await mountWorld(FACTS); await settle();
-  expect(bubbleText()).toContain('Want to say why?');
+  expect(bubbleText()).toContain('Save it and I’ll look for something of yours it connects to.');
   expect(bubbleText(), 'a save that would fold the share into half a thought').not.toContain('Just save it');
   expect(created.calls).toEqual([]);
 });
@@ -123,7 +123,7 @@ it('offers no one-press save while the notepad holds words of its own', async ()
 it('drops the share on Not this, and the draft never sees it', async () => {
   share('words from a page I did not choose');
   world = await mountWorld(FACTS); await settle();
-  expect(bubbleText()).toContain('Want to say why?');
+  expect(bubbleText()).toContain('Save it and I’ll look for something of yours it connects to.');
   await press('Not this');
   expect(bubbleText()).not.toContain('words from a page');
   expect(field()).toBeNull();

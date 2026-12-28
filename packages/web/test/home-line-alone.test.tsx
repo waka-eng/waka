@@ -177,3 +177,41 @@ it('nowhere on home are save tiles drawn under a line without a press, except ri
   /* and no line is handed saves to draw by any other name */
   expect(home, 'a tile class is drawn by home directly').not.toMatch(/className="[^"]*(waka-ground-save|jar-char-bubble-close-to)/);
 });
+
+/* THE CREATURE IS CLEAR OF THE OPENED BUBBLE, OR OUT OF SIGHT, NEVER HALF
+   (lead, 2026-12-28). jsdom lays nothing out, so the bubble's height is
+   given: what is held is where the world puts the creature for it. */
+it.each([
+  ['a short opened bubble leaves it where it is', 40, 'same'],
+  ['a tall one moves it down, wholly clear', 420, 'down'],
+  ['one that leaves no room above the bar sends it out of sight, and the tail with it', 700, 'out'],
+] as const)('%s', async (_, height, goes) => {
+  const tall = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('jar-char-bubble-body') ? height : 0; });
+  try {
+    world = await mountWorld(FACTS); await settle();
+    const jar = world.container.querySelector<HTMLElement>('.jar')!, px = (name: string) => parseFloat(jar.style.getPropertyValue(name));
+    const bubble = world.container.querySelector<HTMLElement>('.jar-char-bubble--reading')!, rest = px('--jar-char-mid');
+    /* the bar, where a 844px phone draws it (the canvas stub gives every box the whole page) */
+    world.container.querySelector<HTMLElement>('.waka-home-bar')!.getBoundingClientRect = () => new DOMRect(0, 752, 390, 64);
+    await press(sentence()); await settle(2);
+    const mid = px('--jar-char-mid'), head = mid - px('--jar-char') / 2;
+    expect(bubble.hasAttribute('data-over')).toBe(goes === 'out');
+    if (goes === 'same') expect(mid).toBe(rest);
+    if (goes === 'down') { expect(head).toBeGreaterThanOrEqual(height + 12); expect(mid + px('--jar-char') / 2).toBeLessThan(844); }
+    if (goes === 'out') expect(head).toBeGreaterThan(844);
+    await press(sentence()); await settle(2);
+    expect([px('--jar-char-mid'), bubble.hasAttribute('data-over')], 'closed, it did not come back').toEqual([rest, false]);
+  } finally { tall.mockRestore(); }
+});
+it('a scrolled list of saves fades at the end that has more, and only there', async () => {
+  const more = [vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('waka-ground-saves') ? 200 : 0; }),
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('waka-ground-saves') ? 80 : 0; })];
+  try {
+    world = await mountWorld(FACTS); await settle();
+    await press(sentence()); await settle(2);
+    const list = world.container.querySelector<HTMLElement>('.waka-ground-saves--whole')!, ends = () => [list.hasAttribute('data-above'), list.hasAttribute('data-below')];
+    expect(ends()).toEqual([false, true]);
+    list.scrollTop = 60; list.dispatchEvent(new Event('scroll')); expect(ends()).toEqual([true, true]);
+    list.scrollTop = 120; list.dispatchEvent(new Event('scroll')); expect(ends()).toEqual([true, false]);
+  } finally { more.forEach(spy => spy.mockRestore()); }
+});

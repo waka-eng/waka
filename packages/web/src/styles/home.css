@@ -1165,6 +1165,9 @@
   text-wrap: balance;
 }
 :lang(ko) .jar-principles-list .jar-values-value { line-height: 1.6; letter-spacing: -0.01em; }
+/* Edited, it keeps that type, so the words do not move as the caret arrives. */
+.jar-principles-list textarea.jar-ground-edit { font-size: var(--t-read); font-weight: var(--w-read); line-height: 1.45; letter-spacing: -0.005em; text-wrap: balance; }
+:lang(ko) .jar-principles-list textarea.jar-ground-edit { line-height: 1.6; letter-spacing: -0.01em; }
 .jar-principles-list button.jar-values-value { min-height: 44px; }
 .jar-principles-list button:focus-visible,
 .jar-principles-list summary:focus-visible {
@@ -1230,6 +1233,7 @@
 .jar-principle-verdict {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: var(--sp-16);
   margin-top: var(--sp-6);
   color: var(--jar-faint);
@@ -3574,10 +3578,7 @@
   display: block; margin-top: var(--sp-8); text-align: center;
   font-family: var(--waka-face); font-size: var(--t-ui); line-height: 1.5; letter-spacing: 0; color: var(--jar-muted);
 }
-input.jar-principle-over {
-  font-size: var(--t-input); padding-bottom: var(--sp-4); color: var(--jar-ink);
-  border-bottom: 1px solid color-mix(in srgb, currentColor 22%, transparent);
-}
+input.jar-principle-over { font-size: var(--t-input); color: var(--jar-ink); }
 input.jar-principle-over::placeholder { color: var(--jar-muted); opacity: 1; }
 .jar-ground--answered {
   color: var(--jar-ink);
