@@ -323,6 +323,9 @@
   transition: scale var(--dur-press) var(--ease-settle), color var(--dur-press) var(--ease-settle), text-shadow var(--dur-press) var(--ease-settle);
 }
 [data-pebble][data-pressed]:not(:disabled):is(#pebble-weight, *) { scale: 0.96; }
+/* A save, a chat, a row: as wide as the page, so the same 4% would be a lurch. */
+[data-pebble][data-wide][data-pressed]:not(:disabled):is(#pebble-weight, *) { scale: 0.98; }
+[data-pebble][data-wide][data-sprung]:is(#pebble-weight, *) { --spring-from: 0.98; }
 /* On the night, and on the bar, the words come up white. */
 [data-pebble]:is([data-pebble="night"], [data-pebble="bar"])[data-pressed]:not(:disabled):is(#pebble-weight, *) {
   color: white;
@@ -361,8 +364,8 @@
 [data-pebble][data-bloom="b"][data-sprung="b"]:is(#pebble-weight, *) { animation: waka-pebble-bloom-b var(--dur-bloom) var(--ease-settle) backwards, waka-pebble-spring-b var(--dur-spring) var(--ease-squish) backwards; }
 [data-pebble][data-sprung="a"]:not([data-bloom]):is(#pebble-weight, *) { animation: waka-pebble-spring-a var(--dur-spring) var(--ease-squish) backwards; }
 [data-pebble][data-sprung="b"]:not([data-bloom]):is(#pebble-weight, *) { animation: waka-pebble-spring-b var(--dur-spring) var(--ease-squish) backwards; }
-@keyframes waka-pebble-spring-a { from { scale: 0.96; } to { scale: 1; } }
-@keyframes waka-pebble-spring-b { from { scale: 0.96; } to { scale: 1; } }
+@keyframes waka-pebble-spring-a { from { scale: var(--spring-from, 0.96); } to { scale: 1; } }
+@keyframes waka-pebble-spring-b { from { scale: var(--spring-from, 0.96); } to { scale: 1; } }
 @keyframes waka-pebble-bloom-a { 0% { --bloom-a: 0; --bloom-r: 15px; } 28% { --bloom-a: 1; --bloom-r: 51px; } 100% { --bloom-a: 0; --bloom-r: 78px; } }
 @keyframes waka-pebble-bloom-b { 0% { --bloom-a: 0; --bloom-r: 15px; } 28% { --bloom-a: 1; --bloom-r: 51px; } 100% { --bloom-a: 0; --bloom-r: 78px; } }
 

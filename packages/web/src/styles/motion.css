@@ -29,6 +29,7 @@
   --dur-fade: 360ms;
   --dur-focus: 420ms;
   --dur-close: 420ms;
+  --dur-carry: 320ms;
   --dur-dissolve: 480ms;
   --dur-spring: 560ms;
   --dur-well: 640ms;
@@ -65,3 +66,35 @@
 /* The fade a surface opts into under reduced motion: opacity alone. */
 @keyframes waka-soft-in { from { opacity: 0; } }
 @keyframes waka-soft-out { to { opacity: 0; } }
+
+/* ═══ THE THING PRESSED BECOMES THE PLACE IT OPENS (`lib/carry.ts`) ═══════
+   The two places cross in one breath, and what was pressed (a save's words or
+   its picture) travels over them from where it stood to where it stands. The
+   carried thing keeps its own size and is never stretched: words hold their
+   top left, a picture covers its frame. Nothing here takes a press. */
+::view-transition { pointer-events: none; }
+::view-transition-old(root),
+::view-transition-new(root) { animation-duration: var(--dur-carry); animation-timing-function: var(--ease-settle); }
+::view-transition-group(waka-words),
+::view-transition-group(waka-picture) { animation-duration: var(--dur-carry); animation-timing-function: var(--ease-settle); }
+::view-transition-image-pair(waka-words),
+::view-transition-image-pair(waka-picture) { overflow: clip; }
+::view-transition-image-pair(waka-picture) { border-radius: var(--r-thumb); }
+::view-transition-old(waka-words),
+::view-transition-new(waka-words),
+::view-transition-old(waka-picture),
+::view-transition-new(waka-picture) { animation-duration: var(--dur-carry); animation-timing-function: var(--ease-settle); width: 100%; height: 100%; }
+::view-transition-old(waka-words),
+::view-transition-new(waka-words) { object-fit: none; object-position: left top; }
+::view-transition-old(waka-picture),
+::view-transition-new(waka-picture) { object-fit: cover; }
+/* The same words, wrapped two ways, never lie over each other: the first
+   wrap is gone as they set off, the second is in before they land. */
+::view-transition-old(waka-words) { animation-name: waka-words-off; }
+::view-transition-new(waka-words) { animation-name: waka-words-on; }
+@keyframes waka-words-off { 0% { opacity: 1; } 40%, 100% { opacity: 0; } }
+@keyframes waka-words-on { 0%, 30% { opacity: 0; } 100% { opacity: 1; } }
+/* The saves go back into the control they rose from (`lowerSheet`), over home. */
+::view-transition-group(waka-sheet) { animation: none; }
+::view-transition-old(waka-sheet) { animation: waka-sheet-home var(--dur-carry) var(--ease-settle) both; }
+@keyframes waka-sheet-home { to { opacity: 0; transform: var(--sheet-home, none); } }

@@ -39,6 +39,7 @@ export const DUR = {
   fade: 360,
   focus: 420,
   close: 420,
+  carry: 320,
   dissolve: 480,
   spring: 560,
   well: 640,
