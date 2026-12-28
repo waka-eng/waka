@@ -2779,12 +2779,12 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 /* The statement button fills the available space inside the card. */
 .waka-held-open {
   flex: 1 1 auto;
-  display: block;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-10);
   width: 100%;
   padding: 0;
   border: 0;
   background: transparent;
-  text-align: left;
+  text-align: center;
   cursor: pointer;
 }
 
@@ -9487,7 +9487,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    WAY IN: the statement's button reaches the card's edge (its `::after`),
    so the hand the pointer shows and the light the card takes say the same
    thing, and a press on the card's air is not lost (Law 1). */
-.waka-held-open { position: static; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-10); text-align: center; }
+.waka-held-open { position: static; }
 /* THE CARD SAYS IT OPENS (2026-12-28, Law 1): the same small mark every row
    that leads on wears, under the statement because the statement is centred.
    Nothing on the card said a press did anything. (`::after` is the press.) */
