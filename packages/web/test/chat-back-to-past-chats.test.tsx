@@ -16,10 +16,10 @@ import { mountWorld, dataMockFrom, apiMockFrom, pressHomeBar, VIEWER_ID, type Mo
 import { prepareConversationOpening,createConversation, fetchConversation, listConversations, type ApiConversation } from '../src/lib/api/conversations';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [{ id: 'loaded', text: 'Current inspiration', daysAgo: 1 }] }));
-/* A reading on home, so the creature's bubble carries its "Chat about this". */
+/* A reading on home, so the creature's bubble carries the next question to press. */
 vi.mock('../src/lib/data', async (original) => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS),
   loadTopOfMind: async () => ({ id: 'tom', version: 1, reason: 'initial', createdMs: 0, entries: [{ id: '55555555-5555-4555-8555-555555555555', type: 'hypothesis', body: 'You guard your quiet hours.',
-    belief: null, prompt: null, locked: false, pinned: true, dismissed: false, sortOrder: 0, createdMs: 0, citedSignals: [] }] }) }));
+    belief: null, prompt: null, locked: false, pinned: true, dismissed: false, sortOrder: 0, createdMs: 0, citedSignals: [], asks: ['When did I last keep one?'] }] }) }));
 vi.mock('../src/lib/api', async (original) => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS) }));
 vi.mock('../src/lib/api/conversations', async (original) => ({
   ...await original<typeof import('../src/lib/api/conversations')>(), fetchConversation: vi.fn(), listConversations: vi.fn(), createConversation: vi.fn(),prepareConversationOpening:vi.fn(),
@@ -89,7 +89,7 @@ it('closes home from a chat and from Past chats, however many times they were sw
    reply. */
 it('opens a read\'s chat on WAKA saying it, not on you sending it', async () => {
   world = await mountWorld(FACTS, { routerTools: <RouterTools /> }); await settle();
-  const talk = [...world.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble-act')].find(b => b.textContent?.trim() === 'Chat about this');
+  const talk = [...world.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble-act')].find(b => b.dataset.invites === 'chat');
   expect(talk, 'the bubble offers no Chat about this').toBeTruthy();
   await act(async () => talk!.click()); await settle();
   expect(location.pathname).toBe('/chat/new');
@@ -100,6 +100,9 @@ it('opens a read\'s chat on WAKA saying it, not on you sending it', async () => 
      one sharp question"). The read is what the chat is ABOUT, so it stands
      whole at the top as the subject, and WAKA's turn is its question. */
   expect(world.container.querySelector('.chat-subject .chat-subject-line')?.textContent, 'the read does not stand at the top').toContain('You guard your quiet hours.');
-  expect(world.container.querySelector('.chat-message[data-role="user"]'), 'the read came from your side').toBeNull();
-  expect(createConversation, 'a chat was made before you replied').not.toHaveBeenCalled();
+  /* REPLACED, founder, 2026-12-28: the act under the read is the person's next
+     question, so pressing it says that question, once, from your side; the
+     read itself is still WAKA's. */
+  const mine = [...world.container.querySelectorAll('.chat-message[data-role="user"]')].map(row => row.textContent ?? '');
+  expect(mine.filter(words => words.includes('When did I last keep one?'))).toHaveLength(1); expect(mine.join(' '), 'the read came from your side').not.toContain('You guard your quiet hours.');
 });

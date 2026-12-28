@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { DialogSurface } from './DialogSurface';
 import { SurfaceHeader } from './SurfaceHeader';
 import { BreathWords } from './BreathWords';
+import { textLang } from '../lib/text-lang';
 import { GroundSaves, type GroundSaveCard } from './GroundSaves';
 import { WholeLine } from './WholeLine';
 import { t, type SupportedLocale } from '../lib/locales';
@@ -42,9 +43,14 @@ const ReadingDetails = lazy(() => import('./ReadingDetails'));
  * opens the quiet page with the words already in the field; leaving it with
  * unsaved words asks first.
  */
-export function ReadingBubbleText({ text, locale, onShare, onChat, chatDisabled, details, why, whyLabel, onWhy, onNotQuite, grounds, onOpenGround }: {
+export function ReadingBubbleText({ text, locale, onShare, onChat, chatLabel, chatDisabled, details, why, whyLabel, onWhy, onNotQuite, grounds, onOpenGround }: {
   text: string; locale: SupportedLocale;
-  onShare?: () => void; onChat?: () => void; chatDisabled?: boolean; details?: ReadingDetailActions;
+  onShare?: () => void; onChat?: () => void; chatDisabled?: boolean;
+  /** THE ACT IS THE NEXT MOVE THE LINE OPENS (founder, 2026-12-28: "이걸로
+      대화하기는 너무 내가 추구하는거랑 왜 다른지 너도 알지?"): the person's own
+      next question, or going on with the chat that stands. Without words of
+      its own there is no act. */
+  chatLabel?: string; details?: ReadingDetailActions;
   /** The saves the read rests on, by their own words. */
   why?: ReadonlyArray<{ id: string; preview: string; photoId?: string | null; wordless?: boolean }>;
   /** Why?, answered in a chat: WAKA says the read and the saves it came
@@ -65,6 +71,7 @@ export function ReadingBubbleText({ text, locale, onShare, onChat, chatDisabled,
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const close = () => { if (editState.busy) return; if (editState.dirty) setConfirmDiscard(true); else setEditing(null); };
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
+  const chat = chatLabel ? onChat : undefined;
   const hasWhy = Boolean(why && why.length && onWhy);
   /* ═══ TWO ACTS ON THE BUBBLE; THE REST ON A LONG PRESS (audit, 2026-11-26:
      four acts ran past the bubble's edge, and the founder: "so many action
@@ -131,16 +138,16 @@ export function ReadingBubbleText({ text, locale, onShare, onChat, chatDisabled,
         onPointerDown={event => { from.current = { x: event.clientX, y: event.clientY, at: event.timeStamp }; if (onShare || edit || onNotQuite) hold(); }} onPointerUp={lift} onClick={open} onPointerLeave={letGo} onPointerCancel={letGo}><BreathWords text={text} /></span>
     </span>
     {hasSaves && saves.open ? <GroundSaves saves={grounds!} locale={locale} onOpen={onOpenGround} whole /> : null}
-    {hasWhy || onChat || onShare || edit || onNotQuite ? <span className="jar-char-bubble-acts">
+    {hasWhy || chat || onShare || edit || onNotQuite ? <span className="jar-char-bubble-acts">
       {hasWhy && onWhy ? <button type="button" className="jar-char-bubble-act" onClick={onWhy}>{whyLabel ?? say('worldReadingWhy')}</button> : null}
-      {onChat ? <button type="button" className="jar-char-bubble-act" disabled={chatDisabled} onClick={onChat}>
-        {say('worldTalkAboutThis')}
+      {chat ? <button type="button" className="jar-char-bubble-act" disabled={chatDisabled} lang={textLang(chatLabel!)} data-invites="chat" onClick={chat}>
+        {chatLabel}
       </button> : null}
     </span> : null}
     {whole ? <WholeLine text={text} label={say('worldNowTitle')} onClose={putBack}>
-      {hasWhy || onChat ? <span className="jar-char-bubble-acts">
+      {hasWhy || chat ? <span className="jar-char-bubble-acts">
         {hasWhy && onWhy ? <button type="button" className="jar-char-bubble-act" onClick={onWhy}>{whyLabel ?? say('worldReadingWhy')}</button> : null}
-        {onChat ? <button type="button" className="jar-char-bubble-act" disabled={chatDisabled} onClick={onChat}>{say('worldTalkAboutThis')}</button> : null}
+        {chat ? <button type="button" className="jar-char-bubble-act" disabled={chatDisabled} lang={textLang(chatLabel!)} data-invites="chat" onClick={chat}>{chatLabel}</button> : null}
       </span> : null}
     </WholeLine> : null}
     {more ? createPortal(<div className="waka-action-sheet" role="dialog" aria-modal="true" aria-label={say('worldNowTitle')}

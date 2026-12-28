@@ -4001,12 +4001,6 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
          instruction: it asks for one thing, once, and then goes quiet. */
       if (trip.inspCol === 0 && list.every((b) => !b.active || b.leaving))
         return pick(["worldSayEmpty1", "worldSayEmpty2"]);
-      /* THE FRONTIER FIRST, because it is the only thing here that points
-         forward. It names where nothing has been built yet, never how much is
-         left — a compass, not a progress bar. */
-      const open = list.filter((b) => b.active && !b.leaving && b.frontier).length;
-      if (open > 2 && Math.random() < 0.55)
-        return pick(["worldSayFrontier1", "worldSayFrontier2"]);
       /* WHEN IT IS GLOWING, THE GLOW IS THE ANSWER. A bright companion tapped
          for a sentence used to get "Plenty is still alight", which is the
          readout said twice — the founder's standing ruling against restating
@@ -4030,9 +4024,10 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
          mute. The flare is an event and decays in 0.7s; the sentence is
          about the disposition under it. */
       const shine = savingLit();
-      if (shine > 0.55) return "";
-      if (shine > 0.22)
-        return pick(["worldSayWarm1", "worldSayWarm2"]);
+      /* NO GUESS ABOUT WHAT IS ON THEIR MIND (founder, 2026-12-28; law 1):
+         "last week is still on your mind" and "some of what you saved isn't
+         connected yet" were stock sentences no save had said. Removed. */
+      if (shine > 0.22) return "";
       return pick(["worldSayQuiet1", "worldSayQuiet2", "worldSayQuiet3"]);
     }
 

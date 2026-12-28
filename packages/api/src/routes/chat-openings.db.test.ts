@@ -107,16 +107,6 @@ it('finds the chat that already stands on a line, across a new version of the re
   expect((await getLiveTopOfMind(t.db as never,{profileId:f.profileId}))!.entries[0]!.chatId).toBeNull();
 });
 
-it('answers which chat stands on a save',async()=>{
-  const f=await person(),ship=await f.save(SHIP);
-  expect(await f.get(`/about?save=${ship}`)).toEqual({conversationId:null});
-  const id=randomUUID();
-  await f.post('',{id,inspirationId:ship,firstMessage:{id:randomUUID(),content:'About this one.'}});
-  expect((await f.get(`/about?save=${ship}`)).conversationId).toBe(id);
-  const stranger=await person();
-  expect((await stranger.get(`/about?save=${ship}`)).conversationId).toBeNull();
-});
-
 it('the questions go with their saves: deleted or taken out of memory',async()=>{
   const f=await person(),l=await line(f);await write(f);
   const standing=()=>readStandingOpenings(t.db as never,f.profileId);

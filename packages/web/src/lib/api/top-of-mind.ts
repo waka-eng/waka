@@ -79,6 +79,10 @@ export interface ApiTopOfMindEntry {
       the server each time it is served (founder, 2026-12-26). Empty when
       fewer than two stand; absent on an older server. */
   groundSaves?: ApiGroundSave[];
+  /** What the person might ask next under this line, written ahead (2026-12-28); null or absent when none stands. */
+  opening?: { id: string; asks: string[] } | null;
+  /** The chat that already stands on this line, as of this read (`chat-subjects.ts`). */
+  chatId?: string | null;
   createdAt: string;
   supportChanged?: boolean;
 }

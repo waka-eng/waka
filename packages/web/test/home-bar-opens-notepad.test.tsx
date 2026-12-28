@@ -224,7 +224,7 @@ describe('on home', () => {
   /* "ONE BOX" IS WITHDRAWN (2026-12-27): nothing typed is read for a
      question mark, in either width. A question written in the notepad is a
      save like any other; the chat about it is one press from where it lands. */
-  it('saves a question typed in the notepad, starts no chat, and offers a chat about it in one press', async () => {
+  it('saves a question typed in the notepad and starts no chat; "Saved" stands alone (founder, 2026-12-28)', async () => {
     world = await mountWorld(FACTS, { routerTools: <Address /> }); await settle();
     await openWritingPage(world.container); await settle();
     await write(page(), 'What would this look like if it were easy？'); await settle();
@@ -233,13 +233,7 @@ describe('on home', () => {
     expect(vi.mocked(createInspiration).mock.calls[0]![0]).toMatchObject({ text: 'What would this look like if it were easy？' });
     expect(createConversation, 'a question mark started a chat').not.toHaveBeenCalled();
     expect(chatPage(), 'a question mark opened a chat').toBeNull();
-    const talk = [...world.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble-act')].find(node => node.textContent?.trim() === 'Chat about this');
-    expect(talk, 'the saved line offers no chat about it').toBeTruthy();
-    await act(async () => talk!.click()); await settle();
-    expect(chatPage(), 'no chat opened about the save').not.toBeNull();
-    expect(vi.mocked(prepareConversationOpening).mock.calls.at(-1)![1], 'the chat is not about the save')
-      .toMatchObject({ text: 'What would this look like if it were easy？', source: { kind: 'inspiration', id: 'new-save' } });
-    expect(createInspiration, 'opening the chat saved it again').toHaveBeenCalledTimes(1);
+    expect(world.container.querySelector('.jar-char-bubble-act[data-invites="chat"]'), 'a chat was offered under a bare "Saved"').toBeNull();
   });
 
   it('keeps a draft in the notepad across a reload, and shows none of it in home\'s bar', async () => {

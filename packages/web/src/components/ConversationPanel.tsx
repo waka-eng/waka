@@ -1,5 +1,6 @@
 import {openingJournal,openingJournalNow,type ConversationOpeningView,type OpeningSelection} from '../lib/conversation-opening';
 import {opensWithQuestion,takeAhead} from '../lib/opening-ahead';
+import {noteChatOn} from '../lib/chat-subjects';
 import {GroundSaves} from './GroundSaves';
 import {textLang} from '../lib/text-lang';
 import { startJourney, startReplyTiming, observeReplyTiming, cancelReplyTiming } from '../lib/journey-performance';
@@ -85,7 +86,7 @@ import { startJourney, startReplyTiming, observeReplyTiming, cancelReplyTiming }
  * saying which. A quiet surface is not the same as a quiet failure.
  */
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
-import {prepareConversationOpening,createConversation,openConversationWithQuestion,fetchConversation,listConversations,saveConversationMessage,fetchConversationStarters,type ApiConversation,type ConversationStarter} from '../lib/api/conversations';
+import {prepareConversationOpening,createConversation,openConversationWithQuestion,fetchConversation,listConversations,saveConversationMessage,type ApiConversation} from '../lib/api/conversations';
 import {profileStorageKey,type ProfileStorageScope} from '../lib/profile-storage';
 import {useConversationReply} from '../lib/use-conversation-reply';
 import {Companion} from './Companion';
@@ -167,14 +168,18 @@ type ConversationPanelProps={scope:ProfileStorageScope;id:string|null;initialPri
   /** "Past chats", the quiet word under the creature: present only when
       there are other chats to go to. */
   onPastChats?:()=>void;
-  /** A starter was pressed in the empty new chat: open a chat on that thing. */
-  onStarter?:(starter:ConversationStarter)=>void;
+  /** The next thought, in place of the one a new chat opened on; absent when there is no other. */
+  onAnother?:()=>void;
   /** Opens one save (a card under a reply, or under the line the chat is about). */
   onOpenSave?:(id:string)=>void;
   /** The creature's question the chat was opened from ("Chat about this"
       under it on home): it asks it again here, in its own bubble, so the
       first message is an answer to it (founder, 2026-11-12). */
-  opener?:{selection?:OpeningSelection;ask?:string;quote?:string;photoId?:string;wordless?:boolean;turn?:boolean;inspirationId?:string;sources?:ReadonlyArray<{id:string;preview:string;photoId?:string|null;wordless?:boolean}>};
+  opener?:{selection?:OpeningSelection;ask?:string;quote?:string;photoId?:string;wordless?:boolean;turn?:boolean;inspirationId?:string;sources?:ReadonlyArray<{id:string;preview:string;photoId?:string|null;wordless?:boolean}>;
+    /** What the person might ask next about the line, to press (2026-12-28). */
+    asks?:readonly string[];
+    /** The one already pressed under the line on home: said at once. */
+    say?:string};
 };
 const selectionFor=(props:ConversationPanelProps)=>props.opener?.selection??(props.opener?.inspirationId?{locale:props.locale,text:props.opener.quote??'',source:{kind:'inspiration' as const,id:props.opener.inspirationId}}:props.opener?.ask?{locale:props.locale,text:props.opener.ask}:undefined);
 const noBack=()=>undefined;
@@ -198,7 +203,7 @@ export function ConversationPanel(props:ConversationPanelProps){
   const key=props.id??(selection?instant??journal!.key:`new:${props.initialPrincipleId??'general'}`);
   return <ConversationPanelBody {...props} key={`${props.scope.accountId}:${props.scope.profileId}:${key}`} journal={key}/>;
 }
-function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,locale,onChoose,onCreated,onHistory,onClose,onPastChats,onStarter,onOpenSave,opener:requestedOpener,journal:boundJournal}:ConversationPanelProps&{journal:string}){
+function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,locale,onChoose,onCreated,onHistory,onClose,onPastChats,onAnother,onOpenSave,opener:requestedOpener,journal:boundJournal}:ConversationPanelProps&{journal:string}){
   /* THE MIC AND THE ATTACH TOOLS LIVE IN THIS PANEL'S OWN NOTE BAR (`NoteBar`,
      2026-11-08): the page's bar no longer lends them a slot. */
   const selection=selectionFor({scope,id,locale,onChoose,opener:requestedOpener});
@@ -316,7 +321,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
     if(pending?.pending&&next.messages.some(message=>message.id===pending.id)){
       try{if(receipt.current){clearConversationDraft(receipt.current);clearDraftLineage(scope,receipt.current.key);}}catch{setStorageFailed(true);}
       receipt.current=undefined;draftRef.current=null;setDraft(null);setError(null);
-      if(!id){onCreated?.(next);onChoose(next.id);}
+      if(!id){const about=requestedOpener?.selection?.source;if(about)noteChatOn(scope.profileId,about.kind==='top_of_mind_entry'?requestedOpener!.selection!.text:about.id,next.id);onCreated?.(next);onChoose(next.id);}
     }
   };
   const reply=useConversationReply(scope.profileId,id,Boolean(conversation?.generationEnabled),conversation?.revision??0,observe,conversation?.messageWindowStart);
@@ -373,10 +378,15 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   const [openerOff,setOpenerOff]=useState<'quiet'|'trouble'|null>(null);
   const openerFailed=!conversation?.messages.length&&reply.state?.messageId===null&&reply.state.phase==='failed';
   const openerTrouble=openerOff==='trouble'||openerFailed;
-  const lineExpectsQuestion=Boolean((id?conversation?conversation.opening?.available&&opensWithQuestion(conversation.opening):Boolean(requestedOpener&&selection?.source?.kind==='top_of_mind_entry'):selection?.source&&selection.source.kind!=='principle'&&!selection.source.question&&!selection.source.reaction&&requestedOpener&&!draft)
+  const lineExpectsQuestion=Boolean((id?conversation?conversation.opening?.available&&opensWithQuestion(conversation.opening):Boolean(requestedOpener&&selection?.source?.kind==='inspiration'&&!selection.source.question&&!selection.source.reaction):selection?.source&&selection.source.kind==='inspiration'&&!selection.source.question&&!selection.source.reaction&&requestedOpener&&!draft)
     &&!detached&&!openingFailed&&!conversation?.messages.length&&!sending&&!draft?.pending&&!openerOff&&!openerFailed&&generationEnabled!==false&&!error&&!reply.terminal&&!reply.stopped
     &&(!reply.state||replyPending));
-  const waitingVisible=Boolean(busy&&sending||(awaitingReply||openerPending||openerAsking||lineExpectsQuestion)&&!reply.error);
+  /* ═══ A PRESSED QUESTION IS SAID AT ONCE (founder, 2026-12-28: "체팅 경험
+     너무 느리고") ═══ It is on the page in the frame of the press, while the
+     chat's binding is still being read; it leaves by the ordinary send the
+     moment the page may send. Refused, the words are in the field, never lost. */
+  const [saying,setSaying]=useState<string|null>(()=>!id?requestedOpener?.say?.trim()||null:null);
+  const waitingVisible=Boolean(saying||busy&&sending||(awaitingReply||openerPending||openerAsking||lineExpectsQuestion)&&!reply.error);
   const [longWait,setLongWait]=useState(false);
   useEffect(()=>{setLongWait(false);if(!waitingVisible)return;const timer=window.setTimeout(()=>setLongWait(true),8000);return()=>window.clearTimeout(timer);},[waitingVisible]);
   // The send guards as they stand now, for code that resumes after an await.
@@ -845,7 +855,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
      in the bubble, its head cut off by the top of the screen: "extremely ugly
      and poor ux"). The line is WAKA's first turn, whole, where turns are
      read, and the field is under it. */
-  const empty=!conversation?.messages.length&&!sending&&!hasOpeningQuote&&!first&&!savedOrigin&&!opener?.ask&&!opener?.sources?.length&&!dictation.active&&!loading&&!error&&!focusFailed&&!openingUnavailable;
+  const empty=!conversation?.messages.length&&!sending&&!saying&&!hasOpeningQuote&&!first&&!savedOrigin&&!opener?.ask&&!opener?.sources?.length&&!dictation.active&&!loading&&!error&&!focusFailed&&!openingUnavailable;
   /* It eases to the top only when it leaves the middle (a first message);
      arriving, it is simply where it belongs. */
   /* ═══ WHAT THE CHAT IS ABOUT, AT THE TOP (founder, 2026-12-26) ═══════════
@@ -855,20 +865,15 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
      They are the SUBJECT, not something said: they stand at the top, small,
      and stay there while WAKA asks its question and the person answers.
      A principle the chat began from stands in the same place. */
-  /* ═══ A NEW CHAT OFFERS A FEW THINGS TO BEGIN ON (founder, 2026-12-27:
-     "이것도 항상 suggested convo starter 몇개 추천해줘") ═══ Read once when
-     the empty new chat opens, from what is already stored (no model; see
-     `conversation-starters.ts` on the server), and never changed while the
-     page is being looked at. A press opens a chat ON that thing, by the
-     path "Chat about this" uses; nothing is sent in the person's name. */
-  const [starters,setStarters]=useState<ConversationStarter[]>([]);
-  const plainNew=!id&&!selection&&!initialPrincipleId&&Boolean(onStarter);
-  useEffect(()=>{
-    if(!plainNew)return;const controller=new AbortController();
-    void fetchConversationStarters(scope.profileId,locale,controller.signal).then(found=>{if(!controller.signal.aborted)setStarters(found);},()=>undefined);
-    return()=>controller.abort();
-  },[plainNew,scope.profileId]);
-  const startersShown=plainNew&&empty&&!draft?.content.trim()&&!draft?.attachments?.length&&!uploads.length?starters:[];
+  /* ═══ WHAT THEY MIGHT ASK NEXT, TO PRESS (founder, 2026-12-28: "help me ask
+     better questions, start better conversations … not expect me to do this
+     from the very beginning") ═══ Two or three questions in the person's own
+     voice, under the line the chat stands on, written ahead with it. A press
+     says it: these are the person's words to WAKA, so they stand on the
+     person's side. They leave once anything is typed or said.
+     REPLACES the quoted-save starters of 2026-12-27 ("이건 왜 저장했어요?")
+     and 2026-10's "a press never sends". */
+  const asksShown=!id&&!conversation&&!saying&&!sending&&!openingUnavailable&&!error&&!dictation.active&&!draft?.content.trim()&&!draft?.attachments?.length&&!uploads.length?(requestedOpener?.asks??[]).slice(0,3):[];
   const gone=openingUnavailable&&!id&&!draft?.pending;
   const chatWithoutIt=()=>{const held=draftRef.current;const next:Draft=held?{...held,opening:null,updatedAt:Date.now()}:{id:crypto.randomUUID(),writer:writer.current,content:'',revision:0,pending:false,updatedAt:Date.now(),opening:null};if(keep(next)){setOpeningView(null);setOpeningFailed(false);setOpeningReadFailed(false);setOpeningBusy(false);}};
   const lineBinding=resolvedOpening?.binding??(conversation?.opening||detached?undefined:openingView?.binding);
@@ -905,6 +910,12 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
       setKeptWords(current=>({...current,[message.id]:'saved'}));}
     catch{setKeptWords(current=>{const {[message.id]:_gone,...rest}=current;return rest;});}
   };
+  useEffect(()=>{
+    if(!saying||loading||openingBusy||working.current)return;
+    if(draftRef.current?.content.trim()){setSaying(null);return;}
+    edit(saying);setSaying(null);
+    if(!openingFailed)void save();
+  },[saying,loading,openingBusy,openingFailed]);
   const lastOwnId=[...(conversation?.messages??[])].reverse().find(message=>message.role==='user'&&message.content.trim())?.id;
   const askedOpener=useRef(false);
   useEffect(()=>{
@@ -920,7 +931,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
     }
     if(generationEnabled!==true||openingBusy)return;
     const binding=!detached&&openingView?.available?openingView.binding:undefined;
-    const from=binding?.kind==='source'&&!binding.question&&!binding.reaction&&binding.source.kind!=='principle'?{opening:binding}
+    const from=binding?.kind==='source'&&!binding.question&&!binding.reaction&&binding.source.kind==='inspiration'?{opening:binding}
       :!selection&&initialPrincipleId&&focusPrinciple?{principleId:initialPrincipleId}:null;
     if(!from){setOpenerOff('quiet');return;}
     askedOpener.current=true;setOpenerAsking(true);const owner=lifecycle.current;
@@ -990,7 +1001,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
             side of the page. It belongs next to the sentence that says the
             conversation is gone. */}
         {id&&!conversation&&!draft?.pending?<button type="button" disabled={busy} onClick={()=>onChoose(null)}>{say('worldConversationNew')}</button>:null}</div>:null}
-      {loading&&!(subjectText&&waitingVisible)?<div className="chat-waiting chat-waiting--open" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span><span className="sr-only">{say('worldChatLoading')}</span></div>:null}
+      {loading&&!subjectText?<div className="chat-waiting chat-waiting--open" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span><span className="sr-only">{say('worldChatLoading')}</span></div>:null}
       {focusFailed?<p className="chat-notice" role="alert">{say('worldPrincipleUnavailable')} <button type="button" onClick={()=>onChoose(null)}>{say('worldConversationNew')}</button></p>:null}
       {subjectText?<header className="chat-subject" aria-label={say('worldConversationStartingFrom')}>
         <p className="chat-subject-line" lang={textLang(subjectText)}>{subjectText}</p>
@@ -1182,13 +1193,18 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                 {/* On its way is the lights under it; words only when it has not landed. */}
                 <p className={`chat-meta${busy&&!longWait?' chat-meta--time':''}`}>{say(busy?'worldChatSending':'worldReviewPending')}</p>
               </article>:null}
+            {saying&&!sending?<article className="chat-message chat-sending" data-role="user" data-run="fl">
+              <p className="chat-said">{say('worldConversationYou')}</p>
+              <div className="chat-bubble"><ConversationText text={saying}/></div>
+              <p className="chat-meta chat-meta--time">{say('worldChatSending')}</p>
+            </article>:null}
             {/* WHERE THE ANSWER WILL LAND, THREE LIGHTS (founder, 2026-12-26: "sending it
                 makes it do nothing"): the creature thinking at the top of the page was
                 the only sign, and nobody who has just pressed Send looks there. */}
             {/* THE QUESTION DID NOT COME: one line where it would have stood
                 (law 5, "Trouble has one place"), and the field is free. */}
             {openerTrouble&&!conversation?.messages.length&&!sending?<p className="chat-notice" role="status">{say('worldConversationOpenerFailed')}</p>:null}
-            {waitingVisible?<div className="chat-waiting" data-phase={busy&&sending?'sending':'waiting'} role="status" aria-live="polite">
+            {waitingVisible?<div className="chat-waiting" data-phase={saying||busy&&sending?'sending':'waiting'} role="status" aria-live="polite">
               <span className="chat-said" aria-hidden="true">WAKA</span>
               <div className="chat-thinking"><span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span>
                 {/* SAID ONCE (founder's iPhone, 2026-12-10: "sending showing in
@@ -1221,8 +1237,10 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
           it cannot be read, when it is gone, the bar stands with "Back to
           now" even when there is nothing to write into yet. */}
       {canCompose||onClose?<footer className="chat-composer">
-        {startersShown.length?<ul className="chat-starters" aria-label={say('worldStartersLabel')}>{startersShown.map(row=><li key={`${row.kind}:${row.id}`}>
-          <button type="button" className="chat-starter" data-from={row.from} lang={textLang(row.say)} onClick={()=>onStarter?.(row)}>{row.say}</button></li>)}</ul>:null}
+        {asksShown.length?<div className="chat-asks" role="group" aria-label={say('worldAsksLabel')}>
+          {asksShown.map(ask=><button key={ask} type="button" className="chat-ask" lang={textLang(ask)} onClick={()=>{nearBottom.current=true;setSaying(ask);}}>{ask}</button>)}
+          {onAnother?<button type="button" className="chat-another" onClick={onAnother}>{say('worldAnotherThought')}</button>:null}
+        </div>:null}
         {/* ═══ THE COMPOSER, ON THE ANATOMY THE REFERENCE SPELLS OUT ══════
             Founder, with a screenshot of the old one: "this is really ugly.
             So can you research some actual components that are used to

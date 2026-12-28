@@ -799,6 +799,36 @@ chat's field read "무슨 생각 중이에요?" and every other chat's "메시�
 입력"; it is "메시지 입력" everywhere (**REPLACES 2026-12-26 "the field
 asks"**). Held by `conversation-starters.db.test.ts` and
 `test/chat-from-line.test.tsx`.
+**The rows are REPLACED, 2026-12-28 (below); the one placeholder stands.**
+
+2026-12-28, the chat, *"이거 누르면 대화 이어가는줄 알았는데 아니라 좀 놀랐도 /
+체팅 경험 너무 느리고 / its not like ur initiating the convo so idk what to
+do"*, *"유저한테 왜 저장했냐고 그렇게 다 물어보기전에"*, and of the bubble after a
+save, *"이걸로 대화하기는 너무 내가 추구하는거랑 왜 다른지 너도 알지?"*. One cause:
+WAKA offered a chat where it had said nothing, and left the person to find
+what to talk about. **The rule: a chat act stands only under a thought WAKA
+has said, and its words are the next move that thought opens.** The two or
+three questions the person might ask next are written when the reading is
+(`api/lib/chat-openings.ts`), kept with the line, and served with it: the
+first is the act on home, and all of them stand over the bar in the chat.
+Pressing one says it, at once. A line already talked about says "Keep
+talking" and goes back to that chat (`subject_hash`, `lib/chat-subjects.ts`).
+The round Chat opens on the first line not yet talked about; "Another one"
+goes to the next. Nothing stored, nothing offered, and no stock sentence
+stands in. "Saved" stands alone.
+**REPLACES:** 2026-12-26 "WAKA asks one sharp question", for a line (it is
+kept for one save and a principle); 2026-12-27 "the question is asked for at
+the press", for a line; the quoted-save starters of 2026-12-27, and with them
+"a press never sends"; 2026-11-20 "after you save something it should prompt
+the user to chat more about it" and E4's "Chat about this" under a save and
+under a link; 2026-11-12, the chat on "Does this still matter to you?" and on
+the principles page's status line; 2026-12-27 a home line that opens on one
+of its saves (`lib/chat-offer.ts`). Also gone, because no save had said them:
+"Want to chat about what's on your mind?", "Which principles are guiding you
+lately?" (a principle of theirs is said instead), "Last week is still on your
+mind", "Some of what you saved isn't part of a pattern yet". Held by
+`chat-openings.db.test.ts`, `chat-opening-gates.test.ts` and
+`test/chat-from-line.test.tsx`.
 
 2026-12-27, the desktop audit, SET-04, *"every device prints a timestamp to the minute; the list has no group; an unnamed device is '이름 없는 기기'"* (the evidence: "마지막 사용 2026. 12. 26. 오전 2:53" at 12px under each of four rows):
 the founder law is *states render, numerals never*. What a person decides

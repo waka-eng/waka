@@ -50,7 +50,7 @@ vi.mock('../src/lib/data', async (original) => ({ ...await original<typeof impor
     id: 'entry', type: 'tension', body: 'You ask for evenings nobody can touch.', belief: null, prompt: null, locked: false, pinned: false,
     dismissed: false, sortOrder: 0, citedSignals: [{ id: 'sig', statement: 'Evenings' }], createdMs: Date.now(),
     /* as `packages/api/src/lib/shared-words.ts` serves them: spans of `preview` */
-    groundSaves: [
+    asks: ['What would one more free evening change?'], groundSaves: [
       { inspirationId: 'six', preview: 'I want evenings where nobody needs me after six', quote: null, attachments: [], savedAt: '2026-12-26T10:00:00.000Z', lit: [{ start: 7, end: 15, text: 'evenings' }], litFrom: 'overlap' },
       { inspirationId: 'founders', preview: 'The founders who gave up their evenings to answer at 2am were the ones I trusted', quote: null, attachments: [], savedAt: '2026-12-18T10:00:00.000Z', lit: [{ start: 31, end: 39, text: 'evenings' }], litFrom: 'overlap' },
     ] }] }) : null,
@@ -97,7 +97,7 @@ it('the top of mind stands alone at rest, however long home is left; a press ope
   await settle(20);
   expect(drawn(), 'the bubble changed at rest').toEqual(atRest);
   expect(tiles()).toEqual([]);
-  expect([...body.querySelectorAll('.jar-char-bubble-act')].map(b => b.textContent)).toEqual(['Chat about this']);
+  expect([...body.querySelectorAll('.jar-char-bubble-act')].map(b => b.textContent)).toEqual(['What would one more free evening change?']);
 
   await press(sentence()); await settle(2);
   const cards = [...body.querySelectorAll<HTMLElement>('.waka-ground-save')];
@@ -121,7 +121,7 @@ it('the top of mind stands alone at rest, however long home is left; a press ope
 it('the chat a line opens still stands on the line’s saves, though home does not draw them at rest', async () => {
   world = await mountWorld(FACTS); await settle();
   expect(tiles()).toEqual([]);
-  const chat = [...world.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble .jar-char-bubble-act')].find(b => b.textContent === 'Chat about this')!;
+  const chat = [...world.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble .jar-char-bubble-act')].find(b => b.textContent === 'What would one more free evening change?')!;
   await act(async () => chat.click()); await settle(3);
   const opener = STATE.opener as { selection?: { text: string; source?: { kind: string; id: string; why?: boolean } }; sources?: Array<{ id: string; preview: string }> } | null;
   expect(opener?.selection?.source, 'the chat did not open on the line').toEqual({ kind: 'top_of_mind_entry', id: 'entry', why: true });

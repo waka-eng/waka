@@ -29,7 +29,7 @@ export function beingRow(size: number): Record<string, string> {
   return { ["--being"]: `${size + 2}px` };
 }
 
-export function PrinciplesGround({ creature, locale, profileId, whose = "own", heldAt = null, principleStatus, onChat, onNewSave, newSaveLabel }: {
+export function PrinciplesGround({ creature, locale, profileId, whose = "own", heldAt = null, principleStatus, onNewSave, newSaveLabel }: {
   /** Filled with the waiting creature's handle (see `PrinciplesOverlay`). */
   creature?: MutableRefObject<CompanionHandle | null>;
   locale: SupportedLocale;
@@ -37,9 +37,6 @@ export function PrinciplesGround({ creature, locale, profileId, whose = "own", h
   /** Whose ground this is — an agent's wall must not say "you keep". */
   whose?: "own" | "agent";
   principleStatus?: ApiPrincipleStatus | null;
-  /** A chat about what the creature just said. Founder, 2026-10-15: "make
-      this also have the chat about it thing." */
-  onChat?: (said: string) => void;
   onNewSave?: () => void;
   newSaveLabel?: string;
   /** How far, and at what scale, the creature is held to stay where it
@@ -150,14 +147,6 @@ export function PrinciplesGround({ creature, locale, profileId, whose = "own", h
             <span className="jar-char-bubble-acts">
               <button type="button" className="jar-char-bubble-act" onClick={onNewSave}>
                 {newSaveLabel ?? say("worldBubbleActAdd")}
-              </button>
-            </span>
-          ) : !agent && !readingLine && onChat ? (
-            /* Not over a line about when the notes are read next: there is
-               nothing in it to talk about (Law 1). */
-            <span className="jar-char-bubble-acts">
-              <button type="button" className="jar-char-bubble-act" onClick={() => onChat(line)}>
-                {say("worldTalkAboutThis")}
               </button>
             </span>
           ) : null}

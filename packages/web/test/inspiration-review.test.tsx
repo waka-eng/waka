@@ -127,7 +127,7 @@ it('reads the whole inspiration over the review and answers from there, with no 
   await tapCard();
   const reader=()=>document.querySelector<HTMLElement>('.waka-review-reader');
   expect(reader()?.textContent).toContain(original.text);
-  expect([...reader()!.querySelectorAll('.waka-review-reader-foot button')].map(b=>b.textContent?.trim())).toEqual(['Yes','Not really','Chat about this']);
+  expect([...reader()!.querySelectorAll('.waka-review-reader-foot button')].map(b=>b.textContent?.trim())).toEqual(['Yes','Not really']);
   await act(async()=>reader()!.querySelector<HTMLButtonElement>('.waka-surface-back')!.click());
   expect(reader(),'"<" did not put the reader away').toBeNull();
   expect(world.container.querySelector('.jar-pick-slip'),'"<" left the review').not.toBeNull();
@@ -194,22 +194,8 @@ it('shows no stale signal cards when relevance revalidation fails, and asks agai
 
 /* CHAT ABOUT THIS: the chat opens on the creature asking the card's own
    question, the inspiration quoted under it (founder, 2026-11-12). */
-it('opens a chat on the same question, with the inspiration quoted',async()=>{
-  await open();
-  /* 2026-12-27: the chat door is in the reader's foot, a quiet word. */
-  await act(async()=>{world.container.querySelector<HTMLElement>('.jar-pick-slip')!.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));});
-  await act(async()=>[...document.querySelectorAll<HTMLButtonElement>('.waka-review-reader-foot button')].find(b=>b.textContent?.trim()==='Chat about this')!.click());
-  for(let i=0;i<20&&!world.container.querySelector('.chat-message--shared');i++)await settle();
-  /* The creature sends the inspiration, whole, from its side (founder,
-     2026-11-12: "not as me sending it"), and asks under it. */
-  const turns=[...world.container.querySelectorAll('.chat-message')];
-  expect(turns[0]?.getAttribute('data-role')).toBe('assistant');
-  expect(turns[0]?.querySelector('.chat-shared'),'the inspiration is not a card WAKA holds up').not.toBeNull();
-  expect(turns[0]?.textContent).toContain(original.text);
-  expect(turns[1]?.getAttribute('data-role')).toBe('assistant');
-  expect(turns[1]?.textContent).toContain('Does this still matter to you?');
-  expect(reviewInspiration,'opening a chat answered the card').not.toHaveBeenCalled();
-});
+/* The chat on this question (2026-11-12) is gone, founder, 2026-12-28: a chat act
+   stands only under a thought WAKA has said; this is a question with its answers. */
 it('shows a picture save as its picture, not its file name (founder, 2026-11-27)',async()=>{
   vi.mocked(listInspirationReviews).mockResolvedValue([{...original,text:'',attachmentLabel:'IMG_1431.png',photoId:'77777777-7777-4777-8777-777777777777',labelType:'image'}]);
   await open();

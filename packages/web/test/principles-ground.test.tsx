@@ -55,11 +55,11 @@ afterEach(async () => {
   host.remove();
 });
 
-const ground = (onChat?: (said: string) => void) => act(async () => root.render(<PrinciplesGround locale="en-US" profileId={PROFILE} onChat={onChat} />));
+const ground = () => act(async () => root.render(<PrinciplesGround locale="en-US" profileId={PROFILE} />));
 const remount = async (onChat?: (said: string) => void) => {
   await act(async () => root.unmount());
   root = createRoot(host);
-  await ground(onChat);
+  await ground();
 };
 const seats = () => [...host.querySelectorAll(".waka-ground-seat")];
 const line = () => host.querySelector(".waka-ground-bubble .jar-char-bubble-reading")?.textContent ?? "";
@@ -106,15 +106,13 @@ it("leaves out patterns the person set aside or that lost their saves", async ()
 
 /* THE BUBBLE ENDS IN THE HOME SCREEN'S ROW (2026-10-15): "make this also
    have the chat about it thing" — and the link to go and answer is gone. */
-it("offers to chat about what the creature said, and no longer sends the person off to answer", async () => {
+/* REPLACED, founder, 2026-12-28: a chat act stands only under a thought. This
+   line is a status (what is forming), so it offers none. */
+it("offers no chat about a status, and does not send the person off to answer", async () => {
   vi.mocked(fetchSignals).mockResolvedValue([signal("a", "A.")]);
-  const chat = vi.fn();
-  await ground(chat);
+  await ground();
   expect(host.querySelector(".waka-ground-act"), "the answer link went").toBeNull();
-  const row = host.querySelector<HTMLButtonElement>(".waka-ground-bubble .jar-char-bubble-act")!;
-  expect(row.textContent).toBe("Chat about this");
-  await act(async () => row.click());
-  expect(chat).toHaveBeenCalledWith(line());
+  expect(host.querySelector(".waka-ground-bubble .jar-char-bubble-act")?.textContent ?? "").not.toBe("Chat about this");
 });
 
 /* A line about when the notes are read next has nothing in it to talk about

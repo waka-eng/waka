@@ -1,8 +1,13 @@
 // @vitest-environment jsdom
-/** "CHAT ABOUT THIS" FROM A HOME LINE (founder, 2026-12-27: "이 내용으로
- * 대화하기 눌렀을때 이건 좀 이상한데?"; "아직 연결되지 않은게 있다고 대화
- * 유도해놓고 이따구면 좀...ㅎ"; "이것도 항상 suggested convo starter 몇개
- * 추천해줘").
+/** A CHAT FROM A HOME LINE (founder, 2026-12-28: "이거 누르면 대화 이어가는줄
+ * 알았는데 아니라 좀 놀랐도 / 체팅 경험 너무 느리고 / its not like ur
+ * initiating the convo so idk what to do"; "이걸로 대화하기는 너무 내가
+ * 추구하는거랑 왜 다른지 너도 알지?").
+ *
+ * RULINGS REPLACED HERE, 2026-12-28: a line home makes up offers no chat at
+ * all (2026-12-27 opened it on a save); a line opens on itself and WAKA asks
+ * nothing over it (2026-12-26, one sharp question); the quoted-save starters
+ * of 2026-12-27 are gone, and what the person might ask next stands instead.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): `lib/api/conversations` is replaced so
  * the real chat panel can be driven without a server. `prepareConversationOpening`
@@ -20,14 +25,15 @@ import {fileURLToPath} from 'node:url';
 import {createRoot,type Root} from 'react-dom/client';
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {ConversationPanel} from '../src/components/ConversationPanel';
-import {fetchConversation,fetchConversationReply,fetchConversationStarters,listConversations,openConversationWithQuestion,prepareConversationOpening,type ApiConversation,type ConversationReplyState,type ConversationStarter} from '../src/lib/api/conversations';
+import {createConversation,fetchConversation,fetchConversationReply,listConversations,openConversationWithQuestion,prepareConversationOpening,type ApiConversation,type ConversationReplyState} from '../src/lib/api/conversations';
 import {ApiError} from '../src/lib/api/http';
-import {chatOfferFor,selectionForSave,type SaidLine} from '../src/lib/chat-offer';
+import {chatOnSubject,forgetChat,forgetChatSubjects,noteChatOn} from '../src/lib/chat-subjects';
+import {ReadingBubbleText} from '../src/components/ReadingBubbleText';
 import type {OpeningSelection} from '../src/lib/conversation-opening';
 import {askAhead,forgetAhead} from '../src/lib/opening-ahead';
 import en from '../src/lib/i18n/messages/en-US.json';
 import ko from '../src/lib/i18n/messages/ko-KR.json';
-vi.mock('../src/lib/api/conversations',async original=>({...await original<typeof import('../src/lib/api/conversations')>(),createConversation:vi.fn(),fetchConversation:vi.fn(),fetchConversationReply:vi.fn(),requestConversationReply:vi.fn(),stopConversationReply:vi.fn(),listConversations:vi.fn(),saveConversationMessage:vi.fn(),prepareConversationOpening:vi.fn(),openConversationWithQuestion:vi.fn(),fetchConversationStarters:vi.fn()}));
+vi.mock('../src/lib/api/conversations',async original=>({...await original<typeof import('../src/lib/api/conversations')>(),createConversation:vi.fn(),fetchConversation:vi.fn(),fetchConversationReply:vi.fn(),requestConversationReply:vi.fn(),stopConversationReply:vi.fn(),listConversations:vi.fn(),saveConversationMessage:vi.fn(),prepareConversationOpening:vi.fn(),openConversationWithQuestion:vi.fn()}));
 
 const here=dirname(fileURLToPath(import.meta.url));
 const css=readFileSync(resolve(here,'../src/styles/chat.css'),'utf8'),home=readFileSync(resolve(here,'../src/pages/Home.tsx'),'utf8'),panelSource=readFileSync(resolve(here,'../src/components/ConversationPanel.tsx'),'utf8');
@@ -40,7 +46,6 @@ const SAVES=[
   {id:'44444444-4444-4444-8444-444444444442',preview:'A week spent polishing one page.',text:'A week spent polishing one page.',capturedMs:NOW-6*DAY},
   {id:'44444444-4444-4444-8444-444444444443',preview:'The bakery lights its oven at three.',text:'The bakery lights its oven at three.',capturedMs:NOW-9*DAY},
 ];
-const CITED=new Set([SAVES[1]!.id]);
 const refused=()=>new ApiError({status:409,code:'conversation_opening_unavailable',message:'This opening changed or is no longer available.'});
 /** The route's own rule (`prepareConversationOpening` on the server). */
 function server(selection:OpeningSelection,stored=SAVES){
@@ -53,8 +58,8 @@ function server(selection:OpeningSelection,stored=SAVES){
   throw refused();
 }
 let root:Root,host:HTMLDivElement,stored:ApiConversation,replyState:ConversationReplyState;
-const choose=vi.fn(),openSave=vi.fn(),starter=vi.fn();
-beforeEach(()=>{vi.resetAllMocks();forgetAhead();vi.useFakeTimers({toFake:['setTimeout','clearTimeout']});localStorage.clear();sessionStorage.clear();(globalThis as {IS_REACT_ACT_ENVIRONMENT?:boolean}).IS_REACT_ACT_ENVIRONMENT=true;
+const choose=vi.fn(),openSave=vi.fn(),another=vi.fn();
+beforeEach(()=>{vi.resetAllMocks();forgetAhead();forgetChatSubjects();vi.useFakeTimers({toFake:['setTimeout','clearTimeout']});localStorage.clear();sessionStorage.clear();(globalThis as {IS_REACT_ACT_ENVIRONMENT?:boolean}).IS_REACT_ACT_ENVIRONMENT=true;
   stored={id:chatId,profileId:scope.profileId,revision:0,createdAt:'2026-12-27T00:00:00Z',updatedAt:'2026-12-27T00:00:00Z',messages:[],generationEnabled:true} as ApiConversation;
   replyState={profileId:scope.profileId,conversationId:chatId,messageId:null,requestId:'22222222-2222-4222-8222-222222222222',phase:'pending',revision:0,failureCode:null,retryAfter:null,runAfter:null,canRetry:false,generationEnabled:true};
   vi.mocked(listConversations).mockResolvedValue({profileId:scope.profileId,conversations:[],generationEnabled:true});
@@ -62,72 +67,59 @@ beforeEach(()=>{vi.resetAllMocks();forgetAhead();vi.useFakeTimers({toFake:['setT
   vi.mocked(openConversationWithQuestion).mockImplementation(async(_profile,_id,input)=>{stored={...stored,opening:{...server(selectionOf.current!),binding:(input as {opening:never}).opening}} as ApiConversation;return structuredClone(stored);});
   vi.mocked(fetchConversation).mockImplementation(async()=>structuredClone(stored));
   vi.mocked(fetchConversationReply).mockImplementation(async()=>structuredClone(replyState));
-  vi.mocked(fetchConversationStarters).mockResolvedValue([]);
   host=document.createElement('div');document.body.append(host);root=createRoot(host);
 });
 afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.restoreAllMocks();vi.useRealTimers();});
 const selectionOf:{current:OpeningSelection|null}={current:null};
 const tick=(ms=0)=>act(async()=>vi.advanceTimersByTimeAsync(ms));
 /** The chat as home opens it: a new chat with what the press chose. */
-async function open(selection:OpeningSelection|undefined,extra:{ask?:string;quote?:string;sources?:Array<{id:string;preview:string}>}={},locale:'en-US'|'ko-KR'='en-US'){
+async function open(selection:OpeningSelection|undefined,extra:{ask?:string;quote?:string;sources?:Array<{id:string;preview:string}>;asks?:string[];say?:string}={},locale:'en-US'|'ko-KR'='en-US'){
   selectionOf.current=selection??null;
-  await act(async()=>root.render(<ConversationPanel scope={scope} id={null} locale={locale} onChoose={choose} onOpenSave={openSave} onClose={vi.fn()} onStarter={starter}
+  await act(async()=>root.render(<ConversationPanel scope={scope} id={null} locale={locale} onChoose={choose} onOpenSave={openSave} onClose={vi.fn()} onAnother={another}
     opener={selection?{selection,turn:true,...extra}:undefined}/>));
   await tick(0);await tick(0);await tick(0);
 }
+const asked=()=>[...host.querySelectorAll('.chat-composer .chat-asks .chat-ask')].map(row=>row.textContent);
 const type=async(words:string)=>act(async()=>{const area=host.querySelector('textarea')!;Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(area,words);area.dispatchEvent(new Event('input',{bubbles:true}));});
 const rule=(selector:string)=>{const at=css.indexOf(selector+' {');expect(at,`no rule for ${selector}`).toBeGreaterThan(-1);return css.slice(at,css.indexOf('}',at));};
 
-/* ═══ EVERY KIND OF LINE HOME CAN SAY ═════════════════════════════════════
-   For each: what the bubble's foot offers, and, when it offers a chat, the
-   chat it opens, walked through the server's own rule. */
-const KINDS:Array<{name:string;said:SaidLine;opensOn:string|'new chat'|'no offer';saves?:typeof SAVES}>=[
-  {name:'the unconnected-save line (frontier), first wording',said:{from:'home',key:'worldSayFrontier1'},opensOn:SAVES[2]!.id},
-  {name:'the unconnected-save line (frontier), second wording',said:{from:'home',key:'worldSayFrontier2'},opensOn:SAVES[2]!.id},
-  {name:'the frontier line when every older save is already cited or too new',said:{from:'home',key:'worldSayFrontier1'},opensOn:'no offer',saves:SAVES.slice(0,2)},
-  {name:'the "still on your mind" line, first wording',said:{from:'home',key:'worldSayWarm1'},opensOn:SAVES[0]!.id},
-  {name:'the "still on your mind" line, second wording',said:{from:'home',key:'worldSayWarm2'},opensOn:SAVES[0]!.id},
-  {name:'the day’s activity sentence ("You saved 2 today.")',said:{from:'activity'},opensOn:SAVES[0]!.id},
-  {name:'the day’s activity sentence with nothing worded saved',said:{from:'activity'},opensOn:'no offer',saves:[]},
-  {name:'the creature’s own offer to chat',said:{from:'offer'},opensOn:'new chat'},
-  {name:'the young, quiet and empty lines',said:{from:'home',key:'worldSayQuiet1'},opensOn:'no offer'},
-  {name:'a status or trouble ("Saved", "Link copied", a failure)',said:{from:'other'},opensOn:'no offer'},
-];
-describe('a line offers a chat only if the chat can open on it',()=>{
-  for(const kind of KINDS)it(`${kind.name}: ${kind.opensOn==='no offer'?'offers no chat':kind.opensOn==='new chat'?'opens a new chat':'opens on one of the person’s own saves, and WAKA’s question is asked'}`,async()=>{
-    const saves=kind.saves??SAVES,offer=chatOfferFor(kind.said,saves,{now:NOW,cited:CITED});
-    if(kind.opensOn==='no offer'){expect(offer).toBeNull();return;}
-    if(kind.opensOn==='new chat'){expect(offer).toEqual({kind:'open'});await open(undefined);
-      expect(host.querySelector('.chat-gone'),'a plain new chat apologised').toBeNull();expect(prepareConversationOpening).not.toHaveBeenCalled();return;}
-    expect(offer).toEqual({kind:'save',id:kind.opensOn});
-    /* home reads the save whole at the press and sends its words as they stand */
-    const save=SAVES.find(row=>row.id===kind.opensOn)!,selection=selectionForSave(save,'en-US')!;
-    await open(selection,{quote:selection.text});
-    expect(host.querySelector('.chat-gone'),'THE CHAT ARRIVED ON THE GONE STATE').toBeNull();
-    expect(host.textContent,'the chat apologised').not.toContain(en.worldConversationOpeningUnavailable);
-    expect(host.querySelector('.chat-shared')?.textContent,'the save is not shown as what the chat is about').toContain(save.preview);
-    expect(openConversationWithQuestion,'WAKA’s question was not asked for').toHaveBeenCalledTimes(1);
-    expect(choose).toHaveBeenCalledWith(chatId);
+const lineSelection={locale:'en-US' as const,text:LINE,source:{kind:'top_of_mind_entry' as const,id:ENTRY,why:true}};
+const ASKS=['What would releasing it unfinished cost?','What do I call finished?'];
+
+describe('a chat act stands only under a thought, in the words of its next move (founder, 2026-12-28)',()=>{
+  const draw=async(props:{chatLabel?:string})=>{const press=vi.fn();
+    await act(async()=>root.render(<ReadingBubbleText text={LINE} locale="en-US" onChat={press} {...props}/>));
+    return {press,acts:[...host.querySelectorAll<HTMLButtonElement>('[data-invites="chat"]')]};};
+  it('a line with no next question and no chat draws no chat act',async()=>{expect((await draw({})).acts).toEqual([]);});
+  it('a line with one draws that question as the act',async()=>{
+    const {acts,press}=await draw({chatLabel:ASKS[0]});
+    expect(acts.map(row=>row.textContent)).toEqual([ASKS[0]]);await act(async()=>acts[0]!.click());expect(press).toHaveBeenCalledTimes(1);
   });
-  it('the lead line opens on the line itself, over the saves home showed, and the question is asked',async()=>{
-    await open({locale:'en-US',text:LINE,source:{kind:'top_of_mind_entry',id:ENTRY,why:true}},{ask:LINE,sources:SAVES.slice(0,2)});
-    expect(host.querySelector('.chat-gone')).toBeNull();
-    expect(host.querySelector('.chat-subject-line')?.textContent).toBe(LINE);
-    expect(openConversationWithQuestion).toHaveBeenCalledTimes(1);
+  it('no bubble says the bare "Chat about this", and none says a stock invitation or a guess no save said',()=>{
+    const bubbles=['../src/components/ReadingBubbleText.tsx','../src/components/PrinciplesGround.tsx','../src/components/InspirationReviewCard.tsx'].map(file=>readFileSync(resolve(here,file),'utf8'));
+    for(const source of bubbles)expect(source).not.toContain("'worldTalkAboutThis'");
+    /* The one place left is a principle's own page, opened on purpose; its chat opens on the principle. */
+    expect(home.match(/worldTalkAboutThis/g)?.length).toBe(1);expect(home).toMatch(/conversationId:'new',principleId:pr\.id\}\)\}>\{say\('worldTalkAboutThis'\)/);
+    const simulation=readFileSync(resolve(here,'../src/canvas/simulation.ts'),'utf8');
+    for(const key of ['worldCompanionChatPrompt','worldCompanionPrinciplesPrompt','worldSayFrontier1','worldSayFrontier2','worldSayWarm1','worldSayWarm2']){
+      expect(en,key).not.toHaveProperty(key);expect(ko,key).not.toHaveProperty(key);expect(home).not.toContain(key);expect(simulation).not.toContain(key);}
   });
-  it('CONTROL: what home used to send (the said sentence itself) is refused by the server and lands on the gone state',async()=>{
-    for(const sentence of [ko.worldSayFrontier1,'오늘 메모 2개를 저장했어요.','무슨 생각 중이에요?']){
-      expect(()=>server({locale:'ko-KR',text:sentence}),sentence).toThrow();}
-    await open({locale:'ko-KR',text:ko.worldSayFrontier1},{ask:ko.worldSayFrontier1},'ko-KR');
-    for(let turn=0;turn<6&&!host.querySelector('.chat-gone');turn++){await act(async()=>{vi.useRealTimers();await new Promise(done=>setTimeout(done,30));vi.useFakeTimers({toFake:['setTimeout','clearTimeout']});});await tick(0);}
-    expect(host.querySelector('.chat-gone'),'the control no longer reproduces the founder’s screen, so the walk above proves nothing').not.toBeNull();
+  it('after a save, "Saved" alone offers no chat',()=>{
+    const at=home.indexOf(") : charSay === say('worldBubbleKept') ? (");expect(at).toBeGreaterThan(-1);
+    const branch=home.slice(at,home.indexOf(") : charSay !== ''",at));
+    expect(branch).not.toMatch(/<button|chatOn\(/);
   });
-  it('home’s bubble foot offers the chat through the rule, and never sends the said sentence as the subject',()=>{
-    expect(home).toContain('chatOfferFor(saidLine');
-    expect(home).toMatch(/lineOffer \? \(/);
-    expect(home,'the foot that sent any said line to the chat is back').not.toMatch(/chatOn\(\s*charSay ===/);
-    expect(home).not.toMatch(/ask: charSay, turn: true/);
-    expect(home,'an agent’s wall offers a chat').toMatch(/standingAsAgent \? null : chatOfferFor/);
+});
+
+describe('the chat already begun on a line is the one a press goes back to',()=>{
+  it('a chat begun here wins over what was read, a deleted one is not gone back to, and another profile’s is never named',()=>{
+    expect(chatOnSubject('p',LINE)).toBeNull();expect(chatOnSubject('p',LINE,'read')).toBe('read');
+    noteChatOn('p',LINE,'begun');expect(chatOnSubject('p',LINE,'read')).toBe('begun');expect(chatOnSubject('q',LINE)).toBeNull();
+    forgetChat('begun');expect(chatOnSubject('p',LINE)).toBeNull();
+  });
+  it('home asks for it before it opens a new one',()=>{
+    expect(home).toMatch(/if \(leadChat\) \{[^}]*openTalk\(leadChat\); \} else chatOnEntry\(shownLead, shownLead\.asks\?\.\[0\]\)/);
+    expect(home).toContain("leadChat ? say('worldKeepTalking') : shownLead.asks?.[0]");
   });
 });
 
@@ -155,41 +147,78 @@ describe('the gone state, when it honestly happens',()=>{
 });
 
 describe('the chat a line opens',()=>{
-  const lineSelection={locale:'en-US' as const,text:LINE,source:{kind:'top_of_mind_entry' as const,id:ENTRY,why:true}};
-  it('shows the line and home’s own save tiles at once, with the lights directly under them, before any answer',async()=>{
+  const saveSelection={locale:'en-US' as const,text:SAVES[1]!.text,source:{kind:'inspiration' as const,id:SAVES[1]!.id}};
+  it('shows the line, home’s own save tiles and the next questions at once, with nothing waited for',async()=>{
     vi.mocked(prepareConversationOpening).mockReturnValue(new Promise(()=>undefined));
-    await open(lineSelection,{ask:LINE,sources:[{id:SAVES[0]!.id,preview:'the span home quoted'},{id:SAVES[1]!.id,preview:SAVES[1]!.preview}]});
+    await open(lineSelection,{ask:LINE,sources:[{id:SAVES[0]!.id,preview:'the span home quoted'},{id:SAVES[1]!.id,preview:SAVES[1]!.preview}],asks:ASKS});
     expect(host.querySelector('.chat-subject-line')?.textContent,'the page waited for the server before showing what it is about').toBe(LINE);
     const tiles=[...host.querySelectorAll<HTMLButtonElement>('.chat-subject .waka-ground-save')];
     expect(tiles.map(tile=>tile.textContent),'the tiles are not home’s, with the words home showed').toEqual(['the span home quoted',SAVES[1]!.preview]);
     expect(host.querySelector('.chat-subject .chat-save-card'),'the chat’s second kind of card is back under the line').toBeNull();
-    const waiting=host.querySelectorAll('.chat-waiting');
-    expect(waiting.length,'there is not exactly one waiting drawing').toBe(1);
-    expect(waiting[0]!.closest('.chat-messages'),'the lights are not where the question will stand').toBeTruthy();
+    expect(asked(),'the questions waited').toEqual(ASKS);
+    expect(host.querySelector('.chat-waiting'),'a chat whose words are already there shows the lights').toBeNull();
     expect(host.querySelector('.chat-creature'),'a creature stands over a chat that has a subject').toBeNull();
     await act(async()=>tiles[1]!.click());expect(openSave).toHaveBeenCalledWith(SAVES[1]!.id);
   });
+  it('a line asks no model for an opening: one read of its binding, and no chat made before the person speaks',async()=>{
+    askAhead(scope.profileId,lineSelection);await tick(0);await open(lineSelection,{ask:LINE,asks:ASKS});await tick(9000);
+    expect(prepareConversationOpening).toHaveBeenCalledTimes(1);expect(openConversationWithQuestion).not.toHaveBeenCalled();
+    expect(createConversation).not.toHaveBeenCalled();expect(host.querySelector('.chat-notice')).toBeNull();
+    expect(host.querySelector('textarea')!.disabled).toBe(false);
+  });
+  it('a pressed question is said at once, sent once as the person’s words, bound to the line, and remembered as the line’s chat',async()=>{
+    let answer!:()=>void;vi.mocked(prepareConversationOpening).mockImplementation(()=>new Promise(done=>{answer=()=>done(server(lineSelection) as never);}));
+    vi.mocked(createConversation).mockImplementation(async(_profile,id,_a,_b,first)=>{stored={...stored,id,revision:1,messages:[{id:(first as {id:string}).id,position:1,role:'user',content:(first as {content:string}).content,createdAt:'2026-12-27T00:00:00Z'}]} as unknown as ApiConversation;return structuredClone(stored);});
+    await open(lineSelection,{ask:LINE,asks:ASKS});
+    await act(async()=>host.querySelectorAll<HTMLButtonElement>('.chat-ask')[1]!.click());
+    expect(host.querySelector('.chat-message[data-role="user"]')?.textContent,'the press waited for the server').toContain(ASKS[1]);
+    expect(asked()).toEqual([]);expect(createConversation).not.toHaveBeenCalled();
+    await act(async()=>answer());await tick(0);await tick(0);
+    expect(createConversation).toHaveBeenCalledTimes(1);
+    const sent=vi.mocked(createConversation).mock.calls[0]!;
+    expect(sent[4]).toMatchObject({content:ASKS[1]});expect(JSON.stringify(sent)).toContain(ENTRY);
+    expect(choose).toHaveBeenCalledWith(stored.id);expect(chatOnSubject(scope.profileId,LINE)).toBe(stored.id);
+  });
+  it('the question pressed on home is already said when the page opens',async()=>{
+    vi.mocked(prepareConversationOpening).mockReturnValue(new Promise(()=>undefined));
+    await open(lineSelection,{ask:LINE,asks:ASKS,say:ASKS[0]});
+    expect(host.querySelector('.chat-message[data-role="user"]')?.textContent).toContain(ASKS[0]);
+    expect(host.querySelectorAll('.chat-waiting').length).toBe(1);expect(asked()).toEqual([]);
+  });
+  it('words that cannot be sent are in the field, never lost',async()=>{
+    vi.mocked(prepareConversationOpening).mockRejectedValue(new ApiError({status:500,message:'no'}));
+    await open(lineSelection,{ask:LINE,say:ASKS[0]});await tick(3000);
+    expect(host.querySelector('textarea')!.value).toBe(ASKS[0]);
+  });
+  it('the questions leave once the person writes, and "Another one" is home’s to answer',async()=>{
+    await open(lineSelection,{ask:LINE,asks:ASKS});
+    await act(async()=>host.querySelector<HTMLButtonElement>('.chat-another')!.click());expect(another).toHaveBeenCalledTimes(1);
+    await type('my own words');expect(asked()).toEqual([]);
+  });
+  it('one save with nothing said about it still opens with WAKA’s question',async()=>{
+    await open(saveSelection,{quote:SAVES[1]!.text});
+    expect(host.querySelector('.chat-gone')).toBeNull();expect(openConversationWithQuestion).toHaveBeenCalledTimes(1);expect(choose).toHaveBeenCalledWith(chatId);
+  });
   it('uses the request made at the press: the page asks for neither the opening nor the chat a second time',async()=>{
-    askAhead(scope.profileId,lineSelection);selectionOf.current=lineSelection;await tick(0);
+    askAhead(scope.profileId,saveSelection);selectionOf.current=saveSelection;await tick(0);
     expect(prepareConversationOpening).toHaveBeenCalledTimes(1);expect(openConversationWithQuestion).toHaveBeenCalledTimes(1);
-    await open(lineSelection,{ask:LINE});
+    await open(saveSelection,{quote:SAVES[1]!.text});
     expect(prepareConversationOpening,'the opening was read again').toHaveBeenCalledTimes(1);
     expect(openConversationWithQuestion,'a second chat was made').toHaveBeenCalledTimes(1);
     expect(choose).toHaveBeenCalledWith(chatId);
   });
   it('says so in one line where the question would have stood when the question cannot be made, and the person can write',async()=>{
     vi.mocked(openConversationWithQuestion).mockRejectedValue(new ApiError({status:500,message:'no'}));
-    await open(lineSelection,{ask:LINE});
+    await open(saveSelection,{quote:SAVES[1]!.text});
     const notice=host.querySelector('.chat-messages > .chat-notice');
     expect(notice?.textContent).toBe(en.worldConversationOpenerFailed);
     expect(host.querySelector('.chat-waiting'),'the lights go on after the trouble').toBeNull();
     expect(host.textContent,'it says a message is still here when none was sent').not.toContain('still here');
     expect(host.querySelector('textarea')!.disabled).toBe(false);
-    expect(host.querySelector('.chat-subject-line')?.textContent).toBe(LINE);
   });
   it('says nothing at all when there is simply nothing to ask from',async()=>{
     vi.mocked(openConversationWithQuestion).mockRejectedValue(new ApiError({status:409,code:'conversation_opener_unavailable',message:'nothing'}));
-    await open(lineSelection,{ask:LINE});
+    await open(saveSelection,{quote:SAVES[1]!.text});
     expect(host.querySelector('.chat-notice')).toBeNull();expect(host.querySelector('.chat-waiting')).toBeNull();
     expect(host.querySelector('textarea')!.disabled).toBe(false);
   });
@@ -205,47 +234,17 @@ describe('the chat a line opens',()=>{
   });
 });
 
-describe('a new chat offers a few things to begin on',()=>{
-  const rows:ConversationStarter[]=[
-    {kind:'top_of_mind_entry',id:ENTRY,from:'line',text:LINE,say:'Which one is this month: finishing, or releasing?'},
-    {kind:'principle',id:'66666666-6666-4666-8666-666666666666',from:'principle',say:'“I only trust what I have built myself” Still true lately?'},
-    {kind:'inspiration',id:SAVES[0]!.id,from:'newest',text:SAVES[0]!.text,say:'“Ship before it feels ready.” What made you save this?'}];
-  it('shows them over the bar under the lone creature, read once, and a press hands that thing to home',async()=>{
-    vi.mocked(fetchConversationStarters).mockResolvedValue(rows);
-    await open(undefined);
-    const shown=[...host.querySelectorAll<HTMLButtonElement>('.chat-composer .chat-starters .chat-starter')];
-    expect(shown.map(row=>row.textContent)).toEqual(rows.map(row=>row.say));
-    expect(host.querySelector('.chat-creature[data-empty]'),'the creature left').toBeTruthy();
-    expect(host.querySelector('.chat-creature-says'),'the creature speaks over the starters').toBeNull();
-    await tick(5000);await act(async()=>root.render(<ConversationPanel scope={scope} id={null} locale="en-US" onChoose={choose} onOpenSave={openSave} onClose={vi.fn()} onStarter={starter}/>));await tick(0);
-    expect(fetchConversationStarters,'they are read again while the page is looked at').toHaveBeenCalledTimes(1);
-    await act(async()=>shown[2]!.click());
-    expect(starter).toHaveBeenCalledWith(rows[2]);
-    expect(prepareConversationOpening,'a press sent something in the person’s name from here').not.toHaveBeenCalled();
+describe('a new chat opens on something WAKA brings',()=>{
+  it('home opens it on the first line with next questions and no chat, never on an agent’s wall, and on nothing when there is none',async()=>{
+    expect(home).toMatch(/standingAsAgent \? \[\] : notes \?\? \[\]/);
+    expect(home).toMatch(/row\.asks\?\.length && !passedOver\.current\.has\(row\.body\) && !chatOnEntryNow\(row\)/);
+    expect(home).toMatch(/if \(next\) chatOnEntry\(next, undefined, true\); else openTalk\(null\)/);
+    await open(undefined);expect(host.querySelector('.chat-creature[data-empty]')).toBeTruthy();expect(asked()).toEqual([]);expect(host.querySelector('.chat-another')).toBeNull();
   });
-  it('steps aside once the person starts writing, and shows nothing when there is nothing true to offer',async()=>{
-    vi.mocked(fetchConversationStarters).mockResolvedValue(rows);
-    await open(undefined);await type('my own words');
-    expect(host.querySelector('.chat-starters')).toBeNull();
-    await act(async()=>root.unmount());root=createRoot(host);
-    vi.mocked(fetchConversationStarters).mockResolvedValue([]);
-    await open(undefined);
-    expect(host.querySelector('.chat-starters')).toBeNull();expect(host.querySelector('.chat-creature[data-empty]')).toBeTruthy();
-  });
-  it('is not read for a chat that already has a subject, and home opens each kind by the path it already uses',async()=>{
-    await open({locale:'en-US',text:LINE,source:{kind:'top_of_mind_entry',id:ENTRY,why:true}},{ask:LINE});
-    expect(fetchConversationStarters).not.toHaveBeenCalled();
-    const wired=home.slice(home.indexOf('onStarter={'),home.indexOf('onPastChats={',home.indexOf('onStarter={')));
-    expect(wired).toContain("source: { kind: 'top_of_mind_entry', id: starter.id, why: true }");
-    expect(wired).toContain("source: { kind: 'inspiration', id: starter.id }");
-    expect(wired).toContain('openTalk(null, starter.id)');
-    expect(wired,'a starter is offered on an agent’s wall').toContain('standingAsAgent ? undefined');
-  });
-  it('the rows are the raised save material in the bar’s column, and both languages have their words',()=>{
-    const list=rule('.chat-page[data-paper] .chat-starters'),row=rule('.chat-page[data-paper] .chat-starter');
-    expect(list).toContain('width: var(--bar-width)');expect(row).toContain('background: var(--save-card-fill)');
-    for(const key of ['worldStarterPrinciple','worldStarterNewest','worldStarterEarlier','worldStartersLabel'] as const){expect(ko[key]).toBeTruthy();expect(en[key]).toBeTruthy();}
-    for(const key of ['worldStarterPrinciple','worldStarterNewest','worldStarterEarlier'] as const){expect(ko[key]).toContain('{words}');expect(en[key]).toContain('{words}');expect(ko[key]).not.toMatch(/니다|당신|노트|남겼/);}
+  it('the questions stand on the person’s side in the bar’s column, big enough for a thumb',()=>{
+    expect(rule('.chat-page[data-paper] .chat-asks')).toMatch(/align-items: flex-end[^}]*width: var\(--bar-width\)/);
+    expect(rule('.chat-page[data-paper] .chat-ask')).toContain('min-height: var(--sp-44)');
+    for(const key of ['worldAsksLabel','worldAnotherThought','worldKeepTalking'] as const){expect(ko[key]).toBeTruthy();expect(en[key]).toBeTruthy();}
   });
 });
 

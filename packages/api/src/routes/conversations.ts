@@ -2,7 +2,7 @@ import { databaseSqlState, safeErrorDiagnostic } from '../lib/error-diagnostics.
 import {conversationOpeningSchema,openingSelectionSchema,openingIdentity,prepareConversationOpening,projectConversationOpening,resolveConversationOpening} from '../lib/conversation-opening.js';
 import {chargeChatRequest,ChatRateLimitError} from '../lib/chat-rate-limit.js';
 import {Hono} from 'hono';
-import {openingSubjectHash,standingChatFor} from '../lib/chat-openings.js';
+import {openingSubjectHash} from '../lib/chat-openings.js';
 import {z} from 'zod';
 import {and,asc,desc,eq,gte,isNotNull,isNull,sql} from 'drizzle-orm';
 import {attachments,conversationMessages,conversationPerspectiveValues,conversationReplyRequests,conversations,inspirationConversationOrigins,inspirations,principles,profiles} from '../db/index.js';
@@ -124,7 +124,7 @@ export function createConversationRoutes(deps:{getDatabase?:typeof getDb;authMid
     return c.json({error:'The conversation could not be updated.'},500);
   });
   routes.use('*',async(c,next)=>{
-    const query=profileQuerySchema.extend({from:z.string().optional(),limit:z.string().optional(),q:z.string().max(200).optional(),save:z.string().max(40).optional()}).safeParse(c.req.query());if(!query.success)return c.json({error:'Invalid profile'},400);
+    const query=profileQuerySchema.extend({from:z.string().optional(),limit:z.string().optional(),q:z.string().max(200).optional()}).safeParse(c.req.query());if(!query.success)return c.json({error:'Invalid profile'},400);
     const target=await resolveTargetProfile(database(),c.get('session'),query.data.profile,c.req.method==='GET'?'read':'write');
     if(!target.ok)return c.json(target.body,target.status);c.set('conversationProfileId',target.profileId);await next();
   });
@@ -142,14 +142,6 @@ export function createConversationRoutes(deps:{getDatabase?:typeof getDb;authMid
          predicate, so home's Chat is never drawn onto an empty list. */
       .from(conversations).where(and(listedConversation(profileId),search)).orderBy(desc(conversations.updatedAt),asc(conversations.id)).limit(CONVERSATION_LIMITS.conversations);
     return c.json({profileId,conversations:rows,...conversationCapabilities()});
-  });
-  /* THE CHAT THAT ALREADY STANDS ON THIS SAVE (founder, 2026-12-28: "이거
-     누르면 대화 이어가는줄 알았는데 아니라 좀 놀랐도"). A line carries the
-     answer with it (`top-of-mind`); for a save home asks at the press. */
-  routes.get('/about',async c=>{
-    const id=uuid.safeParse(c.req.query('save'));if(!id.success)return c.json({error:'Invalid save'},400);
-    const found=await standingChatFor(database(),c.get('conversationProfileId'),[{kind:'inspiration',id:id.data}]);
-    return c.json({conversationId:found.get(id.data)??null});
   });
   routes.post('/opening',async c=>{
     const input=z.union([openingSelectionSchema,z.object({binding:conversationOpeningSchema}).strict()]).safeParse(await c.req.json().catch(()=>null));

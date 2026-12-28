@@ -18,7 +18,7 @@ it('shows the whole read with nothing to open, and its acts in one row', async (
   const root = createRoot(host);
   try {
     await act(async () => root.render(<ReadingBubbleText text="A long reading that the bubble holds whole." locale="en-US"
-      why={[{ id: 'a', preview: 'x' }]} onWhy={onWhy} onShare={share} onChat={chat} details={details} />));
+      why={[{ id: 'a', preview: 'x' }]} onWhy={onWhy} onShare={share} chatLabel="What would I keep?" onChat={chat} details={details} />));
     /* NO "READ IN FULL": the sentence is plain words, not a door. */
     expect(host.querySelector('.waka-reading-preview button')).toBeNull();
     const read = host.querySelector<HTMLElement>('.jar-char-bubble-reading')!;
@@ -29,7 +29,7 @@ it('shows the whole read with nothing to open, and its acts in one row', async (
        small space"); Share and Edit come from a long press or right click on
        the words, as an action sheet. */
     const acts = [...host.querySelectorAll<HTMLButtonElement>('.jar-char-bubble-acts button')];
-    expect(acts.map(b => b.textContent || b.getAttribute('aria-label'))).toEqual(['Why?', 'Chat about this']);
+    expect(acts.map(b => b.textContent || b.getAttribute('aria-label'))).toEqual(['Why?', 'What would I keep?']);
     await act(async () => read.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
     const sheet = document.querySelector<HTMLElement>('.waka-action-sheet')!;
     expect([...sheet.querySelectorAll<HTMLButtonElement>('.waka-action-sheet-group button')].map(b => b.textContent)).toEqual(['Edit', 'Share']);
@@ -77,9 +77,9 @@ it('hands Why? to Home rather than folding into a list', async () => {
   const root = createRoot(host);
   const why = [{ id: 'a', preview: 'Small rituals hold a day together.' }];
   try {
-    await act(async () => root.render(<ReadingBubbleText text="You keep returning to small rituals." locale="en-US" why={why} onWhy={onWhy} onChat={chat} />));
+    await act(async () => root.render(<ReadingBubbleText text="You keep returning to small rituals." locale="en-US" why={why} onWhy={onWhy} chatLabel="What would I keep?" onChat={chat} />));
     const acts = () => [...host.querySelectorAll<HTMLButtonElement>('.jar-char-bubble-acts button')];
-    expect(acts().map(button => button.textContent)).toEqual(['Why?', 'Chat about this']);
+    expect(acts().map(button => button.textContent)).toEqual(['Why?', 'What would I keep?']);
     await act(async () => acts()[0]!.click());
     expect(onWhy).toHaveBeenCalledOnce();
     expect(host.textContent, 'the bubble folded into a list').toContain('You keep returning to small rituals.');
@@ -115,7 +115,7 @@ it('at rest the sentence stands alone over its one act: no saves are drawn until
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   const host = inBubble(), root = createRoot(host);
   try {
-    await act(async () => root.render(<ReadingBubbleText text={SENTENCE} locale="en-US" grounds={GROUNDS} onOpenGround={() => undefined} onChat={() => undefined} />));
+    await act(async () => root.render(<ReadingBubbleText text={SENTENCE} locale="en-US" grounds={GROUNDS} onOpenGround={() => undefined} chatLabel="What would I keep?" onChat={() => undefined} />));
     expect([...host.children].map(child => child.className.split(' ')[0])).toEqual(['waka-reading-preview', 'jar-char-bubble-acts']);
     expect(host.querySelector('.waka-ground-save, .waka-ground-saves'), 'a save was drawn under the sentence at rest').toBeNull();
     expect(document.querySelector('.waka-reading-whole')).toBeNull();
@@ -125,14 +125,14 @@ it('at rest the sentence stands alone over its one act: no saves are drawn until
     expect([sentence.getAttribute('role'), sentence.getAttribute('aria-expanded'), sentence.getAttribute('aria-label'), sentence.tabIndex]).toEqual(['button', 'false', null, 0]);
     expect(host.querySelectorAll('button, svg').length, 'a control was added for opening the saves').toBe(1);
     expect(host.textContent).not.toMatch(/based on|from your/i);
-    expect([...host.querySelectorAll('.jar-char-bubble-acts button')].map(b => b.textContent)).toEqual(['Chat about this']);
+    expect([...host.querySelectorAll('.jar-char-bubble-acts button')].map(b => b.textContent)).toEqual(['What would I keep?']);
   } finally { await act(async () => root.unmount()); host.remove(); }
 });
 it('a press on the sentence opens its saves in place, whole, between the words and the act; a press again puts them away', async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   const open = vi.fn(), host = inBubble(), root = createRoot(host);
   try {
-    await act(async () => root.render(<ReadingBubbleText text={SENTENCE} locale="en-US" grounds={GROUNDS} onOpenGround={open} onChat={() => undefined} />));
+    await act(async () => root.render(<ReadingBubbleText text={SENTENCE} locale="en-US" grounds={GROUNDS} onOpenGround={open} chatLabel="What would I keep?" onChat={() => undefined} />));
     const sentence = host.querySelector<HTMLElement>('.jar-char-bubble-reading')!;
     /* the lift alone opens nothing: a scroll or a hold is not a press */
     await act(async () => {
@@ -169,7 +169,7 @@ it('Escape, a press outside the bubble, and a key on the sentence: each does wha
   const host = inBubble(), root = createRoot(host);
   const isOpen = () => host.querySelector('.waka-ground-save') !== null;
   try {
-    await act(async () => root.render(<ReadingBubbleText text={SENTENCE} locale="en-US" grounds={GROUNDS} onOpenGround={() => undefined} onChat={() => undefined} />));
+    await act(async () => root.render(<ReadingBubbleText text={SENTENCE} locale="en-US" grounds={GROUNDS} onOpenGround={() => undefined} chatLabel="What would I keep?" onChat={() => undefined} />));
     const sentence = host.querySelector<HTMLElement>('.jar-char-bubble-reading')!;
     await act(async () => sentence.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })));
     expect(isOpen(), 'Enter did not open the saves').toBe(true);
@@ -278,7 +278,7 @@ it('a press on a sentence that runs on below, with no saves, shows it whole with
   cutWhere(node => node.classList.contains('jar-char-bubble-reading'));
   const chat = vi.fn(), host = inBubble(), root = createRoot(host);
   try {
-    await act(async () => root.render(<ReadingBubbleText text={SENTENCE} locale="en-US" onChat={chat} />));
+    await act(async () => root.render(<ReadingBubbleText text={SENTENCE} locale="en-US" chatLabel="What would I keep?" onChat={chat} />));
     const sentence = host.querySelector('.jar-char-bubble-reading')!;
     /* the lift alone opens nothing: opened then, the tap's own click landed on the whole and closed it (a phone, 2026-12-26) */
     await act(async () => {
@@ -291,7 +291,7 @@ it('a press on a sentence that runs on below, with no saves, shows it whole with
     expect(whole, 'the press showed nothing').not.toBeNull();
     expect(whole.querySelector('.waka-reading-whole-words')?.textContent).toBe(SENTENCE);
     expect(whole.querySelector('.waka-ground-saves')).toBeNull();
-    expect([...whole.querySelectorAll('.jar-char-bubble-acts button')].map(b => b.textContent)).toEqual(['Chat about this']);
+    expect([...whole.querySelectorAll('.jar-char-bubble-acts button')].map(b => b.textContent)).toEqual(['What would I keep?']);
     await act(async () => document.querySelector<HTMLElement>('.waka-reading-whole')!.click());
     expect(document.querySelector('.waka-reading-whole')).toBeNull();
     /* Enter on the sentence does what a press does */

@@ -1784,30 +1784,22 @@
 .chat-page[data-paper] .chat-gone .jar-char-bubble-act { color: var(--waka-on-light); font-family: var(--waka-face); }
 .waka-page[data-keyboard] .chat-page[data-paper] .chat-creature[data-gone] { display: none; }
 
-/* ═══ A FEW THINGS TO BEGIN ON (founder, 2026-12-27) ═══════════════════════
-   "이것도 항상 suggested convo starter 몇개 추천해줘." Quiet rows over the
-   bar, in the bar's own column: each is a door into a chat, so each wears
-   the raised save material (the fifth of the five looks), never a second
-   bubble (the creature here says nothing; the rows are the person's own
-   things, not its speech). Two lines at most; the words are the interface's
-   step. With the keyboard up they step aside, as the saves under a line do. */
-.chat-page[data-paper] .chat-starters {
-  display: flex; flex-direction: column; gap: var(--sp-8); box-sizing: border-box; width: var(--bar-width); margin: 0 0 var(--sp-16); padding: 0; list-style: none;
+/* WHAT THE PERSON MIGHT ASK NEXT (2026-12-28). Their own words, so they
+   stand on their side of the page and wear the message paper's shape as an
+   outline of light: a press fills it by saying it. Over the bar, where a
+   thumb is. With the keyboard up they step aside: the person is writing. */
+.chat-page[data-paper] .chat-asks {
+  display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-8); box-sizing: border-box; width: var(--bar-width); margin: 0 0 var(--sp-16);
 }
-.chat-page[data-paper] .chat-starter {
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; box-sizing: border-box; width: 100%;
-  min-height: var(--sp-44); margin: 0; padding: var(--sp-12) var(--sp-16); border: 0; border-radius: var(--save-card-r); background: var(--save-card-fill);
-  color: var(--ink-soft); font-family: var(--waka-face); font-size: var(--t-ui); font-weight: 400; line-height: 1.5; text-align: start; overflow-wrap: anywhere;
+.chat-page[data-paper] .chat-ask {
+  box-sizing: border-box; max-width: 88%; min-height: var(--sp-44); margin: 0; padding: var(--sp-12) var(--sp-16); border: 0; border-radius: var(--save-card-r);
+  background: var(--save-card-fill); color: var(--ink); font-family: var(--waka-face); font-size: var(--t-ui); font-weight: 400; line-height: 1.5; text-align: start; text-wrap: pretty; overflow-wrap: anywhere;
 }
-.chat-page[data-paper] .chat-starter:is(:hover, :focus-visible) { color: var(--ink); background: var(--save-card-fill-lit); }
-.waka-page[data-keyboard] .chat-page[data-paper] .chat-starters { display: none; }
-/* A SHORT WINDOW KEEPS THE CREATURE CLEAR (MEASURED at 496x578, 2026-12-27:
-   four rows reached 238px from the top and the creature stands at 193 to
-   253): the first two rows only, under 640px of height. */
-@media (max-height: 640px) { .chat-page[data-paper] .chat-starters > li:nth-child(n+3) { display: none; } }
-/* A PHONE SHOWS THREE (MEASURED at 390x760, 2026-12-27: four rows, two of
-   them on two lines, began at 387px and the creature's feet stand at 390):
-   three begin at 458. */
-@media (max-height: 800px) { .chat-page[data-paper] .chat-starters > li:nth-child(n+4) { display: none; } }
+.chat-page[data-paper] .chat-ask:is(:hover, :focus-visible) { background: var(--save-card-fill-lit); }
+.chat-page[data-paper] .chat-another {
+  min-height: var(--sp-44); margin: 0; padding: 0 var(--sp-16); border: 0; background: none; color: var(--ink-soft); font-family: var(--waka-face); font-size: var(--t-ui); font-weight: 400;
+}
+.chat-page[data-paper] .chat-another:is(:hover, :focus-visible) { color: var(--ink); }
+.waka-page[data-keyboard] .chat-page[data-paper] .chat-asks { display: none; }
 
 }
