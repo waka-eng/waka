@@ -2862,6 +2862,13 @@ principle, "When would this be wrong?", and the chat opens with it said, so
 WAKA answers from their saves. REPLACES the principle chat that opened on a
 question from WAKA. Held by `test/chat-from-line.test.tsx`.
 
+2026-12-28, one save in words (law 2). Beside the person's latest chat message
+the save was a floppy disk, a shape most students never used, and it only lit
+when pressed. It is the word "Save" and then "Saved", as everywhere else, and a
+question WAKA wrote and the person pressed offers no save: it is not their
+thought. REPLACES 2026-10-15 "have a save icon" for this one place; every other
+save had already become the word. Held by `test/chat-thinking-with-saves.test.tsx`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
