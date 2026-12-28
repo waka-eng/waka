@@ -15,7 +15,7 @@ import { asksForPicture, isNod, saidHeavy, turnMove } from './conversation-turn.
 import { hangulShare } from './save-reaction-gates.js';
 
 /* Hard days are wider than the words `heavyTalk` steps aside for. Nobody's grief is offered as a diagram. */
-const HARD_DAY = /\b(?:died|passed away|funeral|grie(?:f|ving)|panic attack|can(?:'|’)?t (?:cope|breathe|go on)|breaking down|sobbing|cried all|hospice|miscarr\w*|abus(?:e|ed|ive)|assault\w*|hopeless|worst (?:day|week))\b|돌아가셨|장례|세상을 떠|하늘나라|공황|숨이 안 쉬|숨을 못 쉬|무너질 것|무너졌|(?:계속|밤새|펑펑|엉엉) ?울|버틸 수가 없|못 버티|견딜 수가 없|너무 (?:힘들|괴로|외로)|유산했|최악|(?:다|완전|전부) ?망했|학대|폭행|맞고 ?(?:자랐|살)/iu;
+export const HARD_DAY = /\b(?:died|passed away|funeral|grie(?:f|ving)|panic attack|can(?:'|’)?t (?:cope|breathe|go on)|breaking down|sobbing|cried all|hospice|miscarr\w*|abus(?:e|ed|ive)|assault\w*|hopeless|worst (?:day|week))\b|돌아가셨|장례|세상을 떠|하늘나라|공황|숨이 안 쉬|숨을 못 쉬|무너질 것|무너졌|(?:계속|밤새|펑펑|엉엉) ?울|버틸 수가 없|못 버티|견딜 수가 없|너무 (?:힘들|괴로|외로)|유산했|최악|(?:다|완전|전부) ?망했|학대|폭행|맞고 ?(?:자랐|살)/iu;
 /* What a reply about how things stand to each other says. Alone none of these proves it. */
 const STANDS = [
   /* against: "X는 …고/지만/데 Y는 …", and what says so outright */ /(?:은|는|엔|건|도) [^.?!]{2,26}(?:고|지만|는데|은데|던데),? [^.?!]{2,26}(?:은|는|엔|건) |둘로 (?:갈|나)|반대로|반대쪽|거꾸로|(?:이|가|보다) ?아니라|말고|보다는?(?=[\s,])|대신|(?:한|다른|어느|이|그|저)쪽|사이(?:에|가|를)|\b(?:on one side|on the other|lean(?:s|ing)? the other|instead|rather than|and not|the other way|opposite|against|versus|between|not (?:the|a|about|because) [^.]{2,60}\bbut|(?:is|are|was|were) about [^.]{2,50}\b(?:is|are|was|were) about)\b/iu,

@@ -80,6 +80,7 @@ import {
 } from "./openrouter-http.js";
 import {gptCapabilities} from './model-routing.js';
 
+import {buildAskedAnswerRequest,parseAskedAnswer} from './asked-before-request.js';
 import {buildSaveDrawingRequest,parseSaveDrawing} from './save-drawing-request.js';
 import {toJsonSchema,type GeminiShapedRequest} from './generation-schema.js';
 
@@ -230,6 +231,11 @@ export function createOpenRouterModelProvider(): ModelProvider {
       const payload = await ask(() => buildSaveDrawingRequest(input), "save drawing", "WAKA_MODEL_PICTURE", "save_drawing");
       if (payload === null || payload === MODEL_DECLINED) throw new ModelDidNotAnswerError("save drawing");
       return parseSaveDrawing(payload);
+    },
+    async answerAsked(input) {
+      const payload = await ask(() => buildAskedAnswerRequest(input), "asked answer", "WAKA_MODEL_REFLECT", "asked_answer");
+      if (payload === null || payload === MODEL_DECLINED) throw new ModelDidNotAnswerError("asked answer");
+      return parseAskedAnswer(payload);
     },
     async relateTwin(input) {
       const payload = await ask(() => buildTwinRelationRequest(input), "twin relation", "WAKA_MODEL_REFLECT", "twin_relation");

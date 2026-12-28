@@ -51,6 +51,7 @@ import {
   reflections,
   reviewSessions,
   saveDrawings,
+  askedBefore,
   conversationDrawings,
   reviewItems,
   reviewAnswers,
@@ -310,6 +311,8 @@ async function readProfileExport(db: ExportReader, profileId: string) {
     saveDrawings: await read(db.select().from(saveDrawings).where(and(eq(saveDrawings.profileId, profileId), eq(saveDrawings.outcome, 'drawn'))).orderBy(asc(saveDrawings.createdAt), asc(saveDrawings.inspirationId))),
     /* And of the replies they asked to see. */
     conversationDrawings: await read(db.select().from(conversationDrawings).where(and(eq(conversationDrawings.profileId, profileId), eq(conversationDrawings.outcome, 'drawn'))).orderBy(asc(conversationDrawings.createdAt), asc(conversationDrawings.messageId))),
+    /* Which questions of WAKA's were on their screen, and what answered one later. */
+    askedBefore: (await read(db.select().from(askedBefore).where(eq(askedBefore.profileId, profileId)).orderBy(asc(askedBefore.shownAt), asc(askedBefore.entryId)))).map(row => ({ ...row, bodyRevision: row.bodyRevision.toString() })),
     attachments: attachmentRows,
     reflections: reflectionRows,
     reviewSessions: await read(db.select().from(reviewSessions).where(eq(reviewSessions.profileId,profileId)).orderBy(asc(reviewSessions.createdAt),asc(reviewSessions.id))),

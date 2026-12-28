@@ -60,6 +60,8 @@ export const backgroundJobTypeValues = [
   "react_to_save",
   /* One opened inspiration, drawn (2026-12-28). */
   "draw_save",
+  /* Whether a new inspiration answers a question asked months ago (2026-12-29). */
+  "answer_asked",
   "write_week_reading",
   "write_pod_steps",
   "write_tonight_line",

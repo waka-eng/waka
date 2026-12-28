@@ -61,7 +61,7 @@
  */
 import { and, desc, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
 
-import { feedback, inspirations, saveReactions, topOfMindEntries, topOfMindEntrySignals, topOfMinds } from '../db/index.js';
+import { askedBefore, feedback, inspirations, saveReactions, topOfMindEntries, topOfMindEntrySignals, topOfMinds } from '../db/index.js';
 import type { getDb } from './db.js';
 import type { SupportedLocale } from './locales.js';
 import { personalEntryReadable } from './personal-output.js';
@@ -382,6 +382,12 @@ export async function withSaveCorrections(db: Db, profileId: string, answers: Pe
     .from(saveReactions).innerJoin(inspirations, and(eq(inspirations.profileId, saveReactions.profileId), eq(inspirations.id, saveReactions.inspirationId)))
     .where(and(eq(saveReactions.profileId, profileId), isNull(inspirations.memoryExcludedAt), gte(saveReactions.closerAt, new Date(now.getTime() - ANSWER_WINDOW_DAYS * MS_PER_DAY))))
     .orderBy(desc(saveReactions.closerAt)).limit(ANSWER_PROMPT_LINES);
+  /* And of what answered a question from months ago (`asked-before.ts`). It joins no two inspirations to go back to. */
+  const asked = await db.select({ before: askedBefore.sentence, after: askedBefore.closer, at: askedBefore.closerAt, id: askedBefore.inspirationId })
+    .from(askedBefore).where(and(eq(askedBefore.profileId, profileId), gte(askedBefore.closerAt, new Date(now.getTime() - ANSWER_WINDOW_DAYS * MS_PER_DAY))))
+    .orderBy(desc(askedBefore.closerAt)).limit(ANSWER_PROMPT_LINES);
+  rows.push(...asked.flatMap(row => row.id ? [{ ...row, id: row.id, joined: [] }] : []));
+  rows.sort((a, b) => (b.at?.getTime() ?? 0) - (a.at?.getTime() ?? 0));
   const said = rows.flatMap(row => row.before && row.after && row.at ? [{ ...row, before: row.before, after: row.after, at: row.at }] : []);
   if (!said.length) return answers;
   const joined = said.find(row => row.joined.length > 0), goBack = joined && (!answers.goBack || joined.at > answers.goBack.at)

@@ -303,6 +303,9 @@ export default $config({
       // An opened inspiration drawn once (founder, 2026-12-28). It costs nothing until one is
       // opened; an explicit deployment override pauses it, and what is drawn stays.
       WAKA_PICTURES: process.env.WAKA_PICTURES !== "0" ? "1" : "0",
+      // An old question something they saved since answers (2026-12-29). OFF unless set to "1":
+      // the privacy policy must first say WAKA keeps which questions a person was shown.
+      WAKA_ASKED_BEFORE: process.env.WAKA_ASKED_BEFORE === "1" ? "1" : "0",
       // Which road writes it, apart from every other task ("openrouter" with a Claude model in WAKA_MODEL_PICTURE).
       ...(process.env.WAKA_PICTURE_PROVIDER ? { WAKA_PICTURE_PROVIDER: process.env.WAKA_PICTURE_PROVIDER } : {}),
       WAKA_MODEL_CHAT: "deepseek/deepseek-v4.1-flash-1017",

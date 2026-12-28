@@ -1382,6 +1382,28 @@ closer, the sentence they answered (the line, or the one under its drawing) and
 when. All three or none (checked). They go with the row, so with the save, or
 when its words change or it leaves memory.
 
+### A question asked months ago, and what answered it (2026-12-29)
+
+`asked_before` (migration 0147, `lib/asked-before.ts`), one row per question of
+their reading that was on their screen. Written only while
+`WAKA_ASKED_BEFORE=1`; off today.
+
+| Column | |
+| --- | --- |
+| `profile_id`, `entry_id` | primary key; the entry's reading must be the same profile's, cascade |
+| `body_revision` | the wording that was on screen |
+| `shown_at` | when it first was: the month home names |
+| `tried` | inspirations already checked against it, so no pair is read twice |
+| `inspiration_id`, `span`, `sentence`, `answered_at` | what answered it: the inspiration (same profile), the words in it, what WAKA says of it. All or none (checked) |
+| `next_question` | one question the person might ask next, or null |
+| `said_at` | when home first said it; kept when the answer goes, so it never comes up twice |
+| `closer`, `closer_at` | their own words, when it was not quite that |
+
+**An answer goes with its inspiration.** Triggers empty those columns, and take
+the id out of `tried`, when the inspiration (or an answer or attachment of it) is
+changed, deleted or leaves memory. A question they refused, or talked about, is
+not said by the read.
+
 ### An opened inspiration, drawn (2026-12-28)
 
 `save_drawings` (migration 0143, `lib/save-drawings.ts`), one row per

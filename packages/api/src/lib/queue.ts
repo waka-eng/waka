@@ -204,6 +204,7 @@ import { writePodSteps } from './pod-steps.js';
 import { writeSaveReaction } from './save-reactions.js';
 import { writeTalkDrawing } from './conversation-drawings.js';
 import { writeSaveDrawing } from './save-drawings.js';
+import { lookForAskedAnswer, writeAskedAnswer } from './asked-before.js';
 import { recordSaveMoment } from './save-moment.js';
 import { embeddingEchoes } from './save-echoes.js';
 import { together } from './together.js';
@@ -428,6 +429,7 @@ async function enqueueKeyedJob(input: {
     | "match_introductions"
     | "react_to_save"
     | "draw_save"
+    | "answer_asked"
     | "write_week_reading"
     | "write_pod_steps"
     | "write_tonight_line"
@@ -447,6 +449,7 @@ async function enqueueKeyedJob(input: {
     | GenerateHunchPayload
     | { inspirationId: string }
     | { conversationId: string; messageId: string }
+    | { inspirationId: string; entryId: string }
     | { groupId: string }
     | { groupId: string; evening: string; due: string }
     | { momentId: string }
@@ -898,6 +901,10 @@ export const enqueueSaveDrawing = (profileId: string, inspirationId: string, tra
 export const talkDrawingJobKey = (profileId: string, messageId: string) => `draw_save:${profileId}:talk:${messageId}`;
 export const enqueueTalkDrawing = (profileId: string, conversationId: string, messageId: string, transaction: Pick<ReturnType<typeof getDb>, "execute">): Promise<EnqueueResult> =>
   enqueueKeyedJob({ profileId, type: "draw_save", payload: { conversationId, messageId }, idempotencyKey: talkDrawingJobKey(profileId, messageId), maxAttempts: 1 }, transaction);
+
+/** Whether this inspiration answers that question of months ago (`asked-before.ts`): one job a pair, one attempt. Nobody waits for it. */
+export const enqueueAskedAnswer = (profileId: string, inspirationId: string, entryId: string, transaction: Pick<ReturnType<typeof getDb>, "execute">): Promise<EnqueueResult> =>
+  enqueueKeyedJob({ profileId, type: "answer_asked", payload: { inspirationId, entryId }, idempotencyKey: `answer_asked:${profileId}:${entryId}:${inspirationId}`, maxAttempts: 1 }, transaction);
 
 /** The read a waiting reaction was waiting for has landed: wake it, once
  * nothing of the save is still being read. Only a job the save itself
@@ -1449,6 +1456,14 @@ async function writeOpeningsAhead(profileId: string): Promise<void> {
   } catch (error) { console.warn("[background-jobs] chat openings not written", safeErrorDiagnostic(error)); }
 }
 
+/** A new inspiration has its vector: is it close to something asked months ago? Arithmetic only, and never able to fail the job. */
+async function lookBackAtQuestions(profileId: string, inspirationId: string): Promise<void> {
+  try {
+    if (await lookForAskedAnswer(getDb(), profileId, inspirationId, entryId => enqueueAskedAnswer(profileId, inspirationId, entryId, getDb())))
+      await wakeCommittedBackgroundJobs();
+  } catch (error) { console.warn("[background-jobs] old questions not looked at", safeErrorDiagnostic(error)); }
+}
+
 /** The same for the questions under a save's reaction, once it is on the screen. */
 async function answerSaveAhead(profileId: string, inspirationId: string): Promise<void> {
   try {
@@ -1639,6 +1654,13 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
         beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true) });
       return;
     }
+    case "answer_asked": {
+      const inspirationId = readString(job.payload, "inspirationId"), entryId = readString(job.payload, "entryId");
+      if (!inspirationId || !entryId) return dropPoisonPayload(job);
+      await writeAskedAnswer(getDb(), await getDefaultModelProvider(), { profileId: job.profileId, inspirationId, entryId,
+        beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true) });
+      return;
+    }
     case "match_introductions": {
       /* Meaning only: Embedding2 signal vectors, read as numbers. The one
          model call is embedding WAKA's own theme phrases when one is missing
@@ -1784,6 +1806,7 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
       /* A line from before openings were written, or one whose questions were
          refused, gets them here; with every line written this asks nothing. */
       await writeOpeningsAhead(job.profileId);
+      if (!supportOnly) await lookBackAtQuestions(job.profileId, payload.inspirationId);
       return;
     }
 
