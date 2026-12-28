@@ -201,7 +201,7 @@ export default function CohortConsole() {
     catch { setPodSaid(true); /* the proposal stays as it was, and says so */ }
   };
 
-  if (state === "asking") return <main className="waka-page waka-console" data-console>{head}</main>;
+  if (state === "asking") return <main className="waka-page waka-console" data-console data-held-scroller>{head}</main>;
   /* NOT THE ORGANIZER: a page with one thing to say stands on the one
      skeleton (`Door`). It was a 13px line at the top of an empty page. */
   if (state === "not-organizer") return (
@@ -210,7 +210,7 @@ export default function CohortConsole() {
   );
   if (state === "none") {
     return (
-      <main className="waka-page waka-console" data-console>
+      <main className="waka-page waka-console" data-console data-held-scroller>
         {head}
         <h1 className="waka-console-title">{say("consoleMake")}</h1>
         <input className="field-input" value={made.name} aria-label={say("consoleName")} placeholder={say("consoleName")} lang={textLang(made.name)}
@@ -223,7 +223,7 @@ export default function CohortConsole() {
   }
   const link = roster?.joinCode ? `${window.location.origin}/join/${roster.joinCode}` : "";
   return (
-    <main className="waka-page waka-console" data-console>
+    <main className="waka-page waka-console" data-console data-held-scroller>
       {head}
       <h1 className="waka-console-title" lang={textLang(roster?.name ?? "")}>{roster?.name ?? say("consoleTitle")}</h1>
       {link ? (

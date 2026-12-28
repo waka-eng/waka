@@ -81,7 +81,7 @@ it("in a cohort with nobody else: no heading over an empty space", async () => {
   reads.whoElse.mockResolvedValue([]);
   await openAs("en-US");
   expect(host.querySelector("[data-who-else]")).toBeNull();
-  expect(host.textContent).not.toContain("Also kept by");
+  expect(host.textContent).not.toContain("Also saved by");
 });
 
 it("asks whether the profile is in a cohort once, not on every opened save", async () => {
