@@ -124,11 +124,14 @@ function towards(card: HTMLElement, from: DOMRect): string {
     background, an engine that skips it). */
 const LEAVE_SLACK_MS = 120;
 
-export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, locale, profileId, scope = null, ownerName, title, focus, onClearFocus, onNoteOpen, onBack, gesture = null, note: noteAddress, onNoteAddress, viewState, topRequest }: {
+export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, locale, profileId, scope = null, ownerName, title, focus, onClearFocus, onNoteOpen, onBack, gesture = null, note: noteAddress, onNoteAddress, viewState, topRequest, onNewSave }: {
   canReview?:boolean; onRelevanceChanged?:()=>void;
   /** The server has confirmed a change to the live archive. */
   onArchiveChanged?: () => void;
   topRequest?: number;
+  /** The one step an empty list offers: the notepad, ready to write in.
+      Absent for a list that is not the reader's own to add to. */
+  onNewSave?: () => void;
   viewState?: ListViewState;
   /**
    * WHICH NOTE THE ADDRESS SAYS IS OPEN (`?open=saves&note=<id>`), when the
@@ -1748,9 +1751,11 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                microphone at a time */
             recordDisabled={recorder.blocked}
             failed={attachFailed ? say("worldComposerUploadFailed") : saveFailed ? say("worldClaimCorrectFailed") : recording.error ? say(recording.error) : dictation.error === 'dictation-denied' ? say("worldComposerDictateDenied") : dictation.error === 'dictation-failed' ? say("worldComposerDictateFailed") : editUnavailable ? say("worldNoteDraftUnavailable") : editConflict ? say("worldNoteDraftConflict") : downloadFailed ? say("worldPictureDownloadFailed") : ""}
-            /* STRIPPED: the idle "Saved" status; only a change in progress
-               or unsaved speaks. Founder, 2026-11-12: "strip all unnecessary descriptive text across the experience". */
-            status={saving ? say("worldSaving") : loaded && draft.trim() !== stored?.text?.trim() ? say("worldDraftWord") : ""}
+            /* STRIPPED: the idle "Saved" status. Founder, 2026-11-12: "strip all unnecessary descriptive text across the experience".
+               AND "UNSAVED CHANGES" (2026-12-28): Save in full ink says it.
+               It went from the notepad's bar for that on 2026-11-08 and was
+               missed here, where a phone cut it to "아직 저…". */
+            status={saving ? say("worldSaving") : ""}
             /* THE FULL-TEXT READ'S TWO STATES, in the bar with every other
                state (founder: "states should show and disappear in the bottom
                bar only"). See `stored`. */
@@ -1956,8 +1961,12 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
               ) : !searching && rows.length === 0 ? (
                 /* AN EMPTY PLACE IS SAID ONCE, ON THE CENTRE LINE (audit SAV-05,
                    2026-12-27: "one 13px grey line in the corner of an empty
-                   screen"), as the empty chats list says it. */
-                <p className="waka-over-status waka-over-empty">{say("worldInspirationsEmpty")}</p>
+                   screen"), as the empty chats list says it. AND IT GIVES ITS ONE
+                   STEP (founder, 2026-12-28: every place helps the person to
+                   a better question, a thought or an act), as the empty day
+                   page does. */
+                <p className="waka-over-status waka-over-empty">{say("worldInspirationsEmpty")}
+                  {onNewSave ? <button type="button" onClick={onNewSave}>{say("worldCaptureInspiration")}</button> : null}</p>
               ) : shown.length === 0 ? (
                 /* A FILTER MUST NOT BE A TRAP — this file's own standing rule, one
                    block up: "a chosen category that no longer exists shows

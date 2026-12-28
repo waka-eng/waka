@@ -131,6 +131,7 @@ import { answerHunch, fetchHunch, type ApiHunch } from '../lib/api';
 import { feel } from '../lib/haptics';
 import { createInspiration, declineHarvest, keepHarvest, listClaims, listHarvest, updateInspiration, type ApiClaim, type ApiHarvestCandidate, type HarvestReason } from '../lib/api';
 import { wordsCanStand } from '../lib/note-words';
+import { WorkingLights } from '../components/WorkingLights';
 import { inspirationPreview, shownPreview } from '../lib/inspiration-preview';
 import { candidateSaveRequestId } from '../lib/harvest';
 import { inspirationInputMedia, inspirationLinks, inspirationWithPendingLink, removeInspirationLink } from '../lib/inspiration-input';
@@ -8723,7 +8724,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                     <span aria-hidden="true">{clockWords(recording.seconds)}</span>
                   </span>
                 ) : inspirationSave.phase !== 'idle' ? <AuthoredSaveNotice save={inspirationSave} locale={locale} /> : composerState ? (
-                  <span className="waka-dock-state" role="status">{composerState}</span>
+                  <span className="waka-dock-state" role="status">{composerState === say('worldComposerUploading') ? <WorkingLights words={composerState} /> : composerState}</span>
                 ) : null}
   </>);
   const backgroundHidden = Boolean(viewNavigation.view?.open || viewNavigation.view?.conversationId || viewNavigation.view?.sharePrinciple || viewNavigation.view?.compose || walkingHome);
@@ -13115,6 +13116,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         locale={locale} profileId={conversationScope.profileId}
         title={say('worldMenuField')}
         focus={savesFocus} onClearFocus={() => setSavesFocus(null)}
+        onNewSave={conversationProfile.type === 'human' ? startNewInspiration : undefined}
         /* THE SWITCH IS IN THE CORNER, AND IT ALWAYS WAS. Founder: "if the
            user changes it in the modal, then the page behind it should also
            change." Still exactly what happens — `ME / MY AGENT` in the

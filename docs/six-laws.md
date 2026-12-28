@@ -940,6 +940,18 @@ REPLACES "then whatever did not fit on the first line" (2026-12-06). Held by
 person wrote (`ReviewEvidence` cuts at 240 with its own ellipsis and prints
 nothing after it, which is the allowed form).
 
+2026-12-28, the second look (NOTE-01), *"Every single text and design
+component must earn its place … consistent across entire experience"*. On a
+phone an opened save being edited read "아직 저…" between its tools and
+Save, and a picture going up read "업로드…": the bar has about 45px there.
+"Unsaved changes" had left the notepad's bar on 2026-11-08 because Save in
+full ink already says it, and was missed in the opened save's bar. It is
+gone there too. Work under way in either bar (uploading, saving) is the
+app's three lights, its words kept for a screen reader (`WorkingLights`); a
+failure is still words. **A bar never holds a sentence it has to cut.**
+Where else: a trouble said in the bar can still be longer than a phone's
+slot; the bar's tools do not yet give way to it.
+
 ## Law 5 — The product is one material, and every surface wears it
 
 > *"Speech bubble doesn't match the grainy texture of the character and the product"*
