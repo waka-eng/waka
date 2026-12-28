@@ -58,6 +58,16 @@ it('keeps native cancellation effective and permits later work without replaying
  expect(sleeping).toBe(true);await query.cancel();await expect(pending).rejects.toMatchObject({code:'57014'});
  expect((await db.unsafe('SELECT $1::integer AS n',[5]))[0].n).toBe(5);
 });
+it('keeps answering across a migration: a statement prepared before a column is added still runs, in and out of a transaction',async()=>{
+ const db=client(),named='SELECT id,value FROM transport_migrated WHERE id=$1',every='SELECT * FROM transport_migrated WHERE id=$1';
+ await fixture.sql.unsafe('CREATE TABLE transport_migrated(id integer PRIMARY KEY, value text NOT NULL)');await fixture.sql.unsafe("INSERT INTO transport_migrated VALUES(1,'before')");
+ for(let i=0;i<2;i++){await db.unsafe(named,[1]);await db.unsafe(every,[1]);}
+ await fixture.sql.unsafe("ALTER TABLE transport_migrated ADD COLUMN later text NOT NULL DEFAULT 'new'");
+ expect(await db.begin(async tx=>[...(await tx.unsafe(named,[1]))])).toEqual([{id:1,value:'before'}]);
+ // Reading every column inside a transaction fails once, and is well again on the next try.
+ await expect(db.begin(tx=>tx.unsafe(every,[1]))).rejects.toThrow();
+ expect(await db.begin(async tx=>[...(await tx.unsafe(every,[1]))])).toEqual([{id:1,value:'before',later:'new'}]);
+});
 it('does not replay a durable write when the COMMIT acknowledgement is lost',async()=>{
  // This fault fixture is deliberately local-only even when other DB suites have
  // an explicitly authorized remote target. No TLS proxy/certificate weakening.

@@ -15,7 +15,7 @@
 
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { developmentPreparedQueries, preparedPostgresClient } from './postgres-transport.js';
+import { preparedQueriesEnabled, preparedPostgresClient } from './postgres-transport.js';
 
 import * as schema from "../db/index.js";
 
@@ -162,13 +162,13 @@ export function getDb() {
       ? 1
       : 5;
 
-  // Named protocol preparation is a separately verified development opt-in.
+  // Named protocol preparation is opted into by the hosted API and worker.
   // All other runtimes retain the unprepared transport. Lambda stays single-connection
   // to avoid multiplying connections across concurrent invocations. The local
   // monolith also runs the background worker, so it needs a small pool: with
   // max=1, a room pass serialized every page read behind its own DB work.
   const connectionString = getConnectionString();
-  const prepared = developmentPreparedQueries();
+  const prepared = preparedQueriesEnabled();
   const sql = postgres(connectionString, {
     prepare: prepared,
     max: poolMax,
