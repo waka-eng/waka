@@ -599,7 +599,7 @@ it('shows Top of Mind before pending reviews and cycles only on avatar presses',
   expect(invite()).toBeNull();
   await tap(); expect(inviteSays()).toBe('I have a question for you.');
   await tap(); expect(invite()).toBeNull(); expect(bubbleText()).not.toContain(body);
-  await tap(); expect(bubbleText()).toContain('Which principles are guiding you lately?');
+  await tap(); expect(bubbleText()).toContain('“Choose what you can undo.” Is that how you’re choosing lately?');
   await tap(); expect(bubbleText()).toContain(body);
   expect(world.container.querySelectorAll('.jar-char-bubble')).toHaveLength(1);
   // A complete cycle in one event turn must still end on the reading.
@@ -616,7 +616,7 @@ it('skips review when nothing waits and opens the selected principles flow', asy
   await act(async () => world.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click());
   expect(invite()).toBeNull();
   await act(async () => world.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click());
-  expect(world.container.querySelector('.jar-char-bubble')?.textContent).toContain('Which principles are guiding you lately?');
+  expect(world.container.querySelector('.jar-char-bubble')?.textContent).toContain('“Choose what you can undo.” Is that how you’re choosing lately?');
   await act(async () => world.container.querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click());
   await world.step(16); /* a tap's move lands (FLOURISH_SETTLE_MS at most) before the walk */
   expect(walkedToPrinciples()).toBe(true);
@@ -629,7 +629,7 @@ it('never offers the principles line to a person who holds none', async () => {
     await act(async () => world.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click());
     seen.push(world.container.querySelector('.jar-char-bubble')?.textContent ?? '');
   }
-  expect(seen.join(' | '), 'a line pointing at an empty page').not.toContain('Which principles are guiding you lately?');
+  expect(seen.join(' | '), 'a line pointing at an empty page').not.toContain('Is that how you’re choosing lately?');
 });
 
 const landed = async () => { await act(async () => { await new Promise((done) => setTimeout(done, 20)); }); await world.step(4); };

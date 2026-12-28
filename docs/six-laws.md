@@ -2756,6 +2756,14 @@ arriving share, the review card's reader.
 The empty saves list and the empty chats list said only that nothing was
 there. Each now has its one step (2026-12-28): save one, start a chat.
 
+2026-12-28, four more lines held to it. After a share landed, WAKA asked why
+it stuck; it now says what saving it will do. "Which principles are guiding
+you lately?" asked the person to remember their own list; it says one of
+theirs and asks if they are choosing that way. "No principle is clear yet"
+and "Nothing new yet" ended there; each now names the one thing that helps.
+Held by `test/claim-correction.test.tsx`, `test/share-lands-in-notepad.test.tsx`
+and `test/principle-read.test.tsx`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
