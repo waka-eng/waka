@@ -1731,22 +1731,6 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      collapsible from there, which is the only state the pattern's count
      badge is for. */
   const [drawerOpen, setDrawerOpen] = useState(true);
-  /**
-   * WHY THIS MOMENT, ASKED WHILE THE MOMENT IS STILL IN YOUR HANDS.
-   *
-   * Founder: people share photos of their most inspiring moments, and "as
-   * they upload each photo" they say why it felt special. At upload, not
-   * later in a queue — a photo you chose ten seconds ago is a thing you can
-   * still answer about, and the same photo next Tuesday is a thing you have
-   * to reconstruct.
-   *
-   * It rides the save as a REFLECTION, which already exists as "the short
-   * human-authored Q&A hanging off a capture… the person's own words, and
-   * input to extraction". So the answer is not a caption sitting beside the
-   * picture — it is material the reading is drawn from, which is the only
-   * reason it is worth asking for.
-   */
-  const [momentWhy, setMomentWhy] = useState("");
 
 
   /**
@@ -6212,22 +6196,13 @@ const RETRY_READ_LIMIT_MS = 20_000;
       const kinded = attachments.filter(item => item.type !== 'file');
       const only = attachments.length === 1 && !text ? attachments[0]!.type : null;
       const kind = only && only !== 'file' ? only : kinded.length ? 'mixed' : 'note';
-      /* Said at upload, kept with the thing it is about. Unanswered is not
-         recorded at all: an empty reflection row is a question the person was
-         asked and did not answer, which is a different fact from one they
-         were never asked, and only one of those is true here. */
-      const why = momentWhy.trim();
-      const reflections = why
-        ? [{ question: say('worldMomentAsk'), answer: why }]
-        : undefined;
       /* The door, counted weekly and never shown: a note that began as a share. */
       if (storageScope) chooseCohortForSave(storageScope, submittedReference, inCohort);
       inspirationSave.start({ operation: 'inspiration', input: { text, kind, source: 'app', ...(shareArrived ? { arrivedVia: 'share' as const } : chatPasted ? { arrivedVia: 'chat' as const } : {}),
-        ...(attachments.length ? { attachments } : {}), ...(reflections ? { reflections } : {}),
+        ...(attachments.length ? { attachments } : {}),
       },
         draft: submittedReference });
       setChatPasted(false);
-      setMomentWhy('');
       setCharSay('');
     } catch (reason) {
       /* An `ApiError` here is the SAVE refusing (uploads throw their own
@@ -6236,7 +6211,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       if (composerEpoch.current === epoch) sayMouthProblem(draftProblem(reason, 'worldComposerSaveFailed'));
     }
     finally { if (composerEpoch.current === epoch) { preparingInspirationRef.current = false; setPreparingInspiration(false); setUploadingMediaId(null); } }
-  }, [inspirationSave.pending, inspirationSave.busy, inspirationSave.start, composerDraft, recording.phase, momentWhy, say, shareArrived, chatPasted]);
+  }, [inspirationSave.pending, inspirationSave.busy, inspirationSave.start, composerDraft, recording.phase, say, shareArrived, chatPasted]);
 
   /* ═══ A SHARE KEPT IN ONE PRESS (journeys audit, item 5, 2026-12-06) ═══
      "Just save it" in the bubble, beside "Add words": the share goes into the
@@ -10308,32 +10283,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
                     ))}
                   </ul>
                 ) : null}
-              </div>
-            ) : null}
-
-            {/* A PICTURE GETS ASKED ABOUT; A LINK DOES NOT. The question is
-                "what made this moment feel like something", and a moment is
-                what a photograph is of. Asking it of a pasted URL would be
-                asking a question that does not fit the thing, which is how a
-                prompt becomes a toll. */}
-            {!mouthOpen && inputMedia.some(item => item.type === 'image') ? (
-              <div className="waka-moment">
-                <label className="waka-moment-ask" htmlFor="waka-moment-why">
-                  {say('worldMomentAsk')}
-                </label>
-                <textarea
-                  id="waka-moment-why"
-                  className="waka-moment-why"
-                  rows={2}
-                  value={momentWhy}
-                  placeholder={say('worldMomentPlaceholder')}
-                  onChange={event => setMomentWhy(event.target.value)}
-                />
-                {/* Leaving is free and says so. The founder's rule is that
-                    saving is never gatekept, so a question that must be
-                    answered before a photo can be kept would be a gate with a
-                    friendly face on it. */}
-                <p className="waka-moment-skip">{say('worldMomentSkip')}</p>
               </div>
             ) : null}
 
