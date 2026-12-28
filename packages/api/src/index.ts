@@ -35,6 +35,7 @@ import { HTTPException } from "hono/http-exception";
 import { safeErrorDiagnostic } from "./lib/error-diagnostics.js";
 import { handle } from "hono/aws-lambda";
 import { mobileCors } from './lib/mobile-cors.js';
+import { smallerAnswers } from './lib/smaller-answers.js';
 import { recordOperationalFault } from './lib/operational-fault.js';
 
 import { adminBackgroundJobsRoutes } from "./routes/admin-background-jobs.js";
@@ -106,8 +107,9 @@ app.use("*", async (c, next) => {
      is the one a person loses something to. */
   if (c.res.status >= 500) recordOperationalFault(c.req.method === 'POST' && (c.req.path === '/api/inspirations' || c.req.path === '/api/share-door') ? 'save_failed' : 'api_5xx');
   c.header("Cache-Control", "no-store, private");
-  c.header("Vary", "Authorization, Cookie, Origin");
+  c.header("Vary", "Authorization, Cookie, Origin, Accept-Encoding");
 });
+app.use('/api/*', smallerAnswers);
 app.use('/api/*', mobileCors);
 /* What each standing key read, on the owner's record (`lib/mcp-reads.ts`). */
 app.use('/api/*', recordMcpReads());
