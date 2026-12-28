@@ -74,7 +74,7 @@ afterEach(() => { world?.unmount(); world = undefined; vi.useRealTimers(); });
 async function settle(turns = 10) { for (let turn = 0; turn < turns; turn += 1) { await world!.step(100); await act(async () => { await vi.advanceTimersByTimeAsync(200); }); } }
 
 /** Every save tile drawn on home, wherever it is. */
-const tiles = () => [...document.querySelectorAll<HTMLElement>('.waka-ground-save, .waka-ground-saves, .waka-linked-save, .jar-char-bubble-close-to')];
+const tiles = () => [...document.querySelectorAll<HTMLElement>('.waka-ground-save, .waka-ground-saves, .waka-linked-save, .jar-char-bubble-close-to, .waka-line-saves')];
 const sentence = () => world!.container.querySelector<HTMLElement>('.jar-char-bubble .jar-char-bubble-reading')!;
 const press = async (node: Element) => act(async () => {
   node.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 5, clientY: 5 }));
@@ -96,12 +96,12 @@ it('the top of mind stands alone at rest, however long home is left; a press ope
   expect([...body.querySelectorAll('.jar-char-bubble-act')].map(b => b.textContent)).toEqual(['What would one more free evening change?']);
 
   await press(sentence()); await settle(2);
-  const cards = [...body.querySelectorAll<HTMLElement>('.waka-ground-save')];
+  const cards = [...body.querySelectorAll<HTMLElement>('.waka-line-save')];
   expect(cards.map(card => [card.dataset.groundSave, card.textContent])).toEqual([['six', A], ['founders', B]]);
   expect([...body.querySelectorAll('.waka-lit')].map(mark => mark.textContent), 'the words the two saves share are not lit').toEqual(['evenings', 'evenings']);
   expect(body.textContent, 'a numeral or a label rides with the pair').not.toMatch(/\d+ |shared|in common|based on|From your/i);
   /* the sentence and the act are where they were in the order of things */
-  expect([...body.children].map(child => child.className.split(' ')[0])).toEqual(['waka-reading-preview', 'jar-char-bubble-more', 'waka-ground-saves', 'waka-line-acts', 'jar-char-bubble-acts']);
+  expect([...body.children].map(child => child.className.split(' ')[0])).toEqual(['waka-reading-preview', 'jar-char-bubble-acts', 'waka-line-saves']);
 
   await press(sentence()); await settle(2);
   expect(tiles(), 'a second press left the pair open').toEqual([]);
@@ -145,9 +145,9 @@ it('an early guess stands alone under its label; a press opens the saves it name
   const body = world.container.querySelector('.jar-char-bubble .jar-char-bubble-body')!;
   expect(body.querySelector('.jar-char-bubble-reading')?.textContent).toBe('You seem to guard your evenings.');
   expect(tiles(), 'the early guess drew save tiles with no press').toEqual([]);
-  expect([...body.children].map(child => child.className.split(' ')[0])).toEqual(['jar-char-bubble-of', 'jar-char-bubble-reading', 'jar-char-bubble-more', 'jar-char-bubble-acts']);
+  expect([...body.children].map(child => child.className.split(' ')[0])).toEqual(['jar-char-bubble-of', 'jar-char-bubble-reading', 'jar-char-bubble-acts']);
   await act(async () => body.querySelector<HTMLElement>('.jar-char-bubble-reading')!.click());
-  expect([...body.querySelectorAll<HTMLElement>('.waka-ground-save')].map(card => card.dataset.groundSave)).toEqual(['six', 'founders']);
+  expect([...body.querySelectorAll<HTMLElement>('.waka-line-save')].map(card => card.dataset.groundSave)).toEqual(['six', 'founders']);
   await act(async () => body.querySelector<HTMLElement>('.jar-char-bubble-reading')!.click());
   expect(tiles()).toEqual([]);
 });
@@ -165,16 +165,17 @@ it('nowhere on home are save tiles drawn under a line without a press, except ri
      ("Is this you?", `ClaimSlip`, ruled the same day, 2026-12-27), which the
      person entered by a press and answers by its saves. It is named here
      so a third use has to be argued for. */
-  const drawn = [...home.matchAll(/(\{[^{}<]*\? )?<GroundSaves saves=\{(\w+)\}/g)].map(match => [match[2], (match[1] ?? '').trim()]);
+  const drawn = [...home.matchAll(/(\{[^{}<]*\? )?<(?:Ground|Line)Saves saves=\{(\w+)\}/g)].map(match => [match[2], (match[1] ?? '').trim()]);
   expect(drawn).toEqual([['claimGrounds', ''], ['hunchGrounds', '{hunchSaves.open ?']]);
   expect(home).toMatch(/<ClaimSlip[\s\S]*?<GroundSaves saves=\{claimGrounds\}[\s\S]*?<\/ClaimSlip>/);
-  expect(uses(reading, 'GroundSaves')).toEqual(['{hasSaves && open ?']);
+  expect(uses(reading, 'GroundSaves')).toEqual([]);
+  expect(uses(reading, 'LineSaves')).toEqual(['{hasSaves && open ?']);
   /* the pair after a save: only while that save's reaction stands */
   expect(uses(home, 'LinkedSave')).toEqual(['{keptLink ?']);
   expect(uses(home, 'LookingSaves').length).toBe(1);
   expect(home).toMatch(/\{keptLooking \? <>[\s\S]*?<LookingSaves saves=\{keptLooking\}/);
   /* and no line is handed saves to draw by any other name */
-  expect(home, 'a tile class is drawn by home directly').not.toMatch(/className="[^"]*(waka-ground-save|jar-char-bubble-close-to)/);
+  expect(home, 'a tile class is drawn by home directly').not.toMatch(/className="[^"]*(waka-ground-save|waka-line-save|jar-char-bubble-close-to)/);
 });
 
 /* THE CREATURE IS CLEAR OF THE OPENED BUBBLE, OR OUT OF SIGHT, NEVER HALF
@@ -202,15 +203,38 @@ it.each([
     expect([px('--jar-char-mid'), bubble.hasAttribute('data-over')], 'closed, it did not come back').toEqual([rest, false]);
   } finally { tall.mockRestore(); }
 });
-it('a scrolled list of saves fades at the end that has more, and only there', async () => {
-  const more = [vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('waka-ground-saves') ? 200 : 0; }),
-    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('waka-ground-saves') ? 80 : 0; })];
-  try {
-    world = await mountWorld(FACTS); await settle();
-    await press(sentence()); await settle(2);
-    const list = world.container.querySelector<HTMLElement>('.waka-ground-saves--whole')!, ends = () => [list.hasAttribute('data-above'), list.hasAttribute('data-below')];
-    expect(ends()).toEqual([false, true]);
-    list.scrollTop = 60; list.dispatchEvent(new Event('scroll')); expect(ends()).toEqual([true, true]);
-    list.scrollTop = 120; list.dispatchEvent(new Event('scroll')); expect(ends()).toEqual([true, false]);
-  } finally { more.forEach(spy => spy.mockRestore()); }
+/* REPLACES "a scrolled list of saves fades at the end that has more"
+   (2026-12-28, earlier the same day): the saves stood in the bubble in a list
+   that scrolled. They are cards of one height now and none is out of view. */
+it('what a line came from is under the bubble, all of it in view, under one caption that says whose it is', async () => {
+  world = await mountWorld(FACTS); await settle();
+  await press(sentence()); await settle(2);
+  const group = world.container.querySelector<HTMLElement>('.waka-line-saves')!;
+  expect(document.getElementById(group.getAttribute('aria-labelledby')!)?.textContent).toBe('What you saved');
+  expect(group.querySelector('.waka-line-saves-caption [data-home-action-icon="saves"]'), 'the mark the bar opens the saves with').not.toBeNull();
+  expect(group.textContent!.match(/What you saved/g), 'a label on each card').toHaveLength(1);
+  const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../src/styles/claims.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  expect(css.match(/\.waka-line-saves(?:-row)? \{[^}]*\}/g)!.join(' '), 'the cards scroll').not.toMatch(/overflow/);
+  /* outside the bubble's own flow: opened, the bubble keeps its shape */
+  expect(css).toMatch(/\.waka-line-saves \{\s*position: absolute;[^}]*top: calc\(100% \+/);
+});
+it('the ⋯ is the menu every row in the product has: what it came from, then the answers to it; the ✕ in its place puts the saves back', async () => {
+  world = await mountWorld(FACTS); await settle();
+  const more = () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble-more')!;
+  expect([more().getAttribute('aria-haspopup'), more().getAttribute('aria-label')]).toEqual(['menu', 'More']);
+  await act(async () => more().click());
+  const rows = [...world.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble [role="menuitem"]')];
+  expect(rows.map(row => row.textContent)).toEqual(['What you saved', 'Not quite', 'Edit', 'Share']);
+  expect(document.activeElement).toBe(rows[0]);
+  await act(async () => rows[0]!.click()); await settle(2);
+  expect(tiles().length).toBeGreaterThan(0);
+  expect([more().getAttribute('aria-label'), more().getAttribute('aria-expanded'), document.activeElement === more()]).toEqual(['Close', 'true', true]);
+  await act(async () => more().click()); await settle(2);
+  expect(tiles()).toEqual([]);
+});
+it('a press on the words that only puts the menu away opens nothing', async () => {
+  world = await mountWorld(FACTS); await settle();
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble-more')!.click());
+  await press(sentence()); await settle(2);
+  expect([world.container.querySelector('.jar-char-bubble [role="menu"]'), tiles()]).toEqual([null, []]);
 });

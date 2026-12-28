@@ -13,9 +13,10 @@ import { PRINCIPLE_OVER_MAX, heldPrinciples, principleQuestion, principleVisitDo
 import { textLang } from '../lib/text-lang';
 import { firstPhoto, leadPicture, onlyAttachments } from '../components/SavedPhoto';
 import { BubbleMore } from '../components/BubbleMore';
-import { GroundSaves, type GroundSaveCard } from '../components/GroundSaves';
+import { GroundSaves, LineSaves, type GroundSaveCard } from '../components/GroundSaves';
 import { anyLit } from '../lib/lit-words';
 import { useLineOpen } from '../lib/use-line-open';
+import { otherWords } from '../lib/other-words';
 import { useHeldLead, useLeadGlow } from '../lib/held-lead';
 /**
  * WAKA — the world. Home, at `/`.
@@ -1792,13 +1793,19 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /* NO LINE ASKS ABOUT PRINCIPLES THAT DO NOT EXIST (journeys audit, item
      9): "Which principles are guiding you lately?" with none held was a
      question the person could only answer by feeling behind. */
+  const [hunch, setHunch] = useState<ApiHunch | null>(null);
   const holdsPrinciples = principles.length > 0;
   const holdsPrinciplesRef = useRef(holdsPrinciples); holdsPrinciplesRef.current = holdsPrinciples;
   /* ONE OF THEIRS, NOT A QUESTION ABOUT THEM (founder, 2026-12-28, "사용자에게
      떠넘기기보단"): the line asked "Which principles are you choosing by
      lately?" and left the person to go and look. It says one they hold, in
      their words, a different one each day; the star is where the rest are. */
-  const todaysPrinciple = holdsPrinciples ? principles[Math.floor(Date.now() / 86_400_000) % principles.length]! : null;
+  /* NEVER THE WORDS ALREADY STANDING (founder, 2026-12-28: "두번째로 가다가
+     1번으로 돌아가 둘이 같은거라서"). A principle that says what the first line
+     says is passed over; with no other, there is no second line and no dot. */
+  const heldBody = useRef('');
+  const todaysPrinciple = otherWords(principles, [lead?.body, heldBody.current, hunch?.body,
+    ...askedPrinciples.map(row => row.statement), ...(lead ? [] : claimQueue.map(claim => claim.statement))]);
   const ownPrinciple = todaysPrinciple?.statement ?? '';
   /* A DOT IS SOMETHING IT HAS TO SAY (founder, 2026-12-28: "1번이랑 2번
      똑같은데? 심지어 2로 넘어가려다 1로 돌아와"). The second line said what
@@ -1806,7 +1813,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      which welled up again as if it were another. What was saved today is no
      thought, question or next step (Law 12), so that line is gone. */
   const promptLines = useMemo<CompanionPrompt[]>(() => ['reading',
-    ...(canOfferReview ? ['review' as const] : []), ...(holdsPrinciples ? ['principles' as const] : [])], [canOfferReview, holdsPrinciples]);
+    ...(canOfferReview ? ['review' as const] : []), ...(ownPrinciple ? ['principles' as const] : [])], [canOfferReview, ownPrinciple]);
   const companionPrompt = promptChoice.scope !== promptScope || !promptLines.includes(promptChoice.kind)
     ? 'reading' : promptChoice.kind;
   promptChoiceRef.current = { scope: promptScope, kind: companionPrompt };
@@ -2174,7 +2181,6 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      stands struck through while it rethinks, and the new hunch takes its
      place. Written by the server after a save, so home asks again for a
      little while after each save and each answer. */
-  const [hunch, setHunch] = useState<ApiHunch | null>(null);
   const [hunchStep, setHunchStep] = useState<null | { phase: 'asking' | 'thinking' | 'thanks'; old: string }>(null);
   const hunchProfile = !standingAsAgent && !offline && storageScope ? storageScope.profileId : null;
   const hunchPolls = useRef(0);
@@ -8248,6 +8254,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     || viewNavigation.view.section !== 'top'));
   const shownLead = useHeldLead(lead, { away: leadAway,
     moving: notQuite !== null || readingRefresh.phase !== 'idle' || readingActionsPendingRef.current > 0 || Date.now() - readingOwnMoveAtRef.current < 20_000 });
+  heldBody.current = shownLead?.body ?? '';
   /* The held line may be older than what was last read: the chat on it is asked of the newest read. */
   const chatOnEntryNow = (entry: Entry) => chatOnSubject(storageScope?.profileId, entry.body, notes?.find(row => row.body === entry.body)?.chatId ?? entry.chatId);
   const leadChat = shownLead && !standingAsAgent ? chatOnEntryNow(shownLead) : null;
@@ -10879,8 +10886,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                sentence now stands alone; a press on it
                                opens the saves it was written from, the
                                words they share lit. Not quite, Edit and
-                               Share are words in the opened bubble
-                               (2026-12-28; they were on a long press). */
+                               Share are rows of the ⋯ at the foot
+                               (2026-12-28). */
                             grounds={openedCards(shownLead.groundSaves)} onOpenGround={openGroundSave}
                             details={storageScope && !offline ? { profileId: storageScope.profileId, onMutation: beginReadingMutation,
                               onUpdated: () => verifyReadingRef.current(true) } : undefined}
@@ -10979,16 +10986,16 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                 <span className="jar-char-bubble-of">{say('worldHunchEarlyGuess')}</span>
                                 {/* ALONE AT REST, AS THE TOP OF MIND IS
                                     (founder, 2026-12-27: "now two things to
-                                    read"); the chevron says it opens
+                                    read"); the ⋯ at the foot shows them
                                     (2026-12-28). */}
                                 <span ref={hunchLine} className="jar-char-bubble-reading" data-opens={hunchGrounds.length ? '' : undefined}><BreathWords text={hunch.body} /></span>
-                                {hunchGrounds.length ? <BubbleMore open={hunchSaves.open} onToggle={hunchSaves.toggle} locale={locale} /> : null}
-                                {hunchSaves.open ? <GroundSaves saves={hunchGrounds} locale={locale} onOpen={openGroundSave} whole /> : null}
                                 <span className="jar-char-bubble-acts">
                                   <button type="button" className="jar-char-bubble-act" onClick={answerHunchYes}>{say('worldBubbleYes')}</button>
                                   <button type="button" className="jar-char-bubble-act"
                                     onClick={() => setHunchStep({ phase: 'asking', old: hunch.body })}>{say('worldReadingNotQuite')}</button>
+                                  {hunchGrounds.length ? <BubbleMore open={hunchSaves.open} onToggle={hunchSaves.toggle} locale={locale} saves /> : null}
                                 </span>
+                                {hunchSaves.open ? <LineSaves saves={hunchGrounds} locale={locale} onOpen={openGroundSave} /> : null}
                               </>
                         ) : tentativeClaim ? (
                           /* ═══ "I MIGHT BE NOTICING" (design F3, from #463) ═══

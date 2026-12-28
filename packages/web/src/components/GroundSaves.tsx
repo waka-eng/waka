@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
+import { HomeActionIcon } from './HomeActionIcon';
 import { SavedPhoto } from './SavedPhoto';
 import { t, type SupportedLocale } from '../lib/locales';
 import { litParts, type LitSpan } from '../lib/lit-words';
@@ -34,15 +35,12 @@ export interface GroundSaveCard {
  *
  * NOT UNDER HOME'S SENTENCE AT REST (founder, 2026-12-27: "showing these
  * preview of the inspirations make it more confusing… now two things to
- * read"; of the row of tiles: "didnt we decide this is too noisy"). Home's
- * sentence stands alone; a press on it opens these in place, `whole`: one
- * under the other, each in full, with the words the saves share LIT
- * (`lit`). Lit is light and nothing else: the rest of the save steps back
- * and the shared words keep the full ink. No underline, no chip, no count.
+ * read"). Home's sentence stands alone; a press shows its saves as
+ * `LineSaves`, below. `whole` is one save in full, where a card is about it.
  */
 export function GroundSaves({ saves, locale, onOpen, whole }: {
   saves: readonly GroundSaveCard[]; locale: SupportedLocale; onOpen?: (id: string) => void;
-  /** Each save's words in full, one under the other: what a press on home's sentence opens. */
+  /** Each save's words in full, one under the other: where a card is about that save. */
   whole?: boolean;
 }) {
   /* CUT AT ITS EDGE, IT SAYS SO IN LIGHT: whichever end has more under it
@@ -76,6 +74,30 @@ export function GroundSaves({ saves, locale, onOpen, whole }: {
       ))}
     </span>
   );
+}
+
+/**
+ * ═══ WHAT A LINE CAME FROM, SEEN AT A GLANCE (founder, 2026-12-28: "이것들이
+ * inspiration인것도 티가 하나도 안 나고") ═════════════════════════════════════
+ *
+ * The person's own saves as things: up to three cards of one height, side by
+ * side under the bubble and outside it, each its words or its picture. One
+ * caption for all of them, with the mark the bar's own door to the saves
+ * wears, says whose they are; no card has a label. The words the saves share
+ * are lit, and lit is light alone.
+ */
+export function LineSaves({ saves, locale, onOpen }: { saves: readonly GroundSaveCard[]; locale: SupportedLocale; onOpen?: (id: string) => void }) {
+  const caption = useId();
+  if (!saves.length) return null;
+  return <span className="waka-line-saves" role="group" aria-labelledby={caption}>
+    <span id={caption} className="waka-line-saves-caption"><HomeActionIcon kind="saves" />{t(locale, 'worldFromYourSaves')}</span>
+    <span className="waka-line-saves-row">
+      {saves.map(save => <button key={save.id} type="button" className="waka-line-save" data-ground-save={save.id} disabled={!onOpen} onClick={() => onOpen?.(save.id)}>
+        {save.photoId ? <SavedPhoto id={save.photoId} className="waka-line-save-photo" /> : null}
+        {save.words && !save.photoId ? <Words text={save.words} lit={save.lit} /> : <span className="sr-only">{save.words || t(locale, 'cohortPhoto')}</span>}
+      </button>)}
+    </span>
+  </span>;
 }
 
 function Words({ text, lit }: { text: string; lit?: readonly LitSpan[] }) {

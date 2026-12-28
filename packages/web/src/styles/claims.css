@@ -9264,61 +9264,88 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .waka-ground-saves--whole > .waka-ground-save:not(:has(> .jar-char-bubble-close-to-words)) { height: var(--sp-72); }
 .jar-char-bubble--reading .waka-reading-preview:has(+ .waka-ground-saves) { min-height: calc(var(--bubble-text) * var(--bubble-lh) * 2); }
 .waka-ground-save:focus-visible { outline: 2px solid color-mix(in srgb, var(--waka-on-light) 55%, transparent); outline-offset: 1px; }
-/* ═══ THE SENTENCE ALONE, AND ITS SAVES ON A PRESS (founder, 2026-12-27:
-   "showing these preview of the inspirations make it more confusing… now
-   two things to read") ═══════════════════════════════════════════════════
-   At rest nothing says "press me" but the pointer and the bubble's own
-   answer to it: the sentence is the control, as "what the creature says is
-   a door" always had it. Under a pointer or a key the sentence's own ink
-   steps back a little, the way an act in the foot row answers, and comes
-   back whole when its saves are open.
-   OPENED IN PLACE: the saves take the bubble's width and never widen it
-   (`width: 0; min-width: 100%`), so the sentence keeps its lines while they
-   open under it. Saves taller than the slot scroll inside the bubble; the
-   sentence and the act at the foot stay.
-   LIT IS LIGHT AND NOTHING ELSE (law: light is the only meaning channel).
-   In a save that shares words with the one beside it, the save steps back
-   and the shared words keep the full ink: no underline, no fill, no weight,
-   no numeral. A save with nothing shared stays in full ink, unlit. */
-.jar-char-bubble-body:has(> .jar-char-bubble-more) { cursor: pointer; -webkit-tap-highlight-color: transparent; }
-/* THE CHEVRON (2026-12-28): small to the eye, a thumb's width to press, and
-   it takes no more of the bubble than its own light: the target runs over
-   the empty light around it. It turns over when open. */
+/* ═══ ONE LINE, ONE QUESTION, ONE ⋯ (founder, 2026-12-28, of the bubble that
+   opened on itself, twice: "so uglyyyy", "여전히 못생겼다고 생각합니다만") ═══
+   The bubble never changes shape. At its foot the next question, in full ink
+   because it is the act, and at the foot's end the product's own ⋯ (`BubbleMore`).
+   What the line came from stands under the bubble and outside it
+   (`LineSaves`). REPLACES the chevron, the soft tiles in the bubble and the
+   row of grey words (2026-12-28, earlier). */
+.jar-char-bubble-body:has(.jar-char-bubble-more) { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.jar-char-bubble-acts > .jar-char-bubble-act[data-invites="chat"]:not(:disabled) { color: var(--waka-on-light); }
+.jar-char-bubble-acts-more.jar-note-actions { flex: none; display: flex; align-items: stretch; }
 .jar-char-bubble-more {
-  position: relative; flex: none; display: grid; place-items: center; width: var(--sp-72); height: var(--sp-12); margin: 0; padding: 0; border: 0; background: none;
-  color: color-mix(in srgb, var(--waka-on-light) 52%, transparent); cursor: pointer;
+  display: grid; place-items: center; width: var(--sp-48); min-height: var(--bubble-act-h); margin: 0; padding: 0; border: 0; background: none; cursor: pointer;
+  color: color-mix(in srgb, var(--waka-on-light) 64%, transparent);
 }
-.jar-char-bubble-more::before { content: ""; position: absolute; inset: calc(var(--sp-16) * -1) 0; }
-.jar-char-bubble-more > svg { transition: transform 200ms var(--ease-settle); }
-.jar-char-bubble-more[aria-expanded="true"] > svg { transform: rotate(180deg); }
-.jar-char-bubble-more:hover, .jar-char-bubble-body:hover > .jar-char-bubble-more { color: var(--waka-on-light); }
-.jar-char-bubble-more:focus-visible { outline: 2px solid color-mix(in srgb, var(--waka-on-light) 55%, transparent) !important; outline-offset: var(--sp-4); border-radius: var(--sp-4); }
-@media (prefers-reduced-motion: reduce) { .jar-char-bubble-more > svg { transition: none; } }
-/* WHAT THE PERSON CAN DO WITH THE LINE: plain words on one quiet row. */
-.waka-line-acts { flex: none; display: flex; justify-content: center; gap: var(--sp-8); }
-.waka-line-acts > button {
-  min-height: var(--sp-44); margin: 0; padding: 0 var(--sp-12); border: 0; background: none; cursor: pointer;
-  color: color-mix(in srgb, var(--waka-on-light) 64%, transparent); font-family: var(--waka-face); font-size: var(--t-ui); font-weight: 400;
+.jar-char-bubble-more > svg { width: var(--sp-20); height: var(--sp-20); }
+.jar-char-bubble-more:is(:hover, [aria-expanded="true"]) { color: var(--waka-on-light); }
+.jar-char-bubble-more:focus-visible { outline: 2px solid currentColor !important; outline-offset: calc(var(--sp-6) * -1); border-radius: var(--sp-16); }
+/* The question stays in the middle of the bubble, over the tail, whatever stands at the end of its row. */
+.jar-char-bubble-act:first-child:not(.jar-char-bubble-act--icon):has(+ .jar-char-bubble-acts-more) { padding-inline: var(--sp-48) 0; }
+/* No question: the ⋯ alone, in the middle, close under the words, with no rule to set it apart from nothing. */
+.jar-char-bubble-acts:has(> .jar-char-bubble-acts-more:first-child) { justify-content: center; margin-top: calc(var(--sp-10) * -1); margin-bottom: calc((var(--bubble-pad-y) - var(--sp-2)) * -1); }
+.jar-char-bubble-acts:has(> .jar-char-bubble-acts-more:first-child)::before { content: none; }
+/* Its menu is over everything home has, the bar with it. */
+.jar-mouth:has(.jar-char-bubble-acts-more [role="menu"]) { z-index: 70; }
+/* Every bubble that opens keeps the same top, the one a reading keeps. */
+.jar-char-bubble:has(.jar-char-bubble-more) { padding-top: calc(var(--waka-corner) + var(--sp-24) + env(safe-area-inset-top)); }
+
+/* ═══ WHAT IT CAME FROM (`LineSaves`; founder, 2026-12-28: "이것들이
+   inspiration인것도 티가 하나도 안 나고") ═══ The person's own saves as things:
+   cards of one height on the night, the bubble's full measure across however
+   short its line is, one caption for all of them. */
+.waka-line-saves {
+  position: absolute; z-index: 1; top: calc(100% + var(--sp-14)); left: 50%; width: min(320px, 100vw - var(--sp-32)); margin-inline-start: calc(min(320px, 100vw - var(--sp-32)) / -2);
+  display: grid; gap: var(--sp-10); color: var(--ink); cursor: default; animation: jar-bubble-arrive 240ms var(--ease-settle) backwards;
 }
-.waka-line-acts > button:is(:hover, :focus-visible) { color: var(--waka-on-light); }
-.waka-line-acts > button:focus-visible { outline: 2px solid color-mix(in srgb, var(--waka-on-light) 55%, transparent) !important; outline-offset: calc(var(--sp-4) * -1); border-radius: var(--sp-8); }
-/* OPEN, THE LINE IS WHOLE, HOWEVER LONG. The bubble first takes the slot
-   over the creature; what does not fit there grows down (`safe`: an
-   overflow runs down, never off the top), as far as the bar, and the
-   creature steps down to stand clear of it or is out of sight
-   (`SimApi.makeWay`): never half behind the words. Past that the saves
-   scroll. */
-.jar-char-bubble:has(.jar-char-bubble-more[aria-expanded="true"]) { align-items: safe flex-end; z-index: 6; padding-top: calc(var(--waka-corner) + var(--sp-24) + env(safe-area-inset-top)); }
-.jar-char-bubble[data-over]:has(.jar-char-bubble-more) { align-items: flex-start; }
-.jar-char-bubble:has(.jar-char-bubble-more[aria-expanded="true"]) .jar-char-bubble-body {
-  max-height: calc(100dvh - var(--waka-corner) - var(--sp-24) - env(safe-area-inset-top) - var(--sp-72) - var(--sp-48) - env(safe-area-inset-bottom));
+.waka-line-saves-caption { display: flex; align-items: center; justify-content: center; gap: var(--sp-6); color: color-mix(in srgb, var(--ink) 72%, transparent); font-size: var(--t-ui); line-height: 1.4; }
+.waka-line-saves-caption > svg { width: var(--sp-14); height: var(--sp-14); }
+.waka-line-saves-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--sp-8); height: var(--line-save-h, 128px); }
+/* One alone is not stretched to a banner. */
+.waka-line-saves-row:has(> :only-child) { width: 62%; justify-self: center; }
+.waka-line-saves-row:has(> :only-child):not(:has(.waka-line-save-photo)) { height: auto; }
+.waka-line-save {
+  position: relative; box-sizing: border-box; min-width: 0; height: 100%; margin: 0; padding: var(--sp-12); overflow: hidden; border: 0; border-radius: var(--save-card-r);
+  display: flex; align-items: flex-start; background: color-mix(in srgb, var(--ink) 11%, var(--bg)); color: var(--ink); font-family: var(--waka-face); font-size: var(--t-ui); font-weight: 400; text-align: start; cursor: pointer;
 }
-.jar-char-bubble[data-over] > .jar-char-bubble-body::after { content: none; }
-/* The saves give way first, down to two lines; the line only on a screen it
-   could not fit alone, where it scrolls rather than lose its end. */
+.waka-line-save:disabled { cursor: default; }
+.waka-line-save:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 16%, var(--bg)); }
+.waka-line-save:focus-visible { outline: 2px solid var(--ink) !important; outline-offset: 2px; }
+.waka-line-save > .jar-char-bubble-close-to-words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; line-clamp: 5; white-space: normal; line-height: 1.5; overflow-wrap: anywhere; }
+.waka-line-save > .jar-char-bubble-close-to-words[data-lit] { color: color-mix(in srgb, var(--ink) 72%, transparent); }
+.waka-line-save .waka-lit { color: var(--ink); }
+/* On its way the picture is the card's own soft ground. */
+.waka-saved-photo.waka-line-save-photo { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; background: none; }
+.waka-line-save-photo > img { object-position: 50% 12%; }
+
+/* THE WORDS BEING READ STAY WHERE THEY ARE (`useLineOpen`): opened, the
+   bubble hangs from where it stood (`--line-top`), its saves come under it,
+   and the creature steps down to stand clear or is out of sight
+   (`SimApi.makeWay`). A line cut at rest is whole; on a screen it could not
+   fit, it scrolls rather than lose its end. */
+.jar-char-bubble[data-opened].jar-char-bubble { align-items: flex-start; z-index: 6; padding-top: var(--line-top); transition: padding-top 300ms var(--ease-settle); }
+.jar-char-bubble[data-opened] > .jar-char-bubble-body {
+  --under: 0px;
+  max-height: calc(100dvh - var(--waka-corner) - var(--sp-24) - env(safe-area-inset-top) - var(--sp-72) - var(--sp-48) - env(safe-area-inset-bottom) - var(--under));
+}
+.jar-char-bubble[data-opened] > .jar-char-bubble-body:has(> .waka-line-saves) { --under: calc(128px + var(--sp-48)); }
+/* The tail points at the creature; with cards between, or no creature, at nothing. */
+.jar-char-bubble:is([data-over], :has(.waka-line-saves)) > .jar-char-bubble-body::after { content: none; }
+/* MEASURED at 874x402 (a phone on its side; 390x844 upright is untouched): the
+   settings stand far to the side of so wide a window, so the bubble has the
+   top to itself, and the cards are two lines tall. With the top kept clear
+   for them the line itself had no height at all. */
+@media (max-height: 500px) and (min-width: 600px) {
+  .jar-char-bubble:has(.jar-char-bubble-more) { padding-top: var(--sp-12); }
+  .waka-line-saves { --line-save-h: 76px; top: calc(100% + var(--sp-8)); gap: var(--sp-6); }
+  .waka-line-save > .jar-char-bubble-close-to-words { -webkit-line-clamp: 2; line-clamp: 2; }
+  .jar-char-bubble[data-opened] > .jar-char-bubble-body.jar-char-bubble-body:has(> .waka-line-saves) { max-height: calc(100dvh - var(--sp-12) - var(--sp-96) - 76px - var(--sp-36)); }
+}
+@media (prefers-reduced-motion: reduce) { .jar-char-bubble[data-opened].jar-char-bubble { transition: none; } .waka-line-saves { animation: none; } }
 .jar-char-bubble--reading .waka-reading-preview .jar-char-bubble-reading[data-whole] { max-height: none; }
-/* EACH SAVE IS A SOFT PLACE TO PRESS (founder, 2026-12-28, of ruled lines
-   with every word of each save: "so uglyyyy"). Two lines at most, inset in
+/* A SAVE INSIDE A BUBBLE, WHERE A REVIEW IS ABOUT IT, IS A SOFT PLACE TO
+   PRESS (founder, 2026-12-28, of ruled lines with every word: "so uglyyyy"). Two lines at most, inset in
    the bubble's own light, no rules between; a press has the rest. */
 .jar-char-bubble .waka-ground-saves--whole.waka-ground-saves { gap: var(--sp-6); flex-shrink: 9999; grid-auto-rows: max-content; }
 .jar-char-bubble .waka-ground-saves--whole > .waka-ground-save.waka-ground-save {
@@ -9326,7 +9353,6 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 }
 .jar-char-bubble .waka-ground-saves--whole > .waka-ground-save.waka-ground-save:hover:not(:disabled) { background: color-mix(in srgb, var(--waka-on-light) 10%, transparent); }
 .jar-char-bubble .waka-ground-saves--whole > .waka-ground-save > .jar-char-bubble-close-to-words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-.waka-line-acts:has(+ .jar-char-bubble-acts) { margin-bottom: calc(var(--sp-6) * -1); }
 /* The next question can run to a second line. */
 .jar-char-bubble-act[data-invites="chat"] { white-space: normal; text-wrap: balance; padding-block: var(--sp-10); line-height: 1.4; overflow-wrap: anywhere; }
 .jar-char-bubble .waka-ground-saves--whole { width: 0; min-width: 100%; margin-top: var(--sp-12); flex: 0 1 auto; min-height: calc(var(--t-ui) * var(--bubble-lh) * 2 + var(--sp-8) * 2); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }

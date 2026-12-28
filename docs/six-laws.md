@@ -3042,6 +3042,34 @@ were written from and with the chat. REPLACES "the presses are for a new chat
 only" (2026-12-28, earlier). Held by `chat-opening-gates.test.ts`,
 `conversation-thinking-with-saves.db.test.ts` and `test/chat-from-line.test.tsx`.
 
+2026-12-28, the bubble keeps its shape (laws 5, 4 and 2). The founder, of the
+opened bubble, "so uglyyyy", and after its first redrawing, "여전히 못생겼다고
+생각합니다만"; and of the saves under a line, "이것들이 inspiration인것도 티가
+하나도 안 나고". Both drawings opened the bubble on itself: six layers in one box,
+with three grey words that did not look pressable. Nine directions were drawn in
+the running app, open and shut, and looked at side by side. The bubble is one
+line and one question now, open or shut, with the product's own ⋯ at its foot:
+what the line came from, Not quite, Edit, Share. What it came from stands under
+the bubble as the person's own saves, up to three cards of one height, with one
+caption and the mark the bar opens the saves with: "내가 저장한 것" / "What you
+saved". The creature steps down to make room; the words being read stay where
+they are when there is room, and rise only as far as they must. The drop under
+the bubble no longer lies on its edge. REPLACES: the chevron under the words,
+the soft tiles inside the bubble and the row of words under them (all
+2026-12-28, "from a line to the save behind it and back"), and an early guess's
+saves opened inside its bubble (2026-12-27). Held by
+`test/reading-bubble-text.test.tsx`, `test/home-line-alone.test.tsx` and
+`test/hunch-bubble.test.tsx`. **Where else to look:** any box that grows a
+second box inside itself to answer a press.
+
+2026-12-28, two dots, one sentence (laws 2 and 12). The founder: "아직도 밑에 ..
+두개임 두번째로 가다가 1번으로 돌아가 둘이 같은거라서". A dot was drawn for every
+kind of line, and a principle can be the very sentence the reading says. A
+principle whose words already stand (whatever their case, spacing or last stop)
+is passed over for another they hold; with none, there is one line and no dot.
+Adds to "what the creature goes between" (2026-12-28). Held by
+`test/speech-on-switch.test.tsx`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
