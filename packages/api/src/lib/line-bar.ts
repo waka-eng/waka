@@ -48,6 +48,8 @@ export const LINE_BAR_RULES = [
   '- Say the thought itself, with its reason in the same breath ("because", "so"; in Korean "~니까", "~라서"). Never leave the link between two things for them to work out.',
   '- The subject is the person, someone in their saves, or the plain thing itself. No figure of speech, no riddle, no thing that "says", "answers", "holds" or "asks".',
   '- Name each thing so it is known without opening the save: whose it is, what it is for. Never "this", "here", "this case" or "the two" for something they would have to look up. No quoted words unless the person typed them and they are the point.',
+  /* "이게 뭔뜻이여ㅋㅋㅋ" (founder, 2026-12-28): three saves pressed into one sentence about a "that room" nobody had named. */
+  '- Use only things the person would recognise at once. Never coin a place, a group or an image of your own to join the saves ("the room", "the door", "그 방", "그 자리") and then speak as if they knew it. Never put "that", "그" or "이" before a thing this line has not already named. If two of the saves do not meet in one plain sentence, write from one or two and leave the rest out.',
   '- Never add a second sentence that only offers proof. End on the thought, or on the one concrete thing it opens (whom to ask, what to try, what to stop assuming).',
   /* The next most common refusal, once the wording was plain: a reason that did not hold. */
   '- Check the reason. It must be something a save plainly says, and it must be enough. Never a guess at why they did something ("you wanted X because Y"), never one person\'s remark or joke stretched into a market or a rule, never against what their own save says matters, never a likeness between two unrelated things. If the reason would not convince them, use a plainer one or another thought. Do not answer a worry no save shows.',
@@ -61,14 +63,19 @@ export const LINE_BAR_RULES = [
  * the old rule (code picked two saves, the writer named a pull between
  * them). Such a lead is replaced once, by the ordinary refresh: it is never
  * kept because nothing new arrived. A line the person kept, pinned or said
- * yes to is theirs and is not touched. Set to the day this shipped.
+ * yes to is theirs and is not touched.
+ *
+ * IT IS ABOUT WHEN THE WRITING RULES ARE LIVE IN PRODUCTION, not when they
+ * were merged: a line the old code wrote after this moment counts as new and
+ * is not replaced. Until this moment only a line refused by its own wording
+ * is hidden (`hidden-lines.ts`).
  */
-export const LINE_BAR_SINCE = new Date('2026-12-28T02:30:00Z');
+export const LINE_BAR_SINCE = new Date('2026-12-28T06:00:00Z');
 /** Whether a reading last written at `writtenAt` predates the bar. */
 export const beforeLineBar = (writtenAt: Date | null, now: Date): boolean =>
   writtenAt !== null && now.getTime() >= LINE_BAR_SINCE.getTime() && writtenAt.getTime() < LINE_BAR_SINCE.getTime();
 
-export type LineBarIssue = 'surface' | 'invitation' | 'template' | 'verdict' | 'names_no_save' | 'one_save' | 'bare_question' | 'foreign_word';
+export type LineBarIssue = 'surface' | 'invitation' | 'template' | 'verdict' | 'names_no_save' | 'one_save' | 'bare_question' | 'foreign_word' | 'points_at_nothing';
 export interface LineBarSave { id: string; texts: readonly string[] }
 
 /* A line about how something was saved, not about what it says. */
@@ -109,6 +116,27 @@ export function leavesForeignWord(line: string): boolean {
 }
 
 /**
+ * "THAT ROOM", WHEN NO ROOM WAS NAMED (founder, 2026-12-28: "이게 뭔뜻이여
+ * ㅋㅋㅋ"). A line is met alone on a home screen, so "그 방" or "those rooms"
+ * points at something only the writer had in mind. The thing must have been
+ * named earlier in the same line. A word that takes up what was just said
+ * ("그 사람", "그 말") stands once something has been said. "This" and "이"
+ * may mean the saves shown under the line, so they are left to the judge.
+ */
+const TAKES_UP = /^(?:사람|친구|말|일|때|뒤|후|다음|전|정도|중|순간|이야기|얘기|생각|마음|쪽|안|밖|위|옆|하나|둘|자체|이유|시간|날|점|둘|people|person|way|one|ones|time|thing|things|moment|idea|part|reason)/u;
+const KO_ENDING = /(?:에서는|에서|으로|부터|까지|처럼|보다|이나|에게|한테|이라|은|는|이|가|을|를|에|의|로|도|만|과|와|나|라)$/u;
+export function pointsAtNothing(line: string): boolean {
+  const own = withoutQuotes(line.normalize('NFC'));
+  for (const found of own.matchAll(/(?<![\p{L}\p{N}])(?:(그|저) ([\p{Script=Hangul}]+)|(those) ([a-z]+))/giu)) {
+    const before = own.slice(0, found.index), korean = Boolean(found[1]), thing = (found[2] ?? found[4])!.toLowerCase();
+    if (TAKES_UP.test(thing) && (before.match(/[\p{L}\p{N}]{2,}/gu)?.length ?? 0) >= 2) continue;
+    const stem = korean ? thing.replace(KO_ENDING, '') || thing : thing.replace(/(?:es|s)$/u, '');
+    if (!before.toLowerCase().includes(stem)) return true;
+  }
+  return false;
+}
+
+/**
  * Why a line may not be shown, or null. `saves` are the saves the line rests
  * on, each with everything it holds (typed words, image words, a link's
  * title and page). A save with no word in the line's script (an English save
@@ -119,6 +147,7 @@ export function lineBarIssue(line: string, saves: readonly LineBarSave[]): LineB
   const text = line.normalize('NFC').replace(/\s+/gu, ' ').trim();
   if (!text) return 'names_no_save';
   if (leavesForeignWord(text)) return 'foreign_word';
+  if (pointsAtNothing(text)) return 'points_at_nothing';
   if (SURFACE.some(shape => shape.test(text))) return 'surface';
   if (INVITATION.test(text) || GENERIC_ASK.test(text)) return 'invitation';
   if (TEMPLATE.test(text)) return 'template';
@@ -155,6 +184,7 @@ export function lineBarFeedback(issue: LineBarIssue): string {
     case 'names_no_save': return 'It named nothing from the saves it rests on. Use one real thing from them, in their own word.';
     case 'one_save': return 'It only said one save again. Say what becomes possible when two of them are read together.';
     case 'foreign_word': return 'It left an English word inside a Korean sentence. Say that idea in plain Korean a friend would say out loud, not word for word.';
+    case 'points_at_nothing': return 'It pointed at something it never named ("that room", "그 방"). Name the real thing from their saves, or say the thought without it.';
     case 'bare_question': return 'It was only a question. Put a thought on the table first, or inside the question.';
   }
 }

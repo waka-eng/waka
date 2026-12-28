@@ -150,10 +150,11 @@ type Standing = 'refused' | 'corrected' | 'accepted';
 /**
  * The person's answers about their own top-of-mind lines inside the window.
  * Reads only; three bounded queries and one membership check. `now` is the
- * refresh's clock.
+ * refresh's clock. `since` is how far back an answer is read: the window,
+ * unless a caller asks what they ever said (`hidden-lines.ts`).
  */
-export async function loadPersonAnswers(db: Db, profileId: string, now: Date): Promise<PersonAnswers> {
-  const since = new Date(now.getTime() - ANSWER_WINDOW_DAYS * MS_PER_DAY);
+export async function loadPersonAnswers(db: Db, profileId: string, now: Date,
+  since = new Date(now.getTime() - ANSWER_WINDOW_DAYS * MS_PER_DAY)): Promise<PersonAnswers> {
   /* Verdicts: the person's own (feedback.profile_id), about a line of their
      own reading (top_of_minds.profile_id), still bound to the words they
      judged (target_revision), newest first. */
