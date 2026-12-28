@@ -116,7 +116,9 @@ function clock(row: ConversationSummary, locale: SupportedLocale): string {
   return Number.isNaN(when.getTime()) ? "" : timeOf(when.getTime(), locale);
 }
 
-export function ConversationsOverlay({ locale, profileId, title, onBack, gesture = null, onOpen, viewState, topRequest, still = false }: {
+export function ConversationsOverlay({ locale, profileId, title, onBack, gesture = null, onOpen, onGone, viewState, topRequest, still = false }: {
+  /** This chat was deleted, so what was left unsent in it goes too. */
+  onGone?: (id: string) => void;
   topRequest?: number;
   /** Arrived from a chat: no fade, so the header and the bar that both
       pages share hold still while only the middle changes. */
@@ -186,7 +188,7 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
     setFailed(null);
     void deleteConversation(profileId!, id)
       /* The list holds what was loaded, so it agrees without a refetch. */
-      .then(() => { setRows((all) => all.filter((item) => item.id !== id)); (next ?? foot.current)?.focus(); })
+      .then(() => { onGone?.(id); setRows((all) => all.filter((item) => item.id !== id)); (next ?? foot.current)?.focus(); })
       .catch(() => setFailed(id))
       .finally(() => setGoing(null));
   };

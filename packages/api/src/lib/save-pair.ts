@@ -70,7 +70,7 @@ export async function readPairToFind(db: Db, profileId: string, day: string, exc
   const before = new Date(midnight - (PAIR_MIN_DAYS + 1) * DAY_MS);
   const rows = await db.select({ id: saveReactions.inspirationId, line: saveReactions.line, connectsTo: saveReactions.connectsTo })
     .from(saveReactions).innerJoin(inspirations, and(eq(inspirations.profileId, saveReactions.profileId), eq(inspirations.id, saveReactions.inspirationId)))
-    .where(and(eq(saveReactions.profileId, profileId), sql`cardinality(${saveReactions.connectsTo}) > 0`, isNull(inspirations.memoryExcludedAt), eq(inspirations.source, 'app'),
+    .where(and(eq(saveReactions.profileId, profileId), sql`cardinality(${saveReactions.connectsTo}) > 0`, isNull(saveReactions.closerAt), isNull(inspirations.memoryExcludedAt), eq(inspirations.source, 'app'),
       lt(inspirations.createdAt, before), ...(exclude.length ? [notInArray(saveReactions.inspirationId, [...exclude])] : [])))
     .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(PAIR_LINKS_READ);
   if (!rows.length) return null;

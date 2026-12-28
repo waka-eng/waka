@@ -30,6 +30,7 @@ import {
 } from "../db/index.js";
 import { getDb } from "../lib/db.js";
 import { hiddenLiveLines } from "../lib/hidden-lines.js";
+import { theirWordsFor } from "../lib/person-answers.js";
 import { personalEntryReadable, projectPersonalEntries } from "../lib/personal-output.js";
 import { normalizeSupportedLocale, type SupportedLocale } from "../lib/locales.js";
 import {
@@ -184,7 +185,9 @@ async function getPublicTopOfMind(
     )
     .orderBy(asc(topOfMindEntries.sortOrder)).limit(input.limit);
 
-  const { entries } = await projectPersonalEntries(db, input.profileId, rows);
+  /* Nor one they put right: what others read is never the sentence they corrected. */
+  const theirs = await theirWordsFor(db, input.profileId, rows);
+  const { entries } = await projectPersonalEntries(db, input.profileId, rows.filter((row) => row.lockedAt || row.pinnedAt || !theirs.has(row.body)));
   const visible = entries.slice(0, input.limit);
   const first = visible[0];
   if (!first) return null;

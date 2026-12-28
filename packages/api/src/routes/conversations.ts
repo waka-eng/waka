@@ -23,6 +23,7 @@ import {together} from '../lib/together.js';
 import {personalPrincipleReadable} from '../lib/personal-output.js';
 import {PRINCIPLE_MIN_SIGNALS} from '../lib/principle-generation.js';
 import {ConversationAttachmentError,MAX_MESSAGE_ATTACHMENTS,conversationAttachmentKeys,linkMessageAttachments,readMessageAttachments} from '../lib/conversation-attachments.js';
+import {linkTitle,quotedText} from '../lib/quoted-save.js';
 import {sweepAttachmentObjects,type DeleteAttachmentObjects} from '../lib/attachment-sweep.js';
 
 const uuid=z.string().uuid().transform(value=>value.toLowerCase());
@@ -85,7 +86,7 @@ async function readConversation(db:Reader,profileId:string,id:string,window?:Mes
    * reading one has a gate. A keep is the person's own saved words with no
    * such state — owner scoping is the entire test, and `eq(profileId)` plus
    * the composite FK are both already carrying it. */
-  const pinned=row.initialInspirationId?db.select({id:inspirations.id,text:sql<string>`left(trim(${inspirations.text}),120)`}).from(inspirations)
+  const pinned=row.initialInspirationId?db.select({id:inspirations.id,text:sql<string>`left(trim(${inspirations.text}),120)`,title:linkTitle()}).from(inspirations)
     .where(and(eq(inspirations.profileId,profileId),eq(inspirations.id,row.initialInspirationId))):[];
   const savedFrom=db.select({messageId:inspirationConversationOrigins.messageId,inspirationId:inspirationConversationOrigins.inspirationId}).from(inspirationConversationOrigins)
     .where(and(eq(inspirationConversationOrigins.profileId,profileId),eq(inspirationConversationOrigins.conversationId,id)));
@@ -98,8 +99,15 @@ async function readConversation(db:Reader,profileId:string,id:string,window?:Mes
   const told=await projectConversationMessages(db,profileId,id,shown,memory,asked);
   /* The picture of a reply they asked to see, or the act that asks: read with the chat, so nothing arrives late when it is opened. */
   const pictures=await talkPictures(db,profileId,{id,perspective:memory.perspective,revision:row.revision},told);
-  return {...row,opening,perspective:memory.perspective,agentProfileId:memory.agentId,preview:conversationPreview(topic??shown),...(window?{messageWindowStart:start}:{}),initialPrinciple:initialPrinciple??null,initialInspiration:initialInspiration??null,messages:told.map(message=>({...message,...(pictures.has(message.id)?{picture:pictures.get(message.id)!}:{}),savedInspirationIds:saved.filter(item=>item.messageId===message.id).map(item=>item.inspirationId)}))};
+  return {...row,opening,perspective:memory.perspective,agentProfileId:memory.agentId,preview:conversationPreview(topic??shown),...(window?{messageWindowStart:start}:{}),initialPrinciple:initialPrinciple??null,initialInspiration:initialInspiration?namedPin(initialInspiration):null,messages:told.map(message=>({...message,...(pictures.has(message.id)?{picture:pictures.get(message.id)!}:{}),savedInspirationIds:saved.filter(item=>item.messageId===message.id).map(item=>item.inspirationId)}))};
   });
+}
+/** The save a chat stands under. Only a link, it is `called` what the link calls
+    itself (`quoted-save.ts`); `text` stays theirs, so an opening turn that only
+    repeats it is still known for that. */
+function namedPin({title,...pin}:{id:string;text:string;title:string|null}){
+  const called=quotedText(pin.text,title);
+  return called===pin.text?pin:{...pin,called};
 }
 /**
  * The keep a conversation is being pointed at must exist AND be this

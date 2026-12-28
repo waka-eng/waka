@@ -31,6 +31,8 @@
  *   corrected   their latest verdict on that wording carries their own words
  *               (`feedback.correction_text`; home's "Not quite" files it as
  *               `partly`). The line is the "before", their words the "after".
+ *               A pattern home said in the first line's place (`states`) is a
+ *               line here too: put right, it is a correction like any other.
  *   accepted    their latest verdict is `true`, or the entry is kept in the
  *               live reading (locked or pinned).
  * The latest answer on a wording wins, so restoring a dismissed line or
@@ -40,7 +42,9 @@
  * who says "yes, that's me" and then watches the line get replaced has been
  * punished for the best answer they can give):
  *   no          the line is rewritten: it is never held, and never said again.
- *   corrected   the line is rewritten using their words.
+ *   corrected   the line is rewritten using their words, once from the same
+ *               saves (`goBack`); when no line good enough comes of it,
+ *               home crosses it out and says their words (`theirWordsFor`).
  *   yes         THE LINE HOLDS. A plain `true` on the live lead keeps that
  *               sentence where it is for up to `ACCEPTED_LEAD_HOLD_MAX_DAYS`
  *               from the yes; later refreshes may write the entries under
@@ -59,12 +63,17 @@
  */
 import { and, desc, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
 
-import { feedback, inspirations, topOfMindEntries, topOfMindEntrySignals, topOfMinds } from '../db/index.js';
+import { feedback, inspirations, saveReactions, signals, topOfMindEntries, topOfMindEntrySignals, topOfMinds } from '../db/index.js';
 import type { getDb } from './db.js';
+import { feedbackWordingCurrent } from './feedback-revisions.js';
 import type { SupportedLocale } from './locales.js';
-import { personalEntryReadable } from './personal-output.js';
+import { personalEntryReadable, personalSignalReadable } from './personal-output.js';
 import { fence } from './prompt-fence.js';
+import { answerLineKey, SAME_SENTENCE_MIN_WORDS } from '../../../web/src/lib/same-thought.js';
 import { readingWords, sameStem } from './top-of-mind-quality.js';
+
+/* Home asks the same of what it says (`just-refused`), so the rule lives there. */
+export { answerLineKey, isTheSameSentence } from '../../../web/src/lib/same-thought.js';
 
 type Db = Pick<ReturnType<typeof getDb>, 'select'>;
 
@@ -96,7 +105,7 @@ export const COLLISION_REFUSED_SAVE_WEIGHT = 0.5;
  * the shorter one's concrete words is in the other... */
 export const REFUSED_PARAPHRASE_MIN_OVERLAP = 0.7;
 /** ...and at least this many concrete words are shared. */
-export const REFUSED_PARAPHRASE_MIN_SHARED = 3;
+export const REFUSED_PARAPHRASE_MIN_SHARED = SAME_SENTENCE_MIN_WORDS;
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 /** Rows read per refresh; newest first, so the window's latest answers always fit. */
@@ -107,20 +116,25 @@ export interface PersonAnswers {
   corrections: Array<{ before: string; after: string }>;
   /** Lines they said no to, newest first, at most `ANSWER_GATE_LINES`. */
   refused: string[];
-  /** Signals cited by a refused line and by no accepted or corrected one. Ids only. */
+  /** Signals cited by a refused line, and by no accepted one or one put right since. Ids only. */
   refusedSignalIds: ReadonlySet<string>;
-  /** Saves a refused line was written from, and no accepted or corrected one. Ids only. */
+  /** Saves a refused line was written from, and no accepted one or one put right since. Ids only. */
   refusedSaveIds: ReadonlySet<string>;
   /** Lines whose latest answer is a plain yes (`true`, no words of their own),
    * newest first, with when they said it. Compared in code only (the hold);
    * never sent to a model. */
   affirmed: ReadonlyArray<{ body: string; at: Date }>;
+  /** The newest correction, with what its line was written from: the next
+   * writing goes back there once (`findLeadCollision`). */
+  goBack: { before: string; at: Date; saveIds: readonly string[]; signalIds: readonly string[] } | null;
+  /** Every line and pattern they put right with "Not quite" and their own words, newest first (`putRight`). */
+  corrected: readonly CorrectedLine[];
 }
+export interface CorrectedLine { kind: 'line' | 'signal'; id: string; before: string; after: string; at: Date; signalIds: readonly string[];
+  /** What it was written from; for a pattern, every save under it. */
+  saveIds: readonly string[] }
 
-export const NO_ANSWERS: PersonAnswers = { corrections: [], refused: [], refusedSignalIds: new Set(), refusedSaveIds: new Set(), affirmed: [] };
-
-/** One wording, however it was spaced, cased or closed. */
-export const answerLineKey = (body: string) => body.normalize('NFKC').toLowerCase().trim().replace(/\s+/gu, ' ').replace(/[.!?。！？]+$/u, '');
+export const NO_ANSWERS: PersonAnswers = { corrections: [], refused: [], refusedSignalIds: new Set(), refusedSaveIds: new Set(), affirmed: [], goBack: null, corrected: [] };
 
 /**
  * THE CODE GATE, pure. True when `text` says a refused line again: the same
@@ -145,11 +159,26 @@ export function paraphrasesRefusedLine(text: string, refused: readonly string[])
   });
 }
 
+/**
+ * TRUE WHEN `text` ONLY SAYS THEIR OWN CORRECTION BACK (first-week audit,
+ * 2026-12-28). Measured on the new line's own concrete words, so a line that
+ * uses what they said and brings something of the saves to it is not one.
+ */
+export function onlySaysTheirWords(text: string, theirs: readonly string[]): boolean {
+  const key = answerLineKey(text), words = [...new Set(readingWords(text))];
+  return theirs.some(line => {
+    if (answerLineKey(line) === key) return true;
+    const own = [...new Set(readingWords(line))];
+    const shared = words.filter(word => own.some(other => sameStem(word, other))).length;
+    return shared >= 2 && shared / words.length >= REFUSED_PARAPHRASE_MIN_OVERLAP;
+  });
+}
+
 type Standing = 'refused' | 'corrected' | 'accepted';
 
 /**
  * The person's answers about their own top-of-mind lines inside the window.
- * Reads only; three bounded queries and one membership check. `now` is the
+ * Reads only; four bounded queries and one membership check. `now` is the
  * refresh's clock. `since` is how far back an answer is read: the window,
  * unless a caller asks what they ever said (`hidden-lines.ts`).
  */
@@ -176,7 +205,9 @@ export async function loadPersonAnswers(db: Db, profileId: string, now: Date,
 
   interface Line { key: string; body: string; entryId: string; standing: Standing; after: string | null; at: Date; saveIds: string[];
     /** When they said a plain yes to these words, if that is still their latest answer. */
-    yesAt: Date | null }
+    yesAt: Date | null;
+    /** A pattern said in the first line's place, and every save under it. */
+    under?: string[]; value?: string }
   const lines = new Map<string, Line>();
   const savesOf = (value: unknown) => Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [];
   // The latest verdict on a wording wins: rows arrive newest first.
@@ -187,7 +218,7 @@ export async function loadPersonAnswers(db: Db, profileId: string, now: Date,
     const standing: Standing | null = row.value === 'not_true' ? 'refused' : after ? 'corrected' : row.value === 'true' ? 'accepted' : null;
     // A bare "partly" says neither yes nor no; it still settles which verdict is latest.
     lines.set(key, { key, body: row.body, entryId: row.entryId, standing: standing ?? 'accepted', after, at: row.at, saveIds: savesOf(row.groundSaveIds),
-      yesAt: standing === 'accepted' ? row.at : null });
+      yesAt: standing === 'accepted' ? row.at : null, value: row.value });
   }
   /* What the live reading says now outranks an older verdict on the same
      words: a dismissal is a no, a kept line is a yes. */
@@ -204,6 +235,23 @@ export async function loadPersonAnswers(db: Db, profileId: string, now: Date,
         yesAt: lines.get(key)?.yesAt ?? null });
     }
   }
+  /* A PATTERN THEY PUT RIGHT IS A LINE THEY PUT RIGHT (2026-12-29). Home says one
+     when every line asks. Its yes and its no already weigh on the pattern itself;
+     what they said is closer reached the writer as one verdict among twenty. */
+  const signalVerdicts = await db.select({ id: signals.id, statement: signals.statement, value: feedback.value, correction: feedback.correctionText, at: feedback.createdAt,
+    under: sql<string[]>`ARRAY(SELECT proof.inspiration_id::text FROM signal_evidence proof WHERE proof.signal_id = ${signals.id} AND proof.profile_id = ${profileId}::uuid AND proof.owner_profile_id = ${profileId}::uuid)` })
+    .from(feedback).innerJoin(signals, and(eq(signals.id, feedback.targetId), eq(signals.profileId, profileId)))
+    .where(and(eq(feedback.profileId, profileId), eq(feedback.targetType, 'signal'), feedbackWordingCurrent(), gte(feedback.createdAt, since),
+      isNull(signals.lockedAt), personalSignalReadable(profileId)))
+    .orderBy(desc(feedback.createdAt), desc(feedback.id)).limit(ANSWER_ROWS);
+  const answeredSignals = new Set<string>();
+  for (const row of signalVerdicts) {
+    if (answeredSignals.has(row.id)) continue;
+    answeredSignals.add(row.id);
+    const key = answerLineKey(row.statement), after = row.correction?.trim(), said = lines.get(key);
+    if (!key || row.value !== 'partly' || !after || said && said.at > row.at) continue;
+    lines.set(key, { key, body: row.statement, entryId: row.id, standing: 'corrected', after, at: row.at, saveIds: [], yesAt: null, under: row.under, value: row.value });
+  }
   if (lines.size === 0) return NO_ANSWERS;
 
   const all = [...lines.values()].sort((a, b) => b.at.getTime() - a.at.getTime() || (a.entryId < b.entryId ? -1 : 1));
@@ -219,13 +267,16 @@ export async function loadPersonAnswers(db: Db, profileId: string, now: Date,
     if (list) list.push(row.signalId); else signalsOf.set(row.entryId, [row.signalId]);
   }
 
-  // Down-weighted: under a refused line, and under no accepted or corrected one.
+  for (const line of all) if (line.under) signalsOf.set(line.entryId, [line.entryId]);
+
+  /* Down-weighted: under a refused line, and under no accepted one, nor one put right
+     SINCE. A line written from the saves they went back to, and refused, is the newest
+     word on those saves: the correction before it no longer speaks for them. */
   const refusedLines = all.filter(line => line.standing === 'refused');
-  const spared = all.filter(line => line.standing !== 'refused');
-  const sparedSignals = new Set(spared.flatMap(line => signalsOf.get(line.entryId) ?? []));
-  const sparedSaves = new Set(spared.flatMap(line => line.saveIds));
-  const refusedSignalIds = new Set(refusedLines.flatMap(line => signalsOf.get(line.entryId) ?? []).filter(id => !sparedSignals.has(id)));
-  const refusedSaveIds = new Set(refusedLines.flatMap(line => line.saveIds).filter(id => !sparedSaves.has(id)));
+  const weighed = (idsOf: (line: Line) => readonly string[]) => new Set(refusedLines.flatMap(no => idsOf(no).filter(id =>
+    !all.some(line => (line.standing === 'accepted' || line.standing === 'corrected' && line.at > no.at) && idsOf(line).includes(id)))));
+  const refusedSignalIds = weighed(line => signalsOf.get(line.entryId) ?? []);
+  const refusedSaveIds = weighed(line => line.saveIds);
 
   /* WHICH WORDS MAY LEAVE. A line is shown to the writer (and compared by
      the gate) only while its support stands or the person kept it, and
@@ -238,9 +289,13 @@ export async function loadPersonAnswers(db: Db, profileId: string, now: Date,
   const groundIds = [...new Set(worded.flatMap(line => line.saveIds))];
   const standingSaves = groundIds.length ? new Set((await db.select({ id: inspirations.id }).from(inspirations)
     .where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, groundIds), isNull(inspirations.memoryExcludedAt)))).map(row => row.id)) : new Set<string>();
-  const sayable = worded.filter(line => readable.has(line.entryId) && line.saveIds.every(id => standingSaves.has(id)));
+  const sayable = worded.filter(line => (line.under || readable.has(line.entryId)) && line.saveIds.every(id => standingSaves.has(id)));
 
+  const back = sayable.find(line => line.standing === 'corrected');
   return {
+    goBack: back ? { before: back.body, at: back.at, saveIds: back.saveIds, signalIds: signalsOf.get(back.entryId) ?? [] } : null,
+    corrected: sayable.flatMap(line => line.standing === 'corrected' && line.after && line.value === 'partly' ? [{ kind: line.under ? 'signal' as const : 'line' as const, id: line.entryId,
+      before: line.body, after: line.after, at: line.at, saveIds: line.under ?? line.saveIds, signalIds: signalsOf.get(line.entryId) ?? [] }] : []),
     corrections: sayable.filter(line => line.after).slice(0, ANSWER_PROMPT_LINES).map(line => ({ before: line.body, after: line.after! })),
     refused: sayable.filter(line => line.standing === 'refused').slice(0, ANSWER_GATE_LINES).map(line => line.body),
     refusedSignalIds, refusedSaveIds,
@@ -311,4 +366,43 @@ export function renderPersonAnswers(input: { alreadySaid?: readonly string[]; an
       fence('they corrected', corrections.map(pair => `${label.before}: ${clip(pair.before)}\n${label.after}: ${clip(pair.after)}`).join('\n\n')));
   }
   return parts.join('\n');
+}
+
+/**
+ * THE LINES THEY PUT RIGHT, AND THE WORDS THEY PUT THERE. For these wordings
+ * of their own reading: what they last said was closer, when that is still
+ * their latest answer. One read, by wording, because every version of a
+ * reading writes its lines on new rows.
+ */
+export async function theirWordsFor(db: Db, profileId: string, rows: ReadonlyArray<{ body: string; lockedAt?: Date | null; pinnedAt?: Date | null }>): Promise<ReadonlyMap<string, string>> {
+  const bodies = [...new Set(rows.filter(row => !row.lockedAt && !row.pinnedAt).map(row => row.body))];
+  if (!bodies.length) return new Map();
+  const said = await db.select({ body: topOfMindEntries.body, value: feedback.value, words: feedback.correctionText })
+    .from(feedback).innerJoin(topOfMindEntries, eq(topOfMindEntries.id, feedback.targetId)).innerJoin(topOfMinds, eq(topOfMinds.id, topOfMindEntries.topOfMindId))
+    .where(and(eq(feedback.profileId, profileId), eq(topOfMinds.profileId, profileId), eq(feedback.targetType, 'top_of_mind_entry'),
+      inArray(topOfMindEntries.body, bodies), sql`coalesce(${feedback.targetRevision}, 1) = ${topOfMindEntries.bodyRevision}`))
+    .orderBy(desc(feedback.createdAt), desc(feedback.id));
+  const latest = new Map<string, (typeof said)[number]>();
+  for (const row of said) if (!latest.has(row.body)) latest.set(row.body, row);
+  return new Map([...latest].flatMap(([body, row]) => row.value === 'partly' && row.words?.trim() ? [[body, row.words.trim()] as const] : []));
+}
+
+/**
+ * A THOUGHT ABOUT A SAVE THEY PUT RIGHT COUNTS AS A LINE THEY PUT RIGHT
+ * (first-week audit, 2026-12-28): the writer reads it with the others, and
+ * when that thought joined two saves, the next writing goes back to them once.
+ */
+export async function withSaveCorrections(db: Db, profileId: string, answers: PersonAnswers, now: Date): Promise<PersonAnswers> {
+  const rows = await db.select({ before: saveReactions.closerTo, after: saveReactions.closer, at: saveReactions.closerAt, id: saveReactions.inspirationId, joined: saveReactions.connectsTo })
+    .from(saveReactions).innerJoin(inspirations, and(eq(inspirations.profileId, saveReactions.profileId), eq(inspirations.id, saveReactions.inspirationId)))
+    .where(and(eq(saveReactions.profileId, profileId), isNull(inspirations.memoryExcludedAt), gte(saveReactions.closerAt, new Date(now.getTime() - ANSWER_WINDOW_DAYS * MS_PER_DAY))))
+    .orderBy(desc(saveReactions.closerAt)).limit(ANSWER_PROMPT_LINES);
+  const said = rows.flatMap(row => row.before && row.after && row.at ? [{ ...row, before: row.before, after: row.after, at: row.at }] : []);
+  if (!said.length) return answers;
+  const joined = said.find(row => row.joined.length > 0), goBack = joined && (!answers.goBack || joined.at > answers.goBack.at)
+    ? { before: joined.before, at: joined.at, saveIds: [joined.id, joined.joined[0]!], signalIds: [] } : answers.goBack;
+  /* The newest of each, in turn: neither kind keeps the other out. */
+  const mine = said.map(({ before, after }) => ({ before, after })), corrections: PersonAnswers['corrections'] = [];
+  for (let at = 0; at < ANSWER_PROMPT_LINES; at += 1) corrections.push(...[answers.corrections[at], mine[at]].filter(row => row !== undefined));
+  return { ...answers, corrections: corrections.slice(0, ANSWER_PROMPT_LINES), goBack };
 }

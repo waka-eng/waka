@@ -17,7 +17,7 @@ import { formatMessage, t, type SupportedLocale } from "../lib/locales";
 import { monthTag } from "../lib/words";
 import { useOptionalAuth } from "../lib/auth-context";
 import { BreathWords } from "./BreathWords";
-import { PrincipleQuestion } from "./PrincipleQuestion";
+import { PrincipleQuestion, type PrincipleOnward } from "./PrincipleQuestion";
 import { heldPrinciples, principleQuestion, principleVisitVersion, subscribePrincipleVisit } from "../lib/principle-question";
 import { CREATURE_PRESENT } from "../character/sizes";
 
@@ -41,9 +41,11 @@ const PULL_HOME = 56;
  */
 const MAX_HELD = 3;
 
-export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own", onClose, onOpen, onShare, onNewSave, newSaveLabel, crossing = null, onCrossed, gesture = null, onAnswered, askedFrom, openId = null, latest = null }: {
+export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own", onClose, onOpen, onShare, onNewSave, newSaveLabel, crossing = null, onCrossed, gesture = null, onAnswered, askedFrom, afterYes, openId = null, latest = null }: {
   /** The press that opens where the asked sentence came from, when that can be shown. */
   askedFrom?: (asked: ApiPrinciple) => (() => void) | undefined;
+  /** Where a yes to the one asked leads (`PrincipleQuestion`, `onward`). */
+  afterYes?: (asked: ApiPrinciple) => PrincipleOnward | null;
   /** "Is this you?" was answered here: home holds the same question and must read again. */
   onAnswered?: () => void | Promise<void>;
   locale: SupportedLocale;
@@ -396,7 +398,7 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
               {asked ? (
                 <div className="jar-char-bubble-body waka-ground-bubble waka-held-asks">
                   <PrincipleQuestion key={asked.id} row={asked} locale={locale} profileId={profileId} variant="bubble"
-                    onFrom={askedFrom?.(asked)}
+                    onFrom={askedFrom?.(asked)} onward={afterYes?.(asked)}
                     onAnswered={async () => { await Promise.all([load(true), onAnswered?.()]); }} />
                 </div>
               ) : arriving && rows.length > 0 ? (

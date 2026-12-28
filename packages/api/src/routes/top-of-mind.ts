@@ -46,8 +46,9 @@ import { validationDetails } from "../lib/validation.js";
 import { together } from "../lib/together.js";
 import { feedbackWordingCurrent } from "../lib/feedback-revisions.js";
 import { leavesForeignWord, pointsAtNothing } from "../lib/line-bar.js";
-import { confirmedPrinciple, earlierStatement } from "../lib/earlier-statement.js";
+import { confirmedPrinciple, earlierStatement, putRight } from "../lib/earlier-statement.js";
 import { hiddenLineIds } from "../lib/hidden-lines.js";
+import { theirWordsFor } from "../lib/person-answers.js";
 import { askForHiddenLineRewrite } from "../lib/hidden-line-rewrite.js";
 import { safeErrorDiagnostic } from "../lib/error-diagnostics.js";
 import { lineLandingAvailable, markHomeLine } from "../lib/line-landing.js";
@@ -114,6 +115,9 @@ export interface TopOfMindEntryView {
   id: string;
   type: TopOfMindEntryType;
   body: string;
+  /** What the person last said is closer, about this line. It is the truth
+      about them and the line above is not: say these words, not that one. */
+  closer?: string;
   belief: string | null;
   prompt: string | null;
   /** What the person might ask next under this line, written ahead (`chat_openings`). */
@@ -144,7 +148,9 @@ export interface TopOfMindEntryView {
       (`web/src/lib/stated-for.ts`, founder 2026-12-29). When every line asks and none
       has one, the first of them carries a line of an earlier reading, or a principle
       they said yes to (`earlier-statement.ts`). Null when nothing can be said. */
-  states?: { signalId?: string; entryId?: string; principleId?: string; text: string; groundSaves: GroundSave[] } | null;
+  states?: { signalId?: string; entryId?: string; principleId?: string; text: string;
+    /** `text` is what they said is closer, and this is the pattern or the earlier line they said it of. */
+    old?: string; groundSaves: GroundSave[] } | null;
   createdAt: string;
   supportChanged?: boolean;
 }
@@ -209,11 +215,12 @@ async function loadEntries(
   /* Asked of every line here at once, whether or not it ends up said: which
      still stand, which are hidden, and what a press on each opens. */
   const subjects = selected.map((row) => ({ kind: "top_of_mind_entry" as const, id: row.id, text: row.body }));
-  const [projected, hidden, openings, chats] = await together(
+  const [projected, hidden, openings, chats, theirs] = await together(
     () => projectPersonalEntries(db, profileId, selected, includeWithheld, true),
     () => includeWithheld ? new Set<string>() : hiddenLineIds(db, profileId, selected),
     () => readStandingOpenings(db, profileId, subjects.map((row) => openingSubjectHash(row.kind, row.id, row.text))),
-    () => standingChatFor(db, profileId, subjects));
+    () => standingChatFor(db, profileId, subjects),
+    () => theirWordsFor(db, profileId, selected));
   /* A line WAKA wrote under the old rule, or with an English word left in
      its Korean, is not said (`hidden-lines.ts`, founder 2026-12-28); the next
      reading replaces it. Nothing is deleted, and a line the person kept,
@@ -262,18 +269,23 @@ async function loadEntries(
       (cited) => !refused.has(cited.id) && !leavesForeignWord(cited.statement) && !pointsAtNothing(cited.statement));
     return said ? [[row.id, said] as const] : [];
   }));
+  /* Every line asks: what they put right here is said first, in their words, before a pattern they have said nothing of. */
+  const right = forHome && visible.every((row) => asksOrOffers(theirs.get(row.body) ?? row.body)) ? await putRight(db, profileId, entryRows.map((row) => row.body)) : null;
+  if (right) states.delete(visible[0]!.id);
   /* Nothing in the reading states, nor under it. One more read, and only then. */
-  const standing = forHome && asking.length === visible.length && !states.size
+  const standing = forHome && !right && asking.length === visible.length && !states.size
     ? [...asking.map((row) => row.body), ...entryRows.map((row) => row.body)] : null;
   const earlier = standing && await earlierStatement(db, profileId, standing);
   const principle = standing && !earlier ? await confirmedPrinciple(db, profileId, standing) : null;
-  const instead = new Map(visible.flatMap((row, index): Array<[string, { signalId?: string; entryId?: string; principleId?: string; text: string }]> => {
+  const instead = new Map(visible.flatMap((row, index): Array<[string, { signalId?: string; entryId?: string; principleId?: string; text: string; old?: string }]> => {
+    if (right && !index) return [[row.id, { ...(right.kind === "signal" ? { signalId: right.id } : { entryId: right.id }), text: right.after, old: right.before }]];
     const said = states.get(row.id);
     if (said) return [[row.id, { signalId: said.id, text: said.statement }]];
     if (index || !(earlier || principle)) return [];
     return [[row.id, earlier ? { entryId: earlier.id, text: earlier.body } : { principleId: principle!.id, text: principle!.statement }]];
   }));
   const groundSaves = await loadGroundSaves(db, profileId, [...[...states].map(([id, said]) => ({ id: `states:${id}`, signalIds: [said.id], min: 1 })),
+    ...(right ? [{ id: `states:${visible[0]!.id}`, signalIds: [...right.signalIds], storedSaveIds: right.kind === "line" ? [...right.saveIds] : null, min: 1 }] : []),
     ...(earlier ? [{ id: `states:${visible[0]!.id}`, signalIds: earlier.signalIds, storedSaveIds: earlier.groundSaveIds, min: 1 }] : []), ...visible.map((row) => ({
     id: row.id, signalIds: (citationsByEntry.get(row.id) ?? []).map((cited) => cited.id),
     storedSaveIds: Array.isArray(row.groundSaveIds) ? row.groundSaveIds.filter((id): id is string => typeof id === "string") : null }))]);
@@ -291,6 +303,7 @@ async function loadEntries(
     id: row.id,
     type: row.type,
     body: row.body,
+    ...(theirs.has(row.body) && !row.lockedAt && !row.pinnedAt ? { closer: theirs.get(row.body)! } : {}),
     belief: row.belief,
     prompt: row.prompt,
     locked: row.lockedAt !== null,

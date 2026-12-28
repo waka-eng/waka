@@ -349,7 +349,8 @@ export type SaveLink = { save: CloseSave; why: string | null; keptPromise?: true
     `link.save.ownLit` and each candidate's `ownLit` index. */
 export type SaveReaction = { phase: "pending"; candidates?: CloseSave[]; link?: SaveLink | null; own?: OwnShown }
   | { phase: "none"; outcome?: SaveMomentOutcome | null; link?: SaveLink | null; own?: OwnShown }
-  | { phase: "ready"; outcome?: SaveMomentOutcome | null; link?: SaveLink | null; /** WAKA's own thought about this save, when no earlier save carries a line (2026-12-28). */ thought?: string; /** What they might ask next after WAKA's own line, written with it. */ asks?: string[]; ask?: SaveReactionAsk | null; own?: OwnShown };
+  | { phase: "ready"; outcome?: SaveMomentOutcome | null; link?: SaveLink | null; /** WAKA's own thought about this save, when no earlier save carries a line (2026-12-28). */ thought?: string; /** What they might ask next after WAKA's own line, written with it. */ asks?: string[]; ask?: SaveReactionAsk | null; own?: OwnShown;
+      /** The sentence they put right: `thought` or the link's `why` is then their own words. */ old?: string };
 /** ONE QUESTION, OR NONE (founder, 2026-12-06): asked only when the readings
     of a save genuinely diverge, answered with one press. Null: nothing open. */
 export type SaveReactionAsk = { question: string; options: string[] };
@@ -416,6 +417,11 @@ export async function fetchPairToFind(day: string, played: readonly string[], op
     reflection and the reading runs again. A second answer is refused (409). */
 export async function answerSaveReaction(id: string, pick: number, options: ProfileScoped = {}): Promise<void> {
   await postJson(apiPath(`/inspirations/${encodeURIComponent(id)}/reaction/answer${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), { pick }, "Failed to keep the answer");
+}
+/** "Not quite" about what WAKA said of a save: `line` is the sentence they were
+    shown, `closer` their own words, which stand in its place from then on. */
+export async function correctSaveReaction(id: string, line: string, closer: string, options: ProfileScoped = {}): Promise<void> {
+  await postJson(apiPath(`/inspirations/${encodeURIComponent(id)}/reaction/closer${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), { line, closer }, "Failed to keep what is closer");
 }
 /** The creature has said this line, and so never says it again. `shown`: the
     stored words that were on the screen, null when it was none of them; a line

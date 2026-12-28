@@ -12,6 +12,7 @@ import { validateEmbeddingVector,
   type GeminiEmbeddingClient } from '../lib/inspiration-embeddings.js';
 import {createEmbeddingClient,readableEmbeddingSpace,embeddingInSpace,embeddingInputHash,embeddingSpaceForClient,EmbeddingProviderUnavailableError} from '../lib/embedding-provider.js';
 import { requireAuth, type AuthEnv } from '../lib/middleware.js';
+import { signalRefused } from '../lib/signal-refusal.js';
 import { personalSignalReadable } from '../lib/personal-output.js';
 import { reserveRecallAttempt, RECALL_TIMEOUT_MS } from '../lib/recall-budget.js';
 import { MATCH_CANDIDATE_SCAN_LIMIT, RECALL_LIMIT, RECALL_MIN_COSINE } from '../lib/signal-derivation-thresholds.js';
@@ -50,7 +51,7 @@ export function createRecallRoutes(deps:RecallRouteDependencies={}):Hono<AuthEnv
         policy:sql<unknown>`CASE WHEN row_number() OVER(ORDER BY ${signals.lastEvidenceAt} DESC,${signals.createdAt} DESC,${signals.id} DESC)=1 THEN ${embeddingPolicySql(scope.profileId)} ELSE NULL END`})
         .from(signals).leftJoin(signalEmbeddings,and(eq(signalEmbeddings.signalId,signals.id),eq(signalEmbeddings.profileId,signals.profileId),
           eq(signalEmbeddings.model,testSpace?.model??activeEmbeddingSpaceSql(scope.profileId)),eq(signalEmbeddings.dimensions,testSpace?.dimensions??EMBEDDING_2_SPACE.dimensions)))
-        .where(and(personalSignalReadable(scope.profileId),inArray(signals.status,['active','emerging'])))
+        .where(and(personalSignalReadable(scope.profileId),sql`NOT ${signalRefused()}`,inArray(signals.status,['active','emerging'])))
         .orderBy(desc(signals.lastEvidenceAt),desc(signals.createdAt),desc(signals.id)).limit(MATCH_CANDIDATE_SCAN_LIMIT+1);
       const policy=parseEmbeddingPolicy(scope.profileId,rows[0]?.policy);
       const space=testSpace??readableEmbeddingSpace(policy);

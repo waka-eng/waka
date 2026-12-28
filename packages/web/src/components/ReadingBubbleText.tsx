@@ -19,8 +19,10 @@ export interface BubbleRow { label: string; run: () => void; /** It opens a chat
  * REPLACES the question with ⋯ at its end and the cards it opened (earlier
  * the same day), the accordion before that, and the row of words before that.
  */
-export function ReadingBubbleText({ text, locale, row, page, onWhole }: {
+export function ReadingBubbleText({ text, old, locale, row, page, onWhole }: {
   text: string; locale: SupportedLocale; row?: BubbleRow;
+  /** The line they put right, crossed out over `text`, which is their own words. */
+  old?: string;
   /** What a press on the words opens, when the row goes elsewhere (a line that
       asks: its row answers it, its words open where it came from). */
   page?: BubbleRow;
@@ -43,12 +45,13 @@ export function ReadingBubbleText({ text, locale, row, page, onWhole }: {
     observer?.observe(node);
     if (node.firstElementChild) observer?.observe(node.firstElementChild);
     return () => { node.removeEventListener('scroll', check); observer?.disconnect(); };
-  }, [text]);
+  }, [text, old]);
   const shown: BubbleRow | undefined = row ?? (onWhole && moreBelow ? { label: t(locale, 'worldLineWhole'), run: onWhole } : undefined);
   const opens = page?.run ?? (shown && !shown.disabled ? shown.run : undefined);
   /* The row already says where the words go, unless it goes to the chat. */
   const own = page && shown?.chat ? page : undefined;
   return <>
+    {old ? <del className="waka-reading-old" lang={textLang(old)}>{old}</del> : null}
     <span className="waka-reading-preview">
       <span ref={words} className="jar-char-bubble-reading" role={own ? 'button' : 'region'} aria-label={own ? `${text} ${own.label}` : t(locale, 'worldNowTitle')} data-more={moreBelow ? '' : undefined}
         data-opens={opens ? '' : undefined} tabIndex={own ? 0 : -1}

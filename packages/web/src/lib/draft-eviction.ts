@@ -74,6 +74,7 @@ import { clearAllConversationDrafts } from './conversation-drafts';
 import { clearDraftLineageRecords } from './draft-lineage';
 import { discardHeldAnswers } from './onboarding-answers';
 import { clearInspirationDrafts } from './inspiration-draft-store';
+import { forgetSearches } from './list-view-state';
 import { dropSharedPictures } from './shared-pictures';
 import { profileStorageKey, writeProfileText, type ProfileStorageScope } from './profile-storage';
 
@@ -109,6 +110,9 @@ const UNSENT_KEY_PREFIXES = [
   /* LIVE: `principle-artifact-drafts.ts`. A principle card being composed to
      share, carrying the person's own rewording of their statement. */
   'principleArtifact:',
+  /* LIVE: `typed-answers.ts`. What was being said back under "Not quite", or a
+     line or principle being reworded. */
+  'typedAnswer:',
 ] as const;
 
 function clearPrefix(scope: ProfileStorageScope, prefix: string): void {
@@ -131,6 +135,7 @@ export function clearUnsentDrafts(scope: ProfileStorageScope | null): Promise<vo
   /* The per-tab record of which chat drafts this tab forked: keys and
      fingerprints only, but this account's all the same. */
   clearDraftLineageRecords(scope);
+  forgetSearches(scope);
   for (const prefix of UNSENT_KEY_PREFIXES) {
     try { clearPrefix(scope, prefix); } catch { /* best effort */ }
   }

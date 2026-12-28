@@ -13,8 +13,12 @@
  * stood at the bubble once it was found. The bubble says the answer and has one
  * row; the two, the question and the friend are on the page it opens.
  *
+ * And (first-week audit, 2026-12-28) that what WAKA says of the two can be
+ * called wrong, by the path every other line has.
+ *
  * WHAT THIS MOCKS, AND WHY (gate G6): through `helpers/render-home`,
- * `lib/data` (three saves, one reading), `lib/api` (`fetchPairToFind`, the
+ * `lib/data` (three saves, one reading), `lib/api` (`correctSaveReaction`, the one
+ * write of that answer; `fetchSaveReaction` and `fetchSaveDrawing`, where the line it answers is read again; `fetchPairToFind`, the
  * server's answer, and the verbs a mounted world asks for on boot),
  * `lib/auth-context` (a signed-in owner), `components/ConversationPanel`
  * (a stand-in recording what home hands the chat), and `helpers/canvas-stub`
@@ -31,12 +35,13 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { apiMockFrom, dataMockFrom, mountWorld, VIEWER_ID, type MountedWorld } from './helpers/render-home';
 import * as motion from '../src/lib/motion';
-import { fetchPairToFind, fetchUnsaidReaction, type PairToFind } from '../src/lib/api';
+import { correctSaveReaction, fetchPairToFind, fetchSaveDrawing, fetchSaveReaction, fetchUnsaidReaction, type PairToFind } from '../src/lib/api';
 import { dayKey } from '../src/lib/archive-days';
 import en from '../src/lib/i18n/messages/en-US.json';
 import ko from '../src/lib/i18n/messages/ko-KR.json';
 import * as pairCard from '../src/lib/pair-card';
 import { pairSides, readPlayed, usePairToFind } from '../src/lib/pair-to-find';
+import { keepTyped, readTyped } from '../src/lib/typed-answers';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [1, 2, 3].map(n => ({ id: `kept-${n}`, text: `Something ${n}`, daysAgo: n })) }));
 const CHAT = vi.hoisted(() => ({ opener: null as unknown }));
@@ -46,7 +51,8 @@ vi.mock('../src/lib/data', async original => ({
     id: 'entry', type: 'tension', body: 'What WAKA says first.', belief: null, prompt: null, locked: false, pinned: false, dismissed: false, sortOrder: 0, citedSignals: [], createdMs: Date.now(), asks: [] }] }),
 }));
 vi.mock('../src/lib/api', async original => ({
-  ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS), fetchPairToFind: vi.fn(), fetchUnsaidReaction: vi.fn(async () => null),
+  ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS), fetchPairToFind: vi.fn(), fetchUnsaidReaction: vi.fn(async () => null), correctSaveReaction: vi.fn(async () => undefined),
+  fetchSaveReaction: vi.fn(async () => ({ phase: 'none' })), fetchSaveDrawing: vi.fn(async () => ({ phase: 'none' })),
 }));
 vi.mock('../src/components/ConversationPanel', () => ({ ConversationPanel: (props: Record<string, unknown>) => { CHAT.opener = props; return null; } }));
 vi.mock('../src/lib/auth-context', async original => {
@@ -320,4 +326,90 @@ it.each([
     await press(id(2));
     expect([px('--jar-char-mid'), bubble.hasAttribute('data-over')], 'picked, it did not come back').toEqual([rest, false]);
   } finally { tall.mockRestore(); setViewport(1280, 900); }
+});
+
+/** The two are found, their page is open, and "Not quite" is pressed there. */
+async function notQuite() {
+  await open(); await press(id(2)); await openPage();
+  await act(async () => document.querySelector<HTMLButtonElement>('.waka-line-more > button')!.click());
+  const act1 = [...document.querySelectorAll<HTMLButtonElement>('.waka-line-more [role="menuitem"]')].find(one => one.textContent === en.worldReadingNotQuite);
+  expect(act1, 'what was said of the two could not be called wrong').toBeTruthy();
+  await act(async () => act1!.click()); await settle();
+}
+async function answer(words: string) {
+  const field = $<HTMLInputElement>('.waka-home-bar-answer-field')!;
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, words); field.dispatchEvent(new Event('input', { bubbles: true })); });
+  await act(async () => $<HTMLFormElement>('.waka-home-bar-answer')!.requestSubmit()); await settle();
+}
+
+it('can be called wrong: their words stand where the line was, until they go on, and the old line is not said again', async () => {
+  await notQuite();
+  expect(says(), 'the line they are answering is not there to be looked at').toBe(WHY);
+  await answer('Neither of them is alone.');
+  expect(vi.mocked(correctSaveReaction)).toHaveBeenLastCalledWith(id(1), WHY, 'Neither of them is alone.', { profile: VIEWER_ID });
+  expect($('.jar-char-bubble del')?.textContent).toBe(WHY);
+  expect(says()).toBe('Neither of them is alone.');
+  expect($('.jar-char-bubble')!.textContent, 'it promised to rethink, and nothing is being rethought').not.toContain(en.worldReadingRethinking);
+  expect(row(), 'a row stood under an answer that needs none').toBeNull();
+  /* They go on: the line it said first, and no dot goes back to the old one. */
+  await act(async () => { $<HTMLButtonElement>('.jar-char-press')!.click(); }); await settle();
+  expect(says()).toBe('What WAKA says first.');
+  expect($('.jar-char-bubble del')).toBeNull();
+  expect(dots()).toHaveLength(0);
+});
+
+it('gives their words back when they did not go', async () => {
+  vi.mocked(correctSaveReaction).mockRejectedValueOnce(new Error('no'));
+  await notQuite(); await answer('Neither of them is alone.');
+  expect($<HTMLInputElement>('.waka-home-bar-answer-field')?.value).toBe('Neither of them is alone.');
+  expect($('.jar-char-bubble del')).toBeNull();
+});
+
+/* WHAT WAS HALF TYPED COMES BACK HERE TOO (first-week audit, 2026-12-28): the
+   phone closed the app on it. Each page's words are its own. */
+const field = () => $<HTMLInputElement>('.waka-home-bar-answer-field');
+async function type(words: string) {
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), words); field()!.dispatchEvent(new Event('input', { bubbles: true })); });
+}
+async function again() { world.unmount(); world = await mountWorld(FACTS); await settle(); }
+const link = { save: PAIR.pair.save, why: WHY };
+
+it('keeps what was half typed about the two, and home opens on it with the line it answers, until it is sent', async () => {
+  vi.mocked(fetchSaveReaction).mockResolvedValue({ phase: 'ready', thought: 'A thought of its own.', link } as never);
+  await notQuite(); await type('Neither of th');
+  expect(readTyped(SCOPE, `pair:${id(1)}`)?.text).toBe('Neither of th');
+  expect(JSON.stringify({ ...localStorage }), 'the sentence itself was left on the device').not.toContain('A thought of its own.');
+  await again();
+  expect([says(), field()?.value], 'the words were gone, or stood under another line').toEqual([WHY, 'Neither of th']);
+  expect(document.activeElement, 'a keyboard came up unasked').not.toBe(field());
+  await answer('Neither of them is alone.');
+  expect(vi.mocked(correctSaveReaction)).toHaveBeenLastCalledWith(id(1), WHY, 'Neither of them is alone.', { profile: VIEWER_ID });
+  await again();
+  expect(field(), 'sent, and still in the field').toBeNull();
+});
+
+it.each([
+  ['save', () => vi.mocked(fetchSaveReaction).mockResolvedValue({ phase: 'ready', thought: 'A thought of its own.', link } as never), 'A thought of its own.'],
+  ['drawn', () => vi.mocked(fetchSaveDrawing).mockResolvedValue({ phase: 'ready', drawing: { sentence: 'What the drawing says.' } } as never), 'What the drawing says.'],
+])('an inspiration\'s own page keeps its own (%s), and "<" puts them away', async (of, answers, line) => {
+  answers(); keepTyped(SCOPE, `${of}:${id(1)}`, { text: 'It is not th' });
+  world = await mountWorld(FACTS); await settle();
+  expect([says(), field()?.value]).toEqual([line, 'It is not th']);
+  await type('It is not the oven'); expect(readTyped(SCOPE, `${of}:${id(1)}`)?.text).toBe('It is not the oven');
+  await act(async () => $<HTMLButtonElement>('.waka-home-bar-answer-back')!.click()); await settle();
+  expect([says(), field(), readTyped(SCOPE, `${of}:${id(1)}`)]).toEqual(['What WAKA says first.', null, null]);
+  await again(); expect(field()).toBeNull();
+});
+
+it('with the line gone or already put right, home opens as it does and the words go; not read, they wait', async () => {
+  const about = `pair:${id(1)}`;
+  for (const now of [{ phase: 'none' }, { phase: 'ready', link: { ...link, why: 'Neither is alone.' }, old: WHY }]) {
+    vi.mocked(fetchSaveReaction).mockResolvedValue(now as never); keepTyped(SCOPE, about, { text: 'It is' });
+    world = await mountWorld(FACTS); await settle();
+    expect([says(), field(), readTyped(SCOPE, about)]).toEqual(['What WAKA says first.', null, null]);
+    world.unmount();
+  }
+  vi.mocked(fetchSaveReaction).mockRejectedValue(new Error('no')); keepTyped(SCOPE, about, { text: 'It is' });
+  await notQuite();
+  expect(field()?.value, 'pressed again, it began empty').toBe('It is');
 });

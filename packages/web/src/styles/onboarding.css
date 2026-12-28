@@ -374,7 +374,7 @@
 .onb-shown > p { margin: 0 0 var(--sp-12); color: var(--onb-ink-quiet); font-size: var(--t-ui); line-height: 1.4; }
 .onb-shown > ul { display: grid; gap: var(--sp-10); margin: 0; padding: 0; list-style: none; }
 .onb-shown .jar-char-bubble-close-to-words.jar-char-bubble-close-to-words { display: block; overflow: visible; white-space: normal; color: var(--ink-soft); font-size: var(--t-page-body); line-height: 1.5; text-wrap: balance; }
-.onb-shown .waka-lit { color: var(--ink); text-shadow: var(--glow-lit); white-space: nowrap; }
+.onb-shown .waka-lit { white-space: nowrap; }
 /* First one, then the other, then the word they share, then what joins them. */
 .onb-shown[data-tells] > ul > li { animation: jar-bubble-arrive 500ms 250ms var(--ease-settle) backwards; }
 .onb-shown[data-tells] > ul > li + li { animation-delay: 900ms; }

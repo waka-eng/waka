@@ -6,6 +6,7 @@ import {reviewEvidenceCurrent} from './review-evidence.js';
 import {feedbackWordingCurrent} from './feedback-revisions.js';
 import { directFirstPrincipleCitationCurrent, firstPrincipleCitationsIndependent, isDirectFirstPrinciple, usesFirstPrincipleBar } from './first-principle-evidence.js';
 import { principleProposed, principleRefused } from './principle-proposal.js';
+import { signalRefused } from './signal-refusal.js';
 import { SIGNAL_PROMOTION_MIN_EVIDENCE } from './signal-derivation-thresholds.js';
 
 type Db = Pick<ReturnType<typeof getDb>, "select">;
@@ -64,7 +65,9 @@ export function personalEntryReadable(profileId: string) {
     OR ${personalEntrySupportCurrent(profileId)})`;
 }
 
-export function personalPrincipleSupportCurrent(profileId: string, minimumSignals: number) {
+/** `refusals: 'ignored'` asks the older question alone, whether the evidence is
+ * still there: only the code that would otherwise delete a row asks it. */
+export function personalPrincipleSupportCurrent(profileId: string, minimumSignals: number, refusals: 'counted' | 'ignored' = 'counted') {
   // Separate IDs with the same normalized wording are still one pattern.
   const first = usesFirstPrincipleBar(profileId);
   const direct = isDirectFirstPrinciple();
@@ -76,6 +79,7 @@ export function personalPrincipleSupportCurrent(profileId: string, minimumSignal
       WHERE ps.principle_id = "principles"."id") >= ${minimumSignals} END)
     AND NOT EXISTS (SELECT 1 FROM principle_signals ps LEFT JOIN signals ON signals.id = ps.signal_id
       WHERE ps.principle_id = "principles"."id" AND ((${personalSignalReadable(profileId)}) IS NOT TRUE
+        ${refusals === 'counted' ? sql`OR ${signalRefused()}` : sql``}
         OR (NOT ${first} AND signals.status <> 'active')
         OR (${direct} AND (${directFirstPrincipleCitationCurrent(profileId)}) IS NOT TRUE)
         OR (${citationStatementCurrent('ps')}) IS NOT TRUE

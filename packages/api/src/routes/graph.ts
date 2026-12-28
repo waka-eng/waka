@@ -31,6 +31,7 @@ import {
 } from "../db/index.js";
 import { getDb } from "../lib/db.js";
 import { principleProposed } from "../lib/principle-proposal.js";
+import { principleOnRefusedSignal, signalRefused } from "../lib/signal-refusal.js";
 import { requireAuth, type AuthEnv } from "../lib/middleware.js";
 import { validationDetails } from "../lib/validation.js";
 import { resolveTargetProfile } from "./inspirations-tenancy.js";
@@ -86,8 +87,10 @@ export function createGraphRoutes(deps: GraphRouteDependencies = {}): Hono<AuthE
       db
         .select({ id: principles.id, statement: principles.statement })
         .from(principles)
-        /* Not one still asked of the person (principle-proposal.ts). */
-        .where(and(eq(principles.profileId, target.profileId), sql`NOT ${principleProposed()}`))
+        /* Not one still asked of the person (principle-proposal.ts), nor
+           WAKA's own sentence on a pattern they said no to. */
+        .where(and(eq(principles.profileId, target.profileId), sql`NOT ${principleProposed()}`,
+          sql`(${principles.lockedAt} IS NOT NULL OR ${principles.origin} = 'declared' OR NOT ${principleOnRefusedSignal()})`))
         .orderBy(desc(principles.createdAt))
         .limit(MAX_GRAPH_PRINCIPLES),
       db
@@ -98,6 +101,7 @@ export function createGraphRoutes(deps: GraphRouteDependencies = {}): Hono<AuthE
             eq(signals.profileId, target.profileId),
             ne(signals.status, "retired"),
             isNull(signals.dismissedAt),
+            sql`NOT ${signalRefused()}`,
           ),
         )
         .orderBy(desc(signals.lastEvidenceAt))

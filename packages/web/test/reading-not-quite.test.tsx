@@ -25,12 +25,12 @@ const FACTS = vi.hoisted(() => ({ inspirations: [
   { id: 'river', text: 'Walked home the long way to hear the river.', daysAgo: 1 },
   { id: 'quit', text: 'I want to quit my job and build something of my own.', daysAgo: 2 },
 ] }));
-const READING = vi.hoisted(() => ({ body: 'You keep saving ways out.' }));
+const READING = vi.hoisted(() => ({ body: 'You keep saving ways out.', version: 1, old: undefined as string | undefined }));
 vi.mock('../src/lib/data', async (original) => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS),
   loadSignals: async () => [{ id: 'sig', inspirationIds: ['river', 'quit'], statement: 'Choosing your own path', status: 'active',
     confidence: 60, evidenceCount: 2, lastEvidenceMs: Date.now(), createdMs: Date.now(), locked: false, unsupported: false }],
-  loadTopOfMind: async () => ({ id: 'reading', version: 1, reason: 'initial', createdMs: Date.now(), entries: [{
-    id: 'entry', type: 'pattern', body: READING.body, belief: null, prompt: null, locked: false, pinned: false,
+  loadTopOfMind: async () => ({ id: 'reading', version: READING.version, reason: 'initial', createdMs: Date.now(), entries: [{
+    id: 'entry', type: 'pattern', body: READING.body, old: READING.old, belief: null, prompt: null, locked: false, pinned: false,
     dismissed: false, sortOrder: 0, citedSignals: [{ id: 'sig', statement: 'Choosing your own path' }], createdMs: Date.now() }] }),
 }));
 vi.mock('../src/lib/api', async (original) => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),
@@ -43,7 +43,7 @@ vi.mock('../src/lib/auth-context', async (original) => {
 
 let world: MountedWorld | undefined;
 beforeAll(() => { installCanvasStub(); setViewport(390, 844); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
-beforeEach(() => { localStorage.clear(); READING.body = 'You keep saving ways out.'; vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
+beforeEach(() => { localStorage.clear(); READING.body = 'You keep saving ways out.'; READING.version = 1; READING.old = undefined; vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
 afterEach(() => { world?.unmount(); world = undefined; vi.useRealTimers(); });
 async function settle(ms = 100) { for (let turn = 0; turn < 8; turn += 1) { await world!.step(100); await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); } }
 const bubble = () => world!.container.querySelector('.jar-char-bubble')?.textContent ?? '';
@@ -74,4 +74,33 @@ it('asks what is closer, takes the answer in the bar, and shows the new reading 
   await settle(1000);
   expect(bubble(), 'the new reading did not take its place').toContain('You keep saving places to grow, not ways out.');
   expect(world.container.querySelector('.waka-reading-old')).toBeNull();
+});
+
+/** Presses Not quite on the line's page and sends what is closer. */
+async function correct(words: string) {
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click()); await settle();
+  await act(async () => document.querySelector<HTMLButtonElement>('.waka-line-more > button')!.click());
+  await act(async () => [...document.querySelectorAll<HTMLButtonElement>('.waka-line-more [role="menuitem"]')].find(b => b.textContent === 'Not quite')!.click()); await settle();
+  const field = world!.container.querySelector<HTMLInputElement>('.waka-home-bar-answer-field')!;
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, words); field.dispatchEvent(new Event('input', { bubbles: true })); });
+  await act(async () => world!.container.querySelector<HTMLFormElement>('.waka-home-bar-answer')!.requestSubmit()); await settle();
+}
+
+it('when nothing closer comes of it, their own words stand where the line was, and the line stays crossed out', async () => {
+  world = await mountWorld(FACTS); await settle();
+  await correct('Room to grow, not a way out.');
+  expect(bubble()).toContain('Rethinking');
+  /* The next version still has the line; the server says what they put there. */
+  READING.old = READING.body; READING.body = 'Room to grow, not a way out.'; READING.version = 2;
+  await settle(1000);
+  expect(bubble()).not.toContain('Rethinking');
+  expect(world.container.querySelector('.jar-char-bubble del')?.textContent).toBe('You keep saving ways out.');
+  expect(world.container.querySelector('.jar-char-bubble-reading')?.textContent).toBe('Room to grow, not a way out.');
+  /* Its page says the same, and offers no question written for the crossed line, nor a second Not quite. */
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click()); await settle();
+  expect(document.querySelector('.waka-over--line del')?.textContent).toBe('You keep saving ways out.');
+  expect(document.querySelector('.waka-line-said')?.textContent).toBe('Room to grow, not a way out.');
+  expect(document.querySelector('.waka-line-ask')).toBeNull();
+  await act(async () => document.querySelector<HTMLButtonElement>('.waka-line-more > button')!.click());
+  expect([...document.querySelectorAll('.waka-line-more [role="menuitem"]')].map(b => b.textContent)).not.toContain('Not quite');
 });

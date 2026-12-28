@@ -14,7 +14,8 @@ import { approveReadingReview } from '../../test/helpers/top-of-mind-review.js';
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 import { buildTopOfMindSynthesisRequest } from '../queue/gemini.js';
 import { createFeedbackForProfile } from '../routes/feedback.js';
-import { updateLiveEntry } from '../routes/top-of-mind.js';
+import { getLiveTopOfMind, updateLiveEntry } from '../routes/top-of-mind.js';
+import { readConversationReadings } from './conversation-readings.js';
 import { getDb } from './db.js';
 import type { ModelProvider, TopOfMindJudgeInput, TopOfMindJudgeResult, TopOfMindSynthesisInput, TopOfMindSynthesisResult } from './model-provider.js';
 import { loadPersonAnswers, ANSWER_WINDOW_DAYS } from './person-answers.js';
@@ -37,7 +38,7 @@ afterAll(async () => { await getDb().$client.end(); await t?.cleanup(); });
 interface Person { profileId: string; saves: Record<string, string>; signals: Record<string, string> }
 let sequence = 0;
 /** One person: a teacher with three threads of three saves each. */
-async function teacher(locale = 'en-US'): Promise<Person> {
+async function teacher(locale = 'en-US', teach = 'Attention to how essays are graded.'): Promise<Person> {
   const [account] = await t.sql`INSERT INTO accounts(email) VALUES (${`answers-${sequence++}@example.test`}) RETURNING id`;
   const [profile] = await t.sql`INSERT INTO profiles(account_id,type,name,preferred_locale) VALUES (${account.id},'human','Teacher',${locale}) RETURNING id`;
   const who: Person = { profileId: profile.id as string, saves: {}, signals: {} };
@@ -60,7 +61,7 @@ async function teacher(locale = 'en-US'): Promise<Person> {
   await addSave('run1', '2026-08-20', 'Ran ten kilometres before school. Legs heavy, head clear.');
   await addSave('run2', '2026-09-01', 'Long run along the river, new shoes.');
   await addSave('run3', '2026-09-15', 'Rain run. Nobody else on the trail.');
-  await addSignal('teach', 'Attention to how essays are graded.', ['rubric', 'class1', 'class2']);
+  await addSignal('teach', teach, ['rubric', 'class1', 'class2']);
   await addSignal('family', 'Attention to how his family shows care.', ['home', 'leftovers', 'sunday']);
   await addSignal('run', 'Running as the clear part of the day.', ['run1', 'run2', 'run3']);
   await t.sql`UPDATE signal_evidence e SET material_revision=v.personal_revision FROM inspiration_revisions v
@@ -266,6 +267,144 @@ it('2c. a lead they answered is never held as it is: with no new pair the writer
   });
 });
 
+const CLOSER = 'closer: it is what nobody says, not the grading';
+const FROM_BOTH = 'Nobody says it out loud at dinner, and the rubric says it twenty-eight times.';
+/** They read the line and said what is closer, after it was written. */
+const corrected = async (me: Person) => {
+  await refresh(me, recordedProvider(me, fitting(me)));
+  // The version keeps when it read its material by the database's clock; the story's clock is `now`.
+  await t.sql`UPDATE top_of_minds SET material_as_of=${now.toISOString()} WHERE profile_id=${me.profileId}`;
+  const lead = (await liveLead(me))!;
+  await verdict(me, lead.id as string, 'partly', CLOSER, new Date(now.getTime() + 60_000));
+  return lead;
+};
+const naming = (me: Person, lead: (input: TopOfMindSynthesisInput) => string) => {
+  const provider = recordedProvider(me, lead), write = provider.synthesizeTopOfMind.getMockImplementation()!;
+  provider.synthesizeTopOfMind.mockImplementation(async input => ({ ...await write(input), leadSaveIds: [me.saves.rubric!, me.saves.home!] }));
+  return provider;
+};
+
+it('6. what they put right is written again from the same saves, once, in the same number of calls', async () => {
+  const me = await teacher();
+  await quiet(async info => {
+    await corrected(me);
+    const calls = assessment(info).modelCalls;
+    const again = naming(me, () => FROM_BOTH);
+    await refresh(me, again, new Date(now.getTime() + 120_000));
+    expect(assessment(info).leadPair).toMatchObject({ status: 'chosen', back: true, saveIds: [me.saves.rubric, me.saves.home] });
+    const text = promptOf(again.synthesizeTopOfMind.mock.calls[0]![0]);
+    expect(text).toContain('THE SAVES TO GO BACK TO');
+    expect(text).not.toContain('ONE PAIR TO TRY');
+    expect(text).toContain(`they answered: ${CLOSER}`);
+    expect(assessment(info).modelCalls).toEqual(calls);
+    expect(await liveLead(me)).toMatchObject({ body: FROM_BOTH, ground_save_ids: [me.saves.rubric, me.saves.home] });
+    // ONCE: the next writing is about whatever is next.
+    const next = recordedProvider(me, fitting(me));
+    await refresh(me, next, new Date(now.getTime() + 2 * DAY));
+    expect(promptOf(lastWrite(next))).not.toContain('THE SAVES TO GO BACK TO');
+  });
+});
+
+it('7. a line about other saves, their own words handed back, and the line they put right are each refused, and none of it is run again', async () => {
+  for (const [bad, why] of [[HOME_AGAIN, 'checks_refused_line'], [HOME_LEAD, 'checks_refused_line'], ['It is what nobody says, not the grading.', 'checks_their_words']] as const) {
+    const me = await teacher();
+    await quiet(async info => {
+      await corrected(me);
+      const provider = naming(me, () => bad);
+      expect(await refresh(me, provider, new Date(now.getTime() + 120_000)), bad).toMatchObject({ reason: 'no_change' });
+      expect(assessment(info).rejected[why], bad).toBeGreaterThan(0);
+      expect(assessment(info).modelCalls.total).toBeLessThanOrEqual(TOP_OF_MIND_MAX_MODEL_CALLS);
+      // Heard: home is given their words for the line, and nobody else is shown the line.
+      const read = await getLiveTopOfMind(t.db as never, { profileId: me.profileId });
+      expect(read!.entries[0]).toMatchObject({ body: HOME_LEAD, closer: CLOSER });
+      expect((await readConversationReadings(t.db as never, me.profileId, 'what is on my mind')).map(row => row.text)).not.toContain(HOME_LEAD);
+      // And the turn was spent: the next writing goes on to something else.
+      const next = recordedProvider(me, fitting(me));
+      await refresh(me, next, new Date(now.getTime() + 2 * DAY));
+      expect(promptOf(lastWrite(next))).not.toContain('THE SAVES TO GO BACK TO');
+    });
+  }
+  const me = await teacher();
+  await quiet(async () => {
+    await corrected(me);
+    const elsewhere = recordedProvider(me, () => RUN_LEAD), write = elsewhere.synthesizeTopOfMind.getMockImplementation()!;
+    elsewhere.synthesizeTopOfMind.mockImplementation(async input => ({ ...await write(input), leadSaveIds: [me.saves.rubric!, me.saves.run1!] }));
+    expect(await refresh(me, elsewhere, new Date(now.getTime() + 120_000))).toMatchObject({ reason: 'no_change' });
+  });
+});
+
+it('9. a thought that joined two saves, put right on its own page, is gone back to in the same way', async () => {
+  const me = await teacher(), other = await teacher();
+  await quiet(async info => {
+    for (const who of [me, other]) { await refresh(who, recordedProvider(who, fitting(who))); await t.sql`UPDATE top_of_minds SET material_as_of=${now.toISOString()} WHERE profile_id=${who.profileId}`; }
+    const calls = assessment(info).modelCalls, line = 'Both of them count what nobody asked for.', words = 'closer: neither of them counts anything';
+    await t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,connects_to,closer,closer_to,closer_at)
+      VALUES (${me.profileId},${me.saves.run2!},${line},${[me.saves.leftovers!]},${words},${line},${new Date(now.getTime() + 60_000).toISOString()})`;
+    const next = recordedProvider(me, () => 'Leftovers come without a question, and new shoes get a whole river.'), write = next.synthesizeTopOfMind.getMockImplementation()!;
+    next.synthesizeTopOfMind.mockImplementation(async input => ({ ...await write(input), leadSaveIds: [me.saves.run2!, me.saves.leftovers!] }));
+    await refresh(me, next, new Date(now.getTime() + 120_000));
+    expect(assessment(info).leadPair).toMatchObject({ status: 'chosen', back: true, saveIds: [me.saves.run2, me.saves.leftovers] });
+    expect(next.synthesizeTopOfMind.mock.calls[0]![0].answers!.corrections).toEqual([{ before: line, after: words }]);
+    expect(assessment(info).modelCalls).toEqual(calls);
+    const theirs = recordedProvider(other, fitting(other));
+    await refresh(other, theirs, new Date(now.getTime() + 2 * DAY));
+    expect(promptOf(lastWrite(theirs))).not.toContain(words);
+  });
+});
+
+it('11. a pattern said in the first line\'s place and put right is a correction like any other: in the prompt once, and gone back to once', async () => {
+  const STATED = 'I grade so the thesis lands.', ASKS = 'What if the next rubric had one line on it?', CLOSE = 'closer: I grade to find out who is listening';
+  const me = await teacher('en-US', STATED), other = await teacher('en-US', STATED);
+  const putRight = async (who: Person, value: 'partly' | 'true', words?: string, when = new Date(now.getTime() + 60_000)) => {
+    const row = await createFeedbackForProfile(t.db as never, { profileId: who.profileId, targetType: 'signal', targetId: who.signals.teach!, value, ...(words ? { correctionText: words } : {}) });
+    await t.sql`UPDATE feedback SET created_at=${when.toISOString()} WHERE id=${row!.id}`; };
+  await quiet(async info => {
+    for (const who of [me, other]) { await refresh(who, recordedProvider(who, fitting(who)));
+      await t.sql`UPDATE top_of_minds SET material_as_of=${now.toISOString()} WHERE profile_id=${who.profileId}`;
+      await t.sql`UPDATE top_of_mind_entries SET body=${ASKS} WHERE top_of_mind_id IN (SELECT id FROM top_of_minds WHERE profile_id=${who.profileId})`; }
+    const calls = assessment(info).modelCalls;
+    await putRight(me, 'partly', CLOSE);
+    const read = await loadPersonAnswers(t.db as never, me.profileId, new Date(now.getTime() + DAY));
+    expect(read.corrections).toEqual([{ before: STATED, after: CLOSE }]);
+    expect(read.goBack).toMatchObject({ before: STATED, signalIds: [me.signals.teach] });
+    expect(await loadPersonAnswers(t.db as never, other.profileId, new Date(now.getTime() + DAY)), 'the same pattern of somebody else').toMatchObject({ corrections: [], corrected: [], goBack: null });
+
+    const next = recordedProvider(me, fitting(me));
+    await refresh(me, next, new Date(now.getTime() + 120_000));
+    const { leadPair } = assessment(info), input = next.synthesizeTopOfMind.mock.calls[0]![0];
+    expect(leadPair).toMatchObject({ status: 'chosen', back: true });
+    const under = [me.saves.rubric, me.saves.class1, me.saves.class2];
+    expect(leadPair.saveIds.length).toBeGreaterThan(1);
+    expect(leadPair.saveIds.filter((id: string) => !under.includes(id)), 'it went back to saves the pattern does not rest on').toEqual([]);
+    expect(input.answers!.corrections).toEqual([{ before: STATED, after: CLOSE }]);
+    expect(promptOf(input).split(CLOSE).length - 1, 'their words are told twice').toBe(1);
+    expect(assessment(info).modelCalls.total).toBeLessThanOrEqual(TOP_OF_MIND_MAX_MODEL_CALLS);
+    expect(calls.total).toBeLessThanOrEqual(TOP_OF_MIND_MAX_MODEL_CALLS);
+    // ONCE, and a yes to it since is the last word.
+    const later = recordedProvider(me, fitting(me));
+    await refresh(me, later, new Date(now.getTime() + 2 * DAY));
+    expect(promptOf(lastWrite(later))).not.toContain('THE SAVES TO GO BACK TO');
+    await putRight(me, 'true', undefined, new Date(now.getTime() + 3 * DAY));
+    expect(await loadPersonAnswers(t.db as never, me.profileId, new Date(now.getTime() + 4 * DAY))).toMatchObject({ corrections: [], goBack: null });
+    const theirs = recordedProvider(other, fitting(other));
+    await refresh(other, theirs, new Date(now.getTime() + 2 * DAY));
+    expect(promptOf(lastWrite(theirs))).not.toContain(CLOSE);
+  });
+});
+
+it('8. their words stand only while the correction is their last answer, and only on their own reading', async () => {
+  const me = await teacher(), other = await teacher();
+  await quiet(async () => {
+    const lead = await corrected(me);
+    await refresh(other, recordedProvider(other, fitting(other)));
+    const closer = async (who: Person) => (await getLiveTopOfMind(t.db as never, { profileId: who.profileId }))!.entries[0]!.closer;
+    expect(await closer(me)).toBe(CLOSER);
+    expect(await closer(other), 'the same sentence on another reading').toBeUndefined();
+    await verdict(me, lead.id as string, 'true', undefined, new Date(now.getTime() + 90_000));
+    expect(await closer(me)).toBeUndefined();
+  });
+});
+
 it('4. a new lead that says a refused line again is refused in code and repaired once', async () => {
   const me = await teacher();
   await quiet(async info => {
@@ -285,6 +424,38 @@ it('4. a new lead that says a refused line again is refused in code and repaired
     expect((await liveLead(me))!.body).toBe(RUN_LEAD);
     expect(await t.sql`SELECT 1 FROM top_of_mind_entries e JOIN top_of_minds a ON a.id=e.top_of_mind_id
       WHERE a.profile_id=${me.profileId} AND e.body=${HOME_AGAIN}`, 'a paraphrase of a refused line was stored').toHaveLength(0);
+  });
+});
+
+it('10. a pattern they said no to does not come back as a line, a different line from the same saves does, and a yes lifts it', async () => {
+  const sentence = 'The rubric asks every essay what a filled glass says.', me = await teacher('en-US', sentence), other = await teacher('en-US', sentence), AGAIN = 'What a filled glass says is what your rubric asks every essay.';
+  const answer = async (who: Person, value: 'true' | 'not_true') => createFeedbackForProfile(t.db as never, { profileId: who.profileId, targetType: 'signal', targetId: who.signals.teach!, value });
+  const stored = async (who: Person) => (await t.sql`SELECT e.body FROM top_of_mind_entries e JOIN top_of_minds a ON a.id=e.top_of_mind_id WHERE a.profile_id=${who.profileId}`).map(row => row.body as string);
+  const again = (who: Person) => recordedProvider(who, input => input.revision ? HOME_LEAD : AGAIN);
+  await quiet(async info => {
+    await answer(me, 'not_true');
+    const mine = again(me);
+    await refresh(me, mine);
+    expect(mine.synthesizeTopOfMind.mock.calls.some(([call]) => call.revision?.reasons.join(' ').includes('said no to'))).toBe(true);
+    expect(assessment(info).rejected.checks_refused_line).toBeGreaterThan(0);
+    expect(assessment(info).modelCalls.total).toBeLessThanOrEqual(TOP_OF_MIND_MAX_MODEL_CALLS);
+    expect(await stored(me)).not.toContain(AGAIN);
+    const lead = (await liveLead(me))!;
+    expect(lead.body, 'a different line was refused with it').toBe(HOME_LEAD);
+    expect((lead.ground_save_ids as string[]).includes(me.saves.rubric!), 'it is not from a save under the refused pattern').toBe(true);
+    /* Somebody else's no is not this person's. */
+    await refresh(other, again(other));
+    expect((await liveLead(other))!.body).toBe(AGAIN);
+    /* They changed their mind. */
+    await answer(me, 'true');
+    await t.sql`DELETE FROM top_of_minds WHERE profile_id=${me.profileId}`;
+    await refresh(me, again(me));
+    expect((await liveLead(me))!.body).toBe(AGAIN);
+    /* No again, with that very line standing: handed back unchanged, it is refused too. */
+    await answer(me, 'not_true');
+    await refresh(me, recordedProvider(me, input => input.revision ? RUN_LEAD : AGAIN), new Date(now.getTime() + DAY));
+    expect((await liveLead(me))!.body).not.toBe(AGAIN);
+    expect(assessment(info).rejected.checks_refused_line).toBeGreaterThan(0);
   });
 });
 
@@ -351,5 +522,23 @@ it('5b. erasure: the words stop leaving when a save behind the line goes, and ev
     expect(await t.sql`SELECT 1 FROM top_of_mind_entries e JOIN top_of_minds a ON a.id=e.top_of_mind_id WHERE a.profile_id=${me.profileId}`).toHaveLength(0);
     expect(await t.sql`SELECT 1 FROM top_of_mind_entries WHERE id=${lead.id}`).toHaveLength(0);
     expect(await loadPersonAnswers(t.db as never, me.profileId, later)).toMatchObject({ refused: [], corrections: [] });
+  });
+});
+
+it('12. a line written from the saves they went back to, then dismissed: the no is the newest word on those saves, and a writer with nothing else to say fails nothing', async () => {
+  const me = await teacher(), other = await teacher();
+  await quiet(async info => {
+    for (const who of [me, other]) { await corrected(who); await refresh(who, naming(who, () => FROM_BOTH), new Date(now.getTime() + 120_000)); }
+    await dismiss(me, (await liveLead(me))!.id as string, new Date(now.getTime() + 180_000));
+    const read = await loadPersonAnswers(t.db as never, me.profileId, new Date(now.getTime() + DAY));
+    expect(read.refused).toEqual([FROM_BOTH]);
+    expect([...read.refusedSaveIds].sort()).toEqual([me.saves.rubric, me.saves.home].sort());
+    expect([...read.refusedSignalIds].sort()).toEqual([me.signals.teach, me.signals.family].sort());
+    /* Put right and never refused, the other person's saves weigh what they did. */
+    expect((await loadPersonAnswers(t.db as never, other.profileId, new Date(now.getTime() + DAY))).refusedSaveIds.size).toBe(0);
+    expect(await refresh(me, recordedProvider(me, () => FROM_BOTH), new Date(now.getTime() + DAY))).toMatchObject({ reason: 'no_change' });
+    expect(assessment(info).rejected.checks_human_choice, 'the very words they dismissed').toBeGreaterThan(0);
+    expect(await liveLead(me)).toBeUndefined();
+    expect((await liveLead(other))!.body).toBe(FROM_BOTH);
   });
 });

@@ -34,6 +34,7 @@ import type { ConversationReference } from '../db/index.js';
 import type { ReadyAnswers } from '../db/schema-chat-openings.js';
 import type { ConversationOpenerInput, ConversationReplyInput, ModelProvider, NextQuestionsResult } from './model-provider.js';
 import { hiddenLiveLines } from './hidden-lines.js';
+import { theirWordsFor } from './person-answers.js';
 import { personalEntryReadable, personalPrincipleReadable } from './personal-output.js';
 import { PRINCIPLE_MIN_SIGNALS } from './principle-generation.js';
 import { principleProposed } from './principle-proposal.js';
@@ -53,11 +54,13 @@ type OpeningKind = 'top_of_mind_entry' | 'inspiration' | 'hunch' | 'principle';
 export const openingSubjectHash = (kind: OpeningKind, id: string, text: string) =>
   conversationHash(['chat_opening', kind, kind === 'inspiration' ? id : text.trim(), ...(kind === 'principle' ? [id] : [])]);
 
-/** The live lines home says, in home's order: pinned, else first. */
-export const liveLinesHome = async (db: Reader, profileId: string, limit: number) => { const hidden = (await hiddenLiveLines(db, profileId)).map(line => line.id); return db.select({ id: topOfMindEntries.id, text: topOfMindEntries.body }).from(topOfMindEntries)
+/** The live lines home says, in home's order: pinned, else first. Never one they put right: home says their words there, and nothing is drawn or asked on the old one. */
+export const liveLinesHome = async (db: Reader, profileId: string, limit: number) => { const hidden = (await hiddenLiveLines(db, profileId)).map(line => line.id); const rows = await db.select({ id: topOfMindEntries.id, text: topOfMindEntries.body, lockedAt: topOfMindEntries.lockedAt, pinnedAt: topOfMindEntries.pinnedAt }).from(topOfMindEntries)
   .innerJoin(topOfMinds, eq(topOfMinds.id, topOfMindEntries.topOfMindId))
   .where(and(eq(topOfMinds.profileId, profileId), eq(topOfMinds.status, 'live'), isNull(topOfMindEntries.dismissedAt), personalEntryReadable(profileId), hidden.length ? notInArray(topOfMindEntries.id, hidden) : undefined))
-  .orderBy(sql`${topOfMindEntries.pinnedAt} IS NULL`, asc(topOfMindEntries.sortOrder), asc(topOfMindEntries.id)).limit(limit); };
+  .orderBy(sql`${topOfMindEntries.pinnedAt} IS NULL`, asc(topOfMindEntries.sortOrder), asc(topOfMindEntries.id));
+  const theirs = await theirWordsFor(db, profileId, rows.map(row => ({ ...row, body: row.text })));
+  return rows.filter(row => row.lockedAt || row.pinnedAt || !theirs.has(row.text)).slice(0, limit).map(({ id, text }) => ({ id, text })); };
 
 /** The principles a person HOLDS, in their order: never one still asked about, refused, disputed or no longer supported. A person's own only. */
 const heldPrinciples = (db: Reader, profileId: string) => db.select({ id: principles.id, text: principles.statement }).from(principles)

@@ -5,7 +5,7 @@ import type {getDb} from './db.js';
 import {correctedAttachment,effectiveAttachmentStatus,effectiveAttachmentText} from './attachment-material.js';
 import {leansOnEarlier} from './conversation-turn.js';
 import {attachmentSearchText} from './conversation-attachments.js';
-import {linkTitle,quotedText} from './quoted-save.js';
+import {linkTitle,savedAs,saveKinds} from './quoted-save.js';
 
 type Reader=Pick<ReturnType<typeof getDb>,'select'>;
 /** Resolve short continuations from human context, never an assistant's
@@ -55,7 +55,7 @@ const likeValue=(term:string)=>`%${term.replace(/[!%_]/g,char=>`!${char}`)}%`;
  */
 export async function readConversationMaterial(db:Reader,profileId:string,terms:string[],ids?:string[],options:{inMemoryOnly?:boolean}={}){
   if(ids?.length===0||!ids&&!terms.length)return [];
-  const selection={id:inspirations.id,text:sql<string>`left(${inspirations.text},1601)`,title:linkTitle(),
+  const selection={id:inspirations.id,text:sql<string>`left(${inspirations.text},1601)`,title:linkTitle(),kinds:saveKinds(),
     recordedAt:sql<string>`${inspirations.createdAt}::text`,revision:sql<string>`${inspirationRevisions.personalRevision}::text`,
     answers:sql<Array<{text:string}>>`COALESCE((SELECT jsonb_agg(q) FROM (
       SELECT left(answer,601) AS text FROM reflections WHERE profile_id=${profileId}::uuid
@@ -128,9 +128,8 @@ export async function readConversationMaterial(db:Reader,profileId:string,terms:
     const formatted=parts.map(part=>part.label?`${part.label}:\n${part.text}`:part.text);
     const text=formatted.map(part=>part.slice(0,allowance)).join('\n\n');
     const truncated=formatted.some(part=>part.length>allowance)||row.answers.length>3||row.media.length>3;
-    /* What its card says of a save that is only a link; never part of what a reply reads or of its hash. */
-    const quoted=quotedText(row.text,row.title);
-    return {id:row.id,text,...(quoted!==row.text?{quoted}:{}),revision:row.revision,recordedAt:row.recordedAt,truncated,
+    /* What its card says; never part of what a reply reads or of its hash. */
+    return {id:row.id,text,quoted:savedAs(row),revision:row.revision,recordedAt:row.recordedAt,truncated,
       hash:'material-v1:'+createHash('sha256').update(JSON.stringify({profileId,id:row.id,revision:row.revision,text,recordedAt:row.recordedAt})).digest('hex')};
   });
 }

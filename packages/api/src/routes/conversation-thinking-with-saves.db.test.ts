@@ -279,3 +279,18 @@ it('gives a chat on a line home shows alone the saves that line was seen in',asy
   expect((await f.post('',{id,opening:l.binding,firstMessage:{id:randomUUID(),content:'true',requestReply:true}})).status).toBe(200);await work();
   expect(answer.mock.calls[0]![0].sources.map(source=>source.text)).toEqual(expect.arrayContaining([SHIP,POLISH]));
 });
+
+/* "Tell me more" under what WAKA said of a save (2026-12-28): WAKA goes on from ITS line. The writer was
+   told the save and never the line, so it could have asked what had just been said. */
+it('goes on from what WAKA said of a save: asked once, told the line, and nothing is said for the person',async()=>{
+  const f=await person(),ship=await f.save(SHIP,3),polish=await f.save(POLISH),id=randomUUID(),LINE='Polishing is how you put off being seen.';
+  await t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,connects_to) VALUES(${f.profileId},${polish},${LINE},${[ship]}::uuid[])`;
+  const opened=(await(await f.post('/opening',{locale:'en-US',text:POLISH,source:{kind:'inspiration',id:polish,reaction:true}})).json() as any).opening;
+  open.mockImplementation(async input=>({question:'What would “polishing one page” look like with a friend watching?',details:[{saveNumber:input.saves.findIndex(save=>save.text===POLISH)+1,detail:'polishing one page'}]}));
+  expect((await f.post('',{id,opening:opened.binding,requestOpener:true})).status).toBe(200);await work();
+  expect(open).toHaveBeenCalledTimes(1);expect(answer).not.toHaveBeenCalled();
+  expect(open.mock.calls[0]![0].subject).toEqual({kind:'top_of_mind_entry',text:LINE});
+  const {conversation}=await f.get(`/${id}`);
+  expect(conversation.opening.ask).toBe(LINE);
+  expect(conversation.messages.map((message:any)=>[message.role,message.content])).toEqual([['assistant','What would “polishing one page” look like with a friend watching?']]);
+});

@@ -904,7 +904,12 @@ carries instead (`earlier-statement.ts`) the newest line of an earlier reading t
 holds: it states, in the same language; what it cites is current and each save it was
 written from is there, in memory and unedited since; it was not taken away or answered no or
 "not quite"; it is not a hidden line, nor a repeat of one standing; and it was last said
-within `EARLIER_DAYS` (30). Failing that, the first principle they said yes to. No call is made for it, and `nothing-stated`'s one-day wait before asking
+within `EARLIER_DAYS` (30). Failing that, the first principle they said yes to. Before all
+of these comes what they put right there (`putRight`): when they answered such a pattern or
+earlier line "Not quite" with their own words, `states` carries those words, with the
+sentence they answered in `old`, and home says one over the other crossed out. They stand
+until a line that states was written, since, from one of the same saves; or a later answer
+to the same sentence; or 30 days (`ANSWER_WINDOW_DAYS`). No call is made for it, and `nothing-stated`'s one-day wait before asking
 the writer again is unchanged.
 
 ### 3. Synthesis: the reader sees the saves, and a bounded harness writes
@@ -1539,7 +1544,7 @@ no call when claimed: they ask the profile's job and settle.
 | No empty first reading | With no reading yet, a pass whose result shows no entry writes no version and returns `nothing_to_synthesize`. A live reading counts for the hunch (`hasLiveReading`) only while it shows a non-dismissed entry, so an empty or all-dismissed reading never switches the hunch off. |
 | Stale generation cannot replace newer material | A per-profile revision is captured before input reads and locked/rechecked at commit, alongside the artifact-family lock and worker claim. Concurrent source, statement or human edits make generation retry. |
 | Order-shuffled citations are not a change | The no-change comparison treats citations as a set. |
-| Rejected content does not return | A dismissed entry's exact words are removed from any proposal. A newly written entry that is a near-paraphrase of a line the person dismissed or judged `not_true` in the last 30 days is refused in code (`paraphrasesRefusedLine`) and repaired by the one retry; a line already published is refused only when it is the refused line itself. Corrections are shown to the writer as before and after pairs and outrank model phrasing. |
+| Rejected content does not return | A dismissed entry's exact words are removed from any proposal. A newly written entry that is a near-paraphrase of a line the person dismissed or judged `not_true` in the last 30 days is refused in code (`paraphrasesRefusedLine`) and repaired by the one retry; a line already published is refused only when it is the refused line itself. Corrections are shown to the writer as before and after pairs and outrank model phrasing. The same gate reads the sentences of the patterns they said no to (`refusedStatements`, 2026-12-28; no window, a yes lifts it), so one cannot come back as a line, while its inspirations stay choosable. A standing line that IS such a sentence, in the same words or another ending (`isTheSameSentence`), is no longer said anywhere from the moment of the no (`hidden-lines.ts`); its row is kept. |
 
 Versions form a chain: the previous live artifact is marked superseded and
 points at its replacement. Nothing is mutated in place; history is walkable.
@@ -1587,13 +1592,14 @@ what it does now.
 
 | The answer | Where it is stored | What read it before | What reads it now |
 |---|---|---|---|
-| Top of mind, **Not quite** with what is closer (home sends `POST /api/feedback`, `value: partly`, `correctionText`) | `feedback` (`target_type = top_of_mind_entry`, `correction_text`, `target_revision`) | The writer only: one line among up to 20 mixed verdicts ("entry judged partly: … \| their words: …"), unlabelled as a correction, its text unbounded (up to 2,000 characters a row), and silently dropped once a signal the old line cited was reworded or retired. Selection and the lead pair: nothing. No gate. | The writer, as a before and after pair in the answers block (at most 3, each side 240 characters); selection and the pair, where a corrected line protects its signals and saves from a penalty; still dropped when the line's support is gone (a privacy rule, below). |
+| A thought about an inspiration, or the line that joins two, **Not quite** with what is closer (`POST /api/inspirations/:id/reaction/closer`, since 2026-12-28; there was no way to say it) | `save_reactions` (`closer`, `closer_to`, `closer_at`; migration 0145) | Nothing: it did not exist. | The writer, as a before and after pair among the corrections (`withSaveCorrections`, 30 days); a line that joined two is gone back to once, as in item 6. The next early guess (`loadHunchInput`). Their words are served where the thought was, with the old one crossed out. The unsaid thoughts, the pair to find, the early guess, a new chat and the drawing leave the old one out. No call and no job of its own. |
+| Top of mind, **Not quite** with what is closer (home sends `POST /api/feedback`, `value: partly`, `correctionText`) | `feedback` (`target_type = top_of_mind_entry`, `correction_text`, `target_revision`) | The writer only: one line among up to 20 mixed verdicts ("entry judged partly: … \| their words: …"), unlabelled as a correction, its text unbounded (up to 2,000 characters a row), and silently dropped once a signal the old line cited was reworded or retired. Selection and the lead pair: nothing. No gate. | The writer, as a before and after pair in the answers block (at most 3, each side 240 characters); selection and the pair, where a corrected line protects its signals and saves from a penalty; still dropped when the line's support is gone (a privacy rule, below). **The next writing goes back to the same saves, once** (item 6, below), and the line is never said again as it was: where nothing closer came, home shows it crossed out over their words. |
 | Top of mind, **judged not true** (`value: not_true`) | `feedback`, as above | The writer only, in the same general block, held to "must not come back in the same form" by instruction alone. | The writer ("said no" list); selection (×0.7 on the cited signals); the lead pair (×0.5 per save it was written from); the paraphrase gate. The line is rewritten at once. |
 | Top of mind, **dismiss** (`POST /api/top-of-mind/entries/:id/dismiss`) | `top_of_mind_entries.dismissed_at`, carried into every later version | Code only: the same words, character for character, could not be published again. The writer was never shown a dismissed line, so a paraphrase could return. Selection and the pair: nothing. | All four, as for not true. Dismissing the lead also asks for the next line at once; the dismissed line is kept on its row. Restoring the entry lifts all of it at the next refresh. |
 | Top of mind, **edit** (`PATCH /api/top-of-mind/entries/:id`) | The entry's `body` is replaced in place and locked; the earlier wording is not kept | The writer reproduces a locked entry verbatim. | Unchanged. It counts as accepted (its signals and saves are never penalised). There is no "before" to show, because none is stored. |
 | Top of mind or signal, **true / partly without words** | `feedback` | `true` on a signal raises its confidence (`computeSignalConfidence`, `affirmed`); the writer sees the verdict line. | Unchanged, and `true` on a line marks its signals and saves as accepted. **A plain `true` on the lead holds it** (below). |
-| Signal, **not true** | `feedback` (`target_type = signal`) | Selection (`SELECTION_DISPUTED_MULTIPLIER`), contested pairs, the writer's verdict line. | Unchanged. |
-| **"I hadn't seen that" / "I knew this"** | `feedback.novelty`. On a reading or a signal, only with `WAKA_COHORTS` on. On the person's own principle, always: it is asked once, after their Yes, and may be left unanswered. | No generation. Only the operator measurement in `packages/api/src/lib/seen-evaluation.ts`, which counts both answers by what they were about. | Unchanged: still read by no generation. |
+| Signal, **not true** | `feedback` (`target_type = signal`) | Selection (`SELECTION_DISPUTED_MULTIPLIER`), contested pairs, the writer's verdict line. Principles: nothing, so one could be written from it. | As before for the reading, and `signalRefused` (`packages/api/src/lib/signal-refusal.ts`): it is in neither principle path, and no candidate may paraphrase it; a principle already on it loses its support (their words stay, marked; WAKA's sentence is out of view, its row kept, and a yes brings it back); guesses, themes, recall, the graph and introductions leave it out; `/api/signals` marks it `refused`. |
+| **"I hadn't seen that" / "I knew this"** | `feedback.novelty`. On a reading or a signal, only with `WAKA_COHORTS` on. On the person's own principle, always: it is asked once, after their Yes, and may be left unanswered. | No generation. Only the operator measurement in `packages/api/src/lib/seen-evaluation.ts`, which counts both answers by what they were about. | Unchanged: still read by no generation. On screen it is no longer the last thing: see "What a yes leads to", below. |
 | Hunch, **Not quite** with what is closer | `hunches.status = declined`, `hunches.correction` | The next hunch's writer ("declined hunch" beside "what they said instead"). The top of mind: nothing. | Unchanged. |
 | Principle, **Yes** | `feedback` (`value: true`), `principles.held_since` | Makes the row readable (chat context, the document for other AIs). It also asked for a manual refresh, which rewrote the line on the home screen. | Makes the row readable. Asks for no reading. |
 | Principle, **Not quite** (their own wording, `PATCH /api/principles/:id`) | `principles.statement` and `locked_at`; the replaced sentence in `principle_statements` (`reason = minted`) | Their wording was already the one every reader uses, and generation never rewrites a locked row. The proposer saw it as one more held principle, with no sign it was their rewrite. | The proposer reads the latest 3 as "you wrote / they wrote" and is told to write new candidates in their register. |
@@ -1614,9 +1620,9 @@ the steering for that run, never the reading (savepoint; only the error's
 name is logged).
 
 1. **Selection (code, no model).** A signal cited by a refused line, and by
-   no accepted or corrected line, scores `SELECTION_REFUSED_LINE_MULTIPLIER`
+   no accepted line and none put right since that no, scores `SELECTION_REFUSED_LINE_MULTIPLIER`
    (0.7) of itself. A save in the stored pair of a refused line
-   (`ground_save_ids`), and of no accepted or corrected one, costs its pair
+   (`ground_save_ids`), and of no accepted one or one put right since, costs its pair
    `COLLISION_REFUSED_SAVE_WEIGHT` (0.5) each. Nothing is excluded: the
    person refused a sentence, and the save may still be the one that
    matters. A line written before pairs were stored has no stored saves, so
@@ -1639,7 +1645,9 @@ name is logged).
    wording, or at least `REFUSED_PARAPHRASE_MIN_SHARED` (3) shared concrete
    words covering `REFUSED_PARAPHRASE_MIN_OVERLAP` (0.7) of the shorter of
    the two. A match is refused with the code `refused_line`, and the one
-   existing retry is told why. A line in another script than the refused
+   existing retry is told why. When that retry does no better the run ends
+   as "nothing better came": nothing is published, what stands (or the
+   dismissed line's silence) stays, and no job fails or runs again. A line in another script than the refused
    one shares no words and passes: that case is left to the instruction.
    Words already published are refused only when they are the refused line
    itself, so the gate never empties a standing reading over a resemblance.
@@ -1684,6 +1692,47 @@ name is logged).
    `paraphrasesRefusedLine` calls a paraphrase of a refused row to that row
    before any judge call. The person's wording was, and stays, the one
    statement every reader uses.
+6. **A correction is written from again, once** (first-week audit,
+   2026-12-28). `chooseCollision` skipped every pair already used, so what
+   the person put right could not come back: the next line was about
+   something else. Now, when a correction is newer than the live version,
+   the saves under the corrected line (`goBack`: the stored pair, else the
+   ones home showed) are what the lead is written from, whatever the band,
+   the sitting rule or "already said" say. The writer is told they are the
+   saves to go back to and must name exactly those. Same calls, same
+   ceiling. The version that follows uses the turn up, whatever came of it.
+   Two gates hold it: a new line may not paraphrase a corrected one, as it
+   may not a refused one, and may not only hand back their own correction
+   (`onlySaysTheirWords`: at least 0.7 of the new line's concrete words are
+   in it). When nothing passes, a `no_change` version is written and the
+   job is not run again. `GET /api/top-of-mind` sends `closer` beside such
+   a line (`theirWordsFor`), and home says those words with the old line
+   crossed out. The public page, chat, stored questions and drawings leave
+   the old line out. **A pattern said in the first line's place is a line
+   here too** (2026-12-29): `loadPersonAnswers` reads its "Not quite" with
+   the others, so it is one of the corrections the writer is shown and is
+   gone back to once, to the saves home showed under it. It was one verdict
+   among up to 20, and nothing went back.
+7. **What a yes to a principle leads to** (first-week audit, 2026-12-28).
+   After the second answer the same bubble says one more thing, with no
+   model call. First, one of their own inspirations that went another way
+   (`strainingSave`, `packages/web/src/components/PrincipleEvidence.tsx`):
+   only where the sentence was minted with an exception (`unless_when`,
+   which the writer may name only when a cited inspiration shows it, and
+   which `contrastIssue` and the grounding judge both checked), and only when
+   exactly one inspiration under the principle says that exception in its own
+   words. Its row opens the principle's page, where that one stands apart
+   under its own name and Edit takes their wording. Otherwise their next
+   question about it (`chat_openings`), and with none written yet, the chat.
+   *Not built, with its cost.* (a) A question is written only once a
+   principle is held, so right after a first yes there is usually none.
+   Writing it for the one sentence about to be asked is the same single call
+   moved earlier, and is wasted only when the answer is not a yes; it needs
+   the opening reader to accept a sentence still being asked. (b) Few
+   principles carry an exception. Looking for a contrary inspiration for the
+   others needs one new call for each yes: the principle and up to a dozen
+   of the person's own inspirations nearest it, answering with one id and the
+   words that show it, or nothing, and code checking those words are there.
 
 **Spend.** No model call is added anywhere; the lead's calls are what they
 were (two drafts, one critique, one review, the one retry and its review,

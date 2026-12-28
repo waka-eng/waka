@@ -11,7 +11,9 @@
  * the creature says, and no more hunches are written.
  */
 import { profileIsGuest } from './guest-profile.js';
-import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+
+import { signalRefused } from './signal-refusal.js';
 import { hunches, inspirations, profiles, saveReactions, signalEvidence, signals, topOfMindEntries, topOfMinds } from '../db/index.js';
 import type { getDb } from './db.js';
 import { hasSaveMaterial, loadSaveMaterials, renderSaveMaterial } from './save-material.js';
@@ -108,7 +110,7 @@ export async function loadHunchInput(db: Pick<Db, 'select'>, profileId: string):
   const held = await db.select({ signalId: signals.id, statement: signals.statement, inspirationId: signalEvidence.inspirationId })
     .from(signalEvidence).innerJoin(signals, eq(signals.id, signalEvidence.signalId))
     .where(and(eq(signalEvidence.profileId, profileId), eq(signals.profileId, profileId), inArray(signalEvidence.inspirationId, ids),
-      inArray(signals.status, ['emerging', 'active']), isNull(signals.dismissedAt)));
+      inArray(signals.status, ['emerging', 'active']), isNull(signals.dismissedAt), sql`NOT ${signalRefused()}`));
   const bySignal = new Map<string, { statement: string; saveIds: Set<string> }>();
   for (const row of held) {
     if (!row.inspirationId) continue;
@@ -121,10 +123,13 @@ export async function loadHunchInput(db: Pick<Db, 'select'>, profileId: string):
   const declined = await db.select({ body: hunches.body, correction: hunches.correction }).from(hunches)
     .where(and(eq(hunches.profileId, profileId), eq(hunches.status, 'declined')))
     .orderBy(desc(hunches.updatedAt)).limit(2);
+  /* A thought about one of these they put right counts as a guess they did. */
+  const right = await db.select({ body: saveReactions.closerTo, correction: saveReactions.closer }).from(saveReactions)
+    .where(and(eq(saveReactions.profileId, profileId), inArray(saveReactions.inspirationId, ids), isNotNull(saveReactions.closerAt))).orderBy(desc(saveReactions.closerAt)).limit(2);
   return {
     preferredLocale: isSupportedLocale(profile.preferredLocale) ? profile.preferredLocale : 'en-US',
     saves,
-    declined: declined.filter((row): row is { body: string; correction: string } => Boolean(row.correction)),
+    declined: [...declined, ...right].filter((row): row is { body: string; correction: string } => Boolean(row.body && row.correction)),
     kin,
     ...(said.length ? { said } : {}),
   };
@@ -146,7 +151,7 @@ async function theOneThoughtSaid(db: Db, profileId: string, material: HunchInput
   const [only, another] = material.saves;
   if (!only || another || material.declined.length) return null;
   const [{ standingThought }, [row]] = await Promise.all([import('./save-close.js'),
-    db.select({ line: saveReactions.line, cites: saveReactions.connectsTo }).from(saveReactions).where(and(eq(saveReactions.profileId, profileId), eq(saveReactions.inspirationId, only.id))).limit(1)]);
+    db.select({ line: saveReactions.line, cites: saveReactions.connectsTo }).from(saveReactions).where(and(eq(saveReactions.profileId, profileId), eq(saveReactions.inspirationId, only.id), isNull(saveReactions.closerAt))).limit(1)]);
   /* One resting on another save too is not about this one alone: the guess names only what it cites, so it could outlive that save. */
   const body = row && !row.cites.length ? await standingThought(db, profileId, only.id, row) : null;
   if (!body) return null;
@@ -218,15 +223,27 @@ export async function readCurrentHunch(db: Pick<Db, 'select' | 'execute'>, profi
   return { ...row, status: 'pending', asks: opening?.asks ?? [], chatId: chats.get(row.id) ?? null };
 }
 
+/**
+ * WITH ONE INSPIRATION THE EARLY GUESS IS ITS THOUGHT (`theOneThoughtSaid`),
+ * so an answer to either is an answer to both. Called where the thought was
+ * put right on its own page.
+ */
+export async function declineTheSameGuess(tx: Tx, profileId: string, inspirationId: string, line: string, closer: string): Promise<void> {
+  await lockProfileHunches(tx, profileId);
+  await tx.update(hunches).set({ status: 'declined', correction: closer.slice(0, 600), updatedAt: sql`clock_timestamp()` })
+    .where(and(eq(hunches.profileId, profileId), eq(hunches.status, 'pending'), eq(hunches.body, line), sql`${hunches.inspirationIds} = ARRAY[${inspirationId}]::uuid[]`));
+}
+
 /** Signals resting on the cited saves, for Yes to affirm. */
 export async function signalsBehind(db: Pick<Db, 'selectDistinct'>, profileId: string, inspirationIds: string[]): Promise<string[]> {
   if (!inspirationIds.length) return [];
-  /* Never through a save excluded from memory (code review, 2026-11-26). */
+  /* Never through a save excluded from memory (code review, 2026-11-26), and
+     never one they said no to: a yes to a guess is not a yes to that sentence. */
   const rows = await db.selectDistinct({ id: signals.id }).from(signalEvidence)
     .innerJoin(signals, eq(signals.id, signalEvidence.signalId))
     .innerJoin(inspirations, eq(inspirations.id, signalEvidence.inspirationId))
     .where(and(eq(signalEvidence.profileId, profileId), inArray(signalEvidence.inspirationId, inspirationIds), eq(signals.profileId, profileId),
-      eq(inspirations.profileId, profileId), isNull(inspirations.memoryExcludedAt)))
+      eq(inspirations.profileId, profileId), isNull(inspirations.memoryExcludedAt), sql`NOT ${signalRefused()}`))
     .limit(3);
   return rows.map(row => row.id);
 }

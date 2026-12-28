@@ -36,7 +36,7 @@ function insteadOf(entry: Entry, bodies: readonly string[]): Entry | null {
   if (!chosen || !asksOrOffers(entry.body) || asksOrOffers(chosen.text)) return null;
   const id = chosen.signalId ?? chosen.entryId ?? chosen.principleId;
   if (!id) return null;
-  return { ...entry, id, from: chosen.signalId ? 'signal' : chosen.entryId ? 'earlier' : 'principle', body: chosen.text, type: 'pattern', belief: null, prompt: null, states: null, locked: false, pinned: false,
+  return { ...entry, id, from: chosen.signalId ? 'signal' : chosen.entryId ? 'earlier' : 'principle', body: chosen.text, old: chosen.old, type: 'pattern', belief: null, prompt: null, states: null, locked: false, pinned: false,
     citedSignals: entry.citedSignals.filter(row => row.id === id), groundSaves: chosen.groundSaves, asks: [], chatId: null };
 }
 

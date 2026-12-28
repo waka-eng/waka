@@ -41,7 +41,7 @@ import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, closeOverlay, pressHomeBar, type MountedWorld } from './helpers/render-home';
 import { comesToMind, bubbleStayMs, KEPT_STAY_MS, LINE_STAY_MS, lookedEnough, momentSettled, REACTION_WAIT_MS, reactionLooks, savedMoment } from '../src/lib/kept-bubble';
 import { answerSaveReaction, ApiError, deleteInspiration, fetchCloseSaves, fetchHunch, fetchSaveReaction, listClaims, listInspirationReviews, fetchUnsaidReaction, markLinkOpened, markReactionSaid, updateInspiration, type SaveReaction } from '../src/lib/api';
-import { prepareConversationOpening } from '../src/lib/api/conversations';
+import { listConversations, prepareConversationOpening } from '../src/lib/api/conversations';
 import { IDBFactory } from 'fake-indexeddb';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [{ id: 'kept', text: 'Something I kept', daysAgo: 1 }] }));
@@ -522,9 +522,10 @@ it('says the thought about a save made while an early guess stands, with a patte
 });
 
 /* 2026-12-28, founder, of a question with the same question reworded under it:
-   "저걸 왜 눌러야 되는지 사실 감이 안 잡히거든". The row says what the press gives;
-   their question is still what it says. */
-it('a thought with a next question of its own offers more, and the press says that question', async () => {
+   "저걸 왜 눌러야 되는지 사실 감이 안 잡히거든". The row says what the press gives.
+   REPLACED the same day (an audit of a student's first week): "their question is
+   still what it says" put a question they had never seen in their mouth. */
+it('a thought with a next question of its own offers more, and WAKA goes on: nothing is said for them', async () => {
   const thought = 'A mended chair says someone stayed.', asks = ['What did I stay for this year?', 'What would I mend next?'];
   vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'ready', outcome: null, link: null, thought, asks, ask: null });
   world = await mountWorld(FACTS); await settle();
@@ -532,11 +533,14 @@ it('a thought with a next question of its own offers more, and the press says th
   await settle(50, 6);
   expect([...world.container.querySelectorAll('.jar-char-bubble-act')].map(act => act.textContent)).toEqual(['Tell me more']);
   vi.mocked(prepareConversationOpening).mockReturnValue(new Promise(() => {}));
+  vi.mocked(listConversations).mockResolvedValue({ profileId: 'profile-viewer', conversations: [], generationEnabled: true });
   await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click());
   await settle(50, 2);
-  /* the chat opens on that line, with their question already said */
+  /* the chat opens on that line, and WAKA is the one who speaks */
   expect(vi.mocked(prepareConversationOpening).mock.calls[0]?.[1]).toMatchObject({ source: { kind: 'inspiration', id: 'new-save', reaction: true } });
-  const page = world.container.textContent ?? ''; expect(page).toContain(thought); expect(page).toContain(asks[0]);
+  const page = world.container.textContent ?? ''; expect(page).toContain(thought); for (const ask of asks) expect(page).not.toContain(ask);
+  expect(world.container.querySelector('.chat-message[data-role="user"]')).toBeNull(); expect(world.container.querySelector('.chat-waiting')).not.toBeNull();
+  vi.mocked(listConversations).mockImplementation(async profileId => ({ profileId, conversations: [], generationEnabled: false }));
 });
 
 it('a thought that asks is answered: its one row is Answer, and their other question is not one more to read', async () => {
