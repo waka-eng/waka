@@ -1817,5 +1817,14 @@
 /* MEASURED at 844x390 (a phone on its side): stacked, the first question ran
    into WAKA's side. The row is wide there, so they stand next to each other. */
 @media (max-height: 500px) and (min-width: 600px) { .chat-page[data-paper] .chat-asks { flex-flow: row wrap; justify-content: flex-end; } }
+/* MEASURED at 844x390: the talk had 190px and a picture needs 224, so its lit
+   word, the point of it, stood under the question. The drawing is on the left
+   there and the question on the right, so while a picture stands the talk
+   runs down beside the question. */
+@media (max-height: 500px) and (min-width: 600px) {
+  .chat-page[data-paper]:has(.chat-picture > .waka-drawing) .chat-asks { position: relative; z-index: 1; margin-top: calc(-1 * var(--sp-56)); padding-top: 0; pointer-events: none; }
+  .chat-page[data-paper]:has(.chat-picture > .waka-drawing) .chat-ask { background: var(--bg); pointer-events: auto; }
+  .chat-picture > .waka-drawing { padding-bottom: var(--sp-8); }
+}
 
 }
