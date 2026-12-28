@@ -7927,6 +7927,8 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 /* AN EMPTY PLACE IS SAID ONCE, ON THE CENTRE LINE (audit SAV-05,
    2026-12-27), as the empty chats list says it (`chat.css`). */
 .waka-days-card > .waka-over-status.waka-over-empty { margin-block: auto; text-align: center; color: var(--ink-soft); font-size: var(--t-body); }
+/* and its one step stands under it, the bright word (2026-12-28) */
+.waka-over-status.waka-over-empty > button { display: block; margin: var(--sp-16) auto 0; }
 /* The list's last word, where a deleted save went (audit DEL-01). */
 .waka-days-card > .waka-days-trash { margin-top: var(--sp-8); margin-bottom: var(--sp-24); }
 .waka-days-focus {
@@ -8192,6 +8194,10 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 .waka-days-top--held:not(.waka-days-pin) > .waka-over-find {
   align-self: flex-end; width: min(320px, 50%); margin: calc(var(--page-top) - var(--sp-8)) var(--days-gutter) 0 0;
 }
+/* the tags take the same line, up to the glyph or the open field */
+.waka-days-top--held:not(.waka-days-pin) > .waka-tabs { box-sizing: border-box; min-height: var(--sp-44); align-items: center; }
+.waka-days-top--held:not(.waka-days-pin) > .waka-days-find-open + .waka-tabs { margin-top: calc(-1 * var(--sp-44)); margin-inline-end: calc(var(--days-gutter) + var(--sp-44)); }
+.waka-days-top--held:not(.waka-days-pin) > .waka-over-find + .waka-tabs { margin-top: calc(-1 * var(--sp-44) + var(--sp-2)); margin-inline-end: calc(var(--days-gutter) + min(320px, 50%) + var(--sp-16)); }
 .waka-days-top--held > .waka-days-find-open:last-child { margin-bottom: calc(var(--sp-10) - var(--page-top) - var(--sp-44)); }
 .waka-days-top--held:not(.waka-days-pin) > .waka-over-find:last-child { margin-bottom: calc(var(--sp-8) - var(--page-top) - var(--sp-40)); }
 .waka-days-focus + .waka-days-top--held > .waka-days-find-open { margin-top: var(--sp-10); }

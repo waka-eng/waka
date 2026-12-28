@@ -337,7 +337,10 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
         ) : rows.length === 0 && search ? (
           <p className="waka-over-status" role="status">{say("worldChatsNoMatches")}</p>
         ) : rows.length === 0 ? (
-          <p className="waka-over-status">{say("worldChatsEmpty")}</p>
+          /* the empty list gives its one step (founder, 2026-12-28), as the
+             empty saves list does */
+          <p className="waka-over-status waka-over-empty">{say("worldChatsEmpty")}
+            <button type="button" onClick={() => onOpen(null)}>{say("worldConversationNew")}</button></p>
         ) : (
           /* ═══ THE SAME LIST THE ARCHIVE IS ═══════════════════════════
               Founder: "chat and inspirations should have same look and feel

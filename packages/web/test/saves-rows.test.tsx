@@ -232,9 +232,16 @@ it("SAV-05: a search with no result is cleared by the field's x alone, and an em
   expect(host!.querySelector(".waka-over-find-clear"), "the field's x is gone").not.toBeNull();
   act(() => root!.unmount()); host!.remove(); dock!.remove();
   state.rows = [];
-  await mount();
+  /* 2026-12-28 (founder: every place gives a question, a thought or an act):
+     the empty list gives its one step, and it opens the notepad. */
+  const onNewSave = vi.fn();
+  await mount({ onNewSave });
   const empty = host!.querySelector(".waka-over-status.waka-over-empty");
-  expect(empty?.textContent).toBe("아직 저장한 메모가 없어요.");
+  expect(empty?.firstChild?.textContent).toBe("아직 저장한 메모가 없어요.");
+  const step = empty!.querySelector("button")!;
+  expect(step.textContent).toBe("메모 저장하기");
+  act(() => step.click());
+  expect(onNewSave).toHaveBeenCalledTimes(1);
   expect(css("claims")).toMatch(/\.waka-days-card > \.waka-over-status\.waka-over-empty \{[^}]*margin-block: auto;[^}]*text-align: center;/);
 });
 
