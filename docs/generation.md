@@ -2836,6 +2836,16 @@ are deterministic application rules, not separate LLM calls. Current vector rows
 | `SAVE_LINK_MAX_WORDS_EN` | 20 | Longest line why, in English words; longer is refused, never cut |
 | `SAVE_LINK_MAX_KO` | 40 | Longest line why, in Korean characters |
 | `SAME_SITTING_MINUTES` | 30 | An earlier save this near in time is the same sitting and is never linked (the ask's burst window) |
+| `PAIR_MIN_DAYS` | 3 | Days before a save's link may be asked back as a pair to find: a newer one was just shown (`save-pair.ts`, 2026-12-28) |
+| `PAIR_LINKS_READ` | 30 | Newest links that day's pair to find is picked from; no model is asked |
+| `PAIR_OTHERS_READ` | 60 | Newest earlier saves the pair's other card is picked from; with no fair one there is no game |
+| `PAIR_PLAYED_MAX` | 60 | Played pairs one request may name to leave out; the device keeps them, not the server |
+
+**A pair to find (2026-12-28).** `GET /api/inspirations/pair-to-find`
+(`lib/save-pair.ts`) reads one link that stands (`readSaveLink`) and one other
+earlier save that nothing joins to it: no line, no shared signal, no nearness
+of meaning, no word in common. Home asks which of the two goes with the save,
+then says the stored line. It reads only: no model, no write, one a day.
 
 **Right after a save (2026-12-26).** What follows "Saved" is one of the
 person's own earlier saves, shown as that save, with one line why when one
