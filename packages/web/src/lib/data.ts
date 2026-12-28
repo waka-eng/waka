@@ -43,6 +43,7 @@
  *     type.
  */
 
+import { takeHomeReading } from './home-ahead';
 import {
   fetchInspiration,
   fetchInspirationPage,
@@ -485,7 +486,8 @@ export async function loadSignals(profile?: string,includeInspirationIds=false):
 /** HEADQUARTERS. Null is a real state, not an error: a profile with nothing
     synthesized yet has nothing to stand on, and the layout says so in words. */
 export async function loadTopOfMind(profile?: string, signal?: AbortSignal): Promise<TopOfMind | null> {
-  const row = await fetchTopOfMind({ profile }, signal);
+  const row = await takeHomeReading(profile, () => fetchTopOfMind({ profile }, signal));
+  signal?.throwIfAborted();
   return row ? toTopOfMind(row) : null;
 }
 

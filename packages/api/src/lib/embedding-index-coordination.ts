@@ -3,6 +3,7 @@
  * returned provider vector across bounded DB-only commit/reconcile attempts. */
 import {sql} from 'drizzle-orm';
 import type {PostgresJsDatabase} from 'drizzle-orm/postgres-js';
+import {together} from './together.js';
 import {EMBEDDING_2_SPACE} from './embedding-2-space.js';
 import {type EmbeddingIndexPolicy} from './embedding-policy.js';
 
@@ -51,14 +52,13 @@ export interface EmbeddingWorkCommit {
 }
 export async function settleEmbeddingIndexWork(tx:Tx,input:SettleEmbeddingWork,commit:EmbeddingWorkCommit){
  assertSpace(input.space);if(input.outcome==='current'&&!/^[a-f0-9]{64}$/.test(input.inputHash??''))throw new EmbeddingIndexError('identity');
- await tx.execute(sql`SELECT embedding_index_shared_fence(${input.profileId}::uuid)`);
- await commit.prove(tx);
- const [work]=await tx.execute<{requested_version:string;completed_version:string;space:string;active_epoch:string;active_space:string;building_space:string|null}>(sql`SELECT w.requested_version::text,w.completed_version::text,w.space,p.active_epoch::text,p.active_space,p.building_space
+ await together(()=>tx.execute(sql`SELECT embedding_index_shared_fence(${input.profileId}::uuid)`),()=>commit.prove(tx));
+ const held=async()=>{const [work]=await tx.execute<{requested_version:string;completed_version:string;space:string;active_epoch:string;active_space:string;building_space:string|null}>(sql`SELECT w.requested_version::text,w.completed_version::text,w.space,p.active_epoch::text,p.active_space,p.building_space
   FROM embedding_index_work w JOIN profile_embedding_indexes p ON p.profile_id=w.profile_id
   WHERE w.id=${input.workId}::uuid AND w.profile_id=${input.profileId}::uuid FOR UPDATE OF w NOWAIT`);
  if(!work)throw new EmbeddingIndexError('missing');
- if(work.space!==input.space||BigInt(work.requested_version)!==input.version||BigInt(work.active_epoch)!==input.activeEpoch||(work.active_space!==input.space&&work.building_space!==input.space))throw new EmbeddingIndexError('stale');
- await commit.claim?.(tx);
+ if(work.space!==input.space||BigInt(work.requested_version)!==input.version||BigInt(work.active_epoch)!==input.activeEpoch||(work.active_space!==input.space&&work.building_space!==input.space))throw new EmbeddingIndexError('stale');return work;};
+ const [work]=await together(held,()=>commit.claim?.(tx));
  if(BigInt(work.completed_version)>=input.version&&(!commit.current||await commit.current(tx)))return {status:'already_current' as const};
  await commit.write(tx);
  const rows=await tx.execute(sql`UPDATE embedding_index_work SET completed_version=${input.version.toString()}::bigint,completed_input_hash=${input.inputHash},outcome=${input.outcome},failure_code=NULL,updated_at=clock_timestamp()
@@ -100,31 +100,34 @@ export async function reserveEmbeddingIndexAttempt(db:Db,input:{accountId:string
  if(input.manifestHash&&(!Number.isSafeInteger(input.maxRequests)||input.maxRequests!<=0||!Number.isSafeInteger(input.maxInputBytes)||input.maxInputBytes!<=0))throw new EmbeddingIndexError('budget',{cause:'ledger_config_invalid'});
  if(input.manifestHash&&input.maxInputBytes!<input.inputBytes)throw new EmbeddingIndexError('budget',{cause:'cell_exceeds_remaining_bytes'});
  return db.transaction(async tx=>{
-  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${input.manifestHash?'waka.embedding-manifest:'+input.manifestHash:'waka.embedding-attempt:'+input.accountId+':'+input.requestKey},0))`);
-  const [owner]=await tx.execute(sql`SELECT id FROM profiles WHERE id=${input.profileId}::uuid AND account_id=${input.accountId}::uuid`);if(!owner)throw new EmbeddingIndexError('identity');
-  const [prior]=await tx.execute<{id:string;status:string;profile_id:string;space:string;source_kind:string;source_id:string;input_scope:string;input_hash:string;input_bytes:number;manifest_hash:string|null;dispatch_family:string;fresh:boolean;inflight_until:string}>(sql`SELECT *,started_at>clock_timestamp()-interval '30 seconds' AS fresh,(started_at+interval '30 seconds')::text AS inflight_until FROM embedding_index_attempts WHERE account_id=${input.accountId}::uuid AND request_key=${input.requestKey}`);
+  const [,[owner],[prior]]=await together(()=>tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${input.manifestHash?'waka.embedding-manifest:'+input.manifestHash:'waka.embedding-attempt:'+input.accountId+':'+input.requestKey},0))`),
+   ()=>tx.execute(sql`SELECT id FROM profiles WHERE id=${input.profileId}::uuid AND account_id=${input.accountId}::uuid`),
+   ()=>tx.execute<{id:string;status:string;profile_id:string;space:string;source_kind:string;source_id:string;input_scope:string;input_hash:string;input_bytes:number;manifest_hash:string|null;dispatch_family:string;fresh:boolean;inflight_until:string}>(sql`SELECT *,started_at>clock_timestamp()-interval '30 seconds' AS fresh,(started_at+interval '30 seconds')::text AS inflight_until FROM embedding_index_attempts WHERE account_id=${input.accountId}::uuid AND request_key=${input.requestKey}`));
+  if(!owner)throw new EmbeddingIndexError('identity');
   if(prior){if(prior.dispatch_family!==input.family||prior.profile_id!==input.profileId||prior.space!==input.space||prior.source_kind!==input.kind||prior.source_id!==input.sourceId||prior.input_scope!==input.scope||prior.input_hash!==input.inputHash||prior.input_bytes!==input.inputBytes||prior.manifest_hash!==(input.manifestHash??null))throw new EmbeddingIndexError('identity');return {id:prior.id,reserved:false,status:prior.status,fresh:prior.fresh,inflightUntil:prior.inflight_until};}
-  await tx.execute(sql`SELECT embedding_index_shared_fence(${input.profileId}::uuid)`);
-  await checks?.prove(tx);
-  const policy=await readEmbeddingIndexPolicy(tx as Reader,input.profileId);
-  if(policy.activeEpoch!==input.activeEpoch)throw new EmbeddingIndexError('stale');
-  if(input.manifestHash?policy.activeSpace!==input.space&&policy.buildingSpace!==input.space:policy.activeSpace!==input.space)throw new EmbeddingIndexError('identity');
-  const owned=input.kind==='inspiration'
-   ?await tx.execute(sql`SELECT id FROM inspirations WHERE id=${input.sourceId}::uuid AND profile_id=${input.profileId}::uuid`)
-   :input.kind==='review_answer'?await tx.execute(sql`SELECT id FROM review_answers WHERE id=${input.sourceId}::uuid AND profile_id=${input.profileId}::uuid AND deleted_at IS NULL`):await tx.execute(sql`SELECT id FROM signals WHERE id=${input.sourceId}::uuid AND profile_id=${input.profileId}::uuid`);
-  if(owned.length!==1)throw new EmbeddingIndexError('identity');
-  if(input.workId){const [work]=await tx.execute<{requested_version:string}>(sql`SELECT requested_version::text FROM embedding_index_work WHERE id=${input.workId}::uuid AND profile_id=${input.profileId}::uuid AND space=${input.space} AND source_kind=${input.kind} AND source_id=${input.sourceId}::uuid AND input_scope=${input.scope} FOR UPDATE NOWAIT`);if(!work||BigInt(work.requested_version)!==input.workVersion)throw new EmbeddingIndexError('stale');}
+  await together(()=>tx.execute(sql`SELECT embedding_index_shared_fence(${input.profileId}::uuid)`),()=>checks?.prove(tx));
+  const retained=checks?.retainedReceivedIds??[];
+  if(retained.length>12||retained.length&&(input.family!=='discovery'||!/^discovery:[a-f0-9]{64}:\d+:\d+$/.test(input.requestKey)))throw new EmbeddingIndexError('identity');
+  const sameGroup=input.requestKey.split(':').slice(0,2).join(':')+':%';
+  const retainedClause=retained.length?sql`AND NOT (status='received' AND request_key LIKE ${sameGroup} AND id IN (${sql.join(retained.map(id=>sql`${id}::uuid`),sql`, `)}))`:sql``;
+  // One trip, in this order, and judged in it: the policy, the source, the
+  // work row's lock, and only behind that lock the look for another attempt.
   // Recheck AFTER the source/work lock, in this READ COMMITTED reservation.
   // Different manifest/request advisory keys do not serialize one source.
   // This read closes the outer-read-empty race without holding a lock over HTTP.
-  if(input.workId||input.kind==='review_answer'){
-   const retained=checks?.retainedReceivedIds??[];
-   if(retained.length>12||retained.length&&(input.family!=='discovery'||!/^discovery:[a-f0-9]{64}:\d+:\d+$/.test(input.requestKey)))throw new EmbeddingIndexError('identity');
-   const sameGroup=input.requestKey.split(':').slice(0,2).join(':')+':%';
-   const retainedClause=retained.length?sql`AND NOT (status='received' AND request_key LIKE ${sameGroup} AND id IN (${sql.join(retained.map(id=>sql`${id}::uuid`),sql`, `)}))`:sql``;
-   const [other]=await tx.execute<{id:string;status:string;fresh:boolean;inflight_until:string}>(sql`SELECT id,status,started_at>clock_timestamp()-interval '30 seconds' AS fresh,(started_at+interval '30 seconds')::text AS inflight_until FROM embedding_index_attempts WHERE account_id=${input.accountId}::uuid AND profile_id=${input.profileId}::uuid AND space=${input.space} AND source_kind=${input.kind} AND source_id=${input.sourceId}::uuid AND input_scope=${input.scope} AND dispatch_family=${input.family} AND status IN ('reserved','received','unknown') ${retainedClause} ORDER BY started_at,id LIMIT 1`);
-   if(other)return {id:other.id,reserved:false,status:other.status,fresh:other.fresh,inflightUntil:other.inflight_until};
-  }
+  const [policy,owned,workRows,others]=await together(
+   ()=>readEmbeddingIndexPolicy(tx as Reader,input.profileId),
+   ()=>input.kind==='inspiration'
+    ?tx.execute(sql`SELECT id FROM inspirations WHERE id=${input.sourceId}::uuid AND profile_id=${input.profileId}::uuid`)
+    :input.kind==='review_answer'?tx.execute(sql`SELECT id FROM review_answers WHERE id=${input.sourceId}::uuid AND profile_id=${input.profileId}::uuid AND deleted_at IS NULL`):tx.execute(sql`SELECT id FROM signals WHERE id=${input.sourceId}::uuid AND profile_id=${input.profileId}::uuid`),
+   ()=>input.workId?tx.execute<{requested_version:string}>(sql`SELECT requested_version::text FROM embedding_index_work WHERE id=${input.workId}::uuid AND profile_id=${input.profileId}::uuid AND space=${input.space} AND source_kind=${input.kind} AND source_id=${input.sourceId}::uuid AND input_scope=${input.scope} FOR UPDATE NOWAIT`):null,
+   ()=>input.workId||input.kind==='review_answer'?tx.execute<{id:string;status:string;fresh:boolean;inflight_until:string}>(sql`SELECT id,status,started_at>clock_timestamp()-interval '30 seconds' AS fresh,(started_at+interval '30 seconds')::text AS inflight_until FROM embedding_index_attempts WHERE account_id=${input.accountId}::uuid AND profile_id=${input.profileId}::uuid AND space=${input.space} AND source_kind=${input.kind} AND source_id=${input.sourceId}::uuid AND input_scope=${input.scope} AND dispatch_family=${input.family} AND status IN ('reserved','received','unknown') ${retainedClause} ORDER BY started_at,id LIMIT 1`):null);
+  if(policy.activeEpoch!==input.activeEpoch)throw new EmbeddingIndexError('stale');
+  if(input.manifestHash?policy.activeSpace!==input.space&&policy.buildingSpace!==input.space:policy.activeSpace!==input.space)throw new EmbeddingIndexError('identity');
+  if(owned.length!==1)throw new EmbeddingIndexError('identity');
+  if(workRows&&(!workRows[0]||BigInt(workRows[0].requested_version)!==input.workVersion))throw new EmbeddingIndexError('stale');
+  const other=others?.[0];
+  if(other)return {id:other.id,reserved:false,status:other.status,fresh:other.fresh,inflightUntil:other.inflight_until};
   if(input.manifestHash){const [usage]=await tx.execute<{calls:number;bytes:string}>(sql`SELECT count(*)::int AS calls,coalesce(sum(input_bytes),0)::text AS bytes FROM embedding_index_attempts WHERE manifest_hash=${input.manifestHash}`);if(usage.calls>=input.maxRequests!)throw new EmbeddingIndexError('budget',{cause:'ledger_exhausted'});if(BigInt(usage.bytes)+BigInt(input.inputBytes)>BigInt(input.maxInputBytes!))throw new EmbeddingIndexError('budget',{cause:'cell_exceeds_remaining_bytes'});}
   await checks?.claim?.(tx);
   const [row]=await tx.execute<{id:string;status:string}>(sql`INSERT INTO embedding_index_attempts(account_id,profile_id,request_key,dispatch_family,purpose,manifest_hash,space,source_kind,source_id,input_scope,input_hash,input_bytes)

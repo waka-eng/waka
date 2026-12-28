@@ -25,7 +25,7 @@ const net = vi.hoisted(() => ({ organizer: false, takenOut: [] as string[], left
   stepAnswers: [] as string[],
   yes: [] as Array<string | null>, no: 0,
   meetings: [] as Array<{ id: string; with: { profileId: string; name: string; hue: number }; suggestedAt: string; mine: 'keep_talking' | 'not_now' | null; both: boolean }>,
-  answers: [] as string[], empty: [] as string[], many: false, hold: null as null | Promise<void> }));
+  answers: [] as string[], empty: [] as string[], looked: [] as string[], many: false, hold: null as null | Promise<void> }));
 const save = (id: string, text: string, name: string, mine = false, kind: 'image' | null = null) => ({ inspirationId: id, text, kind, saver: { profileId: `p-${name}`, name }, momentId: 'm-1', savedAt: '', mine });
 vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/lib/api/cohorts')>(),
@@ -33,7 +33,7 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
     { profileId: 'p-a', name: '지민 Jimin', hue: 10, organizer: net.organizer, me: true },
     { profileId: 'p-b', name: '학생 B', hue: 200, organizer: !net.organizer, me: false },
   ],
-  listCohortSaves: async (_g: string, momentId: string) => { if (net.hold) await net.hold; return net.many ? ['하나 one', '둘 two', '셋 three', '넷 four', '다섯 five'].map((text, at) => save(`s-${at}`, text, '학생 B')) : net.empty.includes(momentId) ? [] : [save('s-b', '학생 B: small teams 같은 생각', '학생 B'), save('s-mine', '내 것, in the cohort', '지민 Jimin', true)]; },
+  listCohortSaves: async (_g: string, momentId: string) => { net.looked.push(momentId); if (net.hold) await net.hold; return net.many ? ['하나 one', '둘 two', '셋 three', '넷 four', '다섯 five'].map((text, at) => save(`s-${at}`, text, '학생 B')) : net.empty.includes(momentId) ? [] : [save('s-b', '학생 B: small teams 같은 생각', '학생 B'), save('s-mine', '내 것, in the cohort', '지민 Jimin', true)]; },
   readCohortAfter: async (_groupId: string, momentId: string) => momentId === 'm-1'
     ? { ended: true, mine: [{ inspirationId: 's-mine', text: '내 것, in the cohort', quote: 'small teams learn faster', quoteKo: '작은 팀이 더 빨리 배워요', alsoBy: [{ profileId: 'p-b', name: '학생 B', hue: 200 }] }, { inspirationId: 's-time', text: '', alsoBy: [] }], others: [save('s-b', '학생 B: small teams 같은 생각', '학생 B'), save('s-photo', '', '학생 B', false, 'image')] }
     : { ended: false, mine: [], others: [] },
@@ -66,7 +66,7 @@ const moments = [
 let host: HTMLDivElement, root: Root, left = 0;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  Object.assign(net, { organizer: false, takenOut: [], left: [], forgot: 0, pod: { optedIn: false, city: null, pod: null }, yes: [], no: 0, meetings: [], answers: [], stepAnswers: [], empty: [], many: false, hold: null }); left = 0;
+  Object.assign(net, { organizer: false, takenOut: [], left: [], forgot: 0, pod: { optedIn: false, city: null, pod: null }, yes: [], no: 0, meetings: [], answers: [], stepAnswers: [], empty: [], looked: [], many: false, hold: null }); left = 0;
   vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-01-24T08:00:00+09:00'));
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
@@ -325,4 +325,16 @@ it('with no talks set the page says so and gives the one thing to do; an ended t
   await open();
   await click(row('m-2'));
   expect(host.querySelector('[data-talk-empty]')?.textContent).toBe('이 강연에서 함께 둔 게 아직 없어요. 기억나는 한마디를 저장해 보세요.');
+});
+
+/* WAITED FOR ONCE (2026-12-28): the page looked at the latest talk, waited,
+   then the one before it, waited, then the one before that. */
+it('the talks it may open on are all asked for at once, and the latest with something in it is still the one opened', async () => {
+  vi.mocked(Date.now).mockReturnValue(Date.parse('2027-01-24T20:00:00+09:00'));
+  let release!: () => void; net.hold = new Promise<void>((done) => { release = done; }); net.empty = ['m-2'];
+  await act(async () => root.render(<CohortPlace cohortId="c" moments={moments} timezone="Asia/Seoul" locale="en-US" onLeft={() => undefined} />)); await settle();
+  expect(net.looked).toEqual(['m-2', 'm-1']);
+  expect(host.textContent).not.toContain('small teams');
+  await act(async () => { release(); }); await settle();
+  expect(host.textContent).toContain('small teams');
 });

@@ -23,6 +23,8 @@ Reconnecting and reloading only READ `GET /inspirations/save-requests/:id`; it a
 Only **this tab's own saves** are ever re-sent: request ids created by `start()` are kept per tab in
 `sessionStorage` (survives a reload of that tab, nothing else), snapshotted at first mount.
 
+- **A first send** (2026-12-28) goes at the press: that the server honors a save's id is asked while the
+  words are being written (`prepare()`), once a page. Not known yet, it is asked first, as every re-send is.
 - **First page load** reads this tab's own journal from disk and re-POSTs it, same id and body.
   Effect re-runs (`enabled`/`prefix` changes) only read; one after a POST was issued never re-POSTs.
 - **`online`** re-POSTs this tab's own pending journal under the same id.
