@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { answerInWords, answerSaveReaction, fetchCloseSaves, fetchSaveReaction, markDrawingSeen, markLinkOpened, markReactionSaid, type CloseSave, type SaveLink, type SaveReaction, type SaveReactionAsk } from '../lib/api';
+import { fetchCloseSaves, fetchSaveReaction, markDrawingSeen, markLinkOpened, markReactionSaid, type CloseSave, type SaveLink, type SaveReaction } from '../lib/api';
 import { getWhoElse, type ApiWhoElsePerson } from '../lib/api/cohorts';
 import { inACohort } from '../lib/cohort-membership';
 import { momentSettled, reactionLooks, savedMoment } from '../lib/kept-bubble';
@@ -13,7 +13,7 @@ import { WhoElse } from './WhoElse';
 
 /** `link`: the ONE earlier save this one connects with, and the line why
     when one stood. `first`: nothing like it had been saved before. */
-type Became = { link: SaveLink | null; thought: string | null; first: boolean; ask: SaveReactionAsk | null; close: CloseSave[] };
+type Became = { link: SaveLink | null; thought: string | null; first: boolean; close: CloseSave[] };
 
 /** What a save became, read from the server. `fresh`: just made, so what it
     comes to is looked for as it is written, and `looking` holds the earlier
@@ -43,7 +43,7 @@ function useBecame(id: string, profileId: string | null, fresh: boolean): { read
         : !fresh && answer?.link ? answer.link : null;
       const close = fresh ? [] : await fetchCloseSaves(id, scope, controller.signal).catch(() => [] as CloseSave[]);
       /* Said once, whole: nothing is added under what they are reading. */
-      if (!controller.signal.aborted) setBecame({ id, looking: null, read: { link, thought: moment?.kind === 'thought' ? moment.line : null, first: moment?.kind === 'first', ask: moment?.kind === 'ask' ? moment.ask : null,
+      if (!controller.signal.aborted) setBecame({ id, looking: null, read: { link, thought: moment?.kind === 'thought' ? moment.line : null, first: moment?.kind === 'first',
         close: close.filter(row => row.id !== link?.save.id) } });
     })();
     return () => controller.abort();
@@ -150,15 +150,12 @@ export function SavedMoment({ id, profileId, locale, people, onStands }: {
  * reads start with the press, beside the read of the words, and nothing shows
  * until the words stand, so nothing moves under them (2026-12-28).
  *
- * With `follow` (Back to you) the earlier save opens on its own page, and
- * WAKA's question about the save can be answered in one press or in their own
- * words (never beside an earlier save: one thing). An unanswered question costs nothing. What a save says the moment it
- * is made is `SavedMoment`, below.
+ * What a save says the moment it is made is `SavedMoment`, above.
  */
-export function SaveBecame({ id, profileId, locale, onOpen, follow = false, asks = true, stands = true, pictures }: { id: string; profileId: string | null; locale: SupportedLocale; onOpen?: (id: string) => void; follow?: boolean; /** False while something else on the page asks. */ asks?: boolean; /** False while the page's own words are not there yet. */ stands?: boolean;
+export function SaveBecame({ id, profileId, locale, onOpen, stands = true, pictures }: { id: string; profileId: string | null; locale: SupportedLocale; onOpen?: (id: string) => void; /** False while the page's own words are not there yet. */ stands?: boolean;
   /** Their own page of it: what a line or a principle in the drawing opens, and the chat its question begins. */ pictures?: { open?: (from: DrawnFrom) => void; ask?: (sentence: string, question: string) => void } }) {
   const { read } = useBecame(id, profileId, false);
-  const drawn = useSaveDrawing(id, Boolean(pictures) && !follow, stands);
+  const drawn = useSaveDrawing(id, Boolean(pictures), stands);
   const drawing = useMemo(() => drawn.drawing && drawable(drawn.drawing.spec, new Map(drawn.drawing.from.map(row => [row.thing, row.kind]))) ? drawn.drawing : null, [drawn.drawing]);
   /* Who else is read on its own, so the line and the readings never wait on it. */
   const [whoElse, setWhoElse] = useState<{ id: string; people: ApiWhoElsePerson[] } | null>(null);
@@ -172,14 +169,14 @@ export function SaveBecame({ id, profileId, locale, onOpen, follow = false, asks
     return () => controller.abort();
   }, [id, profileId]);
   const who = whoElse?.id === id ? whoElse.people : [];
-  if (!stands || !read || (!drawing && !drawn.making && !read.link && !read.thought && !read.close.length && !who.length && !(follow && asks && read.ask))) return null;
+  if (!stands || !read || (!drawing && !drawn.making && !read.link && !read.thought && !read.close.length && !who.length)) return null;
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const { link } = read;
   /* On an opened save an earlier one with nothing said about it is one of the close ones. */
-  const alone = !follow && link && (!link.why || drawing) ? link : null;
+  const alone = link && (!link.why || drawing) ? link : null;
   const inIt = new Set(drawing?.from.map(row => row.id));
   /* Under the drawing, and only once it is settled whether there is one: nothing moves. */
-  const close = follow || drawn.coming ? [] : (alone ? [alone.save, ...read.close] : read.close).filter(row => !inIt.has(row.id));
+  const close = drawn.coming ? [] : (alone ? [alone.save, ...read.close] : read.close).filter(row => !inIt.has(row.id));
   return (
     <section className="waka-became" aria-label={say('worldNoteBecame')}>
       {drawing ? <ThoughtDrawing key={id} spec={drawing.spec} from={drawing.from} sentence={drawing.sentence} question={drawing.question} first={drawing.first}
@@ -189,7 +186,7 @@ export function SaveBecame({ id, profileId, locale, onOpen, follow = false, asks
         : read.thought ? <p className="waka-back-reading-line" data-line lang={textLang(read.thought)}>{read.thought}</p> : null}
       {/* Nothing of WAKA's to stand in its place meanwhile: its lights, as wherever it is looking. */}
       {drawn.making && !read.thought && !(link && !alone) ? <span className="waka-saved-looking" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span><span className="sr-only">{say('worldBubbleLooking')}</span></span> : null}
-      {link && !alone ? <Linked of={id} link={link} profileId={profileId} locale={locale} onOpen={onOpen} still={!follow && !onOpen} /> : null}
+      {link && !alone ? <Linked of={id} link={link} profileId={profileId} locale={locale} onOpen={onOpen} still={!onOpen} /> : null}
       {close.length ? (
         <div className="waka-became-part">
           <span className="waka-became-what">{say('worldNoteBecameClose')}</span>
@@ -204,49 +201,6 @@ export function SaveBecame({ id, profileId, locale, onOpen, follow = false, asks
         </div>
       ) : null}
       {drawn.coming ? null : <WhoElse people={who} locale={locale} />}
-      {follow && asks && read.ask ? <Question key={id} id={id} profileId={profileId} locale={locale} ask={read.ask} /> : null}
     </section>
-  );
-}
-
-/** WAKA's question about the save: one press, or their own words. */
-function Question({ id, profileId, locale, ask }: { id: string; profileId: string | null; locale: SupportedLocale; ask: SaveReactionAsk }) {
-  const say = (key: Parameters<typeof t>[1]) => t(locale, key);
-  const [picked, setPicked] = useState<number | null>(null);
-  const [writing, setWriting] = useState(false);
-  const [words, setWords] = useState('');
-  const [said, setSaid] = useState<string | null>(null);
-  const scope = profileId ? { profile: profileId } : {};
-  const pick = (at: number) => {
-    setPicked(at);
-    /* Not saved: the answers are offered again, nothing else is said. */
-    void answerSaveReaction(id, at, scope).catch(() => setPicked(null));
-  };
-  const add = async () => {
-    const answer = words.trim();
-    if (!answer) return;
-    setSaid(answer);
-    try { await answerInWords(id, ask.question, answer, scope); setWriting(false); setWords(''); }
-    catch { setSaid(null); /* the words are still in the field; pressing again is the retry */ }
-  };
-  if (said && !writing) return <p className="waka-became-said" data-said lang={textLang(said)}>{said}</p>;
-  if (writing) return (
-    <form className="waka-became-more" onSubmit={event => { event.preventDefault(); void add(); }}>
-      <input className="field-input" autoFocus value={words} maxLength={2_000} lang={textLang(words)} data-more
-        aria-label={say('backSayMore')} placeholder={say('backSayMore')} onChange={event => setWords(event.target.value)} />
-      <button type="submit" className="waka-back-act" data-act="add-more" disabled={!words.trim() || said !== null}>{say('backSayMoreKeep')}</button>
-    </form>
-  );
-  return (
-    <div className="waka-became-part" data-ask>
-      <span className="waka-became-question" lang={textLang(ask.question)}>{ask.question}</span>
-      <div className="waka-back-reading-row">
-        {ask.options.map((option, at) => (picked === null || picked === at ? (
-          <button key={option} type="button" className="waka-back-act" data-answer={at} aria-pressed={picked === at} disabled={picked !== null}
-            lang={textLang(option)} onClick={() => pick(at)}>{option}</button>
-        ) : null))}
-        {picked === null ? <button type="button" className="waka-back-act" data-act="say-more" onClick={() => setWriting(true)}>{say('worldAskSomethingElse')}</button> : null}
-      </div>
-    </div>
   );
 }

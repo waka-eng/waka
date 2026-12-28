@@ -392,12 +392,6 @@ export type CloseSavesBeside = { saves: CloseSave[]; own?: OwnShown };
 export async function fetchCloseSaves(id: string, options: ProfileScoped = {}, signal?: AbortSignal): Promise<CloseSave[]> {
   return (await getJson<{ saves: CloseSave[] }>(apiPath(`/inspirations/${encodeURIComponent(id)}/close${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), "Failed to read what this is close to", signal)).saves ?? [];
 }
-/** More about a save in the person's own words, said back to WAKA's line or
-    question: kept on the save, and read with it from then on. */
-export async function answerInWords(id: string, question: string, answer: string, options: ProfileScoped = {}): Promise<void> {
-  await postJson(apiPath(`/inspirations/${encodeURIComponent(id)}/reflections${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), { question, answer }, "Failed to keep the answer");
-}
-
 /** A line that landed after the person moved on: the newest not yet said
     (founder, 2026-11-28). `text` is the save's own words, maybe empty. */
 export type UnsaidReaction = { inspirationId: string; text: string; link?: SaveLink | null; thought?: string; asks?: string[]; ask?: SaveReactionAsk | null; own?: OwnShown };

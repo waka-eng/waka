@@ -266,9 +266,25 @@
 @keyframes jar-bubble-bridge { 0% { opacity: 0.15; } 28% { opacity: 1; } 100% { opacity: 0.55; } }
 @keyframes jar-bubble-bridge-b { 0% { opacity: 0.15; } 28% { opacity: 1; } 100% { opacity: 0.55; } }
 @keyframes jar-bubble-bridge-out { to { opacity: 0; } }
-.jar-char-bubble-acts, .jar-char-bubble-act { position: relative; }
-/* No tinted box under a pointer: the line comes up in light, as a press does. */
-.jar-char-bubble-act:hover:not(:disabled) { box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 60%, transparent); }
+/* The acts under the words: a hairline that fades at both ends, a divider
+   that fades top and bottom, no rule drawn edge to edge. */
+.jar-char-bubble-acts { position: relative; border-top: 0; }
+.jar-char-bubble-acts::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, transparent,
+    color-mix(in srgb, var(--waka-on-light) 12%, transparent) 22%,
+    color-mix(in srgb, var(--waka-on-light) 12%, transparent) 78%, transparent);
+}
+.jar-char-bubble-act { position: relative; color: color-mix(in srgb, var(--waka-on-light) 72%, transparent); }
+.jar-char-bubble-act:first-child { border-bottom-left-radius: 28px; }
+.jar-char-bubble-act:last-child { border-bottom-right-radius: 28px; }
+.jar-char-bubble-act + .jar-char-bubble-act { border-left: 0; }
+.jar-char-bubble-act + .jar-char-bubble-act::before {
+  content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 1px; pointer-events: none;
+  background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--waka-on-light) 12%, transparent), transparent);
+}
+/* No tinted box under a pointer: the words come up in ink, as a press does. */
+.jar-char-bubble-act:hover:not(:disabled) { background: none; color: color-mix(in srgb, var(--waka-on-light) 92%, transparent); }
 /* The bubble's words, softened: the board's 1.5 leading, balanced lines. */
 .jar-char-bubble-reading,
 .jar-char-bubble-body :is(p, h1) { line-height: 1.5; letter-spacing: -0.005em; text-wrap: balance; }
