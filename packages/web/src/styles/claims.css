@@ -2265,9 +2265,10 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
    sentence; a trouble beside a list keeps its line at the edge. */
 .waka-over-status.waka-over-empty[role="alert"] { text-align: center; color: var(--ink-soft); font-size: var(--t-body); }
 /* Principles' column is as tall as what it holds, so its line takes the
-   page's own height to stand on the same middle. */
-.waka-over--principles > .waka-over-status.waka-over-empty[role="alert"] {
-  display: grid; align-content: center; min-height: calc(100dvh - var(--bar-bottom) - var(--bar-height) - var(--sp-56));
+   page's own height to stand on the same middle. Its waiting too: in the
+   corner, "Loading…" was drawn under the "<". */
+.waka-over--principles > .waka-over-status.waka-over-empty {
+  display: grid; place-content: center; min-height: calc(100dvh - var(--bar-bottom) - var(--bar-height) - var(--sp-56));
 }
 /* "Close in meaning": the line between the saves the words found and the
    ones near the query in meaning, set apart from both by air. */
@@ -2662,6 +2663,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
   width: min(24rem, 100%);
   padding: var(--sp-20) var(--sp-24) var(--sp-24);
   border-radius: var(--waka-r-surface);
+  text-align: start; /* a pattern of two lines stood centred over ones of one line */
   /* LIGHT, NOT A SLAB. A flat fill of any alpha on this ground reads as a
      grey box — the founder's own words for exactly that, about the claim
      card: "that gray box is so ugly." So the card is only a glow, centred and
