@@ -140,8 +140,8 @@ it('opens straight into the words, under the moment and the way back',async()=>{
   const fields = [...host.querySelectorAll('textarea')];
   expect(fields.map(field => field.getAttribute('aria-label'))).toEqual(['Save an inspiration']);
   /* This page opens with a photo on it, which leads; the words are invited
-     under it (an empty page says "What stayed with you?"). */
-  expect(fields.map(field => field.getAttribute('placeholder'))).toEqual(['Say something about it']);
+     under it (an empty page says "Save an inspiration"). */
+  expect(fields.map(field => field.getAttribute('aria-placeholder'))).toEqual(['Say something about it']);
   expect(document.activeElement).toBe(fields[0]);
   expect(props.onSubmit).not.toHaveBeenCalled();
 });
@@ -518,7 +518,7 @@ it('starts as a quick paper and opens into the page as it grows, and stays open'
   const first = host.querySelector<HTMLTextAreaElement>('textarea.waka-compose-field')!;
   expect(first.value, 'the first line stands in a field of its own').toBe('A first line\none\ntwo');
   expect(first.className).toContain('waka-compose-field--text');
-  expect(first.getAttribute('placeholder'), 'the page asks for a title').toBeNull();
+  expect(first.getAttribute('aria-placeholder'), 'the page asks for a title').toBeNull();
   expect(first.getAttribute('aria-label'), 'the page labels a title').toBe('Save an inspiration');
   expect(host.innerHTML, 'something asks for or names a title').not.toMatch(/[Gg]ive it a title|aria-label="Title"/);
 });

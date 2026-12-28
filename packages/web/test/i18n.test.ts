@@ -117,9 +117,14 @@ describe("i18n catalog", () => {
       "en-US": [/top.of.mind/i, /\bKept\b/, /(?<!\{)\bnotes?\b(?! ·)(?!\})/i, /\bKeep (?:a|as|from|in|this note)\b/, /\bsignals?\b/i, /\bclaims?\b/i, /\barchive\b/i, /\bCould not\b/, /\bFailed to\b/, /Please try again/],
       "ko-KR": [/탑 오브|톱 오브/, /영감/, /시그널|신호/, /보물상자/, /니다[.!?]?$/m, /당신/, /메모리/, /노트(?!북)/, /간직/, /리뷰/, /남기기|남겼어요|남기지|남길|남긴/, /초안/, /드릴게요|드려요|드리고|드릴 /, /작성한/, /바탕이 된/],
     } as const;
+    /* THE FOUNDER'S EXCEPTION (2026-12-28: "그냥 영감 저장 이렇게만 해"): the
+       hint in an empty save field, those words exactly and nowhere else. */
+    const FOUNDER_SAID: Record<string, string> = Object.fromEntries(
+      ["worldKeepPlaceholderMine", "worldKeepPlaceholderTouch", "worldMomentPlaceholder", "worldComposeBodyPlaceholder"].map((key) => [key, "영감 저장"]));
     const offenders: string[] = [];
     for (const locale of supportedLocaleValues) {
       for (const [key, value] of Object.entries(messageCatalogs[locale])) {
+        if (locale === "ko-KR" && FOUNDER_SAID[key] === value) continue;
         for (const word of RETIRED[locale]) {
           if (typeof value === "string" && word.test(value)) offenders.push(`${locale} ${key}: "${value.slice(0, 60)}" (${word})`);
         }

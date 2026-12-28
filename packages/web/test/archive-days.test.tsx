@@ -53,10 +53,13 @@ const state = vi.hoisted(() => ({
   reads: [] as Array<string | undefined>,
   /* The server's search (a tag): pages read with `s<n>`. */
   searchPages: [] as Array<Array<Record<string, unknown>>>,
+  /* When set, the server's search answers only once this settles. */
+  searchGate: null as null | Promise<void>,
 }));
 vi.mock('../src/lib/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/api')>()),
   fetchInspirationPage: async (options: { cursor?: string }) => {
+    await state.searchGate;
     const at = options.cursor ? Number(options.cursor.slice(1)) : 0;
     const page = state.searchPages[at] ?? [];
     const rows = page.map(row => ({ id: row.id, textPreview: row.preview, kind: null, source: 'human', createdAt: new Date(row.capturedMs as number).toISOString(), updatedAt: new Date(row.capturedMs as number).toISOString(), attachmentSummary: [], reflectionCount: 0, category: row.category }));
@@ -106,7 +109,7 @@ let host: HTMLDivElement, root: Root;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
-  state.older = null; state.olderGate = null; state.pages = null; state.reads = []; state.searchPages = [];
+  state.older = null; state.olderGate = null; state.pages = null; state.reads = []; state.searchPages = []; state.searchGate = null;
   ends.length = 0; endInView.value = false;
   vi.stubGlobal('IntersectionObserver', EndWatch);
   vi.setSystemTime(new Date(2026, 10, 30, 15));
@@ -309,6 +312,18 @@ describe('reading on as the thread nears its end (code review, 2026-11-30)', () 
     await act(async () => [...host.querySelectorAll<HTMLButtonElement>('.waka-tab')].find(tab => tab.textContent === 'Walks')!.click());
     for (let turn = 0; turn < 20 && !host.querySelector('[data-month="2026-10"]'); turn += 1) await act(async () => { await new Promise(go => setTimeout(go, 50)); });
     expect(month('2026-10'), 'one row under the tag, the end in view, and the older month never came').not.toBeNull();
+  });
+
+  /* Founder, 2026-12-28, of a pressed tag: an empty sheet and three lights. */
+  it('shows the saves it already holds under a pressed tag, before the server answers', async () => {
+    state.rows = state.rows.map((row, at) => ({ ...row, category: at === 6 ? 'Walks' : 'Work' }));
+    state.searchGate = new Promise(() => {});
+    await show();
+    await act(async () => [...host.querySelectorAll<HTMLButtonElement>('.waka-tab')].find(tab => tab.textContent === 'Walks')!.click());
+    await settle();
+    expect(host.querySelector('.waka-over-wait'), 'a tag with saves on hand waited behind the lights').toBeNull();
+    expect(host.textContent).toContain('Words of nov-29');
+    expect(host.textContent, 'a save outside the tag stayed').not.toContain('Words of oct-12');
   });
 });
 
