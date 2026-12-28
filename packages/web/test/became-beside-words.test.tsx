@@ -16,10 +16,11 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Archive } from './helpers/archive';
+import en from '../src/lib/i18n/messages/en-US.json';
 
 const THOUGHT = 'An oven lit that early wakes the street.', ASKS = 'Who is it lit for?', WORDS = 'The baker on our street starts the ovens before anyone is awake.';
 const row = { id: 'oven', preview: WORDS, capturedMs: Date.UTC(2026, 9, 8), category: null, attachments: [] };
-const reads = vi.hoisted(() => ({ reaction: vi.fn(), close: vi.fn(), open: vi.fn(), words: vi.fn(), ask: vi.fn() }));
+const reads = vi.hoisted(() => ({ reaction: vi.fn(), close: vi.fn(), open: vi.fn(), words: vi.fn(), ask: vi.fn(), notQuite: vi.fn() }));
 vi.mock('../src/lib/data', async (importOriginal) => ({ ...await importOriginal<typeof import('../src/lib/data')>(),
   loadInspirations: async () => ({ inspirations: [row], total: 1, short: false }), loadInspiration: (...args: unknown[]) => reads.words(...args) }));
 vi.mock('../src/lib/api', async (importOriginal) => ({ ...await importOriginal<typeof import('../src/lib/api')>(),
@@ -36,7 +37,7 @@ beforeEach(async () => {
   reads.close.mockResolvedValue([]); reads.open.mockResolvedValue({ phase: 'none' });
   reads.words.mockImplementation(() => new Promise((done, refuse) => { arrive = () => done({ ...row, text: WORDS, reflections: [] }); fail = () => refuse(new Error('gone')); }));
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
-  await act(async () => root.render(<Archive locale="en-US" title="Inspirations" onBack={() => undefined} onDrawn={{ open: () => undefined, ask: reads.ask }} />)); await settle();
+  await act(async () => root.render(<Archive locale="en-US" title="Inspirations" onBack={() => undefined} onDrawn={{ open: () => undefined, ask: reads.ask, notQuite: reads.notQuite }} />)); await settle();
   await act(async () => host.querySelector<HTMLButtonElement>('.waka-list-row')!.click()); await settle();
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
@@ -64,4 +65,13 @@ it('asks what comes next under a written thought, and begins the chat on that th
   expect(next?.textContent, 'the thought was the end of the page').toBe(ASKS);
   await act(async () => next!.click());
   expect(reads.ask).toHaveBeenCalledWith({ id: 'oven', text: WORDS, sentence: THOUGHT, question: ASKS, drawn: false });
+});
+
+it('lets them call the thought wrong from the \u22ef, naming the very sentence that stands there', async () => {
+  await act(async () => arrive()); await settle();
+  await act(async () => host.querySelector<HTMLButtonElement>('.jar-note-actions-trigger')!.click());
+  const wrong = [...host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(row => row.textContent === en.worldReadingNotQuite);
+  expect(wrong, 'an inspiration\'s own thought could not be called wrong').toBeTruthy();
+  await act(async () => wrong!.click());
+  expect(reads.notQuite).toHaveBeenCalledWith({ id: 'oven', line: THOUGHT });
 });

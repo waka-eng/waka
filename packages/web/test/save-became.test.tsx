@@ -141,3 +141,15 @@ it("keeps a close save from leaving unsaved words behind", async () => {
   expect(became()?.querySelector("button"), "a press that would drop the edit").toBeNull();
   expect([...became()!.querySelectorAll("[data-linked-save] .waka-list-lead")].map(item => item.textContent)).toEqual([rows.bakery.preview, rows.boat.preview]);
 });
+
+/* FIRST-WEEK AUDIT, 2026-12-28: they said what is closer. */
+it("shows their words where the line was, the line crossed out over them, and asks nothing of it again", async () => {
+  const notQuite = vi.fn();
+  reads.reaction.mockResolvedValue({ ...linked("They remember who comes."), old: "Both are built by hand." });
+  await open("A cabin", { onDrawn: { open: vi.fn(), ask: vi.fn(), notQuite } });
+  expect(became()?.querySelector("del")?.textContent).toBe("Both are built by hand.");
+  expect(became()?.querySelector("[data-line]")?.textContent).toBe("They remember who comes.");
+  expect(became()?.querySelector(".waka-drawing-ask")).toBeNull();
+  await act(async () => host.querySelector<HTMLButtonElement>(".jar-note-actions-trigger")!.click());
+  expect([...host.querySelectorAll('[role="menuitem"]')].map(row => row.textContent)).not.toContain("Not quite");
+});

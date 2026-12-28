@@ -52,6 +52,8 @@ export interface LineContent {
   aside?: { label: string; run: () => void };
   /** "Not quite" and Share, behind the ⋯. */
   acts?: readonly LineAct[];
+  /** What WAKA said of an inspiration (the id is that one): the sentence "Not quite" answers. */
+  saidOf?: string | null;
   /** The line can be put in their own words. */
   edit?: ReadingDetailActions;
   /** A PRINCIPLE (founder, 2026-12-28, of the opened card: "this is also too

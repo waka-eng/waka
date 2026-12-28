@@ -36,7 +36,7 @@ import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { readGenerationRevision, assertGenerationRevision } from "./generation-revision.js";
 import { personalEntryReadable, personalSignalReadable, projectPersonalEntries } from "./personal-output.js";
 import { feedbackWordingCurrent } from './feedback-revisions.js';
-import { acceptedLeadHold, answerLineKey, loadPersonAnswers, onlySaysTheirWords, paraphrasesRefusedLine, ANSWER_LINE_CHARS, ANSWER_PROMPT_LINES, NO_ANSWERS, SELECTION_REFUSED_LINE_MULTIPLIER, type AcceptedLeadHold, type PersonAnswers } from './person-answers.js';
+import { acceptedLeadHold, answerLineKey, loadPersonAnswers, onlySaysTheirWords, paraphrasesRefusedLine, ANSWER_LINE_CHARS, ANSWER_PROMPT_LINES, NO_ANSWERS, SELECTION_REFUSED_LINE_MULTIPLIER, withSaveCorrections, type AcceptedLeadHold, type PersonAnswers } from './person-answers.js';
 import { assertSignalSupportSettled, loadSignalStatementRevisions } from './signal-support-state.js';
 import { BackgroundJobHeldError } from './background-job-hold.js';
 
@@ -1568,7 +1568,7 @@ export async function refreshTopOfMindForProfile(
        this run, never the reading. Only the error's name is logged. */
     let answers: PersonAnswers = NO_ANSWERS;
     {
-      try { answers = await tx.transaction(savepoint => loadPersonAnswers(savepoint as unknown as WakaTx, input.profileId, now)); }
+      try { answers = await tx.transaction(async savepoint => { const db = savepoint as unknown as WakaTx; return withSaveCorrections(db, input.profileId, await loadPersonAnswers(db, input.profileId, now), now); }); }
       catch (error) { console.warn('[top-of-mind] answers unavailable', JSON.stringify({ error: error instanceof Error ? error.name : 'unknown' })); }
     }
     const selection = await selectSignals(tx, input.profileId, now, revision.embeddingPolicy, boundary?.createdAt, answers.refusedSignalIds);

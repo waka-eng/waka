@@ -61,7 +61,7 @@
  */
 import { and, desc, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
 
-import { feedback, inspirations, topOfMindEntries, topOfMindEntrySignals, topOfMinds } from '../db/index.js';
+import { feedback, inspirations, saveReactions, topOfMindEntries, topOfMindEntrySignals, topOfMinds } from '../db/index.js';
 import type { getDb } from './db.js';
 import type { SupportedLocale } from './locales.js';
 import { personalEntryReadable } from './personal-output.js';
@@ -352,4 +352,24 @@ export async function theirWordsFor(db: Db, profileId: string, rows: ReadonlyArr
   const latest = new Map<string, (typeof said)[number]>();
   for (const row of said) if (!latest.has(row.body)) latest.set(row.body, row);
   return new Map([...latest].flatMap(([body, row]) => row.value === 'partly' && row.words?.trim() ? [[body, row.words.trim()] as const] : []));
+}
+
+/**
+ * A THOUGHT ABOUT A SAVE THEY PUT RIGHT COUNTS AS A LINE THEY PUT RIGHT
+ * (first-week audit, 2026-12-28): the writer reads it with the others, and
+ * when that thought joined two saves, the next writing goes back to them once.
+ */
+export async function withSaveCorrections(db: Db, profileId: string, answers: PersonAnswers, now: Date): Promise<PersonAnswers> {
+  const rows = await db.select({ before: saveReactions.closerTo, after: saveReactions.closer, at: saveReactions.closerAt, id: saveReactions.inspirationId, joined: saveReactions.connectsTo })
+    .from(saveReactions).innerJoin(inspirations, and(eq(inspirations.profileId, saveReactions.profileId), eq(inspirations.id, saveReactions.inspirationId)))
+    .where(and(eq(saveReactions.profileId, profileId), isNull(inspirations.memoryExcludedAt), gte(saveReactions.closerAt, new Date(now.getTime() - ANSWER_WINDOW_DAYS * MS_PER_DAY))))
+    .orderBy(desc(saveReactions.closerAt)).limit(ANSWER_PROMPT_LINES);
+  const said = rows.flatMap(row => row.before && row.after && row.at ? [{ ...row, before: row.before, after: row.after, at: row.at }] : []);
+  if (!said.length) return answers;
+  const joined = said.find(row => row.joined.length > 0), goBack = joined && (!answers.goBack || joined.at > answers.goBack.at)
+    ? { before: joined.before, at: joined.at, saveIds: [joined.id, joined.joined[0]!], signalIds: [] } : answers.goBack;
+  /* The newest of each, in turn: neither kind keeps the other out. */
+  const mine = said.map(({ before, after }) => ({ before, after })), corrections: PersonAnswers['corrections'] = [];
+  for (let at = 0; at < ANSWER_PROMPT_LINES; at += 1) corrections.push(...[answers.corrections[at], mine[at]].filter(row => row !== undefined));
+  return { ...answers, corrections: corrections.slice(0, ANSWER_PROMPT_LINES), goBack };
 }

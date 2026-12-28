@@ -61,6 +61,8 @@ export async function loadSaveDrawingInput(db: Db, profileId: string, inspiratio
     readSaveReaction(db, profileId, inspirationId), readLinkCandidates(db, profileId, inspirationId), liveLinesHome(db, profileId, OPENING_LINES),
     db.select({ id: principles.id, statement: principles.statement }).from(principles).where(saidYesTo(profileId)).orderBy(asc(principles.rank), asc(principles.id)).limit(SAVE_DRAWING_PRINCIPLES),
   ]);
+  /* They said its thought is not right: their words stand on the page, and none is drawn over them. */
+  if (reaction?.closer) return null;
   /* The one its stored line joins it to first, then the nearest by meaning. */
   const earlierIds = [...new Set([...reaction?.connectsTo ?? [], ...(near ?? []).map(row => row.id)])].filter(id => id !== inspirationId).slice(0, 4);
   const materials = await loadSaveMaterials(db, profileId, [inspirationId, ...earlierIds]), save = materials.get(inspirationId);

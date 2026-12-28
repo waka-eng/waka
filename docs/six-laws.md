@@ -2895,6 +2895,14 @@ bubble now goes on once: to a day of their own that went another way, in its own
 where one is known; else to their next question. WAKA does not argue the other side: with
 no such day it is quiet about it. Held by `principle-question-home`.
 
+And: **a thought about one inspiration could not be called wrong at all.** 조금 달라요 was
+on every line of the reading; what WAKA said on an inspiration's own page, and of two found
+together, offered share and delete. The class: **WAKA says it, and there is no way to
+answer.** Both have the same act now, on the same path home, with the same field. Nothing
+is written again for one inspiration, so it says so by not saying "rethinking": their words
+stand where the line was at once. Held by `save-closer.db`, `pair-to-find`,
+`became-beside-words` and `save-became`.
+
 ---
 
 ## Law 11 — Under a statement about the person, the controls answer it; they never administer it

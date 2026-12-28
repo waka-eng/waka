@@ -1,4 +1,4 @@
-import {and,asc,eq,inArray,sql} from 'drizzle-orm';
+import {and,asc,eq,inArray,isNull,sql} from 'drizzle-orm';
 import {z} from 'zod';
 import {attachments,hunches,inspirations,principles,principleSignals,saveDrawings,saveReactions,signals,topOfMindEntries,topOfMindEntrySignals,topOfMinds} from '../db/index.js';
 import type {getDb} from './db.js';
@@ -58,7 +58,7 @@ async function storedDrawingLine(db:Reader,profileId:string,inspirationId:string
   return row?.line??undefined;
 }
 async function storedReaction(db:Reader,profileId:string,inspirationId:string){
-  const [row]=await db.select({line:saveReactions.line}).from(saveReactions).where(and(eq(saveReactions.profileId,profileId),eq(saveReactions.inspirationId,inspirationId))).limit(1);
+  const [row]=await db.select({line:saveReactions.line}).from(saveReactions).where(and(eq(saveReactions.profileId,profileId),eq(saveReactions.inspirationId,inspirationId),isNull(saveReactions.closerAt))).limit(1);
   return row?.line;
 }
 /* HOME'S EARLY GUESS OPENS A CHAT AS A LINE OF THE READING DOES (2026-12-28).

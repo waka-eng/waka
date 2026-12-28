@@ -333,6 +333,25 @@ it('7. a line about other saves, their own words handed back, and the line they 
   });
 });
 
+it('9. a thought that joined two saves, put right on its own page, is gone back to in the same way', async () => {
+  const me = await teacher(), other = await teacher();
+  await quiet(async info => {
+    for (const who of [me, other]) { await refresh(who, recordedProvider(who, fitting(who))); await t.sql`UPDATE top_of_minds SET material_as_of=${now.toISOString()} WHERE profile_id=${who.profileId}`; }
+    const calls = assessment(info).modelCalls, line = 'Both of them count what nobody asked for.', words = 'closer: neither of them counts anything';
+    await t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,connects_to,closer,closer_to,closer_at)
+      VALUES (${me.profileId},${me.saves.run2!},${line},${[me.saves.leftovers!]},${words},${line},${new Date(now.getTime() + 60_000).toISOString()})`;
+    const next = recordedProvider(me, () => 'Leftovers come without a question, and new shoes get a whole river.'), write = next.synthesizeTopOfMind.getMockImplementation()!;
+    next.synthesizeTopOfMind.mockImplementation(async input => ({ ...await write(input), leadSaveIds: [me.saves.run2!, me.saves.leftovers!] }));
+    await refresh(me, next, new Date(now.getTime() + 120_000));
+    expect(assessment(info).leadPair).toMatchObject({ status: 'chosen', back: true, saveIds: [me.saves.run2, me.saves.leftovers] });
+    expect(next.synthesizeTopOfMind.mock.calls[0]![0].answers!.corrections).toEqual([{ before: line, after: words }]);
+    expect(assessment(info).modelCalls).toEqual(calls);
+    const theirs = recordedProvider(other, fitting(other));
+    await refresh(other, theirs, new Date(now.getTime() + 2 * DAY));
+    expect(promptOf(lastWrite(theirs))).not.toContain(words);
+  });
+});
+
 it('8. their words stand only while the correction is their last answer, and only on their own reading', async () => {
   const me = await teacher(), other = await teacher();
   await quiet(async () => {

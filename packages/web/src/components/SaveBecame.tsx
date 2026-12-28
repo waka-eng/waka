@@ -15,7 +15,7 @@ import { WhoElse } from './WhoElse';
 
 /** `link`: the ONE earlier save this one connects with, and the line why
     when one stood. `asks`: what they might ask next, from there. */
-type Became = { link: SaveLink | null; thought: string | null; asks: readonly string[]; close: CloseSave[] };
+type Became = { link: SaveLink | null; thought: string | null; asks: readonly string[]; close: CloseSave[]; /** What it said before they put it right; the words above are then theirs. */ old?: string };
 
 /** What a save became, read once from the server, with the other saves near it. */
 function useBecame(id: string, profileId: string | null): Became | null {
@@ -33,7 +33,7 @@ function useBecame(id: string, profileId: string | null): Became | null {
       const close = await fetchCloseSaves(id, scope, controller.signal).catch(() => [] as CloseSave[]);
       /* Said once, whole: nothing is added under what they are reading. */
       if (!controller.signal.aborted) setBecame({ id, read: { link, thought: moment?.kind === 'thought' ? moment.line : null, asks: (moment?.kind === 'thought' || moment?.kind === 'link') && moment.asks || [],
-        close: close.filter(row => row.id !== link?.save.id) } });
+        close: close.filter(row => row.id !== link?.save.id), ...(answer?.phase === 'ready' && answer.old ? { old: answer.old } : {}) } });
     })();
     return () => controller.abort();
   }, [id, profileId]);
@@ -93,11 +93,11 @@ function Linked({ of, link, profileId, locale, onOpen, still }: { of: string; li
  * one: no search runs then (founder, 2026-12-28: "이 과정이 대체 뭘 위한 과정인지가
  * 너무 뭐가 없어서").
  */
-export function SaveBecame({ id, profileId, locale, onOpen, stands = true, pictures }: { id: string; profileId: string | null; locale: SupportedLocale; onOpen?: (id: string) => void; /** False while the page's own words are not there yet. */ stands?: boolean;
+export function SaveBecame({ id, profileId, locale, onOpen, stands = true, pictures, onSaid }: { /** The sentence of WAKA's on the page now, which "Not quite" answers; null with none, or once they have. */ onSaid?: (line: string | null) => void; id: string; profileId: string | null; locale: SupportedLocale; onOpen?: (id: string) => void; /** False while the page's own words are not there yet. */ stands?: boolean;
   /** Their own page of it: what a line or a principle in the drawing opens, and the chat its question begins. */ pictures?: { open?: (from: DrawnFrom) => void; ask?: (sentence: string, question: string, /** The sentence is the drawing's, not what WAKA wrote of it. */ drawn: boolean) => void } }) {
   const read = useBecame(id, profileId);
   const drawn = useSaveDrawing(id, Boolean(pictures), stands);
-  const drawing = useMemo(() => drawn.drawing && drawable(drawn.drawing.spec, new Map(drawn.drawing.from.map(row => [row.thing, row.kind]))) ? drawn.drawing : null, [drawn.drawing]);
+  const drawing = useMemo(() => drawn.drawing && !read?.old && drawable(drawn.drawing.spec, new Map(drawn.drawing.from.map(row => [row.thing, row.kind]))) ? drawn.drawing : null, [drawn.drawing, read?.old]);
   /* Who else is read on its own, so the line and the readings never wait on it. */
   const [whoElse, setWhoElse] = useState<{ id: string; people: ApiWhoElsePerson[] } | null>(null);
   useEffect(() => {
@@ -110,6 +110,8 @@ export function SaveBecame({ id, profileId, locale, onOpen, stands = true, pictu
     return () => controller.abort();
   }, [id, profileId]);
   const who = whoElse?.id === id ? whoElse.people : [];
+  const answers = !stands || !read || read.old || drawn.coming ? null : drawing ? drawing.sentence : read.thought ?? read.link?.why ?? null;
+  useEffect(() => { onSaid?.(answers); }, [answers, onSaid]);
   if (!stands || !read || (!drawing && !drawn.making && !read.link && !read.thought && !read.close.length && !who.length)) return null;
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const { link } = read;
@@ -127,6 +129,7 @@ export function SaveBecame({ id, profileId, locale, onOpen, stands = true, pictu
   const close = drawn.coming ? [] : eachOnce(alone ? [alone.save, ...read.close] : read.close).filter(row => !inIt.has(row.id));
   return (
     <section className="waka-became" aria-label={say('worldNoteBecame')}>
+      {read.old ? <del className="waka-line-old waka-became-old" lang={textLang(read.old)}>{read.old}</del> : null}
       {drawing ? <ThoughtDrawing key={id} spec={drawing.spec} from={drawing.from} sentence={drawing.sentence} question={drawing.question} first={drawing.first}
         onSeen={() => { void markDrawingSeen(id).catch(() => { /* it draws itself once more, nothing worse */ }); }}
         onOpen={onOpen ? from => (from.kind === 'inspiration' ? onOpen(from.id) : pictures?.open?.(from)) : undefined}

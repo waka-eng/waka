@@ -1377,6 +1377,11 @@ rows across (own saves in memory only; an earlier save only while it is the
 same profile's and in memory), and nothing writes or reads it now. The column
 and its trigger are left in place.
 
+`closer`, `closer_to`, `closer_at` (migration 0145) are what the person said is
+closer, the sentence they answered (the line, or the one under its drawing) and
+when. All three or none (checked). They go with the row, so with the save, or
+when its words change or it leaves memory.
+
 ### An opened inspiration, drawn (2026-12-28)
 
 `save_drawings` (migration 0143, `lib/save-drawings.ts`), one row per
