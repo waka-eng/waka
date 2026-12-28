@@ -278,6 +278,16 @@ it('writes a lead from before the line bar again, though nothing new arrived', a
   expect(again.judgeTopOfMindCandidates).toHaveBeenCalled();
 });
 
+it('writes a reading that only asks again, though nothing new arrived, since home starts with a statement (founder, 2026-12-28)', async () => {
+  await refresh(recordedProvider()); await afterTheBar();
+  await t.sql`UPDATE top_of_mind_entries e SET body='금 간 그릇을 할머니께 보여 드리면 어때요?' FROM top_of_minds a WHERE a.id=e.top_of_mind_id AND a.profile_id=${profileId}`;
+  await t.sql`UPDATE top_of_mind_entry_signals c SET entry_body_revision=e.body_revision FROM top_of_mind_entries e WHERE e.id=c.entry_id`;
+  const again = recordedProvider();
+  await refresh(again, { reason: 'signals_changed', now: dayLater() });
+  expect(again.synthesizeTopOfMind.mock.calls.every(([call]) => !call.maintain)).toBe(true);
+  expect((await liveBodies()).map(row => row.body)).toEqual([lead]);
+});
+
 it('does not show a stored line with an English word left in its Korean, keeps it, and writes it again (founder, 2026-12-28)', async () => {
   await refresh(recordedProvider()); await afterTheBar();
   const say = async (body: string) => {

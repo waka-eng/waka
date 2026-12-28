@@ -704,6 +704,11 @@ outcome, never provider errors or source text. Clients fetch that completed
 or a newer live version before reporting success. Worker claim checks fence
 job settlement; source-revision fencing is a separate requirement.
 
+**A reading that only asks is written again** (founder, 2026-12-28: the first
+thing home says is a statement). Nothing new has to arrive, and it happens at
+most once a day; one statement anywhere in it, or one line the person kept, and
+it stands (`nothing-stated.ts`).
+
 **And the board shifts at most once a day.** An automatic
 (`signals_changed`) refresh that arrives while the latest CONTENT version —
 reason ≠ `no_change`; the honest no-change rows record that a read
