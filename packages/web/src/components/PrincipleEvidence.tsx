@@ -64,7 +64,7 @@ export function principleSaves(row: Pick<ApiPrinciple, "statement" | "citedSigna
     const photoId = known?.photoId ?? null;
     if (!words && !photoId) continue;
     if (words && bare(words) === said) continue;
-    cards.push({ id, words, photoId });
+    cards.push({ id, words, photoId, savedAt: example.createdAt });
   }
   return cards;
 }

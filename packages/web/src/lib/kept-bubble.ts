@@ -10,7 +10,9 @@
  * not lost: they are on the saved note.
  */
 import type { CloseSave, SaveReaction, SaveReactionAsk } from './api';
+import { formatMessage, type SupportedLocale } from './locales';
 import { wroteBefore } from './same-words';
+import { dateWords } from './words';
 
 export const LINE_STAY_MS = 4_000;
 /* Twenty seconds since the save became a question (founder meeting,
@@ -116,3 +118,6 @@ export function savedMoment(answer: SaveReaction | null, gaveUp = false, reading
 
 /** Whether what is shown is final: nothing more is looked for. */
 export const momentSettled = (answer: SaveReaction) => answer.phase !== 'pending';
+
+/** WAKA's line when an earlier day's words are these very words: a fact, and the day it was. */
+export const wroteThen = (save: CloseSave, locale: SupportedLocale) => formatMessage(locale, 'worldBubbleWroteThen', { when: dateWords(Date.parse(save.savedAt), Date.now(), locale) });

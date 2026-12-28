@@ -1,0 +1,118 @@
+/**
+ * ═══ WHERE IT CAME FROM, ON A PAGE OF ITS OWN (founder, 2026-12-28) ═══════
+ *
+ * "where the thoughts came from and these specific inspiration save should
+ * never be shown here like this but it should open up a page just to show it
+ * ... too much going on." Home says one thing. What it came from is here: the
+ * person's own inspirations in their own words, a light between them, a short
+ * line down, and what WAKA made of them. Then one question.
+ *
+ * ONE PAGE FOR EVERY LINE: the top of mind, an early guess, the moment after a
+ * save, a pair they found. It is an address over home (`?open=line&line=`), so
+ * Back, Escape and "<" are what they are on every page, and an inspiration
+ * opened from it comes back to it.
+ *
+ * NO BOXES. The words are the thing. Each is a press that opens it, which its
+ * day says with the mark every row that opens has. What they share is lit.
+ *
+ * REPLACES the cards that stood under home's bubble (`LineSaves`), the pair
+ * drawn there (`SavesMeet`) and the bubble's own ⋯ (all 2026-12-28).
+ */
+import { Fragment, lazy, Suspense, useState } from 'react';
+import { createPortal } from 'react-dom';
+
+import { t, type SupportedLocale } from '../lib/locales';
+import { eachOnce } from '../lib/same-words';
+import { textLang } from '../lib/text-lang';
+import { dateWords } from '../lib/words';
+import { ChatBar } from './ChatBar';
+import { DialogSurface } from './DialogSurface';
+import { SaveWords, type GroundSaveCard } from './GroundSaves';
+import { HomeActionIcon } from './HomeActionIcon';
+import { LineMore, type LineAct } from './LineMore';
+import type { ReadingDetailActions } from './ReadingDetails';
+import { SavedPhoto } from './SavedPhoto';
+import { SurfaceHeader } from './SurfaceHeader';
+
+const ReadingDetails = lazy(() => import('./ReadingDetails'));
+
+export interface LineContent {
+  id: string;
+  /** What WAKA said. */
+  line: string;
+  /** The inspirations it was said of, the earliest first. */
+  saves: readonly GroundSaveCard[];
+  /** The person's own next question, or going on with the chat that stands. */
+  ask?: { label: string; run: () => void };
+  /** One quiet word under it. */
+  aside?: { label: string; run: () => void };
+  /** "Not quite" and Share, behind the ⋯. */
+  acts?: readonly LineAct[];
+  /** The line can be put in their own words. */
+  edit?: ReadingDetailActions;
+}
+
+export function LinePage({ content, arrives, locale, asking, onOpen, onBack }: {
+  /** Null while the line it names is still being read. */
+  content: LineContent | null;
+  /** Opened just now, not come back to: the light comes once. */
+  arrives?: boolean;
+  locale: SupportedLocale; asking?: boolean; onOpen: (id: string) => void; onBack: () => void;
+}): JSX.Element {
+  const say = (key: Parameters<typeof t>[1]) => t(locale, key);
+  const [editing, setEditing] = useState<{ text: string; details: ReadingDetailActions } | null>(null);
+  const [once] = useState(arrives);
+  const saves = eachOnce(content?.saves ?? []), pair = saves.length === 2;
+  const edit = content?.edit;
+  const acts: LineAct[] = content ? [
+    ...(content.acts ?? []).filter(act => act.icon === 'bubble'),
+    ...(edit ? [{ icon: 'edit' as const, label: say('worldEditWording'), run: () => setEditing({ text: content.line, details: edit }) }] : []),
+    ...(content.acts ?? []).filter(act => act.icon !== 'bubble'),
+  ] : [];
+  const row = (save: GroundSaveCard, last: boolean) => {
+    const day = save.savedAt ? <span className="waka-line-day">{dateWords(Date.parse(save.savedAt), Date.now(), locale)}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="m9.5 6 6 6-6 6" /></svg></span> : null;
+    return <li><button type="button" className="waka-line-from" data-ground-save={save.id} onClick={() => onOpen(save.id)}>
+      {last ? null : day}
+      {save.photoId ? <SavedPhoto id={save.photoId} className="waka-line-photo" /> : null}
+      {save.words && !save.photoId ? <SaveWords text={save.words} lit={save.lit} /> : <span className="sr-only">{save.words || say('cohortPhoto')}</span>}
+      {last ? day : null}
+    </button></li>;
+  };
+  return <div className="waka-page">
+    <DialogSurface className="waka-over waka-over--line" motion="modal" modal={false} focusFirst={false} escapeLeavesAsModal={false}
+      aria-label={say(saves.length ? 'worldFromYourSaves' : 'worldNowTitle')} data-way-out="line" data-arrives={once ? '' : undefined} onClose={onBack}>
+      {saves.length ? <h2 className="waka-line-title"><HomeActionIcon kind="saves" />{say('worldFromYourSaves')}</h2> : null}
+      {content ? <div className="waka-line-body"><div className="waka-line-column">
+        {saves.length ? <><ul className="waka-line-froms">
+          {saves.map((save, at) => <Fragment key={save.id}>
+            {at ? <li className="waka-line-light" aria-hidden="true" /> : null}
+            {/* Two stand either side of the light, their days on the outside. */}
+            {row(save, pair && at === 1)}
+          </Fragment>)}
+        </ul><i className="waka-line-stem" aria-hidden="true" /></> : null}
+        <p className="waka-line-said" lang={textLang(content.line)}>{content.line}</p>
+      </div></div> : <div className="waka-line-body"><span className="waka-line-column" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i /><i /><i /></span><span className="sr-only">{say('worldSourceChecking')}</span></span></div>}
+      {content?.ask || content?.aside ? <div className="waka-line-asks">
+        {content.ask ? <button type="button" className="waka-line-ask" lang={textLang(content.ask.label)} data-invites="chat" disabled={asking} onClick={content.ask.run}>{content.ask.label}</button> : null}
+        {content.aside ? <button type="button" className="waka-line-aside" onClick={content.aside.run}>{content.aside.label}</button> : null}
+      </div> : null}
+      <ChatBar locale={locale} onBack={onBack} className="chat-list-bar" action={acts.length ? <LineMore locale={locale} acts={acts} /> : undefined} />
+    </DialogSurface>
+    {editing ? <EditLine {...editing} locale={locale} onDone={() => setEditing(null)} /> : null}
+  </div>;
+}
+
+/** Rewriting needs a field and room to type: the quiet page with the words
+    already in it. Leaving it with unsaved words asks first. */
+function EditLine({ text, details, locale, onDone }: { text: string; details: ReadingDetailActions; locale: SupportedLocale; onDone: () => void }) {
+  const say = (key: Parameters<typeof t>[1]) => t(locale, key);
+  const [state, setState] = useState({ dirty: false, busy: false });
+  const [asks, setAsks] = useState(false);
+  const close = () => { if (state.busy) return; if (state.dirty) setAsks(true); else onDone(); };
+  return createPortal(<div className="waka-reading-sheet">
+    <DialogSurface className="waka-reading-full" aria-label={say('worldNowTitle')} onClose={close}>
+      <SurfaceHeader locale={locale} back={{ kind: 'close', onBack: close, disabled: state.busy }} title={say('worldNowTitle')} />
+      <div className="waka-reading-full-body" tabIndex={0}>{asks ? <div role="alert"><p>{say('worldReadingDiscardConfirm')}</p><button onClick={() => setAsks(false)}>{say('worldReadingKeepEditing')}</button><button onClick={onDone}>{say('worldReadingDiscard')}</button></div> : null}<Suspense fallback={<p role="status">{say('worldSourceChecking')}</p>}><ReadingDetails text={text} locale={locale} actions={details} onEditState={setState} onClose={onDone} /></Suspense></div>
+    </DialogSurface>
+  </div>, document.body);
+}

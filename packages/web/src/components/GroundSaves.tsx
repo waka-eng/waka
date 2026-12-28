@@ -1,5 +1,4 @@
-import { useEffect, useId, useRef } from 'react';
-import { HomeActionIcon } from './HomeActionIcon';
+import { useEffect, useRef } from 'react';
 import { SavedPhoto } from './SavedPhoto';
 import { t, type SupportedLocale } from '../lib/locales';
 import { litParts, type LitSpan } from '../lib/lit-words';
@@ -15,6 +14,8 @@ export interface GroundSaveCard {
   /** The words this save shares with the one beside it, as spans of `words`
       (`lib/lit-words.ts`). Lit only where they stand exactly. */
   lit?: readonly LitSpan[];
+  /** When it was saved; its page says the day (`LinePage`). */
+  savedAt?: string | null;
 }
 
 /**
@@ -36,8 +37,8 @@ export interface GroundSaveCard {
  *
  * NOT UNDER HOME'S SENTENCE AT REST (founder, 2026-12-27: "showing these
  * preview of the inspirations make it more confusing… now two things to
- * read"). Home's sentence stands alone; a press shows its saves as
- * `LineSaves`, below. `whole` is one save in full, where a card is about it.
+ * read"). Home's sentence stands alone; what it came from is its own page
+ * (`LinePage`). `whole` is one save in full, where a card is about it.
  */
 export function GroundSaves({ saves, locale, onOpen, whole }: {
   saves: readonly GroundSaveCard[]; locale: SupportedLocale; onOpen?: (id: string) => void;
@@ -68,7 +69,7 @@ export function GroundSaves({ saves, locale, onOpen, whole }: {
           disabled={!onOpen} onClick={() => onOpen?.(save.id)}>
           {save.photoId ? <SavedPhoto id={save.photoId} className="jar-char-bubble-close-to-photo" /> : null}
           {save.words
-            ? <Words text={save.words} lit={save.lit} />
+            ? <SaveWords text={save.words} lit={save.lit} />
             /* A picture with no words is its picture; it is named for a screen reader only. */
             : <span className="sr-only">{t(locale, 'cohortPhoto')}</span>}
         </button>
@@ -77,44 +78,16 @@ export function GroundSaves({ saves, locale, onOpen, whole }: {
   );
 }
 
-/**
- * ═══ WHAT A LINE CAME FROM, SEEN AT A GLANCE (founder, 2026-12-28: "이것들이
- * inspiration인것도 티가 하나도 안 나고") ═════════════════════════════════════
- *
- * The person's own saves as things: up to three cards of one height, side by
- * side under the bubble and outside it, each its words or its picture. One
- * caption for all of them, with the mark the bar's own door to the saves
- * wears, says whose they are; no card has a label. The words the saves share
- * are lit, and lit is light alone.
- */
-export function LineSaves({ saves, locale, onOpen }: { saves: readonly GroundSaveCard[]; locale: SupportedLocale; onOpen?: (id: string) => void }) {
-  const caption = useId();
-  if (!saves.length) return null;
-  return <span className="waka-line-saves" role="group" aria-labelledby={caption}>
-    <LineSavesCaption id={caption} locale={locale} />
-    <span className="waka-line-saves-row">
-      {eachOnce(saves).map(save => <LineSave key={save.id} save={save} locale={locale} onOpen={onOpen} />)}
-    </span>
-  </span>;
-}
-
-/** Whose they are, once for all the cards under it. */
-export const LineSavesCaption = ({ id, locale }: { id: string; locale: SupportedLocale }) =>
-  <span id={id} className="waka-line-saves-caption"><HomeActionIcon kind="saves" />{t(locale, 'worldFromYourSaves')}</span>;
-
-/** One save as a card on the night: its words, or its picture. `day`: when it
-    was saved, where that is what tells two apart. */
-export function LineSave({ save, locale, day, onOpen, still, className = '' }: { save: GroundSaveCard; locale: SupportedLocale; day?: string; /** Shown, not a control. */ still?: boolean; onOpen?: (id: string) => void; className?: string }) {
-  const inside = <>
+/** One of two to pick between, as a card on the night: its words, or its picture (`PairToFind`). */
+export function LineSave({ save, locale, onOpen, className = '' }: { save: GroundSaveCard; locale: SupportedLocale; onOpen: (id: string) => void; className?: string }) {
+  return <button type="button" className={`waka-line-save${className}`} data-ground-save={save.id} onClick={() => onOpen(save.id)}>
     {save.photoId ? <SavedPhoto id={save.photoId} className="waka-line-save-photo" /> : null}
-    {save.words && !save.photoId ? <Words text={save.words} lit={save.lit} /> : <span className="sr-only">{save.words || t(locale, 'cohortPhoto')}</span>}
-    {day ? <span className={save.photoId ? 'sr-only' : 'waka-line-save-day'}>{day}</span> : null}
-  </>;
-  if (still) return <span className={`waka-line-save${className}`}>{inside}</span>;
-  return <button type="button" className={`waka-line-save${className}`} data-ground-save={save.id} disabled={!onOpen} onClick={() => onOpen?.(save.id)}>{inside}</button>;
+    {save.words && !save.photoId ? <SaveWords text={save.words} /> : <span className="sr-only">{save.words || t(locale, 'cohortPhoto')}</span>}
+  </button>;
 }
 
-function Words({ text, lit }: { text: string; lit?: readonly LitSpan[] }) {
+/** A save's own words, what it shares lit (`lib/lit-words`). */
+export function SaveWords({ text, lit }: { text: string; lit?: readonly LitSpan[] }) {
   const parts = litParts(text, lit);
   const some = parts.some(part => part.lit);
   return <span className="jar-char-bubble-close-to-words" lang={textLang(text)} data-lit={some ? '' : undefined}>

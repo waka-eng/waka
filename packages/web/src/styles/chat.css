@@ -1290,7 +1290,7 @@
    Scoped by `[data-paper]` so the chat's older rules above keep their
    meaning for anything that still renders without it. */
 @layer chrome {
-.waka-page:has(> .waka-over--talk), .waka-page:has(> .waka-over--chats) {
+.waka-page:has(> .waka-over--talk), .waka-page:has(> .waka-over--chats), .waka-page:has(> .waka-over--line) {
   background: var(--page-veil);
   /* the veil comes in over `--veil-ms`; the world sets its creature aside
      after it (lib/veil.ts), and goes with the page when it leaves */
@@ -1304,7 +1304,7 @@
 .waka-page:has(> [data-leaving]) .chat-page .chat-creature { opacity: 0; }
 @keyframes waka-veil-in { from { background-color: transparent; } }
 @media (prefers-reduced-motion: reduce) {
-  .waka-page:has(> .waka-over--talk), .waka-page:has(> .waka-over--chats) { animation: none; transition: none; }
+  .waka-page:has(> .waka-over--talk), .waka-page:has(> .waka-over--chats), .waka-page:has(> .waka-over--line) { animation: none; transition: none; }
   .chat-page[data-paper] .chat-creature { transition: none; }
 }
 .waka-page.waka-page:has(> .waka-over--talk) { padding: 0; }
@@ -1520,7 +1520,7 @@
    page's own `[data-motion="modal"]` fade, and with reduced motion it is
    simply there. Nothing in it moves of its own. */
 @media (prefers-reduced-motion: reduce) {
-  .waka-page > .waka-over--talk[data-motion="modal"], .waka-page > .waka-over--chats[data-motion="modal"] { animation: none; }
+  .waka-page > .waka-over--talk[data-motion="modal"], .waka-page > .waka-over--chats[data-motion="modal"], .waka-page > .waka-over--line[data-motion="modal"] { animation: none; }
 }
 
 /* THE LIST WEARS THE SAME ENDS: its title alone at the top, and the same row
