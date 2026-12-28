@@ -84,9 +84,7 @@ it("a surface drawn outside the app's root still wears the app's faces", () => {
   expect(faces, "chrome.css's body names a face other than the token").toEqual(["var(--waka-face)"]);
   expect(claims, "a root is patched one by one again").not.toMatch(/:where\([^)]*\) \{ font-family: var\(--waka-face\); \}/);
   /* ONE TYPEFACE (founder, 2026-12-27: "simple design is best design … apple
-     style"): this line asked for Jost by name. The picture draws in the one
-     face `lib/face.ts` names, the same family the stylesheets wear. */
-  expect(read("lib/week-artifact.ts"), "the picture that leaves the app is drawn in another face").toMatch(/fallbackFont \? DEVICE_FACE : FACE;/);
+     style"): the one face `lib/face.ts` names. */
   expect(read("lib/face.ts")).toMatch(/FACE_NAME = "Pretendard Variable"/);
 });
 

@@ -7344,61 +7344,6 @@ body .jar-seek.jar-inspiration-composer, body .jar-seek.jar-inspiration-composer
 .waka-surface-right:empty { display: none; }
 /* Principles' "<" stands where every page's does, across the top, not in
    the page's centred column. */
-/* ═══ YOUR WEEK, IN ONE LINE (`WeeklyCard`) ═══════════════════════════════
-   A sheet from the foot over a dim. ONE FRAME (founder, 2026-12-26): the
-   sheet is the frame; the picture stands on it with no outline, ground or
-   shadow of its own. Share is a word under it, never filled. */
-/* A LAYER LAID ON THE BODY SPEAKS IN THE APP'S FACE because the body does
-   (`chrome.css`, `body`, 2026-12-26): the rule that stood here named each
-   portalled root one by one. */
-.waka-week { position: fixed; inset: 0; z-index: 190; display: flex; align-items: flex-end; justify-content: center; }
-.waka-week-scrim { position: absolute; inset: 0; padding: 0; border: 0; cursor: default; background: color-mix(in srgb, var(--bg) 60%, transparent); }
-.waka-week-sheet {
-  position: relative; box-sizing: border-box; width: min(100%, 520px);
-  display: flex; flex-direction: column; align-items: center; gap: var(--sp-16);
-  padding: 0 var(--sp-24) calc(var(--sp-24) + env(safe-area-inset-bottom));
-  border-radius: var(--sp-28) var(--sp-28) 0 0; background: var(--waka-raised);
-  animation: waka-sheet-up 320ms var(--ease-float) both;
-}
-.waka-week-grab { display: flex; justify-content: center; align-items: center; width: 100%; height: var(--sp-28); padding: 0; border: 0; background: none; cursor: pointer; }
-.waka-week-grab::before { content: ""; width: var(--sp-32); height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--ink) 35%, transparent); }
-/* The image, story-shaped (9:16), as large as the screen allows. */
-.waka-week-frame {
-  display: grid; place-items: center; overflow: hidden;
-  height: min(72dvh, calc((100vw - 2 * var(--sp-24)) * 16 / 9)); aspect-ratio: 9 / 16;
-}
-/* THE PICTURE: the first principle's reveal at the phone's own 390 by 693,
-   scaled to the frame (`WEEK_PICTURE` in lib/week-artifact.ts draws the
-   same layout into the shared file). Its words are `.waka-reveal-words`
-   themselves, at the reveal's top on a 390 wide screen. */
-.waka-week-frame { align-self: center; }
-.waka-week-picture {
-  position: relative; transform-origin: 0 0; overflow: hidden; display: flex; flex-direction: column; align-items: center;
-}
-.waka-week-picture > .waka-reveal-words { margin-top: calc(var(--sp-48) * 3); margin-bottom: var(--sp-24); width: calc(100% - 2 * var(--sp-36)); }
-.waka-week-picture .waka-reveal-statement { font-size: var(--t-reveal); color: var(--moon-warm); text-wrap: balance; }
-/* A LONG LINE STEPS DOWN, THE CREATURE STAYS (audit SHARE-01, 2026-12-27):
-   `weekLineSize` in lib/week-artifact.ts picks the step for the sheet and
-   for the file alike. At 28 a long line ran twelve lines and pushed the
-   creature through the picture's foot. */
-.waka-week-picture .waka-reveal-statement[data-size="mid"] { font-size: var(--t-bubble-reading); }
-.waka-week-picture .waka-reveal-statement[data-size="small"] { font-size: var(--t-read); line-height: 1.4; font-weight: 400; }
-/* THE CREATURE UNDER THE WORDS, NEVER ON THEM ("so ugly", 2026-12-19: a long
-   line ran down into a creature pinned at 520). It sits in the column after
-   the words: centred near 513 (693 - 120 - 120/2) while the words are short,
-   pushed down by them when they are not. `week-artifact.ts` does the same. */
-.waka-week-being { order: 1; flex: none; position: relative; width: var(--creature-present); height: var(--creature-present); margin-top: auto; margin-bottom: calc(var(--sp-96) + var(--sp-24)); }
-/* The creature's box is its body; its light spills past it, so it is drawn
-   from the middle and takes no room in the column. */
-.waka-week-being > * { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
-.waka-week-foot { margin-top: var(--sp-16); font-size: var(--t-ui); color: var(--muted); }
-.waka-week-mark { margin-top: calc(-1 * var(--sp-10)); font-size: var(--t-label); font-weight: 500; letter-spacing: 0.08em; color: color-mix(in srgb, var(--muted) 70%, transparent); }
-.waka-week-notice { margin: 0; color: var(--muted); font-family: var(--waka-face); font-size: var(--t-meta); }
-/* A sheet's one act is a word in full ink at the size of the bubble's own
-   act (`--bubble-act`), never boxed (the rule: six-laws, Law 5, 2026-12-26). */
-.waka-week-share { min-height: var(--sp-44); padding: 0 var(--sp-16); border: 0; background: none; color: var(--ink); font-family: var(--waka-face); font-size: var(--bubble-act); cursor: pointer; }
-.waka-week-share:disabled { opacity: var(--act-off); cursor: default; }
-@media (prefers-reduced-motion: reduce) { .waka-week-sheet { animation: none; } }
 /* ═══ ON A PHONE, ⋯ RISES FROM THE FOOT (iOS action sheets; founder,
    2026-11-26, from the iOS audit) ═══ The same menu and its keys
    (`useDockMenu`), drawn as a sheet over a dim: a press on the dim closes
@@ -7421,19 +7366,6 @@ body .jar-seek.jar-inspiration-composer, body .jar-seek.jar-inspiration-composer
   .jar-note-actions > .jar-draft-menu > .waka-add-row + .waka-add-row { border-top: 1px solid var(--line); }
 }
 @media (pointer: coarse) and (prefers-reduced-motion: reduce) { .jar-note-actions > .waka-add-menu.jar-draft-menu { animation: none; } }
-/* ═══ THE WEEK CARD'S WORDS ═════════════════════════════════════════════
-   These were the first principle's reveal: a veil over the Principles page
-   with the saves drifting into the creature and the statement in large
-   type. The veil is gone (founder, 2026-12-27: "이것도 진짜 못생김.."; see
-   `PrinciplesOverlay`, ONE FORM): it let the page show through, so the
-   creature stood behind the words and the statement was read twice. What
-   stays is the type the week's card borrowed from it (`WeeklyCard`). */
-.waka-reveal-words {
-  margin-top: calc(var(--sp-48) * 3 + env(safe-area-inset-top)); width: min(100% - 2 * var(--sp-36), 30rem);
-  display: flex; flex-direction: column; align-items: center; gap: var(--sp-16); text-align: center;
-}
-.waka-reveal-label { font-size: var(--t-ui); color: var(--muted); }
-.waka-reveal-statement { font-size: clamp(24px, 6vw, 32px); line-height: 1.3; font-weight: 300; letter-spacing: -0.01em; color: var(--ink); }
 /* "Not quite": the answered line, struck and fading, while it rethinks. */
 .waka-reading-old {
   display: block; margin-bottom: var(--sp-6); font-size: var(--t-ui); line-height: 1.4;

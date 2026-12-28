@@ -2938,6 +2938,20 @@ looked filed rather than said); then it takes the top. This replaces
 that is itself a question has none. Held by `test/chat-from-line.test.tsx` and
 `test/conversation-panel.test.tsx`.
 
+2026-12-28, home says a thought once (laws 12 and 5). The founder: "now two
+things to read"; "didnt we decide this is too noisy". A week after the
+reading moved, home had a second bubble: "이번 주를 한 줄로 적어 봤어요." with
+"볼게요". Behind the press was home's own first line again, on a card, because
+the week's line was the lead reading by design (2026-11-26). It announced a
+thought already read. The bubble, the card, its picture and its route are
+gone; the line opened on home still has Share. Replaces "your week, in one
+line" (insight goal, phase 5). The principle's bubble ended in "모두 보기", a
+place rather than a thought, and the star beside it already goes there: its
+act is now "이게 안 맞을 때는 언제일까요?", which opens a chat on that principle
+with the question asked. A re-read that finds nothing new no longer says
+"바뀐 게 없어요." but what brings the next one. Held by
+`test/home-says-once.test.ts`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
