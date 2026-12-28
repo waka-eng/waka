@@ -17,7 +17,7 @@ import type { getDb } from './db.js';
 import { hasSaveMaterial, loadSaveMaterials, renderSaveMaterial } from './save-material.js';
 import { isSupportedLocale } from './locales.js';
 import { draftHunchOpening, openingSubjectHash, readStandingOpenings, standingChatFor, writeHunchOpening, type OpenerWork } from './chat-openings.js';
-import type { HunchInput, ModelProvider } from './model-provider.js';
+import type { HunchInput, HunchResult, ModelProvider } from './model-provider.js';
 
 type Db = ReturnType<typeof getDb>;
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -101,6 +101,9 @@ export async function loadHunchInput(db: Pick<Db, 'select'>, profileId: string):
   const ids = saves.map(save => save.id);
   const whys = new Map((await db.select({ id: saveReactions.inspirationId, why: saveReactions.why }).from(saveReactions)
     .where(and(eq(saveReactions.profileId, profileId), inArray(saveReactions.inspirationId, ids)))).map(row => [row.id, row.why]));
+  const said = (await db.select({ line: saveReactions.line, id: saveReactions.inspirationId }).from(saveReactions)
+    .where(and(eq(saveReactions.profileId, profileId), inArray(saveReactions.inspirationId, ids))))
+    .sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)).map(row => row.line).slice(0, HUNCH_SAID);
   for (const save of saves) { const why = whys.get(save.id); if (why) Object.assign(save, { why }); }
   const held = await db.select({ signalId: signals.id, statement: signals.statement, inspirationId: signalEvidence.inspirationId })
     .from(signalEvidence).innerJoin(signals, eq(signals.id, signalEvidence.signalId))
@@ -123,7 +126,31 @@ export async function loadHunchInput(db: Pick<Db, 'select'>, profileId: string):
     saves,
     declined: declined.filter((row): row is { body: string; correction: string } => Boolean(row.correction)),
     kin,
+    ...(said.length ? { said } : {}),
   };
+}
+
+/** How many of its own lines about these saves a guess is told not to say again. */
+export const HUNCH_SAID = 3;
+
+/**
+ * ONE INSPIRATION, ONE THOUGHT (2026-12-28). With a single one there is
+ * nothing to guess across, and WAKA has already said its thought about it
+ * right after the save. A guess written apart from that said a second,
+ * different thing about the same few words twenty seconds later, in the same
+ * bubble, for two more calls. The thought itself stands now, with the
+ * questions and answers it already has, and no model is asked. Null when none
+ * was written or it no longer stands: then the guess is written as before.
+ */
+async function theOneThoughtSaid(db: Db, profileId: string, material: HunchInput): Promise<{ body: string; inspirationIds: string[]; opening: Parameters<typeof writeHunchOpening>[2] } | null> {
+  const [only, another] = material.saves;
+  if (!only || another || material.declined.length) return null;
+  const [{ standingThought }, [row]] = await Promise.all([import('./save-close.js'),
+    db.select({ line: saveReactions.line }).from(saveReactions).where(and(eq(saveReactions.profileId, profileId), eq(saveReactions.inspirationId, only.id))).limit(1)]);
+  const body = row ? await standingThought(db, profileId, only.id, row) : null;
+  if (!body) return null;
+  const [asked] = await readStandingOpenings(db, profileId, [openingSubjectHash('inspiration', only.id, '')]);
+  return { body, inspirationIds: [only.id], opening: asked?.line === body ? { line: body, asks: asked.asks, answers: asked.answers, inspirationId: only.id, otherInspirationId: null } : null };
 }
 
 /**
@@ -148,11 +175,12 @@ export async function writeHunchForProfile(db: Db, provider: Pick<ModelProvider,
   if (await hasLiveReading(db, input.profileId)) return 'skipped';
   const material = await loadHunchInput(db, input.profileId);
   if (!material) return 'skipped';
-  const result = await provider.writeHunch(material);
+  const said = await theOneThoughtSaid(db, input.profileId, material);
+  const result = said ? { hunch: said.body, inspirationIds: said.inspirationIds } as HunchResult : await provider.writeHunch(material);
   /* Several thoughts in one call, the best marked first (`parseHunchDrafts`,
      2026-12-28); when even that one is under the bar there is no guess. */
   if (result.belowBar) return 'skipped';
-  const opening = input.openerWork ? await draftHunchOpening(db, input.profileId, { body: result.hunch, inspirationIds: result.inspirationIds }, { provider, openerWork: input.openerWork }) : null;
+  const opening = said ? said.opening : input.openerWork ? await draftHunchOpening(db, input.profileId, { body: result.hunch, inspirationIds: result.inspirationIds }, { provider, openerWork: input.openerWork }) : null;
   return db.transaction(async (tx) => {
     await lockProfileHunches(tx, input.profileId);
     await input.beforeCommit?.(tx);

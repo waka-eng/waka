@@ -49,6 +49,16 @@ export const SAVE_LINK_MAX_KO = 40;
 /** Two saves this close in time are one sitting: the same run of saves the
     question budget calls a burst. */
 export const SAME_SITTING_MINUTES = ASK.burstMinutes;
+/**
+ * ═══ THE FIRST THREE ARE LOOKED AT TOGETHER (2026-12-28) ═══
+ * "One sitting is one thought" is true of someone with saves behind them. A
+ * new person's first three inspirations ARE one sitting, so the rule meant
+ * nobody was ever shown two of theirs meeting on the day they decide whether
+ * this is worth coming back to. A save with fewer than this many counting
+ * itself may be joined to the ones before it however close in time. Every
+ * other check stands: the line still has to hold words of both.
+ */
+export const FIRST_SAVES_TOGETHER = 3;
 
 const MS_PER_MINUTE = 60_000, MS_PER_DAY = 24 * 60 * MS_PER_MINUTE;
 
@@ -72,6 +82,8 @@ export interface SaveLinkContext {
   voice?: string;
   preferredLocale?: 'en-US' | 'ko-KR';
   savedAt: Date;
+  /** One of their first (`FIRST_SAVES_TOGETHER`): the sitting is no bar. */
+  amongFirst?: boolean;
   /** Every earlier save offered to the model. */
   candidates: readonly SaveLinkCandidate[];
 }
@@ -96,9 +108,9 @@ const concrete = (words: string[]) => words.filter(word => /[가-힣]/u.test(wor
 const clean = (value: string) => value.replace(/\s+/g, ' ').trim().replace(/^["“'‘](.*)["”'’]$/u, '$1').trim();
 
 /** Where a candidate stands, or null for one from the same sitting. */
-export function linkTier(candidate: Pick<SaveLinkCandidate, 'savedAt' | 'sharesSignal'>, savedAt: Date): 0 | 1 | 2 | null {
+export function linkTier(candidate: Pick<SaveLinkCandidate, 'savedAt' | 'sharesSignal'>, savedAt: Date, amongFirst = false): 0 | 1 | 2 | null {
   const apart = savedAt.getTime() - candidate.savedAt.getTime();
-  if (apart < SAME_SITTING_MINUTES * MS_PER_MINUTE) return null;
+  if (apart < SAME_SITTING_MINUTES * MS_PER_MINUTE) return amongFirst && apart >= 0 ? 2 : null;
   if (apart >= ECHO_MIN_AGE_DAYS * MS_PER_DAY || candidate.sharesSignal === false) return 0;
   return apart >= MS_PER_DAY ? 1 : 2;
 }
@@ -108,7 +120,7 @@ export function judgeSaveLink(offered: { to: string; line: string }, context: Sa
   const no = (refused: SaveLinkRefusal) => ({ refused });
   const candidate = context.candidates.find(row => row.id.toLowerCase() === offered.to.trim().toLowerCase());
   if (!candidate) return no('unknown_save');
-  const tier = linkTier(candidate, context.savedAt);
+  const tier = linkTier(candidate, context.savedAt, context.amongFirst);
   if (tier === null) return no('same_sitting');
   const line = clean(offered.line);
   if (line.length < 4) return no('empty');

@@ -2473,6 +2473,7 @@ export function buildHunchRequest(input: HunchInput): GenerateContentRequest {
       saves,
       ...(kin ? ["Saves a signal already holds together (a known link):", kin] : []),
       ...(declined ? ["They said Not quite to these:", declined] : []),
+      ...(input.said?.length ? ["You already said these to them, one after each save. Your line must be a different thought from every one of them:", input.said.slice(0, 3).map((line, index) => fence(`already said ${index + 1}`, line.slice(0, 200))).join("\n")] : []),
     ].join("\n\n") }] }],
     generationConfig: { temperature: 0.4, responseMimeType: "application/json", responseSchema: hunchDraftsSchema },
   };
@@ -2796,6 +2797,19 @@ const SAVE_REACTION_RETRY_NOTES: Record<string, string> = {
     three thoughts were written in one call, 2026-12-28). */
 export const SAVE_REACTION_MAX_OUTPUT_TOKENS = 1500;
 
+/**
+ * ═══ A FIRST DAY (2026-12-28) ═══
+ * By their third inspiration WAKA has said one thing worth hearing. These
+ * stand in the request only for the first three, in place of "This is one of
+ * their first saves", which told the writer how many there were and not what
+ * that asks of the line. `earlierCount` picks one.
+ */
+export const FIRST_DAY_LINES = [
+  "This is their first save, and the first thing you ever say to them. Speak about the thing they saved and what it opens or puts in doubt, never about what kind of person saves it: you know one thing about them. Less said is better here. When the save is one word or has nothing beyond its name, say one small true thing about that very thing that they can turn over or try tonight, in one short sentence, and do not guess what it means to them.",
+  "This is their second save. Hold it against the first, even when the two are about different things: look for what one of them lets them see, try or doubt in the other. When that gives a thought neither gives alone, say that thought, name something from each, and cite the first in connectsTo. When it only gives a likeness (both quiet, both about people), leave the first alone and speak about this one. Two saves are never a habit.",
+  "This is their third save. Look across all three for the first thing only the three (or two of them) show together: one of them answering what another asks, or the same small thing turning up where they would not look for it. Say it as a thought they can use, name something from this save and from the one it meets, and cite the saves it rests on in connectsTo, the one it is most about first. Never say always, keep, tend to or what they are like: three saves are three saves. When nothing real shows, speak about this save alone.",
+] as const;
+
 export function buildSaveReactionRequest(input: SaveReactionInput): GenerateContentRequest {
   const recent = input.recent.slice(0, 8).map(row => fence(`earlier save ${row.id} (saved ${row.savedOn}${row.ago ? `, ${row.ago.en} / ${row.ago.ko}` : ""}${row.season ? `; season: ${row.season.en} / ${row.season.ko}` : ""})`, row.excerpt.slice(0, 200))).join("\n");
   const echoes = (input.echoes ?? []).slice(0, 2).map(row => fence(`older save ${row.id} (saved ${row.ago.en} / ${row.ago.ko}${row.season ? `; season: ${row.season.en} / ${row.season.ko}` : ""}${row.cameBack ? "; nothing like it since, while they saved other things" : ""})`, row.excerpt.slice(0, 200))).join("\n");
@@ -2805,7 +2819,7 @@ export function buildSaveReactionRequest(input: SaveReactionInput): GenerateCont
       `Preferred language: ${input.preferredLocale === "ko-KR" ? "Korean (ko-KR)" : "English (en-US)"}`,
       `The save they just made (saved ${input.save.savedOn}):`,
       fence("save", input.save.material.slice(0, 2_400)),
-      ...(input.earlierCount === 0 ? ["This is their first save."] : input.earlierCount < 3 ? ["This is one of their first saves."] : []),
+      ...(FIRST_DAY_LINES[input.earlierCount] ? [FIRST_DAY_LINES[input.earlierCount]!] : []),
       ...(recent ? ["Their saves before it, newest first:", recent] : ["There is nothing earlier to connect with."]),
       ...(echoes ? ["Older saves close to this one in meaning, from longer ago:", echoes] : []),
       ...(input.refused ? [`A first line was not used: ${SAVE_REACTION_RETRY_NOTES[input.refused] ?? SAVE_REACTION_RETRY_NOTES.other}`] : []),

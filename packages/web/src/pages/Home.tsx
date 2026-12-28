@@ -263,6 +263,7 @@ import {
 } from "../lib/api";
 import { FEW_SAVES, bringInImports, bringInWords, importAnswered, rememberImportAnswer, type ImportDoor } from "../lib/day-one-import";
 import { ImportAsk, ImportPickers } from "../components/ImportAsk";
+import { FirstAsk } from "../components/FirstAsk";
 import { useFirstReadRunning } from "../lib/first-read";
 import { LoadingHome } from "../components/LoadingHome";
 import { ReadingPausedNotice } from "../components/ReadingPausedNotice";
@@ -5717,8 +5718,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
     answerImport(door);
     const controller = new AbortController(); importAbort.current = controller;
     setImportRun('bringing'); setImportNotice(null); setImportLanded(false);
-    const flights: Promise<void>[] = [];
+    const flights: Promise<void>[] = [], first = noneSavedRef.current;
+    let newest: ApiInspiration | null = null;
     void bringInImports({ files, door, profileId: storageScope.profileId, signal: controller.signal, onLanded: made => {
+      newest = made;
       /* THE LIGHT EXPLAINS THE SAVE: it rises from the bar, where saving
          happens, into the creature, and the save is born as it arrives. With
          less motion asked for there is no flight, only the arrival. */
@@ -5742,6 +5745,15 @@ const RETRY_READ_LIMIT_MS = 20_000;
          the count's own watcher saw these land. */
       if (landed && !lead) pollHunch(hunchRef.current?.id ?? null);
       if (landed) importTimers.current.push(window.setTimeout(() => setImportRun(run => run === 'reading' ? null : run), IMPORT_READING_MS));
+      /* THE ONE PHOTO THEY START WITH IS ANSWERED AS ONE THEY WRITE IS
+         (2026-12-28): the bubble says Saved, looks, and says WAKA's thought
+         about it. Several at once still wait for the guess across them. */
+      const made = newest as ApiInspiration | null;
+      if (first && made && landed === 1 && !leftOut && memoryScope) {
+        const detail = toInspirationDetail(made);
+        setRecentInspiration({ owner: `${memoryScope.accountId}:${memoryScope.profileId}`, id: made.id, text: detail.preview, own: made.text, attachments: detail.attachments });
+        setKeptSaves(n => n + 1); setCharSay(say('worldBubbleKept')); setImportRun(null);
+      }
       if (leftOut) {
         /* SAID PLAINLY, WITH A DOOR THAT WORKS. Photos can go again through
            the bar's photo button; the bar has no file door, so files are only
@@ -6629,14 +6641,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
     void (async () => {
       let answer: SaveReaction | null = null;
       const show = (done: boolean) => {
-        const moment = savedMoment(answer, done);
-        if (live) setSaveReaction({ id: reactTo, beat, moment, done: done || (answer ? momentSettled(answer, moment) : false) });
-        return moment;
+        const moment = savedMoment(answer, done, keptMedia);
+        if (live) setSaveReaction({ id: reactTo, beat, moment, done: done || (answer ? momentSettled(answer) : false) });
       };
       try {
         answer = await fetchSaveReaction(reactTo, profile);
         for (const wait of waits) {
-          if (!live || momentSettled(answer, show(false))) break;
+          show(false);
+          if (!live || momentSettled(answer)) break;
           await new Promise(resolve => window.setTimeout(resolve, wait));
           if (live) answer = await fetchSaveReaction(reactTo, profile);
         }
@@ -8303,7 +8315,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const keptBubble = useRef<HTMLDivElement>(null);
   const keptOwnWords = (keptMoment?.kind === 'link' || keptMoment?.kind === 'looking' ? keptMoment.own : undefined) ?? visibleInspiration?.own.trim() ?? '';
   const keptOwnCard: GroundSaveCard | null = visibleInspiration && (keptOwnWords || keptImageId) ? { id: visibleInspiration.id, words: keptOwnWords, photoId: keptImageId } : null;
-  const keptPair = Boolean(keptLink || keptLooking);
+  const keptPair = Boolean(keptLink || keptLooking?.length);
   useClearBelow(keptBubble, keptPair, makeWay, true);
   const principleLine = useRef<HTMLSpanElement>(null);
   const ownPrincipleSaves = todaysPrinciple && companionPrompt === 'principles' ? principleSaves(todaysPrinciple, principleSaveCard).slice(0, 3) : [];
@@ -10933,6 +10945,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
                              and any answer gives the bubble back. */
                           <ImportAsk locale={locale} onOpen={door => (door === 'photos' ? importPhotosRef : importFilesRef).current?.click()}
                             onNotNow={() => answerImport('not_now')} />
+                        ) : asksForFirst && !offline && storageScope ? (
+                          <FirstAsk locale={locale} photos={importPhotosRef} onWrite={startNewInspiration} />
                         ) : <>
                           <span className="jar-char-bubble-reading"><BreathWords text={restingWord} /></span>
                           {/* NEVER ON THE AGENT. Founder, 2026-10-15: "you
@@ -10974,7 +10988,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           {offeredShare && !standingAsAgent && memoryScope?.profileId === storageScope?.profileId && !mouthOpen && !turning ? (
             <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
               <span className="jar-char-bubble-body">
-                <span className="jar-char-bubble-reading" role="status"><BreathWords text={say('worldShareArrived')} /></span>
+                <span className="jar-char-bubble-reading" role="status"><BreathWords text={say(savedCount === 0 ? 'worldShareArrivedFirst' : 'worldShareArrived')} /></span>
                 <span className="jar-char-bubble-of">“{offeredShare.preview}”</span>
                 {offeredShare.site ? <span className="jar-char-bubble-of waka-share-site">{offeredShare.site}</span> : null}
                 <span className="jar-char-bubble-acts">
