@@ -45,7 +45,12 @@ export function nativeAnthropicTask(task: GenerationTask) {
   if (model !== CLAUDE_HAIKU && model !== CLAUDE_SONNET && model !== CLAUDE_OPUS) {
     throw new ModelConfigurationError('Unsupported native Anthropic task model configuration');
   }
-  return { model, effort: task === 'synthesize' ? 'medium' as const : 'low' as const };
+  const effort = task === 'synthesize'
+    ? 'medium' as const
+    : task === 'chat' && model === CLAUDE_HAIKU
+      ? 'none' as const
+      : 'low' as const;
+  return { model, effort };
 }
 
 /** Also used by the retained OR adapter: Sol must never inherit disabled reasoning. */

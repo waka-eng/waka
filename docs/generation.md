@@ -1887,6 +1887,25 @@ or busy source refuses publication and retains the user message and billed
 attempt. No database lock spans a model/embedding request. Unrelated agents
 remain writable.
 
+### Where a reply's time goes (2026-12-28)
+
+The API and worker run in one region and the database in another, about 60 ms a
+trip, so the number of trips decides the wait, not the work in them. Reads that
+do not need each other go through `together` (`lib/together.ts`), which starts
+them in the order written: a lock first, then what it guards. They share a trip
+only where statements are prepared (`WAKA_DB_PREPARED_QUERIES`); elsewhere they
+go one by one, unchanged.
+
+A send commits the message, its reply request and its job, wakes the worker, and
+only then reads the chat for its own response. A response lost after that is a
+kept message: the same id sent again returns it. After the memory search, one
+set of reads answers both "is it still what was sent?" and "what did the search
+find?"; publication reads everything again. `GET /:id/reply?after=<revision>`
+carries the chat when it has moved past that revision.
+
+The reply is one answer judged whole (length, quotes, citations, grounding), so
+its words are not shown as they arrive: the checks could still take them back.
+
 ### What a reply is held to (founder, 2026-12-26)
 
 "chat experience SUCKs right now": generic replies, slow replies, replies too

@@ -4,6 +4,7 @@ import {attachments,hunches,inspirations,saveDrawings,saveReactions,signals,topO
 import type {getDb} from './db.js';
 import {conversationHash,currentConversationReferences,readConversationContext,type ConversationSource} from './conversation-context.js';
 import {hiddenLineIds} from './hidden-lines.js';
+import {together} from './together.js';
 import {readConversationReadings} from './conversation-readings.js';
 import {personalSignalReadable} from './personal-output.js';
 import {citationStatementCurrent,citationBodyCurrent} from './signal-support-state.js';
@@ -92,7 +93,8 @@ async function homeGrounds(db:Reader,profileId:string,entryId:string,signalIds?:
   const ground=(await loadGroundSaves(db,profileId,[{id:entryId,signalIds:cited,storedSaveIds:Array.isArray(entry?.stored)?entry.stored.filter((id):id is string=>typeof id==='string'):null}])).get(entryId)??[];
   return ground.length<GROUND_SAVES_MIN?[]:ground.map(row=>row.inspirationId);
 }
-async function whyReferences(db:Reader,profileId:string,entryId:string,wanted?:string[],witnesses=false){
+/** The signals this line cites that still hold, and the saves they were seen in. */
+async function whyWitnesses(db:Reader,profileId:string,entryId:string){
   const links=await db.select({id:signals.id}).from(topOfMindEntrySignals)
     .innerJoin(topOfMindEntries,eq(topOfMindEntries.id,topOfMindEntrySignals.entryId))
     .innerJoin(signals,and(eq(signals.id,topOfMindEntrySignals.signalId),eq(signals.profileId,profileId)))
@@ -100,6 +102,13 @@ async function whyReferences(db:Reader,profileId:string,entryId:string,wanted?:s
     .orderBy(asc(topOfMindEntrySignals.createdAt),asc(topOfMindEntrySignals.id)).limit(100);
   const evidence=await loadSignalEvidence(db,profileId,links.map(row=>row.id));
   const available=[...new Set(links.flatMap(link=>(evidence.witnesses.get(link.id)??[]).flatMap(row=>row.lineage?.originIds??[])))];
+  return {links,available};
+}
+async function whyReferences(db:Reader,profileId:string,entryId:string,wanted?:string[],witnesses=false){
+  const reads=(ids:string[])=>readConversationContext(db,profileId,'',ids.map(id=>({kind:'inspiration' as const,id,hash:'prepare'})));
+  /* Saves already named are read beside the proof that they still stand. */
+  const [cited,named]=await together(()=>whyWitnesses(db,profileId,entryId),()=>wanted?.length?reads(wanted):null);
+  const {links,available}=cited;
   /* ═══ THE CHAT SHOWS THE SAVES HOME SHOWS (founder, 2026-12-27) ═══
      "이 내용으로 대화하기 눌렀을때 이건 좀 이상한데?" Home showed a line
      with no saves under it and the chat it opened showed two. This read took
@@ -115,7 +124,7 @@ async function whyReferences(db:Reader,profileId:string,entryId:string,wanted?:s
   if(!ids)ids=witnesses?available.slice(0,3):(await homeGrounds(db,profileId,entryId,links.map(row=>row.id))).filter(id=>available.includes(id));
   if(ids.some(id=>!available.includes(id))||new Set(ids).size!==ids.length)return null;
   if(!ids.length)return [];
-  const context=await readConversationContext(db,profileId,'',ids.map(id=>({kind:'inspiration' as const,id,hash:'prepare'})));
+  const context=named??await reads(ids);
   return ids.map(id=>context.inspirations.find(row=>row.id===id)).every(Boolean)?ids.map(id=>context.inspirations.find(row=>row.id===id)!):null;
 }
 /** The saves a line's cited signals were seen in, up to three: what an
@@ -167,7 +176,7 @@ export async function prepareConversationOpening(db:Reader,profileId:string,sele
   if(!found)return null;
   return conversationOpeningSchema.parse({version:1,locale:lang,kind:'activity',asOf,day:found.day,backing:found.backing,hash:conversationHash(found.text)});
 }
-export async function resolveConversationOpening(db:Reader,profileId:string,value:unknown,options:{display?:boolean}={}){
+export async function resolveConversationOpening(db:Reader,profileId:string,value:unknown,options:{display?:boolean;oneSnapshot?:boolean}={}){
   if(value==null)return null;
   const parsed=conversationOpeningSchema.safeParse(value);
   if(!parsed.success)return {available:false as const,provenance:'application' as const};
@@ -176,29 +185,32 @@ export async function resolveConversationOpening(db:Reader,profileId:string,valu
     if(binding.why&&binding.source.kind!=='top_of_mind_entry'||!binding.why&&!binding.hunch&&binding.supports.length||binding.hunch&&(binding.why||binding.question||binding.imageId||binding.reaction||binding.source.kind!=='inspiration')||binding.supports.some(row=>row.kind!=='inspiration')||new Set(binding.supports.map(row=>row.id)).size!==binding.supports.length||(binding.question||binding.imageId||binding.reaction)&&binding.source.kind!=='inspiration'||binding.reaction&&(binding.question||binding.imageId))return missing;
     /* Read once per resolve (code review round 3). A line gone or changed
        is simply not said: the chat opens on the save alone. */
-    const stored=binding.reaction?[await storedReaction(db,profileId,binding.source.id),await storedDrawingLine(db,profileId,binding.source.id)]:[];
-    const line=stored.find(line=>line!==undefined&&reactionDigest(line)===binding.reaction);
-    const guess=binding.hunch?await storedHunch(db,profileId,binding.hunch.id):undefined;
+    const references=[binding.source,...binding.supports];
+    /* The whole proof, asked for at once: what was said, that each source reads as it did, and that the line still rests on them. */
+    const prove=()=>together(()=>currentConversationReferences(db,profileId,references),()=>binding.why?whyReferences(db,profileId,binding.source.id,binding.supports.map(row=>row.id)):null);
+    const [[sources,witnesses],reactionLine,drawingLine,guess]=await together(()=>prove(),()=>binding.reaction?storedReaction(db,profileId,binding.source.id):undefined,
+      ()=>binding.reaction?storedDrawingLine(db,profileId,binding.source.id):undefined,()=>binding.hunch?storedHunch(db,profileId,binding.hunch.id):undefined);
+    const line=[reactionLine,drawingLine].find(line=>line!==undefined&&reactionDigest(line)===binding.reaction);
     if(binding.hunch&&(!guess||hunchDigest(guess.body)!==binding.hunch.hash||!same(guess.inspirationIds,[binding.source,...binding.supports].map(row=>row.id))))return missing;
     const ask=guess?.body??line??(binding.question?catalogue(binding.locale)[binding.question]:undefined);
-    const references=[binding.source,...binding.supports],sources=await currentConversationReferences(db,profileId,references);
-    if(sources.some(row=>!row))return missing;
-    if(binding.why){const witnesses=await whyReferences(db,profileId,binding.source.id,binding.supports.map(row=>row.id));if(!witnesses||!same(witnesses.map(ref),binding.supports))return missing;}
+    const stands=(sources:Array<ConversationSource|null>,witnesses:ConversationSource[]|null)=>sources.every(Boolean)&&(!binding.why||witnesses!==null&&same(witnesses.map(ref),binding.supports));
+    if(!stands(sources,witnesses))return missing;
     if(!same([binding.source,binding.why,binding.supports],[ref(sources[0]!),binding.why,binding.supports])||binding.hash!==sourceHash(binding.source,binding.why,binding.supports,binding.question??null,binding.imageId??null))return missing;
     if(options.display===false)return {binding,available:true as const,provenance:'application' as const,...(guess?{ask:guess.body}:binding.source.kind==='inspiration'?{quote:sources[0]!.text,...(ask!==undefined?{ask}:{})}:{ask:sources[0]!.text}),sources:[],context:sources as ConversationSource[]};
-    const text=await sourceText(db,profileId,sources[0]!,binding.imageId,binding.question);if(text===undefined)return missing;
     /* Under a guess, every save it rests on stands as one of its saves. */
-    const supportIds=[...(guess?[binding.source]:[]),...binding.supports].map(row=>row.id);
-    const supportRows=supportIds.length?await db.select({id:inspirations.id,text:inspirations.text,photoId:sql<string|null>`(SELECT a.id FROM attachments a WHERE a.profile_id=${profileId}::uuid AND a.inspiration_id=${sql.raw('"inspirations"."id"')} AND a.type='image' ORDER BY a.created_at,a.id LIMIT 1)`}).from(inspirations).where(and(eq(inspirations.profileId,profileId),inArray(inspirations.id,supportIds))):[];
+    const supportIds=[...(guess?[binding.source]:[]),...binding.supports].map(row=>row.id),aSave=binding.source.kind==='inspiration';
+    const [text,supportRows,[photo],[raw]]=await together(()=>sourceText(db,profileId,sources[0]!,binding.imageId,binding.question),
+      ()=>supportIds.length?db.select({id:inspirations.id,text:inspirations.text,photoId:sql<string|null>`(SELECT a.id FROM attachments a WHERE a.profile_id=${profileId}::uuid AND a.inspiration_id=${sql.raw('"inspirations"."id"')} AND a.type='image' ORDER BY a.created_at,a.id LIMIT 1)`}).from(inspirations).where(and(eq(inspirations.profileId,profileId),inArray(inspirations.id,supportIds))):[],
+      ()=>aSave&&!guess?db.select({id:attachments.id}).from(attachments).where(and(eq(attachments.profileId,profileId),eq(attachments.inspirationId,binding.source.id),eq(attachments.type,'image'))).orderBy(asc(attachments.createdAt),asc(attachments.id)).limit(1):[],
+      ()=>aSave?db.select({text:inspirations.text}).from(inspirations).where(and(eq(inspirations.profileId,profileId),eq(inspirations.id,binding.source.id))):[]);
+    if(text===undefined)return missing;
     const supports=supportIds.flatMap(id=>{const row=supportRows.find(row=>row.id===id);return row?[{id,preview:buildTextPreview(row.text.slice(0,400),row.text.length),...(row.photoId?{photoId:row.photoId}:{}),wordless:!row.text.trim()}]:[];});
     if(supports.length!==supportIds.length)return missing;
-    const [photo]=binding.source.kind==='inspiration'&&!guess?await db.select({id:attachments.id}).from(attachments).where(and(eq(attachments.profileId,profileId),eq(attachments.inspirationId,binding.source.id),eq(attachments.type,'image'))).orderBy(asc(attachments.createdAt),asc(attachments.id)).limit(1):[];
-    const [raw]=binding.source.kind==='inspiration'?await db.select({text:inspirations.text}).from(inspirations).where(and(eq(inspirations.profileId,profileId),eq(inspirations.id,binding.source.id))):[];
     // Full display prose/media were read after the first proof. Re-prove all
     // identities after those reads so READ COMMITTED cannot pair new words
     // with an old hash when an editor interleaves the statements.
-    if((await currentConversationReferences(db,profileId,references)).some(row=>!row))return missing;
-    if(binding.why){const witnesses=await whyReferences(db,profileId,binding.source.id,binding.supports.map(row=>row.id));if(!witnesses||!same(witnesses.map(ref),binding.supports))return missing;}
+    // A repeatable-read caller read all of it from one snapshot: nothing can.
+    if(!options.oneSnapshot&&!stands(...await prove()))return missing;
     return {binding,available:true as const,provenance:'application' as const,...(photo?{photoId:photo.id}:{}),wordless:binding.source.kind==='inspiration'&&!guess&&!binding.imageId&&!raw?.text.trim(),...(guess?{ask:guess.body}:binding.source.kind==='inspiration'?{quote:text,...(ask!==undefined?{ask}:{})}:{ask:text}),sources:supports,context:sources as ConversationSource[]};
   }
   const text=binding.kind==='prompt'?catalogue(binding.locale)[binding.key]:(await activity(db,profileId,binding.locale,binding.asOf)).find(row=>row.day===binding.day&&row.backing===binding.backing)?.text;
@@ -206,7 +218,7 @@ export async function resolveConversationOpening(db:Reader,profileId:string,valu
   return {binding,available:true as const,provenance:'application' as const,ask:text,sources:[],context:[] as ConversationSource[]};
 }
 /** The public projection never returns internal context excerpts twice. */
-export async function projectConversationOpening(db:Reader,profileId:string,value:unknown){
-  const resolved=await resolveConversationOpening(db,profileId,value);if(!resolved)return null;
+export async function projectConversationOpening(db:Reader,profileId:string,value:unknown,options:{oneSnapshot?:boolean}={}){
+  const resolved=await resolveConversationOpening(db,profileId,value,options);if(!resolved)return null;
   const {context:_,...view}={context:undefined,...resolved};return view;
 }

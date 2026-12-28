@@ -91,6 +91,11 @@ export default $config({
     const { default: scheduledWorkerEvent } = await import('./infra/background-worker-event.json');
     const isDevelopmentDomain = $app.stage === "development" || $app.stage === "dev";
     const isModelProfileStage = isDevelopmentDomain || $app.stage === "production";
+    // Statements the API and worker have asked before travel in one trip, not
+    // two. Its own name, so the deploy's own scripts never read it as theirs;
+    // "0" puts production back on the plain transport.
+    const preparedQueries = isDevelopmentDomain ||
+      ($app.stage === "production" && process.env.WAKA_PRODUCTION_PREPARED_QUERIES !== "0");
     // -----------------------------------------------------------------------
     // Secrets
     //
@@ -399,7 +404,7 @@ export default $config({
         ...runtimeEnvironment,
         WAKA_BACKGROUND_JOB_CRON_LIMIT: "25",
         ...(productionAlerts ? { WAKA_JOB_ALERT_RELAY_ARN: productionAlerts.jobAlert.arn } : {}),
-        ...(isDevelopmentDomain ? { WAKA_DB_PREPARED_QUERIES: "1" } : {}),
+        ...(preparedQueries ? { WAKA_DB_PREPARED_QUERIES: "1" } : {}),
         WAKA_BACKGROUND_JOB_WAKE_GROUP: jobWakeGroup.name,
         WAKA_BACKGROUND_JOB_WAKE_ROLE: jobWakeRole.arn,
       },
@@ -477,7 +482,7 @@ export default $config({
         // Which function to wake when work is enqueued. Absent (local, tests)
         // means the in-process drain owns it instead.
         WAKA_BACKGROUND_WORKER_FUNCTION: backgroundWorker.name,
-        ...(isDevelopmentDomain ? { WAKA_DB_PREPARED_QUERIES: "1" } : {}),
+        ...(preparedQueries ? { WAKA_DB_PREPARED_QUERIES: "1" } : {}),
         // Only freshly inserted empty human profiles enroll. Existing profiles
         // retain their selected space until their separately fenced cutover.
         ...((isDevelopmentDomain || $app.stage === "production")

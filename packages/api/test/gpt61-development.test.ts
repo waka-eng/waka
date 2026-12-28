@@ -55,7 +55,7 @@ it('executes the actual environment initializer for production and dev without l
  for(const task of Object.keys(TEXT_TASK_ENV) as Array<keyof typeof TEXT_TASK_ENV>){
   const gpt=nativeGptTask(task),claude=nativeAnthropicTask(task);
   expect(gpt.model).toBe(task==='synthesize'||task==='review'||task==='principles'?'gpt-6.1-sol':'gpt-6.1-terra');expect(gpt.effort).toBe(task==='synthesize'?'medium':'low');
-  expect(claude.model).toBe(task==='synthesize'?'claude-opus-5-6':task==='review'||task==='principles'?'claude-sonnet-5-6':'claude-haiku-5-5');expect(claude.effort).toBe(task==='synthesize'?'medium':'low');}
+  expect(claude.model).toBe(task==='synthesize'?'claude-opus-5-6':task==='review'||task==='principles'?'claude-sonnet-5-6':'claude-haiku-5-5');expect(claude.effort).toBe(task==='synthesize'?'medium':task==='chat'?'none':'low');}
 });
 it('sends the same secret through stdin for exact supported stages and keeps child diagnostics private',async()=>{
  const {setOpenAiSecret,setAnthropicSecret}=await import(/* @vite-ignore */resolve(root,'scripts/set-generation-secret.mjs'));
@@ -110,12 +110,14 @@ it('executes the audit CLI with isolated fake AWS and emits valid safe failure/s
  expect(r.status).toBe(0);expect(JSON.parse(r.stdout).passed).toBe(true);expect(r.stdout+r.stderr).not.toMatch(/PRIVATE_KEY|PRIVATE_DB/);
 });
 
-it('executes actual API/worker environment expressions; default/prod and other consumers stay unprepared',()=>{
+it('executes actual API/worker environment expressions; the hosted API and worker prepare, a switch puts production back, other consumers stay unprepared',()=>{
  function environment(name:string){let value='';const walk=(n:ts.Node)=>{if(ts.isVariableDeclaration(n)&&n.name.getText(ast)===name&&n.initializer&&ts.isNewExpression(n.initializer)){const options=n.initializer.arguments?.[1];if(options&&ts.isObjectLiteralExpression(options))for(const p of options.properties)if(ts.isPropertyAssignment(p)&&p.name.getText(ast)==='environment')value=p.initializer.getText(ast);}ts.forEachChild(n,walk);};walk(ast);if(!value)throw Error('Missing runtime environment');return value;}
- for(const isDevelopmentDomain of [false,true])for(const name of ['api','backgroundWorker'])for(const challenge of [false,true]){
-  const env=Function('signupAdmissionMode','turnstileSecret','process','isDevelopmentDomain','$app','runtimeEnvironment','jobWakeGroup','jobWakeRole','backgroundWorker','productionAlerts',`return (${environment(name)});`)(challenge?'turnstile':'off',challenge?{value:'SYNTHETIC_CHALLENGE_SECRET'}:undefined,{env:{WAKA_TURNSTILE_SITE_KEY:'synthetic-site-key'}},isDevelopmentDomain,{stage:isDevelopmentDomain?'development':'production'},{WAKA_STAGE:isDevelopmentDomain?'development':'production'},{name:'group'},{arn:'role'},{name:'worker'},isDevelopmentDomain?undefined:{jobAlert:{arn:'job-alert-arn'}});
+ const prepares=(stage:string,setting?:string)=>Function('isDevelopmentDomain','$app','process',`return (${initializer('preparedQueries')});`)(['development','dev'].includes(stage),{stage},{env:setting===undefined?{}:{WAKA_PRODUCTION_PREPARED_QUERIES:setting}});
+ expect(prepares('someone')).toBe(false);
+ for(const isDevelopmentDomain of [false,true])for(const name of ['api','backgroundWorker'])for(const challenge of [false,true])for(const setting of [undefined,'1','0']){
+  const env=Function('signupAdmissionMode','turnstileSecret','process','isDevelopmentDomain','$app','runtimeEnvironment','jobWakeGroup','jobWakeRole','backgroundWorker','productionAlerts','preparedQueries',`return (${environment(name)});`)(challenge?'turnstile':'off',challenge?{value:'SYNTHETIC_CHALLENGE_SECRET'}:undefined,{env:{WAKA_TURNSTILE_SITE_KEY:'synthetic-site-key'}},isDevelopmentDomain,{stage:isDevelopmentDomain?'development':'production'},{WAKA_STAGE:isDevelopmentDomain?'development':'production'},{name:'group'},{arn:'role'},{name:'worker'},isDevelopmentDomain?undefined:{jobAlert:{arn:'job-alert-arn'}},prepares(isDevelopmentDomain?'development':'production',setting));
   expect(env.WAKA_JOB_ALERT_RELAY_ARN).toBe(!isDevelopmentDomain&&name==='backgroundWorker'?'job-alert-arn':undefined);
-  expect(env.WAKA_DB_PREPARED_QUERIES).toBe(isDevelopmentDomain?'1':undefined);
+  expect(env.WAKA_DB_PREPARED_QUERIES).toBe(isDevelopmentDomain||setting!=='0'?'1':undefined);
   expect(env.WAKA_TURNSTILE_SECRET).toBe(challenge&&name==='api'?'SYNTHETIC_CHALLENGE_SECRET':undefined);
   expect(env.WAKA_SIGNUP_ADMISSION).toBe(name==='api'?(challenge?'turnstile':'off'):undefined);
   expect(env.WAKA_ENROLL_NEW_EMPTY_HUMAN_EMBEDDING_2).toBe(name==='api'?'1':undefined);

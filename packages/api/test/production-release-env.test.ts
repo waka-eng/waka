@@ -122,3 +122,8 @@ it('auto-releases only main pushes, with exact-event CI and no duplicate direct 
  expect(deployFor('push','main')).toBe(true);expect(deployFor('push','dev')).toBe(false);expect(deployFor('push','release/candidate')).toBe(false);
  expect(deployFor('pull_request','main')).toBe(false);expect(deployFor('workflow_dispatch','release/candidate',true)).toBe(false);
 });
+it('asks production’s own database whether it keeps prepared statements before any server is told to use them',()=>{
+ const steps=production.jobs.deploy.steps,check=steps.findIndex((s:any)=>s.run==='node scripts/check-prepared-transport.mjs'),deploy=steps.findIndex((s:any)=>/sst deploy/.test(s.run??''));
+ expect(check).toBeGreaterThan(0);expect(check).toBeLessThan(deploy);expect(steps[check].if).toBe('${{ !inputs.preview_only }}');expect(steps[check]).not.toHaveProperty('continue-on-error');
+ expect(production.jobs.deploy.env.WAKA_PRODUCTION_PREPARED_QUERIES).toBe("${{ vars.WAKA_PRODUCTION_PREPARED_QUERIES || '1' }}");
+});

@@ -51,7 +51,7 @@ export function useConversationReply(profileId:string,id:string|null,enabled:boo
   const resumeRead=()=>setSerial(value=>value+1);
   useEffect(()=>{alive.current=true;mutation.current=null;setBusy(false);olderSince.current=null;return()=>{alive.current=false;mutation.current?.abort();};},[profileId,id]);
   useEffect(()=>{
-    if(!id||!enabled)return;const controller=new AbortController();let timer:number|undefined,polls=0,reads=0,failures=0,older=0,clientErrors=0,regularAt=0;
+    if(!id||!enabled)return;const controller=new AbortController();let timer:number|undefined,polls=0,reads=0,failures=0,older=0,clientErrors=0,regularAt=0,landed=0;
     setWaiting(false);setError(false);setTerminal(null);setBehind(false);setStopped(false);
     const read=async(early=false)=>{
       if(controller.signal.aborted||document.hidden)return;
@@ -66,15 +66,23 @@ export function useConversationReply(profileId:string,id:string|null,enabled:boo
          genuine failed reads. Race the deadline too: a transport ignoring
          abort cannot hold the regular read or later deliver its old result.
          Cancellation does not prove the server has finished its work. */
-      const deadline=window.setTimeout(()=>{earlyDeadline=early;abort();expireEarly?.();},early?Math.max(0,regularAt-started):15000);
+      const at=landed,overtaken=()=>landed!==at;let found=false,passed=false;
+      const deadline=window.setTimeout(()=>{if(found){passed=true;void read();return;}earlyDeadline=early;abort();expireEarly?.();},early?Math.max(0,regularAt-started):15000);
       try{
-        const next=await withinProbe(fetchConversationReply(profileId,id,request.signal));if(controller.signal.aborted)return;
+        const {conversation:along,...next}=await withinProbe(early?fetchConversationReply(profileId,id,request.signal):fetchConversationReply(profileId,id,request.signal,{revision,...(messageWindowStart!==undefined?{from:messageWindowStart}:{})}));if(controller.signal.aborted)return;
         if(earlyDeadline){regular();return;}
         if(next.revision<revision)throw new Error('Older reply state');
         const refreshKey=`${profileId}:${id}:${serial}:${next.revision}`;
         if(next.revision>revision||(next.phase==='stale'||serial>0&&next.phase==='ready')&&delivered.current!==refreshKey){
-          const conversation=await withinProbe(messageWindowStart!==undefined?fetchConversation(profileId,id,request.signal,messageWindowStart):fetchConversation(profileId,id,request.signal));if(controller.signal.aborted)return;
-          if(conversation.revision<next.revision)throw new Error('Older conversation');delivered.current=refreshKey;deliver.current(conversation);
+          /* The chat comes with the news of it; asked for by itself only when it
+             did not. AN EARLY CHECK THAT FINDS THE REPLY IS NOT OPTIONAL ANY MORE
+             (2026-12-28: "답변 속도도 너무너무너무 느리고"): cut off at the next
+             read's slot, the news was thrown away and asked for again. The next
+             read still starts on time; whichever brings the chat first is
+             shown, and the other is let go. */
+          found=early;
+          const conversation=along??await (messageWindowStart!==undefined?fetchConversation(profileId,id,request.signal,messageWindowStart):fetchConversation(profileId,id,request.signal));if(controller.signal.aborted||overtaken())return;
+          if(conversation.revision<next.revision)throw new Error('Older conversation');delivered.current=refreshKey;deliver.current(conversation);landed++;
         }
         /* THE REPLY STATE LANDS ONLY WITH ITS CONVERSATION. Stored before the
            conversation read confirmed the same revision, an 'Older
@@ -89,7 +97,7 @@ export function useConversationReply(profileId:string,id:string|null,enabled:boo
              took under 250ms, which a read from Korea seldom does. Still
              skipped when the last read was slow: no contention is added to an
              already slow read path. */
-          if(early){regular();}
+          if(early){if(!passed)regular();}
           else if(++polls<REGULAR_READS&&reads<MAX_STATUS_READS){
             const delay=nextRead(polls);regularAt=performance.now()+delay;
             const earlyCheck=polls<=EARLY_READS&&performance.now()-started<=QUICK_READ_MS;
@@ -97,7 +105,7 @@ export function useConversationReply(profileId:string,id:string|null,enabled:boo
           }else setWaiting(true);
         }
       }catch(reason){
-        if(controller.signal.aborted)return;
+        if(controller.signal.aborted||passed||overtaken())return;
         if(earlyDeadline){regular();return;}
         /* 404 and 410 mean the reply is gone: terminal. A 401 belongs to the
            session-expired flow (the transport has already raised it): stop

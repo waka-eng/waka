@@ -30,7 +30,7 @@ function firstPrincipleOutput(raw: unknown, parsed: { candidates: unknown[] }): 
 
 export function createDirectModelProvider(
   name: 'openai' | 'anthropic',
-  configFor: (task: GenerationTask) => {model: string; effort: 'low' | 'medium'},
+  configFor: (task: GenerationTask) => {model: string; effort: 'none' | 'low' | 'medium'},
   call: (task: GenerationTask, request: GeminiShapedRequest, schema: string, label: string) => Promise<unknown>,
   pinnedModel?: string,
 ): ModelProvider {
