@@ -7,8 +7,13 @@
  * `talk_passages` holds the half minute around a mark once it has been heard,
  * so two students who marked the same minute cost one hearing. It says
  * nothing about who marked it, and goes with the recording.
+ *
+ * Or the organizer gives a transcript with times instead of the sound
+ * (`source`). Then `talk_transcript_lines` holds what was said when, with no
+ * speaker, until `expiresAt`; no sound is ever stored.
  */
-import { integer, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { check, integer, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 import { groupMoments } from './schema-cohorts';
 import { groups } from './schema-groups';
@@ -16,6 +21,8 @@ import { groups } from './schema-groups';
 export const talkRecordings = pgTable('talk_recordings', {
   groupMomentId: uuid('group_moment_id').primaryKey().references(() => groupMoments.id, { onDelete: 'cascade' }),
   groupId: uuid('group_id').notNull().references(() => groups.id, { onDelete: 'cascade' }),
+  source: text('source').$type<'sound' | 'transcript'>().notNull().default('sound'),
+  /** The sound's object. A transcript has none: its key only tells one sending from the next. */
   key: text('key').notNull(),
   /** The instant the recorder was started, so a mark's time finds its second. */
   startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
@@ -25,7 +32,16 @@ export const talkRecordings = pgTable('talk_recordings', {
   /** Set once the store holds every byte that was promised. */
   arrivedAt: timestamp('arrived_at', { withTimezone: true }),
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
-});
+}, (table) => ({ source: check('talk_recordings_source', sql`${table.source} IN ('sound', 'transcript')`) }));
+
+export const talkTranscriptLines = pgTable('talk_transcript_lines', {
+  groupMomentId: uuid('group_moment_id').notNull().references(() => talkRecordings.groupMomentId, { onDelete: 'cascade' }),
+  position: integer('position').notNull(),
+  /** Seconds after `startedAt`. */
+  fromSecond: integer('from_second').notNull(),
+  toSecond: integer('to_second').notNull(),
+  text: text('text').notNull(),
+}, (table) => ({ pk: primaryKey({ name: 'talk_transcript_lines_pk', columns: [table.groupMomentId, table.position] }) }));
 
 export const talkPassages = pgTable('talk_passages', {
   groupMomentId: uuid('group_moment_id').notNull().references(() => talkRecordings.groupMomentId, { onDelete: 'cascade' }),
