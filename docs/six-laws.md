@@ -4136,6 +4136,12 @@ in one bubble, so the row is "그때 물어본 말 보기". Off until `WAKA_ASKE
 It is not there while one of today's lines says the same, nor once they said no to it, and a
 question about the same sentence waits for another day.
 
+**2026-12-29, "나중에" lasted until a reload (found while joining the above; no founder words).**
+**Law 10: it was told not now, and asked again a minute later.** The class: an answer a screen
+forgets. Under a question on home it now means not today, on this device and for this person;
+another question may be asked in its place, and the next day it may come back (`put-off.ts`).
+Leaving a question any other way still means nothing. Held by `put-off`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

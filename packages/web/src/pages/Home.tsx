@@ -29,6 +29,7 @@ import { dayKey } from '../lib/archive-days';
 import { useAllRead } from '../lib/all-read';
 import { keepRead, stoodToday, useLineRead } from '../lib/lines-read';
 import { withoutRefused } from '../lib/just-refused';
+import { notPutOff, putOff } from '../lib/put-off';
 import { isTheSameSentence } from '../lib/same-thought';
 import { LEAD_AWAY_MS, useHeldReading, useLeadGlow } from '../lib/held-lead';
 /**
@@ -2257,10 +2258,12 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     const originalReviews=storageScope?.profileId ? listInspirationReviews(storageScope.profileId) : Promise.resolve([]);
     void Promise.allSettled([listHarvest(),listClaims({limit:REVIEW_CARD_LIMIT}),originalReviews]).then(([basket,asked,originals])=>{
       if(load!==queueLoadRef.current||standingAsAgentRef.current)return;
-      const due=originals.status==='fulfilled'?originals.value.slice(0,2):[];
+      /* Put off today: another may be asked in its place, and it comes back tomorrow. */
+      const waits=<Row extends {id:string}>(rows:readonly Row[])=>notPutOff(storageScope?.profileId,rows);
+      const due=originals.status==='fulfilled'?waits(originals.value).slice(0,2):[];
       // Reserve up to two slots so a backlog of proposals cannot starve originals.
-      const picks=basket.status==='fulfilled'?basket.value.slice(0,REVIEW_CARD_LIMIT-due.length):[];
-      const claims=asked.status==='fulfilled'?asked.value.claims:[];
+      const picks=basket.status==='fulfilled'?waits(basket.value).slice(0,REVIEW_CARD_LIMIT-due.length):[];
+      const claims=asked.status==='fulfilled'?waits(asked.value.claims):[];
       setInspirationReviewQueue(due);setHarvestQueue(picks);
       setClaimQueue(claims.slice(0,REVIEW_CARD_LIMIT-due.length-picks.length));
       setReviewLoadFailed([basket,asked,originals].some(result=>result.status==='rejected'));
@@ -3098,7 +3101,12 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   localeRef.current = locale;
   const say = useCallback((key: MessageKey) => t(localeRef.current, key), []);
   /* "Later", the quiet last answer in a sitting's bubble (2026-12-27). */
-  const sittingLater = useMemo(() => ({ label: t(locale, 'worldReviewLater'), onLater: () => { if (reviewing) leaveReview(); else creatureSpeaks('reading'); } }), [locale, leaveReview, reviewing, creatureSpeaks]);
+  const sittingLater = useMemo(() => ({ label: t(locale, 'worldReviewLater'), onLater: () => {
+    /* The one on screen, in the order they are asked; it is not asked again today (`put-off`). */
+    const id = (harvestQueue[0] ?? inspirationReviewQueue[0] ?? claimQueueRef.current[0])?.id;
+    if (id) { putOff(storageScope?.profileId, id);
+      setHarvestQueue(rows => rows.filter(row => row.id !== id)); setInspirationReviewQueue(rows => rows.filter(row => row.id !== id)); setClaimQueue(rows => rows.filter(row => row.id !== id)); }
+    if (reviewing) leaveReview(); else creatureSpeaks('reading'); } }), [locale, leaveReview, reviewing, creatureSpeaks, harvestQueue, inspirationReviewQueue, storageScope?.profileId]);
   /* ═══ THE ACTIVITY LINE IS SAID ONCE, IN ITS FINAL WORDS (founder law:
      "the world never moves unless the user moved it"; 2026-12-26) ═══ Its
      words come from a request. Until it answers nothing is drawn; the line wells
