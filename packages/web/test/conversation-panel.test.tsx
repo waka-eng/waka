@@ -148,7 +148,7 @@ it.each([
 ] as const)('keeps Back to now in the bar while %s',async(state,arrange)=>{
   const close=vi.fn(),at=await arrange();
   await act(async()=>root.render(<ConversationPanel key={state} scope={scope} id={at} locale="en-US" onChoose={choose} onClose={close}/>));await tick(0);
-  if(state==='a send not confirmed'){await type('Did this arrive?');await click('Send');await tick(0);expect(host.textContent).toContain('Couldn’t confirm it was sent');}
+  if(state==='a send not confirmed'){await type('Did this arrive?');await click('Send');await tick(0);expect(host.textContent).toContain('Not sure this sent. It will try again by itself.');}
   const back=host.querySelector<HTMLButtonElement>('footer.chat-composer .chat-bar > .chat-back-now');
   expect(back,`no way out while ${state}`).toBeTruthy();
   /* Nothing to write into: no field and no empty pill, only Back (review). */
@@ -244,7 +244,8 @@ it('reconciles a lost save response with a read, without resending',async()=>{
   await mount();await type('Keep my exact thought');await click('Send');
   expect(host.querySelector('textarea')!.value).toBe('');
   expect(host.querySelector('.chat-sending')?.textContent).toContain('Keep my exact thought');
-  expect(host.textContent).toContain('Couldn’t confirm it was sent. Your message is still here.');
+  /* 2026-12-28: said once, under the message; the line at the top said it again. */
+  expect(host.textContent).toContain('Not sure this sent. It will try again by itself.');expect(host.querySelector('.chat-notice')).toBeNull();
   /* No "Check if it was sent" (founder, 2026-11-12): the chat reads it back on its own. */
   expect(named()).not.toContain('Check if it was sent');await tick(1600);expect(saveConversationMessage).toHaveBeenCalledTimes(1);expect(stored.messages).toHaveLength(1);expect(host.querySelector('textarea')!.value).toBe('');
 });
@@ -336,7 +337,7 @@ it('calls a pending message "not confirmed", never "not sent", when the pre-flig
   vi.mocked(fetchConversation).mockRejectedValue(new Error('Offline'));
   await mount(null);
   await click('Send again');
-  expect(host.textContent).toContain('Couldn’t confirm it was sent');
+  expect(host.textContent).toContain('Not sure this sent. It will try again by itself.');
   expect(host.textContent).not.toContain('Couldn’t send');
 });
 /* And "Not sent" with nothing left in the box offers the re-read, not a
@@ -374,7 +375,8 @@ it('offers a new chat, not a dead Retry, beside a failed send once the conversat
   await mount();await tick(0);
   vi.mocked(saveConversationMessage).mockRejectedValueOnce(new Error('Response lost'));
   await type('Still there?');await click('Send');
-  const acts=()=>[...host.querySelectorAll('.chat-notice[role="alert"] button')].map(b=>b.textContent);
+  /* 2026-12-28: the one Send again is the bar's; a dead one is not lit. */
+  const acts=()=>[...host.querySelectorAll<HTMLButtonElement>('.chat-notice[role="alert"] button, .chat-send')].filter(b=>!b.disabled).map(b=>b.textContent);
   expect(acts()).toContain('Send again');
   vi.mocked(fetchConversationReply).mockRejectedValue(new ApiError({status:404,message:'Gone'}));
   await act(async()=>{window.dispatchEvent(new Event('focus'));});await tick(1000);   // the next re-read finds it gone
@@ -388,7 +390,8 @@ it('offers no Retry beside a failed send while the draft cannot be saved',async(
   await mount();
   vi.mocked(saveConversationMessage).mockRejectedValueOnce(new Error('Response lost'));
   await type('A thought');await click('Send');
-  const acts=()=>[...host.querySelectorAll('.chat-notice[role="alert"] button')].map(b=>b.textContent);
+  /* 2026-12-28: the one Send again is the bar's; a dead one is not lit. */
+  const acts=()=>[...host.querySelectorAll<HTMLButtonElement>('.chat-notice[role="alert"] button, .chat-send')].filter(b=>!b.disabled).map(b=>b.textContent);
   expect(acts()).toContain('Send again');
   vi.spyOn(Storage.prototype,'setItem').mockImplementation(()=>{throw new Error('Quota');});
   await click('Send again');
@@ -542,12 +545,13 @@ it('calls a pending message lost offline not confirmed, and retries it under the
   vi.mocked(saveConversationMessage).mockRejectedValueOnce(new Error('Network'));
   const online=vi.spyOn(navigator,'onLine','get').mockReturnValue(false);
   await type('Words on the train');await click('Send');
-  expect(host.textContent).toContain('Couldn’t confirm it was sent');expect(host.textContent).not.toContain('Couldn’t send');
+  expect(host.textContent).toContain('It sends itself once you’re connected.');expect(host.textContent).not.toContain('Couldn’t send');
   const first=vi.mocked(saveConversationMessage).mock.calls[0]![2].id;
   expect(host.querySelector('textarea')!.value).toBe('');
   expect(host.querySelector('.chat-sending')?.textContent).toContain('Words on the train');
   online.mockReturnValue(true);
-  const retry=[...host.querySelectorAll('.chat-notice button')].find(b=>b.textContent==='Send again') as HTMLButtonElement;
+  const retry=[...host.querySelectorAll('button')].filter(b=>b.textContent==='Send again')[0] as HTMLButtonElement;
+  expect([...host.querySelectorAll('button')].filter(b=>b.textContent==='Send again'),'the same press is offered twice').toHaveLength(1);
   expect(retry).toBeTruthy();
   await act(async()=>retry.click());
   expect(vi.mocked(saveConversationMessage).mock.calls[1]![2].id).toBe(first);

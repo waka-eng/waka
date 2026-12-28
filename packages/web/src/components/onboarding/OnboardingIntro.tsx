@@ -31,13 +31,24 @@
  * WAKA does with them. REPLACES "one sentence and one line" (2026-12-26)
  * for the hello; the account page keeps its line.
  *
+ * AND IT SHOWS INSTEAD OF TELLING (2026-12-28). A stranger pressed six times
+ * and typed four things before WAKA said anything of its own, so what it does
+ * is done here once, on two saves anybody could have made: the first, the
+ * second, their shared word lights, and WAKA says what joins them. The line
+ * over them says whose they are not: these are the kind of thing to save. It
+ * plays once and holds; the button never waits for it. REPLACES the sentence
+ * about what WAKA does.
+ *
  * Signed out (`welcome`), the quiet line under the pebble carries the only
  * way to sign in and the other language (it relabels everything, so it is
  * offered first). Signed in (the intro was not seen before the account), the
  * line is empty and the pebble says Start.
  */
+import { useEffect, useState } from "react";
+
 import { supportedLocales, t, type SupportedLocale } from "../../lib/locales";
 import type { MessageKey } from "../../lib/i18n";
+import { SaveWords } from "../GroundSaves";
 import { Fine, QuietLine, Said } from "./Skeleton";
 
 export interface IntroWelcome {
@@ -45,12 +56,32 @@ export interface IntroWelcome {
   onSignIn: () => void;
 }
 
+/** An example as the catalogue writes it, the words the two share in [ ]. */
+function example(written: string) {
+  const [before = "", text = "", after = ""] = written.split(/[[\]]/u);
+  return { text: before + text + after, lit: [{ text, start: before.length, end: before.length + text.length }] };
+}
+
+/* Told once a visit: back from signing in, or in the other language, the
+   whole of it is simply there. */
+let told = false;
+
 export function OnboardingIntro({ locale, onDone, welcome }: { locale: SupportedLocale; onDone: () => void; welcome?: IntroWelcome }): JSX.Element {
   const say = (key: MessageKey) => t(locale, key);
+  const [tells, setTells] = useState(() => !told);
+  useEffect(() => { told = true; }, []);
+  const shown = [example(say("onboardingShownFirst")), example(say("onboardingShownSecond"))];
   return (
     <main className="onb onb--lift onb-entry">
       <div className="onb-stage">
-        <Said sayKey={`hello-${locale}`} line={say("onboardingHello")} />
+        <Said sayKey={`hello-${locale}`} line={say("onboardingHello")} over={
+          <div className="onb-shown" data-tells={tells ? "" : undefined}>
+            <p id="onb-shown-of">{say("onboardingShownOf")}</p>
+            <ul aria-labelledby="onb-shown-of">
+              {shown.map((one, at) => <li key={at}><SaveWords {...one} /></li>)}
+            </ul>
+          </div>
+        } />
         <div className="onb-ways">
           <button type="button" className="onb-peb onb-peb--lit" onClick={onDone}>
             {say(welcome ? "onboardingBegin" : "onboardingStart")}
@@ -61,7 +92,7 @@ export function OnboardingIntro({ locale, onDone, welcome }: { locale: Supported
               /* named in its own words: the language you would switch to */
               <button key={option.code} type="button" className="onb-quiet" lang={option.code}
                 aria-label={`${say("profileLanguageLabel")}: ${option.nativeLabel}`}
-                onClick={() => welcome.onLocale(option.code)}>{option.nativeLabel}</button>
+                onClick={() => { setTells(false); welcome.onLocale(option.code); }}>{option.nativeLabel}</button>
             )) : null}
           </QuietLine>
           <Fine />

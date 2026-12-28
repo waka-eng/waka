@@ -32,7 +32,7 @@ import en from "../src/lib/i18n/messages/en-US.json";
 import ko from "../src/lib/i18n/messages/ko-KR.json";
 
 const src = (path: string) => readFileSync(resolve(__dirname, "../src", path), "utf8");
-const FIRST_RUN_KEYS = ["onboardingHello", "onboardingBegin", "worldEmptyAsk", "firstSaveLine", "worldImportAsk"] as const;
+const FIRST_RUN_KEYS = ["onboardingShownOf", "onboardingShownFirst", "onboardingShownSecond", "onboardingHello", "onboardingBegin", "worldEmptyAsk", "firstSaveLine", "worldImportAsk"] as const;
 
 let host: HTMLDivElement;
 let root: Root;
@@ -42,12 +42,40 @@ beforeEach(() => {
 });
 afterEach(() => { act(() => root.unmount()); host.remove(); vi.restoreAllMocks(); });
 
+it.each(["ko-KR", "en-US"] as const)("shows, before any press, two examples whose shared words are lit, then what joins them: %s", async (locale) => {
+  const catalogue = (locale === "ko-KR" ? ko : en) as Record<string, string>;
+  await act(async () => root.render(<OnboardingIntro locale={locale} onDone={() => undefined} welcome={{ onLocale: () => undefined, onSignIn: () => undefined }} />));
+  const shown = host.querySelector(".onb-shown")!;
+  expect(shown.compareDocumentPosition(host.querySelector(".onb-say")!) & Node.DOCUMENT_POSITION_FOLLOWING, "the sentence comes before what it was made from").toBeTruthy();
+  expect(host.querySelector(".onb-say .onb-shown, .onb-say li"), "a saved thing is in WAKA's bubble").toBeNull();
+  /* said to be an example, and read as one */
+  expect(shown.querySelector("ul")!.getAttribute("aria-labelledby")).toBe(shown.querySelector("p")!.id);
+  expect(shown.querySelector("p")!.textContent).toBe(catalogue.onboardingShownOf);
+  expect([...shown.querySelectorAll("li")].map((one) => one.textContent)).toEqual([catalogue.onboardingShownFirst, catalogue.onboardingShownSecond].map((words) => words!.replace(/[[\]]/gu, "")));
+  expect([...shown.querySelectorAll("li mark.waka-lit")].map((lit) => lit.textContent), "a shared word is not lit in both").toEqual(Array(2).fill(locale === "ko-KR" ? "사람" : "talk to"));
+  expect(shown.querySelector("button, a, input"), "an example can be pressed").toBeNull();
+});
+
+it("tells it once a visit, and the other language does not start it again", async () => {
+  vi.resetModules();
+  const { OnboardingIntro: Fresh } = await import("../src/components/onboarding/OnboardingIntro");
+  const tells = () => host.querySelector(".onb-shown")!.hasAttribute("data-tells");
+  const page = (locale: "ko-KR" | "en-US", key = "one") => <Fresh key={key} locale={locale} onDone={() => undefined} welcome={{ onLocale: (next) => root.render(page(next as "en-US", key)), onSignIn: () => undefined }} />;
+  await act(async () => root.render(page("ko-KR")));
+  expect(tells()).toBe(true);
+  await act(async () => host.querySelectorAll<HTMLButtonElement>(".onb-quiet")[1]!.click());
+  expect(host.querySelector(".onb-shown p")!.textContent).toBe(en.onboardingShownOf);
+  expect(tells()).toBe(false);
+  await act(async () => root.render(page("ko-KR", "back again")));
+  expect(tells()).toBe(false);
+});
+
 it("says hello in one sentence a stranger recognises, with one act and sign-in one press away", async () => {
   const fetched = vi.spyOn(globalThis, "fetch").mockImplementation(async () => { throw new Error("the hello called the network"); });
   const done = vi.fn(), signIn = vi.fn();
   await act(async () => root.render(<OnboardingIntro locale="ko-KR" onDone={done} welcome={{ onLocale: () => undefined, onSignIn: signIn }} />));
-  expect(host.querySelector(".onb-say h1")?.textContent).toBe("캡처만 하고 잊은 것들,\n제가 이어 볼게요.");
-  /* one thing to read: nothing under the sentence */
+  expect(host.querySelector(".onb-say h1")?.textContent).toBe("한 사람만 보고 말하면\n덜 떨릴지도 몰라요.");
+  /* its bubble holds the sentence and nothing it was made from */
   expect(host.querySelectorAll(".onb-say h1, .onb-say p")).toHaveLength(1);
   /* one solid act; everything else is the quiet line */
   expect(host.querySelectorAll(".onb-peb")).toHaveLength(1);
