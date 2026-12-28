@@ -1740,7 +1740,8 @@
 }
 .chat-page[data-paper] .chat-save-card > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
 /* An inspiration that is only a picture is that picture, never the word for one. */
-.chat-page[data-paper] .chat-save-card > .waka-saved-photo { flex: none; width: 72px; height: 72px; border-radius: var(--sp-12); }
+.chat-page[data-paper] .chat-save-card:has(> .waka-saved-photo) { padding: var(--sp-4); }
+.chat-page[data-paper] .chat-save-card > .waka-saved-photo { flex: none; width: 72px; height: 72px; border-radius: var(--sp-16); }
 .chat-page[data-paper] .chat-save-card:is(:hover, :focus-visible):not(:disabled) { color: var(--ink); background: var(--save-card-fill-lit); }
 /* The corner mark keeps its corner: words scroll under the fade below it,
    never under the mark; while typing it steps aside with the saves. */

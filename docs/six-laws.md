@@ -4163,6 +4163,11 @@ reply still said 사진 for one that is only a photo; it is the photo, and the w
 reader. Held by `use-conversation-reply`, `chat-thinking-with-saves` and
 `conversation-thinking-with-saves.db`.
 
+**2026-12-28, one lost network said twice, and a long paste cut and not said.** Found on a phone with its
+network pulled. **Law 4:** under one message stood "goes when connected", "could not check the reply" and
+two buttons; a message that waits to go says it alone. **Law 1:** a paste longer than a message holds
+lost its end without a word; the chat says where it stopped. Held by `chat-goes-again`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

@@ -303,6 +303,7 @@
   "worldRecordingUnavailable": "이 브라우저에서는 녹음할 수 없어요. 글이나 사진은 그대로 추가할 수 있어요.",
   "worldContested": "두 패턴이 서로 부딪혀요.",
   "worldConversationDraftFailed": "이 기기에 임시저장하지 못했어요. 나가기 전에 글을 복사해 주세요.",
+  "worldConversationFits": "여기까지만 들어가요. 나머지는 다음 메시지로 보내 주세요.",
   "worldConversationFull": "이 대화는 더 길어질 수 없어요. 새 대화에서 이어가 주세요.",
   "worldConversationLimitReached": "대화가 꽉 찼어요. 지난 대화를 하나 삭제하면 새 대화를 시작할 수 있어요. 쓰던 내용은 그대로예요.",
   "worldConversationMessage": "내 메시지",

@@ -303,6 +303,7 @@
   "worldRecordingUnavailable": "This browser can’t record. You can still write or add a photo.",
   "worldContested": "Two of your patterns pull against each other.",
   "worldConversationDraftFailed": "This device couldn’t save the draft. Copy your words before leaving.",
+  "worldConversationFits": "That is all that fits here. Send the rest in your next message.",
   "worldConversationFull": "This chat has reached its length limit. You can continue in a new chat.",
   "worldConversationLimitReached": "You’ve reached the chat limit. Delete a past chat to start a new one. Your draft is still here.",
   "worldConversationMessage": "Your message",

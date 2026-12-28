@@ -852,6 +852,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   const dictation=useDictation(()=>draftRef.current?.content??'',(text)=>edit(text),locale);
   const first=conversation?.initialPrinciple??focusPrinciple,canCompose=!id||Boolean(conversation);
   const lineSaysIt=Boolean(sending&&canCompose&&!limitReached&&reply.terminal!=='gone');
+  const unsentWaits=Boolean(draft?.pending&&!busy);
   const full=(conversation?.revision??0)>=(generationEnabled?199:200);
   /**
    * WHY SEND CANNOT BE PRESSED, in the order a person would meet the
@@ -1398,7 +1399,8 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
             see). "Still waiting for the reply…" under three waiting lights
             said it twice, so those two lines are for screen readers only;
             a notice that something FAILED keeps its words and its way on. */}
-        {generationEnabled&&replyNotice?<p className={`chat-reply-status${waitingVisible&&!reply.stopped&&(replyNotice==='worldConversationReplyBehind'||replyNotice==='worldConversationReplyCheckFailed')?' sr-only':''}`} role="status">{say(replyNotice)}
+        {/* ONE THING IS WRONG, SAID ONCE: with no network a message that waits to go already says so. */}
+        {generationEnabled&&replyNotice&&!(unsentWaits&&reply.error)?<p className={`chat-reply-status${waitingVisible&&!reply.stopped&&(replyNotice==='worldConversationReplyBehind'||replyNotice==='worldConversationReplyCheckFailed')?' sr-only':''}`} role="status">{say(replyNotice)}
           {reply.state?.phase==='failed' && reply.state.canRetry && !reply.error && !reply.behind && !reply.stopped ? <button type="button" className="chat-recheck" disabled={reply.busy || busy || Boolean(draft?.pending)} onClick={() => void reply.retry()}>{say(reply.busy ? 'worldConversationRetryingReply' : 'worldConversationRetryReply')}</button> : null}
         </p>:null}
         {/* THE WAY PAST "COULDN'T CHECK", and past the bounded wait running
@@ -1406,7 +1408,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
             This reads the reply's progress again — it does not ask for a new
             reply, so it is not one of the regeneration buttons that went. */}
         {generationEnabled&&reply.terminal?<button type="button" className="chat-recheck" onClick={()=>onChoose(null)}>{say('worldConversationNew')}</button>
-          :generationEnabled&&(reply.error||reply.waiting||reply.behind)?<button type="button" className="chat-recheck" onClick={()=>reply.check()}>{say('worldReadingCheckAgain')}</button>:null}
+          :generationEnabled&&!unsentWaits&&(reply.error||reply.waiting||reply.behind)?<button type="button" className="chat-recheck" onClick={()=>reply.check()}>{say('worldReadingCheckAgain')}</button>:null}
         {/* AND WHEN REPLIES ARE NOT CONNECTED AT ALL, THE SURFACE SAYS SO.
             Every notice above is gated behind `generationEnabled`, correctly
             — but that left the one case where nothing will ever come back as
@@ -1431,6 +1433,8 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
         {generationEnabled===false&&(conversation?.messages.length||sending)?<p className="chat-reply-status" role="status">{say('worldConversationRepliesUnavailable')}</p>:null}
         {storageFailed?<p className="chat-reply-status" role="alert">{say('worldConversationDraftFailed')}</p>:null}
         {full?<p className="chat-reply-status">{say('worldConversationFull')}</p>:null}
+        {/* A long paste is cut where the field ends; it used to be cut and not said. */}
+        {!draft?.pending&&(draft?.content.length??0)>=4000?<p className="chat-reply-status" role="status">{say('worldConversationFits')}</p>:null}
         {/* WHY A PICK WAS NOT ADDED, in the line the box already speaks in —
             a photo that is not one, a file over the cap or off the list, a
             seventh. Cleared by the next pick. */}
