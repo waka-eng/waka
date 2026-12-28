@@ -27,7 +27,7 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 
-import { useAuth } from "../lib/auth-context";
+import { hasSignedInHere, useAuth } from "../lib/auth-context";
 import { onboardingPreviewRequested } from "../lib/onboarding-preview";
 import { onboardingExit } from "../lib/onboarding-progress";
 import { safeInAppPath } from "../lib/sign-in-destination";
@@ -81,9 +81,11 @@ export function RequireAuth({ children, requireAdmin = false, cohortPlace = fals
        line. A link that needs an account (any other address, or `/` with a
        view in its query) goes to the sign-in beat with its destination kept,
        and so does a session that just ended or a server that did not answer
-       (they are somebody who was signed in). A share handed in from the share sheet
-       or the bookmarklet is somebody who already uses WAKA: sign in. */
-    const arriving = from === "/" && !owner && !serverUnreachable && !pendingShare();
+       (they are somebody who was signed in). A share handed in is sign-in only where
+       somebody has signed in before: from anyone else it is a first visit,
+       which gets the same front door, and what they shared waits in this tab
+       through it (`pendingShare`; 2026-12-28). */
+    const arriving = from === "/" && !owner && !serverUnreachable && !(pendingShare() && hasSignedInHere());
     if (arriving) return <Navigate to="/onboarding" replace />;
     return <Navigate to="/login" replace state={owner ? { from, owner } : { from }} />;
   }

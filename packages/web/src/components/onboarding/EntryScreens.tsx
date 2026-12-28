@@ -30,7 +30,7 @@ import { useNativeBack } from "../SurfaceHeader";
 import { LoginForm, SignupForm } from "../../pages/Login";
 import { ApiError, type ApiViewer } from "../../lib/api";
 import { useReturnedError, useReturnedErrorEvent } from "../../lib/returned-error";
-import { useAuth } from "../../lib/auth-context";
+import { hasSignedInHere, useAuth } from "../../lib/auth-context";
 import { currentKeep, endKeep, keepFor, keepNative, keepPending } from "../../lib/onboarding-answers";
 import { authDoneDestination, openAuthPopup, watchAuthPopups } from "../../lib/auth-popup";
 import { t, type MessageKey, type SupportedLocale } from "../../lib/locales";
@@ -82,7 +82,11 @@ export function SignInScreen({ locale }: { locale: SupportedLocale }): JSX.Eleme
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   const cancelled = code !== null && CANCELLED.has(code);
-  const line = cancelled ? t(locale, "entryCancelled") : t(locale, "loginWelcome");
+  /* "Good to see you again" only where somebody has signed in before
+     (`hasSignedInHere`: a bare yes, naming nobody). This said it to a person
+     meeting WAKA for the first time by a link (2026-12-28). */
+  const [returning] = useState(hasSignedInHere);
+  const line = t(locale, cancelled ? "entryCancelled" : returning ? "loginWelcome" : "loginWelcomeFirst");
   const errorKey = cancelled ? "entryCancelledNote" : oauthLine(code);
   const note = errorKey ? t(locale, errorKey) : serverUnreachable ? t(locale, "loginNetworkError") : null;
   return (
