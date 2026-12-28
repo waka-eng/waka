@@ -72,7 +72,11 @@ describe("the material", () => {
        it very 답답해"), so no corners and no shadow come back. */
     const claims = read("claims.css");
     const card = claims.slice(claims.indexOf(".waka-over.waka-days-card {"), claims.indexOf("}", claims.indexOf(".waka-over.waka-days-card {")));
-    expect(card).toContain("var(--mat-night)");
+    /* 2026-12-28, the second look: "barely warmed" was a ground of the
+       list's own, over a blurred home; it stands on the page's night now
+       (`--bg`), the ground Settings, a chat and the past chats stand on. */
+    expect(card).toContain("--days-ground: var(--bg)");
+    expect(card).toContain("--days-veil: var(--days-ground)");
     expect(card).toContain("width: 100%; height: 100%");
     expect(card).toContain("border-radius: 0; box-shadow: none");
     expect(rule(".waka-held-card")).toContain("background: var(--mat-card)");

@@ -6,6 +6,10 @@ import { startJourney } from '../lib/journey-performance';
 import { ReadingBubbleText } from '../components/ReadingBubbleText';
 import { PrincipleQuestion } from '../components/PrincipleQuestion';
 import { usePrincipleCohort } from '../lib/use-principle-cohort';
+import { takeHandedToHome } from '../lib/bar-handoff';
+import { chooseCohortForSave, placeChosenSave } from '../lib/cohort-placement';
+import { useCohortSeat } from '../lib/use-cohort-seat';
+import { momentAt } from '../lib/week-moment';
 import { PRINCIPLE_OVER_MAX, heldPrinciples, principleQuestion, principleVisitDone, principleVisitOpened, principleVisitVersion, subscribePrincipleVisit } from '../lib/principle-question';
 import { textLang } from '../lib/text-lang';
 import { firstPhoto, leadPicture, onlyAttachments } from '../components/SavedPhoto';
@@ -85,7 +89,7 @@ import { DialogSurface } from "../components/DialogSurface";
 import { SurfaceHeader, useNativeBack } from "../components/SurfaceHeader";
 import { useHeldGround } from "../components/ArchiveDays";
 import { PrincipleEvidence } from "../components/PrincipleEvidence";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useViewNavigation } from '../lib/use-view-navigation';
 import { EMPTY_VIEW, readViewLocation, resolveViewWall, viewHref, type ViewLocation, type ViewOpen } from '../lib/view-location';
 import { InspirationSearch } from '../components/InspirationSearch';
@@ -131,7 +135,8 @@ import { answerHunch, fetchHunch, type ApiHunch } from '../lib/api';
 import { feel } from '../lib/haptics';
 import { createInspiration, declineHarvest, keepHarvest, listClaims, listHarvest, updateInspiration, type ApiClaim, type ApiHarvestCandidate, type HarvestReason } from '../lib/api';
 import { wordsCanStand } from '../lib/note-words';
-import { inspirationPreview } from '../lib/inspiration-preview';
+import { WorkingLights } from '../components/WorkingLights';
+import { inspirationPreview, shownPreview } from '../lib/inspiration-preview';
 import { candidateSaveRequestId } from '../lib/harvest';
 import { inspirationInputMedia, inspirationLinks, inspirationWithPendingLink, removeInspirationLink } from '../lib/inspiration-input';
 import { inspectInspirationPhoto, PHOTO_ACCEPT, PhotoRefused } from '../lib/inspiration-photo';
@@ -260,7 +265,7 @@ import {
   ApiError,
   type ApiInspiration,
 } from "../lib/api";
-import { FEW_SAVES, bringInImports, importAnswered, rememberImportAnswer, type ImportDoor } from "../lib/day-one-import";
+import { FEW_SAVES, bringInImports, bringInWords, importAnswered, rememberImportAnswer, type ImportDoor } from "../lib/day-one-import";
 import { ImportAsk, ImportPickers } from "../components/ImportAsk";
 import { useFirstReadRunning } from "../lib/first-read";
 import { LoadingHome } from "../components/LoadingHome";
@@ -2921,33 +2926,17 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     updateLocale: next => auth ? auth.updatePreferredLocale(next) : Promise.resolve(),
     settleMs: NAME_SETTLE_MS,
   });
-  /* TRASH COMES BACK TO SETTINGS: it is opened from there, so closing it
-     returns there rather than to bare home. */
-  const trashFromSettings = useRef(false);
-  const [reopenSettings, setReopenSettings] = useState(0);
-  const savesOpenNow = viewNavigation.view?.open === 'saves';
-  useEffect(() => {
-    if (savesOpenNow || !trashFromSettings.current) return;
-    trashFromSettings.current = false;
-    listViews.inspirations.onShelf = false;
-    setReopenSettings(n => n + 1);
-  }, [savesOpenNow]);
-  /* BRING IN, AGAIN (goal: principles-as-context, Phase 5): Settings' row
-     has the creature ask for saves from other apps once more, past day one
-     and past any count of saves. Any answer puts it away (`answerImport`). */
-  const [askImportAgain, setAskImportAgain] = useState(false);
+  /* TRASH AND BRINGING IN ARE PAGES OF SETTINGS (founder, 2026-12-28: "Some
+     of these are dead ends"). Trash closed Settings and raised the saves
+     sheet, then reopened Settings on the way out; bringing in closed Settings
+     and asked the creature to ask, behind anything else the bubble had to
+     say. Neither leaves Settings now (`settingsDoors`, below). */
   /* The import ask, tapped past for this visit (see `creatureSpeaks`). */
   const [importSetAside, setImportSetAside] = useState(false);
   const askToImportRef = useRef(false);
   /* Only with nothing saved does a tap move past it (founder's case). */
   const noneSavedRef = useRef(false);
   const settingsCard = auth ? {
-    onBringIn: () => setAskImportAgain(true),
-    /* Trash opens the Inspirations page on its deleted view. */
-    /* TRASH OPENS IN THE SAME CARD the bar's handle opens (founder,
-       2026-11-27: "should open inspirations ... like when opening regular
-       inspirations"), on its deleted view. */
-    onOpenTrash: () => { listViews.inspirations.onShelf = true; trashFromSettings.current = true; setSavesFocus(null); openOverHome('saves'); },
     name: settingsWrites.name,
     nameBusy: settingsWrites.nameBusy,
     localeBusy: settingsWrites.localeBusy,
@@ -5201,7 +5190,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     return (inspirations ?? [])
       .slice()
       .sort((x, y) => y.capturedMs - x.capturedMs)
-      .map((m) => ({ id: m.id, label: `${clean(m.preview)}${m.reflectionCount > 0 ? `, ${say("worldReflected")}` : ""}` }));
+      .map((m) => ({ id: m.id, label: `${clean(shownPreview(locale, m.preview))}${m.reflectionCount > 0 ? `, ${say("worldReflected")}` : ""}` }));
   }, [atWall, agents, inspirations, locale, say]);
 
   /**
@@ -5561,6 +5550,17 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* THE "<" ASKS BEFORE IT LEAVES A NOTE WITH SOMETHING IN IT (founder,
      2026-11-09): Keep as draft or Discard, in the creature's bubble on the
      notepad (`LeaveAsk` in `InspirationComposer`). An empty note just leaves. */
+  /* ═══ A COHORT MEMBER'S HOME (2026-12-28; docs/six-laws.md, Laws 2 and 5) ═══
+     Home is home for a member too. Two things, and only for a member; for
+     anyone else `cohort.seat` is null and neither is drawn:
+       · one word in home's corner, the door to the week (`Menu`'s left);
+       · on the note screen, where a save is made, "In the cohort", off for
+         every save until pressed ("never default a save to visible",
+         founder, 2026-12-26). The week's own composer held this choice; the
+         composer is gone and the choice stands on the one note screen. */
+  const cohort = useCohortSeat(storageScope);
+  const [noteInCohort, setNoteInCohort] = useState(false);
+  useEffect(() => { if (!mouthOpen) setNoteInCohort(false); }, [mouthOpen]);
   const [leaveAsking, setLeaveAsking] = useState(false);
   const leaveAskingRef = useRef(leaveAsking); leaveAskingRef.current = leaveAsking;
   useEffect(() => { if (!mouthOpen) setLeaveAsking(false); }, [mouthOpen]);
@@ -5703,6 +5703,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
           setInspirations(field.inspirations); setFieldBeyond(beyondOf(field));
         }).catch(() => undefined);
       }
+      /* IN THE COHORT TOO, when this save's own press chose it. The choice was
+         written against its draft at that press, so a save resent later, or
+         found after a reload, still goes, and no other save picks it up. */
+      if (storageScope && intent.profileId === storageScope.profileId) void placeChosenSave(storageScope, intent.draft, made.id).catch(() => undefined);
       if (result.processing) sourceProcessing.track(made.id, result.processing);
       // Legacy text-only intents may still be in the journal. New bundle
       // intents have already committed all requested attachment rows.
@@ -5919,6 +5923,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
      hunch or a reading landing in the bubble does not take it away (code
      review, 2026-11-27). It stands for `IMPORT_NOTICE_MS`, or until pressed. */
   const [importNotice, setImportNotice] = useState<MessageKey[] | null>(null);
+  /* Whether the last pick brought anything in. The bubble's own run ends the
+     moment a reading stands there; the page in Settings still has to say so. */
+  const [importLanded, setImportLanded] = useState(false);
   const [importLights, setImportLights] = useState<Array<{ id: string; x: number }>>([]);
   const importTimers = useRef<number[]>([]);
   const importAbort = useRef<AbortController | null>(null);
@@ -5930,8 +5937,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const importPhotosRef = useRef<HTMLInputElement>(null);
   const importFilesRef = useRef<HTMLInputElement>(null);
   useEffect(() => () => { importAbort.current?.abort(); importTimers.current.forEach(id => window.clearTimeout(id)); }, []);
-  const askToImport = importSetAside ? false : askImportAgain ? !importRun && phase === 'ready' && atWall.kind === 'self' && !standingAsAgent && !offline && Boolean(storageScope)
-    : !importAnsweredHere && !importRun && !firstReadComing && phase === 'ready' && atWall.kind === 'self' && !standingAsAgent &&
+  const askToImport = importSetAside ? false : !importAnsweredHere && !importRun && !firstReadComing && phase === 'ready' && atWall.kind === 'self' && !standingAsAgent &&
     !offline && Boolean(storageScope) && savedCount !== null && savedCount < FEW_SAVES &&
     /* A READING OR A HUNCH IS ALREADY WHAT THE BUBBLE IS FOR: the ask waits
        behind them, since the reading is the product and the ask only hurries
@@ -5979,12 +5985,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
   };
   /* ANSWERED ON NOT NOW, OR WHEN AN IMPORT ACTUALLY STARTS: opening the
      picker and closing it empty is not an answer, so the ask stays. */
-  const answerImport = (answer: ImportDoor | 'not_now') => { rememberImportAnswer(storageScope, answer); setImportAnsweredHere(true); setAskImportAgain(false); };
+  const answerImport = (answer: ImportDoor | 'not_now') => { rememberImportAnswer(storageScope, answer); setImportAnsweredHere(true); };
   const startImport = (files: File[], door: ImportDoor) => {
     if (!storageScope || importAbort.current) return;
     answerImport(door);
     const controller = new AbortController(); importAbort.current = controller;
-    setImportRun('bringing'); setImportNotice(null);
+    setImportRun('bringing'); setImportNotice(null); setImportLanded(false);
     const flights: Promise<void>[] = [];
     void bringInImports({ files, door, profileId: storageScope.profileId, signal: controller.signal, onLanded: made => {
       /* THE LIGHT EXPLAINS THE SAVE: it rises from the bar, where saving
@@ -6005,7 +6011,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       importAbort.current = null;
       /* NOTHING LANDED: no reading is coming from this, so the bubble goes
          straight back to what it says and does not claim to be reading. */
-      setImportRun(landed ? 'reading' : null);
+      setImportRun(landed ? 'reading' : null); setImportLanded(landed > 0);
       /* AND ASK FOR THE HUNCH THE WAY A SAVE DOES, with its retries, however
          the count's own watcher saw these land. */
       if (landed && !lead) pollHunch(hunchRef.current?.id ?? null);
@@ -6020,6 +6026,29 @@ const RETRY_READ_LIMIT_MS = 20_000;
         importTimers.current.push(window.setTimeout(() => setImportNotice(null), IMPORT_NOTICE_MS));
       }
     });
+  };
+  /* THE SAME DOORS, FROM SETTINGS, WHERE THEY ARE FINISHED (`SettingsBringIn`):
+     the pickers above, and words or a link pasted there as one save. One
+     request id per text, so Save pressed again after a lost answer is the
+     same save. */
+  const pastedSave = useRef<{ words: string; id: string } | null>(null);
+  const settingsDoors = {
+    onArchiveChanged: refreshPersonalArchive,
+    onSaveOne: startNewInspiration,
+    bringIn: storageScope ? {
+      state: importRun === 'bringing' ? 'bringing' as const : importLanded ? 'landed' as const : 'idle' as const,
+      /* The bar's photo button is not on that page; its two doors are. */
+      trouble: (importNotice ?? []).filter(key => key !== 'worldImportTryPhotoButton'),
+      onPhotos: () => importPhotosRef.current?.click(),
+      onFiles: () => importFilesRef.current?.click(),
+      onWords: async (words: string) => {
+        if (pastedSave.current?.words !== words) pastedSave.current = { words, id: crypto.randomUUID() };
+        landImported(await bringInWords(words, { profile: storageScope.profileId, requestId: pastedSave.current.id }));
+        pastedSave.current = null;
+        if (!lead) pollHunch(hunchRef.current?.id ?? null);
+      },
+      onSaves: () => { setSavesFocus(null); openOverHome('saves'); },
+    } : undefined,
   };
   /* The reading or the hunch arriving is what the bubble was waiting for. */
   useEffect(() => { if ((lead || hunch) && importRun === 'reading') setImportRun(null); }, [lead, hunch, importRun]);
@@ -6045,6 +6074,23 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (dictationAvailable()) dictation.start();
     else if (supportedRecordingType()) startNotepadRecording();
   };
+
+  /* THE BAR WAS PRESSED ON THE COHORT'S WEEK (2026-12-28, `lib/bar-handoff`):
+     that page wears this bar, and its three doors open this note screen.
+     Taken once, when home can write. A voice press arrives after the press
+     that made it, so where the browser wants the microphone started inside a
+     gesture it stands ready in the note's bar instead, as it does after a
+     wind back (`sayIntoNewNote`). */
+  const handedRef = useRef({ screenshotIntoNewNote, sayIntoNewNote, startNewInspiration });
+  handedRef.current = { screenshotIntoNewNote, sayIntoNewNote, startNewInspiration };
+  useEffect(() => {
+    if (phase !== 'ready' || !composerDraft.ready) return;
+    const press = takeHandedToHome();
+    if (!press) return;
+    if (press.kind === 'photos') handedRef.current.screenshotIntoNewNote(press.files);
+    else if (press.kind === 'say') handedRef.current.sayIntoNewNote();
+    else handedRef.current.startNewInspiration();
+  }, [phase, composerDraft.ready]);
 
   /* ═══ THE SAVE RULE, SAID ONCE, AND NOW ACTUALLY ONCE ═════════════════
      `lib/keep-ready.ts` was written so this condition exists in one place,
@@ -6124,6 +6170,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
        something to keep. "Saving…" stays — that one is news. */
     || (preparingInspiration || inspirationSave.busy ? say('worldSaving') : '');
 
+  /** Where this save goes if the choice is on: under the talk on the clock at the press, or under none. */
+  const cohortChoiceRef = useRef<() => { groupId: string; momentId: string | null } | null>(() => null);
+  cohortChoiceRef.current = () => (noteInCohort && cohort.seat ? { groupId: cohort.seat.id, momentId: momentAt(cohort.seat.moments, Date.now())?.id ?? null } : null);
   const keepIt = useCallback(async () => {
     let text = draftRef.current.trim();
     const initialMedia = composerDraft.current.current.media;
@@ -6172,6 +6221,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       birthInspiration(`kept-${Date.now().toString(36)}`, text, Date.now());
       draftRef.current = ''; writeProfileText(memoryScope, 'draft', ''); setDraft(''); setMouthOpen(false); return;
     }
+    const inCohort = cohortChoiceRef.current();
     preparingInspirationRef.current = true; setPreparingInspiration(true); setMouthNote('');
     const epoch = ++composerEpoch.current, controller = new AbortController(); uploadController.current = controller;
     const current = () => { if (controller.signal.aborted || composerEpoch.current !== epoch) throw new Error('Save owner changed'); };
@@ -6213,6 +6263,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         ? [{ question: say('worldMomentAsk'), answer: why }]
         : undefined;
       /* The door, counted weekly and never shown: a note that began as a share. */
+      if (storageScope) chooseCohortForSave(storageScope, submittedReference, inCohort);
       inspirationSave.start({ operation: 'inspiration', input: { text, kind, source: 'app', ...(shareArrived ? { arrivedVia: 'share' as const } : chatPasted ? { arrivedVia: 'chat' as const } : {}),
         ...(attachments.length ? { attachments } : {}), ...(reflections ? { reflections } : {}),
       },
@@ -8496,7 +8547,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (!row) return [];
     const picture = leadPicture(row.attachments);
     return [{ id, photoId: picture?.id ?? null,
-      words: onlyAttachments(row.preview, row.attachments) ? picture?.line ?? (picture ? '' : row.preview) : row.preview.split('\n')[0]!.trim() }];
+      words: onlyAttachments(row.preview, row.attachments) ? picture?.line ?? (picture ? '' : shownPreview(locale, row.preview, row.attachments)) : row.preview.split('\n')[0]!.trim() }];
   }).slice(0, 2);
   /* A SAVE UNDER A PRINCIPLE THAT HAS NO WORDS OF ITS OWN (2026-12-27): its
      picture, or what a link calls itself, from the saves already on this
@@ -8723,7 +8774,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                     <span aria-hidden="true">{clockWords(recording.seconds)}</span>
                   </span>
                 ) : inspirationSave.phase !== 'idle' ? <AuthoredSaveNotice save={inspirationSave} locale={locale} /> : composerState ? (
-                  <span className="waka-dock-state" role="status">{composerState}</span>
+                  <span className="waka-dock-state" role="status">{composerState === say('worldComposerUploading') ? <WorkingLights words={composerState} /> : composerState}</span>
                 ) : null}
   </>);
   const backgroundHidden = Boolean(viewNavigation.view?.open || viewNavigation.view?.conversationId || viewNavigation.view?.sharePrinciple || viewNavigation.view?.compose || walkingHome);
@@ -11682,6 +11733,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           onDropped={addArrivedFiles}
           onDocuments={files => { void addInspirationFiles(files, 'file'); }}
           noteBar={{ mic: noteBarMic, save: noteBarSave, state: noteBarState }}
+          cohort={cohort.seat && atWall.kind === 'self' ? { on: noteInCohort, onToggle: () => setNoteInCohort(on => !on) } : undefined}
           /* SEAM (design E3): what the server read off the large photo. The
              reading API is being built separately; until it lands nothing
              answers, so the quote is not drawn. Wire it here — keyed by the
@@ -12992,7 +13044,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
       {/* THE DAY ONE ASK'S TWO PICKERS, mounted with the page rather than
           the bubble (see `importPhotosRef`). */}
       {storageScope ? <ImportPickers photos={importPhotosRef} files={importFilesRef} onPick={startImport} /> : null}
-      {phase==='ready'?<Menu locale={locale} items={[]} current={menu.current} reopenSettings={reopenSettings}
+      {phase==='ready'?<Menu locale={locale} items={[]} current={menu.current}
+        /* THE DOOR TO THE COHORT'S WEEK (2026-12-28): one word in the corner
+           home keeps empty, across from the cog, and only for a member. A
+           word and never a count; for anyone else the corner stays empty. */
+        left={cohort.seat && atWall.kind === 'self' ? <Link to="/week" className="waka-corner waka-corner-word" data-door="week">{say('weekPlaceCohort')}</Link> : undefined}
         /* NO ACTIONS MENU (2026-11-08). Founder: "i hate this. better
            position these 4 actions in current experience." Search is the
            field at the top of Inspirations; past chats are the chat page's
@@ -13021,7 +13077,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
            why they never sat among the three and why this corner is where
            they belong. */
         account={auth?.account ? { name: auth.profile?.name, email: auth.account.email } : null}
-        settings={settingsCard}
+        settings={settingsCard ? { ...settingsCard, ...settingsDoors } : null}
         /* To the sign-in door; the session ends as home leaves (`signOutAsHomeLeaves`). */
         onSignOut={auth ? () => { signOutAsHomeLeaves.current = true; navigate("/login", { replace: true }); } : undefined}
         /* AND HIDDEN WHILE A SAVED NOTE IS OPEN, which `mouthOpen` already
@@ -13115,6 +13171,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         locale={locale} profileId={conversationScope.profileId}
         title={say('worldMenuField')}
         focus={savesFocus} onClearFocus={() => setSavesFocus(null)}
+        onNewSave={conversationProfile.type === 'human' ? startNewInspiration : undefined}
         /* THE SWITCH IS IN THE CORNER, AND IT ALWAYS WAS. Founder: "if the
            user changes it in the modal, then the page behind it should also
            change." Still exactly what happens — `ME / MY AGENT` in the
@@ -13149,7 +13206,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
            creature's line as YOUR first message, and on an agent's ground that
            line is about the agent — the defect the agent wall fixed by
            removing its own act. */
-        onChat={atWall.kind==='agent'?undefined:said => chatOn({ ask: said, turn: true })}
         crossing={principlesCrossing}
         /* Home, the world takes the creature back in the rest pose the walk
            ended on and lets its idle come back (`SimApi.settleIn`), rather

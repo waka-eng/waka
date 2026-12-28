@@ -1,6 +1,6 @@
 # The goals, and which ones are live
 
-`docs/goals/` is 16,000+ lines across 37 goal documents — the largest thing in the
+`docs/goals/` is 16,000+ lines across 45 goal documents — the largest thing in the
 repository after `Home.tsx`, and until this index existed there was no way to
 tell, without opening all of them, that `three-layers.md` is a finished
 account of work that shipped in August and `everything-in-the-world.md` is
@@ -30,6 +30,7 @@ Work happening now, or stopped mid-way with a recorded reason.
 
 | Goal | Status |
 | --- | --- |
+| [`after-the-reset.md`](after-the-reset.md) | **In progress** (2026-12-28): the ordered plan for the next round, from a live walk-through to the January 10 test. |
 | [`the-week-comes-home.md`](the-week-comes-home.md) | **In progress** (2026-12-23): A merged; B waiting on the founder's baseline run; rulings at their defaults. 150 SNUTI students save through one cohort in January, and the week is read back, pods formed and measured in Korea. Eight founder rulings open. |
 | [`lines-worth-reading.md`](lines-worth-reading.md) | **In progress** (2026-12-28): one bar for every line WAKA says. Held-out round done with a stand-in writer: home lead, other home entries, early guess and save reaction cleared the rule; the chat opening failed and stays as it was. The production writer is unmeasured. |
 | [`principles-find-people.md`](principles-find-people.md) | **In progress** (2026-12-27): Phase 6: the affinity term failed its gate and is reverted; the names of who chose the same way are kept, flags off. Phase 5 passed with both flags off: a person can put one principle in their cohort (`WAKA_SHARED_PRINCIPLES` with `WAKA_COHORTS`, both off). Phases 1 to 4 passed: the baseline is recorded, a minted principle keeps its grounded trade-off for its owner alone, the sentence that kept one is asked first, its owner can say "I hadn't seen this" after a Yes, and a person rewriting a principle can say what it wins over; Phase 5 (one principle in the cohort, flag off) next. $0 of paid runs. Sharing ships behind a flag that is off. |

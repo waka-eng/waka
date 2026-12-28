@@ -58,7 +58,9 @@ describe("the page (SET-01)", () => {
     expect(column).toMatch(/margin-inline-start:\s*calc\(\(100vw - var\(--bar-width\)\) \/ 2\)/);
     /* the way out is the same component on the same line as every page's */
     expect(rule(".waka-bar-line")).toMatch(/width:\s*min\(var\(--bar-width\), 100%\)/);
-    expect(read("components/SettingsPanel.tsx").match(/<SurfaceHeader /g)?.length).toBe(2);
+    /* 2026-12-28: one frame draws it for every page (`SettingsFrame`); the panel had two of its own. */
+    expect(read("components/SettingsFrame.tsx").match(/<SurfaceHeader /g)?.length).toBe(1);
+    expect(read("components/SettingsPanel.tsx")).not.toContain("<SurfaceHeader");
   });
   it("says its title as the first line at the column's left edge, as the saves say a month", () => {
     const title = rule(".waka-account .waka-surface-title:is(.waka-surface-title, #waka-surface-head)");
@@ -73,7 +75,8 @@ describe("the page (SET-01)", () => {
     expect(claims).not.toMatch(/\n\.waka-menu-scrim \{/);
     expect(menu).not.toMatch(/waka-account--/);
     expect(claims).not.toMatch(/\.waka-account--/);
-    expect(menu.match(/className="waka-account" data-held-scroller=""/g)?.length, "a page whose rows run under the way back").toBe(3);
+    expect(menu.match(/className="waka-account" data-held-scroller=""/g)?.length, "a page whose rows run under the way back").toBe(2);
+    /* 3 until 2026-12-28: Developer was a second card of the corner's, and is a page of Settings' own frame now. */
   });
 });
 
@@ -176,6 +179,10 @@ describe("the password page (SET-03)", () => {
   });
 });
 
+/* 2026-12-28 (founder: "it's not consistent"): a device is one line with its
+   state at its end, and the row itself asks. It was two lines with a word
+   that acted at the end, and the word was "Disconnect" where the question it
+   asked said "Sign out". */
 describe("signed-in devices (SET-04)", () => {
   it("a device's last use is one of three states, by calendar day", () => {
     const at = (iso: string) => new Date(iso).getTime();
@@ -186,8 +193,8 @@ describe("signed-in devices (SET-04)", () => {
     expect(deviceUsed(at("2027-01-01T09:00:00"), at("2026-12-27T09:00:00")), "a clock ahead of ours").toBe("profileConnectionUsedToday");
   });
   it.each([
-    ["en-US", ["PhoneUsed todayDisconnect", "Another deviceUsed this weekDisconnect", "Old desktopNot used in a whileDisconnect"], "Sign out everywhere else"],
-    ["ko-KR", ["Phone오늘 썼어요연결 해제", "다른 기기이번 주에 썼어요연결 해제", "Old desktop한동안 안 썼어요연결 해제"], "다른 기기에서 모두 로그아웃"],
+    ["en-US", ["PhoneUsed today", "Another deviceUsed this week", "Old desktopNot used in a while"], "Sign out everywhere else"],
+    ["ko-KR", ["Phone오늘 썼어요", "다른 기기이번 주에 썼어요", "Old desktop한동안 안 썼어요"], "다른 기기에서 모두 로그아웃"],
   ] as const)("in %s the rows are one group, say states and no numeral, and the page's act is the last row", async (locale, rows, last) => {
     await openTo(locale, "account", "sessions");
     expect(host.querySelectorAll(".waka-settings-block > .waka-settings-list").length).toBe(1);
@@ -202,7 +209,7 @@ describe("signed-in devices (SET-04)", () => {
     await openTo("en-US", "account", "sessions");
     await act(async () => host.querySelector<HTMLButtonElement>('[data-session-id="phone"]')!.click());
     const pair = [...host.querySelectorAll<HTMLButtonElement>(".waka-settings-confirm .waka-settings-pair > button")];
-    expect(pair.map((b) => b.textContent)).toEqual(["Cancel", "Disconnect"]);
+    expect(pair.map((b) => b.textContent)).toEqual(["Cancel", "Sign out"]);
     expect(host.querySelectorAll("[data-session]").length).toBe(2);
     await act(async () => pair[0]!.click());
     expect(host.querySelectorAll("[data-session]").length).toBe(3);
@@ -211,18 +218,21 @@ describe("signed-in devices (SET-04)", () => {
 });
 
 describe("passkeys (SET-05)", () => {
-  it.each([["en-US", ["Passkey in your keychainRemove", "Passkey on one deviceRemove"]], ["ko-KR", ["키체인에 있는 패스키삭제", "한 기기에만 있는 패스키삭제"]]] as const)(
-    "in %s each is one row of Account's list: its name, and Remove as the word at its end", async (locale, rows) => {
+  it.each([["en-US", ["Passkey in your keychain", "Passkey on one device"], ["Cancel", "Remove"]], ["ko-KR", ["키체인에 있는 패스키", "한 기기에만 있는 패스키"], ["취소", "삭제"]]] as const)(
+    /* 2026-12-28: it asks first. Remove stood at the row's end and took a way
+       into the account on one press, with no question. */
+    "in %s each is one row of Account's list, and pressing it asks before anything is removed", async (locale, rows, acts) => {
       await openTo(locale, "account");
-      expect(host.querySelectorAll(".waka-settings-list").length, "a second group").toBe(1);
+      /* Delete account stands apart, in the second. */
+      expect(host.querySelectorAll(".waka-settings-list").length).toBe(2);
       const keys = [...host.querySelectorAll<HTMLElement>(".waka-settings-list > [data-passkey]")];
       expect(keys.map((row) => row.textContent)).toEqual(rows);
-      for (const row of keys) {
-        expect(row.className).toBe("waka-settings-row waka-settings-pair");
-        expect(row.firstElementChild!.tagName).toBe("SPAN");
-        expect(row.lastElementChild!.className).toBe("waka-over-clear");
-      }
-      await act(async () => keys[0]!.querySelector("button")!.click());
+      for (const row of keys) expect([row.tagName, row.className]).toEqual(["BUTTON", "waka-settings-row"]);
+      await act(async () => keys[0]!.click());
+      expect(calls.some((call) => call.method === "DELETE"), "removed on one press").toBe(false);
+      const pair = [...host.querySelectorAll<HTMLButtonElement>(".waka-settings-confirm .waka-settings-pair > button")];
+      expect(pair.map((b) => b.textContent)).toEqual(acts);
+      await act(async () => pair[1]!.click());
       expect(calls.filter((call) => call.method === "DELETE").map((call) => call.path)).toEqual(["/api/auth/passkeys/k1"]);
       expect(host.querySelectorAll("[data-passkey]").length).toBe(1);
     });

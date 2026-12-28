@@ -67,8 +67,8 @@ function Linked({ of, link, profileId, locale, onOpen, still, here = false, kept
 /**
  * THE MOMENT A SAVE IS MADE: ONE THING (founder, 2026-12-26, of a first
  * version with a line, a label, two saves, a question and its answers: "is
- * this clean and simple and abstracted design? really?"). The reading of them
- * when there is one to be had, else who else kept it, else the earlier save
+ * this clean and simple and abstracted design? really?"). Who else kept it,
+ * else the earlier save
  * this one connects with, shown as that save with the one line why
  * (`LinkedSave`; the same day: "find connections with other things that they
  * saved throughout the week or in the past"), else one plain line that there
@@ -79,16 +79,16 @@ function Linked({ of, link, profileId, locale, onOpen, still, here = false, kept
  * the saves it is going through pass under its lights. Everything else waits
  * in Back to you.
  */
-export function SavedMoment({ id, profileId, locale, people, onRead, onStands }: {
-  id: string; profileId: string | null; locale: SupportedLocale; people: ApiWhoElsePerson[]; onRead?: () => void; onStands: () => void;
+export function SavedMoment({ id, profileId, locale, people, onStands }: {
+  id: string; profileId: string | null; locale: SupportedLocale; people: ApiWhoElsePerson[]; onStands: () => void;
 }) {
   const { read, looking } = useBecame(id, profileId, true);
-  const [under, setUnder] = useState<'reading' | 'who' | 'link' | 'first' | null>(null);
+  const [under, setUnder] = useState<'who' | 'link' | 'first' | null>(null);
   /* Names are said as soon as they are known: there is nothing in them to press. */
-  const now = onRead ? (read ? 'reading' : null) : people.length ? 'who' : read?.link ? 'link' : read?.first ? 'first' : null;
+  const now = people.length ? 'who' : read?.link ? 'link' : read?.first ? 'first' : null;
   useEffect(() => { if (now && !under) setUnder(now); }, [now, under]);
   /* The lights only while the earlier save is what will be shown. */
-  const goingThrough = !under && !onRead && !people.length ? looking : null;
+  const goingThrough = !under && !people.length ? looking : null;
   const stands = Boolean(under || goingThrough);
   useEffect(() => { if (stands) onStands(); }, [stands]); // eslint-disable-line react-hooks/exhaustive-deps -- said once, as it comes to stand
   /* What the moment came to is reported once, as home's bubble reports it:
@@ -103,8 +103,7 @@ export function SavedMoment({ id, profileId, locale, people, onRead, onStands }:
       {goingThrough ? <>
         <span className="waka-saved-looking" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span><span className="sr-only">{t(locale, 'worldBubbleLooking')}</span></span>
         <LookingSaves saves={goingThrough} locale={locale} />
-      </> : under === 'reading' && onRead ? <button type="button" className="waka-week-ask" data-act="read-now" onClick={onRead}>{t(locale, 'weekOfferReading')}</button>
-        : under === 'who' ? <WhoElse people={people} locale={locale} />
+      </> : under === 'who' ? <WhoElse people={people} locale={locale} />
           : under === 'link' && read?.link ? <Linked of={id} link={read.link} profileId={profileId} locale={locale} here kept={read.link.keptPromise === true} />
             : under === 'first' ? <p className="waka-back-reading-line" data-first>{t(locale, 'worldBubbleFirstOfKind')}</p> : null}
     </div>

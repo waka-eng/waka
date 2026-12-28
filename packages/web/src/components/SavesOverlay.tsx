@@ -45,7 +45,6 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, us
 import { ArchiveDays, DaysPin, ThreadDay, daysMonths, useHeldGround, useObservedHeight } from "./ArchiveDays";
 import { TrashRow } from "./TrashRow";
 import { DialogSurface } from "./DialogSurface";
-import { Grabber } from "./Grabber";
 import { NotePage } from "./NotePage";
 import { SurfaceHeader, useNativeBack } from "./SurfaceHeader";
 import { DUR, prefersStillness, scriptEasing } from "../lib/motion";
@@ -84,7 +83,7 @@ import { dictationAvailable, useDictation } from "../lib/use-dictation";
 import { ListeningView } from "./ListeningView";
 import { inspectInspirationPhoto } from "../lib/inspiration-photo";
 import { inspectAttachmentFile } from "../lib/api/file-accept";
-import { inspirationPreview } from "../lib/inspiration-preview";
+import { inspirationPreview, shownPreview } from "../lib/inspiration-preview";
 import { readNoteEdit, writeNoteEdit, clearNoteEdit } from "../lib/note-edit-drafts";
 import type { ProfileStorageScope } from "../lib/profile-storage";
 import { finishInspirationDelete, readAfterInspirationDeletes, trackInspirationDelete } from '../lib/pending-inspiration-deletes';
@@ -125,11 +124,14 @@ function towards(card: HTMLElement, from: DOMRect): string {
     background, an engine that skips it). */
 const LEAVE_SLACK_MS = 120;
 
-export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, locale, profileId, scope = null, ownerName, title, focus, onClearFocus, onNoteOpen, onBack, gesture = null, note: noteAddress, onNoteAddress, viewState, topRequest }: {
+export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, locale, profileId, scope = null, ownerName, title, focus, onClearFocus, onNoteOpen, onBack, gesture = null, note: noteAddress, onNoteAddress, viewState, topRequest, onNewSave }: {
   canReview?:boolean; onRelevanceChanged?:()=>void;
   /** The server has confirmed a change to the live archive. */
   onArchiveChanged?: () => void;
   topRequest?: number;
+  /** The one step an empty list offers: the notepad, ready to write in.
+      Absent for a list that is not the reader's own to add to. */
+  onNewSave?: () => void;
   viewState?: ListViewState;
   /**
    * WHICH NOTE THE ADDRESS SAYS IS OPEN (`?open=saves&note=<id>`), when the
@@ -1704,7 +1706,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                   /* UNTIL THE FULL TEXT ARRIVES the list's preview stands in,
                      read-only, so the page does not open blank — and nothing
                      typed can land in it, because there is no draft yet. */
-                  value={loaded ? draft : open.preview}
+                  value={loaded ? draft : shownPreview(locale, open.preview, open.attachments)}
                   readOnly={saving || !loaded}
                   /* THE EMPTY INSPIRATION SAYS WHAT IT NEEDS: with nothing
                      attached and no words it cannot be saved, so Save stays dim
@@ -1749,9 +1751,11 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                microphone at a time */
             recordDisabled={recorder.blocked}
             failed={attachFailed ? say("worldComposerUploadFailed") : saveFailed ? say("worldClaimCorrectFailed") : recording.error ? say(recording.error) : dictation.error === 'dictation-denied' ? say("worldComposerDictateDenied") : dictation.error === 'dictation-failed' ? say("worldComposerDictateFailed") : editUnavailable ? say("worldNoteDraftUnavailable") : editConflict ? say("worldNoteDraftConflict") : downloadFailed ? say("worldPictureDownloadFailed") : ""}
-            /* STRIPPED: the idle "Saved" status; only a change in progress
-               or unsaved speaks. Founder, 2026-11-12: "strip all unnecessary descriptive text across the experience". */
-            status={saving ? say("worldSaving") : loaded && draft.trim() !== stored?.text?.trim() ? say("worldDraftWord") : ""}
+            /* STRIPPED: the idle "Saved" status. Founder, 2026-11-12: "strip all unnecessary descriptive text across the experience".
+               AND "UNSAVED CHANGES" (2026-12-28): Save in full ink says it.
+               It went from the notepad's bar for that on 2026-11-08 and was
+               missed here, where a phone cut it to "아직 저…". */
+            status={saving ? say("worldSaving") : ""}
             /* THE FULL-TEXT READ'S TWO STATES, in the bar with every other
                state (founder: "states should show and disappear in the bottom
                bar only"). See `stored`. */
@@ -1830,15 +1834,22 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
               escapeLeavesAsModal={false}
               onClose={backOut}
             >
-              {/* THE GRABBER, the place's way out (2026-12-06): Saves rose
-                  from the round Saves on the bar, so it goes back down: press,
-                  swipe down or Escape. It replaced a ‹ at the foot, which said
-                  "deeper" of a place that is over home, not under it. */}
-              {shelfOn ? null : <Grabber locale={locale} onClose={backOut} />}
-              {/* TRASH IS REACHED FROM SETTINGS and its "<" goes back there
+              {/* ═══ THE SAVES LEAVE THE WAY EVERY PAGE LEAVES (the second look,
+                  2026-12-28; founder: "이거 뒤로 못 돌아가는거 별로인디") ═══ The
+                  list was the last place still wearing the grabber: a bar of
+                  light at the very top, on a sheet of its own grey, while the
+                  past chats, a chat, an opened save, Principles, Settings and
+                  Trash all leave by the "<" at the left end of the bar's line.
+                  It is that "<" now, on every width (`SurfaceHeader`'s foot),
+                  and the list stands on the night like the rest. Its month is
+                  its title, so the header's own is for a reader only.
+                  REPLACES "THE GRABBER, the place's way out" (2026-12-06) and
+                  "SAVES ON A PHONE IS A SHEET" (2026-12-06).
+                  TRASH IS REACHED FROM SETTINGS and its "<" goes back there
                   (founder, 2026-11-27: "always have a place to come back to"). */}
-              {shelfOn ? <SurfaceHeader locale={locale} gesture={gesture} className="waka-days-shelf-head"
-                back={{ kind: "back", onBack: backOut }} title={say("worldDeletedShelf")} /> : null}
+              <SurfaceHeader locale={locale} gesture={shelfOn ? gesture : null} className={shelfOn ? "waka-days-shelf-head" : "waka-days-head"}
+                back={{ kind: shelfOn ? "back" : "close", onBack: backOut }}
+                {...(shelfOn ? { title: say("worldDeletedShelf") } : { srTitle: focus ? focus.label : title })} />
               {/* A READING'S SAVES: what you are looking at, and the way back
                   to all of them, in one quiet line. */}
               {focus && !shelfOn ? (
@@ -1950,8 +1961,12 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
               ) : !searching && rows.length === 0 ? (
                 /* AN EMPTY PLACE IS SAID ONCE, ON THE CENTRE LINE (audit SAV-05,
                    2026-12-27: "one 13px grey line in the corner of an empty
-                   screen"), as the empty chats list says it. */
-                <p className="waka-over-status waka-over-empty">{say("worldInspirationsEmpty")}</p>
+                   screen"), as the empty chats list says it. AND IT GIVES ITS ONE
+                   STEP (founder, 2026-12-28: every place helps the person to
+                   a better question, a thought or an act), as the empty day
+                   page does. */
+                <p className="waka-over-status waka-over-empty">{say("worldInspirationsEmpty")}
+                  {onNewSave ? <button type="button" onClick={onNewSave}>{say("worldCaptureInspiration")}</button> : null}</p>
               ) : shown.length === 0 ? (
                 /* A FILTER MUST NOT BE A TRAP — this file's own standing rule, one
                    block up: "a chosen category that no longer exists shows

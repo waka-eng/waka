@@ -1,0 +1,54 @@
+# After the reset: making WAKA better from 2026-12-28, 14:00 KST
+
+Status: in progress (2026-12-28): the ordered plan for the next round; what went live before it is under Log.
+
+The founder, that morning: ship the best finished version to waka.im before the
+current token window is spent (the budget is the limit, not the hour), "but
+have a plan of how we can make it even better after 2 p.m. … and beyond."
+
+What waka.im got before then is listed under Log. This is the order after it.
+Each item says what has to be true to call it done. No item waits on a
+question; the ones only the founder can do are at the end.
+
+## First, the same afternoon
+
+1. **Look at the live version as a person would.** Every screen at phone width
+   in Korean, from first visit to the third chat. Done when nothing ugly,
+   dead-ended or inconsistent is left on the ranked list, or each is an item
+   below.
+2. **Finish what the cutoff left out**: the pieces each branch listed as
+   "later" (chat, lines, settings, audit).
+3. **Every line WAKA says passes the bar.** `docs/goals/lines-worth-reading.md`:
+   the line types that did not clear the held-out test, one at a time. Done
+   when a type clears it, or is quiet instead of weak.
+
+## This week
+
+4. **WAKA leads through the whole talk**, not only its first line. After a
+   short reply it brings the next thought. Judged on whole conversations of
+   five turns, by the same bar.
+5. **WAKA learns what lands.** Which lines were opened, answered or passed
+   over already exists as data; ranking should use it. Shadow first, on only
+   after it beats today's order.
+6. **Speed.** First words of a reply under two seconds at the median, measured
+   in production logs. Streaming if the checks on a reply can run as it
+   arrives.
+7. **A first day that shows the point.** With three saves, WAKA should already
+   be able to say one thing worth hearing.
+
+## Before the January 10 test and the 150 students
+
+8. **Finding people.** Today nobody can be found: both ways are built and off.
+   Rehearse the cohort with 30 made-up members end to end, fix what it shows,
+   and hand the founder one switch with a list of what turning it on does.
+9. **The five-person test**: script, consent, what is written down, and what
+   result would stop the launch.
+
+## Only the founder can
+
+- Turn on `WAKA_COHORTS` and `WAKA_SHARED_PRINCIPLES`.
+- Try it on a real iPhone: the keyboard, a recording, the share sheet.
+- A Korean lawyer's reading of the legal pages.
+- The install link of the iPhone shortcut, from their own iCloud.
+
+## Log

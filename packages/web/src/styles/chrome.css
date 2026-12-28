@@ -1407,6 +1407,9 @@ body textarea {
   body textarea {
     font-size: var(--t-input) !important;
   }
+  /* The name in Settings is changed as the title it is: the reading step, the
+     nearest named one to the title's 18px and above the size that zooms. */
+  body .waka-settings-name { font-size: var(--t-chat) !important; }
   body .jar-principle-share select,
   body .jar-principle-share textarea,
   body .jar-thing-share textarea,
@@ -1861,7 +1864,8 @@ body:has(.jar-seek:is(.jar-thing-share, .jar-principle-share)) .waka-surface-foo
    starts on the edge now. The edge is the press target's, not the swatch's:
    the chosen look draws its frame round the whole target, and pulling the
    row out past the column cut that frame off on a phone. */
-.jar-share-looks { display:flex; flex-wrap:wrap; gap:0 var(--sp-20); justify-content:flex-start; align-items:center; margin-block:var(--sp-4); }
+.jar-share-look-pair { display:flex; gap:var(--sp-20); }
+.jar-share-looks { display:flex; flex-wrap:wrap; gap:0 var(--sp-40); justify-content:flex-start; align-items:center; margin-block:var(--sp-4); }
 /* AS WORDS since 2026-12-27 (audit SHARE-02): the chosen look is the one in
    full ink, the others quiet. Light says which; there is no frame. */
 .jar-thing-share .jar-share-look,

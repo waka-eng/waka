@@ -36,8 +36,10 @@ import { forgetCohortMembership } from "../lib/cohort-membership";
 import { t, type SupportedLocale } from "../lib/i18n";
 import { linkWords } from "../lib/link-words";
 import { textLang } from "../lib/text-lang";
-import { talksBegun } from "../lib/week-moment";
+import type { ProfileStorageScope } from "../lib/profile-storage";
+import { momentAt, talksBegun } from "../lib/week-moment";
 import { dayIn, timeIn } from "../lib/words";
+import { MomentNote } from "./MomentNote";
 import { WhoElse } from "./WhoElse";
 
 /** A save with no words of its own says what it is. */
@@ -169,7 +171,9 @@ function MeetPart({ cohortId, locale }: { cohortId: string; locale: SupportedLoc
   );
 }
 
-export function CohortPlace({ cohortId, moments, timezone, locale, onLeft }: {
+export function CohortPlace({ scope, cohortId, moments, timezone, locale, onLeft }: {
+  /** Whose notes: a talk's own note stands inside its talk (2026-12-28). Absent, no note is drawn. */
+  scope?: ProfileStorageScope;
   cohortId: string; moments: ApiCohortMoment[]; timezone: string; locale: SupportedLocale; onLeft: () => void;
 }) {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
@@ -177,6 +181,10 @@ export function CohortPlace({ cohortId, moments, timezone, locale, onLeft }: {
   const [opened, setOpened] = useState<Opened | null>(null);
   const [leaving, setLeaving] = useState(false);
   const [everyone, setEveryone] = useState(false);
+  /* A line saved from a talk's note goes in the cohort only when this is
+     pressed, and it is this line's only: every save starts private. */
+  const [lineInCohort, setLineInCohort] = useState(false);
+  const onNow = momentAt(moments, Date.now())?.id ?? null;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -193,7 +201,7 @@ export function CohortPlace({ cohortId, moments, timezone, locale, onLeft }: {
   };
   const pressed = useRef(false);
   const open = async (momentId: string) => {
-    pressed.current = true;
+    pressed.current = true; setLineInCohort(false);
     setOpened(opened?.momentId === momentId ? null : await look(momentId));
   };
   const takeOut = async (inspirationId: string) => {
@@ -218,6 +226,9 @@ export function CohortPlace({ cohortId, moments, timezone, locale, onLeft }: {
     landed.current = true;
     void (async () => {
       let first: Opened | null = null;
+      /* DURING A TALK IT IS THAT TALK (2026-12-28): its note is what the
+         student opened the page for, whatever classmates have put in. */
+      if (onNow) { const seen = await look(onNow); if (!pressed.current) setOpened(seen); return; }
       for (const talk of talksBegun(moments, Date.now()).slice(0, 3)) {
         const seen = await look(talk.id);
         if (pressed.current) return;
@@ -241,7 +252,15 @@ export function CohortPlace({ cohortId, moments, timezone, locale, onLeft }: {
             </button>
             {opened?.momentId === moment.id ? (
               <div className="waka-cohort-opened">
-                {!holds(opened) ? <p className="waka-cohort-saver" data-talk-empty>{say("cohortTalkEmpty")}</p> : null}
+                {/* MY NOTE ON THIS TALK, INSIDE THE TALK (2026-12-28). It was
+                    the whole of a place called Save. "Save this line" makes
+                    a save of the line under the caret; "In the cohort"
+                    beside it is that line's choice, off until pressed. */}
+                {scope && (moment.id === onNow || Date.parse(moment.startsAt) <= Date.now()) ? (
+                  <MomentNote key={moment.id} scope={scope} momentId={moment.id} locale={locale} inCohort={lineInCohort} onlyWritten={moment.id !== onNow} onMarked={() => setLineInCohort(false)}
+                    beside={<button type="button" className="waka-compose-cohort" data-act="in-cohort" aria-pressed={lineInCohort} onClick={() => setLineInCohort((on) => !on)}>{say("weekInCohort")}</button>} />
+                ) : null}
+                {!holds(opened) && moment.id !== onNow ? <p className="waka-cohort-saver" data-talk-empty>{say("cohortTalkEmpty")}</p> : null}
                 {opened.after?.mine.length ? (
                   <div className="waka-became-part" data-after-mine>
                     <span className="waka-became-what">{say("cohortAfterMine")}</span>

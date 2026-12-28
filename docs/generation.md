@@ -2844,7 +2844,7 @@ counts per person; `unrecorded` there is a save with no moment stored (from
 before moments were kept, or never made by the person at the app).
 The `links` wording has not been run on a live model. A first week reading is offered from the third
 save; later ones only when three saves are new and half a day has passed
-(`weekReadingOffered`, `lib/week-reading.ts`). It is written only when pressed.
+(not drawn since 2026-12-28; `lib/week-reading.ts`). It is written only when pressed.
 
 **How a week reading is chosen (2026-12-25).** Each save goes to the writer
 with the talk it was saved in, or "their own time" (`save-talks.ts`: the note
