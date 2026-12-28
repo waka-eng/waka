@@ -868,6 +868,25 @@ describe('right after a save: the earlier save itself, or nothing', () => {
     expect(react).toHaveBeenCalledTimes(2);
   });
 
+  it('serves what they might ask next under the thought it was written with, from the same call, and nowhere else (2026-12-28)', async () => {
+    const p = await person(), asks = ['Who would pass by the potter at that hour?', 'What would the potter lose with a visitor?'];
+    const now = await save(p.profileId, POTTER, '2026-12-20T12:00:00Z');
+    const line = 'Maybe the potter fires alone at night because nobody asks yet.';
+    react.mockClear(); react.mockResolvedValue({ line, connectsTo: [], links: [], next: asks });
+    expect(await write(p, now)).toBe('written');
+    expect(react, 'the questions cost a call of their own').toHaveBeenCalledTimes(1);
+    expect(await p.served(now)).toMatchObject({ thought: line, asks });
+    /* a reading written afterwards leaves a save's own questions alone */
+    const { writeChatOpenings } = await import('./chat-openings.js');
+    await writeChatOpenings(t.db as never, p.profileId, { provider: { askNextQuestions: async () => ({ asks: [] }) }, openerSavesFor: async () => [], openerWork: () => null });
+    expect(await p.served(now)).toMatchObject({ asks });
+    /* put to the person, they are not kept, and the thought stands without them */
+    const other = await save(p.profileId, POTTER, '2026-12-22T12:00:00Z');
+    react.mockResolvedValue({ line, connectsTo: [], links: [], next: ['Why did you save the potter?', 'What do you think of the potter?'] });
+    expect(await write(p, other)).toBe('written');
+    expect(await p.served(other)).toMatchObject({ thought: line }); expect(await p.served(other)).not.toHaveProperty('asks');
+  });
+
   it('a link stands though the reaction line was refused, with no second ask', async () => {
     const p = await person();
     const baker = await save(p.profileId, BAKER, '2026-11-01T12:00:00Z');

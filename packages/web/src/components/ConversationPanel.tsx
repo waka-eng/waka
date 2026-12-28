@@ -233,6 +233,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   // Scroll position is navigation metadata, not the durable authored draft.
   // Capture geometry immediately, persist at most once per frame, and flush
   // before leave/visibility changes. Each snapshot carries its original owner key.
+  const lastTop=useRef(0);
   const scrollWrite=useRef<number|null>(null),scrollSnapshot=useRef<{key:string;raw:string}|null>(null);
   const flushScroll=()=>{
     if(scrollWrite.current!==null){window.cancelAnimationFrame(scrollWrite.current);scrollWrite.current=null;}
@@ -241,7 +242,15 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   };
   const onScroll=()=>{
     const node=body.current;if(!node)return;
-    nearBottom.current=node.scrollHeight-node.scrollTop-node.clientHeight<80;
+    /* ONLY A MOVE LEAVES THE END (2026-12-28), never growth. A scroll event
+       can arrive after the thread has grown and before the observer below has
+       followed it. MEASURED at 390x844, a reply that failed: the browser
+       settled the page 2px (745 to 747) as 215px of saves arrived under it,
+       and that was taken for someone reading older words. So the distance is
+       counted from the last place that was the end, and a few pixels are not
+       a move. */
+    if(node.scrollHeight-node.scrollTop-node.clientHeight<80){nearBottom.current=true;lastTop.current=node.scrollTop;}
+    else if(Math.abs(node.scrollTop-lastTop.current)>8)nearBottom.current=false;
     /* The soft top fade only once something has scrolled under it. */
     node.toggleAttribute('data-scrolled',node.scrollTop>4);
     scrollSnapshot.current={key:scrollKey,raw:JSON.stringify({top:node.scrollTop,nearBottom:nearBottom.current,...(conversationRef.current?.messageWindowStart!==undefined?{messageWindowStart:conversationRef.current.messageWindowStart}:{})})};
@@ -289,7 +298,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
      keyboard and desktop has none, so for both the difference is ~0 and
      nothing is written. */
   usePageFollowsKeyboard(root,viewport=>{const node=root.current;if(!node)return;node.style.setProperty('--chat-height',`${viewport.height}px`);node.style.setProperty('--chat-top',`${viewport.offsetTop}px`);
-    if(nearBottom.current&&body.current)body.current.scrollTop=body.current.scrollHeight;});
+    if(nearBottom.current&&body.current){body.current.scrollTop=body.current.scrollHeight;lastTop.current=body.current.scrollTop;}});
   /* THE TEXTAREA SIZES ITSELF, AND ONLY ONE THING DECIDES HOW. Four
      mechanisms used to fight over this element: a CSS `min-height`, a CSS
      `max-height`, `field-sizing: content`, and a `Math.max(52, Math.min(
@@ -393,13 +402,13 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   // The send guards as they stand now, for code that resumes after an await.
   const guards=useRef({loading,awaitingReply,storageFailed,focusFailed,conversation,focusPrinciple});guards.current={loading,awaitingReply,storageFailed,focusFailed,conversation,focusPrinciple};
   useLayoutEffect(()=>{const node=body.current;if(!node||!conversation&&!sending&&!waitingVisible)return;const saved=restoredScroll.current;
-    if(prependScroll.current){const previous=prependScroll.current;node.scrollTop=previous.top+node.scrollHeight-previous.height;prependScroll.current=null;prepended.current=true;nearBottom.current=node.scrollHeight-node.scrollTop-node.clientHeight<80;return;}
-    if(saved){nearBottom.current=saved.nearBottom;node.scrollTop=saved.nearBottom?node.scrollHeight:saved.top;restoredScroll.current=null;}
+    if(prependScroll.current){const previous=prependScroll.current;node.scrollTop=previous.top+node.scrollHeight-previous.height;lastTop.current=node.scrollTop;prependScroll.current=null;prepended.current=true;nearBottom.current=node.scrollHeight-node.scrollTop-node.clientHeight<80;return;}
+    if(saved){nearBottom.current=saved.nearBottom;node.scrollTop=saved.nearBottom?node.scrollHeight:saved.top;lastTop.current=node.scrollTop;restoredScroll.current=null;}
     /* STILL NO JUMP AWAY FROM WHAT YOU WERE READING. The "New messages ↓"
        button that used to appear when a reply landed above your scroll
        position went with the other controls; the rule it existed to announce
        did not. If you are reading older words, nothing moves. */
-    else if(nearBottom.current)node.scrollTop=node.scrollHeight;
+    else if(nearBottom.current){node.scrollTop=node.scrollHeight;lastTop.current=node.scrollTop;}
   },[conversation?.messages.length,sending?.id,waitingVisible]);
   /* THE LATEST STAYS IN VIEW WHILE THE TRANSCRIPT SETTLES (2026-11-30, Law
      6): a picture that loads after the jump to the bottom grew the page under
@@ -413,7 +422,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
      and held until this has seen the change once, so loading older messages
      never snaps to the bottom. */
   useEffect(()=>{const node=body.current,inner=node?.firstElementChild;if(!node||!inner||typeof ResizeObserver!=='function')return;
-    const watch=new ResizeObserver(()=>{if(prepended.current){prepended.current=false;return;}if(nearBottom.current)node.scrollTop=node.scrollHeight;});
+    const watch=new ResizeObserver(()=>{if(prepended.current){prepended.current=false;return;}if(nearBottom.current){node.scrollTop=node.scrollHeight;lastTop.current=node.scrollTop;}});
     watch.observe(inner);watch.observe(node);return()=>watch.disconnect();},[]);
   /* THE LIST ITSELF LIVES IN THE CORNER. What this still reads it for is
      `generationEnabled` — whether replies are connected at all, which the
@@ -920,7 +929,9 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   const lastOwnId=[...(conversation?.messages??[])].reverse().find(message=>message.role==='user'&&message.content.trim())?.id;
   const askedOpener=useRef(false);
   useEffect(()=>{
-    if(id||askedOpener.current||loading||draftRef.current)return;
+    /* A question already said (a principle's own act) is the first turn: WAKA
+       answers it rather than asking one of its own. */
+    if(id||askedOpener.current||loading||draftRef.current||requestedOpener?.say?.trim())return;
     /* Asked at the press: its answer is taken as it stands, with no wait for
        the list of chats to say replies are on (the server refuses when they
        are not, and no chat is made). */

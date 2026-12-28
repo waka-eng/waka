@@ -453,7 +453,7 @@ it('an open principle can be put in the cohort after a yes asked in place, and t
   expect(word('in')?.textContent).toBe('Share with your cohort');
   expect(/jar-values-sub/.test(word('in')!.className),'the word was not the quiet line').toBe(true);
   /* the row of verbs under it is unchanged: the word is not one more thing in it */
-  expect([...world.container.querySelectorAll<HTMLButtonElement>('.jar-principles-list .jar-principle-actions > button')].map(button=>button.textContent)).toEqual(['Chat about this']);
+  expect([...world.container.querySelectorAll<HTMLButtonElement>('.jar-principles-list .jar-principle-actions > button')].map(button=>button.textContent)).toEqual(['When would this be wrong?']);
   await act(async()=>word('in')!.click());
   expect(putPrincipleInCohort,'it went in before the yes').not.toHaveBeenCalled();
   expect(world.container.querySelector('[data-principle-cohort-ask]')?.textContent).toBe('Classmates who shared one too will see this sentence, what it wins over, and your name. Nothing else.');
@@ -535,7 +535,7 @@ it('an open principle has one row of actions with the pencil in it, and Not my p
   expect(rows[0]!.nextElementSibling,'something stood under the row').toBeNull();
   expect(world.container.querySelector('.jar-principle-secondary')).toBeNull();
   /* One thing to do in words; what it rests on is simply open, with no "See why" to press. */
-  expect([...rows[0]!.querySelectorAll(':scope > button')].map(button=>button.textContent)).toEqual(['Chat about this']);
+  expect([...rows[0]!.querySelectorAll(':scope > button')].map(button=>button.textContent)).toEqual(['When would this be wrong?']);
   await act(async()=>world.container.querySelector<HTMLButtonElement>('.jar-principle-edit')!.click());await settle();
   const editing=[...world.container.querySelectorAll<HTMLButtonElement>('.jar-principles-list .jar-principle-actions > button')];
   expect(editing.map(button=>button.textContent)).toEqual(['Save','Cancel','Not my principle']);
@@ -570,7 +570,7 @@ it('hides a principle’s expanded evidence when Back closes that principle',asy
   expect(buttons.map(button => button.textContent)).not.toContain('Why?');
   expect(world.container.querySelector('.jar-principle-evidence')).not.toBeNull();
   await navigate(-1);expect(location.pathname+location.search).toBe('/');
-  expect(world.container.textContent).not.toContain('Chat about this');
+  expect(world.container.textContent).not.toContain('When would this be wrong?');
   expect(world.container.querySelector('.jar-principle-evidence')).toBeNull();
 });
 

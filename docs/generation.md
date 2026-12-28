@@ -2785,7 +2785,7 @@ are deterministic application rules, not separate LLM calls. Current vector rows
 | `MAX_POD_STEP_SAVES` | 30 | Cohort saves one pod's step reads, the pod's members' only (plan F5); written by the `write_pod_steps` job, never in a request |
 | `MAX_TONIGHT_LINE_SAVES` | 12 | The day's saves tonight's line reads (goal `the-week-comes-home`, plan F1); written by the `write_tonight_line` job, never in a request |
 | `MAX_WEEK_READING_SAVES` | 24 | Week saves one week reading reads (goal `the-week-comes-home`, plan F2); written by the `write_week_reading` job, never in a request |
-| `SAVE_REACTION_MAX_OUTPUT_TOKENS` | 520 | Output ceiling of the one call a save gets; raised from 400 so its `links` fit (2026-12-26) |
+| `SAVE_REACTION_MAX_OUTPUT_TOKENS` | 600 | Output ceiling of the one call a save gets; raised from 400 so its `links` fit (2026-12-26) and from 520 so its `next` fits (2026-12-28: two questions the person might ask after the line, in the same call, held by `gateOpeningAsks`, stored in `chat_openings` under the save) |
 | `SAVE_LINKS_OFFERED` | 2 | Earlier saves that one call may offer as a link; code shows at most one (`save-link.ts`) |
 | `SAVE_LINK_MAX_WORDS_EN` | 20 | Longest line why, in English words; longer is refused, never cut |
 | `SAVE_LINK_MAX_KO` | 40 | Longest line why, in Korean characters |
