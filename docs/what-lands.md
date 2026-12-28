@@ -70,7 +70,7 @@ reading goes, and stay in the person's export.
 Before this, "nobody saw it" and "they passed it over" could not be told apart.
 The two new times are sent by the page after the line is up, once for each
 wording on a device. Opening home waits for nothing new. Lines from before
-migration 0141 have no row, so for them these two stay unknown.
+migration 0142 have no row, so for them these two stay unknown.
 
 ## How the past is weighed (`packages/api/src/lib/line-landing.ts`)
 

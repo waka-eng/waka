@@ -92,7 +92,7 @@ question; the ones only the founder can do are at the end.
 - 2026-12-28, item 5 (what lands), first slice, in shadow
   and behind `WAKA_LINE_LANDING`, which is off until the privacy policy says it.
   Beside each new home line WAKA then records which line the person's own past reactions would have
-  put first (migration 0141). What people see is unchanged, and a test holds
+  put first (migration 0142). What people see is unchanged, and a test holds
   it. The map of what is recorded, how the past is weighed, and the rule for
   turning it on: `docs/what-lands.md`. Two reactions are kept nowhere today
   and will be: the line was on screen, and it was opened. **Not known:** whether the
