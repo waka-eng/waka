@@ -26,13 +26,16 @@ import { mcpClientName, mcpSetupPrompt, type McpClient } from '../lib/mcp-setup'
 import { publicWebOrigin } from '../lib/public-origins';
 import { dateWords } from '../lib/words';
 import { McpCopyBlock } from './McpCopyBlock';
+import { SettingsWait } from './SettingsFrame';
 
 const TOOLS: McpClient[] = ['claude', 'codex'];
 
-export function ConnectTools({ locale, profile }: {
+export function ConnectTools({ locale, profile, connectedOnly = false }: {
   locale: SupportedLocale;
+  /** On a phone: what is connected, and nothing that can only be finished on a computer. */
+  connectedOnly?: boolean;
   profile: { id: string; name: string; type: 'human' | 'agent' };
-}): JSX.Element {
+}): JSX.Element | null {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const [keys, setKeys] = useState<ApiProfileKey[] | null>(null);
   const [reads, setReads] = useState<ApiMcpRead[]>([]);
@@ -48,10 +51,13 @@ export function ConnectTools({ locale, profile }: {
   useEffect(() => { void load(); }, [load]);
   if (failed) return <p className="waka-account-failed" role="alert">{say('profilePersonalMcpLoadError')}{' '}
     <button type="button" className="waka-over-clear" onClick={() => void load()}>{say('worldRetry')}</button></p>;
-  if (!keys) return <p className="waka-settings-note" role="status">{say('worldInspirationsLoad')}</p>;
+  if (!keys) return <SettingsWait words={say('worldInspirationsLoad')} />;
+  const tools = TOOLS.filter(tool => !connectedOnly || keys.some(row => row.label === mcpClientName(tool)));
+  const others = keys.filter(row => !TOOLS.some(tool => mcpClientName(tool) === row.label));
+  if (!tools.length && !others.length) return null;
   return (
     <div className="waka-connect-tools">
-      {TOOLS.map(tool => {
+      {tools.map(tool => {
         const name = mcpClientName(tool);
         const key = keys.find(row => row.label === name) ?? null;
         return <ToolCard key={tool} locale={locale} profile={profile} tool={tool} name={name} live={key}
@@ -59,7 +65,7 @@ export function ConnectTools({ locale, profile }: {
           open={openCard === tool} onToggle={() => setOpenCard(was => was === tool ? null : tool)}
           onChanged={() => void load()} />;
       })}
-      {keys.filter(row => !TOOLS.some(tool => mcpClientName(tool) === row.label)).map(row => {
+      {others.map(row => {
         const name = row.label || row.prefix;
         return <ToolCard key={row.id} locale={locale} profile={profile} tool={null} name={name} live={row}
           reads={reads.filter(read => read.key.prefix === row.prefix && !read.key.revoked)}

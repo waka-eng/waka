@@ -261,7 +261,7 @@ import {
   ApiError,
   type ApiInspiration,
 } from "../lib/api";
-import { FEW_SAVES, bringInImports, importAnswered, rememberImportAnswer, type ImportDoor } from "../lib/day-one-import";
+import { FEW_SAVES, bringInImports, bringInWords, importAnswered, rememberImportAnswer, type ImportDoor } from "../lib/day-one-import";
 import { ImportAsk, ImportPickers } from "../components/ImportAsk";
 import { useFirstReadRunning } from "../lib/first-read";
 import { LoadingHome } from "../components/LoadingHome";
@@ -2922,33 +2922,17 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     updateLocale: next => auth ? auth.updatePreferredLocale(next) : Promise.resolve(),
     settleMs: NAME_SETTLE_MS,
   });
-  /* TRASH COMES BACK TO SETTINGS: it is opened from there, so closing it
-     returns there rather than to bare home. */
-  const trashFromSettings = useRef(false);
-  const [reopenSettings, setReopenSettings] = useState(0);
-  const savesOpenNow = viewNavigation.view?.open === 'saves';
-  useEffect(() => {
-    if (savesOpenNow || !trashFromSettings.current) return;
-    trashFromSettings.current = false;
-    listViews.inspirations.onShelf = false;
-    setReopenSettings(n => n + 1);
-  }, [savesOpenNow]);
-  /* BRING IN, AGAIN (goal: principles-as-context, Phase 5): Settings' row
-     has the creature ask for saves from other apps once more, past day one
-     and past any count of saves. Any answer puts it away (`answerImport`). */
-  const [askImportAgain, setAskImportAgain] = useState(false);
+  /* TRASH AND BRINGING IN ARE PAGES OF SETTINGS (founder, 2026-12-28: "Some
+     of these are dead ends"). Trash closed Settings and raised the saves
+     sheet, then reopened Settings on the way out; bringing in closed Settings
+     and asked the creature to ask, behind anything else the bubble had to
+     say. Neither leaves Settings now (`settingsDoors`, below). */
   /* The import ask, tapped past for this visit (see `creatureSpeaks`). */
   const [importSetAside, setImportSetAside] = useState(false);
   const askToImportRef = useRef(false);
   /* Only with nothing saved does a tap move past it (founder's case). */
   const noneSavedRef = useRef(false);
   const settingsCard = auth ? {
-    onBringIn: () => setAskImportAgain(true),
-    /* Trash opens the Inspirations page on its deleted view. */
-    /* TRASH OPENS IN THE SAME CARD the bar's handle opens (founder,
-       2026-11-27: "should open inspirations ... like when opening regular
-       inspirations"), on its deleted view. */
-    onOpenTrash: () => { listViews.inspirations.onShelf = true; trashFromSettings.current = true; setSavesFocus(null); openOverHome('saves'); },
     name: settingsWrites.name,
     nameBusy: settingsWrites.nameBusy,
     localeBusy: settingsWrites.localeBusy,
@@ -5920,6 +5904,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
      hunch or a reading landing in the bubble does not take it away (code
      review, 2026-11-27). It stands for `IMPORT_NOTICE_MS`, or until pressed. */
   const [importNotice, setImportNotice] = useState<MessageKey[] | null>(null);
+  /* Whether the last pick brought anything in. The bubble's own run ends the
+     moment a reading stands there; the page in Settings still has to say so. */
+  const [importLanded, setImportLanded] = useState(false);
   const [importLights, setImportLights] = useState<Array<{ id: string; x: number }>>([]);
   const importTimers = useRef<number[]>([]);
   const importAbort = useRef<AbortController | null>(null);
@@ -5931,8 +5918,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const importPhotosRef = useRef<HTMLInputElement>(null);
   const importFilesRef = useRef<HTMLInputElement>(null);
   useEffect(() => () => { importAbort.current?.abort(); importTimers.current.forEach(id => window.clearTimeout(id)); }, []);
-  const askToImport = importSetAside ? false : askImportAgain ? !importRun && phase === 'ready' && atWall.kind === 'self' && !standingAsAgent && !offline && Boolean(storageScope)
-    : !importAnsweredHere && !importRun && !firstReadComing && phase === 'ready' && atWall.kind === 'self' && !standingAsAgent &&
+  const askToImport = importSetAside ? false : !importAnsweredHere && !importRun && !firstReadComing && phase === 'ready' && atWall.kind === 'self' && !standingAsAgent &&
     !offline && Boolean(storageScope) && savedCount !== null && savedCount < FEW_SAVES &&
     /* A READING OR A HUNCH IS ALREADY WHAT THE BUBBLE IS FOR: the ask waits
        behind them, since the reading is the product and the ask only hurries
@@ -5980,12 +5966,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
   };
   /* ANSWERED ON NOT NOW, OR WHEN AN IMPORT ACTUALLY STARTS: opening the
      picker and closing it empty is not an answer, so the ask stays. */
-  const answerImport = (answer: ImportDoor | 'not_now') => { rememberImportAnswer(storageScope, answer); setImportAnsweredHere(true); setAskImportAgain(false); };
+  const answerImport = (answer: ImportDoor | 'not_now') => { rememberImportAnswer(storageScope, answer); setImportAnsweredHere(true); };
   const startImport = (files: File[], door: ImportDoor) => {
     if (!storageScope || importAbort.current) return;
     answerImport(door);
     const controller = new AbortController(); importAbort.current = controller;
-    setImportRun('bringing'); setImportNotice(null);
+    setImportRun('bringing'); setImportNotice(null); setImportLanded(false);
     const flights: Promise<void>[] = [];
     void bringInImports({ files, door, profileId: storageScope.profileId, signal: controller.signal, onLanded: made => {
       /* THE LIGHT EXPLAINS THE SAVE: it rises from the bar, where saving
@@ -6006,7 +5992,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       importAbort.current = null;
       /* NOTHING LANDED: no reading is coming from this, so the bubble goes
          straight back to what it says and does not claim to be reading. */
-      setImportRun(landed ? 'reading' : null);
+      setImportRun(landed ? 'reading' : null); setImportLanded(landed > 0);
       /* AND ASK FOR THE HUNCH THE WAY A SAVE DOES, with its retries, however
          the count's own watcher saw these land. */
       if (landed && !lead) pollHunch(hunchRef.current?.id ?? null);
@@ -6021,6 +6007,29 @@ const RETRY_READ_LIMIT_MS = 20_000;
         importTimers.current.push(window.setTimeout(() => setImportNotice(null), IMPORT_NOTICE_MS));
       }
     });
+  };
+  /* THE SAME DOORS, FROM SETTINGS, WHERE THEY ARE FINISHED (`SettingsBringIn`):
+     the pickers above, and words or a link pasted there as one save. One
+     request id per text, so Save pressed again after a lost answer is the
+     same save. */
+  const pastedSave = useRef<{ words: string; id: string } | null>(null);
+  const settingsDoors = {
+    onArchiveChanged: refreshPersonalArchive,
+    onSaveOne: startNewInspiration,
+    bringIn: storageScope ? {
+      state: importRun === 'bringing' ? 'bringing' as const : importLanded ? 'landed' as const : 'idle' as const,
+      /* The bar's photo button is not on that page; its two doors are. */
+      trouble: (importNotice ?? []).filter(key => key !== 'worldImportTryPhotoButton'),
+      onPhotos: () => importPhotosRef.current?.click(),
+      onFiles: () => importFilesRef.current?.click(),
+      onWords: async (words: string) => {
+        if (pastedSave.current?.words !== words) pastedSave.current = { words, id: crypto.randomUUID() };
+        landImported(await bringInWords(words, { profile: storageScope.profileId, requestId: pastedSave.current.id }));
+        pastedSave.current = null;
+        if (!lead) pollHunch(hunchRef.current?.id ?? null);
+      },
+      onSaves: () => { setSavesFocus(null); openOverHome('saves'); },
+    } : undefined,
   };
   /* The reading or the hunch arriving is what the bubble was waiting for. */
   useEffect(() => { if ((lead || hunch) && importRun === 'reading') setImportRun(null); }, [lead, hunch, importRun]);
@@ -12993,7 +13002,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       {/* THE DAY ONE ASK'S TWO PICKERS, mounted with the page rather than
           the bubble (see `importPhotosRef`). */}
       {storageScope ? <ImportPickers photos={importPhotosRef} files={importFilesRef} onPick={startImport} /> : null}
-      {phase==='ready'?<Menu locale={locale} items={[]} current={menu.current} reopenSettings={reopenSettings}
+      {phase==='ready'?<Menu locale={locale} items={[]} current={menu.current}
         /* NO ACTIONS MENU (2026-11-08). Founder: "i hate this. better
            position these 4 actions in current experience." Search is the
            field at the top of Inspirations; past chats are the chat page's
@@ -13022,7 +13031,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
            why they never sat among the three and why this corner is where
            they belong. */
         account={auth?.account ? { name: auth.profile?.name, email: auth.account.email } : null}
-        settings={settingsCard}
+        settings={settingsCard ? { ...settingsCard, ...settingsDoors } : null}
         /* To the sign-in door; the session ends as home leaves (`signOutAsHomeLeaves`). */
         onSignOut={auth ? () => { signOutAsHomeLeaves.current = true; navigate("/login", { replace: true }); } : undefined}
         /* AND HIDDEN WHILE A SAVED NOTE IS OPEN, which `mouthOpen` already
