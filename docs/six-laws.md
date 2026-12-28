@@ -3324,6 +3324,29 @@ sentence (a layout nothing else here has).
 **Left different on purpose:** the week page after a talk, where the new save's
 words are not on the page yet; it lights the earlier one's words only.
 
+**2026-12-28, a pair to find (law 12).** The founder: "make humans smarter is
+my ultimate goal", and "design the most frictionless and beautiful and existing
+and gamified experience possible". WAKA always said which earlier inspiration a
+new one belongs with. Once a day, as the last dot at home, it asks first: one
+of theirs across the top, two earlier ones under it, one of them joined to it.
+They remember their own things and see the link a beat before it is said. The
+other one goes, the two that belong come together into the pair a save makes
+(`SavesMeet`), and WAKA says its stored sentence and their next question.
+Nothing is scored: either press gets the same light and the same ending, and
+WAKA only says which one it had. What was picked stays on the device. Leaving
+it alone is never remarked on, and there is no second one that day.
+NOT BUILT, the same game drawn in the sky, each inspiration a star and the pair
+a line between two of them. The founder had ruled on both: "these balls for
+inspirations being saved should FULLY BE DELETED" and "I don't want the
+connections with the other balls to appear. It's confusing". A star also shows
+nothing to choose by; a card shows their own words.
+Drawn and not chosen, for the picking: all three on one ground (nothing said
+which one was being asked about), and the one asked about centred over the two
+(pretty, and it pushed WAKA and its dots off a 390x664 phone). For the
+crossing: the three fading into the pair (the same two texts in new places,
+with nothing saying they are the same ones).
+Held by `pair-to-find.test.tsx` and `inspirations-pair.db.test.ts`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

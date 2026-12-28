@@ -27,6 +27,7 @@ import {QUEUE_RECOVERY_LIMITS,recordQueueRecovery} from './lib/queue-recovery.js
 import {sweepDeletedShelf} from './lib/deleted-shelf.js';
 import {sweepMcpReads} from './lib/mcp-reads.js';
 import {sweepStaleStagedAttachments} from './lib/conversation-attachments.js';
+import {sweepTalkTranscripts} from './lib/talk-transcript.js';
 import {sweepAttachmentObjects,drainAttachmentObjects} from './lib/attachment-sweep.js';
 import {pruneGuestKeepAttempts,sweepExpiredGuests} from './lib/first-visit.js';
 import {pruneUsedAppleNonces} from './lib/apple-sign-in.js';
@@ -88,6 +89,9 @@ async function runScheduledSweeps(now=new Date()){
   await reconcileJobFailures(now);
   try{const swept=await sweepDeletedShelf(getDb(),now);if(swept)console.info('[deleted-shelf-sweep]',JSON.stringify({swept}));}
   catch(error){recordOperationalFault('maintenance');console.warn('[deleted-shelf-sweep] failed',safeErrorDiagnostic(error));}
+  /* Talk transcripts past their week (plan F3); the sound of a recording goes with the other objects below. */
+  try{const swept=await sweepTalkTranscripts(getDb(),now);if(swept)console.info('[talk-transcript-sweep]',JSON.stringify({swept}));}
+  catch(error){recordOperationalFault('maintenance');console.warn('[talk-transcript-sweep] failed',safeErrorDiagnostic(error));}
   try{const swept=await sweepMcpReads(getDb(),now);if(swept)console.info('[mcp-read-sweep]',JSON.stringify({swept}));}
   catch(error){recordOperationalFault('maintenance');console.warn('[mcp-read-sweep] failed',safeErrorDiagnostic(error));}
   /* Introductions: match passes for consenting people whose meaning became

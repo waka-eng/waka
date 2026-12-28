@@ -7,8 +7,8 @@ export const GPT_TERRA = 'gpt-6.1-terra';
 export const GPT_SOL = 'gpt-6.1-sol';
 export type NativeGptModel = typeof GPT_TERRA | typeof GPT_SOL;
 export const CLAUDE_HAIKU = 'claude-haiku-5-5';
-export const CLAUDE_SONNET = 'claude-sonnet-5-5';
-export const CLAUDE_OPUS = 'claude-opus-5-5';
+export const CLAUDE_SONNET = 'claude-sonnet-5-6';
+export const CLAUDE_OPUS = 'claude-opus-5-6';
 export type NativeAnthropicModel = typeof CLAUDE_HAIKU | typeof CLAUDE_SONNET | typeof CLAUDE_OPUS;
 export const TEXT_TASK_ENV = {
   chat: 'WAKA_MODEL_CHAT', extract: 'WAKA_MODEL_EXTRACT', support: 'WAKA_MODEL_SUPPORT',

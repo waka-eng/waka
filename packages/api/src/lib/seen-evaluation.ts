@@ -28,6 +28,7 @@
  */
 import { sql } from 'drizzle-orm';
 
+import { renderLandingReport, type LandingReport } from './line-landing-report.js';
 import { renderTwinLabels, type TwinLabelVerdict } from './twin-labels.js';
 
 export type SeenLabel = 'seen' | 'generic' | 'wrong';
@@ -294,7 +295,7 @@ const num = (value: number | null, digits = 2) => (value === null ? '—' : valu
 
 /** The week as markdown: numbers for the founder, never a save's words. */
 export function renderSeenReport(week: SeenWeek, extras: {
-  judges?: ReturnType<typeof judgeKappas>; lineups?: ReturnType<typeof lineupResults>; twins?: TwinLabelVerdict;
+  judges?: ReturnType<typeof judgeKappas>; lineups?: ReturnType<typeof lineupResults>; twins?: TwinLabelVerdict; landing?: LandingReport;
 } = {}): string {
   const day = (d: Date) => d.toISOString().slice(0, 10);
   const lines = [`# Seen, ${day(week.from)} to ${day(week.to)}`, ''];
@@ -340,6 +341,7 @@ export function renderSeenReport(week: SeenWeek, extras: {
     lines.push('', 'The door each save recorded:', '', '| Door | Saves |', '|---|---|');
     for (const row of week.doors) lines.push(`| ${row.door} | ${row.saves} |`);
   }
+  if (extras.landing) lines.push(...renderLandingReport(extras.landing));
   if (extras.judges) {
     lines.push('', '## Judges against the founder', '', '| Judge | Items | Kappa | Keep? |', '|---|---|---|---|');
     for (const j of extras.judges) lines.push(`| ${j.judge} | ${j.items} | ${num(j.kappa)} | ${j.kappa === null ? '—' : j.kappa >= JUDGE_KAPPA_FLOOR ? 'keep' : 'reprompt or retire'} |`);
