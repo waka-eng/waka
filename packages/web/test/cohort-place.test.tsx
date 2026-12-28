@@ -25,15 +25,15 @@ const net = vi.hoisted(() => ({ organizer: false, takenOut: [] as string[], plac
   stepAnswers: [] as string[],
   yes: [] as Array<string | null>, no: 0,
   meetings: [] as Array<{ id: string; with: { profileId: string; name: string; hue: number }; suggestedAt: string; mine: 'keep_talking' | 'not_now' | null; both: boolean }>,
-  answers: [] as string[], empty: [] as string[], looked: [] as string[], many: false, hold: null as null | Promise<void> }));
+  answers: [] as string[], empty: [] as string[], looked: [] as string[], many: false, gone: false, hold: null as null | Promise<void> }));
 const save = (id: string, text: string, name: string, mine = false, kind: 'image' | null = null) => ({ inspirationId: id, text, kind, saver: { profileId: `p-${name}`, name }, momentId: 'm-1', savedAt: '', mine });
 vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/lib/api/cohorts')>(),
-  listCohortPeople: async () => [
+  listCohortPeople: async () => net.gone ? Promise.reject(new TypeError('Failed to fetch')) : [
     { profileId: 'p-a', name: '지민 Jimin', hue: 10, organizer: net.organizer, me: true },
     { profileId: 'p-b', name: '학생 B', hue: 200, organizer: !net.organizer, me: false },
   ],
-  listCohortSaves: async (_g: string, momentId: string) => { net.looked.push(momentId); if (net.hold) await net.hold; if (net.placed.length) return net.placed.map((id) => save(id, '', '지민 Jimin', true)); return net.many ? ['하나 one', '둘 two', '셋 three', '넷 four', '다섯 five'].map((text, at) => save(`s-${at}`, text, '학생 B')) : net.empty.includes(momentId) ? [] : [save('s-b', '학생 B: small teams 같은 생각', '학생 B'), save('s-mine', '내 것, in the cohort', '지민 Jimin', true)]; },
+  listCohortSaves: async (_g: string, momentId: string) => { net.looked.push(momentId); if (net.gone) throw new TypeError('Failed to fetch'); if (net.hold) await net.hold; if (net.placed.length) return net.placed.map((id) => save(id, '', '지민 Jimin', true)); return net.many ? ['하나 one', '둘 two', '셋 three', '넷 four', '다섯 five'].map((text, at) => save(`s-${at}`, text, '학생 B')) : net.empty.includes(momentId) ? [] : [save('s-b', '학생 B: small teams 같은 생각', '학생 B'), save('s-mine', '내 것, in the cohort', '지민 Jimin', true)]; },
   readCohortAfter: async (_groupId: string, momentId: string) => momentId === 'm-1'
     ? { ended: true, mine: [{ inspirationId: 's-mine', text: '내 것, in the cohort', quote: 'small teams learn faster', quoteKo: '작은 팀이 더 빨리 배워요', alsoBy: [{ profileId: 'p-b', name: '학생 B', hue: 200 }] }, { inspirationId: 's-time', text: '', alsoBy: [] }], others: [save('s-b', '학생 B: small teams 같은 생각', '학생 B'), save('s-photo', '', '학생 B', false, 'image')] }
     : { ended: false, mine: [], others: [] },
@@ -358,4 +358,22 @@ it('the talks it may open on are all asked for at once, and the latest with some
   expect(host.textContent).not.toContain('small teams');
   await act(async () => { release(); }); await settle();
   expect(host.textContent).toContain('small teams');
+});
+
+/* REHEARSED IN A HALL WITH NO NETWORK (2026-12-28). */
+it('opened with no network it fills in what never arrived once the network is back, and asks again for nothing that did', async () => {
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-01-24T13:05:00+09:00'));
+  net.gone = true;
+  try {
+    await open();
+    expect(host.querySelector('[data-people]')).toBeNull();
+    expect(host.querySelector('[data-act="leave"]')).toBeNull();
+    net.gone = false;
+    await act(async () => { window.dispatchEvent(new Event('online')); }); await settle();
+    expect(host.querySelector('[data-people]')).not.toBeNull();
+    expect(host.querySelector('[data-others]')?.textContent).toContain('학생 B');
+    const looked = net.looked.length;
+    await act(async () => { window.dispatchEvent(new Event('online')); }); await settle();
+    expect(net.looked.length, 'a page that had arrived was asked for again').toBe(looked);
+  } finally { net.gone = false; }
 });

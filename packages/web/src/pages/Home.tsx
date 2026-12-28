@@ -363,8 +363,6 @@ const FIRST_LINE_WAIT_MS = 3000;
 const PROMPT_RETURN_MS = 6000;
 /** A line about a save has been said once it has stood in front of them this long. */
 const SAID_MS = 150;
-/** How long "Saved" stands above the home bar after a save (design F3). */
-const BAR_SAVED_MS = 1800;
 /** How far the creature is pulled right, in CSS px, before the pull is the walk to Principles. */
 const CREATURE_PULL = 56;
 /** How long a brought-in save's light takes to rise from the bar into the
@@ -5569,6 +5567,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
          founder, 2026-12-26). The week's own composer held this choice; the
          composer is gone and the choice stands on the one note screen. */
   const cohort = useCohortSeat(storageScope);
+  /* THE TALKS' PAGE IS HELD BEFORE IT IS PRESSED (rehearsal, 2026-12-28): a
+     hall loses its network, and a page whose code was never fetched cannot
+     open there. Only for someone with a seat; nobody else asks for it. */
+  const seated = Boolean(cohort.seat);
+  useEffect(() => { if (seated) void import('./Week').catch(() => undefined); }, [seated]);
   const [noteInCohort, setNoteInCohort] = useState(false);
   useEffect(() => { if (!mouthOpen) setNoteInCohort(false); }, [mouthOpen]);
   const [leaveAsking, setLeaveAsking] = useState(false);
@@ -5752,18 +5755,18 @@ const RETRY_READ_LIMIT_MS = 20_000;
            bubble's act is the chat about THIS save (see the bubble below). */
         /* ═══ "KEPT", SAID BY THE ONE WHO JUST JUMPED (design E4) ═════════
            The bubble answers the save with "Kept" and two acts — Talk about
-           it, See all. EXCEPT while it is asking something (a pattern still
-           forming, F3): a save does not talk over a question, so the bar
-           says "Saved" for a moment instead and the question stays. */
-        if (initiated && atWallRef.current.kind === 'self' && tentativeUpRef.current) flashSaved();
-        else {
-          /* Each save is its own "Kept", even when the words are the same. */
-          setKeptSaves(n => n + 1);
-          /* NOT OVER A SITTING (2026-12-27): a pick saved from its card is
-             answered by the card leaving, and the next one is asked. */
-          if (!reviewingRef.current) setCharSay(atWallRef.current.kind === 'self' ? say('worldBubbleKept') : formatMessage(locale, 'worldSavedToProfile', { name: atWallRef.current.name }));
-          feel('success');
-        }
+           it, See all.
+           A SAVE IS ALWAYS ANSWERED HERE (rehearsal, 2026-12-28). It was not
+           while a pattern still forming stood asked: the bar said "Saved" and
+           the thought about the save was never said, so from the first
+           pattern on, every save was met with one word. The question is not
+           lost: it is the first dot, as an early guess is. */
+        /* Each save is its own "Kept", even when the words are the same. */
+        setKeptSaves(n => n + 1);
+        /* NOT OVER A SITTING (2026-12-27): a pick saved from its card is
+           answered by the card leaving, and the next one is asked. */
+        if (!reviewingRef.current) setCharSay(atWallRef.current.kind === 'self' ? say('worldBubbleKept') : formatMessage(locale, 'worldSavedToProfile', { name: atWallRef.current.name }));
+        feel('success');
         if (initiated) setShareArrived(false);
         if (initiated && closeAfterSave.current) { closeAfterSave.current = false; window.setTimeout(() => window.close(), 1700); }
         if(initiated&&memoryScope)keptRef.current.put({owner:`${memoryScope.accountId}:${memoryScope.profileId}`,id:made.id,text:displayText,own:made.text,attachments:detail.attachments});
@@ -6882,17 +6885,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
    * its visibility on screen around a textarea (founder, 2026-08-25: "have
    * reflect workflow in modal"). Null unless the mouth asked.
    */
-  /* ═══ "SAVED", ABOVE THE BAR, FOR A MOMENT (design F3) ═════════════════
-     A save lands without a page change; the bar says so where the pull to
-     Saves stands, and gives the spot back after `BAR_SAVED_MS`. */
-  const [barSaved, setBarSaved] = useState(false);
-  const barSavedTimer = useRef<number | null>(null);
-  const flashSaved = useCallback(() => {
-    setBarSaved(true);
-    if (barSavedTimer.current !== null) window.clearTimeout(barSavedTimer.current);
-    barSavedTimer.current = window.setTimeout(() => { barSavedTimer.current = null; setBarSaved(false); }, BAR_SAVED_MS);
-  }, []);
-  useEffect(() => () => { if (barSavedTimer.current !== null) window.clearTimeout(barSavedTimer.current); }, []);
   /**
    * FROM KEEPING A THING TO TALKING ABOUT IT.
    *
@@ -9151,15 +9143,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
      Only before there is a read — with one, the read is what the bubble is
      for — and never on an agent's wall, whose patterns are the agent's. */
   const tentativeClaim = !standingAsAgent && !lead ? claimQueue.find(claim => claim.status === 'emerging') ?? null : null;
-  const tentativeUpRef = useRef(false);
-  /* Read when a save lands — which is while the notepad is still up, so it
-     asks whether the bubble WILL be asking when home comes back, not
-     whether home is on screen this instant.
-     AN EARLY GUESS STANDS IN FRONT OF IT (rehearsal, 2026-12-28): with one
-     up the pattern is not asked, so there is no question to keep. A first
-     save has both by the time the app is opened again, and every save after
-     it then got only "Saved" by the bar, its own thought never said. */
-  tentativeUpRef.current = Boolean(tentativeClaim) && !hunch && !reviewing;
   const [answering, setAnswering] = useState(false);
   const [answerFailed, setAnswerFailed] = useState(false);
   /* Yes / Not really: the same verdict the review sends, then the claim
@@ -13194,7 +13177,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
           answer={notQuite?.phase === 'asking' ? { text: notQuite.unsent ?? notQuite.typed, resumed: notQuite.typed !== undefined, onText: text => keepTyped(storageScope, notQuite.about ?? `line:${notQuite.entryId}`, { text }), placeholder: say('worldReadingCloser'), onSend: sendNotQuite, onCancel: () => { answerPutAway(notQuite.about ?? `line:${notQuite.entryId}`); setNotQuite(null); } }
             : hunchStep?.phase === 'asking' ? { text: hunchStep.unsent ?? hunchStep.typed, resumed: hunchStep.typed !== undefined, onText: text => { if (hunch) keepTyped(storageScope, `guess:${hunch.id}`, { text }); }, placeholder: say('worldReadingCloser'), onSend: sendHunchCorrection, onCancel: () => { if (hunch) answerPutAway(`guess:${hunch.id}`); setHunchStep(null); } }
             : undefined}
-          saved={barSaved}
           notice={notQuite?.unsent || hunchStep?.unsent ? { text: say('worldConversationNotSent') }
             : importNotice ? { text: importNotice.map(key => say(key)).join(' '), onDismiss: () => setImportNotice(null) }
             : standingAsAgent ? undefined
