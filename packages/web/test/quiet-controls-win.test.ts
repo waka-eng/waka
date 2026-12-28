@@ -87,8 +87,9 @@ describe("a quiet control's own rule wins over its container's", () => {
   /* AND ONE COMPONENT DRAWS IT (nav system): the settings card's header is
      the shared `SurfaceHeader`, never a hand copy of its markup. */
   it("draws the settings card's \"<\" with SurfaceHeader, not a copy of it", () => {
+    /* The one frame every settings page is drawn in since 2026-12-28. */
+    expect(readFileSync(resolve(STYLES, "../components/SettingsFrame.tsx"), "utf8")).toMatch(/<SurfaceHeader\b/);
     const settings = readFileSync(resolve(STYLES, "../components/SettingsPanel.tsx"), "utf8");
-    expect(settings).toMatch(/<SurfaceHeader\b/);
     expect(settings, "a hand-drawn chevron came back").not.toMatch(/m14 5-7 7 7 7/);
   });
 });

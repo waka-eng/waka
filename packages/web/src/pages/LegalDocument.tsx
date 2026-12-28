@@ -1,4 +1,4 @@
-import { Fragment, useEffect, type ReactNode } from "react";
+import { Fragment, useEffect, type MouseEvent, type ReactNode } from "react";
 import { LegalLinks, legalPaths } from "../components/LegalLinks";
 import { readStoredLocale } from "../lib/locales";
 import { t } from "../lib/i18n";
@@ -75,11 +75,29 @@ function renderBlock(block: string) {
 /** The document's words alone, for Settings to show as its own page with
     "<" back to Settings (founder, 2026-11-27: "from the Terms of Service,
     there's no way to close it again"). */
-export function LegalArticle({ kind, korean = KOREAN_LEGAL_SHOWN }: { kind: keyof typeof legalPaths; korean?: boolean }) {
-  const language = legalLanguage(korean);
+/* AND ITS OWN LINKS OPEN IN PLACE (founder, 2026-12-28: "Some of these are
+   dead ends"): the governing English and the other document were links to the
+   full page, which has no way back to Settings. The addresses are still
+   links, so a new tab opens them as before; a plain press asks `onOpen`. */
+export function LegalArticle({ kind, korean = KOREAN_LEGAL_SHOWN, original = false, onOpen }: {
+  kind: keyof typeof legalPaths; korean?: boolean;
+  /** The governing English, asked for from the translation. */
+  original?: boolean;
+  onOpen?: (kind: keyof typeof legalPaths, original: boolean) => void;
+}) {
+  const language = legalLanguage(korean && !original);
+  const follow = (event: MouseEvent<HTMLElement>) => {
+    if (!onOpen || event.metaKey || event.ctrlKey || event.shiftKey) return;
+    const href = (event.target as Element).closest?.("a")?.getAttribute("href") ?? "";
+    const [path, query] = href.split("?");
+    const next = path === legalPaths.terms ? "terms" as const : path === legalPaths.privacy ? "privacy" as const : null;
+    if (!next) return;
+    event.preventDefault();
+    onOpen(next, original || query === ORIGINAL);
+  };
   const [titleLine, ...blocks] = drafts[language][kind].trim().replace(/\r\n/g, "\n").split(/\n[ \t]*\n/);
   return (
-    <article className="waka-legal-inline" lang={langAttr(language)} aria-label={titleLine.replace(/^# /, "")}>
+    <article className="waka-legal-inline" onClick={follow} lang={langAttr(language)} aria-label={titleLine.replace(/^# /, "")}>
       <TranslationNote kind={kind} language={language} />
       <p className="waka-legal-status">{t(language, "legalLastUpdated")} <time dateTime={UPDATED.iso}>{UPDATED[language]}</time></p>
       {blocks.map((block, index) => <Fragment key={index}>{renderBlock(block)}</Fragment>)}

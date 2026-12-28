@@ -93,7 +93,9 @@ it("a surface drawn outside the app's root still wears the app's faces", () => {
 it("settings, account and developer are one list: no page builds its own fields", () => {
   const panel = read("components/SettingsPanel.tsx");
   const fields = panel.match(/className="waka-account-field[^"]*"/g) ?? [];
-  expect(fields.length).toBeGreaterThan(3);
+  /* Three password fields since 2026-12-28: the name is the page's title,
+     the address its quiet line and the language a row that is its own picker. */
+  expect(fields.length).toBe(3);
   for (const field of fields) expect(field, "a field outside the list's row").toMatch(/waka-settings-(field|fact)/);
   expect(claims).toMatch(/background: var\(--list-group-fill\)/);
   expect(system).toMatch(/--list-group-fill:/);
