@@ -6,8 +6,10 @@
  *
  * ONE STATEMENT ANYWHERE IS ENOUGH: home puts it first. A line the person
  * kept, pinned or said yes to is theirs, and with one of those in it the
- * reading stands. AT MOST ONCE A DAY: when the writer again finds nothing it
- * can state, the next look waits, so this can never become a loop of calls.
+ * reading stands. AT MOST ONCE A DAY once a reading has been
+ * written: finding nothing it can state is a reading too, and the next look
+ * waits. A run that failed writes none, so the next ordinary refresh, itself
+ * asked for by something and under the spending ceilings, tries again.
  */
 import { asksOrOffers } from './line-asks.js';
 

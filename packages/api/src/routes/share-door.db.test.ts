@@ -120,6 +120,9 @@ it('pressed twice is one save; the second press can still put it in the cohort; 
   expect((await share(kim.key, JPEG())).status).toBe(201);
   expect((await share(kim.key, JPEG(), '?to=cohort')).status).toBe(200);
   expect(await saves()).toHaveLength(1); expect(await placed()).toHaveLength(1); expect(stored.size).toBe(1);
+  /* Sent again without asking for it: it is still public, and the answer says so. */
+  expect(await (await share(kim.key, JPEG())).text()).not.toMatch(/나만|Only you/);
+  expect(await placed()).toHaveLength(1);
   expect((await share(kim.key, '같은 말')).status).toBe(201);
   expect((await share(kim.key, '같은 말')).status).toBe(200);
   expect((await share(lee.key, JPEG())).status).toBe(201);

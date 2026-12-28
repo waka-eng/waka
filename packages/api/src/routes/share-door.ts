@@ -15,7 +15,7 @@ import { Hono, type Context, type MiddlewareHandler } from 'hono';
 
 import { AttachmentUploadCapacityError, recordAttachmentUpload } from '../lib/attachment-uploads.js';
 import { getAttachmentsBucket } from '../lib/attachment-storage.js';
-import { cohortsAvailable, listCohortsFor, listMoments, placeInCohort } from '../lib/cohorts.js';
+import { cohortsAvailable, listCohortsFor, listMoments, placeInCohort, readOwnPlacement } from '../lib/cohorts.js';
 import { getDb } from '../lib/db.js';
 import type { AttachmentHead } from '../lib/inspiration-attachments.js';
 import { requireAuth, type AuthEnv } from '../lib/middleware.js';
@@ -105,6 +105,10 @@ export function createShareDoorRoutes(deps: ShareDoorDependencies = {}): Hono<Au
       if (cohort && await placeInCohort(db, { profileId, inspirationId: id, groupId: cohort.id, momentId: talkAt(await listMoments(db, cohort.id), now) }) === 'ok') {
         return say(c, 'inCohort', again ? 200 : 201);
       }
+    }
+    /* Sent before, and made public since: "only you can see it" would be untrue. */
+    if (again) for (const cohort of await listCohortsFor(db, profileId)) {
+      if ((await readOwnPlacement(db, { profileId, inspirationId: id, groupId: cohort.id }))?.inCohort) return say(c, 'inCohort', 200);
     }
     return say(c, 'saved', again ? 200 : 201);
   });

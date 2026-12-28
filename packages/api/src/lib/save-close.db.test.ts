@@ -377,6 +377,12 @@ describe('the moment after a save: a cheap check first, and three endings', () =
     expect((await p.moment(await picture('Words: none\nImage: A loaf on a windowsill.'))).link?.save.words, 'a picture that was read is something').toBe(BAKER);
   });
 
+  it('one syllable that is a word is asked about; a letter is not', async () => {
+    const p = await person();
+    expect(await loadSaveReactionInput(t.db as never, p.profileId, await p.save('꿈', '2027-01-26T12:00:00Z', 0))).not.toBeNull();
+    for (const letter of ['k', 'ㅇ', 'ㅋㅋ']) expect(await loadSaveReactionInput(t.db as never, p.profileId, await p.save(letter, '2027-01-26T12:00:00Z', 0)), letter).toBeNull();
+  });
+
   it('says nothing at all when the save itself was never read by meaning', async () => {
     const p = await person();
     await p.save(BAKER, '2026-12-01T12:00:00Z', 0);

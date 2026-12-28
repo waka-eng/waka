@@ -20,7 +20,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const net = vi.hoisted(() => ({ organizer: false, takenOut: [] as string[], left: [] as string[], forgot: 0,
+const net = vi.hoisted(() => ({ organizer: false, takenOut: [] as string[], placed: [] as string[], left: [] as string[], forgot: 0,
   pod: { optedIn: false, city: null as string | null, pod: null as null | { line: string | null; step?: { body: string; answer: 'done' | 'not_for_me' | null } | null; members: Array<{ profileId: string; name: string; hue: number; me: boolean }> } },
   stepAnswers: [] as string[],
   yes: [] as Array<string | null>, no: 0,
@@ -33,10 +33,11 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
     { profileId: 'p-a', name: '지민 Jimin', hue: 10, organizer: net.organizer, me: true },
     { profileId: 'p-b', name: '학생 B', hue: 200, organizer: !net.organizer, me: false },
   ],
-  listCohortSaves: async (_g: string, momentId: string) => { net.looked.push(momentId); if (net.hold) await net.hold; return net.many ? ['하나 one', '둘 two', '셋 three', '넷 four', '다섯 five'].map((text, at) => save(`s-${at}`, text, '학생 B')) : net.empty.includes(momentId) ? [] : [save('s-b', '학생 B: small teams 같은 생각', '학생 B'), save('s-mine', '내 것, in the cohort', '지민 Jimin', true)]; },
+  listCohortSaves: async (_g: string, momentId: string) => { net.looked.push(momentId); if (net.hold) await net.hold; if (net.placed.length) return net.placed.map((id) => save(id, '', '지민 Jimin', true)); return net.many ? ['하나 one', '둘 two', '셋 three', '넷 four', '다섯 five'].map((text, at) => save(`s-${at}`, text, '학생 B')) : net.empty.includes(momentId) ? [] : [save('s-b', '학생 B: small teams 같은 생각', '학생 B'), save('s-mine', '내 것, in the cohort', '지민 Jimin', true)]; },
   readCohortAfter: async (_groupId: string, momentId: string) => momentId === 'm-1'
     ? { ended: true, mine: [{ inspirationId: 's-mine', text: '내 것, in the cohort', quote: 'small teams learn faster', quoteKo: '작은 팀이 더 빨리 배워요', alsoBy: [{ profileId: 'p-b', name: '학생 B', hue: 200 }] }, { inspirationId: 's-time', text: '', alsoBy: [] }], others: [save('s-b', '학생 B: small teams 같은 생각', '학생 B'), save('s-photo', '', '학생 B', false, 'image')] }
     : { ended: false, mine: [], others: [] },
+  placeInCohort: async (id: string) => { net.placed.push(id); },
   takeOutOfCohort: async (id: string) => { net.takenOut.push(id); },
   leaveCohort: async (id: string) => { net.left.push(id); },
   readPodStanding: async () => net.pod,
@@ -67,7 +68,8 @@ const moments = [
 let host: HTMLDivElement, root: Root, left = 0;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  Object.assign(net, { organizer: false, takenOut: [], left: [], forgot: 0, pod: { optedIn: false, city: null, pod: null }, yes: [], no: 0, meetings: [], answers: [], stepAnswers: [], empty: [], looked: [], many: false, hold: null }); left = 0;
+  Object.assign(net, { organizer: false, takenOut: [], placed: [], left: [], forgot: 0, pod: { optedIn: false, city: null, pod: null }, yes: [], no: 0, meetings: [], answers: [], stepAnswers: [], empty: [], looked: [], many: false, hold: null }); left = 0;
+  localStorage.clear();
   vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-01-24T08:00:00+09:00'));
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
@@ -104,6 +106,20 @@ it('a talk opens to what classmates saved and, once ended, my marks with who els
   expect(opened()).toBe('m-2');
   expect(host.querySelector('[data-quote]')).toBeNull();
   expect(texts('[data-others] .waka-cohort-save-words')).toEqual(['학생 B: small teams 같은 생각']);
+});
+
+it('one marked in the talk and never made public is made public from its card, says so, and can be taken back (security review, 2026-12-28)', async () => {
+  await open();
+  await click(row('m-1'));
+  const controls = () => [...host.querySelectorAll('[data-mine] [data-act="in-cohort"]')];
+  const says = () => controls().map((one) => one.textContent);
+  expect(says()).toEqual(['공개', '비공개']);
+  await click(controls()[1]!);
+  const yes = host.querySelector('[data-act="public-yes"]'); if (yes) await click(yes);
+  expect(says()).toEqual(['공개', '공개']);
+  await click(controls()[1]!);
+  expect(says()).toEqual(['공개', '비공개']);
+  expect(net.takenOut).toHaveLength(1);
 });
 
 it('opens on the talk just heard, its day and time under its title; before the first talk nothing is opened for them', async () => {

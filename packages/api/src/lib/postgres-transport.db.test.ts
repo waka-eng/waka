@@ -8,6 +8,9 @@ import {once} from 'node:events';
 import {createTestDatabase,type TestDatabase} from '../../test/helpers/db';
 import {preparedPostgresClient} from './postgres-transport';
 import {requiredTlsMode} from './db';
+import {drizzle} from 'drizzle-orm/postgres-js';
+import {readInspirationEmbeddingSource} from './inspiration-embedding-source';
+import {databaseSqlState} from './error-diagnostics';
 let fixture:TestDatabase,uri:string;
 const clients:Sql[]=[];
 function client(url=uri,debug?:NonNullable<Parameters<typeof postgres>[1]>['debug']){
@@ -89,4 +92,20 @@ it('does not replay a durable write when the COMMIT acknowledgement is lost',asy
   expect(dropped).toBe(true);expect(insertAttempts).toBe(1);
   const rows=await fixture.sql.unsafe('SELECT value FROM transport_rows WHERE id=$1',[99]);expect(rows).toHaveLength(1);expect(rows[0].value).toBe('durable before uncertain ack');
  }finally{await db.end({timeout:1});for(const socket of sockets)socket.destroy();await new Promise<void>(r=>server.close(()=>r()));}
+});
+
+/* Security review, 2026-12-28: the questions behind a busy row are refused with
+   25P02, one of them was heard first, and a save's work was given up on for good
+   because what retries looks for 55P03. The first round is not sent together. */
+it('a save whose row is held is said to be busy, by the read the indexer really makes',async()=>{
+ const holder=client(),db=drizzle(client());let release!:()=>void;const until=new Promise<void>(done=>{release=done;});
+ const [account]=await holder.unsafe("INSERT INTO accounts(email) VALUES ('busy-row@example.test') RETURNING id");
+ const [profile]=await holder.unsafe("INSERT INTO profiles(account_id,type,name) VALUES ($1,'human','Fixture') RETURNING id",[account.id]);
+ const [save]=await holder.unsafe("INSERT INTO inspirations(profile_id,text) VALUES ($1,'A heron on the weir.') RETURNING id",[profile.id]);
+ let held!:()=>void;const isHeld=new Promise<void>(done=>{held=done;});
+ const holding=holder.begin(async tx=>{await tx.unsafe('SELECT * FROM inspirations WHERE id=$1 FOR UPDATE',[save.id]);held();await until;});await isHeld;
+ const seen:unknown[]=[];
+ for(let n=0;n<8;n++)await db.transaction(tx=>readInspirationEmbeddingSource(tx as never,profile.id,save.id,'personal','nowait')).catch(error=>seen.push(databaseSqlState(error)));
+ release();await holding;
+ expect(seen).toEqual(Array(8).fill('55P03'));
 });
