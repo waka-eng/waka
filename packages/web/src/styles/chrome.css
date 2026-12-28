@@ -1407,6 +1407,9 @@ body textarea {
   body textarea {
     font-size: var(--t-input) !important;
   }
+  /* The name in Settings is changed as the title it is: the reading step, the
+     nearest named one to the title's 18px and above the size that zooms. */
+  body .waka-settings-name { font-size: var(--t-chat) !important; }
   body .jar-principle-share select,
   body .jar-principle-share textarea,
   body .jar-thing-share textarea,
