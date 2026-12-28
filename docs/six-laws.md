@@ -1646,6 +1646,24 @@ deploy check opens it (`tools/e2e/dev-generation.ts`); `/days` is left
 because a ruling set it aside and says it still answers
 (`lib/page-menu.ts`). Held by `test/old-addresses.test.ts`.
 
+2026-12-28, the second look, a finding handed over by the founder's own
+circle: a Korean list said **"Inspiration"**, and a save of three pictures
+was "3 photos" (*"Every single text and design component must earn its place
+… consistent across entire experience"*). The name of a save with no words
+(`inspirationPreview`) is English and is stored on the loaded row, because
+it is compared against (`onlyAttachments`) and must survive a language
+switch; the mistake was drawing the stored name. **A stored name is never a
+drawn one**: every place that draws a preview passes it through
+`shownPreview(locale, …)`, which says it in the reader's language and as
+what it is, never how many (사진, 녹음, 링크, 파일, 빈 메모; states render,
+numerals never). Applied to the saves list, search, the chat's save cards
+and their reader-only names, the review's pair, the creature's list of
+saves, and the stand-in an opened save shows before its text arrives. A
+person's own words are never translated, even the one word "Photo". Held by
+`saves-rows.test.tsx`, on the rendered Korean list. Where else to look: any
+other value computed once at load and drawn later (dates are already said
+at draw time; an attachment's `label` goes through `shownAttachmentLabel`).
+
 ## Law 6 — Nothing moves unless the user moved it, and nothing is measured once
 
 > *"the page just feels unbalanced to my eyes"*

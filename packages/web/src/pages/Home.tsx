@@ -131,7 +131,7 @@ import { answerHunch, fetchHunch, type ApiHunch } from '../lib/api';
 import { feel } from '../lib/haptics';
 import { createInspiration, declineHarvest, keepHarvest, listClaims, listHarvest, updateInspiration, type ApiClaim, type ApiHarvestCandidate, type HarvestReason } from '../lib/api';
 import { wordsCanStand } from '../lib/note-words';
-import { inspirationPreview } from '../lib/inspiration-preview';
+import { inspirationPreview, shownPreview } from '../lib/inspiration-preview';
 import { candidateSaveRequestId } from '../lib/harvest';
 import { inspirationInputMedia, inspirationLinks, inspirationWithPendingLink, removeInspirationLink } from '../lib/inspiration-input';
 import { inspectInspirationPhoto, PHOTO_ACCEPT, PhotoRefused } from '../lib/inspiration-photo';
@@ -5201,7 +5201,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     return (inspirations ?? [])
       .slice()
       .sort((x, y) => y.capturedMs - x.capturedMs)
-      .map((m) => ({ id: m.id, label: `${clean(m.preview)}${m.reflectionCount > 0 ? `, ${say("worldReflected")}` : ""}` }));
+      .map((m) => ({ id: m.id, label: `${clean(shownPreview(locale, m.preview))}${m.reflectionCount > 0 ? `, ${say("worldReflected")}` : ""}` }));
   }, [atWall, agents, inspirations, locale, say]);
 
   /**
@@ -8496,7 +8496,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (!row) return [];
     const picture = leadPicture(row.attachments);
     return [{ id, photoId: picture?.id ?? null,
-      words: onlyAttachments(row.preview, row.attachments) ? picture?.line ?? (picture ? '' : row.preview) : row.preview.split('\n')[0]!.trim() }];
+      words: onlyAttachments(row.preview, row.attachments) ? picture?.line ?? (picture ? '' : shownPreview(locale, row.preview, row.attachments)) : row.preview.split('\n')[0]!.trim() }];
   }).slice(0, 2);
   /* A SAVE UNDER A PRINCIPLE THAT HAS NO WORDS OF ITS OWN (2026-12-27): its
      picture, or what a link calls itself, from the saves already on this

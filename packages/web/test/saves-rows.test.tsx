@@ -147,6 +147,34 @@ it("A11Y-01: nothing on a Korean list is named in English, seen or heard", async
   expect(host!.querySelector('[data-save="photo"] [data-picture="i1"]'), "the picture's frame is missing").not.toBeNull();
 });
 
+/* 2026-12-28 (founder, circling "Inspiration" in a Korean list): the stored
+   name of a save with no words is English on purpose, because it is compared
+   against; what is DRAWN is said in the reader's language, and as what it is,
+   never how many. Rendered, not only the function. */
+it("a save with nothing in it, and a search over wordless saves, are named in Korean on the rendered list", async () => {
+  const { inspirationPreview, shownPreview } = await import("../src/lib/inspiration-preview");
+  const { onlyAttachments } = await import("../src/components/SavedPhoto");
+  state.rows = [row("nothing", inspirationPreview("", [])), VOICE, PHOTO, FILE, WORDS];
+  await mount();
+  expect(seen("nothing")).toBe("빈 메모");
+  const list = host!.querySelector(".waka-days-months")!.textContent ?? "";
+  for (const word of ["Inspiration", "Recording", "Photo", "File", "Saved link", "photos"]) expect(list, `"${word}" is in a Korean list`).not.toContain(word);
+  /* The stored name is untouched, so what compares against it still holds. */
+  const three = [1, 2, 3].map((n) => ({ id: `p${n}`, type: "image" as const, label: `IMG_${n}.jpg` }));
+  expect(inspirationPreview("", three)).toBe("3 photos");
+  expect(onlyAttachments("3 photos", three)).toBe(true);
+  /* Drawn: the reader's language, no numeral. */
+  expect(shownPreview("ko-KR", "3 photos", three)).toBe("사진");
+  expect(shownPreview("en-US", "3 photos", three)).toBe("Photo");
+  expect(shownPreview("ko-KR", "Photo · Recording")).toBe("사진 · 녹음");
+  expect(shownPreview("ko-KR", "Saved link")).toBe("링크");
+  expect(shownPreview("ko-KR", "2 links · File")).toBe("링크 · 파일");
+  /* A person's own words are never translated, even when they are that word. */
+  expect(shownPreview("ko-KR", "Photo", [])).toBe("Photo");
+  expect(shownPreview("ko-KR", "Photo of the whiteboard")).toBe("Photo of the whiteboard");
+  expect(shownPreview("ko-KR", "How to Do Great Work", [{ type: "link", label: "How to Do Great Work" }])).toBe("How to Do Great Work");
+});
+
 /* 2026-12-27: a picture-only row was a thumbnail in an empty row. What is
    true of the picture stands beside it in quiet ink: the line read off it,
    else the name a person gave the file. A camera's own file name is not a

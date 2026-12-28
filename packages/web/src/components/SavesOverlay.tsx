@@ -84,7 +84,7 @@ import { dictationAvailable, useDictation } from "../lib/use-dictation";
 import { ListeningView } from "./ListeningView";
 import { inspectInspirationPhoto } from "../lib/inspiration-photo";
 import { inspectAttachmentFile } from "../lib/api/file-accept";
-import { inspirationPreview } from "../lib/inspiration-preview";
+import { inspirationPreview, shownPreview } from "../lib/inspiration-preview";
 import { readNoteEdit, writeNoteEdit, clearNoteEdit } from "../lib/note-edit-drafts";
 import type { ProfileStorageScope } from "../lib/profile-storage";
 import { finishInspirationDelete, readAfterInspirationDeletes, trackInspirationDelete } from '../lib/pending-inspiration-deletes';
@@ -1697,7 +1697,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                   /* UNTIL THE FULL TEXT ARRIVES the list's preview stands in,
                      read-only, so the page does not open blank — and nothing
                      typed can land in it, because there is no draft yet. */
-                  value={loaded ? draft : open.preview}
+                  value={loaded ? draft : shownPreview(locale, open.preview, open.attachments)}
                   readOnly={saving || !loaded}
                   /* THE EMPTY INSPIRATION SAYS WHAT IT NEEDS: with nothing
                      attached and no words it cannot be saved, so Save stays dim
