@@ -12,14 +12,14 @@ let t: TestDatabase;
 beforeAll(async () => { t = await createTestDatabase(); });
 afterAll(async () => { await t?.cleanup(); });
 
-const ASK = 'What if you sang to four people first?', PATTERN = 'I feel most at home in a room with few people.', SECOND = 'I keep dinners short.';
+const ASK = 'What if you sang to four people first?', FIRST = 'I feel most at home in a room with few people.', SECOND = 'I keep dinners short.';
 /** One person whose live reading is these lines, all resting on the same patterns, each with one save of its own. */
-async function person(label: string, patterns: string[], lines: Array<{ body: string; belief?: string }> = [{ body: ASK }]) {
+async function person(label: string, statements: string[], lines: Array<{ body: string; belief?: string }> = [{ body: ASK }]) {
   const [account] = await t.sql`INSERT INTO accounts(email) VALUES (${`states-${label}@example.test`}) RETURNING id`;
   const [profile] = await t.sql`INSERT INTO profiles(account_id,type,name) VALUES (${account.id},'human',${label}) RETURNING id`;
   const [reading] = await t.sql`INSERT INTO top_of_minds(profile_id,version,status,reason) VALUES (${profile.id},1,'live','initial') RETURNING id`;
   const signals: string[] = [], saves: string[] = [], entries: string[] = [];
-  for (const [index, statement] of patterns.entries()) {
+  for (const [index, statement] of statements.entries()) {
     const [signal] = await t.sql`INSERT INTO signals(profile_id,statement) VALUES (${profile.id},${statement}) RETURNING id`;
     const [save] = await t.sql`INSERT INTO inspirations(profile_id,text,created_at) VALUES (${profile.id},${`Save ${index} of ${label}.`},${new Date(Date.UTC(2026, 11, 20 - index * 5)).toISOString()}) RETURNING id`;
     await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id) VALUES (${profile.id},${profile.id},${signal.id},${save.id})`;
@@ -37,17 +37,17 @@ const says = async (profileId: string) => (await read(profileId))[0]!.states?.te
 const answer = (who: { profileId: string }, signal: string, value: string) => t.sql`INSERT INTO feedback(profile_id,target_type,target_id,value) VALUES (${who.profileId},'signal',${signal},${value})`;
 
 it('sends, with a line that asks, the pattern it rests on and that pattern\'s own save; a line that states has none', async () => {
-  const who = await person('one', [SECOND, PATTERN], [{ body: ASK, belief: PATTERN }, { body: 'You are after rooms small enough to hear one person.' }]);
+  const who = await person('one', [SECOND, FIRST], [{ body: ASK, belief: FIRST }, { body: 'You are after rooms small enough to hear one person.' }]);
   const [ask, line] = await read(who.profileId);
-  expect(ask!.states).toMatchObject({ signalId: who.signals[1], text: PATTERN });
+  expect(ask!.states).toMatchObject({ signalId: who.signals[1], text: FIRST });
   expect(ask!.states!.groundSaves.map(save => save.inspirationId), 'it stands on the saves of another pattern').toEqual([who.saves[1]]);
   expect(ask!.groundSaves, 'the line itself lost its own two').toHaveLength(2);
   expect(line).not.toHaveProperty('states');
 });
 
 it('never says one they turned down, one two saves disagree on, or one that is not said to a person', async () => {
-  const who = await person('turned-down', [PATTERN, SECOND]);
-  expect(await says(who.profileId)).toBe(PATTERN);
+  const who = await person('turned-down', [FIRST, SECOND]);
+  expect(await says(who.profileId)).toBe(FIRST);
   await answer(who, who.signals[0]!, 'partly'); expect(await says(who.profileId)).toBe(SECOND);
   const [a, b] = [...who.signals].sort(); await t.sql`INSERT INTO signal_contradictions(profile_id,a_signal_id,b_signal_id) VALUES (${who.profileId},${a!},${b!})`; expect(await says(who.profileId)).toBeNull();
   expect((await read(who.profileId))[0]!.states, 'an older server is what says nothing at all').toBeNull();
@@ -55,7 +55,7 @@ it('never says one they turned down, one two saves disagree on, or one that is n
 });
 
 it('does not bring back the words of a line they took away', async () => {
-  const who = await person('taken', [PATTERN], [{ body: ASK }, { body: PATTERN }]);
+  const who = await person('taken', [FIRST], [{ body: ASK }, { body: FIRST }]);
   await t.sql`UPDATE top_of_mind_entries SET dismissed_at=now() WHERE id=${who.entries[1]}`;
   expect((await read(who.profileId)).map(row => [row.body, row.states ?? null])).toEqual([[ASK, null]]);
 });

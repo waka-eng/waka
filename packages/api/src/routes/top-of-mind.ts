@@ -182,7 +182,7 @@ function toIso(value: Date | null): string | null {
 }
 
 /** The patterns whose words, as they stand, the person last said no or "not quite" to. */
-async function refusedPatterns(db: Pick<WakaDb, "selectDistinctOn">, profileId: string, ids: string[]): Promise<ReadonlySet<string>> {
+async function refusedSignals(db: Pick<WakaDb, "selectDistinctOn">, profileId: string, ids: string[]): Promise<ReadonlySet<string>> {
   if (!ids.length) return new Set();
   const rows = await db.selectDistinctOn([feedback.targetId], { id: feedback.targetId, value: feedback.value }).from(feedback)
     .where(and(eq(feedback.profileId, profileId), eq(feedback.targetType, "signal"), inArray(feedback.targetId, ids), feedbackWordingCurrent()))
@@ -254,7 +254,7 @@ async function loadEntries(
   }
 
   const asking = visible.filter((row) => asksOrOffers(row.body));
-  const refused = await refusedPatterns(db, profileId, asking.flatMap((row) => (citationsByEntry.get(row.id) ?? []).map((cited) => cited.id)));
+  const refused = await refusedSignals(db, profileId, asking.flatMap((row) => (citationsByEntry.get(row.id) ?? []).map((cited) => cited.id)));
   const states = new Map(asking.flatMap((row) => {
     const said = statedFor({ body: row.body, belief: row.belief, citedSignals: citationsByEntry.get(row.id) ?? [] },
       /* Nor the words of a line they took away, or of one that is not said. */
