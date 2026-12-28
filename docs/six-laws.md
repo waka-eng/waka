@@ -2833,6 +2833,16 @@ then Google. An empty search was one grey line in the corner; it is said in
 the middle, with one step, as the empty lists are. Both held by
 `test/page-trouble.test.ts`.
 
+2026-12-28, the chat's loose ends, found by looking. A failed reply opened
+with the person's own question below the fold: the browser settled the page
+two pixels as the thread grew, and that was taken for someone reading older
+words. A few pixels are not a move now. Words were cut in half by the bar; they fade into it. A second save
+under a reply was "How …"; it takes its own line. A picture sent alone stood
+in paper wider than itself; it wears none. An unsent message said "Your last
+change isn't confirmed yet"; it says sending again is safe, which it is (the
+server knows the message by its id). Held by `test/conversation-panel.test.tsx`
+and `test/page-trouble.test.ts`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

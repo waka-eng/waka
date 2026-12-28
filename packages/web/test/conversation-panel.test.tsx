@@ -581,6 +581,14 @@ it('does not jump away from older messages when a new reply arrives',async()=>{
      here directly — the transcript does not move under you. */
   expect(body.scrollTop).toBe(10);expect(host.textContent).not.toContain('New messages');
 });
+it('keeps following when the thread grows before its own scroll event arrives',async()=>{
+  stored.generationEnabled=true;await mount();await type('A question');await click('Send');
+  const body=host.querySelector<HTMLElement>('.jar-conversation-body')!;const at=body.scrollTop;
+  Object.defineProperties(body,{scrollHeight:{configurable:true,value:1500},clientHeight:{configurable:true,value:300}});
+  /* the browser settles the page two pixels as it grows: nobody moved */
+  body.scrollTop=at+2;await act(async()=>body.dispatchEvent(new Event('scroll',{bubbles:true})));completeReply();await tick();
+  expect(body.scrollTop).toBe(1500);
+});
 function windowedThread(){
   const messages=Array.from({length:60},(_,i)=>({id:`window-${i+1}`,role:'user' as const,profileId:scope.profileId,conversationId:id,position:i+1,content:`Owned message ${i+1}`,createdAt:stored.createdAt}));
   stored={...stored,revision:60,messageWindowStart:31,preview:'The original human topic',messages:messages.slice(30)};

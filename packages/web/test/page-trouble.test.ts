@@ -47,3 +47,10 @@ it("says an empty search in the middle, with one step", () => {
   expect(read("components/SavesOverlay.tsx")).toMatch(/waka-over-status waka-over-empty">\s*\{say\(focus \? "worldClaimFromGone" : "worldInspirationsNoHits"\)\}/);
   expect(read("components/ConversationsOverlay.tsx")).toMatch(/waka-over-empty"><span role="status">\{say\("worldChatsNoMatches"\)\}/);
 });
+
+it("the chat: a picture alone wears no paper, a second save takes its own line, and words fade into the bar", () => {
+  const css = read("styles/chat.css");
+  expect(css).toContain(".chat-bubble:has(.chat-attachment-photos):not(:has(.chat-message-text, .chat-attachment-files)) { width: min(100%, 320px); padding: 0; background: none;");
+  expect(css).toMatch(/\.chat-used-saves \{[^}]*flex-wrap: wrap/);
+  expect(css).toMatch(/\.chat-scroll \{\s*scrollbar-gutter: auto;[^}]*mask-image: linear-gradient\(to top/);
+});

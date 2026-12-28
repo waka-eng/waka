@@ -1337,12 +1337,16 @@
 .chat-page[data-paper] .chat-creature .chat-past:is(:hover, :focus-visible) { color: var(--ink); }
 .chat-page[data-paper] .chat-scroll {
   scrollbar-gutter: auto;
+  /* what goes on under the bar fades into it; at the end of the thread the
+     transcript's own foot is what stands there, so no word is ever dimmed */
+  -webkit-mask-image: linear-gradient(to top, transparent 0, black var(--sp-28));
+  mask-image: linear-gradient(to top, transparent 0, black var(--sp-28));
 }
 /* The newest just above the pill, as chats read; once scrolled, the older
    messages fade softly under the creature at the top. */
 .chat-page[data-paper] .chat-scroll[data-scrolled] {
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, black var(--sp-48));
-  mask-image: linear-gradient(to bottom, transparent 0, black var(--sp-48));
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, black var(--sp-48), black calc(100% - var(--sp-28)), transparent);
+  mask-image: linear-gradient(to bottom, transparent 0, black var(--sp-48), black calc(100% - var(--sp-28)), transparent);
 }
 .chat-page[data-paper] .chat-scroll > .chat-transcript { margin-top: auto; }
 .chat-page[data-paper] .chat-transcript {
@@ -1385,6 +1389,10 @@
 .chat-page[data-paper] .chat-bubble .chat-attachments:first-child { margin-top: 0; }
 .chat-page[data-paper] .chat-message[data-role="user"] .chat-bubble .chat-attachments { align-items: flex-start; margin-inline-start: 0; }
 .chat-page[data-paper] .chat-bubble .chat-attachment-photo { border-radius: 12px; background: var(--compose-card); }
+/* A PICTURE SENT ALONE IS THE MESSAGE: no paper round it (2026-12-28, the
+   paper stood 60px wider than its picture on a desk). */
+.chat-page[data-paper] .chat-message[data-role="user"] .chat-bubble:has(.chat-attachment-photos):not(:has(.chat-message-text, .chat-attachment-files)) { width: min(100%, 320px); padding: 0; background: none; box-shadow: none; }
+.chat-page[data-paper] .chat-bubble:not(:has(.chat-message-text, .chat-attachment-files)) .chat-attachment-photo { border-radius: 22px; }
 /* ONE PICTURE IS SHOWN WHOLE IN A BOX THAT NEVER CHANGES (review,
    2026-11-30): its dimensions are not known before it loads, so the box is
    fixed (4:3, at most 320px wide) from the first frame and the picture is
@@ -1746,9 +1754,11 @@
 .chat-page[data-paper] .chat-messages > .chat-waiting:first-child { margin-top: 0; }
 .chat-page[data-paper] .chat-messages > .chat-notice { color: var(--compose-quiet); font-size: var(--t-ui); }
 .chat-page[data-paper] .chat-used-saves {
-  display: flex; gap: var(--sp-8); margin: var(--sp-10) 0 0; padding: 0; list-style: none; min-width: 0;
+  /* a second save that does not fit takes its own line: beside a long one it
+     was three letters and dots */
+  display: flex; flex-wrap: wrap; gap: var(--sp-8); margin: var(--sp-10) 0 0; padding: 0; list-style: none; min-width: 0;
 }
-.chat-page[data-paper] .chat-used-saves > li { flex: 0 1 auto; min-width: 0; }
+.chat-page[data-paper] .chat-used-saves > li { flex: 0 1 auto; min-width: 0; max-width: 100%; }
 .chat-page[data-paper] .chat-save-card {
   display: flex; align-items: center; gap: var(--sp-8); box-sizing: border-box; max-width: 100%; min-height: var(--sp-36); margin: 0; padding: var(--save-card-pad);
   /* the one save card (`--save-card-*`, system.css): home's tile, not a third material */
