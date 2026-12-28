@@ -3352,6 +3352,8 @@ crossing: the three fading into the pair (the same two texts in new places,
 with nothing saying they are the same ones).
 Held by `pair-to-find.test.tsx` and `inspirations-pair.db.test.ts`.
 
+
+
 2026-12-28, WAKA leads through a whole talk (law 12). The founder: "정말
 적극적으로 다가와야 돼. 좋은 생각을 할 수 있고 좋은 질문을 할 수 있도록"; "대화 수준도 너무
 이상해..ㅋㅋ". The first line was good and by the third turn WAKA was asking
@@ -3398,6 +3400,20 @@ thought; they are one line in passing, not a page to think on. Not verified
 against a live model. Held by `drawing-layout.test.ts`,
 `save-drawing.test.tsx`, `save-drawing-gates.test.ts` and
 `save-drawings.db.test.ts`.
+
+2026-12-28, WAKA leads through a whole talk (law 12). The founder: "정말
+적극적으로 다가와야 돼. 좋은 생각을 할 수 있고 좋은 질문을 할 수 있도록"; "대화 수준도 너무
+이상해..ㅋㅋ". The first line was good and by the third turn WAKA was asking
+question after question. A short "응" found none of their saves, so it had
+nothing to bring. Now a nod gets the next thought, from a save the chat has not
+used; a no changes the direction; there are never two questions in a row unless
+they asked; a change of subject is followed; and a goodbye is let go with one
+warm line. REPLACES asking a neutral question of anyone weighing a change
+before saying anything: what their saves put on each side comes first. Held by
+`conversation-five-turn-talks.test.ts` and
+`conversation-thinking-with-saves.db.test.ts`.
+**Where else:** the questions answered ahead under a line may no longer say the
+line, or each other, again. The one opening question is unchanged.
 
 **2026-12-28, a first day walked as a new person (no founder words; found by
 walking).** *Law 12 (WAKA brings the thought), and Law 4 (one state, said once).* A bubble said "nothing like this yet" while the thought about that
