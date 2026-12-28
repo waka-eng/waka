@@ -9254,12 +9254,16 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .waka-line-aside:hover { color: var(--ink); }
 :is(.waka-line-ask, .waka-line-aside):focus-visible { outline: 2px solid var(--ink) !important; outline-offset: 2px; }
 .waka-over--line > .chat-bar { flex: none; margin: 0 0 var(--bar-bottom); }
-.waka-line-more.jar-note-actions > .waka-add-menu.jar-draft-menu { left: auto; right: 0; }
+/* Only for a mouse: on a phone this menu is the sheet every ⋯ is, and a rule here
+   for every screen drew it as a stub against the right edge (2026-12-28).
+   MEASURED at 390x844 with a mouse: hung under its button it was off the foot. */
+@media (max-width: 899px) and (pointer: fine) {
+  .waka-line-more.jar-note-actions > .waka-add-menu.jar-draft-menu { top: auto; bottom: calc(100% + var(--sp-8)); }
+}
 /* MEASURED at 1000x700 (390x664 keeps both at the foot): "<" stands at the top there, so its ⋯ stands across from it. */
 @media (min-width: 900px) {
   .waka-line-more.jar-note-actions { position: fixed; z-index: 66; top: var(--sp-16); right: calc(50% - var(--bar-width) / 2 - var(--sp-44) - var(--sp-16)); }
   .waka-line-more > .waka-home-bar-round { width: var(--sp-44); height: var(--sp-44); }
-  .waka-line-more.jar-note-actions > .waka-add-menu.jar-draft-menu { top: calc(100% + var(--sp-8)); bottom: auto; }
 }
 /* Opened, the light comes to stand between them and their shared words light,
    then what it made of them: once, because they asked to see it. */

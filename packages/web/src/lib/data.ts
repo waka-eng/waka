@@ -61,6 +61,7 @@ import {
   fetchTopOfMindVersion,
   type ApiTopOfMindEntry,
   type ApiGroundSave,
+  type ApiStates,
   type ApiTopOfMindEntryType,
 } from "./api";
 
@@ -253,6 +254,11 @@ export interface Entry {
   chatId?: string | null;
   createdMs: number;
   supportChanged?: boolean;
+  /** What this line, which asks, rests on, said as a statement (`stated-for`); undefined from an older server. */
+  states?: ApiStates | null;
+  /** Home's first line when it is not one of the reading's own (`home-lines`). `id` is
+      then that of the pattern, the line of an earlier reading or the principle. */
+  from?: 'signal' | 'earlier' | 'principle' | 'nothing';
 }
 
 export interface TopOfMind {
@@ -357,6 +363,7 @@ function toEntry(row: ApiTopOfMindEntry): Entry {
     asks: Array.isArray(row.opening?.asks) ? row.opening.asks.filter((ask) => typeof ask === 'string' && ask.trim().length > 0).slice(0, 3) : [],
     chatId: typeof row.chatId === 'string' ? row.chatId : null,
     createdMs: ms(row.createdAt),
+    ...(row.states !== undefined ? { states: row.states } : {}),
   };
 }
 

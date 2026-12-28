@@ -10,8 +10,10 @@ import type { InspirationDetail } from './data';
  * A short list, in the order it is said, kept out of `Home`: one place held one
  * save, so a save that arrived by itself threw out the line being read, for good.
  *
- *   put      the person's own act (they saved again) or an opening of home:
- *            it is said first, and what was said before it is over
+ *   put      the person's own act (they saved again), or what landed while
+ *            they were away (`late`): what was said before it is over. Its dot
+ *            is the one after their top of mind, which is always the first and
+ *            always what home opens on (founder, 2026-12-29)
  *   join     it came by itself: one more line behind, taking nothing's place
  *   clear    they left home another way, or began to write
  *   changed  a save was edited, left out or deleted. A line about a deleted one
@@ -26,8 +28,8 @@ import type { InspirationDetail } from './data';
 export type KeptSave = { owner: string; id: string; text: string; /** The person's own words; `text` may be a label such as Photo. */ own: string;
   attachments: InspirationDetail['attachments']; /** Its "Saved" says that what waited is saved. */ came?: true };
 export type KeptLine = KeptSave & { /** Which saying of it this is: the same save may be said twice. */ beat: number;
-  moment: SavedMoment | null; done: boolean; /** Said on a later visit, not a save just made: nothing is looked for. */ late?: true;
-  /** Written on an earlier day, for a day to open on. */ before?: true; /** It stands behind the first line. */ after?: true; /** The day it was first in front of them. */ seenOn?: string };
+  moment: SavedMoment | null; done: boolean; /** It landed while they were away: the next dot, never what home opens on, and nothing is looked for. */ late?: true;
+  /** It came by itself, or too late: behind the lines that were there. */ after?: true; /** The day it was first in front of them. */ seenOn?: string };
 export type KeptKey = `kept:${string}`;
 export const keptKey = (line: { id: string }): KeptKey => `kept:${line.id}`;
 

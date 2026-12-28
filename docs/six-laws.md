@@ -3902,6 +3902,14 @@ page's light between them (it pushed WAKA down on a phone). REPLACES the sentenc
 what WAKA does. Told once a visit; still, it is all there at once. Held by `first-run` and
 `onboarding-intro-skip`.
 
+**2026-12-28, the ⋯ of an opened line was a stub on a phone (no founder words; found in a
+picture taken for something else).** **Law 3, one thing drawn two ways:** every ⋯ opens a
+sheet across the foot of a phone, and this one opened a small box against the right edge,
+over its own button. One rule placed it for every screen and outweighed the phone's. Every
+page a line, a guess or a principle opens has that menu. A page now places its menu only for
+a mouse, and in a narrow window it opens upward, where it used to hang off the foot. Held by
+`line-menu-sheet`.
+
 **2026-12-28, a line lost, wrong or unpressed (found by a review of the stays above).**
 **Law 6.** The line that stays could still go: a waiting save that landed took its place for
 good, one that landed on a phone in a pocket was marked as said and cleared by morning, and
@@ -3989,6 +3997,30 @@ tab, for its own account, and leaves on signing out. Held by `chat-thinking-with
 words left in it come back, home could open on it with nowhere to save. **Law 2.** It has the
 one "<", in the pill as in a chat, and a press puts the correction away. Held by
 `home-line-held`.
+
+**2026-12-29, the first line was a question, or a line about a save, and had no name.**
+*"I feel like the first one should always say top of mind and then show the top of mind."*
+**Law 1, the same place said a different kind of thing each time, and named it only when it
+fitted.** The ruling of the day before ("first speech bubble should be labeled in smaller
+text as Top of Mind") was kept with two exceptions: a reading of only questions led with one,
+unnamed, and what WAKA said of a new save, a thought from yesterday, "is this you?" and an
+introduction each took the first dot. **The class: a rule with an exception for the case it
+was made for.** Now, once there is a reading, the first dot is the name over a statement and
+everything else is a dot behind it. With no statement in the reading it is the pattern one of
+its questions was written from, with that pattern's own saves, page and "Not quite"; with
+none that can be said as they would say it, the newest line of an earlier reading that still
+holds, said last within a month; then a principle they said yes to. Only with none of these
+does it say "It's too soon to say it in one line. I'm still reading.", which would be false
+of someone who has saved for months. Nothing is made up and no model is asked. REPLACES
+four rulings of 2026-12-28: the line about a save is on screen when they save in front of it,
+but its dot is behind the first; opening home is always the first line, a later day or the
+same one, and what they have not seen is the next dot, unmarked until it is shown; so home
+no longer waits in silence to learn whether something landed; a question that is all there
+is no longer leads. An early guess, before any
+reading, keeps its own name. Also found: "상부터 차려 봐요" passed for a statement, because
+its verb and ending are one syllable; it is an offer now (`line-asks`). Held by
+`top-of-mind-first`, `stated-for.db`, `earlier-statement.db`, `line-page`, `kept-bubble`, `home-line-held`,
+`pair-to-find` and `line-asks`.
 
 ## How to use this
 
