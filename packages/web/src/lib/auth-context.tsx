@@ -38,6 +38,7 @@ import {
   useRef,
   useState,
 } from "react";
+import {forgetChatSubjects} from './chat-subjects';
 import {chatStands, forgetChatStands, noteChatStands, onChatStands} from './chat-stands';
 import {clearUnsentDrafts} from './draft-eviction';
 import {setInspirationSnapshotOwner} from './inspiration-snapshots';
@@ -313,7 +314,7 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
          carry: `/auth/me` and a sign-in say, and a chat begun or deleted since has
          been heard by `chat-stands`. */
       writeCachedViewer(next ? { ...next, hasChat: typeof next.hasChat === "boolean" ? next.hasChat : chatStands(next.profile.id) } : null);
-      if (!next) forgetChatStands();
+      if (!next) { forgetChatStands(); forgetChatSubjects(); }
       else if (typeof next.hasChat === "boolean") noteChatStands(next.profile.id, next.hasChat);
       if (next) {
         writeStoredLocale(normalizeSupportedLocale(next.profile.preferredLocale));

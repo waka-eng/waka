@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { SavedPhoto } from './SavedPhoto';
 import { t, type SupportedLocale } from '../lib/locales';
 import { litParts, type LitSpan } from '../lib/lit-words';
@@ -44,9 +45,25 @@ export function GroundSaves({ saves, locale, onOpen, whole }: {
   /** Each save's words in full, one under the other: what a press on home's sentence opens. */
   whole?: boolean;
 }) {
+  /* CUT AT ITS EDGE, IT SAYS SO IN LIGHT: whichever end has more under it
+     fades, so no row is ever chopped through its letters. */
+  const list = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const node = list.current;
+    if (!whole || !node) return;
+    const check = () => {
+      node.toggleAttribute('data-above', node.scrollTop > 2);
+      node.toggleAttribute('data-below', node.scrollHeight - node.scrollTop - node.clientHeight > 2);
+    };
+    check();
+    node.addEventListener('scroll', check, { passive: true });
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(check);
+    observer?.observe(node);
+    return () => { node.removeEventListener('scroll', check); observer?.disconnect(); };
+  }, [whole, saves]);
   if (!saves.length) return null;
   return (
-    <span className={whole ? 'waka-ground-saves waka-ground-saves--whole' : 'waka-ground-saves'}>
+    <span ref={list} className={whole ? 'waka-ground-saves waka-ground-saves--whole' : 'waka-ground-saves'}>
       {saves.map(save => (
         <button key={save.id} type="button" className="jar-char-bubble-close-to waka-ground-save" data-ground-save={save.id}
           disabled={!onOpen} onClick={() => onOpen?.(save.id)}>

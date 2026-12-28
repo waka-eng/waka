@@ -7,7 +7,7 @@ import {
   buildPrincipleDistillRequest,parseDistilledPrinciples,buildPrincipleGroundingRequest,parsePrincipleGrounding,
   buildPrincipleRelationRequest,parsePrincipleRelation,buildDeclarationRouteRequest,parseDeclarationRoute,
   buildReflectionQuestionRequest,parseReflectionQuestion,buildHunchRequest, buildWeekReadingRequest, parseWeekReading, buildPodStepRequest, parsePodStep, buildTonightLineRequest, parseTonightLine,parseHunch,buildSaveReactionRequest,parseSaveReaction,buildTwinRelationRequest,parseTwinRelation,buildReviewQuestionRequest,parseReviewQuestion,
-  buildConversationReplyRequest,parseConversationReply,buildConversationOpenerRequest,parseConversationOpener,buildReviewAnswerDerivationRequest,parseReviewAnswerDerivation,
+  buildConversationReplyRequest,parseConversationReply,buildConversationOpenerRequest,parseConversationOpener,buildNextQuestionsRequest,parseNextQuestions,buildReviewAnswerDerivationRequest,parseReviewAnswerDerivation,
 } from '../queue/gemini.js';
 import {MODEL_DECLINED,ModelDidNotAnswerError,DeclarationNotConsideredError,type ModelProvider,type TopOfMindJudgeInput} from './model-provider.js';
 import type {GenerationTask} from './model-routing.js';
@@ -52,6 +52,7 @@ export function createDirectModelProvider(
     name,
     ...(pinnedModel ? { pinnedModel } : {}),
     answerConversation:input=>ask('chat','conversation reply','conversation_reply',buildConversationReplyRequest(input),value=>parseConversationReply(value,input)),
+    askNextQuestions:input=>ask('chat','next questions','conversation_reply',buildNextQuestionsRequest(input),parseNextQuestions),
     openConversation:input=>ask('chat','conversation opener','conversation_reply',buildConversationOpenerRequest(input),parseConversationOpener),
     askReflectionQuestion:input=>ask('reflect','reflection follow-up','reflection_question',buildReflectionQuestionRequest(input),value=>parseReflectionQuestion(value,input)),
     writeHunch:input=>ask('synthesize','hunch','hunch',buildHunchRequest(input),value=>parseHunch(value,input)),

@@ -1,6 +1,7 @@
 import {isOpeningView,type ConversationOpening,type ConversationOpeningView,type OpeningSelection} from '../conversation-opening';
 import {ApiError,apiPath,deleteJson,getJson,postJson} from './http';
 import {noteChatStands} from '../chat-stands';
+import {forgetChat} from '../chat-subjects';
 import {isApiMessageAttachment,type ApiMessageAttachment} from './attachments';
 export type ConversationSourceKind='principle'|'top_of_mind_entry'|'inspiration';
 export interface ApiConversationMessage{id:string;profileId:string;conversationId:string;position:number;role:'user'|'assistant';content:string;createdAt:string;correctsMessageId?:string|null;savedInspirationIds?:string[];followUpQuestion?:string|null;memoryChanged?:boolean;replyRequestId?:string|null;
@@ -112,16 +113,11 @@ export async function deleteConversation(profile:string,id:string,signal?:AbortS
   /* The delete answers whether any chat is left, so home's round Chat goes
      with the last one without a second request. */
   const body=await deleteJson<{deleted:boolean;hasChat?:boolean}>(path(profile,`/${encodeURIComponent(id)}`),{},'Could not delete this conversation.',signal);
+  forgetChat(id);
   if(typeof body?.hasChat==='boolean')noteChatStands(profile,body.hasChat);
 }
 export async function stopConversationReply(profile:string,id:string,requestId:string,signal?:AbortSignal){return checkedReply(await postJson(path(profile,`/${encodeURIComponent(id)}/replies/${encodeURIComponent(requestId)}/stop`),{},'Could not confirm stopping.',signal),profile,id);}
 
-/** What a new chat offers to begin on: read from what is already stored, no model (`conversation-starters.ts` on the server). */
-export interface ConversationStarter{kind:'top_of_mind_entry'|'principle'|'inspiration';id:string;say:string;text?:string;from:'line'|'principle'|'newest'|'earlier'}
-export async function fetchConversationStarters(profile:string,locale:'en-US'|'ko-KR',signal?:AbortSignal):Promise<ConversationStarter[]>{
-  const body=await getJson<{starters?:unknown}>(path(profile,'/starters')+`&locale=${locale}`,'Could not load conversation starters',signal);
-  return Array.isArray(body?.starters)?(body.starters as ConversationStarter[]).filter(row=>row&&typeof row.id==='string'&&typeof row.say==='string'&&row.say.trim().length>0&&['top_of_mind_entry','principle','inspiration'].includes(row.kind)&&(row.kind==='principle'||typeof row.text==='string')).slice(0,4):[];
-}
 export async function prepareConversationOpening(profile:string,input:OpeningSelection|{binding:ConversationOpening},signal?:AbortSignal){
   const body=await postJson<{opening:ConversationOpeningView}>(path(profile,'/opening'),input,'This opening changed or is no longer available.',signal);
   if(!isOpeningView(body?.opening)||!body.opening.available||!body.opening.binding)throw invalid();return body.opening;

@@ -33,7 +33,6 @@ it("names a solid ground beside the see-through pebble", () => {
 
 it.each([
   [".jar-note-actions > .waka-add-menu.jar-draft-menu", "⋯ on an opened save, risen over the bar"],
-  [".waka-action-sheet-cancel", "the reading's action sheet, at the foot"],
 ])("%s does not let what it covers read through (%s)", (selector) => {
   const grounds = backgrounds(selector);
   expect(grounds.length).toBeGreaterThan(0);

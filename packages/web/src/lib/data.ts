@@ -243,6 +243,10 @@ export interface Entry {
   /** The saves this statement rests on, as the server chose them
       (2026-12-26); empty when it stands alone or the server is older. */
   groundSaves?: ApiGroundSave[];
+  /** What the person might ask next under it; the first is also the words of home's act. */
+  asks?: string[];
+  /** The chat that already stood on it when this was read. */
+  chatId?: string | null;
   createdMs: number;
   supportChanged?: boolean;
 }
@@ -343,6 +347,8 @@ function toEntry(row: ApiTopOfMindEntry): Entry {
         }))
       : [],
     groundSaves: Array.isArray(row.groundSaves) ? row.groundSaves : [],
+    asks: Array.isArray(row.opening?.asks) ? row.opening.asks.filter((ask) => typeof ask === 'string' && ask.trim().length > 0).slice(0, 3) : [],
+    chatId: typeof row.chatId === 'string' ? row.chatId : null,
     createdMs: ms(row.createdAt),
   };
 }

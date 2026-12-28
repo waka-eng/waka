@@ -51,7 +51,7 @@ vi.mock('../src/lib/data', async (original) => ({ ...await original<typeof impor
     confidence: 60, evidenceCount: 2, lastEvidenceMs: Date.now(), createdMs: Date.now(), locked: false, unsupported: false }],
   loadTopOfMind: async () => ({ id: 'reading', version: 1, reason: 'initial', createdMs: Date.now(), entries: [{
     id: 'entry', type: 'pattern', body: 'You keep choosing places over plans.', belief: null, prompt: null, locked: false, pinned: false,
-    dismissed: false, sortOrder: 0, citedSignals: [{ id: 'sig', statement: 'Choosing your own path' }], groundSaves: GROUNDS.saves, createdMs: Date.now() }] }),
+    dismissed: false, sortOrder: 0, citedSignals: [{ id: 'sig', statement: 'Choosing your own path' }], groundSaves: GROUNDS.saves, asks: ['What would one more free evening change?'], createdMs: Date.now() }] }),
 }));
 vi.mock('../src/lib/api', async (original) => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS) }));
 vi.mock('../src/lib/auth-context', async (original) => {
@@ -86,7 +86,7 @@ it('keeps the three saves a reading rests on behind a press on its one sentence,
   expect(sentence.textContent).toBe('You keep choosing places over plans.');
   expect(cards(), 'the saves were drawn under the sentence at rest').toEqual([]);
   /* THE SAVES ARE THE WHY: no second control says it, no label names them. */
-  expect(acts()).toEqual(['Chat about this']);
+  expect(acts()).toEqual(['What would one more free evening change?']);
   await press(sentence); await settle();
   /* their own quoted words first, else the save's first line; the picture is a picture */
   expect(cards().map(card => card.dataset.groundSave)).toEqual(['river', 'other', 'quit']);
@@ -94,7 +94,7 @@ it('keeps the three saves a reading rests on behind a press on its one sentence,
   expect(cards()[1]!.querySelector('.waka-saved-photo'), 'the picture save shows no picture').not.toBeNull();
   expect(cards()[1]!.querySelector('.jar-char-bubble-close-to-words'), 'a wordless picture was given words').toBeNull();
   expect(cards()[2]!.textContent).toBe('I want to quit my job and build something of my own.');
-  expect(acts()).toEqual(['Chat about this']);
+  expect(acts()).toEqual(['What would one more free evening change?']);
   expect(world.container.querySelector('.jar-char-bubble')?.textContent).not.toMatch(/based on|From your/i);
   await act(async () => cards()[2]!.click()); await settle();
   const address = new URLSearchParams(location.search);
@@ -106,5 +106,5 @@ it('shows the sentence alone when no saves stand under it', async () => {
   world = await mountWorld(FACTS, { routerTools: <Where /> }); await settle();
   expect(world.container.querySelector('.jar-char-bubble .jar-char-bubble-reading')?.textContent).toBe('You keep choosing places over plans.');
   expect(world.container.querySelector('.waka-ground-saves')).toBeNull();
-  expect(acts()).toEqual(['Chat about this']);
+  expect(acts()).toEqual(['What would one more free evening change?']);
 });

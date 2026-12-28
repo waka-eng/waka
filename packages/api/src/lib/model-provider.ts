@@ -806,6 +806,9 @@ export interface ConversationOpenerInput {
   preferredLocale:SupportedLocale;
   subject?:{kind:'top_of_mind_entry'|'principle'|'inspiration';text:string};
   saves:Array<{text:string;savedAgo?:string}>;
+  /** Not a question for the person: the questions the PERSON might ask next
+      under this line (`askNextQuestions`, founder, 2026-12-28). */
+  asks?:true;
   repair?:{question:string;problems:string[]};
 }
 export interface ConversationOpenerResult {question:string;details:Array<{saveNumber:number;detail:string}>}
@@ -816,6 +819,8 @@ export interface ModelProvider {
   answerConversation(input:ConversationReplyInput):Promise<ConversationReplyResult>;
   /** Optional so a provider without it opens every chat with no question. */
   openConversation?(input:ConversationOpenerInput):Promise<ConversationOpenerResult>;
+  /** The questions the PERSON might ask next under a line WAKA has said (`input.asks`). Optional: without it a line offers none. */
+  askNextQuestions?(input:ConversationOpenerInput):Promise<{asks:string[]}>;
   askReflectionQuestion(input: ReflectionQuestionInput): Promise<ReflectionQuestionResult>;
   /** Optional so a provider without it simply writes no hunch. */
   writeHunch?(input: HunchInput): Promise<HunchResult>;

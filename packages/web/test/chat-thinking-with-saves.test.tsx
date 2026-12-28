@@ -45,12 +45,13 @@ const panel=(chat:string|null)=><ConversationPanel scope={scope} id={chat} local
 const mount=async(chat:string|null)=>{await act(async()=>root.render(panel(chat)));await tick(0);await tick(0);};
 const answered=()=>{stored={...stored,revision:1,messages:[{id:'66666666-6666-4666-8666-666666666666',profileId:scope.profileId,conversationId:id,position:1,role:'assistant',content:QUESTION,createdAt:'2026-12-26T00:00:05Z',citations:[{index:0,kind:'inspiration',id:ship,available:true,preview:'Ship before it feels ready.'}]}]} as ApiConversation;replyState={...replyState,phase:'ready',revision:1};};
 
-it('asks for WAKA’s opening question once when a chat opens from a line, and moves into the chat it made',async()=>{
-  await mount(null);
-  expect(openConversationWithQuestion).toHaveBeenCalledTimes(1);
-  expect(vi.mocked(openConversationWithQuestion).mock.calls[0]![2]).toEqual({opening:binding});
-  expect(created).toHaveBeenCalledWith(expect.objectContaining({id}));expect(choose).toHaveBeenCalledWith(id);
-  expect(createConversation,'the person has not said anything').not.toHaveBeenCalled();
+/* REPLACED, founder, 2026-12-28 ("체팅 경험 너무 느리고"): 2026-12-26's "WAKA asks
+   one sharp question" no longer runs over a line. The line is what WAKA said. */
+it('asks no model for an opening when a chat opens from a line, and makes no chat before the person speaks',async()=>{
+  await mount(null);await tick(9000);
+  expect(host.querySelector('.chat-subject-line')?.textContent).toBe(LINE);
+  expect(openConversationWithQuestion).not.toHaveBeenCalled();expect(createConversation).not.toHaveBeenCalled();expect(choose).not.toHaveBeenCalled();
+  expect(host.querySelector('.chat-waiting')).toBeNull();
 });
 
 it('stands the line and its saves at the top as the subject, not as WAKA turns, and a save there opens that save',async()=>{

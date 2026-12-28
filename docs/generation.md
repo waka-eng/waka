@@ -114,7 +114,7 @@ the drift lock holds both tables below to that file.
 | a reading, if any | `synthesizeTopOfMind` 0 to 4, `judgeTopOfMindCandidates` 0 to 2, `reviewTopOfMind` 0 to 2 |
 | a principle run, if any | `distillPrinciples` 0 to 1, `assessPrincipleGrounding` 0 to 1, `judgePrincipleRelation` 0 to 3 |
 | a hunch, if any | `writeHunch` 0 to 1 |
-| an opening question | `openConversation` 1 to 2 |
+| the next questions, if any | `askNextQuestions` 0 to 6 |
 | a reply | `answerConversation` 1 to 2 |
 
 A reading's ceiling is `TOP_OF_MIND_MAX_MODEL_CALLS` (8); a principle run
@@ -124,22 +124,22 @@ one's single repair after a refused first answer.
 
 | Step | Spends | What decides what is shown |
 |---|---|---|
-| The first save | one save; a hunch, if any | `gateSaveReaction`; the outcome is `first_of_kind`, written to `save_moments` |
-| The second save, days later: the first top of mind | one save; a reading, if any; a principle run, if any; a hunch, if any | the reading harness and `reviewTopOfMind`; a lead needs a qualifying pair |
-| Each later save while a top of mind stands | one save | match or mint; `emerging` to `active` at `SIGNAL_PROMOTION_MIN_EVIDENCE` (3) |
-| A save that links back to an earlier one | one save | `judgeSaveLink` (never a newer save, itself, or the same sitting); the promise is kept once |
-| A top of mind refresh the person asks for | a reading; a principle run, if any | `findLeadCollision` offers a pair; the writer names the saves (`leadSaveIds`), code checks them and stores `ground_save_ids`; `lineBarIssue` and `LINE_FLOOR` (3) |
-| "Not quite", with their own words | a reading; a principle run, if any | `loadPersonAnswers`: the pair is shown to the writer as you wrote / they answered |
-| Dismissing the line on the home screen | a reading; a principle run, if any | the line is kept and marked, and the next one is asked for now; selection weights lowered; a paraphrase of it is refused in code (`paraphrasesRefusedLine`) |
+| The first save | one save; the next questions, if any; a hunch, if any | `gateSaveReaction`; the outcome is `first_of_kind`, written to `save_moments` |
+| The second save, days later: the first top of mind | one save; a reading, if any; the next questions, if any; a principle run, if any; a hunch, if any | the reading harness and `reviewTopOfMind`; a lead needs a qualifying pair |
+| Each later save while a top of mind stands | one save; the next questions, if any | match or mint; `emerging` to `active` at `SIGNAL_PROMOTION_MIN_EVIDENCE` (3) |
+| A save that links back to an earlier one | one save; the next questions, if any | `judgeSaveLink` (never a newer save, itself, or the same sitting); the promise is kept once |
+| A top of mind refresh the person asks for | a reading; the next questions, if any; a principle run, if any | `findLeadCollision` offers a pair; the writer names the saves (`leadSaveIds`), code checks them and stores `ground_save_ids`; `lineBarIssue` and `LINE_FLOOR` (3) |
+| "Not quite", with their own words | a reading; the next questions, if any; a principle run, if any | `loadPersonAnswers`: the pair is shown to the writer as you wrote / they answered |
+| Dismissing the line on the home screen | a reading; the next questions, if any; a principle run, if any | the line is kept and marked, and the next one is asked for now; selection weights lowered; a paraphrase of it is refused in code (`paraphrasesRefusedLine`) |
 | Yes to the line on the home screen | none | `acceptedLeadHold`: the line holds for up to `ACCEPTED_LEAD_HOLD_MAX_DAYS` (14) days; the yes joins the day's refresh |
-| A refresh the person asks for while their yes holds the line | a reading; a principle run, if any | the held line stands, first, over the saves stored with it; only the entries under it are written |
+| A refresh the person asks for while their yes holds the line | a reading; the next questions, if any; a principle run, if any | the held line stands, first, over the saves stored with it; only the entries under it are written |
 | Yes or no to a proposed principle | none | `principleProposed`: served only under `?proposed=1` to the person's own session until answered; no reading is asked for |
 | Rewriting a proposed principle | none | their wording is locked and held from that moment |
-| Opening a chat from the top of mind line | an opening question | `gateConversationOpener`: one question, one repair, or none |
+| Opening a chat from the top of mind line | none | the line itself opens it; `gateOpeningAsks` held its next questions when they were written |
 | Each message in the chat | a reply | `judgeConversationReply`, then one repair: quotes and citations must be in the sources; an off-topic ask is declined |
-| Saving their own message from the chat | one save | the idempotency key: a second send is the same save |
-| Leaving out of memory (or deleting) a save the home line was written from | a reading; a principle run, if any | its evidence is removed; links, ground saves and the next reply stop reading it; the line is rewritten now (`liveLeadStandsOn`) and a yes no longer holds it |
-| Deleting (or leaving out) any other save | a reading, if any; a principle run, if any | every place that pointed at it lets go; it joins the day's refresh |
+| Saving their own message from the chat | one save; the next questions, if any | the idempotency key: a second send is the same save |
+| Leaving out of memory (or deleting) a save the home line was written from | a reading; the next questions, if any; a principle run, if any | its evidence is removed; links, ground saves and the next reply stop reading it; the line is rewritten now (`liveLeadStandsOn`) and a yes no longer holds it |
+| Deleting (or leaving out) any other save | a reading, if any; the next questions, if any; a principle run, if any | every place that pointed at it lets go; it joins the day's refresh |
 | Erasing the account | none | no row is left in any table |
 
 **What the first walk found, and what was changed (2026-12-26).** The walk's
@@ -1896,6 +1896,23 @@ opened from a line begins with **one sharp question** from WAKA.
   `memory_excluded_at` as the vector search always did.
 - **The saves a reply used** are its stored references (at most two), returned
   with each message as `citations` and shown as save cards under the reply.
+
+### The next questions, written ahead
+
+Founder, 2026-12-28: "not expect me to do this from the very beginning"; "체팅 경험
+너무 느리고". A chat from a line of the reading opens on that line, as home said
+it, with its saves; no opening is written for it (on held-out saves the line
+passed the bar 13 times in 16, an opening written apart from it 2 in 8). What
+is written is what the PERSON might ask next: `writeChatOpenings`
+(`lib/chat-openings.ts`) runs at the end of the job that writes a reading and
+of the job that reads a save, never able to fail either. For each of the first
+`OPENING_LINES` (3) lines in home's order that has none, one call to
+`askNextQuestions`, held by `gateOpeningAsks`, with one repair; refused twice,
+nothing is stored and nothing stands in. The two or three questions are kept in
+`chat_openings` and go with the saves they were written over (cascade). The top
+of mind serves each line with them (`opening`) and with `chatId`, the chat that
+already stands on it (`subject_hash`: the line's words, so a new version of the
+reading does not lose it).
 
 ### The opening question
 

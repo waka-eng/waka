@@ -734,6 +734,15 @@ export interface SimApi {
    */
   stepAside: (on: boolean) => void;
   /**
+   * Home's bubble, opened, needs `need` px from the top of the page to its
+   * own foot (null: it closed). The creature steps down until it stands
+   * wholly clear under it, or, where the bar leaves no such place, goes out
+   * of sight below the page: never half behind the words (2026-12-28).
+   * `out` says which, so the bubble keeps its tail only with someone to
+   * point at.
+   */
+  makeWay: (need: number | null) => 'clear' | 'out';
+  /**
    * Reviewing with you. Founder, 2026-10-15: "when in the reviewing mode,
    * make the agent wear glasses and the face expression should indicate that
    * it is thinking." This creature has no brows and no mouth (see
@@ -2003,6 +2012,9 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       /* STEPPING ASIDE: `aside` is where it wants to be (0 or a raise in
          px, negative is up), `asideNow` where it is, eased. */
       aside: 0,
+      /* px down, for home's opened bubble (`makeWay`). */
+      wayDown: 0,
+      wayNeed: null as number | null,
       asideNow: 0,
       /* the two reasons it steps up, kept apart so neither undoes the other:
          a "why" asked beneath it, and a review sitting (`reviewLift`) */
@@ -3011,7 +3023,20 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
          it (MEASURED at 390x760: centre 196 against 380), over an empty
          screen, with nothing beneath it to have made room for. */
       companion.reviewLift = companion.sitting && companion.y > 0 ? Math.min(0, REVIEW_CREATURE_Y - companion.y) : 0;
-      companion.aside = Math.min(companion.whyAside, companion.reviewLift);
+      companion.aside = Math.min(companion.whyAside, companion.reviewLift) + companion.wayDown;
+    }
+    /* ═══ DOWN OUT OF THE OPENED BUBBLE'S WAY (2026-12-28) ═══════════════
+       The bubble stands its own gap (`--sp-12`, claims.css) over the body.
+       The lowest place is the one where the body and the dots under it still
+       clear the bar as it is drawn; past that there is no half measure. */
+    function wayForBubble(): 'clear' | 'out' {
+      const lifted = companion.y + Math.min(companion.whyAside, companion.reviewLift);
+      const down = companion.wayNeed === null || companion.y <= 0 ? 0 : Math.max(0, Math.ceil(companion.wayNeed + 12 + companion.size / 2 - lifted));
+      const bar = root!.querySelector<HTMLElement>(".waka-home-bar")?.getBoundingClientRect();
+      const foot = bar && bar.height > 0 ? bar.top - root!.getBoundingClientRect().top : view.layout.fieldTop;
+      const out = down > 0 && lifted + down + companion.size / 2 + 36 > foot;
+      companion.wayDown = out ? Math.ceil(view.h + companion.size * 1.5 - lifted) : down;
+      return out || (companion.wayNeed !== null && companion.y <= 0) ? 'out' : 'clear';
     }
     function measure() {
       const rect = root!.getBoundingClientRect();
@@ -3474,6 +3499,8 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
         ? -view.h * 3
         : Math.min(Math.max(Math.max(Y_MIN, view.h * 0.5), 0), Math.max(floor, CHAR_SIZE));
       liftForReview();
+      wayForBubble();
+      companion.aside = Math.min(companion.whyAside, companion.reviewLift) + companion.wayDown;
       /* WHAT SITS UNDER THE COMPANION, AND IN WHAT ORDER (founder, 2026-08-25:
          "keep something should be shown right below the character").
          The mouth first, directly beneath the body, because keeping something
@@ -4001,12 +4028,6 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
          instruction: it asks for one thing, once, and then goes quiet. */
       if (trip.inspCol === 0 && list.every((b) => !b.active || b.leaving))
         return pick(["worldSayEmpty1", "worldSayEmpty2"]);
-      /* THE FRONTIER FIRST, because it is the only thing here that points
-         forward. It names where nothing has been built yet, never how much is
-         left — a compass, not a progress bar. */
-      const open = list.filter((b) => b.active && !b.leaving && b.frontier).length;
-      if (open > 2 && Math.random() < 0.55)
-        return pick(["worldSayFrontier1", "worldSayFrontier2"]);
       /* WHEN IT IS GLOWING, THE GLOW IS THE ANSWER. A bright companion tapped
          for a sentence used to get "Plenty is still alight", which is the
          readout said twice — the founder's standing ruling against restating
@@ -4030,9 +4051,10 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
          mute. The flare is an event and decays in 0.7s; the sentence is
          about the disposition under it. */
       const shine = savingLit();
-      if (shine > 0.55) return "";
-      if (shine > 0.22)
-        return pick(["worldSayWarm1", "worldSayWarm2"]);
+      /* NO GUESS ABOUT WHAT IS ON THEIR MIND (founder, 2026-12-28; law 1):
+         "last week is still on your mind" and "some of what you saved isn't
+         connected yet" were stock sentences no save had said. Removed. */
+      if (shine > 0.22) return "";
       return pick(["worldSayQuiet1", "worldSayQuiet2", "worldSayQuiet3"]);
     }
 
@@ -6214,9 +6236,17 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
         /* Up by most of a body: enough to clear a question asked beneath it
            on a phone, measured at 390 × 844, and not so far that it leaves. */
         companion.whyAside = on ? -companion.size * 0.95 : 0;
-        companion.aside = Math.min(companion.whyAside, companion.reviewLift);
+        companion.aside = Math.min(companion.whyAside, companion.reviewLift) + companion.wayDown;
         root?.style.setProperty("--jar-char-mid", `${Math.round(companion.y + companion.aside)}px`);
         wake();
+      },
+      makeWay: (need: number | null) => {
+        companion.wayNeed = need;
+        const place = wayForBubble();
+        companion.aside = Math.min(companion.whyAside, companion.reviewLift) + companion.wayDown;
+        root?.style.setProperty("--jar-char-mid", `${Math.round(companion.y + companion.aside)}px`);
+        wake();
+        return place;
       },
       sit: (on: boolean) => {
         if (companion.sitting === on) return;

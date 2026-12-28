@@ -18,6 +18,7 @@
  * queue means a burst of captures still costs one synthesis.
  */
 
+import { openingSubjectHash, readStandingOpenings, standingChatFor, type ServedOpening } from "../lib/chat-openings.js";
 import { recordConsultation } from "../lib/consultations.js";
 import { and, asc, desc, eq, inArray, sql, getTableColumns } from "drizzle-orm";
 import { Hono, type MiddlewareHandler } from "hono";
@@ -103,6 +104,10 @@ export interface TopOfMindEntryView {
   body: string;
   belief: string | null;
   prompt: string | null;
+  /** What the person might ask next under this line, written ahead (`chat_openings`). */
+  opening?: ServedOpening | null;
+  /** The chat that already stands on this line: a press continues it. */
+  chatId?: string | null;
   /** The owner edited this entry; regeneration will not rewrite it. */
   locked: boolean;
   pinned: boolean;
@@ -214,7 +219,19 @@ async function loadEntries(
     id: row.id, signalIds: (citationsByEntry.get(row.id) ?? []).map((cited) => cited.id),
     storedSaveIds: Array.isArray(row.groundSaveIds) ? row.groundSaveIds.filter((id): id is string => typeof id === "string") : null })));
 
+  /* WHAT A PRESS ON THE LINE OPENS, CARRIED WITH THE LINE (founder,
+     2026-12-28: "체팅 경험 너무 느리고", "이거 누르면 대화 이어가는줄
+     알았는데 아니라 좀 놀랐도"): their next questions, written ahead, and the
+     chat that already stands on it, so home decides at the press with
+     nothing to ask. Two reads for the whole reading. */
+  const subjects = visible.map((row) => ({ kind: "top_of_mind_entry" as const, id: row.id, text: row.body }));
+  const openings = await readStandingOpenings(db, profileId, subjects.map((row) => openingSubjectHash(row.kind, row.id, row.text)));
+  const chats = await standingChatFor(db, profileId, subjects);
+  const openingFor = (row: { id: string; body: string }) => { const found = openings.find((opening) => opening.subjectHash === openingSubjectHash("top_of_mind_entry", row.id, row.body)); return found ? { id: found.id, asks: found.asks } : null; };
+
   return { supportChanged: projected.supportChanged, entries: visible.map((row) => ({
+    opening: openingFor(row),
+    chatId: chats.get(row.id) ?? null,
     id: row.id,
     type: row.type,
     body: row.body,

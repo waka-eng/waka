@@ -11,16 +11,13 @@ import { SavedPhoto } from './SavedPhoto';
 import { SurfaceHeader } from './SurfaceHeader';
 
 /** A check of the original, visually and semantically separate from a signal verdict. */
-export function InspirationReviewCard({item:initial,profileId,locale,later,before,onDone,onChanged,onChat}: {
+export function InspirationReviewCard({item:initial,profileId,locale,later,before,onDone,onChanged}: {
   item:InspirationRelevance;profileId:string;locale:SupportedLocale;
   /** "Later", the quiet last answer in the bubble's foot. */
   later?:{label:string;onLater:()=>void};
   /** The creature's reply to the answer before this one. */
   before?:string;
   onDone:()=>void;onChanged:(choice:RelevanceChoice)=>void | Promise<void>;
-  /** "Chat about this": a chat that opens on this same question, the
-      inspiration quoted (founder, 2026-11-12). */
-  onChat:(question:string,text:string)=>void;
 }) {
   const [item,setItem]=useState(initial),[busy,setBusy]=useState(false),[changed,setChanged]=useState(false),[failed,setFailed]=useState(false);
   /* ═══ A TAP READS IT WHOLE, OVER THE REVIEW (founder, 2026-11-12) ═══════
@@ -110,7 +107,6 @@ export function InspirationReviewCard({item:initial,profileId,locale,later,befor
         <p className="waka-ask-acts">
           <button type="button" className="waka-ask-act jar-pick-act jar-pick-act--keep" disabled={busy||changed} onClick={()=>{void answer('relevant').then(ok=>{if(ok&&alive.current){setReading(false);onDone();}});}}>{say('worldInspirationStillRelevant')}</button>
           <button type="button" className="waka-ask-act waka-ask-act--quiet jar-pick-act jar-pick-act--not" disabled={busy||changed} onClick={()=>{void answer('not_relevant').then(ok=>{if(ok&&alive.current){setReading(false);onDone();}});}}>{say('worldInspirationNotRelevant')}</button>
-          <button type="button" className="waka-ask-act waka-ask-act--quiet jar-pick-act" disabled={busy} onClick={()=>onChat(say('worldInspirationReviewQuestion'),quoted)}>{say('worldTalkAboutThis')}</button>
         </p>
         {failed?<p className="waka-ask-failed" role="alert">{say(changed?'worldInspirationReviewChanged':'worldReviewAnswerFailed')}</p>:null}
       </div>
