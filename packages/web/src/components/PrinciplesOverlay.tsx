@@ -363,8 +363,8 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
             agent's. */}
         {!agent ? <ReadingPausedNotice state={readingPaused} locale={locale} className="waka-over-status" canRetry={sessionType !== "agent"} /> : null}
         {phase === "loading" ? (
-          <p className="waka-over-status" role="status">
-            {say("worldPrinciplesLoading")}
+          <p className="waka-over-status waka-over-empty" role="status">
+            <span className="chat-thinking-dots" aria-hidden="true"><i /><i /><i /></span><span className="sr-only">{say("worldPrinciplesLoading")}</span>
           </p>
         ) : phase === "failed" ? (
           /* A PAGE WITH NOTHING ELSE ON IT says its trouble where an empty

@@ -2265,9 +2265,10 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
    sentence; a trouble beside a list keeps its line at the edge. */
 .waka-over-status.waka-over-empty[role="alert"] { text-align: center; color: var(--ink-soft); font-size: var(--t-body); }
 /* Principles' column is as tall as what it holds, so its line takes the
-   page's own height to stand on the same middle. */
-.waka-over--principles > .waka-over-status.waka-over-empty[role="alert"] {
-  display: grid; align-content: center; min-height: calc(100dvh - var(--bar-bottom) - var(--bar-height) - var(--sp-56));
+   page's own height to stand on the same middle. Its waiting too: in the
+   corner, "Loading…" was drawn under the "<". */
+.waka-over--principles > .waka-over-status.waka-over-empty {
+  display: grid; place-content: center; min-height: calc(100dvh - var(--bar-bottom) - var(--bar-height) - var(--sp-56));
 }
 /* "Close in meaning": the line between the saves the words found and the
    ones near the query in meaning, set apart from both by air. */
@@ -2281,6 +2282,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
    that takes its place: at the column's edge, the size of the person's own
    words, it read as their next paragraph (2026-12-28). */
 .waka-became > .waka-back-reading-line { font-size: var(--t-page-body); text-align: center; }
+.waka-became > .waka-drawing-ask { justify-self: center; }
 .waka-became-part { display: grid; gap: var(--sp-6); }
 .waka-became-what { color: var(--muted); font-size: var(--t-ui); }
 .waka-became-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-6); }
@@ -2662,6 +2664,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
   box-sizing: border-box;
   width: min(24rem, 100%);
   padding: var(--sp-20) var(--sp-24) var(--sp-24);
+  text-align: start; /* a pattern of two lines stood centred over ones of one line */
   border-radius: var(--waka-r-surface);
   /* LIGHT, NOT A SLAB. A flat fill of any alpha on this ground reads as a
      grey box — the founder's own words for exactly that, about the claim
@@ -7310,6 +7313,11 @@ body .jar-seek.jar-inspiration-composer, body .jar-seek.jar-inspiration-composer
   .jar-note-actions > .jar-draft-menu > .waka-add-row + .waka-add-row { border-top: 1px solid var(--line); }
 }
 @media (pointer: coarse) and (prefers-reduced-motion: reduce) { .jar-note-actions > .waka-add-menu.jar-draft-menu { animation: none; } }
+/* A short window with a mouse has no sheet: under the bubble, Share was off the
+   foot (MEASURED at 932x430), so the menu opens up from its own line. */
+@media (max-height: 500px) and (min-width: 600px) and (pointer: fine) {
+  .jar-char-bubble .jar-note-actions > .waka-add-menu.jar-draft-menu { top: auto; bottom: 0; }
+}
 /* "Not quite": the answered line, struck and fading, while it rethinks. */
 .waka-reading-old {
   display: block; margin-bottom: var(--sp-6); font-size: var(--t-ui); line-height: 1.4;
@@ -7549,7 +7557,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
      the words ran to 828 and what they became stood at the left, over a bar
      in the middle (2026-12-28). */
   .waka-over--note .waka-over-one > .waka-note-day { max-width: none; margin: calc(var(--page-top) - var(--sp-12)) auto var(--sp-14); width: calc(min(100%, var(--bar-width)) - var(--sp-12)); }
-  .waka-over--note :is(.waka-note-page, .waka-note-loading, .waka-sheet-picture, .jar-saved-attachments, .jar-attachment-preview, .waka-note-picture, .waka-note-read, .waka-became) { max-width: none; width: calc(min(100%, var(--bar-width)) - var(--sp-12)); margin-inline: auto; }
+  .waka-over--note :is(.waka-note-page, .waka-note-loading, .waka-sheet-picture, .jar-saved-attachments, .jar-attachment-preview, .waka-note-picture, .waka-note-read, .waka-inspiration-relevance, .waka-became) { max-width: none; width: calc(min(100%, var(--bar-width)) - var(--sp-12)); margin-inline: auto; }
 }
 /* ROOM FOR THE ENDS THAT LEAN OUT (audit, 2026-11-26): the header's ⋯ and
    the bar's Save stand 12px past the words' edges, which overflowed this
@@ -9338,15 +9346,29 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    top to itself, and the cards are two lines tall. With the top kept clear
    for them the line itself had no height at all. */
 @media (max-height: 500px) and (min-width: 600px) {
-  .jar-char-bubble:has(.jar-char-bubble-more, .waka-saves-meet, .waka-pair-pick) { padding-top: var(--sp-6); }
+  /* WAKA BESIDE WHAT IT SAYS, as on Principles (MEASURED at 844x390, 390x664
+     upright untouched): over it, the bubble had 105 of the 300px there are,
+     and a thought of two lines faded its second. `measure` moves the
+     creature by `--jar-char-x`; its press and its dots go with it, and the
+     bubble has everything over the bar, as far as Principles' star. No tail: it would point at the
+     ground. */
+  :is(.jar-char-press, .jar-char-lines, .waka-import-light) { left: calc(50% + var(--jar-char-x, 0px)); }
+  .jar-char-bubble.jar-char-bubble { left: calc(50% + var(--jar-char-x, 0px) + var(--jar-char, 120px) / 2 + var(--sp-24)); right: calc((100% - min(var(--waka-measure), 100% - 2 * var(--waka-gutter))) / 2 + var(--waka-column-pad) + var(--waka-corner) + var(--sp-8)); height: calc(100dvh - var(--bar-bottom) - var(--bar-height) - var(--sp-12)); flex-direction: column; align-items: flex-start; justify-content: center; padding-block: var(--sp-6); }
+  /* a short line stands at its eyes; a long one takes this room */
+  .jar-char-bubble::before { content: ""; flex: 0 1 var(--sp-72); }
+  .jar-char-bubble:has(.waka-line-saves)::before { content: none; }
+  .jar-char-bubble.jar-char-bubble:has(.waka-line-saves) { justify-content: flex-start; }
+  .jar-char-bubble > .jar-char-bubble-body::after { content: none; }
+  .jar-char-bubble--reading .waka-reading-preview .jar-char-bubble-reading { max-height: calc(var(--bubble-text) * var(--bubble-lh) * 8); }
   /* and it takes the width it has: at 320px a line of two faded its second,
      at rest, with 260px of night on either side (MEASURED at 844x390) */
-  .jar-char-bubble { --bubble-max: min(440px, 100% - 2 * (var(--waka-corner) + var(--sp-24))); --bubble-pad-y: var(--sp-6); --bubble-pad: var(--bubble-pad-y) var(--bubble-pad-x); }
+  .jar-char-bubble { --bubble-max: min(440px, 100%); --bubble-pad-y: var(--sp-6); --bubble-pad: var(--bubble-pad-y) var(--bubble-pad-x); }
   /* a page shared in is named once: its site under its title pushed the first
      words off the top (MEASURED at 844x390: 18px over), and the sentence takes one line */
   .jar-char-bubble-of + .waka-share-site { display: none; }
-  .jar-char-bubble:has(.waka-share-site) { --bubble-max: min(500px, 100% - 2 * (var(--waka-corner) + var(--sp-24))); }
-  .waka-line-saves { --line-save-h: 76px; top: calc(100% + var(--sp-8)); gap: var(--sp-6); }
+  .jar-char-bubble:has(.waka-share-site) { --bubble-max: min(500px, 100%); }
+  /* never left of the bubble, where WAKA is, however short the words */
+  .waka-line-saves { --line-save-h: 76px; top: calc(100% + var(--sp-8)); left: max(50%, 160px); gap: var(--sp-6); }
   .waka-line-save.waka-line-save.waka-line-save > .jar-char-bubble-close-to-words { -webkit-line-clamp: 2; line-clamp: 2; }
   .waka-saves-meet .waka-line-save-day { display: none; }
   /* and the two to pick between are three lines tall: words are all there is to pick by, and the bar is 40px further down (MEASURED at 844x390) */
@@ -9570,10 +9592,11 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    taken: a drag is slower than a press with a mouse, and a hidden gesture is
    one nobody finds. REPLACES, for a wide window, "the left end of the bar
    line" (2026-12-06).
-   MEASURED (Playwright, 2026-12-28, at 1440x900 and 390x844): the 560
-   column starts at 440 and the 1040 one at 200, so 60px stands clear of
-   both; under 1200 the wide list has no such gutter. */
-@media (min-width: 1200px) {
+   MEASURED (Playwright, 2026-12-28, at 1000x700, 1440x900 and 390x844): the
+   560 column starts at 220 and 440, so 60px stands clear of both; the wide
+   list gives up the 60 itself. It began at 1200, so in the window about 1000
+   wide the founder looks at, none of it had happened. */
+@media (min-width: 900px) {
   .waka-surface-foot { bottom: auto; top: var(--sp-16); }
   .waka-surface-foot::before { content: none; }
   .waka-surface-foot > .waka-bar-line { height: var(--sp-44); }
@@ -9583,7 +9606,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
     position: fixed; z-index: 66; top: var(--sp-16); left: calc(50% - var(--back-column, var(--bar-width)) / 2 - var(--sp-44) - var(--sp-16)); margin: 0; padding: 0;
     width: var(--sp-44); min-width: var(--sp-44); height: var(--sp-44); min-height: var(--sp-44); border-radius: 50%; background: var(--waka-raised); color: var(--ink);
   }
-  .waka-days-card { --back-column: var(--wide); }
+  .waka-over.waka-days-card { --back-gutter: calc(var(--sp-44) + var(--sp-56)); --back-column: min(var(--wide), 100vw - 2 * var(--back-gutter)); --days-gutter: max(var(--back-gutter), calc((100% - var(--days-column)) / 2)); }
   .chat-page .chat-bar > .waka-note-bar.chat-pill[data-note-bar] { padding-inline-start: var(--sp-16); }
   /* With nothing beside it, a writing page's pill is the bar's whole width,
      and the week's Save stands in its middle. The week's bar gives up its
@@ -9596,13 +9619,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 }
 
 @layer chrome {
-/* Between the two, the wide list keeps its foot, on its own left edge.
-   MEASURED (Playwright, 2026-12-28, at 1100x800): the "<" stood 230px in
-   from the list's edge, over a card; it stands under the days now. */
-@media (min-width: 900px) and (max-width: 1199px) {
-  .waka-days-card .waka-surface-foot > .waka-bar-line { width: calc(100% - 2 * var(--sp-40)); }
-}
-/* And a phone on its side. MEASURED (Playwright, 2026-12-28, at 844x390): it
+/* A phone on its side keeps the foot, on the list's own left edge. MEASURED (Playwright, 2026-12-28, at 844x390): it
    stood 142px in, over a card; upright, at 390, nothing moves. */
 @media (max-width: 899px) {
   .waka-days-card .waka-surface-foot > .waka-bar-line { width: calc(100% - 2 * var(--sp-16)); }

@@ -125,7 +125,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
   /** The person's seat, on their own archive only: an opened inspiration can be put in the cohort or taken out. */
   cohort?: { seat: CohortSeat; scope: ProfileStorageScope };
   /** What a line or a principle in an inspiration's drawing opens, and the chat its question begins. Only on the person's own. */
-  onDrawn?: { open: (from: DrawnFrom) => void; ask: (of: { id: string; text: string; sentence: string; question: string }) => void };
+  onDrawn?: { open: (from: DrawnFrom) => void; ask: (of: { id: string; text: string; sentence: string; question: string; drawn: boolean }) => void };
   canReview?:boolean; onRelevanceChanged?:()=>void;
   /** The server has confirmed a change to the live archive. */
   onArchiveChanged?: () => void;
@@ -364,6 +364,8 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
      thread on anything narrower, and the founder's phone board pins them. */
   const narrow = useMediaQuery("(max-width: 900px)");
   const [finding, setFinding] = useState(false);
+  /* Left by Escape: focus goes back to the glass the search opened from. */
+  const leftFind = useRef(false);
   const [activeMonth, setActiveMonth] = useState<string | null>(null);
   /* The glyph opened the field: the caret goes into it. */
   useEffect(() => { if (finding) field.current?.focus({ preventScroll: true }); }, [finding]);
@@ -1432,6 +1434,12 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
                     aria-label={say("worldInspirationsSearch")}
                     onChange={(event) => setQuery(event.target.value)}
                     onBlur={() => { if (!query.trim()) setFinding(false); }}
+                    /* Escape leaves the search, not the list; a second one leaves the list. */
+                    onKeyDown={(event) => {
+                      if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+                      event.preventDefault(); event.stopPropagation();
+                      leftFind.current = true; setQuery(""); setFinding(false);
+                    }}
                   />
                   {/* ═══ THE WAY OUT OF A SEARCH, AT ONE PRESS ═══════════════════
                       Law 2: "every surface you can enter has a visible way out, and
@@ -1667,7 +1675,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
                     only while no unsaved word could be left behind. Its reads
                     begin with the press; it stands once the words do. */}
                 {!stored?.failed ? <SaveBecame stands={loaded} id={open.id} profileId={profileId ?? null} locale={locale}
-                  pictures={onDrawn ? { open: onDrawn.open, ask: (sentence, question) => onDrawn.ask({ id: open.id, text: (stored?.text ?? "").trim(), sentence, question }) } : undefined}
+                  pictures={onDrawn ? { open: onDrawn.open, ask: (sentence, question, drawn) => onDrawn.ask({ id: open.id, text: (stored?.text ?? "").trim(), sentence, question, drawn }) } : undefined}
                   onOpen={saving || draft.trim() !== (stored?.text ?? "").trim() ? undefined : toConnected} /> : null}
 
                 {/* ═══ AND ITS STATE GOES TO THE BAR WITH EVERYTHING ELSE'S ══
@@ -1829,7 +1837,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
                       read on, before it was there. A word, not a can: beside a
                       search glyph a bare can says "delete". Nothing in Trash, no word. */}
                   {trashHolds ? <button type="button" className="waka-days-trash" onClick={() => setInTrash(true)}>{say("worldDeletedShelf")}</button> : null}
-                  <button type="button" className="waka-days-find-open" aria-label={say("worldInspirationsSearch")} onClick={() => setFinding(true)}>
+                  <button type="button" ref={(node) => { if (node && leftFind.current) { leftFind.current = false; node.focus({ preventScroll: true }); } }} className="waka-days-find-open" aria-label={say("worldInspirationsSearch")} onClick={() => setFinding(true)}>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
                   </button>
                   </span>
