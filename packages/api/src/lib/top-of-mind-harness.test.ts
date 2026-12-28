@@ -3,7 +3,7 @@
  * WHAT THIS MOCKS, AND WHY: the model provider, with recorded replies. No
  * live model is called; the harness's choices are pure given those replies. */
 import { describe, expect, it, vi } from 'vitest';
-import { changeAngleRuns, ReadingCallBudget, ReadingCallBudgetError, TOP_OF_MIND_MAX_MODEL_CALLS, writeReading } from './top-of-mind-harness.js';
+import { changeAngleRuns, ReadingCallBudget, ReadingCallBudgetError, TOP_OF_MIND_MAX_MODEL_CALLS, sameThought, writeReading } from './top-of-mind-harness.js';
 import type { TopOfMindJudgeInput, TopOfMindJudgeResult, TopOfMindSynthesisInput, TopOfMindSynthesisResult } from './model-provider.js';
 
 const input: TopOfMindSynthesisInput = { profileId: 'p', preferredLocale: 'en-US', provisional: false,
@@ -23,6 +23,70 @@ function provider(judge: (input: TopOfMindJudgeInput) => TopOfMindJudgeResult) {
     ({ entries: [entry(request.revision ? 'Revised reading.' : `Draft from ${request.angle}.`)] }));
   return { synthesizeTopOfMind, judgeTopOfMindCandidates: vi.fn(async (request: TopOfMindJudgeInput) => judge(request)) };
 }
+
+/* Every line is read against the bar, not only the first (founder,
+   2026-12-28: "Only those things should be in the speech bubble"). */
+describe('the lines beside the lead', () => {
+  const kept = { ...entry('A line the person kept.'), type: 'question' as const };
+  const drafts: Record<string, string[]> = { cross_context: ['Mina could test the bakery menu.', 'Paint fades before leases end.', 'An unread third line about rivers.'],
+    tension: ['Grandfather never heard your violin.', 'Runners sleep badly before races.'] };
+  const written = (judge: (body: string) => TopOfMindJudgeResult['candidates'][number]) => {
+    const judged = vi.fn(async (request: TopOfMindJudgeInput) => ({ candidates: request.candidates.map((row, index) => ({ ...judge(row.body), index })) }));
+    return { judged, run: writeReading({ provider: { synthesizeTopOfMind: async request => ({ entries: [kept, ...drafts[request.angle!]!.map(entry)] }), judgeTopOfMindCandidates: judged }, input,
+      check: result => { const mine = result.entries.filter(row => row.body !== kept.body); return { lead: mine[0] ?? null, reasons: [], written: mine }; },
+      savesFor, budget: new ReadingCallBudget(), priorReadingVisible: false, publicationReserve: 3 }) };
+  };
+  it('scores both leads and both second lines in the one call, and publishes only what cleared the floor', async () => {
+    const { judged, run } = written(body => verdict(0, body.startsWith('Mina') ? 5 : body.startsWith('Paint') ? 2 : 4));
+    const reading = await run;
+    expect(judged).toHaveBeenCalledOnce();
+    expect(judged.mock.calls[0]![0].candidates).toHaveLength(4);
+    expect(reading.result.entries.map(row => row.body)).toEqual([kept.body, 'Mina could test the bakery menu.', 'Grandfather never heard your violin.']);
+  });
+  it('never publishes a line that invents a fact, whatever it scored', async () => {
+    const reading = await written(body => verdict(0, body.startsWith('Mina') ? 5 : 4, [], body.startsWith('Grandfather'))).run;
+    expect(reading.result.entries.map(row => row.body)).not.toContain('Grandfather never heard your violin.');
+  });
+  it('lets a line that cleared the bar lead when neither lead did', async () => {
+    const reading = await written(body => body.startsWith('Paint') ? verdict(0, 4)
+      : { ...verdict(0, 5), scores: { ...scores(5), clear: 2 } }).run; // a high total does not make up for one low score
+    expect(reading.chosen).toBe('candidate');
+    expect(reading.result.entries.map(row => row.body)).toEqual([kept.body, 'Paint fades before leases end.']);
+  });
+  it('never publishes a line nobody would say out loud, whatever it scores', async () => {
+    const reading = await written(body => body.startsWith('Paint') ? verdict(0, 3) : { ...verdict(0, 5), readsOnce: false }).run;
+    expect(reading.result.entries.map(row => row.body)).toEqual([kept.body, 'Paint fades before leases end.']);
+  });
+  const both = (judge: (request: TopOfMindJudgeInput) => TopOfMindJudgeResult['candidates'], check: Parameters<typeof writeReading>[0]['check']) => writeReading({
+    provider: { synthesizeTopOfMind: async request => ({ entries: (request.revision ? ['The revised lead about Mina.'] : drafts[request.angle!]!).map(entry) }), judgeTopOfMindCandidates: async request => ({ candidates: judge(request) }) },
+    input, check, savesFor, budget: new ReadingCallBudget(), priorReadingVisible: false, publicationReserve: 3 });
+  const every = (result: TopOfMindSynthesisResult) => ({ lead: result.entries[0] ?? null, reasons: [], written: result.entries });
+  it('never puts in the lead a line the checks would refuse there: nothing is said', async () => {
+    const reading = await both(({ candidates }) => candidates.map((row, index) => verdict(index, row.body.startsWith('Paint') ? 4 : 2)),
+      result => result.entries[0]!.body.startsWith('Paint') ? { lead: null, reasons: ['not from the pair'], written: [] } : every(result));
+    expect(reading.chosen).toBe('below_bar');
+  });
+  it.each([['scores', { scores: scores(2) }], ['is read twice', { readsOnce: false }]])('takes back a line that cleared the bar once and later %s under it', async (_, later) => {
+    let reads = 0;
+    const reading = await both(({ candidates }) => (reads += 1) === 1
+      ? candidates.map((row, index) => verdict(index, row.body.startsWith('Mina') ? 4 : 2, row.body.startsWith('Mina') ? ['name who'] : []))
+      : candidates.map((_, index) => ({ ...verdict(index, 2), ...(index === 0 ? { ...verdict(0, 4), ...later } : {}) })), every);
+    expect(reads).toBe(2);
+    expect(reading.chosen).toBe('below_bar');
+  });
+  it('never takes a lead whose verdict could not be read as one that passed', async () => {
+    expect((await both(() => [], every)).chosen).toBe('below_bar');
+    const second = await both(({ candidates }) => candidates.flatMap((row, index) => row.body.startsWith('Mina') ? [] : [verdict(index, 3)]), every);
+    expect(second.result.entries.map(row => row.body)).not.toContain('Mina could test the bakery menu.');
+    /* a second line that could not be read costs only itself */
+    const third = await both(({ candidates }) => candidates.flatMap((row, index) => row.body.startsWith('Paint') ? [] : [verdict(index, row.body.startsWith('Mina') ? 5 : 2)]), every);
+    expect(third.result.entries.map(row => row.body)).toEqual(['Mina could test the bakery menu.']);
+  });
+  it('knows two lines that are one thought', () => {
+    expect(sameThought('밀린 톡을 다 안 읽어도 고등학교 친구한테 전화해보면 어때요?', '고등학교 친구 한 명한테 전화하면 밀린 톡은 안 읽어도 될지도 몰라요.')).toBe(true);
+    expect(sameThought('Mina could test the bakery menu.', 'Paint fades before leases end.')).toBe(false);
+  });
+});
 
 describe('writeReading', () => {
   it('chooses a higher-scoring tension over an inferior cross-context draft', async () => {
@@ -78,7 +142,7 @@ describe('writeReading', () => {
   it('falls back to another grounded candidate when both compared leads are disqualified', async () => {
     const fake = provider(request => request.candidates.some(row => row.body === 'Revised reading.')
       ? { candidates: [verdict(0, 5, [], true), verdict(1, 5, [], true)] }
-      : { candidates: request.candidates.map((_, index) => index === 0 ? verdict(0, 4, ['repair the lead']) : verdict(index, 3)) });
+      : { candidates: request.candidates.map((_, index) => index === 0 ? verdict(0, 5, ['repair the lead']) : verdict(index, 4)) });
     const result = await writeReading({ provider: fake, input, check: pass, savesFor, budget: new ReadingCallBudget(), priorReadingVisible: false, publicationReserve: 3 });
     expect(result.result.entries[0]?.body).toBe('Draft from tension.');
     expect(result.chosen).toBe('candidate');

@@ -33,15 +33,27 @@ export const LINE_BAR_RULES = [
   '- or do one small thing they already wanted, by their own saves, that is now clearly within reach.',
   'If they could answer "true" or "huh" and put the phone down, the line has failed, however accurate it is.',
   'PUT A THOUGHT ON THE TABLE: something they can agree with, argue with or run with in one reply. Only observing them is not enough, and neither is only asking. Be bold about the thing (the shop, the thesis, the visit), never about the person. When the thought goes past what the saves say, let it be plainly yours ("maybe", "what if"; in Korean "~일지도 몰라요", "~면 어때요?"), and only once. A fact followed by an offer, or a question that carries the thought, does as well. Never begin or end every line the same way.',
+  /* "make humans have bigger ambitions" (founder, 2026-12-28), and the last common refusal: a right but small tip. */
+  'AIM AT THE LARGEST THING AT STAKE IN THEIR SAVES: a decision they are facing, a person, something they are trying to make, become or leave. Of the thoughts you could say, choose the one that moves that. A handy tip about a detail (a height, a page order, a colour, which day) fails even when it is right, unless the line itself says what larger thing it settles. The larger thing must be in their saves; never supply one.',
   'NEVER:',
   '- the language, format, length, date, time or number of their saves, or that two of them share a word;',
   '- two saves laid side by side ("you saved X, and Y"), or one save said again;',
   '- a contradiction the saves do not hold. Two things can both be true of a person;',
   '- an event, feeling, motive or person no save shows, or a guess stated as a fact about someone. A saved article is attention, not agreement;',
   '- a line that would fit someone else\'s saves;',
-  '- comfort, or something their newest saves already worked out or already do;',
+  '- comfort, or something their saves show they already did, decided, wrote down or noticed;',
   '- a verdict on who they are, a diagnosis, praise, or an instruction. Something noticed and offered.',
-  'Use the real things in the saves (the person, the object, the act), so they know at once what it is about. Plain words a nineteen-year-old uses: if a sentence needs reading twice, say the concrete thing instead.',
+  /* Round two: 10 of the 13 refused lines held a good thought that its own wording hid. */
+  'SAY IT STRAIGHT. Most good thoughts are lost in the wording. The person is not thinking about these saves and does not have them open.',
+  '- Say the thought itself, with its reason in the same breath ("because", "so"; in Korean "~니까", "~라서"). Never leave the link between two things for them to work out.',
+  '- The subject is the person, someone in their saves, or the plain thing itself. No figure of speech, no riddle, no thing that "says", "answers", "holds" or "asks".',
+  '- Name each thing so it is known without opening the save: whose it is, what it is for. Never "this", "here", "this case" or "the two" for something they would have to look up. No quoted words unless the person typed them and they are the point.',
+  '- Never add a second sentence that only offers proof. End on the thought, or on the one concrete thing it opens (whom to ask, what to try, what to stop assuming).',
+  /* The next most common refusal, once the wording was plain: a reason that did not hold. */
+  '- Check the reason. It must be something a save plainly says, and it must be enough. Never a guess at why they did something ("you wanted X because Y"), never one person\'s remark or joke stretched into a market or a rule, never against what their own save says matters, never a likeness between two unrelated things. If the reason would not convince them, use a plainer one or another thought. Do not answer a worry no save shows.',
+  '- One idea, in a sentence a friend would say out loud, with common verbs that go with their nouns. Two ideas squeezed into one sentence are neither: keep the better one.',
+  '- An idea from a save in another language is said in plain words of the language you write in. In a Korean line never leave an English word in the middle of the sentence and never translate one word by word; say what it means the way a Korean friend would. Names stay as they are. (Both of these are made up, about nobody: never say either. Not this, a leftover word: "화분은 watering을 정해 두면 잎이 덜 처질지도 몰라요." This: "화분은 물 주는 날을 정해 두면 잎이 덜 처질지도 몰라요.")',
+  '- Read it back as someone tired on a bus. Plain words a nineteen-year-old uses: if any word would make them stop, change it.',
 ].join('\n');
 
 /**

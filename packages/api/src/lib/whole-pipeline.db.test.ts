@@ -282,7 +282,10 @@ describe.each([ENGLISH, KOREAN])("the whole journey, $locale", (who) => {
         const material = input.save.material.toLowerCase();
         const which = (["fog", "beacon"] as const).find((place) => material.includes(who.saves[place].mark.toLowerCase()));
         const first = [...input.recent, ...(input.echoes ?? [])].find((row) => row.excerpt.includes(who.firstSays));
-        return which && first ? { ...base, links: [{ to: first.id, line: who.links[which] }] } : base;
+        /* NEW RULING (2026-12-28, lines worth reading): a thought that stands is
+           said over the line of what two saves share. So these two saves come back
+           with no thought, which is when the link's own line is still said. */
+        return which && first ? { ...base, line: "", links: [{ to: first.id, line: who.links[which] }] } : base;
       },
       /* Three candidates over the three best-evidenced signals. */
       distillPrinciples: async (input) => {

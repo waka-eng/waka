@@ -149,7 +149,9 @@ it('reserves both comparative passes and publishes only the repaired draft after
       ? input.revision.reasons.includes('Recheck the most specific detail.') ? badRevision : replacement
       : input.angle === 'cross_context' ? invented : 'The cooking notebook and repair kit have become a way to test things by hand.')] }),
     judge: input => ({ candidates: input.candidates.map((candidate, index) => ({ index,
-      scores: scores(candidate.body === badRevision ? 5 : index === 0 ? 4 : 3),
+      // The other draft's lead is under the floor here. Since 2026-12-28 one that
+      // clears it is published too, and would stand without a repair (next test).
+      scores: scores(candidate.body === badRevision ? 5 : index === 0 ? 4 : 2),
       inventsFacts: false, reasons: ['Recheck the most specific detail.'] })) }),
     review: async input => {
       const verdict = await approveReadingReview(input);
@@ -178,6 +180,22 @@ it('reserves both comparative passes and publishes only the repaired draft after
     });
     expect(await liveBodies()).toEqual([{ body: replacement }]);
   } finally { info.mockRestore(); }
+});
+
+it('publishes the other draft\'s scored lead when the review refuses the best one, without a repair', async () => {
+  const other = 'The cooking notebook and repair kit have become a way to test things by hand.';
+  const provider = recordedProvider({
+    reply: input => ({ entries: [reading(input.angle === 'cross_context' ? invented : other)] }),
+    judge: input => ({ candidates: input.candidates.map((_, index) => ({ index, scores: scores(index === 0 ? 4 : 3), inventsFacts: false, reasons: [] })) }),
+    review: async input => {
+      const verdict = await approveReadingReview(input);
+      for (const entry of verdict.entries) if (input.entries[entry.index]?.body === invented) { entry.grounded = false; entry.problem = 'The saves do not mention a cooking class.'; }
+      return verdict;
+    },
+  });
+  expect((await refresh(provider)).entryCount).toBe(1);
+  expect(provider.synthesizeTopOfMind).toHaveBeenCalledTimes(2);
+  expect(await liveBodies()).toEqual([{ body: other }]);
 });
 
 it('counts failed default drafts and one repair without paying for a judge or publishing', async () => {

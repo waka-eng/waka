@@ -1165,7 +1165,7 @@ immaterial, and the writer never narrates dates.
 perceptive friend naming the shape across the saves that the person has not
 put into words), then the six things a reading that lands does (specific,
 surprising, connective, tension or change, evidenced, confident), then the
-voice: the lead is ONE sentence of at most about `READING_LEAD_MAX_WORDS` (20) words in English or about `READING_LEAD_MAX_KOREAN_CHARS` (50) characters in Korean, said to the person, naming the tension or pull between the saves it cites and retelling none of them. **Since 2026-12-28 that sentence reads differently:** one sentence or two short ones, held to the one bar in `packages/api/src/lib/line-bar.ts` (after one reading the person can ask, think or do something they could not before; a thought is put on the table; docs/goals/lines-worth-reading.md), and no longer the pull between two saves, nor the six criteria above. What it replaced (founder, 2026-12-26: "this current top of mind feels so complex and not wow"; the saves themselves are shown under the sentence by `packages/api/src/lib/ground-saves.ts`: the pair the lead was written from when one is stored and still stands as evidence under a cited signal, else chosen at serve time from the cited signals' standing evidence; so the words no longer carry them; this replaces the one or two sentences of about 30 words asked earlier the same day, and the optional shape line), every other entry at most about 50 words; the lead has no shape line and no explanation after it; the opening varies (never a bare list of three things as a habit);
+voice: the lead is ONE sentence of at most about `READING_LEAD_MAX_WORDS` (28) words in English or about `READING_LEAD_MAX_KOREAN_CHARS` (65) characters in Korean, said to the person, naming the tension or pull between the saves it cites and retelling none of them. **Since 2026-12-28 that sentence reads differently:** one sentence or two short ones, held to the one bar in `packages/api/src/lib/line-bar.ts` (after one reading the person can ask, think or do something they could not before; a thought is put on the table; docs/goals/lines-worth-reading.md), and no longer the pull between two saves, nor the six criteria above. What it replaced (founder, 2026-12-26: "this current top of mind feels so complex and not wow"; the saves themselves are shown under the sentence by `packages/api/src/lib/ground-saves.ts`: the pair the lead was written from when one is stored and still stands as evidence under a cited signal, else chosen at serve time from the cited signals' standing evidence; so the words no longer carry them; this replaces the one or two sentences of about 30 words asked earlier the same day, and the optional shape line), every other entry at most about 50 words; the lead has no shape line and no explanation after it; the opening varies (never a bare list of three things as a habit);
 no stock phrases ("These saves suggest", "taking shape", "is moving from X to
 Y"); look across contexts (the same behaviour at work and at home, a plain
 phrase that carries more than its words, a change over months); dissolve, never
@@ -1221,19 +1221,25 @@ a failed pending row raises the request version and gets the full harness.
    at 0. One failed draft leaves the other eligible.
 2. The deterministic gates check citations, contested pairs, dismissed
    wording, a paraphrase of a line the person said no to (section 6),
-   language, two distinct saves, copying and dashes. Only the first
-   surviving machine entry of each draft is offered to the judge. Equivalent
+   language, two distinct saves, copying and dashes. The first two
+   surviving machine entries of each draft are offered to the judge
+   (`SCORED_LINES` (4); only the first until 2026-12-28). Equivalent
    lead wording and evidence are judged once.
 3. One `judgeTopOfMindCandidates` call scores viable leads on the bar's six criteria
    (`next`, `stance`, `new`, `matters`, `evidenced`, `clear`, 2026-12-28),
    using the rendered saves behind them and the distant groups the writer
    was given (a lead that explains what one group's saves reveal together
    scores highest; one that only names the shared hook does not). A lead
-   under `LINE_FLOOR` (3) on any of them is never shown: with none above it,
+   under `LINE_FLOOR` (3) on any of them, or marked `readsOnce: false` (nobody
+   would say it out loud, or it takes two readings; 2026-12-28), is never shown: with none above it,
    nothing is written, what stands is kept, and the repair is not spent
    (`below_bar`). A fact flag excludes the lead from
    selection. Among unflagged leads the highest total wins, with cross-context
-   first on an exact tie.
+   first on an exact tie. What is published beside the lead is only a line
+   this call read and that cleared the same floor, the losing draft's lead
+   among them, at most `READING_OTHER_LINES` (1) and never two that say the
+   same thing (`sameThought`). An unread line is not published. When the
+   judge does not answer, the draft is published as it was written.
 4. The writer can revise a lead once when there is concrete feedback and two
    optional calls fit after the publication reserve. A revision with an
    equivalent judge-visible lead and evidence keeps the original without
@@ -2620,8 +2626,11 @@ The authoritative values. Machine-checked against code — see
 | `TOP_OF_MIND_CANDIDATES` | 2 | Angled candidate readings written before the judge chooses |
 | `TOP_OF_MIND_MAX_MODEL_CALLS` | 8 | Every model call one refresh may make, counted and logged |
 | `LINE_FLOOR` | 3 | Lowest score a lead may have on every criterion and still be shown; below it nothing is written and what stands is kept |
-| `READING_LEAD_MAX_WORDS` | 20 | The lead is one sentence, or two short ones, of about this many words in English (asked of the writer, flagged by the judge, not a hard gate) |
-| `READING_LEAD_MAX_KOREAN_CHARS` | 50 | The same lead in Korean, in characters |
+| `SCORED_LINES` | 4 | Lines the one scoring call reads: each draft's lead and its second line (2026-12-28); a line it did not read is not published |
+| `READING_OTHER_LINES` | 1 | Most lines published beside the lead, cleared by `LINE_FLOOR`, the losing draft's lead among them |
+| `SAME_THOUGHT_SHARE` | 0.45 | Share of the shorter line's own words found in the other at which two lines are one thought, and only the better is published |
+| `READING_LEAD_MAX_WORDS` | 28 | The lead is one sentence, or two short ones, of about this many words in English (asked of the writer, flagged by the judge, not a hard gate) |
+| `READING_LEAD_MAX_KOREAN_CHARS` | 65 | The same lead in Korean, in characters |
 | `READING_QUOTE_MAX_WORDS` | 8 | One quoted span of the person's words per entry, at most this long |
 | `READING_QUOTE_MIN_WORDS` | 3 | Quotes shorter than this do not count toward the one-quote limit |
 | `READING_COPY_MIN_OWN_CHARS` | 12 | With the quote removed, less own text than this is not measured |
@@ -2785,7 +2794,10 @@ are deterministic application rules, not separate LLM calls. Current vector rows
 | `MAX_POD_STEP_SAVES` | 30 | Cohort saves one pod's step reads, the pod's members' only (plan F5); written by the `write_pod_steps` job, never in a request |
 | `MAX_TONIGHT_LINE_SAVES` | 12 | The day's saves tonight's line reads (goal `the-week-comes-home`, plan F1); written by the `write_tonight_line` job, never in a request |
 | `MAX_WEEK_READING_SAVES` | 24 | Week saves one week reading reads (goal `the-week-comes-home`, plan F2); written by the `write_week_reading` job, never in a request |
-| `SAVE_REACTION_MAX_OUTPUT_TOKENS` | 600 | Output ceiling of the one call a save gets; raised from 400 so its `links` fit (2026-12-26) and from 520 so its `next` fits (2026-12-28: two questions the person might ask after the line, in the same call, held by `gateOpeningAsks`, stored in `chat_openings` under the save) |
+| `DRAFT_CHECK_FLOOR` | 3 | Lowest mark (of 5) on each of the four checks a reaction or early guess draft is given in the call that wrote it; under it the draft is not said, and code picks the best of the rest (2026-12-28) |
+| `SAVE_REACTION_DRAFTS` | 3 | Different thoughts written for one save in its one call; at most one is said (2026-12-28) |
+| `HUNCH_DRAFTS` | 3 | Different thoughts written in one early guess call; at most one is said (2026-12-28) |
+| `SAVE_REACTION_MAX_OUTPUT_TOKENS` | 1500 | Output ceiling of the one call a save gets; raised from 400 so its `links` fit (2026-12-26) and from 520 so three thoughts, each with its `next`, and the checks code picks by fit (2026-12-28). `next` is two questions the person might ask after the line, held by `gateOpeningAsks`, stored in `chat_openings` under the save. A ceiling, not a cost: about 800 are written |
 | `SAVE_LINKS_OFFERED` | 2 | Earlier saves that one call may offer as a link; code shows at most one (`save-link.ts`) |
 | `SAVE_LINK_MAX_WORDS_EN` | 20 | Longest line why, in English words; longer is refused, never cut |
 | `SAVE_LINK_MAX_KO` | 40 | Longest line why, in Korean characters |

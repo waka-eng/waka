@@ -136,3 +136,6 @@ const jun: LinePerson = {
 const existing = (id: string): LinePerson => { const found = personas.find(row => row.id === id); if (!found) throw new Error(`no persona ${id}`); return found; };
 export const DEV_PEOPLE: readonly LinePerson[] = [minseo, yuna, yura, noa, ...['jiho', 'hana', 'maren', 'teo'].map(existing)];
 export const HELD_OUT_PEOPLE: readonly LinePerson[] = [taeo, priya, sora, jun, ...['daniel', 'seoyeon', 'ines', 'rafa'].map(existing)];
+/** Round two (2026-12-28): the first held-out eight have been read line by
+ * line, so they are development people now. */
+export const ROUND_TWO_DEV: readonly LinePerson[] = [...DEV_PEOPLE, ...HELD_OUT_PEOPLE];

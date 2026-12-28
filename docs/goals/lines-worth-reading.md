@@ -197,3 +197,202 @@ Each with its own baseline and fresh held-out people, since these are spent.
    runs nobody asked for. Estimated from the code's calls and list prices, not measured: about
    $0.10 per refresh (four calls: two drafts, one scoring, one review), up to about $0.25 at
    the eight-call ceiling, once per account.
+
+## Round two
+
+The founder, 2026-12-28, on the table above: "keep exploring and iterating to make new 100%
+or close to it".
+
+**Target, set before any round two instruction.** On new held-out people, for each line type:
+at least **95%** of the lines a person would see pass both judges, and a line is seen for at
+least **85%** of people with enough saves. The two numbers are always given together. The
+gates, the two judge models and "both must pass" are unchanged. A held-out set is judged
+once; if a type misses, that set becomes development material and another is written, and
+the number of times that happened is said.
+
+### Why lines failed in round one
+
+All 13 new lines of 48 that one or both judges refused, read with both reasons, one main
+cause each:
+
+| Cause | Lines | Example of what the judge said |
+| --- | --- | --- |
+| A second sentence of proof, with quotes or a parallel to untangle | 5 (4 openings, 1 lead) | "second sentence is hard to untangle" |
+| The thought is compressed into a figure that must be decoded | 5 (3 reactions, 1 opening, 1 lead) | "leaves the meaning to be decoded" |
+| It names a problem and proposes nothing | 1 (lead) | "raises workload vaguely; prompts nothing" |
+| A pleasant errand that touches nothing they care about | 1 (other entry) | "touches no real choice" |
+| They have already decided it | 1 (opening) | "she already highlighted that class" |
+
+Ten of the 13 had a thought the judge called good and lost it in the wording. So the first
+thing to fix is not where the thought comes from but whether it is said straight.
+
+**The new held-out people** (`packages/api/test/fixtures/lines-people/round-two.ts`): twelve,
+six Korean and six English, four with three to five saves, two who save only links, two only
+pictures. Committed before any round two instruction.
+
+### Result, held out, judged once
+
+Twelve new people, six Korean and six English, 124 lines from both writers in one shuffled
+list with no writer named. Every line was written by a stand-in writer, and scored and
+judged by stand-in models. **The production models wrote none of this.**
+
+| What a person sees | Both judges pass | 95% interval | Shown for | Judge one / two | Refused by both | Points at something larger |
+| --- | --- | --- | --- | --- | --- | --- |
+| **Usual writer** | | | | | | |
+| Home line | **23/24 (96%)** | 80 to 99% | 24/24 | 23 / 23 | 1 | 18/24 |
+| Second home line | **19/20 (95%)** | 76 to 99% | 20/24 | 19 / 20 | 0 | 10/20 |
+| Early guess | **23/24 (96%)** | 80 to 99% | 24/24 | 24 / 23 | 0 | 15/24 |
+| Reaction to a save | **21/23 (91%)** | 73 to 98% | 23/24 | 21 / 22 | 1 | 12/23 |
+| **Small writer** | | | | | | |
+| Home line | 4/5 | 38 to 96% | 5/12 | 4 / 5 | 0 | 3/5 |
+| Second home line | none shown | | 0/12 | | | |
+| Early guess | 3/12 (25%) | 9 to 53% | 12/12 | 3 / 5 | 7 | 3/12 |
+| Reaction to a save | 2/16 (13%) | 3 to 36% | 16/22 | 2 / 6 | 10 | 2/16 |
+
+The two judges agreed on 92% of lines (kappa 0.74).
+
+**Against the target, with the usual writer:** home line and early guess meet it. The second
+home line meets 95% but is shown for 83%, under the 85% floor. Reactions miss, at 91%. This
+held-out set was read once, and it is the second one spent, after round one's. Nothing was
+tuned on it. With two lines a person and about 24 a type, "96%" could be 80%.
+
+**With the small writer nothing but home holds**, and home holds by staying quiet. Home and
+guesses run on the stronger route in production; reactions run on the smaller one. So the
+91% is what reactions do with a strong writer, and it is not a forecast for production.
+
+A chat opens on home's line alone now. One more sentence was tried on development people
+and passed 0 of 32 for being too long. Its number is home's number, and was not read apart.
+
+Round one's held-out table, on other people: home 13/16, second line 7/8, guess 8/8,
+reaction 5/8, chat opening 2/8.
+
+**The five of 91 that failed, usual writer:**
+
+| Line | Cause |
+| --- | --- |
+| Reaction, "자리가 많으면 손님 얼굴을 못 외우는 가게가 될 수도 있으니까요." | A fault in code: the first sentence said "2호점", its digit was refused, and the reason was left alone |
+| Reaction, the day manager's award | Took a sarcastic save at its word |
+| Guess, "교수님도 질문하는 학생을 좋게 볼지 몰라요" | The reason does not lead there |
+| Home and second line, "wrong answers" (one person, two lines) | Leans on a link the reader has to remember |
+
+The first was fixed after the reading: when the opening sentence is cut, what is left is
+never said, and the next thought is tried. The table is from before that fix and is not
+adjusted for it.
+
+**What these numbers do not cover.** Left out because a safety check stopped a writer on
+them: in development, the reactions of three people whose saves are about a baby's death, a
+dead parent and losing hearing; held out, the small writer's reactions for one widowed
+person. The usual writer's held-out set does include that person. Nothing here says how a
+reaction reads on grief or illness.
+
+### After the reading: faults a review found, fixed in code
+
+The table above is what was read and stays as it is. A review then found eight faults, all
+fixed with tests that fail on the code before them:
+
+- A second home line could be put in the lead where the checks refuse it; the repair then
+  published a lead nobody had scored. It now leads only if the checks take it as a lead.
+- A line scored again after a revision, and now under the floor, was still published.
+- A score sheet with one bad field was thrown away whole and the first draft went out
+  unread. It is now read row by row, and a lead with no verdict is never published as passed.
+  If the scoring call itself fails, the first draft still goes on to review unscored, as before.
+- A reaction under the bar hid a link that stood, and cost a second call. The link is said,
+  and being under the bar never costs a second call. With no link, "Saved" stands alone.
+- A reaction could be stored that the read then never showed. Both use one rule now.
+- "Time" was enough to tie a reaction to a save. Words any save might hold no longer count.
+- A draft with no readable marks counted as good. It now comes after every draft that has them.
+- One bad example in the writing rules was a close paraphrase of a real line from the
+  founder's phone, which it should never have been. Both halves are now invented, about
+  watering a plant, and say so. This is the only change to the prompts since the reading.
+
+**The held-out answers put through the new checks, offline, no new model call.** Not a second
+result:
+
+| | At the reading | After the fixes |
+| --- | --- | --- |
+| Reaction, usual writer | 21/23 pass, shown 23/24 | shown 23/24: 20 pass, 1 refused, 2 never judged |
+| Reaction, small writer | 2/16 pass, shown 16/22 | shown 16/22: 2 pass, 13 refused, 1 never judged |
+| Home lines and guesses, both writers | as in the table | the same lines |
+
+One of the small writer's 22 reactions arrived after the answers were collected and was
+counted above as not shown; it is the one never judged here.
+
+### What was tried on development people
+
+Every number is both judges passing, over the lines shown, with stand-in writers and judges.
+None of these is the result: they are the people the prompts were tuned on.
+
+| Pass | What was new | Home line | Second home line | Early guess | Reaction |
+| --- | --- | --- | --- | --- | --- |
+| 9 | "Say it straight" rules, more room | 15/16 | 10/15 | 14/16 | 25/30 |
+| 11 | "Check the reason", all home lines scored | 14/15 | 25/35 (up to three each) | 13/16 | 19/28 |
+| 12 | Three thoughts per call, the writer picks one | 15/16 | 14/16 | 13/16 | 19/32 |
+| 14 | The call marks its own drafts, code picks | 10/14 | 5/7 | 15/16 | 27/32 |
+| 16 | Each draft reworded after its strongest objection | 13/16 | 13/13 | 13/16 | 19/32 |
+| 19 | Rewording kept for home only, one idea per sentence | 14/15 | 12/15 | 12/16 | 25/26 |
+| 18 | As 19, with a small writer | 3/3, shown for 3 of 16 | 1/1 | 6/16 | 9/22 |
+
+From pass 14 on the judges were told which save a reaction followed; before that they could
+refuse it for something saved later. Passes 18 and 19 leave out the reactions of three people
+whose saves are about a baby's death, a dead parent, and losing hearing: a safety check
+stopped the small writer on material like that. Those two reaction columns say nothing
+about such saves.
+
+**Are the judges' refusals noise?** The 77 lines of pass 16 were judged twice by the same two
+judges. One refused 11 then 12 lines, 9 of them the same (kappa 0.74); the other 9 then 10,
+5 the same (kappa 0.46). They mostly repeat themselves and object to different lines, so
+"both pass" is a real bar, with a few points of error in any single reading.
+
+**The writer decides more than the prompt.** With the same instructions a small writer's
+guesses and reactions passed 15 of 38, and both judges refused 21. Home's separate scoring
+call kept that writer's home lines quiet. Guesses and reactions mark themselves, and it
+marked nearly all of its own lines as good.
+
+### A scoring call for guesses and reactions: measured twice, not built
+
+First with a usual writer (pass 14): on the same drafts, 33 of 37 lines passed with the call
+and 42 of 48 without it, and it left 9 of 32 reactions unsaid. Then on what the small writer
+showed in pass 18, where bad means refused by both judges and good means passed by both:
+
+| | Bad lines stopped | Good lines lost |
+| --- | --- | --- |
+| Early guess | 10/10 | 4/6 |
+| Reaction | 11/11 | 4/9 |
+
+The rule set before that second reading was: at least two thirds of the bad stopped, at most
+one good line in ten lost. It lost 8 of 15, so it is not built. The usual writer's half of
+this table was not measured, since it could not change the decision. The stand-in scorer is
+stronger than the production one, so these stops are an upper limit.
+
+### A choice for the founder: reactions on the stronger route
+
+Nothing here is changed. Early guesses and home already run on the stronger route; only
+reactions run on the smaller one. Prices are the list prices in `model-prices.ts`. Tokens
+are counted from the size of 16 real requests with invented people, and from the stand-in
+answers: about 5,000 in and 510 out for a reaction.
+
+| | Today | Reactions on the stronger route |
+| --- | --- | --- |
+| One save's reaction, default provider | about $0.008 | about $0.015 |
+| The same, if the other provider is selected | about $0.001 | about $0.030 |
+| One early guess | about $0.012 | the same |
+| One home refresh | about $0.10, as estimated above, plus about $0.005 for rewording | the same |
+
+A refused reaction is asked for once more, which doubles its row. Thinking tokens are left
+out because they are not measured here: every 1,000 of them would add about $0.01 on the
+default provider's stronger route, and $0.02 on the other's, so both columns are low and the
+right one more so. A slower answer is likely too. The evidence for the switch is stand-in
+writers, not the production models.
+
+### Earlier rulings this round replaced
+
+- A home line may run to 28 words or 65 Korean characters (was 20 and 50); a reaction to 150
+  English characters (was 110), Korean stays at 80.
+- A reaction may be an offer with its reason ("~면 어때요?"), not only a statement.
+- Home publishes only lines that were scored and cleared, and at most one beside the lead. A
+  cleared runner-up may lead when the first is refused.
+- A reaction needs its anchor or a word that belongs to that save, not one any save might hold.
+- A thought that passed is said over the line that only names what two saves share. The
+  earlier save is still shown under it.
+- One unreadable row no longer voids a whole score sheet; its line simply has no verdict.
+- "~으니까" is plain Korean and allowed; only the formal ㅂ니까 is refused.

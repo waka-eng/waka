@@ -77,12 +77,13 @@ describe('the reading instruction leads with what a reading is for',()=>{
     }
     expect([...examples.matchAll(/^Lead[^:]*: ([^]*?)\n\n/gm)]).toHaveLength(3);
   });
-  it('carries three invented examples and four anti-examples, written without dashes',()=>{
+  it('carries three invented examples and five anti-examples, written without dashes',()=>{
     const examples=TOP_OF_MIND_SYNTHESIS_SYSTEM_INSTRUCTION.slice(TOP_OF_MIND_SYNTHESIS_SYSTEM_INSTRUCTION.indexOf('EXAMPLES'));
     expect(examples.match(/^Lead/gm)).toHaveLength(3);
     // The third anti-example is the formula the live eval kept finding (2026-11-28).
     // The second (2026-12-28) is true and leaves the person nowhere to go.
-    expect(examples.match(/^Not this/gm)).toHaveLength(4);
+    // The second of round two (2026-12-28) is a good thought its own wording hides.
+    expect(examples.match(/^Not this/gm)).toHaveLength(5);
     expect(usesDash(examples)).toBe(false);
   });
   it('no longer pulls toward returning nothing or the old reading',()=>{
@@ -140,11 +141,18 @@ describe('the candidate judge',()=>{
     expect(request.contents[0]!.parts[0]!.text).toContain('<<<reading_candidates>>>');
     expect(request.generationConfig.responseSchema.properties!.candidates).toMatchObject({minItems:2,maxItems:2});
   });
-  it('requires one verdict per candidate with bounded scores',()=>{
+  /* NEW RULING (review, 2026-12-28): one bad row no longer throws the whole
+     judgement away, which published the first draft unread. The row is dropped
+     and its line has no verdict, which `writeReading` never takes as a pass. */
+  it('reads one verdict per candidate with bounded scores, and drops alone what it cannot read',()=>{
     const row=(index:number)=>({index,next:3,stance:3,new:3,matters:3,evidenced:3,clear:3,inventsFacts:false,reasons:['  fix the ending  ',7]});
     expect(parseTopOfMindJudge({candidates:[row(1),row(0)]},judgeInput).candidates.map(r=>[r.index,r.reasons])).toEqual([[0,['fix the ending']],[1,['fix the ending']]]);
-    expect(()=>parseTopOfMindJudge({candidates:[row(0)]},judgeInput)).toThrow(/malformed/);
-    expect(()=>parseTopOfMindJudge({candidates:[row(0),row(0)]},judgeInput)).toThrow(/malformed/);
-    expect(()=>parseTopOfMindJudge({candidates:[{...row(0),next:9},row(1)]},judgeInput)).toThrow(/malformed/);
+    const read=(candidates:unknown[])=>parseTopOfMindJudge({candidates},judgeInput).candidates;
+    expect(read([row(0)]).map(r=>r.index)).toEqual([0]);
+    expect(read([row(0),row(0),row(1)]).map(r=>r.index)).toEqual([1]);
+    expect(read([{...row(0),next:9},row(1)]).map(r=>r.index)).toEqual([1]);
+    expect(read([row(1),row(2)]),'numbering that cannot be trusted').toEqual([]);
+    expect(read([{...row(0),readsOnce:null,reasons:null},{...row(1),readsOnce:false}])).toMatchObject([{index:0,reasons:[]},{index:1,readsOnce:false}]);
+    expect(()=>parseTopOfMindJudge({},judgeInput)).toThrow(/malformed/);
   });
 });

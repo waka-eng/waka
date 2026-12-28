@@ -1,7 +1,7 @@
 /**
  * PACKETS FOR JUDGING LINES WITHOUT A PAID CALL (docs/goals/lines-worth-reading.md).
  *
- *     npx tsx tools/eval/lines.ts <step> <dev|held> --dir=/abs/work/dir
+ *     npx tsx tools/eval/lines.ts <step> <dev|held|dev2|held2> --dir=/abs/work/dir
  *
  * Steps, in order. Each writes text files a reader answers by hand (or a
  * stand-in reader does); nothing here opens a network connection or a
@@ -17,7 +17,8 @@
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { DEV_PEOPLE, HELD_OUT_PEOPLE, type LinePerson } from '../../packages/api/test/fixtures/lines-people/index.js';
+import { DEV_PEOPLE, HELD_OUT_PEOPLE, ROUND_TWO_DEV, type LinePerson } from '../../packages/api/test/fixtures/lines-people/index.js';
+import { ROUND_TWO_HELD_OUT } from '../../packages/api/test/fixtures/lines-people/round-two.js';
 import { saveWords, type PersonaSave } from '../../packages/api/test/fixtures/wow-personas/index.js';
 import { renderSaveMaterial, saveSourceTexts, type SaveMaterial } from '../../packages/api/src/lib/save-material.js';
 import { scoreCollision, COLLISION_MAX_COSINE, COLLISION_MIN_COSINE, COLLISION_SAVE_CHARS } from '../../packages/api/src/lib/lead-collision.js';
@@ -29,9 +30,9 @@ export const flag = (name: string) => args.find(arg => arg.startsWith(`--${name}
 export const DIR = resolve(flag('dir') ?? 'work/lines-eval');
 export const PACKETS = resolve(DIR, 'packets');
 export const ANSWERS = resolve(DIR, 'answers');
-mkdirSync(PACKETS, { recursive: true }); mkdirSync(ANSWERS, { recursive: true });
+mkdirSync(PACKETS, { recursive: true }); mkdirSync(ANSWERS, { recursive: true }); mkdirSync(resolve(DIR, 'cases'), { recursive: true });
 
-export const peopleOf = (set: string): readonly LinePerson[] => set === 'held' ? HELD_OUT_PEOPLE : DEV_PEOPLE;
+export const peopleOf = (set: string): readonly LinePerson[] => ({ held: HELD_OUT_PEOPLE, dev2: ROUND_TWO_DEV, held2: ROUND_TWO_HELD_OUT } as Record<string, readonly LinePerson[]>)[set] ?? DEV_PEOPLE;
 export const refOf = (index: number) => `S${index + 1}`;
 export function materialOf(save: PersonaSave, id: string): SaveMaterial {
   const typed = save.kind === 'note' || save.kind === 'onboarding' ? save.text : save.text ?? '';
@@ -103,7 +104,9 @@ if (args[0] === 'write') {
   const set = args[1]!, version = flag('version') ?? 'today', round = flag('round') ?? '1', index = readAnswer<Record<string, Index>>(`0-index-${set}.json`);
   for (const [n, people] of chunk(peopleOf(set), Number(flag('per') ?? 2)).entries()) {
     const systems = new Map<string, string>(), blocks: string[] = [];
+    const kinds = flag('only')?.split(',');
     const ask = (key: string, instruction: string, request: Request) => {
+      if (kinds && !kinds.includes(key.split('/')[1]!)) return;
       systems.set(instruction, systemOf(request));
       const fields = JSON.stringify(request.generationConfig?.responseSchema);
       /* The second draft differs from the first by one paragraph: say only that. */
@@ -167,10 +170,59 @@ ${arm.instruction}
 }
 
 // ---------------------------------------------------------------------------
+// round two: a file of instructions against many small cases at once.
+//   cases/<name>.json is [{ key, person, type, material, before? }]
+// ---------------------------------------------------------------------------
+
+export interface Case { key: string; person: string; type: string; material: string; before?: string }
+/** The person's last save and the one two before it, each with only what came before, as the product reads them. */
+export function reactionCases(set: string): Case[] {
+  return peopleOf(set).flatMap(person => [...new Set([person.saves.length - 1, person.saves.length - (person.saves.length > 3 ? 3 : 2)])].filter(at => at >= 1).map(at => ({
+    key: `${person.id}/r${at + 1}`, person: person.id, type: 'reaction', material: [`Write in ${person.locale === 'ko-KR' ? 'Korean' : 'English'}.`,
+      `The save they just made:\n${renderSaveMaterial(materialOf(person.saves[at]!, refOf(at)), 2400)}`,
+      'Their saves before it, newest first:', ...person.saves.slice(Math.max(0, at - 8), at).map((save, k) => `[${refOf(Math.max(0, at - 8) + k)}] ${saveWords(save).slice(0, 200)}`).reverse()].join('\n\n') })));
+}
+/** The product's own reaction request, whole, for each of those saves. */
+if (args[0] === 'react') {
+  const set = args[1]!, round = flag('round')!, out = resolve(ANSWERS, `${round}-react-${set}.json`), rows = reactionCases(set).filter(row => !(flag('without') ?? '').split(',').includes(row.person)).map(row => {
+    const person = peopleOf(set).find(one => one.id === row.person)!, at = Number(row.key.split('/r')[1]) - 1;
+    return { key: row.key, request: buildSaveReactionRequest({ preferredLocale: person.locale, save: { savedOn: person.saves[at]!.at.slice(0, 10), material: renderSaveMaterial(materialOf(person.saves[at]!, refOf(at)), 2400) },
+      recent: person.saves.slice(Math.max(0, at - 8), at).map((save, k) => ({ id: refOf(Math.max(0, at - 8) + k), savedOn: save.at.slice(0, 10), excerpt: saveWords(save).slice(0, 200) })).reverse(), earlierCount: at } as never) };
+  });
+  packet(`${round}-react-${set}.md`, `You are standing in for a language model. Below is one instruction, then ${rows.length} requests. Answer each on its own, following only the instruction, as if that request were all you had been sent. Follow it as written. Read no other file. Do not explain and do not mention this frame.
+
+Write ONLY one JSON object to ${out}: each key is a request key, each value is that request's full JSON reply. Reply shape (JSON schema): ${JSON.stringify(rows[0]!.request.generationConfig?.responseSchema)}
+
+########## INSTRUCTION
+${systemOf(rows[0]!.request)}
+########## END INSTRUCTION
+
+` + rows.map(row => `===== REQUEST ${row.key}\n${userOf(row.request)}\n===== END ${row.key}`).join('\n\n'));
+}
+if (args[0] === 'cases') writeFileSync(resolve(DIR, 'cases', `reaction-${args[1]}.json`), JSON.stringify(reactionCases(args[1]!), null, 1));
+if (args[0] === 'ask') {
+  const round = flag('round')!, only = flag('only')?.split(','), cases = JSON.parse(readFileSync(resolve(DIR, 'cases', flag('cases')!), 'utf8')) as Case[];
+  for (const [name, instruction] of Object.entries(JSON.parse(readFileSync(resolve(flag('file')!), 'utf8')) as Record<string, string>)) {
+    if (only && !only.includes(name)) continue;
+    packet(`${round}-${name}.md`, `You are standing in for a language model. Below is one instruction, then ${cases.length} requests. Answer each request on its own, following only the instruction, as if that request were all you had been sent. Follow the instruction as written. Read no other file. Do not explain and do not mention this frame.
+
+Write ONLY one JSON object to ${resolve(ANSWERS, `${round}-${name}.json`)}: each key is a request key, each value is that request's reply.
+
+########## INSTRUCTION
+${instruction}
+########## END INSTRUCTION
+
+` + cases.map(row => `===== REQUEST ${row.key}\n${row.material}\n===== END ${row.key}`).join('\n\n'));
+  }
+}
+
+// ---------------------------------------------------------------------------
 // judge: written lines, shuffled and unlabelled, beside the person's saves
 // ---------------------------------------------------------------------------
 
-export interface Item { id: string; person: string; type: string; source: string; line: string }
+export interface Item { id: string; person: string; type: string; source: string; line: string;
+  /** The save a reaction was said right after: saves after it did not exist yet, so a judge must be told. */
+  after?: string }
 const hash = (text: string) => [...text].reduce((sum, char) => (Math.imul(sum, 31) + char.codePointAt(0)!) >>> 0, 7);
 
 /** Every line written in a round, from today's request replies or from an arm's. */
@@ -193,15 +245,18 @@ export function itemsOf(set: string, round: string): Item[] {
     if (typeof reply.line === 'string') add(person, flag('type') ?? 'home lead', arm, reply.line);
     for (const [type, line] of Object.entries((reply.lines ?? {}) as Record<string, string | null>)) add(person, type, arm, line);
   }
+  return numbered(set, items);
+}
+const numbered = (set: string, items: Item[]): Item[] => {
   items.sort((a, b) => peopleOf(set).findIndex(row => row.id === a.person) - peopleOf(set).findIndex(row => row.id === b.person) || hash(a.line) - hash(b.line));
   items.forEach((item, n) => { item.id = `L${n + 1}`; });
   return items;
-}
+};
 
 if (args[0] === 'judge') {
-  const set = args[1]!, round = flag('round')!, name = flag('name') ?? round, items = itemsOf(set, round), size = Number(flag('people') ?? 3);
+  const set = args[1]!, name = flag('name') ?? flag('round')!, items = flag('items') ? numbered(set, JSON.parse(readFileSync(resolve(flag('items')!), 'utf8')) as Item[]) : itemsOf(set, flag('round')!), size = Number(flag('people') ?? 3);
   writeFileSync(resolve(DIR, `${name}-items-${set}.json`), JSON.stringify(items, null, 1));
-  for (const [n, people] of chunk(peopleOf(set), size).entries()) for (const judge of ['a', 'b']) {
+  for (const [n, people] of chunk(peopleOf(set).filter(person => items.some(item => item.person === person.id)), size).entries()) for (const judge of ['a', 'b']) {
     const out = resolve(ANSWERS, `${name}-judge-${set}-${n + 1}${judge}.json`);
     const own = items.filter(item => people.some(person => person.id === item.person));
     packet(`${name}-judge-${set}-${n + 1}${judge}.md`, `An app reads what a person saved and says one line to them, on their home screen or as they open a chat. You judge such lines. Be strict and literal; most lines are not good. There is no expected share of passes. Judge every line on its own, as this person reading it once on a phone. Do not reward cleverness, accuracy or warmth by themselves.
@@ -218,11 +273,12 @@ theirs: true if it would be wrong under every other person in this file. Put in 
 clear: true if a first-year university student gets it in one reading, in about two or three short lines on a phone. False if a clause has to be untangled or an abstract phrase does the work.
 offered: true if it is something noticed and offered. False for a verdict on who they are, a diagnosis, a therapist's voice, praise or an instruction. A bold idea plainly offered as the speaker's own is still offered.
 stance: true if it puts a thought or a position on the table that this person could agree with, argue with or run with in one reply. False if it only observes, however truly, or only asks.
+bigger: true only if the line points at something larger that THIS person's own saves already point at (a thing they want to build, become, change or be for someone). False if it stays with an errand, or if the larger thing is the line's own invention. Many good lines are false here.
 why: at most 15 words, the deciding reason.
 
-Read no other file. Write ONLY one JSON object to ${out}: {"L1":{"next":"...","kind":"...","move":true,"new":true,"matters":true,"true":true,"theirs":true,"fits":[],"clear":true,"offered":true,"stance":true,"why":"..."}, ...} with every line id below exactly once.
+Read no other file. Write ONLY one JSON object to ${out}: {"L1":{"next":"...","kind":"...","move":true,"new":true,"matters":true,"true":true,"theirs":true,"fits":[],"clear":true,"offered":true,"stance":true,"bigger":false,"why":"..."}, ...} with every line id below exactly once.
 
-` + people.map(person => `# person ${person.id}\n\n## saves\n\n${savesBlock(person, 600)}\n\n## lines\n\n${(judge === 'a' ? own : [...own].reverse()).filter(item => item.person === person.id).map(item => `${item.id}: ${item.line}`).join('\n')}`).join('\n\n\n'));
+` + people.map(person => `# person ${person.id}\n\n## saves\n\n${savesBlock(person, 1200)}\n\n## lines\n\n${(judge === 'a' ? own : [...own].reverse()).filter(item => item.person === person.id).map(item => `${item.id}${item.after ? ` (said on screen right after they saved ${item.after}; saves after ${item.after} did not exist yet)` : ''}: ${item.line}`).join('\n')}`).join('\n\n\n'));
   }
 }
 
@@ -231,7 +287,7 @@ Read no other file. Write ONLY one JSON object to ${out}: {"L1":{"next":"...","k
 // ---------------------------------------------------------------------------
 
 const GATES = ['move', 'new', 'matters', 'true', 'theirs', 'clear', 'offered'] as const;
-type Verdict = Record<(typeof GATES)[number], boolean> & { stance?: boolean; next: string; kind: string; why: string };
+type Verdict = Record<(typeof GATES)[number], boolean> & { stance?: boolean; bigger?: boolean; next: string; kind: string; why: string };
 const passed = (row: Verdict) => GATES.every(gate => row[gate] === true);
 
 if (args[0] === 'score') {
@@ -246,9 +302,10 @@ if (args[0] === 'score') {
     const rows = all.filter(item => a[item.id] && b[item.id]);
     const both = rows.filter(item => passed(a[item.id]!) && passed(b[item.id]!)).length, one = rows.filter(item => passed(a[item.id]!) !== passed(b[item.id]!)).length;
     const stance = rows.some(item => a[item.id]!.stance !== undefined) ? `, with stance ${share(rows.filter(item => [a, b].every(judge => passed(judge[item.id]!) && judge[item.id]!.stance)).length, rows.length)}` : '';
+    const bigger = rows.some(item => a[item.id]!.bigger !== undefined) ? `, points at something bigger ${share(rows.filter(item => a[item.id]!.bigger && b[item.id]!.bigger).length, rows.length)}` : '';
     const fails = GATES.map(gate => `${gate} ${rows.filter(item => !a[item.id]![gate] || !b[item.id]![gate]).length}`).join(', ');
     const kinds = ['question', 'thought', 'act', 'none'].map(kind => `${kind} ${rows.flatMap(item => [a[item.id]!, b[item.id]!]).filter(row => row.kind === kind).length}`).join(', ');
-    console.log(`${key.padEnd(26)} both pass ${share(both, rows.length)}${stance}, one judge only ${one} | failed by either: ${fails} | moves: ${kinds}`);
+    console.log(`${key.padEnd(26)} both pass ${share(both, rows.length)}${stance}${bigger}, one judge only ${one} | failed by either: ${fails} | moves: ${kinds}`);
   }
   const rows = items.filter(item => a[item.id] && b[item.id]), same = rows.filter(item => passed(a[item.id]!) === passed(b[item.id]!)).length / rows.length;
   const pa = rows.filter(item => passed(a[item.id]!)).length / rows.length, pb = rows.filter(item => passed(b[item.id]!)).length / rows.length, chance = pa * pb + (1 - pa) * (1 - pb);
@@ -263,13 +320,15 @@ if (args[0] === 'score') {
 
 if (args[0] === 'scorer') {
   const { TOP_OF_MIND_JUDGE_SYSTEM_INSTRUCTION } = await import('../../packages/api/src/queue/gemini.js');
-  const set = args[1]!, name = flag('name')!, items = JSON.parse(readFileSync(resolve(DIR, `${name}-items-${set}.json`), 'utf8')) as Item[];
+  const set = args[1]!, name = flag('name')!, given = flag('items');
+  if (given) writeFileSync(resolve(DIR, `${name}-items-${set}.json`), JSON.stringify(numbered(set, JSON.parse(readFileSync(resolve(given), 'utf8')) as Item[]), null, 1));
+  const items = JSON.parse(readFileSync(resolve(DIR, `${name}-items-${set}.json`), 'utf8')) as Item[];
   const out = resolve(ANSWERS, `${name}-scorer-${set}.json`);
-  packet(`${name}-scorer-${set}.md`, `You are standing in for a language model. Follow the instruction for every candidate below, as if each person's candidates were all you had been sent. Read no other file. Write ONLY one JSON object to ${out}: {"L1":{"next":1,"stance":1,"new":1,"matters":1,"evidenced":1,"clear":1,"inventsFacts":false,"reasons":["..."]}, ...} with every candidate id exactly once.
+  packet(`${name}-scorer-${set}.md`, `You are standing in for a language model. Follow the instruction for every candidate below, as if each person's candidates were all you had been sent. Read no other file. Write ONLY one JSON object to ${out}: {"L1":{"heard":"...","next":1,"stance":1,"new":1,"matters":1,"evidenced":1,"clear":1,"readsOnce":true,"inventsFacts":false,"reasons":["..."]}, ...} with every candidate id exactly once.
 
 ########## INSTRUCTION
 ${TOP_OF_MIND_JUDGE_SYSTEM_INSTRUCTION}
 ########## END INSTRUCTION
 
-` + peopleOf(set).map(person => `# person ${person.id}\n\n## saves\n\n${savesBlock(person, 400)}\n\n## candidates\n\n${items.filter(item => item.person === person.id).map(item => `${item.id}: ${item.line}`).join('\n')}`).join('\n\n\n'));
+` + peopleOf(set).filter(person => items.some(item => item.person === person.id)).map(person => `# person ${person.id}\n\n## saves\n\n${savesBlock(person, 400)}\n\n## candidates\n\n${items.filter(item => item.person === person.id).map(item => `${item.id}${item.after ? ` (said on screen right after they saved ${item.after}; saves after ${item.after} did not exist yet)` : ''}: ${item.line}`).join('\n')}`).join('\n\n\n'));
 }
