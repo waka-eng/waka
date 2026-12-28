@@ -111,7 +111,12 @@ describe('every page and sheet draws the one header', () => {
     expect(c().querySelector('.chat-main > .chat-past')?.getAttribute('aria-label')).toBe('Past chats');
     world!.unmount();
     await openAt('/?open=saves');
-    expect(headers(), 'the days card grew a header, and with it a top right word').toHaveLength(0);
+    /* 2026-12-28, the second look: the saves draw the one header now, for
+       its "<" on the bar's line (the grabber is gone). What this held still
+       holds: no title of its own over the month, and no word top right. */
+    expect(headers(), 'the days card draws the one header').toHaveLength(1);
+    expect(headers()[0]!.querySelector('.waka-surface-title:not(.sr-only)'), 'a title stands over the month').toBeNull();
+    expect(headers()[0]!.querySelector('.waka-surface-right')?.textContent, 'a top right word').toBe('');
   });
 });
 
@@ -223,9 +228,10 @@ describe('the days card leaves by "Back", and Escape and the dim agree', () => {
   ];
   it.each(ways)('%s lands where "Back" does', async (_what, leave) => {
     await openAt('/?open=saves');
-    expect(headers(), 'the days card draws no header').toHaveLength(0);
+    /* 2026-12-28: one header, for the "<" (it was none, and a grabber). */
+    expect(headers(), 'the days card draws the one header').toHaveLength(1);
     expect(c().querySelector('.waka-days-card')?.getAttribute('role')).toBe('dialog');
-    const now = c().querySelector<HTMLButtonElement>('.waka-days-card > .waka-grabber')!;
+    const now = c().querySelector<HTMLButtonElement>('.waka-days-card .waka-surface-back')!;
     expect(now.textContent).toBe('Back');
     await act(async () => now.click()); await settle();
     const byWord = where();

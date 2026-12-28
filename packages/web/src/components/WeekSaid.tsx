@@ -1,0 +1,185 @@
+/**
+ * ═══ WHAT WAKA SAYS ABOUT THE WEEK, ONE LINE AT A TIME (2026-12-28) ═══════
+ *
+ * The cohort's week had a place called "Back to you": the creature, then
+ * tonight's line and the week's reading one under the other, each a large
+ * sentence with its answers as loose grey words (audit COH-01: "two 30px
+ * statements stacked ... three 15px grey answer words"). Founder, 2026-12-27,
+ * of home: "now two things to read". A sentence at rest stands alone.
+ *
+ * So it is the form every question the creature asks already has (the
+ * review sitting's `ClaimSlip`, home's `PrincipleQuestion`): ONE bubble over
+ * the creature; a quiet line saying which this is; the sentence at the one
+ * reading size; the saves it rests on as the save cards a sitting shows;
+ * and the answers in the bubble's foot, the yes in full ink, the others
+ * quiet. When there are two lines (this evening's, the week's) the dots
+ * under the creature step between them, as home's do; one line draws none.
+ *
+ * WHAT THE LINES ARE (plans F1 and F2; nothing about them changed):
+ *   · tonight's line: one line about the day, written in the evening;
+ *   · the week's reading: one sentence about the student, written when they
+ *     ask, from every save they made this week; a press asks for it, and
+ *     asks again once they have saved more.
+ * Yes, Partly or Not me first; after a Yes or a Partly, whether it was known
+ * or new (ruling 5, D1), in the foot where the three stood. The answer they
+ * gave stays in full ink; pressing another replaces it. One answer per line,
+ * on the server.
+ *
+ * REPLACED: "the line is the largest thing here; the saves under it are
+ * quiet" (2025-12-25) for the bubble's one reading size; and what the last
+ * save became, which stood first in this stream: home answers every save in
+ * the creature's bubble as it is made, and that is the one place for it.
+ *
+ * WAITING NEVER SPEAKS: while a reading is written the creature puts its
+ * glasses on and the bubble holds the three lights; the words are for a
+ * screen reader.
+ */
+import { useEffect, useRef, useState } from "react";
+
+import { answerTonightLine, answerWeekReading, askWeekReading, readTonightLine, readWeekReading, type ApiTonightLine, type ApiWeekReading, type ApiWeekVerdict } from "../lib/api/cohorts";
+import { formatMessage, t, type SupportedLocale } from "../lib/i18n";
+import { textLang } from "../lib/text-lang";
+import { BreathWords } from "./BreathWords";
+import { Companion } from "./Companion";
+import { GroundSaves } from "./GroundSaves";
+import { CREATURE_PRESENT } from "../character/sizes";
+
+type Ask = "idle" | "reading" | "too_few" | "unavailable";
+type Line = "tonight" | "week" | "ask";
+
+const WEEK_READING_LOOK_MS = 3_000;
+const WEEK_READING_LOOKS = 20;
+
+export function WeekSaid({ cohortId, profileId, locale }: { cohortId: string; profileId: string; locale: SupportedLocale }) {
+  const say = (key: Parameters<typeof t>[1]) => t(locale, key);
+  const [reading, setReading] = useState<ApiWeekReading | null>(null);
+  const [tonight, setTonight] = useState<ApiTonightLine | null>(null);
+  const [ask, setAsk] = useState<Ask>("idle");
+  /** The reading that landed while the student waited for it: it arrives; one already there just stands. */
+  const [arrived, setArrived] = useState<{ id: string; nth: number } | null>(null);
+  /** Which line stands, once they chose; until then the first there is. */
+  const [chosen, setChosen] = useState<Line | null>(null);
+  const live = useRef(true);
+  useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void readWeekReading(cohortId, controller.signal)
+      .then((found) => { if (!controller.signal.aborted) setReading(found); })
+      .catch(() => { if (!controller.signal.aborted) setReading(null); });
+    void readTonightLine(cohortId, controller.signal)
+      .then((found) => { if (!controller.signal.aborted) setTonight(found); })
+      .catch(() => { if (!controller.signal.aborted) setTonight(null); });
+    return () => controller.abort();
+  }, [cohortId, profileId]);
+
+  const read = async () => {
+    if (ask === "reading") return;
+    setAsk("reading");
+    try {
+      const { outcome, reading: next } = await askWeekReading(cohortId);
+      if (!live.current) return;
+      if (next) setReading(next);
+      if (outcome !== "asked") {
+        setAsk(outcome === "too_few" || outcome === "unavailable" ? outcome : "idle");
+        if (next) setChosen("week");
+        return;
+      }
+      /* Written by the queue: look again until a new reading lands. None in
+         a minute is "try again soon", never an error. */
+      const before = next?.id ?? null;
+      for (let tries = 0; tries < WEEK_READING_LOOKS; tries++) {
+        await new Promise((done) => setTimeout(done, WEEK_READING_LOOK_MS));
+        if (!live.current) return;
+        const found = await readWeekReading(cohortId).catch(() => null);
+        if (!live.current) return;
+        if (found && found.id !== before) { setReading(found); setArrived((was) => ({ id: found.id, nth: (was?.nth ?? 0) + 1 })); setAsk("idle"); setChosen("week"); return; }
+      }
+      setAsk("unavailable");
+    } catch { if (live.current) setAsk("idle"); /* pressing again is the retry */ }
+  };
+  const answerWeek = async (verdict: ApiWeekVerdict, novelty: "knew" | "new" | null) => {
+    if (!reading) return;
+    try { setReading(await answerWeekReading(cohortId, reading.id, verdict, novelty)); }
+    catch { /* the reading stays; pressing again is the retry */ }
+  };
+  const answerTonight = async (verdict: ApiWeekVerdict, novelty: "knew" | "new" | null) => {
+    if (!tonight) return;
+    try { setTonight(await answerTonightLine(cohortId, tonight.id, verdict, novelty)); }
+    catch { /* the line stays; pressing again is the retry */ }
+  };
+
+  /* What there is to say, in the order it is said: this evening's line, the
+     week's reading, and the press that asks for a reading (none yet, or
+     more has been saved since the one that stands). */
+  const lines: Line[] = [...(tonight ? ["tonight" as const] : []), ...(reading ? ["week" as const] : []), ...(!reading || reading.newer ? ["ask" as const] : [])];
+  const line: Line = chosen && lines.includes(chosen) ? chosen : lines[0]!;
+  const waiting = ask === "reading";
+  const act = "jar-char-bubble-act";
+
+  return (
+    <div className="waka-ground-hero waka-ground-hero--ready waka-week-hero" data-week-said={line} style={{ ["--charge" as string]: 1, ["--being" as string]: `${CREATURE_PRESENT + 2}px` }}>
+      <div className="jar-char-bubble-body waka-ground-bubble waka-week-says" aria-busy={waiting}>
+        {waiting ? (
+          <span className="jar-char-bubble-acts jar-pick-wait" role="status" data-reading-now><span className="chat-thinking-dots" aria-hidden="true"><i /><i /><i /></span><span className="sr-only">{say("backWeekReading")}</span></span>
+        ) : line === "ask" ? (
+          <span className="waka-ask waka-ask--bubble" data-reading>
+            {ask === "too_few" || ask === "unavailable" ? <span className="jar-char-bubble-reading" role="status" data-reading-wait>{say(ask === "too_few" ? "backWeekTooFew" : "backWeekLater")}</span> : null}
+            {ask === "too_few" ? null : (
+              <span className="jar-char-bubble-acts">
+                <button type="button" className={act} data-act={reading ? "read-again" : "read-week"} onClick={() => void read()}>{say(reading ? "backWeekAgain" : "backWeekAsk")}</button>
+              </span>
+            )}
+          </span>
+        ) : line === "tonight" && tonight ? (
+          <Said key={tonight.id} kind="tonight" said={tonight} locale={locale} onAnswer={(verdict, novelty) => void answerTonight(verdict, novelty)} />
+        ) : reading ? (
+          <Said key={reading.id} kind="week" said={reading} arriving={arrived?.id === reading.id} locale={locale} onAnswer={(verdict, novelty) => void answerWeek(verdict, novelty)} />
+        ) : null}
+      </div>
+      <span className="waka-ground-being"><Companion size={CREATURE_PRESENT} glasses={waiting} thinking={waiting} flareKey={arrived?.nth ?? 0} /></span>
+      {lines.length > 1 && !waiting ? (
+        <span className="waka-week-lines">
+          {lines.map((kind, index) => (
+            <button key={kind} type="button" className="jar-char-line-go" data-line={kind} aria-current={kind === line ? "true" : undefined}
+              aria-label={formatMessage(locale, "worldCreatureLine", { n: index + 1, count: lines.length })} onClick={() => setChosen(kind)}>
+              <span className={kind === line ? "jar-char-line jar-char-line--on" : "jar-char-line"} />
+            </button>
+          ))}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+/** One line about the student, the saves it rests on, and their answer to it, in the bubble's form. */
+function Said({ kind, said, arriving = false, locale, onAnswer }: { kind: "tonight" | "week"; arriving?: boolean; said: Pick<ApiWeekReading, "body" | "saves" | "verdict" | "novelty">; locale: SupportedLocale; onAnswer: (verdict: ApiWeekVerdict, novelty: "knew" | "new" | null) => void }) {
+  const say = (key: Parameters<typeof t>[1]) => t(locale, key);
+  const { verdict, novelty } = said;
+  const act = "jar-char-bubble-act", quiet = `${act} ${act}--quiet`;
+  /* Nothing answered: the yes leads. Answered: the one they gave is in ink. */
+  const ink = (mine: ApiWeekVerdict) => (verdict ? verdict === mine : mine === "true") ? act : quiet;
+  const second = (verdict === "true" || verdict === "partly") && !novelty;
+  return (
+    <span className="waka-ask waka-ask--bubble" {...(kind === "tonight" ? { "data-tonight": "" } : { "data-reading": "" })}>
+      <span className="jar-char-bubble-of">{say(kind === "tonight" ? "backTonightLabel" : "backWeekLabel")}</span>
+      <span className={`jar-char-bubble-reading waka-ask-words${arriving ? " waka-week-arriving" : ""}`} data-said-line lang={textLang(said.body)}><BreathWords text={said.body} /></span>
+      {/* What it rests on: their own saves, as the cards a sitting shows. The
+          talk a save was made in is not repeated here; the cohort's list
+          under the creature says it. */}
+      {said.saves.length ? <span data-reading-saves aria-label={say("backWeekFrom")}><GroundSaves saves={said.saves.map((save) => ({ id: save.id, words: save.text }))} locale={locale} /></span> : null}
+      {second ? (
+        <span className="jar-char-bubble-acts">
+          <button type="button" className={quiet} data-act="knew" aria-pressed={false} onClick={() => onAnswer(verdict!, "knew")}>{say("backKnew")}</button>
+          <button type="button" className={quiet} data-act="new" aria-pressed={false} onClick={() => onAnswer(verdict!, "new")}>{say("backNew")}</button>
+        </span>
+      ) : (
+        <span className="jar-char-bubble-acts">
+          <button type="button" className={ink("true")} data-act="yes" aria-pressed={verdict === "true"} onClick={() => onAnswer("true", null)}>{say("worldClaimTrue")}</button>
+          <button type="button" className={ink("partly")} data-act="partly" aria-pressed={verdict === "partly"} onClick={() => onAnswer("partly", null)}>{say("backPartly")}</button>
+          <button type="button" className={ink("not_true")} data-act="not-me" aria-pressed={verdict === "not_true"} onClick={() => onAnswer("not_true", null)}>{say("backNotMe")}</button>
+        </span>
+      )}
+    </span>
+  );
+}

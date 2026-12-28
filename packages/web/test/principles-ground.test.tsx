@@ -16,6 +16,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { t } from "../src/lib/locales";
 import { PrinciplesGround } from "../src/components/PrinciplesGround";
 import { PrinciplesOverlay } from "../src/components/PrinciplesOverlay";
 import { createFeedback, disputePrinciple, fetchPrincipleStatus, fetchPrinciples, fetchSignals, listClaims, type ApiPrinciple, type ApiSignal } from "../src/lib/api";
@@ -55,11 +56,11 @@ afterEach(async () => {
   host.remove();
 });
 
-const ground = (onChat?: (said: string) => void) => act(async () => root.render(<PrinciplesGround locale="en-US" profileId={PROFILE} onChat={onChat} />));
-const remount = async (onChat?: (said: string) => void) => {
+const ground = (onNewSave?: () => void) => act(async () => root.render(<PrinciplesGround locale="en-US" profileId={PROFILE} onNewSave={onNewSave} />));
+const remount = async (onNewSave?: () => void) => {
   await act(async () => root.unmount());
   root = createRoot(host);
-  await ground(onChat);
+  await ground(onNewSave);
 };
 const seats = () => [...host.querySelectorAll(".waka-ground-seat")];
 const line = () => host.querySelector(".waka-ground-bubble .jar-char-bubble-reading")?.textContent ?? "";
@@ -104,24 +105,29 @@ it("leaves out patterns the person set aside or that lost their saves", async ()
   expect([...host.querySelectorAll(".waka-ground-seat--held")].map((node) => node.textContent)).toEqual(["Still here."]);
 });
 
-/* THE BUBBLE ENDS IN THE HOME SCREEN'S ROW (2026-10-15): "make this also
-   have the chat about it thing" — and the link to go and answer is gone. */
-it("offers to chat about what the creature said, and no longer sends the person off to answer", async () => {
-  vi.mocked(fetchSignals).mockResolvedValue([signal("a", "A.")]);
-  const chat = vi.fn();
-  await ground(chat);
-  expect(host.querySelector(".waka-ground-act"), "the answer link went").toBeNull();
-  const row = host.querySelector<HTMLButtonElement>(".waka-ground-bubble .jar-char-bubble-act")!;
-  expect(row.textContent).toBe("Chat about this");
-  await act(async () => row.click());
-  expect(chat).toHaveBeenCalledWith(line());
+/* NO CHAT WITHOUT A THOUGHT (Law 12, 2026-12-28), replacing "make this also
+   have the chat about it thing" (2026-10-15): the line here says only that
+   WAKA is still looking, so the one act is the step that helps, the next
+   save, with the seats full and when no principle is clear alike. */
+it.each([
+  ["with every seat full", null],
+  ["when no principle is clear yet", { phase: "ready", eligible: true, supportPending: false, supportActive: false, signalCount: 3, topOfMindCount: 1 }],
+])("offers the next save, never a chat with no thought in it, %s", async (_, status) => {
+  vi.mocked(fetchSignals).mockResolvedValue([signal("a", "A."), signal("b", "B."), signal("c", "C.")]);
+  const add = vi.fn();
+  await act(async () => root.render(<PrinciplesGround locale="en-US" profileId={PROFILE} onNewSave={add} principleStatus={status as never} />));
+  const acts = [...host.querySelectorAll<HTMLButtonElement>(".waka-ground-bubble .jar-char-bubble-act")];
+  expect(acts.map((act) => act.textContent)).toEqual([t("en-US", "worldBubbleActAdd")]);
+  expect(host.textContent).not.toContain(t("en-US", "worldTalkAboutThis"));
+  await act(async () => acts[0]!.click());
+  expect(add).toHaveBeenCalledTimes(1);
 });
 
 /* A line about when the notes are read next has nothing in it to talk about
    (design audit, 2026-12-25; Law 1). */
-it("offers no chat over a line about when the next review runs", async () => {
+it("offers nothing over a line about when the next review runs", async () => {
   vi.mocked(fetchSignals).mockResolvedValue([signal("a", "A."), signal("b", "B."), signal("c", "C.")]);
-  await act(async () => root.render(<PrinciplesGround locale="en-US" profileId={PROFILE} onChat={() => {}}
+  await act(async () => root.render(<PrinciplesGround locale="en-US" profileId={PROFILE} onNewSave={() => {}}
     principleStatus={{ phase: "pending", eligible: true, supportPending: false, supportActive: false, signalCount: 3, topOfMindCount: 1 } as never} />));
   expect(line()).toBe("Waiting for the next automatic review.");
   expect(host.querySelector(".waka-ground-bubble button")).toBeNull();
@@ -338,30 +344,29 @@ it("on an agent's wall, the waiting ground and the first-principle greeting spea
   expect(host.textContent).not.toMatch(/your (first )?principle|you kept/i);
 });
 
-it("offers no chat about the creature's line on an agent's ground", async () => {
+it("offers no act under the creature's line on an agent's ground", async () => {
   vi.mocked(fetchSignals).mockResolvedValue([signal("a", "A.")]);
   vi.mocked(fetchPrinciples).mockResolvedValue([]);
   await act(async () => root.render(
-    <PrinciplesOverlay locale="en-US" profileId={PROFILE} name="Bot" title="Your agent’s principles" whose="agent" onClose={() => {}} onOpen={() => {}} onChat={() => {}} />,
+    <PrinciplesOverlay locale="en-US" profileId={PROFILE} name="Bot" title="Your agent’s principles" whose="agent" onClose={() => {}} onOpen={() => {}} onNewSave={() => {}} />,
   ));
   expect(host.querySelector(".waka-ground-bubble")).not.toBeNull();
-  expect(host.querySelector(".waka-ground-bubble .jar-char-bubble-act"), "the agent's line is not yours to open a chat with").toBeNull();
+  expect(host.querySelector(".waka-ground-bubble .jar-char-bubble-act"), "an agent's saves are not yours to add to").toBeNull();
 });
 
 it.each([0, 1, 2])("offers the existing inspiration draft when only %i patterns are available", async (count) => {
   vi.mocked(fetchSignals).mockResolvedValue(Array.from({ length: count }, (_, index) => signal(String(index), "A pattern.")));
   vi.mocked(fetchPrinciples).mockResolvedValue([]);
-  const add = vi.fn(), chat = vi.fn();
+  const add = vi.fn();
   await act(async () => root.render(
     <PrinciplesOverlay locale="en-US" profileId={PROFILE} name="Agi" title="Principles"
-      onClose={() => {}} onOpen={() => {}} onNewSave={add} newSaveLabel="Continue draft" onChat={chat} />,
+      onClose={() => {}} onOpen={() => {}} onNewSave={add} newSaveLabel="Continue draft" />,
   ));
   const actions = host.querySelectorAll<HTMLButtonElement>(".waka-ground-bubble .jar-char-bubble-act");
   expect(actions).toHaveLength(1);
   expect(actions[0]!.textContent).toBe("Continue draft");
   await act(async () => actions[0]!.click());
   expect(add).toHaveBeenCalledTimes(1);
-  expect(chat).not.toHaveBeenCalled();
 });
 
 it("explains an agent’s empty memory in Korean without offering to write into it", async () => {
@@ -370,7 +375,7 @@ it("explains an agent’s empty memory in Korean without offering to write into 
   const add = vi.fn();
   await act(async () => root.render(
     <PrinciplesOverlay locale="ko-KR" profileId={PROFILE} name="Bot" title="에이전트의 원칙" whose="agent"
-      onClose={() => {}} onOpen={() => {}} onNewSave={add} onChat={() => {}} />,
+      onClose={() => {}} onOpen={() => {}} onNewSave={add} />,
   ));
   expect(line()).toBe("에이전트가 저장한 메모에서 반복되는 선택을 찾으면 첫 원칙이 생겨요.");
   expect(host.querySelector(".waka-ground-how"), "the explaining line came back").toBeNull();

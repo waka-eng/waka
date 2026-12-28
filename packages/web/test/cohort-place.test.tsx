@@ -111,9 +111,20 @@ it('opens on the talk just heard, under its day; before the first talk nothing i
   expect(host.querySelector('.waka-cohort-opened')).toBeNull();
 });
 
-it('a talk only just begun, with nothing kept yet, gives way to the last one that has something', async () => {
+/* 2026-12-28 (docs/six-laws.md, Law 5, "no tabs"): this read "a talk only
+   just begun, with nothing kept yet, gives way to the last one that has
+   something". The talk on the clock now holds the student's own note, which
+   is what they open the page for during it, so it is the one opened, empty
+   or not, and it is never called empty. Giving way still holds for a talk
+   that has ended with nothing in it. */
+it('the talk on the clock is the one opened, even with nothing in it yet; one that ended empty gives way to the last with something', async () => {
   vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-01-24T13:05:00+09:00'));
   net.empty = ['m-2'];
+  await open();
+  expect(host.querySelector('[data-moment="m-2"] button')?.getAttribute('aria-expanded')).toBe('true');
+  expect(host.querySelector('[data-talk-empty]')).toBeNull();
+  await act(async () => root.unmount()); root = createRoot(host);
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-01-24T16:00:00+09:00'));
   await open();
   expect(host.querySelector('[data-moment="m-1"] button')?.getAttribute('aria-expanded')).toBe('true');
   expect(host.querySelector('[data-talk-empty]')).toBeNull();

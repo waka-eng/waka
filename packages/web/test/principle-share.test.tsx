@@ -49,7 +49,16 @@ it('starts with an exportable preview and keeps editing and customization option
   expect(words.open).toBe(false);expect(customize.open).toBe(false);
   expect(words.querySelector('summary')?.textContent).toBe('Edit');
   await act(async()=>words.querySelector('summary')!.click());expect(words.open).toBe(true);
-  expect(host.textContent).toContain('Changes the card only.');
+  /* 2026-12-28, the second look: "Changes the card only." stood under the
+     name for good, wrapping the sheet in fine print. The field that edits
+     the words is itself named "Card wording"; that is where it is said. */
+  expect(host.textContent).not.toContain('Changes the card only.');
+  expect(host.textContent).toContain('Card wording');
+  /* the ground and the shape are two choices of two words, on one line */
+  expect([...host.querySelectorAll('.jar-share-look')].map(node=>[node.textContent,node.getAttribute('aria-pressed')])).toEqual([['Dark','true'],['Light','false'],['Square','true'],['Story','false']]);
+  /* one is changed and the other stays */
+  await act(async()=>button('Light').click());await act(async()=>button('Story').click());await settle();
+  expect(renderShareCard).toHaveBeenLastCalledWith(expect.objectContaining({appearance:'light',format:'portrait'}));
 });
 it('edits only the card and never renders private evidence or the hidden name',async()=>{
   await mount();await settle();await type('My card words');await settle();
