@@ -56,7 +56,9 @@ it('asks what is closer, takes the answer in the bar, and shows the new reading 
   const notQuite = [...document.querySelectorAll<HTMLButtonElement>('.waka-line-more [role="menuitem"]')].find(b => b.textContent === 'Not quite');
   expect(notQuite, 'the ⋯ does not offer Not quite').toBeTruthy();
   await act(async () => notQuite!.click()); await settle();
-  expect(bubble()).toContain('What’s closer?');
+  /* 2026-12-28: asked once, by the field; the line being corrected stays to be looked at */
+  expect(bubble()).toContain('You keep saving ways out.'); expect(bubble()).not.toContain('What’s closer?');
+  expect(world.container.querySelector('.waka-reading-old')).toBeNull();
   const field = world.container.querySelector<HTMLInputElement>('.waka-home-bar-answer-field');
   expect(field, 'the bar did not become the answer box').not.toBeNull();
   await act(async () => {

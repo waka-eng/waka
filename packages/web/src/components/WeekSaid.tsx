@@ -181,7 +181,7 @@ export function WeekSaid({ cohortId, profileId, locale, first = null, from = fal
     </div>
     {/* Null while the line is still being asked for; a page with nothing left to be of is gone. */}
     {from && onBack && (opened || !known) ? createPortal(<LinePage key={line} arrives content={opened && { id: opened.id, line: opened.body, saves: opened.saves.map((save) => ({ id: save.id, words: save.text })) }}
-      locale={locale} onOpen={(id) => onOpenSave?.(id, line)} onBack={onBack} />, document.body) : null}
+      locale={locale} onOpen={(id) => onOpenSave?.(id, line)} gesture={line} onBack={onBack} />, document.body) : null}
     </>
   );
 }

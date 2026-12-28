@@ -86,8 +86,7 @@ it('sends nothing unless the reading itself says the server keeps it', async () 
   };
   expect(await read({})).toBe(false);
   expect(await read({ lineReports: true })).toBe(true);
-  /* a line is opened by its page (2026-12-28; it was the bubble that opened) */
-  expect(readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../src/pages/Home.tsx'), 'utf8')).toMatch(/if \(page\.id === shownLead\?\.id\) lineOpened\(\);/);
+  /* that home's own line, pressed, says it was opened: `home-line-held.test.tsx` */
   /* home hands the hook no scope without it, and no scope sends nothing (above) */
   const home = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../src/pages/Home.tsx'), 'utf8');
   expect(home).toMatch(/useLineMet\(offline \|\| standingAsAgent \|\| !topOfMind\?\.lineReports \? null :/);

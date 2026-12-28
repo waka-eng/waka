@@ -16,7 +16,7 @@ import type {
   TopOfMindSynthesisResult,
 } from './model-provider.js';
 import { asksOrOffers } from '../../../web/src/lib/line-asks.js';
-import { sameThought } from '../../../web/src/lib/same-thought.js';
+import { readingWords, sameStem } from '../../../web/src/lib/same-thought.js';
 
 /** Candidate readings written per refresh before the judge chooses. */
 export const TOP_OF_MIND_CANDIDATES = 2;
@@ -39,6 +39,18 @@ export const LINE_FLOOR = 3;
  * a second scorer gave the same quality of line half a point less on every
  * criterion, and the cut-off silenced most of it. The total only ranks. */
 export const lineTotal = (scores: Record<TopOfMindJudgeCriterion, number>) => Object.values(scores).reduce((sum, value) => sum + value, 0);
+
+/** Whether two lines are about the same thing: nearly half of the shorter
+ * one's own words are in the other. Two lines a person reads one after the
+ * other must be two thoughts. */
+export const SAME_THOUGHT_SHARE = 0.45;
+export function sameThought(a: string, b: string): boolean {
+  const [left, right] = [a, b].map(text => [...new Set(readingWords(text))]) as [string[], string[]];
+  const [short, long] = left.length <= right.length ? [left, right] : [right, left];
+  if (!short.length) return true;
+  return short.filter(word => long.some(other => sameStem(word, other))).length / short.length >= SAME_THOUGHT_SHARE;
+}
+
 /** Good enough on each, and a sentence someone would say and get in one
  * reading: the second is not traded against anything (founder, 2026-12-28). */
 export const clearsFloor = (verdict: { scores: Record<TopOfMindJudgeCriterion, number>; readsOnce?: boolean }) =>

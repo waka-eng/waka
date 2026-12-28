@@ -3,8 +3,9 @@
  *
  * Founder, of a question with the same question in other words under it: "저걸
  * 왜 눌러야 되는지 사실 감이 안 잡히거든." The API already kept two such lines out
- * of one reading; the page a line opens now asks it of the question under the
- * line (`askBeyond`), so the check lives here and both import it (as `line-asks` is).
+ * of one reading (`sameThought`, `top-of-mind-harness.ts`); the page a line opens
+ * now asks it of the question under the line (`askBeyond`), so what a line's own
+ * words are lives here and both import it (as `line-asks` is).
  */
 
 /* SPECIFIC OR SILENT (insight goal, phase 2): words that carry no particular
@@ -78,27 +79,19 @@ export function sameStem(left: string, right: string): boolean {
   return LATIN_INFLECTIONS.has(longRest) || longRest.length <= 2;
 }
 
-/** Whether two lines are about the same thing: nearly half of the shorter
- * one's own words are in the other. Two lines a person reads one after the
- * other must be two thoughts. */
-export const SAME_THOUGHT_SHARE = 0.45;
-export function sameThought(a: string, b: string): boolean {
-  const [left, right] = [a, b].map(text => [...new Set(readingWords(text))]) as [string[], string[]];
-  const [short, long] = left.length <= right.length ? [left, right] : [right, left];
-  if (!short.length) return true;
-  return short.filter(word => long.some(other => sameStem(word, other))).length / short.length >= SAME_THOUGHT_SHARE;
-}
+/** Share of the longer line's own words found in the other at which one is the other said again. */
+const REWORDED_SHARE = 0.45;
 
 /** Whether a question under a line is that line again in other words. Stricter
- * than `sameThought`, which keeps apart two lines read one after the other: a
+ * than the API's `sameThought`, which keeps apart two lines read one after the other: a
  * next question is ABOUT its line, so naming its subject is what it should do
  * ("You guard your evenings." "What are the evenings for?"). It is the line
  * again when nearly half of the LONGER one is in the other, by two words or more. */
-export function rewords(line: string, ask: string): boolean {
+function rewords(line: string, ask: string): boolean {
   const [a, b] = [line, ask].map(text => [...new Set(readingWords(text))]) as [string[], string[]];
   const shared = b.filter(word => a.some(other => sameStem(word, other))).length;
   if (shared === a.length && shared === b.length) return true;
-  return shared >= 2 && shared / Math.max(a.length, b.length) >= SAME_THOUGHT_SHARE;
+  return shared >= 2 && shared / Math.max(a.length, b.length) >= REWORDED_SHARE;
 }
 
 /** The first of their next questions that is not the line over it said again. */

@@ -17,11 +17,12 @@
  * (`helpers/canvas-stub`). The page, the bar and the bubble are the shipped ones.
  */
 import { act } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, pressHomeBar, VIEWER_ID, type MountedWorld } from './helpers/render-home';
 import { answerHunch, fetchHunch } from '../src/lib/api';
+import { noteChatOn } from '../src/lib/chat-subjects';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [
   { id: 'river', text: 'Walked home the long way to hear the river.', daysAgo: 1 },
@@ -41,8 +42,8 @@ vi.mock('../src/lib/auth-context', async (original) => {
   return { ...await original<typeof import('../src/lib/auth-context')>(), useOptionalAuth: () => session, useAuth: () => session };
 });
 
-let world: MountedWorld | undefined, location: ReturnType<typeof useLocation>;
-function Where() { location = useLocation(); return null; }
+let world: MountedWorld | undefined, location: ReturnType<typeof useLocation>, navigate: NavigateFunction;
+function Where() { location = useLocation(); navigate = useNavigate(); return null; }
 beforeAll(() => { installCanvasStub(); setViewport(390, 844); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 beforeEach(() => {
   localStorage.clear(); vi.mocked(answerHunch).mockClear();
@@ -65,7 +66,9 @@ it('says the hunch before any reading, and Not quite takes the answer in the bar
   expect(bubble()).toContain('Two of your saves are about leaving somewhere. Am I close?');
   expect(act_('Yes') ?? act_('Not quite'), 'the guess still asks to be marked').toBeUndefined();
   await more(); await act(async () => row_('Not quite')!.click()); await settle();
-  expect(bubble()).toContain('What’s closer?');
+  /* 2026-12-28: asked once, by the field; the line being corrected stays to be looked at */
+  expect(bubble()).toContain('Two of your saves are about leaving somewhere. Am I close?'); expect(bubble()).not.toContain('What’s closer?');
+  expect(world.container.querySelector('.waka-reading-old')).toBeNull();
   const field = world.container.querySelector<HTMLInputElement>('.waka-home-bar-answer-field');
   expect(field, 'the bar did not become the answer box').not.toBeNull();
   await act(async () => {
@@ -81,6 +84,31 @@ it('says the hunch before any reading, and Not quite takes the answer in the bar
   await settle(1000);
   expect(bubble(), 'the new hunch did not take its place').toContain('You keep saving places with room to grow. Am I close?');
   expect(world.container.querySelector('.waka-reading-old')).toBeNull();
+});
+
+it('gives the words back when the correction of a guess does not go', async () => {
+  vi.mocked(answerHunch).mockRejectedValueOnce(new Error('down'));
+  world = await mountWorld(FACTS); await settle();
+  await more(); await act(async () => row_('Not quite')!.click()); await settle();
+  const field = () => world!.container.querySelector<HTMLInputElement>('.waka-home-bar-answer-field');
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), 'Room to grow.'); field()!.dispatchEvent(new Event('input', { bubbles: true })); });
+  await act(async () => world!.container.querySelector<HTMLFormElement>('.waka-home-bar-answer')!.requestSubmit()); await settle();
+  expect(field()?.value).toBe('Room to grow.');
+  expect(world.container.querySelector('.waka-home-bar-notice')?.textContent).toContain('Couldn’t send');
+  expect(bubble()).not.toContain('Rethinking');
+});
+
+/* A chat begun on the guess, and Back to its page (review, 2026-12-28): the
+   page was the copy it was opened with, so it asked again and began a second. */
+it('goes on with the chat begun on a guess when its page is come back to', async () => {
+  HUNCH.now = { ...HUNCH.now!, asks: ['Where was I trying to go?'] };
+  world = await mountWorld(FACTS, { routerTools: <Where /> }); await settle();
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click()); await settle();
+  expect(world.container.querySelector('.waka-line-ask')?.textContent).toBe('Where was I trying to go?');
+  noteChatOn(VIEWER_ID, HUNCH.now!.body, 'begun-chat');
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.waka-over--line [data-ground-save]')!.click()); await settle();
+  await act(async () => navigate(-1)); await settle();
+  expect(world.container.querySelector('.waka-line-ask')?.textContent).toBe('Keep talking');
 });
 
 /* AN EARLY GUESS (founder, 2026-12-26): before there is a top of mind, home

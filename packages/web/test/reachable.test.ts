@@ -45,6 +45,7 @@ import { evidence } from "./helpers/code-only";
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "../src");
 const TEST = resolve(dirname(fileURLToPath(import.meta.url)), "..", "test");
 const TOOLS = resolve(dirname(fileURLToPath(import.meta.url)), "../../../tools");
+const API = resolve(dirname(fileURLToPath(import.meta.url)), "../../api/src");
 
 /**
  * THE CEILING, AND IT IS A NUMBER TO BE LOWERED.
@@ -110,6 +111,14 @@ function inwardOnly(): string[] {
   const everywhere = new Map<string, string>();
   for (const path of [...src, ...sources(TEST), ...sources(TOOLS)]) {
     everywhere.set(path, evidence(readFileSync(path, "utf8")));
+  }
+  /* THE API IS A CALLER ONLY WHERE IT SAYS SO (2026-12-28): a few pure files
+     in `lib` are imported by it (`line-asks`, `same-thought`). What counts is
+     the import itself, never the rest of the file, so a name the API happens
+     to share with an export here props nothing up. */
+  for (const path of sources(API)) {
+    const taken = [...readFileSync(path, "utf8").matchAll(/^(?:import|export) \{[^}]*\} from ['"][./]+web\/src\/[^'"]+['"];$/gm)].map((line) => line[0]);
+    if (taken.length) everywhere.set(path, taken.join("\n"));
   }
   const found: string[] = [];
   for (const path of src) {

@@ -3,8 +3,7 @@
  * WHAT THIS MOCKS, AND WHY: the model provider, with recorded replies. No
  * live model is called; the harness's choices are pure given those replies. */
 import { describe, expect, it, vi } from 'vitest';
-import { changeAngleRuns, ReadingCallBudget, ReadingCallBudgetError, TOP_OF_MIND_MAX_MODEL_CALLS, writeReading } from './top-of-mind-harness.js';
-import { sameThought } from '../../../web/src/lib/same-thought.js';
+import { changeAngleRuns, ReadingCallBudget, ReadingCallBudgetError, sameThought, TOP_OF_MIND_MAX_MODEL_CALLS, writeReading } from './top-of-mind-harness.js';
 import type { TopOfMindJudgeInput, TopOfMindJudgeResult, TopOfMindSynthesisInput, TopOfMindSynthesisResult } from './model-provider.js';
 
 const input: TopOfMindSynthesisInput = { profileId: 'p', preferredLocale: 'en-US', provisional: false,

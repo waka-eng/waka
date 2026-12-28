@@ -171,7 +171,7 @@ describe('what home says first, and what comes after', () => {
   });
   it('with only questions, one still leads, and has no Top of Mind over it', () => {
     expect(ids([ASKS, MORE])).toEqual(['asks', ['more']]);
-    expect(source('pages/Home.tsx')).toMatch(/asksOrOffers\(shownLead\.body\) \? null : <span className="jar-char-bubble-of">\{say\(.worldTopOfMind.\)\}/);
+/* that nothing calls it the top of mind is seen in `home-line-held.test.tsx` */
   });
 });
 

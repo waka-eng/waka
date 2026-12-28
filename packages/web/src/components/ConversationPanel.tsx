@@ -335,7 +335,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
     if(pending?.pending&&next.messages.some(message=>message.id===pending.id)){
       try{if(receipt.current){clearConversationDraft(receipt.current);clearDraftLineage(scope,receipt.current.key);}}catch{setStorageFailed(true);}
       receipt.current=undefined;draftRef.current=null;setDraft(null);setError(null);
-      if(!id){const about=requestedOpener?.selection?.source;if(about)noteChatOn(scope.profileId,about.kind==='top_of_mind_entry'?requestedOpener!.selection!.text:about.id,next.id);onCreated?.(next);onChoose(next.id);}
+      if(!id){const about=requestedOpener?.selection?.source;if(about)noteChatOn(scope.profileId,about.kind==='top_of_mind_entry'||about.kind==='inspiration'&&about.hunch?requestedOpener!.selection!.text:about.id,next.id);onCreated?.(next);onChoose(next.id);}
     }
   };
   const reply=useConversationReply(scope.profileId,id,Boolean(conversation?.generationEnabled),conversation?.revision??0,observe,conversation?.messageWindowStart);

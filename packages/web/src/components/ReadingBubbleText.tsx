@@ -13,13 +13,17 @@ export interface BubbleRow { label: string; run: () => void; /** It opens a chat
  * page (`LinePage`), where what it came from, the next question and every
  * answer to it are; a press on the words does the same. Nothing opens in the
  * bubble or under it. A sentence that asks is itself the question: its row
- * goes to the chat.
+ * goes to the chat, and its words still open the page, named for where they go
+ * (review, 2026-12-28: a question had no page, so it could not be corrected).
  *
  * REPLACES the question with ⋯ at its end and the cards it opened (earlier
  * the same day), the accordion before that, and the row of words before that.
  */
-export function ReadingBubbleText({ text, locale, row, onWhole }: {
+export function ReadingBubbleText({ text, locale, row, page, onWhole }: {
   text: string; locale: SupportedLocale; row?: BubbleRow;
+  /** What a press on the words opens, when the row goes elsewhere (a line that
+      asks: its row answers it, its words open where it came from). */
+  page?: BubbleRow;
   /** A line with no row of its own, too long for its slot: opens the whole of it. */
   onWhole?: () => void;
 }) {
@@ -41,11 +45,14 @@ export function ReadingBubbleText({ text, locale, row, onWhole }: {
     return () => { node.removeEventListener('scroll', check); observer?.disconnect(); };
   }, [text]);
   const shown: BubbleRow | undefined = row ?? (onWhole && moreBelow ? { label: t(locale, 'worldLineWhole'), run: onWhole } : undefined);
-  const opens = shown && !shown.disabled ? shown.run : undefined;
+  const opens = page?.run ?? (shown && !shown.disabled ? shown.run : undefined);
+  /* The row already says where the words go, unless it goes to the chat. */
+  const own = page && shown?.chat ? page : undefined;
   return <>
     <span className="waka-reading-preview">
-      <span ref={words} className="jar-char-bubble-reading" role="region" aria-label={t(locale, 'worldNowTitle')} data-more={moreBelow ? '' : undefined}
-        data-opens={opens ? '' : undefined} tabIndex={-1}
+      <span ref={words} className="jar-char-bubble-reading" role={own ? 'button' : 'region'} aria-label={own ? `${text} ${own.label}` : t(locale, 'worldNowTitle')} data-more={moreBelow ? '' : undefined}
+        data-opens={opens ? '' : undefined} tabIndex={own ? 0 : -1}
+        onKeyDown={own ? event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); own.run(); } } : undefined}
         /* Words being selected are not a press. */
         onClick={opens ? () => { if (!window.getSelection?.()?.toString()) opens(); } : undefined}><BreathWords text={text} /></span>
     </span>

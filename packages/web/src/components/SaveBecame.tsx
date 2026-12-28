@@ -89,8 +89,9 @@ function Linked({ of, link, profileId, locale, onOpen, still }: { of: string; li
  * until the words stand, so nothing moves under them (2026-12-28).
  *
  * What a save says the moment it is made is home's bubble (`lib/kept-bubble`).
- * WHILE IT IS BEING DRAWN it says so in the words that bubble waits in
- * (founder, 2026-12-28: "이 과정이 대체 뭘 위한 과정인지가 너무 뭐가 없어서").
+ * WHILE IT IS BEING DRAWN it says that, and nothing about looking for another
+ * one: no search runs then (founder, 2026-12-28: "이 과정이 대체 뭘 위한 과정인지가
+ * 너무 뭐가 없어서").
  */
 export function SaveBecame({ id, profileId, locale, onOpen, stands = true, pictures }: { id: string; profileId: string | null; locale: SupportedLocale; onOpen?: (id: string) => void; /** False while the page's own words are not there yet. */ stands?: boolean;
   /** Their own page of it: what a line or a principle in the drawing opens, and the chat its question begins. */ pictures?: { open?: (from: DrawnFrom) => void; ask?: (sentence: string, question: string, /** The sentence is the drawing's, not what WAKA wrote of it. */ drawn: boolean) => void } }) {
@@ -132,7 +133,7 @@ export function SaveBecame({ id, profileId, locale, onOpen, stands = true, pictu
         onAsk={onOpen && pictures?.ask ? () => pictures.ask!(drawing.sentence, drawing.question, true) : undefined} />
         : read.thought ? <p className="waka-back-reading-line" data-line lang={textLang(read.thought)}>{read.thought}</p> : null}
       {/* Nothing of WAKA's to stand in its place meanwhile: its lights, as wherever it is looking. */}
-      {drawn.making && !read.thought && !(link && !alone) ? <p className="waka-back-reading-line waka-saved-looking" role="status">{say('worldBubbleComparing')}<span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span></p> : null}
+      {drawn.making && !read.thought && !(link && !alone) ? <p className="waka-back-reading-line waka-saved-looking" role="status">{say('worldDrawingTry')}<span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span></p> : null}
       {link && !alone ? <Linked of={id} link={link} profileId={profileId} locale={locale} onOpen={onOpen} still={!onOpen} /> : null}
       {next ? <button type="button" className="waka-drawing-ask" data-invites="chat" onClick={() => next.ask(next.said, next.asks, false)}>{next.label}</button> : null}
       {close.length ? (

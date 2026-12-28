@@ -108,18 +108,8 @@ describe('a chat act stands only under a thought, in the words of its next move 
     for(const key of ['worldCompanionChatPrompt','worldCompanionPrinciplesPrompt','worldSayFrontier1','worldSayFrontier2','worldSayWarm1','worldSayWarm2']){
       expect(en,key).not.toHaveProperty(key);expect(ko,key).not.toHaveProperty(key);expect(home).not.toContain(key);expect(simulation).not.toContain(key);}
   });
-  it('after a save, "Saved" alone offers no chat',()=>{
-    const at=home.indexOf(") : charSay === say('worldBubbleKept') ? (");expect(at).toBeGreaterThan(-1);
-    const branch=home.slice(at,home.indexOf(") : charSay !== ''",at));
-    /* 2026-12-28, later the same day: a thought brings the person's own next
-       question (`next`), and only then is there an act, in its words. */
-    expect(branch).toMatch(/keptReaction && keptAsks\?\.length && visibleInspiration && !offline \? \(/);
-    /* the thought asks: the row answers it. It states: the row is their next question. Never two questions in one bubble. */
-    expect(branch).toMatch(/label: asks \? say\('worldLineAnswer'\) : keptAsks\[0\]!/);
-    /* with an earlier one to go and see, the one row goes there, and the question is on that page */
-    expect(branch).toMatch(/keptLink \? <BubbleFoot row=\{keptLink\.again \?/);
-    expect(branch).toMatch(/\) : null\s*$/);
-  });
+  /* 'after a save, "Saved" alone offers no chat', and what does stand there, are pressed in
+     `kept-bubble.test.tsx` (2026-12-28; it read the source here). */
 });
 
 describe('the chat already begun on a line is the one a press goes back to',()=>{
@@ -128,14 +118,8 @@ describe('the chat already begun on a line is the one a press goes back to',()=>
     noteChatOn('p',LINE,'begun');expect(chatOnSubject('p',LINE,'read')).toBe('begun');expect(chatOnSubject('q',LINE)).toBeNull();
     forgetChat('begun');expect(chatOnSubject('p',LINE)).toBeNull();
   });
-  it('home asks for it before it opens a new one',()=>{
-    const line=home.slice(home.indexOf('const entryLine ='),home.indexOf('const guessLine ='));
-    expect(line).toMatch(/const chat = chatOnEntryNow\(entry\), next = nextAsks\(entry\)\[0\];/);
-    expect(line).toMatch(/ask: chat \? goOn\(chat\) : next \? \{ label: next, run: \(\) => chatOnEntry\(entry, next\) \} : undefined/);
-    expect(home).toMatch(/const goOn = \(chat: string\) => \(\{ label: say\('worldKeepTalking'\), run: \(\) => \{[^}]*openTalk\(chat\); \} \}\)/);
-    /* a line that itself asks, too */
-    expect(home).toMatch(/asksOrOffers\(entry\.body\)\) return offline \? undefined : \{ chat: true, disabled: talking, \.\.\.\(chat \? goOn\(chat\)/);
-  });
+  /* That home goes back to it, from the line's row and from its page, is pressed in
+     `home-line-held.test.tsx` (2026-12-28; it read the source here). */
 });
 
 describe('the gone state, when it honestly happens',()=>{

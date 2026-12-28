@@ -32,7 +32,7 @@ import { HomeActionIcon } from './HomeActionIcon';
 import { LineMore, type LineAct } from './LineMore';
 import type { ReadingDetailActions } from './ReadingDetails';
 import { SavedPhoto } from './SavedPhoto';
-import { SurfaceHeader } from './SurfaceHeader';
+import { SurfaceHeader, useNativeBack } from './SurfaceHeader';
 
 const ReadingDetails = lazy(() => import('./ReadingDetails'));
 
@@ -63,16 +63,19 @@ export interface LineContent {
   confirm?: ReactNode;
 }
 
-export function LinePage({ content, arrives, locale, asking, onOpen, onBack }: {
+export function LinePage({ content, arrives, locale, asking, gesture = null, onOpen, onBack }: {
   /** Null while the line it names is still being read. */
   content: LineContent | null;
   /** Opened just now, not come back to: the light comes once. */
   arrives?: boolean;
   locale: SupportedLocale; asking?: boolean; onOpen: (id: string) => void; onBack: () => void;
+  /** Its address, for the platform's own back (`useNativeBack`). */
+  gesture?: string | null;
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const [editing, setEditing] = useState<{ text: string; details: ReadingDetailActions } | null>(null);
   const [once] = useState(arrives);
+  useNativeBack(onBack, gesture);
   const saves = eachOnce(content?.saves ?? []), pair = saves.length === 2;
   const edit = content?.edit;
   const acts: readonly LineAct[] = content?.field ? [] : content && edit ? [

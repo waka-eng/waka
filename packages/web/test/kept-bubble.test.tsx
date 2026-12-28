@@ -409,6 +409,32 @@ it('a thought with a next question of its own offers more, and the press says th
   const page = world.container.textContent ?? ''; expect(page).toContain(thought); expect(page).toContain(asks[0]);
 });
 
+it('a thought that asks is answered: its one row is Answer, and their other question is not one more to read', async () => {
+  vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'ready', outcome: null, link: null, thought: 'Who taught you to mend?', asks: ['What would I mend next?'], ask: null });
+  world = await mountWorld(FACTS); await settle();
+  await saveWords('Glued the chair myself.');
+  await settle(50, 6);
+  expect(bubble()).toContain('Who taught you to mend?');
+  expect([...world.container.querySelectorAll('.jar-char-bubble-act')].map(act => act.textContent)).toEqual(['Answer']);
+});
+
+/* NOTHING IS LOOKED FOR WITHOUT A NETWORK (review, 2026-12-28), so nothing says it is. */
+it('stops saying it is looking when the network goes, and is "Saved"', async () => {
+  vi.mocked(fetchSaveReaction).mockReset().mockResolvedValueOnce({ phase: 'pending' }).mockResolvedValue({ phase: 'pending', candidates: [EARLIER, OTHER] });
+  world = await mountWorld(FACTS); await settle();
+  await saveWords('Glued the chair myself.');
+  await settle(10, 1); await settle(100, 5);
+  expect(bubble()).toBe('Saved.\nLet me see what it connects to.');
+  const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  try {
+    await act(async () => { window.dispatchEvent(new Event('offline')); });
+    expect(bubble()).toBe('Saved');
+    expect(world.container.querySelector('.jar-char-bubble-thinking')).toBeNull();
+    /* "SAVED" OFFERS NO CHAT (founder, 2026-12-28): there is no thought of WAKA's to talk about. */
+    expect(acts(), 'a chat stood under a bare "Saved"').toEqual([]);
+  } finally { online.mockRestore(); }
+});
+
 /* THE LIGHTS SAY WHAT THEY ARE DOING (the same day: "the light should make
    clear what its trying to do"): once there are earlier saves to go through,
    the three lights. The looking ends in a save: here the nearest one alone,

@@ -67,7 +67,7 @@ it("an opened save shows the same link as any earlier save: the payoff is the mo
   expect(vi.mocked(markReactionSaid)).not.toHaveBeenCalled();
 });
 
-it.each([["ko-KR", "이어지는 게 있는지 찾아볼게요."], ["en-US", "Let me see what it connects to."]] as const)("while its drawing is made, an opened save says what the lights are for, in home's words (%s)", async (locale, words) => {
+it.each([["ko-KR", "그림으로 그려 볼게요."], ["en-US", "Let me try drawing it."]] as const)("while its drawing is made, an opened save says what the lights are for, and not that it looks for another (%s)", async (locale, words) => {
   DRAWING.making = true;
   vi.mocked(fetchSaveReaction).mockResolvedValue({ phase: "none" });
   await act(async () => root.render(<SaveBecame id="now" profileId="p1" locale={locale} onOpen={() => {}} pictures={{}} />));
