@@ -14,15 +14,22 @@
  *              sentence, and the no still stands on it.
  *   owner      only the profile's own feedback on its own signal is read.
  *
- * NOT USED by home's reading, on purpose: it lowers a refused signal and does
- * not remove it (`SELECTION_DISPUTED_MULTIPLIER`, and its reasons there).
+ * HOME'S READING lowers a refused signal and does not remove it, on purpose:
+ * the inspirations under it may still say something else
+ * (`SELECTION_DISPUTED_MULTIPLIER`). What it may not do is say the refused
+ * sentence (decided 2026-12-28): a new line that is one, or a paraphrase of
+ * one, is refused in code, and a standing line that IS one is no longer said
+ * (`hidden-lines.ts`). Both read `refusedStatements`, and a yes lifts both.
  *
  * WHAT HAPPENS TO A PRINCIPLE ALREADY STANDING ON ONE: it loses its support
  * (`personalPrincipleSupportCurrent`), as for any support that goes. The
  * person's own words stay, marked; a sentence WAKA wrote leaves view and
  * the row is kept, so a yes brings it back.
  */
-import { sql, type SQL } from 'drizzle-orm';
+import { and, eq, sql, type SQL } from 'drizzle-orm';
+
+import { signals } from '../db/index.js';
+import type { getDb } from './db.js';
 
 /** Letters and digits only: what is left when spacing, case and punctuation do not count. */
 const plainWords = (text: SQL) => sql`regexp_replace(lower(normalize(${text}, NFKC)), '[[:space:][:punct:]]', '', 'g')`;
@@ -37,6 +44,11 @@ export function signalRefused(signalName = 'signals') {
           WHERE said.profile_id = verdict.profile_id AND said.signal_id = verdict.target_id AND said.created_at <= verdict.created_at
           ORDER BY said.created_at DESC, said.id DESC LIMIT 1))
     ORDER BY verdict.created_at DESC, verdict.id DESC LIMIT 1), false)`;
+}
+
+/** The sentences of this profile's own patterns they said no to, as they stand. Compared in code only, never sent. */
+export async function refusedStatements(db: Pick<ReturnType<typeof getDb>, 'select'>, profileId: string): Promise<string[]> {
+  return (await db.select({ statement: signals.statement }).from(signals).where(and(eq(signals.profileId, profileId), signalRefused()))).map(row => row.statement);
 }
 
 /** Whether a principle row cites a pattern its owner said no to. */

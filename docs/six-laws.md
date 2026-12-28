@@ -2875,6 +2875,11 @@ its saves, a refused one included; it no longer can. What stood on it is not del
 own words stay and are marked, WAKA's sentence leaves view and comes back with a yes. Home's
 reading still only lowers it, on purpose. Held by `signal-refusal.db`.
 
+The same no, on home (decided 2026-12-28): the refused pattern could still come back as a
+line, because only the prompt said not to. Code refuses it now, and a line already standing
+that is that sentence stops being said at the no. The inspirations under it may still say
+something else. Held by `person-answers.db` 10 and `hidden-lines.db`.
+
 The same audit: **a correction was never answered.** They typed what was closer, and about
 seventeen seconds later the line was about something else; where no new line came, the one
 they had just put right was said again after a minute and a half. The writer had read their

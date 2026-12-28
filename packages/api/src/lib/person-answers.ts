@@ -150,6 +150,24 @@ export function paraphrasesRefusedLine(text: string, refused: readonly string[])
   });
 }
 
+const DENIES = /\b(?:not|never|no|nor|cannot)\b|n['’]t\b|않|못|안 /u;
+/**
+ * THE SAME SENTENCE, pure: the same wording, or every concrete word of each
+ * in the other. A pattern is written "가까워진다" and home says "가까워져요":
+ * that is one sentence and not a resemblance. A line that adds a word of its
+ * own, or denies what the other says, is another one. Strict on purpose: it
+ * takes a standing line off home, where the gate above only refuses a new one.
+ */
+export function isTheSameSentence(text: string, lines: readonly string[]): boolean {
+  const key = answerLineKey(text), words = [...new Set(readingWords(text))];
+  return lines.some(line => {
+    if (answerLineKey(line) === key) return true;
+    const own = [...new Set(readingWords(line))], within = (a: string[], b: string[]) => a.every(word => b.some(other => sameStem(word, other)));
+    return Math.min(words.length, own.length) >= REFUSED_PARAPHRASE_MIN_SHARED && within(words, own) && within(own, words)
+      && DENIES.test(text.toLowerCase()) === DENIES.test(line.toLowerCase());
+  });
+}
+
 /**
  * TRUE WHEN `text` ONLY SAYS THEIR OWN CORRECTION BACK (first-week audit,
  * 2026-12-28). Measured on the new line's own concrete words, so a line that

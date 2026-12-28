@@ -117,6 +117,26 @@ it('says a line they put right to nobody else, and gives home their words for it
   expect(sent.topOfMind.entries).toMatchObject([{ body: NEW, closer: 'The garden is the part I choose.' }]);
 });
 
+it('stops saying a standing line that is the pattern they said no to, at once and everywhere, until a yes', async () => {
+  bar.since = new Date(Date.now() + HOUR);
+  const who = await person(), LINE = 'Your attention to the watered garden, before breakfast again.';
+  const id = await reading(who, LINE, ago(2));
+  const said = async () => ({ home: (await home(who.session())).lines.includes(LINE), page: (await publicPage(who)).includes(LINE),
+    ahead: (await liveLinesHome(t.db as never, who.profileId, 3)).some(row => row.text === LINE) });
+  const answer = (value: 'true' | 'not_true') => createFeedbackForProfile(t.db as never, { profileId: who.profileId, targetType: 'signal', targetId: who.signalIds[1]!, value });
+  const EVERYWHERE = { home: true, page: true, ahead: true };
+  expect(await said()).toEqual(EVERYWHERE);
+  await answer('not_true');
+  expect(await said()).toEqual({ home: false, page: false, ahead: false });
+  expect(await t.sql`SELECT 1 FROM top_of_mind_entries WHERE id=${id}`, 'it was deleted').toHaveLength(1);
+  await answer('true');
+  expect(await said()).toEqual(EVERYWHERE);
+  /* One they kept is theirs. */
+  await answer('not_true');
+  await t.sql`UPDATE top_of_mind_entries SET pinned_at=now() WHERE id=${id}`;
+  expect(await said()).toEqual(EVERYWHERE);
+});
+
 it('does not say a line that points at what it never named, whenever it was written', async () => {
   const who = await person(); await reading(who, '코딩 스터디보다 여기 그 방을 여는 게 먼저일지도 몰라요.', new Date());
   expect((await home(who.session())).lines).toEqual([]);

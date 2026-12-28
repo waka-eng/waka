@@ -38,7 +38,7 @@ afterAll(async () => { await getDb().$client.end(); await t?.cleanup(); });
 interface Person { profileId: string; saves: Record<string, string>; signals: Record<string, string> }
 let sequence = 0;
 /** One person: a teacher with three threads of three saves each. */
-async function teacher(locale = 'en-US'): Promise<Person> {
+async function teacher(locale = 'en-US', teach = 'Attention to how essays are graded.'): Promise<Person> {
   const [account] = await t.sql`INSERT INTO accounts(email) VALUES (${`answers-${sequence++}@example.test`}) RETURNING id`;
   const [profile] = await t.sql`INSERT INTO profiles(account_id,type,name,preferred_locale) VALUES (${account.id},'human','Teacher',${locale}) RETURNING id`;
   const who: Person = { profileId: profile.id as string, saves: {}, signals: {} };
@@ -61,7 +61,7 @@ async function teacher(locale = 'en-US'): Promise<Person> {
   await addSave('run1', '2026-08-20', 'Ran ten kilometres before school. Legs heavy, head clear.');
   await addSave('run2', '2026-09-01', 'Long run along the river, new shoes.');
   await addSave('run3', '2026-09-15', 'Rain run. Nobody else on the trail.');
-  await addSignal('teach', 'Attention to how essays are graded.', ['rubric', 'class1', 'class2']);
+  await addSignal('teach', teach, ['rubric', 'class1', 'class2']);
   await addSignal('family', 'Attention to how his family shows care.', ['home', 'leftovers', 'sunday']);
   await addSignal('run', 'Running as the clear part of the day.', ['run1', 'run2', 'run3']);
   await t.sql`UPDATE signal_evidence e SET material_revision=v.personal_revision FROM inspiration_revisions v
@@ -384,6 +384,38 @@ it('4. a new lead that says a refused line again is refused in code and repaired
     expect((await liveLead(me))!.body).toBe(RUN_LEAD);
     expect(await t.sql`SELECT 1 FROM top_of_mind_entries e JOIN top_of_minds a ON a.id=e.top_of_mind_id
       WHERE a.profile_id=${me.profileId} AND e.body=${HOME_AGAIN}`, 'a paraphrase of a refused line was stored').toHaveLength(0);
+  });
+});
+
+it('10. a pattern they said no to does not come back as a line, a different line from the same saves does, and a yes lifts it', async () => {
+  const sentence = 'The rubric asks every essay what a filled glass says.', me = await teacher('en-US', sentence), other = await teacher('en-US', sentence), AGAIN = 'What a filled glass says is what your rubric asks every essay.';
+  const answer = async (who: Person, value: 'true' | 'not_true') => createFeedbackForProfile(t.db as never, { profileId: who.profileId, targetType: 'signal', targetId: who.signals.teach!, value });
+  const stored = async (who: Person) => (await t.sql`SELECT e.body FROM top_of_mind_entries e JOIN top_of_minds a ON a.id=e.top_of_mind_id WHERE a.profile_id=${who.profileId}`).map(row => row.body as string);
+  const again = (who: Person) => recordedProvider(who, input => input.revision ? HOME_LEAD : AGAIN);
+  await quiet(async info => {
+    await answer(me, 'not_true');
+    const mine = again(me);
+    await refresh(me, mine);
+    expect(mine.synthesizeTopOfMind.mock.calls.some(([call]) => call.revision?.reasons.join(' ').includes('said no to'))).toBe(true);
+    expect(assessment(info).rejected.checks_refused_line).toBeGreaterThan(0);
+    expect(assessment(info).modelCalls.total).toBeLessThanOrEqual(TOP_OF_MIND_MAX_MODEL_CALLS);
+    expect(await stored(me)).not.toContain(AGAIN);
+    const lead = (await liveLead(me))!;
+    expect(lead.body, 'a different line was refused with it').toBe(HOME_LEAD);
+    expect((lead.ground_save_ids as string[]).includes(me.saves.rubric!), 'it is not from a save under the refused pattern').toBe(true);
+    /* Somebody else's no is not this person's. */
+    await refresh(other, again(other));
+    expect((await liveLead(other))!.body).toBe(AGAIN);
+    /* They changed their mind. */
+    await answer(me, 'true');
+    await t.sql`DELETE FROM top_of_minds WHERE profile_id=${me.profileId}`;
+    await refresh(me, again(me));
+    expect((await liveLead(me))!.body).toBe(AGAIN);
+    /* No again, with that very line standing: handed back unchanged, it is refused too. */
+    await answer(me, 'not_true');
+    await refresh(me, recordedProvider(me, input => input.revision ? RUN_LEAD : AGAIN), new Date(now.getTime() + DAY));
+    expect((await liveLead(me))!.body).not.toBe(AGAIN);
+    expect(assessment(info).rejected.checks_refused_line).toBeGreaterThan(0);
   });
 });
 
