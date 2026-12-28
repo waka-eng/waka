@@ -1816,6 +1816,7 @@
    moves nothing; the picture then takes their place, last in the talk. */
 .chat-page[data-paper] .chat-picture { min-width: 0; width: 100%; margin: var(--sp-8) 0 0; }
 .chat-page[data-paper] .chat-message:has(> .chat-picture > .waka-drawing) { width: 100%; max-width: 100%; }
+.chat-page[data-paper] .chat-picture:focus { outline: none; }
 .chat-page[data-paper] .chat-picture:has(> .waka-drawing) { margin-top: var(--sp-22); }
 .chat-page[data-paper] .chat-picture-ask { display: inline-flex; align-items: center; gap: var(--sp-8); min-height: var(--sp-44); margin: 0; padding: 0 var(--sp-16) 0 var(--sp-14); border: 0; border-radius: var(--save-card-r);
   /* The outline is what can be pressed in a chat, never the fill of something saved; on WAKA's side, with its mark. */

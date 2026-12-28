@@ -50,10 +50,12 @@ it('stands one act under the newest reply, asks for nothing until it is pressed,
   talk({ phase: 'offered', asked: false }); vi.mocked(askTalkDrawing).mockResolvedValue({ phase: 'drawing' }); vi.mocked(fetchTalkDrawing).mockResolvedValueOnce({ phase: 'drawing' }).mockResolvedValue({ phase: 'ready', drawing: drawing() });
   await mount(); await tick(20_000);
   expect(see()!.textContent).toBe('See it as a picture'); expect(askTalkDrawing).not.toHaveBeenCalled(); expect(asks()).toEqual([NEXT]);
-  await press(see());
+  (see() as HTMLButtonElement).focus(); await press(see());
+  expect(document.activeElement, 'someone on a keyboard is sent back to the top').toBe(host.querySelector('.chat-picture'));
   expect(see()).toBeNull(); expect(host.querySelector('.chat-picture .chat-thinking-dots')).not.toBeNull(); expect(host.querySelector('.chat-picture [role="status"], .chat-picture[role="status"]')!.textContent).toContain('Drawing it');
   await tick(700); await tick(700);
   expect(askTalkDrawing).toHaveBeenCalledTimes(1); expect(vi.mocked(askTalkDrawing).mock.calls[0]!.slice(0, 3)).toEqual([scope.profileId, id, at(2)]);
+  expect(document.activeElement).toBe(host.querySelector('.chat-picture'));
   expect(figure()!.textContent).toContain(SENTENCE); expect(host.querySelector('.waka-drawing-ask'), 'its question is asked twice').toBeNull();
   expect(asks(), 'one question, where every next question is').toEqual([QUESTION]); expect(markTalkDrawingSeen).toHaveBeenCalledTimes(1);
   const last = [...host.querySelectorAll('.chat-message')].at(-1)!; expect(last.contains(figure()), 'something of the talk stands under it').toBe(true);

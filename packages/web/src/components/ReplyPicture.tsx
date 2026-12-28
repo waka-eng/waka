@@ -69,16 +69,17 @@ export function ReplyPicture({ message, locale, standing, live, onOpen, onStands
     if (shown) asked.current = false;
     return () => tell.current(null, null);
   }, [shown, standing]);
-  if (shown) return <div className="chat-picture" ref={box}><ThoughtDrawing spec={shown.spec} from={shown.from} sentence={shown.sentence} question={null} first={shown.first} onOpen={onOpen}
+  /* The press takes its own button away: whoever is on a keyboard stays where the picture will stand. */
+  if (shown) return <div className="chat-picture" ref={box} tabIndex={-1}><ThoughtDrawing spec={shown.spec} from={shown.from} sentence={shown.sentence} question={null} first={shown.first} onOpen={onOpen}
     onSeen={() => { void markTalkDrawingSeen(profileId, conversationId, id).catch(() => { /* it draws itself once more, nothing worse */ }); }} /></div>;
   if (!standing) return null;
   const say = (key: Parameters<typeof t>[1]) => t(locale, key), phase = read?.phase ?? (wire?.phase === 'offered' ? 'act' : null);
   if (!phase || phase === 'ready') return null;
   return (
-    <div className="chat-picture" ref={box} role="status">
+    <div className="chat-picture" ref={box} role="status" tabIndex={-1}>
       {phase === 'drawing' ? <span className="chat-picture-wait"><span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span><span className="sr-only">{say('worldChatPictureComing')}</span></span>
         : phase === 'none' ? <p className="chat-picture-none">{say('worldChatPictureNone')}</p>
-        : <button type="button" className="chat-picture-ask" onClick={() => setAsking('press')}><HomeActionIcon kind="picture"/>{say(phase === 'failed' ? 'worldChatPictureTrouble' : 'worldChatPictureSee')}</button>}
+        : <button type="button" className="chat-picture-ask" onClick={() => { box.current?.focus({ preventScroll: true }); setAsking('press'); }}><HomeActionIcon kind="picture"/>{say(phase === 'failed' ? 'worldChatPictureTrouble' : 'worldChatPictureSee')}</button>}
     </div>
   );
 }
