@@ -4155,6 +4155,21 @@ asked got one word and lost its thought. **Held by** `cohort-console`,
 `kept-bubble`, and the five-person walk in `january-five.db.test.ts`.
 **Look next** at any `catch` that sets a page back to rest without a word.
 
+### Law 12, again: a press answers at once, on an older phone too (2026-12-28)
+
+Found by opening every page on a slowed phone and a slow line; no founder words.
+The class: work nobody sees. Home painted the whole screen sixty times a second
+with nothing happening, and every press waited behind it; it baked clouds and
+bodies nothing draws before it could show a line; the page's code, its first
+inspirations and its patterns were each asked for one trip after the last; an
+API answer travelled unpacked; the week's parts pushed each other down the page
+as they came. **Held by** counts, never a clock: `covered-canvas` (frames at
+rest, what is painted on the full screen), `home-bakes`, `home-ahead`,
+`pages-ahead`, `smaller-answers`, `motion-tokens` (a loop paints nothing),
+`cohort-place` and `week-said` (asked together, laid down once), `line-page`.
+**Look next** at anything drawn every frame, and at any read that starts only
+when another ends.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
