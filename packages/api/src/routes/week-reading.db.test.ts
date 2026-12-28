@@ -236,6 +236,18 @@ it('fewer than three week saves is no week yet', async () => {
   expect(given).toHaveLength(0);
 });
 
+it('the same words saved twice are read once: they take one place, and are not a week by themselves', async () => {
+  const { cohort } = await setUp();
+  const one = await seedPerson('서아 Seoa');
+  await join(one, cohort.joinCode);
+  await save(one, '첫차 기사님은 손님 얼굴을 외운다'); await save(one, 'the last bus'); await save(one, '첫차 기사님은  손님 얼굴을 외운다.');
+  expect((await ask(one, cohort.id)).body.outcome).toBe('too_few');
+  await save(one, '정류장 의자');
+  const { reading } = (await ask(one, cohort.id)).body;
+  expect(given[0]!.saves.map((row) => row.text)).toEqual(['정류장 의자', '첫차 기사님은  손님 얼굴을 외운다.', 'the last bus']);
+  expect(new Set(reading!.saves.map((row) => row.text)).size).toBe(reading!.saves.length);
+});
+
 it('one answer per reading, on the server; knew / new only after True or Partly; nobody else can answer it', async () => {
   const { organizer, cohort, jimin, ben } = await week();
   const { reading } = (await ask(jimin, cohort.id)).body;
