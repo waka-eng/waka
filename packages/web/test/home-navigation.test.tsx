@@ -618,6 +618,31 @@ it('takes back a sentence they wrote only after it is asked in place, and Cancel
   expect(asks().map(button=>button.textContent)).toEqual(['Talk about this']);expect(statementSaid()).toBe('Leave room for thought.');
 });
 
+/* IN CONFLICT, WITH WHICH (2026-12-29): it said that principles conflict and never with which one. */
+it('a principle in conflict names the other one, which opens on its own inspirations and comes back',async()=>{
+  const row=(id:string,statement:string,rank:number,more:Partial<ApiPrinciple>={}):ApiPrinciple=>({id,statement,type:'maxim',state:'contested',origin:'minted',rank,locked:false,heldSince:null,conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',
+    citedSignals:[{id:`s-${id}`,statement:'x',examples:[{text:`What ${id} rests on`,createdAt:'2026-10-02T12:00:00Z',inspirationId:`save-${id}`}]}],...more});
+  /* The server may keep it on one of the two alone. */
+  principleState.rows=[row('one','Finish it before sharing it.',0,{conflictsWithId:'two'}),row('two','Share it while it is rough.',1),row('three','Walk home.',2,{state:'held'})];
+  for(const at of ['/principles/one','/?open=line&line=one']){
+    world=await mountWorld(FACTS,{routerTools:<RouterTools/>});await settle();await navigate(at);
+    const others=()=>[...principlePage()!.querySelectorAll<HTMLButtonElement>('[data-principle-against]')];
+    expect(others().map(button=>button.textContent)).toEqual(['Share it while it is rough.']);
+    await act(async()=>others()[0]!.click());await settle();
+    expect(statementSaid()).toBe('Share it while it is rough.');expect(principlePage()!.textContent).toContain('What two rests on');
+    expect(others().map(button=>button.textContent),'the other does not name this one').toEqual(['Finish it before sharing it.']);
+    await act(async()=>principlePage()!.querySelector<HTMLButtonElement>('.waka-back')!.click());await settle();
+    expect(statementSaid(),'"<" left the principle it was opened from').toBe('Finish it before sharing it.');
+    world.unmount();
+  }
+  /* The other one is gone: nothing is claimed to conflict. Home never says a contested one as if it were settled. */
+  principleState.rows=[row('one','Finish it before sharing it.',0,{conflictsWithId:'two'})];
+  world=await mountWorld(FACTS,{routerTools:<RouterTools/>});await settle();
+  expect(world.container.querySelectorAll('.jar-char-line-go').length,'home says a principle in conflict as settled').toBeLessThan(2);
+  await navigate('/principles/one');
+  expect(principlePage()!.querySelector('.jar-principle-verdict')).toBeNull();
+});
+
 /* NOTHING TO RANK AGAINST (design audit, 2026-12-06, Law 4): one principle
    stood with both arrows greyed, controls that could never do anything.
    They come with the second, and the second's arrow moves it up. */

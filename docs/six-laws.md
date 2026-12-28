@@ -4022,6 +4022,89 @@ its verb and ending are one syllable; it is an offer now (`line-asks`). Held by
 `top-of-mind-first`, `stated-for.db`, `earlier-statement.db`, `line-page`, `kept-bubble`, `home-line-held`,
 `pair-to-find` and `line-asks`.
 
+### 2026-12-29, "이 메모, 지금도 중요해요?" asked the same thing every day (found by using it for months)
+
+**Law 6, a question that never moves on, and Law 10, an answer not taken as one.** The
+one asked about was always the one due longest, so one left unanswered stood there every day,
+and a yes was asked again a month later. **The class: a queue whose front never changes stops
+being read.** Those due take turns by the day now, the same one all day; a yes holds for a
+year, one given before this day too, and "later" for a week. Held by `inspiration-relevance.db`.
+
+### 2026-12-29, "원칙끼리 서로 부딪혀요" never said with which (found by using it for months)
+
+**Law 12, a finding handed over without the finding.** The page of a principle in conflict
+said that principles conflict, and offered a chat to find out which. **The class: WAKA names
+what it knows.** The other one is said there in its own words and opens on its own page, with
+its own inspirations, and says this one back; "<" returns to the one it was opened from.
+Neither is called the right one. With the other one gone, no conflict is claimed. Home's
+principle of the day passes over a contested one, which read as settled there. Held by
+`home-navigation`.
+
+### 2026-12-29, home opened on the same sentence every day (found by using it for months)
+
+**Law 12 and Law 6, a door that opens on yesterday.** Someone with hundreds of inspirations
+who saved nothing for a while met one sentence every day until they did. What else is true of
+them was there, and was asked for only when nothing in the reading stated. **The class: a
+fallback written for "there is nothing" was the answer to "you have read it" as well.** Now a
+day opens on a statement they have not just read, under the same name: the reading's, the
+pattern under one of its questions, an earlier line that still holds, a principle they said
+yes to; then the one read longest ago. Nothing is written for it. It does not change within
+a day, and a pinned line keeps its place. Held by `held-lead` and `earlier-statement.db`.
+
+### 2026-12-29, "잠깐 생각해 볼게요" over something nobody was writing (found by using it for months)
+
+**Law 5, light that means nothing, and Law 1.** After about sixty background jobs in an hour the
+thought about a new inspiration is put off for up to an hour. The lights went on for the full
+minute home waits, as if it were being written, on every one saved in that hour. **The class: a
+wait is shown only while something is on its way.** The server says when it is put off past
+the time anyone waits (`later`), "저장했어요" stands alone at once, and the thought is said the next
+time they are home, as one that lands while they are away already was. The limit and what counts
+are unchanged; the thought is only taken before a drawing now when both want the last start.
+Held by `save-reactions.db`, `kept-lines` and `queue-fairness.db`.
+
+### 2026-12-29, four hundred inspirations and nothing new to say (found by using it for months)
+
+**Law 1.** With no new inspiration no reading is ever written again, though code would find
+another pair of theirs to write from. **The class: what WAKA can say must not depend on the
+person feeding it today.** Built and OFF (`WAKA_NEW_FROM_OLD`), because nobody's act pays
+for it: only for someone who opens home and has read all of it, one a day at most, for the
+next day, never over a line in front of them. Cost and calls are in `docs/generation.md`.
+Held by `new-from-old.db` and `all-read`.
+
+### 2026-12-29, a day over an empty place (found by the lead, in a picture)
+
+**Law 1.** Where a picture stands for an inspiration its words are not drawn, so a photo that
+was slow or never came left a date and nothing under it, though the words were there. **The
+class: whatever stands in place of words says them until it is really there.** `SavedPhoto`
+takes `instead` (their words, else 사진) wherever the picture is alone: the page of a line or
+a principle, the two to pick between, the one a question is about. A recording or a file with no
+words is said by what it is, never by its file's name. And on a phone held sideways three
+inspirations stand side by side and four or more one under another; five side by side were two
+characters wide.
+Held by `line-page`.
+
+**2026-12-28, seven months of inspirations, and the old ones could not be reached.** Found by
+walking an account of seven months, not said by the founder. **Law 7, a rule kept only where
+it was first pointed at,** and **Law 4** for the last two. **The class: a page built on a week of
+use.** The page of where a line came from put the line itself under its photographs, so with
+three of them it was off the screen: it stands still at the foot now, and three or more
+photographs are small. The one search field read "8월", "지난 여름" or "last December" as
+letters: it reads a time as a time now, alone or beside other words, says so when that month is
+empty, and shows apart what only has the word in it. It finds words in any order, whatever
+particle they carry, the phrase itself first, in chats too; "비슷한 내용" starts with the closest,
+and a recording shows the words it was found by. An address pasted beside words had been
+taken out only where it was the whole text: it goes wherever they are quoted or listed, and
+their field has it once it is pressed; one that the sentence is about stays. A list fetched
+whole photographs to show them small: each new one brings a small one, kept on its own row
+(migration 0146). An older one is opened whole by a list once: the owner's browser draws
+its small one from that same image when the list is still, and stores it (`older-small-pictures`,
+`attachment-small.db`). It is no new material, so no reading is made again for it (0147). "그림으로 그려 볼게요." held back the close
+inspirations and left without a word: it is said under them, the drawing lands there, and it
+says when there is none. Held by `line-page`, `time-words`, `archive-search`,
+`inspiration-find.db`, `find-words`, `conversation-search`, `conversations.db`, `quoted-save`,
+`inspiration-preview`, `saved-note-full-text`, `small-picture`, `attachment-read.db`,
+`thumbnail-reads`, `save-drawing` and `principles-asked-once`.
+
 **2026-12-29, an answer that home did not seem to have heard (walked, not reported).** Edit
 on a line they had put right said the line had changed. A pattern they had just said no to
 came up again as the first line until a reload. A pattern was asked about beside the line
@@ -4032,7 +4115,12 @@ or the words from before they changed it.** Now what they put right is found by 
 shows, and stands until something closer is written from the same saves; a new chat does not
 open on it; "the same sentence" is one rule, for home and the server (`isTheSameSentence`),
 and it knows that "찾고 있다" and "찾고 있어요" are one; and a no takes the sentence off home at
-the press, before anything is read again. Held by `just-refused`, `top-of-mind-first`,
+the press, before anything is read again. On a later day, when home takes turns among what
+is true of them, their words come before a pattern or an earlier line, with a reading that states
+or without; they have one day of standing there even when a new reading
+landed over them first, and then take turns; and nothing that takes a turn is
+a sentence they refused or put right. Nor is a pattern that stood first in the morning asked about
+in the afternoon, when an answer brought a new line. Held by `held-lead`, `just-refused`, `top-of-mind-first`,
 `reading-details`, `principle-question-home`, `home-line-held`, `earlier-statement.db` and
 `person-answers.db`.
 

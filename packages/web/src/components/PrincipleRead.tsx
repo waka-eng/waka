@@ -7,9 +7,11 @@ import { principleReviewMessage } from "../lib/principle-review-message";
  * The selected profile's principles: a lead line and status. Only the
  * active view reads on entry and briefly checks ongoing work.
  */
-export function PrincipleRead({ active, locale, onRead, profileId, name }: {
+export function PrincipleRead({ active, locale, onRead, profileId, name, justAsked }: {
   active: boolean; locale: SupportedLocale; profileId?: string; name?: string;
   onRead?: (rows: ApiPrinciple[]) => void;
+  /** The page's own read of the same rows, when it is moments old: opening home asked twice (2026-12-28). */
+  justAsked?: () => Promise<ApiPrinciple[]> | null;
 }) {
   const [rows, setRows] = useState<ApiPrinciple[]>([]);
   const [status, setStatus] = useState<ApiPrincipleStatus | null>(null);
@@ -18,6 +20,8 @@ export function PrincipleRead({ active, locale, onRead, profileId, name }: {
   const onReadRef = useRef(onRead);
   const retriedAttempt = useRef(0);
   onReadRef.current = onRead;
+  const justAskedRef = useRef(justAsked);
+  justAskedRef.current = justAsked;
   useEffect(() => {
     if (!active) return;
     let disposed = false;
@@ -33,7 +37,8 @@ export function PrincipleRead({ active, locale, onRead, profileId, name }: {
       running = true;
       delay = undefined;
       try {
-        const result = await (profileId ? fetchPrincipleRead(profileId) : fetchPrincipleRead());
+        const known = justAskedRef.current?.() ?? null;
+        const result = await (known ? fetchPrincipleRead(profileId, known) : profileId ? fetchPrincipleRead(profileId) : fetchPrincipleRead());
         if (disposed) return;
         setRows(result.principles);
         onReadRef.current?.(result.principles);

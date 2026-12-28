@@ -17,6 +17,7 @@
  * `components/ConversationPanel`, a stand-in that records what home hands the
  * chat. The page, the bar and the bubble are the shipped ones.
  */
+import { lineMark } from '../src/lib/line-mark';
 import { act } from 'react';
 import { useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
@@ -106,6 +107,8 @@ it('keeps the page a line was opened on when another reading lands, and Not quit
   await type(field()!, 'It is the mornings.');
   await act(async () => world!.container.querySelector<HTMLFormElement>('.waka-home-bar-answer')!.requestSubmit());
   expect(vi.mocked(createFeedback)).toHaveBeenCalledWith({ targetType: 'top_of_mind_entry', targetId: 'a1', value: 'partly', correctionText: 'It is the mornings.' });
+  /* what they wrote themselves is not a line for tomorrow to open on as unread */
+  await settle(2); expect(localStorage.getItem(`waka:lines-read:${VIEWER_ID}`)).toContain(lineMark('It is the mornings.'));
 });
 
 it('a reading that lands leaves the first line and the dots as they stood, and the one being read', async () => {
@@ -153,6 +156,7 @@ it('an answer that does not go is given back in the field, and nothing says it i
   await act(async () => world!.container.querySelector<HTMLFormElement>('.waka-home-bar-answer')!.requestSubmit()); await settle(3);
   expect(field()?.value).toBe('It is the mornings.');
   expect(world!.container.querySelector('.waka-home-bar-notice')?.textContent).toContain('Couldn’t send');
+  expect(localStorage.getItem(`waka:lines-read:${VIEWER_ID}`) ?? '').not.toContain(lineMark('It is the mornings.'));
   expect(world!.container.querySelector('.jar-char-bubble')!.textContent).not.toContain('Rethinking');
   await act(async () => world!.container.querySelector<HTMLFormElement>('.waka-home-bar-answer')!.requestSubmit()); await settle(2);
   expect(vi.mocked(createFeedback)).toHaveBeenCalledTimes(2);

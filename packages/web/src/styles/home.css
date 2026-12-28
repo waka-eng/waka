@@ -1129,12 +1129,18 @@
 .jar-board-acts button.jar-board-act { font-size:var(--t-ui); letter-spacing:normal; text-transform:none; }
 .jar-principle-verdict {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: var(--sp-16);
   margin-top: var(--sp-6);
   color: var(--jar-faint);
 }
+/* The one it conflicts with: on a row of its own, its words the press. */
+.jar-principle-other { display: grid; flex: 1 0 100%; justify-items: center; gap: var(--sp-8); }
+/* MEASURED at 844 by 390: stacked, the two rows left 120px for their inspirations;
+   beside each other, 162. A narrower one keeps the stack: the sentence needs the width. */
+@media (max-height: 500px) and (min-width: 600px) { .jar-principle-other { display: flex; justify-content: center; align-items: center; } .jar-principle-other > .jar-values-sub { margin: 0; } }
 .jar-principle-restore {
   appearance: none;
   display: inline-flex;

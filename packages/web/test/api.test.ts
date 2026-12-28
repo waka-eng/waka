@@ -820,16 +820,23 @@ describe("the read deadline", () => {
 });
 
 describe("the principles status", () => {
-  /* No shared cache: each reader's GET is its own request and its own answer. */
-  it("makes its own GET every time, with no answer shared between readers", async () => {
+  /* No shared cache: a reader a moment later makes its own GET and gets its own answer.
+     Two in the same breath are one question (`principles-asked-once`, 2026-12-29). */
+  it("makes its own GET a moment later, though the first is still on its way", async () => {
     const { fetchPrincipleStatus } = await import("../src/lib/api/principles");
     const status = (signalCount: number) => ({ phase: "ready", eligible: true, signalCount, topOfMindCount: 1 });
+    let land!: () => void;
+    const held = new Promise<void>((resolve) => { land = resolve; });
     const fetch = vi.fn()
-      .mockImplementationOnce(async () => new Response(JSON.stringify({ status: status(1) }), { status: 200 }))
+      .mockImplementationOnce(async () => { await held; return new Response(JSON.stringify({ status: status(1) }), { status: 200 }); })
       .mockImplementationOnce(async () => new Response(JSON.stringify({ status: status(2) }), { status: 200 }));
     vi.stubGlobal("fetch", fetch);
-    const [first, second] = await Promise.all([fetchPrincipleStatus(), fetchPrincipleStatus()]);
-    expect(fetch, "two readers shared one request").toHaveBeenCalledTimes(2);
+    const asked = fetchPrincipleStatus();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const later = fetchPrincipleStatus();
+    expect(fetch, "a later reader was given an earlier request").toHaveBeenCalledTimes(2);
+    land();
+    const [first, second] = await Promise.all([asked, later]);
     expect([first.signalCount, second.signalCount]).toEqual([1, 2]);
   });
 });

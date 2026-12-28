@@ -89,6 +89,8 @@ const ms = (iso: string | null | undefined): number => {
 export interface Inspiration {
   id: string;
   preview: string;
+  /** How a search found it, and the part of a recording it was found in. */
+  foundBy?: 'time' | 'words'; heard?: string;
   /**
    * Whether anything beyond this account can see it.
    *
@@ -256,6 +258,8 @@ export interface Entry {
   supportChanged?: boolean;
   /** What this line, which asks, rests on, said as a statement (`stated-for`); undefined from an older server. */
   states?: ApiStates | null;
+  /** On the first line: what else can be said first on a later day (`home-lines`). */
+  also?: ApiStates[];
   /** Home's first line when it is not one of the reading's own (`home-lines`). `id` is
       then that of the pattern, the line of an earlier reading or the principle. */
   from?: 'signal' | 'earlier' | 'principle' | 'nothing';
@@ -272,6 +276,8 @@ export interface TopOfMind {
   profileId?: string;
   /** The server keeps which lines were seen and opened (`lib/line-met.ts`). */
   lineReports: boolean;
+  /** Home says so when all of it was read on an earlier day (`all-read`). */
+  allReadReports?: boolean;
 }
 
 /* ------------------------------------------------------------- conversion */
@@ -287,9 +293,11 @@ export function toInspiration(row: {
   attachmentSummary: ApiAttachmentSummary[];
   reflectionCount: number;
   category?: string | null;
+  foundBy?: 'time' | 'words'; heard?: string;
 }): Inspiration {
   return {
     id: row.id,
+    ...(row.foundBy ? { foundBy: row.foundBy } : {}), ...(row.heard ? { heard: row.heard } : {}),
     preview: inspirationPreview(row.textPreview, row.attachmentSummary),
     /* absent means private: an older payload must never read as published */
     isPublic: row.visibility === "public",
@@ -364,6 +372,7 @@ function toEntry(row: ApiTopOfMindEntry): Entry {
     chatId: typeof row.chatId === 'string' ? row.chatId : null,
     createdMs: ms(row.createdAt),
     ...(row.states !== undefined ? { states: row.states } : {}),
+    ...(Array.isArray(row.also) ? { also: row.also } : {}),
   };
 }
 
@@ -513,6 +522,7 @@ function toTopOfMind(row: ApiTopOfMind): TopOfMind {
     generationRevision: row.generationRevision,
     profileId: row.profileId,
     lineReports: row.lineReports === true,
+    ...(row.allReadReports === true ? { allReadReports: true } : {}),
   };
 }
 

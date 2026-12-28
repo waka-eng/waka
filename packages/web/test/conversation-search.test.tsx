@@ -2,6 +2,9 @@
 /** WHAT THIS MOCKS, AND WHY (gate G6): `fetch` returns profile-owned history
  * and holds search responses. Real ConversationsOverlay and API URL/owner
  * validation run; stale requests deliberately ignore AbortSignal in this seam. */
+import {readFileSync} from 'node:fs';
+import {dirname,resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -31,4 +34,14 @@ it('keeps recognizable titles with matching message snippets and ignores stale s
  await act(async()=>answer(1,[]));expect(host.textContent).toContain('forest path');
  await search('absent');await act(async()=>answer(3,[]));expect(host.textContent).toContain('No matches.');
  await search('');await act(async()=>answer(4,[row]));expect(calls[4]!.url).not.toContain('&q=');expect(host.textContent).toContain('Planning a walk');
+});
+it('the phrase as typed comes first, and a chat with only its words says so',async()=>{
+ await search('forest walk');
+ await act(async()=>answer(1,[{...row,id:'exact',preview:'Exact one',updatedAt:'2026-01-05T09:00:00Z'},{...row,id:'apart',preview:'Apart one',updatedAt:'2026-02-05T09:00:00Z',foundBy:'words'}] as never));
+ const text=host.textContent!;expect(text.indexOf('Exact one')).toBeLessThan(text.indexOf('Has all the words'));expect(text.indexOf('Has all the words')).toBeLessThan(text.indexOf('Apart one'));
+});
+it('a phone cannot drag the list of chats sideways: the ground under its foot is wider than it',()=>{
+ const css=readFileSync(resolve(dirname(fileURLToPath(import.meta.url)),'../src/styles/chat.css'),'utf8');
+ expect(css).toMatch(/chat-list-bar::before \{[^}]*inset: calc\(-1 \* var\(--sp-32\)\) 0 calc/);
+ expect(css).toMatch(/chat-list-head > \.waka-days-find-open \{ margin: 0;/);
 });

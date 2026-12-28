@@ -16,7 +16,7 @@ export interface InspirationDraftMedia {
   /** Why this file cannot be kept, as a catalogue KEY said at render — a
       sentence stored here would stay in the language it was written in. */
   validationError?: string;
-  uploaded?: { key: string; contentType: string; size: number };
+  uploaded?: { key: string; contentType: string; size: number; /** `smallPicture` of an image. */ small?: string };
 }
 export interface InspirationDraft {
   id: string;

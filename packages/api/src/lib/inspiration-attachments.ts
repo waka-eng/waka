@@ -27,7 +27,7 @@ export async function prepareInspirationAttachments(inputs: InspirationAttachmen
       createdAt: new Date(Date.now() + index) };
     if (input.type === 'link') return { ...common, type: 'link' as const, url: input.url, enrichmentStatus: 'pending' as const };
     const object = await verifyUploadedAttachment(input, owner.uploaderProfileId, head);
-    return { ...common, type: input.type, ...object,
+    return { ...common, type: input.type, ...object, ...(input.type === 'image' && input.small ? { smallPicture: input.small } : {}),
       // A file has nothing a machine reads, so its honest verdict is recorded
       // now — the same one the finalize route records — not queued.
       enrichmentStatus: input.type === 'file' ? 'unavailable' as const : 'pending' as const };

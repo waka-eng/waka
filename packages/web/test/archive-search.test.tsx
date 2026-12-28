@@ -165,3 +165,36 @@ it('shows saves close in meaning under their own line, after the word matches, a
   await search('needle');
   expect(host.textContent).not.toContain('Close in meaning');
 });
+
+/* A TIME IS A TIME (a walk of seven months, 2026-12-28: "8월" and "last summer" found nothing). */
+it('reads a month in the one field, shows what was made then first, and what only says it under its own line', async () => {
+  vi.setSystemTime(new Date(2026, 11, 28, 18));
+  vi.mocked(fetchInspirationPage).mockResolvedValue({ inspirations: [{ ...summary('then', 'A sign with a letter gone'), createdAt: '2026-08-10T03:00:00Z', foundBy: 'time' }, { ...summary('says', 'August calendar page'), createdAt: '2026-12-01T03:00:00Z' }], total: 2 });
+  await show(); await search('august');
+  const asked = vi.mocked(fetchInspirationPage).mock.lastCall![0]!;
+  expect(asked).toMatchObject({ q: 'august', beside: undefined });
+  expect(asked.when!.split(',')[0]).toBe(`${new Date(2026, 7, 1).toISOString()}/${new Date(2026, 8, 1).toISOString()}`);
+  expect(leads()).toEqual(['A sign with a letter gone', 'August calendar page']);
+  const text = host.textContent ?? '';
+  expect(text.indexOf('A sign')).toBeLessThan(text.indexOf('Says “august”')); expect(text.indexOf('Says “august”')).toBeLessThan(text.indexOf('August calendar'));
+  await search('august sign'); expect(vi.mocked(fetchInspirationPage).mock.lastCall?.[0]).toMatchObject({ q: 'august sign', beside: 'sign' });
+  await search('sign'); expect(vi.mocked(fetchInspirationPage).mock.lastCall?.[0]?.when).toBeUndefined();
+});
+
+it('an empty month says so plainly, and does not offer to save its name', async () => {
+  vi.setSystemTime(new Date(2026, 11, 28, 18));
+  vi.mocked(fetchInspirationPage).mockResolvedValue({ inspirations: [], total: 0 });
+  await show(); await search('september'); expect(host.querySelector('.waka-over-empty')?.textContent).toContain('Nothing from September.');
+  await search('september sign'); expect(host.querySelector('.waka-over-empty')?.textContent).toContain('Nothing from September says that.');
+  vi.mocked(fetchInspirationPage).mockResolvedValue({ inspirations: [summary('says', 'Bought in September')], total: 1 });
+  await search('september'); expect(host.textContent).toContain('Nothing from September.'); expect(leads()).toEqual(['Bought in September']);
+});
+
+it('keeps the phrase first, says when the words are apart, puts the nearest first and shows what a recording was found by', async () => {
+  const voice = { ...summary('voice', ''), attachmentSummary: [{ id: 'a', type: 'audio', label: 'voice.webm' }], heard: '…rain on the window' } as ApiInspirationSummary;
+  vi.mocked(fetchInspirationPage).mockResolvedValue({ inspirations: [voice, { ...summary('apart', 'Window, then rain'), foundBy: 'words' },
+    { ...summary('far', 'Farther'), createdAt: '2026-01-01T12:00:00Z' }, { ...summary('near', 'Nearest'), createdAt: '2019-01-01T12:00:00Z' }], total: 2, meaning: ['near', 'far'] });
+  await show(); await search('rain window');
+  expect(leads()).toEqual(['…rain on the window', 'Window, then rain', 'Nearest', 'Farther']);
+  expect(host.textContent).toContain('Has all the words');
+});

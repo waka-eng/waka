@@ -1,7 +1,7 @@
 /** WHAT THIS MOCKS, AND WHY (gate G6): nothing. The same label builder is
  * used by the ground, newly saved detail and search results. */
 import { expect, it } from 'vitest';
-import {inspirationPreview, shownPreview,linkCalls} from '../src/lib/inspiration-preview';
+import {inspirationPreview, shownPreview,linkCalls,besideAddress} from '../src/lib/inspiration-preview';
 it('preserves authored text rather than replacing it with a model reading',()=>{
   expect(inspirationPreview('My own words',[{type:'image',label:'private-file.png'}])).toBe('My own words');
 });
@@ -20,11 +20,13 @@ it('says a save that is only a link by its title once that is known, and never o
   expect(inspirationPreview(at,link)).toBe('A place to think');
   expect(inspirationPreview(`${at}…`,link),'the list clips a long one').toBe('A place to think');
   expect(shownPreview('ko-KR',inspirationPreview(at,link),link)).toBe('A place to think');
-  for(const theirs of [`${at} 다시 읽기`,`다시 읽기 ${at}`,`${at}좋다`,`${at} 🌊`,'A plain thought'])expect(inspirationPreview(theirs,link)).toBe(theirs);
+  for(const theirs of [`${at} 다시 읽기`,`다시 읽기 ${at}`])expect(inspirationPreview(theirs,link)).toBe('다시 읽기');
+  for(const theirs of [`${at}좋다`,'A plain thought'])expect(inspirationPreview(theirs,link)).toBe(theirs);
+  expect(inspirationPreview(`${at} 🌊`,link)).toBe('🌊');
   /* no title yet: the site it goes to, not the whole address (2026-12-28, a list row; before, the address stayed) */
   for(const label of ['example.test','www.example.test'])expect(inspirationPreview(at,[{type:'link',label}]),label).toBe(label);
   expect(inspirationPreview(at,[{type:'link',label:at}])).toBe(at);
-  expect(inspirationPreview(`${at} 다시 읽기`,[{type:'link',label:'example.test'}])).toBe(`${at} 다시 읽기`);
+  expect(inspirationPreview(`${at} 다시 읽기`,[{type:'link',label:'example.test'}])).toBe('다시 읽기');
   expect(inspirationPreview(at,[])).toBe(at);
 });
 it('calls a link by its title, else its site, wherever it is quoted, with or without what is attached to it',()=>{
@@ -32,5 +34,21 @@ it('calls a link by its title, else its site, wherever it is quoted, with or wit
   expect(linkCalls(at,[{type:'link',label:'A place to think'}])).toBe('A place to think');
   expect(linkCalls(at,[{type:'link',label:'www.example.test'}])).toBe('www.example.test');
   expect(linkCalls(at)).toBe('example.test');
-  for(const theirs of [`${at} 다시 읽기`,'A plain thought',''])expect(linkCalls(theirs)).toBe(theirs);
+  for(const theirs of ['A plain thought',''])expect(linkCalls(theirs)).toBe(theirs);
+  expect(linkCalls(`${at} 다시 읽기`)).toBe('다시 읽기');
+});
+
+/* 2026-12-28, seven months of use: WAKA's bubble said "…제일 좋았다 https://…". The same cases stand in both halves. */
+it('quotes their words without the address pasted beside them', () => {
+  const at = 'https://example.test/a/b?c=1';
+  for (const [text, said] of [
+    [`종이 넘기는 소리가 제일 좋았다\n${at}`, '종이 넘기는 소리가 제일 좋았다'], [`종이 넘기는 소리가 제일 좋았다 ${at}`, '종이 넘기는 소리가 제일 좋았다'],
+    [`${at} 다시 읽기`, '다시 읽기'], [`${at}\n\n다시 읽기`, '다시 읽기'], [`첫 줄\n${at}\n끝 줄`, '첫 줄\n끝 줄'], [`A shop that never opens. (${at})`, 'A shop that never opens.'],
+    [`두 개 ${at} https://other.test/x`, '두 개'], [`🌊 ${at}`, '🌊'], ['쉬는 법 www.example.test/rest', '쉬는 법'], [`길게 쓴 글 https://example.test/a…`, '길게 쓴 글'],
+  ] as const) expect(besideAddress(text), text).toBe(said);
+});
+it('leaves an address that is what the sentence says, and never empties one', () => {
+  const at = 'https://example.test/a';
+  for (const text of [`제일 좋은 곳은 ${at}`, `나중에 읽을 것:\n${at}`, `Read this at ${at}`, `The best one is ${at}.`, `${at} 에서 봤다`, `${at}에서 봤다`, `${at} is the whole idea`,
+    `어제 ${at} 읽고 잤다`, at, '주소가 없는 말', '', '  들여 쓴 말 ']) expect(besideAddress(text), text).toBe(text);
 });

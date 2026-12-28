@@ -61,9 +61,10 @@ export function useViewNavigation(scope: string | null) {
     const composerFrom = next.compose ? (!before?.compose && !options.replace ? previous
       : stored?.scope === current.scope ? stored.composerFrom : undefined) : undefined;
     const shareFrom=next.sharePrinciple?(!before?.sharePrinciple&&!options.replace?previous:stored?.scope===current.scope?stored.shareFrom:undefined):undefined;
-    /* A principle opened from the list goes back to the list; one reached any
-       other way (a link) goes home, like every page. */
-    const principleFrom=next.principleId&&!next.conversationId&&!next.sharePrinciple?(before?.open==='principles'&&!options.replace?previous:stored?.scope===current.scope?stored.principleFrom:undefined):undefined;
+    /* A principle opened from the list goes back to the list, and one opened from
+       another (the two conflict) to that one; one reached any other way (a link)
+       goes home, like every page. */
+    const principleFrom=next.principleId&&!next.conversationId&&!next.sharePrinciple?((before?.open==='principles'||before?.principleId&&before.principleId!==next.principleId)&&!options.replace?previous:stored?.scope===current.scope?stored.principleFrom:undefined):undefined;
     const conversationFrom=next.conversationId?(!before?.conversationId&&!options.replace?previous:stored?.scope===current.scope?stored.conversationFrom:undefined):undefined;
     /* WHERE THE WORLD WAS WHEN AN OVERLAY WENT UP. Remembered for the same
        reason the composer's origin is: dismissing has to be a RETURN through
@@ -71,8 +72,9 @@ export function useViewNavigation(scope: string | null) {
        close. Writing `open:null` forward instead would leave a Back that
        reopens the thing you just dismissed. */
     /* A line's page opened over another place (Principles asks a sentence too)
-       goes back to that place, however the place itself was reached. */
-    const openFrom=next.open?((!before?.open||next.open==='line'&&before.open!=='line')&&!options.replace?previous:stored?.scope===current.scope?stored.openFrom:undefined):undefined;
+       goes back to that place, however the place itself was reached; so does the
+       page of a principle opened from the page of the one it conflicts with. */
+    const openFrom=next.open?((!before?.open||next.open==='line'&&(before.open!=='line'||before.line!==next.line))&&!options.replace?previous:stored?.scope===current.scope?stored.openFrom:undefined):undefined;
     /* THE LIST A NOTE WAS OPENED OVER, so closing the note is a return
        through history (Back agrees with the on-screen close). Set only by the
        push that opens a note from the archive's list — not by a push made
@@ -202,15 +204,17 @@ export function useViewNavigation(scope: string | null) {
     leaving();
     write({ ...EMPTY_VIEW, wallId: before.wallId, label: before.label }, { replace: true });
   }, [write]);
-  /** A sentence's page opened on Principles goes back there, as the browser's
-   * own Back does. True when it did; every other page closes home. */
-  const closeLineToPrinciples = useCallback(() => {
+  /** A sentence's page opened on Principles, or on the page of the principle it
+   * conflicts with, goes back there, as the browser's own Back does. True when
+   * it did; every other page closes home. */
+  const closeLineBack = useCallback(() => {
     const current = latest.current, stored = (current.location.state as { wakaView?: StoredView } | null)?.wakaView;
     if (readViewLocation(current.location.pathname, current.location.search)?.open !== 'line' || stored?.scope !== current.scope || !stored?.openFrom) return false;
     const [path = '/', search] = stored.openFrom.split('?');
-    if (readViewLocation(path, search ? `?${search}` : '')?.open !== 'principles') return false;
+    const from = readViewLocation(path, search ? `?${search}` : '')?.open;
+    if (from !== 'principles' && from !== 'line') return false;
     if (!traversing(current.location.key)) { own.current = null; traverse(-1); }
     return true;
   }, []);
-  return { view, href, key: location.key, query, write, closeComposer,closeShare,closeOpen,closeConversation,closePrinciple,closeNote,closeToHome,closeLineToPrinciples, own };
+  return { view, href, key: location.key, query, write, closeComposer,closeShare,closeOpen,closeConversation,closePrinciple,closeNote,closeToHome,closeLineBack, own };
 }

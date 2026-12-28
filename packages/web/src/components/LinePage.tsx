@@ -84,7 +84,7 @@ export function LinePage({ content, arrives, locale, asking, gesture = null, onO
   const [editing, setEditing] = useState<{ text: string; details: ReadingDetailActions } | null>(null);
   const [once] = useState(arrives);
   useNativeBack(onBack, gesture);
-  const saves = eachOnce(content?.saves ?? []), pair = saves.length === 2;
+  const saves = eachOnce(content?.saves ?? []), pair = saves.length === 2, many = saves.length > 2;
   const edit = content?.edit;
   const acts: readonly LineAct[] = content?.field ? [] : content && edit ? [
     ...(content.acts ?? []).filter(act => act.icon === 'bubble'),
@@ -95,7 +95,7 @@ export function LinePage({ content, arrives, locale, asking, gesture = null, onO
     const day = save.savedAt ? <span className="waka-line-day">{new Date(save.savedAt).toDateString() === new Date().toDateString() ? say('worldChatsToday') : dateWords(Date.parse(save.savedAt), Date.now(), locale)}{save.id.startsWith('words:') ? null : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="m9.5 6 6 6-6 6" /></svg>}</span> : null;
     return <li><button type="button" className="waka-line-from" data-ground-save={save.id} disabled={save.id.startsWith('words:')} onClick={() => onOpen(save.id)}>
       {last ? null : day}
-      {save.photoId ? <SavedPhoto id={save.photoId} className="waka-line-photo" /> : null}
+      {save.photoId ? <SavedPhoto small={many} id={save.photoId} className="waka-line-photo" instead={save.words || say('worldSavePreviewPhoto')} /> : null}
       {save.words && !save.photoId ? <SaveWords text={save.words} lit={save.lit} /> : <span className="sr-only">{save.words || say('cohortPhoto')}</span>}
       {last ? day : null}
     </button></li>;
@@ -118,8 +118,12 @@ export function LinePage({ content, arrives, locale, asking, gesture = null, onO
       {content?.first ? null : title}
       <div className="waka-line-body">{!content ? <span className="waka-line-column" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i /><i /><i /></span><span className="sr-only">{say('worldSourceChecking')}</span></span>
         : content.field ? <div className="waka-line-column waka-line-field">{content.field}</div>
-        : content.first ? <div className="waka-line-column">{said}{content.facts}{froms || content.after ? <>{stem}{title}{froms}{content.after}</> : null}{against}</div>
-        : <div className="waka-line-column">{froms ? <>{froms}{stem}</> : null}{said}</div>}</div>
+        : content.first ? <div className="waka-line-column" data-many={many ? '' : undefined}>{said}{content.facts}{froms || content.after ? <>{stem}{title}{froms}{content.after}</> : null}{against}</div>
+        : <div className="waka-line-column" data-many={many ? '' : undefined}>{froms ?? said}</div>}</div>
+      {/* WHAT IT MADE OF THEM IS NEVER UNDER THE FOLD (found by a walk, 2026-12-28: two
+          photos filled the page and hid the sentence it is the page of). It stands right
+          under them, and where they are taller than the window they scroll over it. */}
+      {content && !content.field && !content.first && froms ? <div className="waka-line-made">{stem}{said}</div> : null}
       {content?.confirm && !content.field ? <div className="waka-line-asks">{content.confirm}</div> : !content?.field && (content?.ask || content?.aside) ? <div className="waka-line-asks">
         {content.ask?.said ? <p className="waka-line-next" lang={textLang(content.ask.said)}>{content.ask.said}</p> : null}
         {content.ask ? <button type="button" className="waka-line-ask" lang={textLang(content.ask.label)} data-invites="chat" disabled={asking} onClick={content.ask.run}>{content.ask.label}</button> : null}
