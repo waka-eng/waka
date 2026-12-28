@@ -94,6 +94,8 @@ it('signed out inside KakaoTalk: the invitation alone, email sign-up first, back
 it('outside KakaoTalk there is no browser hint', async () => {
   userAgent('Mozilla/5.0 (iPhone) Safari/604.1');
   await open();
+  /* the page it opens leads with Google there, so it does not say email */
+  expect(act$('sign-up')?.textContent).toBe('계정 만들기');
   expect(host.querySelector('[data-kakao-hint]')).toBeNull();
 });
 

@@ -290,7 +290,7 @@ import {
   type TopOfMind,
 } from "../lib/data";
 import { RECEIPTS } from "../lib/receipts";
-import { useOptionalAuth } from "../lib/auth-context";
+import { forgetSignedInHere, useOptionalAuth } from "../lib/auth-context";
 
 import "../styles/home.css";
 /* THE CONVERSATION'S OWN SHEET, loaded here because the conversation is part
@@ -2842,6 +2842,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
          panel says it) rather than look like a quiet success. */
       await deleteAccount(currentPassword);
       await auth.logout().catch(() => undefined);
+      forgetSignedInHere();
       navigate('/login', { replace: true });
     },
   } : null;
@@ -5637,6 +5638,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (composerDraft.startFresh()) draftRef.current = '';
   };
   const screenshotIntoNewNote = (files: File[]) => {
+    /* MORE THAN ONE NOTE HOLDS ARE EACH THEIR OWN SAVE (rehearsal, 2026-12-28).
+       Ten screenshots of a day opened one note holding ten, and a note takes
+       six: Save stood dead, and why was only in a title no phone shows. They
+       come in as the first ones do, and as the week page has always split
+       them (`week-outbox`). */
+    if (files.length > KEEP_FILE_LIMIT && storageScope && !importAbort.current) { startImport(files, 'photos'); return; }
     freshNoteFromHome(); startNewInspiration(); void addInspirationFiles(files);
   };
   /** What was dragged or pasted in: a picture goes through the picture
@@ -5919,6 +5926,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
     || (!composerDraft.ready ? say('worldComposerOpening') : '')
     || (uploadingMediaId ? say('worldComposerUploading') : '')
     || (recording.phase === 'idle' && recording.notice ? say(recording.notice) : '')
+    /* A DEAD SAVE SAYS WHY: too many files is no one file's fault, so no tile
+       marks it, and Save's `title` is not on a phone (2026-12-28). */
+    || (whyNotKeeping === 'worldComposerTooManyFiles' ? say(whyNotKeeping) : '')
     /* "Unsaved changes" WENT (2026-11-08). It sat between the tools and
        Save in the note bar, crowding the row on a 375px phone, and said what
        Save's own brightness already says (Law 4): full ink means there is
@@ -8568,8 +8578,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const tentativeUpRef = useRef(false);
   /* Read when a save lands — which is while the notepad is still up, so it
      asks whether the bubble WILL be asking when home comes back, not
-     whether home is on screen this instant. */
-  tentativeUpRef.current = Boolean(tentativeClaim) && !reviewing;
+     whether home is on screen this instant.
+     AN EARLY GUESS STANDS IN FRONT OF IT (rehearsal, 2026-12-28): with one
+     up the pattern is not asked, so there is no question to keep. A first
+     save has both by the time the app is opened again, and every save after
+     it then got only "Saved" by the bar, its own thought never said. */
+  tentativeUpRef.current = Boolean(tentativeClaim) && !hunch && !reviewing;
   const [answering, setAnswering] = useState(false);
   const [answerFailed, setAnswerFailed] = useState(false);
   /* Yes / Not really: the same verdict the review sends, then the claim

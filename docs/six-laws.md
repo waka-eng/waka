@@ -3485,6 +3485,17 @@ for only after the full words had come back. They are asked for with the press,
 in parallel, and shown only once the words stand, so nothing moves under the
 reader. Held by `became-beside-words.test.tsx`.
 
+**2026-12-28, five made-up people walked January 10 (law 1, a control that cannot do
+what it names is not offered, or says why).** Three screens broke it.
+Ten screenshots opened a note whose Save was dead, with the reason only in a
+`title` a phone never shows; the week page's first words to someone who had
+saved nothing were an offer to read their week, which the press refused; the
+invitation said "with email" over a page that leads with Google. Ten now come in
+as ten, a note too full says so in the bar, the offer waits until there is a
+week to read, and the invitation says what the next page does. The other reasons
+a Save can be off already stand where they are (a marked file, a running
+recording). Held by `day-one-import`, `week-said` and `join-cohort`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

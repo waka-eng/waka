@@ -19,7 +19,7 @@
  * after-save answer and is held by home's tests.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6). HTTP only: `readWeekReading`,
- * `askWeekReading`, `answerWeekReading`, `readTonightLine`,
+ * `readWeekOffer`, `askWeekReading`, `answerWeekReading`, `readTonightLine`,
  * and `answerTonightLine` in `lib/api/cohorts` (a small in-memory server).
  * The creature and the bubble are the real ones. Words mix Korean and
  * English.
@@ -29,7 +29,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 type Reading = { id: string; body: string; writtenAt: string; saves: Array<{ id: string; text: string }>; verdict: string | null; novelty: string | null; newer: boolean };
-const server = vi.hoisted(() => ({ reading: null as Reading | null, tonight: null as (Omit<Reading, 'writtenAt' | 'newer'> & { evening: string }) | null, outcome: 'asked', queued: false, asks: 0, answers: [] as Array<[string, string, string | null]> }));
+const server = vi.hoisted(() => ({ reading: null as Reading | null, tonight: null as (Omit<Reading, 'writtenAt' | 'newer'> & { evening: string }) | null, outcome: 'asked', queued: false, enough: true, asks: 0, answers: [] as Array<[string, string, string | null]> }));
 const written = (): Reading => ({ id: 'w-1', body: '이번 주 저장은 당도계와 yield forecast 쪽으로 돌아와요', writtenAt: '2027-01-25T12:00:00Z',
   saves: [{ id: 's-1', text: '밭마다 센서를 달아 당도계 숫자를 모으고 싶다', talk: '작은 팀 small teams' }, { id: 's-2', text: 'a yield forecast must be simple enough for a farmer', talk: null }],
   verdict: null, novelty: null, newer: false });
@@ -42,6 +42,7 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
     if (server.outcome === 'asked') server.queued = true;
     return { outcome: server.outcome, reading: server.reading };
   },
+  readWeekOffer: async () => server.enough,
   readTonightLine: async () => server.tonight,
   answerTonightLine: async (_cohort: string, id: string, verdict: string, novelty: string | null) => {
     server.answers.push([id, verdict, novelty]);
@@ -60,7 +61,7 @@ const scope = { accountId: 'account-a', profileId: 'profile-a' };
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  localStorage.clear(); server.reading = null; server.tonight = null; server.outcome = 'asked'; server.queued = false; server.asks = 0; server.answers = [];
+  localStorage.clear(); server.reading = null; server.tonight = null; server.outcome = 'asked'; server.queued = false; server.enough = true; server.asks = 0; server.answers = [];
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
@@ -155,4 +156,15 @@ it("ONE LINE AT A TIME: tonight's line stands first and alone, answered on its o
   expect(line()).toBe('이번 주 저장은 당도계와 yield forecast 쪽으로 돌아와요');
   /* never a count of anything */
   expect(host.querySelector('.waka-week-says')!.textContent).not.toMatch(/\d/);
+});
+
+/* REHEARSED AS FIVE PEOPLE (2026-12-28): joining lands here, and with nothing
+   saved the first words were an offer to read a week, which a press refused. */
+it('offers no reading while there are too few saves to write one', async () => {
+  server.enough = false;
+  await act(async () => root.render(<WeekSaid profileId={scope.profileId} locale="ko-KR" cohortId="c-1" />));
+  await settle();
+  expect(host.querySelector('[data-act="read-week"]')).toBeNull();
+  expect(host.querySelector('[data-reading-wait]')?.textContent).toBe('조금만 더 저장하면 이번 주를 한 문장으로 정리해 줄게요.');
+  expect(server.asks).toBe(0);
 });
