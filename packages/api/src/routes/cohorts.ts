@@ -34,6 +34,7 @@ import { readCohortAfter, readCohortPeople } from '../lib/cohort-place.js';
 import { answerPodStep, podsWithoutStep } from '../lib/pod-steps.js';
 import { answerTonightLine, readTonightLine, readTonightTotals } from '../lib/tonight-line.js';
 import { answerWeekReading, readWeekReading, readWeekReadingTotals, weekReadingDue, weekReadingOffered } from '../lib/week-reading.js';
+import { findLostPodStep, lostPodStepAsked } from '../lib/pod-lasting.js';
 import { enqueueMarkQuotes, enqueuePodSteps, enqueueWeekReading } from '../lib/queue.js';
 import { askTalkRecording, takeDownTalkRecording, talkRecordingArrived, talkStore, TALK_MAX_SECONDS, type TalkStore } from '../lib/talk-recordings.js';
 import { answerMeeting, readMeetingTotals, readMyMeetings, suggestMeetings } from '../lib/meetings.js';
@@ -290,6 +291,13 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     if (!available()) return c.json(NOT_AVAILABLE, 404);
     const membership = await seat(c);
     if (!membership) return c.json(NOT_FOUND, 404);
+    /* A step lost with a member or a save is asked for again, once, when one of
+       those who stayed looks. No model call here: the queue writes it, under
+       the organizer's budget. It never costs them the answer. */
+    try {
+      const lost = await findLostPodStep(getDatabase(), { cohortId: membership.groupId, profileId: me(c) });
+      if (lost) { await (deps.askPodSteps ?? enqueuePodSteps)(lost.organizerProfileId, membership.groupId); await lostPodStepAsked(getDatabase(), lost); }
+    } catch (error) { console.error('a lost pod step was not asked for', error instanceof Error ? error.name : 'error'); }
     return c.json(await readPodStanding(getDatabase(), membership.groupId, me(c)));
   });
 

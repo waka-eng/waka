@@ -15,7 +15,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import { groupInspirations, groupMembers, podSteps, profiles } from '../db/index.js';
 import type { getDb } from './db.js';
 import type { ModelProvider, PodStepInput } from './model-provider.js';
-import { recordPodStepAnswer } from './pod-lasting.js';
+import { recordPodStepAnswer, recordPodStepWritten } from './pod-lasting.js';
 import { loadSaveMaterials, renderSaveMaterial } from './save-material.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -92,7 +92,9 @@ export async function writePodSteps(db: Db, provider: Pick<ModelProvider, 'write
       const held = await tx.select({ id: groupInspirations.inspirationId }).from(groupInspirations)
         .where(and(eq(groupInspirations.groupId, cohortId), inArray(groupInspirations.inspirationId, cited))).for('share');
       if (held.length !== cited.length) return [];
-      return tx.insert(podSteps).values({ podGroupId: podId, body: result.step.trim(), inspirationIds: cited }).onConflictDoNothing().returning({ id: podSteps.podGroupId });
+      const step = await tx.insert(podSteps).values({ podGroupId: podId, body: result.step.trim(), inspirationIds: cited }).onConflictDoNothing().returning({ id: podSteps.podGroupId });
+      if (step.length) await recordPodStepWritten(tx, podId);
+      return step;
     });
     if (inserted.length) written += 1; else skipped += 1;
   }
