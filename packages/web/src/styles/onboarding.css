@@ -363,6 +363,33 @@
 .onb-entry-say { position: relative; align-self: stretch; flex: none; height: var(--onb-say-floor); }
 .onb .onb-entry-bubble { position: absolute; bottom: 0; left: 50%; translate: -50% 0; width: max-content; max-width: min(300px, 100%); }
 .onb .onb-say-note { margin: var(--sp-2) 0 0; color: #5b5549; }
+/* THE HELLO'S EXAMPLE (2026-12-28): two saves on the night, in plain words, and
+   the sentence they made in the bubble under them; the light is a line page's
+   (`.waka-lit`, claims.css). The bubble keeps its floor, so the creature stands
+   where it does on every page; only where the words need more room than there
+   is over it (a short phone, large text) does it stand lower. */
+.onb-entry-say:has(> .onb-shown) { height: auto; min-height: var(--onb-say-floor); display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+.onb .onb-shown + .onb-entry-bubble { position: relative; left: auto; translate: none; }
+.onb-shown { margin-bottom: var(--sp-32); text-align: center; }
+.onb-shown > p { margin: 0 0 var(--sp-12); color: var(--onb-ink-quiet); font-size: var(--t-ui); line-height: 1.4; }
+.onb-shown > ul { display: grid; gap: var(--sp-10); margin: 0; padding: 0; list-style: none; }
+.onb-shown .jar-char-bubble-close-to-words.jar-char-bubble-close-to-words { display: block; overflow: visible; white-space: normal; color: var(--ink-soft); font-size: var(--t-page-body); line-height: 1.5; text-wrap: balance; }
+.onb-shown .waka-lit { color: var(--ink); text-shadow: var(--glow-lit); white-space: nowrap; }
+/* First one, then the other, then the word they share, then what joins them. */
+.onb-shown[data-tells] > ul > li { animation: jar-bubble-arrive 500ms 250ms var(--ease-settle) backwards; }
+.onb-shown[data-tells] > ul > li + li { animation-delay: 900ms; }
+.onb-shown[data-tells] .waka-lit { animation: waka-line-lights 600ms 1500ms var(--ease) backwards; }
+.onb .onb-shown[data-tells] + .onb-entry-bubble { animation: jar-bubble-arrive 500ms 1900ms var(--ease-settle) backwards; }
+/* MEASURED at 320x568 and 375x553: the page was 4 and 19px taller than the
+   window, so it takes its air from over the example. */
+@media (max-height: 620px) { .onb-entry:has(.onb-shown) .onb-stage { padding-top: calc(var(--sp-20) + env(safe-area-inset-top)); } }
+/* MEASURED at 844x390: the button stood at 368 of 390. WAKA and what it shows
+   stand beside the button there, as they do beside a form. */
+@media (max-height: 500px) and (min-width: 600px) {
+  .onb-entry:has(.onb-shown) .onb-stage { flex-direction: row; align-items: center; justify-content: center; gap: var(--sp-40); max-width: 720px; padding-block: var(--sp-12); }
+  .onb-entry:has(.onb-shown) .onb-entry-top { flex: 0 1 320px; padding-bottom: 0; }
+  .onb-entry:has(.onb-shown) .onb-ways { flex: 0 1 var(--onb-act); }
+}
 .onb-ways { flex: 0 0 auto; display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-12); width: 100%; max-width: var(--onb-act); align-self: center; }
 /* THE QUIET LINE: one row of plain words, a dot between two. */
 .onb-foot-line { display: flex; align-items: center; justify-content: center; min-height: 44px; margin-top: calc(-1 * var(--sp-4)); }
@@ -370,7 +397,7 @@
 .onb-line-dot { color: rgba(239, 233, 222, 0.3); padding: 0 var(--sp-2); }
 /* THE FINE PRINT'S ROW, there on every page so the pebble stands still. */
 .onb-fine { display: flex; align-items: center; justify-content: center; min-height: 32px; margin-top: calc(-1 * var(--sp-8)); }
-.onb-ways .form-error { margin: 0; font-style: normal; color: var(--onb-ink); font-size: var(--t-body); text-align: center; background: none; border: 0; padding: 0; }
+.onb-ways .form-error { text-wrap: balance; margin: 0; font-style: normal; color: var(--onb-ink); font-size: var(--t-body); text-align: center; background: none; border: 0; padding: 0; }
 .onb-ways .waka-settings-note { margin: 0; color: var(--onb-ink-soft); font-size: var(--t-ui); text-align: center; }
 /* A HOVER ONLY WHERE A POINTER HOVERS: on a phone the last tap's spot keeps
    :hover, and the next screen's link under it was lit as if chosen (the

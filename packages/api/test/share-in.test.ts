@@ -36,12 +36,12 @@ it("answers the same when WAKA is served locally", async () => {
   expect((await app.request("/share/in")).status).toBe(200);
 });
 
-it("never holds the worker's file, and still holds every fingerprinted one", () => {
+it("never holds the worker or the manifests, and still holds scripts, fonts and icons as before", () => {
   /* the last rule that names a file wins */
-  expect(WEB_FILE_OPTIONS.at(-1)).toEqual({ files: "share-worker.js", cacheControl: "max-age=0,no-cache,no-store,must-revalidate" });
-  expect(WEB_FILE_OPTIONS.slice(0, -1)).toEqual([
-    { files: "**", cacheControl: "max-age=0,no-cache,no-store,must-revalidate" },
-    { files: ["**/*.js", "**/*.css"], cacheControl: "max-age=31536000,public,immutable" },
+  expect(WEB_FILE_OPTIONS).toEqual([
+    { files: "**", cacheControl: "max-age=31536000,public,immutable" },
+    { files: "**/*.html", cacheControl: "max-age=0,no-cache,no-store,must-revalidate" },
+    { files: ["share-worker.js", "*.webmanifest"], cacheControl: "max-age=0,no-cache,no-store,must-revalidate" },
   ]);
   /* deleting it would leave every phone with the worker it has, for good */
   expect(readFileSync(resolve(__dirname, "../../web/public/share-worker.js"), "utf8")).toContain("const ON = ");

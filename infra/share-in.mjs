@@ -22,12 +22,13 @@ export const SHARE_IN_INJECTION = `
 
 /**
  * How long each file may be reused. The first two are the site component's own
- * defaults, repeated because naming any replaces them all; the last matching
- * one wins. The worker's file keeps its name when it changes, so the year that
- * suits a fingerprinted script would hold an old worker at the edge.
+ * defaults (sst 3.19.3, `static-site.ts`), repeated because naming any replaces
+ * them all; the last matching one wins. The worker and the manifests keep their
+ * names when they change, so the year that suits a fingerprinted script, font or
+ * icon would hold an old worker on a phone, or an old answer to what WAKA takes.
  */
 export const WEB_FILE_OPTIONS = [
-  { files: "**", cacheControl: "max-age=0,no-cache,no-store,must-revalidate" },
-  { files: ["**/*.js", "**/*.css"], cacheControl: "max-age=31536000,public,immutable" },
-  { files: "share-worker.js", cacheControl: "max-age=0,no-cache,no-store,must-revalidate" },
+  { files: "**", cacheControl: "max-age=31536000,public,immutable" },
+  { files: "**/*.html", cacheControl: "max-age=0,no-cache,no-store,must-revalidate" },
+  { files: ["share-worker.js", "*.webmanifest"], cacheControl: "max-age=0,no-cache,no-store,must-revalidate" },
 ];

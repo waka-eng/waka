@@ -270,7 +270,9 @@ it('when the refusal names no attachment, every chip goes and the words stay', a
   vi.mocked(saveConversationMessage).mockRejectedValueOnce(new ApiError({status:409,message:'New messages arrived.'}));
   await act(async()=>send().click());await flush();
   expect(readConversationDrafts(scope,chat)[0]!.value.pending).toBe(true);
-  expect(host.querySelector('[role="alert"]')?.textContent).toContain('Couldn’t confirm it was sent');
+  /* said once, on the message itself (2026-12-28) */
+  expect(host.querySelector('.chat-sending .chat-meta')?.textContent).toBe('Not sure this sent. Sending again is safe.');
+  expect(host.querySelector('.chat-notice')).toBeNull();
 });
 
 it('× on a chip mid-upload takes it off at once, lets the upload finish, and discards what it made', async()=>{

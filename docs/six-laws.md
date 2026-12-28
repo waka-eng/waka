@@ -295,6 +295,18 @@ REPLACES: a pressed state on the bar, the bubble's acts and the tags only
 (2026-11-29). Held by `test/pebble.test.ts`. **Still silent on purpose:** a
 text field (the caret is its answer) and WAKA itself in a chat and on Principles.
 
+**2026-12-28, found by the first-ten-minutes walk: a server that failed was called the
+person's internet, and a first visit was greeted "다시 만나 반가워요".** **Law 1: words name
+what happened.** With the browser online and the server answering 500, the save bubble, the
+bar and the note's line said they were waiting for the network, so a student would go and
+look at their wifi. They follow the network now: no network, "waiting for the network";
+online, "아직 못 보냈어요. 알아서 다시 보낼게요." The note under a save also really does it
+(it never tried again after a server fault until someone typed). The welcome back is said
+only on a browser that has been signed in to; a newcomer with a shared link meets the
+hello, and what they were sent is there after they join. **The class: one sentence written
+for the usual cause and shown for every cause.** Held by `home-capture-recovery`,
+`saves-go-again`, `moment-note`, `share-arrival-gate` and `signup-way-on`.
+
 ## Law 2 — Every surface you can enter has a visible way out, and it costs one press
 
 > *"after I click on it, I feel like I'm lost how to go back to the previous screen"*
@@ -455,6 +467,13 @@ a page and not a sheet over home; a press on the bar there goes to home's
 note screen and Save leaves the person on home. Held by
 `test/member-home-is-home.test.tsx`, `test/home-cohort-door.test.tsx`,
 `test/week-page.test.tsx`.
+
+**2026-12-28, found by the same walk: a connection lost at sign-up was a dead end.** The
+button went dead, and nothing on the page brought it back but starting over. **Law 2.** The
+hold was there so one address could not be made twice; the server already sees to that. The
+button stays, the words say to press again, and if the first press had made the account the
+second one signs in to it with the password in the box. A check the server uses up, a full
+day and a closed door are held as they were. Held by `signup-way-on` and `signup-admission`.
 
 ## Law 3 — A change to the system lands on every surface, not the one being looked at
 
@@ -1216,6 +1235,13 @@ faded its second at rest with 260px of night on either side (MEASURED at
 844x390): the bubble is wider there and its own margins smaller, so the line
 is whole. On the shortest phones (667x375) a second line still fades until it
 is pressed.
+
+**2026-12-28, found by the same walk: a chat message that did not get through said so twice,
+with two "다시 보내기", and stayed there when the connection came back.** **Law 4.** The line
+under the message says it, with the one press; the notice over the bar is quiet while that
+line is there. It goes again by itself on a reconnect, on coming back to the page and on
+growing pauses, under the same id, so what already arrived is not sent twice. Held by
+`chat-goes-again` and `conversation-panel`.
 
 ## Law 5 — The product is one material, and every surface wears it
 
@@ -3763,6 +3789,17 @@ at, so nothing else can pass through it, and one word in it turns it off
 (`packages/web/public/share-worker.js`). Not done: a picture shared while signed out is
 deleted and asked for again, since nothing is kept on a device before an account; whether it
 should wait is the founder's to say. Held by `share-worker`, `share-pictures` and `share-in`.
+
+**2026-12-28, found by the same walk: a stranger pressed six times and typed four things
+before WAKA said anything.** The hello said what it does ("캡처만 하고 잊은 것들, 제가 이어
+볼게요."). **Law 12, on the first screen: it does it once, there.** Two examples, the word
+they share lit in both, and WAKA's sentence joining them; "이런 걸 저장해 두면" over them says
+they are examples. Tried as four pictures: the saves over the sentence (chosen: it reads in
+the order it happens and WAKA stands where it stands on every page), under WAKA (the answer
+came before what it was made from), side by side (both broke mid-line), and with a line
+page's light between them (it pushed WAKA down on a phone). REPLACES the sentence about
+what WAKA does. Told once a visit; still, it is all there at once. Held by `first-run` and
+`onboarding-intro-skip`.
 
 ## How to use this
 

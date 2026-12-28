@@ -9,7 +9,7 @@ import {createRoot,type Root} from 'react-dom/client';
 import {MemoryRouter} from 'react-router-dom';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 vi.mock('../src/lib/api',async original=>({...await original<typeof import('../src/lib/api')>(),fetchSignupAdmission:vi.fn(),verifySignupAdmission:vi.fn()}));
-const auth=vi.hoisted(()=>({signup:vi.fn()}));
+const auth=vi.hoisted(()=>({signup:vi.fn(),login:vi.fn(async():Promise<never>=>{throw new Error('not theirs');})}));
 vi.mock('../src/lib/auth-context',()=>({useAuth:()=>auth}));
 import {fetchSignupAdmission,verifySignupAdmission,ApiError} from '../src/lib/api';
 import {SignupAdmission} from '../src/components/SignupAdmission';
@@ -38,12 +38,22 @@ it('holds a failed verification and requires an explicit retry with a fresh nonc
  expect(ready).not.toHaveBeenCalledWith(true);expect(host.textContent).not.toContain('private unknown');expect(fetchSignupAdmission).toHaveBeenCalledTimes(1);
  await act(async()=>host.querySelector<HTMLButtonElement>('button')!.click());expect(fetchSignupAdmission).toHaveBeenCalledTimes(2);expect(verifySignupAdmission).toHaveBeenCalledTimes(1);
 });
-it.each(['en-US','ko-KR'] as const)('does not recreate an ambiguously committed password account %s',async locale=>{
+it.each(['en-US','ko-KR'] as const)('an unknown outcome says so and leaves the press open; no new check is asked for yet %s',async locale=>{
  auth.signup.mockRejectedValueOnce(new ApiError({status:0,message:'network unknown'}));vi.mocked(fetchSignupAdmission).mockResolvedValue({mode:'off'});
  await render(createElement(MemoryRouter,null,createElement(SignupForm,{locale})));
  for(const [name,value] of [['email','synthetic@example.test'],['password','synthetic-password-123']]){await act(async()=>{const field=host.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(field,value);field.dispatchEvent(new Event('input',{bubbles:true}));});}
- const form=host.querySelector('form')!;await act(async()=>form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));expect(auth.signup).toHaveBeenCalledOnce();expect(host.textContent).toContain(t(locale,'signupOutcomeUnknown'));expect(host.querySelector<HTMLButtonElement>('button[type=submit]')!.disabled).toBe(true);
- await act(async()=>form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));expect(auth.signup).toHaveBeenCalledOnce();
+ const form=host.querySelector('form')!;await act(async()=>form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));expect(auth.signup).toHaveBeenCalledOnce();expect(host.textContent).toContain(t(locale,'signupPressAgain'));expect(host.querySelector<HTMLButtonElement>('button[type=submit]')!.disabled).toBe(false);expect(fetchSignupAdmission).toHaveBeenCalledOnce();
+ /* 2026-12-28, REPLACES the hold: that button was off for good, a dead end. What makes a second press safe is the server (one account an address, a used check refused); see `signup-way-on.test.tsx`. */
+ auth.signup.mockRejectedValueOnce(new ApiError({status:409,message:'taken'}));await act(async()=>form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));expect(auth.signup).toHaveBeenCalledTimes(2);expect(auth.signup.mock.calls[1]).toEqual(auth.signup.mock.calls[0]);expect(host.textContent).toContain(t(locale,'signupEmailTaken'));
+});
+it('a check the first press used up is refused by the server, and only then is another asked for',async()=>{
+ auth.signup.mockRejectedValueOnce(new ApiError({status:500,message:'unknown'})).mockRejectedValueOnce(new ApiError({status:403,message:'used',code:'signup_admission_used'}));
+ await render(createElement(MemoryRouter,null,createElement(SignupForm,{locale:'en-US'})));
+ for(const [name,value] of [['email','synthetic@example.test'],['password','synthetic-password-123']])await act(async()=>{const field=host.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(field,value);field.dispatchEvent(new Event('input',{bubbles:true}));});
+ const submit=()=>act(async()=>host.querySelector('form')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));const button=()=>host.querySelector<HTMLButtonElement>('button[type=submit]')!;
+ expect(button().disabled).toBe(true);await act(async()=>callback('first-token'));await submit();expect(fetchSignupAdmission).toHaveBeenCalledTimes(1);expect(button().disabled).toBe(false);
+ await submit();expect(auth.signup).toHaveBeenCalledTimes(2);expect(fetchSignupAdmission).toHaveBeenCalledTimes(2);expect(button().disabled).toBe(true);
+ await act(async()=>callback('second-token'));expect(button().disabled).toBe(false);
 });
 it('keeps native continuation as a boolean routing flag, never a grant/token URL',()=>{
  const url=new URL(googleLoginUrl('/memory',true,'ko-KR'),'https://waka.im');expect([...url.searchParams.keys()].sort()).toEqual(['mobile','preferredLocale','returnTo']);expect(url.searchParams.get('mobile')).toBe('1');expect(url.searchParams.get('preferredLocale')).toBe('ko-KR');
