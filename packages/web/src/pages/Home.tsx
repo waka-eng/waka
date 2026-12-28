@@ -8,6 +8,7 @@ import { usePrincipleCohort } from '../lib/use-principle-cohort';
 import { PRINCIPLE_OVER_MAX, heldPrinciples, principleQuestion, principleVisitDone, principleVisitOpened, principleVisitVersion, subscribePrincipleVisit } from '../lib/principle-question';
 import { textLang } from '../lib/text-lang';
 import { firstPhoto, leadPicture, onlyAttachments } from '../components/SavedPhoto';
+import { BubbleMore } from '../components/BubbleMore';
 import { GroundSaves, type GroundSaveCard } from '../components/GroundSaves';
 import { anyLit } from '../lib/lit-words';
 import { useLineOpen } from '../lib/use-line-open';
@@ -8484,7 +8485,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const leadGlows = useLeadGlow(storageScope?.profileId ?? null, shownLead && !standingAsAgent ? shownLead.body : null, !leadAway);
   /** An early guess stands alone too; a press on it opens its saves in place (2026-12-27). */
   const hunchLine = useRef<HTMLSpanElement>(null);
-  const hunchSaves = useLineOpen(hunchLine, hunch?.body ?? '');
   const openGroundSave = (id: string) => { const nav = viewNavigationRef.current;
     nav.write({ ...(nav.view ?? EMPTY_VIEW), open: 'saves', note: id, compose: false, conversationId: null }); };
   /* AN EARLY GUESS RESTS ON SAVES TOO: the one or two the hunch names, from
@@ -8496,6 +8496,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     return [{ id, photoId: picture?.id ?? null,
       words: onlyAttachments(row.preview, row.attachments) ? picture?.line ?? (picture ? '' : row.preview) : row.preview.split('\n')[0]!.trim() }];
   }).slice(0, 2);
+  const hunchSaves = useLineOpen(hunchLine, hunch?.body ?? '', hunchGrounds.length > 0 && !hunchStep);
   /* A SAVE UNDER A PRINCIPLE THAT HAS NO WORDS OF ITS OWN (2026-12-27): its
      picture, or what a link calls itself, from the saves already on this
      page; the server sends only words. Unknown here, it is left out. */
@@ -11157,9 +11158,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                sentence as cards (2026-12-26). At rest the
                                sentence now stands alone; a press on it
                                opens the saves it was written from, the
-                               words they share lit. Chat about this stays;
-                               Not quite, Edit and Share stay on the long
-                               press. */
+                               words they share lit. Not quite, Edit and
+                               Share are words in the opened bubble
+                               (2026-12-28; they were on a long press). */
                             grounds={openedCards(shownLead.groundSaves)} onOpenGround={openGroundSave}
                             details={storageScope && !offline ? { profileId: storageScope.profileId, onMutation: beginReadingMutation,
                               onUpdated: () => verifyReadingRef.current(true) } : undefined}
@@ -11258,14 +11259,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                 <span className="jar-char-bubble-of">{say('worldHunchEarlyGuess')}</span>
                                 {/* ALONE AT REST, AS THE TOP OF MIND IS
                                     (founder, 2026-12-27: "now two things to
-                                    read"). With saves behind it the guess is
-                                    the control that opens them, in place; a
-                                    second press, a press outside or Escape
-                                    puts them away. */}
-                                <span ref={hunchLine} className="jar-char-bubble-reading"
-                                  {...(hunchGrounds.length ? { tabIndex: 0, role: 'button', 'aria-expanded': hunchSaves.open, 'data-opens': 'saves',
-                                    onClick: hunchSaves.toggle,
-                                    onKeyDown: (event: ReactKeyboardEvent) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); hunchSaves.toggle(); } } } : {})}><BreathWords text={hunch.body} /></span>
+                                    read"); the chevron says it opens
+                                    (2026-12-28). */}
+                                <span ref={hunchLine} className="jar-char-bubble-reading" data-opens={hunchGrounds.length ? '' : undefined}><BreathWords text={hunch.body} /></span>
+                                {hunchGrounds.length ? <BubbleMore open={hunchSaves.open} onToggle={hunchSaves.toggle} locale={locale} /> : null}
                                 {hunchSaves.open ? <GroundSaves saves={hunchGrounds} locale={locale} onOpen={openGroundSave} whole /> : null}
                                 <span className="jar-char-bubble-acts">
                                   <button type="button" className="jar-char-bubble-act" onClick={answerHunchYes}>{say('worldBubbleYes')}</button>

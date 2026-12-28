@@ -112,11 +112,10 @@ it("with a mouse, Delete is never on the card that opens the chat: it is in the 
   expect(document.activeElement).toBe(rows[0]!.querySelector(".waka-list-row"));
 });
 
-it("the ⋯ takes no room from the row, shows under a pointer or the keyboard, and takes no unseen press", () => {
+it("the ⋯ takes no room from the row and is always seen: a pull or a hold is never the only way (founder, 2026-12-28)", () => {
   expect(claims).toMatch(/\.waka-rail-item > \.waka-list-row,\s*\.waka-rail-item > \.waka-row-acts \{ grid-area: 1 \/ 1; \}/);
-  expect(claims).toMatch(/\.waka-rail-item > \.waka-row-acts > \.waka-row-more \{[^}]*opacity: 0;/);
-  expect(claims).toMatch(/\.waka-rail-item:is\(:hover, :focus-within, \[data-reached\]\) > \.waka-row-acts > \.waka-row-more \{ opacity: 1; \}/);
-  expect(claims).toMatch(/@media \(hover: none\) \{\s*\.waka-rail-item:not\(:focus-within, \[data-reached\]\) > \.waka-row-acts > \.waka-row-more \{ pointer-events: none; \}/);
+  /* REPLACES 2026-12-27 "a finger: unseen and unpressable". */
+  expect(claims).not.toMatch(/\n\s*\.waka-rail-item[^{,]*\.waka-row-more[^{]*\{[^}]*(?:opacity: 0|pointer-events: none)/);
   /* The word that lay over the card's corner, and took a press unseen, is gone. */
   expect(claims).not.toContain(".waka-rail-del");
   expect(read("components/ConversationsOverlay.tsx")).not.toContain("waka-rail-del");

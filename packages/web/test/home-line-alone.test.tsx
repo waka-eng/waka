@@ -105,7 +105,7 @@ it('the top of mind stands alone at rest, however long home is left; a press ope
   expect([...body.querySelectorAll('.waka-lit')].map(mark => mark.textContent), 'the words the two saves share are not lit').toEqual(['evenings', 'evenings']);
   expect(body.textContent, 'a numeral or a label rides with the pair').not.toMatch(/\d+ |shared|in common|based on|From your/i);
   /* the sentence and the act are where they were in the order of things */
-  expect([...body.children].map(child => child.className.split(' ')[0])).toEqual(['waka-reading-preview', 'waka-ground-saves', 'jar-char-bubble-acts']);
+  expect([...body.children].map(child => child.className.split(' ')[0])).toEqual(['waka-reading-preview', 'jar-char-bubble-more', 'waka-ground-saves', 'waka-line-acts', 'jar-char-bubble-acts']);
 
   await press(sentence()); await settle(2);
   expect(tiles(), 'a second press left the pair open').toEqual([]);
@@ -146,7 +146,7 @@ it('an early guess stands alone under its label; a press opens the saves it name
   const body = world.container.querySelector('.jar-char-bubble .jar-char-bubble-body')!;
   expect(body.querySelector('.jar-char-bubble-reading')?.textContent).toBe('You seem to guard your evenings.');
   expect(tiles(), 'the early guess drew save tiles with no press').toEqual([]);
-  expect([...body.children].map(child => child.className.split(' ')[0])).toEqual(['jar-char-bubble-of', 'jar-char-bubble-reading', 'jar-char-bubble-acts']);
+  expect([...body.children].map(child => child.className.split(' ')[0])).toEqual(['jar-char-bubble-of', 'jar-char-bubble-reading', 'jar-char-bubble-more', 'jar-char-bubble-acts']);
   await act(async () => body.querySelector<HTMLElement>('.jar-char-bubble-reading')!.click());
   expect([...body.querySelectorAll<HTMLElement>('.waka-ground-save')].map(card => card.dataset.groundSave)).toEqual(['six', 'founders']);
   await act(async () => body.querySelector<HTMLElement>('.jar-char-bubble-reading')!.click());
@@ -169,7 +169,7 @@ it('nowhere on home are save tiles drawn under a line without a press, except ri
   const drawn = [...home.matchAll(/(\{[^{}<]*\? )?<GroundSaves saves=\{(\w+)\}/g)].map(match => [match[2], (match[1] ?? '').trim()]);
   expect(drawn).toEqual([['claimGrounds', ''], ['hunchGrounds', '{hunchSaves.open ?']]);
   expect(home).toMatch(/<ClaimSlip[\s\S]*?<GroundSaves saves=\{claimGrounds\}[\s\S]*?<\/ClaimSlip>/);
-  expect(uses(reading, 'GroundSaves')).toEqual(['{hasSaves && saves.open ?']);
+  expect(uses(reading, 'GroundSaves')).toEqual(['{hasSaves && open ?']);
   /* the pair after a save: only while that save's reaction stands */
   expect(uses(home, 'LinkedSave')).toEqual(['{keptLink ?']);
   expect(uses(home, 'LookingSaves').length).toBe(1);

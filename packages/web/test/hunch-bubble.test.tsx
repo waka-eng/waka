@@ -87,15 +87,15 @@ it('marks the hunch as an early guess that stands alone, and a press on it opens
   const said = world.container.querySelector('.jar-char-bubble .jar-char-bubble-body')!;
   expect(said.querySelector('.jar-char-bubble-of')?.textContent).toBe('An early guess');
   /* label, sentence, answers: in that order, and nothing else */
-  expect([...said.children].map(child => child.className.split(' ')[0])).toEqual(['jar-char-bubble-of', 'jar-char-bubble-reading', 'jar-char-bubble-acts']);
+  expect([...said.children].map(child => child.className.split(' ')[0])).toEqual(['jar-char-bubble-of', 'jar-char-bubble-reading', 'jar-char-bubble-more', 'jar-char-bubble-acts']);
   const guess = said.querySelector<HTMLElement>('.jar-char-bubble-reading')!;
-  expect([guess.getAttribute('role'), guess.getAttribute('aria-expanded')]).toEqual(['button', 'false']);
+  expect(said.querySelector('.jar-char-bubble-more')?.getAttribute('aria-expanded')).toBe('false'); /* the chevron is the control (2026-12-28) */
   await act(async () => guess.click());
   const cards = [...said.querySelectorAll<HTMLButtonElement>('.waka-ground-save')];
   expect(cards.map(card => [card.dataset.groundSave, card.textContent])).toEqual([
     ['river', 'Walked home the long way to hear the river.'], ['quit', 'I want to quit my job and build something of my own.']]);
   expect([...said.children].map(child => child.className.split(' ')[0])).toEqual(
-    ['jar-char-bubble-of', 'jar-char-bubble-reading', 'waka-ground-saves', 'jar-char-bubble-acts']);
+    ['jar-char-bubble-of', 'jar-char-bubble-reading', 'jar-char-bubble-more', 'waka-ground-saves', 'jar-char-bubble-acts']);
   await act(async () => cards[0]!.click()); await settle();
   const address = new URLSearchParams(location.search);
   expect([address.get('open'), address.get('note')]).toEqual(['saves', 'river']);

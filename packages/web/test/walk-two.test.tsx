@@ -131,7 +131,7 @@ it("a past chat does not print Delete on every row; a pull or a hold opens one r
   expect(host.textContent, "Delete is printed on a row at rest").not.toContain("Delete");
   /* The ⋯ is in the row for a keyboard and a screen reader; where nothing
      hovers it is unseen and takes no press until its row is reached. */
-  expect(claims).toMatch(/@media \(hover: none\) \{\s*\.waka-rail-item:not\(:focus-within, \[data-reached\]\) > \.waka-row-acts > \.waka-row-more \{ pointer-events: none; \}/);
+  /* 2026-12-28 REPLACES "unseen and unpressable where nothing hovers": the ⋯ is always drawn (`past-chats-desktop.test.tsx`). */
   expect(claims, "the word laid over the card is back").not.toContain(".waka-rail-del");
 
   const pointer = (type: string, x: number): Event => {

@@ -50,10 +50,9 @@ const bubble = () => world!.container.querySelector('.jar-char-bubble')?.textCon
 
 it('asks what is closer, takes the answer in the bar, and shows the new reading when it lands', async () => {
   world = await mountWorld(FACTS); await settle();
-  const words = world.container.querySelector<HTMLElement>('.jar-char-bubble-reading')!;
-  await act(async () => { words.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); });
-  const notQuite = [...document.querySelectorAll<HTMLButtonElement>('.waka-action-sheet button')].find(b => b.textContent === 'Not quite');
-  expect(notQuite, 'the long press does not offer Not quite').toBeTruthy();
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble-more')!.click());
+  const notQuite = [...document.querySelectorAll<HTMLButtonElement>('.waka-line-acts button')].find(b => b.textContent === 'Not quite');
+  expect(notQuite, 'the opened bubble does not offer Not quite').toBeTruthy();
   await act(async () => notQuite!.click()); await settle();
   expect(bubble()).toContain('What’s closer?');
   const field = world.container.querySelector<HTMLInputElement>('.waka-home-bar-answer-field');

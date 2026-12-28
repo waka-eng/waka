@@ -193,6 +193,28 @@ other engines here drew it dim, so why is not known, only that the page no
 longer depends on it. Replaced: that wording, and the browser placeholder.
 Held by `test/compose-page.test.tsx`.
 
+2026-12-28, home's bubble on a desk, *"speech bubble 누르면 이게 보이고 길게
+누르면 이게 보인다는건 전혀 유저가 모를 듯ㅋㅋ"*. Two gestures, neither said on
+the screen: a press opened the saves and cut the line at four lines, a long
+press rose a sheet with "Not quite", Edit and Share. **The rule: nothing is
+reachable only by a long press, a pull, a swipe or a hover; the visible way
+comes first and the gesture is a shortcut to the same thing.** The bubble has
+one small chevron under its words, and one opened state: the line whole,
+however long; its saves, which scroll if anything must; the three acts as
+plain words; the chat act. It may grow down over the creature. Drawn three
+ways (boxed saves, acts above the saves, saves as hairlined lines); the third
+was kept. **REPLACES** the long press and its sheet (2026-11-26), the page a
+long line opened on (`WholeLine`, 2026-12-26) and "nothing new is drawn to
+say so" (2026-12-27). The sweep: a past chat's ⋯ (Delete) was unseen on a
+phone, reachable by a pull or a hold only, and on a desk by hover only: it
+is always drawn now (**REPLACES** "a finger: unseen and unpressable",
+2026-12-27). Already had a visible way: a Trash row (a press on its card), a
+review card's throw (its answers in words), a sheet's pull down (its grip is
+a button), the edge swipe (the bar's "<"). A picture opened whole zooms by
+double tap, double click or pinch, as pictures do everywhere, and hides no
+act. Held by the last test of `test/reading-bubble-text.test.tsx`, which
+names every listener for a hold or a right click with its visible way.
+
 ## Law 2 — Every surface you can enter has a visible way out, and it costs one press
 
 > *"after I click on it, I feel like I'm lost how to go back to the previous screen"*

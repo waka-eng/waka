@@ -435,16 +435,6 @@
 .waka-tab--on { text-shadow: var(--glow-lit); }
 .waka-tab { -webkit-tap-highlight-color: transparent; }
 
-/* The action sheet and the week's card: the same rise and material. */
-.waka-action-sheet-card { animation: waka-sheet-rise var(--dur-glide) var(--ease-float) backwards, waka-sheet-clear 320ms var(--ease-settle) backwards; }
-/* `:is(#material-weight, *)` lends an id's weight (as the pebbles' does),
-   so the material outranks `.waka-action-sheet button { background: none }`
-   on Cancel, which is a button as well as a surface. */
-.waka-action-sheet-group:is(#material-weight, *),
-.waka-action-sheet-cancel:is(#material-weight, *) { --pebble-under: var(--mat-raised-light); isolation: isolate; border-radius: var(--r-field); background: var(--mat-raised-solid); box-shadow: var(--mat-raised-shadow); }
-.waka-action-sheet button:not(.waka-action-sheet-scrim) { background: none; }
-.waka-action-sheet-group > button + button,
-.waka-action-sheet .waka-action-sheet-group > button + button { border-top: 0; box-shadow: inset 0 1px 0 color-mix(in srgb, var(--mat-warm) 6%, transparent); }
 @media (pointer: coarse) {
   .jar-note-actions > .waka-add-menu.jar-draft-menu {
     border-radius: var(--r-field);
@@ -593,8 +583,7 @@
     animation: waka-pebble-glow var(--dur-fade) var(--ease-settle) backwards;
     --reduced-fade: var(--dur-fade);
   }
-  .waka-week-sheet,
-  .waka-action-sheet-card { animation: waka-soft-in var(--dur-fade) var(--ease-settle) backwards; --reduced-fade: var(--dur-fade); }
+  .waka-week-sheet { animation: waka-soft-in var(--dur-fade) var(--ease-settle) backwards; --reduced-fade: var(--dur-fade); }
   [data-motion="modal"] { animation: waka-soft-in var(--dur-fade) var(--ease-settle) backwards; --reduced-fade: var(--dur-fade); }
   [data-motion="modal"][data-leaving] { animation: none; }
   .waka-held > .waka-held-card--arriving { animation: none; }
