@@ -236,6 +236,8 @@ export function createFakeModelProvider(): ModelProvider {
       const anchor = concreteWord(ownParts(input.save.material)) ?? input.save.material.trim().split(/\s+/u)[0] ?? '';
       return { line: korean(input.preferredLocale) ? `${anchor}, 남겨둘게요.` : `Keeping ${anchor}.`, anchor, connectsTo: [], links: [], readings: [], why: null, stance: 'did' as const, ask: null };
     },
+    /* A drawing is judged by eye, never here: it says none, the commonest honest answer. */
+    drawSave: async () => ({ drawing: null }),
     answerConversation: unused('answerConversation'),
     askReflectionQuestion: unused('askReflectionQuestion'),
     askReviewQuestion: unused('askReviewQuestion'),

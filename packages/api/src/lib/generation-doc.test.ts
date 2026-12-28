@@ -40,6 +40,9 @@ import * as personAnswers from "./person-answers.js";
 import * as quality from "./top-of-mind-quality.js";
 import * as gemini from "../queue/gemini.js";
 import * as saveLink from "./save-link.js";
+import * as saveDrawingGates from "./save-drawing-gates.js";
+import * as saveDrawingRequest from "./save-drawing-request.js";
+import * as saveDrawings from "./save-drawings.js";
 import * as signalRoutes from '../routes/signals.js';
 import { JOURNEY_SPENDS, JOURNEY_STEPS, journeyCalls, journeyRow, journeySpendRow, type JourneySpend } from "../../test/helpers/whole-journey.js";
 
@@ -88,6 +91,10 @@ const MODULES: Record<string, Record<string, unknown>> = {
   "gemini.ts": gemini,
   // Whether a save links to an earlier one is decided by these, in code.
   "save-link.ts": saveLink,
+  // What an opened inspiration's drawing may read, spend and say.
+  "save-drawing-gates.ts": saveDrawingGates,
+  "save-drawings.ts": saveDrawings,
+  "save-drawing-request.ts": { SAVE_DRAWING_MAX_OUTPUT_TOKENS: saveDrawingRequest.SAVE_DRAWING_MAX_OUTPUT_TOKENS },
   "inspiration-embeddings.ts": embeddings,
   // What the pipeline is allowed to spend is tuning like any other: the
   // budget decides whether an account's derivation runs now or in an hour,

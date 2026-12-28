@@ -37,6 +37,9 @@ export const JOURNEY_SPENDS = {
      3), each with one repair, and under a new save's reaction; and once,
      with no repair, under a new early guess (2026-12-28). */
   "the next questions, if any": { askNextQuestions: [0, 8] },
+  /* An inspiration drawn, once in its life and only when it is first opened;
+     asked once more when a check refuses the first (founder, 2026-12-28). */
+  "a drawing": { drawSave: [1, 2] },
   "a reply": { answerConversation: [1, 2] },
 } as const satisfies Record<string, JourneyCalls>;
 export type JourneySpend = keyof typeof JOURNEY_SPENDS;
@@ -63,6 +66,8 @@ export const JOURNEY_STEPS: readonly JourneyStep[] = [
     gates: "match or mint; `emerging` to `active` at `SIGNAL_PROMOTION_MIN_EVIDENCE` (3)" },
   { key: "linking_save", step: "A save that links back to an earlier one", spends: ["one save", "the next questions, if any"],
     gates: "`judgeSaveLink` (never a newer save, itself, or the same sitting); the promise is kept once" },
+  { key: "open_save", step: "Opening an inspiration for the first time", spends: ["a drawing"],
+    gates: "`judgeDrawing`, then the layout; `save_drawings` holds what came of it, so it is never asked for again; it goes when anything it shows does" },
   { key: "refresh", step: "A top of mind refresh the person asks for", spends: READING_AND_AFTER,
     gates: "`findLeadCollision` offers a pair; the writer names the saves (`leadSaveIds`), code checks them and stores `ground_save_ids`; `lineBarIssue` and `LINE_FLOOR` (3)" },
   { key: "not_quite", step: "\"Not quite\", with their own words", spends: READING_AND_AFTER,
