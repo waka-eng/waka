@@ -249,7 +249,7 @@ export function createConversationRoutes(deps:{getDatabase?:typeof getDb;authMid
       const perspective = 'mine' as const, agentProfileId = null;
       /* WHAT IT STANDS ON, kept so the same line pressed again finds this chat. */
       const subject=bound?.available&&bound.binding.kind==='source'?bound.context[0]:undefined;
-      const subjectHash=bound?.available&&bound.binding.kind==='source'&&bound.binding.hunch?openingSubjectHash('hunch','',bound.ask??''):subject&&subject.kind!=='principle'?openingSubjectHash(subject.kind,subject.id,subject.text):input.data.inspirationId?openingSubjectHash('inspiration',input.data.inspirationId,''):null;
+      const subjectHash=bound?.available&&bound.binding.kind==='source'&&bound.binding.hunch?openingSubjectHash('hunch','',bound.ask??''):subject?openingSubjectHash(subject.kind,subject.id,subject.text):input.data.inspirationId?openingSubjectHash('inspiration',input.data.inspirationId,''):null;
       await tx.insert(conversations).values({id:input.data.id,profileId,initialPrincipleId:input.data.principleId??null,initialInspirationId:input.data.inspirationId??null,perspective,agentProfileId,opening:input.data.opening??null,subjectHash,revision:first?1:0});
       if(first){
         [,dropped]=await together(()=>tx.insert(conversationMessages).values({id:first.id,profileId,conversationId:input.data.id,position:1,role:'user',content:storedContent(first.content)}),

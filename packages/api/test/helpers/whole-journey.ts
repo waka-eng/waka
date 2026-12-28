@@ -35,8 +35,9 @@ export const JOURNEY_SPENDS = {
   "a hunch, if any": { writeHunch: [0, 1] },
   /* What the person might ask next under each of home's lines (OPENING_LINES,
      3), each with one repair, and under a new save's reaction; and once,
-     with no repair, under a new early guess (2026-12-28). */
-  "the next questions, if any": { askNextQuestions: [0, 8] },
+     with no repair, under a new early guess (2026-12-28). And under at most
+     OPENING_PRINCIPLES_PER_RUN (2) principles they hold, each with one repair. */
+  "the next questions, if any": { askNextQuestions: [0, 12] },
   /* An inspiration drawn, once in its life and only when it is first opened;
      asked once more when a check refuses the first (founder, 2026-12-28). */
   "a drawing": { drawSave: [1, 2] },

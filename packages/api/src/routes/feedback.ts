@@ -33,6 +33,7 @@ import {
   type FeedbackTargetType,
   type FeedbackValue,
 } from "../db/index.js";
+import { forgetPrincipleOpenings } from "../lib/chat-openings.js";
 import { resolveContestedPairs } from "../lib/contested-pairs.js";
 import { cohortsAvailable } from "../lib/cohorts.js";
 import { getDb } from "../lib/db.js";
@@ -301,6 +302,7 @@ async function persistFeedback(tx: WakaTx, input: CreateFeedbackInput): Promise<
       .where(
         and(eq(principles.id, input.targetId), eq(principles.profileId, input.profileId)),
       );
+    await forgetPrincipleOpenings(tx, input.profileId, input.targetId);
   }
   /* YES TO "IS THIS YOU?" (founder, 2026-12-26; principle-proposal.ts). A
      sentence the system wrote counts as a principle from the moment the
