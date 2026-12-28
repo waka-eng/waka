@@ -51,7 +51,7 @@ export const LINE_BAR_RULES = [
  * kept because nothing new arrived. A line the person kept, pinned or said
  * yes to is theirs and is not touched. Set to the day this shipped.
  */
-export const LINE_BAR_SINCE = new Date('2026-12-28T05:00:00Z');
+export const LINE_BAR_SINCE = new Date('2026-12-28T02:30:00Z');
 /** Whether a reading last written at `writtenAt` predates the bar. */
 export const beforeLineBar = (writtenAt: Date | null, now: Date): boolean =>
   writtenAt !== null && now.getTime() >= LINE_BAR_SINCE.getTime() && writtenAt.getTime() < LINE_BAR_SINCE.getTime();

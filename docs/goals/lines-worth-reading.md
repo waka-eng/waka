@@ -191,3 +191,9 @@ Each with its own baseline and fresh held-out people, since these are spent.
    proof. Try the home lead's shape, with the saves listed apart from the words.
 4. **"Maybe" everywhere.** Most new lines still open or end on it.
 5. **One paid check** of the production writer, since a stand-in wrote every line above.
+6. **Old leads of people who do nothing: needs the founder's budget.** A lead written before
+   the bar is written again at that person's next ordinary refresh, and not before. Someone
+   who saves nothing keeps the old line. A nightly sweep would reach them, but it starts paid
+   runs nobody asked for. Estimated from the code's calls and list prices, not measured: about
+   $0.10 per refresh (four calls: two drafts, one scoring, one review), up to about $0.25 at
+   the eight-call ceiling, once per account.

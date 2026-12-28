@@ -4,8 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createTestDatabase, type TestDatabase } from "../test/helpers/index.js";
 import { getDb } from "./lib/db.js";
 import { setDefaultModelProviderForTests, type ModelProvider } from "./lib/model-provider.js";
-import { LINE_BAR_SINCE } from "./lib/line-bar.js";
-import { handler, OLD_LEAD_SWEEP_DAYS, requestOldLeadRefreshes } from "./principle-refresh.js";
+import { handler } from "./principle-refresh.js";
 
 let t: TestDatabase;
 let sequence = 0;
@@ -42,28 +41,6 @@ afterAll(async () => {
   setDefaultModelProviderForTests(null);
   await getDb().$client.end();
   await t?.cleanup();
-});
-
-describe("a lead written before the line bar (founder, 2026-12-28)", () => {
-  const lead = async (createdAt: Date) => {
-    const profileId = await personWith([]);
-    await t.sql`INSERT INTO top_of_minds(profile_id,status,created_at) VALUES (${profileId},'live',${createdAt.toISOString()})`;
-    return profileId;
-  };
-  const refreshes = (profileId: string) => t.sql`SELECT payload FROM background_jobs WHERE profile_id=${profileId} AND type='refresh_top_of_mind'`;
-  const day = 86_400_000, since = LINE_BAR_SINCE.getTime();
-
-  it("is asked for once by the nightly run, for two weeks, and a newer one never is", async () => {
-    const old = await lead(new Date(since - day)), fresh = await lead(new Date(since + 60_000));
-    expect(await requestOldLeadRefreshes(new Date(since - 1)), "before the bar").toBe(0);
-    expect(await requestOldLeadRefreshes(new Date(since + OLD_LEAD_SWEEP_DAYS * day)), "after two weeks").toBe(0);
-    expect(await requestOldLeadRefreshes(new Date(since + day))).toBe(1);
-    expect((await refreshes(old)).map(row => row.payload)).toEqual([{ reason: "signals_changed" }]);
-    expect(await refreshes(fresh)).toHaveLength(0);
-    expect(await requestOldLeadRefreshes(new Date(since + day)), "already waiting").toBe(0);
-    await t.sql`UPDATE background_jobs SET status='succeeded', updated_at=${new Date(since + day).toISOString()} WHERE profile_id=${old}`;
-    expect(await requestOldLeadRefreshes(new Date(since + 2 * day)), "already read against the bar").toBe(0);
-  });
 });
 
 describe("the nightly handler and the signal garden", () => {
