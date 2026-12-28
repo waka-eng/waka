@@ -261,7 +261,9 @@ it('an early guess arrives with their next questions, and a press on one is answ
   /* Answered or replaced later, the chat still opens on it; their own words go to the writer with both saves. */
   await t.sql`UPDATE hunches SET status='replaced'`;
   expect((await f.get('/'+id)).conversation.opening).toMatchObject({available:true,ask:GUESS});
-  await f.post(`/${id}/messages`,{id:randomUUID(),content:'I think it began with the page.',revision:2,requestReply:true}).then(async said=>expect(said.status,await said.clone().text()).toBe(200));while(!answer.mock.calls.length&&await work());
+  const said=await f.post(`/${id}/messages`,{id:randomUUID(),content:'I think it began with the page.',revision:2,requestReply:true});
+  expect(said.status,await said.clone().text()).toBe(200);
+  while(!answer.mock.calls.length&&await work());
   expect(answer.mock.calls[0]![0]).toMatchObject({applicationOpening:{text:GUESS}});
   expect(answer.mock.calls[0]![0].sources.map(source=>source.text)).toEqual(expect.arrayContaining([POLISH,SHIP]));
 });
