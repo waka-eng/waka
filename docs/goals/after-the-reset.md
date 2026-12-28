@@ -88,3 +88,28 @@ question; the ones only the founder can do are at the end.
   newer one. Now thirty seconds or more away asks for the newest, and it may
   take its place in the first three seconds back. After that nothing changes
   under the reader, as before.
+- 2026-12-28, item 7, second slice: a first day, walked at 390x664 in Korean.
+  **What was wrong.** WAKA wrote a thought about each of the first three
+  inspirations and said none of them. The check for an earlier one lands about
+  two seconds after a save, the thought about six; the check found nothing (a
+  first day is one sitting, and one sitting was never linked), home said
+  "nothing like this yet" and stopped looking. Twenty seconds later a second,
+  different guess about the same few words was bought. **Now:** the lights stand
+  until the thought lands; the first three may be shown over one another, both
+  cards drawn, when the line holds words of both; with one inspiration its own
+  thought is the guess, so a first save costs up to two calls fewer; the writer
+  is told what a first, second and third each ask of it, and that silence is
+  right for a bare word. A new account's work keeps its place in the queue after
+  onboarding (it had asked for an account still in it, and nobody saves there
+  any more). An empty home offers one act that chooses for them, the last
+  screenshot, saved by picking it; closed empty, it asks for one word heard
+  today. **Drawn and not chosen:** three photos at once as the first ask
+  (15 to 30 seconds of nothing), WAKA speaking first (fits anyone), silence
+  until the third (most would be gone). **Tried by a stand-in, not by the
+  live model:** the coding agent wrote what the instruction asks for and marked
+  its own lines, harshly, on the eight gates:
+  before the last changes 18 of 37 lines shown and 9 of 15 invented days had one
+  worth hearing by the third; on ten fresh days, 9 of 17 and 7 of 10. The three
+  that failed were dull or one-word days. The rule against errands was tightened
+  after that and has not been marked. **Not checked:** the live model's lines, and the real
+  seconds in production.

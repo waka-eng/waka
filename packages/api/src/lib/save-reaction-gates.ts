@@ -150,6 +150,16 @@ const COMMON_KO = new Set(('시간 오늘 내일 어제 이번 다음 지난 이
   + '보면 봤다 보고 보는 가는 가서 가고 갔다 오는 와서 왔다 말하 말해 말이 할지 할까 일이 것도 수도 때는 때도').split(' '));
 /* One syllable is a real word often enough (국, 빵, 차), and these are not. */
 const COMMON_KO_ONE = new Set([...'것거게수때말일날집나너저그이더안못좀잘다또왜곳분번년월시줄데뿐등앞뒤속중전후뭐내제한두세네그온몇양']);
+/* A KOREAN VERB CHANGES ITS END, NOT ITS WORD (2026-12-28): a save that is
+   one word ("졸리다") or asks itself something ("전과할까") was answered with
+   "졸리면", "전과할지", and the line was refused, after a second ask, for not
+   using the save's word. Two syllables the same, and only an ending apart. */
+function sameVerb(own: string, said: string): boolean {
+  let same = 0;
+  while (same < own.length && same < said.length && own[same] === said[same]) same += 1;
+  return same >= 2 && own.length - same <= 2 && said.length - same <= 2 && !COMMON_KO.has(own) && !COMMON_KO.has(own.slice(0, same)) && !KO_STOP.has(own.slice(0, same));
+}
+
 /** Whether `text` uses a word of the save that would not fit any save. */
 function saysSomethingOfItsOwn(text: string, ground: string): boolean {
   const stems = new Set((ground.match(/[가-힣]+/gu) ?? []).map(koStem));
@@ -157,7 +167,8 @@ function saysSomethingOfItsOwn(text: string, ground: string): boolean {
     if (/[가-힣]/u.test(token)) {
       const stem = koStem(token);
       if (stem.length === 1) return stems.has(stem) && !COMMON_KO_ONE.has(stem);
-      return ground.includes(stem) && !KO_STOP.has(stem) && !COMMON_KO.has(stem) && !COMMON_KO.has(token);
+      if (KO_STOP.has(stem) || COMMON_KO.has(stem) || COMMON_KO.has(token)) return false;
+      return ground.includes(stem) || [...stems].some(own => sameVerb(own, stem));
     }
     const word = token.toLowerCase().replace(/['’]s$/u, '');
     return /\p{L}/u.test(word) && word.length >= 3 && !STOP.has(word) && !COMMON.has(word) && saysWord(ground, word);

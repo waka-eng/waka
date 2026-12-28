@@ -2805,10 +2805,15 @@ export const SAVE_REACTION_MAX_OUTPUT_TOKENS = 1500;
  * that asks of the line. `earlierCount` picks one.
  */
 export const FIRST_DAY_LINES = [
-  "This is their first save, and the first thing you ever say to them. Speak about the thing they saved and what it opens or puts in doubt, never about what kind of person saves it: you know one thing about them. Less said is better here. When the save is one word or has nothing beyond its name, say one small true thing about that very thing that they can turn over or try tonight, in one short sentence, and do not guess what it means to them.",
-  "This is their second save. Hold it against the first, even when the two are about different things: look for what one of them lets them see, try or doubt in the other. When that gives a thought neither gives alone, say that thought, name something from each, and cite the first in connectsTo. When it only gives a likeness (both quiet, both about people), leave the first alone and speak about this one. Two saves are never a habit.",
-  "This is their third save. Look across all three for the first thing only the three (or two of them) show together: one of them answering what another asks, or the same small thing turning up where they would not look for it. Say it as a thought they can use, name something from this save and from the one it meets, and cite the saves it rests on in connectsTo, the one it is most about first. Never say always, keep, tend to or what they are like: three saves are three saves. When nothing real shows, speak about this save alone.",
+  "This is their first save, and the first thing you ever say to them. Speak about the thing they saved and what it opens or puts in doubt, never about what kind of person saves it: you know one thing about them. Look for the part of it they have not decided yet, or the person in it they could ask. When it is one word, a plain remark or a picture with no words, there is seldom a thought in it: say one only if it gives them something to do or ask with that very thing that would be wrong for any other word. A fun fact, a description or a tip is not a thought. Give such drafts a mark under 3 and nothing is said, which is right: a dull first line costs more than none. Use the save's own word in the line, as it is written there.",
+  "This is their second save. Hold it against the first, even when the two are about different things: look for how what someone does in one would work in the other, or what one makes easier in the other. When that gives a thought neither gives alone, say it with one thing named from each, and cite the first in connectsTo. When it only gives a likeness (both quiet, both about people), leave the first alone and speak about this one, and only if it gives them something to do, ask or think with; a fun fact, a description or a tip gets a mark under 3 and nothing is said. Two saves are never a habit.",
+  "This is their third save. Look across all three for the first thing only two or three of them show together: one answering what another is stuck on, someone in one who could help with another, or, when they are bare words or small remarks, the one place, hour or person that would hold them all, as something they could go and do. Say it in one plain sentence with one thing named from this save and one from each save it rests on, and cite those in connectsTo, the one it is most about first. Use two when the third does not fit. Never say always, keep, tend to or what they are like: three saves are three saves. An errand that only uses up all three words is not a thought: going there has to show them something. When nothing meets, speak about this save alone, or mark every draft under 3.",
 ] as const;
+
+/** What the stand-in got wrong most on fifteen invented first days: a
+    circumstance no save states, a guess at what someone wanted, and a reason
+    folded into a clause nobody would say out loud. */
+const FIRST_DAY_FACTS = "You have almost nothing to go on, so stay on it. Name no habit, earlier try, reason or wish of theirs, and no way someone came to do a thing, that is not written above. One thought in one sentence a friend would say out loud, with who or what it is about named plainly. If it takes two turns to follow, use the simpler half.";
 
 export function buildSaveReactionRequest(input: SaveReactionInput): GenerateContentRequest {
   const recent = input.recent.slice(0, 8).map(row => fence(`earlier save ${row.id} (saved ${row.savedOn}${row.ago ? `, ${row.ago.en} / ${row.ago.ko}` : ""}${row.season ? `; season: ${row.season.en} / ${row.season.ko}` : ""})`, row.excerpt.slice(0, 200))).join("\n");
@@ -2819,7 +2824,7 @@ export function buildSaveReactionRequest(input: SaveReactionInput): GenerateCont
       `Preferred language: ${input.preferredLocale === "ko-KR" ? "Korean (ko-KR)" : "English (en-US)"}`,
       `The save they just made (saved ${input.save.savedOn}):`,
       fence("save", input.save.material.slice(0, 2_400)),
-      ...(FIRST_DAY_LINES[input.earlierCount] ? [FIRST_DAY_LINES[input.earlierCount]!] : []),
+      ...(FIRST_DAY_LINES[input.earlierCount] ? [FIRST_DAY_LINES[input.earlierCount]!, FIRST_DAY_FACTS] : []),
       ...(recent ? ["Their saves before it, newest first:", recent] : ["There is nothing earlier to connect with."]),
       ...(echoes ? ["Older saves close to this one in meaning, from longer ago:", echoes] : []),
       ...(input.refused ? [`A first line was not used: ${SAVE_REACTION_RETRY_NOTES[input.refused] ?? SAVE_REACTION_RETRY_NOTES.other}`] : []),

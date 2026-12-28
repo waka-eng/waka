@@ -131,7 +131,7 @@ export async function loadHunchInput(db: Pick<Db, 'select'>, profileId: string):
 }
 
 /** How many of its own lines about these saves a guess is told not to say again. */
-export const HUNCH_SAID = 3;
+const HUNCH_SAID = 3;
 
 /**
  * ONE INSPIRATION, ONE THOUGHT (2026-12-28). With a single one there is

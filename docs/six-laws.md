@@ -3277,6 +3277,20 @@ sentence (a layout nothing else here has).
 **Left different on purpose:** the week page after a talk, where the new save's
 words are not on the page yet; it lights the earlier one's words only.
 
+**2026-12-28, a first day walked as a new person (no founder words; found by
+walking).** *Law 12 (WAKA brings the thought), and Law 4 (one state, said once).* A bubble said "nothing like this yet" while the thought about that
+very save was still being written, and a guess twenty seconds later said a
+second thing about the same words. The class: **a screen that takes one check's
+"nothing" for the whole answer while another is still running.** Fixed for every
+save, not only the first, in `savedMoment`, which home, the week page and an
+opened save all read.
+REPLACED: "nothing found is said at once, with no lights" (2026-12-26): it is
+said once nothing is still being written. "No acts in the empty home's bubble"
+(2026-12-27): one act, the answer to its one sentence. "One sitting is never
+linked" (2026-12-26), for a person's first three only. "The queue's place for a
+new account ends with onboarding" (2026-12-06). Held by `kept-bubble.test.tsx`,
+`empty-home-asks.test.tsx`, `first-day.db.test.ts` and `queue-fairness.db.test.ts`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

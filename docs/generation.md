@@ -1464,8 +1464,13 @@ nothing leaves the guess alone). A press opens a chat on the guess itself, with
 both its saves (`opening.hunch`). REPLACES (2026-12-28) "Yes" and "Not quite"
 at its foot: Not quite is behind the ⋯, and no screen sends a Yes any more. It reads each save through `renderSaveMaterial`, so an image, link or
 recording saved without typed words counts: a save is read when its rendering
-carries anything, and one still being read is skipped until it is ready. Every
-ask goes to the profile's ONE hunch job (`generate_hunch:<profile>`, rounds 4
+carries anything, and one still being read is skipped until it is ready. With ONE save and nothing declined, the
+thought already said about it stands as the guess, with its own questions, and
+no model is asked (2026-12-28); with more, the guess is told the newest three
+lines already said. The reaction's writer is told what a first, a second and a
+third save each ask of it, and nothing after (`FIRST_DAY_LINES` in `gemini.ts`;
+written against a stand-in, not yet run on a live model).
+Every ask goes to the profile's ONE hunch job (`generate_hunch:<profile>`, rounds 4
 and 5, 2026-11-29), through the shared keyed enqueue: a typed app save at
 capture; an app save with no typed words each time an attachment reading of
 it is `ready`, while the hunch would read that save (`hunchWindowIds`, the
@@ -2835,7 +2840,8 @@ are deterministic application rules, not separate LLM calls. Current vector rows
 | `SAVE_LINKS_OFFERED` | 2 | Earlier saves that one call may offer as a link; code shows at most one (`save-link.ts`) |
 | `SAVE_LINK_MAX_WORDS_EN` | 20 | Longest line why, in English words; longer is refused, never cut |
 | `SAVE_LINK_MAX_KO` | 40 | Longest line why, in Korean characters |
-| `SAME_SITTING_MINUTES` | 30 | An earlier save this near in time is the same sitting and is never linked (the ask's burst window) |
+| `SAME_SITTING_MINUTES` | 30 | An earlier save this near in time is the same sitting and is never linked (the ask's burst window), except among their first `FIRST_SAVES_TOGETHER` |
+| `FIRST_SAVES_TOGETHER` | 3 | A person's first this many saves may be shown over one another however close in time: a first day is one sitting (2026-12-28) |
 
 **Right after a save (2026-12-26).** What follows "Saved" is one of the
 person's own earlier saves, shown as that save, with one line why when one
