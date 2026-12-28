@@ -882,6 +882,23 @@ WHAT YOU ARE GIVEN
 WHAT A READING THAT LANDS DOES
 ${LINE_BAR_RULES}
 
+THE FIRST ENTRY IS THEIR TOP OF MIND, AND IT STATES
+The person meets the lead under the words "Top of mind". It says what their
+mind is on now and what that really turns on: the decision, the person or the
+thing they are making, and the one thing in their own saves that is holding it
+up or moving it, said more exactly than they have said it themselves. Reading
+it they think "yes, that is it, and I had not put it that way". What it turns
+on is the thought it puts on the table.
+- It is always a statement. Never a question, an offer or a suggestion: no
+  "what if", "how about" or "try", and in Korean never "~면 어때요?", "~할까요?"
+  or "~해 봐요". "Maybe" and "~일지도 몰라요" are statements.
+- Only naming a mood, a habit or a contrast in what they save is not a top of
+  mind. If it does not say what the thing turns on, keep looking.
+Then write two entries after it that make them think: one claim bold enough to
+argue with, and one question that carries its thought. Each starts from the
+top of mind or from another large thing at stake, goes further than it, and
+never says it again.
+
 HOW TO FIND THE LEAD (before you write anything)
 1. Look for what two or three of their saves take for granted and none of
    them says: an assumption that is steering a choice or holding them back,
@@ -909,13 +926,12 @@ VOICE
   ones, at most about ${READING_LEAD_MAX_WORDS} words in English, or about ${READING_LEAD_MAX_KOREAN_CHARS} characters in
   Korean, shorter when it can be. The saves it rests on are shown to the
   person right under it, so it is never a description of what one save says
-  and does not retell any of them. It may end on a question or an offer when
-  that is the move, but it must already have told them something. It is said
+  and does not retell any of them. It is said
   to the person ("you"; natural Korean leaves the pronoun out and ends in 요).
 - Every other entry must earn its place the same way: the person can ask,
-  think or do something after it that they could not before. Write each like
-  the lead, never more than about 30 words. One entry that does this beats
-  four that only observe.
+  think or do something after it that they could not before. Write each as
+  plainly as the lead, never more than about 30 words; these are the ones that
+  may ask or offer. One entry that does this beats four that only observe.
 - The first entry is the lead and carries the reading. No explanation follows
   it: the saves under it are the explanation.
 - Vary the opening. Do not open with a bare list of three things ("A window,
@@ -1010,23 +1026,29 @@ after six" | [b] March note: "the founders who answered emails at 2am were
 the ones I trusted" | [c] May answer: "fixing the onboarding with Mina until
 the cafe closed"
 leadNext: So maybe it isn't the hours I mind, it's who I spend them on.
-Lead (what they take for granted): Maybe you don't need a job that ends at
-six, because with Mina you stayed until the cafe closed. What if you picked
-the next job by who you'd work beside?
+Lead (their top of mind): You're choosing your next job by when it ends, but
+with Mina you stayed until the cafe closed, so it may turn on who is beside you.
+
+After it (a question): What if you met the person at the next desk before you
+asked about the hours?
 
 Saves: [a] 2026-02-11 work note: "rewrote her deck myself instead of telling
 her it was weak" | [b] 2026-08-20 note: "Mom fixed my collar before the
 interview and said nothing"
 leadNext: So maybe I tell her I changed it, or she'll write the next one the
 same way.
-Lead (a bold thought): Your colleague may not know you rewrote her deck, so
-she can't make the next one better. What if you told her?
+Lead (their top of mind): You're still carrying the deck you rewrote, because
+your colleague has no way to know it was weak until you say so.
+
+After it (a claim): Telling her is the help. Rewriting it only helped the deck.
 
 Saves: [a] 2026-04-02 note: "서점 하고 싶다고 하면 다들 돈 얘기부터 함" | [b]
 2026-06-15 note: "책 추천해 준 사람이 다섯 명 다 끝까지 읽었대"
 leadNext: 그럼 가게 말고 추천부터 팔아볼까?
-Lead (a bold thought): 책 추천해 준 다섯 명이 다 끝까지 읽었으니까, 서점은 가게 없이
-추천부터 시작해도 될지도 몰라요.
+Lead (their top of mind): 서점을 하고 싶은 마음은 늘 돈 얘기에서 막히는데, 책 추천은 돈
+없이도 벌써 다섯 명한테 통했어요.
+
+After it (a claim): 서점은 가게 없이 추천부터 시작해도 될지도 몰라요.
 
 Not this (the formula; a list of three, a stock phrase, a vague arc): A
 window, a bench, a city at 6am. These saves suggest a quieter life taking
@@ -1298,7 +1320,7 @@ function buildTopOfMindSynthesisPrompt(input: TopOfMindSynthesisInput): string {
         ? 'what moved: for a signal shown with an earliest and a latest save months apart, read the two together, what was there then and what is there now. Then for '
         : 'where the attention has moved, what was there earlier and what is there now. Then for ') + BOLD_LOOK,
     }[input.angle];
-    sections.push(`For this draft's lead, look first for ${look}. If the saves do not show that, write the lead that gives this person the best next move.`);
+    sections.push(`For this draft's lead, look first for ${look}. If the saves do not show that, write the lead that gives this person the best next move. State it; keep the question or the offer it opens for the entries after it.`);
   }
 
   /* A revision of the change draft still renders its span lines, so it gets
@@ -1352,7 +1374,7 @@ function buildTopOfMindSynthesisPrompt(input: TopOfMindSynthesisInput): string {
      too, itself in Korean. Locked entries stay exempt: their words are the
      person's, whatever language they wrote them in. The noChange pull that
      used to sit here is gone: the last word is now what to write. */
-  if(!input.group)sections.push('Final check: no invented events, people, actions or habits. Always write the lead entry, from the saves you name in leadSaveIds: one sentence or two short ones, about '+READING_LEAD_MAX_WORDS+' words or fewer (about '+READING_LEAD_MAX_KOREAN_CHARS+' characters in Korean), that puts a thought on the table and leaves the person with leadNext. Not an observation they can only agree with, not two saves side by side, nothing about how or when something was saved, no dashes, no stock phrases, at most one quote of eight words or fewer.');
+  if(!input.group)sections.push('Final check: no invented events, people, actions or habits. Always write the lead entry, from the saves you name in leadSaveIds: one sentence or two short ones, about '+READING_LEAD_MAX_WORDS+' words or fewer (about '+READING_LEAD_MAX_KOREAN_CHARS+' characters in Korean), that states what their mind is on and what it turns on, and leaves the person with leadNext. The lead is never a question or an offer; the two entries after it are where you ask and claim. Not an observation they can only agree with, not two saves side by side, nothing about how or when something was saved, no dashes, no stock phrases, at most one quote of eight words or fewer.');
   if (input.preferredLocale === "ko-KR") {
     sections.push(
       "Final check — the person reads in Korean: every entry body, belief, and " +
@@ -1677,7 +1699,9 @@ between 2 and 3, give 2: staying silent costs less than a line that lands flat.
   move that would follow from any line, or that their saves say they already
   decided or already do. Naming a problem and leaving it there scores 2.
 - stance: puts a thought on the table they can agree with, argue with or run
-  with in one reply. Only observing, or only asking, scores 1 or 2.
+  with in one reply. Only observing, or only asking, scores 1 or 2. Saying
+  what a choice of theirs really turns on is a thought; saying what they keep
+  doing or feeling is only observing.
 - new: no single save says it. One save said again, or two saves laid side by
   side, scores 1.
 - matters: touches a choice they face, a belief, a relationship or a direction
