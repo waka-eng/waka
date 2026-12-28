@@ -187,7 +187,7 @@ it('nowhere on home are save tiles drawn under a line without a press, except ri
   expect(home).toMatch(/<ReadingBubbleText key="hunch"[^>]*grounds=\{hunchGrounds\}/);
   /* the pair after a save: only while that save's reaction stands */
   expect(uses(home, 'SavesMeet')).toEqual(['{keptPair ?']);
-  expect(home).toMatch(/const keptPair = Boolean\(keptLink \|\| keptLooking\);/);
+  expect(home).toMatch(/const keptPair = Boolean\(keptLink \|\| keptLooking\?\.length\);/);
   expect(uses(home, 'LinkedSave')).toEqual([]);
   /* and no line is handed saves to draw by any other name */
   expect(home, 'a tile class is drawn by home directly').not.toMatch(/className="[^"]*(waka-ground-save|waka-line-save|jar-char-bubble-close-to)/);

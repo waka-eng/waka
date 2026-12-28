@@ -146,8 +146,9 @@ async function theOneThoughtSaid(db: Db, profileId: string, material: HunchInput
   const [only, another] = material.saves;
   if (!only || another || material.declined.length) return null;
   const [{ standingThought }, [row]] = await Promise.all([import('./save-close.js'),
-    db.select({ line: saveReactions.line }).from(saveReactions).where(and(eq(saveReactions.profileId, profileId), eq(saveReactions.inspirationId, only.id))).limit(1)]);
-  const body = row ? await standingThought(db, profileId, only.id, row) : null;
+    db.select({ line: saveReactions.line, cites: saveReactions.connectsTo }).from(saveReactions).where(and(eq(saveReactions.profileId, profileId), eq(saveReactions.inspirationId, only.id))).limit(1)]);
+  /* One resting on another save too is not about this one alone: the guess names only what it cites, so it could outlive that save. */
+  const body = row && !row.cites.length ? await standingThought(db, profileId, only.id, row) : null;
   if (!body) return null;
   const [asked] = await readStandingOpenings(db, profileId, [openingSubjectHash('inspiration', only.id, '')]);
   return { body, inspirationIds: [only.id], opening: asked?.line === body ? { line: body, asks: asked.asks, answers: asked.answers, inspirationId: only.id, otherInspirationId: null } : null };
