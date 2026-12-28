@@ -24,6 +24,7 @@ import { PublicWord } from '../components/PublicChoice';
 import { anyLit } from '../lib/lit-words';
 import { otherWords } from '../lib/other-words';
 import { useLineMet } from '../lib/line-met';
+import { dayKey } from '../lib/archive-days';
 import { useLineRead } from '../lib/lines-read';
 import { LEAD_AWAY_MS, useHeldReading, useLeadGlow } from '../lib/held-lead';
 /**
@@ -7006,6 +7007,22 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const lateFree = atNowView && atWall.kind === 'self' && !standingAsAgent && !offline && Boolean(storageScope && memoryScope?.profileId === storageScope.profileId)
     && !charSay && !reactTo && !keptStands && !mouthOpen && !turning && !reviewing && !hunchStep && !notQuite;
   useEffect(() => { if (!atNowView) lateAsked.current = false; }, [atNowView]);
+  /* A PHONE LEAVES HOME OPEN OVERNIGHT, and coming back on a later day is a new
+     visit (2026-12-28): what was said last night has been said, and home asks
+     again what it may open on. Only home itself: a page left open is kept. */
+  const [homeDay, setHomeDay] = useState(() => dayKey(Date.now()));
+  useEffect(() => {
+    const onShown = () => {
+      const day = dayKey(Date.now());
+      if (document.visibilityState === 'hidden' || day === homeDay || !atNowView || leadAway || mouthOpen || reviewing) return;
+      setHomeDay(day);
+      lateAsked.current = false; setLateKnown(false);
+      setRecentInspiration(null);
+      promptChoiceRef.current = { scope: promptScopeRef.current, kind: 'reading' }; setPromptChoice(promptChoiceRef.current);
+    };
+    document.addEventListener('visibilitychange', onShown);
+    return () => document.removeEventListener('visibilitychange', onShown);
+  }, [homeDay, atNowView, leadAway, mouthOpen, reviewing]);
   useEffect(() => {
     if (!lateFree || lateAsked.current || !memoryScope) return undefined;
     let live = true;
@@ -7031,7 +7048,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       setPromptChoice(promptChoiceRef.current);
     }).catch(() => { if (live) setLateKnown(true); /* nothing to say; the next visit asks again */ });
     return () => { live = false; };
-  }, [lateFree, memoryScope?.accountId, memoryScope?.profileId]);
+  }, [lateFree, homeDay, memoryScope?.accountId, memoryScope?.profileId]);
   /** What a chat about the save opens with: the note, and the words read. */
   const keptSubject = (kept: { id: string; text: string }) => {
     const read = keptWords?.status === 'ready' && kept.id === visibleInspiration?.id ? keptWords.text?.trim() : '';

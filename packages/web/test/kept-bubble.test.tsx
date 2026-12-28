@@ -748,6 +748,20 @@ it('opens a later day on a thought nobody has seen, as what is on their mind, an
   expect(said()).toBe('What if the chair was never broken?');
 });
 
+/* A phone leaves home open overnight: no reload, and still a new day. */
+it('asks again when home, left open, is come back to on a later day', async () => {
+  world = await mountWorld(FACTS); await settle();
+  const before = vi.mocked(fetchUnsaidReaction).mock.calls.length, today = Date.now();
+  const back = () => act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+  await back(); await settle();
+  expect(vi.mocked(fetchUnsaidReaction).mock.calls, 'asked again within the day').toHaveLength(before);
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(today + 86_400_000);
+  vi.mocked(fetchUnsaidReaction).mockResolvedValueOnce({ inspirationId: 'kept', text: 'Something I kept', link: null, thought: 'A mended chair says someone stayed.', ask: null, before: true });
+  await back(); await settle();
+  expect(said()).toBe('Top of Mind | A mended chair says someone stayed.');
+  clock.mockRestore();
+});
+
 /* A line that lands after the bubble stopped looking is offered once the bubble
    is free again, in the same visit (code review round 4): as one more dot
    (2026-12-28), because by then something else is being read. */
