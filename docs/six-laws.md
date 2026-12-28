@@ -2410,6 +2410,41 @@ answers with chevrons, no on the left and yes on the right (2026-10-15);
 here administers: no pencil, no rank, no chat door on a reading. Held by
 `test/walk-four.test.tsx` and `test/later-stands-apart.test.ts`.
 
+## Law 12 — WAKA brings the thought; it never hands the person the job of finding one
+
+> "make humans smarter is my ultimate goal of waka" and "make humans have
+> bigger ambitions i guess is my goal as well" — 2026-12-28
+
+> "모든 곳에서 사용자에게 떠넘기기보단 사용자가 더 좋은 질문과 생각과 행동 중 뭐
+> 하나라도 할 수 있게 계속 도와줘" — 2026-12-28
+
+> "이걸로 대화하기는 너무 내가 추구하는거랑 왜 다른지 너도 알지?~" — 2026-12-28,
+> of the bubble after a save that said "저장했어요" and offered only a chat
+
+**The test.** Read every line and act on a surface and ask what the person can
+do after it that they could not do before: ask a better question, think a new
+thought, or take a next step. One of the three, or the line goes.
+
+- A chat act stands only under a thought WAKA has said, and its words are the
+  move that thought opens. A bare "Chat about this" is the job handed back.
+- "Why did you save this?" and "What stuck with you?" are the same job in the
+  form of a question. WAKA says what it sees first.
+- An empty or waiting place offers the one step that fills it.
+- With nothing worth saying, WAKA is silent. Filler is not help.
+
+**Bigger ambition, inside the boundary that already stands.** WAKA reveals, it
+never prescribes. A larger want is shown only where the person's own saves
+already point at it; WAKA never invents one, and never tells them to want it.
+
+**Fixed here first.** Principles, before the first one: with its seats full the
+creature said it was still looking and offered "Chat about this"; when no
+principle was clear it offered nothing. Both now offer the next save
+(replaces "make this also have the chat about it thing", 2026-10-15). Held by
+`test/principles-ground.test.tsx`.
+**Where else:** the bubble after a save, home's fixed invitations, the lines
+about saves that connect to nothing, the question under a new photo, the
+arriving share, the review card's reader, the empty chats and saves lists.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

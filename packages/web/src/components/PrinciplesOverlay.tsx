@@ -43,7 +43,7 @@ const PULL_HOME = 56;
  */
 const MAX_HELD = 3;
 
-export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own", onClose, onOpen, onShare, onChat, onNewSave, newSaveLabel, crossing = null, onCrossed, gesture = null, onAnswered, onOpenSave, saveCard }: {
+export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own", onClose, onOpen, onShare, onNewSave, newSaveLabel, crossing = null, onCrossed, gesture = null, onAnswered, onOpenSave, saveCard }: {
   /** A save the asked sentence stands on was pressed: open that save. */
   onOpenSave?: (inspirationId: string) => void;
   /** What a save with no words of its own is drawn as (its picture, a link's title). */
@@ -65,8 +65,6 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
   onOpen: (id: string) => void;
   /** Opens the existing share artifact on an agent wall. */
   onShare?: (id: string) => void;
-  /** A chat about what the creature said on the waiting page. */
-  onChat?: (said: string) => void;
   onNewSave?: () => void;
   newSaveLabel?: string;
   /**
@@ -357,11 +355,8 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
           </p>
         ) : rows.length === 0 && !asked ? (
           /* THE WAIT IS THE GROUND BEING LAID — see `PrinciplesGround`. */
-          /* No chat act on an agent's ground: the chat would open with the
-             agent's line posted as the owner's own first message. Home omits
-             it too; this holds even when a caller does not. */
           <PrinciplesGround creature={creature} locale={locale} profileId={profileId} whose={whose} heldAt={heldAt} principleStatus={readingPaused.principleStatus}
-            onChat={agent ? undefined : onChat} onNewSave={agent ? undefined : onNewSave} newSaveLabel={newSaveLabel} />
+            onNewSave={agent ? undefined : onNewSave} newSaveLabel={newSaveLabel} />
         ) : (
           /* ═══ ONE FORM (founder, 2026-12-27: "이것도 진짜 못생김..", "얘도
              못생김", "why not centered") ═══════════════════════════════════
