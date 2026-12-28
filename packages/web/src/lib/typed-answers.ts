@@ -9,7 +9,7 @@
 import { profileStorageKey, readProfileText, writeProfileText, type ProfileStorageScope } from './profile-storage';
 
 export type TypedAnswer = { text: string; over?: string };
-export const TYPED_ANSWER_PREFIX = 'typedAnswer:';
+const TYPED_ANSWER_PREFIX = 'typedAnswer:';
 const WEEK_MS = 7 * 86_400_000;
 
 /** `about` is what it answers: `principle:<id>`, `line:<id>`, `guess:<id>`. */
