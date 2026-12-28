@@ -9420,7 +9420,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    over the creature; what does not fit there grows down (`safe`: an
    overflow runs down, never off the top), as far as the bar, and the
    creature steps down to stand clear of it or is out of sight
-   (`SimApi.makeRoom`): never half behind the words. Past that the saves
+   (`SimApi.makeWay`): never half behind the words. Past that the saves
    scroll. */
 .jar-char-bubble:has(.jar-char-bubble-more[aria-expanded="true"]) { align-items: safe flex-end; z-index: 6; padding-top: calc(var(--waka-corner) + var(--sp-24) + env(safe-area-inset-top)); }
 .jar-char-bubble[data-over]:has(.jar-char-bubble-more) { align-items: flex-start; }

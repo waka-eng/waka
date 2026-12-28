@@ -7,7 +7,7 @@ import { textLang } from '../lib/text-lang';
 import { GroundSaves, type GroundSaveCard } from './GroundSaves';
 import { BubbleMore } from './BubbleMore';
 import { t, type SupportedLocale } from '../lib/locales';
-import { useLineOpen, type MakeRoom } from '../lib/use-line-open';
+import { useLineOpen, type MakeWay } from '../lib/use-line-open';
 
 import type { ReadingDetailActions } from './ReadingDetails';
 const ReadingDetails = lazy(() => import('./ReadingDetails'));
@@ -40,7 +40,7 @@ const ReadingDetails = lazy(() => import('./ReadingDetails'));
  * opens the quiet page with the words already in the field; leaving it with
  * unsaved words asks first.
  */
-export function ReadingBubbleText({ text, locale, onShare, onChat, chatLabel, chatDisabled, details, why, whyLabel, onWhy, onNotQuite, grounds, onOpenGround, makeRoom }: {
+export function ReadingBubbleText({ text, locale, onShare, onChat, chatLabel, chatDisabled, details, why, whyLabel, onWhy, onNotQuite, grounds, onOpenGround, makeWay }: {
   text: string; locale: SupportedLocale;
   onShare?: () => void; onChat?: () => void; chatDisabled?: boolean;
   /** THE ACT IS THE NEXT MOVE THE LINE OPENS (founder, 2026-12-28: "이걸로
@@ -62,8 +62,8 @@ export function ReadingBubbleText({ text, locale, onShare, onChat, chatLabel, ch
   grounds?: readonly GroundSaveCard[];
   /** Opens one of them, through home's own open-a-save path. */
   onOpenGround?: (id: string) => void;
-  /** The world's own answer to the bubble opening (`SimApi.makeRoom`). */
-  makeRoom?: MakeRoom;
+  /** The world's own answer to the bubble opening (`SimApi.makeWay`). */
+  makeWay?: MakeWay;
 }) {
   const [editing, setEditing] = useState<{ text: string; details: ReadingDetailActions } | null>(null);
   const [editState, setEditState] = useState({ dirty: false, busy: false });
@@ -80,6 +80,9 @@ export function ReadingBubbleText({ text, locale, onShare, onChat, chatLabel, ch
      measured once: the slot changes with the window and the words. */
   const [moreBelow, setMoreBelow] = useState(false);
   const [openedLong, setOpenedLong] = useState<string | null>(null);
+  const edit = details ? () => { setEditState({ dirty: false, busy: false }); setConfirmDiscard(false); setEditing({ text, details }); } : null;
+  const hasSaves = Boolean(grounds?.length), hasActs = Boolean(onNotQuite || edit || onShare);
+  const { open, toggle, close: shut } = useLineOpen(words, text, hasSaves || hasActs || moreBelow || openedLong === text, makeWay);
   useEffect(() => {
     const node = words.current;
     if (!node) return;
@@ -90,10 +93,7 @@ export function ReadingBubbleText({ text, locale, onShare, onChat, chatLabel, ch
     observer?.observe(node);
     if (node.firstElementChild) observer?.observe(node.firstElementChild);
     return () => { node.removeEventListener('scroll', check); observer?.disconnect(); };
-  }, [text]);
-  const edit = details ? () => { setEditState({ dirty: false, busy: false }); setConfirmDiscard(false); setEditing({ text, details }); } : null;
-  const hasSaves = Boolean(grounds?.length), hasActs = Boolean(onNotQuite || edit || onShare);
-  const { open, toggle, close: shut } = useLineOpen(words, text, hasSaves || hasActs || moreBelow || openedLong === text, makeRoom);
+  }, [text, open]);
   /* Opened, it must still know how to close. */
   if (moreBelow && openedLong !== text) setOpenedLong(text);
   const opens = hasSaves || hasActs || openedLong === text;

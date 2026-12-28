@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 
 /** The world's answer to an opened bubble: the creature stands clear of it, or is out of sight. */
-export type MakeRoom = (need: number | null) => 'clear' | 'out' | undefined;
+export type MakeWay = (need: number | null) => 'clear' | 'out' | undefined;
 
 /**
  * ═══ A LINE, PRESSED, OPENS WHAT IT STANDS ON (founder, 2026-12-27) ═══════
@@ -14,7 +14,7 @@ export type MakeRoom = (need: number | null) => 'clear' | 'out' | undefined;
  * 누르면 이게 보인다는건 전혀 유저가 모를 듯"). A new sentence starts shut:
  * nothing opens that the person did not open.
  */
-export function useLineOpen(line: RefObject<HTMLElement | null>, text: string, opens: boolean, room?: MakeRoom) {
+export function useLineOpen(line: RefObject<HTMLElement | null>, text: string, opens: boolean, way?: MakeWay) {
   const [opened, setOpened] = useState<string | null>(null);
   const open = opens && opened === text;
   const close = useCallback(() => setOpened(null), []);
@@ -33,24 +33,24 @@ export function useLineOpen(line: RefObject<HTMLElement | null>, text: string, o
     inside.addEventListener('contextmenu', reach);
     return () => { inside.removeEventListener('click', press); inside.removeEventListener('contextmenu', reach); };
   }, [opens, line, text, toggle]);
-  /* THE CREATURE MAKES ROOM (`SimApi.makeRoom`): told how far down the opened
+  /* THE CREATURE MAKES ROOM (`SimApi.makeWay`): told how far down the opened
      bubble reaches, it stands wholly clear below, or is out of sight, and
      then the bubble has no one to point at and its tail goes (`data-over`). */
-  const makeRoom = useRef(room);
-  makeRoom.current = room;
+  const makeWay = useRef(way);
+  makeWay.current = way;
   useLayoutEffect(() => {
     const inside = line.current?.closest<HTMLElement>('.jar-char-bubble-body'), slot = inside?.closest<HTMLElement>('.jar-char-bubble');
     if (!open || !inside || !slot) return;
     const fit = () => {
       const top = parseFloat(getComputedStyle(slot).paddingTop) || 0;
-      const place = makeRoom.current?.(Math.ceil(top + inside.offsetHeight));
+      const place = makeWay.current?.(Math.ceil(top + inside.offsetHeight));
       slot.toggleAttribute('data-over', place === 'out');
     };
     fit();
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
     observer?.observe(inside);
     window.addEventListener('resize', fit);
-    return () => { observer?.disconnect(); window.removeEventListener('resize', fit); slot.removeAttribute('data-over'); makeRoom.current?.(null); };
+    return () => { observer?.disconnect(); window.removeEventListener('resize', fit); slot.removeAttribute('data-over'); makeWay.current?.(null); };
   }, [open, line]);
   useEffect(() => {
     if (!open) return;

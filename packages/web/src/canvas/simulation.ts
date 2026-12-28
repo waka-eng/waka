@@ -741,7 +741,7 @@ export interface SimApi {
    * `out` says which, so the bubble keeps its tail only with someone to
    * point at.
    */
-  makeRoom: (need: number | null) => 'clear' | 'out';
+  makeWay: (need: number | null) => 'clear' | 'out';
   /**
    * Reviewing with you. Founder, 2026-10-15: "when in the reviewing mode,
    * make the agent wear glasses and the face expression should indicate that
@@ -2012,9 +2012,9 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       /* STEPPING ASIDE: `aside` is where it wants to be (0 or a raise in
          px, negative is up), `asideNow` where it is, eased. */
       aside: 0,
-      /* px down, for home's opened bubble (`makeRoom`). */
-      roomDown: 0,
-      roomNeed: null as number | null,
+      /* px down, for home's opened bubble (`makeWay`). */
+      wayDown: 0,
+      wayNeed: null as number | null,
       asideNow: 0,
       /* the two reasons it steps up, kept apart so neither undoes the other:
          a "why" asked beneath it, and a review sitting (`reviewLift`) */
@@ -3023,20 +3023,20 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
          it (MEASURED at 390x760: centre 196 against 380), over an empty
          screen, with nothing beneath it to have made room for. */
       companion.reviewLift = companion.sitting && companion.y > 0 ? Math.min(0, REVIEW_CREATURE_Y - companion.y) : 0;
-      companion.aside = Math.min(companion.whyAside, companion.reviewLift) + companion.roomDown;
+      companion.aside = Math.min(companion.whyAside, companion.reviewLift) + companion.wayDown;
     }
     /* ═══ DOWN OUT OF THE OPENED BUBBLE'S WAY (2026-12-28) ═══════════════
        The bubble stands its own gap (`--sp-12`, claims.css) over the body.
        The lowest place is the one where the body and the dots under it still
        clear the bar as it is drawn; past that there is no half measure. */
-    function roomForBubble(): 'clear' | 'out' {
+    function wayForBubble(): 'clear' | 'out' {
       const lifted = companion.y + Math.min(companion.whyAside, companion.reviewLift);
-      const down = companion.roomNeed === null || companion.y <= 0 ? 0 : Math.max(0, Math.ceil(companion.roomNeed + 12 + companion.size / 2 - lifted));
+      const down = companion.wayNeed === null || companion.y <= 0 ? 0 : Math.max(0, Math.ceil(companion.wayNeed + 12 + companion.size / 2 - lifted));
       const bar = root!.querySelector<HTMLElement>(".waka-home-bar")?.getBoundingClientRect();
       const foot = bar && bar.height > 0 ? bar.top - root!.getBoundingClientRect().top : view.layout.fieldTop;
       const out = down > 0 && lifted + down + companion.size / 2 + 36 > foot;
-      companion.roomDown = out ? Math.ceil(view.h + companion.size * 1.5 - lifted) : down;
-      return out || (companion.roomNeed !== null && companion.y <= 0) ? 'out' : 'clear';
+      companion.wayDown = out ? Math.ceil(view.h + companion.size * 1.5 - lifted) : down;
+      return out || (companion.wayNeed !== null && companion.y <= 0) ? 'out' : 'clear';
     }
     function measure() {
       const rect = root!.getBoundingClientRect();
@@ -3499,8 +3499,8 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
         ? -view.h * 3
         : Math.min(Math.max(Math.max(Y_MIN, view.h * 0.5), 0), Math.max(floor, CHAR_SIZE));
       liftForReview();
-      roomForBubble();
-      companion.aside = Math.min(companion.whyAside, companion.reviewLift) + companion.roomDown;
+      wayForBubble();
+      companion.aside = Math.min(companion.whyAside, companion.reviewLift) + companion.wayDown;
       /* WHAT SITS UNDER THE COMPANION, AND IN WHAT ORDER (founder, 2026-08-25:
          "keep something should be shown right below the character").
          The mouth first, directly beneath the body, because keeping something
@@ -6236,14 +6236,14 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
         /* Up by most of a body: enough to clear a question asked beneath it
            on a phone, measured at 390 × 844, and not so far that it leaves. */
         companion.whyAside = on ? -companion.size * 0.95 : 0;
-        companion.aside = Math.min(companion.whyAside, companion.reviewLift) + companion.roomDown;
+        companion.aside = Math.min(companion.whyAside, companion.reviewLift) + companion.wayDown;
         root?.style.setProperty("--jar-char-mid", `${Math.round(companion.y + companion.aside)}px`);
         wake();
       },
-      makeRoom: (need: number | null) => {
-        companion.roomNeed = need;
-        const place = roomForBubble();
-        companion.aside = Math.min(companion.whyAside, companion.reviewLift) + companion.roomDown;
+      makeWay: (need: number | null) => {
+        companion.wayNeed = need;
+        const place = wayForBubble();
+        companion.aside = Math.min(companion.whyAside, companion.reviewLift) + companion.wayDown;
         root?.style.setProperty("--jar-char-mid", `${Math.round(companion.y + companion.aside)}px`);
         wake();
         return place;

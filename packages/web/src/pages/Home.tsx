@@ -8538,8 +8538,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
     return [{ id, photoId: picture?.id ?? null,
       words: onlyAttachments(row.preview, row.attachments) ? picture?.line ?? (picture ? '' : shownPreview(locale, row.preview, row.attachments)) : row.preview.split('\n')[0]!.trim() }];
   }).slice(0, 2);
-  const makeRoom = useCallback((need: number | null) => simApiRef.current?.makeRoom(need), []);
-  const hunchSaves = useLineOpen(hunchLine, hunch?.body ?? '', hunchGrounds.length > 0 && !hunchStep, makeRoom);
+  const makeWay = useCallback((need: number | null) => simApiRef.current?.makeWay(need), []);
+  const hunchSaves = useLineOpen(hunchLine, hunch?.body ?? '', hunchGrounds.length > 0 && !hunchStep, makeWay);
   /* A SAVE UNDER A PRINCIPLE THAT HAS NO WORDS OF ITS OWN (2026-12-27): its
      picture, or what a link calls itself, from the saves already on this
      page; the server sends only words. Unknown here, it is left out. */
@@ -11191,7 +11191,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                           </>
                       ) : shownLead && !standingAsAgent ? (
                         <>
-                          <ReadingBubbleText key={atWall.kind === 'agent' ? atWall.id : 'human'} text={shownLead.body} locale={locale} makeRoom={makeRoom}
+                          <ReadingBubbleText key={atWall.kind === 'agent' ? atWall.id : 'human'} text={shownLead.body} locale={locale} makeWay={makeWay}
                             /* ═══ THE SAVES ARE THE WHY, AND A PRESS OPENS
                                THEM (founder, 2026-12-27: "showing these
                                preview of the inspirations make it more
@@ -11245,7 +11245,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                            review, 2026-10-16). */
                         <>
                           <span className="jar-char-bubble-of">{say('worldBubbleActAgentMine')}</span>
-                          <ReadingBubbleText key={atWall.kind === 'agent' ? atWall.id : 'human'} text={agentSays} locale={locale} makeRoom={makeRoom} />
+                          <ReadingBubbleText key={atWall.kind === 'agent' ? atWall.id : 'human'} text={agentSays} locale={locale} makeWay={makeWay} />
                         </>
                       ) : (
                         /* ═══ AND THE EMPTY LINE IS A DOOR AFTER ALL ═════
