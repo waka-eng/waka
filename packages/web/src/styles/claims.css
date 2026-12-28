@@ -2278,7 +2278,10 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
    size of the words it is about, in its own light (2026-12-28). */
 .waka-became { box-sizing: border-box; width: 100%; max-width: 680px; margin: var(--sp-24) auto 0; display: grid; gap: var(--sp-16); }
 .waka-became-line { margin: 0; color: var(--ink-soft); font-style: italic; }
-.waka-became > .waka-back-reading-line { font-size: var(--t-page-body); }
+/* On the centre line, as everything WAKA says and as the drawing's sentence
+   that takes its place: at the column's edge, the size of the person's own
+   words, it read as their next paragraph (2026-12-28). */
+.waka-became > .waka-back-reading-line { font-size: var(--t-page-body); text-align: center; }
 .waka-became-part { display: grid; gap: var(--sp-6); }
 .waka-became-what { color: var(--muted); font-size: var(--t-ui); }
 .waka-became-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-6); }
@@ -7480,8 +7483,11 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
      under it. The page keeps the 16px gutter, so the bar is home's row. */
   .waka-page.waka-page--note:is(.waka-page--note, #waka-note) { padding-inline: max(var(--sp-16), env(safe-area-inset-left)) max(var(--sp-16), env(safe-area-inset-right)); }
   .waka-page--note > .waka-over.waka-over--note:is(.waka-over--note, #waka-note) { width: 100%; margin-inline: 0; padding-inline: 0; }
-  .waka-over--note .waka-over-one > .waka-note-day { max-width: none; margin: calc(var(--page-top) - var(--sp-12)) var(--sp-6) var(--sp-14); width: auto; }
-  .waka-over--note :is(.waka-note-page, .waka-note-loading, .waka-sheet-picture, .jar-saved-attachments, .jar-attachment-preview, .waka-note-picture, .waka-note-read, .waka-became) { max-width: none; width: calc(100% - var(--sp-12)); margin-inline: var(--sp-6); }
+  /* The bar's column on every phone width: on its side (MEASURED at 844x390)
+     the words ran to 828 and what they became stood at the left, over a bar
+     in the middle (2026-12-28). */
+  .waka-over--note .waka-over-one > .waka-note-day { max-width: none; margin: calc(var(--page-top) - var(--sp-12)) auto var(--sp-14); width: calc(min(100%, var(--bar-width)) - var(--sp-12)); }
+  .waka-over--note :is(.waka-note-page, .waka-note-loading, .waka-sheet-picture, .jar-saved-attachments, .jar-attachment-preview, .waka-note-picture, .waka-note-read, .waka-became) { max-width: none; width: calc(min(100%, var(--bar-width)) - var(--sp-12)); margin-inline: auto; }
 }
 /* ROOM FOR THE ENDS THAT LEAN OUT (audit, 2026-11-26): the header's ⋯ and
    the bar's Save stand 12px past the words' edges, which overflowed this
@@ -8551,12 +8557,17 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   display: inline;
   animation: jar-bubble-reaction-in var(--dur-slow) var(--ease) both;
 }
+/* and what it asks comes with it: the question stood whole for half a second
+   under a bubble with nothing in it yet (2026-12-28). Said past the breath's
+   own rule, so the end of the breath never starts it over. */
+.jar .jar-char-bubble > .jar-char-bubble-body.jar-char-bubble-body:has(.jar-char-bubble-reaction) > .jar-char-bubble-acts { animation: jar-bubble-reaction-in var(--dur-slow) var(--ease) both; }
 @keyframes jar-bubble-reaction-in {
   from { opacity: 0; }
   to { opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
   .jar-char-bubble-reaction { animation: none; }
+  .jar .jar-char-bubble > .jar-char-bubble-body.jar-char-bubble-body:has(.jar-char-bubble-reaction) > .jar-char-bubble-acts { animation: none; }
 }
 }
 
@@ -8939,7 +8950,9 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .jar-seek.jar-inspiration-composer .waka-dock-tool.waka-compose-phone { display: inline-grid; place-items: center; }
   .jar-seek.jar-inspiration-composer .waka-compose-more.waka-compose-phone { display: inline-flex; }
   .jar-seek.jar-inspiration-composer .waka-compose-paper {
-    width: 100%; padding: calc(var(--sp-20) + env(safe-area-inset-top)) var(--sp-22) 0; gap: var(--sp-14);
+    /* its words in the bar's column, 6px in from the bar's edges: 22px from the
+       screen's at 390, and where the opened page has them at 844 (2026-12-28) */
+    width: 100%; padding: calc(var(--sp-20) + env(safe-area-inset-top)) calc(50% - var(--bar-width) / 2 + var(--sp-6)) 0; gap: var(--sp-14);
   }
   .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-compose-page { gap: var(--sp-14); }
   /* ON THE KEYBOARD: the page is the visual viewport (below), so the foot
@@ -9259,6 +9272,10 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   /* and it takes the width it has: at 320px a line of two faded its second,
      at rest, with 260px of night on either side (MEASURED at 844x390) */
   .jar-char-bubble { --bubble-max: min(440px, 100% - 2 * (var(--waka-corner) + var(--sp-24))); --bubble-pad-y: var(--sp-6); --bubble-pad: var(--bubble-pad-y) var(--bubble-pad-x); }
+  /* a page shared in is named once: its site under its title pushed the first
+     words off the top (MEASURED at 844x390: 18px over), and the sentence takes one line */
+  .jar-char-bubble-of + .waka-share-site { display: none; }
+  .jar-char-bubble:has(.waka-share-site) { --bubble-max: min(500px, 100% - 2 * (var(--waka-corner) + var(--sp-24))); }
   .waka-line-saves { --line-save-h: 76px; top: calc(100% + var(--sp-8)); gap: var(--sp-6); }
   .waka-line-save.waka-line-save.waka-line-save > .jar-char-bubble-close-to-words { -webkit-line-clamp: 2; line-clamp: 2; }
   .waka-saves-meet .waka-line-save-day { display: none; }

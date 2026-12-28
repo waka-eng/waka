@@ -1523,37 +1523,6 @@
   .waka-page > .waka-over--talk[data-motion="modal"], .waka-page > .waka-over--chats[data-motion="modal"] { animation: none; }
 }
 
-/* ═══ AN EMPTY CHAT: THE CREATURE IN THE MIDDLE, ASKING (2026-11-30) ═══════
-   The creature's row is drawn down to the middle of the screen and up to
-   its home scale, its cream bubble over it; when the first message goes it
-   settles small at the top (the row eases back), the bubble gone, and the
-   transcript begins. Reduced motion: at once. */
-.chat-page[data-paper] .chat-main { position: relative; }
-.chat-page[data-paper] .chat-creature {
-  position: relative; z-index: 1;
-  transition: opacity 180ms var(--ease-settle);
-}
-.chat-page[data-paper] .chat-creature[data-settling] { transition: opacity 180ms var(--ease-settle), transform var(--compose-ease); }
-.chat-page[data-paper] .chat-creature[data-empty] {
-  transform: translateY(calc(var(--chat-height, 100dvh) * 0.5 - var(--sp-96)));
-}
-.chat-page[data-paper] .chat-creature-says {
-  position: absolute; bottom: calc(100% - var(--sp-48)); left: 50%; translate: -50% 0; z-index: 2; box-sizing: border-box;
-  width: max-content; max-width: min(22ch, 80vw); margin: 0; padding: var(--sp-14) var(--sp-22);
-  /* Its fill, glow, shape and caught light are the bubble's own
-     (`material.css`, with `.jar-char-bubble-body`); here only its place. */
-  isolation: isolate;
-  color: var(--waka-on-light); font-family: var(--waka-face); font-size: var(--bubble-text); line-height: var(--bubble-lh); text-align: center;
-  animation: waka-soft-in var(--dur-fade) var(--ease-settle) backwards;
-}
-.chat-page[data-paper] .chat-creature-says::before {
-  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  .chat-page[data-paper] .chat-creature { transition: none; }
-  .chat-page[data-paper] .chat-creature-says { animation: none; }
-}
-
 /* THE LIST WEARS THE SAME ENDS: its title alone at the top, and the same row
    at its foot with "Back" and New chat. */
 .waka-page.waka-page:has(> .waka-over--chats) { padding-top: 0; padding-bottom: 0; }
@@ -1605,7 +1574,7 @@
   transform: translateY(calc(var(--chat-height, 100dvh) * 0.5 - var(--sp-96)));
 }
 .chat-page[data-paper] .chat-creature-says {
-  position: absolute; bottom: calc(100% - var(--sp-48)); left: 50%; translate: -50% 0; z-index: 2; box-sizing: border-box;
+  position: absolute; bottom: calc(100% - var(--sp-36)); left: 50%; translate: -50% 0; z-index: 2; box-sizing: border-box;
   width: max-content; max-width: min(22ch, 80vw); margin: 0; padding: var(--sp-14) var(--sp-22);
   /* Its fill, glow, shape and caught light are the bubble's own
      (`material.css`, with `.jar-char-bubble-body`); here only its place. */
@@ -1642,6 +1611,8 @@
    40px body. */
 @media (max-width: 760px) {
   .chat-page[data-paper] .chat-creature > .waka-companion { margin-block: calc(var(--sp-56) * -1); }
+  /* the band is narrower here, so its bubble sits as far over it as on a desk, where it touched the head (2026-12-28) */
+  .chat-page[data-paper] .chat-creature-says { bottom: calc(100% - var(--sp-48)); }
   .chat-page[data-paper] .chat-creature { padding-top: calc(var(--sp-10) + env(safe-area-inset-top)); }
   .chat-bar > .chat-back-now { padding: 0 var(--sp-4); }
   /* the end padding is home's pill's (MEASURED at 390, 2026-12-26: the send ring stood at 324 here and 322 on home) */
@@ -1828,5 +1799,8 @@
    the thumb that pressed the last one, and stood lit. MEASURED at 390x664. */
 @media (hover: hover) { .chat-page[data-paper] .chat-ask:hover { background: var(--save-card-fill-lit); } }
 .waka-page[data-keyboard] .chat-page[data-paper] .chat-asks { display: none; }
+/* MEASURED at 844x390 (a phone on its side): stacked, the first question ran
+   into WAKA's side. The row is wide there, so they stand next to each other. */
+@media (max-height: 500px) and (min-width: 600px) { .chat-page[data-paper] .chat-asks { flex-flow: row wrap; justify-content: flex-end; } }
 
 }
