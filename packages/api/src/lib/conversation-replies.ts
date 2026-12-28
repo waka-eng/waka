@@ -423,6 +423,29 @@ async function writeGatedReply(input:ConversationReplyInput,repairAllowed:boolea
    thing and not yet answered is opened again instead of asked for twice. */
 const OPENER_SAVES=3,OPENER_SAVE_CHARACTERS=600;
 const reference=({kind,id,hash}:ConversationSource)=>({kind,id,hash});
+/** What an opener is written from: the subject, the saves under it, and the
+ * hash that says neither has changed. Shared by the press (below) and by the
+ * next questions written ahead (`chat-openings.ts`, `asks`). */
+export function openerWork(pinned:ConversationSource,found:ConversationSource[],at:number,locale:string|null|undefined,asks?:true){
+  const saves=found.filter((row,index,all)=>row.text.trim()&&all.findIndex(other=>other.id===row.id)===index).slice(0,OPENER_SAVES);
+  if(!saves.length)return null;
+  const input:ConversationOpenerInput={preferredLocale:locale==='ko-KR'?'ko-KR':'en-US',subject:{kind:pinned.kind,text:pinned.text.slice(0,1200)},
+    saves:saves.map(row=>{const days=row.recordedAt?Math.floor((at-Date.parse(row.recordedAt.replace(' ','T').replace(/([+-]\d\d)$/,'$1:00')))/86400000):NaN;
+      return {text:row.text.slice(0,OPENER_SAVE_CHARACTERS),...(days>=ECHO_MIN_AGE_DAYS?{savedAgo:agoWords(days).en}:{})};}),...(asks?{asks}:{})};
+  return {input,saves,hash:conversationHash({opener:1,input,identities:[pinned,...saves].map(reference)})};
+}
+/** The saves a subject is asked about: the ones the line rests on when it has
+ * them; otherwise the save itself and the saves nearest its words. A word
+ * search, so asking costs one call and no lookup. */
+export async function openerSavesFor(db:Reader,profileId:string,pinned:ConversationSource,bound:ConversationSource[]){
+  const supports=bound.slice(1).filter(row=>row.kind==='inspiration');
+  /* A line home shows alone (fewer than two saves stand under it there, so
+     the chat shows none either, 2026-12-27) is still asked about from the
+     saves its signals were seen in, before any word search. */
+  const witnessed=supports.length<2&&pinned.kind==='top_of_mind_entry'?await lineWitnesses(db,profileId,pinned.id):[];
+  const near=supports.length+witnessed.length>=2?[]:(await readConversationContext(db,profileId,pinned.text)).inspirations;
+  return [...(pinned.kind==='inspiration'?[pinned]:[]),...supports,...witnessed,...near];
+}
 async function openerInputFor(db:Reader,profileId:string,conversation:typeof conversations.$inferSelect){
   if(conversation.perspective!=='mine')return null;
   const [owner]=await db.select({locale:profiles.preferredLocale}).from(profiles).where(eq(profiles.id,profileId));
@@ -432,22 +455,7 @@ async function openerInputFor(db:Reader,profileId:string,conversation:typeof con
   const pinned=bound[0]??(conversation.initialPrincipleId?(await readConversationContext(db,profileId,'',[{kind:'principle',id:conversation.initialPrincipleId,hash:'opener'}])).principles[0]
     :conversation.initialInspirationId?(await readConversationContext(db,profileId,'',[{kind:'inspiration',id:conversation.initialInspirationId,hash:'opener'}])).inspirations[0]:undefined);
   if(!pinned)return null;
-  /* The saves under it: the ones the line rests on when it has them;
-     otherwise the save itself and the saves nearest its words. A word
-     search, so asking the question costs one call and no lookup. */
-  const supports=bound.slice(1).filter(row=>row.kind==='inspiration');
-  /* A line home shows alone (fewer than two saves stand under it there, so
-     the chat shows none either, 2026-12-27) is still asked about from the
-     saves its signals were seen in, before any word search. */
-  const witnessed=supports.length<2&&pinned.kind==='top_of_mind_entry'?await lineWitnesses(db,profileId,pinned.id):[];
-  const near=supports.length+witnessed.length>=2?[]:(await readConversationContext(db,profileId,pinned.text)).inspirations;
-  const saves=[...(pinned.kind==='inspiration'?[pinned]:[]),...supports,...witnessed,...near].filter((row,index,all)=>row.text.trim()&&all.findIndex(other=>other.id===row.id)===index).slice(0,OPENER_SAVES);
-  if(!saves.length)return null;
-  const at=conversation.createdAt.getTime();
-  const input:ConversationOpenerInput={preferredLocale:owner?.locale==='ko-KR'?'ko-KR':'en-US',subject:{kind:pinned.kind,text:pinned.text.slice(0,1200)},
-    saves:saves.map(row=>{const days=row.recordedAt?Math.floor((at-Date.parse(row.recordedAt.replace(' ','T').replace(/([+-]\d\d)$/,'$1:00')))/86400000):NaN;
-      return {text:row.text.slice(0,OPENER_SAVE_CHARACTERS),...(days>=ECHO_MIN_AGE_DAYS?{savedAgo:agoWords(days).en}:{})};})};
-  return {input,saves,hash:conversationHash({opener:1,input,identities:[pinned,...saves].map(reference)})};
+  return openerWork(pinned,await openerSavesFor(db,profileId,pinned,bound),conversation.createdAt.getTime(),owner?.locale);
 }
 /** Asked for inside the transaction that opens the chat. False: nothing to ask from. */
 export async function requestConversationOpenerInTransaction(tx:Tx,profileId:string,conversation:typeof conversations.$inferSelect){

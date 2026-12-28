@@ -1,0 +1,147 @@
+/** WHAT THIS MOCKS, AND WHY (gate G6): `authMiddleware` supplies owned
+ * sessions and `ModelProvider` returns scripted questions and replies (the
+ * fake model; no paid provider, no key). Real routes, queue claims, SQL
+ * transactions, foreign keys and the gate run on a disposable local schema.
+ *
+ * Founder, 2026-12-28: "이거 누르면 대화 이어가는줄 알았는데 아니라 좀
+ * 놀랐도 / 체팅 경험 너무 느리고 / its not like ur initiating the convo so
+ * idk what to do". Held here: what the person might ask next is written
+ * AHEAD and served with its line; a chat on the line waits for no model
+ * call; the same line pressed again finds its chat; the questions go with
+ * their saves.
+ *
+ * NOT SHOWN HERE: what a real model writes. The questions are hand-written. */
+import {randomUUID} from 'node:crypto';
+import {Hono} from 'hono';
+import {afterAll,beforeAll,beforeEach,expect,it,vi} from 'vitest';
+import {createTestDatabase,type TestDatabase} from '../../test/helpers/index.js';
+import {createConversationRoutes} from './conversations.js';
+import type {AuthEnv} from '../lib/middleware.js';
+import {getDb} from '../lib/db.js';
+import {setDefaultModelProviderForTests,type ConversationOpenerInput,type ConversationReplyInput,type ConversationReplyResult,type ModelProvider} from '../lib/model-provider.js';
+import {postgresBackgroundJobStore,processBackgroundJob} from '../lib/queue.js';
+import {readStandingOpenings,standingChatFor,writeChatOpenings} from '../lib/chat-openings.js';
+import {openerSavesFor,openerWork} from '../lib/conversation-replies.js';
+import {getLiveTopOfMind} from './top-of-mind.js';
+let t:TestDatabase;const connection=process.env.DB_CONNECTION_URL!;
+const SHIP='Ship before it feels ready. The page is never done.',POLISH='A week spent polishing one page taught me what I was afraid of.',LINE='You keep circling the gap between finishing and releasing.';
+const ASKS=['What would shipping the page today cost?','When did the polishing start?'];
+const next=vi.fn<(input:ConversationOpenerInput)=>Promise<{asks:string[]}>>(async()=>({asks:ASKS}));
+const answer=vi.fn<(input:ConversationReplyInput)=>Promise<ConversationReplyResult>>(async input=>{const at=input.sources.findIndex(source=>source.text===POLISH);return {kind:'reply',answer:'Lately the polishing: you saved “polishing one page” last.',followUpQuestion:null,citations:at>=0?[{sourceNumber:at+1,quote:'polishing one page'}]:[]};});
+const provider=()=>({name:'openings-fixture',answerConversation:answer,askNextQuestions:next} as unknown as ModelProvider);
+beforeAll(async()=>{vi.stubEnv('WAKA_DB_POOL_MAX','1');t=await createTestDatabase();const url=new URL(connection);url.searchParams.set('options',`-c search_path=${t.schemaName}`);process.env.DB_CONNECTION_URL=url.toString();});
+beforeEach(async()=>{await t.truncateAll();next.mockClear();next.mockImplementation(async()=>({asks:ASKS}));answer.mockClear();vi.stubEnv('WAKA_CONVERSATION_REPLIES','1');setDefaultModelProviderForTests(provider());});
+afterAll(async()=>{setDefaultModelProviderForTests(null);await getDb().$client.end();vi.unstubAllEnvs();await t?.cleanup();process.env.DB_CONNECTION_URL=connection;});
+async function person(){
+  const [account]=await t.sql`INSERT INTO accounts(email) VALUES(${randomUUID()+'@example.test'}) RETURNING id`;
+  const [profile]=await t.sql`INSERT INTO profiles(account_id,type,name) VALUES(${account.id},'human','Fixture') RETURNING id`;
+  const app=new Hono<AuthEnv>();app.route('/conversations',createConversationRoutes({getDatabase:()=>t.db as never,authMiddleware:async(c,next)=>{c.set('session',{sessionId:randomUUID(),account:{id:account.id,email:'fixture@example.test'},profile:{id:profile.id,accountId:account.id,type:'human',name:'Fixture',preferredLocale:'en-US'}});await next();}}));
+  const post=(suffix:string,body:unknown)=>app.request(`/conversations${suffix}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const get=async(suffix:string)=>await(await app.request(`/conversations${suffix}`)).json() as any;
+  const save=async(text:string,daysAgo=0)=>(await t.sql`INSERT INTO inspirations(profile_id,text,created_at) VALUES(${profile.id},${text},now()-${daysAgo+' days'}::interval) RETURNING id`)[0].id as string;
+  return {post,get,save,profileId:profile.id as string};
+}
+async function line(f:Awaited<ReturnType<typeof person>>,version=1){
+  const ship=await f.save(SHIP),polish=await f.save(POLISH);
+  const entryId=await entry(f,[ship,polish],version);
+  return {ship,polish,entryId};
+}
+/** A reading with the one line, resting on the two saves. A later version is a new row with a new id, as a real refresh writes. */
+async function entry(f:Awaited<ReturnType<typeof person>>,saves:string[],version:number){
+  await t.sql`UPDATE top_of_minds SET status='superseded' WHERE profile_id=${f.profileId}`;
+  const [artifact]=await t.sql`INSERT INTO top_of_minds(profile_id,version,status) VALUES(${f.profileId},${version},'live') RETURNING id`;
+  const [row]=await t.sql`INSERT INTO top_of_mind_entries(top_of_mind_id,type,body,locked_at) VALUES(${artifact.id},'pattern',${LINE},now()) RETURNING id`;
+  for(const inspirationId of saves){
+    const [signal]=await t.sql`INSERT INTO signals(profile_id,statement,status) VALUES(${f.profileId},'A supported signal.','emerging') RETURNING id`;
+    await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id,statement_revision,material_revision) SELECT ${f.profileId},${f.profileId},${signal.id},${inspirationId},1,personal_revision FROM inspiration_revisions WHERE inspiration_id=${inspirationId}`;
+    await t.sql`INSERT INTO top_of_mind_entry_signals(entry_id,signal_id,statement_revision,entry_body_revision) VALUES(${row.id},${signal.id},1,1)`;
+  }
+  return row.id as string;
+}
+const write=(f:{profileId:string})=>writeChatOpenings(t.db as never,f.profileId,{provider:provider(),openerSavesFor,openerWork});
+const binding=async(f:Awaited<ReturnType<typeof person>>,entryId:string)=>(await(await f.post('/opening',{locale:'en-US',text:LINE,source:{kind:'top_of_mind_entry',id:entryId,why:true}})).json() as any).opening.binding;
+const work=async()=>{const job=await postgresBackgroundJobStore.claimNext(new Date());if(job)await processBackgroundJob(job);return job;};
+
+it('writes the next questions ahead from the line and its saves, once, and serves them with the line',async()=>{
+  const f=await person(),l=await line(f);
+  expect(await write(f)).toBe(1);
+  expect(next).toHaveBeenCalledTimes(1);
+  const asked=next.mock.calls[0]![0];
+  expect(asked.subject).toEqual({kind:'top_of_mind_entry',text:LINE});
+  expect(asked.saves.map(save=>save.text).sort()).toEqual([POLISH,SHIP].sort());
+  const served=(await getLiveTopOfMind(t.db as never,{profileId:f.profileId}))!.entries.find(row=>row.id===l.entryId)!;
+  expect(served.opening).toEqual({id:expect.any(String),asks:ASKS});
+  expect(served.chatId).toBeNull();
+  expect(await write(f)).toBe(0);expect(next).toHaveBeenCalledTimes(1);
+});
+
+it('a pressed question begins the chat on the line in one write; the line and its saves are in front of the reply’s writer',async()=>{
+  const f=await person(),l=await line(f);await write(f);next.mockClear();
+  const id=randomUUID();
+  const made=await f.post('',{id,opening:await binding(f,l.entryId),firstMessage:{id:randomUUID(),content:ASKS[0],requestReply:true}});
+  expect(made.status).toBe(200);
+  expect((await made.json() as any).conversation.messages.map((row:any)=>[row.position,row.role,row.content])).toEqual([[1,'user',ASKS[0]]]);
+  expect(next).not.toHaveBeenCalled();
+  await work();
+  expect(answer.mock.calls[0]![0].sources.map(source=>source.text)).toEqual(expect.arrayContaining([LINE,SHIP,POLISH]));
+});
+
+it('finds the chat that already stands on a line, across a new version of the reading',async()=>{
+  const f=await person(),l=await line(f);await write(f);
+  const id=randomUUID();
+  await f.post('',{id,opening:await binding(f,l.entryId),firstMessage:{id:randomUUID(),content:'When did the polishing start?'}});
+  expect((await getLiveTopOfMind(t.db as never,{profileId:f.profileId}))!.entries[0]!.chatId).toBe(id);
+  /* A refresh writes the same sentence as a NEW row with a new id. */
+  const next=await entry(f,[l.ship,l.polish],2);expect(next).not.toBe(l.entryId);
+  const view=await getLiveTopOfMind(t.db as never,{profileId:f.profileId});
+  expect(view!.entries[0]).toMatchObject({id:next,chatId:id});
+  /* And its next questions still stand under the same words, with no new call. */
+  expect(view!.entries[0]!.opening).toMatchObject({asks:ASKS});
+  /* A chat nobody has spoken in is not one to come back to. */
+  const stranger=await person(),theirs=await line(stranger);
+  expect((await standingChatFor(t.db as never,stranger.profileId,[{kind:'top_of_mind_entry',id:theirs.entryId,text:LINE}])).size).toBe(0);
+  /* Never another person's chat, though the words are the same. */
+  expect((await getLiveTopOfMind(t.db as never,{profileId:stranger.profileId}))!.entries[0]!.chatId).toBeNull();
+  /* A deleted chat is not come back to. */
+  await t.sql`UPDATE conversations SET deleted_at=now() WHERE id=${id}`;
+  expect((await getLiveTopOfMind(t.db as never,{profileId:f.profileId}))!.entries[0]!.chatId).toBeNull();
+});
+
+it('answers which chat stands on a save',async()=>{
+  const f=await person(),ship=await f.save(SHIP);
+  expect(await f.get(`/about?save=${ship}`)).toEqual({conversationId:null});
+  const id=randomUUID();
+  await f.post('',{id,inspirationId:ship,firstMessage:{id:randomUUID(),content:'About this one.'}});
+  expect((await f.get(`/about?save=${ship}`)).conversationId).toBe(id);
+  const stranger=await person();
+  expect((await stranger.get(`/about?save=${ship}`)).conversationId).toBeNull();
+});
+
+it('the questions go with their saves: deleted or taken out of memory',async()=>{
+  const f=await person(),l=await line(f);await write(f);
+  const standing=()=>readStandingOpenings(t.db as never,f.profileId);
+  expect(await standing()).toHaveLength(1);
+  await t.sql`UPDATE inspirations SET memory_excluded_at=now() WHERE id=${l.polish}`;
+  expect(await standing()).toHaveLength(0);
+  await t.sql`UPDATE inspirations SET memory_excluded_at=NULL WHERE id=${l.polish}`;
+  await t.sql`DELETE FROM inspirations WHERE id=${l.ship}`;
+  const [left]=await t.sql`SELECT count(*)::int AS n FROM chat_openings WHERE profile_id=${f.profileId}`;expect(left.n).toBe(0);
+});
+
+it('stores nothing when the questions break their gate twice, and never a stand-in',async()=>{
+  const f=await person(),l=await line(f);
+  next.mockImplementation(async()=>({asks:['Tell me more?','Why?']}));
+  expect(await write(f)).toBe(0);
+  expect(next).toHaveBeenCalledTimes(2);expect(next.mock.calls[1]![0].repair!.problems.join(' ')).toMatch(/the PERSON would type/);
+  expect((await getLiveTopOfMind(t.db as never,{profileId:f.profileId}))!.entries.find(row=>row.id===l.entryId)!.opening).toBeNull();
+  /* A model that does not answer fails nothing. */
+  next.mockImplementation(async()=>{throw new Error('no answer');});
+  await expect(write(f)).resolves.toBe(0);
+});
+
+it('a line no longer said takes its questions with it',async()=>{
+  const f=await person(),l=await line(f);await write(f);
+  await t.sql`UPDATE top_of_mind_entries SET body='A different line altogether.' WHERE id=${l.entryId}`;
+  await write(f);
+  const rows=await t.sql`SELECT line FROM chat_openings WHERE profile_id=${f.profileId}`;expect(rows.map(row=>row.line)).not.toContain(LINE);
+});

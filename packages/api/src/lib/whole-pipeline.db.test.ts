@@ -54,7 +54,6 @@ import { journeyCallProblems } from "../../test/helpers/whole-journey.js";
 import { app } from "../index.js";
 import { buildTopOfMindSynthesisRequest } from "../queue/gemini.js";
 import { readConversationContext } from "./conversation-context.js";
-import { gateConversationOpener } from "./conversation-reply-gates.js";
 import { getDb } from "./db.js";
 import { EMBEDDING_2_SPACE } from "./embedding-2-space.js";
 import { setDefaultModelProviderForTests, type ModelProvider } from "./model-provider.js";
@@ -293,6 +292,8 @@ describe.each([ENGLISH, KOREAN])("the whole journey, $locale", (who) => {
           statement: who.principle(wordOf(top[a]!.statement), wordOf(top[b]!.statement)), type: "maxim" as const,
           citedSignalIds: top.map((row) => row.id), over: null, unless: null })) };
       },
+      /* What the person might ask next under a line home says. */
+      askNextQuestions: async () => ({ asks: who.locale === "ko-KR" ? ["반대로 보면 뭐가 달라져요?", "먼저 해 볼 만한 건 뭐예요?"] : ["What if it is the other way round?", "Where would that begin?"] }),
       /* One question carrying a word copied from each of two saves. */
       openConversation: async (input) => {
         const words: Array<{ saveNumber: number; detail: string }> = [];
@@ -593,26 +594,16 @@ describe.each([ENGLISH, KOREAN])("the whole journey, $locale", (who) => {
     const opening = await ask("/api/conversations/opening", "POST", { locale: who.locale, text: line.body, source: { kind: "top_of_mind_entry", id: line.id, why: true } });
     expect(opening.status, JSON.stringify(opening.body)).toBe(200);
     const chatId = randomUUID();
-    await step("chat_open", "opening the chat", async () => {
-      expect((await ask("/api/conversations", "POST", { id: chatId, opening: opening.body.opening.binding, requestOpener: true })).status).toBeLessThan(300);
-    });
+    /* The line carries what they might ask next, written ahead: opening the chat asks no model. */
+    expect(line.opening).toEqual({ id: expect.any(String), asks: [expect.any(String), expect.any(String)] });
+    inTheirLanguage(line.opening.asks.join(" "), "the next questions");
+    expect(line.chatId).toBeNull();
+    await step("chat_open", "opening the chat", async () => {});
     const chat = async (): Promise<Json> => (await ask(`/api/conversations/${chatId}`)).body.conversation;
-    let conversation = await chat();
-    {
-      /* Pinned to the line; one opening question, which passed its gate on the saves under the line. */
-      const openerCall = calls.filter((row) => row.method === "openConversation").at(-1)!.input;
-      expect(openerCall.subject).toMatchObject({ kind: "top_of_mind_entry", text: line.body });
-      const openers = conversation.messages.filter((row: Json) => row.role === "assistant");
-      expect(openers).toHaveLength(1);
-      inTheirLanguage(openers[0].content, "the opener");
-      expect(gateConversationOpener({ question: openers[0].content, details: openerCall.saves.map((row: Json, index: number) => ({ saveNumber: index + 1, detail: concreteWord(row.text) })) }, openerCall))
-        .toMatchObject({ question: openers[0].content });
-      expect(openers[0].citations.length).toBeGreaterThanOrEqual(1);
-      for (const citation of openers[0].citations as Json[]) expect(citation).toMatchObject({ kind: "inspiration", available: true });
-    }
+    let conversation: Json;
     const mine = randomUUID();
     await step("chat_message", "their message", async () => {
-      expect((await ask(`/api/conversations/${chatId}/messages`, "POST", { id: mine, content: who.message, revision: conversation.revision, requestReply: true })).status).toBeLessThan(300);
+      expect((await ask("/api/conversations", "POST", { id: chatId, opening: opening.body.opening.binding, firstMessage: { id: mine, content: who.message, requestReply: true } })).status).toBeLessThan(300);
     });
     conversation = await chat();
     {
@@ -728,7 +719,7 @@ describe.each([ENGLISH, KOREAN])("the whole journey, $locale", (who) => {
     /* Every model call of the journey, writers and judges alike, was told the person's language. */
     expect(calls.filter((row) => row.input?.preferredLocale !== who.locale).map((row) => row.method)).toEqual([]);
     expect([...new Set(calls.map((row) => row.method))]).toEqual(expect.arrayContaining(
-      ["reactToSave", "extractSignalCandidates", "synthesizeTopOfMind", "distillPrinciples", "openConversation", "answerConversation"]));
+      ["reactToSave", "extractSignalCandidates", "synthesizeTopOfMind", "distillPrinciples", "askNextQuestions", "answerConversation"]));
 
     /* ═══ i. THE ACCOUNT IS ERASED ════════════════════════════════════ */
     const tables = (await t.sql`SELECT table_name FROM information_schema.tables WHERE table_schema=${t.schemaName} AND table_type='BASE TABLE'`)
