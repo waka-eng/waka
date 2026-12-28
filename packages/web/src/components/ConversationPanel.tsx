@@ -883,6 +883,8 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
      person's side. They leave once anything is typed or said.
      REPLACES the quoted-save starters of 2026-12-27 ("이건 왜 저장했어요?")
      and 2026-10's "a press never sends". */
+  const unsaid=!id&&!conversation&&!saying&&!sending&&!draft?.pending&&!openerAsking&&!error&&!hasOpeningQuote;
+  const pressedAsks=new Set([requestedOpener?.say,...(requestedOpener?.asks??[]),...(['ko-KR','en-US'] as const).map(language=>t(language,'worldTestPrinciple'))].flatMap(ask=>ask?.trim()?[ask.trim()]:[]));
   const asksShown=!id&&!conversation&&!saying&&!sending&&!openingUnavailable&&!error&&!dictation.active&&!draft?.content.trim()&&!draft?.attachments?.length&&!uploads.length?(requestedOpener?.asks??[]).slice(0,3):[];
   const gone=openingUnavailable&&!id&&!draft?.pending;
   const chatWithoutIt=()=>{const held=draftRef.current;const next:Draft=held?{...held,opening:null,updatedAt:Date.now()}:{id:crypto.randomUUID(),writer:writer.current,content:'',revision:0,pending:false,updatedAt:Date.now(),opening:null};if(keep(next)){setOpeningView(null);setOpeningFailed(false);setOpeningReadFailed(false);setOpeningBusy(false);}};
@@ -929,9 +931,9 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   const lastOwnId=[...(conversation?.messages??[])].reverse().find(message=>message.role==='user'&&message.content.trim())?.id;
   const askedOpener=useRef(false);
   useEffect(()=>{
-    /* A question already said (a principle's own act) is the first turn: WAKA
-       answers it rather than asking one of its own. */
-    if(id||askedOpener.current||loading||draftRef.current||requestedOpener?.say?.trim())return;
+    /* A question already said, or offered to press, under a principle is the
+       first turn: WAKA answers it rather than asking one of its own. */
+    if(id||askedOpener.current||loading||draftRef.current||initialPrincipleId&&(requestedOpener?.say?.trim()||requestedOpener?.asks?.length))return;
     /* Asked at the press: its answer is taken as it stands, with no wait for
        the list of chats to say replies are on (the server refuses when they
        are not, and no chat is made). */
@@ -1015,7 +1017,21 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
         {id&&!conversation&&!draft?.pending?<button type="button" disabled={busy} onClick={()=>onChoose(null)}>{say('worldConversationNew')}</button>:null}</div>:null}
       {loading&&!subjectText?<div className="chat-waiting chat-waiting--open" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span><span className="sr-only">{say('worldChatLoading')}</span></div>:null}
       {focusFailed?<p className="chat-notice" role="alert">{say('worldPrincipleUnavailable')} <button type="button" onClick={()=>onChoose(null)}>{say('worldConversationNew')}</button></p>:null}
-      {subjectText?<header className="chat-subject" aria-label={say('worldConversationStartingFrom')}>
+      {/* ═══ UNTIL THE PERSON SPEAKS, WAKA IS SAYING IT (2026-12-28) ═══ The
+          line stood alone at the top and the questions at the foot, with the
+          whole page empty between them: something filed, not someone talking.
+          Before the first word it is the creature with the line in its own
+          bubble, as on home, in the empty chat's one place; once the person
+          speaks it is what the chat is about, and takes the top. */}
+      {subjectText&&unsaid?<header className="chat-subject" data-unsaid="1" aria-label={say('worldConversationStartingFrom')}>
+        <div className="chat-creature" data-empty="1">
+          <div className="chat-creature-says">
+            <p className="chat-subject-line" lang={textLang(subjectText)}>{subjectText}</p>
+            <GroundSaves saves={subjectTiles} locale={locale} onOpen={onOpenSave}/>
+          </div>
+          <Companion size={CREATURE_MARK} label="WAKA"/>
+        </div>
+      </header>:subjectText?<header className="chat-subject" aria-label={say('worldConversationStartingFrom')}>
         <p className="chat-subject-line" lang={textLang(subjectText)}>{subjectText}</p>
         {/* THE SAME TILES HOME SHOWS UNDER THE LINE (2026-12-27): `GroundSaves`
             itself, two lines each, a picture filling its tile, a press opening
@@ -1180,9 +1196,11 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                     each opens its save. REPLACES 2026-10-10 "References …
                     deleted outright": that was a numbered list of sources
                     and hashes; this is the person's own words, to tap. */}
-                {message.role==='user'&&(message.id===lastOwnId||keptWords[message.id])?<button type="button" className="chat-keep-words" data-kept={keptWords[message.id]==='saved'?'1':undefined}
+                {/* A WORD, NOT A MARK (2026-12-28): it was a floppy disk. And a question
+                    WAKA wrote for the person to press is not their thought to save. */}
+                {message.role==='user'&&(message.id===lastOwnId||keptWords[message.id])&&!pressedAsks.has(message.content.trim())?<button type="button" className="chat-keep-words" data-kept={keptWords[message.id]==='saved'?'1':undefined}
                   aria-label={say(keptWords[message.id]==='saved'?'worldChatWordsSaved':'worldChatSaveWords')} aria-pressed={keptWords[message.id]==='saved'} disabled={keptWords[message.id]==='saving'}
-                  onClick={()=>void keepWords(message)}><HomeActionIcon kind="keep"/></button>:null}
+                  onClick={()=>void keepWords(message)}>{say(keptWords[message.id]==='saved'?'worldChatWordsSaved':'worldSave')}</button>:null}
                 {usedSaves(message).length?<ul className="chat-used-saves">{usedSaves(message).map(row=><li key={row.id}>
                   <button type="button" className="chat-save-card" disabled={!onOpenSave} onClick={()=>onOpenSave?.(row.id)}><span>{shownPreview(locale,row.preview??'')}</span></button></li>)}</ul>:null}
                 {run.endsWith('l')&&message.createdAt?<p className="chat-meta chat-meta--time">{timeOf(Date.parse(message.createdAt),locale)}</p>:null}

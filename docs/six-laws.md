@@ -2862,6 +2862,26 @@ principle, "When would this be wrong?", and the chat opens with it said, so
 WAKA answers from their saves. REPLACES the principle chat that opened on a
 question from WAKA. Held by `test/chat-from-line.test.tsx`.
 
+2026-12-28, one save in words (law 2). Beside the person's latest chat message
+the save was a floppy disk, a shape most students never used, and it only lit
+when pressed. It is the word "Save" and then "Saved", as everywhere else, and a
+question WAKA wrote and the person pressed offers no save: it is not their
+thought. REPLACES 2026-10-15 "have a save icon" for this one place; every other
+save had already become the word. Held by `test/chat-thinking-with-saves.test.tsx`.
+
+2026-12-28, a new chat is never silent while WAKA has a thought (law 12). The
+founder: "its not like ur initiating the convo so idk what to do". It opened on
+a line only if that line had its next questions and no chat yet, so once every
+line had a chat, or before the questions were written, it was a small creature
+and an empty field. After those lines come the ones without questions, then
+one of the person's own principles, each with "When would this be wrong?" to
+press. Until the person speaks, the creature says it in its bubble, as on home
+(a line at the top, a question at the foot and an empty page between them
+looked filed rather than said); then it takes the top. This replaces
+2026-12-26's subject at the top from the start. Home's line has the same act until its own questions are written; a line
+that is itself a question has none. Held by `test/chat-from-line.test.tsx` and
+`test/conversation-panel.test.tsx`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
