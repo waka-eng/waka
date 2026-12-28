@@ -118,7 +118,7 @@ describe("one creature", () => {
     act(() => { setter.call(input, "Mina"); input.dispatchEvent(new Event("input", { bubbles: true })); });
     await act(async () => { page.querySelector("form")!.requestSubmit(); });
     await flush();
-    expect(page.textContent).toContain("I connect the things you saved and forgot.");
+    expect(page.textContent).toContain("Talk to just one person,\nand you may shake less.");
     expect(creatures()).toHaveLength(1);
     expect(creatures()[0]).toBe(first);
 

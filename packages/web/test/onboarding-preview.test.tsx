@@ -140,7 +140,7 @@ describe("the preview on a dev server", () => {
   it("walks an onboarded account through the intro to home, saving and stamping nothing", async () => {
     const page = await render("/onboarding?preview=1");
     expect(page.querySelector(".onb-preview-mark")?.textContent).toBe("Preview");
-    expect(page.textContent).toContain("I connect the things you saved and forgot.");
+    expect(page.textContent).toContain("Talk to just one person,\nand you may shake less.");
     expect(fetchInspirationSnapshot).not.toHaveBeenCalled();
     press("Start");
     await until(() => Boolean(page.textContent?.includes("HOME")));

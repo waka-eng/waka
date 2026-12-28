@@ -27,8 +27,10 @@ import { Children, Fragment, useEffect, useState, type ReactNode } from "react";
 import { CreatureSlot } from "./CreatureStage";
 import { SayBubble } from "./SayBubble";
 
-/** The creature and the one thing it says. */
-export function Said({ line, lineLang, lineRole, note, sayKey, titleId, noteRole = "status" }: {
+/** The creature and the one thing it says. `over` stands above its bubble, on
+    the night: what the sentence was made from (the hello's example). */
+export function Said({ over, line, lineLang, lineRole, note, sayKey, titleId, noteRole = "status" }: {
+  over?: ReactNode;
   line: string;
   /** the language of the line when it is a name somebody else wrote */
   lineLang?: string;
@@ -43,6 +45,7 @@ export function Said({ line, lineLang, lineRole, note, sayKey, titleId, noteRole
   return (
     <div className="onb-entry-top">
       <div className="onb-entry-say">
+        {over}
         <SayBubble say={sayKey} className="onb-entry-bubble">
           <h1 id={titleId} lang={lineLang}>{lineRole ? <span role={lineRole}>{line}</span> : line}</h1>
           {note ? <p className="onb-say-note" role={noteRole}>{note}</p> : null}

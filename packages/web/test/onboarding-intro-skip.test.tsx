@@ -39,7 +39,9 @@ it("passes on one press, with no Skip, no dots and no second page", async () => 
 });
 
 /* REPLACED 2026-12-27 ("now two things to read"): this held "a sentence and
-   one line". The hello is one sentence; see `first-run.test.tsx`. */
+   one line". The hello is one sentence; see `first-run.test.tsx`.
+   2026-12-28: over the bubble stands what the sentence was made from, an
+   example (`.onb-shown`), and nothing else. */
 it("says one thing in one voice: the creature's bubble, one sentence", async () => {
   for (const locale of ["en-US", "ko-KR"] as const) {
     await act(async () => root.render(<OnboardingIntro locale={locale} onDone={() => undefined} />));
@@ -47,6 +49,7 @@ it("says one thing in one voice: the creature's bubble, one sentence", async () 
     expect(bubble.querySelectorAll("h1, p")).toHaveLength(1);
     /* nothing is said outside the bubble but the act */
     const outside = [...host.querySelectorAll("h1, h2, p")].filter((node) => !bubble.contains(node));
+    expect(outside.splice(0, 1).map((node) => node.parentElement?.className)).toEqual(["onb-shown"]);
     expect(outside).toEqual([]);
   }
 });

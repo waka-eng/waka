@@ -254,7 +254,7 @@ async function renderAuthRoutes({
 describe("auth boundary", () => {
   /* THE DOOR IS NOT AN ENTRY ANY MORE (founder, 2026-11-30). `/login` is
      the calm sign-in beat that onboarding's first screen opens: the creature
-     says "Welcome back.", the ways are pebbles, and email and password unfold
+     says "Welcome." (2026-12-28: "Welcome back." only where someone has signed in), the ways are pebbles, and email and password unfold
      in place. There is no Create account here: making an account is the last
      beat of onboarding, which "I’m new here" returns to. */
   it("keeps the sign-in beat reachable for unauthenticated visitors", async () => {
@@ -262,7 +262,7 @@ describe("auth boundary", () => {
 
     const container = await renderAuthRoutes({ initialPath: "/login" });
 
-    expect(container.querySelector("h1")?.textContent).toBe("Welcome back.");
+    expect(container.querySelector("h1")?.textContent).toBe("Welcome.");
     expect(container.textContent).toContain("Continue with Google");
     expect(container.textContent).toContain("I’m new here");
     expect(container.textContent).not.toContain("Create account");
@@ -357,7 +357,7 @@ describe("auth boundary", () => {
   it("sends a deep link that needs an account to the sign-in beat", async () => {
     vi.mocked(fetchCurrentViewer).mockResolvedValue(null);
     const container = await renderAuthRoutes({ initialPath: "/days" });
-    expect(container.querySelector("h1")?.textContent).toBe("Welcome back.");
+    expect(container.querySelector("h1")?.textContent).toBe("Welcome.");
     expect(container.textContent).not.toContain("DAYS DATA");
   });
 
