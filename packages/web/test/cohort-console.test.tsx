@@ -199,7 +199,7 @@ it('every act on the page is drawn as one, never as a grey word (rehearsal, 2026
   await press('[data-act="propose"]');
   const acts = [...host.querySelectorAll('main button')].filter((button) => !button.closest('header, .waka-surface-head'));
   expect(acts.length).toBeGreaterThan(8);
-  expect(acts.filter((button) => button.className !== 'waka-console-act').map((button) => button.textContent)).toEqual([]);
+  expect(acts.filter((button) => button.className !== 'waka-console-button').map((button) => button.textContent)).toEqual([]);
   /* and no word for the group that nobody in it uses */
   expect(host.textContent).not.toContain('기수');
 });

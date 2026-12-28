@@ -15,9 +15,16 @@ operator all day and until 10 the next morning.
 
 Walked through on 2026-12-28 by five made-up people, on a stand-in for the
 model (`packages/api/src/lib/january-five.db.test.ts`, on every change). It says
-nothing about how good WAKA's lines are. The day does.
+nothing about how good WAKA's lines are. The day does. Walked again the same day
+in the real app, in five phone-sized browsers (two of them 360 wide) and one on a
+desk. Not walked: Google sign-in, a real phone, and `pick-of-three.md`.
 
 ## 1. Only the founder can do these, in this order
+
+**In one line each:** ages asked · policy read by a lawyer · providers' privacy
+settings · rulings on sensitive lines and on the notice's "함께 보기" and "코호트" ·
+who is called · which site · cohort on, organizer's Google address listed ·
+sign-ups open · the hourly limit · the five paper sheets. The details:
 
 **It does not start until all of them are done.** 1 to 5 are the "MUST before
 the five-person test" rows of `privacy-security-compliance.md`.
@@ -27,7 +34,8 @@ the five-person test" rows of `privacy-security-compliance.md`.
 3. [ ] The model providers' privacy settings are confirmed for the stage used (G5, G6).
 4. [ ] Rule on sensitive things a line might say about a person (G7), and on the
        cohort notice (G8). The Korean notice names a choice, "함께 보기", that is
-       on no screen: the control says **비공개** or **공개**. Changing the notice is
+       on no screen: the control says **비공개** or **공개**. It also says "코호트", where
+       every screen says 프로그램. Changing the notice is
        changing what people consent to, so it is yours.
 5. [ ] Name the person to reach, and who is told, and by when, if something
        private is seen (G9).
@@ -65,8 +73,8 @@ not replace it, and a lawyer has not read it.
 > - 진행자는 아래 표에 있는 것만 적어요. 이름 대신 번호로 적어요.
 > - 언제든 그만둘 수 있고, 이유는 말하지 않아도 돼요. 설정에서 계정을 지우면 저장한 것도 함께 지워져요.
 
-(Not on the paper: the founder decides whether it should also mention the 기수.
-The day below never asks anyone to put a save in it, so as written it stays true.)
+(Not on the paper: the founder decides whether it should also mention making a
+save **공개**. The day below never asks anyone to, so as written it stays true.)
 
 ## 4. The evening before (runner, 20 minutes, on your own phone)
 
@@ -75,20 +83,21 @@ trying again.
 
 1. **Open the site and press Google로 계속하기** with the address the founder
    listed. Not a password: only a Google or Apple sign-in proves the address.
-2. **Open `<the site>/cohort-console`.** You see **기수 만들기**. If it says
+2. **Open `<the site>/cohort-console`.** You see **프로그램 만들기**. If it says
    "운영진만 볼 수 있어요", or refuses when you press, the switch is off or the
    address is not the listed one.
-3. **Make the cohort.** Name: `1월 10일`. 시간대: `Asia/Seoul`.
-4. **Add two talks, and press 일정 저장.** The evening line comes only on days
+3. **Make the program.** Name: `1월 10일`. 시간대: `Asia/Seoul`.
+4. **Press 강연 추가 twice, fill both in, and press 일정 저장.** The evening line comes only on days
    the schedule covers.
    | 강연 | 시작 | 끝 |
    | --- | --- | --- |
    | 첫날 | the 10th, when you begin | the 10th, 22:00 |
    | 다음 날 | the 11th, 09:00 | the 11th, 12:00 |
-5. **Copy 참여 링크** and send it to yourself.
+5. **Press 링크 복사** under 참여 링크 and send it to yourself. Until someone joins,
+   **참여한 사람** says so.
 6. **Join as a sixth person.** On a second phone, or a private window with
    another Google account: open the link, read the notice, press
-   **읽었어요. 참여할게요**.
+   **읽었어요. 참여할게요**. Open the same link again: it says **이미 참여했어요**.
 7. **Save one screenshot there.** Within about ten seconds the creature says
    something about it. If it only says "저장했어요", wait a minute and open WAKA
    again. If it is still silent, the model is not answering: call the operator.
@@ -115,6 +124,8 @@ trying again.
    '비공개'를 '공개'로 바꾸는 거예요. 바꾸지 않으면 나만 봐요."
    The first press says who public is, and asks. It is in the same corner when
    they open something already saved, and there it can be made private again. Mention that only if they ask.
+5. After joining they land on the talk's page (**강연**), not on home. For step 1,
+   have them press **<** at the bottom left, once.
 
 ### Then
 
@@ -142,6 +153,15 @@ own, write it down.
 | What you see | Do this |
 | --- | --- |
 | The link says "지금은 쓸 수 없는 링크예요." | Copy it again from the console. Still closed: the switch is off. Call the operator. |
+| They opened the link again, "이미 참여했어요" | Nothing is wrong. Press **WAKA로 가기**. |
+| They pressed 나중에 and changed their mind | Open the same link again. The notice is there to read. |
+| Someone arrives late | The same link. They see what is public now, and nothing from before that was taken back. |
+| They want one shared save back | Open it, and press **공개** to make it **비공개**. Or **⋯** → **삭제**: it leaves the others' pages at once. Brought back from **휴지통**, it is private. |
+| They want to leave the program and keep WAKA | **강연** → **프로그램 나가기**, at the bottom, then **나가고 내 메모는 비공개로**. Their saves stay theirs. |
+| **강연** is opened with no network | The talk and its field are there and what they write waits. What others made public comes in when the network is back. |
+| "화면을 일부 불러오지 못했어요." | With no network: wait, it opens by itself when it is back. With one: **다시 시도**. |
+| "지금은 정리할 수 없어요. 조금 뒤에 다시 눌러 주세요." | No network, or the writer did not answer. Press again in a few minutes. Twice in a row: write "no line". |
+| "지금은 새로 만날 사람이 없어요." (console) | True, not a fault: nobody has made public something a second person shares. |
 | "지금은 가입 요청이 많아요." | The hour's limit on new accounts. Call the operator; do not retry with another address. |
 | They cannot sign in | Google, in Safari or Chrome. Do not make a password account to save time. |
 | The light over the bar stays, with the network on | Leave WAKA open and go on: **a save that waits never stops the next one.** It tries again by itself, at most five minutes apart; leaving WAKA and coming back makes it try at once. Do not sign out, clear the browser or delete the app: it is only on this phone. Still there after ten minutes: write it down as a possible lost save, take a photo of the screen with their yes, and call the operator. |
@@ -169,9 +189,9 @@ of five has reached eight, that answer is that person's. Do not read it out.
 
 What the console does show with five, and what to hold against your sheet:
 
-- **참여한 사람**: you, and a name for each one who said yes in the notice.
-- Under **지표**, **기수에 둔 메모** and **기수에 둔 학생**: only what they put there
-  themselves. Zero is normal until step 10.
+- **참여한 사람**: a name for each one who said yes in the notice. You are not in it.
+- Under **지표**, **공개한 메모** and **하나라도 공개한 학생**: only what they made
+  public themselves. Zero is normal until step 10.
 - Under **이번 주 정리**, **메모**: everything saved. After the ten pictures it is
   up by about ten a person. **읽을 수 있었던 메모** follows within minutes; far
   behind an hour later means pictures are not being read: call the operator.

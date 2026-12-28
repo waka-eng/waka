@@ -2459,8 +2459,8 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 .waka-console-part > .field-input, .waka-console-pod > .field-input, .waka-console > .field-input { min-height: var(--sp-48); padding: 0 var(--sp-16); border: 0; border-radius: var(--list-group-r); background: var(--list-group-fill); }
 .waka-console-talk { display: grid; gap: 0 var(--sp-12); grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); align-items: center; padding: var(--sp-4) var(--sp-16) var(--sp-8); border-radius: var(--list-group-r); background: var(--list-group-fill); }
 .waka-console-talk > .field-input { min-height: var(--sp-48); padding: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }
-.waka-console-talk > .field-input:not([type="datetime-local"]), .waka-console-talk > .waka-console-act { grid-column: 1 / -1; }
-.waka-console-talk > .waka-console-act { margin-top: var(--sp-12); }
+.waka-console-talk > .field-input:not([type="datetime-local"]), .waka-console-talk > .waka-console-button { grid-column: 1 / -1; }
+.waka-console-talk > .waka-console-button { margin-top: var(--sp-12); }
 /* a talk's recording: closed until asked for, under the talk it belongs to */
 .waka-console-recording { grid-column: 1 / -1; }
 .waka-console-recording[open] { padding-bottom: var(--sp-8); }
@@ -2468,15 +2468,15 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 .waka-console-recording > summary { margin: var(--sp-8) 0 0; list-style: none; }
 .waka-console-recording[open] > summary { margin-bottom: var(--sp-12); }
 .waka-console-recording > summary::-webkit-details-marker { display: none; }
-.waka-console-recording .waka-console-act { display: inline-flex; }
+.waka-console-recording .waka-console-button { display: inline-flex; }
 .waka-console-recording > .waka-console-yes { display: flex; gap: var(--sp-6); align-items: center; color: var(--ink-soft); font-size: var(--t-ui); }
 /* WHAT IS PRESSED LOOKS PRESSED (rehearsal, 2026-12-28): every act here was a
    grey word at the size of the labels beside it, so on the day the organizer
    read the page to find what to do. On the dark ground an act is an outline. */
-.waka-console-act { all: unset; box-sizing: border-box; justify-self: start; width: fit-content; max-width: 100%; min-height: var(--sp-44); padding: var(--ask-pad); display: inline-flex; align-items: center; border-radius: var(--r-pill); box-shadow: var(--ask-ring); cursor: pointer; color: var(--ink); font-size: var(--t-ui); line-height: 1.4; overflow-wrap: anywhere; }
-.waka-console-act:disabled { opacity: .38; cursor: default; }
-.waka-console-act:focus-visible, .waka-console-act:focus-within { text-shadow: var(--glow-lit); }
-@media (hover: hover) { .waka-console-act:not(:disabled):hover { text-shadow: var(--glow-quiet); } }
+.waka-console-button { all: unset; box-sizing: border-box; justify-self: start; width: fit-content; max-width: 100%; min-height: var(--sp-44); padding: var(--ask-pad); display: inline-flex; align-items: center; border-radius: var(--r-pill); box-shadow: var(--ask-ring); cursor: pointer; color: var(--ink); font-size: var(--t-ui); line-height: 1.4; overflow-wrap: anywhere; }
+.waka-console-button:disabled { opacity: .38; cursor: default; }
+.waka-console-button:focus-visible, .waka-console-button:focus-within { text-shadow: var(--glow-lit); }
+@media (hover: hover) { .waka-console-button:not(:disabled):hover { text-shadow: var(--glow-quiet); } }
 .waka-console-list { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-12); }
 .waka-console-part > .waka-console-list:not(:empty), .waka-console-counts { gap: 0; padding: 0 var(--sp-16); border-radius: var(--list-group-r); background: var(--list-group-fill); }
 .waka-console-part > .waka-console-list > li, .waka-console-counts > div { min-height: var(--sp-48); padding: var(--sp-12) 0; box-sizing: border-box; }
