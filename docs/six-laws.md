@@ -4096,7 +4096,9 @@ and a recording shows the words it was found by. An address pasted beside words 
 taken out only where it was the whole text: it goes wherever they are quoted or listed, and
 their field has it once it is pressed; one that the sentence is about stays. A list fetched
 whole photographs to show them small: each new one brings a small one, kept on its own row
-(migration 0146); older ones still open whole. "그림으로 그려 볼게요." held back the close
+(migration 0146). An older one is opened whole by a list once: the owner's browser draws
+its small one from that same image when the list is still, and stores it (`older-small-pictures`,
+`attachment-small.db`). It is no new material, so no reading is made again for it (0147). "그림으로 그려 볼게요." held back the close
 inspirations and left without a word: it is said under them, the drawing lands there, and it
 says when there is none. Held by `line-page`, `time-words`, `archive-search`,
 `inspiration-find.db`, `find-words`, `conversation-search`, `conversations.db`, `quoted-save`,

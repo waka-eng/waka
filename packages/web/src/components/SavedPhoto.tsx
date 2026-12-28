@@ -10,6 +10,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { type ApiAttachmentSummary } from '../lib/api';
 import {smallOf,useThumbnailStore} from '../lib/thumbnail-reads';
+import { WANTS_SMALL } from '../lib/api/attachments';
 import { inspirationPreview, linkCalls } from '../lib/inspiration-preview';
 import { textLang } from '../lib/text-lang';
 
@@ -50,10 +51,13 @@ export function SavedPhoto({ id: picture, className, small, instead: words }: { 
   }, [id,store]);
   const [landed,setLanded]=useState<string|null>(null);
   const url=shown?.store===store&&shown.id===id?shown.url:null;
+  /* Opened so that it may be read, and only then: the same one download draws the tile and makes its small one. */
+  const readable=url?.endsWith(WANTS_SMALL)?'anonymous' as const:undefined;
   return <span ref={node} className={`waka-saved-photo${className ? ` ${className}` : ''}`} aria-hidden="true">
     {instead && landed !== id ? <span className="waka-photo-instead" lang={textLang(instead)}>{instead}</span> : null}
     {/* Never `lazy`: the store gives an address only to a tile in sight, and the words
         above it could hold the picture under the edge, so that it never came. */}
-    {url ? <img src={url} alt="" decoding="async" onLoad={()=>setLanded(id)} onError={()=>{setLanded(null);store?.invalidate(id);}} /> : null}
+    {url ? <img key={readable} crossOrigin={readable} src={readable?url.slice(0,-WANTS_SMALL.length):url} alt="" decoding="async"
+      onLoad={event=>{setLanded(id);if(small)store?.loaded(id,event.currentTarget);}} onError={()=>{setLanded(null);store?.invalidate(id);}} /> : null}
   </span>;
 }

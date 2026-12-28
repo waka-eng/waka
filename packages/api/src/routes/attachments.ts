@@ -39,8 +39,9 @@ import { GetObjectCommand, PutObjectCommand, type S3Client } from "@aws-sdk/clie
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 import { makeAttachmentsS3Client } from "../lib/s3-client.js";
-import { and, eq, isNotNull, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 
 import {
@@ -54,10 +55,10 @@ import {
 } from "../db/index.js";
 import { getDb } from "../lib/db.js";
 import { safeErrorDiagnostic } from "../lib/error-diagnostics.js";
-import { type AuthEnv, profileAccessError, requireAuth, asAccountProfile } from "../lib/middleware.js";
+import { type AuthEnv, profileAccessError, requireAuth, humanSessionsOnly, asAccountProfile } from "../lib/middleware.js";
 import { enqueueEnrichAttachment, wakeCommittedBackgroundJobs } from "../lib/queue.js";
 import { attachmentKeyPrefix, getAttachmentsBucket } from '../lib/attachment-storage.js';
-import { ALLOWED_ATTACHMENT_CONTENT_TYPE, attachmentReadOverrides, MAX_ATTACHMENT_UPLOAD_BYTES, MAX_INSPIRATION_ATTACHMENTS, isAllowedFileContentType, isRasterImageContentType, smallPictureSchema } from '../lib/inspiration-attachment-input.js';
+import { ALLOWED_ATTACHMENT_CONTENT_TYPE, attachmentReadOverrides, MAX_ATTACHMENT_UPLOAD_BYTES, MAX_INSPIRATION_ATTACHMENTS, isAllowedFileContentType, isRasterImageContentType, smallPictureSchema, SMALL_PICTURE_MAX, SMALL_PICTURE_WORTH_IT } from '../lib/inspiration-attachment-input.js';
 import { InspirationAttachmentError, assertAttachmentKeysUnused, lockAttachmentKeys, verifyUploadedAttachment, type AttachmentHead } from '../lib/inspiration-attachments.js';
 import { ConversationAttachmentError, MAX_MESSAGE_ATTACHMENTS, MAX_STAGED_MESSAGE_ATTACHMENTS, discardStagedAttachment, messageAttachmentSelection, serializeMessageAttachment, stagedCapCutoff, unreferencedAttachmentKeys } from '../lib/conversation-attachments.js';
 import { sweepAttachmentObjects, type DeleteAttachmentObjects } from '../lib/attachment-sweep.js';
@@ -509,7 +510,7 @@ attachmentsRoutes.get('/:attachmentId/url', async c => {
   const wantsSmall = c.req.query('size') === 'small';
   const db = getDatabase(), session = c.get('session');
   const [row] = await db.select({ id: attachments.id, profileId: attachments.profileId, key: attachments.s3Key,
-    url: attachments.url, small: wantsSmall ? attachments.smallPicture : sql<null>`null`, conversationId: attachments.conversationId, contentType: attachments.contentType, accountId: profiles.accountId, type: profiles.type }).from(attachments)
+    url: attachments.url, small: wantsSmall ? attachments.smallPicture : sql<null>`null`, conversationId: attachments.conversationId, contentType: attachments.contentType, kind: attachments.type, size: attachments.size, accountId: profiles.accountId, type: profiles.type }).from(attachments)
     .innerJoin(profiles, eq(profiles.id, attachments.profileId)).where(eq(attachments.id, id.data)).limit(1);
   if (!row || row.accountId !== session.profile.accountId) return c.json({ error: 'Attachment not found' }, 404);
   /* A chat's photos and files are as private as the chat: conversations are
@@ -527,8 +528,40 @@ attachmentsRoutes.get('/:attachmentId/url', async c => {
   }
   try {
     const url = await getSignedUrl(getS3(), new GetObjectCommand({ Bucket: getAttachmentsBucket(), Key: row.key, ...attachmentReadOverrides(row.contentType) }), { expiresIn: PRESIGN_TTL_SECONDS });
-    return c.json({ attachmentId: row.id, url, expiresAt: new Date(Date.now() + PRESIGN_TTL_SECONDS * 1000).toISOString() });
+    /* `makeSmall`: this reader may store the small one this picture has not got. */
+    const makeSmall = wantsSmall && row.kind === 'image' && row.conversationId === null && isRasterImageContentType(row.contentType ?? '')
+      && (row.size === null || row.size >= SMALL_PICTURE_WORTH_IT) && row.profileId === session.profile.id
+      && session.profile.type === 'human' && !session.keyScoped && !session.guest;
+    return c.json({ attachmentId: row.id, url, expiresAt: new Date(Date.now() + PRESIGN_TTL_SECONDS * 1000).toISOString(), ...(makeSmall ? { makeSmall } : {}) });
   } catch { return c.json({ error: 'Could not open this attachment. Try again.' }, 503); }
+});
+
+/**
+ * PUT /api/attachments/:attachmentId/small — THE SMALL ONE OF AN OLDER PICTURE.
+ *
+ * The owner's browser, having opened the whole picture for a list tile, sends
+ * the small one it drew. Theirs alone (no agent, key or guest; the session's
+ * own profile), an inspiration's stored picture only, and only where there is
+ * none: the condition stands in the UPDATE itself, so a second or a racing
+ * one changes nothing. `stored` says which it was.
+ *
+ * That it is THAT picture is not proved, as it is not at upload: only the
+ * owner can say so, only the owner's lists ever show it, and opening the
+ * inspiration, the export and every reading use the original.
+ */
+attachmentsRoutes.put('/:attachmentId/small', humanSessionsOnly,
+  bodyLimit({ maxSize: SMALL_PICTURE_MAX + 1_000, onError: c => c.json({ error: 'Invalid small picture' }, 413) }), async c => {
+  c.header('Cache-Control', 'private, no-store');
+  const id = z.string().uuid().safeParse(c.req.param('attachmentId'));
+  const body = z.object({ small: smallPictureSchema }).strict().safeParse(await c.req.json().catch(() => null));
+  if (!id.success || !body.success) return c.json({ error: 'Invalid small picture' }, 400);
+  const db = getDatabase();
+  const own = and(eq(attachments.id, id.data), eq(attachments.profileId, c.get('session').profile.id),
+    eq(attachments.type, 'image'), isNotNull(attachments.inspirationId), isNotNull(attachments.s3Key));
+  const stored = await db.update(attachments).set({ smallPicture: body.data.small })
+    .where(and(own, isNull(attachments.smallPicture))).returning({ id: attachments.id });
+  if (!stored.length && !(await db.select({ id: attachments.id }).from(attachments).where(own).limit(1)).length) return c.json({ error: 'Attachment not found' }, 404);
+  return c.json({ attachmentId: id.data, stored: stored.length > 0 });
 });
 
 /**

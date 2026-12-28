@@ -12,7 +12,7 @@
  * `inspirations.ts` imports them from here and not the other way round.
  */
 
-import { ApiError, apiPath, deleteJson, getJson, patchJson, postJson } from "./http";
+import { ApiError, apiPath, deleteJson, getJson, patchJson, postJson, putJson } from "./http";
 import { cleanedForUpload } from "../clean-upload";
 
 // ---------------------------------------------------------------------------
@@ -108,13 +108,19 @@ export async function retryImageWords(id: string, signal?: AbortSignal) {
   return checkedImageWords(id, await postJson<ApiImageWords>(apiPath(`/attachments/${encodeURIComponent(id)}/words/retry`), {}, 'Could not read the image again', signal));
 }
 
+/** On the end of a whole picture's address: it has no small one yet, and this
+    person may store it. Never sent: what follows a `#` stays in the browser. */
+export const WANTS_SMALL = '#wants-small';
+/** Gives a picture that has none its small one; one that has it keeps it. */
+export const storeSmallPicture = (id: string, small: string, signal?: AbortSignal) =>
+  putJson<{ stored: boolean }>(apiPath(`/attachments/${encodeURIComponent(id)}/small`), { small }, 'Could not store the small picture', signal);
 /** The small one made for lists where there is one, else the picture itself. */
 export const fetchSmallPicture = (id: string, signal?: AbortSignal) => attachmentUrl(id, '?size=small', signal);
 export const fetchAttachmentUrl = (id: string, signal?: AbortSignal) => attachmentUrl(id, '', signal);
 async function attachmentUrl(id: string, size: '' | '?size=small', signal?: AbortSignal): Promise<string> {
-  const body = await getJson<{ attachmentId: string; url: string }>(apiPath(`/attachments/${encodeURIComponent(id)}/url${size}`), 'Could not open this attachment', signal);
+  const body = await getJson<{ attachmentId: string; url: string; makeSmall?: boolean }>(apiPath(`/attachments/${encodeURIComponent(id)}/url${size}`), 'Could not open this attachment', signal);
   if (body.attachmentId !== id || !(/^https?:\/\//i.test(body.url) || size && body.url.startsWith('data:image/jpeg;base64,'))) throw new ApiError({ status: 200, code: 'invalid_response', message: 'Could not open this attachment' });
-  return body.url;
+  return size && body.makeSmall === true ? body.url + WANTS_SMALL : body.url;
 }
 
 /**
