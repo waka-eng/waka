@@ -1062,7 +1062,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   };
   readSkyRef.current = async () => {
     const sequence=++skyReadSequence.current;
-    const rows=await loadSignals(undefined,true);
+    const rows=await loadSignals(undefined,true,storageScope?.profileId);
     if(sequence!==skyReadSequence.current||offlineRef.current)return;
     evidenceBySignalRef.current=new Map();
     setReviewEvidenceBySignal(new Map());setProvenance(new Map());
