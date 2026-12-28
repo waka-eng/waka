@@ -25,7 +25,7 @@ import { mountWorld, dataMockFrom, apiMockFrom, VIEWER_ID, type MountedWorld } f
 import { createFeedback } from '../src/lib/api';
 import { reportLineMet } from '../src/lib/api/top-of-mind';
 import { forgetChatSubjects, noteChatOn } from '../src/lib/chat-subjects';
-import { storeConversationDraft } from '../src/lib/conversation-drafts';
+import { dropConversationDrafts, storeConversationDraft } from '../src/lib/conversation-drafts';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [
   { id: 'six', text: 'I want evenings where nobody needs me after six', daysAgo: 1 },
@@ -266,4 +266,11 @@ it('home\'s chat opens on the words left unsent before a new thought, on the lin
     opening: { version: 1, locale: 'en-US', hash: 'a'.repeat(64), kind: 'source', source: { kind: 'top_of_mind_entry', id, hash: 'h' }, why: true, supports: [] } });
   world!.unmount(); STATE.opener = null; await mount(); await chat();
   expect((STATE.opener as { ask: string }).ask).toBe(OLD.body);
+});
+it('and on a chat already begun, once WAKA has gone on and the words are under it, until that chat is deleted', async () => {
+  const scope = { accountId: 'account-1', profileId: VIEWER_ID }, begun = '44444444-4444-4444-8444-444444444444';
+  storeConversationDraft(scope, begun, { id: crypto.randomUUID(), writer: crypto.randomUUID(), updatedAt: Date.now(), revision: 1, pending: false, content: 'It stays longer' });
+  const chat = () => click([...world!.container.querySelectorAll('.waka-home-bar-round')].at(-1));
+  await mount(); await chat(); expect(location.pathname).toBe(`/chat/${begun}`);
+  world!.unmount(); dropConversationDrafts(scope, begun); await mount(); await go('/'); await chat(); expect(location.pathname).toBe('/chat/new');
 });

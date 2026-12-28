@@ -108,7 +108,7 @@ import { isEditableTarget } from "../lib/surface-input";
 import { plainListText } from "../lib/pasted-list";
 import { profileStorageKey, readProfileText, writeProfileText, type ProfileStorageScope } from "../lib/profile-storage";
 import { dropOldTyped, keepTyped, readTyped } from "../lib/typed-answers";
-import { leftUnsent } from "../lib/conversation-drafts";
+import { dropConversationDrafts, leftUnsent } from "../lib/conversation-drafts";
 import { useTopOfMindRefresh } from "../lib/use-top-of-mind-refresh";
 import { useProfileListViews } from '../lib/list-view-state';
 import { useInspirationProcessing } from '../lib/use-inspiration-processing';
@@ -8599,7 +8599,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const openNewChat = (another = false) => {
     /* WORDS LEFT UNSENT COME FIRST (2026-12-28): the phone closed the app and home
        is where it opens again. The chat they were in, on the thought they answer. */
-    const left = another || !conversationScope ? null : leftUnsent(conversationScope);
+    const left = another || !conversationScope ? null : leftUnsent(conversationScope, undefined, undefined, true);
+    if (left && !left.journal.startsWith('new:')) { openTalk(left.journal); return; }
     /* a line or a principle still standing opens as its own press opens it, so a
        reading proved again since does not turn it away */
     const from = left?.value.opening?.kind === 'source' ? left.value.opening.source : null;
@@ -13190,6 +13191,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         title={say('worldPastChats')}
         onBack={backPage} gesture={viewNavigation.href}
         still={chatSwap.current}
+        onGone={id => dropConversationDrafts(conversationScope, id)}
         onOpen={id=>{ chatSwap.current = true; chatOpener.current = null; openTalk(id); }}/>:null}
 
       {/* THE CONVERSATION ITSELF, ALSO OVER THE WORLD.
