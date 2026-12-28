@@ -87,6 +87,15 @@ it('reads the memory once for each of the four moments it must be true, not twic
   /* On send, before the search, after the search, and before it is said. */
   expect(principles).toBe(4);
 });
+it('an agent’s memory is locked whole before anything it guards, or any later lock, is asked for',async()=>{
+  const p=await person(),[account]=await t.sql`SELECT account_id FROM profiles WHERE id=${p.profileId}`,[agent]=await t.sql`INSERT INTO profiles(account_id,type,name) VALUES(${account.account_id},'agent','Agent') RETURNING id`;
+  await p.begin();await t.sql`UPDATE conversations SET perspective='both',agent_profile_id=${agent.id} WHERE id=${p.id}`;
+  await t.sql`UPDATE background_jobs SET run_after=now()+interval '1 day' WHERE type::text<>'generate_conversation_reply'`;
+  const job=(await postgresBackgroundJobStore.claimNext(new Date()))!,options=(t.db as any).$client.options,previous=options.debug,seen:string[]=[],held:boolean[]=[];
+  options.debug=(_c:number,query:string)=>seen.push(query);
+  try{await processConversationReply(t.db as never,job,p.id,(job.payload as {replyRequestId:string}).replyRequestId,async()=>{held.push(seen.some(q=>/"generation_revisions"/.test(q)&&/for update/.test(q)));seen.length=0;},{embeddingClient:null});}finally{options.debug=previous;}
+  expect(held.length).toBeGreaterThan(0);expect(held.every(Boolean)).toBe(true);
+});
 it('starts together in the order written, waits for all of it, and throws what failed first',async()=>{
   const order:string[]=[],slow=async(name:string,ms:number,fail=false)=>{order.push('start '+name);await new Promise(r=>setTimeout(r,ms));order.push('end '+name);if(fail)throw Error(name);return name;};
   expect(await together(()=>slow('a',30),()=>'plain',()=>slow('b',1))).toEqual(['a','plain','b']);

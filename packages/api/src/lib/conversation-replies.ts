@@ -66,6 +66,12 @@ async function lockMemory(tx:Tx,profileId:string,conversation?:{perspective:stri
   await tx.insert(generationRevisions).values({profileId}).onConflictDoNothing();
   await tx.select().from(generationRevisions).where(eq(generationRevisions.profileId,profileId)).for('update');
 }
+/** The memory's lock as the first of what is asked for together. A person's own is one question. An agent's memory takes two, and
+ * only the second holds anything, so it is taken whole here first: nothing it guards may be read, and no later lock taken, before it. */
+async function memoryLockFirst(tx:Tx,profileId:string,conversation:{perspective:string;agentProfileId:string|null}):Promise<()=>Promise<void>>{
+  if(conversation.perspective==='mine')return ()=>lockMemory(tx,profileId,conversation);
+  await lockMemory(tx,profileId,conversation);return async()=>{};
+}
 export async function requestsFor(db:Reader,profileId:string,id:string){return db.select().from(conversationReplyRequests).where(and(eq(conversationReplyRequests.profileId,profileId),eq(conversationReplyRequests.conversationId,id))).orderBy(desc(conversationReplyRequests.createdAt),desc(conversationReplyRequests.id));}
 type StateJob=Pick<typeof backgroundJobs.$inferSelect,'status'|'lockedAt'|'attempts'|'maxAttempts'|'runAfter'>;
 function statusWithJob(status:Request['status'],job:StateJob|undefined){
@@ -345,7 +351,7 @@ export async function processConversationReply(db:Db,job:BackgroundJob,id:string
     const [conversation]=await tx.select().from(conversations).where(and(eq(conversations.profileId,job.profileId),eq(conversations.id,id))).for('update');
     if(!conversation||conversation.deletedAt)return null;
     /* The locks, in the order written; everything they guard is read after. */
-    const [,,[request],[owner]]=await together(()=>lockMemory(tx,job.profileId,conversation),()=>beforeCommit(tx),
+    const [,,[request],[owner]]=await together(await memoryLockFirst(tx,job.profileId,conversation),()=>beforeCommit(tx),
       ()=>tx.select().from(conversationReplyRequests).where(and(eq(conversationReplyRequests.profileId,job.profileId),eq(conversationReplyRequests.id,requestId),eq(conversationReplyRequests.conversationId,id))).for('update'),
       ()=>tx.select({accountId:profiles.accountId}).from(profiles).where(eq(profiles.id,job.profileId)));
     if(!request||!['pending','running'].includes(request.status))return null;
@@ -389,7 +395,7 @@ export async function processConversationReply(db:Db,job:BackgroundJob,id:string
   const work=initial.semantic?await timing.measure('revalidate',()=>db.transaction(async tx=>{
     const [conversation]=await tx.select().from(conversations).where(and(eq(conversations.profileId,job.profileId),eq(conversations.id,id))).for('update');
     if(!conversation||conversation.deletedAt)return null;
-    const [,,[request]]=await together(()=>lockMemory(tx,job.profileId,conversation),()=>beforeCommit(tx),
+    const [,,[request]]=await together(await memoryLockFirst(tx,job.profileId,conversation),()=>beforeCommit(tx),
       ()=>tx.select().from(conversationReplyRequests).where(and(eq(conversationReplyRequests.profileId,job.profileId),eq(conversationReplyRequests.id,requestId))).for('update'));
     if(!request||request.status!=='running')return null;
     /* Read once, judged twice: what has not changed since the press, then the
@@ -415,7 +421,7 @@ export async function processConversationReply(db:Db,job:BackgroundJob,id:string
     // The final proof and write must serialize with every memory actually
     // selected by this chat. Do not hold these locks across provider calls,
     // or wait back on an agent editor that may already own a source row.
-    const [,memory]=await together(()=>lockMemory(tx,job.profileId,conversation),()=>conversationMemory(tx,job.profileId,conversation));
+    const [,memory]=await together(await memoryLockFirst(tx,job.profileId,conversation),()=>conversationMemory(tx,job.profileId,conversation));
     for(const profileId of memoryProfiles(memory).filter(id=>id!==job.profileId)){
       const [revision]=await tx.select({profileId:generationRevisions.profileId}).from(generationRevisions)
         .where(eq(generationRevisions.profileId,profileId)).for('update',{noWait:true});
