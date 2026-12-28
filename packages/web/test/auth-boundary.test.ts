@@ -51,6 +51,8 @@ import {
 import type { ApiViewer } from "../src/lib/api";
 import {
   AuthProvider,
+  forgetSignedInHere,
+  hasSignedInHere,
   useAuth,
   type AuthContextValue,
 } from "../src/lib/auth-context";
@@ -497,4 +499,13 @@ describe("auth boundary", () => {
       profile: { preferredLocale: "en-US" },
     });
   });
+});
+
+/* Rehearsed as five people (2026-12-28): the one who erased the account was
+   met at the door with "Good to see you again". */
+it("greets a browser whose account was erased as a first visit", () => {
+  window.localStorage.setItem("waka.auth.seenHere", "1");
+  expect(hasSignedInHere()).toBe(true);
+  forgetSignedInHere();
+  expect(hasSignedInHere()).toBe(false);
 });

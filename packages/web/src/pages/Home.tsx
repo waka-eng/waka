@@ -290,7 +290,7 @@ import {
   type TopOfMind,
 } from "../lib/data";
 import { RECEIPTS } from "../lib/receipts";
-import { useOptionalAuth } from "../lib/auth-context";
+import { forgetSignedInHere, useOptionalAuth } from "../lib/auth-context";
 
 import "../styles/home.css";
 /* THE CONVERSATION'S OWN SHEET, loaded here because the conversation is part
@@ -2842,6 +2842,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
          panel says it) rather than look like a quiet success. */
       await deleteAccount(currentPassword);
       await auth.logout().catch(() => undefined);
+      forgetSignedInHere();
       navigate('/login', { replace: true });
     },
   } : null;
