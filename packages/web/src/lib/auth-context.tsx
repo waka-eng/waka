@@ -133,6 +133,13 @@ function readCachedViewer(): ApiViewer | null {
   }
 }
 
+/** Whose home this device last opened, past onboarding: a guess for what to
+    ask for early (`lib/home-ahead.ts`), never proof of who is here. */
+export function rememberedProfileId(): string | null {
+  const cached = readCachedViewer();
+  return cached?.profile.type === "human" && cached.account.onboardingCompletedAt ? cached.profile.id : null;
+}
+
 /**
  * Persist (or clear) the cached viewer. Failures here are non-fatal — Safari
  * private mode and quota-exceeded conditions both throw, and neither should

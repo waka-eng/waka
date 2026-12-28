@@ -256,8 +256,10 @@ export function CohortPlace({ scope, cohortId, moments, timezone, locale, onLeft
         setOpened({ momentId: onNow, saves: [], after: null, waiting: true });
         const seen = await look(onNow); if (!pressed.current) setOpened(seen); return;
       }
-      for (const talk of talksBegun(moments, Date.now()).slice(0, 3)) {
-        const seen = await look(talk.id);
+      /* All three are looked at together and judged in their order: an empty
+         latest talk no longer makes the page wait for one after another. */
+      for (const found of talksBegun(moments, Date.now()).slice(0, 3).map((talk) => look(talk.id))) {
+        const seen = await found;
         if (pressed.current) return;
         first ??= seen;
         if (holds(seen)) { first = seen; break; }
