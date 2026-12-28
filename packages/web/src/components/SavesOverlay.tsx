@@ -128,7 +128,8 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
   onDrawn?: { open: (from: DrawnFrom) => void; ask: (of: { id: string; text: string; sentence: string; question: string; drawn: boolean }) => void };
   canReview?:boolean; onRelevanceChanged?:()=>void;
   /** The server has confirmed a change to the live archive. */
-  onArchiveChanged?: () => void;
+  /** The saves changed on the server; `erased` is the one a delete just took. */
+  onArchiveChanged?: (erased?: string) => void;
   topRequest?: number;
   /** The one step an empty list offers: the notepad, ready to write in.
       Absent for a list that is not the reader's own to add to. */
@@ -573,7 +574,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
       .then(() => {
         finishInspirationDelete(scope, pending.row.id);
         markDeleting(pending.row.id, profileId ?? null, false);
-        onArchiveChanged?.();
+        onArchiveChanged?.(pending.row.id);
         refreshSearch();
         return loadTrash();
       })

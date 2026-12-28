@@ -394,9 +394,11 @@ export async function fetchCloseSaves(id: string, options: ProfileScoped = {}, s
 }
 /** A line that landed after the person moved on: the newest not yet said
     (founder, 2026-11-28). `text` is the save's own words, maybe empty. */
-export type UnsaidReaction = { inspirationId: string; text: string; link?: SaveLink | null; thought?: string; asks?: string[]; ask?: SaveReactionAsk | null; own?: OwnShown };
-export async function fetchUnsaidReaction(options: ProfileScoped = {}, signal?: AbortSignal): Promise<UnsaidReaction | null> {
-  return (await getJson<{ reaction: UnsaidReaction | null }>(apiPath(`/inspirations/reactions/unsaid${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), "Failed to read the reaction", signal)).reaction;
+export type UnsaidReaction = { inspirationId: string; text: string; link?: SaveLink | null; thought?: string; asks?: string[]; ask?: SaveReactionAsk | null; own?: OwnShown;
+  /** One written before today that nobody saw: what a later day may open on. */ before?: true };
+/** `today`: the start of their own day. */
+export async function fetchUnsaidReaction(options: ProfileScoped & { today?: string } = {}, signal?: AbortSignal): Promise<UnsaidReaction | null> {
+  return (await getJson<{ reaction: UnsaidReaction | null }>(apiPath(`/inspirations/reactions/unsaid?${new URLSearchParams({ ...(options.profile ? { profile: options.profile } : {}), ...(options.today ? { today: options.today } : {}) })}`), "Failed to read the reaction", signal)).reaction;
 }
 /** A PAIR TO FIND (founder, 2026-12-28): one of the person's own saves, the
     earlier one its stored line joins it to (what they share lit, and the

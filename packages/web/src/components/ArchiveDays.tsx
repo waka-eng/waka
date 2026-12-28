@@ -122,7 +122,8 @@ function SaveRow({ row, locale, onOpen }: { row: Inspiration; locale: SupportedL
      space on the right?"); on a phone they are a row of their own that
      scrolls sideways when there are many. */
   const pictures = picture ? [picture.id, ...row.attachments.filter((item) => item.type === "image" && item.id !== picture.id).map((item) => item.id)] : [];
-  const wordless = onlyAttachments(row.preview, row.attachments) || onlyLinks(row.preview, row.attachments);
+  const wordless = onlyAttachments(row.preview, row.attachments) || onlyLinks(row.preview, row.attachments)
+    || row.attachments.some((item) => item.type === "link" && item.label.trim() === words);
   /* A save that is only pictures says the first line read off it, or
      nothing: no scene description, no "Photo". Its name stays for a screen
      reader, in the reader's language. */

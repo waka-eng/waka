@@ -316,10 +316,10 @@ it("does not offer partly from this slot at all", async () => {
    walked the world to Principles, leaving "Exit review mode" and no card. */
 it("does not walk to Principles when the creature is pulled while reviewing", async () => {
   await withClaims(CLAIM);
-  /* While it asks, the creature's press is the way out ("Leave for now",
-     founder 2026-11-29), never a pull to Principles: it takes no drag. */
+  /* While it asks, the creature takes no pull to Principles. Its press goes on
+     to the next line, as on every dot (2026-12-28; it was the way out of a
+     sitting, which only an old claims link opens now). */
   const creature = world.container.querySelector<HTMLElement>(".jar-char-press");
-  expect(creature?.getAttribute("aria-label"), "the creature is not the way out while it asks").toBe("Leave for now");
   await act(async () => {
     creature!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: 100, clientY: 300, pointerId: 1 }));
     creature!.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientX: 260, clientY: 300, pointerId: 1 }));
@@ -438,8 +438,7 @@ it("does not open the roots after a drag that settles back", async () => {
 let where: ReturnType<typeof useLocation>;
 let go: ReturnType<typeof useNavigate>;
 function Where() { where = useLocation(); go = useNavigate(); return null; }
-const invite = () => world.container.querySelector(".jar-char-bubble--review");
-const inviteSays = () => invite()?.querySelector(".jar-char-bubble-reading")?.textContent?.trim() ?? "";
+const asked = () => world.container.querySelector(".jar-pick");
 /** The principles line is offered only to a person who holds one (journeys audit, item 9). */
 const HELD = { id: "44444444-4444-4444-8444-444444444444", statement: "Choose what you can undo.", type: "maxim", state: "held",
   origin: "minted", rank: 1, locked: false, heldSince: null, conflictsWithId: null, createdAt: "2026-10-01T00:00:00Z", citedSignals: [] } as ApiPrinciple;
@@ -453,60 +452,50 @@ async function press(target: EventTarget, key: string) {
   await world.step(4);
 }
 
-it("asks in the invitation without counting what waits", async () => {
-  await mountQueue(CLAIM);
-  expect(invite()).toBeNull();
-  await act(async () => world.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click());
-  expect(inviteSays()).toBe("I have a question for you.");
-  expect(invite()?.querySelector("button.jar-char-bubble-act")?.textContent?.trim()).toBe("Ask me");
-  world.unmount();
-
+/* 2026-12-28, REPLACES the invitation ("I have a question for you." / "Ask me"):
+   the bubble says the thing itself. The press that comes to it shows the
+   sentence, what is asked of it, and its answers, with home as it was. */
+const bar = () => [...world.container.querySelectorAll<HTMLButtonElement>(".waka-dock .waka-dock-item, .waka-home-bar-row button")]
+  .map((n) => n.getAttribute("aria-label") || n.textContent?.trim());
+const BAR = ["Inspirations", "Save an inspiration", "Save a screenshot", "Save your voice", "Chat"];
+it("says the sentence itself with its answers, at the first press and with nothing counted", async () => {
   await mountQueue(CLAIM, SECOND, { ...CLAIM, id: "claim-3", statement: "You finish what you start." });
+  expect(asked(), "a claim is lying on home before anyone pressed").toBeNull();
   await act(async () => world.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click());
-  expect(inviteSays(), "states render, numerals never").toBe("I have a question for you.");
+  expect(statement()).toContain(CLAIM.statement);
+  expect(world.container.querySelector(".jar-pick .jar-char-bubble-of")?.textContent).toBe("Is this you?");
+  expect([...world.container.querySelectorAll(".jar-pick .jar-char-bubble-act")].map(n => n.textContent)).toEqual(["Yes", "Not really", "Later"]);
+  expect(world.container.textContent).not.toMatch(/I have a question|Ask me|3 /);
+  expect(bar(), "the bar went with a dot").toEqual(BAR);
+  expect(world.container.querySelectorAll('.jar-char-bubble')).toHaveLength(1);
 });
 
-it("shows no card until the dive, and the first card has the keys once in", async () => {
-  await mountQueue(CLAIM, SECOND);
-  expect(card(), "a claim card is lying on home before anyone asked for review").toBeNull();
-  expect(world.container.querySelector(".jar-pick"), "a pick is lying on home before anyone asked for review").toBeNull();
-
-  await diveIntoReview(world.container, world.step);
-  expect(invite(), "the invitation stayed up over the cards").toBeNull();
+it("a claims link still opens the sitting, and its first card has the keys", async () => {
+  vi.mocked(listClaims).mockResolvedValue({ claims: [CLAIM, SECOND], more: false });
+  world = await mountWorld(FACTS, { routerTools: <Where />, initialEntries: ["/?open=claims"] });
+  await world.step(6);
   expect(statement()).toContain(CLAIM.statement);
+  expect(bar()).toEqual([]);
   /* THE SLIP, not the card's wrapper: `.jar-pick-slip` is the element with
      `tabIndex` and the key handler, so it is what "← and → answer at once"
      needs to be holding focus. */
   expect(document.activeElement, "the first card's slip does not have focus on the way in, so ← and → do not answer it")
     .toBe(world.container.querySelector(".jar-pick-slip"));
-});
-
-it("steps back out to Top of Mind on Escape", async () => {
-  await mountQueue(CLAIM, SECOND);
-  await diveIntoReview(world.container, world.step);
-  expect(card()).toBeTruthy();
   await press(document.body, "Escape");
-  expect(card(), "Escape left the cards up").toBeNull();
-  expect(invite(), "Escape should return to the reading, not another review invitation").toBeNull();
+  expect(asked()).toBeNull(); expect(bar()).toEqual(BAR);
 });
 
-it("leaves the questions by Later, with no bar and no corner X while they are up", async () => {
-  /* The bar's "Exit review mode" went first, then the corner's X (founder,
-     2026-11-29): the questions leave by "Later" under the answers. */
-  const bar = () => [...world.container.querySelectorAll<HTMLButtonElement>(".waka-dock .waka-dock-item, .waka-home-bar-row button")]
-    .map((n) => n.getAttribute("aria-label") || n.textContent?.trim());
+it("goes back to Top of Mind on Escape, and by Later, with nothing sent", async () => {
   await mountQueue(CLAIM, SECOND);
-  expect(bar(), "the bar before review").toEqual(["Inspirations", "Save an inspiration", "Save a screenshot", "Save your voice", "Chat"]);
-  await diveIntoReview(world.container, world.step);
-  expect(bar(), "the bar while reviewing").toEqual([]);
-  expect(world.container.querySelector(".waka-surface-back"), "the corner X came back").toBeNull();
-  /* 2026-12-27: Later is the quiet last answer in the bubble's foot. */
-  const later = world.container.querySelector<HTMLButtonElement>('.jar-pick [data-answer="later"]')!;
-  expect(later.textContent, "the questions have no Later").toBe("Later");
-  await act(async () => { later.click(); });
-  expect(card(), "Later left the cards up").toBeNull();
-  expect(invite(), "Later should return to the reading").toBeNull();
-  expect(bar(), "the bar after review").toEqual(["Inspirations", "Save an inspiration", "Save a screenshot", "Save your voice", "Chat"]);
+  for (const leave of [() => press(document.body, "Escape"), () => act(async () => world.container.querySelector<HTMLButtonElement>('.jar-pick [data-answer="later"]')!.click())]) {
+    await diveIntoReview(world.container, world.step);
+    expect(asked()).toBeTruthy();
+    await leave(); await world.step(4);
+    await vi.waitFor(() => expect(asked(), "it was still being asked").toBeNull());
+    expect(world.container.querySelector(".waka-surface-back"), "the corner X came back").toBeNull();
+    expect(bar()).toEqual(BAR);
+  }
+  expect(vi.mocked(createFeedback)).not.toHaveBeenCalled();
 });
 
 it("keeps → for the card while reviewing, and gives it back to Principles when the last card is answered", async () => {
@@ -526,7 +515,7 @@ it("keeps → for the card while reviewing, and gives it back to Principles when
      no invitation (there is nothing to count), and → walks again. */
   await cardLeaves(); await world.step(4);
   expect(card(), "a card is still up after the last answer").toBeNull();
-  expect(invite(), "the invitation came back with nothing to count").toBeNull();
+  expect(asked(), "the invitation came back with nothing to count").toBeNull();
   await press(document.body, "ArrowRight");
   await world.step(16); /* a tap's move lands (FLOURISH_SETTLE_MS at most) before the walk */
   expect(walkedToPrinciples(), "the review never ended, so → still does not walk").toBe(true);
@@ -598,9 +587,9 @@ it('shows Top of Mind before pending reviews and cycles only on avatar presses',
   const bubbleText = () => world.container.querySelector('.jar-char-bubble')?.textContent;
   const tap = () => act(async () => world.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click());
   expect(bubbleText()).toContain(body);
-  expect(invite()).toBeNull();
-  await tap(); expect(inviteSays()).toBe('I have a question for you.');
-  await tap(); expect(invite()).toBeNull(); expect(bubbleText()).toContain(HELD.statement);
+  expect(asked()).toBeNull();
+  await tap(); expect(statement()).toContain(CLAIM.statement);
+  await tap(); expect(asked()).toBeNull(); expect(bubbleText()).toContain(HELD.statement);
   await tap(); expect(bubbleText()).toContain(body);
   expect(world.container.querySelectorAll('.jar-char-bubble')).toHaveLength(1);
   // A complete cycle in one event turn must still end on the reading.
@@ -615,7 +604,7 @@ it('skips review when nothing waits and goes to the principle, with no stock que
   vi.mocked(fetchPrinciples).mockResolvedValue([HELD]);
   await mountQueue();
   await act(async () => world.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click());
-  expect(invite()).toBeNull();
+  expect(asked()).toBeNull();
   expect(world.container.querySelector('.jar-char-bubble')?.textContent).toContain(HELD.statement);
   /* The star beside it is the way in; "when would this be wrong?" was the same
      under every principle (founder, 2026-12-28: "엄청 이상하고"). */

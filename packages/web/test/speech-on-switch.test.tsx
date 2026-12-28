@@ -55,7 +55,7 @@ afterEach(() => { world?.unmount(); vi.useRealTimers(); });
 async function settle() {
   for (let turn = 0; turn < 8; turn += 1) { await world.step(100); await act(async () => { await vi.advanceTimersByTimeAsync(100); }); }
 }
-const speech = () => world.container.querySelector('.jar-char-bubble:not(.jar-char-bubble--review) .jar-char-bubble-reading')?.textContent?.trim() ?? null;
+const speech = () => world.container.querySelector('.jar-char-bubble:not(.jar-pick) .jar-char-bubble-reading')?.textContent?.trim() ?? null;
 const dots = () => world.container.querySelectorAll('.jar-char-line-go').length;
 
 it('goes from the first line to the principle and back, a different sentence behind every dot', async () => {

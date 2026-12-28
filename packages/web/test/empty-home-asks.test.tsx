@@ -64,7 +64,7 @@ const press = () => world.container.querySelector<HTMLButtonElement>('.jar-char-
 async function wait(ms: number) { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); }
 async function arrive() { for (let turn = 0; turn < 20; turn += 1) { await world.step(10); await wait(200); } }
 
-const said = () => world.container.querySelector('.jar-char-bubble:not(.jar-char-bubble--review) .jar-char-bubble-reading')?.textContent?.trim() ?? null;
+const said = () => world.container.querySelector('.jar-char-bubble:not(.jar-pick) .jar-char-bubble-reading')?.textContent?.trim() ?? null;
 const sim = () => (window as unknown as { wakaSim: () => { think(on: boolean): void } }).wakaSim();
 
 it('asks for the first save first, glasses on, in one sentence, with the bar and its photo button lit', async () => {

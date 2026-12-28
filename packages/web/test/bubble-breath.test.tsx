@@ -82,7 +82,7 @@ it('dissolves what is showing, then the next line wells up under a breath that c
   expect(/jar--breath-[ab]/.test(jar().className)).toBe(false);
 });
 
-const said = () => world.container.querySelector('.jar-char-bubble:not(.jar-char-bubble--review) .jar-char-bubble-reading')?.textContent?.trim() ?? null;
+const said = () => world.container.querySelector('.jar-char-bubble:not(.jar-pick) .jar-char-bubble-reading')?.textContent?.trim() ?? null;
 const litDot = () => [...world.container.querySelectorAll('.jar-char-line-go')].findIndex(dot => dot.getAttribute('aria-current') === 'true');
 
 it('a tap with a bubble showing says the NEXT line once the dissolve is done, and the dots move', async () => {

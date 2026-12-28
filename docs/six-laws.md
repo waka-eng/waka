@@ -3750,6 +3750,61 @@ or reading. Held by `principle-openings` (who it is written for, when it goes, a
 that no reader but its owner is served it), `home-navigation`, `home-line-held` and
 `chat-from-line`.
 
+**2026-12-28, the best moment removed itself (found by walking a new student's first ten
+minutes).** **Law 6.** The first line WAKA says about a save, and the way to the page of the
+two, went after twenty seconds with nobody touching anything, and opening the page it leads
+to lost it for good. **The class: a timer that takes away what is being read.** A whisper
+may pass; a line about the person's own save is not one. It stays until they press on, save
+again or leave home, it is a dot that can be come back to, and it is there after its page or
+its chat is closed. What lands while something else is being read joins behind it as one
+more dot, an early guess is not swapped for a newer one, and a line that landed while they
+were away is what home opens on rather than what it changes to. A save that is deleted takes
+its line with it, wherever it was deleted. "Saved" with nothing to say after it is still a
+whisper. REPLACES the twenty seconds (2026-12-26) and the twenty-second give-up. Held by
+`kept-bubble`, `pair-to-find` and `hunch-bubble`.
+
+**2026-12-28, the first save waited in silence (the same walk).** "이 과정이 대체 뭘 위한 과정인지가
+너무 뭐가 없어서", said of pictures, was fixed for pictures. **Law 7.** Words stood under a bare
+"Saved" for up to twenty seconds while their thought was written. It says it is thinking
+now, only while the server says something is being written, and promises nothing, so ending
+with nothing is not "nothing found". Held by `kept-bubble`.
+
+**2026-12-28, "이런 건 처음이네요" about the second of two (the same walk).** **Law 4.** The looking
+leaves out what was saved in the same half hour, so two thoughts on one thing ten minutes
+apart were each the first of their kind. **The class: a claim wider than what was read for
+it.** Every save in memory is asked before that sentence is said, and with one near it says
+nothing. Same-sitting saves are still not linked. Held by `save-close.db`.
+
+**2026-12-28, "메모를 보다가 궁금한 게 생겼어요 / 질문 보기" (the same walk).** **Law 1 and Law 12.** The
+line hid what it wanted to ask, the row promised a question, and the press opened a
+statement. **The class: a line about a line.** WAKA's bubble says the thing itself: a dot
+that has something to ask is the sentence, "Is this you?" over it and its answers under it,
+at the first press, with home as it was. "Later" goes on to the first line. The same fault
+stood in "이게 떠올랐어요" and "이것과 이어져요", which pointed at something not on the screen: they
+say the earlier save's own words. REPLACES the invitation (2026-10-15); a sitting is only
+what an old claims link opens. Held by `claim-correction`, `inspiration-review` and
+`kept-bubble`.
+
+**2026-12-28, an address stood as their words (the same walk).** **Law 7.** The page of
+where a line came from, a claim, a principle and a chat all quoted a pasted link as
+`https://…` though its title was known, and the saves list said both. **The class: a fact
+about how a thing was kept, shown as the thing.** A save that is only a link is quoted by
+what the link calls itself, in one place on the server (`quoted-save`) and one on the web
+(`inspiration-preview`); anything they wrote beside it, one emoji included, and it is quoted
+as written. The address is on the save's own page. A cohort's shared list still shows the
+address: a page's title is not among what a person chose to share. Held by `quoted-save`,
+`save-close.db`, `ground-saves.db` and `inspiration-preview`.
+
+**2026-12-28, the next day was yesterday (the same walk).** **Law 12.** Home opened the next
+morning on the line it had closed on, while thoughts written for the saves in between had
+been marked as said and never seen. **The class: what was written is spent without being
+said.** Only a line that was in front of them is marked now. On the first return of a later
+day home opens on the newest thought nobody has seen, one a day and a week at most, or on a
+statement of the reading not read yet, under the same name as the first line; what asks or
+suggests stays behind it. No model is called for it, and with nothing unseen the day opens
+as it did. REPLACES "never the older ones after it" (2026-11-28) for a later day only. Held
+by `save-reactions.db`, `held-lead`, `line-page` and `kept-bubble`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

@@ -1,7 +1,7 @@
 /** WHAT THIS MOCKS, AND WHY (gate G6): nothing. The same label builder is
  * used by the ground, newly saved detail and search results. */
 import { expect, it } from 'vitest';
-import { inspirationPreview } from '../src/lib/inspiration-preview';
+import { inspirationPreview, shownPreview } from '../src/lib/inspiration-preview';
 it('preserves authored text rather than replacing it with a model reading',()=>{
   expect(inspirationPreview('My own words',[{type:'image',label:'private-file.png'}])).toBe('My own words');
 });
@@ -13,4 +13,14 @@ it('uses a link title or hostname and never leaves an empty capture label',()=>{
   expect(inspirationPreview('',[{type:'link',label:'A place to think'}])).toBe('A place to think');
   expect(inspirationPreview('',[{type:'link',label:'https://example.test/long/path'}])).toBe('example.test');
   expect(inspirationPreview('',[])).toBe('Inspiration');
+});
+/* 2026-12-28: a pasted address stood as the person's words wherever the save was quoted. */
+it('says a save that is only a link by its title once that is known, and never over words of theirs',()=>{
+  const link=[{type:'link' as const,label:'A place to think'}],at='https://example.test/long/path';
+  expect(inspirationPreview(at,link)).toBe('A place to think');
+  expect(inspirationPreview(`${at}…`,link),'the list clips a long one').toBe('A place to think');
+  expect(shownPreview('ko-KR',inspirationPreview(at,link),link)).toBe('A place to think');
+  for(const theirs of [`${at} 다시 읽기`,`다시 읽기 ${at}`,`${at}좋다`,`${at} 🌊`,'A plain thought'])expect(inspirationPreview(theirs,link)).toBe(theirs);
+  for(const label of ['example.test','www.example.test',at])expect(inspirationPreview(at,[{type:'link',label}]),label).toBe(at);
+  expect(inspirationPreview(at,[])).toBe(at);
 });

@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { dayKey } from './archive-days';
 import type { Entry } from './data';
 import { homeLines } from './home-lines';
+import { lineMark } from './line-mark';
+import { readBefore } from './lines-read';
 
 /**
  * ═══ A NEW LINE: HELD WHILE YOU LOOK, LIT ONCE WHEN YOU MEET IT ═══════════
@@ -49,9 +52,11 @@ const sameLines = (left: Entry[], right: Entry[]) => left.length === right.lengt
  * The first line and those behind it, of the reading to show. `away`: home's
  * bubble is not being looked at (something is open over it, or another section
  * is). `moving`: the person is in the middle of changing the reading themselves.
+ * `scope`: whose, so a later day opens on a line they have not read (`lines-read`).
  */
-export function useHeldReading(entries: readonly Entry[] | null, state: { away: boolean; moving: boolean }): Lines {
-  const latest = useMemo(() => homeLines(entries), [entries]);
+export function useHeldReading(entries: readonly Entry[] | null, state: { away: boolean; moving: boolean; scope?: string | null }): Lines {
+  const scope = state.scope ?? null, day = dayKey(Date.now());
+  const latest = useMemo(() => homeLines(entries, scope ? readBefore(scope, day) : undefined), [entries, scope, day]);
   const shown = useRef(latest);
   const movedAt = useRef(Number.NEGATIVE_INFINITY);
   const leftWindow = useRef(false);
@@ -79,12 +84,7 @@ export function useHeldReading(entries: readonly Entry[] | null, state: { away: 
   return shown.current;
 }
 
-/** A short, stable mark of a wording: the words themselves are not stored. */
-export function lineMark(body: string): string {
-  let hash = 5381;
-  for (let index = 0; index < body.length; index += 1) hash = ((hash << 5) + hash + body.charCodeAt(index)) | 0;
-  return `${body.length}.${(hash >>> 0).toString(36)}`;
-}
+export { lineMark } from './line-mark';
 
 const seenKey = (scope: string) => `waka:lead-seen:${scope}`;
 

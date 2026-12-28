@@ -20,7 +20,7 @@ import { act } from 'react';
 import { useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
-import { mountWorld, dataMockFrom, apiMockFrom, pressHomeBar, VIEWER_ID, type MountedWorld } from './helpers/render-home';
+import { mountWorld, dataMockFrom, apiMockFrom, closeOverlay, pressHomeBar, VIEWER_ID, type MountedWorld } from './helpers/render-home';
 import { answerHunch, fetchHunch } from '../src/lib/api';
 import { noteChatOn } from '../src/lib/chat-subjects';
 
@@ -173,6 +173,28 @@ it('shows the hunch that lands a few seconds after a save', async () => {
   expect(vi.mocked(fetchHunch).mock.calls.length, 'nothing asked again after the save').toBeGreaterThan(2);
   await settle(3000);
   expect(bubble(), 'the hunch written after the save never showed').toContain('You keep fixing things by hand. Am I close?');
+});
+
+/* 2026-12-28: a newer guess waits while one is being read, and is there the next
+   time home is come to. */
+it('does not swap a guess being read for a newer one', async () => {
+  world = await mountWorld(FACTS); await settle();
+  await pressHomeBar(world.container, 'Save an inspiration'); await settle();
+  const field = world.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text')!;
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, 'The river again.'); field.dispatchEvent(new Event('input', { bubbles: true })); });
+  await settle();
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.waka-dock-save')!.click());
+  /* "Saved" passes, and the guess is being read again while home is still asking */
+  for (let turn = 0; turn < 28 && !bubble().includes('Two of your saves'); turn += 1) await settle(125);
+  expect(bubble()).toContain('Two of your saves');
+  const asked = vi.mocked(fetchHunch).mock.calls.length;
+  HUNCH.now = { id: 'h4', body: 'You keep going back to the water. Am I close?', inspirationIds: ['river'], status: 'pending' };
+  await settle(1000); await settle(1000);
+  expect(vi.mocked(fetchHunch).mock.calls.length, 'nothing was asked, so this proves nothing').toBeGreaterThan(asked);
+  expect(bubble(), 'it changed under them').toContain('Two of your saves are about leaving somewhere');
+  await pressHomeBar(world.container, 'Save an inspiration'); await settle();
+  await closeOverlay(world.container); await settle();
+  expect(bubble()).toContain('You keep going back to the water');
 });
 
 /* ═══ THE FIRST LINE WAITS FOR WHAT MAY TAKE ITS PLACE (founder law: "the

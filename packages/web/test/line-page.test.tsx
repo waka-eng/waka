@@ -165,6 +165,15 @@ describe('what home says first, and what comes after', () => {
     expect(ids([STATES, { ...CLAIMS, pinned: true }])[0]).toBe('claims');
     expect(ids([STATES, { ...ASKS, pinned: true }])).toEqual(['states', ['asks']]);
   });
+  /* 2026-12-28: home opened the next morning on the line it had closed on. */
+  it('one read on an earlier day gives its place to a statement not read yet; a pinned one, a question and a reading all read change nothing', () => {
+    const read = (...rows: Entry[]) => (body: string) => rows.some(row => row.body === body), NEXT = entry('next', 'You left the party for the walk home.', 4);
+    const first = (rows: Entry[], seen: (body: string) => boolean) => { const { first: one, behind } = homeLines(rows, seen); return [one?.id, behind.map(row => row.id)]; };
+    expect(first([STATES, NEXT, ASKS], read(STATES))).toEqual(['next', ['asks', 'states']]);
+    expect(first([{ ...STATES, pinned: true }, NEXT], read(STATES))[0]).toBe('states');
+    expect(first([STATES, ASKS], read(STATES))).toEqual(['states', ['asks']]);
+    expect(first([STATES, NEXT], read(STATES, NEXT))[0]).toBe('states');
+  });
   it('never says the same words twice, and has nothing to say of nothing', () => {
     expect(ids([STATES, { ...STATES, id: 'again', body: 'You keep the last hour for yourself' }])).toEqual(['states', []]);
     expect(ids(null)).toEqual([null, []]);

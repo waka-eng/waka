@@ -50,11 +50,9 @@ it('asks through the creature, glasses on only while it asks, even without signa
   await closeOverlay(world.container);await settle();
   expect(think.mock.calls.some(([on])=>on),'the glasses went on at rest').toBe(false);
   /* The reading still comes first; a tap is the ask. */
-  expect(world.container.querySelector('.jar-char-bubble--review')).toBeNull();
-  await tapCreature();
-  expect(world.container.querySelector('.jar-char-bubble--review')?.textContent).toContain('I have a question for you.');
-  expect(think.mock.calls.some(([on])=>on),'the glasses went on before it asked').toBe(false);
-  await diveIntoReview(world.container,world.step);
+  expect(world.container.querySelector('.jar-pick')).toBeNull();
+  /* 2026-12-28: and the ask is the question itself, with no "I have a question" first. */
+  await tapCreature();await world.step(2);
   expect(world.container.textContent).toContain('Does this still matter to you?');expect(world.container.textContent).toContain(original.text);
   expect(think,'the glasses are not on while it asks').toHaveBeenLastCalledWith(true);
   /* 2026-12-27: the card has no source line at all; the date is the
@@ -71,15 +69,14 @@ it('asks through the creature, glasses on only while it asks, even without signa
   expect(world.container.querySelector('.jar-char-bubble .jar-char-bubble-acts'),'a reply offered a chat about itself').toBeNull();
 });
 /* TOP OF MIND IS THE MAIN BUBBLE: a tapped bubble goes back to it after a few seconds. */
-it('returns to top of mind a few seconds after a tap changed the bubble',async()=>{
+/* 2026-12-28: a question does not leave while it is being thought about, so a
+   principle is the line that goes back by itself here. */
+it('returns to top of mind a few seconds after a tap changed the bubble, and never takes a question away',async()=>{
   world=await mountWorld();
   await tapCreature();
-  expect(world.container.querySelector('.jar-char-bubble--review'),'the tap did not offer review').not.toBeNull();
+  expect(world.container.querySelector('.jar-pick'),'the tap did not offer review').not.toBeNull();
   await act(async()=>{await new Promise(r=>setTimeout(r,6300));});await world.step(5);
-  expect(world.container.querySelector('.jar-char-bubble--review'),'the tapped bubble stayed').toBeNull();
-  /* and the cycle starts again from top of mind: the next tap is review again */
-  await tapCreature();
-  expect(world.container.querySelector('.jar-char-bubble--review')).not.toBeNull();
+  expect(world.container.querySelector('.jar-pick'),'the question left by itself').not.toBeNull();
 },15000);
 it('shows nothing about review, and no glasses, when nothing waits',async()=>{
   vi.mocked(listInspirationReviews).mockResolvedValue([]);
@@ -96,7 +93,7 @@ it('shows nothing about review, and no glasses, when nothing waits',async()=>{
   expect(world.container.querySelector('.jar-char-bubble[data-invites="save"]'),'glasses on, and it is not the ask for a first save').not.toBeNull();
   for(let tap=0;tap<4;tap+=1){
     await tapCreature();
-    expect(world.container.querySelector('.jar-char-bubble--review'),'the creature offered review with nothing waiting').toBeNull();
+    expect(world.container.querySelector('.jar-pick'),'the creature offered review with nothing waiting').toBeNull();
   }
   expect(world.container.textContent).not.toContain('Nothing to review right now.');
 });
@@ -169,8 +166,8 @@ it('shows nothing when the queue cannot load, and asks again on the next tap',as
   await tapCreature();await settle();
   expect(vi.mocked(listInspirationReviews).mock.calls.length,'the tap did not ask for the queue again').toBeGreaterThan(asked);
   /* Around the cycle once more, and the queue that came back is asked about. */
-  for(let tap=0;tap<4&&!world.container.querySelector('.jar-char-bubble--review');tap+=1)await tapCreature();
-  expect(world.container.querySelector('.jar-char-bubble--review')?.textContent,'the queue that came back was not asked about').toContain('Ask me');
+  for(let tap=0;tap<4&&!world.container.querySelector('.jar-pick');tap+=1)await tapCreature();
+  expect(world.container.querySelector('.jar-pick')?.textContent,'the queue that came back was not asked about').toContain('Does this still matter to you?');
 });
 it('removes signals that lost their support after an original is marked irrelevant',async()=>{
   const signal={id:'retired-signal',statement:'A conclusion from this original.',status:'active' as const,confidence:80,evidenceCount:3,lastEvidenceAt:null,locked:false,unsupported:false,sharedGroupIds:[],createdAt:'2026-08-01T00:00:00Z'};
@@ -244,7 +241,6 @@ it('asks in the creature\'s bubble, and leaves by Later or the creature without 
   await diveIntoReview(world.container, world.step);
   expect(world.container.textContent).toContain(original.text);
   const creature = world.container.querySelector<HTMLButtonElement>('.jar-char-press');
-  expect(creature?.getAttribute('aria-label')).toBe('Leave for now');
   await act(async () => creature!.click()); await settle();
   expect(world.container.querySelector('.jar-pick-slip'), 'the creature did not leave the sitting').toBeNull();
   expect(reviewInspiration).not.toHaveBeenCalled();

@@ -1,7 +1,7 @@
 import { useCallback, useEffect } from 'react';
 
 import { reportLineMet } from './api/top-of-mind';
-import { lineMark } from './held-lead';
+import { lineMark } from './line-mark';
 
 /**
  * ═══ THE LINE WAS SEEN, AND THE LINE WAS OPENED (docs/what-lands.md) ══════
