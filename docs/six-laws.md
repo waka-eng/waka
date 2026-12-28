@@ -2985,6 +2985,14 @@ a mouse, and a gesture nobody sees is one nobody finds. REPLACES, for a wide
 window, "the left end of the bar line" (2026-12-06). Held by
 `test/back-at-a-desk.test.ts`.
 
+2026-12-28, found by looking at every screen on a phone with the browser's
+bars showing. A chat opened from a line that had just been removed still held
+WAKA's question about it, "이게 안 맞을 때도 있어요?", with nothing for "이게" to
+mean (law 12); the question goes with its line, and words the person wrote
+stay. On a small phone the name's page left its top empty and pushed the way
+out under the foot (law 3); the creature rises there. Held by
+`test/conversation-opening.test.tsx`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

@@ -55,6 +55,13 @@ it('uses distinct companion journals and restores each exact human draft with it
   expect(first.opening).toMatchObject({kind:'prompt',key:'worldCompanionChatPrompt'});
   expect(JSON.stringify(first.opening)).not.toContain(a.text);expect(await openingJournal(a)).not.toBe(await openingJournal(b));
 });
+it('lets a question WAKA offered go with the line it was about (2026-12-28)',async()=>{
+  await mount({locale:'en-US' as const,text:'Original saved words',source:{kind:'inspiration' as const,id:sourceId}});
+  await type(en.worldTestPrinciple);
+  vi.mocked(createConversation).mockRejectedValueOnce(new ApiError({status:409,code:'conversation_opening_unavailable',message:'This opening changed.'}));
+  await click('Send');await click('Chat anyway');
+  expect(host.querySelector('textarea')!.value).toBe('');expect(host.querySelector('textarea')!.disabled).toBe(false);
+});
 it('keeps a definitely refused uncommitted draft editable and explicitly detaches an unavailable opening',async()=>{
   const selection={locale:'en-US' as const,text:'Original saved words',source:{kind:'inspiration' as const,id:sourceId}};
   await mount(selection);await type('  My words stay exact.  ');
