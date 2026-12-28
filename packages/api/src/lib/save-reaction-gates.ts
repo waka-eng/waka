@@ -53,7 +53,10 @@ export interface SaveReactionGateContext {
 }
 export interface GatedSaveReaction { line: string; connectsTo: string[] }
 
-export const SAVE_REACTION_MAX_EN = 110;
+/** 110 until 2026-12-28: a thought with its reason said straight needs a
+    little more, and squeezing it was why reactions were unclear
+    (docs/goals/lines-worth-reading.md, round two). Three short lines on a phone. */
+export const SAVE_REACTION_MAX_EN = 150;
 export const SAVE_REACTION_MAX_KO = 80;
 
 const HANGUL = /[가-힣]/gu;
@@ -99,7 +102,10 @@ export function namesUnsaidTrait(text: string, ground: string): boolean {
   for (const m of text.matchAll(SENSITIVE_TRAIT_TERMS)) if (!saysWord(ground, m[0])) return true;
   return false;
 }
-export const FORMAL_KO = /니다(?=[\s.?!,]|$)|니까(?=[\s.?!]|$)/u;
+/* The formal question is ㅂ니까 (합니까, 있습니까). "~으니까" is the plain
+   "because" and is welcome (2026-12-28): only a syllable closed by ㅂ before it is formal. */
+const CLOSED_BY_B = Array.from({ length: (0xD7A4 - 0xAC00) / 28 }, (_, at) => String.fromCharCode(0xAC00 + at * 28 + 17)).join('');
+export const FORMAL_KO = new RegExp(`니다(?=[\\s.?!,]|$)|[${CLOSED_BY_B}]니까(?=[\\s.?!]|$)`, 'u');
 /* "First" or "only" as a claim about their saves: true only of a first save. */
 const FIRST_CLAIM = /\b(?:your|the|my) (?:first|only) (?:one|save|time|inspiration)\b|\bfirst time\b|\bfor the first\b|처음(?:으로|이에요|이네요|이죠| 저장)|첫 번째|첫 저장/iu;
 /* A quoted span: what may carry the save's own digits. */
@@ -123,6 +129,38 @@ export function hasContentWord(anchor: string): boolean {
     if (/[가-힣]/u.test(token)) { const stem = koStem(token); return stem.length >= 2 && !KO_STOP.has(stem); }
     const word = token.toLowerCase().replace(/['’]s$/u, '');
     return /\p{L}/u.test(word) && word.length >= 3 && !STOP.has(word);
+  });
+}
+
+/* WORDS ANY SAVE MIGHT HOLD (2026-12-28). "Maybe you could give yourself more
+   time this week." shares "time" with a potter's save and says nothing about
+   it. A line is about a save only through a word that is not one of these.
+   Tested on the stem in Korean, on the plain word in English. */
+const COMMON = new Set(('time times week weeks month months year years today tomorrow tonight yesterday night nights morning evening afternoon weekend hour hours minute minutes day days '
+  + 'people person someone anyone everyone nobody everybody friend friends place places home house work works working worked life world money help idea ideas reason question questions answer answers part side kind sort way ways name word words '
+  + 'make makes made making take takes took taking give gives gave giving have having come comes came coming going gone goes went want wants wanted need needs needed know knows knew think thinks thought feel feels felt look looks looked looking find finds found keep keeps kept start starts started starting stop stops stopped '
+  + 'said says tell tells told talk talked asks asked asking show shows showed seem seems seemed turn turns tried trying call called left leave leaves stay stays stayed live lives living love loves loved liked wish hope hopes better best worse worst little long short small large great real right wrong hard easy full free early late first last next same different other others each every both many much most least less enough even ever never always often sometimes maybe perhaps '
+  + 'before after while during until since because though although instead through over under around between without within back down away here everything anything nothing whole alone together myself yourself himself herself themselves ourselves '
+  + 'its him her his she who how why too off own any few may can did has had get got put let see saw say use try ask day way now yet ago set two old big bad our end lot bit job yes nor per '
+  + 'will would could should might must been being were does done didn doesn don isn wasn aren couldn wouldn shouldn whose whom then than well much soon once twice').split(' '));
+const COMMON_KO = new Set(('시간 오늘 내일 어제 이번 다음 지난 이번주 다음주 주말 아침 저녁 오전 오후 하루 매일 요즘 지금 나중 처음 마지막 언제 항상 자주 가끔 계속 다시 이제 벌써 아직 '
+  + '사람 사람들 친구 자기 자신 우리 모두 누구 누군가 혼자 같이 함께 서로 여기 거기 어디 이런 저런 그런 어떤 무슨 모든 다른 같은 '
+  + '생각 마음 기분 느낌 이유 방법 얘기 이야기 문제 부분 정도 경우 하나 조금 많이 정말 진짜 너무 아주 가장 제일 먼저 그냥 바로 때문 대신 동안 사이 '
+  + '있는 있어 있을 있다 있었 없는 없어 없이 없다 하는 하고 하면 해서 해야 했다 했어 하지 되는 되고 되면 돼서 됐다 싶은 싶다 싶어 좋은 좋다 좋아 좋을 크게 작은 새로 새로운 오래 '
+  + '보면 봤다 보고 보는 가는 가서 가고 갔다 오는 와서 왔다 말하 말해 말이 할지 할까 일이 것도 수도 때는 때도').split(' '));
+/* One syllable is a real word often enough (국, 빵, 차), and these are not. */
+const COMMON_KO_ONE = new Set([...'것거게수때말일날집나너저그이더안못좀잘다또왜곳분번년월시줄데뿐등앞뒤속중전후뭐내제한두세네그온몇양']);
+/** Whether `text` uses a word of the save that would not fit any save. */
+function saysSomethingOfItsOwn(text: string, ground: string): boolean {
+  const stems = new Set((ground.match(/[가-힣]+/gu) ?? []).map(koStem));
+  return (text.match(/[\p{L}\p{N}'’]+/gu) ?? []).some(token => {
+    if (/[가-힣]/u.test(token)) {
+      const stem = koStem(token);
+      if (stem.length === 1) return stems.has(stem) && !COMMON_KO_ONE.has(stem);
+      return ground.includes(stem) && !KO_STOP.has(stem) && !COMMON_KO.has(stem) && !COMMON_KO.has(token);
+    }
+    const word = token.toLowerCase().replace(/['’]s$/u, '');
+    return /\p{L}/u.test(word) && word.length >= 3 && !STOP.has(word) && !COMMON.has(word) && saysWord(ground, word);
   });
 }
 
@@ -177,7 +215,7 @@ const RECURS = /\banother\b|\bagain\b|\bonce more\b|\bkeeps? (?:coming|showing) 
 /* A distance back in time ("months ago", "last spring", 몇 달 전). Said
    only with the words code chose for a cited echo, or copied from the save:
    a model's own "a year ago" is a date it does not have. */
-export const AGO = /\b(?:(?:days?|weeks?|months?|years?|a while|ages)\s+ago|last\s+(?:week|month|year|spring|summer|autumn|fall|winter)|back in|long ago)\b|(?:주|달|개월|년|해)\s*(?:쯤|도\s*더)?\s*전|지난\s*(?:주|달|해|봄|여름|가을|겨울)|오래\s*전/iu;
+export const AGO = /\b(?:(?:days?|weeks?|months?|years?|a while|ages)\s+ago|last\s+(?:week|month|year|spring|summer|autumn|fall|winter)|back in (?:the (?:day|spring|summer|autumn|fall|winter)|spring|summer|autumn|fall|winter|january|february|march|april|may|june|july|august|september|october|november|december|\d+)|long ago)\b|(?:주|달|개월|년|해)\s*(?:쯤|도\s*더)?\s*전|지난\s*(?:주|달|해|봄|여름|가을|겨울)|오래\s*전/iu;
 
 /* A distance between two saves ("a few weeks after the baker"): when they
    were saved is not what they are about, and is not the line's to say. */
@@ -246,7 +284,7 @@ export function judgeSaveReaction(result: { line: string; anchor?: string; conne
   const total = cited.length + 1;
   const earlier = context.earlierCount ?? context.recent.length;
 
-  const kept = sentences(line).filter(sentence => {
+  const spoken = sentences(line), kept = spoken.filter(sentence => {
     if (countsIn(sentence).some(({ token, n, strict }) => !saysWord(context.ground, token)
       && !(n === total || !strict && cited.length > 0 && n === cited.length))) return false;
     if (monthsIn(sentence).some(token => !saysWord(context.ground, token))) return false;
@@ -262,6 +300,9 @@ export function judgeSaveReaction(result: { line: string; anchor?: string; conne
     if (/\p{Nd}/u.test(unquoted)) return false;
     return true;
   });
+  /* A later sentence leans on the first ("... 물어보면 어때요? 자리가 많으면 ...
+     으니까요."). With the first cut, what is left is a reason for nothing. */
+  if (kept[0] !== spoken[0]) return no('nothing_left');
   line = kept.join(' ');
   if (line.length < 4) return no('nothing_left');
   /* What it cites stays cited only while a kept sentence still says so (a
@@ -285,8 +326,10 @@ export function judgeSaveReaction(result: { line: string; anchor?: string; conne
     if (share < 0.05 && korean) return no('wrong_language');
   } else if (context.preferredLocale && korean !== (context.preferredLocale === 'ko-KR')) return no('wrong_language');
   /* The anchor is in the line (a plural or a compound will do: "chairs",
-     "one-chair"), or the line translates it into the person's language. */
-  if (!lineUsesAnchor(line, anchor) && korean === (hangulShare(anchor) > 0.5)) return no('anchor_unused');
+     "one-chair"; since 2026-12-28 a word of the save that belongs to it is
+     enough, so a line about 옆집 is not lost because its anchor was 반가웠음), or
+     the line translates it into the person's language. */
+  if (!lineUsesAnchor(line, anchor) && !saysSomethingOfItsOwn(line, context.ground) && korean === (hangulShare(anchor) > 0.5)) return no('anchor_unused');
   return { line, connectsTo: connected ? cited : named };
 }
 

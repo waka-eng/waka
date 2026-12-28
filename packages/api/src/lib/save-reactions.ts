@@ -37,7 +37,7 @@
  * single attempt; a failure is logged and leaves no line). The input is at
  * most ~2.4k characters of the save plus ten 160-character excerpts (eight
  * recent, two echoes); the echo search reuses the save's stored vector; the
- * output is capped at 600 tokens (the line, its readings, at most one
+ * output is capped at 1500 tokens (three thoughts read back and marked, readings, at most one
  * question with its options, and at most two links).
  */
 import { and, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
@@ -51,9 +51,10 @@ import { gateStance } from './save-stance.js';
 import { gateSaveReactionAsk, judgeSaveReaction, TIME_APART, type GatedSaveReaction, type SaveReactionRefusal } from './save-reaction-gates.js';
 import { lineBarIssue } from './line-bar.js';
 import { askWithheld, ASK } from './save-ask-budget.js';
+import { chooseSaveLink, type SaveLinkCandidate } from './save-link.js';
+import { isShown } from './save-thought.js';
 import { gateOpeningAsks } from './chat-opening-gates.js';
 import { openingSubjectHash } from './chat-openings.js';
-import { chooseSaveLink, type SaveLinkCandidate } from './save-link.js';
 import { seasonWords } from './seasons.js';
 import { agoWords, cameBack, ECHO_MIN_AGE_DAYS, echoCutoff, pickEchoes, type FindEchoes } from './save-echoes.js';
 import { OpenRouterHttpError } from './openrouter-http.js';
@@ -218,7 +219,8 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
       return 'failed';
     }
   }
-  const judge = (answer: typeof result): GatedSaveReaction | { refused: SaveReactionRefusal | 'weak_line' } => {
+  type Thought = Pick<SaveReactionResult, 'line' | 'anchor' | 'connectsTo'>;
+  const judge = (answer: Thought): GatedSaveReaction | { refused: SaveReactionRefusal | 'weak_line' | 'below_bar' | 'not_shown' } => {
     const gated = judgeOwnRules(answer);
     if ('refused' in gated) return gated;
     /* AND THE BAR EVERY LINE IS HELD TO (`line-bar.ts`, founder,
@@ -229,27 +231,50 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
     if (TIME_APART.test(gated.line) && !TIME_APART.test(loaded.ground)) return { refused: 'weak_line' };
     return issue && ['surface', 'invitation', 'template', 'verdict', 'foreign_word'].includes(issue) ? { refused: 'weak_line' } : gated;
   };
-  const judgeOwnRules = (answer: typeof result) => judgeSaveReaction(answer, { ground: loaded.ground, voice: loaded.voice, preferredLocale: loaded.input.preferredLocale, recent: loaded.input.recent, echoes: loaded.input.echoes, earlierCount: loaded.input.earlierCount });
+  const judgeOwnRules = (answer: Thought) => judgeSaveReaction(answer, { ground: loaded.ground, voice: loaded.voice, preferredLocale: loaded.input.preferredLocale, recent: loaded.input.recent, echoes: loaded.input.echoes, earlierCount: loaded.input.earlierCount });
   /* THE LINK IS CHOSEN IN CODE (`save-link.ts`): every one offered is held
      to both saves' own words, and the best placed that stands is the one. */
   const choose = (answer: typeof result) => chooseSaveLink(answer.links, { ground: loaded.ground, voice: loaded.voice,
     preferredLocale: loaded.input.preferredLocale, savedAt: loaded.savedAt, candidates: loaded.candidates });
-  let link = choose(result);
-  let gated = judge(result);
+  /* THE BEST OF THREE THOUGHTS (2026-12-28): one call writes them, reads each
+     back and marks it, and they arrive best first (`parseSaveReaction`). The
+     first that passes the checks here, was not marked under the bar, and will
+     be shown when it is read back (`save-thought.ts`, the read's own rule) is
+     said. With none, the link's line, which only names what two saves share.
+     With no link either, a thought that is only not shown is still stored, as
+     it was before: a chat on the save opens on it. */
+  const own = loaded.materials.get(input.inspirationId)!;
+  const settle = (answer: typeof result) => {
+    const judged = [answer, ...(answer.others ?? [])].map(draft => {
+      const passed = judge(draft);
+      return { anchor: draft.anchor, asks: draft.next ?? [], gated: !('refused' in passed) && draft.belowBar ? { refused: 'below_bar' as const } : passed };
+    });
+    const passed = judged.filter(draft => !('refused' in draft.gated));
+    const shown = passed.find(({ gated }) => !('refused' in gated) && isShown(own, gated.connectsTo.map(id => loaded.materials.get(id)!), gated.line));
+    if (shown) return { ...shown, link: null };
+    const link = choose(answer);
+    /* The refusal named is the nearest miss: a draft under the bar passed
+       every other check, which is why nothing more is asked for. */
+    const missed = judged.find(draft => 'refused' in draft.gated && draft.gated.refused === 'below_bar') ?? judged[0]!;
+    if (link) return { ...missed, gated: 'refused' in missed.gated ? missed.gated : { refused: 'not_shown' as const }, link };
+    return { ...(passed[0] ?? missed), link };
+  };
+  let { link, gated, anchor, asks } = settle(result);
   /* A REFUSED LINE IS ASKED FOR ONCE MORE, told which check it failed
      (founder, 2026-12-15: replies "often" missing). One refusal used to cost
      the save its line for good, and the checks are strict on purpose; the
      second answer is held to the same checks, and its question rides with
      it. Never a third ask, and never a stock line in its place. */
-  /* A link that stands needs no second ask: its line is what is said. */
-  if ('refused' in gated && !link) {
+  /* A link that stands needs no second ask: its line is what is said. Nor
+     does a thought that passed the checks and is only under the bar: before the
+     drafts were marked that save cost one call, and it still does. */
+  if ('refused' in gated && !link && gated.refused !== 'below_bar') {
     console.warn('[save-reaction] refused; asking once more', { reason: gated.refused });
     try {
       const second = await provider.reactToSave({ ...loaded.input, refused: gated.refused });
-      const judged = judge(second);
-      link = choose(second);
-      if (!('refused' in judged) || link) result = second;
-      gated = judged;
+      const settled = settle(second);
+      if (!('refused' in settled.gated) || settled.link) result = second;
+      ({ link, gated, anchor, asks } = settled);
     } catch (error) {
       console.warn('[save-reaction] no second line', { reason: error instanceof Error ? error.name : 'unknown' });
     }
@@ -262,15 +287,14 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
   /* Where it stood and whether it was near by meaning, never which save. */
   if (link) console.info('[save-reaction] a link stands', { tier: link.tier, near: link.near });
   /* THE THOUGHT COMES FIRST (founder, 2026-12-28, of a bubble that said only
-     "Saved": WAKA has to bring the thought). A reaction that passed and joins
-     this save to an earlier one is what is said, over the line that names
-     what the two have in common. One about this save alone is stored when no
-     link stands. */
+     "Saved": WAKA has to bring the thought). One that passed is what is said,
+     whether it joins an earlier save or not; the line that only names what two
+     saves have in common is for when no thought stands. */
   const thought = 'refused' in gated ? null : gated;
   const thoughtJoins = Boolean(thought?.connectsTo.length);
   /* ONE THING: an earlier save, or the question, never both. A question rides
      on a line that stands, or is not asked at all. */
-  const gatedAsk = link || thoughtJoins || 'refused' in gated ? null : gateSaveReactionAsk(result.ask, { ground: loaded.ground, line: gated.line, anchor: result.anchor });
+  const gatedAsk = link || thoughtJoins || 'refused' in gated ? null : gateSaveReactionAsk(result.ask, { ground: loaded.ground, line: gated.line, anchor });
   /* And only as often as code allows (`save-ask-budget.ts`). */
   const withheld = gatedAsk ? askWithheld(input.inspirationId, loaded.savedAt, await readAskHistory(db, input.profileId, input.inspirationId, loaded.savedAt)) : null;
   const ask = withheld ? null : gatedAsk;
@@ -286,7 +310,7 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
      alone. The read judges it again (`readSaveLink`, `standingThought`). */
   const line = link && !thoughtJoins ? link.line : thought!.line, cites = link && !thoughtJoins ? [link.to] : thought!.connectsTo;
   /* What they might ask next, only under the thought it was written after. */
-  const next = thought && line === thought.line ? gateOpeningAsks(result.next ?? [], line) : null;
+  const next = thought && line === thought.line ? gateOpeningAsks(asks, line) : null;
   return db.transaction(async (tx) => {
     await input.beforeCommit?.(tx);
     /* The save it reacted to is still the save (its words, question,

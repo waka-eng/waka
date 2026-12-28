@@ -1991,7 +1991,8 @@ export async function refreshTopOfMindForProfile(
         priorReadingVisible: liveVisible,
         check: result => {
           const outcome = checkEntries(result.entries);
-          return { lead: outcome.kept.find(entry => !keptWording(entry)) ?? null, reasons: outcome.reasons };
+          const mine = outcome.kept.filter(entry => !keptWording(entry));
+          return { lead: mine[0] ?? null, reasons: outcome.reasons, written: mine };
         } });
       const { result, rejectedLeadKeys: knownRejected, ...summary } = written;
       harness = summary;

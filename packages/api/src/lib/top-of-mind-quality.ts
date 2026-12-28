@@ -86,8 +86,8 @@ export function readingMatchesLocale(text: string, locale: SupportedLocale): boo
    many words in English, or this many characters in Korean. Asked of
    the writer and flagged by the judge; not a hard gate, so a reading
    written before this still stands until its next rewrite. */
-export const READING_LEAD_MAX_WORDS = 20;
-export const READING_LEAD_MAX_KOREAN_CHARS = 50;
+export const READING_LEAD_MAX_WORDS = 28;
+export const READING_LEAD_MAX_KOREAN_CHARS = 65;
 /** At most one quoted span of the person's own words per entry, of at most this many words. */
 export const READING_QUOTE_MAX_WORDS = 8;
 /** An entry is a copy when one source makes up more than this share of it. */

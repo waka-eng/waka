@@ -376,6 +376,8 @@ export interface TopOfMindJudgeInput {
   groups?: Array<{ saveIds: string[]; reason: string }>;
 }
 
+/** The most candidates one judge call scores. */
+export const MAX_TOP_OF_MIND_JUDGE_CANDIDATES = 4;
 export const TOP_OF_MIND_JUDGE_CRITERIA = ['next', 'stance', 'new', 'matters', 'evidenced', 'clear'] as const;
 export type TopOfMindJudgeCriterion = (typeof TOP_OF_MIND_JUDGE_CRITERIA)[number];
 
@@ -386,6 +388,9 @@ export interface TopOfMindJudgeResult {
     scores: Record<TopOfMindJudgeCriterion, number>;
     /** States an event, person, action or habit no save shows. */
     inventsFacts: boolean;
+    /** False: not a sentence anyone would say, or not understood in one
+     * reading. Never shown, whatever it scores (founder, 2026-12-28). */
+    readsOnce?: boolean;
     /** Concrete, short: what to fix. Fed back to the writer, never logged. */
     reasons: string[];
   }>;
@@ -681,6 +686,10 @@ export interface PodStepResult {
 export interface HunchResult {
   hunch: string;
   inspirationIds: string[];
+  /** The other thoughts the same call wrote, each through the same checks, best first. */
+  others?: Array<{ hunch: string; inspirationIds: string[]; belowBar?: boolean }>;
+  /** Its own checks marked it under the bar: not said. */
+  belowBar?: boolean;
 }
 
 /** THE HIDDEN TWIN'S RELATION, in shadow (docs/craft/wow-moments-research.md,
@@ -751,6 +760,10 @@ export interface SaveReactionResult {
       common, copying a detail from each. `chooseSaveLink` decides whether
       any is shown (`save-link.ts`); the model's say-so is never enough. */
   links?: Array<{ to: string; line: string }>;
+  /** The other thoughts the same call wrote; `line` is the best marked. */
+  others?: Array<Pick<SaveReactionResult, 'line' | 'anchor' | 'connectsTo' | 'next' | 'belowBar'>>;
+  /** Its own checks marked it under the bar: not said. */
+  belowBar?: boolean;
   /** What the person might ask next after `line` (2026-12-28): in the same
       call, optional, held by `gateOpeningAsks`. */
   next?: string[];
