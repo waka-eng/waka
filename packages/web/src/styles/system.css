@@ -243,12 +243,6 @@
   --save-card-pad-y: var(--sp-12);
   --save-card-pad-x: var(--sp-16);
   --save-card-pad: var(--save-card-pad-y) var(--save-card-pad-x);
-  /* HOME'S TILES KEEP THE TIGHTER ROOM (decision 3, 2026-12-27). Two or
-     three stand side by side under the sentence at 390, each about 100px
-     wide: with the card's 12 by 16 a title lost 12px of its measure and
-     clipped ("How to Do Great Work" must fit as it did). The corners and
-     the fill are still the card's; only the room inside is the tile's. */
-  --save-tile-pad: var(--sp-8) var(--sp-10);
   --save-card-fill: color-mix(in srgb, currentColor 8%, transparent);
   --save-card-fill-lit: color-mix(in srgb, currentColor 12%, transparent);
   /* ═══ ONE LIST FOR SETTINGS AND ITS PAGES (the second whole-flow walk,

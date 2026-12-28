@@ -202,7 +202,7 @@ describe("the pebble", () => {
   /* 2026-12-28: held at 390x664, a save, a past chat, the star, the cog and
      every ⋯ changed nothing at all. */
   it("answers for every kind of thing that is pressed, and a wide one gives less", () => {
-    const wide = ["waka-list-row", "waka-line-save", "waka-ground-save", "chat-save-card", "waka-settings-row"];
+    const wide = ["waka-list-row", "waka-line-save", "chat-save-card", "waka-settings-row"];
     const bare = ["waka-principles-spark", "waka-corner", "jar-note-actions-trigger", "chat-past", "waka-held-open", "waka-dock-tool"];
     document.body.innerHTML = [...wide, ...bare].map(name => `<button class="${name}">x</button>`).join("");
     for (const button of document.querySelectorAll("button")) {
@@ -216,8 +216,8 @@ describe("the pebble", () => {
     }
   });
 
-  it("a line's save lies on the night though it hangs from the bubble; a card in the bubble is ink", () => {
-    document.body.innerHTML = `<span class="jar-char-bubble-body"><button class="waka-line-save">x</button><button class="waka-ground-save">y</button></span>`;
+  it("a line's save lies on the night though it hangs from the bubble; a press in the bubble is ink", () => {
+    document.body.innerHTML = `<span class="jar-char-bubble-body"><button class="waka-line-save">x</button><button class="jar-char-bubble-act">y</button></span>`;
     expect([...document.querySelectorAll("button")].map(groundOf)).toEqual(["night", "ink"]);
   });
 

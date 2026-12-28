@@ -121,7 +121,7 @@ function towards(card: HTMLElement, from: DOMRect): string {
     background, an engine that skips it). */
 const LEAVE_SLACK_MS = 120;
 
-export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveChanged, locale, profileId, scope = null, ownerName, title, focus, onClearFocus, onNoteOpen, onBack, gesture = null, note: noteAddress, onNoteAddress, viewState, topRequest, onNewSave, onDrawn }: {
+export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveChanged, locale, profileId, scope = null, ownerName, title, onNoteOpen, onBack, gesture = null, note: noteAddress, onNoteAddress, viewState, topRequest, onNewSave, onDrawn }: {
   /** The person's seat, on their own archive only: an opened inspiration can be put in the cohort or taken out. */
   cohort?: { seat: CohortSeat; scope: ProfileStorageScope };
   /** What a line or a principle in an inspiration's drawing opens, and the chat its question begins. Only on the person's own. */
@@ -195,28 +195,6 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
    * own left edge was cutting the corner one in half, so it read "MY AGE".
    * One control, uncut, on every surface rather than on one of four.
    */
-  /**
-   * WHICH SAVES THIS CLAIM WAS READ FROM, when you arrived by asking.
-   *
-   * Founder: "how do we help the user deep dive into what inspirations led
-   * to this top of mind?" — and, of a chat for it, "I feel like somehow
-   * taking to the chat is the best but I don't know."
-   *
-   * The interpretive half went to a chat, which is right for "that's not
-   * quite me". This is the other half, and it is the half a chat is wrong
-   * for: WHICH saves a claim came from is a FACT, known exactly, sitting in
-   * `claim.from`. A generated sentence about it can paraphrase or name the
-   * wrong one, and the product's whole proposition is that its account of
-   * you is checkable. It is also prose — you cannot open the four things
-   * from a paragraph.
-   *
-   * So it is the archive, filtered. No new surface: this list already
-   * scrolls, already groups by chapter, already opens a row into the whole
-   * note. You land somewhere you know, holding exactly what made the
-   * sentence.
-   */
-  focus?: { label: string; ids: readonly string[] } | null;
-  onClearFocus?: () => void;
   /** THE "<" AND ESCAPE, ONE HANDLER (nav system R3): on the list it closes
       to home, or goes back to the chat it was opened from; on an open note
       it goes back to the list. */
@@ -465,7 +443,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
   /* TRASH IS THE ONE PAGE SETTINGS SHOWS (2026-12-28), opened over the list;
      its "<", Escape and the system's back all return to the list. */
   const [inTrash, setInTrash] = useState(false);
-  const searching = Boolean(query.trim() || category) && !focus;
+  const searching = Boolean(query.trim() || category);
   const search = useArchiveSearch(profileId, searching ? query.trim() : null, category, memory);
   const refreshSearch = search.refresh;
   const listScroll = useListScroll(memory, (searching ? search.phase === 'ready' : phase === 'ready') && !open && !noteAddress && !inTrash, JSON.stringify([query, category]), topRequest);
@@ -515,18 +493,6 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
     setPhase("loading");
     try {
       const { field, reconciled } = await readAfterInspirationDeletes(scope, async () => {
-        /* A FOCUS NAMES ITS SAVES, SO ONLY THOSE ARE READ (founder,
-           2026-12-19: "takes forever to load from your inspirations"). It
-           read the whole archive, every page, to show the two or three a
-           top of mind cited. One read per named save; one that is gone
-           (deleted since) is left out, and the page says so; any other
-           failure is the page's failure. */
-        if (focus) {
-          const found = await Promise.all(focus.ids.map(id => loadInspiration(id, profileId ?? undefined, controller.signal)
-            .catch((error: unknown) => { if (error instanceof ApiError && [403, 404].includes(error.status)) return null; throw error; })));
-          const inspirations: Inspiration[] = found.filter((row): row is NonNullable<typeof row> => row !== null).sort((a, b) => a.capturedMs - b.capturedMs);
-          return { inspirations, total: inspirations.length, short: false, nextCursor: undefined as string | undefined, categories: undefined as string[] | undefined };
-        }
         const first = await loadInspirations(profileId ?? undefined, { signal: controller.signal, page: { limit: 50 } });
         const combined = [...first.inspirations].reverse();
         let cursor = first.nextCursor, pages = 1;
@@ -537,7 +503,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
         }
         if (!controller.signal.aborted) memory.archivePages = pages;
         return { ...first, inspirations: [...new Map(combined.map(row => [row.id, row])).values()].reverse(), nextCursor: cursor };
-      }, () => mounted.current && !controller.signal.aborted, !focus);
+      }, () => mounted.current && !controller.signal.aborted, true);
       if (!mounted.current || controller.signal.aborted) return [];
       setArchiveCursor(field.nextCursor); setArchiveCategories(field.categories ?? []);
       /* Newest first here: a grid is read from the top left, and the archive's
@@ -564,7 +530,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
       setPhase("failed");
     }
     return [];
-  }, [profileId, scope?.accountId, scope?.profileId, refreshSearch, memory, focus]);
+  }, [profileId, scope?.accountId, scope?.profileId, refreshSearch, memory]);
 
   useEffect(() => {
     void load(false);
@@ -1312,15 +1278,13 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
   const listPhase = tagged ? 'ready' : searching ? search.phase : phase;
   const shown = useMemo(() => {
     if (searching && !tagged) return search.rows.filter(row => !hiddenSearchIds.has(row.id));
-    const focused = focus ? new Set(focus.ids) : null;
     return rows.filter((row) =>
       (!needle || row.preview.toLowerCase().includes(needle)) &&
-      (!active || row.category === active) &&
-      (!focused || focused.has(row.id)));
-  }, [searching, tagged, search.rows, hiddenSearchIds, rows, needle, active, focus]);
+      (!active || row.category === active));
+  }, [searching, tagged, search.rows, hiddenSearchIds, rows, needle, active]);
   /* The field stays, with the caret, once its words are cleared: it is the
      glyph again only when left empty (2026-12-27). */
-  const resetFilters = () => { clearFilters(); onClearFocus?.(); setFinding(true); field.current?.focus({ preventScroll: true }); };
+  const resetFilters = () => { clearFilters(); setFinding(true); field.current?.focus({ preventScroll: true }); };
   /**
    * NOW, ONE CLOCK FOR THE WHOLE RENDER RATHER THAN ONE PER ROW.
    *
@@ -1345,7 +1309,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
   /* More of the archive is behind the server's cursor: the end of the
      thread reads it as it scrolls near (founder, 2026-11-30, dropping
      "Earlier months": "let the user scroll"). */
-  const earlierArchive = !searching && !focus && Boolean(archiveCursor) && phase === 'ready';
+  const earlierArchive = !searching && Boolean(archiveCursor) && phase === 'ready';
   /* THE END OF THE THREAD READS THE NEXT PAGE as it scrolls into view, the
      button beside it staying for a keyboard and for a read that failed. */
   const endOfList = useRef<HTMLDivElement | null>(null);
@@ -1408,8 +1372,8 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
   /* NOTHING SAVED, NOTHING TO SEARCH AND NO MONTH TO NAME (2026-12-28): the
      empty list is its one sentence and its one step. */
   const trashHolds = Boolean(trash.items?.length);
-  const nothingYet = !focus && !searching && phase === "ready" && rows.length === 0;
-  toList.current = inTrash && !focus ? () => { focusListNext.current = true; setInTrash(false); } : null;
+  const nothingYet = !searching && phase === "ready" && rows.length === 0;
+  toList.current = inTrash ? () => { focusListNext.current = true; setInTrash(false); } : null;
   const pinMonths = useMemo(() => daysMonths(shown, now), [shown, now]);
   const pinMonth = pinMonths.find(month => month.key === activeMonth) ?? pinMonths[0]!;
   /* Held on a desk too, but never in Trash, whose own head is held. */
@@ -1755,7 +1719,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
             </article>
           </DialogSurface>
         </div>
-      ) : inTrash && !focus ? (
+      ) : inTrash ? (
         /* ═══ ONE TRASH (2026-12-28) ═══ It was drawn twice: here as the
            saves' thread with a ⋯ on each row, in Settings as rows that open
            in place. It is Settings' own page in both now. Replaces "TRASH IS
@@ -1787,7 +1751,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
             <DialogSurface
               {...listScroll}
               className="waka-over waka-over--archive waka-days-card"
-              aria-label={focus ? focus.label : title}
+              aria-label={title}
               escapeLeavesAsModal={false}
               onClose={backOut}
             >
@@ -1806,15 +1770,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
                   (founder, 2026-11-27: "always have a place to come back to"). */}
               <SurfaceHeader locale={locale} className="waka-days-head"
                 back={{ kind: "close", onBack: backOut }}
-                srTitle={focus ? focus.label : title} />
-              {/* A READING'S SAVES: what you are looking at, and the way back
-                  to all of them, in one quiet line. */}
-              {focus ? (
-                <p className="waka-days-focus">
-                  <span className="waka-days-focus-what">{focus.label}</span>
-                  {onClearFocus ? <button type="button" className="waka-over-unfocus" onClick={onClearFocus}>{say("worldBubbleSeeAll")}</button> : null}
-                </p>
-              ) : null}
+                srTitle={title} />
               {/* ═══ THE TOP, HELD WHILE THE THREAD SCROLLS (founder, 2026-11-30).
                   On a phone it is the pin: the month the thread is in, a search
                   glyph that opens into the field, the lights and the chips. On a
@@ -1825,11 +1781,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
                   always its first child, so crossing the phone width while
                   typing never remounts the input (code review, 2026-11-30). */}
               <div ref={setHeldTop} className={`waka-days-top${pinned ? " waka-days-pin" : held ? " waka-days-top--held" : ""}`}>
-                {/* NO SEARCH OVER A READING'S SAVES (founder, 2026-12-27: "every
-                    single text and design component must earn its place"):
-                    they are the few saves one sentence stands on, and the
-                    field searched nothing here (`searching` is off in focus). */}
-                {focus || nothingYet ? null : findOpen ? findField : (
+                {nothingYet ? null : findOpen ? findField : (
                   <span className="waka-days-tools">
                   {/* WHERE A DELETED SAVE WENT, SAID ON THE LINE A DELETE COMES BACK
                       TO (2026-12-28). It was the list's last word (audit DEL-01,
@@ -1884,24 +1836,15 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
                 <p className="waka-over-status waka-over-empty">{say("worldInspirationsEmpty")}
                   {onNewSave ? <button type="button" onClick={() => onNewSave()}>{say("worldCaptureInspiration")}</button> : null}</p>
               ) : shown.length === 0 ? (
-                /* A FILTER MUST NOT BE A TRAP — this file's own standing rule, one
-                   block up: "a chosen category that no longer exists shows
-                   everything rather than an empty grid under a tab that is no
-                   longer in the row to press again". A claim's saves are the one
-                   filter that cannot fall back that way, because falling back
-                   would silently answer a different question from the one asked.
-                   So it says what happened, and the way out of the filter is in
-                   the header where it always is. */
                 <p className="waka-over-status waka-over-empty">
-                  {say(focus ? "worldClaimFromGone" : "worldInspirationsNoHits")}
+                  {say("worldInspirationsNoHits")}
                   {/* A search alone is cleared as a search, in plain words on the
                       sentence's line (audit, 2026-11-26: "Clear filters" with no
                       filters, as an outlined pill). */}
                   {/* ONE WAY TO CLEAR A SEARCH (audit SAV-05, 2026-12-27: "offers
                       two ways to clear"): the field's own x. The word stays
-                      only for what the x does not clear, a tag or a
-                      reading's saves. */}
-                  {(category || focus) ? <> <button type="button" className="waka-over-clear" onClick={resetFilters}>{say('worldClearFilters')}</button></>
+                      only for what the x does not clear, a tag. */}
+                  {category ? <> <button type="button" className="waka-over-clear" onClick={resetFilters}>{say('worldClearFilters')}</button></>
                     : onNewSave ? <button type="button" onClick={() => onNewSave(query)}>{say("worldCaptureInspiration")}</button> : null}
                 </p>
               ) : searching && search.meaning.length ? (
@@ -1925,7 +1868,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
               {/* MORE IS A WORD, AND ITS TROUBLE IS THE ONE LINE (third walk, 2026-12-26):
                   it was the last boxed button on a sheet, with its failure a
                   sentence stacked over the box. Law 5, the fourth look. */}
-              {!searching && !focus && archiveCursor && phase === 'ready'
+              {!searching && archiveCursor && phase === 'ready'
                 ? <MoreLine busy={archiveMoreBusy} failed={archiveMoreFailed} onMore={() => void moreArchive()}
                     words={{ more: say('worldMoreInspirations'), failed: say('worldInspirationsFail'), retry: say('worldRetry'), busy: say('worldInspirationsLoad') }} /> : null}
 

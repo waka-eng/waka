@@ -26,9 +26,8 @@ import { pairSides, type PairGame } from '../lib/pair-to-find';
 import { textLang } from '../lib/text-lang';
 import { useClearBelow, type MakeWay } from '../lib/clear-below';
 import { BreathWords } from './BreathWords';
-import { LineSave } from './GroundSaves';
+import { LineSave, OwnSave } from './GroundSaves';
 import { BubbleFoot } from './ReadingBubbleText';
-import { SavedPhoto } from './SavedPhoto';
 
 /** The press is seen, and the two have gone. */
 const LEAVE_MS = DUR.spring;
@@ -85,10 +84,7 @@ export function PairToFind({ game, onPick, onAway, locale, makeWay, onTogether }
 
   return <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
     <span ref={bubble} className="jar-char-bubble-body">
-      {met ? null : <span className="waka-pair-own" data-leaving={leaving ? '' : undefined}>
-        {own.photoId ? <SavedPhoto id={own.photoId} className="waka-pair-own-photo" /> : null}
-        {own.words && !own.photoId ? <span className="waka-pair-own-words" lang={textLang(own.words)}>{own.words}</span> : <span className="sr-only">{own.words || t(locale, 'cohortPhoto')}</span>}
-      </span>}
+      {met ? null : <OwnSave save={own} locale={locale} leaving={leaving !== null} />}
       <span id={question} className="jar-char-bubble-reading waka-pair-says" role="status" data-leaving={leaving ? '' : undefined}>
         {met ? <><span key="said">{t(locale, picked === joined.id ? 'pairSame' : 'pairMine')} </span><span key="why" lang={textLang(pair.pair.why)}>{pair.pair.why}</span></> : <BreathWords text={t(locale, 'pairAsk')} />}
       </span>

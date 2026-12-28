@@ -34,18 +34,19 @@
  * is chosen over, in their words. WAKA never fills it, suggests nothing and
  * checks nothing; left empty, the save is the save it always was.
  *
- * WHAT IT STANDS ON (`saves`): on the Principles place the person's own
- * saves stand under the sentence as the shared save card, as they do under a
- * top of mind line. Home's bubble passes none.
+ * WHAT IT STANDS ON IS A PAGE (`onFrom`; founder, 2026-12-28: "too much going
+ * on"). The bubble has the sentence and its answers and nothing else, in both
+ * places; the sentence opens where it came from (`LinePage`). REPLACED: the
+ * save cards under the sentence on the Principles place.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { answerFeedbackNovelty, createFeedback, disputePrinciple, updatePrinciple, type ApiPrinciple } from "../lib/api";
 import { t, type SupportedLocale } from "../lib/locales";
 import { PRINCIPLE_OVER_MAX, principleSaidYes, principleSecondAnswer, principleVisitDone } from "../lib/principle-question";
-import { GroundSaves, type GroundSaveCard } from "./GroundSaves";
+import { AskWords } from "./ReadingBubbleText";
 
-export function PrincipleQuestion({ row, locale, profileId, onAnswered, saves, onOpenSave }: {
+export function PrincipleQuestion({ row, locale, profileId, onAnswered, onFrom }: {
   row: ApiPrinciple;
   locale: SupportedLocale;
   /** Whose question it is; absent for the session's own profile. */
@@ -54,9 +55,8 @@ export function PrincipleQuestion({ row, locale, profileId, onAnswered, saves, o
   variant?: "bubble";
   /** The answer is saved: reload what is held. */
   onAnswered: () => void | Promise<void>;
-  /** The person's saves the sentence stands on, drawn under it. */
-  saves?: readonly GroundSaveCard[];
-  onOpenSave?: (inspirationId: string) => void;
+  /** Opens the page of what the sentence came from; absent when nothing can be shown. */
+  onFrom?: () => void;
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const [draft, setDraft] = useState<string | null>(null);
@@ -131,7 +131,6 @@ export function PrincipleQuestion({ row, locale, profileId, onAnswered, saves, o
   if (said) return (
     <span ref={whole} className="waka-ask waka-ask--bubble" data-principle-question={row.id} data-principle-second="1">
       <span className="jar-char-bubble-reading waka-ask-words">{row.statement}</span>
-      {saves?.length ? <GroundSaves saves={saves} locale={locale} onOpen={onOpenSave} /> : null}
       {failed ? <span className="waka-ask-failed" role="alert">{say("worldDisputeNotRecorded")}</span> : null}
       <span className="jar-char-bubble-acts">
         <button type="button" className={quiet} data-answer="knew" disabled={busy} onClick={() => second("knew")}>{say("backKnew")}</button>
@@ -141,10 +140,10 @@ export function PrincipleQuestion({ row, locale, profileId, onAnswered, saves, o
   );
   return (
     <span className="waka-ask waka-ask--bubble" data-principle-question={row.id}>
-      <span className="jar-char-bubble-of">{say("worldPrincipleAsk")}</span>
       {draft === null ? <>
-        <span className="jar-char-bubble-reading waka-ask-words">{row.statement}</span>
-        {saves?.length ? <GroundSaves saves={saves} locale={locale} onOpen={onOpenSave} /> : null}
+        {/* Gone while they write: their field asks, and a bubble asks one thing. */}
+        <span className="jar-char-bubble-of">{say("worldPrincipleAsk")}</span>
+        <AskWords text={row.statement} locale={locale} from={onFrom} />
         {failed ? <span className="waka-ask-failed" role="alert">{say("worldDisputeNotRecorded")}</span> : null}
         <span className="jar-char-bubble-acts">
           <button type="button" className={act} data-answer="yes" disabled={busy} onClick={yes}>{say("worldBubbleYes")}</button>
@@ -152,7 +151,7 @@ export function PrincipleQuestion({ row, locale, profileId, onAnswered, saves, o
           <button type="button" className={quiet} data-answer="no" disabled={busy} onClick={no}>{say("worldPrincipleAskNo")}</button>
         </span>
       </> : <>
-        <textarea ref={field} className="waka-ask-edit" aria-label={say("worldPrincipleInYourWords")} value={draft} rows={2} autoFocus
+        <textarea ref={field} className="waka-ask-edit" aria-label={say("worldPrincipleInYourWords")} value={draft} rows={1} autoFocus
           data-jar-interactive="1"
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setDraft(null); } }} />

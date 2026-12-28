@@ -179,16 +179,11 @@ it('nowhere on home are save tiles drawn under a line', () => {
   const here = dirname(fileURLToPath(import.meta.url));
   const read = (file: string) => readFileSync(resolve(here, '../src', file), 'utf8').replace(/\{\/\*[\s\S]*?\*\/\}|\/\*[\s\S]*?\*\//g, '');
   const home = read('pages/Home.tsx');
-  /* The one use is not a line home says: it is the review sitting's question
-     ("Is this you?", `ClaimSlip`, ruled 2026-12-27), which the person entered
-     by a press and answers by its saves. It is named here so a second use has
-     to be argued for. */
-  expect([...home.matchAll(/<GroundSaves saves=\{(\w+)\}/g)].map(match => match[1])).toEqual(['claimGrounds']);
-  expect(home).toMatch(/<ClaimSlip[\s\S]*?<GroundSaves saves=\{claimGrounds\}[\s\S]*?<\/ClaimSlip>/);
+  /* and none in a question either (founder, 2026-12-28; REPLACES the review sitting's exception, ruled 2026-12-27) */
   /* the two to pick between are the pair's own (`PairToFind`), and only while they are picked between */
-  expect(home).not.toMatch(/<LineSaves?\b|<SaveWords\b|<SavedPhoto\b/);
+  expect(home).not.toMatch(/<GroundSaves\b|<OwnSave\b|<LineSaves?\b|<SaveWords\b|<SavedPhoto\b/);
   expect(read('components/PairToFind.tsx').match(/<LineSave\b/g)).toHaveLength(1);
-  for (const file of ['components/ReadingBubbleText.tsx', 'components/PrinciplesOverlay.tsx']) expect(read(file), file).not.toMatch(/<(GroundSaves|LineSave|SaveWords|SavedPhoto)\b/);
+  for (const file of ['components/ReadingBubbleText.tsx', 'components/PrinciplesOverlay.tsx', 'components/PrincipleQuestion.tsx', 'components/ClaimSlip.tsx', 'components/AgentPick.tsx']) expect(read(file), file).not.toMatch(/<(GroundSaves|LineSave|SaveWords|SavedPhoto)\b/);
   /* and no line is handed saves to draw by any other name */
   expect(home, 'a tile class is drawn by home directly').not.toMatch(/className="[^"]*(waka-ground-save|waka-line-save|jar-char-bubble-close-to)/);
 });

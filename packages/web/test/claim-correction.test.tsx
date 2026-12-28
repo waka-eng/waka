@@ -118,7 +118,7 @@ function direction(label: string): HTMLButtonElement {
 }
 const card = () => world.container.querySelector<HTMLDivElement>(".jar-pick-slip");
 /* The sentence the creature is saying in its bubble. */
-const statement = () => world.container.querySelector(".jar-pick-slip .jar-pick-statement")?.textContent ?? "";
+const statement = () => world.container.querySelector(".jar-pick-slip .waka-ask-words")?.textContent ?? "";
 /** THE RECEIPT IS GONE (2026-10-15): no line, no "Noted.", no door into a chat. */
 function expectNoReceipt(after: string) {
   expect(world.container.querySelector(".jar-char-claim-receipt, .jar-char-claim-receipt-act"), `a receipt line came back after ${after}`).toBeNull();
@@ -345,7 +345,7 @@ it("offers no chat on the card, by button or by key", async () => {
   const card = world.container.querySelector(".jar-pick") as HTMLElement;
   await act(async () => { card.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })); });
   expect(createFeedback, "ArrowDown answered the claim").not.toHaveBeenCalled();
-  expect(world.container.querySelector(".jar-pick-statement")?.textContent).toBe(CLAIM.statement);
+  expect(world.container.querySelector(".jar-pick .waka-ask-words")?.textContent).toBe(CLAIM.statement);
 });
 
 it("says when the last yes was, when a reading is being asked again", async () => {
@@ -373,42 +373,44 @@ it("shows one bubble at a time, with no second card behind it", async () => {
   expect(world.container.querySelector(".jar-pick-behind")).toBeNull();
 });
 
-/* REPLACED 2026-12-27 (founder, of the list this used to open: "this design
-   is ugly"): a tap opened a room of its own that repeated the statement,
-   labelled itself, and printed the working note about each save. The saves
-   a reading stands on now stand UNDER it in the bubble, as saves, exactly
-   as under a principle's "Is this you?" (`GroundSaves`), from what the
-   claim already carries; a press on one opens that save. */
-it("stands the saves a reading rests on under it in the bubble, and asks the server nothing", async () => {
-  await withClaims(CLAIM, SECOND);
-  const saves = [...world.container.querySelectorAll<HTMLButtonElement>(".jar-pick .waka-ground-saves .waka-ground-save")];
-  expect(saves.map((n) => n.textContent)).toEqual(["An original capture"]);
-  expect(saves[0]!.disabled, "the save is not a door to itself").toBe(false);
-  await drag(card()!, 0);
-  expect(createFeedback, "a tap is not an answer").not.toHaveBeenCalled();
-  expect(loadSignal, "the card asked the server again for what the claim already carries").not.toHaveBeenCalled();
-  expect(world.container.querySelector(".jar-prov-room"), "the old room opened").toBeNull();
-  /* Every save it stands on is in view, so the bubble itself opens nothing. */
-  expect(world.container.querySelector(".waka-over--archive")).toBeNull();
-  expect(card()?.classList.contains("jar-pick-slip--opens")).toBe(false);
-});
-
-it("opens all of them on the saves sheet when it stands on more than are shown", async () => {
-  const from = [1, 2, 3, 4, 5].map((n) => ({ id: `kept-${n}`, preview: `Save number ${["one", "two", "three", "four", "five"][n - 1]}` }));
+/* REPLACED 2026-12-28 (founder: "too much going on"): the saves a reading
+   stands on stood under it in the bubble, three at most, and a tap opened the
+   rest on the saves sheet. The bubble has the sentence and its answers; what it
+   stands on, all of it, is the page every line of WAKA's opens (`LinePage`),
+   from what the claim already carries. */
+const from = [1, 2, 3, 4, 5].map((n) => ({ id: `kept-${n}`, preview: `Save number ${["one", "two", "three", "four", "five"][n - 1]}` }));
+const linePage = () => document.querySelector<HTMLElement>(".waka-over--line");
+const turn = () => act(async () => { await new Promise((done) => setTimeout(done, 20)); });
+it("keeps the saves a reading rests on out of the bubble; a press on it opens them on their page, and asks the server nothing", async () => {
   await withClaims({ ...CLAIM, from }, SECOND);
-  expect(world.container.querySelectorAll(".jar-pick .waka-ground-save")).toHaveLength(3);
-  await drag(card()!, 0);
-  await act(async () => { await new Promise((done) => setTimeout(done, 20)); });
-  const sheet = world.container.querySelector(".waka-over--archive");
-  expect(sheet, "the saves sheet did not open").not.toBeNull();
-  expect(sheet?.textContent).toContain("Where this came from");
-  expect(sheet?.textContent, "the statement is repeated over its own saves").not.toContain(CLAIM.statement);
+  const bubble = world.container.querySelector<HTMLElement>(".jar-pick")!;
+  expect(bubble.querySelector("[data-ground-save], img, .waka-saved-photo"), "a save is in the bubble").toBeNull();
+  for (const one of from) expect(bubble.textContent).not.toContain(one.preview);
+  expect([...bubble.querySelectorAll("button")].map((node) => node.getAttribute("aria-label") ?? node.textContent)).toEqual([`${CLAIM.statement} See where this came from`, "Yes", "Not really", "Later"]);
+  for (const opens of [() => drag(card()!, 0), () => act(async () => bubble.querySelector<HTMLButtonElement>(".waka-ask-from")!.click()),
+    () => act(async () => { card()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); })]) {
+    await opens(); await turn();
+    expect([...linePage()!.querySelectorAll<HTMLElement>("[data-ground-save]")].map((node) => node.dataset.groundSave), "not all of them are on the page").toEqual(from.map((one) => one.id));
+    expect(linePage()!.querySelector(".waka-line-said")?.textContent).toBe(CLAIM.statement);
+    expect(linePage()!.querySelector(".waka-line-asks, .waka-line-more"), "the page asks as well").toBeNull();
+    expect(createFeedback, "a press is not an answer").not.toHaveBeenCalled();
+    expect(loadSignal, "the server was asked again for what the claim already carries").not.toHaveBeenCalled();
+    /* "<" is back at the same question, still waiting, and it can be answered */
+    await act(async () => linePage()!.querySelector<HTMLButtonElement>(".chat-back-now, .waka-surface-back")!.click()); await turn();
+    expect(linePage()).toBeNull();
+    expect(statement(), "the sitting ended while its page was read").toBe(CLAIM.statement);
+  }
+  vi.mocked(createFeedback).mockResolvedValue({} as Awaited<ReturnType<typeof createFeedback>>);
+  await act(async () => direction("Yes").click()); await cardLeaves();
+  expect(createFeedback).toHaveBeenCalledWith(expect.objectContaining({ targetId: CLAIM.id, value: "true" }));
+  expect(statement()).toBe(SECOND.statement);
 });
 
 it("is not pressable when the claim stands on no save that can be shown", async () => {
   await withClaims({ ...CLAIM, from: [] }, SECOND);
   await drag(card()!, 0);
-  expect(world.container.querySelector(".waka-over--archive")).toBeNull();
+  expect(linePage()).toBeNull();
+  expect(world.container.querySelector(".jar-pick .waka-ask-from"), "a mark that opens nothing").toBeNull();
   expect(card()?.classList.contains("jar-pick-slip--opens")).toBe(false);
 });
 
@@ -644,7 +646,7 @@ it("says a reading in the creature's bubble, and a sitting marks no history entr
   await mountQueue(CLAIM, SECOND);
   await diveIntoReview(world.container, world.step); await landed();
   expect(card(), "review did not open").toBeTruthy();
-  expect(world.container.querySelector(".jar-char-bubble.jar-pick > .jar-char-bubble-body .jar-char-bubble-reading.jar-pick-statement"), "the reading is not in the creature's bubble").not.toBeNull();
+  expect(world.container.querySelector(".jar-char-bubble.jar-pick > .jar-char-bubble-body .jar-char-bubble-reading.waka-ask-words"), "the reading is not in the creature's bubble").not.toBeNull();
   expect(world.container.querySelector(".jar-pick--low"), "the dark slip came back").toBeNull();
   expect((where.state as { wakaReview?: unknown } | null)?.wakaReview, "a sitting marked the entry").toBeUndefined();
   await act(async () => { world.container.querySelector<HTMLButtonElement>('.jar-pick [data-answer="later"]')!.click(); }); await landed();

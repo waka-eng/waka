@@ -199,17 +199,17 @@ it('shows no stale signal cards when relevance revalidation fails, and asks agai
 it('shows a picture save as its picture, not its file name (founder, 2026-11-27)',async()=>{
   vi.mocked(listInspirationReviews).mockResolvedValue([{...original,text:'',attachmentLabel:'IMG_1431.png',photoId:'77777777-7777-4777-8777-777777777777',labelType:'image'}]);
   await open();
-  /* 2026-12-27: the picture stands in the bubble as the one save card. */
-  expect(world.container.querySelector('.jar-pick .waka-ground-save .jar-char-bubble-close-to-photo'),'the picture is on the card').not.toBeNull();
+  /* 2026-12-28: what is asked about is over the question, in no card (`OwnSave`). */
+  expect(world.container.querySelector('.jar-pick .waka-pair-own .waka-saved-photo'),'the picture is on the card').not.toBeNull();
   /* Seen nowhere, but spoken, and still the chat's quote the server binds. */
-  expect(world.container.querySelector('.jar-pick .waka-ground-save .sr-only')?.textContent).toBe('A photo');
+  expect(world.container.querySelector('.jar-pick .waka-pair-own .sr-only')?.textContent).toBe('A photo');
   const visible=world.container.querySelector('.jar-pick')?.textContent??'';
   expect(visible).not.toContain('IMG_1431.png');
 });
 it('keeps a link title beside a picture even with no words (code review, 2026-11-27)',async()=>{
   vi.mocked(listInspirationReviews).mockResolvedValue([{...original,text:'',attachmentLabel:'A link',photoId:'77777777-7777-4777-8777-777777777777',labelType:'link'}]);
   await open();
-  expect(world.container.querySelector('.jar-pick .waka-ground-save')?.textContent).toContain('A link');
+  expect(world.container.querySelector('.jar-pick .waka-pair-own')?.textContent).toContain('A link');
 });
 it('never shows a file name beside a picture (code review, 2026-11-27)',async()=>{
   vi.mocked(listInspirationReviews).mockResolvedValue([{...original,text:'',attachmentLabel:'scan_0042.pdf',photoId:'77777777-7777-4777-8777-777777777777',labelType:'file'}]);
@@ -221,15 +221,16 @@ it('never shows a file name beside a picture (code review, 2026-11-27)',async()=
    over the corner's X) ═══ The question is the creature's, in its bubble.
    REPLACED 2026-12-27 (founder: "why not centered", "i also think this
    design can be prettier"): the save on a dark slip hung under a risen
-   creature, with a picture given the room. The save stands IN the bubble,
-   under the question, as the one save card; a press reads it whole. Later
+   creature, with a picture given the room. What it asks about is said in the
+   bubble over the question, in quieter ink and no card (2026-12-28); a press
+   reads it whole. Later
    leaves without an answer, so the card stays due; the creature takes its
    glasses off. */
 it('asks in the creature\'s bubble, and leaves by Later or the creature without answering', async () => {
   await open();
   expect(world.container.querySelector('.jar-char-bubble')?.textContent, 'the question is not in the creature\'s bubble').toContain('Does this still matter to you?');
   expect(world.container.querySelector('.jar-pick .waka-review-ask'), 'the question is loose above the card again').toBeNull();
-  expect(world.container.querySelector('.jar-char-bubble.jar-pick .jar-char-bubble-reading + .jar-pick-statement .waka-ground-save')?.textContent, 'the save is not in the bubble under the question').toContain(original.text);
+  expect(world.container.querySelector('.jar-char-bubble.jar-pick .waka-pair-own:has(+ .jar-char-bubble-reading)')?.textContent, 'what is asked about is not over the question').toContain(original.text);
   expect(world.container.querySelector('.jar-pick--low, .jar-char-say--review'), 'the dark slip under the creature came back').toBeNull();
   expect(world.container.querySelectorAll('.jar-char-bubble'), 'the creature has two bubbles up').toHaveLength(1);
   expect(document.querySelector('.waka-surface-strip .waka-surface-back'), 'the corner X came back').toBeNull();

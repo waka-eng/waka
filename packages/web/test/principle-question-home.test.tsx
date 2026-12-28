@@ -20,8 +20,10 @@ import { act } from 'react';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, pressHomeBar, type MountedWorld } from './helpers/render-home';
-import { answerFeedbackNovelty, createFeedback, type ApiPrinciple } from '../src/lib/api';
+import { answerFeedbackNovelty, createFeedback, updatePrinciple, type ApiPrinciple } from '../src/lib/api';
 import { IDBFactory } from 'fake-indexeddb';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { AskWords } from '../src/components/ReadingBubbleText';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [{ id: 'kept', text: 'Something I kept', daysAgo: 1 }] }));
 const server = vi.hoisted(() => ({ rows: [] as ApiPrinciple[] }));
@@ -177,4 +179,75 @@ it('answering on home clears it from the Principles place', async () => {
   expect(world.container.querySelector('.waka-over--principles'), 'the Principles place did not open').not.toBeNull();
   expect(askedInPrinciples()).toEqual([]);
   expect([...world.container.querySelectorAll('.waka-held .waka-held-words')].map(node => node.textContent)).toEqual(['Sentence held.', 'Sentence a.']);
+});
+
+/* ═══ WHAT THE SENTENCE CAME FROM IS ITS OWN PAGE (founder, 2026-12-28: "too
+   much going on") ═══ The bubble holds the sentence and its answers, on home and on
+   Principles; the sentence is the way to the saves behind it. */
+const cited = (id: string, rank: number): ApiPrinciple => ({ ...row(id, rank), citedSignals: [{ id: 'g', statement: 'A note the machine wrote', reviewExamples: [],
+  examples: [{ text: 'Glued the chair myself.', createdAt: '2026-11-02T03:00:00Z', inspirationId: 'glue' }, { text: 'Baked it from the starter.', createdAt: '2026-10-02T03:00:00Z', inspirationId: 'bread' }] }] } as unknown as ApiPrinciple);
+const linePage = () => document.querySelector<HTMLElement>('.waka-over--line');
+const onIt = () => [...linePage()!.querySelectorAll<HTMLElement>('[data-ground-save]')].map(node => node.dataset.groundSave);
+const leave = async () => { await act(async () => linePage()!.querySelector<HTMLButtonElement>('.chat-back-now, .waka-surface-back')!.click()); await settle(); };
+const noSaveIn = (bubble: Element) => { expect(bubble.querySelector('[data-ground-save], img')).toBeNull(); expect(bubble.textContent).not.toMatch(/Glued|Baked|machine/); };
+
+it.each([['home', '/', '.jar-char-bubble'], ['Principles', '/?open=principles', '.waka-held-asks']])('asks with the sentence alone on %s; pressed, it opens where it came from, and "<" is back at the same question', async (_, href, place) => {
+  server.rows = [cited('a', 1)];
+  world = await mountWorld(FACTS, { initialEntries: [href] }); await settle();
+  const bubble = () => world!.container.querySelector<HTMLElement>(`${place} [data-principle-question]`)!;
+  noSaveIn(bubble());
+  const [opens, ...answers] = [...bubble().querySelectorAll('button')];
+  expect(opens!.getAttribute('aria-label')).toBe('Sentence a. See where this came from');
+  expect(answers.map(button => button.textContent)).toEqual(['Yes', 'Not quite', 'No']);
+
+  await act(async () => opens!.click()); await settle();
+  expect(onIt(), 'not what it came from, the earliest first').toEqual(['bread', 'glue']);
+  expect(linePage()!.querySelector('.waka-line-said')?.textContent).toBe('Sentence a.');
+  expect(linePage()!.querySelector('.waka-line-asks, .waka-line-more'), 'the page asks a second time').toBeNull();
+  expect(createFeedback, 'opening it was taken for an answer').not.toHaveBeenCalled();
+
+  await leave();
+  expect(linePage()).toBeNull();
+  expect(bubble()?.textContent, 'the question was lost on the way back').toContain('Sentence a.');
+  await press(`${place} [data-answer="no"]`);
+  expect(bubble()).toBeNull();
+});
+
+it('an address of its own: opened cold it reads, and leads home to the question', async () => {
+  server.rows = [cited('a', 1)];
+  world = await mountWorld(FACTS, { initialEntries: ['/?open=line&line=a'] }); await settle();
+  expect(onIt()).toEqual(['bread', 'glue']);
+  await leave();
+  expect(askedOnHome()).toEqual(['a']);
+});
+
+it('a sentence with nothing to show has no mark and opens nothing', async () => {
+  server.rows = [row('a', 1)];
+  world = await mountWorld(FACTS); await settle();
+  expect(world.container.querySelector('.jar-char-bubble .waka-ask-from')).toBeNull();
+});
+
+it('their own words are given back when they do not go, and the sentence is not a way out of them', async () => {
+  server.rows = [cited('a', 1)];
+  vi.mocked(updatePrinciple).mockRejectedValueOnce(new Error('offline'));
+  world = await mountWorld(FACTS); await settle();
+  await press('.jar-char-bubble [data-answer="not-quite"]');
+  const field = () => world!.container.querySelector<HTMLTextAreaElement>('.jar-char-bubble textarea.waka-ask-edit')!;
+  expect(world.container.querySelector('.jar-char-bubble')!.textContent, 'two questions in one bubble').not.toContain('Is this you?');
+  expect(world.container.querySelector('.jar-char-bubble .waka-ask-from'), 'a press would have thrown the words away').toBeNull();
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field(), 'I trust what I made.'); field().dispatchEvent(new Event('input', { bubbles: true })); });
+  await press('.jar-char-bubble [data-answer="save"]');
+  expect(field().value).toBe('I trust what I made.');
+  expect(world.container.querySelector('.jar-char-bubble [role="alert"]')?.textContent).toBeTruthy();
+  noSaveIn(world.container.querySelector('.jar-char-bubble')!);
+});
+
+it('says where a press on the sentence goes in both languages, and Escape on the page is its "<"', async () => {
+  for (const [locale, goes] of [['en-US', 'See where this came from'], ['ko-KR', '어디서 나온 생각인지 보기']] as const) expect(renderToStaticMarkup(<AskWords text="A." locale={locale} from={() => undefined} />)).toContain(`aria-label="A. ${goes}"`);
+  server.rows = [cited('a', 1)];
+  world = await mountWorld(FACTS); await settle();
+  await press('.jar-char-bubble .waka-ask-from');
+  await act(async () => { linePage()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); }); await settle();
+  expect(linePage()).toBeNull();
+  expect(askedOnHome()).toEqual(['a']);
 });

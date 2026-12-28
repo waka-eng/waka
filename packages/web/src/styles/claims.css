@@ -2319,7 +2319,6 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 /* What it came from: one quiet word under the answers, no second rule. */
 .waka-week-from { display: flex; justify-content: center; }
 .waka-week-arriving .jar-bubble-ph { animation: jar-bubble-focus var(--dur-focus) var(--ease-settle) backwards; animation-delay: calc(180ms + var(--ph, 0) * var(--dur-stagger)); }
-.waka-week-says .waka-ground-saves { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); align-self: stretch; }
 /* Only the press that asks: no rule above it, and it is the bubble's whole
    height. The row cancels the bubble's bottom padding because it is a foot;
    alone it cancels the top as well, or its words sit low (they did, by about 6px at 390 by 844). */
@@ -3994,24 +3993,6 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
    near-black ground, a corner drawn rather than specified, "dont grain it"
    — are in git under this file. */
 
-/* The way out of a filtered archive, in the count's seat — see the note at
-   its call site for why it replaces the count rather than joining it. */
-.waka-over-unfocus {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font-family: var(--waka-face);
-  cursor: pointer;
-  text-align: left;
-  transition: color 0.2s var(--ease-settle);
-}
-
-.waka-over-unfocus:hover,
-.waka-over-unfocus:focus-visible {
-  color: var(--ink);
-}
-
 /* ═══ THE CLAIMS ROOM WENT (2026-10-17) ═════════════════════════════════
    `.waka-claims`, `.waka-claim`, its doorway, statement, receipts and worn
    answer were the claims page's: a queue you sat down to, reached only by
@@ -4055,12 +4036,6 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 .jar-pick-said { display: flex; flex-direction: column; align-items: center; align-self: stretch; gap: var(--sp-4); transition: opacity 0.24s var(--ease-settle), transform 0.24s var(--ease-settle); }
 .jar-pick-slip--leaving-keep .jar-pick-said { opacity: 0.4; transform: translateX(var(--sp-12)); }
 .jar-pick-slip--leaving-not .jar-pick-said { opacity: 0.4; transform: translateX(calc(var(--sp-12) * -1)); }
-.jar-pick-statement { align-self: stretch; }
-.jar-pick-words { display: block; align-self: stretch; }
-/* The person's own words, quoted in the bubble, start at the left as a save
-   does everywhere, and have no gap of their own above the card. */
-.jar-pick :is(.jar-pick-words, .jar-pick-statement) > .waka-ground-saves > .waka-ground-save { margin-top: var(--sp-4); }
-.jar-pick :is(.jar-pick-words, .jar-pick-statement) > .waka-ground-saves > .waka-ground-save:disabled { color: inherit; opacity: 1; }
 /* Three answers share the foot by their own widths: the Korean pair is
    longer than a third of the bubble each. */
 .jar-pick .jar-char-bubble-act { flex: 1 1 auto; padding-inline: var(--sp-10); }
@@ -6570,8 +6545,6 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 }
 
 @layer chrome {
-/* A bounded preview leaves all choices visible; a tap on the card reads the full original. */
-.waka-inspiration-review-text { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; white-space: pre-wrap; font-size: var(--t-body); line-height: 1.55; margin: var(--sp-12) 0; }
 .waka-inspiration-relevance { font-size: var(--t-meta); line-height: 1.5; opacity: .85; margin-bottom: var(--sp-16); }
 .waka-inspiration-relevance button { font: inherit; color: var(--ink); text-decoration: none; min-height: var(--sp-44); }
 /* Full ink at rest, no underline (founder, 2026-11-27: "dont underline the
@@ -6579,17 +6552,6 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 .waka-inspiration-review-action { background: none; border: 0; color: var(--ink); font: inherit; font-size: var(--t-meta); padding: var(--sp-8) var(--sp-10); min-height: var(--sp-44); cursor: pointer; text-decoration: none; }
 .waka-inspiration-review-action:disabled { opacity: .5; cursor: wait; }
 
-}
-
-@layer chrome {
-  /* MEASURED 390×844: long originals clipped the answer controls at the old
-     46dvh cap. At 320×568, three preview lines keep both answers visible.
-     The cap itself now holds on a short window too (founder, 2026-11-12:
-     "this shouldn't cover the character"): lifting it to 100dvh - 140px let
-     the card climb over the creature on a 700-740px laptop window. */
-  @media (max-height: 740px) {
-    .waka-inspiration-review-text { -webkit-line-clamp: 3; }
-  }
 }
 
 @layer chrome {
@@ -7430,7 +7392,6 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
    uses); the rest simply take the floor. */
 .chat-page .chat-chip-act { position: relative; }
 .chat-page .chat-chip-act::after { content: ""; position: absolute; inset: -8px; }
-.waka-over-unfocus { min-height: var(--sp-44); }
 .jar-share-hint-line .jar-share-link { min-height: var(--sp-44); }
 .login-link { min-height: var(--sp-44); }
 .waka-account-out:not(.waka-settings-row):is(.waka-account-out, #waka-surface-head) { min-height: var(--sp-44); }
@@ -7713,7 +7674,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   height: env(safe-area-inset-top); background: var(--days-ground);
 }
 /* Everything above and below the thread stands on the card's gutter. */
-.waka-days-card > :is(.waka-over-find, .waka-tabs, .waka-over-status, .waka-search-more, .waka-days-focus),
+.waka-days-card > :is(.waka-over-find, .waka-tabs, .waka-over-status, .waka-search-more),
 .waka-days-top:not(.waka-days-pin) > :is(.waka-over-find, .waka-tabs) {
   width: auto; max-width: none; margin-inline: var(--days-gutter);
 }
@@ -7724,7 +7685,6 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   height: 40px; min-height: 40px; margin-top: var(--sp-28); border-radius: var(--sp-14);
   font-size: var(--t-body);
 }
-.waka-days-focus + .waka-days-top:not(.waka-days-pin) > .waka-over-find { margin-top: var(--sp-12); }
 .waka-days-top:not(.waka-days-pin) > .waka-tabs { margin-top: var(--sp-12); }
 .waka-days-top .waka-tab { font-size: var(--t-ui); }
 .waka-days-card > .waka-over-status { margin-top: var(--sp-24); }
@@ -7744,12 +7704,6 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 .waka-days-card > .waka-over-status.waka-over-empty { margin-block: auto; text-align: center; color: var(--ink-soft); font-size: var(--t-body); }
 /* and its one step stands under it, the bright word (2026-12-28) */
 .waka-over-status.waka-over-empty > button { display: flex; align-items: center; justify-content: center; width: fit-content; margin: var(--sp-12) auto 0; }
-.waka-days-focus {
-  display: flex; align-items: baseline; gap: var(--sp-12); margin-top: var(--sp-28); margin-bottom: 0;
-  font-size: clamp(13px, 1.1vw, 14px); color: var(--ink-label);
-}
-.waka-days-focus-what { flex: 1; min-width: 0; }
-
 /* A MONTH: its name, held at the top while its days scroll under it. */
 .waka-days-months { display: flex; flex-direction: column; }
 .waka-days-month { position: relative; }
@@ -8022,7 +7976,6 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 .waka-days-top--held:not(.waka-days-pin) > .waka-over-find + .waka-tabs { margin-top: calc(-1 * var(--sp-44) + var(--sp-2)); margin-inline-end: calc(var(--days-gutter) + min(320px, 50%) + var(--sp-16)); }
 .waka-days-top--held > .waka-days-tools:last-child { margin-bottom: calc(var(--sp-10) - var(--page-top) - var(--sp-44)); }
 .waka-days-top--held:not(.waka-days-pin) > .waka-over-find:last-child { margin-bottom: calc(var(--sp-8) - var(--page-top) - var(--sp-40)); }
-.waka-days-focus + .waka-days-top--held > .waka-days-tools { margin-top: var(--sp-10); }
 .waka-days-find-open > svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 .waka-days-find-open:is(:hover, :focus-visible) { color: var(--ink); outline: none; filter: var(--glow-glyph); }
 
@@ -8697,18 +8650,6 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 }
 .jar-inspiration-composer .waka-compose-mic { display: contents; }
 .jar-seek.jar-inspiration-composer .waka-compose-page .waka-compose-field--text { min-height: calc(var(--t-page-body) * 1.6); }
-/* The pill a save used to stand in under the line. The bubble no longer
-   draws it after a save (`LinkedSave`, below); the rules stay for the saves
-   under a top of mind line, which reuse them. */
-.jar-char-bubble-close-to {
-  display: flex; align-items: center; gap: var(--sp-10); max-width: 100%; margin-top: var(--sp-8); padding: var(--sp-6) var(--sp-12) var(--sp-6) var(--sp-6);
-  border: 0; border-radius: var(--save-card-r); background: var(--save-card-fill); color: inherit; font-size: var(--t-ui); text-align: start; cursor: pointer;
-}
-/* On its way it is the bubble's own light, never the dark lists' tile: a
-   black box stood in the bubble until the picture came (2026-12-28). */
-.waka-saved-photo.jar-char-bubble-close-to-photo:empty { background: color-mix(in srgb, var(--waka-on-light) 6%, transparent); }
-.jar-char-bubble-close-to-photo { flex: none; width: 34px; height: 44px; overflow: hidden; border-radius: 7px; }
-.jar-char-bubble-close-to-photo img { width: 100%; height: 100%; object-fit: cover; }
 .jar-char-bubble-close-to-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* ═══ THE EARLIER SAVE ITSELF (founder, 2026-12-26; `LinkedSave`) ═══════
    What follows "Saved" is one of the person's own earlier saves, drawn as
@@ -9182,6 +9123,14 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    creature says is; the two quiet answers a step softer than the first. */
 .waka-ask--bubble { align-self: stretch; align-items: center; gap: var(--sp-4); }
 .waka-ask--bubble .waka-ask-words { text-align: center; }
+/* What it came from is a press on the sentence, which wears the mark a
+   statement on Principles has (`.waka-held-words`), in the bubble's ink. */
+.waka-ask-from { appearance: none; -webkit-appearance: none; margin: 0; padding: 0; border: 0; background: none; font-weight: inherit; }
+.waka-ask-from::after {
+  content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 0 0.14em var(--sp-6); transform: rotate(-45deg);
+  border: solid color-mix(in srgb, var(--waka-on-light) 45%, transparent); border-width: 0 1.5px 1.5px 0;
+}
+.waka-ask-from:focus-visible { outline: 2px solid color-mix(in srgb, var(--waka-on-light) 55%, transparent) !important; outline-offset: var(--sp-4); border-radius: var(--sp-6); }
 .waka-ask--bubble .waka-ask-edit { color: var(--waka-on-light); text-align: center; min-width: min(60vw, 16rem); }
 /* What their own words win over: one more line of the same field, a step
    back in light, and the ask is its placeholder (phase 4). */
@@ -9191,46 +9140,6 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .waka-ask--bubble .jar-char-bubble-act:not(.jar-char-bubble-act--quiet):not(:disabled) { color: var(--waka-on-light); }
 }
 @layer chrome {
-/* ═══ THE SAVES UNDER THE SENTENCE (founder, 2026-12-26: "this current top
-   of mind feels so complex and not wow") ═════════════════════════════════
-   The lead is one sentence; the two or three saves it rests on stand under
-   it, SIDE BY SIDE, so the eye sees them meet. Each wears the bubble's own
-   earlier-save card (`.jar-char-bubble-close-to`, above: its fill, its
-   corner, its type); nothing new is drawn. Only the arrangement is theirs:
-   equal tiles in one row, the words on up to two lines, a picture filling
-   its tile. The row never shrinks: the sentence clamps before a save does,
-   and keeps two lines to be read in.
-   TWO LINES, NOT THREE (founder, 2026-12-26: "Every single text and design
-   component must earn its place"). A tile in a row is as tall as its two
-   lines; longer words end in an ellipsis, the same in both languages.
-   NOT UNDER HOME'S SENTENCE AT REST (founder, 2026-12-27: "now two things
-   to read"; "didnt we decide this is too noisy"): home draws these only
-   when its sentence is pressed, and then whole
-   (`.waka-ground-saves--whole`: one under the other, each in full). Fading
-   never deletes. */
-.waka-ground-saves { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--sp-6); align-self: stretch; flex: none; }
-.waka-ground-saves > .waka-ground-save {
-  position: relative; display: block; box-sizing: border-box; width: 100%; height: calc(var(--t-ui) * var(--bubble-lh) * 2 + var(--sp-8) * 2); margin-top: 0; padding: var(--save-tile-pad); overflow: hidden;
-  font-family: inherit;
-}
-.waka-ground-saves > .waka-ground-save:disabled { cursor: default; }
-.waka-ground-save > .jar-char-bubble-close-to-words {
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; line-height: var(--bubble-lh);
-  /* An address has no space to break at: without this it ran out of the tile's side, cut with no ellipsis. */
-  overflow-wrap: anywhere;
-}
-.waka-ground-save > .jar-char-bubble-close-to-photo { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; }
-/* A picture that carries a line read off it: the picture on the left third, the line beside it. */
-.waka-ground-save:has(> .jar-char-bubble-close-to-photo):has(> .jar-char-bubble-close-to-words) { display: flex; align-items: center; gap: var(--sp-8); padding-inline-start: var(--sp-6); }
-.waka-ground-save:has(> .jar-char-bubble-close-to-words) > .jar-char-bubble-close-to-photo { position: static; flex: none; width: var(--sp-36); height: 100%; border-radius: 7px; }
-/* Whole: one under the other, each as tall as its words; a picture keeps a tile's height. */
-.waka-ground-saves.waka-ground-saves--whole { grid-auto-flow: row; }
-.waka-ground-saves--whole > .waka-ground-save { height: auto; min-height: calc(var(--t-ui) * var(--bubble-lh) * 2 + var(--sp-8) * 2); }
-.waka-ground-saves--whole > .waka-ground-save > .jar-char-bubble-close-to-words { display: block; -webkit-line-clamp: none; line-clamp: none; overflow: visible; overflow-wrap: anywhere; }
-.waka-ground-saves--whole > .waka-ground-save:has(> .jar-char-bubble-close-to-words) > .jar-char-bubble-close-to-photo { height: var(--sp-36); align-self: flex-start; }
-.waka-ground-saves--whole > .waka-ground-save:not(:has(> .jar-char-bubble-close-to-words)) { height: var(--sp-72); }
-.jar-char-bubble--reading .waka-reading-preview:has(+ .waka-ground-saves) { min-height: calc(var(--bubble-text) * var(--bubble-lh) * 2); }
-.waka-ground-save:focus-visible { outline: 2px solid color-mix(in srgb, var(--waka-on-light) 55%, transparent); outline-offset: 1px; }
 /* ═══ HOME SAYS ONE THING (founder, 2026-12-28: "too much going on") ═══
    The sentence and one row; what it came from is its own page (`LinePage`,
    below). A press on the words does what the row does. */
@@ -9243,9 +9152,12 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .jar-char-bubble:is([data-over], :has(.waka-pair-pick)) > .jar-char-bubble-body::after { content: none; }
 
 /* ═══ WHICH ONE DOES IT GO WITH (`PairToFind`) ═══ The one asked about is said
-   in the bubble, quieter than the question; the two to pick are cards. */
+   in the bubble, quieter than the question, there and in a sitting
+   (`OwnSave`); the two to pick are cards. */
 .waka-pair-own { display: block; margin-bottom: var(--sp-8); color: color-mix(in srgb, var(--waka-on-light) 66%, transparent); font-size: var(--t-ui); line-height: 1.5; text-align: center; text-wrap: balance; }
 .waka-pair-own-words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
+.waka-pair-own--opens { appearance: none; -webkit-appearance: none; align-self: stretch; margin: 0 0 var(--sp-4); padding: 0; border: 0; background: none; font-family: inherit; font-weight: inherit; cursor: pointer; }
+.waka-pair-own--opens:focus-visible { outline: 2px solid color-mix(in srgb, var(--waka-on-light) 55%, transparent) !important; outline-offset: var(--sp-4); border-radius: var(--sp-6); }
 .waka-saved-photo.waka-pair-own-photo { display: block; width: 100%; height: 88px; border-radius: var(--sp-14); overflow: hidden; }
 .waka-pair-own-photo > img { width: 100%; height: 100%; object-fit: cover; }
 .waka-pair-pick {
@@ -9360,27 +9272,8 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .waka-line-stem { height: var(--sp-16); margin: var(--sp-6) 0; }
   .waka-line-asks { display: flex; justify-content: center; align-items: center; padding: var(--sp-4) 0; }
 }
-/* A SAVE INSIDE A BUBBLE, WHERE A REVIEW IS ABOUT IT, IS A SOFT PLACE TO
-   PRESS (founder, 2026-12-28, of ruled lines with every word: "so uglyyyy"). Two lines at most, inset in
-   the bubble's own light, no rules between; a press has the rest. */
-.jar-char-bubble .waka-ground-saves--whole.waka-ground-saves { gap: var(--sp-6); flex-shrink: 9999; grid-auto-rows: max-content; }
-.jar-char-bubble .waka-ground-saves--whole > .waka-ground-save.waka-ground-save {
-  min-height: var(--sp-44); padding: var(--sp-10) var(--sp-14); border: 0; border-radius: var(--sp-16); background: color-mix(in srgb, var(--waka-on-light) 6%, transparent); box-shadow: none; text-align: start;
-}
-.jar-char-bubble .waka-ground-saves--whole > .waka-ground-save.waka-ground-save:hover:not(:disabled) { background: color-mix(in srgb, var(--waka-on-light) 10%, transparent); }
-.jar-char-bubble .waka-ground-saves--whole > .waka-ground-save > .jar-char-bubble-close-to-words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 /* The next question can run to a second line. */
 .jar-char-bubble-act[data-invites="chat"] { white-space: normal; text-wrap: balance; padding-block: var(--sp-10); line-height: 1.4; overflow-wrap: anywhere; }
-.jar-char-bubble .waka-ground-saves--whole { width: 0; min-width: 100%; margin-top: var(--sp-12); flex: 0 1 auto; min-height: calc(var(--t-ui) * var(--bubble-lh) * 2 + var(--sp-8) * 2); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
-.jar-char-bubble .waka-ground-saves--whole > .waka-ground-save { margin-top: 0; }
-/* The saves' own fade, the length the held lists use, at whichever end has more. */
-.jar-char-bubble .waka-ground-saves--whole:is([data-above], [data-below]) {
-  --above: 0px; --below: 0px;
-  -webkit-mask-image: linear-gradient(180deg, transparent calc(var(--above) * 0.35), currentColor var(--above), currentColor calc(100% - var(--below)), transparent calc(100% - var(--below) * 0.35));
-  mask-image: linear-gradient(180deg, transparent calc(var(--above) * 0.35), currentColor var(--above), currentColor calc(100% - var(--below)), transparent calc(100% - var(--below) * 0.35));
-}
-.jar-char-bubble .waka-ground-saves--whole[data-above] { --above: var(--sp-28); }
-.jar-char-bubble .waka-ground-saves--whole[data-below] { --below: var(--sp-28); }
 .jar-char-bubble-close-to-words[data-lit] { color: color-mix(in srgb, var(--waka-on-light) 72%, transparent); }
 .waka-lit { background: none; color: var(--waka-on-light); font: inherit; }
 /* ═══ A NEW LINE GLOWS ONCE (founder, 2026-12-26: "a soft glow, once") ═════

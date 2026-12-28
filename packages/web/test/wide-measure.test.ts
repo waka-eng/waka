@@ -28,13 +28,7 @@ it("gives the saves list the wide measure at every desk width", () => {
   ]);
 });
 
-/* Decision 3, 2026-12-27: home's tiles are the save card with tighter room,
-   8 by 10, so a title does not clip in a 100px tile at 390; the card
-   elsewhere is 12 by 16. The tile's height is its two lines plus that 8. */
-it("keeps home's tiles on the tighter padding and the card elsewhere on 12 by 16", () => {
-  expect(system).toMatch(/--save-tile-pad:\s*var\(--sp-8\) var\(--sp-10\);/);
+/* The tighter room of home's tiles (decision 3, 2026-12-27) went with the tiles (2026-12-28). */
+it("keeps the card's room at 12", () => {
   expect(system).toMatch(/--save-card-pad-y:\s*var\(--sp-12\);/);
-  const tile = [...claims.matchAll(/\n\.waka-ground-saves > \.waka-ground-save \{([^}]*)\}/g)].map((hit) => hit[1]!).join(";");
-  expect(tile).toContain("padding: var(--save-tile-pad)");
-  expect(tile).toContain("var(--sp-8) * 2");
 });

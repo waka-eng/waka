@@ -70,7 +70,9 @@ export function useViewNavigation(scope: string | null) {
        history, so the browser's own Back agrees with Escape and with the
        close. Writing `open:null` forward instead would leave a Back that
        reopens the thing you just dismissed. */
-    const openFrom=next.open?(!before?.open&&!options.replace?previous:stored?.scope===current.scope?stored.openFrom:undefined):undefined;
+    /* A line's page opened over another place (Principles asks a sentence too)
+       goes back to that place, however the place itself was reached. */
+    const openFrom=next.open?((!before?.open||next.open==='line'&&before.open!=='line')&&!options.replace?previous:stored?.scope===current.scope?stored.openFrom:undefined):undefined;
     /* THE LIST A NOTE WAS OPENED OVER, so closing the note is a return
        through history (Back agrees with the on-screen close). Set only by the
        push that opens a note from the archive's list — not by a push made
@@ -200,5 +202,15 @@ export function useViewNavigation(scope: string | null) {
     leaving();
     write({ ...EMPTY_VIEW, wallId: before.wallId, label: before.label }, { replace: true });
   }, [write]);
-  return { view, href, key: location.key, query, write, closeComposer,closeShare,closeOpen,closeConversation,closePrinciple,closeNote,closeToHome, own };
+  /** A sentence's page opened on Principles goes back there, as the browser's
+   * own Back does. True when it did; every other page closes home. */
+  const closeLineToPrinciples = useCallback(() => {
+    const current = latest.current, stored = (current.location.state as { wakaView?: StoredView } | null)?.wakaView;
+    if (readViewLocation(current.location.pathname, current.location.search)?.open !== 'line' || stored?.scope !== current.scope || !stored?.openFrom) return false;
+    const [path = '/', search] = stored.openFrom.split('?');
+    if (readViewLocation(path, search ? `?${search}` : '')?.open !== 'principles') return false;
+    if (!traversing(current.location.key)) { own.current = null; traverse(-1); }
+    return true;
+  }, []);
+  return { view, href, key: location.key, query, write, closeComposer,closeShare,closeOpen,closeConversation,closePrinciple,closeNote,closeToHome,closeLineToPrinciples, own };
 }
