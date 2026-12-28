@@ -3801,6 +3801,14 @@ page's light between them (it pushed WAKA down on a phone). REPLACES the sentenc
 what WAKA does. Told once a visit; still, it is all there at once. Held by `first-run` and
 `onboarding-intro-skip`.
 
+**2026-12-28, the ⋯ of an opened line was a stub on a phone (no founder words; found in a
+picture taken for something else).** **Law 3, one thing drawn two ways:** every ⋯ opens a
+sheet across the foot of a phone, and this one opened a small box against the right edge,
+over its own button. One rule placed it for every screen and outweighed the phone's. Every
+page a line, a guess or a principle opens has that menu. A page now places its menu only for
+a mouse, and in a narrow window it opens upward, where it used to hang off the foot. Held by
+`line-menu-sheet`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
