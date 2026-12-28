@@ -42,6 +42,8 @@ export interface LineContent {
   line: string;
   /** What it said before they put it right. `line` is then their own words. */
   old?: string;
+  /** A question WAKA asked them long before, over what answers it (`ApiAsked`). */
+  asked?: { when: string; question: string };
   /** The inspirations it was said of, the earliest first. */
   saves: readonly GroundSaveCard[];
   /** The person's own next question, or going on with the chat that stands. */
@@ -103,6 +105,7 @@ export function LinePage({ content, arrives, locale, asking, gesture = null, onO
   /* Words an older server sent without saying which inspiration they are of are shown, and are not a door. */
   const title = saves.length ? <h2 className="waka-line-title"><HomeActionIcon kind="saves" />{say('worldFromYourSaves')}</h2> : null;
   const froms = saves.length ? <ul className="waka-line-froms">
+    {content?.asked ? <><li className="waka-line-asked"><span className="waka-line-day">{content.asked.when}</span><q lang={textLang(content.asked.question)}>{content.asked.question}</q></li><li className="waka-line-light" aria-hidden="true" /></> : null}
     {saves.map((save, at) => <Fragment key={save.id}>
       {at ? <li className="waka-line-light" aria-hidden="true" /> : null}
       {/* Two stand either side of the light, their days on the outside. */}

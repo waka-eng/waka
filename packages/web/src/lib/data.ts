@@ -57,6 +57,7 @@ import {
   type ApiInspirationSource,
   type ApiSignal,
   type ApiSignalEvidence,
+  type ApiAsked,
   type ApiTopOfMind,
   fetchTopOfMindVersion,
   type ApiTopOfMindEntry,
@@ -272,6 +273,9 @@ export interface TopOfMind {
   profileId?: string;
   /** The server keeps which lines were seen and opened (`lib/line-met.ts`). */
   lineReports: boolean;
+  /** It keeps which questions were on screen, and may bring one back (`ApiAsked`). */
+  questionReports?: boolean;
+  asked?: ApiAsked | null;
 }
 
 /* ------------------------------------------------------------- conversion */
@@ -513,6 +517,7 @@ function toTopOfMind(row: ApiTopOfMind): TopOfMind {
     generationRevision: row.generationRevision,
     profileId: row.profileId,
     lineReports: row.lineReports === true,
+    ...(row.questionReports ? { questionReports: true, asked: row.asked ?? null } : {}),
   };
 }
 

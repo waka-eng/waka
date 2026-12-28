@@ -23,7 +23,8 @@ import type { GroundSaveCard } from '../components/GroundSaves';
 import { PublicWord } from '../components/PublicChoice';
 import { anyLit } from '../lib/lit-words';
 import { otherWords } from '../lib/other-words';
-import { useLineMet, whenInFront } from '../lib/line-met';
+import { correctAsked, markAskedSaid, type ApiAsked } from '../lib/api/top-of-mind';
+import { LINE_MET_MS, useLineMet, useQuestionShown, whenInFront } from '../lib/line-met';
 import { dayKey } from '../lib/archive-days';
 import { useLineRead } from '../lib/lines-read';
 import { LEAD_AWAY_MS, useHeldReading, useLeadGlow } from '../lib/held-lead';
@@ -245,6 +246,7 @@ import {
   dialMonth,
   dialYear,
   monthTag,
+  monthName,
 } from "../lib/words";
 import { formatMessage, normalizeSupportedLocale, t } from "../lib/locales";
 import type { MessageKey } from "../lib/locales";
@@ -1159,7 +1161,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const charSayRef = useRef(charSay); charSayRef.current = charSay;
   /** Counts the saves said, so each "Saved" has its own stay. What follows it is `lib/kept-lines`. */
   const [keptSaves, setKeptSaves] = useState(0);
-  type CompanionPrompt = 'reading' | KeptKey | 'asked' | 'visit' | 'review' | 'principles' | 'pair' | 'refused' | `line:${string}`;
+  type CompanionPrompt = 'reading' | KeptKey | 'asked' | 'visit' | 'review' | 'principles' | 'pair' | 'months' | 'refused' | `line:${string}`;
   const promptScope = `${storageScope?.accountId ?? ''}:${spaceKey(atWall)}`;
   const promptScopeRef = useRef(promptScope); promptScopeRef.current = promptScope;
   const [promptChoice, setPromptChoice] = useState<{ scope: string; kind: CompanionPrompt }>(() => ({ scope: promptScope, kind: 'reading' }));
@@ -1457,7 +1459,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      "partly" with the person's words, which the server already turns into an
      immediate re-read that must honour them; home asks for the reading again
      until it changes, and says so if it takes long. */
-  const [notQuite, setNotQuite] = useState<null | { entryId: string; /** The pattern said in the first line's place, not a line of a reading. */ signal?: true; old: string; phase: 'asking' | 'thinking' | 'slow' | 'heard'; /** What WAKA said of this inspiration, not a line of the reading. */ save?: string; /** Heard: their words, where the line was. */ closer?: string; /** It did not go: the words, given back. */ unsent?: string; /** Left half typed when the app was closed. */ typed?: string; /** What `typed-answers` keeps its words under, when it is not the line. */ about?: string }>(null);
+  const [notQuite, setNotQuite] = useState<null | { entryId: string; /** The pattern said in the first line's place, not a line of a reading. */ signal?: true; old: string; phase: 'asking' | 'thinking' | 'slow' | 'heard'; /** What WAKA said of this inspiration, not a line of the reading. */ save?: string; /** And said of it as the answer to this old question. */ asked?: string; /** Heard: their words, where the line was. */ closer?: string; /** It did not go: the words, given back. */ unsent?: string; /** Left half typed when the app was closed. */ typed?: string; /** What `typed-answers` keeps its words under, when it is not the line. */ about?: string }>(null);
   /** The same, of an early guess (`pollHunch`). */
   const [hunchStep, setHunchStep] = useState<null | { phase: 'asking' | 'thinking'; old: string; unsent?: string; /** What they said is closer. */ closer?: string; typed?: string }>(null);
   /* THE LINES NEVER CHANGE UNDER YOUR EYES, AND A NEW ONE GLOWS ONCE (founder,
@@ -1916,6 +1918,11 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      opened; each has a dot behind it now. Before there is a reading they stand in
      its place, as before: there is nothing for them to displace. */
   const hasLead = Boolean(lead), asksPrinciple = hasLead && askedPrinciple !== null, visits = hasLead && Boolean(intro.stage);
+  /* ═══ A QUESTION OF MONTHS AGO, ANSWERED SINCE WITHOUT THEIR MEANING TO
+     (2026-12-29) ═══ On a dot behind the first and never on it, for the day it
+     is first said; then never again (`api/lib/asked-before.ts`). Their own home
+     only, and not offline: it rests on two things a press must be able to show. */
+  const monthsAsked = hasLead && atWall.kind === 'self' && !offline ? topOfMind?.asked ?? null : null, asksOfMonths = Boolean(monthsAsked);
   const promptLines = useMemo<CompanionPrompt[]>(() => {
     if (correcting) return ['reading'];
     /* What the first line says already is not said again behind it. An early guess
@@ -1923,11 +1930,11 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     const says = keptStands.filter(row => !hasLead || !firstSaid || !sameWords(momentSays(row.moment!), firstSaid));
     const next = says.filter(row => !row.after).map(keptKey);
     if (refused) return ['refused', ...next];
-    return [...(keptIsFirstLine && !hasLead ? [] : ['reading' as const]), ...next,
+    return [...(keptIsFirstLine && !hasLead ? [] : ['reading' as const]), ...next, ...(asksOfMonths ? ['months' as const] : []),
       ...(atWall.kind === 'self' ? linesBehind.filter(row => !keptWordsSaid.some(said => sameWords(row.body, said))).map(row => `line:${row.id}` as const) : []),
       ...says.filter(row => row.after).map(keptKey), ...(visits ? ['visit' as const] : []), ...(asksPrinciple ? ['asked' as const] : []),
       ...(canOfferReview ? ['review' as const] : []), ...(ownPrinciple ? ['principles' as const] : []), ...(pairAsks ? ['pair' as const] : [])];
-  }, [correcting, refused, canOfferReview, ownPrinciple, pairAsks, linesBehind, atWall.kind, keptStands, keptIsFirstLine, keptWordsSaid, hasLead, firstSaid, visits, asksPrinciple]);
+  }, [correcting, refused, canOfferReview, ownPrinciple, pairAsks, linesBehind, atWall.kind, keptStands, keptIsFirstLine, keptWordsSaid, hasLead, firstSaid, visits, asksPrinciple, asksOfMonths]);
   const companionPrompt = promptChoice.scope !== promptScope || !promptLines.includes(promptChoice.kind)
     ? promptLines[0]! : promptChoice.kind;
   promptChoiceRef.current = { scope: promptScope, kind: companionPrompt };
@@ -2295,6 +2302,13 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
       const save = asked.save;
       /* Nothing is written again for one inspiration: heard is all there is to say, and it stands until they go on. */
       setNotQuite({ ...asked, phase: 'heard', closer: text, unsent: undefined, typed: undefined });
+      if (asked.asked) {
+        const question = asked.asked;
+        void orStalled(correctAsked(question, asked.old, text)).then(() => { keepTyped(storageScope, asked.about!, null);
+          setTopOfMind(was => was?.asked?.id === question ? { ...was, asked: { ...was.asked, closer: text } } : was); })
+          .catch(() => setNotQuite(was => was && { ...asked, unsent: text }));
+        return;
+      }
       void orStalled(correctSaveReaction(save, asked.old, text, { profile: storageScope?.profileId })).then(() => { if (asked.about) keepTyped(storageScope, asked.about, null); keptRef.current.changed(save); pairGone(save);
         /* An early guess can be that very thought. */
         setHunch(was => was?.body === asked.old ? { ...was, body: text, old: asked.old } : was); })
@@ -8665,6 +8679,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const lineOpened = useLineMet(offline || standingAsAgent || !topOfMind?.lineReports ? null : storageScope?.profileId ?? null,
     /* The server keeps this of a line of the reading; a pattern's id is not one. */
     lead?.from ? null : lead, !leadAway);
+  /* Whichever dot asks it: only a question that was really in front of them may come back (`line-met`). */
+  const questionSaid = lineBehind ?? (companionPrompt === 'reading' ? lead : null);
+  useQuestionShown(offline || standingAsAgent || !topOfMind?.questionReports ? null : storageScope?.profileId ?? null,
+    questionSaid && (!questionSaid.from || questionSaid.from === 'earlier') ? questionSaid : null, lineBehind ? bubbleFree && atNowView : leadSaid !== null && !leadAway);
+  const monthsSaid = companionPrompt === 'months' && bubbleFree && atNowView ? monthsAsked?.id ?? null : null;
+  useEffect(() => monthsSaid ? whenInFront(LINE_MET_MS, () => { void markAskedSaid(monthsSaid).catch(() => { /* it is said again next time */ }); }) : undefined, [monthsSaid]);
   /** An early guess stands alone too; a press on it opens its saves in place (2026-12-27). */
   const openGroundSave = (id: string) => { const nav = viewNavigationRef.current;
     carryToSave(id, () => nav.write({ ...(nav.view ?? EMPTY_VIEW), open: 'saves', line: null, note: id, compose: false, conversationId: null })); };
@@ -8932,6 +8952,17 @@ const RETRY_READ_LIMIT_MS = 20_000;
           { icon: 'share' as const, label: say('worldShare'), run: () => setThingShare({ kind: 'topOfMind', text: entry.body, proof: dateStamp(Date.now(), locale) }) },
         ] } : {}) };
   };
+  /** The old question, what they saved since, and what the one says of the other. */
+  const monthsLine = (told: ApiAsked): LineContent => {
+    const at = told.save.words.indexOf(told.span), about = `asked:${told.id}`, chat = chatOnSubject(storageScope?.profileId, told.save.id);
+    return { id: told.id, line: told.closer ?? told.sentence, old: told.closer ? told.sentence : undefined,
+      asked: { when: formatMessage(locale, 'worldAskedThen', { month: monthName(Date.parse(told.askedAt), locale) }), question: told.question },
+      saves: [{ ...told.save, lit: at < 0 ? undefined : [{ start: at, end: at + told.span.length, text: told.span }] }],
+      ask: offline || told.closer ? undefined : chat ? goOn(chat) : told.next ? { label: told.next, run: () => chatOn({ ask: told.sentence, turn: true, quote: told.save.words, inspirationId: told.save.id, asks: [told.next!], say: told.next,
+        selection: { locale, text: told.sentence, source: { kind: 'inspiration', id: told.save.id, asked: true } } }) } : undefined,
+      acts: offline || told.closer ? [] : [{ icon: 'bubble', label: say('worldReadingNotQuite'), run: backHomeTo(() => { setCharSay('');
+        setNotQuite({ entryId: told.id, save: told.save.id, asked: told.id, about, old: told.sentence, phase: 'asking', unsent: readTyped(storageScope, about)?.text }); }) }] };
+  };
   /** The page of the first line. A principle said there is the principle, on its own page; none until they are read. */
   const leadLine = (): LineContent | null => {
     if (leadSaid?.from !== 'principle') return leadSaid ? entryLine(leadSaid) : null;
@@ -8999,6 +9030,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const asked = askedPrinciples.find(row => row.id === lineAsked), claim = claimQueue.find(row => row.id === lineAsked);
     if (asked) return askedLine(asked);
     if (claim) return claimLine(claim);
+    if (monthsAsked?.id === lineAsked) return monthsLine(monthsAsked);
     /* The guess as it stands now: a chat begun on it is gone on with, not begun again. */
     if (hunch?.id === lineAsked) return guessLine(hunch);
     /* No longer what home says: still read, and no longer corrected. What was
@@ -11459,6 +11491,15 @@ const RETRY_READ_LIMIT_MS = 20_000;
           {!(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && lineBehind ? (
             <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
               <span className="jar-char-bubble-body"><ReadingBubbleText key={lineBehind.id} text={lineBehind.body} old={lineBehind.old} locale={locale} row={entryRow(lineBehind)} page={pageRow(entryLine(lineBehind))} /></span>
+            </div>
+          ) : null}
+          {!(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && companionPrompt === 'months' && monthsAsked ? (
+            <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
+              <span className="jar-char-bubble-body">
+                <span className="jar-char-bubble-of">{formatMessage(locale, 'worldAskedIn', { month: monthName(Date.parse(monthsAsked.askedAt), locale) })}</span>
+                <ReadingBubbleText key={monthsAsked.id} text={monthsAsked.closer ?? monthsAsked.sentence} old={monthsAsked.closer ? monthsAsked.sentence : undefined} locale={locale}
+                  row={{ label: say('worldAskedOpens'), run: () => openLine(monthsLine(monthsAsked)) }} />
+              </span>
             </div>
           ) : null}
           {!(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && companionPrompt === 'pair' && pairGame ? (

@@ -59,3 +59,26 @@ export function useLineMet(scope: string | null, line: { id: string; body: strin
   }, [scope, id, body, looking]);
   return useCallback(() => { if (scope && id && body) report(scope, { id, body }, 'opened'); }, [scope, id, body]);
 }
+
+/**
+ * A QUESTION WAS IN FRONT OF THEM, whichever dot said it: months on, one they
+ * saved the answer to may come back (`WAKA_ASKED_BEFORE`), and only one that
+ * was really seen. Once for each wording on this device; the server keeps the
+ * first time.
+ */
+export function useQuestionShown(scope: string | null, line: { id: string; body: string } | null, looking: boolean): void {
+  const id = line?.id ?? null, body = line?.body ?? null;
+  useEffect(() => {
+    if (!scope || !id || !body || !looking || !/[?？]/u.test(body)) return;
+    return whenInFront(LINE_MET_MS, () => {
+      const at = `waka:line-met:question:${scope}`, mark = `${id}:${lineMark(body)}`;
+      const told = (): string[] => { try { const held: unknown = JSON.parse(localStorage.getItem(at) ?? '[]'); return Array.isArray(held) ? held.filter(row => typeof row === 'string') : []; } catch { return []; } };
+      const keep = (rows: string[]) => { try { localStorage.setItem(at, JSON.stringify(rows.slice(-QUESTIONS_TOLD))); } catch { /* it is told again next time */ } };
+      if (told().includes(mark)) return;
+      keep([...told(), mark]);
+      void reportLineMet(id, 'seen').catch(() => keep(told().filter(row => row !== mark)));
+    });
+  }, [scope, id, body, looking]);
+}
+/** How many this device remembers telling. */
+const QUESTIONS_TOLD = 24;

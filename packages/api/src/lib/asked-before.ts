@@ -37,6 +37,8 @@ import { leavesForeignWord, pointsAtNothing } from './line-bar.js';
 import { isSupportedLocale } from './locales.js';
 import type { ModelProvider } from './model-provider.js';
 import { personalEntrySupportCurrent } from './personal-output.js';
+import { lineIsKorean } from './save-reaction-gates.js';
+import { firstPhotos } from './save-close.js';
 import { holdStill } from './save-drawings.js';
 import { loadSaveMaterials } from './save-material.js';
 import { RELATED_INSPIRATION_MIN_COSINE } from './signal-derivation-thresholds.js';
@@ -114,6 +116,8 @@ export async function oldQuestions(db: Reader, profileId: string, now = new Date
     lockedAt: topOfMindEntries.lockedAt, pinnedAt: topOfMindEntries.pinnedAt, dismissedAt: topOfMindEntries.dismissedAt, shownAt: seen,
     signals: sql<Array<{ id: string; statement: string }>>`coalesce((SELECT jsonb_agg(jsonb_build_object('id', own.id, 'statement', own.statement)) FROM top_of_mind_entry_signals cited
       JOIN signals own ON own.id = cited.signal_id AND own.profile_id = ${profileId}::uuid WHERE cited.entry_id = "top_of_mind_entries"."id"), '[]'::jsonb)`,
+    /* A line has an entry in every version of the reading; a chat may stand on any of them. */
+    versions: sql<string[]>`ARRAY(SELECT said.id::text FROM top_of_mind_entries said JOIN top_of_minds held ON held.id = said.top_of_mind_id WHERE held.profile_id = ${profileId}::uuid AND said.body = "top_of_mind_entries"."body")`,
     tried: sql<string[]>`ARRAY(SELECT DISTINCT unnest(mark.tried)::text FROM asked_before mark JOIN top_of_mind_entries said ON said.id = mark.entry_id WHERE mark.profile_id = ${profileId}::uuid AND said.body = "top_of_mind_entries"."body")` })
     .from(topOfMindEntries).innerJoin(topOfMinds, eq(topOfMinds.id, topOfMindEntries.topOfMindId))
     .where(and(eq(topOfMinds.profileId, profileId), only ? eq(topOfMindEntries.id, only) : undefined,
@@ -126,7 +130,7 @@ export async function oldQuestions(db: Reader, profileId: string, now = new Date
   for (const row of rows) if (!once.has(answerLineKey(row.body)) && reallyAsks(row.body) && !tooTender(row.body)) once.set(answerLineKey(row.body), row);
   const kept = [...once.values()].slice(0, ASKED_QUESTIONS_READ);
   if (!kept.length) return [];
-  const hashes = new Map(kept.map(row => [openingSubjectHash('top_of_mind_entry', row.id, row.body), row.id]));
+  const hashes = new Map(kept.flatMap(row => row.versions.map(id => [openingSubjectHash('top_of_mind_entry', id, row.body), row.id] as const)));
   /* The tests of `hidden-lines.ts` that are about the words. Its date is not asked: what was on screen was on screen. */
   const [takenBack, answers, talked] = [await refusedStatements(db, profileId), await loadPersonAnswers(db, profileId, now, new Date(0)),
     /* They said something to it in a chat, deleted since or not: it was answered there. */
@@ -236,21 +240,37 @@ export async function writeAskedAnswer(db: Db, provider: Pick<ModelProvider, 'an
   });
 }
 
-export interface ServedAsked { id: string; askedAt: string; question: string; sentence: string; inspirationId: string; span: string; next: string | null; closer?: string }
+/** Longer than this, its page shows the words that answer and not the whole inspiration. */
+const SHOWN_WHOLE = 160;
+export interface ServedAsked { id: string; askedAt: string; question: string; sentence: string;
+  /** The inspiration that answers, in words that hold the span (all of its own, when they are short), or its picture when the words are in that. */
+  save: { id: string; words: string; photoId: string | null; savedAt: string }; span: string; next: string | null; closer?: string }
 /**
  * What home may say now, or null. Asked of the question again each time, so one
  * they refused, talked about or whose ground is gone is not said, and of the
  * inspiration by the database, which empties the answer the moment it changes.
  */
 export async function readAsked(db: Reader, profileId: string, now = new Date()): Promise<ServedAsked | null> {
-  const [row] = await db.select({ told: askedBefore, body: topOfMindEntries.body, revision: topOfMindEntries.bodyRevision }).from(askedBefore)
+  const [row] = await db.select({ told: askedBefore, body: topOfMindEntries.body, revision: topOfMindEntries.bodyRevision, locale: profiles.preferredLocale }).from(askedBefore)
+    .innerJoin(profiles, eq(profiles.id, askedBefore.profileId))
     .innerJoin(topOfMindEntries, eq(topOfMindEntries.id, askedBefore.entryId)).innerJoin(topOfMinds, and(eq(topOfMinds.id, topOfMindEntries.topOfMindId), eq(topOfMinds.profileId, askedBefore.profileId)))
     .innerJoin(inspirations, and(eq(inspirations.profileId, askedBefore.profileId), eq(inspirations.id, askedBefore.inspirationId), isNull(inspirations.memoryExcludedAt)))
     .where(and(eq(askedBefore.profileId, profileId), isNotNull(askedBefore.sentence), sql`(${askedBefore.saidAt} IS NULL OR ${askedBefore.saidAt} > ${new Date(now.getTime() - ASKED_STANDS_HOURS * 3_600_000).toISOString()}::timestamptz)`))
     .orderBy(desc(askedBefore.answeredAt)).limit(1);
   if (!row || row.told.bodyRevision !== row.revision || !(await oldQuestions(db, profileId, now, row.told.entryId)).length) return null;
-  const { told } = row;
-  return { id: told.entryId, askedAt: told.shownAt.toISOString(), question: row.body, sentence: told.sentence!, inspirationId: told.inspirationId!, span: told.span!, next: told.nextQuestion, ...(told.closer ? { closer: told.closer } : {}) };
+  /* Written in the language their app was in; if they have changed it since, it waits for the one it was written in. */
+  if (lineIsKorean(row.told.sentence!) !== (row.locale === 'ko-KR')) return null;
+  const { told } = row, id = told.inspirationId!, span = told.span!, save = (await loadSaveMaterials(db as Db, profileId, [id])).get(id);
+  if (!save) return null;
+  const own = save.text.normalize('NFC').replace(/\s+/gu, ' ').trim(), pictured = !answeringText({ ...save, attachments: save.attachments.filter(row => row.type !== 'image') }).includes(span);
+  const photoId = pictured ? (await firstPhotos(db as Db, profileId, [id])).get(id) ?? null : null;
+  return { id: told.entryId, askedAt: told.shownAt.toISOString(), question: row.body, sentence: told.sentence!, save: { id, words: own.includes(span) && own.length <= SHOWN_WHOLE ? own : span, photoId, savedAt: save.createdAt.toISOString() }, span, next: told.nextQuestion, ...(told.closer ? { closer: told.closer } : {}) };
+}
+
+/** The sentence said of this inspiration, for a chat begun from its page (`conversation-opening.ts`). */
+export async function storedAskedLine(db: Pick<Db, 'select'>, profileId: string, inspirationId: string): Promise<string[]> {
+  const rows = await db.select({ line: askedBefore.sentence }).from(askedBefore).where(and(eq(askedBefore.profileId, profileId), eq(askedBefore.inspirationId, inspirationId), isNotNull(askedBefore.sentence)));
+  return rows.map(row => row.line!);
 }
 
 /** Home said it: it stands for the rest of that day and is never said again. */

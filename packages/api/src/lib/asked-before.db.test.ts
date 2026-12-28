@@ -13,6 +13,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 import { createFeedbackForProfile } from '../routes/feedback.js';
 import { createTopOfMindRoutes, getLiveTopOfMind } from '../routes/top-of-mind.js';
+import { prepareConversationOpening, resolveConversationOpening } from './conversation-opening.js';
 import { eraseAccount } from './account-erasure.js';
 import { ASKED_MAX_DAYS, ASKED_STANDS_HOURS, askedBeforeAvailable, lookForAskedAnswer, oldQuestions, readAsked } from './asked-before.js';
 import { openingSubjectHash } from './chat-openings.js';
@@ -100,8 +101,8 @@ describe('one that is answered', () => {
     const other = await person(), who = await answered();
     expect(ask).toHaveBeenCalledTimes(1);
     expect(ask).toHaveBeenCalledWith({ preferredLocale: 'ko-KR', question: Q, saved: A });
-    const told = await who.home() as { askedAt: string };
-    expect(told).toEqual({ id: who.lines[0], askedAt: told.askedAt, question: Q, sentence: SAID, inspirationId: who.id, span: YES.answer!.span, next: NEXT });
+    const told = await who.home() as { askedAt: string; save: { savedAt: string } };
+    expect(told).toEqual({ id: who.lines[0], askedAt: told.askedAt, question: Q, sentence: SAID, save: { id: who.id, words: '간판 글씨가 하나 떨어진 채로 십 년째인 세탁소', photoId: null, savedAt: told.save.savedAt }, span: YES.answer!.span, next: NEXT });
     expect(new Date(told.askedAt).toISOString().slice(0, 10)).toBe(ago(120).slice(0, 10));
     expect(await other.home()).toBeNull();
     expect((await other.as()('POST', `/asked/${who.lines[0]}/said`)).body.said, 'another person ended it').toBe(false);
@@ -112,12 +113,22 @@ describe('one that is answered', () => {
     await t.sql`UPDATE background_job_runs SET started_at=now() - interval '3 days'`;
     expect(await who.look(await who.save('철물점 간판에서 글자가 빠졌다')), 'the same question came up twice').toBe(false);
   });
+  it('opens a chat on the sentence itself, its own person only, and on the inspiration alone once it is gone', async () => {
+    const who = await answered(), other = await person();
+    const from = (text: string) => ({ locale: 'ko-KR' as const, text, source: { kind: 'inspiration' as const, id: who.id, asked: true as const } });
+    const binding = await prepareConversationOpening(t.db as never, who.profileId, from(SAID));
+    expect(await resolveConversationOpening(t.db as never, who.profileId, binding)).toMatchObject({ available: true, ask: SAID });
+    expect(await prepareConversationOpening(t.db as never, who.profileId, from('다른 말이네요.'))).toBeNull();
+    expect(await prepareConversationOpening(t.db as never, other.profileId, from(SAID))).toBeNull();
+    await t.sql`UPDATE asked_before SET inspiration_id=NULL, span=NULL, sentence=NULL, next_question=NULL, answered_at=NULL`;
+    const later = await resolveConversationOpening(t.db as never, who.profileId, binding); expect(later).toMatchObject({ available: true }); expect(later).not.toHaveProperty('ask');
+  });
   it('is found by the job that reads a new inspiration, from the vector it stored', async () => {
     const who = await person(); places.set(A, near(0.9)); const id = await who.save(A, null);
     await enqueueDeriveSignals(who.profileId, id, 'created');
     await drain(); await drain();
     expect(ask).toHaveBeenCalledTimes(1);
-    expect(await who.home()).toMatchObject({ inspirationId: id });
+    expect(await who.home()).toMatchObject({ save: { id } });
   });
   it('is put right in their own words, which the next reading is told', async () => {
     const other = await person(), who = await answered(), closer = '간판보다 그 세탁소 아저씨 글씨예요.';
@@ -153,6 +164,10 @@ describe('what it rests on', () => {
     await t.sql`DELETE FROM inspirations WHERE id=${who.id}`;
     expect(await t.sql`SELECT span, sentence, next_question, inspiration_id, tried FROM asked_before WHERE profile_id=${who.profileId}`).toEqual([{ span: null, sentence: null, next_question: null, inspiration_id: null, tried: [] }]);
   });
+  it('waits while their app is in another language', async () => {
+    const who = await answered(); await t.sql`UPDATE profiles SET preferred_locale='en-US' WHERE id=${who.profileId}`; expect(await who.home()).toBeNull();
+    await t.sql`UPDATE profiles SET preferred_locale='ko-KR' WHERE id=${who.profileId}`; expect(await who.home()).toBeTruthy();
+  });
   it('is erased with the account, and with the question', async () => {
     const who = await answered(), other = await answered();
     await t.sql`DELETE FROM top_of_mind_entry_signals WHERE entry_id=${other.lines[0]!}`; await t.sql`DELETE FROM top_of_mind_entries WHERE id=${other.lines[0]!}`;
@@ -168,8 +183,8 @@ describe('what it rests on', () => {
   });
 });
 
-async function talk(who: Person, spoke: boolean) {
-  const [chat] = await t.sql`INSERT INTO conversations(id,profile_id,subject_hash) VALUES (${randomUUID()},${who.profileId},${openingSubjectHash('top_of_mind_entry', who.lines[0]!, Q)}) RETURNING id`;
+async function talk(who: Person, spoke: boolean, line = who.lines[0]!) {
+  const [chat] = await t.sql`INSERT INTO conversations(id,profile_id,subject_hash) VALUES (${randomUUID()},${who.profileId},${openingSubjectHash('top_of_mind_entry', line, Q)}) RETURNING id`;
   if (spoke) await t.sql`INSERT INTO conversation_messages(id,profile_id,conversation_id,role,content,position) VALUES (gen_random_uuid(),${who.profileId},${chat!.id},'user','세탁소요',1)`;
 }
 
@@ -196,6 +211,9 @@ describe('which question may come back', () => {
     const taken = await person([{ body: Q }, { body: Q, shown: null }]); await t.sql`UPDATE top_of_mind_entries SET dismissed_at=now() WHERE id=${taken.lines[0]!}`;
     const put = await person(); await createFeedbackForProfile(t.db as never, { profileId: put.profileId, targetType: 'top_of_mind_entry', targetId: put.lines[0]!, value: 'partly', correctionText: '글씨는 아니에요' } as never);
     const talked = await person(); await talk(talked, true);
+    /* Said again in the next version of the reading, and talked about under the earlier one. */
+    const again = await person([{ body: Q, shown: 120 }, { body: Q, shown: 118 }]); await talk(again, true, again.lines[0]!);
+    expect(await oldQuestions(t.db as never, again.profileId)).toEqual([]);
     const opened = await person(); await talk(opened, false);
     const refused = await person(); await t.sql`INSERT INTO feedback(profile_id,target_type,target_id,value) VALUES (${refused.profileId},'signal',${refused.signal},'not_true')`; await t.sql`UPDATE signals SET statement=${Q} WHERE id=${refused.signal}`;
     for (const [who, why] of [[taken, 'taken away'], [put, 'put right'], [talked, 'talked about'], [refused, 'refused']] as const) expect(await mayComeBack(who), why).toEqual([]);
