@@ -3048,9 +3048,10 @@ only" (2026-12-28, earlier). Held by `chat-opening-gates.test.ts`,
 calls, for an answer that said a save described something only WAKA had said,
 called it still open, and asked the question back. An offered question now has
 its answer written with it; a reply answers first and owns its own words; the
-saves under it say whose they are, in home's words. Held by
-`chat-openings.db.test.ts`, `conversation-reply-gates.test.ts` and
-`test/chat-thinking-with-saves.test.tsx`.
+saves under it say whose they are, in home's words. A typed question is
+claimed before any other work. Held by
+`chat-openings.db.test.ts`, `queue-fairness.db.test.ts`,
+`conversation-reply-gates.test.ts` and `test/chat-thinking-with-saves.test.tsx`.
 
 ## How to use this
 
