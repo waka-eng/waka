@@ -51,6 +51,7 @@ import { loadSaveMaterials, renderSaveMaterial, type SaveMaterial } from './save
 import { saveExcerpt, saveGround, saveVoice, saysNothing } from './save-reaction-material.js';
 import { gateStance } from './save-stance.js';
 import { gateSaveReactionAsk, judgeSaveReaction, TIME_APART, type GatedSaveReaction, type SaveReactionRefusal } from './save-reaction-gates.js';
+import { asksOrOffers } from '../../../web/src/lib/line-asks.js';
 import { lineBarIssue } from './line-bar.js';
 import { askWithheld, ASK } from './save-ask-budget.js';
 import { chooseSaveLink, FIRST_SAVES_TOGETHER, type SaveLinkCandidate } from './save-link.js';
@@ -431,6 +432,8 @@ export const LATE_LINE_WINDOW_MS = 24 * 60 * 60 * 1000;
  */
 export const EARLIER_LINE_WINDOW_MS = 7 * LATE_LINE_WINDOW_MS;
 const EARLIER_LINES_TRIED = 5;
+/** Read to find those: a week of someone who saves all day. */
+const EARLIER_LINES_READ = 200;
 
 export async function readUnsaidReactions(db: Reader, profileId: string, now = new Date(), today?: Date) {
   const mine = eq(saveReactions.profileId, profileId);
@@ -445,8 +448,12 @@ export async function readUnsaidReactions(db: Reader, profileId: string, now = n
       gt(inspirations.createdAt, new Date(now.getTime() - (later ? EARLIER_LINE_WINDOW_MS : LATE_LINE_WINDOW_MS))),
       /* What was passed over for a newer line stays passed over for the day. */
       later || !said?.newest ? undefined : sql`${saveReactions.createdAt} > ${said.newest}::timestamptz`))
-    .orderBy(desc(saveReactions.createdAt), desc(saveReactions.inspirationId)).limit(later ? EARLIER_LINES_TRIED : 1);
-  return rows.map(({ question, options, answeredAt, held, savedAt, ...rest }) => {
+    .orderBy(desc(saveReactions.createdAt), desc(saveReactions.inspirationId)).limit(later ? EARLIER_LINES_READ : 1);
+  /* A DAY OPENS ON WHAT IS STATED (review, 2026-12-28): a newest thought that
+     asks stood in front of every older statement for up to a week. It keeps its
+     place only when there is no statement to open on. Today's own go first. */
+  const asks = (row: { line: string; savedAt: Date }) => Number(later && row.savedAt < today! && asksOrOffers(row.line));
+  return rows.sort((a, b) => asks(a) - asks(b)).slice(0, EARLIER_LINES_TRIED).map(({ question, options, answeredAt, held, savedAt, ...rest }) => {
     const before = later && savedAt < today!;
     return { ...rest, connectsTo: rest.connectsTo.filter(id => held.includes(id)), ask: before ? null : openAsk({ question, options, answeredAt }), before };
   });
@@ -482,9 +489,9 @@ export async function markReactionAnswered(db: Pick<Db, 'update'> | Tx, profileI
 
 /** It has been said: this line, and only this one (2026-12-28). It used to
     mark every older one too, which nobody had seen (`readUnsaidReactions`). */
-export async function markReactionSaid(db: Pick<Db, 'update'>, profileId: string, inspirationId: string): Promise<boolean> {
+export async function markReactionSaid(db: Pick<Db, 'update'>, profileId: string, inspirationId: string, /** The line as it was read: one rewritten since was not on the screen. */ line?: string): Promise<boolean> {
   const rows = await db.update(saveReactions).set({ shownAt: sql`now()` })
-    .where(and(eq(saveReactions.profileId, profileId), eq(saveReactions.inspirationId, inspirationId), isNull(saveReactions.shownAt)))
+    .where(and(eq(saveReactions.profileId, profileId), eq(saveReactions.inspirationId, inspirationId), isNull(saveReactions.shownAt), line === undefined ? undefined : eq(saveReactions.line, line)))
     .returning({ id: saveReactions.inspirationId });
   return rows.length > 0;
 }

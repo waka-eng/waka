@@ -816,6 +816,33 @@ describe('a line that landed after they moved on (founder, 2026-11-28)', () => {
     expect((await p.app.request('/api/inspirations/reactions/unsaid?today=yesterday')).status).toBe(400);
   });
 
+  /* Review, 2026-12-28: the newest thought asked, so the older statement waited behind it for a week. */
+  it('opens a later day on a statement, looking past a newer thought that asks, and on that one only when nothing is stated', async () => {
+    const p = await person(), today = hoursAgo(1);
+    const states = await reacted(p, 'A studio with one chair.', 'One chair in a studio is a promise to work alone.', hoursAgo(60));
+    const asked: string[] = [];
+    for (let at = 0; at < 6; at += 1) asked.push(await reacted(p, `A garden of herbs, bed ${'abcdef'[at]}.`, `What if the garden of herbs in bed ${'abcdef'[at]} were a kitchen?`, hoursAgo(50 - at)));
+    expect(await unsaid(p, today)).toMatchObject({ inspirationId: states, before: true });
+    await said(p, states); await t.sql`UPDATE save_reactions SET shown_at=${hoursAgo(20)}::timestamptz WHERE inspiration_id=${states}`;
+    expect(await unsaid(p, today)).toMatchObject({ inspirationId: asked.at(-1), before: true });
+  });
+
+  /* Review, 2026-12-28: a page that gave up looking showed the earlier save alone, and its report marked the line written since. */
+  it('marks a line said only when it is what was on the screen, and takes an older page at its word', async () => {
+    const p = await person(), line = 'One chair in a studio is a promise to work alone.';
+    const id = await reacted(p, 'A studio with one chair.', line, hoursAgo(2));
+    const report = async (body: object) => await (await p.app.request(`/api/inspirations/${id}/reaction/said`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
+    expect(await report({ shown: null })).toEqual({ said: false });
+    expect(await report({ shown: 'Another line.' })).toEqual({ said: false });
+    expect(await t.sql`SELECT 1 FROM save_moments WHERE inspiration_id=${id} AND shown_at IS NOT NULL`, 'counted as shown').toHaveLength(0);
+    expect(await unsaid(p), 'a line nobody saw was lost').toMatchObject({ inspirationId: id, thought: line });
+    expect(await report({ shown: line })).toEqual({ said: true });
+    expect(await unsaid(p)).toBeNull();
+    await t.sql`UPDATE save_reactions SET shown_at=NULL WHERE inspiration_id=${id}`;
+    expect(await report({}), 'a page of before this').toEqual({ said: true });
+    expect((await p.app.request(`/api/inspirations/${id}/reaction/said`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"shown":7}' })).status).toBe(400);
+  });
+
   it('keeps each person\'s lines their own', async () => {
     const p = await person(), q = await person(), earlier = await baker(q);
     const theirs = await reacted(q, 'A studio with one chair.', 'One chair in the studio, and the baker alone at the ovens.', hoursAgo(2), [earlier]);

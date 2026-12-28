@@ -38,7 +38,7 @@ import { EMBEDDING_2_SPACE } from './embedding-2-space.js';
 import { ensureInspirationEmbedding } from './inspiration-embeddings.js';
 import type { AuthEnv } from './middleware.js';
 import { enqueueSaveReaction } from './queue.js';
-import { CLOSE_SAVES_SHOWN } from './save-close.js';
+import { CLOSE_SAVES_SHOWN, readSaveMoment } from './save-close.js';
 import { loadSaveReactionInput, SAVE_REACTION_RECENT } from './save-reactions.js';
 
 type Span = { start: number; end: number; text: string };
@@ -338,6 +338,12 @@ describe('the moment after a save: a cheap check first, and three endings', () =
     expect(beside.outcome ?? null, 'one from this sitting is near, so it is not the first').toBeNull();
     expect(beside.link ?? null, 'and this sitting is never linked').toBeNull();
     expect((await p.moment(await p.save('빗물 저금통', '2027-01-26T12:12:00Z', 6))).outcome, 'really new, in the same sitting').toBe('first_of_kind');
+    /* One look through the vectors answers both (review, 2026-12-28). */
+    let scans = 0;
+    const counted = new Proxy(t.db as object, { get: (db, name) => { const held = Reflect.get(db, name) as unknown;
+      return name === 'select' ? (fields?: object) => { if (fields && 'inputHash' in fields) scans += 1; return (held as (f?: object) => unknown).call(db, fields); } : typeof held === 'function' ? held.bind(db) : held; } });
+    expect((await readSaveMoment(counted as never, p.profileId, sitting, null)).outcome).toBeNull();
+    expect(scans, 'the vectors were read twice for one answer').toBe(1);
     /* Somebody else's near save makes nobody's save less new. */
     const other = await person();
     expect((await other.moment(await other.save(POTTER, '2027-01-26T12:11:00Z', 3))).outcome).toBe('first_of_kind');

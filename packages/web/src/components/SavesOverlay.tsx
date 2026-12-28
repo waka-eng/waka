@@ -121,7 +121,7 @@ function towards(card: HTMLElement, from: DOMRect): string {
     background, an engine that skips it). */
 const LEAVE_SLACK_MS = 120;
 
-export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveChanged, locale, profileId, scope = null, ownerName, title, onNoteOpen, onBack, gesture = null, note: noteAddress, onNoteAddress, viewState, topRequest, onNewSave, onDrawn }: {
+export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveChanged, onNoteEdited, locale, profileId, scope = null, ownerName, title, onNoteOpen, onBack, gesture = null, note: noteAddress, onNoteAddress, viewState, topRequest, onNewSave, onDrawn }: {
   /** The person's seat, on their own archive only: an opened inspiration can be put in the cohort or taken out. */
   cohort?: { seat: CohortSeat; scope: ProfileStorageScope };
   /** What a line or a principle in an inspiration's drawing opens, and the chat its question begins. Only on the person's own. */
@@ -130,6 +130,8 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
   /** The server has confirmed a change to the live archive. */
   /** The saves changed on the server; `erased` is the one a delete just took. */
   onArchiveChanged?: (erased?: string) => void;
+  /** A note has new words on the server: what was said of the old ones may no longer hold. */
+  onNoteEdited?: (id: string) => void;
   topRequest?: number;
   /** The one step an empty list offers: the notepad, ready to write in.
       Absent for a list that is not the reader's own to add to. */
@@ -667,6 +669,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
     setSaveFailed(false);
     try {
       await updateInspiration(note.id, { text: words }, profileId ? { profile: profileId } : {});
+      onNoteEdited?.(note.id);
       clearEdit(note.id, revision);
       editRevision.current = null;
       if (!mounted.current) return;
@@ -680,7 +683,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
     } finally {
       if (mounted.current) setSaving(false);
     }
-  }, [draft, open, saving, stored, profileId, editConflict, clearEdit]);
+  }, [draft, open, saving, stored, profileId, editConflict, clearEdit, onNoteEdited]);
 
   /**
    * ═══ AND NOW THERE IS A SAVE TO PRESS, WITH THE NET STILL UNDER IT ═════
@@ -756,6 +759,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
     setSaveFailed(false);
     try {
       await updateInspiration(note.id, { text: words }, profileId ? { profile: profileId } : {});
+      onNoteEdited?.(note.id);
       clearEdit(note.id, revision);
       editRevision.current = null;
       if (!mounted.current) return;
@@ -775,7 +779,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
     } finally {
       if (mounted.current) setSaving(false);
     }
-  }, [draft, open, saving, stored, profileId, editConflict, clearEdit]);
+  }, [draft, open, saving, stored, profileId, editConflict, clearEdit, onNoteEdited]);
 
   /* Whether the address has left the open note since it first named it
      (see "WHETHER THE ADDRESS HAS LEFT THE OPEN NOTE" below). */

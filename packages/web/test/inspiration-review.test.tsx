@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** WHAT THIS MOCKS, AND WHY (gate G6): `lib/data` supplies the memory layers;
  * `lib/api` supplies review queues; `lib/api/inspiration-relevance` supplies
- * decisions/reloads; `lib/api/conversations` supplies the chat list a new
+ * decisions/reloads; `lib/api/principles` the person's principles; `lib/api/conversations` supplies the chat list a new
  * chat reads and owned opening projection (actual source proofs run in API tests); `lib/auth-context` supplies the viewer. They are server
  * boundaries whose reads and writes these controls must prove.
  * `helpers/render-home` and `helpers/canvas-stub` replace drawing and timing,
@@ -14,9 +14,11 @@ import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { listClaims, listHarvest, listInspirationReviews } from '../src/lib/api';
 import { readInspirationRelevance, reviewInspiration, type InspirationRelevance } from '../src/lib/api/inspiration-relevance';
 import { ApiError } from '../src/lib/api/http';
+import { fetchPrincipleRead } from '../src/lib/api/principles';
 
 vi.mock('../src/lib/api',async original=>({...await original<typeof import('../src/lib/api')>(),...apiMockFrom({inspirations:[]}),
   listClaims:vi.fn(),listHarvest:vi.fn(),listInspirationReviews:vi.fn()}));
+vi.mock('../src/lib/api/principles',async original=>({...await original<typeof import('../src/lib/api/principles')>(),fetchPrincipleRead:vi.fn(async()=>({principles:[],status:{phase:'ready',eligible:false}}))}));
 vi.mock('../src/lib/api/inspiration-relevance',async original=>({...await original<typeof import('../src/lib/api/inspiration-relevance')>(),reviewInspiration:vi.fn(),readInspirationRelevance:vi.fn()}));
 /* A new chat reads the chat list once (whether generation is on): answered
    here, so "Chat about this" opens a chat that can be reached. */
@@ -27,6 +29,7 @@ const original:InspirationRelevance={id:'66666666-6666-4666-8666-666666666666',t
 let world:MountedWorld;
 beforeAll(()=>{installCanvasStub();setViewport(390,844);(globalThis as {IS_REACT_ACT_ENVIRONMENT?:boolean}).IS_REACT_ACT_ENVIRONMENT=true;});
 beforeEach(()=>{
+  vi.mocked(fetchPrincipleRead).mockResolvedValue({principles:[],status:{phase:'ready',eligible:false}} as never);
   vi.mocked(prepareConversationOpening).mockResolvedValue({available:true,provenance:'application',quote:original.text,ask:'Does this still matter to you?',sources:[],binding:{version:1,locale:'en-US',kind:'source',source:{kind:'inspiration',id:original.id,hash:'synthetic-current-proof'},why:false,supports:[],question:'worldInspirationReviewQuestion',hash:'1'.repeat(64)}});
   vi.mocked(listHarvest).mockResolvedValue([]);vi.mocked(listClaims).mockResolvedValue({claims:[],more:false});
   vi.mocked(listInspirationReviews).mockResolvedValue([original]);vi.mocked(reviewInspiration).mockResolvedValue();
@@ -72,12 +75,19 @@ it('asks through the creature, glasses on only while it asks, even without signa
 /* 2026-12-28: a question does not leave while it is being thought about, so a
    principle is the line that goes back by itself here. */
 it('returns to top of mind a few seconds after a tap changed the bubble, and never takes a question away',async()=>{
-  world=await mountWorld();
+  vi.mocked(fetchPrincipleRead).mockResolvedValue({principles:[{id:'11111111-1111-4111-8111-111111111111',statement:'Mornings are for making.',status:'accepted',source:'authored',citedSignals:[],evidence:[]}],status:{phase:'ready',eligible:true}} as never);
+  world=await mountWorld();await settle();
+  const bubble=()=>world.container.querySelector('.jar-char-bubble')?.textContent??'',first=bubble();
+  const wait=async()=>{await act(async()=>{await new Promise(r=>setTimeout(r,6300));});await world.step(5);};
   await tapCreature();
   expect(world.container.querySelector('.jar-pick'),'the tap did not offer review').not.toBeNull();
-  await act(async()=>{await new Promise(r=>setTimeout(r,6300));});await world.step(5);
+  await wait();
   expect(world.container.querySelector('.jar-pick'),'the question left by itself').not.toBeNull();
-},15000);
+  await tapCreature();await settle();
+  expect(bubble()).toContain('Mornings are for making.');
+  await wait();
+  expect(bubble(),'it did not go back to the first line').toBe(first);
+},25000);
 it('shows nothing about review, and no glasses, when nothing waits',async()=>{
   vi.mocked(listInspirationReviews).mockResolvedValue([]);
   world=await mountWorld();

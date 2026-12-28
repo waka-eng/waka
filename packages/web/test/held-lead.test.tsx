@@ -167,3 +167,16 @@ it('opens a later day on the statement not read yet, and keeps it for that day',
   vi.setSystemTime(new Date(2026, 5, 3, 8)); expect(await open(), 'with nothing unread, the reading as it is written').toBe(OLD.body);
   expect(localStorage.getItem('waka:lines-read:profile-1')).not.toContain('places');
 });
+
+it('counts a line as read once the window is back for a moment, when it was put away before that', async () => {
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+  const see = (state: 'hidden' | 'visible') => act(async () => { visibility.mockReturnValue(state); document.dispatchEvent(new Event('visibilitychange')); });
+  const read = () => localStorage.getItem('waka:lines-read:profile-1');
+  try {
+    await act(async () => root.render(<Reader entries={[{ ...OLD, pinned: false, sortOrder: 0 } as unknown as Entry]} />));
+    await see('hidden'); await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+    expect(read(), 'read by nobody').toBeNull();
+    await see('visible'); await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
+    expect(read(), 'the wait never began again').toContain(lineMark(OLD.body));
+  } finally { visibility.mockRestore(); }
+});

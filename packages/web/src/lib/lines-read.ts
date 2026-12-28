@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 
 import { dayKey } from './archive-days';
 import { lineMark } from './line-mark';
-import { LINE_MET_MS } from './line-met';
+import { LINE_MET_MS, whenInFront } from './line-met';
 
 /**
  * ═══ WHICH LINES WERE READ, AND ON WHAT DAY (2026-12-28) ══════════════════
@@ -30,12 +30,10 @@ export function readBefore(scope: string, day: string): (body: string) => boolea
 export function useLineRead(scope: string | null, body: string | null): void {
   useEffect(() => {
     if (!scope || !body) return undefined;
-    const id = window.setTimeout(() => {
-      if (document.visibilityState === 'hidden') return;
+    return whenInFront(LINE_MET_MS, () => {
       const rows = stored(scope), mark = lineMark(body);
       if (rows.some(row => row[0] === mark)) return;
       try { localStorage.setItem(key(scope), JSON.stringify([...rows, [mark, dayKey(Date.now())]].slice(-KEPT))); } catch { /* the next day opens as this one did */ }
-    }, LINE_MET_MS);
-    return () => window.clearTimeout(id);
+    });
   }, [scope, body]);
 }

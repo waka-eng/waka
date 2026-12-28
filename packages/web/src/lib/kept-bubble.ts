@@ -156,6 +156,11 @@ export function comesToMind(save: CloseSave, kept: boolean, locale: SupportedLoc
 }
 const EXCERPT = 60;
 
+/** The stored words that were on the screen, for the server to compare with what
+    it holds: null for an earlier save alone, or that there is nothing like it. */
+export const momentShown = (moment: SavedMoment) => moment.kind === 'thought' ? moment.line : moment.kind === 'link' ? moment.why
+  : moment.kind === 'ask' ? moment.ask.question : null;
+
 /** The words WAKA said, for the one place that must know them again: what was
     said once is not said twice, here or by the line after it. */
 export const momentSays = (moment: SavedMoment) => moment.kind === 'thought' ? moment.line : moment.kind === 'link' ? moment.why ?? moment.save.id

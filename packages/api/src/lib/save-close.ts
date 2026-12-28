@@ -21,7 +21,7 @@ import { onlyLinkTitle, saveExcerpt, saveExcerptSource, saysNothing } from './sa
 import { lineOverEarlier, linkStands, thoughtHolds } from './save-thought.js';
 import { countEarlierSaves, readSaveReaction } from './save-reactions.js';
 import { eachOnce, litPair, oneWord, type LitSource, type LitSpan } from './shared-words.js';
-import { findRelatedInspirations } from './signal-derivation.js';
+import { findRelatedEachSide, findRelatedInspirations } from './signal-derivation.js';
 
 type Db = ReturnType<typeof getDb>;
 
@@ -66,7 +66,7 @@ export async function readCloseSaves(db: Db, profileId: string, inspirationId: s
     () => placeByMeaning(db, profileId, inspirationId), () => amongFirst(db, profileId, inspirationId));
   if (!own) return { saves: [], own: null };
   const cited = reaction?.connectsTo ?? [];
-  const ids = [...new Set([...cited, ...await nearestTo(db, profileId, inspirationId, own.createdAt, ground) ?? []])];
+  const ids = [...new Set([...cited, ...await nearest(db, profileId, inspirationId, own.createdAt, ground) ?? []])];
   if (!ids.length) return { saves: [], own: null };
   const [materials, photos] = await together(() => loadSaveMaterials(db, profileId, [inspirationId, ...ids]), () => firstPhotos(db, profileId, ids));
   const opened = materials.get(inspirationId);
@@ -164,10 +164,17 @@ export async function readSaveLink(db: Db, profileId: string, inspirationId: str
   return save && why ? { save: lit(own, earlier, save, why), why, own: { words: shownWords(own) } } : null;
 }
 
+/** The stored words a save's line would be shown as now: the line over an earlier
+    save, else the thought alone, else the open question. Null: none of it stands. */
+export async function saysNow(db: Db, profileId: string, inspirationId: string, reaction: { line: string; connectsTo: readonly string[]; ask: { question: string } | null }): Promise<string | null> {
+  return (await readSaveLink(db, profileId, inspirationId, reaction))?.why ?? await standingThought(db, profileId, inspirationId, reaction) ?? reaction.ask?.question ?? null;
+}
+
 /** Earlier saves nearest this one by stored vectors, strongest first; null
     while this save's own vector is not made yet. */
-export async function nearest(db: Db, profileId: string, inspirationId: string, savedBefore: Date): Promise<string[] | null> {
-  return nearestTo(db, profileId, inspirationId, savedBefore, await placeByMeaning(db, profileId, inspirationId));
+export async function nearest(db: Db, profileId: string, inspirationId: string, savedBefore: Date, ground?: Awaited<ReturnType<typeof placeByMeaning>>): Promise<string[] | null> {
+  const { policy, vector } = ground ?? await placeByMeaning(db, profileId, inspirationId);
+  return vector ? (await findRelatedInspirations(db, { profileId, inspirationId, embedding: vector.embedding, model: vector.model, policy, savedBefore })).map((row) => row.id) : null;
 }
 /** What a nearest search starts from: the profile's policy, and this save's own vector in its space. */
 async function placeByMeaning(db: Db, profileId: string, inspirationId: string) {
@@ -175,10 +182,6 @@ async function placeByMeaning(db: Db, profileId: string, inspirationId: string) 
     .where(and(eq(inspirationEmbeddings.profileId, profileId), eq(inspirationEmbeddings.inspirationId, inspirationId),
       eq(inspirationEmbeddings.inputScope, 'personal'))));
   return { policy, vector: vectors.find((row) => row.model === policy.activeSpace) };
-}
-async function nearestTo(db: Db, profileId: string, inspirationId: string, savedBefore: Date | undefined, { policy, vector }: Awaited<ReturnType<typeof placeByMeaning>>): Promise<string[] | null> {
-  if (!vector) return null;
-  return (await findRelatedInspirations(db, { profileId, inspirationId, embedding: vector.embedding, model: vector.model, policy, ...(savedBefore ? { savedBefore } : {}) })).map((row) => row.id);
 }
 
 /**
@@ -210,20 +213,23 @@ export async function readLinkCandidates(db: Db, profileId: string, inspirationI
  * looking ends in if no line stands (`link_only`), with whether it keeps a
  * promise. Stored vectors and the two saves' own words; no model.
  */
-export interface Looking { candidates: CloseSave[] | null; own: OwnShown | null; link: { save: CloseSave; why: null; keptPromise?: true } | null }
+export interface Looking { candidates: CloseSave[] | null; own: OwnShown | null; link: { save: CloseSave; why: null; keptPromise?: true } | null;
+  /** Something of theirs is near it, this sitting's included, shown or not: among the newest five hundred the scan reads. */ near: boolean }
 
 export async function readLooking(db: Db, profileId: string, inspirationId: string): Promise<Looking> {
-  const nothing = (candidates: CloseSave[] | null): Looking => ({ candidates, own: null, link: null });
+  const nothing = (candidates: CloseSave[] | null, near = false): Looking => ({ candidates, own: null, link: null, near });
   const [[own], ground, mine] = await together(() => inMemory(db, profileId, inspirationId), () => placeByMeaning(db, profileId, inspirationId),
     () => loadSaveMaterials(db, profileId, [inspirationId]));
   if (!own) return nothing(null);
   const made = mine.get(inspirationId);
   if (!made || saysNothing(made)) return nothing(null);
-  /* Cut in the scan, so a run of saves from this sitting cannot crowd every
-     earlier one out of the nearest few. */
-  const ids = await nearestTo(db, profileId, inspirationId, new Date(own.createdAt.getTime() - SAME_SITTING_MINUTES * 60_000 + 1), ground);
-  if (!ids) return nothing(null);
-  if (!ids.length) return nothing([]);
+  const { policy, vector } = ground;
+  if (!vector) return nothing(null);
+  /* Each side has its own few, so a run of saves from this sitting cannot
+     crowd every earlier one out of the nearest. */
+  const { before, since } = await findRelatedEachSide(db, { profileId, inspirationId, embedding: vector.embedding, model: vector.model, policy }, new Date(own.createdAt.getTime() - SAME_SITTING_MINUTES * 60_000 + 1));
+  const ids = before.map((row) => row.id), near = before.length + since.length > 0;
+  if (!ids.length) return nothing([], near);
   const [materials, photos] = await Promise.all([loadSaveMaterials(db, profileId, ids), firstPhotos(db, profileId, ids)]);
   const candidates = eachOnce(ids.flatMap((id, at) => {
     const save = materials.get(id), tier = save ? linkTier({ savedAt: save.createdAt, sharesSignal: null }, own.createdAt) : null;
@@ -231,8 +237,8 @@ export async function readLooking(db: Db, profileId: string, inspirationId: stri
     return shown ? [{ shown: lit(made, save!, shown, null), tier: tier!, at }] : [];
   }).sort((a, b) => a.tier - b.tier || a.at - b.at), (row) => wordsAlone(row.shown)).slice(0, CLOSE_SAVES_SHOWN).map((row) => row.shown);
   const first = candidates[0];
-  if (!first) return nothing(candidates);
-  return { candidates, own: { words: shownWords(made) },
+  if (!first) return nothing(candidates, near);
+  return { candidates, near, own: { words: shownWords(made) },
     link: { save: first, why: null, ...(await promiseKept(db, profileId, inspirationId, first.id) ? { keptPromise: true as const } : {}) } };
 }
 
@@ -245,8 +251,8 @@ export async function readLooking(db: Db, profileId: string, inspirationId: stri
  *                   model said nothing usable, or was never reached): it is
  *                   really the nearest, and the person judges with their
  *                   own eyes;
- *   first_of_kind   nothing like it among all their saves, this sitting's
- *                   too: said plainly, as a beginning;
+ *   first_of_kind   nothing like it among their newest saves, this sitting's
+ *                   too (`findRelatedEachSide`): said plainly, as a beginning;
  *   null            its meaning was never read, it says too little to be a
  *                   kind of anything, or only this sitting holds one like
  *                   it: nothing can be said.
@@ -274,10 +280,10 @@ export async function readSaveMoment(db: Db, profileId: string, inspirationId: s
   /* THE LOOKING LEFT OUT THIS SITTING, SO IT CANNOT SAY "NOTHING LIKE THIS YET"
      (2026-12-28, walking a new student's first minutes: two thoughts on one
      thing, ten minutes apart, and the second was called the first of its kind).
-     Every other save in memory is asked once more, here only. One made this
-     sitting is still never shown as a link: there is just nothing to say. */
-  const near = await nearestTo(db, profileId, inspirationId, undefined, await placeByMeaning(db, profileId, inspirationId));
-  return { outcome: near?.length ? null : 'first_of_kind', link: null };
+     The same scan saw this sitting's too (the newest five hundred of theirs, as
+     every search here). One made this sitting is still never shown as a link:
+     there is just nothing to say. */
+  return { outcome: looking.near ? null : 'first_of_kind', link: null };
 }
 
 /**

@@ -32,8 +32,8 @@
  * options, while it is open; never beside a link (one thing). POST
  * /:id/reaction/answer {pick} answers it.
  *
- * POST /:id/reaction/said — what the moment came to was shown. Marks the
- * stored line said, and counts the outcome (`save_moment`, no ids).
+ * POST /:id/reaction/said {shown?} — what the moment came to was shown. Marks
+ * the stored line said when that is what `shown` holds (or it is not sent), and counts the outcome (`save_moment`, no ids).
  * POST /:id/reaction/opened — the person pressed the earlier save. Counted
  * the same way, with the outcome it was shown under. Both are also kept for
  * the save (`save_moments`, `lib/save-moment.ts`): the outcome, the earlier
@@ -61,7 +61,7 @@ import type { AuthEnv } from "../lib/middleware.js";
 import { markReactionAnswered, markReactionSaid, pickedAnswer, readSaveReaction, readUnsaidReactions } from "../lib/save-reactions.js";
 import { readReactionAsks } from "../lib/chat-openings.js";
 import { recordSaveMoment } from "../lib/save-moment.js";
-import { readCloseSaves, readLooking, readSaveLink, readSaveMoment, standingThought, type SaveMomentOutcome } from "../lib/save-close.js";
+import { readCloseSaves, readLooking, readSaveLink, readSaveMoment, saysNow, standingThought, type SaveMomentOutcome } from "../lib/save-close.js";
 import { together } from "../lib/together.js";
 import { emitOperationalMetric } from "../lib/operational-metrics.js";
 import { reflectionSelection, serializeReflection } from "./inspirations-serialization.js";
@@ -100,10 +100,19 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
     const db = getDatabase();
     const target = await resolveTargetProfile(db, c.get("session"), query.data.profile, "write");
     if (!target.ok) return c.json(target.body, target.status);
+    const body = z.object({ shown: z.string().max(2_000).nullable().optional() }).safeParse(await c.req.json().catch(() => ({})) ?? {});
+    if (!body.success) return c.json({ error: "Invalid request" }, 400);
     const id = idCheck.data.toLowerCase();
     const [own] = await db.select({ id: inspirations.id }).from(inspirations).where(and(eq(inspirations.profileId, target.profileId), eq(inspirations.id, id))).limit(1);
     if (!own) return c.json({ said: false }, 200);
-    const said = await markReactionSaid(db, target.profileId, id);
+    /* ONLY WHAT WAS ON THE SCREEN IS SAID (review, 2026-12-28): a page that gave
+       up looking shows the earlier save alone, and its report marked a line
+       written since, which nobody had seen. `shown` is absent from a page of
+       before this, whose report is taken as it was. */
+    const { shown } = body.data, stored = shown === undefined ? null : await readSaveReaction(db, target.profileId, id);
+    const now = stored ? await saysNow(db, target.profileId, id, stored) : null;
+    if (now !== null && now !== shown) return c.json({ said: false }, 200);
+    const said = await markReactionSaid(db, target.profileId, id, stored?.line);
     const moment = await recordSaveMoment(db, target.profileId, id, 'shown');
     if (moment.outcome) countSaveMoment('shown', moment.outcome);
     return c.json({ said }, 200);
