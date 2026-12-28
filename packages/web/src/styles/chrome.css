@@ -1862,6 +1862,8 @@ body:has(.jar-seek:is(.jar-thing-share, .jar-principle-share)) .waka-surface-foo
    failed draw the field scrolls: all of it can be seen, to know what to cut. */
 .jar-thing-share .jar-share-inline.jar-share-inline--live { overflow:auto; }
 .jar-share-card--blank { background:var(--w-ground); }
+/* What it says while there is no picture yet, or none came (`PairShare`), in the middle of the picture's place. */
+.jar-share-card--blank > p { position:absolute; inset:0; margin:0; display:grid; place-content:center; justify-items:center; gap:var(--sp-12); text-align:center; }
 .jar-share-hint-line { display:flex; justify-content:center; align-items:center; gap:var(--sp-8); margin:0; min-height:var(--sp-24); text-align:center; }
 .jar-share-hint-line .jar-share-link { min-height:0; padding:0; font-size:var(--t-meta); }
 .jar-thing-share footer { border-top:0; padding-top:0; justify-content:center; }
