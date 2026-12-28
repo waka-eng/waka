@@ -1658,8 +1658,9 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
 
                 {/* WHAT IT BECAME: its line, the saves it is close to and the
                     readings it feeds (`SaveBecame`). Its saves open in place
-                    only while no unsaved word could be left behind. */}
-                {loaded ? <SaveBecame id={open.id} profileId={profileId ?? null} locale={locale}
+                    only while no unsaved word could be left behind. Its reads
+                    begin with the press; it stands once the words do. */}
+                {!stored?.failed ? <SaveBecame stands={loaded} id={open.id} profileId={profileId ?? null} locale={locale}
                   pictures={onDrawn ? { open: onDrawn.open, ask: (sentence, question) => onDrawn.ask({ id: open.id, text: (stored?.text ?? "").trim(), sentence, question }) } : undefined}
                   onOpen={saving || draft.trim() !== (stored?.text ?? "").trim() ? undefined : toConnected} /> : null}
 

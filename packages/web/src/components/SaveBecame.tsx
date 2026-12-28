@@ -146,15 +146,19 @@ export function SavedMoment({ id, profileId, locale, people, onStands }: {
  * `onOpen` is absent while the open note has unsaved words, so a press can
  * never leave them behind; the saves then read as words, not links.
  *
+ * `stands` is false while the page's own words are still on their way: the
+ * reads start with the press, beside the read of the words, and nothing shows
+ * until the words stand, so nothing moves under them (2026-12-28).
+ *
  * With `follow` (Back to you) the earlier save opens on its own page, and
  * WAKA's question about the save can be answered in one press or in their own
  * words (never beside an earlier save: one thing). An unanswered question costs nothing. What a save says the moment it
  * is made is `SavedMoment`, below.
  */
-export function SaveBecame({ id, profileId, locale, onOpen, follow = false, asks = true, pictures }: { id: string; profileId: string | null; locale: SupportedLocale; onOpen?: (id: string) => void; follow?: boolean; /** False while something else on the page asks. */ asks?: boolean;
+export function SaveBecame({ id, profileId, locale, onOpen, follow = false, asks = true, stands = true, pictures }: { id: string; profileId: string | null; locale: SupportedLocale; onOpen?: (id: string) => void; follow?: boolean; /** False while something else on the page asks. */ asks?: boolean; /** False while the page's own words are not there yet. */ stands?: boolean;
   /** Their own page of it: what a line or a principle in the drawing opens, and the chat its question begins. */ pictures?: { open?: (from: DrawnFrom) => void; ask?: (sentence: string, question: string) => void } }) {
   const { read } = useBecame(id, profileId, false);
-  const drawn = useSaveDrawing(id, Boolean(pictures) && !follow);
+  const drawn = useSaveDrawing(id, Boolean(pictures) && !follow, stands);
   const drawing = useMemo(() => drawn.drawing && drawable(drawn.drawing.spec, new Map(drawn.drawing.from.map(row => [row.thing, row.kind]))) ? drawn.drawing : null, [drawn.drawing]);
   /* Who else is read on its own, so the line and the readings never wait on it. */
   const [whoElse, setWhoElse] = useState<{ id: string; people: ApiWhoElsePerson[] } | null>(null);
@@ -168,7 +172,7 @@ export function SaveBecame({ id, profileId, locale, onOpen, follow = false, asks
     return () => controller.abort();
   }, [id, profileId]);
   const who = whoElse?.id === id ? whoElse.people : [];
-  if (!read || (!drawing && !drawn.making && !read.link && !read.thought && !read.close.length && !who.length && !(follow && asks && read.ask))) return null;
+  if (!stands || !read || (!drawing && !drawn.making && !read.link && !read.thought && !read.close.length && !who.length && !(follow && asks && read.ask))) return null;
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const { link } = read;
   /* On an opened save an earlier one with nothing said about it is one of the close ones. */
