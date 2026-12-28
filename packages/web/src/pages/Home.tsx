@@ -11387,7 +11387,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           {!(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && companionPrompt === 'principles' ? (
             <div className="jar-char-bubble" data-invites="star" data-jar-chrome="1" data-jar-interactive="1">
               <span className="jar-char-bubble-body">
-                <span className="jar-char-bubble-reading" role="status"><BreathWords text={say('worldCompanionPrinciplesPrompt')} /></span>
+                <span className="jar-char-bubble-reading" role="status"><BreathWords text={formatMessage(locale, 'worldCompanionPrinciplesPrompt', { statement: principles[0]!.statement })} /></span>
                 <span className="jar-char-bubble-acts">
                   <button type="button" className="jar-char-bubble-act" onClick={toPrinciples}>{say('worldBubbleSeeAll')}</button>
                 </span>

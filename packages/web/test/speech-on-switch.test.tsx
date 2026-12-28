@@ -249,7 +249,7 @@ it('cycles through other prompts without repeating already-seen activity', async
   world = await mountWorld(FACTS); await settle();
   const tap = async () => { await act(async () => { press()!.click(); }); await settle(); };
   await tap(); expect(speech()).toBe('You kept one memory today.');
-  await tap(); expect(speech()).toBe('Which principles are guiding you lately?');
+  await tap(); expect(speech()).toBe('“Choose what you can undo.” Is that how you’re choosing lately?');
   await tap(); expect(speech()).toBeNull();
   await tap(); expect(speech()).toBe('Want to chat about what’s on your mind?');
   vi.mocked(fetchTheWeather).mockResolvedValue({ ...WEATHER, days: [{ ...WEATHER.days[0]!, sentences: [
@@ -279,7 +279,7 @@ it('drops a pending activity response after another tap selects principles', asy
   world = await mountWorld(FACTS); await settle();
   await act(async () => { press()!.click(); });
   await act(async () => { press()!.click(); });
-  expect(speech()).toBe('Which principles are guiding you lately?');
+  expect(speech()).toBe('“Choose what you can undo.” Is that how you’re choosing lately?');
   await act(async () => { answer(WEATHER); await vi.advanceTimersByTimeAsync(400); });
-  expect(speech()).toBe('Which principles are guiding you lately?');
+  expect(speech()).toBe('“Choose what you can undo.” Is that how you’re choosing lately?');
 });
