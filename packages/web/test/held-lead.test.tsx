@@ -14,7 +14,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { LEAD_GLOW_MS, LEAD_OWN_MOVE_MS, lineMark, useHeldLead, useLeadGlow } from '../src/lib/held-lead';
+import { LEAD_AWAY_MS, LEAD_GLOW_MS, LEAD_OWN_MOVE_MS, LEAD_RETURN_MS, lineMark, useHeldLead, useLeadGlow } from '../src/lib/held-lead';
 
 type Line = { id: string; body: string };
 function Bubble({ lead, away = false, moving = false }: { lead: Line | null; away?: boolean; moving?: boolean }) {
@@ -58,6 +58,26 @@ it('shows the new line when the window was hidden and is come back to', async ()
   visibility.mockReturnValue('visible'); await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
   expect(line().textContent).toBe(NEW.body);
   visibility.mockRestore();
+});
+
+it('after a long time away a line that lands a moment later still takes its place; after a glance away, or later, it waits', async () => {
+  const visibility = vi.spyOn(document, 'visibilityState', 'get');
+  const see = (state: 'hidden' | 'visible') => act(async () => { visibility.mockReturnValue(state); document.dispatchEvent(new Event('visibilitychange')); });
+  const awayFor = async (ms: number) => { await see('hidden'); await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); await see('visible'); };
+  try {
+    await show({ lead: OLD });
+    await awayFor(5_000);
+    await show({ lead: NEW });
+    expect(line().textContent, 'a glance away let the sentence change').toBe(OLD.body);
+    await show({ lead: OLD });
+    await awayFor(LEAD_AWAY_MS + 1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(LEAD_RETURN_MS - 1_000); });
+    await show({ lead: NEW });
+    expect(line().textContent, 'an open tab kept the old line').toBe(NEW.body);
+    await act(async () => { await vi.advanceTimersByTimeAsync(LEAD_RETURN_MS); });
+    await show({ lead: { id: 'e3', body: 'A third line.' } });
+    expect(line().textContent).toBe(NEW.body);
+  } finally { visibility.mockRestore(); }
 });
 
 it('shows at once what the person changed themselves, and a first line or a reworded same entry', async () => {
