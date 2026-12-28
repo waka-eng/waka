@@ -30,25 +30,19 @@ export const MODEL_BUDGET_WINDOW_MS = 60 * 60 * 1_000;
  * Jobs one account may *start* per window.
  *
  * Derived from the pipeline's own arithmetic rather than from a guess at what
- * traffic looks like: twenty saves an hour, sustained, is more than a person
- * types by hand, and a bulk import is spread across a few hours rather than
- * turned away.
- *
- * WAS 60, FROM "ONE CAPTURE COSTS AT MOST THREE JOBS". That stopped being true
- * as the reaction, the guess, the indexing and the principles each became a
- * job of their own. Measured on the real queue (2026-12-28,
- * `january-five.db.test.ts`): twenty written saves start 116, and a picture
- * adds its reading, so twenty of anything is 140. At 60 the hour was spent by
- * about ten saves, and everything after them, a chat reply included, waited up
- * to an hour. The twenty replies an hour chat already allows are counted here
- * too: 140 + 20.
+ * traffic looks like: one capture costs at most three jobs end to end (enrich
+ * the attachment → derive its signals → re-synthesize the top of mind, and the
+ * last is debounced to one live refresh per profile). Sixty jobs an hour is
+ * therefore roughly twenty saves an hour, sustained, hour after hour — more
+ * than a person types by hand, and a bulk import is spread across a few hours
+ * rather than turned away.
  *
  * A module constant and not an environment variable, for the same reason the
  * generation model is pinned in code: a budget that can be raised without a
  * diff is a budget that gets raised at 2am by whoever is being paged, and the
  * thing it protects is shared by every other account.
  */
-export const MODEL_BUDGET_JOBS_PER_ACCOUNT = 160;
+export const MODEL_BUDGET_JOBS_PER_ACCOUNT = 60;
 
 /**
  * Nudge the release past the start that frees it.

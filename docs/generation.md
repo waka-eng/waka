@@ -3151,7 +3151,7 @@ model against treating it as instructions.
 | Constant | Value | One line |
 |---|---|---|
 | `MODEL_BUDGET_WINDOW_MS` | 3600000 | The sliding window every count is taken over (1 hour) |
-| `MODEL_BUDGET_JOBS_PER_ACCOUNT` | 160 | Job **starts** one account may take per window: twenty saves an hour at seven starts each, and twenty chat replies — see below for what a start is, and is not. Was 60, from when a save started three |
+| `MODEL_BUDGET_JOBS_PER_ACCOUNT` | 60 | Job **starts** one account may take per window — see below for what a start is, and is not |
 | `MODEL_BUDGET_RELEASE_MARGIN_MS` | 1000 | Nudge past the start that frees a slot, so a wake-up cannot re-read the same boundary |
 | `COHORT_SPEND_RECHECK_MS` | 3600000 | At a cohort's or a student's monthly ceiling, how long model jobs wait before the queue looks again (1 hour). The ceilings are `COHORT_MODEL_CEILING_USD` in the same file, only with `WAKA_COHORTS=1`; saves are always kept |
 
@@ -3176,7 +3176,7 @@ flat: if it spends the key, it is a row in `background_jobs` — and
 `packages/api/src/routes/model-spend-stays-on-the-queue.test.ts` fails the
 build if a handler ever reaches a model entry point again.
 
-**What 160 starts actually bounds**, stated precisely, because a protection
+**What 60 starts actually bounds**, stated precisely, because a protection
 believed to be stronger than it is protects nothing:
 
 - **A recorded claim, not one mutable row.** Migration 0082 adds

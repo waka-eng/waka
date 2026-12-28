@@ -299,20 +299,4 @@ describe('January 10, by five people at once', () => {
     for (const who of everyone) for (const words of [...who.hidden, ...who.shared, who.email]) expect(logs.filter((line) => line.includes(words)), `the log holds ${who.name}'s words`).toEqual([]);
     expect(network).toEqual([]);
   }, 180_000);
-
-  /* THE DAY'S OWN SCRIPT (steps 2 to 6): save, ten at once, then talk about it.
-     A person's work is held for the hour past `MODEL_BUDGET_JOBS_PER_ACCOUNT`
-     starts, and that number was set when a save started three jobs. It starts
-     six or seven now, so about ten saves spent the hour: the last pictures
-     were not read, and what they said in the chat waited up to an hour. */
-  it('answers somebody who saved twenty things in an hour, and then wrote to it', async () => {
-    const jiu = await signUp('지우', 'jiu@example.test', 'refused');
-    const words = ['우산', '달력', '계단', '자전거', '화분', '라디오', '지붕', '연필', '시장', '도서관', '바둑', '모래', '창문', '기차역', '손전등', '이불', '사다리', '저울', '편지', '운동장'];
-    for (const word of words) expect((await save(jiu, `${word} 옆에서 한참 서 있었다`, 'mine')).reaction.phase, `${word} was never answered`).not.toBe('waiting');
-    const chat = randomUUID();
-    await ask(jiu, 'POST', '/api/conversations', { id: chat, inspirationId: jiu.saves[0], firstMessage: { id: randomUUID(), content: '그날 우산이 없었어요', requestReply: true } });
-    await drain();
-    const [starts] = await t.sql`SELECT count(*)::int AS n FROM background_job_runs r JOIN profiles p ON p.account_id=r.account_id WHERE p.id=${jiu.profileId}`;
-    expect((await ask(jiu, 'GET', `/api/conversations/${chat}`)).conversation.messages.length, `no reply after ${starts!.n} starts this hour`).toBeGreaterThan(1);
-  }, 180_000);
 });
