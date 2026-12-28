@@ -63,7 +63,7 @@ export const JOURNEY_STEPS: readonly JourneyStep[] = [
   { key: "linking_save", step: "A save that links back to an earlier one", spends: ["one save", "the next questions, if any"],
     gates: "`judgeSaveLink` (never a newer save, itself, or the same sitting); the promise is kept once" },
   { key: "refresh", step: "A top of mind refresh the person asks for", spends: READING_AND_AFTER,
-    gates: "`findLeadCollision` chooses the pair; `ground_save_ids` stored; `leadCarriesEachSave`" },
+    gates: "`findLeadCollision` offers a pair; the writer names the saves (`leadSaveIds`), code checks them and stores `ground_save_ids`; `lineBarIssue` and `LINE_FLOOR` (3)" },
   { key: "not_quite", step: "\"Not quite\", with their own words", spends: READING_AND_AFTER,
     gates: "`loadPersonAnswers`: the pair is shown to the writer as you wrote / they answered" },
   { key: "dismiss", step: "Dismissing the line on the home screen", spends: READING_AND_AFTER,

@@ -11,7 +11,12 @@
  * weeks), or with an older save that sits near it by meaning and
  * came back after going quiet (`save-echoes.ts`). The line passes `gateSaveReaction` or is not kept.
  *
- * WHAT IS SHOWN IS THE LINK, OR NOTHING (founder, 2026-12-26; `save-link.ts`).
+ * THE THOUGHT FIRST (founder, 2026-12-28), replacing "the link, or nothing"
+ * of 2026-12-26: a line that passed its gates and the line bar and joins this
+ * save to an earlier one is stored and shown over that earlier save. The rest
+ * of this paragraph is what happens when there is none.
+ *
+ * THE LINK (founder, 2026-12-26; `save-link.ts`).
  * The same call may offer up to two earlier saves that connect with this
  * one, each with one line saying what the two hold in common. Code decides
  * whether one stands (`chooseSaveLink`). When one does, the stored line IS
@@ -43,7 +48,8 @@ import type { ModelProvider, SaveReactionInput, SaveReactionResult } from './mod
 import { loadSaveMaterials, renderSaveMaterial, type SaveMaterial } from './save-material.js';
 import { saveExcerpt, saveGround, saveVoice } from './save-reaction-material.js';
 import { gateStance } from './save-stance.js';
-import { gateSaveReactionAsk, judgeSaveReaction } from './save-reaction-gates.js';
+import { gateSaveReactionAsk, judgeSaveReaction, TIME_APART, type GatedSaveReaction, type SaveReactionRefusal } from './save-reaction-gates.js';
+import { lineBarIssue } from './line-bar.js';
 import { askWithheld, ASK } from './save-ask-budget.js';
 import { chooseSaveLink, type SaveLinkCandidate } from './save-link.js';
 import { seasonWords } from './seasons.js';
@@ -210,7 +216,18 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
       return 'failed';
     }
   }
-  const judge = (answer: typeof result) => judgeSaveReaction(answer, { ground: loaded.ground, voice: loaded.voice, preferredLocale: loaded.input.preferredLocale, recent: loaded.input.recent, echoes: loaded.input.echoes, earlierCount: loaded.input.earlierCount });
+  const judge = (answer: typeof result): GatedSaveReaction | { refused: SaveReactionRefusal | 'weak_line' } => {
+    const gated = judgeOwnRules(answer);
+    if ('refused' in gated) return gated;
+    /* AND THE BAR EVERY LINE IS HELD TO (`line-bar.ts`, founder,
+       2026-12-28): how it was saved, a chat offered in place of a thought,
+       a sentence for anyone's saves, a verdict. Its anchor already proves it
+       names something of this save. */
+    const issue = lineBarIssue(gated.line, [{ id: input.inspirationId, texts: [loaded.ground] }]);
+    if (TIME_APART.test(gated.line) && !TIME_APART.test(loaded.ground)) return { refused: 'weak_line' };
+    return issue && ['surface', 'invitation', 'template', 'verdict'].includes(issue) ? { refused: 'weak_line' } : gated;
+  };
+  const judgeOwnRules = (answer: typeof result) => judgeSaveReaction(answer, { ground: loaded.ground, voice: loaded.voice, preferredLocale: loaded.input.preferredLocale, recent: loaded.input.recent, echoes: loaded.input.echoes, earlierCount: loaded.input.earlierCount });
   /* THE LINK IS CHOSEN IN CODE (`save-link.ts`): every one offered is held
      to both saves' own words, and the best placed that stands is the one. */
   const choose = (answer: typeof result) => chooseSaveLink(answer.links, { ground: loaded.ground, voice: loaded.voice,
@@ -242,9 +259,16 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
   }
   /* Where it stood and whether it was near by meaning, never which save. */
   if (link) console.info('[save-reaction] a link stands', { tier: link.tier, near: link.near });
-  /* ONE THING: a link, or the question, never both. A question rides on a
-     line that stands, or is not asked at all. */
-  const gatedAsk = link || 'refused' in gated ? null : gateSaveReactionAsk(result.ask, { ground: loaded.ground, line: gated.line, anchor: result.anchor });
+  /* THE THOUGHT COMES FIRST (founder, 2026-12-28, of a bubble that said only
+     "Saved": WAKA has to bring the thought). A reaction that passed and joins
+     this save to an earlier one is what is said, over the line that names
+     what the two have in common. One about this save alone is stored when no
+     link stands. */
+  const thought = 'refused' in gated ? null : gated;
+  const thoughtJoins = Boolean(thought?.connectsTo.length);
+  /* ONE THING: an earlier save, or the question, never both. A question rides
+     on a line that stands, or is not asked at all. */
+  const gatedAsk = link || thoughtJoins || 'refused' in gated ? null : gateSaveReactionAsk(result.ask, { ground: loaded.ground, line: gated.line, anchor: result.anchor });
   /* And only as often as code allows (`save-ask-budget.ts`). */
   const withheld = gatedAsk ? askWithheld(input.inspirationId, loaded.savedAt, await readAskHistory(db, input.profileId, input.inspirationId, loaded.savedAt)) : null;
   const ask = withheld ? null : gatedAsk;
@@ -255,11 +279,10 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
   const why = result.why && result.why.length >= 8 && result.why.length <= 200 && result.why.trim().split(/\s+/).length >= 4 ? result.why.trim() : null;
   /* What the save is to them, held to their own words (`save-stance.ts`). */
   const stance = gateStance(result.stance, loaded.voice);
-  /* What is stored: the link's line and the one save it is about, or the
-     reaction's own line with what it cited (never shown as it is: the read
-     holds it to the link's checks again, `readSaveLink`). */
-  const standing = 'refused' in gated ? null : gated;
-  const line = link ? link.line : standing!.line, cites = link ? [link.to] : standing!.connectsTo;
+  /* What is stored: the thought with the saves it joins, else the link's
+     line and the one save it is about, else the thought about this save
+     alone. The read judges it again (`readSaveLink`, `standingThought`). */
+  const line = link && !thoughtJoins ? link.line : thought!.line, cites = link && !thoughtJoins ? [link.to] : thought!.connectsTo;
   return db.transaction(async (tx) => {
     await input.beforeCommit?.(tx);
     /* The save it reacted to is still the save (its words, question,

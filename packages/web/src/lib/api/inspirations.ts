@@ -348,7 +348,7 @@ export type SaveLink = { save: CloseSave; why: string | null; keptPromise?: true
     `link.save.ownLit` and each candidate's `ownLit` index. */
 export type SaveReaction = { phase: "pending"; candidates?: CloseSave[]; link?: SaveLink | null; own?: OwnShown }
   | { phase: "none"; outcome?: SaveMomentOutcome | null; link?: SaveLink | null; own?: OwnShown }
-  | { phase: "ready"; outcome?: SaveMomentOutcome | null; link?: SaveLink | null; ask?: SaveReactionAsk | null; own?: OwnShown };
+  | { phase: "ready"; outcome?: SaveMomentOutcome | null; link?: SaveLink | null; /** WAKA's own thought about this save, when no earlier save carries a line (2026-12-28). */ thought?: string; ask?: SaveReactionAsk | null; own?: OwnShown };
 /** ONE QUESTION, OR NONE (founder, 2026-12-06): asked only when the readings
     of a save genuinely diverge, answered with one press. Null: nothing open. */
 export type SaveReactionAsk = { question: string; options: string[] };
@@ -406,7 +406,7 @@ export async function fetchSaveThemes(id: string, options: ProfileScoped = {}, s
 
 /** A line that landed after the person moved on: the newest not yet said
     (founder, 2026-11-28). `text` is the save's own words, maybe empty. */
-export type UnsaidReaction = { inspirationId: string; text: string; link?: SaveLink | null; ask?: SaveReactionAsk | null; own?: OwnShown };
+export type UnsaidReaction = { inspirationId: string; text: string; link?: SaveLink | null; thought?: string; ask?: SaveReactionAsk | null; own?: OwnShown };
 export async function fetchUnsaidReaction(options: ProfileScoped = {}, signal?: AbortSignal): Promise<UnsaidReaction | null> {
   return (await getJson<{ reaction: UnsaidReaction | null }>(apiPath(`/inspirations/reactions/unsaid${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), "Failed to read the reaction", signal)).reaction;
 }

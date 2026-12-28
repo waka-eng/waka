@@ -67,6 +67,9 @@ export function bubbleStayMs(input: { kept: boolean; waitingForWords: boolean; e
  *             that save had been the first of its kind, told it would be
  *             kept close, and this is the promise kept: the save arrives
  *             lit, and when no why stands the one line says so
+ *   thought   WAKA's own thought about what they just saved, alone (founder,
+ *             2026-12-28: WAKA brings the thought). It goes before an earlier
+ *             save with no line of its own, and before the question
  *   first     nothing like it: one plain line, a beginning and not a failure
  *   ask       no earlier save, and the one question
  *
@@ -76,6 +79,7 @@ export function bubbleStayMs(input: { kept: boolean; waitingForWords: boolean; e
 export type SavedMoment =
   | { kind: 'looking'; saves: CloseSave[] }
   | { kind: 'link'; save: CloseSave; why: string | null; kept: boolean }
+  | { kind: 'thought'; line: string }
   | { kind: 'first' }
   | { kind: 'ask'; ask: SaveReactionAsk };
 
@@ -87,6 +91,8 @@ export function savedMoment(answer: SaveReaction | null, gaveUp = false): SavedM
     if (!nearest) return { kind: 'first' };
     return gaveUp ? { kind: 'link', save: nearest, why: null, kept: false } : { kind: 'looking', saves: answer.candidates };
   }
+  const thought = answer.phase === 'ready' && !answer.link?.why && !answer.link?.keptPromise ? answer.thought : undefined;
+  if (thought) return { kind: 'thought', line: thought };
   if (answer.link) return { kind: 'link', save: answer.link.save, why: answer.link.why, kept: answer.link.keptPromise === true };
   const ask = answer.phase === 'ready' ? answer.ask ?? null : null;
   if (ask) return { kind: 'ask', ask };

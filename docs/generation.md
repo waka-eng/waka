@@ -128,7 +128,7 @@ one's single repair after a refused first answer.
 | The second save, days later: the first top of mind | one save; a reading, if any; the next questions, if any; a principle run, if any; a hunch, if any | the reading harness and `reviewTopOfMind`; a lead needs a qualifying pair |
 | Each later save while a top of mind stands | one save; the next questions, if any | match or mint; `emerging` to `active` at `SIGNAL_PROMOTION_MIN_EVIDENCE` (3) |
 | A save that links back to an earlier one | one save; the next questions, if any | `judgeSaveLink` (never a newer save, itself, or the same sitting); the promise is kept once |
-| A top of mind refresh the person asks for | a reading; the next questions, if any; a principle run, if any | `findLeadCollision` chooses the pair; `ground_save_ids` stored; `leadCarriesEachSave` |
+| A top of mind refresh the person asks for | a reading; the next questions, if any; a principle run, if any | `findLeadCollision` offers a pair; the writer names the saves (`leadSaveIds`), code checks them and stores `ground_save_ids`; `lineBarIssue` and `LINE_FLOOR` (3) |
 | "Not quite", with their own words | a reading; the next questions, if any; a principle run, if any | `loadPersonAnswers`: the pair is shown to the writer as you wrote / they answered |
 | Dismissing the line on the home screen | a reading; the next questions, if any; a principle run, if any | the line is kept and marked, and the next one is asked for now; selection weights lowered; a paraphrase of it is refused in code (`paraphrasesRefusedLine`) |
 | Yes to the line on the home screen | none | `acceptedLeadHold`: the line holds for up to `ACCEPTED_LEAD_HOLD_MAX_DAYS` (14) days; the yes joins the day's refresh |
@@ -1087,21 +1087,21 @@ is called:
   yet) closeness cannot be judged at all; that is `unmeasured`, and the
   refresh also writes as before, so an embedding outage never freezes every
   reading.
-- **Written from the pair.** The writer's input gains `collision`: the two
-  saves rendered by `renderSaveMaterial` at `COLLISION_SAVE_CHARS` (800)
-  characters, the signals to cite, one cited statement as a label, and the
-  person's last leads as "already said". That list is now the first part of
-  one block with the lines they said no to and their corrections
-  (`renderPersonAnswers`, section 6), placed after this instruction. The
-  instruction, read just before that block and the closing checks, says the
-  lead is decided: one sentence about the pull
-  between exactly these saves, a concrete detail from each in the save's
-  own words, never a theme or category, never either save retold. Each
-  draft's angle becomes a way of reading the pair (what they share
-  underneath, where they pull against each other, what moved between the
-  earlier and the later). Every other entry is written as before.
+- **Offered, not ordered (founder, 2026-12-28).** Until this date the pair
+  decided the lead, and the writer was told to find the pull between exactly
+  those two saves. Closeness and time apart say nothing about whether a pair
+  leaves the person anywhere to go, and with no real pull the writer found
+  one in the wording: a lead about which language something was written in.
+  The pair is now one place to look (`ONE PAIR TO TRY`), rendered at
+  `COLLISION_SAVE_CHARS` (800) characters. The writer names the two or three
+  saves its lead rests on (`leadSaveIds`) and, before wording it, what the
+  person would say to themselves after reading it (`leadNext`, never stored
+  or shown). Code keeps only saves the writer was shown that stand under an
+  uncontested selected signal; fewer than two and the draft is refused
+  (`lead_saves`). A reply with no `leadSaveIds` falls back to the pair.
 - **Code sets the citations.** The lead cites the strongest selected signal
-  each chosen save stands under, whatever the model named.
+  each chosen save stands under, whatever the model named. The saves the
+  writer chose are stored as the lead's grounds.
 - **The code check** (`leadCarriesEachSave`). The sentence must carry a
   concrete word from each chosen save, a different word for each, compared
   as the reading gates compare words (`sameStem`). A save in another script
@@ -1165,7 +1165,7 @@ immaterial, and the writer never narrates dates.
 perceptive friend naming the shape across the saves that the person has not
 put into words), then the six things a reading that lands does (specific,
 surprising, connective, tension or change, evidenced, confident), then the
-voice: the lead is ONE sentence of at most about `READING_LEAD_MAX_WORDS` (18) words in English or about `READING_LEAD_MAX_KOREAN_CHARS` (40) characters in Korean, said to the person, naming the tension or pull between the saves it cites and retelling none of them (founder, 2026-12-26: "this current top of mind feels so complex and not wow"; the saves themselves are shown under the sentence by `packages/api/src/lib/ground-saves.ts`: the pair the lead was written from when one is stored and still stands as evidence under a cited signal, else chosen at serve time from the cited signals' standing evidence; so the words no longer carry them; this replaces the one or two sentences of about 30 words asked earlier the same day, and the optional shape line), every other entry at most about 50 words; the lead has no shape line and no explanation after it; the opening varies (never a bare list of three things as a habit);
+voice: the lead is ONE sentence of at most about `READING_LEAD_MAX_WORDS` (20) words in English or about `READING_LEAD_MAX_KOREAN_CHARS` (50) characters in Korean, said to the person, naming the tension or pull between the saves it cites and retelling none of them. **Since 2026-12-28 that sentence reads differently:** one sentence or two short ones, held to the one bar in `packages/api/src/lib/line-bar.ts` (after one reading the person can ask, think or do something they could not before; a thought is put on the table; docs/goals/lines-worth-reading.md), and no longer the pull between two saves, nor the six criteria above. What it replaced (founder, 2026-12-26: "this current top of mind feels so complex and not wow"; the saves themselves are shown under the sentence by `packages/api/src/lib/ground-saves.ts`: the pair the lead was written from when one is stored and still stands as evidence under a cited signal, else chosen at serve time from the cited signals' standing evidence; so the words no longer carry them; this replaces the one or two sentences of about 30 words asked earlier the same day, and the optional shape line), every other entry at most about 50 words; the lead has no shape line and no explanation after it; the opening varies (never a bare list of three things as a habit);
 no stock phrases ("These saves suggest", "taking shape", "is moving from X to
 Y"); look across contexts (the same behaviour at work and at home, a plain
 phrase that carries more than its words, a change over months); dissolve, never
@@ -1224,11 +1224,14 @@ a failed pending row raises the request version and gets the full harness.
    language, two distinct saves, copying and dashes. Only the first
    surviving machine entry of each draft is offered to the judge. Equivalent
    lead wording and evidence are judged once.
-3. One `judgeTopOfMindCandidates` call scores viable leads on six criteria,
+3. One `judgeTopOfMindCandidates` call scores viable leads on the bar's six criteria
+   (`next`, `stance`, `new`, `matters`, `evidenced`, `clear`, 2026-12-28),
    using the rendered saves behind them and the distant groups the writer
    was given (a lead that explains what one group's saves reveal together
-   scores highest on connective and surprising; one that only names the
-   shared hook does not). A fact flag excludes the lead from
+   scores highest; one that only names the shared hook does not). A lead
+   under `LINE_FLOOR` (3) on any of them is never shown: with none above it,
+   nothing is written, what stands is kept, and the repair is not spent
+   (`below_bar`). A fact flag excludes the lead from
    selection. Among unflagged leads the highest total wins, with cross-context
    first on an exact tie.
 4. The writer can revise a lead once when there is concrete feedback and two
@@ -2616,8 +2619,9 @@ The authoritative values. Machine-checked against code — see
 |---|---|---|
 | `TOP_OF_MIND_CANDIDATES` | 2 | Angled candidate readings written before the judge chooses |
 | `TOP_OF_MIND_MAX_MODEL_CALLS` | 8 | Every model call one refresh may make, counted and logged |
-| `READING_LEAD_MAX_WORDS` | 18 | The lead is one sentence of about this many words in English (asked of the writer, flagged by the judge, not a hard gate) |
-| `READING_LEAD_MAX_KOREAN_CHARS` | 40 | The same lead in Korean, in characters |
+| `LINE_FLOOR` | 3 | Lowest score a lead may have on every criterion and still be shown; below it nothing is written and what stands is kept |
+| `READING_LEAD_MAX_WORDS` | 20 | The lead is one sentence, or two short ones, of about this many words in English (asked of the writer, flagged by the judge, not a hard gate) |
+| `READING_LEAD_MAX_KOREAN_CHARS` | 50 | The same lead in Korean, in characters |
 | `READING_QUOTE_MAX_WORDS` | 8 | One quoted span of the person's words per entry, at most this long |
 | `READING_QUOTE_MIN_WORDS` | 3 | Quotes shorter than this do not count toward the one-quote limit |
 | `READING_COPY_MIN_OWN_CHARS` | 12 | With the quote removed, less own text than this is not measured |
@@ -2789,8 +2793,9 @@ are deterministic application rules, not separate LLM calls. Current vector rows
 
 **Right after a save (2026-12-26).** What follows "Saved" is one of the
 person's own earlier saves, shown as that save, with one line why when one
-stands; the reaction's own line is still written and stored but is no longer
-said. Whether there is a link is decided in code, never by the model
+stands. Since 2026-12-28 the reaction's own line comes first when it passes its
+gates and the line bar: over the earlier save it joins (as the line why), or
+alone as `thought` when no line why stands. Whether there is a link is decided in code, never by the model
 (`lib/save-link.ts`):
 
 1. *Cheap check, no model* (`readLinkCandidates`, `lib/save-close.ts`): the

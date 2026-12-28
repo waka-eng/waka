@@ -81,7 +81,7 @@ const vectorsFor = (who: Person, angles: Record<string, number> = ANGLES) => vi.
 const HOME_LEAD = 'The rubric asks every essay for what dad already does with a glass.';
 const HOME_AGAIN = "Dad's glass already does what your rubric asks of every essay.";
 const RUN_LEAD = 'The rubric wants on paper what ten kilometres before school leave clear.';
-const scores = (n: number) => ({ specific: n, surprising: n, connective: n, tension: n, evidenced: n, confident: n });
+const scores = (n: number) => ({ next: n, stance: n, new: n, matters: n, evidenced: n, clear: n });
 function recordedProvider(who: Person, lead: (input: TopOfMindSynthesisInput) => string) {
   const synthesizeTopOfMind = vi.fn(async (input: TopOfMindSynthesisInput): Promise<TopOfMindSynthesisResult> => ({ entries: [{ type: 'pattern' as const, body: lead(input),
     citedSignalIds: [who.signals.teach!, input.collision?.saves.some(row => row.id === who.saves.run1) ? who.signals.run! : who.signals.family!] }] }));

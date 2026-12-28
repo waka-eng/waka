@@ -6920,7 +6920,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       there is nothing like it yet. An earlier save alone leaves "Saved",
       unless it is the one that was told it would be kept close: then the
       line says so, in the words that promise used. */
-  const keptReaction = keptLink?.why ?? (keptLink?.kept ? say('worldBubblePromiseKept') : keptMoment?.kind === 'first' ? say(savedCount === 1 ? 'firstSaveLine' : 'worldBubbleFirstOfKind') : null);
+  const keptReaction = keptLink?.why ?? (keptLink?.kept ? say('worldBubblePromiseKept') : keptMoment?.kind === 'thought' ? keptMoment.line : keptMoment?.kind === 'first' ? say(savedCount === 1 ? 'firstSaveLine' : 'worldBubbleFirstOfKind') : null);
   /* ═══ ONE QUESTION, OR NONE (founder, 2026-12-06: "right after saving only
      if it is high quality question (dont ask if not high quality). also no
      penalization for not saving. once saved, that should end experience,
@@ -6957,7 +6957,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      nothing like it yet) is marked on the server, so it is not said a second
      time on the next visit home, and counted by its outcome. */
   const saidReactions = useRef(new Set<string>());
-  const saidId = keptLink || keptAsk || keptMoment?.kind === 'first' ? visibleInspiration?.id ?? null : null;
+  const saidId = keptLink || keptAsk || keptMoment?.kind === 'first' || keptMoment?.kind === 'thought' ? visibleInspiration?.id ?? null : null;
   useEffect(() => {
     if (!saidId || saidReactions.current.has(saidId)) return;
     saidReactions.current.add(saidId);
@@ -6989,7 +6989,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       setRecentInspiration({ owner, id: late.inspirationId, text: late.text, own: late.text, attachments: [], late: true });
       const beat = keptBeatRef.current + 1;
       setKeptSaves(beat);
-      setSaveReaction({ id: late.inspirationId, beat, moment: late.link ? { kind: 'link', save: late.link.save, why: late.link.why, kept: false } : late.ask ? { kind: 'ask', ask: late.ask } : null, done: true });
+      setSaveReaction({ id: late.inspirationId, beat, moment: savedMoment({ phase: 'ready', link: late.link, thought: late.thought, ask: late.ask }), done: true });
       setCharSay(say('worldBubbleKept'));
     }).catch(() => { /* nothing to say; the next visit asks again */ });
     return () => { live = false; };

@@ -128,6 +128,10 @@ describe('what follows "Saved"', () => {
     const ask = { question: 'The chair, or the gluing?', options: ['The chair', 'The gluing'] };
     expect(savedMoment({ phase: 'ready', outcome: 'link_with_why', link: { save: EARLIER, why: REACTION }, ask })?.kind).toBe('link');
     expect(savedMoment({ phase: 'ready', outcome: null, link: null, ask })).toEqual({ kind: 'ask', ask });
+    /* WAKA's own thought: before a bare earlier save and before the question, never before a line why or a kept promise */
+    expect(savedMoment({ phase: 'ready', outcome: 'link_only', link: { save: EARLIER, why: null }, thought: 'A thought.', ask })).toEqual({ kind: 'thought', line: 'A thought.' });
+    expect(savedMoment({ phase: 'ready', outcome: 'link_with_why', link: { save: EARLIER, why: REACTION }, thought: 'A thought.' })?.kind).toBe('link');
+    expect(savedMoment({ phase: 'ready', outcome: 'link_only', link: { save: EARLIER, why: null, keptPromise: true }, thought: 'A thought.' })?.kind).toBe('link');
     expect(savedMoment({ phase: 'none', outcome: 'first_of_kind', link: null })).toEqual({ kind: 'first' });
     expect(savedMoment({ phase: 'none' })).toBeNull();
     expect(momentSettled({ phase: 'pending', candidates: [] }, { kind: 'first' })).toBe(true);
@@ -298,6 +302,20 @@ it('keeps the why as the one line when the promise kept has one, and never light
   await settle(50, 6);
   expect(bubble()).toBe('Saved');
   expect(card()?.classList.contains('waka-linked-save--lit')).toBe(false);
+});
+
+/* WAKA BRINGS THE THOUGHT (founder, 2026-12-28): said alone, with no card, no
+   question, and no chat act, because it has no next move of its own. */
+it('says its own thought about the save alone, once, with nothing under it', async () => {
+  const thought = 'A mended chair says someone stayed.';
+  vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'ready', outcome: 'link_only', link: { save: EARLIER, why: null }, thought, ask: null });
+  world = await mountWorld(FACTS); await settle();
+  await saveWords('Glued the chair myself.');
+  await settle(50, 6);
+  expect(bubble()).toBe(thought);
+  expect(card()).toBeNull();
+  expect(world.container.querySelector('.jar-char-bubble-act')).toBeNull();
+  expect(vi.mocked(markReactionSaid).mock.calls.map(call => call[0])).toEqual(['new-save']);
 });
 
 /* THE LIGHTS SAY WHAT THEY ARE DOING (the same day: "the light should make

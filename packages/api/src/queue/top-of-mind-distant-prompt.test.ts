@@ -17,7 +17,8 @@ describe('the distant groups block', () => {
     const prompt = text({ ...base, angle: 'cross_context' });
     expect(prompt).not.toContain('distant groups');
     expect(prompt).toContain('saves, newest first');
-    expect(prompt).toContain('look first for a pairing of saves from DIFFERENT contexts');
+    // 2026-12-28: what is looked for is an unstated assumption, above all across contexts.
+    expect(prompt).toContain('look first for what two or three of these saves take for granted');
   });
 
   it("shows each group's saves side by side, once, with the signals to cite, and points the cross-context draft at them", () => {

@@ -141,7 +141,7 @@ function judgeCandidates(input: TopOfMindJudgeInput) {
   return { candidates: input.candidates.map((candidate, index) => {
     const level = Math.min(5, 1 + Math.floor(readingWords(candidate.body).length / 3));
     return { index, inventsFacts: false, reasons: index === 0 ? ['Name one object the saves share.'] : [],
-      scores: { specific: level, surprising: 2, connective: candidate.saveIds.length >= 2 ? 4 : 2, tension: 2, evidenced: 3, confident: 4 } };
+      scores: { next: level, stance: 3, new: candidate.saveIds.length >= 2 ? 4 : 2, matters: 3, evidenced: 3, clear: 4 } };
   }) };
 }
 

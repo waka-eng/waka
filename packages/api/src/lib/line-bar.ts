@@ -1,0 +1,132 @@
+/**
+ * ═══ A LINE IS SHOWN ONLY IF IT LEAVES THE PERSON SOMEWHERE TO GO ═════════
+ *
+ * The founder, 2026-12-28, on the line their own home was saying: "this
+ * doesn't feel too impressive because what am I supposed to think or ask or
+ * do after I see this, right?" And on every bubble: "Only those things
+ * should be in the speech bubble, never anything too generic."
+ *
+ * One bar for every line WAKA says about what someone saved: the top of
+ * mind, the first guess, the reaction to a save, a chat's opening. The bar
+ * itself, its examples and how it was measured are in
+ * docs/goals/lines-worth-reading.md. Two halves live here:
+ *
+ *   - `LINE_BAR_RULES`, the words every writer is given;
+ *   - `lineBarIssue`, the part of the bar code can hold. Pure, no model.
+ *
+ * WHAT CODE CANNOT HOLD. Whether a line gives a better question is a
+ * judgement; the candidate judge scores it. This check refuses only what is
+ * wrong on its face, so a pass here means "not refused", never "good".
+ *
+ * WHEN A LINE IS REFUSED, NOTHING IS SAID IN ITS PLACE.
+ */
+import { copiesSource, readingWords, sameStem } from './top-of-mind-quality.js';
+import { GENERIC_ASK } from './save-reaction-gates.js';
+
+/** The most saves one line rests on. */
+export const LEAD_MAX_SAVES = 3;
+
+export const LINE_BAR_RULES = [
+  'THE ONLY REASON TO SPEAK. After one reading the person can do something they could not do a moment ago:',
+  '- ask a better question than the one they are holding;',
+  '- think something new about a choice, a belief, a relationship or a direction of theirs;',
+  '- or do one small thing they already wanted, by their own saves, that is now clearly within reach.',
+  'If they could answer "true" or "huh" and put the phone down, the line has failed, however accurate it is.',
+  'PUT A THOUGHT ON THE TABLE: something they can agree with, argue with or run with in one reply. Only observing them is not enough, and neither is only asking. Be bold about the thing (the shop, the thesis, the visit), never about the person. When the thought goes past what the saves say, let it be plainly yours ("maybe", "what if"; in Korean "~일지도 몰라요", "~면 어때요?"), and only once. A fact followed by an offer, or a question that carries the thought, does as well. Never begin or end every line the same way.',
+  'NEVER:',
+  '- the language, format, length, date, time or number of their saves, or that two of them share a word;',
+  '- two saves laid side by side ("you saved X, and Y"), or one save said again;',
+  '- a contradiction the saves do not hold. Two things can both be true of a person;',
+  '- an event, feeling, motive or person no save shows, or a guess stated as a fact about someone. A saved article is attention, not agreement;',
+  '- a line that would fit someone else\'s saves;',
+  '- comfort, or something their newest saves already worked out or already do;',
+  '- a verdict on who they are, a diagnosis, praise, or an instruction. Something noticed and offered.',
+  'Use the real things in the saves (the person, the object, the act), so they know at once what it is about. Plain words a nineteen-year-old uses: if a sentence needs reading twice, say the concrete thing instead.',
+].join('\n');
+
+/**
+ * WHEN THIS BAR BEGAN. A lead WAKA wrote before this moment was written by
+ * the old rule (code picked two saves, the writer named a pull between
+ * them). Such a lead is replaced once, by the ordinary refresh: it is never
+ * kept because nothing new arrived. A line the person kept, pinned or said
+ * yes to is theirs and is not touched. Set to the day this shipped.
+ */
+export const LINE_BAR_SINCE = new Date('2026-12-28T02:30:00Z');
+/** Whether a reading last written at `writtenAt` predates the bar. */
+export const beforeLineBar = (writtenAt: Date | null, now: Date): boolean =>
+  writtenAt !== null && now.getTime() >= LINE_BAR_SINCE.getTime() && writtenAt.getTime() < LINE_BAR_SINCE.getTime();
+
+export type LineBarIssue = 'surface' | 'invitation' | 'template' | 'verdict' | 'names_no_save' | 'one_save' | 'bare_question';
+export interface LineBarSave { id: string; texts: readonly string[] }
+
+/* A line about how something was saved, not about what it says. */
+const SURFACE = [
+  /\b(?:wrote|written|write|saved|kept|typed|noted|put|jotted)\b[^.?!]{0,60}\bin (?:english|korean|two languages|both languages)\b/iu,
+  /(?:영어|한국어|한글|우리말|두 언어)로(?:만|는)? ?[^.?!]{0,12}(?:적|쓰|썼|써|저장|남겨|메모)/u,
+  /\byou(?:'ve| have)? (?:saved|kept|wrote|made) (?:\d+|two|three|four|five|six|seven|eight|nine|ten|several|many|a few|a lot of) (?:things|saves|links|photos|pictures|screenshots|notes|inspirations|times)\b/iu,
+  /(?:메모|사진|링크|캡처|저장한 (?:것|게|거))(?:를|을|이|가)? ?(?:\d+|두|세|네|다섯|여섯|일곱|여덟|아홉|열|여러) ?(?:개|장|번)/u,
+  /(?:\d+|두|세|네|다섯|여러) ?번(?:이나)? (?:저장|메모)/u,
+  /\b(?:both|all)(?: of (?:them|these|your saves))? (?:mention|use|contain|say) the (?:same )?(?:word|phrase)\b|\bthe same word\b/iu,
+  /같은 (?:단어|낱말|표현)(?:가|이|를|을)? ?(?:나와|나오|있|쓰|들어)/u,
+  /\bsaved (?:them |both |these )?(?:on the same day|in the same week|at (?:night|midnight|\d))/iu,
+  /(?:같은 날|같은 주에|새벽에|밤에) ?(?:둘 다 )?(?:저장|메모)(?:했|한)/u,
+];
+/* A chat offered instead of a thought. */
+const INVITATION = /\bwant to (?:chat|talk)\b|\blet'?s (?:chat|talk)\b|\bwhat'?s on your mind\b|\btell me (?:more|about)\b|(?:같이|한번) ?(?:얘기|이야기)(?:해|나눠)|무슨 생각(?:을|이)? ?(?:해|하)|더 (?:얘기|이야기|말)해/iu;
+/* Sentences that could be printed under anybody's saves. */
+const TEMPLATE = /\b(?:these saves (?:suggest|show)|(?:keeps?|kept) coming back(?: to you)?[.!]?$|still on your mind|(?:fit|part of) a pattern|what made you save|why did you save|do you still (?:think|feel) (?:so|that)|still true lately)|마음에 남아 있|자꾸 떠오르|연결되지 않은|왜 저장했|지금도 그렇게 생각|요즘도 그래요\?/iu;
+const VERDICT = /\byou(?:'re| are) (?:someone|the (?:kind|type|sort) of|a person|clearly|always)\b|\bdeep down\b|당신은|(?:그런|하는|있는|아는|없는) (?:성격|타입|스타일)이|사실은 [^.?!]*(?:두려워|원하고 있)/iu;
+/* A question that still says something: it carries its own answer to push on. */
+const PROPOSES = /\b(?:what if|maybe|could (?:it|that|the)|isn'?t|aren'?t|wouldn'?t)\b|(?:면|려면) ?(?:어때|어떨|될)|지 않을까|일까요|잖아요|(?:볼|할)(?:까요|래요)/iu;
+
+const sentencesOf = (line: string) => line.split(/(?<=[.?!？。])\s+/u).map(part => part.trim()).filter(Boolean);
+const isHangul = (word: string) => /\p{Script=Hangul}/u.test(word);
+
+/**
+ * Why a line may not be shown, or null. `saves` are the saves the line rests
+ * on, each with everything it holds (typed words, image words, a link's
+ * title and page). A save with no word in the line's script (an English save
+ * under a Korean line) cannot be named word for word, so it is not counted
+ * against the line.
+ */
+export function lineBarIssue(line: string, saves: readonly LineBarSave[]): LineBarIssue | null {
+  const text = line.normalize('NFC').replace(/\s+/gu, ' ').trim();
+  if (!text) return 'names_no_save';
+  if (SURFACE.some(shape => shape.test(text))) return 'surface';
+  if (INVITATION.test(text) || GENERIC_ASK.test(text)) return 'invitation';
+  if (TEMPLATE.test(text)) return 'template';
+  if (VERDICT.test(text)) return 'verdict';
+
+  const words = [...new Set(readingWords(text))];
+  const letters = text.match(/\p{L}/gu)?.length ?? 0;
+  const korean = (text.match(/\p{Script=Hangul}/gu)?.length ?? 0) * 2 >= letters;
+  const readable = saves.flatMap(save => {
+    const own = [...new Set(save.texts.flatMap(readingWords))];
+    return own.some(word => /\p{L}/u.test(word) && isHangul(word) === korean) ? [{ save, own }] : [];
+  });
+  const held = readable.map(({ own }) => new Set(words.filter(word => own.some(mine => sameStem(word, mine)))));
+  if (readable.length && !held.some(row => row.size > 0)) return 'names_no_save';
+  if (saves.some(save => copiesSource(text, save.texts, { quoteRule: false }))) return 'one_save';
+  /* One save said again: nearly every word it uses is that one save's, and
+     no other save it rests on adds a word of its own. */
+  if (words.length >= 4 && readable.length === saves.length) for (const [at, row] of held.entries()) {
+    const added = held.some((other, index) => index !== at && [...other].some(word => !row.has(word)));
+    if (row.size / words.length >= 0.8 && !added) return 'one_save';
+  }
+  const parts = sentencesOf(text);
+  if (parts.every(part => /[?？]["”’']?$/u.test(part)) && !PROPOSES.test(text) && held.filter(row => row.size > 0).length < 2) return 'bare_question';
+  return null;
+}
+
+/** What a refusal means, said to the writer on its one retry. */
+export function lineBarFeedback(issue: LineBarIssue): string {
+  switch (issue) {
+    case 'surface': return 'It noticed how something was saved (its language, format, time or number). Say something about what the saves are about, that changes how they see a choice.';
+    case 'invitation': return 'It offered a chat instead of a thought. Say the thought itself.';
+    case 'template': return 'It would fit anyone\'s saves. Say the one thing only these saves make possible.';
+    case 'verdict': return 'It judged the person. Be bold about the thing they saved, never about who they are.';
+    case 'names_no_save': return 'It named nothing from the saves it rests on. Use one real thing from them, in their own word.';
+    case 'one_save': return 'It only said one save again. Say what becomes possible when two of them are read together.';
+    case 'bare_question': return 'It was only a question. Put a thought on the table first, or inside the question.';
+  }
+}

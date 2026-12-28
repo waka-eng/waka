@@ -13,7 +13,7 @@ const input: TopOfMindSynthesisInput = { profileId: 'p', preferredLocale: 'en-US
     { id: 's2', savedAt: new Date('2026-11-02'), signalIds: ['b'], material: 'saved 2026-11-02 · image\nimage shows: two' }],
   lockedEntries: [], currentEntries: [], recentFeedback: [] };
 const entry = (body: string) => ({ type: 'pattern' as const, body, citedSignalIds: ['a', 'b'] });
-const scores = (n: number) => ({ specific: n, surprising: n, connective: n, tension: n, evidenced: n, confident: n });
+const scores = (n: number) => ({ next: n, stance: n, new: n, matters: n, evidenced: n, clear: n });
 const verdict = (index: number, n: number, reasons: string[] = [], inventsFacts = false) => ({ index, scores: scores(n), inventsFacts, reasons });
 const pass = (result: TopOfMindSynthesisResult) => ({ lead: result.entries[0] ?? null, reasons: [] });
 const savesFor = () => ['s1', 's2'];
