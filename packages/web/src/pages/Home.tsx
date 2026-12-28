@@ -26,6 +26,8 @@ import { otherWords } from '../lib/other-words';
 import { useLineMet, whenInFront } from '../lib/line-met';
 import { dayKey } from '../lib/archive-days';
 import { useLineRead } from '../lib/lines-read';
+import { withoutRefused } from '../lib/just-refused';
+import { isTheSameSentence } from '../lib/same-thought';
 import { LEAD_AWAY_MS, useHeldReading, useLeadGlow } from '../lib/held-lead';
 /**
  * WAKA — the world. Home, at `/`.
@@ -323,6 +325,7 @@ import { pinDocumentScroll } from '../lib/pin-document';
  */
 const DIAL_STOPS = 10;
 const REVIEW_CARD_LIMIT = 5;
+const NONE_REFUSED: readonly string[] = [];
 /**
  * HOW LONG THE CREATURE HOLDS ITS OFFER UP BEFORE GOING BACK TO THE READING.
  *
@@ -1471,8 +1474,12 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const leadAway = phase !== 'ready' || Boolean(viewNavigation.view && (viewNavigation.view.open || viewNavigation.view.conversationId
     || viewNavigation.view.compose || viewNavigation.view.inspirationId || viewNavigation.view.find || viewNavigation.view.principleId
     || viewNavigation.view.section !== 'top'));
+  /** The patterns they said no to on this page: home says none of them again, not even until the reading is read again. */
+  const [refusedHere, setRefusedHere] = useState<{ profileId: string | undefined; words: readonly string[] }>({ profileId: undefined, words: [] });
+  const refusedWords = refusedHere.profileId === storageScope?.profileId ? refusedHere.words : NONE_REFUSED;
+  const standingNotes = useMemo(() => withoutRefused(notes, refusedWords), [notes, refusedWords]);
   /* A question or a suggestion is never the first thing it says (`lib/home-lines`). */
-  const { first: heldFirst, behind: linesBehind } = useHeldReading(notes, { away: leadAway, scope: atWall.kind === 'self' ? storageScope?.profileId ?? null : null,
+  const { first: heldFirst, behind: linesBehind } = useHeldReading(standingNotes, { away: leadAway, scope: atWall.kind === 'self' ? storageScope?.profileId ?? null : null,
     moving: notQuite !== null || readingRefresh.phase !== 'idle' || readingActionsPendingRef.current > 0 || Date.now() - readingOwnMoveAtRef.current < 20_000 });
 
   const auth = useOptionalAuth();
@@ -1762,11 +1769,21 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      rather than closed over — `sayVerdict` is built once and the wall moves
      under it. */
   const answeringAsRef = useRef<string | undefined>(undefined);
+  const refusedOwnerRef = useRef(storageScope?.profileId); refusedOwnerRef.current = storageScope?.profileId;
+  /** A no takes these words off home at the press; a yes, or a no that did not go, gives them back. */
+  const refuseHere = useCallback((words: string, no: boolean) => { const profileId = refusedOwnerRef.current;
+    if (no) readingOwnMoveAtRef.current = Date.now();
+    setRefusedHere(was => { const others = was.profileId === profileId ? was.words.filter(row => row !== words) : [];
+      return no ? { profileId, words: [...others, words] } : others.length === was.words.length ? was : { profileId, words: others }; }); }, []);
   const [inspirationReviewQueue, setInspirationReviewQueue] = useState<InspirationRelevance[]>([]);
   const [reviewLoadFailed,setReviewLoadFailed]=useState(false);
   const [claimsWaiting, setClaimQueue] = useState<ApiClaim[]>([]);
-  /* A pattern said as their top of mind is not also asked about behind it: the same words twice. */
-  const claimQueue = useMemo(() => lead?.from === 'signal' && atWall.kind === 'self' ? claimsWaiting.filter(claim => claim.id !== lead.id) : claimsWaiting, [claimsWaiting, lead, atWall.kind]);
+  /* What home says as their top of mind is not also asked about behind it: the same sentence twice, one of them
+     doubted. Any of its lines, and by its words: a line can say a pattern without being it. */
+  const claimQueue = useMemo(() => { if (atWall.kind !== 'self' || !lead) return claimsWaiting;
+    const said = [lead, ...linesBehind].flatMap(row => row.old ? [row.body, row.old] : [row.body]);
+    return claimsWaiting.filter(claim => claim.id !== lead.id && !isTheSameSentence(claim.statement, said)); }, [claimsWaiting, lead, linesBehind, atWall.kind]);
+  const claimQueueRef = useRef(claimQueue); claimQueueRef.current = claimQueue;
   /**
    * WHAT A COLLECTOR PICKED FROM YOUR DAY, WAITING TO BE KEPT OR LET GO.
    *
@@ -1848,11 +1865,17 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      떠넘기기보단"): the line asked "Which principles are you choosing by
      lately?" and left the person to go and look. It says one they hold, in
      their words, a different one each day; the star is where the rest are. */
+  /** "Is this you?", when one is waiting to be asked on this visit. */
+  useSyncExternalStore(subscribePrincipleVisit, principleVisitVersion);
+  const askingProfileId = atWall.kind === 'self' ? storageScope?.profileId : undefined;
+  const askedPrinciple = phase === 'ready' && askingProfileId && askingProfileId === memoryProfileId && !offline
+    ? principleQuestion(askedPrinciples, askingProfileId) : null;
   /* NEVER THE WORDS ALREADY STANDING (founder, 2026-12-28: "두번째로 가다가
      1번으로 돌아가 둘이 같은거라서"). A principle that says what the first line
      says is passed over; with no other, there is no second line and no dot. */
   const todaysPrinciple = otherWords(principles, [lead?.body, hunch?.body, ...linesBehind.map(row => row.body),
-    ...askedPrinciples.map(row => row.statement), ...(lead ? [] : claimQueue.map(claim => claim.statement))]);
+    /* and the one they just said yes to, whose own dot stands until they go on */
+    askedPrinciple?.statement, ...refusedWords, ...askedPrinciples.map(row => row.statement), ...(lead ? [] : claimQueue.map(claim => claim.statement))]);
   const ownPrinciple = todaysPrinciple?.statement ?? '';
   const atNowView = !viewNavigation.view?.open && !viewNavigation.view?.conversationId &&
     !viewNavigation.view?.compose && !viewNavigation.view?.sharePrinciple && !viewNavigation.view?.principleId;
@@ -1889,7 +1912,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     saying: () => charSayRef.current === t(localeRef.current, 'worldBubbleKept') });
   const keptRef = useRef(kept); keptRef.current = kept;
   const { seen: seenKept, passDay: passKeptDay } = kept;
-  const keptStands = useMemo(() => atWall.kind === 'self' ? kept.standing : [], [atWall.kind, kept.standing]);
+  const keptStands = useMemo(() => atWall.kind === 'self' ? kept.standing.filter(row => !isTheSameSentence(momentSays(row.moment!), refusedWords)) : [], [atWall.kind, kept.standing, refusedWords]);
   const keptWordsSaid = useMemo(() => keptStands.map(row => momentSays(row.moment!)), [keptStands]);
   const firstSaid = lead?.body ?? hunch?.body;
   const keptIsFirstLine = Boolean(firstSaid && keptWordsSaid.some(said => sameWords(said, firstSaid)));
@@ -1905,11 +1928,6 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const introSession = useOptionalAuth()?.profile;
   const intro = useIntroductions(atWall.kind === 'self' && hunchProfile && introSession?.type === 'human'
     && introSession.id === hunchProfile ? hunchProfile : null);
-  /** "Is this you?", when one is waiting to be asked on this visit. */
-  useSyncExternalStore(subscribePrincipleVisit, principleVisitVersion);
-  const askingProfileId = atWall.kind === 'self' ? storageScope?.profileId : undefined;
-  const askedPrinciple = phase === 'ready' && askingProfileId && askingProfileId === memoryProfileId && !offline
-    ? principleQuestion(askedPrinciples, askingProfileId) : null;
   /* THE FIRST DOT IS THEIR TOP OF MIND, WITH NO EXCEPTION ONCE THERE IS ONE (founder,
      2026-12-29: "the first one should always say top of mind and then show the top
      of mind"). A sentence to answer and somebody at the door took its place as home
@@ -7172,6 +7190,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
    * `null` means nothing was sent (offline); the promise resolves false when
    * the server refused it, and the caller keeps the words and says so.
    */
+  const statementOfRef = useRef<(id: string) => string | undefined>(() => undefined);
+  statementOfRef.current = id => (claimsWaiting.find(row => row.id === id) ?? notes?.flatMap(row => row.citedSignals).find(row => row.id === id))?.statement ?? signals?.find(row => row.id === id)?.statement;
   const sayVerdict = useCallback(
     (
       id: string,
@@ -7185,6 +7205,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
       const queueAtSend=queueLoadRef.current;
       const answeringProfile=answeringAsRef.current;
       setVerdicts((prev) => new Map(prev).set(id, value));
+      const words = answeringProfile ? undefined : statementOfRef.current(targetId ?? id);
+      if (words) refuseHere(words, value === 'not_true');
       /* the receipt: what this answer taught the loop, said where the act
          happened, worded only as strongly as its enforcing test allows —
          goals/the-legible-loop.md Phase 2 */
@@ -7214,6 +7236,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
              the pair has TWO sides — only the server knows the other one,
              so the settled light is fetched, not guessed. `partly` resolves
              nothing and the refetch honestly brings the waver back. */
+          if (value === 'not_true' && !answeringProfile) { readingOwnMoveAtRef.current = Date.now(); readingNeedsLatestRef.current = true; verifyReadingRef.current(false); return true; }
           if (!contested) return true;
           loadPersonalReading()
             .then((tom) => absorbBoard(tom))
@@ -7222,6 +7245,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         })
         .catch(async (error) => {
         /* it did not land, and the row should not claim it did */
+        if (words) refuseHere(words, false);
         setVerdicts((prev) => {
           const next = new Map(prev);
           next.delete(id);
@@ -8636,10 +8660,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
      whose questions are not written yet comes after those, and once every line
      has its chat, one of the person's own principles does (a different one
      each day, and each time this visit). Only with none of these is the page
-     the creature and the field. */
+     the creature and the field. A line they put right is passed over: what it
+     could be asked was written for the words they crossed out. */
   const freshEntries = () => [...(standingAsAgent ? [] : notes ?? [])].sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.sortOrder - b.sortOrder)
     .sort((a, b) => Number(Boolean(b.asks?.length)) - Number(Boolean(a.asks?.length)))
-    .filter(row => !passedOver.current.has(row.body) && !chatOnEntryNow(row));
+    .filter(row => !row.old && !passedOver.current.has(row.body) && !chatOnEntryNow(row));
   const freshPrinciple = () => { if (standingAsAgent || !principles.length) return undefined;
     const from = Math.floor(Date.now() / 86_400_000) % principles.length;
     return [...principles.slice(from), ...principles.slice(0, from)].find(row => !passedOver.current.has(row.id)); };
@@ -8652,7 +8677,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
        reading proved again since does not turn it away */
     const from = left?.value.opening?.kind === 'source' ? left.value.opening.source : null;
     const line = from?.kind === 'top_of_mind_entry' ? notes?.find(row => row.id === from.id) : undefined;
-    if (line && left!.journal === openingJournalNow({ locale, text: '', source: { kind: 'top_of_mind_entry', id: line.id, why: true } })) { chatOnEntry(line); return; }
+    if (line && !line.old && left!.journal === openingJournalNow({ locale, text: '', source: { kind: 'top_of_mind_entry', id: line.id, why: true } })) { chatOnEntry(line); return; }
     const held = from?.kind === 'principle' ? principles.find(row => row.id === from.id) : undefined;
     if (held && left!.journal === openingJournalNow({ locale, text: '', source: { kind: 'principle', id: held.id } })) { chatOnPrinciple(held); return; }
     if (left) { const about = /^new:([0-9a-f-]{36})$/i.exec(left.journal)?.[1]; openTalk(null, about ?? null); return; }
@@ -11032,11 +11057,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
                    must not be overwritten by the queue as it was before. */
                 const answered = claimQueue[0]?.id;
                 setSittingReply(null);
-                setClaimQueue((queue) => {
-                  const left = queue.filter((claim) => claim.id !== answered);
-                  if (!left.length) setCharSay(say('worldSittingOver'));
-                  return left;
-                });
+                setClaimQueue((queue) => queue.filter((claim) => claim.id !== answered));
+                /* Of those it asks: one that home is saying waits, and is not asked now. */
+                if (!claimQueueRef.current.some((claim) => claim.id !== answered)) setCharSay(say('worldSittingOver'));
               }}
             >
               {/* ASKED AGAIN, AND SAYS SO. Founder, 2026-10-15: "is this
@@ -11277,7 +11300,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                            and the new reading takes its place when it lands. */
                         notQuite.phase === 'asking'
                           ? <>
-                            {lead && notQuite.old === lead.body ? <span className="jar-char-bubble-of">{say('worldTopOfMind')}</span> : null}
+                            {lead && [lead.body, lead.old].includes(notQuite.old) ? <span className="jar-char-bubble-of">{say('worldTopOfMind')}</span> : null}
                             <span className="jar-char-bubble-reading">{notQuite.old}</span>
                           </>
                           : notQuite.phase === 'heard' ? <ReadingBubbleText key="heard" text={notQuite.closer!} old={notQuite.old} locale={locale} />

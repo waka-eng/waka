@@ -352,6 +352,46 @@ it('9. a thought that joined two saves, put right on its own page, is gone back 
   });
 });
 
+it('11. a pattern said in the first line\'s place and put right is a correction like any other: in the prompt once, and gone back to once', async () => {
+  const STATED = 'I grade so the thesis lands.', ASKS = 'What if the next rubric had one line on it?', CLOSE = 'closer: I grade to find out who is listening';
+  const me = await teacher('en-US', STATED), other = await teacher('en-US', STATED);
+  const putRight = async (who: Person, value: 'partly' | 'true', words?: string, when = new Date(now.getTime() + 60_000)) => {
+    const row = await createFeedbackForProfile(t.db as never, { profileId: who.profileId, targetType: 'signal', targetId: who.signals.teach!, value, ...(words ? { correctionText: words } : {}) });
+    await t.sql`UPDATE feedback SET created_at=${when.toISOString()} WHERE id=${row!.id}`; };
+  await quiet(async info => {
+    for (const who of [me, other]) { await refresh(who, recordedProvider(who, fitting(who)));
+      await t.sql`UPDATE top_of_minds SET material_as_of=${now.toISOString()} WHERE profile_id=${who.profileId}`;
+      await t.sql`UPDATE top_of_mind_entries SET body=${ASKS} WHERE top_of_mind_id IN (SELECT id FROM top_of_minds WHERE profile_id=${who.profileId})`; }
+    const calls = assessment(info).modelCalls;
+    await putRight(me, 'partly', CLOSE);
+    const read = await loadPersonAnswers(t.db as never, me.profileId, new Date(now.getTime() + DAY));
+    expect(read.corrections).toEqual([{ before: STATED, after: CLOSE }]);
+    expect(read.goBack).toMatchObject({ before: STATED, signalIds: [me.signals.teach] });
+    expect(await loadPersonAnswers(t.db as never, other.profileId, new Date(now.getTime() + DAY)), 'the same pattern of somebody else').toMatchObject({ corrections: [], corrected: [], goBack: null });
+
+    const next = recordedProvider(me, fitting(me));
+    await refresh(me, next, new Date(now.getTime() + 120_000));
+    const { leadPair } = assessment(info), input = next.synthesizeTopOfMind.mock.calls[0]![0];
+    expect(leadPair).toMatchObject({ status: 'chosen', back: true });
+    const under = [me.saves.rubric, me.saves.class1, me.saves.class2];
+    expect(leadPair.saveIds.length).toBeGreaterThan(1);
+    expect(leadPair.saveIds.filter((id: string) => !under.includes(id)), 'it went back to saves the pattern does not rest on').toEqual([]);
+    expect(input.answers!.corrections).toEqual([{ before: STATED, after: CLOSE }]);
+    expect(promptOf(input).split(CLOSE).length - 1, 'their words are told twice').toBe(1);
+    expect(assessment(info).modelCalls.total).toBeLessThanOrEqual(TOP_OF_MIND_MAX_MODEL_CALLS);
+    expect(calls.total).toBeLessThanOrEqual(TOP_OF_MIND_MAX_MODEL_CALLS);
+    // ONCE, and a yes to it since is the last word.
+    const later = recordedProvider(me, fitting(me));
+    await refresh(me, later, new Date(now.getTime() + 2 * DAY));
+    expect(promptOf(lastWrite(later))).not.toContain('THE SAVES TO GO BACK TO');
+    await putRight(me, 'true', undefined, new Date(now.getTime() + 3 * DAY));
+    expect(await loadPersonAnswers(t.db as never, me.profileId, new Date(now.getTime() + 4 * DAY))).toMatchObject({ corrections: [], goBack: null });
+    const theirs = recordedProvider(other, fitting(other));
+    await refresh(other, theirs, new Date(now.getTime() + 2 * DAY));
+    expect(promptOf(lastWrite(theirs))).not.toContain(CLOSE);
+  });
+});
+
 it('8. their words stand only while the correction is their last answer, and only on their own reading', async () => {
   const me = await teacher(), other = await teacher();
   await quiet(async () => {

@@ -904,7 +904,12 @@ carries instead (`earlier-statement.ts`) the newest line of an earlier reading t
 holds: it states, in the same language; what it cites is current and each save it was
 written from is there, in memory and unedited since; it was not taken away or answered no or
 "not quite"; it is not a hidden line, nor a repeat of one standing; and it was last said
-within `EARLIER_DAYS` (30). Failing that, the first principle they said yes to. No call is made for it, and `nothing-stated`'s one-day wait before asking
+within `EARLIER_DAYS` (30). Failing that, the first principle they said yes to. Before all
+of these comes what they put right there (`putRight`): when they answered such a pattern or
+earlier line "Not quite" with their own words, `states` carries those words, with the
+sentence they answered in `old`, and home says one over the other crossed out. They stand
+until a line that states was written, since, from one of the same saves; or a later answer
+to the same sentence; or 30 days (`ANSWER_WINDOW_DAYS`). No call is made for it, and `nothing-stated`'s one-day wait before asking
 the writer again is unchanged.
 
 ### 3. Synthesis: the reader sees the saves, and a bounded harness writes
@@ -1701,7 +1706,11 @@ name is logged).
    job is not run again. `GET /api/top-of-mind` sends `closer` beside such
    a line (`theirWordsFor`), and home says those words with the old line
    crossed out. The public page, chat, stored questions and drawings leave
-   the old line out.
+   the old line out. **A pattern said in the first line's place is a line
+   here too** (2026-12-29): `loadPersonAnswers` reads its "Not quite" with
+   the others, so it is one of the corrections the writer is shown and is
+   gone back to once, to the saves home showed under it. It was one verdict
+   among up to 20, and nothing went back.
 7. **What a yes to a principle leads to** (first-week audit, 2026-12-28).
    After the second answer the same bubble says one more thing, with no
    model call. First, one of their own inspirations that went another way

@@ -17,6 +17,7 @@
  * place and the visit rules are the shipped ones.
  */
 import { act } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, pressHomeBar, type MountedWorld } from './helpers/render-home';
@@ -27,7 +28,11 @@ import { AskWords } from '../src/components/ReadingBubbleText';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [{ id: 'kept', text: 'Something I kept', daysAgo: 1 }] }));
 const server = vi.hoisted(() => ({ rows: [] as ApiPrinciple[] }));
-vi.mock('../src/lib/data', async original => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS) }));
+const READING = vi.hoisted(() => ({ lines: [] as string[] }));
+vi.mock('../src/lib/data', async original => { const theirs = dataMockFrom(FACTS);
+  return { ...await original<typeof import('../src/lib/data')>(), ...theirs,
+    loadTopOfMind: async (...args: never[]) => READING.lines.length ? { id: 'reading', version: 1, reason: 'initial', createdMs: Date.now(), lineReports: true, entries: READING.lines.map((body, sortOrder) => ({
+      id: `line-${sortOrder}`, type: 'pattern', body, belief: null, prompt: null, locked: false, pinned: false, dismissed: false, sortOrder, citedSignals: [], groundSaves: [], asks: [], chatId: null, createdMs: 1 })) } : (theirs as { loadTopOfMind: (...args: never[]) => Promise<unknown> }).loadTopOfMind(...args) }; });
 vi.mock('../src/lib/api', async original => ({
   ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),
   createInspiration: vi.fn(async (input: { text: string }) => ({ id: 'new-save', profileId: 'profile-viewer', text: input.text, kind: 'note', source: 'app',
@@ -64,7 +69,7 @@ const row = (id: string, rank: number, proposed = true): ApiPrinciple => ({ id, 
 
 let world: MountedWorld | undefined;
 beforeAll(() => { installCanvasStub(); setViewport(390, 844); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
-beforeEach(() => { vi.stubGlobal('indexedDB', new IDBFactory()); localStorage.clear(); sessionStorage.clear(); vi.clearAllMocks(); vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
+beforeEach(() => { READING.lines = []; vi.stubGlobal('indexedDB', new IDBFactory()); localStorage.clear(); sessionStorage.clear(); vi.clearAllMocks(); vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
 afterEach(() => { world?.unmount(); world = undefined; vi.useRealTimers(); vi.unstubAllGlobals(); });
 async function settle(ms = 100, turns = 8) { for (let turn = 0; turn < turns; turn += 1) { await world!.step(4); await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); } }
 /** What the creature's bubble asks, by the sentence's id. */
@@ -309,4 +314,21 @@ it('what they were writing in the sentence is still in it when the app is opened
   expect(field()).toBeNull();
   world.unmount(); world = await mountWorld(FACTS); await settle();
   expect(field()).toBeNull();
+});
+/* THE SENTENCE THEY SAID YES TO STANDS ONCE (2026-12-29): its dot was still there for the second
+   answer when the same words came up behind it as the principle of the day. */
+let goHome: () => void; function Home() { const go = useNavigate(); goHome = () => go('/'); return null; }
+const linesBehind = () => world!.container.querySelectorAll('.jar-char-line-go').length;
+it.each([['on home', '/'], ['on its page', '/?open=principles'], ['on another device', '/']])('a yes given %s does not say the sentence on two dots', async (where, at) => {
+  server.rows = [row('a', 2)]; READING.lines = ['You guard your evenings.'];
+  vi.mocked(createFeedback).mockImplementationOnce(async input => {
+    server.rows = server.rows.map(item => item.id === input.targetId ? { ...item, proposed: undefined, heldSince: '2026-12-27T00:00:00Z' } : item);
+    return { id: 'verdict-9' } as never;
+  });
+  world = await mountWorld(FACTS, { initialEntries: [at], routerTools: <Home /> }); await settle();
+  if (where === 'on another device') { server.rows = [{ ...row('a', 2, false) }]; await reopen(); await settle(1000); expect(linesBehind()).toBe(2); return; }
+  if (at === '/') { expect(linesBehind(), 'the reading and the question').toBe(2); await act(async () => { world!.container.querySelectorAll<HTMLButtonElement>('.jar-char-line-go')[1]!.click(); }); await settle(); }
+  await press(at === '/' ? '.jar-char-bubble [data-answer="yes"]' : '.waka-held-asks [data-answer="yes"]');
+  if (at !== '/') await act(async () => goHome());
+  await settle(); expect(linesBehind(), 'the sentence stands on a second dot').toBeLessThanOrEqual(2);
 });

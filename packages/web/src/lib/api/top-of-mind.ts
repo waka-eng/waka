@@ -59,7 +59,7 @@ export interface ApiGroundSave {
 /** What is said first on home in place of a line that asks, with its own saves:
     a pattern it rests on, a line of an earlier reading that still holds, or a
     principle they said yes to. Exactly one of the ids is set. */
-export interface ApiStates { signalId?: string; entryId?: string; principleId?: string; text: string; groundSaves?: ApiGroundSave[] }
+export interface ApiStates { signalId?: string; entryId?: string; principleId?: string; text: string; /** `text` is their words, put where this was. */ old?: string; groundSaves?: ApiGroundSave[] }
 
 /**
  * One statement inside the artifact. `locked` is the same rule as a signal's:

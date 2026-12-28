@@ -4022,6 +4022,20 @@ its verb and ending are one syllable; it is an offer now (`line-asks`). Held by
 `top-of-mind-first`, `stated-for.db`, `earlier-statement.db`, `line-page`, `kept-bubble`, `home-line-held`,
 `pair-to-find` and `line-asks`.
 
+**2026-12-29, an answer that home did not seem to have heard (walked, not reported).** Edit
+on a line they had put right said the line had changed. A pattern they had just said no to
+came up again as the first line until a reload. A pattern was asked about beside the line
+that said it. A principle stood on two dots for as long as its yes was being thanked. And a
+pattern or an earlier line they put right gave its place to another one, their words with it.
+**Law 1: one sentence, and each reader of it asked a different thing: its id, its exact words,
+or the words from before they changed it.** Now what they put right is found by the words home
+shows, and stands until something closer is written from the same saves; a new chat does not
+open on it; "the same sentence" is one rule, for home and the server (`isTheSameSentence`),
+and it knows that "찾고 있다" and "찾고 있어요" are one; and a no takes the sentence off home at
+the press, before anything is read again. Held by `just-refused`, `top-of-mind-first`,
+`reading-details`, `principle-question-home`, `home-line-held`, `earlier-statement.db` and
+`person-answers.db`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

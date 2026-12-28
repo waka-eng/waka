@@ -1432,9 +1432,10 @@ async function findLeadCollision(db: WakaTx, profileId: string, selection: Selec
   try {
     return await db.transaction(async savepoint => {
       const tx = savepoint as unknown as WakaTx;
-      /* A line that kept no saves of its own goes back to the ones home showed under it. */
+      /* A line that kept no saves of its own, and a pattern said in its place, goes back to the ones home
+         showed under it, those of them this reading can be written from. */
       const goBackTo = !goBack || goBack.saveIds.length >= 2 ? goBack?.saveIds ?? []
-        : ((await loadGroundSaves(tx, profileId, [{ id: 'corrected', signalIds: [...goBack.signalIds], storedSaveIds: null }])).get('corrected') ?? []).map(row => row.inspirationId);
+        : ((await loadGroundSaves(tx, profileId, [{ id: 'corrected', signalIds: [...goBack.signalIds], storedSaveIds: null }])).get('corrected') ?? []).map(row => row.inspirationId).filter(id => covered.has(id));
       const [vectors, recent] = await Promise.all([readVectors(tx, profileId, policy, [...covered.keys()]), loadRecentLeads(tx, profileId)]);
       const choice = chooseCollision([...covered].map(([id, signalIds]) => ({ id, signalIds, savedAt: quality.materials!.get(id)!.createdAt,
         vector: vectors.get(id) ?? null, texts: quality.sourceTexts.get(id) ?? [],
@@ -1983,7 +1984,8 @@ export async function refreshTopOfMindForProfile(
     /* One block carries what was said and what they answered: the lines
        shown there are not repeated among the general verdicts. */
     ...(answers.corrections.length || answers.refused.length ? { answers: { corrections: answers.corrections, refused: answers.refused.slice(0, ANSWER_PROMPT_LINES) } } : {}),
-    recentFeedback: (await loadRecentFeedback(db, input.profileId)).filter(item => item.target !== 'entry' || !answeredKeys.has(answerLineKey(item.about)))
+    recentFeedback: (await loadRecentFeedback(db, input.profileId))
+      .filter(item => item.target !== 'entry' && !item.correction || !answeredKeys.has(answerLineKey(item.about)))
       .map(item => item.correction && item.correction.length > ANSWER_LINE_CHARS ? { ...item, correction: `${item.correction.slice(0, ANSWER_LINE_CHARS - 1)}…` } : item),
     provisional,
     profileId: input.profileId,

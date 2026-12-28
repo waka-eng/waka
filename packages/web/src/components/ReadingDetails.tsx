@@ -33,7 +33,7 @@ export default function ReadingDetails({ text, locale, actions, onClose, onEditS
     const abort = new AbortController(); setLoading(true); setFailed(false);
     fetchTopOfMind({ profile: actions.profileId }, abort.signal).then(next => {
       if (abort.signal.aborted) return;
-      setEntry(next?.entries.find(item => !item.dismissed && item.body === text) ?? null);
+      setEntry(next?.entries.find(item => !item.dismissed && (item.closer?.trim() || item.body) === text) ?? null);
     }).catch(() => { if (!abort.signal.aborted) setFailed(true); })
       .finally(() => { if (!abort.signal.aborted) setLoading(false); });
     return () => abort.abort();
