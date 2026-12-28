@@ -113,6 +113,18 @@ it('puts at most two of the saves a reply used under it, and each opens its save
   expect(host.querySelector('.chat-meta--time'),'a time is printed under the reply').toBeTruthy();
 });
 
+it('shows an inspiration that is only a photo as the photo, and says the word for one to a screen reader alone',async()=>{
+  const photo='77777777-7777-4777-8777-777777777777',picture='88888888-8888-4888-8888-888888888888';
+  stored={...stored,opening:undefined,revision:2,messages:[
+    {id:'99999999-9999-4999-8999-999999999991',profileId:scope.profileId,conversationId:id,position:1,role:'user',content:'Ship or polish?',createdAt:'2026-12-26T00:00:00Z'},
+    {id:'99999999-9999-4999-8999-999999999992',profileId:scope.profileId,conversationId:id,position:2,role:'assistant',content:'You saved both.',createdAt:'2026-12-26T00:00:05Z',citations:[{index:0,kind:'inspiration',id:photo,available:true,preview:'Photo',photoId:picture}]}]} as ApiConversation;
+  replyState={...replyState,phase:'ready',revision:2,messageId:'99999999-9999-4999-8999-999999999991'};
+  await act(async()=>root.render(<ConversationPanel scope={scope} id={id} locale="en-US" initialConversation={stored} onChoose={choose} onOpenSave={openSave}/>));await tick(0);
+  const card=host.querySelector<HTMLButtonElement>('.chat-used-saves .chat-save-card')!;
+  expect(card.querySelector('.waka-saved-photo')).toBeTruthy();expect(card.querySelector('span:not([aria-hidden])')?.className).toBe('sr-only');
+  await act(async()=>card.click());expect(openSave).toHaveBeenCalledWith(photo);
+});
+
 /* An audit of a student's first week, 2026-12-28: the inspiration the chat stands on was at the top, whole, and again under every reply. */
 it('does not put the save the chat stands on under a reply again, and keeps the other one',async()=>{
   const about={...binding,source:{kind:'inspiration' as const,id:ship,hash:'h'},why:false,supports:[],reaction:'b'.repeat(64)},cite=(row:string,preview:string,index:number)=>({index,kind:'inspiration',id:row,available:true,preview});

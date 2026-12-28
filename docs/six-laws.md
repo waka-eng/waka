@@ -4155,6 +4155,14 @@ are never sent for them. **And Law 1, one name for one thing:** one chat page sa
 inspirations a reply used and 내 메모 over the one it began from. 내 영감 is the name of all of them
 together, and each one in a chat is 내 메모. Held by `chat-outbox` and `chat-thinking-with-saves`.
 
+**2026-12-28, a reply that waited for a press after the network came back.** Found by pulling the
+connection while WAKA was thinking. Two failed reads stopped the watch with "could not check", and the
+network returning changed nothing: the reply was written and stayed unseen until a press. **Law 12:**
+it asks again by itself. **And Law 1, where a picture stands for an inspiration:** the card under a
+reply still said 사진 for one that is only a photo; it is the photo, and the word is for a screen
+reader. Held by `use-conversation-reply`, `chat-thinking-with-saves` and
+`conversation-thinking-with-saves.db`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

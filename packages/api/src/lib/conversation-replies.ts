@@ -101,7 +101,7 @@ export async function projectConversationMessages(db:Reader,profileId:string,id:
       /* Written from the saves the reply used: gone with them. */
       nextAsks:memoryChanged?[]:request?.nextAsks??[],memoryChanged,replyRequestId:request?.id??null,
       citations:request?.references.map((reference,index)=>({index,kind:reference.kind,id:reference.id,available:current[index]!==null,
-        ...(current[index]?{preview:(current[index]!.quoted??current[index]!.text).replace(/\s+/g,' ').slice(0,96),...(current[index]!.historical?{historical:true,recordedAt:current[index]!.recordedAt}:{} )}:{})}))??[]};
+        ...(current[index]?{preview:(current[index]!.quoted??current[index]!.text).replace(/\s+/g,' ').slice(0,96),...(current[index]!.photoId&&current[index]!.owner!=='agent'?{photoId:current[index]!.photoId}:{}),...(current[index]!.historical?{historical:true,recordedAt:current[index]!.recordedAt}:{} )}:{})}))??[]};
   });
 }
 /**

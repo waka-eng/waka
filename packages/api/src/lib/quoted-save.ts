@@ -85,6 +85,10 @@ const SAVE = { inspirations: 'inspirations', i: 'i' } as const;
 /** The kinds of thing a save carries, in the order they were added. */
 export const saveKinds = (save: keyof typeof SAVE = 'inspirations') => sql<string[] | null>`(SELECT array_agg(a.type::text ORDER BY a.created_at,a.id) FROM attachments a
   WHERE a.profile_id=${sql.raw(`"${SAVE[save]}".profile_id`)} AND a.inspiration_id=${sql.raw(`"${SAVE[save]}".id`)})`;
+/** The first picture of a save with no words of its own: its card is that picture, never the word "Photo". */
+export const onlyPhoto = (save: keyof typeof SAVE = 'inspirations') => sql<string | null>`(SELECT a.id::text FROM attachments a
+  WHERE a.profile_id=${sql.raw(`"${SAVE[save]}".profile_id`)} AND a.inspiration_id=${sql.raw(`"${SAVE[save]}".id`)} AND a.type='image' AND btrim(${sql.raw(`"${SAVE[save]}".text`)})=''
+  ORDER BY a.created_at,a.id LIMIT 1)`;
 /** The title of a save's first titled link, beside a read of that save. */
 export const linkTitle = (save: keyof typeof SAVE = 'inspirations') => sql<string | null>`(SELECT a.title FROM attachments a
   WHERE a.profile_id=${sql.raw(`"${SAVE[save]}".profile_id`)} AND a.inspiration_id=${sql.raw(`"${SAVE[save]}".id`)} AND a.type='link' AND btrim(coalesce(a.title,''))<>''

@@ -9,7 +9,7 @@ export interface ApiConversationMessage{id:string;profileId:string;conversationI
   /** What stands under a WAKA reply: its picture, one being drawn, or the act that asks for one (`asked`: they typed it). Absent: nothing does. */
   picture?:{phase:'ready';drawing:SaveDrawing}|{phase:'drawing'}|{phase:'offered';asked:boolean};
   /** Photos and files sent with a user message (`attachmentIds`); [] when none. Open one with `fetchAttachmentUrl(id)`. A message may be attachments only: `content` is then ''. */
-  attachments?:ApiMessageAttachment[];citations?:Array<{index:number;kind:ConversationSourceKind;id:string;available:boolean;preview?:string;historical?:boolean;recordedAt?:string}>}
+  attachments?:ApiMessageAttachment[];citations?:Array<{index:number;kind:ConversationSourceKind;id:string;available:boolean;preview?:string;photoId?:string;historical?:boolean;recordedAt?:string}>}
 export interface ApiConversation{opening?:ConversationOpeningView|null;id:string;profileId:string;revision:number;perspective?:'mine'|'agent'|'both';agentProfileId?:string|null;createdAt:string;updatedAt:string;messages:ApiConversationMessage[];messageWindowStart?:number;preview?:string;generationEnabled?:boolean;initialPrinciple?:{id:string;statement:string;state:string}|null;
   /* WHAT THIS CONVERSATION IS PINNED TO. Founder: "user can pick an
      inspiration on the right ... and then when the user specifically brings

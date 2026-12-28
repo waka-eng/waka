@@ -1287,7 +1287,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                   onClick={()=>void keepWords(message)}>{say(keptWords[message.id]==='saved'?'worldChatWordsSaved':'worldSave')}</button>:null}
                 {/* AND THEY SAY WHOSE THEY ARE (founder, 2026-12-28: "이것들이 inspiration인것도 티가 하나도 안 나고"): home's words and mark for the same thing. */}
                 {usedSaves(message).length?<div className="chat-used"><p className="chat-used-caption"><HomeActionIcon kind="saves"/>{say('worldInspirationReviewOriginal')}</p><ul className="chat-used-saves">{usedSaves(message).map(row=><li key={row.id}>
-                  <button type="button" className="chat-save-card" disabled={!onOpenSave} onClick={()=>onOpenSave?.(row.id)}><span>{shownPreview(locale,row.preview??'')}</span></button></li>)}</ul></div>:null}
+                  <button type="button" className="chat-save-card" disabled={!onOpenSave} onClick={()=>onOpenSave?.(row.id)}>{row.photoId?<SavedPhoto id={row.photoId} small/>:null}<span className={row.photoId?'sr-only':undefined}>{shownPreview(locale,row.preview??'')}</span></button></li>)}</ul></div>:null}
                 {message.role==='assistant'&&(message.picture||newestSeen.current.has(message.id))?<ReplyPicture key={message.id} message={message} locale={locale} standing={message===newest&&!sending&&!saying} live={arrivedLive(message.id)}
                   onOpen={onOpenSave?from=>from.kind==='inspiration'?onOpenSave(from.id):onOpenDrawn?.(from):undefined} onStands={pictureStands}/>:null}
                 {run.endsWith('l')&&message.createdAt?<p className="chat-meta chat-meta--time">{timeOf(Date.parse(message.createdAt),locale)}</p>:null}

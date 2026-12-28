@@ -5,7 +5,7 @@ import type {getDb} from './db.js';
 import {correctedAttachment,effectiveAttachmentStatus,effectiveAttachmentText} from './attachment-material.js';
 import {leansOnEarlier} from './conversation-turn.js';
 import {attachmentSearchText} from './conversation-attachments.js';
-import {linkTitle,savedAs,saveKinds} from './quoted-save.js';
+import {linkTitle,onlyPhoto,savedAs,saveKinds} from './quoted-save.js';
 
 type Reader=Pick<ReturnType<typeof getDb>,'select'>;
 /** Resolve short continuations from human context, never an assistant's
@@ -55,7 +55,7 @@ const likeValue=(term:string)=>`%${term.replace(/[!%_]/g,char=>`!${char}`)}%`;
  */
 export async function readConversationMaterial(db:Reader,profileId:string,terms:string[],ids?:string[],options:{inMemoryOnly?:boolean}={}){
   if(ids?.length===0||!ids&&!terms.length)return [];
-  const selection={id:inspirations.id,text:sql<string>`left(${inspirations.text},1601)`,title:linkTitle(),kinds:saveKinds(),
+  const selection={id:inspirations.id,text:sql<string>`left(${inspirations.text},1601)`,title:linkTitle(),kinds:saveKinds(),photoId:onlyPhoto(),
     recordedAt:sql<string>`${inspirations.createdAt}::text`,revision:sql<string>`${inspirationRevisions.personalRevision}::text`,
     answers:sql<Array<{text:string}>>`COALESCE((SELECT jsonb_agg(q) FROM (
       SELECT left(answer,601) AS text FROM reflections WHERE profile_id=${profileId}::uuid
@@ -129,7 +129,7 @@ export async function readConversationMaterial(db:Reader,profileId:string,terms:
     const text=formatted.map(part=>part.slice(0,allowance)).join('\n\n');
     const truncated=formatted.some(part=>part.length>allowance)||row.answers.length>3||row.media.length>3;
     /* What its card says; never part of what a reply reads or of its hash. */
-    return {id:row.id,text,quoted:savedAs(row),revision:row.revision,recordedAt:row.recordedAt,truncated,
+    return {id:row.id,text,quoted:savedAs(row),...(row.photoId?{photoId:row.photoId}:{}),revision:row.revision,recordedAt:row.recordedAt,truncated,
       hash:'material-v1:'+createHash('sha256').update(JSON.stringify({profileId,id:row.id,revision:row.revision,text,recordedAt:row.recordedAt})).digest('hex')};
   });
 }
