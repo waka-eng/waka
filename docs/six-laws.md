@@ -3544,6 +3544,26 @@ words broke letter by letter, and sign-in's second line was cut. Upright and sho
 page's field to write in is on its first screen. Held by `same-words`,
 `saves-rows`, `settings-one-frame` and `save-close.db`.
 
+**2026-12-28, one figure, one light, three words (law 4, everything earns its
+place).** Founder, of the drawings in an opened inspiration and in a chat: "I
+feel like Waka's drawing can be even more simplified and simple beautiful." It
+drew all that was named: up to seven things in three kinds of box, trays and
+arrowheads, a diagram to read. It is one line or one circle now, the light
+where the point is, and at most two other things truly linked to it (three,
+only where they go round); what is theirs is chosen first, and opens by a fine
+line under its words. What the figure leaves out is not read aloud either, and
+an inspiration left out is still listed under it. Held by `drawing-layout`
+over 4,000 specs.
+
+**2026-12-28, WAKA texts first (law 1, a thing looks like what it is).** Founder,
+of the bubble over a small creature in a new chat: "이것보단 그냥 유저 또는
+상대방한테 온 텍스트로 보여주는게 나은 듯". It comes from WAKA's side: WAKA is who
+thought it, and what the person might say back already stands on theirs. It is
+a turn like any other, over the bar, with WAKA small beside it, and it stays
+when they answer. REPLACES the bubble before the first word and the title over
+the talk after it. **The class: in a chat everything said is a message.** Held
+by `chat-from-line`.
+
 **2026-12-28, the small faults the January 10 rehearsal left (no founder words;
 found by walking the day as five made-up people).** **Law 4, once is enough, on the
 server too:** the same words written twice took two of the places a week's
@@ -3587,6 +3607,34 @@ first. Three were pictured: where it came from as the one row (it put January's
 three answers a press further away), both rows (a stack), and this. Held by
 `public-save`, `cohort-place`, `week-page`, `week-said`, `home-capture-recovery`
 and `home-reading-state`.
+
+**2026-12-28, the desktop at 1000 and 1440 wide, and a phone on its side.**
+Found by walking every screen; the founder's words: "back button placement 좀
+이상하지 않아?", "this e2e journey to deep dive into the saved inspiration is
+so messy and long". **Law 6, measured in one window only:** Back stood at the
+top beside the title from 1200 wide, so at about 1000, where the founder looks, it was
+still at the foot in three places; it is at the top from 900 (REPLACES the 1200 of
+the same day), and the list gives up the room for it. On its side, home drew WAKA under what
+it says and pushed the words off the top; it stands beside them now, as on Principles, and so does
+sign-in while there is something to type. A share card left its last choice in the
+fade; the card gives way. **Law 12, do the work:** an opened inspiration asked what comes
+next only when it had a drawing; a written thought asks too, in the words home uses.
+**Law 2:** Escape in a search left the whole list; it leaves the search. Waiting for
+Principles is the three lights in the middle, not a word under the "<". Held by
+`back-at-a-desk`, `waka-beside-what-it-says`, `became-beside-words` and `leaving-a-search`.
+
+**2026-12-28, every page waited for one answer before asking the next question
+(the same complaint as the slow chat; found by counting trips on a slow
+wire).** The server and its database are far apart, and home, the list, one
+inspiration, its thought, Principles and a save each paid that distance once
+per question. Questions that do not need each other go together now; every lock
+is still held before what it guards is read. A save's words leave at the press,
+because what had to be asked first is asked while they are being written. Home
+and the week load while the session is being checked, and show nothing before
+it is. And a thought already written no longer waits fifteen seconds because
+the save's own other work held the memory for a moment: the write tries again.
+Held by `pages-sooner.db.test.ts`, which counts the trips, `home-ahead.test.ts`,
+`authored-save.test.tsx`, `cohort-place.test.tsx` and `save-reactions.db.test.ts`.
 
 ## How to use this
 

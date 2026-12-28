@@ -31,6 +31,7 @@ import { eraseAccount } from "../lib/account-erasure.js";
 import { buildSessionClearCookie } from "../lib/auth.js";
 import { profileHasStandingChat } from "../lib/conversation-stands.js";
 import { getDb } from "../lib/db.js";
+import { together } from "../lib/together.js";
 import { databaseSqlState } from "../lib/error-diagnostics.js";
 import { enqueueTopOfMindRefresh, wakeCommittedBackgroundJobs } from "../lib/queue.js";
 import { supportedLocaleSchema } from "../lib/locales.js";
@@ -131,24 +132,26 @@ async function saveProfileWithLocaleRefresh(tx: WakaTx, profileId: string,
  */
 export async function meHandler(c: Context<AuthEnv>): Promise<Response> {
   const session = c.get("session");
-  const identity = await loadIdentity(getDb(), session.profile.id);
+  /* Three facts about the person the session already names, in one trip. */
+  const [identity, [secret], hasChat] = await together(() => loadIdentity(getDb(), session.profile.id),
+    /* Whether there is a password to ask for again before the account is
+       deleted (`refusalWithoutCurrentPassword`). Said here only; the hash
+       itself is never read into a session or sent. */
+    () => getDb().select({ hasPassword: sql<boolean>`${accounts.passwordHash} IS NOT NULL` }).from(accounts)
+      .where(eq(accounts.id, session.account.id)).limit(1),
+    () => profileHasStandingChat(getDb(), session.profile.id));
   if (!identity) {
     // The profile was erased between the session lookup and this read.
     return c.json({ error: "Authentication required" }, 401);
   }
 
-  /* Whether there is a password to ask for again before the account is
-     deleted (`refusalWithoutCurrentPassword`). Said here only; the hash
-     itself is never read into a session or sent. */
-  const [secret] = await getDb().select({ hasPassword: sql<boolean>`${accounts.passwordHash} IS NOT NULL` }).from(accounts)
-    .where(eq(accounts.id, identity.account.id)).limit(1);
   return c.json({
     account: { ...serializeAccount(identity.account), hasPassword: secret?.hasPassword === true },
     profile: serializeProfile(identity.profile),
     /* WHETHER THIS PROFILE HAS A CHAT THAT STILL STANDS. Home reads this at
        rest already and makes no read that knows about chats; with nothing
        saved it draws the round Chat only when this is true (2026-12-26). */
-    hasChat: await profileHasStandingChat(getDb(), identity.profile.id),
+    hasChat,
     mcp: { version: 2, memoryAccess: c.get("session").keeperAccess ?? (c.get("session").keyScoped ? "read_capture" : "session") },
   });
 }

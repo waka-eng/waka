@@ -1643,6 +1643,9 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
       already in `draft`, and `linkText` is only ever set while the restored
       link field is open. */
   const composerHasWords = Boolean(draft.trim() || inputMedia.length || (composerDraft.draft.linkText ?? '').trim());
+  /* Words are being written: what a save must know first is asked now, not at the press. */
+  const prepareSave = inspirationSave.prepare;
+  useEffect(() => { if (composerHasWords && phase === 'ready' && !offline) prepareSave(); }, [composerHasWords, phase, offline, prepareSave]);
   /* the words where a callback can reach them without re-binding per keystroke */
   const draftRef = useRef("");
   draftRef.current = draft;
@@ -12917,8 +12920,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
            the inspiration. */
         onDrawn={conversationProfile.type === 'human' && conversationScope.profileId === storageScope?.profileId ? {
           open: openDrawn,
-          ask: ({ id, text, sentence, question }) => { if (!offline) chatOn({ ask: sentence, turn: true, quote: text, inspirationId: id, asks: [question], say: question,
-            selection: { locale, text, source: { kind: 'inspiration', id, drawing: true } } }); },
+          ask: ({ id, text, sentence, question, drawn }) => { if (!offline) chatOn({ ask: sentence, turn: true, quote: text, inspirationId: id, asks: [question], say: question,
+            selection: { locale, text, source: { kind: 'inspiration', id, ...(drawn ? { drawing: true as const } : { reaction: true as const }) } } }); },
         } : undefined}
         /* THE SWITCH IS IN THE CORNER, AND IT ALWAYS WAS. Founder: "if the
            user changes it in the modal, then the page behind it should also

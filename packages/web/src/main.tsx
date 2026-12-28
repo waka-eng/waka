@@ -37,7 +37,8 @@ import { ShareArrival } from "./components/ShareArrival";
 import { AuthDone } from "./components/AuthDone";
 import { returnPageAttempt } from "./lib/auth-popup";
 import { SurfaceBoundary } from "./components/SurfaceBoundary";
-import { AuthProvider, useAuth } from "./lib/auth-context";
+import { AuthProvider, rememberedProfileId, useAuth } from "./lib/auth-context";
+import { readHomeAhead } from "./lib/home-ahead";
 import { ArchiveRecordingBoundary } from "./lib/archive-recording-boundary";
 import { installPreloadRecovery } from "./lib/preload-recovery";
 import { LoadingHome } from "./components/LoadingHome";
@@ -104,14 +105,16 @@ import { startSharpnessReadout } from "./lib/sharpness-readout";
   is worse than no comment — it is a map of a building that has been pulled
   down, and the next person reads it as the current shape of the product.
 */
-const HomePage = lazy(() => import("./pages/Home"));
+const openHome = () => import("./pages/Home");
+const HomePage = lazy(openHome);
 // Secondary routes load their own screens. Days must not pull its
 // Menu/settings/chat dependencies into the public login's startup bundle.
 // Login stays eager so the first screen adds no extra module round trip.
 const Days = lazy(() => import("./pages/Days").then(module => ({ default: module.Days })));
 const OnboardingPage = lazy(() => import("./pages/Onboarding"));
 const JoinCohort = lazy(() => import("./pages/JoinCohort"));
-const Week = lazy(() => import("./pages/Week"));
+const openWeek = () => import("./pages/Week");
+const Week = lazy(openWeek);
 const CohortConsole = lazy(() => import("./pages/CohortConsole"));
 const ShareSetup = lazy(() => import("./pages/ShareSetup"));
 const WelcomePage = lazy(() => import("./components/onboarding/Welcome").then((module) => ({ default: module.Welcome })));
@@ -186,6 +189,15 @@ forgetLegacyHeldStores();
 startAnalytics();
 // Every pebble answers a press with light and a spring (`lib/pebble.ts`).
 installPebbles();
+
+/* Someone is known here: the page they are going to, and home's reading,
+   leave with the question of who they are (`lib/home-ahead.ts`). */
+const remembered = rememberedProfileId();
+if (remembered) {
+  const going = window.location.pathname;
+  if (going === "/") { void openHome().catch(() => undefined); readHomeAhead(remembered); }
+  if (going === "/week") void openWeek().catch(() => undefined);
+}
 
 const root = document.getElementById("root");
 if (!root) {

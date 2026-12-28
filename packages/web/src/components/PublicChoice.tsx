@@ -41,6 +41,9 @@ export function PublicWord({ on, locale, who, disabled, onPress, expanded, ...da
   );
 }
 
+/** Asked near the foot, its answers come up from under the bar. */
+const intoView = (node: HTMLElement | null) => node?.scrollIntoView?.({ block: "nearest" });
+
 export function PublicChoice({ on, onChange, scope, locale, disabled, children }: {
   on: boolean; onChange: (on: boolean) => void;
   /** Whose: that it was explained is remembered for them, on this device. */
@@ -61,7 +64,7 @@ export function PublicChoice({ on, onChange, scope, locale, disabled, children }
       {children}
       <PublicWord on={on} locale={locale} disabled={disabled} expanded={asking || undefined} data-act="in-cohort" onPress={press} />
       {asking && !on ? (
-        <div className="waka-public-ask" role="group" aria-labelledby={words} data-public-ask>
+        <div className="waka-public-ask" ref={intoView} role="group" aria-labelledby={words} data-public-ask>
           <p id={words} role="status">{say("publicAsk")}</p>
           <button type="button" className="waka-public-button" data-act="public-yes" disabled={disabled} onClick={() => { writeProfileText(scope, "publicExplained", "1"); setAsking(false); onChange(true); }}>{say("publicYes")}</button>
           <button type="button" className="waka-back-act" data-act="public-no" onClick={() => setAsking(false)}>{say("publicNo")}</button>

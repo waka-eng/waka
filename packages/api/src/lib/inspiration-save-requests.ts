@@ -3,6 +3,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { inspirationSaveRequests, profiles } from '../db/index.js';
 import { getDb } from './db.js';
+import { together } from './together.js';
 import type { InspirationProcessingReceipt } from './inspiration-processing.js';
 import { lockAttachmentKeys } from './inspiration-attachments.js';
 
@@ -48,14 +49,15 @@ load: (tx: InspirationSaveTransaction, saved: SavedInspirationReference) => Prom
       const made = await create(tx);
       return { response: made.response, replayed: false, saveRequest: undefined };
     }
-    const [owner] = await tx.select({ id: profiles.id }).from(profiles).where(eq(profiles.id, input.profileId))
-      .for('key share', { noWait: true });
+    /* One trip, in this order: the profile held, the request's own lock tried, and only behind both the look for an earlier save. */
+    const [[owner], [lock], [prior]] = await together(
+      () => tx.select({ id: profiles.id }).from(profiles).where(eq(profiles.id, input.profileId)).for('key share', { noWait: true }),
+      () => tx.execute(sql`SELECT pg_try_advisory_xact_lock(hashtextextended(${`inspiration-save:${input.profileId}:${input.requestId}`}, 0)) AS acquired`),
+      () => tx.select().from(inspirationSaveRequests).where(and(eq(inspirationSaveRequests.profileId, input.profileId),
+        eq(inspirationSaveRequests.requestId, input.requestId!))).limit(1));
     if (!owner) throw new InspirationSaveError(404, 'profile_not_found', 'Profile not found');
-    const [lock] = await tx.execute(sql`SELECT pg_try_advisory_xact_lock(hashtextextended(${`inspiration-save:${input.profileId}:${input.requestId}`}, 0)) AS acquired`);
     if (!lock?.acquired) throw new InspirationSaveError(409, 'save_in_progress', 'This save is still in progress. Check it again shortly.');
     const requestHash = createHash('sha256').update(JSON.stringify(ordered(input.material))).digest('hex');
-    const [prior] = await tx.select().from(inspirationSaveRequests).where(and(eq(inspirationSaveRequests.profileId, input.profileId),
-      eq(inspirationSaveRequests.requestId, input.requestId))).limit(1);
     if (prior) {
       if (prior.operation !== input.operation || prior.requestHash !== requestHash) {
         throw new InspirationSaveError(409, 'save_request_conflict', 'This save request was already used for different content.');

@@ -1,6 +1,7 @@
 import {principleMaterialKey} from './principle-material-key.js';
 import { and, desc, eq, sql } from "drizzle-orm";
 import { backgroundJobs, principles, profiles } from "../db/index.js";
+import { together } from './together.js';
 import { getDb } from "./db.js";
 import { loadPrincipleMaterial } from "./principle-generation.js";
 import { enqueueRefreshPrinciples, enqueueTopOfMindRefresh, recoverPendingSignalSupport, STALE_LOCK_SECONDS, wakeCommittedBackgroundJobs } from "./queue.js";
@@ -61,22 +62,22 @@ function readingPausedFrom(latest: { status: string; lastError: string | null; u
 }
 
 export async function loadPrincipleStatus(db: Db, profileId: string) {
-  const material = await loadPrincipleMaterial(db, profileId);
+  const [material, support, latest] = await together(() => loadPrincipleMaterial(db, profileId),
+    () => loadSignalSupportWorkState(db, profileId), () => latestReadingJob(db, profileId));
   const key = principleMaterialKey(material);
-  const [job] = await db.select({ status: backgroundJobs.status, lockedAt: backgroundJobs.lockedAt }).from(backgroundJobs)
-    .where(eq(backgroundJobs.idempotencyKey, `refresh_principles:${profileId}:${key}`)).limit(1);
-  const support = await loadSignalSupportWorkState(db, profileId);
-  const [servedFirst]=!material.mode&&material.firstPrincipleId
-    ?await db.select({direct:isDirectFirstPrinciple()}).from(principles)
+  const [[job],[servedFirst]] = await together(() => db.select({ status: backgroundJobs.status, lockedAt: backgroundJobs.lockedAt }).from(backgroundJobs)
+    .where(eq(backgroundJobs.idempotencyKey, `refresh_principles:${profileId}:${key}`)).limit(1),
+    ()=>!material.mode&&material.firstPrincipleId
+    ?db.select({direct:isDirectFirstPrinciple()}).from(principles)
       .where(and(eq(principles.profileId,profileId),eq(principles.id,material.firstPrincipleId),
         personalPrincipleSupportCurrent(profileId,PRINCIPLE_MIN_SIGNALS)))
-    :[];
+    :[]);
   const liveSince = Date.now() - STALE_LOCK_SECONDS * 1000;
   const phase = support.active ? support.latestClaimAt >= liveSince ? 'processing' : 'pending' : support.failed ? 'failed' : servedFirst ? 'ready' : !material.eligibility.eligible ? "waiting"
     : job?.status === "failed" ? "failed"
     : job?.status === "succeeded" ? "ready"
     : job?.status === "running" && job.lockedAt && job.lockedAt.getTime() >= liveSince ? "processing" : "pending";
-  const readingPaused = readingPausedFrom(await latestReadingJob(db, profileId));
+  const readingPaused = readingPausedFrom(latest);
   return { phase, eligible: Boolean(servedFirst)||material.eligibility.eligible,
     readingPaused,
     supportPending: support.pending,

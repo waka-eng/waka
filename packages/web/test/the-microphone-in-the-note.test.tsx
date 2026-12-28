@@ -136,8 +136,10 @@ const engine = () => FakeEngine.all[FakeEngine.all.length - 1]!;
 /** The listening view (founder, 2026-11-08): what stands while the microphone is open. */
 const listening = () => world.container.querySelector<HTMLElement>('.waka-listening');
 const done = () => world.container.querySelector<HTMLButtonElement>('.waka-listening-done')!;
-/** Whether an authored save began — one network act, before any decision. */
-const savesStarted = () => vi.mocked(fetchInspirationSaveRequest).mock.calls.length;
+/** Whether an authored save began: its words are written down on the device
+    before any request. (It counted the question asked first, which is now
+    asked while the words are being written, and is no save.) */
+const savesStarted = () => Object.keys(localStorage).filter(key => key.includes('pendingSave:inspiration')).length;
 
 /** The notepad, reached the way a person reaches it: the bar's Inspiration,
     which since 2026-10-15 makes a new note in one press (the plus is gone). */
