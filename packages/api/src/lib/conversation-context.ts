@@ -12,6 +12,7 @@ import {rankConversationCandidates,readSemanticConversationCandidates,type Conve
 import {measurePerformanceStage} from './performance-stages.js';
 import {readConversationReadings} from './conversation-readings.js';
 import {ECHO_MIN_AGE_DAYS,agoWords} from './save-echoes.js';
+import {once,together,type AlreadyRead} from './together.js';
 /** How many inspirations a reply is shown; an echo takes the last place. */
 const CONVERSATION_ECHO_PLACES=6;
 export const CONVERSATION_LIMITS={conversations:100,messages:200,inputCharacters:4000,contextCharacters:16000,modelCalls:20,attemptsPerMessage:3,outputTokens:CONVERSATION_REPLY_OUTPUT_TOKENS} as const;
@@ -52,17 +53,19 @@ export function conversationPromptSources(sources:ConversationSource[],messageAt
  * scored nothing has nothing to boost. Nothing short of pinning makes "the
  * agent can read it" true.
  */
-export async function readConversationContext(db:Reader,profileId:string,question:string,referenceIds?:ConversationReference[],initialPrincipleId?:string|null,initialInspirationId?:string|null,queryVector?:number[],onRetrievalTrace?:(trace:ConversationRetrievalTrace)=>void,embeddingPolicy?:EmbeddingIndexPolicy,echoBefore?:Date){
+export async function readConversationContext(db:Reader,profileId:string,question:string,referenceIds?:ConversationReference[],initialPrincipleId?:string|null,initialInspirationId?:string|null,queryVector?:number[],onRetrievalTrace?:(trace:ConversationRetrievalTrace)=>void,embeddingPolicy?:EmbeddingIndexPolicy,echoBefore?:Date,held?:AlreadyRead){
   return measurePerformanceStage('context_read','conversation',async()=>{
   const byKind=(kind:ConversationReference['kind'])=>referenceIds?.filter(row=>row.kind===kind).map(row=>row.id);
   const pIds=byKind('principle'),rIds=byKind('top_of_mind_entry'),iIds=byKind('inspiration');
-  const p=pIds?.length===0?[]:await db.select({id:principles.id,text:principles.statement,revision:sql<string>`${principles.statementRevision}::text`,rank:principles.rank,state:principles.state,locked:sql<boolean>`${principles.lockedAt} IS NOT NULL`,supportCurrent:sql<boolean>`${principles.unsupportedAt} IS NULL AND ${personalPrincipleSupportCurrent(profileId,PRINCIPLE_MIN_SIGNALS)}`})
+  /* None of the three needs another, so they are asked for together; `held` lets a second pass in one transaction keep them. */
+  const readPrinciples=async()=>pIds?.length===0?[]:db.select({id:principles.id,text:principles.statement,revision:sql<string>`${principles.statementRevision}::text`,rank:principles.rank,state:principles.state,locked:sql<boolean>`${principles.lockedAt} IS NOT NULL`,supportCurrent:sql<boolean>`${principles.unsupportedAt} IS NULL AND ${personalPrincipleSupportCurrent(profileId,PRINCIPLE_MIN_SIGNALS)}`})
     .from(principles).where(and(eq(principles.profileId,profileId),personalPrincipleReadable(profileId,PRINCIPLE_MIN_SIGNALS),pIds?inArray(principles.id,pIds):undefined)).orderBy(...(initialPrincipleId?[desc(sql`${principles.id}=${initialPrincipleId}::uuid`)]:[]),asc(principles.rank),asc(principles.id)).limit(10);
-  const r=(rIds?.length===0?[]:await readConversationReadings(db,profileId,question,rIds)).map(row=>{
+  const [p,readings,lexical]=await once(held,`context:${profileId}`,()=>together(()=>readPrinciples(),()=>rIds?.length===0?[]:readConversationReadings(db,profileId,question,rIds),()=>readConversationMaterial(db,profileId,conversationSearchTerms(question),iIds)));
+  const r=readings.map(row=>{
     const {historical,...proof}=row;
     return {...row,hash:'reading-v2:'+conversationHash(proof),legacyHash:conversationHash({id:row.id,text:row.text,revision:row.revision,locked:row.locked,supportCurrent:row.supportCurrent})};
   });
-  let i=await readConversationMaterial(db,profileId,conversationSearchTerms(question),iIds),close=false;
+  let i=lexical,close=false;
   if(queryVector&&!referenceIds){
     const semantic=await readSemanticConversationCandidates(db,profileId,queryVector,undefined,i.map(row=>row.id),embeddingPolicy);
     onRetrievalTrace?.(semantic.trace);
@@ -173,15 +176,12 @@ export async function currentConversationReferenceGroups(db:Reader,scope:Convers
     // enriched one. Prefer that representative if either proof is requested.
     if(!identities.has(key(reference))||reference.kind==='inspiration'&&/^[a-f0-9]{64}$/.test(reference.hash))identities.set(key(reference),reference);
   }
-  const available=new Map<string,ConversationSource[]>();
+  const available=new Map<string,ConversationSource[]>(),batches:Array<()=>Promise<ConversationSource[]>>=[];
   for(const kind of ['principle','top_of_mind_entry','inspiration'] as const){
     const selected=[...identities.values()].filter(reference=>reference.kind===kind),limit=CONVERSATION_REFERENCE_BATCH_LIMITS[kind];
-    for(let offset=0;offset<selected.length;offset+=limit){
-      for(const source of await referenceSourcesIn(db,scope,selected.slice(offset,offset+limit))){
-        const rows=available.get(key(source))??[];rows.push(source);available.set(key(source),rows);
-      }
-    }
+    for(let offset=0;offset<selected.length;offset+=limit)batches.push(()=>referenceSourcesIn(db,scope,selected.slice(offset,offset+limit)));
   }
+  for(const source of (await together(...batches)).flat()){const rows=available.get(key(source))??[];rows.push(source);available.set(key(source),rows);}
   return groups.map(group=>group.map(reference=>available.get(key(reference))?.find(source=>matchesReference(source,reference))??null));
 }
 
@@ -232,20 +232,20 @@ function interleave(kind:ConversationSource['kind'],a:ConversationSource[],b:Con
   }
   return out;
 }
-export async function readPerspectiveContext(db:Reader,memory:ConversationMemory,question:string,initialPrincipleId?:string|null,initialInspirationId?:string|null,queryVector?:number[],onRetrievalTrace?:(trace:ConversationRetrievalTrace)=>void,echoBefore?:Date){
+export async function readPerspectiveContext(db:Reader,memory:ConversationMemory,question:string,initialPrincipleId?:string|null,initialInspirationId?:string|null,queryVector?:number[],onRetrievalTrace?:(trace:ConversationRetrievalTrace)=>void,echoBefore?:Date,held?:AlreadyRead){
   const policy=(id:string)=>memory.embeddingPolicies?.find(p=>p.profileId===id);
   if(memory.perspective==='both'&&new Set(memory.embeddingPolicies?.map(p=>p.activeSpace)).size>1)queryVector=undefined;
   if(memory.perspective==='mine'||!memory.agentId)
-    return readConversationContext(db,memory.personId,question,undefined,initialPrincipleId,initialInspirationId,queryVector,onRetrievalTrace,policy(memory.personId),echoBefore);
+    return readConversationContext(db,memory.personId,question,undefined,initialPrincipleId,initialInspirationId,queryVector,onRetrievalTrace,policy(memory.personId),echoBefore,held);
   const tag=(owner:'person'|'agent',rows:ConversationSource[])=>rows.map(row=>({...row,owner}));
   /* The pins belong to the person's own memory; the agent's is read plain.
      A chat on the agent's memory alone carries no pins at all — the routes
      refuse them — so nothing pinned can be shown that the model never saw. */
-  const agent=await readConversationContext(db,memory.agentId,question,undefined,null,null,queryVector,memory.perspective==='agent'?onRetrievalTrace:undefined,policy(memory.agentId));
+  const agent=await readConversationContext(db,memory.agentId,question,undefined,null,null,queryVector,memory.perspective==='agent'?onRetrievalTrace:undefined,policy(memory.agentId),undefined,held);
   if(memory.perspective==='agent')
     /* The context is still the person's chat's: `profileId` names them, not the agent. */
     return {...agent,profileId:memory.personId,principles:tag('agent',agent.principles),reading:tag('agent',agent.reading),inspirations:tag('agent',agent.inspirations)};
-  const mine=await readConversationContext(db,memory.personId,question,undefined,initialPrincipleId,initialInspirationId,queryVector,onRetrievalTrace,policy(memory.personId),echoBefore);
+  const mine=await readConversationContext(db,memory.personId,question,undefined,initialPrincipleId,initialInspirationId,queryVector,onRetrievalTrace,policy(memory.personId),echoBefore,held);
   return {...mine,
     principles:interleave('principle',tag('person',mine.principles),tag('agent',agent.principles)),
     reading:interleave('top_of_mind_entry',tag('person',mine.reading),tag('agent',agent.reading)),

@@ -33,6 +33,9 @@ question; the ones only the founder can do are at the end.
 6. **Speed.** First words of a reply under two seconds at the median, measured
    in production logs. Streaming if the checks on a reply can run as it
    arrives.
+   2026-12-28: trips to the database cut by a quarter to a half per message (local,
+   simulated distance; not yet read in production). Still to decide: prepared
+   statements in production, and the server beside the database.
 7. **A first day that shows the point.** With three saves, WAKA should already
    be able to say one thing worth hearing.
 

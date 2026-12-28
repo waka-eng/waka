@@ -3434,6 +3434,24 @@ linked" (2026-12-26), for a person's first three only. "The queue's place for a
 new account ends with onboarding" (2026-12-06). Held by `kept-bubble.test.tsx`,
 `empty-home-asks.test.tsx`, `first-day.db.test.ts` and `queue-fairness.db.test.ts`.
 
+**2026-12-28, of the wait for a reply:** "답변 속도도 너무너무너무 느리고..",
+"체팅 경험 너무 느리고". *Law 12 (WAKA brings the thought), and Law 7 (the class,
+not the instance).* The offered questions were answered at once that morning; a
+message someone typed still took most of its time in travel. The database is far
+from the server, and a reply asked it a hundred things one at a time, several of
+them twice. The class: **a person waiting while a server asks one question after
+another that did not need each other's answers.** Questions that do not need each
+other now go together (`lib/together.ts`, in the order written, so locks are
+still held first); the writer is woken before the send's own response is read;
+what was read for "has anything changed" is not read again in the same breath;
+and the reply arrives with the news of it. Every check a reply passes is where
+it was, and no word is shown before all of them. REPLACED: "a check cut off at
+the next one's slot is thrown away" (2026-12-28, earlier): once it has found the
+reply it is kept, and whichever brings it first is shown. Where to look next:
+the reading page and a save's own page, which still ask in single file. Held by
+`conversation-sooner.db.test.ts`, `use-conversation-reply.test.tsx` and
+`conversation-window-api.test.ts`.
+
 **2026-12-28, every screen looked at as a stranger (found by looking).** *Law 5
 (one material), of what can be pressed.* The founder: "simple design is best",
 "every text and component must earn its place, consistent across the entire
