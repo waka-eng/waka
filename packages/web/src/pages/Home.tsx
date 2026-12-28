@@ -5811,13 +5811,21 @@ const RETRY_READ_LIMIT_MS = 20_000;
      used to say it had nothing to say yet; founder, 2026-12-28: "좀 이상해".) */
   /** The save that came by itself: its "Saved" says that what waited is saved. */
   const [cameLater, setCameLater] = useState<string | null>(null);
+  /* THE NETWORK IS BLAMED ONLY WHEN IT IS GONE (2026-12-28). A server in
+     trouble was "waiting for the internet" too, to somebody whose internet was
+     fine. Both lines stay true to what happens: it goes by itself either way
+     (`WeekOutboxFlush`), and the words follow the network while they stand. */
+  const networkGone = useNetworkGone();
+  const waitLine = say(networkGone ? 'weekWaiting' : 'worldSendsItself');
+  const saysWaiting = charSay !== '' && [say('weekWaiting'), say('worldSendsItself')].includes(charSay);
+  useEffect(() => { if (saysWaiting) setCharSayNow(waitLine); }, [saysWaiting, waitLine]);
   const arrived = useRef<(news: OutboxNews) => void>(() => {});
   arrived.current = news => {
     if (news.scope.accountId !== storageScope?.accountId || news.scope.profileId !== storageScope.profileId) return;
-    const free = !mouthOpen && !reviewing && (!charSay || [say('worldBubbleKept'), say('weekWaiting'), say('worldSavedAfterWait')].includes(charSay));
+    const free = !mouthOpen && !reviewing && (!charSay || saysWaiting || [say('worldBubbleKept'), say('worldSavedAfterWait')].includes(charSay));
     if (news.kind === 'landed') { if (free) setCharSay(say('worldSavedAfterWait')); void riseAndLand(news.made, () => !readingMountedRef.current); return; }
     if (!free) return;
-    if (news.kind === 'added') { setCharSay(say('weekWaiting')); return; }
+    if (news.kind === 'added') { setCharSay(waitLine); return; }
     if (news.kind !== 'rested') return;
     const made = news.newest, detail = toInspirationDetail(made);
     importTimers.current.push(window.setTimeout(() => {
@@ -5828,12 +5836,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
   useEffect(() => watchOutbox(news => arrived.current(news)), []);
   /* Nothing waits any more and nothing landed to say (it was refused): the
      line goes. Not before a landing's light has had its flight. */
-  const saysWaiting = charSay === say('weekWaiting');
   useEffect(() => {
     if (!saysWaiting || outbox.waiting) return;
-    const timer = window.setTimeout(() => setCharSayNow(now => now === say('weekWaiting') ? '' : now), IMPORT_FLIGHT_MS + 300);
+    const timer = window.setTimeout(() => setCharSayNow(now => now === waitLine ? '' : now), IMPORT_FLIGHT_MS + 300);
     return () => window.clearTimeout(timer);
-  }, [saysWaiting, outbox.waiting, say]);
+  }, [saysWaiting, outbox.waiting, waitLine]);
   /** What was refused opens as a note of its own; a draft already begun is set aside, not lost. */
   const openRefused = async (requestId: string) => {
     if (!storageScope) return;
@@ -6051,7 +6058,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     setMouthNote(''); setChatPasted(false); setCharSay('');
     if (remaining || preserveNewer || composerDraft.current.current.media.length) return;
     /* The press is answered, and with the truth: not "Saved" yet. */
-    if (weekOutboxWaiting(memoryScope)) setCharSay(say('weekWaiting'));
+    if (weekOutboxWaiting(memoryScope)) setCharSay(waitLine);
     /* The window a share opened stays: the save has not arrived yet. */
     setMouthOpen(false); setShareArrived(false); closeAfterSave.current = false;
     viewNavigationRef.current.closeComposer();
@@ -6852,7 +6859,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const ownReaction = saveReaction && saveReaction.id === visibleInspiration?.id && saveReaction.beat === keptSaves ? saveReaction : null;
   const heardMoment = charSay === say('worldBubbleKept') ? ownReaction?.moment ?? null : null;
   /* With no network nothing is being looked for, and it does not say so. */
-  const networkGone = useNetworkGone();
   const keptMoment = (offline || networkGone) && heardMoment?.kind === 'looking' ? null : heardMoment;
   const keptLink = keptMoment?.kind === 'link' ? keptMoment : null;
   /** The one line said in place of "Saved": why the two connect, or that
@@ -12825,7 +12831,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           notice={notQuite?.unsent || hunchStep?.unsent ? { text: say('worldConversationNotSent') }
             : importNotice ? { text: importNotice.map(key => say(key)).join(' '), onDismiss: () => setImportNotice(null) }
             : standingAsAgent ? undefined
-            : outbox.waiting ? { text: say('worldSaveWaits'), waiting: saysWaiting ? 'light' : 'said' } : undefined}
+            : outbox.waiting ? { text: say(networkGone ? 'worldSaveWaits' : 'worldSendsItself'), waiting: saysWaiting ? 'light' : 'said' } : undefined}
           /* ON AN AGENT'S WALL THE PULL OPENS ITS ARCHIVE. The sheet reads
              your own field, so it is yours alone; the agent's saves are its
              archive's, which leads with the same search. With the Actions

@@ -48,7 +48,7 @@ vi.mock('../src/lib/api/notes', async (importOriginal) => ({
   },
 }));
 
-import { MomentNote, NOTE_SEND_PAUSE_MS } from '../src/components/MomentNote';
+import { MomentNote, NOTE_AGAIN_MS, NOTE_SEND_PAUSE_MS } from '../src/components/MomentNote';
 
 const scope = { accountId: 'account-a', profileId: 'profile-a' };
 let host: HTMLDivElement, root: Root;
@@ -177,4 +177,22 @@ it('a mark the server refuses is said plainly and not sent again', async () => {
   await act(async () => { window.dispatchEvent(new Event('online')); });
   await settle();
   expect(server.marks).toEqual([]);
+});
+
+it('a server in trouble is not called the network, and the note goes when it is well, with nobody typing', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+  try {
+    await act(async () => root.render(<MomentNote scope={scope} momentId="m-1" locale="ko-KR" />));
+    server.up = false;
+    await act(async () => { const area = host.querySelector('textarea')!; Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(area, '기다리는 메모'); area.dispatchEvent(new Event('input', { bubbles: true })); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(NOTE_SEND_PAUSE_MS); });
+    expect(host.querySelector('[data-note-waiting]')?.textContent).toBe('아직 못 보냈어요. 알아서 다시 보낼게요.');
+    server.up = true;
+    await act(async () => { await vi.advanceTimersByTimeAsync(NOTE_AGAIN_MS); });
+    expect(server.text).toBe('기다리는 메모');
+    expect(server.puts).toBe(1);
+    expect(host.querySelector('[data-note-waiting]')).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(NOTE_AGAIN_MS * 4); });
+    expect(server.puts, 'it goes on sending').toBe(1);
+  } finally { vi.useRealTimers(); }
 });

@@ -32,8 +32,11 @@ import { t, type SupportedLocale } from "../lib/i18n";
 import { linesAt, litLines } from "../lib/note-lines";
 import { readProfileText, writeProfileText, type ProfileStorageScope } from "../lib/profile-storage";
 import { textLang } from "../lib/text-lang";
+import { useNetworkGone } from "../lib/use-network-gone";
 
 export const NOTE_SEND_PAUSE_MS = 800;
+/** How often a note that could not be sent is tried again while it is on screen. */
+export const NOTE_AGAIN_MS = 30_000;
 
 interface Unsent { text: string; unsent: boolean }
 interface QueuedMark { clientMarkId: string; text: string; lineStart: number; lineEnd: number; expected: string; inCohort: boolean; /** when it was pressed, not when the network let it go */ at?: string }
@@ -47,6 +50,7 @@ export function MomentNote({ scope, momentId, locale, focus = false, inCohort = 
       written in it. An empty field under every past talk is a control with
       nothing to do; the talk on now always has its note. */ onlyWritten?: boolean }) {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
+  const networkGone = useNetworkGone();
   const name = `weekNote:${momentId}`;
   const [text, setText] = useState("");
   const [read, setRead] = useState(false);
@@ -112,14 +116,19 @@ export function MomentNote({ scope, momentId, locale, focus = false, inCohort = 
       if (queued().length) void sendMarks();
       if (focus) field.current?.focus();
     }).catch(() => { if (!alive) return; setRead(true); if (local) { latest.current = local.text; setText(local.text); setWaiting(local.unsent || queued().length > 0); } });
-    const online = () => {
+    let trying: Promise<unknown> | null = null;
+    const again = () => {
+      if (document.visibilityState === "hidden") return;
       let stored: Unsent | null = null;
       try { stored = JSON.parse(readProfileText(scope, name) ?? "null") as Unsent | null; } catch { stored = null; }
-      if (stored?.unsent) void send(stored.text);
-      if (queued().length) void sendMarks();
+      trying = Promise.all([stored?.unsent ? send(stored.text) : null, queued().length ? sendMarks() : null]).finally(() => { trying = null; });
     };
-    window.addEventListener("online", online);
-    return () => { alive = false; window.removeEventListener("online", online); if (timer.current) window.clearTimeout(timer.current); };
+    /* When the network returns, when the page is shown again, and on a clock:
+       a server in trouble never says it is better (2026-12-28). With nothing
+       waiting each of these sends nothing. */
+    window.addEventListener("online", again); document.addEventListener("visibilitychange", again);
+    const clock = window.setInterval(() => { if (!trying) again(); }, NOTE_AGAIN_MS);
+    return () => { alive = false; window.clearInterval(clock); window.removeEventListener("online", again); document.removeEventListener("visibilitychange", again); if (timer.current) window.clearTimeout(timer.current); };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one read per talk and profile
   }, [momentId, scope.profileId]);
 
@@ -183,7 +192,7 @@ export function MomentNote({ scope, momentId, locale, focus = false, inCohort = 
       ) : null}
       {kept ? <p className={kept === "lit" ? "sr-only" : "waka-moment-note-quiet"} role="status" data-kept>{say("weekMarked")}</p> : null}
       {notKept ? <p className="waka-moment-note-quiet" role="status" data-not-kept>{say("weekMarkNotKept")}</p> : null}
-      {waiting ? <p className="waka-moment-note-quiet" role="status" data-note-waiting>{say("weekWaiting")}</p> : null}
+      {waiting ? <p className="waka-moment-note-quiet" role="status" data-note-waiting>{say(networkGone ? "weekWaiting" : "worldSendsItself")}</p> : null}
     </section>
   );
 }

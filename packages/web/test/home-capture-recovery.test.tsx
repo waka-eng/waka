@@ -120,8 +120,9 @@ it('recovers a partial upload after remount and retries a lost save response wit
   await open('Both sources belong together.');await act(async()=>save().click());
   /* it waits on the device, whole, and the note is free (2026-12-28) */
   await vi.waitFor(async()=>{await act(async()=>{});expect(weekOutboxWaiting(scope)).toBe(1);expect(field()).toBeNull();});
-  expect(document.querySelector('.waka-home-bar-notice[data-waiting]')?.textContent).toBe('It sends itself once you’re connected.');
-  expect(document.querySelector('.jar-char-bubble')?.textContent).toContain('Waiting for the network. It will send itself.');
+  /* the network is there, so it is not blamed (2026-12-28) */
+  expect(document.querySelector('.waka-home-bar-notice[data-waiting]')?.textContent).toBe('Not sent yet. It will send itself.');
+  expect(document.querySelector('.jar-char-bubble')?.textContent).toContain('Not sent yet. It will send itself.');
   expect(createInspiration).not.toHaveBeenCalled();expect(await loadInspirationDraft(scope)).toBeNull();
   world!.unmount();world=undefined;
   vi.mocked(createInspiration).mockRejectedValueOnce(new ApiError({status:0,message:'Lost save response'}));
@@ -138,6 +139,24 @@ it('recovers a partial upload after remount and retries a lost save response wit
   /* asked by that id before it was sent again */
   expect(vi.mocked(fetchInspirationSaveRequest).mock.calls.at(-1)?.[0]).toBe(first?.[1]?.requestId);
   expect(await loadInspirationDraft(scope)).toBeNull();
+});
+
+it('a server in trouble is not called their internet; the words follow the network, and it goes when the server is well',async()=>{
+  vi.mocked(createInspiration).mockRejectedValue(new ApiError({status:503,message:'HTTP 503'}));
+  await open('A line kept through a fault.');await act(async()=>save().click());
+  await vi.waitFor(async()=>{await act(async()=>{});expect(weekOutboxWaiting(scope)).toBe(1);expect(field()).toBeNull();});
+  const said=()=>document.querySelector('.jar-char-bubble')?.textContent;
+  expect(said()).toContain('Not sent yet. It will send itself.');
+  network(false);await act(async()=>{window.dispatchEvent(new Event('offline'));});
+  expect(said()).toContain('Waiting for the network. It will send itself.');
+  network(true);await act(async()=>{window.dispatchEvent(new Event('online'));});
+  expect(said()).toContain('Not sent yet. It will send itself.');
+  await sender();expect(weekOutboxWaiting(scope)).toBe(1);
+  vi.mocked(createInspiration).mockImplementation(async input=>({id:'saved-late',profileId:VIEWER_ID,text:input.text,kind:'note',source:'app',visibility:'private',category:null,experienceId:null,
+    createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),attachments:[],reflections:[]} as ApiInspiration));
+  await act(async()=>{document.dispatchEvent(new Event('visibilitychange'));});
+  await vi.waitFor(async()=>{await act(async()=>{});expect(weekOutboxWaiting(scope)).toBe(0);});
+  expect(new Set(vi.mocked(createInspiration).mock.calls.map(call=>call[1]?.requestId)).size,'one save, one id').toBe(1);
 });
 
 it('one save waiting never stops the next: three with no network, then all three, once each, in order',async()=>{
