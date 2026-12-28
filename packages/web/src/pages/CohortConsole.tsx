@@ -92,7 +92,7 @@ function PodProposal({ proposal, waiting, locale, onDecide }: {
             {person.city ? <span className="waka-cohort-saver" lang={textLang(person.city)}>{person.city}</span> : null}
             <span className="waka-cohort-saver" data-read>{say("consoleRead")} {read.get(person.profileId)?.cohortSaves.length ?? 0}</span>
             {decided ? null : (
-              <button type="button" className="waka-back-act" data-act="take-member-out"
+              <button type="button" className="waka-console-act" data-act="take-member-out"
                 onClick={() => setMembers((now) => now.filter((m) => m.profileId !== person.profileId))}>{say("consoleRemoveMember")}</button>
             )}
           </li>
@@ -116,7 +116,7 @@ function PodProposal({ proposal, waiting, locale, onDecide }: {
           {waiting.length ? (
             <div className="waka-console-row">
               {waiting.filter((person) => !members.some((m) => m.profileId === person.profileId)).map((person) => (
-                <button key={person.profileId} type="button" className="waka-back-act" data-act="add-member" lang={textLang(person.name)}
+                <button key={person.profileId} type="button" className="waka-console-act" data-act="add-member" lang={textLang(person.name)}
                   onClick={() => setMembers((now) => [...now, person])}>{say("consoleAddMember")} {person.name}</button>
               ))}
             </div>
@@ -124,9 +124,9 @@ function PodProposal({ proposal, waiting, locale, onDecide }: {
           <input className="field-input" value={line} maxLength={200} aria-label={say("consoleLine")} placeholder={say("consoleLine")} lang={textLang(line)}
             onChange={(event) => setLine(event.target.value)} />
           <div className="waka-console-row">
-            <button type="button" className="waka-back-act" data-act="approve"
+            <button type="button" className="waka-console-act" data-act="approve"
               onClick={() => void onDecide({ approve: true, line: line.trim() || null, members: members.map((m) => m.profileId) })}>{say("consoleApprove")}</button>
-            <button type="button" className="waka-back-act" data-act="reject" onClick={() => void onDecide({ approve: false })}>{say("consoleReject")}</button>
+            <button type="button" className="waka-console-act" data-act="reject" onClick={() => void onDecide({ approve: false })}>{say("consoleReject")}</button>
           </div>
         </>
       )}
@@ -146,7 +146,8 @@ export default function CohortConsole() {
   const [cohortId, setCohortId] = useState<string | null>(null);
   const [roster, setRoster] = useState<ApiCohortRoster | null>(null);
   const [meetings, setMeetings] = useState<ApiMeetingTotals | null>(null);
-  const [meetSaid, setMeetSaid] = useState(false);
+  const [meetSaid, setMeetSaid] = useState<"" | "none" | "failed">("");
+  const [copied, setCopied] = useState<"" | "yes" | "no">("");
   const [readings, setReadings] = useState<ApiReadingTotals | null>(null);
   const [review, setReview] = useState<ApiPodReview | null>(null);
   const [talks, setTalks] = useState<TalkRow[]>([]);
@@ -220,7 +221,7 @@ export default function CohortConsole() {
           onChange={(event) => setMade({ ...made, name: event.target.value })} />
         <input className="field-input" value={made.timezone} aria-label={say("consoleTimezone")} placeholder={say("consoleTimezone")}
           onChange={(event) => setMade({ ...made, timezone: event.target.value })} />
-        <button type="button" className="waka-back-act" data-act="make" disabled={!made.name.trim()} onClick={() => void make()}>{say("consoleMake")}</button>
+        <button type="button" className="waka-console-act" data-act="make" disabled={!made.name.trim()} onClick={() => void make()}>{say("consoleMake")}</button>
       </main>
     );
   }
@@ -233,6 +234,10 @@ export default function CohortConsole() {
         <section className="waka-console-part" data-link>
           <span className="waka-became-what">{say("consoleLink")}</span>
           <input className="field-input" readOnly value={link} aria-label={say("consoleLink")} onFocus={(event) => event.currentTarget.select()} />
+          <div className="waka-console-row">
+            <button type="button" className="waka-console-act" data-act="copy-link" onClick={() => void (async () => { await navigator.clipboard.writeText(link); setCopied("yes"); })().catch(() => setCopied("no"))}>{say("consoleLinkCopy")}</button>
+            {copied ? <span className="waka-cohort-saver" role="status" data-copied>{say(copied === "yes" ? "consoleLinkCopied" : "consoleLinkCopyFailed")}</span> : null}
+          </div>
         </section>
       ) : null}
 
@@ -246,18 +251,18 @@ export default function CohortConsole() {
               onChange={(event) => edit(at, { speaker: event.target.value })} />
             <input className="field-input" type="datetime-local" value={talk.starts} aria-label={say("consoleStarts")} onChange={(event) => edit(at, { starts: event.target.value })} />
             <input className="field-input" type="datetime-local" value={talk.ends} aria-label={say("consoleEnds")} onChange={(event) => edit(at, { ends: event.target.value })} />
-            <button type="button" className="waka-back-act" data-act="remove-talk" onClick={() => setTalks((now) => now.filter((_, i) => i !== at))}>{say("consoleRemoveTalk")}</button>
+            <button type="button" className="waka-console-act" data-act="remove-talk" onClick={() => setTalks((now) => now.filter((_, i) => i !== at))}>{say("consoleRemoveTalk")}</button>
             {talk.id && cohortId ? <TalkRecording cohortId={cohortId} momentId={talk.id} there={Boolean(talk.recording)} starts={talk.starts} timezone={timezone} locale={locale} /> : null}
           </div>
         ))}
         <div className="waka-console-row">
-          <button type="button" className="waka-back-act" data-act="add-talk"
+          <button type="button" className="waka-console-act" data-act="add-talk"
             onClick={() => setTalks((now) => {
               const from = instantOfWallTime(now.at(-1)?.ends ?? "", timezone);
               const starts = Number.isFinite(from) ? from : Date.now();
               return [...now, { title: "", speaker: "", starts: wallTimeIn(starts, timezone), ends: wallTimeIn(starts + 3_600_000, timezone) }];
             })}>{say("consoleAddTalk")}</button>
-          <button type="button" className="waka-back-act" data-act="keep-schedule" onClick={() => void keepSchedule()}>{say("consoleSaveSchedule")}</button>
+          <button type="button" className="waka-console-act" data-act="keep-schedule" onClick={() => void keepSchedule()}>{say("consoleSaveSchedule")}</button>
         </div>
         {said ? <p className="waka-cohort-saver" role="status" data-schedule-said>{say(said === "saved" ? "consoleScheduleSaved" : said === "held" ? "consoleScheduleHeld" : "consoleScheduleNotSaved")}</p> : null}
       </section>
@@ -265,15 +270,21 @@ export default function CohortConsole() {
       {roster ? (
         <section className="waka-console-part" data-roster>
           <span className="waka-became-what">{say("consolePeople")}</span>
+          {roster.people.some((person) => !person.organizer) ? null : <p className="waka-cohort-saver" data-nobody>{say("consolePeopleNone")}</p>}
           <ul className="waka-console-list">
             {roster.people.filter((person) => !person.organizer).map((person) => (
               <li key={person.profileId} className="waka-console-row" data-person>
                 <span lang={textLang(person.name)}>{person.name}</span>
-                {person.consent ? <span className="waka-cohort-saver" data-consented>{say("consoleConsented")} · {person.consent.version}</span> : null}
+                {person.consent ? <span className="waka-cohort-saver" data-consented>{say("consoleConsented")}</span> : null}
                 {person.podYes ? <span className="waka-cohort-saver" data-pod-yes>{say("consolePodYes")}</span> : null}
               </li>
             ))}
           </ul>
+        </section>
+      ) : null}
+
+      {roster ? (
+        <section className="waka-console-part">
           <span className="waka-became-what">{say("consoleCounts")}</span>
           <Counts counts={roster.counts} locale={locale} mark="data-counts" />
         </section>
@@ -294,8 +305,8 @@ export default function CohortConsole() {
       {roster ? (
         <section className="waka-console-part" data-meetings>
           <span className="waka-became-what">{say("consoleMeetings")}</span>
-          <button type="button" className="waka-back-act" data-act="suggest-meetings" onClick={() => void (async () => { if (cohortId) { const round = await suggestMeetings(cohortId); setMeetings(round.totals); setMeetSaid(round.suggested === 0); } })().catch(() => setMeetSaid(true))}>{say("consoleMeetSuggest")}</button>
-          {meetSaid ? <p className="waka-cohort-saver" role="status" data-meet-said>{say("consoleMeetNotChanged")}</p> : null}
+          <button type="button" className="waka-console-act" data-act="suggest-meetings" onClick={() => void (async () => { if (cohortId) { const round = await suggestMeetings(cohortId); setMeetings(round.totals); setMeetSaid(round.suggested === 0 ? "none" : ""); } })().catch(() => setMeetSaid("failed"))}>{say("consoleMeetSuggest")}</button>
+          {meetSaid ? <p className="waka-cohort-saver" role="status" data-meet-said>{say(meetSaid === "none" ? "consoleMeetNone" : "consoleMeetNotChanged")}</p> : null}
           {meetings ? (
             <Counts counts={meetings} locale={locale} mark="data-meeting-totals" />
           ) : null}
@@ -305,9 +316,9 @@ export default function CohortConsole() {
       {review ? (
         <section className="waka-console-part" data-pods>
           <span className="waka-became-what">{say("consolePods")}</span>
-          <button type="button" className="waka-back-act" data-act="propose" onClick={() => void (async () => { if (cohortId) { setReview(await proposePods(cohortId)); setPodSaid(false); } })().catch(() => setPodSaid(true))}>{say("consolePropose")}</button>
+          <button type="button" className="waka-console-act" data-act="propose" onClick={() => void (async () => { if (cohortId) { setReview(await proposePods(cohortId)); setPodSaid(false); } })().catch(() => setPodSaid(true))}>{say("consolePropose")}</button>
           {podSaid ? <p className="waka-cohort-saver" role="status" data-pod-said>{say("consolePodNotChanged")}</p> : null}
-          <button type="button" className="waka-back-act" data-act="write-steps" onClick={() => void (async () => { if (cohortId) { const made = await writePodSteps(cohortId); setStepSaid(made.asked ? "asked" : "none"); } })().catch(() => setStepSaid("none"))}>{say("consoleStepsWrite")}</button>
+          <button type="button" className="waka-console-act" data-act="write-steps" onClick={() => void (async () => { if (cohortId) { const made = await writePodSteps(cohortId); setStepSaid(made.asked ? "asked" : "none"); } })().catch(() => setStepSaid("none"))}>{say("consoleStepsWrite")}</button>
           {stepSaid ? <p className="waka-cohort-saver" role="status" data-steps-said>{say(stepSaid === "asked" ? "consoleStepsAsked" : "consoleStepsNone")}</p> : null}
           <ul className="waka-console-list">
             {review.proposals.filter((p) => p.status !== "rejected").map((proposal) => (

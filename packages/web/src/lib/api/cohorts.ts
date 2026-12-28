@@ -39,6 +39,13 @@ export async function listMyCohorts(signal?: AbortSignal): Promise<{ id: string;
   }
 }
 
+/** Whether this link opens a cohort the person is already in. Not known, not in: the notice is then read as usual. */
+export async function alreadyIn(code: string, signal?: AbortSignal): Promise<boolean> {
+  try {
+    return (await getJson<{ cohorts: { id: string }[] }>(apiPath(`/groups?code=${encodeURIComponent(code)}`), "Could not read cohorts", signal)).cohorts.length > 0;
+  } catch { return false; }
+}
+
 /** Classmates who kept the same thing in the cohort (task D2): names and hues, never a count. */
 export async function getWhoElse(inspirationId: string, signal?: AbortSignal): Promise<ApiWhoElsePerson[]> {
   try {

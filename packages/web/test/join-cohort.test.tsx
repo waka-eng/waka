@@ -25,9 +25,10 @@ const API = vi.hoisted(() => ({
   preview: vi.fn(),
   join: vi.fn(),
   decline: vi.fn(),
+  already: vi.fn(),
 }));
 vi.mock('../src/lib/auth-context', () => ({ useAuth: () => ({ isAuthenticated: AUTH.isAuthenticated, profile: AUTH.isAuthenticated ? { name: AUTH.name } : null }) }));
-vi.mock('../src/lib/api/cohorts', () => ({ getCohortJoinPreview: API.preview, joinCohort: API.join, declineCohort: API.decline }));
+vi.mock('../src/lib/api/cohorts', () => ({ getCohortJoinPreview: API.preview, joinCohort: API.join, declineCohort: API.decline, alreadyIn: API.already }));
 
 import JoinCohort from '../src/pages/JoinCohort';
 import { ApiError } from '../src/lib/api/http';
@@ -49,6 +50,7 @@ beforeEach(() => {
   AUTH.name = '지원 Jiwon';
   API.preview.mockReset().mockResolvedValue(PREVIEW);
   API.join.mockReset().mockResolvedValue({ cohort: { id: 'c1', name: NAME }, alreadyMember: false });
+  API.already.mockReset().mockResolvedValue(false);
   API.decline.mockReset().mockResolvedValue(undefined);
   agent = Object.getOwnPropertyDescriptor(window.navigator, 'userAgent');
 });
@@ -164,4 +166,31 @@ it('"Not now" leaves at once and tells the cohort only that it was pressed; a co
   expect(API.join).not.toHaveBeenCalled();
   /* they are away from the notice: no yes can be given here any more */
   expect(act$('join')).toBeNull();
+});
+
+/* REHEARSED (2026-12-28): the link stays in the chat they got it in, and a
+   second press on it read the notice to them again, with a "Later" that was
+   counted as a no from someone who was in. */
+it('opened again by someone already in: it says so and goes to WAKA; no notice, no yes and no Later', async () => {
+  AUTH.isAuthenticated = true;
+  API.already.mockResolvedValue(true);
+  await open();
+  expect(API.already).toHaveBeenCalledWith('ABCD2345', expect.anything());
+  expect(host.textContent).toContain('이미 참여했어요');
+  expect(host.textContent).toContain(NAME);
+  expect(host.textContent).not.toContain('Only you see a save until you choose.');
+  expect([...host.querySelectorAll('[data-act]')].map((node) => node.getAttribute('data-act'))).toEqual(['continue']);
+  expect(act$('continue')?.getAttribute('href')).toBe('/week');
+  expect(API.join).not.toHaveBeenCalled();
+  expect(API.decline).not.toHaveBeenCalled();
+});
+
+it('someone who is not in, or signed out, is never told they are', async () => {
+  await open();
+  expect(API.already).not.toHaveBeenCalled();
+  act(() => root.unmount()); root = createRoot(host);
+  AUTH.isAuthenticated = true;
+  await open();
+  expect(act$('join')).not.toBeNull();
+  expect(host.textContent).not.toContain('이미 참여했어요');
 });
