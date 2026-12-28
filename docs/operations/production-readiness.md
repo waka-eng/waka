@@ -22,7 +22,8 @@ and deploy receipt before using this record to authorize a later release.
   **Settings → Rules → Rulesets**, make an active branch ruleset targeting only
   `main`. Require PRs, one independent approval, dismissal of stale approvals,
   and the exact required GitHub Actions check
-  `Typecheck, unit tests, migrations`. Require the branch to be up to date,
+  `Typecheck, unit tests, migrations`,
+  `API suite on a database (1 of 2)` and `API suite on a database (2 of 2)`. Require the branch to be up to date,
   prevent deletion and force pushes, and leave the bypass list empty for routine
   release actors. Confirm the check source from a real passing PR before
   enabling the rule. Keep an active reviewer independent of the author.
