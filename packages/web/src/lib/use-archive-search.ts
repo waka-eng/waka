@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fetchInspirationPage } from './api';
 import { toInspiration, type Inspiration } from './data';
 import { inspirationSourceRevision } from './inspiration-snapshots';
 import type { ListViewState } from './list-view-state';
+import { timeSaid, whenAsked, type TimeSaid } from './time-words';
 
 type SearchRead = { key: string; rows: Inspiration[]; total?: number; cursor?: string; pages: number; revision: number; meaning?: string[] };
 // The view object belongs to one mounted account/profile. Nothing is persisted,
@@ -26,6 +27,9 @@ function remember(memory: ListViewState, read: SearchRead) {
 export function useArchiveSearch(profile: string | null | undefined, query: string | null, category: string | null, memory: ListViewState) {
   const key = JSON.stringify([profile, query, category]);
   const latest = useRef(key); latest.current = key;
+  /* A TIME IN WHAT THEY TYPED (2026-12-29): read once per search, so its pages all ask for the same one. */
+  const time = useMemo<TimeSaid | null>(() => query ? timeSaid(query, Date.now()) : null, [query]);
+  const asked = useMemo(() => time ? { when: whenAsked(time), beside: time.beside || undefined } : {}, [time]);
   const [read, setRead] = useState<SearchRead | null>(() => cached(memory, key));
   const [status, setStatus] = useState<{ key: string; phase: 'loading' | 'ready' | 'failed' }>(() => ({ key, phase: cached(memory, key) ? 'ready' : 'loading' }));
   const [moreBusy, setMoreBusy] = useState(false), [moreFailed, setMoreFailed] = useState(false);
@@ -48,7 +52,7 @@ export function useArchiveSearch(profile: string | null | undefined, query: stri
       let cursor: string | undefined, total: number | undefined, pages = 0, meaning: string[] | undefined;
       try {
         do {
-          const page = await fetchInspirationPage({ profile: profile ?? undefined, q: query || undefined, category: category ?? undefined, limit: 50, cursor }, controller.signal);
+          const page = await fetchInspirationPage({ profile: profile ?? undefined, q: query || undefined, ...asked, category: category ?? undefined, limit: 50, cursor }, controller.signal);
           if (controller.signal.aborted || latest.current !== key) return;
           for (const row of page.inspirations) rows.set(row.id, toInspiration(row));
           total = page.total ?? total; pages += 1;
@@ -70,7 +74,7 @@ export function useArchiveSearch(profile: string | null | undefined, query: stri
     // The wait is for a hand still typing; a pressed tag has nothing to wait for.
     }, previous || !query ? 0 : 200);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [key, profile, query, category, memory, revision, refresh]);
+  }, [key, profile, query, asked, category, memory, revision, refresh]);
 
   const current = read?.key === key ? read : cached(memory, key);
   const more = async () => {
@@ -78,7 +82,7 @@ export function useArchiveSearch(profile: string | null | undefined, query: stri
     const controller = request.current;
     paging.current = true; setMoreBusy(true); setMoreFailed(false);
     try {
-      const page = await fetchInspirationPage({ profile: profile ?? undefined, q: query || undefined, category: category ?? undefined, limit: 50, cursor: current.cursor }, controller?.signal);
+      const page = await fetchInspirationPage({ profile: profile ?? undefined, q: query || undefined, ...asked, category: category ?? undefined, limit: 50, cursor: current.cursor }, controller?.signal);
       if (controller?.signal.aborted || latest.current !== key) return;
       if (current.revision !== inspirationSourceRevision()) { refresh(); return; }
       const rows = new Map(current.rows.map(row => [row.id, row]));
@@ -88,7 +92,7 @@ export function useArchiveSearch(profile: string | null | undefined, query: stri
     } catch { if (!controller?.signal.aborted && latest.current === key) setMoreFailed(true); }
     finally { if (request.current === controller) { paging.current = false; setMoreBusy(false); } }
   };
-  return { rows: current?.rows ?? EMPTY_ROWS, total: current?.total, cursor: current?.cursor, meaning: current?.meaning ?? EMPTY_IDS,
+  return { time, rows: current?.rows ?? EMPTY_ROWS, total: current?.total, cursor: current?.cursor, meaning: current?.meaning ?? EMPTY_IDS,
     phase: current ? 'ready' as const : status.key === key ? status.phase : 'loading' as const,
     more, moreBusy, moreFailed, refreshing, refreshFailed, refresh };
 }

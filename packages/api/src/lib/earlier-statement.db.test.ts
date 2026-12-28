@@ -230,3 +230,55 @@ describe('a principle they said yes to', () => {
     expect(await says(who.profileId)).toBe('작은 식탁이 좋아요.');
   });
 });
+
+describe('what else can be said first on a later day', () => {
+  const also = async (profileId: string) => (await getLiveTopOfMind(t.db as never, { profileId }))!.entries.map(row => row.also?.map(one => one.text) ?? null);
+  const HELD = '밥은 같이 먹어요.', THIRD = '산책은 비 온 뒤에 가는 걸 좋아해요.';
+  it('is offered beside a reading that states, newest first, each with its own saves, no two the same thing', async () => {
+    const who = await person([{ lines: [THIRD] }, { lines: [OLD, '한 사람 목소리가 들릴 만큼 작은 자리를 찾고 있어요!'] }], [NEWER, ASK]);
+    await principle(who.profileId, HELD); await principle(who.profileId, '늦게까지 남아요.', { state: 'contested' });
+    expect(await also(who.profileId)).toEqual([[OLD, THIRD, HELD], null]);
+    const [first] = (await getLiveTopOfMind(t.db as never, { profileId: who.profileId }))!.entries;
+    expect(first!.also![0]).toMatchObject({ entryId: who.lines[OLD] }); expect(first!.also![0]!.groundSaves.map(save => save.inspirationId)).toEqual(who.saves);
+    expect((await getTopOfMindVersion(t.db as never, { profileId: who.profileId, artifactId: who.readings[2]! }))!.entries[0], 'a page of history offers it').not.toHaveProperty('also');
+  });
+  it('is only theirs, never one that no longer holds, and nothing beside one they pinned', async () => {
+    const who = await person([{ lines: [OLD] }], [NEWER]), other = await person([{ lines: [THIRD] }], [NEWER]);
+    await principle(other.profileId, HELD);
+    expect(await also(who.profileId)).toEqual([[OLD]]); expect(await also(other.profileId)).toEqual([[THIRD, HELD]]);
+    await t.sql`UPDATE top_of_mind_entries SET pinned_at=now() WHERE id=${other.lines[NEWER]!}`;
+    expect(await also(other.profileId)).toEqual([null]);
+    await t.sql`DELETE FROM inspirations WHERE id=${who.saves[1]!}`;
+    expect(await also(who.profileId)).toEqual([null]);
+  });
+  /* The two rules meet (2026-12-29): the turn an earlier line takes, and what they answered. */
+  const all = async (profileId: string) => (await getLiveTopOfMind(t.db as never, { profileId }))!.entries[0]!;
+  const file = (profileId: string, id: string, value: 'partly' | 'not_true', words?: string, kind: 'signal' | 'top_of_mind_entry' = 'top_of_mind_entry') =>
+    createFeedbackForProfile(t.db as never, { profileId, targetType: kind, targetId: id, value, ...(words ? { correctionText: words } : {}) });
+  const WORDS = '방 크기보다 아는 사람이 있는지가 먼저예요.';
+  it('an earlier line they put right keeps their words beside a reading that states, before the others, and is not offered again', async () => {
+    const who = await person([{ lines: [THIRD] }, { lines: [OLD] }], [NEWER]), other = await person([{ lines: [THIRD] }, { lines: [OLD] }], [NEWER]);
+    /* the same words are also a principle of theirs: one of the two is said */
+    await principle(who.profileId, '방 크기보다 아는 사람이 있는지가 먼저예요!'); await principle(who.profileId, HELD);
+    await file(who.profileId, who.lines[OLD]!, 'partly', WORDS);
+    const { also: offered, states } = await all(who.profileId);
+    expect(states).toBeUndefined();
+    expect(offered!.map(row => [row.text, row.old ?? null])).toEqual([[WORDS, OLD], [THIRD, null], [HELD, null]]);
+    expect(offered![0]).toMatchObject({ entryId: who.lines[OLD] }); expect(offered![0]!.groundSaves.map(save => save.inspirationId).sort()).toEqual([...who.saves].sort());
+    expect(await also(other.profileId), 'somebody else\'s answer').toEqual([[OLD, THIRD]]);
+  });
+  it('where every line asks their words stand first, and what is offered after them says neither those nor what they crossed out', async () => {
+    const who = await person([{ lines: [THIRD] }, { lines: [WORDS] }, { lines: [OLD] }]);
+    await file(who.profileId, who.lines[OLD]!, 'partly', WORDS);
+    const row = await all(who.profileId);
+    expect(row.states).toMatchObject({ text: WORDS, old: OLD }); expect(row.also!.map(one => one.text)).toEqual([THIRD]);
+  });
+  it('is never a sentence they said no to, in whatever ending it was written', async () => {
+    const NO = '한 사람 목소리가 들릴 만큼 작은 자리를 찾고 있다.';
+    const who = await person([{ lines: [NO, THIRD] }, { lines: [OLD] }], [NEWER]), other = await person([{ lines: [NO, THIRD] }, { lines: [OLD] }], [NEWER]);
+    await principle(who.profileId, '한 사람 목소리가 들릴 만큼 작은 자리를 찾고 있어요!');
+    await file(who.profileId, who.lines[NO]!, 'not_true');
+    expect(await also(who.profileId)).toEqual([[THIRD]]);
+    expect((await also(other.profileId))[0]).toContain(OLD);
+  });
+});

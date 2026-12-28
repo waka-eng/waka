@@ -60,7 +60,7 @@ import { hiddenLiveLines } from './hidden-lines.js';
 import { refusedStatements } from './signal-refusal.js';
 import { beforeLineBar, leavesForeignWord, lineBarFeedback, lineBarIssue, pointsAtNothing } from './line-bar.js';
 import { loadGroundSaves } from './ground-saves.js';
-import { chooseCollision, leadCarriesEachSave, loadCollisionVectors, loadRecentLeads, COLLISION_HOLD_MAX_DAYS, COLLISION_RECENT_LEADS, COLLISION_SAVE_CHARS,
+import { chooseCollision, leadCarriesEachSave, loadCollisionVectors, loadRecentLeads, COLLISION_HOLD_MAX_DAYS, COLLISION_RECENT_LEADS, COLLISION_RECENT_LEADS_NOTHING_NEW, COLLISION_SAVE_CHARS,
   type CollisionChoice, type RecentLead } from './lead-collision.js';
 import { centerOnPoolMean, rerankForDistinctness, type PreparedVectors } from './meaning-distinctness.js';
 import { getDb } from "./db.js";
@@ -226,7 +226,8 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 export interface RefreshTopOfMindInput {
   profileId: string;
-  reason: "signals_changed" | "manual";
+  /** `all_read`: nothing is new, and they have read all of the live one (`new-from-old.ts`). */
+  reason: "signals_changed" | "manual" | "all_read";
 }
 
 export interface TopOfMindRefreshDependencies {
@@ -253,7 +254,8 @@ export interface TopOfMindRefreshDependencies {
 }
 
 export interface TopOfMindRefreshResult {
-  status: "versioned" | "nothing_to_synthesize";
+  /** `kept`: asked for with nothing new, and there was no other pair to write from. No model was asked. */
+  status: "versioned" | "nothing_to_synthesize" | "kept";
   topOfMindId: string | null;
   version: number;
   reason: TopOfMindRevisionReason | null;
@@ -1419,7 +1421,7 @@ async function writeVersion(
  */
 async function findLeadCollision(db: WakaTx, profileId: string, selection: SelectionOutcome, quality: TopOfMindQualityContext,
   policy: EmbeddingIndexPolicy | undefined, readVectors: typeof loadCollisionVectors,
-  refusedSaveIds: ReadonlySet<string> = new Set(), goBack: PersonAnswers['goBack'] = null): Promise<{ choice: CollisionChoice; recent: RecentLead[] }> {
+  refusedSaveIds: ReadonlySet<string> = new Set(), goBack: PersonAnswers['goBack'] = null, leads?: number): Promise<{ choice: CollisionChoice; recent: RecentLead[] }> {
   const covered = new Map<string, string[]>();
   for (const row of selection.signals) {
     if (selection.contested.get(row.id)?.length) continue;
@@ -1436,7 +1438,7 @@ async function findLeadCollision(db: WakaTx, profileId: string, selection: Selec
          showed under it, those of them this reading can be written from. */
       const goBackTo = !goBack || goBack.saveIds.length >= 2 ? goBack?.saveIds ?? []
         : ((await loadGroundSaves(tx, profileId, [{ id: 'corrected', signalIds: [...goBack.signalIds], storedSaveIds: null }])).get('corrected') ?? []).map(row => row.inspirationId).filter(id => covered.has(id));
-      const [vectors, recent] = await Promise.all([readVectors(tx, profileId, policy, [...covered.keys()]), loadRecentLeads(tx, profileId)]);
+      const [vectors, recent] = await Promise.all([readVectors(tx, profileId, policy, [...covered.keys()]), loadRecentLeads(tx, profileId, leads)]);
       const choice = chooseCollision([...covered].map(([id, signalIds]) => ({ id, signalIds, savedAt: quality.materials!.get(id)!.createdAt,
         vector: vectors.get(id) ?? null, texts: quality.sourceTexts.get(id) ?? [],
         fingerprint: readingSourceFingerprint(quality.sourceTexts.get(id) ?? []) })), recent.map(lead => lead.groundSaveIds), refusedSaveIds, goBackTo);
@@ -1545,11 +1547,12 @@ export async function refreshTopOfMindForProfile(
     const [standing] = await tx.select({ createdAt: topOfMinds.createdAt }).from(topOfMinds)
       .where(and(eq(topOfMinds.profileId, input.profileId), eq(topOfMinds.status, 'live'))).limit(1);
     const rewriteDue = hiddenBefore.size > 0 && beforeLineBar(standing?.createdAt ?? null, now);
-    if (input.reason === 'signals_changed' && !rewriteDue) {
+    if (input.reason !== 'manual' && !rewriteDue) {
       const [lastShift] = await tx.select({ createdAt: topOfMinds.createdAt }).from(topOfMinds)
         .where(and(eq(topOfMinds.profileId, input.profileId), ne(topOfMinds.reason, 'no_change')))
         .orderBy(desc(topOfMinds.createdAt)).limit(1);
       const verdict = assessShiftFloor(lastShift?.createdAt ?? null, now);
+      if (verdict.held && input.reason === 'all_read') return 'kept' as const;
       if (verdict.held) throw new ShiftFloorHeldError(verdict.heldUntil);
     }
     const [[profile], liveBefore] = await Promise.all([
@@ -1610,7 +1613,7 @@ export async function refreshTopOfMindForProfile(
     const oldRule = liveVisible && (beforeLineBar(live?.createdAt ?? null, now) ||
       (liveBefore?.entries ?? []).some(entry => entry.dismissedAt === null && !isHumanTouched(entry) && leavesForeignWord(entry.body)) ||
       nothingStated(liveBefore?.entries ?? [], live?.createdAt ?? null, now));
-    const maintain = liveVisible && input.reason !== 'manual' && !newMaterial && !oldRule;
+    const maintain = liveVisible && input.reason === 'signals_changed' && !newMaterial && !oldRule;
     /* DISTANT SAVES THAT MEET (phase 4), only when a reading will actually be
        written from the material: never on the maintain path, and only when
        the selection already reaches two different saves. */
@@ -1623,7 +1626,8 @@ export async function refreshTopOfMindForProfile(
     const collision = deps.collision !== false && !maintain
       ? await findLeadCollision(tx, input.profileId, selection, quality, revision.embeddingPolicy, deps.collisionVectors ?? loadCollisionVectors, answers.refusedSaveIds,
         /* ONCE: a correction newer than the last version. That version is written even when nothing good came of it. */
-        answers.goBack && since !== null && answers.goBack.at > since ? answers.goBack : null) : null;
+        answers.goBack && since !== null && answers.goBack.at > since ? answers.goBack : null,
+        input.reason === 'all_read' ? COLLISION_RECENT_LEADS_NOTHING_NEW : undefined) : null;
     /* SAYING YES TO THE LEAD HOLDS IT (person-answers.ts). Which of the
        saves the standing lead was written from still stand: read here, in
        the snapshot, so the hold and the pair see one moment. */
@@ -1637,6 +1641,9 @@ export async function refreshTopOfMindForProfile(
       // When the standing reading was last written or rewritten (never a no-change pass).
       readingSince: boundary?.createdAt ?? null };
   }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
+  const kept = (live?: Awaited<ReturnType<typeof loadLiveArtifact>>): TopOfMindRefreshResult => ({ status: 'kept', topOfMindId: live?.id ?? null, version: live?.version ?? 0,
+    reason: null, entryCount: live?.entries.length ?? 0, droppedCitations: 0, lockViolations: 0 });
+  if (snapshot === 'kept') return kept();
   if (!snapshot) return { status: 'nothing_to_synthesize', topOfMindId: null, version: 0,
     reason: null, entryCount: 0, droppedCitations: 0, lockViolations: 0 };
   const { revision, preferredLocale, selection, liveBefore, quality, materialAsOf, liveVisible, maintain, oldRule, distant, collision, answers, leadSavesStanding, leadHidden, readingSince, refusedSignals } = snapshot;
@@ -1669,6 +1676,9 @@ export async function refreshTopOfMindForProfile(
     supported: !standingLeadEntry.supportChanged && contestedCarryAllowed(standingLeadEntry, selection.contested) &&
       readingQualityIssue(standingLeadEntry, quality, undefined, { style: false }) === null }, answers, now) : null;
   const heldEntry = leadHold?.status === 'held' ? standingLeadEntry : null;
+  /* NOTHING IS NEW, SO ONLY ANOTHER PAIR IS A REASON TO WRITE (`new-from-old.ts`): with
+     none, or a lead that is theirs or held by their yes, it ends here and costs nothing. */
+  if (input.reason === 'all_read' && (collision?.choice.status !== 'chosen' || !standingLeadEntry || !holdable || heldEntry)) return kept(liveBefore);
   /** A machine lead one of whose stored saves no longer stands (deleted, or left out of memory). */
   const leadGroundGone = holdable && (standingLeadEntry.groundSaveIds ?? []).some(id => !leadSavesStanding.has(id));
   /** Kept word for word by this run: the person's own entries, and a lead held by their yes. */

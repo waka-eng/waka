@@ -4,11 +4,12 @@ import { t, type SupportedLocale } from './locales';
 /* Letters after an address with no space are theirs, unless they follow a path mark. */
 const ADDRESS = /(?:https?:\/\/|\bwww\.)[^\s<>"'가-힣]+(?:(?<=[/=_-])[가-힣][^\s<>"']*)?/giu;
 const hostOf = (address: string) => { try { return new URL(/^www\./i.test(address) ? `https://${address}` : address).hostname; } catch { return ''; } };
+const SAYS = /[\p{L}\p{N}\p{Extended_Pictographic}]/u;
 /**
  * AN ADDRESS IS NOBODY'S WORDS (2026-12-28; the server's half is
  * `quoted-save.ts`). A save that is only a link is said by what the link calls
- * itself once that is known; anything written beside it, one emoji included,
- * and it is said as written. Null when there is nothing better than the text.
+ * itself once that is known; with anything written beside it, one emoji
+ * included, it is said by that (`besideAddress`). Null when there is nothing better than the text.
  */
 export function onlyLinkTitle(text: string, attachments: readonly Pick<ApiAttachmentSummary, 'type' | 'label'>[]): string | null {
   const hosts = onlyHosts(text);
@@ -21,12 +22,46 @@ const linkLabels = (attachments: readonly Pick<ApiAttachmentSummary, 'type' | 'l
 /** The sites of a text that is addresses and nothing they said; null when they said anything. */
 const onlyHosts = (text: string) => {
   const hosts = (text.match(ADDRESS) ?? []).map(hostOf);
-  return hosts.length && !/[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(text.replace(ADDRESS, '')) ? hosts : null;
+  return hosts.length && !SAYS.test(text.replace(ADDRESS, '')) ? hosts : null;
 };
+
+/* What an address at the end of a line is still part of: "제일 좋은 곳은 https://…",
+   "read this at https://…", "나중에 읽을 것: https://…". */
+const LEADS_IN = /(?:[:：→]|[가-힣](?:은|는|을|를|에서)|(?:^|\s)(?:is|are|was|were|at|from|via|see|visit|the|a|an|with|called))\s*$/iu;
+/* And what follows one that opens it: "https://… 에서 봤다". */
+const FOLLOWS_ON = /^\s*(?:(?:은|는|이|가|을|를|에|에서|의|로|으로|와|과|랑|도|만)(?=\s|$)|(?:is|was|has|says|said|and|or|by)\b|[,;=→])/iu;
+/**
+ * THEIR WORDS WITHOUT THE ADDRESS PASTED BESIDE THEM (seven months of use,
+ * 2026-12-28: WAKA said "…제일 좋았다 https://…"). It goes when it stands
+ * apart, on its own line or at either end of one; the link is still there as
+ * its own card. In the middle of a sentence, or where the sentence leads into
+ * it, it is what the sentence says and stays whole. The same rule, word for
+ * word, in `quoted-save.ts`.
+ */
+export function besideAddress(text: string): string {
+  if (!new RegExp(ADDRESS.source, 'iu').test(text) || onlyHosts(text)) return text;
+  const lines: string[] = [];
+  for (const line of text.split('\n')) {
+    let rest = line, went = false;
+    for (;;) {
+      const found = [...rest.matchAll(ADDRESS)], first = found[0], last = found[found.length - 1];
+      if (!first || !last) break;
+      const before = rest.slice(0, last.index), after = rest.slice(last.index! + last[0].length);
+      const opens = rest.slice(0, first.index), follows = rest.slice(first.index! + first[0].length);
+      if (!SAYS.test(after) && !LEADS_IN.test(SAYS.test(before) ? before : lines[lines.length - 1] ?? '')) rest = before;
+      else if (!SAYS.test(opens) && /^\s/u.test(follows) && !FOLLOWS_ON.test(follows)) rest = follows;
+      else break;
+      went = true;
+    }
+    if (went) rest = rest.replace(/[\s(<\[“"'·|–—-]+$/u, '').trimStart();
+    if (!went || rest) lines.push(rest);
+  }
+  return lines.join('\n').trim();
+}
 
 /** The same for a text whose attachments may not be here: its title, else its site, never the address. */
 export const linkCalls = (text: string, attachments: readonly Pick<ApiAttachmentSummary, 'type' | 'label'>[] = []) =>
-  onlyLinkTitle(text, attachments) ?? (onlyHosts(text) ? linkLabels(attachments)[0] ?? onlyHosts(text)![0]?.replace(/^www\./i, '') : null) ?? text;
+  onlyLinkTitle(text, attachments) ?? (onlyHosts(text) ? linkLabels(attachments)[0] ?? onlyHosts(text)![0]?.replace(/^www\./i, '') : null) ?? besideAddress(text);
 
 /** THE STORED NAME, NEVER THE DRAWN ONE (2026-12-28): this label is English
  * on purpose. It is written into loaded rows and compared against
@@ -39,7 +74,7 @@ export const linkCalls = (text: string, attachments: readonly Pick<ApiAttachment
  * A readable label when the author saved media without a note. Never turn
  * filenames, object keys or model descriptions into the person's own words. */
 export function inspirationPreview(text: string, attachments: Pick<ApiAttachmentSummary, 'type' | 'label'>[] = []) {
-  if (text.trim()) return onlyLinkTitle(text, attachments) ?? (onlyHosts(text) ? linkLabels(attachments)[0] : null) ?? text;
+  if (text.trim()) return onlyLinkTitle(text, attachments) ?? (onlyHosts(text) ? linkLabels(attachments)[0] : null) ?? besideAddress(text);
   const counts = {image:0,audio:0,link:0,file:0};
   for (const item of attachments) counts[item.type] += 1;
   if (attachments.length === 1 && attachments[0]?.type === 'link') {

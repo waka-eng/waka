@@ -71,6 +71,11 @@ export interface ApiInspirationSummary {
   attachmentSummary: ApiAttachmentSummary[];
   /** Completed answers; offered-but-skipped questions do not mark this reflected. */
   reflectionCount: number;
+  /** In a search: made in the time it named, or found by its words apart. Absent
+      when the phrase itself was found, and on a list that is not a search. */
+  foundBy?: 'time' | 'words';
+  /** In a search: the part of a recording that was found. */
+  heard?: string;
 }
 
 /** One capture, opened: the full text and everything hanging off it. */
@@ -113,7 +118,7 @@ export interface CreateInspirationRequest {
      `./file-accept`) is in the union now that the note composer has "Add
      file". There is no 'file' KIND, so a note whose attachments are files
      and words is sent as 'note' — see `kind` in `Home.tsx`'s `keepIt`. */
-  attachments?: Array<{ type: 'link'; url: string; name?: string } | { type: 'image' | 'audio' | 'file'; key: string; contentType: string; size: number; name?: string }>;
+  attachments?: Array<{ type: 'link'; url: string; name?: string } | { type: 'image' | 'audio' | 'file'; key: string; contentType: string; size: number; name?: string; /** `smallPicture` of an image. */ small?: string }>;
   text: string;
   kind?: ApiInspirationKind;
   source?: ApiInspirationSource;
@@ -139,6 +144,9 @@ export interface UpdateInspirationRequest {
 export interface FetchInspirationsOptions extends ProfileScoped {
   includeCategories?: boolean;
   q?: string;
+  /** The stretches of time `q` names, and what it says beside them (`time-words.ts`). */
+  when?: string;
+  beside?: string;
   category?: string;
   limit?: number;
   /** Opaque, from a previous page's `nextCursor`. */
@@ -229,6 +237,7 @@ export async function fetchInspirationPage(
   const params = new URLSearchParams();
   if (options.profile) params.set("profile", options.profile);
   if (options.q) params.set("q", options.q);
+  if (options.q && options.when) { params.set("when", options.when); if (options.beside) params.set("beside", options.beside); }
   if (options.category) params.set("category", options.category);
   if (options.includeCategories) params.set("includeCategories", "true");
   if (typeof options.limit === "number") params.set("limit", String(options.limit));
@@ -347,7 +356,7 @@ export type SaveLink = { save: CloseSave; why: string | null; keptPromise?: true
     save (the one the line is about), so compare `link.save.id`.
     `own.words` is the new save as the server shows it: the string
     `link.save.ownLit` and each candidate's `ownLit` index. */
-export type SaveReaction = { phase: "pending"; candidates?: CloseSave[]; link?: SaveLink | null; own?: OwnShown }
+export type SaveReaction = { phase: "pending"; /** Not within the time anyone waits: it is said another time they are home (2026-12-29). */ later?: true; candidates?: CloseSave[]; link?: SaveLink | null; own?: OwnShown }
   | { phase: "none"; outcome?: SaveMomentOutcome | null; link?: SaveLink | null; own?: OwnShown }
   | { phase: "ready"; outcome?: SaveMomentOutcome | null; link?: SaveLink | null; /** WAKA's own thought about this save, when no earlier save carries a line (2026-12-28). */ thought?: string; /** What they might ask next after WAKA's own line, written with it. */ asks?: string[]; ask?: SaveReactionAsk | null; own?: OwnShown;
       /** The sentence they put right: `thought` or the link's `why` is then their own words. */ old?: string };

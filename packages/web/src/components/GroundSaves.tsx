@@ -28,7 +28,7 @@ export interface GroundSaveCard {
 export function OwnSave({ save, locale, leaving, onOpen }: { save: Pick<GroundSaveCard, 'words' | 'photoId'>; locale: SupportedLocale; leaving?: boolean; onOpen?: () => void }) {
   const { words, photoId } = save;
   const held = <>
-    {photoId ? <SavedPhoto id={photoId} className="waka-pair-own-photo" /> : null}
+    {photoId ? <SavedPhoto id={photoId} className="waka-pair-own-photo" instead={words && onOpen ? undefined : words || t(locale, 'worldSavePreviewPhoto')} /> : null}
     {words && (!photoId || onOpen) ? <span className="waka-pair-own-words" lang={textLang(words)}>{words}</span> : <span className="sr-only">{words || t(locale, 'cohortPhoto')}</span>}
   </>;
   return onOpen ? <button type="button" className="waka-pair-own waka-pair-own--opens" onClick={onOpen}>{held}</button>
@@ -38,7 +38,7 @@ export function OwnSave({ save, locale, leaving, onOpen }: { save: Pick<GroundSa
 /** One of two to pick between, as a card on the night: its words, or its picture (`PairToFind`). */
 export function LineSave({ save, locale, onOpen, className = '' }: { save: GroundSaveCard; locale: SupportedLocale; onOpen: (id: string) => void; className?: string }) {
   return <button type="button" className={`waka-line-save${className}`} data-ground-save={save.id} onClick={() => onOpen(save.id)}>
-    {save.photoId ? <SavedPhoto id={save.photoId} className="waka-line-save-photo" /> : null}
+    {save.photoId ? <SavedPhoto id={save.photoId} className="waka-line-save-photo" instead={save.words || t(locale, 'worldSavePreviewPhoto')} /> : null}
     {save.words && !save.photoId ? <SaveWords text={save.words} /> : <span className="sr-only">{save.words || t(locale, 'cohortPhoto')}</span>}
   </button>;
 }

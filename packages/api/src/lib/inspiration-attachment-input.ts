@@ -68,9 +68,15 @@ const ACTIVE_TEXT = 'html|xml|xsl|css|javascript|ecmascript|jscript|livescript|v
 const OFFICE = 'msword|rtf|vnd\\.openxmlformats-officedocument\\.(wordprocessingml\\.document|spreadsheetml\\.sheet|presentationml\\.presentation)|vnd\\.ms-excel|vnd\\.ms-powerpoint|vnd\\.oasis\\.opendocument\\.(text|spreadsheet|presentation)';
 export const ALLOWED_ATTACHMENT_CONTENT_TYPE = new RegExp(`^(image\\/[a-z0-9.+-]+|audio\\/(webm|mp4|mpeg|wav|x-wav|ogg)(;\\s*codecs=[a-z0-9., _-]+)?|application\\/(pdf|zip|json|octet-stream|${OFFICE})|text\\/(?!(?:${ACTIVE_TEXT})$)[a-z0-9.+-]+)$`, 'i');
 const name = z.string().trim().max(255).optional();
+/** THE PICTURE, SMALL (0146), as the browser made it: a JPEG and nothing else,
+    by its first bytes too, and small enough to stand on the row. */
+export const SMALL_PICTURE_MAX = 24_000;
+/** A picture lighter than this is its own small one. `WORTH_IT` in the browser. */
+export const SMALL_PICTURE_WORTH_IT = 40_000;
+export const smallPictureSchema = z.string().max(SMALL_PICTURE_MAX).regex(/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/, 'Not a small JPEG');
 export const inspirationAttachmentInputSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('link'), url: z.string().trim().url().max(2048).refine((value) => /^https?:\/\//i.test(value), 'Use an HTTP or HTTPS link'), name }).strict(),
-  z.object({ type: z.literal('image'), key: z.string().min(1).max(1024), name,
+  z.object({ type: z.literal('image'), key: z.string().min(1).max(1024), name, small: smallPictureSchema.optional(),
     contentType: z.string().trim().max(255).regex(IMAGE_CONTENT_TYPE), size: z.number().int().positive().max(MAX_ATTACHMENT_UPLOAD_BYTES) }).strict(),
   z.object({ type: z.literal('audio'), key: z.string().min(1).max(1024), name,
     contentType: z.string().trim().max(255).refine((value) => value.toLowerCase().startsWith('audio/') && ALLOWED_ATTACHMENT_CONTENT_TYPE.test(value), 'Unsupported recording format'),

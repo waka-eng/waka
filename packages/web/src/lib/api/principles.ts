@@ -95,22 +95,31 @@ export async function fetchPrincipleStatements(id:string,profileId:string,signal
 /* NO SHARED STATUS CACHE. Each reader of `/principles/status` makes its own
    GET, as on dev: a shared in-flight request with published answers was
    tried here and every ordering it allowed (a GET sent before a retry
-   landing after it, an answer from before a sign-out) needed its own rule. */
+   landing after it, an answer from before a sign-out) needed its own rule.
+   THE ONE THING THAT IS SHARED (2026-12-28) is a question asked twice in the
+   same breath: opening home mounts two readers at once, and each sent it.
+   The share is over before anything else can happen, so none of those
+   orderings can. */
+const asking = new Map<string, Promise<ApiPrincipleStatus>>();
 
 /** GET /principles/status. */
-export async function fetchPrincipleStatus(profile?: string): Promise<ApiPrincipleStatus> {
+export function fetchPrincipleStatus(profile?: string): Promise<ApiPrincipleStatus> {
+  const key = profile ?? "", asked = asking.get(key) ?? readPrincipleStatus(profile);
+  if (!asking.has(key)) { asking.set(key, asked); setTimeout(() => asking.delete(key), 0); }
+  return asked;
+}
+async function readPrincipleStatus(profile?: string): Promise<ApiPrincipleStatus> {
   return (await getJson<{ status: ApiPrincipleStatus }>(apiPath(`/principles/status${profile ? `?profile=${encodeURIComponent(profile)}` : ""}`), "Principles status could not be loaded")).status;
 }
 
-export async function fetchPrincipleRead(profile?: string): Promise<{
+/** `known`: the same rows, when the page has only just asked for them itself. */
+export async function fetchPrincipleRead(profile?: string, known?: Promise<ApiPrinciple[]> | null): Promise<{
   principles: ApiPrinciple[]; status: ApiPrincipleStatus;
 }> {
-  const [rows, status] = await Promise.all([
-    /* The person's own screen: what they hold, and what is asked of them. */
-    getJson<{ principles: ApiPrinciple[] }>(apiPath(`/principles${listQuery(profile, true)}`), "Principles could not be loaded"),
-    fetchPrincipleStatus(profile),
-  ]);
-  return { principles: rows.principles, status };
+  /* The person's own screen: what they hold, and what is asked of them. */
+  const ask = async () => (await getJson<{ principles: ApiPrinciple[] }>(apiPath(`/principles${listQuery(profile, true)}`), "Principles could not be loaded")).principles;
+  const [principles, status] = await Promise.all([known ? known.catch(ask) : ask(), fetchPrincipleStatus(profile)]);
+  return { principles, status };
 }
 
 /** POST /principles/refresh?retry=1 — restarts a failed reading and principles. */

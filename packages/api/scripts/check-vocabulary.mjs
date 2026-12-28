@@ -398,17 +398,6 @@ const ALLOWED = [
       "for the same reason, which is a good sign the reasoning is not special " +
       "pleading",
   },
-  {
-    name: "buildLikePattern",
-    /* signals.ts imports it for the scoped-recall q filter — the same SQL,
-       spoken at a second call site, is not a second word */
-    files: ["src/routes/inspirations-recall.ts", "src/routes/signals.ts"],
-    disposition: "permanent",
-    why:
-      "builds the second operand of a SQL `ILIKE`, which SQL itself calls a " +
-      "pattern. Renaming it would make the function lie about what the " +
-      "language it is speaking calls the thing it returns",
-  },
   /* `samePattern` — the entry that used to stand here — was retired
      2026-08-24 by the three-way judge (no-quiet-corners Phase 5): the JSON
      key, the schema, the parser, the callers and the fixtures all moved to

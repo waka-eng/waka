@@ -92,6 +92,8 @@ export interface ApiTopOfMindEntry {
   chatId?: string | null;
   /** Set on a line that asks when one of its patterns can be said (2026-12-29); absent on an older server. */
   states?: ApiStates | null;
+  /** On the first entry: what else can be said first once what states was read on an earlier day; absent on an older server. */
+  also?: ApiStates[];
   createdAt: string;
   supportChanged?: boolean;
 }
@@ -115,6 +117,8 @@ export interface ApiTopOfMind {
   profileId?: string;
   /** Present only while the server keeps which lines were seen and opened. */
   lineReports?: boolean;
+  /** Set while home may say that all of it was read (`all-read`). */
+  allReadReports?: boolean;
 }
 
 export type ApiTopOfMindStatus = "live" | "superseded";
@@ -284,6 +288,12 @@ export async function releaseTopOfMindEntry(
  */
 export async function reportLineMet(entryId: string, act: "seen" | "opened"): Promise<void> {
   await postJson(apiPath(`/top-of-mind/entries/${encodeURIComponent(entryId)}/met`), { act }, "Failed to note this line");
+}
+
+/** POST /top-of-mind/all-read: they had read all of this reading before today. Asked only while the
+    reading carries `allReadReports`. `tomorrow`: when their next day begins. */
+export async function reportAllRead(readingId: string, tomorrow: string): Promise<void> {
+  await postJson(apiPath("/top-of-mind/all-read"), { readingId, tomorrow }, "Failed to note this reading");
 }
 
 /** POST /top-of-mind/entries/:entryId/restore */

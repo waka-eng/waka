@@ -46,7 +46,7 @@ it("says a wrong password under the fields, and offers Google after the words th
 });
 
 it("says an empty search in the middle, with one step", () => {
-  expect(read("components/SavesOverlay.tsx")).toMatch(/waka-over-status waka-over-empty">\s*\{say\("worldInspirationsNoHits"\)\}/);
+  expect(read("components/SavesOverlay.tsx")).toMatch(/shown\.length === 0 \? \(\s*<p className="waka-over-status waka-over-empty">\s*(?:\{\/\*[^]*?\*\/\}\s*)?\{search\.time \? formatMessage\([^\n]*"worldTimeEmpty"[^\n]* : say\("worldInspirationsNoHits"\)\}/);
   expect(read("components/ConversationsOverlay.tsx")).toMatch(/waka-over-empty"><span role="status">\{say\("worldChatsNoMatches"\)\}/);
 });
 

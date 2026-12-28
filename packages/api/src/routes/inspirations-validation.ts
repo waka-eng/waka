@@ -198,9 +198,23 @@ const MAX_LIST_LIMIT = 200;
  * that asks for `?search=` and receives the unfiltered archive has been told
  * something false about its own memory.
  */
+const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
+
 export const listQuerySchema = z
   .object({
     q: z.string().trim().max(200, "q is too long").optional(),
+    /** The stretches of time `q` names ("8월", "last summer"), worked out on the
+        reader's own clock: `from/to` instants, comma between. What is left of
+        `q` beside them is `beside`. */
+    when: z.string().max(600, "when is too long").transform((raw, context) => {
+      const times = raw.split(",").map((part) => { const [from, to, more] = part.split("/"); return { from: from ?? "", to: to ?? "", more }; });
+      if (times.length > 8 || times.some(({ from, to, more }) => more !== undefined || !INSTANT.test(from) || !INSTANT.test(to) || !(Date.parse(from) < Date.parse(to)))) {
+        context.addIssue({ code: "custom", message: "when must be stretches of time" });
+        return z.NEVER;
+      }
+      return times.map(({ from, to }) => ({ from, to }));
+    }).optional(),
+    beside: z.string().trim().max(200, "beside is too long").optional(),
     category: z.string().trim().min(1).max(80).optional(),
     includeCategories: z.literal("true").optional(),
     /** Only the memories kept during this named experience. */

@@ -42,7 +42,7 @@
 import { InspirationRelevanceControl } from "./InspirationRelevanceControl";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo } from "react";
 
-import { ArchiveDays, DaysPin, daysMonths, useHeldGround, useObservedHeight } from "./ArchiveDays";
+import { ArchiveDays, NearRows, DaysPin, daysMonths, useHeldGround, useObservedHeight } from "./ArchiveDays";
 import { SettingsFrame } from "./SettingsFrame";
 import { TrashGroups, useTrash } from "./SettingsTrash";
 import { DialogSurface } from "./DialogSurface";
@@ -77,13 +77,13 @@ import { ShareSheet, inspirationShareTarget, type ShareTarget } from "./ShareShe
    past it to the HTTP layer would have been a second way to read one thing,
    with its own pagination and its own idea of what the archive holds. */
 import { loadInspiration, loadInspirations, type Inspiration } from "../lib/data";
-import { t, type SupportedLocale } from "../lib/locales";
+import { formatMessage, t, type SupportedLocale } from "../lib/locales";
 import { dictationAvailable, useDictation } from "../lib/use-dictation";
 import { ListeningView } from "./ListeningView";
 import { inspectInspirationPhoto } from "../lib/inspiration-photo";
 import { inspectAttachmentFile } from "../lib/api/file-accept";
 import { onlyLinks } from "../lib/inspiration-input";
-import { inspirationPreview, shownPreview } from "../lib/inspiration-preview";
+import { besideAddress, inspirationPreview, shownPreview } from "../lib/inspiration-preview";
 import { readNoteEdit, writeNoteEdit, clearNoteEdit } from "../lib/note-edit-drafts";
 import type { ProfileStorageScope } from "../lib/profile-storage";
 import { finishInspirationDelete, readAfterInspirationDeletes, trackInspirationDelete } from '../lib/pending-inspiration-deletes';
@@ -380,6 +380,8 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
      no "editing" flag any more because there is no mode to be in. `draft` is
      seeded when a note opens and written back when it closes. */
   const [draft, setDraft] = useState("");
+  /* The note whose words are being written in, from the first press into them until it closes (`resting`). */
+  const [writing, setWriting] = useState<string | null>(null);
   const editRevision = useRef<string | null>(null);
   const [editUnavailable, setEditUnavailable] = useState(false);
   const [editConflict, setEditConflict] = useState(false);
@@ -824,7 +826,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
     /* Opened fresh, by a press or by its address: no departure yet. */
     addressFor.current = { id: row.id, named: false, left: false };
     setOpen(row);
-    setDraft("");
+    setDraft(""); setWriting(null);
     setSaveFailed(false);
     readNote(row.id, whole);
   }, [readNote]);
@@ -1095,6 +1097,10 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
    */
   /* The full text is in the editor — the one condition for writing it. */
   const loaded = Boolean(open) && stored?.id === open?.id && typeof stored?.text === "string";
+  /* READ, THEIR WORDS; WRITTEN IN, ALL THEY KEPT (2026-12-28): an address
+     pasted beside the words has its own card under them, so it stands in the
+     field only once the field is pressed. With no card it is never left out. */
+  const resting = loaded && writing !== open?.id && draft === stored?.text && Boolean(open?.attachments.some(item => item.type === "link"));
   const keepState: KeepReadiness = {
     /* `hasWords` MEANS "THERE IS SOMETHING TO KEEP", and on a note that is
        already stored that means the words have CHANGED. An unchanged note has
@@ -1291,6 +1297,11 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
       (!needle || row.preview.toLowerCase().includes(needle)) &&
       (!active || row.category === active));
   }, [searching, tagged, search.rows, hiddenSearchIds, rows, needle, active]);
+  const foundRows = useMemo(() => {
+    const near = new Set(search.meaning), of = (how: 'time' | 'words' | undefined) => shown.filter(row => row.foundBy === how && !near.has(row.id));
+    const byId = new Map(shown.map(row => [row.id, row]));
+    return { time: of('time'), phrase: of(undefined), words: of('words'), near: search.meaning.map(id => byId.get(id)).filter((row): row is Inspiration => Boolean(row)) };
+  }, [shown, search.meaning]);
   /* The field stays, with the caret, once its words are cleared: it is the
      glyph again only when left empty (2026-12-27). */
   const resetFilters = () => { clearFilters(); setFinding(true); field.current?.focus({ preventScroll: true }); };
@@ -1621,7 +1632,8 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
                   /* UNTIL THE FULL TEXT ARRIVES the list's preview stands in,
                      read-only, so the page does not open blank — and nothing
                      typed can land in it, because there is no draft yet. */
-                  value={loaded ? draft : shownPreview(locale, open.preview, open.attachments)}
+                  value={resting ? besideAddress(draft) : loaded ? draft : shownPreview(locale, open.preview, open.attachments)}
+                  onFocus={() => setWriting(open.id)}
                   readOnly={saving || !loaded}
                   {...(onlyLinks(loaded ? draft : open.preview, open.attachments) ? { "data-only-link": "" } : {})}
                   /* THE EMPTY INSPIRATION SAYS WHAT IT NEEDS: with nothing
@@ -1630,7 +1642,8 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
                   placeholder={loaded && open.attachments.length === 0 ? say("worldNoteNeedsSomething") : undefined}
                   aria-busy={!loaded && !stored?.failed}
                   aria-label={say("worldCaptureInspiration")}
-                  onChange={(event) => editOpenNote(event.target.value)}
+                  /* Never written from the resting words: they are not the whole text. */
+                  onChange={(event) => { if (resting) setWriting(open.id); else editOpenNote(event.target.value); }}
                 />}
 
                 {/* WHAT YOU KEPT IT FROM. A saved link reached this page as a
@@ -1848,7 +1861,8 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
                   {onNewSave ? <button type="button" onClick={() => onNewSave()}>{say("worldCaptureInspiration")}</button> : null}</p>
               ) : shown.length === 0 ? (
                 <p className="waka-over-status waka-over-empty">
-                  {say("worldInspirationsNoHits")}
+                  {/* An empty time says so, by the name they gave it (2026-12-29). */}
+                  {search.time ? formatMessage(locale, search.time.beside ? "worldTimeWithoutWords" : "worldTimeEmpty", { time: search.time.said }) : say("worldInspirationsNoHits")}
                   {/* A search alone is cleared as a search, in plain words on the
                       sentence's line (audit, 2026-11-26: "Clear filters" with no
                       filters, as an outlined pill). */}
@@ -1861,19 +1875,26 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
                           offered only to save what they could not find): the field
                           again, its words picked up so the next ones replace them. */}
                       <button type="button" onClick={() => { field.current?.focus(); field.current?.select(); }}>{say("worldInspirationsOtherWords")}</button>
-                      {onNewSave ? <button type="button" onClick={() => onNewSave(query)}>{say("worldCaptureInspiration")}</button> : null}
+                      {onNewSave && !(search.time && !search.time.beside) ? <button type="button" onClick={() => onNewSave(query)}>{say("worldCaptureInspiration")}</button> : null}
                     </>}
                 </p>
-              ) : searching && search.meaning.length ? (
-                /* WHEN WORDS FAIL, MEANING (journeys audit, item 8): the saves
-                   the words found, then the ones close in meaning under a
-                   quiet line that says so, never passed off as matches. */
+              ) : searching && query.trim() ? (
+                /* HOW EACH WAS FOUND, IN ORDER (2026-12-29): made in the time they
+                   named; the phrase as typed; its words apart; and, when words fail
+                   (journeys audit, item 8), close in meaning. What changes says so in
+                   one quiet line, so nothing is passed off as what it is not. */
                 <>
-                  {shown.some(row => !search.meaning.includes(row.id)) ? <ArchiveDays rows={shown.filter(row => !search.meaning.includes(row.id))} now={now} locale={locale} onOpen={pressNote}
-                    pinned={pinned} found={Boolean(query.trim())} onActiveMonth={setActiveMonth} /> : null}
-                  <p className="waka-over-status waka-search-meaning">{say('worldSearchCloseInMeaning')}</p>
-                  <ArchiveDays rows={shown.filter(row => search.meaning.includes(row.id))} now={now} locale={locale} onOpen={pressNote}
-                    pinned={pinned} found={Boolean(query.trim())} onActiveMonth={setActiveMonth} />
+                  {search.time && !foundRows.time.length && (!search.time.beside || !foundRows.phrase.length && !foundRows.words.length)
+                    ? <p className="waka-over-status">{formatMessage(locale, search.time.beside ? "worldTimeWithoutWords" : "worldTimeEmpty", { time: search.time.said })}</p> : null}
+                  {([['time', null], ['phrase', search.time ? formatMessage(locale, 'worldSearchSaidInIt', { words: query.trim() }) : null], ['words', foundRows.time.length || foundRows.phrase.length ? say('worldSearchAllWords') : null]] as const)
+                    .map(([how, label]) => foundRows[how].length ? <Fragment key={how}>
+                      {label ? <p className="waka-over-status waka-search-meaning">{label}</p> : null}
+                      <ArchiveDays rows={foundRows[how]} now={now} locale={locale} onOpen={pressNote} pinned={pinned} found onActiveMonth={setActiveMonth} />
+                    </Fragment> : null)}
+                  {foundRows.near.length ? <>
+                    <p className="waka-over-status waka-search-meaning">{say('worldSearchCloseInMeaning')}</p>
+                    <NearRows rows={foundRows.near} now={now} locale={locale} onOpen={pressNote} />
+                  </> : null}
                 </>
               ) : (
                 <ArchiveDays rows={shown} now={now} locale={locale} onOpen={pressNote}

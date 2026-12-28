@@ -305,6 +305,9 @@ export default $config({
       WAKA_PICTURES: process.env.WAKA_PICTURES !== "0" ? "1" : "0",
       // Which road writes it, apart from every other task ("openrouter" with a Claude model in WAKA_MODEL_PICTURE).
       ...(process.env.WAKA_PICTURE_PROVIDER ? { WAKA_PICTURE_PROVIDER: process.env.WAKA_PICTURE_PROVIDER } : {}),
+      // Another reading for someone who has read all of theirs and saved nothing (docs/generation.md,
+      // "A new thought from old inspirations"). OFF until the founder turns it on: nobody's act pays for it.
+      WAKA_NEW_FROM_OLD: process.env.WAKA_NEW_FROM_OLD === "1" ? "1" : "0",
       WAKA_MODEL_CHAT: "deepseek/deepseek-v4.1-flash-1017",
       ...(isModelProfileStage ? modelProfile : {}),
       ...(openAiApiKey ? { OPENAI_API_KEY: openAiApiKey.value } : {}),

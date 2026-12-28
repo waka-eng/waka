@@ -27,3 +27,11 @@ it('what they pinned, rewrote or put right stays', () => {
   expect(withoutRefused(rows, [NO])).toEqual(rows);
   expect(withoutRefused(rows, [])).toBe(rows);
 });
+it('nor from what else could be said first, which is not lost with the line that carried it', () => {
+  const also = [{ entryId: 'e1', text: LINE }, { entryId: 'e2', text: OTHER }];
+  const yesterday = (rows: Entry[]) => homeLines(withoutRefused(rows, [NO]), body => body === ASK ? null : '2026-06-01').first?.body;
+  expect(yesterday([line('0', ASK, { states: { signalId: 'no', text: LINE }, also })])).toBe(OTHER);
+  expect(yesterday([line('0', LINE, { also }), line('1', ASK)]), 'it went with the refused line').toBe(OTHER);
+  /* their own words over it stay */
+  expect(yesterday([line('0', ASK, { also: [{ entryId: 'e1', text: LINE, old: OTHER }] })])).toBe(LINE);
+});

@@ -24,7 +24,7 @@ import { safeErrorDiagnostic } from '../lib/error-diagnostics.js';
 import { recordConsultation } from "../lib/consultations.js";
 import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 
-import { buildLikePattern } from "./inspirations-recall.js";
+import { likeText } from "../lib/find-words.js";
 import { Hono, type MiddlewareHandler } from "hono";
 import { z } from "zod";
 
@@ -368,7 +368,7 @@ export async function listProfileSignals(
           ? [
               or(
                 sql`to_tsvector('simple', ${signals.statement}) @@ plainto_tsquery('simple', ${input.query})`,
-                sql`${signals.statement} ilike ${buildLikePattern(input.query)} escape '!'`,
+                sql`${signals.statement} ilike ${likeText(input.query)} escape '!'`,
               )!,
             ]
           : []),

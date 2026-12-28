@@ -1,5 +1,6 @@
 /** WHAT THIS MOCKS, AND WHY (gate G6): `authMiddleware` supplies fixture
- * principals and `getS3` uses local dummy credentials. Routes, disposable SQL
+ * principals and `getS3` uses local dummy credentials; `attachmentHead` stands in for the
+ * store's answer about an upload. Routes, disposable SQL
  * and presigning run unchanged, without network/object reads. */
 import { randomUUID } from 'node:crypto';
 import { Hono } from 'hono';
@@ -15,7 +16,7 @@ async function person() {
   const [account] = await t.sql`INSERT INTO accounts(email) VALUES (${`attachment-read-${++sequence}@example.test`}) RETURNING id`;
   const [profile] = await t.sql`INSERT INTO profiles(account_id,type,name) VALUES (${account.id},'human','Reader') RETURNING id`;
   const app = new Hono<AuthEnv>(); app.route('/api/attachments',createAttachmentRoutes({getDatabase:()=>t.db as never,
-    authMiddleware:async(c,next)=>{c.set('session',{sessionId:randomUUID(),account:{id:account.id,email:'reader@example.test'},
+    attachmentHead:async()=>({ContentLength:500_000,ContentType:'image/jpeg'}),authMiddleware:async(c,next)=>{c.set('session',{sessionId:randomUUID(),account:{id:account.id,email:'reader@example.test'},
       profile:{id:profile.id,accountId:account.id,type:'human',name:'Reader',preferredLocale:'en-US'}});await next();}}));
   return {app,id:profile.id as string};
 }
@@ -81,4 +82,27 @@ it('hands an active document over as a download and leaves a recording alone',as
     expect(plain.get('response-content-disposition')).toBeNull();
     expect(plain.get('response-content-type')).toBeNull();
   }
+});
+
+/* A LIST NEVER OPENS THE WHOLE PHOTOGRAPH (2026-12-28): the small one made
+   beside it is read by who may read it, and goes when it goes. */
+it('keeps the small picture on the picture, as private as it and gone with it',async()=>{
+  const owner=await person(),other=await person(),small=`data:image/jpeg;base64,/9j/${'A'.repeat(400)}`;
+  const [source]=await t.sql`INSERT INTO inspirations(profile_id,text) VALUES (${owner.id},'') RETURNING id`;
+  const attach=(extra:object={},n=1)=>owner.app.request('/api/attachments',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({type:'image',inspirationId:source.id,key:`profiles/${owner.id}/attachments/${n}-a.jpg`,contentType:'image/jpeg',size:500_000,...extra})});
+  const made=await attach({small});expect(made.status).toBe(201);
+  const said=await made.text();expect(said,'the row as it is served does not carry it').not.toContain('/9j/');
+  const id=(JSON.parse(said) as {attachment:{id:string}}).attachment.id;
+  const read=async(who:typeof owner,of=id,size='?size=small')=>{const response=await who.app.request(`/api/attachments/${of}/url${size}`);return [response.status,response.headers.get('cache-control'),(await response.json() as {url?:string}).url];};
+  expect(await read(owner)).toEqual([200,'private, no-store',small]);
+  expect((await read(owner,id,''))[2]).toMatch(/^http:\/\/127\.0\.0\.1:8792\//);
+  expect(await read(other)).toEqual([404,'private, no-store',undefined]);
+  const older=(await (await attach({},2)).json() as {attachment:{id:string}}).attachment.id;
+  expect((await read(owner,older))[2],'one with no small picture opens whole').toMatch(/^http:/);
+  for(const bad of ['data:image/svg+xml;base64,/9j/AAAA','data:image/jpeg;base64,PHN2Zz4=','https://example.test/x.jpg',`data:image/jpeg;base64,/9j/${'A'.repeat(24_000)}`])
+    expect((await attach({small:bad},3)).status,bad.slice(0,40)).toBe(400);
+  await t.sql`DELETE FROM inspirations WHERE id=${source.id}`;
+  expect((await read(owner))[0]).toBe(404);
+  expect((await t.sql`SELECT count(*)::int AS n FROM attachments WHERE small_picture IS NOT NULL`)[0]!.n).toBe(0);
 });

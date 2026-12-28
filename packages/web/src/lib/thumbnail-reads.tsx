@@ -1,16 +1,21 @@
 import {createContext,useContext,useLayoutEffect,useMemo,type ReactNode} from 'react';
-import {fetchAttachmentUrl} from './api/attachments';
+import {fetchAttachmentUrl,fetchSmallPicture,WANTS_SMALL} from './api/attachments';
+import {OlderSmallPictures} from './older-small-pictures';
 
 const LIMIT=3,CACHE_LIMIT=64,FRESH_MS=4*60_000;
 type Subscription={node:HTMLElement;id:string;visible:boolean;active:boolean;change:(url:string|null)=>void};
-type Item={url:string|null;until:number;attempts:number;retryAt:number;imageFailures:number;controller?:AbortController;users:Set<Subscription>};
+type Item={url:string|null;until:number;attempts:number;retryAt:number;imageFailures:number;unreadable?:boolean;controller?:AbortController;users:Set<Subscription>};
+const SMALL='?small';
+/** What a tile in a list observes: the small picture, held apart from the picture. */
+export const smallOf=(id:string)=>id+SMALL;
+const readPicture=(key:string,signal?:AbortSignal)=>key.endsWith(SMALL)?fetchSmallPicture(key.slice(0,-SMALL.length),signal):fetchAttachmentUrl(key,signal);
 /** One authenticated scope, one observer and one bounded request queue. URLs
  * never leave this provider's memory; disposal fences even a late response. */
 export class ThumbnailStore{
  private items=new Map<string,Item>();private nodes=new Map<HTMLElement,Subscription>();
  private observer:IntersectionObserver|null=null;private active=0;private closed=false;private timer:number|undefined;private frame:number|undefined;
- private fallbackListening=false;
- constructor(readonly owner:string,private read=fetchAttachmentUrl){}
+ private fallbackListening=false;private unreadable=false;private older:OlderSmallPictures;
+ constructor(readonly owner:string,private read=readPicture){this.older=new OlderSmallPictures(owner,(id,url)=>{const item=this.items.get(smallOf(id));if(item?.url){item.url=url;item.until=Date.now()+FRESH_MS;}});}
  private visible(item:Item){return [...item.users].some(u=>u.active&&u.visible);}
  private emit(item:Item){for(const u of item.users)if(u.active)u.change(u.visible?item.url:null);}
  private item(id:string){let item=this.items.get(id);if(!item){item={url:null,until:0,attempts:0,retryAt:0,imageFailures:0,users:new Set()};this.items.set(id,item);}return item;}
@@ -43,7 +48,16 @@ export class ThumbnailStore{
   if(this.nodes.size===1){window.addEventListener('online',this.resume);window.addEventListener('focus',this.resume);}
   return()=>{u.active=false;this.nodes.delete(node);this.observer?.unobserve(node);const item=this.items.get(id);item?.users.delete(u);if(!this.nodes.size)this.unlisten();this.pump();this.trim();};
  }
- invalidate(id:string){const item=this.items.get(id);if(!item||this.closed)return;item.url=null;item.until=0;item.imageFailures++;item.retryAt=Date.now()+1500;if(item.imageFailures>=2)item.attempts=2;this.emit(item);this.pump();}
+ /** A tile's picture is up. One that has no small one is waited on to get it;
+  * one that opened only when it was not to be read says the file host refuses
+  * reading, and no other is asked that way again this visit. */
+ loaded(id:string,image:HTMLImageElement){
+  const item=this.items.get(id);if(!item?.url||this.closed)return;
+  if(item.url.endsWith(WANTS_SMALL))this.older.add(id.slice(0,-SMALL.length),image);
+  else if(item.unreadable&&/^https?:/.test(item.url))this.unreadable=true;
+ }
+ private plain(id:string,item:Item,url:string){return url.endsWith(WANTS_SMALL)&&(this.unreadable||item.unreadable||!this.older.wants(id.slice(0,-SMALL.length)))?url.slice(0,-WANTS_SMALL.length):url;}
+ invalidate(id:string){const item=this.items.get(id);if(!item||this.closed)return;if(item.url?.endsWith(WANTS_SMALL))item.unreadable=true;item.url=null;item.until=0;item.imageFailures++;item.retryAt=Date.now()+1500;if(item.imageFailures>=2)item.attempts=2;this.emit(item);this.pump();}
  private trim(){
   for(const[id,item]of this.items)if(!item.users.size&&!item.controller&&!item.url)this.items.delete(id);
   let cached=[...this.items.values()].filter(item=>item.url).length;
@@ -64,7 +78,7 @@ export class ThumbnailStore{
    const controller=new AbortController();item.controller=controller;item.attempts++;this.active++;
    void this.read(id,controller.signal).then(url=>{
     if(this.closed||controller.signal.aborted)return;
-    item.url=url;item.until=Date.now()+FRESH_MS;item.retryAt=0;item.attempts=0;this.emit(item);
+    item.url=this.plain(id,item,url);item.until=Date.now()+FRESH_MS;item.retryAt=0;item.attempts=0;this.emit(item);
    }).catch(()=>{
     if(this.closed)return;
     if(controller.signal.aborted){item.attempts=Math.max(0,item.attempts-1);item.retryAt=0;}
@@ -75,7 +89,7 @@ export class ThumbnailStore{
   if(Number.isFinite(wake))this.timer=window.setTimeout(()=>this.pump(),Math.max(1,wake-Date.now()));
  }
  dispose(){
-  this.closed=true;this.observer?.disconnect();window.clearTimeout(this.timer);if(this.frame!==undefined)window.cancelAnimationFrame(this.frame);
+  this.closed=true;this.older.stop();this.observer?.disconnect();window.clearTimeout(this.timer);if(this.frame!==undefined)window.cancelAnimationFrame(this.frame);
   this.unlisten();
   for(const item of this.items.values())item.controller?.abort();this.items.clear();this.nodes.clear();
  }

@@ -2,6 +2,8 @@
 /** WHAT THIS MOCKS, AND WHY (gate G6): `components/ReadingDetails` reads the entry from
  * the API; here it is a stand-in that shows its words in a field, because this file tests
  * the page, not the edit flow. The page, its menu and home's order of lines are real.
+ * One test hands the page its picture addresses in place of the store that reads them, so a slow
+ * and a failed picture can be made.
  *
  * WHERE IT CAME FROM IS A PAGE (founder, 2026-12-28: "it should open up a page just to show
  * it ... too much going on"). REPLACES what `reading-bubble-text.test.tsx` held of the bubble:
@@ -17,6 +19,8 @@ import { homeLines } from '../src/lib/home-lines';
 import en from '../src/lib/i18n/messages/en-US.json';
 import ko from '../src/lib/i18n/messages/ko-KR.json';
 import { askBeyond } from '../src/lib/same-thought';
+import { inspirationPreview, shownPreview } from '../src/lib/inspiration-preview';
+import { ThumbnailProvider, ThumbnailStore } from '../src/lib/thumbnail-reads';
 
 vi.mock('../src/components/ReadingDetails', () => ({ default: ({ text }: { text: string }) => <textarea readOnly value={text} /> }));
 
@@ -45,13 +49,27 @@ describe('what it came from, then what WAKA made of it, then one question', () =
   it('stands in that order, with no box round any of it', async () => {
     const run = vi.fn();
     await draw({ ask: { label: 'What would I keep?', run } });
-    expect(all('.waka-over--line > *').map(node => node.className.split(' ')[0])).toEqual(['waka-line-title', 'waka-line-body', 'waka-line-asks', 'chat-bar']);
-    expect(all('.waka-line-column > *').map(node => node.className)).toEqual(['waka-line-froms', 'waka-line-stem', 'waka-line-said']);
+    expect(all('.waka-over--line > *').map(node => node.className.split(' ')[0])).toEqual(['waka-line-title', 'waka-line-body', 'waka-line-made', 'waka-line-asks', 'chat-bar']);
+    expect(all('.waka-line-column > *').map(node => node.className)).toEqual(['waka-line-froms']);
+    expect(all('.waka-line-made > *').map(node => node.className)).toEqual(['waka-line-stem', 'waka-line-said']);
     expect(all('.waka-line-from').map(node => node.dataset.groundSave)).toEqual(['a', 'b', 'c']);
     expect(all('.waka-line-light'), 'one light between each two').toHaveLength(2);
     expect($('.waka-ground-save, .waka-line-save'), 'a card').toBeNull();
     await act(async () => $<HTMLButtonElement>('.waka-line-ask')!.click());
     expect(run).toHaveBeenCalledOnce();
+  });
+
+  /* Two photos of three pushed the sentence off the page it is the page of (a walk, 2026-12-28).
+     MEASURED at 390x664, 390x844, 844x390 and 1000x800: all of it is on screen on opening. */
+  it('the sentence never scrolls away under what it came from, and three or more are drawn small', async () => {
+    await draw();
+    expect($('.waka-line-said')!.closest('.waka-line-body'), 'it is under the fold when they are tall').toBeNull();
+    expect($('.waka-line-column')!.dataset.many).toBe('');
+    await draw({ saves: SAVES.slice(0, 2) }); expect($('.waka-line-column')!.dataset.many).toBeUndefined();
+    await draw({ saves: [] }); expect($('.waka-line-said')?.textContent, 'with nothing to stand on it is still said').toBe(LINE);
+    const css = source('styles/claims.css');
+    expect(css).toMatch(/\n\.waka-over--line:has\(> \.waka-line-made\) > \.waka-line-body \{ flex: 0 1 auto;/);
+    expect(css).toMatch(/\n\.waka-line-made \{ flex: none;/);
   });
 
   it('each is a press that opens that one, says its day, and a picture is its picture', async () => {
@@ -213,5 +231,52 @@ describe('a row says what pressing it gives', () => {
     const page = home.slice(home.indexOf('const askUnder = '), home.indexOf('const openedLine = '));
     expect(page).toMatch(/const beyond = askBeyond\(line, asks\)[\s\S]*?label: beyond \?\? say\('worldLineMore'\)/);
     expect(page.match(/\bask: [^\n]*/g)!.filter(row => !/askUnder\(|ask: (?:said|pair\.why), turn/.test(row))).toEqual([]);
+  });
+});
+
+describe('a picture that has not landed (2026-12-29)', () => {
+  it('is said in its place by its words, or by what it is, and gives way when it lands', async () => {
+    let urls: ((url: string | null) => void)[] = [];
+    vi.spyOn(ThumbnailStore.prototype, 'observe').mockImplementation((_node, _id, change) => { urls.push(change); return () => {}; });
+    const page = (locale: 'en-US' | 'ko-KR') => act(async () => root.render(<ThumbnailProvider owner="p1"><LinePage content={{ id: 'l', line: LINE, first: true,
+      saves: [{ id: 'x', words: 'The app is gone and nothing was lost', photoId: 'p-1' }, { id: 'y', words: '', photoId: 'p-2' }] }} locale={locale} onOpen={open} onBack={back} /></ThumbnailProvider>));
+    const instead = () => all('.waka-line-photo').map(node => node.querySelector('.waka-photo-instead')?.textContent ?? null);
+    await page('ko-KR');
+    expect(instead()).toEqual(['The app is gone and nothing was lost', '사진']);
+    /* An address is not a picture: the words stay until it is really there, and come back if it fails. */
+    await act(async () => urls[0]!('blob:one'));
+    expect(instead()[0]).not.toBeNull();
+    const img = $<HTMLImageElement>('.waka-line-photo > img')!;
+    await act(async () => { img.dispatchEvent(new Event('load')); });
+    expect(instead()).toEqual([null, '사진']);
+    /* Scrolled out of sight its address goes: a picture seen once does not turn into words. */
+    await act(async () => urls[0]!(null)); expect(instead()[0]).toBeNull();
+    await act(async () => urls[0]!('blob:two'));
+    await act(async () => { $('.waka-line-photo > img')!.dispatchEvent(new Event('error')); });
+    expect(instead()[0]).toBe('The app is gone and nothing was lost');
+    urls = [];
+  });
+  it('on its way it is asked for though its words stand over it, takes no room, and an address is not their words', async () => {
+    let give: (url: string | null) => void = () => {};
+    vi.spyOn(ThumbnailStore.prototype, 'observe').mockImplementation((_node, _id, change) => { give = change; return () => {}; });
+    await act(async () => root.render(<ThumbnailProvider owner="p1"><LinePage content={{ id: 'l', line: LINE, saves: [{ id: 'x', words: '의자 소리는 그대로 뒀다\nhttps://a.example/long', photoId: 'p-1' }] }} locale="ko-KR" onOpen={open} onBack={back} /></ThumbnailProvider>));
+    await act(async () => give('blob:one'));
+    expect($('.waka-photo-instead')?.textContent).toBe('의자 소리는 그대로 뒀다');
+    expect($('.waka-line-photo > img')!.getAttribute('loading'), 'held under the edge by its own words, a lazy one never comes').toBeNull();
+    expect(source('styles/claims.css')).toMatch(/\.waka-photo-instead \+ img \{ position: absolute; opacity: 0;/);
+  });
+  it('under a principle too, three or more are drawn small', async () => {
+    await draw({ first: true }); expect($('.waka-line-column')!.dataset.many).toBe('');
+    await draw({ first: true, saves: SAVES.slice(0, 2) }); expect($('.waka-line-column')!.dataset.many).toBeUndefined();
+  });
+  it('one with no picture and no words is said by what it is, never by a file name', () => {
+    const home = source('pages/Home.tsx');
+    expect(home).not.toMatch(/attachments\[0\]\?\.label/);
+    expect(home.match(/calledBy\(/g)!.length).toBeGreaterThanOrEqual(2);
+    const attached = (type: 'audio' | 'file', label: string) => [{ type, label }];
+    for (const [type, word] of [['audio', '녹음'], ['file', '파일']] as const) expect(shownPreview('ko-KR', inspirationPreview('', attached(type, 'a.m4a')), attached(type, 'a.m4a'))).toBe(word);
+  });
+  it('four or more stand one under another on a phone held sideways, three side by side', () => {
+    expect(source('styles/claims.css')).toMatch(/\.waka-line-froms:has\(> li:nth-child\(6\)\) \{ flex-direction: column/);
   });
 });

@@ -37,7 +37,7 @@
  * label of everything older; a search field heavier than the three rows
  * under it. Each is answered where it stands below.
  */
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
 import { deleteConversation, listConversations, type ConversationSummary } from "../lib/api/conversations";
 import { DialogSurface } from "./DialogSurface";
@@ -249,7 +249,7 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
    * in it never appears.
    */
   const now = Date.now();
-  const months = (() => {
+  const monthsOf = (rows: readonly ConversationSummary[]) => {
     const today = dayKey(now), yesterday = dayKey(now - 86_400_000), thisMonth = monthKey(now);
     const out: Array<{ key: string; name: string | null; days: Array<{ key: string; label: string; today: boolean; rows: ConversationSummary[] }> }> = [];
     for (const row of rows) {
@@ -271,7 +271,10 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
       });
     }
     return out;
-  })();
+  };
+  /* The phrase as typed first, then the chats that have its words apart (2026-12-29). */
+  const apart = rows.filter((row) => row.foundBy === "words"), exact = apart.length ? rows.filter((row) => row.foundBy !== "words") : rows;
+  const groups = [{ how: "phrase", label: null, months: monthsOf(exact) }, { how: "words", label: exact.length ? say("worldSearchAllWords") : null, months: monthsOf(apart) }].filter((group) => group.months.length);
 
   /* ═══ SEARCH IS A GLYPH UNTIL IT IS ASKED FOR (2026-12-27) ═══ The field
      stood open under the title, the heaviest thing on a page of three rows.
@@ -364,7 +367,9 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
               pressedAt.current = performance.now();
               pressClosed.current = menuOpen.current || pressedAt.current - closedAt.current < SAME_PRESS_MS;
             }}>
-            {months.map((month) => (
+            {groups.map((group) => <Fragment key={group.how}>
+            {group.label ? <p className="waka-over-status waka-search-meaning">{group.label}</p> : null}
+            {group.months.map((month) => (
               <section key={month.key} className="waka-days-month" aria-label={month.name ?? undefined}>
                 {month.name ? <h3 className="waka-days-month-mark">{month.name}</h3> : null}
                 <div className="waka-days-thread">
@@ -391,6 +396,7 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
                 </div>
               </section>
             ))}
+            </Fragment>)}
           </nav>
         )}
         {/* ═══ THE FOOT: THE WAY OUT AND THE DOOR, ON THE BAR'S LINE

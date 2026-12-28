@@ -13,7 +13,10 @@ import { isTheSameSentence } from './same-thought';
 
 export function withoutRefused<Rows extends readonly Entry[] | null>(entries: Rows, refused: readonly string[]): Rows | Entry[] {
   if (!entries || !refused.length) return entries;
-  return entries.filter(row => row.pinned || row.locked || row.old || !isTheSameSentence(row.body, refused)).map(row => {
+  /* What else could be said first is carried by the first of them, and is not lost with it. */
+  const also = entries.flatMap(row => row.also ?? []).filter(one => one.old || !isTheSameSentence(one.text, refused));
+  return entries.filter(row => row.pinned || row.locked || row.old || !isTheSameSentence(row.body, refused)).map((was, at) => {
+    const row = was.also || !at && also.length ? { ...was, also: at ? undefined : also } : was;
     const under = row.citedSignals.filter(cited => !isTheSameSentence(cited.statement, refused));
     const gone = Boolean(row.states && !row.states.old && isTheSameSentence(row.states.text, refused));
     return gone || under.length !== row.citedSignals.length ? { ...row, citedSignals: under, ...(gone ? { states: null } : {}) } : row;

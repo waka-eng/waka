@@ -33,7 +33,7 @@ import { onlyLinks } from "../lib/inspiration-input";
 import { leadPicture, onlyAttachments, SavedPhoto } from "./SavedPhoto";
 import { shownPreview } from "../lib/inspiration-preview";
 import { archiveMonths, dayKey, lightLevel, monthKey, type ArchiveMonth } from "../lib/archive-days";
-import { dayWords, monthWords } from "../lib/words";
+import { dateWords, dayWords, monthWords } from "../lib/words";
 import type { ApiAttachmentSummary } from "../lib/api";
 import { attachmentLabel } from "../lib/attachment-label";
 import type { Inspiration } from "../lib/data";
@@ -132,9 +132,13 @@ function SaveRow({ row, locale, onOpen }: { row: Inspiration; locale: SupportedL
      says how the picture was stored, and the picture is right there. */
   const beside = wordless ? picture?.line ?? null : null;
   const shown = wordless ? beside : words;
+  /* A RECORDING THAT A SEARCH FOUND SAYS THE WORDS IT WAS FOUND BY (2026-12-29);
+     "녹음" alone sent them into each one to see. Only in a search. */
+  const heard = row.heard;
   /* A LINK SAVED WITH A WORD KEEPS ITS LINK (2026-12-28): "read again later"
      alone does not say what. A recording or a file with words says enough. */
-  const kept = keptLines(row.attachments, locale).filter((item) => wordless || item.kind === "link");
+  const kept = keptLines(row.attachments, locale).filter((item) => wordless || item.kind === "link" || heard && item.kind === "record")
+    .map((item, at, all) => heard && item.kind === "record" && all.findIndex((one) => one.kind === "record") === at ? { ...item, lead: heard } : item);
   /* ═══ A PICTURE'S BOX IS RESERVED, AND NEVER CHANGES (audit SAV-02,
      2026-12-27) ═══ "it grows from 226 to 376px when the picture loads": a
      tall picture was given a taller frame once its bytes had landed, so
@@ -165,7 +169,7 @@ function SaveRow({ row, locale, onOpen }: { row: Inspiration; locale: SupportedL
           <span className="waka-days-pictures" ref={setFrames}>
             {pictures.map((id, at) => (
               <span key={id} className="waka-days-frame" data-picture={id} data-tall={tall.has(id) ? "" : undefined}>
-                <SavedPhoto id={id} className={at === 0 ? "waka-list-photo waka-days-photo" : "waka-days-photo waka-days-photo--more"} />
+                <SavedPhoto small id={id} className={at === 0 ? "waka-list-photo waka-days-photo" : "waka-days-photo waka-days-photo--more"} />
               </span>
             ))}
           </span>
@@ -292,6 +296,20 @@ function HeldMonth({ children, refresh }: { children: ReactNode; refresh: string
   useObservedHeight(node, "--days-month-h", ".waka-days-month");
   useHeldGround(node, "top", refresh);
   return <div className="waka-days-month-top" ref={setNode}>{children}</div>;
+}
+
+/**
+ * NEAREST FIRST, EACH UNDER ITS OWN DAY (2026-12-29). What is close in meaning
+ * was regrouped by month like everything else, so the closest of them could
+ * stand last. Their order is the answer; the day beside each says when.
+ */
+export function NearRows({ rows, now, locale, onOpen }: { rows: readonly Inspiration[]; now: number; locale: SupportedLocale; onOpen: (row: Inspiration) => void }): JSX.Element {
+  const today = dayKey(now);
+  return <div className="waka-days-months"><div className="waka-days-thread waka-days-near">
+    {rows.map((row) => <ThreadDay key={row.id} label={dateWords(row.capturedMs, now, locale)} count={1} today={dayKey(row.capturedMs) === today}>
+      <SaveRow row={row} locale={locale} onOpen={onOpen} />
+    </ThreadDay>)}
+  </div></div>;
 }
 
 export function ArchiveDays({ rows, now, locale, onOpen, pinned = false, found = false, onActiveMonth }: {
