@@ -195,8 +195,9 @@ import { loadReflectionQuestionContext } from './reflection-question-context.js'
 import { hasLiveReading, hunchWindowIds, writeHunchForProfile } from './hunches.js';
 import { cohortsAvailable, loadCohortMembership } from './cohorts.js';
 import { momentIsTheirs } from './moment-notes.js';
-import { hearPassage } from './talk-passage.js';
+import { hearPassage, sayInKorean } from './talk-passage.js';
 import { quoteMarks, talkStore, TalkSoundUnavailableError } from './talk-recordings.js';
+import { koreanForQuotes } from './talk-transcript.js';
 import { tonightDue, writeTonightLine } from './tonight-line.js';
 import { writeWeekReading } from './week-reading.js';
 import { writePodSteps } from './pod-steps.js';
@@ -1553,6 +1554,7 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
       if (!momentId) return dropPoisonPayload(job);
       if (!cohortsAvailable() || !await momentIsTheirs(getDb(), job.profileId, momentId)) return;
       await quoteMarks(getDb(), { store: talkStore, hear: hearPassage }, { profileId: job.profileId, momentId });
+      await koreanForQuotes(getDb(), sayInKorean, { profileId: job.profileId, momentId });
       return;
     }
     case "write_pod_steps": {

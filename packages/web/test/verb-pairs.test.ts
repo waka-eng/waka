@@ -117,6 +117,7 @@ const REGISTER: Record<string, string> = {
   suggestMeetings: "RULED: a suggestion is only a name to meet; the other exit is each person's not now, and leaving the cohort removes every meeting with both answers (Phase 9)",
   answerPodStep: "RULED: the pod's one answer; pressing the other one changes it, and the step goes with any member who leaves (plan F5)",
   uploadTalkRecording: "takeDownTalkRecording",
+  sendTalkTranscript: "takeDownTalkRecording",
   takeDownTalkRecording: "RULED: the speaker's words leave because somebody asked for that, so they are not held for an undo; the way back is sending the recording again, with the speaker's yes again",
   writePodSteps: "RULED: the organizer's; a pod that has a step keeps it, and it goes when any member leaves or erases their account (plan F5)",
   askWeekReading: "RULED: asked for by the student, only about themselves; a newer one replaces it on screen, and leaving the cohort or erasing the account removes every reading (plan F2)",
