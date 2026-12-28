@@ -16,8 +16,8 @@
  * later as a surprise. The original is still in the person's gallery.
  */
 export const SHARED_MAX_AGE_MS = 10 * 60 * 1000;
-export const SHARED_PICTURES_DATABASE = 'waka-shared-pictures';
-export const SHARED_PICTURES_STORE = 'waiting';
+const SHARED_PICTURES_DATABASE = 'waka-shared-pictures';
+const SHARED_PICTURES_STORE = 'waiting';
 
 interface Arrival { id: string; at: number; pictures: File[] }
 
