@@ -2277,8 +2277,10 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
    quiet. Every save here is the one save card; WAKA's line over it is the
    size of the words it is about, in its own light (2026-12-28). */
 .waka-became { box-sizing: border-box; width: 100%; max-width: 680px; margin: var(--sp-24) auto 0; display: grid; gap: var(--sp-16); }
-.waka-became-line { margin: 0; color: var(--ink-soft); font-style: italic; }
-.waka-became > .waka-back-reading-line { font-size: var(--t-page-body); }
+/* On the centre line, as everything WAKA says and as the drawing's sentence
+   that takes its place: at the column's edge, the size of the person's own
+   words, it read as their next paragraph (2026-12-28). */
+.waka-became > .waka-back-reading-line { font-size: var(--t-page-body); text-align: center; }
 .waka-became-part { display: grid; gap: var(--sp-6); }
 .waka-became-what { color: var(--muted); font-size: var(--t-ui); }
 .waka-became-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-6); }
@@ -2345,10 +2347,6 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 .waka-moment-note-row > .waka-compose-cohort { margin-block: 0; font-size: var(--t-body); }
 .waka-moment-note-field { box-sizing: border-box; width: 100%; margin: 0; padding: 0; border: 0; background: none; resize: none; outline: none; color: var(--ink); font: inherit; font-size: var(--t-input); line-height: 1.6; }
 .waka-moment-note-export svg { width: var(--sp-22); height: var(--sp-22); }
-.waka-became-question { color: var(--ink); }
-.waka-became-said { margin: 0; color: var(--ink-soft); }
-.waka-became-more { display: flex; align-items: center; gap: var(--sp-12); }
-.waka-became-more > .field-input { flex: 1 1 auto; min-width: 0; font-family: inherit; }
 .waka-saved-moment { display: grid; gap: var(--sp-16); }
 /* The talk's note, inside its talk: the field over a copy of its words. The
    copy gives the field its height, and its marked lines give their light
@@ -2368,7 +2366,6 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 .waka-moment-note-export { min-width: var(--sp-44); margin-inline: auto calc(-1 * var(--sp-10)); justify-content: center; color: var(--muted); }
 .waka-moment-note-quiet { margin: 0; color: var(--muted); font-size: var(--t-ui); }
 .waka-back-reading-line { margin: 0; color: var(--moon-warm); font-size: var(--t-bubble-reading); line-height: 1.45; text-wrap: balance; }
-.waka-back-reading-row { display: flex; flex-wrap: wrap; gap: 0 var(--sp-20); }
 .waka-back-act { all: unset; min-height: var(--sp-44); display: inline-flex; align-items: center; cursor: pointer; color: var(--ink-soft); font-size: var(--t-body); }
 .waka-back-act:focus-visible { color: var(--ink); text-shadow: var(--glow-quiet); }
 /* Only where a pointer hovers: a phone keeps `:hover` on the last tap (Law 4). */
@@ -4727,6 +4724,26 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
      cancels the body's side and bottom padding rather than sitting inside it. */
   margin: var(--sp-4) calc(var(--bubble-pad-x) * -1) calc(var(--bubble-pad-y) * -1);
   border-top: 1px solid color-mix(in srgb, var(--waka-on-light) 11%, transparent);
+}
+
+/* ═══ THE GROUND SAYS WHICH (2026-12-28) ═══ In WAKA's pale bubble an act is
+   the row under the hairline (below). On the dark ground, where there is no
+   bubble to be the foot of, it is an outline (`--ask-ring`): a drawing's
+   question, a chat's next ones, an open principle's first word, an empty
+   page's one step. The line is drawn 4px inside a thumb's 44. */
+.waka-over .waka-over-empty > button, .waka-days-card .waka-over-empty > button, .jar-principles-list .jar-principle-actions > button:not(.jar-principle-quiet) {
+  box-sizing: border-box;
+  min-width: var(--sp-44);
+  min-height: var(--sp-44);
+  padding: var(--sp-6) var(--sp-14);
+  border: 0 solid transparent;
+  border-block-width: var(--sp-4);
+  border-radius: var(--save-card-r);
+  background: none;
+  background-clip: padding-box;
+  box-shadow: var(--ask-ring);
+  font-size: var(--t-ui);
+  line-height: 1.4;
 }
 
 /* ═══ A ROW AT THE BUBBLE'S FOOT (2026-10-15) ════════════════════════════
@@ -7502,8 +7519,11 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
      under it. The page keeps the 16px gutter, so the bar is home's row. */
   .waka-page.waka-page--note:is(.waka-page--note, #waka-note) { padding-inline: max(var(--sp-16), env(safe-area-inset-left)) max(var(--sp-16), env(safe-area-inset-right)); }
   .waka-page--note > .waka-over.waka-over--note:is(.waka-over--note, #waka-note) { width: 100%; margin-inline: 0; padding-inline: 0; }
-  .waka-over--note .waka-over-one > .waka-note-day { max-width: none; margin: calc(var(--page-top) - var(--sp-12)) var(--sp-6) var(--sp-14); width: auto; }
-  .waka-over--note :is(.waka-note-page, .waka-note-loading, .waka-sheet-picture, .jar-saved-attachments, .jar-attachment-preview, .waka-note-picture, .waka-note-read, .waka-became) { max-width: none; width: calc(100% - var(--sp-12)); margin-inline: var(--sp-6); }
+  /* The bar's column on every phone width: on its side (MEASURED at 844x390)
+     the words ran to 828 and what they became stood at the left, over a bar
+     in the middle (2026-12-28). */
+  .waka-over--note .waka-over-one > .waka-note-day { max-width: none; margin: calc(var(--page-top) - var(--sp-12)) auto var(--sp-14); width: calc(min(100%, var(--bar-width)) - var(--sp-12)); }
+  .waka-over--note :is(.waka-note-page, .waka-note-loading, .waka-sheet-picture, .jar-saved-attachments, .jar-attachment-preview, .waka-note-picture, .waka-note-read, .waka-became) { max-width: none; width: calc(min(100%, var(--bar-width)) - var(--sp-12)); margin-inline: auto; }
 }
 /* ROOM FOR THE ENDS THAT LEAN OUT (audit, 2026-11-26): the header's ⋯ and
    the bar's Save stand 12px past the words' edges, which overflowed this
@@ -7716,7 +7736,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
    2026-12-27), as the empty chats list says it (`chat.css`). */
 .waka-days-card > .waka-over-status.waka-over-empty { margin-block: auto; text-align: center; color: var(--ink-soft); font-size: var(--t-body); }
 /* and its one step stands under it, the bright word (2026-12-28) */
-.waka-over-status.waka-over-empty > button { display: block; margin: var(--sp-16) auto 0; }
+.waka-over-status.waka-over-empty > button { display: flex; align-items: center; justify-content: center; width: fit-content; margin: var(--sp-12) auto 0; }
 .waka-days-focus {
   display: flex; align-items: baseline; gap: var(--sp-12); margin-top: var(--sp-28); margin-bottom: 0;
   font-size: clamp(13px, 1.1vw, 14px); color: var(--ink-label);
@@ -8573,12 +8593,17 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   display: inline;
   animation: jar-bubble-reaction-in var(--dur-slow) var(--ease) both;
 }
+/* and what it asks comes with it: the question stood whole for half a second
+   under a bubble with nothing in it yet (2026-12-28). Said past the breath's
+   own rule, so the end of the breath never starts it over. */
+.jar .jar-char-bubble > .jar-char-bubble-body.jar-char-bubble-body:has(.jar-char-bubble-reaction) > .jar-char-bubble-acts { animation: jar-bubble-reaction-in var(--dur-slow) var(--ease) both; }
 @keyframes jar-bubble-reaction-in {
   from { opacity: 0; }
   to { opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
   .jar-char-bubble-reaction { animation: none; }
+  .jar .jar-char-bubble > .jar-char-bubble-body.jar-char-bubble-body:has(.jar-char-bubble-reaction) > .jar-char-bubble-acts { animation: none; }
 }
 }
 
@@ -8967,7 +8992,9 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .jar-seek.jar-inspiration-composer .waka-dock-tool.waka-compose-phone { display: inline-grid; place-items: center; }
   .jar-seek.jar-inspiration-composer .waka-compose-more.waka-compose-phone { display: inline-flex; }
   .jar-seek.jar-inspiration-composer .waka-compose-paper {
-    width: 100%; padding: calc(var(--sp-20) + env(safe-area-inset-top)) var(--sp-22) 0; gap: var(--sp-14);
+    /* its words in the bar's column, 6px in from the bar's edges: 22px from the
+       screen's at 390, and where the opened page has them at 844 (2026-12-28) */
+    width: 100%; padding: calc(var(--sp-20) + env(safe-area-inset-top)) calc(50% - var(--bar-width) / 2 + var(--sp-6)) 0; gap: var(--sp-14);
   }
   .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-compose-page { gap: var(--sp-14); }
   /* ON THE KEYBOARD: the page is the visual viewport (below), so the foot
@@ -9289,6 +9316,10 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   /* and it takes the width it has: at 320px a line of two faded its second,
      at rest, with 260px of night on either side (MEASURED at 844x390) */
   .jar-char-bubble { --bubble-max: min(440px, 100% - 2 * (var(--waka-corner) + var(--sp-24))); --bubble-pad-y: var(--sp-6); --bubble-pad: var(--bubble-pad-y) var(--bubble-pad-x); }
+  /* a page shared in is named once: its site under its title pushed the first
+     words off the top (MEASURED at 844x390: 18px over), and the sentence takes one line */
+  .jar-char-bubble-of + .waka-share-site { display: none; }
+  .jar-char-bubble:has(.waka-share-site) { --bubble-max: min(500px, 100% - 2 * (var(--waka-corner) + var(--sp-24))); }
   .waka-line-saves { --line-save-h: 76px; top: calc(100% + var(--sp-8)); gap: var(--sp-6); }
   .waka-line-save.waka-line-save.waka-line-save > .jar-char-bubble-close-to-words { -webkit-line-clamp: 2; line-clamp: 2; }
   .waka-saves-meet .waka-line-save-day { display: none; }
@@ -9510,5 +9541,10 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    from the list's edge, over a card; it stands under the days now. */
 @media (min-width: 900px) and (max-width: 1199px) {
   .waka-days-card .waka-surface-foot > .waka-bar-line { width: calc(100% - 2 * var(--sp-40)); }
+}
+/* And a phone on its side. MEASURED (Playwright, 2026-12-28, at 844x390): it
+   stood 142px in, over a card; upright, at 390, nothing moves. */
+@media (max-width: 899px) {
+  .waka-days-card .waka-surface-foot > .waka-bar-line { width: calc(100% - 2 * var(--sp-16)); }
 }
 }

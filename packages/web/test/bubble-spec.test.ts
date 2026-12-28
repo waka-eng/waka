@@ -111,6 +111,25 @@ describe("every speech bubble reads one shared spec", () => {
     );
   });
 
+  it("in the pale bubble draws an act as the row under a hairline, and on the dark ground as an outline", () => {
+    /* The ground says which (2026-12-28). The row in the bubble is the
+       founder's (2026-10-15, "i like this the most"); on the dark there is no
+       bubble to be the foot of, and words alone read as another sentence. */
+    const every = [...ALL, ...rules("drawing.css"), ...rules("material.css")];
+    const hairline = every.find((r) => r.file === "material.css" && r.selectors.includes(".jar-char-bubble-acts::before"));
+    expect(decl(hairline?.body ?? "", "height")).toBe("1px");
+    expect(decl(hairline?.body ?? "", "background")).toContain("linear-gradient");
+    const inBubble = every.filter((r) => r.selectors.some((s) => /jar-char-bubble-act(?![\w-])/.test(s)));
+    expect(inBubble.length).toBeGreaterThan(3);
+    for (const r of inBubble) expect(decl(r.body, "box-shadow") ?? "none", r.selectors.join()).toBe("none");
+    const outlined = every.filter((r) => decl(r.body, "box-shadow") === "var(--ask-ring)").flatMap((r) => r.selectors);
+    for (const s of [".waka-over .waka-over-empty > button", ".waka-days-card .waka-over-empty > button", ".jar-principles-list .jar-principle-actions > button:not(.jar-principle-quiet)",
+      ".chat-page[data-paper] .chat-ask", ".chat-page[data-paper] .chat-picture-ask", "button.waka-drawing-ask"]) expect(outlined, s).toContain(s);
+    const copies = every.filter((r) => /inset 0 0 0 1px/.test(decl(r.body, "box-shadow") ?? "") && r.selectors.some((s) => /-ask$/.test(s)));
+    expect(copies.map((r) => r.selectors.join()), "an outline of its own instead of --ask-ring").toEqual([]);
+    for (const s of outlined) expect(s, "an outline round something that is only read").toMatch(/button|-ask$/);
+  });
+
   it("lets no surface override the bubble's size, measure or padding", () => {
     /* A per-surface override is how the reading came to be bigger than every
        other bubble. Any rule touching a bubble's words or box must be one of
