@@ -2862,6 +2862,19 @@ shown to have been read when the next one is written.
 
 2026-12-26, the whole journey's walk: the one answer the entry above left unread was the best one. "No" and "not quite" each changed what was written next; **"yes" changed nothing the person could see, and the line they had just accepted was replaced at the next refresh like any other.** The three answers now read as one rule: no, the line is rewritten and never said again; corrected, it is rewritten using their words; yes, it holds (`acceptedLeadHold` in `packages/api/src/lib/person-answers.ts`: up to 14 days from the yes, twice the 7 an unanswered lead may be held, ending sooner when a save under it goes or they answer it again). This replaces "an answered lead is never held" above, which is still true of a no and a correction. Also from the walk: a lead already said lately, word for word, was held back by a prompt line alone; code refuses it now (`already_said`), with the one retry. Not verified against a live model. Where else: a yes to a line under the lead, and a yes to a signal, hold nothing.
 
+2026-12-28, found by the audit of a student's first week: **a no was turned into a
+principle about them.** They pressed 아니에요 to a pattern, and days later their first
+principle was written from that pattern alone. Home's reading had lowered a refused pattern
+since 2026-12-26; nothing else that reads patterns looked at the answer. **The class: an
+answer read by the surface it was given on, and by none of the others that use the same
+sentence.** One predicate now (`signalRefused` in `packages/api/src/lib/signal-refusal.ts`),
+used by every path that says something from a pattern: both principle paths, what stands
+under a principle, guesses, a save's own page, what other AIs are given, the graph, a shared
+principle and introductions. A yes to a guess also used to file a yes on every pattern behind
+its saves, a refused one included; it no longer can. What stood on it is not deleted: their
+own words stay and are marked, WAKA's sentence leaves view and comes back with a yes. Home's
+reading still only lowers it, on purpose. Held by `signal-refusal.db`.
+
 ---
 
 ## Law 11 — Under a statement about the person, the controls answer it; they never administer it

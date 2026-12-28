@@ -26,6 +26,7 @@ import { readGenerationRevision, assertGenerationRevision, type GenerationRevisi
 import { assignFirstPrincipleOrigins, directFirstPrinciplePolicy, deedPrincipleOpen, firstPrincipleOrigins, firstPrincipleWording, isDirectFirstPrinciplePolicy, loadFirstPrincipleExcerpts, usesFirstPrincipleBar, FIRST_PRINCIPLE_SIGNAL_COUNT, type FirstPrincipleSignal } from './first-principle-evidence.js';
 import { personalEntrySupportCurrent, personalPrincipleSupportCurrent, personalSignalReadable, projectPersonalEntries } from "./personal-output.js";
 import { principleProposed, principleRefused } from "./principle-proposal.js";
+import { signalRefused } from './signal-refusal.js';
 import { ANSWER_PROMPT_LINES, paraphrasesRefusedLine } from './person-answers.js';
 import { citationStatementCurrent, evidenceSupportCurrent, loadSignalStatementRevisions } from './signal-support-state.js';
 import {
@@ -337,7 +338,8 @@ export interface PrincipleGenerationDependencies {
   expectedMaterialKey?:string;
 }
 
-/** Prefer the established active-signal/reading bar. Only an unserved human
+/** A pattern the person said no to is in neither path (`signal-refusal.ts`).
+ * Prefer the established active-signal/reading bar. Only an unserved human
  * profile may use the first-Principle evidence, with direct owned origins. */
 export async function loadPrincipleMaterial(db: WakaDb | WakaTx, profileId: string, now = new Date()) {
   const [[profile],held] = await together(()=>db.select({ preferredLocale:profiles.preferredLocale,type:profiles.type,accountId:profiles.accountId,
@@ -347,7 +349,7 @@ export async function loadPrincipleMaterial(db: WakaDb | WakaTx, profileId: stri
     .where(eq(profiles.id,profileId)).limit(1),
   ()=>db.select({ id:signals.id,statement:signals.statement,
     lastEvidenceAt:signals.lastEvidenceAt, updatedAt:signals.updatedAt })
-    .from(signals).where(and(eq(signals.profileId,profileId),eq(signals.status,'active'),personalSignalReadable(profileId))));
+    .from(signals).where(and(eq(signals.profileId,profileId),eq(signals.status,'active'),personalSignalReadable(profileId),sql`NOT ${signalRefused()}`)));
   const groupProfile=profile?.type==='group',activeSignals=groupProfile?[]:held;
   const evidence=await loadCitationEvidence(db,profileId,activeSignals);
   const ordinary=computeCitationEligibility([...evidence.values()],now);
@@ -361,7 +363,7 @@ export async function loadPrincipleMaterial(db: WakaDb | WakaTx, profileId: stri
         SELECT jsonb_agg(jsonb_build_object('id',o.id,'fingerprint',o.fingerprint,'revision',o.revision) ORDER BY o.fingerprint) AS origins
         FROM (${firstPrincipleOrigins(profileId,sql`signals.id`)}) o
       ) origin
-      WHERE ${personalSignalReadable(profileId)} AND signals.status IN ('active','emerging') AND origin.origins IS NOT NULL
+      WHERE ${personalSignalReadable(profileId)} AND NOT ${signalRefused()} AND signals.status IN ('active','emerging') AND origin.origins IS NOT NULL
         /* A later deed principle stands on what no principle yet cites. */
         AND NOT EXISTS (SELECT 1 FROM principle_signals cited WHERE cited.signal_id=signals.id AND cited.profile_id=${profileId}::uuid)
       ORDER BY signals.last_evidence_at DESC NULLS LAST,signals.id LIMIT ${PRINCIPLE_INPUT_LIMITS.signals}`);
@@ -568,6 +570,11 @@ export async function refreshPrinciplesForProfile(
     .from(principles)
     .where(eq(principles.profileId, input.profileId)).orderBy(asc(principles.rank),asc(principles.id));
 
+  /* What they said no to as a pattern is not said again as a principle, from
+     whatever other patterns: compared in code, as a refused line is. */
+  const refusedStatements = (await db.select({ statement: signals.statement }).from(signals)
+    .where(and(eq(signals.profileId, input.profileId), signalRefused()))).map((row) => row.statement);
+
   /* A PROPOSAL THEY REWROTE (founder, 2026-12-26). The row's statement is
      their wording and stays the canonical one everywhere; the sentence it
      replaced is the newest machine row of its own statement chain. The
@@ -746,6 +753,7 @@ export async function refreshPrinciplesForProfile(
         statement.length === 0 ||
         statement.length > PRINCIPLE_MAX_STATEMENT_LENGTH ||
         cited.some(id=>!activeIds.has(id)) ||
+        paraphrasesRefusedLine(statement, refusedStatements) ||
         (!ordinaryCandidate && !assigned)
       ) {
         unsound += 1;
@@ -1044,7 +1052,7 @@ async function attachCitations(
     (coalesce(${principleSignals.principleStatementRevision}, 1) <> ${parent.revision} OR
     NOT EXISTS (SELECT 1 FROM signals WHERE signals.id = ${principleSignals.signalId}
       AND ${citationStatementCurrent('principle_signals')}
-      AND ${personalSignalReadable(profileId)}))`));
+      AND ${personalSignalReadable(profileId)} AND NOT ${signalRefused()}))`));
   const inserted = await db
     .insert(principleSignals)
     .values(signalIds.map((signalId) => ({ profileId, principleId, signalId, statementRevision: revisions.get(signalId), principleStatementRevision: parent.revision })))
@@ -1078,7 +1086,7 @@ export async function promoteIfDemonstrated(
     .from(principleSignals)
     .innerJoin(signals, eq(signals.id, principleSignals.signalId))
     .where(and(eq(principleSignals.principleId, principleId), eq(signals.status, "active"),
-      citationStatementCurrent('principle_signals'), personalSignalReadable(profileId)));
+      citationStatementCurrent('principle_signals'), personalSignalReadable(profileId), sql`NOT ${signalRefused()}`));
   const evidence = await loadCitationEvidence(
     db,
     profileId,
@@ -1116,7 +1124,9 @@ export async function reconcilePrinciplesAfterSignalLoss(
   /* `principleIds` names principles whose citation rows are already gone —
      a deleted signal cascades its `principle_signals` links away, so they
      can no longer be found from the signal id. */
-  input: { profileId: string; signalIds: string[]; principleIds?: string[]; now?: Date },
+  input: { profileId: string; signalIds: string[]; principleIds?: string[]; now?: Date;
+    /** The loss is an answer, not evidence going: nothing is deleted for it. */
+    keepWritten?: boolean },
 ): Promise<{ demoted: string[]; removed: string[] }> {
   const now = input.now ?? new Date();
   const demoted: string[] = [];
@@ -1140,7 +1150,8 @@ export async function reconcilePrinciplesAfterSignalLoss(
       // Read standing under the row lock: a committed human edit must be
       // observed before deciding whether automatic deletion is allowed.
       const [row] = await tx
-        .select({...getTableColumns(principles),first:usesFirstPrincipleBar(input.profileId),supportCurrent:personalPrincipleSupportCurrent(input.profileId,PRINCIPLE_MIN_SIGNALS),refused:principleRefused()})
+        .select({...getTableColumns(principles),first:usesFirstPrincipleBar(input.profileId),supportCurrent:personalPrincipleSupportCurrent(input.profileId,PRINCIPLE_MIN_SIGNALS),
+          evidenceStands:personalPrincipleSupportCurrent(input.profileId,PRINCIPLE_MIN_SIGNALS,'ignored'),refused:principleRefused()})
         .from(principles)
         .where(and(eq(principles.id, principleId), eq(principles.profileId, input.profileId)))
         .for("update")
@@ -1153,8 +1164,13 @@ export async function reconcilePrinciplesAfterSignalLoss(
         .innerJoin(signals, eq(signals.id, principleSignals.signalId))
         .where(and(eq(principleSignals.principleId, principleId), eq(signals.status, "active")));
       const evidence = await loadCitationEvidence(tx, input.profileId, cited);
-      const action = reconcileAction(row, row.supportCurrent && (row.first || computeCitationEligibility([...evidence.values()], now).eligible));
+      const barMet = row.first || computeCitationEligibility([...evidence.values()], now).eligible;
+      const action = reconcileAction(row, row.supportCurrent && barMet);
       if (action === "keep") return;
+      /* Its evidence still stands and the person said no to a pattern under
+         it: the row is out of view (`personalPrincipleReadable`) and nothing
+         is deleted, so a later yes to that pattern brings it back whole. */
+      if (action === "remove" && (input.keepWritten || (row.evidenceStands && barMet))) return;
 
       if (action === "demote") {
         await tx.update(principles).set({
@@ -1173,4 +1189,21 @@ export async function reconcilePrinciplesAfterSignalLoss(
     });
   }
   return { demoted, removed };
+}
+
+/**
+ * The person answered a pattern: what stands on it follows, at once and with
+ * no model. A no is lost support, so their own words are marked as for any
+ * loss, and a sentence WAKA wrote is only out of view, never deleted. A yes
+ * (or a "not quite", which is no longer a no) gives back what a no marked.
+ */
+export async function settlePrinciplesAfterSignalAnswer(tx: WakaTx, input: { profileId: string; targetId: string; value: "true" | "partly" | "not_true" }): Promise<void> {
+  if (input.value === "not_true") {
+    await reconcilePrinciplesAfterSignalLoss(tx, { profileId: input.profileId, signalIds: [input.targetId], keepWritten: true });
+    return;
+  }
+  const marked = await tx.selectDistinct({ id: principles.id }).from(principles)
+    .innerJoin(principleSignals, and(eq(principleSignals.principleId, principles.id), eq(principleSignals.profileId, input.profileId)))
+    .where(and(eq(principles.profileId, input.profileId), eq(principleSignals.signalId, input.targetId), isNotNull(principles.unsupportedAt)));
+  for (const row of marked) await promoteIfDemonstrated(tx, input.profileId, row.id, new Date());
 }

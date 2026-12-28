@@ -58,6 +58,8 @@
 import { createHash } from "node:crypto";
 import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 
+import { signalRefused } from "./signal-refusal.js";
+
 import { introductionConsents, introductionMessages, introductions } from "../db/index.js";
 import type { IntroductionSide } from "../db/index.js";
 import type { getDb } from "./db.js";
@@ -782,7 +784,8 @@ async function readVectors(db: Pick<Db, "execute">, ids: string[]): Promise<Map<
       SELECT se.profile_id, se.embedding, row_number() OVER (PARTITION BY se.profile_id ORDER BY s.updated_at DESC, s.id) AS n
         FROM signal_embeddings se JOIN signals s ON s.id = se.signal_id AND s.profile_id = se.profile_id
        WHERE se.profile_id IN (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})
-         AND se.model = ${SPACE} AND introduction_vector_counts(se.model, se.dimensions, se.input_hash, s.statement, s.status::text)) v
+         AND se.model = ${SPACE} AND introduction_vector_counts(se.model, se.dimensions, se.input_hash, s.statement, s.status::text)
+         AND NOT ${signalRefused('s')}) v
      WHERE n <= ${VECTORS_PER_PERSON}`)) as unknown as Array<{ profileId: string; embedding: unknown }>;
   for (const row of rows) {
     if (!Array.isArray(row.embedding) || !row.embedding.every((x) => typeof x === "number" && Number.isFinite(x))) continue;

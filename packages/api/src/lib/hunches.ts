@@ -12,6 +12,8 @@
  */
 import { profileIsGuest } from './guest-profile.js';
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+
+import { signalRefused } from './signal-refusal.js';
 import { hunches, inspirations, profiles, saveReactions, signalEvidence, signals, topOfMindEntries, topOfMinds } from '../db/index.js';
 import type { getDb } from './db.js';
 import { hasSaveMaterial, loadSaveMaterials, renderSaveMaterial } from './save-material.js';
@@ -108,7 +110,7 @@ export async function loadHunchInput(db: Pick<Db, 'select'>, profileId: string):
   const held = await db.select({ signalId: signals.id, statement: signals.statement, inspirationId: signalEvidence.inspirationId })
     .from(signalEvidence).innerJoin(signals, eq(signals.id, signalEvidence.signalId))
     .where(and(eq(signalEvidence.profileId, profileId), eq(signals.profileId, profileId), inArray(signalEvidence.inspirationId, ids),
-      inArray(signals.status, ['emerging', 'active']), isNull(signals.dismissedAt)));
+      inArray(signals.status, ['emerging', 'active']), isNull(signals.dismissedAt), sql`NOT ${signalRefused()}`));
   const bySignal = new Map<string, { statement: string; saveIds: Set<string> }>();
   for (const row of held) {
     if (!row.inspirationId) continue;
@@ -221,12 +223,13 @@ export async function readCurrentHunch(db: Pick<Db, 'select' | 'execute'>, profi
 /** Signals resting on the cited saves, for Yes to affirm. */
 export async function signalsBehind(db: Pick<Db, 'selectDistinct'>, profileId: string, inspirationIds: string[]): Promise<string[]> {
   if (!inspirationIds.length) return [];
-  /* Never through a save excluded from memory (code review, 2026-11-26). */
+  /* Never through a save excluded from memory (code review, 2026-11-26), and
+     never one they said no to: a yes to a guess is not a yes to that sentence. */
   const rows = await db.selectDistinct({ id: signals.id }).from(signalEvidence)
     .innerJoin(signals, eq(signals.id, signalEvidence.signalId))
     .innerJoin(inspirations, eq(inspirations.id, signalEvidence.inspirationId))
     .where(and(eq(signalEvidence.profileId, profileId), inArray(signalEvidence.inspirationId, inspirationIds), eq(signals.profileId, profileId),
-      eq(inspirations.profileId, profileId), isNull(inspirations.memoryExcludedAt)))
+      eq(inspirations.profileId, profileId), isNull(inspirations.memoryExcludedAt), sql`NOT ${signalRefused()}`))
     .limit(3);
   return rows.map(row => row.id);
 }

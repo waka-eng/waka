@@ -50,7 +50,7 @@
  * saves it connected with and these, so a save is never only its own words
  * (journeys audit, item 7, 2026-12-06).
  */
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Hono } from "hono";
 import { z } from "zod";
 import { backgroundJobs, inspirations, reflections, saveReactions, signalEvidence, signals } from "../db/index.js";
@@ -63,6 +63,7 @@ import { readReactionAsks } from "../lib/chat-openings.js";
 import { recordSaveMoment } from "../lib/save-moment.js";
 import { readCloseSaves, readLooking, readSaveLink, readSaveMoment, saysNow, standingThought, type SaveMomentOutcome } from "../lib/save-close.js";
 import { together } from "../lib/together.js";
+import { signalRefused } from "../lib/signal-refusal.js";
 import { emitOperationalMetric } from "../lib/operational-metrics.js";
 import { reflectionSelection, serializeReflection } from "./inspirations-serialization.js";
 import { resolveTargetProfile } from "./inspirations-tenancy.js";
@@ -254,7 +255,7 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
       .from(signalEvidence)
       .innerJoin(signals, and(eq(signals.id, signalEvidence.signalId), eq(signals.profileId, target.profileId)))
       .where(and(eq(signalEvidence.inspirationId, id), eq(signalEvidence.ownerProfileId, target.profileId),
-        inArray(signals.status, ["emerging", "active"]), isNull(signals.dismissedAt)))
+        inArray(signals.status, ["emerging", "active"]), isNull(signals.dismissedAt), sql`NOT ${signalRefused()}`))
       .orderBy(desc(signals.updatedAt)).limit(20);
     const themes = rows
       .sort((a, b) => Number(b.status === "active") - Number(a.status === "active"))

@@ -37,6 +37,7 @@ import { forgetPrincipleOpenings } from "../lib/chat-openings.js";
 import { resolveContestedPairs } from "../lib/contested-pairs.js";
 import { cohortsAvailable } from "../lib/cohorts.js";
 import { getDb } from "../lib/db.js";
+import { settlePrinciplesAfterSignalAnswer } from "../lib/principle-generation.js";
 import { contestOnConfirmation, principleProposed } from "../lib/principle-proposal.js";
 import { humanSessionsOnly, requireAuth, type AuthEnv } from "../lib/middleware.js";
 import { loadProfileTarget, resolveProfileScope } from "./signals.js";
@@ -290,6 +291,8 @@ async function persistFeedback(tx: WakaTx, input: CreateFeedbackInput): Promise<
       });
     }
   }
+  // What already stands on the pattern follows the answer (signal-refusal.ts).
+  if (row && input.targetType === "signal") await settlePrinciplesAfterSignalAnswer(tx, input);
 
   // The owner's dispute marks the principle contested at feedback time —
   // immediate state maintenance, deliberately outside the nightly cadence:

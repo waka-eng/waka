@@ -32,6 +32,7 @@ import { safeErrorDiagnostic } from '../lib/error-diagnostics.js';
 import { recordConsultation } from "../lib/consultations.js";
 import { and, asc, desc, eq, getTableColumns, sql } from "drizzle-orm";
 import { personalPrincipleReadable, personalPrincipleShown, personalPrincipleSupportCurrent, personalSignalReadable } from '../lib/personal-output.js';
+import { signalRefused } from '../lib/signal-refusal.js';
 import { contestOnConfirmation, isPrincipleProposed, principleProposed } from '../lib/principle-proposal.js';
 import { directFirstPrincipleCitationCurrent, directFirstPrincipleSourceMatches, isDirectFirstPrinciple, ownWords } from '../lib/first-principle-evidence.js';
 import { citationBodyCurrent, citationStatementCurrent, evidenceSupportCurrent } from '../lib/signal-support-state.js';
@@ -186,7 +187,7 @@ export async function loadPrincipleViews(db: WakaDb, profileId: string, options:
     citations:sql<Citation[]>`COALESCE((SELECT jsonb_agg(c) FROM (
       SELECT ${signals.id} AS id,${signals.statement} AS statement,
         (${citationStatementCurrent('principle_signals')} AND
-          ${personalSignalReadable(profileId)}
+          ${personalSignalReadable(profileId)} AND NOT ${signalRefused()}
           AND (NOT ${direct} OR ${directFirstPrincipleCitationCurrent(profileId)})
           AND ${citationBodyCurrent('principle_signals','principles','principle_statement_revision','statement_revision')}) AS current,
         COALESCE((SELECT jsonb_agg(x) FROM (
