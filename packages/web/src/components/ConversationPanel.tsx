@@ -1135,7 +1135,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                 the first word and the title over the talk after it. */}
             {subjectText?<article className="chat-message chat-lead" data-role="assistant" data-provenance="application" data-run="fl" aria-label={say('worldConversationStartingFrom')}>
               <p className="chat-said">{say('worldConversationWaka')}</p>
-              <span className="chat-lead-who" aria-hidden="true"><Companion size={36} label=""/></span>
+              <span className="chat-lead-who" aria-hidden="true"><Companion size={CREATURE_MARK} label=""/></span>
               <div className="chat-bubble"><p className="chat-lead-line" lang={textLang(subjectText)}>{subjectText}</p></div>
               {onAnother&&unsaid&&!draft?.content.trim()?<button type="button" className="chat-lead-another" onClick={onAnother}>{say('worldAnotherThought')}</button>:null}
             </article>:null}
