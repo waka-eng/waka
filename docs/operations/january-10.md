@@ -157,9 +157,24 @@ One row a student, by number. **No save, no line of WAKA's, no name.**
 
 `number, seconds to saved, arrived by itself (y/n), ten of ten (y/n), pressed the line (y/n), who led the talk (them/waka/nobody), picked (1–3), knew/new/not true, would save again (y/n), week line (true/partly/not true/not asked), stuck at`
 
-Write the week line's answer from the table, by watching. The console counts it
-too, but **only for people with eight saves or more**, so with five people its
-numbers can be lower than yours.
+Write the week line's answer from the table, by watching. Under **이번 주 정리** the
+console counts answers only from people who saved **eight or more inspirations
+each** (it is not about how many people there are). Before the ten pictures
+nobody has, and it says so instead of a number; after them each of the five
+should. The eight is how January's result was defined before anyone used it, so
+do not ask for it to be lowered. It does not hide anyone either: when one person
+of five has reached eight, that answer is that person's. Do not read it out.
+
+What the console does show with five, and what to hold against your sheet:
+
+- **참여한 사람**: you, and a name for each one who said yes in the notice.
+- Under **지표**, **기수에 둔 메모** and **기수에 둔 학생**: only what they put there
+  themselves. Zero is normal until step 10.
+- Under **이번 주 정리**, **메모**: everything saved. After the ten pictures it is
+  up by about ten a person. **읽을 수 있었던 메모** follows within minutes; far
+  behind an hour later means pictures are not being read: call the operator.
+- The next morning, **읽은 저녁** and **한 줄이 있던 저녁**: how many got a line at
+  nine. Fewer lines than evenings is normal; none at all is not.
 
 The sheet with numbers and names is kept apart and destroyed when the results
 are written up.
