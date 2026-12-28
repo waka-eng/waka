@@ -105,6 +105,11 @@ it('says the old line until the bar begins and nowhere after, and keeps it store
   expect((await readConversationReadings(t.db as never, who.profileId, '', [id]))[0]?.text).toBe(OLD);
 });
 
+it('does not say a line that points at what it never named, whenever it was written', async () => {
+  const who = await person(); await reading(who, '코딩 스터디보다 여기 그 방을 여는 게 먼저일지도 몰라요.', new Date());
+  expect((await home(who.session())).lines).toEqual([]);
+});
+
 it('stays hidden when a run that wrote nothing carried it into a newer version, and a new line is said', async () => {
   const who = await person();
   await reading(who, OLD, ago(2)); await reading(who, OLD, ago(0.5), 'no_change');

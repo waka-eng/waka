@@ -120,16 +120,15 @@ export function leavesForeignWord(line: string): boolean {
  * ㅋㅋㅋ"). A line is met alone on a home screen, so "그 방" or "those rooms"
  * points at something only the writer had in mind. The thing must have been
  * named earlier in the same line. A word that takes up what was just said
- * ("그 사람", "그 말", "that way") stands once something has been said.
+ * ("그 사람", "그 말") stands once something has been said. "This" and "이"
+ * may mean the saves shown under the line, so they are left to the judge.
  */
 const TAKES_UP = /^(?:사람|친구|말|일|때|뒤|후|다음|전|정도|중|순간|이야기|얘기|생각|마음|쪽|안|밖|위|옆|하나|둘|자체|이유|시간|날|점|둘|people|person|way|one|ones|time|thing|things|moment|idea|part|reason)/u;
-const ITS_OWN_TIME = /^(?:week|month|year|time|morning|evening|winter|spring|summer|autumn|fall|days|weeks|semester|term|주|달|해|시간|순간|나이|계절|겨울|봄|여름|가을|학기|번)/u;
 const KO_ENDING = /(?:에서는|에서|으로|부터|까지|처럼|보다|이나|에게|한테|이라|은|는|이|가|을|를|에|의|로|도|만|과|와|나|라)$/u;
 export function pointsAtNothing(line: string): boolean {
   const own = withoutQuotes(line.normalize('NFC'));
-  for (const found of own.matchAll(/(?<![\p{L}\p{N}])(?:(그|이|저) ([\p{Script=Hangul}]+)|(this|these|those) ([a-z]+))/giu)) {
+  for (const found of own.matchAll(/(?<![\p{L}\p{N}])(?:(그|저) ([\p{Script=Hangul}]+)|(those) ([a-z]+))/giu)) {
     const before = own.slice(0, found.index), korean = Boolean(found[1]), thing = (found[2] ?? found[4])!.toLowerCase();
-    if (ITS_OWN_TIME.test(thing) && !/^(?:그|저|those)$/iu.test(found[1] ?? found[3]!)) continue;
     if (TAKES_UP.test(thing) && (before.match(/[\p{L}\p{N}]{2,}/gu)?.length ?? 0) >= 2) continue;
     const stem = korean ? thing.replace(KO_ENDING, '') || thing : thing.replace(/(?:es|s)$/u, '');
     if (!before.toLowerCase().includes(stem)) return true;
