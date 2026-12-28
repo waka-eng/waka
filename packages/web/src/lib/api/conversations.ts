@@ -17,7 +17,7 @@ export interface ApiConversation{opening?:ConversationOpeningView|null;id:string
      sources rather than leaving it to semantic retrieval; see
      `conversation-context.ts`. Null is the ordinary case — WAKA reading from
      everything, which is what this product promises on its door. */
-  initialInspiration?:{id:string;text:string}|null}
+  initialInspiration?:{id:string;text:string;/** What its link calls itself, when the save is only a link. */called?:string}|null}
 export interface ConversationSummary{id:string;profileId:string;revision:number;updatedAt:string;preview:string;match?:string}
 export interface ConversationReplyState{profileId:string;conversationId:string;messageId:string|null;requestId:string|null;phase:'idle'|'pending'|'running'|'ready'|'failed'|'stopped'|'stale';revision:number;failureCode:string|null;retryAfter:string|null;runAfter:string|null;canRetry:boolean;generationEnabled:boolean}
 const path=(profile:string,suffix='')=>apiPath(`/conversations${suffix}?profile=${encodeURIComponent(profile)}`);

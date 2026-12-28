@@ -8550,7 +8550,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      picture says of itself; a picture with no words is its picture. */
   const groundCards = (saves: Entry['groundSaves']): GroundSaveCard[] => (saves ?? []).map(save => {
     const picture = leadPicture(save.attachments);
-    const own = (save.quote || save.preview).split('\n')[0]!.trim();
+    const own = (save.quote || (save.preview.trim() ? inspirationPreview(save.preview, save.attachments) : '')).split('\n')[0]!.trim();
     return { id: save.inspirationId, photoId: picture?.id ?? null,
       words: own || picture?.line || (picture ? '' : save.attachments[0]?.label ?? '') };
   });
@@ -8559,7 +8559,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      is shown by its preview and the spans go with it. */
   const pageSaves = (saves: Entry['groundSaves']): GroundSaveCard[] => groundCards(saves).map((card, at) => {
     const save = saves![at]!, lit = anyLit(save.preview, save.lit);
-    return { ...card, words: lit ? save.preview : card.photoId ? card.words : (save.quote || save.preview).trim() || card.words, savedAt: save.savedAt, ...(lit ? { lit: save.lit } : {}) };
+    return { ...card, words: lit ? save.preview : card.photoId ? card.words : (save.quote || (save.preview.trim() && inspirationPreview(save.preview, save.attachments))).trim() || card.words, savedAt: save.savedAt, ...(lit ? { lit: save.lit } : {}) };
   });
   /* The held line may be older than what was last read: the chat on it is asked of the newest read. */
   const chatOnEntryNow = (entry: Entry) => chatOnSubject(storageScope?.profileId, entry.body, notes?.find(row => row.body === entry.body)?.chatId ?? entry.chatId);

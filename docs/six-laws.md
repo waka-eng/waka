@@ -3900,6 +3900,15 @@ goes when it is sent, put away or a week old, and signing out takes it, as every
 thought deleted meanwhile leaves the words and WAKA says it is gone. Held by `left-unsent`,
 `home-line-held` and `principle-question-home`.
 
+**2026-12-28, the last places an address stood as a name (the same week).** The entry above
+("an address stood as their words") reached what is quoted. **Law 1.** Two places were
+left: an older chat opened from a save stood under the raw address, and a link that never
+said its title was its whole address in the list, in search and on a line's page, with its
+site said again beneath. A chat's save is now `called` what its link calls itself, and an
+untitled link is its site. A word written beside a link always wins, and nothing sent to a
+shared view changed. Held by `inspiration-preview`, `conversation-panel` and
+`conversations.db`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

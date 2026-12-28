@@ -947,6 +947,13 @@ it('shows the save a chat was opened from on top, without repeating it as your t
   expect(topic?.querySelector('blockquote')?.textContent).toBe('Nobody feels ready.');
   expect([...host.querySelectorAll('.chat-message')].map(node=>node.getAttribute('data-role'))).toEqual(['assistant']);
 });
+it('a chat about a link stands under what the link calls itself, never its address (2026-12-28)',async()=>{
+  stored={...stored,generationEnabled:true,revision:1,initialInspiration:{id:'kept',text:'https://page.example/film',called:'The scene a director cut'},messages:[
+    {id:crypto.randomUUID(),profileId:scope.profileId,conversationId:id,position:1,role:'user',content:'https://page.example/film',createdAt:'2026-10-03T01:00:00Z'}]};
+  await mount();
+  expect(host.querySelector('.chat-topic blockquote')?.textContent).toBe('The scene a director cut');
+  expect(host.querySelector('.chat-topic')?.closest('main,section,div[class]')?.parentElement?.textContent).not.toContain('page.example');
+});
 /* Code review, 2026-11-08: a save with no words of its own (a screenshot kept
    without a note) matched every opening turn — '' starts every string — and
    hid the person's real first message. */

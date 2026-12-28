@@ -1112,7 +1112,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
               is the creature's question. */}
           {/* A chat that already has words keeps them; its subject is simply not shown. The chat that could not begin on its subject is the creature's to say (`chat-gone`, above). */}
           {openingUnavailable&&id?<p className="chat-reply-status" role="status">{say('worldConversationOpeningUnavailable')}</p>:null}
-          {savedOrigin&&!hasOpeningQuote?<div className="chat-topic" data-about="save"><span>{say('worldConversationAboutSave')}</span><blockquote>{originRepeated?conversation!.messages[0]!.content:savedOrigin.text}</blockquote></div>:null}
+          {savedOrigin&&!hasOpeningQuote?<div className="chat-topic" data-about="save"><span>{say('worldConversationAboutSave')}</span><blockquote>{savedOrigin.called??(originRepeated?conversation!.messages[0]!.content:savedOrigin.text)}</blockquote></div>:null}
           {/* ═══ THE ONE YOU ARE TALKING TO IS ON SCREEN ════════════════
               Founder, of the home screen: "this is my only favorite screen
               of the experience." Of this one, empty: "nothing here feels

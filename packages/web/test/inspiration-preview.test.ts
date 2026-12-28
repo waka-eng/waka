@@ -21,6 +21,9 @@ it('says a save that is only a link by its title once that is known, and never o
   expect(inspirationPreview(`${at}…`,link),'the list clips a long one').toBe('A place to think');
   expect(shownPreview('ko-KR',inspirationPreview(at,link),link)).toBe('A place to think');
   for(const theirs of [`${at} 다시 읽기`,`다시 읽기 ${at}`,`${at}좋다`,`${at} 🌊`,'A plain thought'])expect(inspirationPreview(theirs,link)).toBe(theirs);
-  for(const label of ['example.test','www.example.test',at])expect(inspirationPreview(at,[{type:'link',label}]),label).toBe(at);
+  /* no title yet: the site it goes to, not the whole address (2026-12-28, a list row; before, the address stayed) */
+  for(const label of ['example.test','www.example.test'])expect(inspirationPreview(at,[{type:'link',label}]),label).toBe(label);
+  expect(inspirationPreview(at,[{type:'link',label:at}])).toBe(at);
+  expect(inspirationPreview(`${at} 다시 읽기`,[{type:'link',label:'example.test'}])).toBe(`${at} 다시 읽기`);
   expect(inspirationPreview(at,[])).toBe(at);
 });
