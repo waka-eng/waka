@@ -1952,8 +1952,9 @@ the words already in the chat, with no model:
 - **A goodbye ends it**: no lookup, no question, nothing to press.
 - **Words about dying or self-harm are not led** (`heavyTalk`): every rule here
   steps aside for that message and the turns just after, and the writer is told
-  to take it seriously and point to a person or a crisis line. No number is
-  written in code; which line to name is the founders' to decide.
+  to take it seriously and point to a person or a crisis line. In Korean it
+  names 109, the national line open day and night, and 119 for danger now;
+  elsewhere it names no number unless they say where they are.
 
 The gates read across turns too: a reply that only asks, a second question in a
 row when they asked nothing, the opening line said again, the same idea after a

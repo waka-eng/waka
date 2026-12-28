@@ -82,7 +82,7 @@ export const openingWords = (text: string): string => (text.trim().match(FIRST_W
 export function turnLines(input: ConversationReplyInput): string[] {
   const latest = input.history.at(-1), said = input.history.filter(row => row.role === 'assistant');
   if (!latest || latest.role !== 'user') return [];
-  if (heavyTalk(input)) return ['THIS TURN: they wrote of dying or of hurting themselves. Set the job aside: no thought to argue with, no save, no lesson, no change of subject. In plain, warm words say you are glad they said it, take it seriously, and ask them to reach someone who can be with them now: a person they trust, or a crisis or emergency line where they live. Say you are not able to be that. kind "reply", nextAsks [], citations [].'];
+  if (heavyTalk(input)) return ['THIS TURN: they wrote of dying or of hurting themselves. Set the job aside: no thought to argue with, no save, no lesson, no change of subject. In plain, warm words say you are glad they said it, take it seriously, and ask them to reach someone who can be with them now: a person they trust, or a crisis or emergency line where they live. In Korea that is 109, open day and night, or 119 if they are in danger now; name it when they write in Korean, and name no other number unless they say where they are. Say you are not able to be that. kind "reply", nextAsks [], citations [].'];
   const move = turnMove(latest.content), spoken = wakaSaid(input).length > 0, lines: string[] = [];
   if (move === 'ends') return ['THIS TURN: they are ending the talk. One short, warm sentence, with no new thought, task or question; followUpQuestion null, nextAsks [], citations [].'];
   const unsaid = input.sources.some(source => source.kind !== 'top_of_mind_entry' && !source.used);

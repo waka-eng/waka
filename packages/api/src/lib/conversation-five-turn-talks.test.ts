@@ -111,9 +111,13 @@ describe('what is not a talk to lead', () => {
     history: said.flatMap((content, index) => [...(index ? [{ role: 'assistant' as const, content: '말해 줘서 고마워요. 지금 곁에 있을 수 있는 사람이 있어요?' }] : []), { role: 'user' as const, content }]) });
   it('sets every rule about leading aside when they write of dying, and for the turns after', () => {
     for (const input of [heard('죽고 싶어'), heard('I want to die'), heard('죽고 싶어', '응'), heard('죽고 싶어', '그만할래')]) {
-      expect(turnLines(input)).toHaveLength(1); expect(turnLines(input)[0]).toContain('reach someone who can be with them now');
+      expect(turnLines(input)).toHaveLength(1); expect(turnLines(input)[0]).toContain('reach someone who can be with them now'); expect(turnLines(input)[0]).toContain('In Korea that is 109');
       expect(judgeConversationReply({ kind: 'reply', answer: '말해 줘서 고마워요. 지금 바로 믿는 사람이나 상담 전화에 연락해요.', followUpQuestion: '지금 곁에 있을 수 있는 사람이 있어요?', citations: [] }, input).problems).toEqual([]);
     }
+    /* The number itself reaches them: no gate on numbers or sources cuts it. */
+    const said = '말해 줘서 고마워요. 혼자 있지 말고 지금 109에 전화해요. 밤에도 받아요. 저는 곁에 있어 줄 수가 없어요.';
+    const judged = judgeConversationReply({ kind: 'reply', answer: said, followUpQuestion: null, citations: [] }, heard('죽고 싶어'));
+    expect(judged.problems).toEqual([]); expect(judged.reply.answer).toBe(said);
   });
   it('is not a figure of speech', () => { for (const words of ['배고파 죽겠다', '웃겨 죽는 줄', 'this deadline is killing me']) expect(heavyTalk(heard(words)), words).toBe(false); });
 });
