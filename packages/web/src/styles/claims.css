@@ -2282,6 +2282,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
    that takes its place: at the column's edge, the size of the person's own
    words, it read as their next paragraph (2026-12-28). */
 .waka-became > .waka-back-reading-line { font-size: var(--t-page-body); text-align: center; }
+.waka-became > .waka-drawing-ask { justify-self: center; }
 .waka-became-part { display: grid; gap: var(--sp-6); }
 .waka-became-what { color: var(--muted); font-size: var(--t-ui); }
 .waka-became-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-6); }
