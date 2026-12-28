@@ -155,12 +155,12 @@ async function checkPick(file:File,door:'photo'|'file'):Promise<{file:File;type:
   if(door==='file'){const verdict=inspectAttachmentFile(file);if(verdict.kind==='file')return {file:verdict.file,type:'file',contentType:verdict.contentType};}
   const photo=await inspectInspirationPhoto(file);return {file:photo,type:'image',contentType:photo.type};
 }
-/** The browser's own word that there is no network — the one case where a
-    failed request is known not to have left this device. */
 /** No answer, or a server in trouble: the same message may still go. Anything else was an answer. */
 const mayStillGo=(reason:unknown)=>!(reason instanceof ApiError)||reason.status===0||reason.status===408||reason.status>=500;
 /** As the saves that wait (`WeekOutboxFlush`): soon, then further apart. */
 const RESEND_MS=[4_000,10_000,30_000,60_000,120_000,300_000];
+/** The browser's own word that there is no network — the one case where a
+    failed request is known not to have left this device. */
 const offlineNow=()=>typeof navigator!=='undefined'&&navigator.onLine===false;
 const refusalOf=(reason:unknown):MessageKey=>reason instanceof PhotoRefused?reason.reason
   :reason instanceof FileRefused?(reason.reason==='too_large'?'worldAttachTooLarge':reason.reason==='empty'?'worldPhotoEmpty':'worldAttachUnsupported'):'worldAttachFailed';
