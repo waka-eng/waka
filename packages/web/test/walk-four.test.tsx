@@ -63,7 +63,7 @@ const reading = (extra: Partial<Parameters<typeof ClaimSlip>[0]> = {}) => (
   <ClaimSlip id="c1" tone="reading" label="You trust what you built yourself." labelKeep="Yes" labelNot="Not really"
     savingLabel="Saving…" failureLabel="Couldn’t save your answer." later={{ label: "Later", onLater: () => undefined }}
     onAnswer={async () => true} onLeft={() => undefined} {...extra}>
-    <span className="jar-char-bubble-reading jar-pick-statement">You trust what you built yourself.</span>
+    <span className="jar-char-bubble-reading waka-ask-words">You trust what you built yourself.</span>
   </ClaimSlip>
 );
 
@@ -166,28 +166,23 @@ it("lets Later be pressed while the card is leaving, so the way out is never shu
   expect(later, "Later is shut while an answer is on its way").not.toMatch(/disabled/);
 });
 
-it("shows a pick as the person's own words on the one save card, with one line saying where from", async () => {
+it("shows a pick as the person's own words, quoted, with one line saying where from", async () => {
   await act(async () => root.render(
     <AgentPick id="h1" text="Ship the ugly version first." source="Noticed while you worked with Claude · yesterday" locale="en-US"
       later={{ label: "Later", onLater: () => undefined }} onAnswer={() => undefined} onLeft={() => undefined} />,
   ));
-  expect(host.querySelector(".jar-pick .waka-ground-save")?.textContent).toBe("Ship the ugly version first.");
+  expect(host.querySelector(".jar-pick .waka-ask-words")?.textContent).toBe("“Ship the ugly version first.”");
   expect(host.querySelectorAll(".jar-pick .jar-char-bubble-of")).toHaveLength(1);
   expect(host.querySelector(".jar-pick-who"), "a second line says who noticed").toBeNull();
   expect([...host.querySelectorAll(".jar-char-bubble-acts button")].map((b) => b.textContent)).toEqual(["Save", "Not this", "Later"]);
 });
 
-it("stands a reading's saves under it as a principle's question does, from what the claim already carries", () => {
-  /* The same objects as `PrincipleQuestion`: the sentence, then `GroundSaves`, then the foot. */
-  expect(home).toMatch(/<span className="jar-char-bubble-reading waka-ask-words jar-pick-statement">\{claimQueue\[0\]\.statement\}<\/span>[\s{}]*<GroundSaves saves=\{claimGrounds\} locale=\{locale\} onOpen=\{openGroundSave\} \/>/);
-  expect(bare(read("components/PrincipleQuestion.tsx"))).toMatch(/jar-char-bubble-reading waka-ask-words[\s\S]*<GroundSaves[\s\S]*jar-char-bubble-acts/);
-  /* All of them on the saves sheet only when more stand behind than are shown. */
-  expect(home).toMatch(/onOpen=\{claimHasMore \? \(\) => openClaimSaves\(claimQueue\[0\]!\) : undefined\}/);
-  expect(home).toMatch(/setSavesFocus\(\{ label: t\(locale, ["']worldWhereThisCameFrom["']\), ids: claim\.from\.map\(/);
+/* REPLACED 2026-12-28 (founder: "too much going on"): the saves stood under both. */
+it("asks a reading as a principle is asked: the sentence, which opens where it came from, and the answers", () => {
+  expect(home).toMatch(/<AskWords text=\{claimQueue\[0\]\.statement\} locale=\{locale\} from=\{pageFrom\(claimLine\(claimQueue\[0\]\)\)\} \/>/);
+  expect(bare(read("components/PrincipleQuestion.tsx"))).toMatch(/<AskWords text=\{row\.statement\} locale=\{locale\} from=\{onFrom\} \/>[\s\S]*jar-char-bubble-acts/);
   /* The sitting asks the server for nothing when it is pressed. */
   expect(home, "the sitting opens the page of roots again").not.toMatch(/openClaimRoots/);
-  /* And the sheet over a named few draws no search field that searches nothing. */
-  expect(bare(read("components/SavesOverlay.tsx"))).toMatch(/\{focus \|\| nothingYet \? null : findOpen \? findField : \(/); // 2026-12-28: Trash is its own page now, with no field on it either (TRASH-01), so the condition names both
 });
 
 it("prints the working note about a save nowhere", () => {

@@ -2,16 +2,16 @@
  * YOUR AGENT'S PICK: your own sentence, asked about in the creature's
  * bubble like every card of a sitting (`ClaimSlip`, 2026-12-27). What tells
  * it from a reading is what it is: a reading is the creature's sentence,
- * said; a pick is YOUR words, shown as a save is shown (the one save card),
- * under one quiet line saying where it was noticed.
+ * said; a pick is YOUR words, quoted, under one quiet line saying where it was
+ * noticed. No card: the bubble holds none (founder, 2026-12-28).
  *
  * REPLACES (Law 5, 2026-12-27): the cool slip with pixel-stepped corners
  * and its second line above it, "WAKA noticed this in your work"
  * (2026-10-15). The line that names the tool already says it was noticed.
  */
 
-import { GroundSaves } from "./GroundSaves";
 import { ClaimSlip, type PickAnswer } from "./ClaimSlip";
+import { AskWords } from "./ReadingBubbleText";
 import { t, type SupportedLocale } from "../lib/locales";
 
 export type { PickAnswer };
@@ -44,7 +44,7 @@ export function AgentPick({ id, text, source, locale, later, failed, onAnswer, o
       onLeft={onLeft}
       header={<span className="jar-char-bubble-of jar-pick-source">{source}</span>}
     >
-      <span className="jar-pick-words"><GroundSaves saves={[{ id, words: text }]} locale={locale} whole /></span>
+      <AskWords text={`“${text}”`} locale={locale} />
     </ClaimSlip>
   );
 }

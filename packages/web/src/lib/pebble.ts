@@ -33,7 +33,6 @@ import { prefersStillness } from "./motion";
 const PEBBLE_CARDS = [
   ".waka-list-row",
   ".waka-line-save",
-  ".waka-ground-save",
   ".chat-save-card",
   ".chat-ask",
   ".chat-picture-ask",

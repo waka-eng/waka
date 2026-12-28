@@ -65,13 +65,14 @@ it('gives every save card its corners, padding and fill from the same tokens', (
   const rule = (css: string, selector: string) => { const at = css.indexOf(selector); expect(at, `no rule for ${selector}`).toBeGreaterThan(-1); return css.slice(at, css.indexOf('}', at)); };
   const claims = sheet('claims'), chat = sheet('chat');
   const cards = [
-    rule(claims, '.jar-char-bubble-close-to {'),                              // under a top of mind line
     rule(claims, '.waka-list-row.waka-thread-row {'),                         // on the saves sheet and in the past chats (ONE ROW, 2026-12-26)
     rule(claims, '.waka-became .waka-linked-save {'), // an opened save
     rule(chat, '.chat-page[data-paper] .chat-save-card {'),                   // in a chat
   ];
   /* After a save, and under any opened line: the card on the night, its own fill (`LineSave`, 2026-12-28). */
   expect(rule(claims, '.waka-line-save {')).toContain('border-radius: var(--save-card-r)');
+  /* The bubble's own card went (founder, 2026-12-28): what a line came from is its page. */
+  expect(claims, 'a save card is in the bubble again').not.toMatch(/\.jar-char-bubble-close-to(?![\w-])|\.waka-ground-save/);
   expect(claims, 'the bubble has a second save card again').not.toContain('.jar-char-bubble .waka-linked-save');
   for (const card of cards) {
     expect(card).toContain('border-radius: var(--save-card-r)');

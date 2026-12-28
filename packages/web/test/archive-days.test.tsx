@@ -530,18 +530,15 @@ describe('code review, 2026-11-30', () => {
 
   /* "takes forever to load from your inspirations" (founder, 2026-12-19):
      a focus read every page of the archive to show the saves it named. */
-  it('reads only the saves a focus names, never the archive', async () => {
-    state.reads.length = 0;
-    await show({ focus: { label: 'From your inspirations', ids: ['oct-12'] }, onClearFocus: vi.fn() });
-    expect(state.reads, 'the archive was walked').toEqual([]);
-    expect(host.querySelectorAll('[data-day="2026-10-12"]').length).toBeGreaterThan(0);
-  });
-
   it('pins the month of the rows the thread shows, not of the archive', async () => {
     const before = window.matchMedia;
     window.matchMedia = ((query: string) => ({ matches: query.includes('max-width: 900px'), media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as unknown as typeof window.matchMedia;
     try {
-      await show({ focus: { label: 'From your inspirations', ids: ['oct-12'] }, onClearFocus: vi.fn() });
+      /* only October's is under the tag (2026-12-28: a sentence's saves were the other filter; they are its page now) */
+      state.rows = state.rows.map(row => ({ ...row, category: row.id === 'oct-12' ? 'Walks' : 'Work' }));
+      state.searchPages = [[{ ...save('oct-12', on(9, 12)), category: 'Walks' }]];
+      await show();
+      await act(async () => [...host.querySelectorAll<HTMLButtonElement>('.waka-tab')].find(node => node.textContent === 'Walks')!.click()); await settle();
       const pin = host.querySelector<HTMLElement>('.waka-days-pin')!;
       expect(pin.querySelector('.waka-days-month-name')?.textContent).toBe('October');
     } finally { window.matchMedia = before; }

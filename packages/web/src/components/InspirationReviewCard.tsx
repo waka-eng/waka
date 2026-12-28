@@ -6,7 +6,7 @@ import { dateStamp } from '../lib/words';
 import { createPortal } from 'react-dom';
 import { ClaimSlip } from './ClaimSlip';
 import { DialogSurface } from './DialogSurface';
-import { GroundSaves } from './GroundSaves';
+import { OwnSave } from './GroundSaves';
 import { SavedPhoto } from './SavedPhoto';
 import { SurfaceHeader } from './SurfaceHeader';
 
@@ -70,22 +70,20 @@ export function InspirationReviewCard({item:initial,profileId,locale,later,befor
     labelKeep={say('worldInspirationStillRelevant')} labelNot={say('worldInspirationNotRelevant')}
     savingLabel={say('worldReviewAnswerSaving')}
     onAnswer={choice=>answer(choice==='keep'?'relevant':'not_relevant')} onLeft={onDone}
-    /* ═══ ONE BUBBLE: THE QUESTION, THE SAVE, THE ANSWERS (2026-12-27) ═══
-       The creature asks in its bubble (founder, 2026-11-29), and the save it
-       asks about stands under the question IN that bubble, as a save stands
-       under a top of mind line: the one save card, its words or its
-       picture. A press on it (or Enter) reads it whole over the review; the
-       answers are the bubble's foot. REPLACES the dark slip under the
+    /* ═══ ONE BUBBLE: WHAT IT ASKS ABOUT, THE QUESTION, THE ANSWERS ═══
+       The creature asks in its bubble (founder, 2026-11-29), and says which
+       inspiration it means over the question, in quieter ink and in no card
+       (founder, 2026-12-28), as "which one does it go with" does
+       (`OwnSave`). A press on it (or Enter) reads it whole over the review;
+       the answers are the bubble's foot. REPLACES the save card that stood
+       under the question (2026-12-27), and the dark slip under the
        creature, its date line and the round "Chat about this" between the
        answers: the date is the reader's title, and the chat door is in the
        reader's foot (Law 5, 2026-12-27). */
     onOpen={changed?undefined:()=>setReading(true)}>
-    <span className="jar-char-bubble-reading" role="status">{ask}</span>
-    <span className="jar-pick-statement waka-inspiration-review-text">
-      <GroundSaves saves={[{id:item.id,words:words||label||'',photoId:photo}]} locale={locale} whole={!!photo&&!words}
-        onOpen={changed?undefined:()=>setReading(true)}/>
-    </span>
+    <OwnSave save={{words:words||label||'',photoId:photo}} locale={locale} onOpen={changed?undefined:()=>setReading(true)}/>
     {label&&words&&label!==words?<span className="jar-char-bubble-of jar-pick-source">{label}</span>:null}
+    <span className="jar-char-bubble-reading" role="status">{ask}</span>
     {changed?<button type="button" className="waka-inspiration-review-action" disabled={busy} onClick={()=>{
       setBusy(true);void readInspirationRelevance(item.id,profileId).then(fresh=>{if(!alive.current)return;setItem(fresh);setChanged(false);setFailed(false);intent.current=null;}).catch(()=>{if(alive.current)setFailed(true);}).finally(()=>{if(alive.current)setBusy(false);});
     }}>{say('worldInspirationReviewReload')}</button>:null}
