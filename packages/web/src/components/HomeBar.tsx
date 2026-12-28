@@ -55,6 +55,7 @@ import { useRef, useState } from 'react';
 
 import { PHOTO_ACCEPT } from '../lib/inspiration-photo';
 import { t, type SupportedLocale } from '../lib/locales';
+import { BackChevron } from './BackChevron';
 import { HomeActionIcon } from './HomeActionIcon';
 
 export function HomeBar(props: {
@@ -205,6 +206,10 @@ function AnswerPill({ locale, text: given = '', placeholder, onText, resumed, on
   const send = () => { const said = text.trim(); if (said) onSend(said); else onCancel(); };
   return (
     <form className="waka-home-bar-pill waka-home-bar-answer" onSubmit={event => { event.preventDefault(); send(); }}>
+      {/* THE WAY OUT, SEEN (2026-12-28): the row is the whole bar, and with words
+          left from before home opens on it, so without this nothing could be
+          saved until they were sent. The chat's "<", in the pill as there. */}
+      <BackChevron locale={locale} className="waka-home-bar-answer-back" onBack={onCancel} />
       <input className="waka-home-bar-answer-field" autoFocus={!resumed} value={text} placeholder={placeholder} aria-label={placeholder}
         enterKeyHint="send" maxLength={500} onChange={event => { setText(event.target.value); onText?.(event.target.value); }}
         onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onCancel(); } }} />

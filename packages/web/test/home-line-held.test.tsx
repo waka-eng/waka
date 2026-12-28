@@ -256,6 +256,11 @@ it('its line gone, or put away, home opens as it does', async () => {
   world!.unmount(); STATE.lines = [FIRST, SECOND]; await mount();
   await act(async () => { field()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); });
   world!.unmount(); await mount(); expect(field()).toBeNull();
+  /* a phone has no Escape, and home opened on this row with nowhere to save: its "<" is seen */
+  await click(row()); await item('Not quite'); await type(field()!, 'It is the morn'); world!.unmount(); await mount();
+  await click(world!.container.querySelector('.waka-home-bar-answer > .waka-back'));
+  expect([field(), Boolean(world!.container.querySelector('.waka-home-bar-door'))]).toEqual([null, true]);
+  world!.unmount(); await mount(); expect(field()).toBeNull();
 });
 it('home\'s chat opens on the words left unsent before a new thought, on the line they answer', async () => {
   const scope = { accountId: 'account-1', profileId: VIEWER_ID }, id = '33333333-3333-4333-8333-333333333333', OLD = { id, body: 'You trust whoever answers late.' };

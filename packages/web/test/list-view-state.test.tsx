@@ -120,6 +120,8 @@ it('brings a search back after the page is loaded again, for that person alone, 
   await reload({ account: 'other' }); expect(host.querySelector('input')?.value ?? '').toBe('');
   await reload(); await category('All'); await search(''); await reload();
   expect(host.querySelector('input')?.value ?? '').toBe('');
+  await search('idea'); vi.setSystemTime(Date.now() + 2 * 3_600_000); await reload();
+  expect(host.querySelector('input')?.value ?? '', 'the list opened later on an old search').toBe('');
   await search('idea');
   await act(async () => { void clearUnsentDrafts({ accountId: 'account', profileId: 'noah' }); });
   expect(Object.keys(sessionStorage).filter(key => key.includes('listSearch'))).toEqual([]);

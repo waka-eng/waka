@@ -3936,6 +3936,11 @@ nothing offers other words first, in the field, then the save. A search is kept 
 tab, for its own account, and leaves on signing out. Held by `chat-thinking-with-saves`,
 `share-sheet`, `saves-rows` and `list-view-state`.
 
+**2026-12-28, the answer row had no seen way out.** It takes home's whole bar, and since the
+words left in it come back, home could open on it with nowhere to save. **Law 2.** It has the
+one "<", in the pill as in a chat, and a press puts the correction away. Held by
+`home-line-held`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
