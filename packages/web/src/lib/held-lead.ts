@@ -13,6 +13,11 @@ import { useEffect, useRef, useState } from 'react';
  * What the person did themselves (Not quite, an edit, a re-read they asked
  * for) is their own move and shows at once.
  *
+ * COMING BACK IS THEIR MOVE TOO. A tab left open for a day asks for the
+ * newest line when it is looked at again, and the answer takes a moment to
+ * land. Without the few seconds below it was held as if they had been
+ * reading the old one, so an open tab kept yesterday's line (2026-12-28).
+ *
  * LIGHT IS THE ONLY MEANING CHANNEL. The new line is simply there next time,
  * and the bubble glows once, the first time that wording is seen on this
  * device. No badge, no words.
@@ -20,6 +25,10 @@ import { useEffect, useRef, useState } from 'react';
 
 /** How long after the person's own act a new line still counts as theirs. */
 export const LEAD_OWN_MOVE_MS = 20_000;
+/** Away at least this long, coming back asks for the newest line. */
+export const LEAD_AWAY_MS = 30_000;
+/** And this long after coming back, that line may still take its place. */
+export const LEAD_RETURN_MS = 3_000;
 /** How long the bubble carries the glow mark; the light itself is CSS. */
 export const LEAD_GLOW_MS = 2_400;
 
@@ -34,12 +43,16 @@ export function useHeldLead<T extends Line>(lead: T | null, state: { away: boole
   const shown = useRef<T | null>(lead);
   const movedAt = useRef(Number.NEGATIVE_INFINITY);
   const leftWindow = useRef(false);
+  const hiddenAt = useRef<number | null>(null);
+  const backAt = useRef(Number.NEGATIVE_INFINITY);
   const [, comeBack] = useState(0);
   useEffect(() => {
     const onVisibility = () => {
-      if (document.visibilityState === 'hidden') leftWindow.current = true;
+      if (document.visibilityState === 'hidden') { leftWindow.current = true; hiddenAt.current = Date.now(); return; }
+      if (hiddenAt.current !== null && Date.now() - hiddenAt.current >= LEAD_AWAY_MS) backAt.current = Date.now();
+      hiddenAt.current = null;
       /* Back in the window: render once so a held line takes its place. */
-      else comeBack(count => count + 1);
+      comeBack(count => count + 1);
     };
     document.addEventListener('visibilitychange', onVisibility);
     return () => document.removeEventListener('visibilitychange', onVisibility);
@@ -48,7 +61,7 @@ export function useHeldLead<T extends Line>(lead: T | null, state: { away: boole
   if (state.moving) movedAt.current = now;
   const held = shown.current;
   const sameLine = Boolean(held && lead && (held.id === lead.id || held.body === lead.body));
-  if (!held || !lead || sameLine || state.away || state.moving || leftWindow.current || document.visibilityState === 'hidden' || now - movedAt.current < LEAD_OWN_MOVE_MS) {
+  if (!held || !lead || sameLine || state.away || state.moving || leftWindow.current || document.visibilityState === 'hidden' || now - movedAt.current < LEAD_OWN_MOVE_MS || now - backAt.current < LEAD_RETURN_MS) {
     shown.current = lead;
   }
   leftWindow.current = false;

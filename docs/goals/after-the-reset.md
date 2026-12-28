@@ -69,3 +69,8 @@ question; the ones only the founder can do are at the end.
   the table's check never allowed it, so the press ended in an error. Migration
   0139 allows it; a test presses the question through the real route and
   database.
+- 2026-12-28, item 1's leftover. A tab left open kept its old line until a
+  reload: coming back checked the line on screen again and never asked for a
+  newer one. Now thirty seconds or more away asks for the newest, and it may
+  take its place in the first three seconds back. After that nothing changes
+  under the reader, as before.

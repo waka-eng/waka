@@ -17,7 +17,7 @@ import { GroundSaves, LineSaves, type GroundSaveCard } from '../components/Groun
 import { anyLit } from '../lib/lit-words';
 import { useLineOpen } from '../lib/use-line-open';
 import { otherWords } from '../lib/other-words';
-import { useHeldLead, useLeadGlow } from '../lib/held-lead';
+import { LEAD_AWAY_MS, useHeldLead, useLeadGlow } from '../lib/held-lead';
 /**
  * WAKA — the world. Home, at `/`.
  *
@@ -3442,7 +3442,6 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     firstReadWasComing.current = firstReadComing;
   }, [firstReadComing, loadPersonalReading, absorbBoard]);
 
-const AWAY_LONG_ENOUGH_MS = 30_000;
 /** How long a card's Try again may wait before it is a failed read again. */
 const RETRY_READ_LIMIT_MS = 20_000;
   useEffect(() => {
@@ -3454,7 +3453,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       }
       const away = hiddenAt === null ? 0 : Date.now() - hiddenAt;
       hiddenAt = null;
-      if (away < AWAY_LONG_ENOUGH_MS) return;
+      if (away < LEAD_AWAY_MS) return;
       /* the fixture has no server to ask, and a signed-out visitor has no
          business making three requests that will all 401 */
       if (offlineRef.current) return;
@@ -3472,9 +3471,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
         }),
         readSkyRef.current(),
       ]);
-      // Recheck the displayed artifact, not a newer headline behind an open
-      // composer. A pending save offers its completed reading explicitly.
-      if (latestReadingRef.current) verifyReadingRef.current(false);
+      /* THE NEWEST READING, not another look at the one on screen: a tab left
+         open kept yesterday's line until a reload (2026-12-28). `useHeldLead`
+         decides whether it may take its place. Behind an open composer nothing
+         is replaced, and a pending save offers its own reading explicitly. */
+      if (latestReadingRef.current) {
+        if (!sourceProcessingActiveRef.current && !isEditableTarget(document.activeElement)) readingNeedsLatestRef.current = true;
+        verifyReadingRef.current(false);
+      }
       else if (!sourceProcessingActiveRef.current && !isEditableTarget(document.activeElement)) {
         void loadPersonalReading().then((tom) => {
           if (!sourceProcessingActiveRef.current && !isEditableTarget(document.activeElement)) absorbBoard(tom);
