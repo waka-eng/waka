@@ -347,7 +347,7 @@ export type SaveLink = { save: CloseSave; why: string | null; keptPromise?: true
     save (the one the line is about), so compare `link.save.id`.
     `own.words` is the new save as the server shows it: the string
     `link.save.ownLit` and each candidate's `ownLit` index. */
-export type SaveReaction = { phase: "pending"; candidates?: CloseSave[]; link?: SaveLink | null; own?: OwnShown }
+export type SaveReaction = { phase: "pending"; /** Not within the time anyone waits: it is said another time they are home (2026-12-29). */ later?: true; candidates?: CloseSave[]; link?: SaveLink | null; own?: OwnShown }
   | { phase: "none"; outcome?: SaveMomentOutcome | null; link?: SaveLink | null; own?: OwnShown }
   | { phase: "ready"; outcome?: SaveMomentOutcome | null; link?: SaveLink | null; /** WAKA's own thought about this save, when no earlier save carries a line (2026-12-28). */ thought?: string; /** What they might ask next after WAKA's own line, written with it. */ asks?: string[]; ask?: SaveReactionAsk | null; own?: OwnShown;
       /** The sentence they put right: `thought` or the link's `why` is then their own words. */ old?: string };

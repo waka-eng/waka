@@ -2156,11 +2156,13 @@ function rankedRunnableJobs(nowIso: string,overdueBeforeIso?:string) {
       candidate.id,
       candidate.profile_id,
       (candidate.status = 'running'::background_job_status) AS reclaimed,
-      -- 3: a chat reply someone is waiting on; 2: a save's reaction, or the drawing
-      -- of an opened one, someone is watching for; 1: a new account's first read; 0: everything else.
-      (CASE WHEN ${waitedReply(sql`candidate`, nowIso)} THEN 3
+      -- 4: a chat reply someone is waiting on; 3: a save's reaction someone is watching for;
+      -- 2: the drawing of an opened save (it tied with the reaction, and could take the hour's
+      -- last start from it, 2026-12-29); 1: a new account's first read; 0: everything else.
+      (CASE WHEN ${waitedReply(sql`candidate`, nowIso)} THEN 4
       WHEN candidate.type IN ('react_to_save'::background_job_type, 'draw_save'::background_job_type)
-        AND GREATEST(candidate.created_at, candidate.run_after) > ${nowIso}::timestamptz - (${SAVE_REACTION_FRESH_SECONDS} || ' seconds')::interval THEN 2
+        AND GREATEST(candidate.created_at, candidate.run_after) > ${nowIso}::timestamptz - (${SAVE_REACTION_FRESH_SECONDS} || ' seconds')::interval
+        THEN CASE WHEN candidate.type = 'react_to_save'::background_job_type THEN 3 ELSE 2 END
       WHEN (candidate.type IN ('enrich_attachment'::background_job_type, 'derive_signals'::background_job_type, 'generate_hunch'::background_job_type, 'refresh_top_of_mind'::background_job_type)
         AND GREATEST(candidate.created_at, candidate.run_after) > ${nowIso}::timestamptz - (${FIRST_READ_FRESH_SECONDS} || ' seconds')::interval
         AND EXISTS (

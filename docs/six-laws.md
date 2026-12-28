@@ -4051,6 +4051,17 @@ pattern under one of its questions, an earlier line that still holds, a principl
 yes to; then the one read longest ago. Nothing is written for it. It does not change within
 a day, and a pinned line keeps its place. Held by `held-lead` and `earlier-statement.db`.
 
+### 2026-12-29, "잠깐 생각해 볼게요" over something nobody was writing (found by using it for months)
+
+**Law 5, light that means nothing, and Law 1.** After about sixty background jobs in an hour the
+thought about a new inspiration is put off for up to an hour. The lights went on for the full
+minute home waits, as if it were being written, on every one saved in that hour. **The class: a
+wait is shown only while something is on its way.** The server says when it is put off past
+the time anyone waits (`later`), "저장했어요" stands alone at once, and the thought is said the next
+time they are home, as one that lands while they are away already was. The limit and what counts
+are unchanged; the thought is only taken before a drawing now when both want the last start.
+Held by `save-reactions.db`, `kept-lines` and `queue-fairness.db`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
