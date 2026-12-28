@@ -96,7 +96,7 @@ import type { Measured } from "./measured";
 import { ANTICIPATE_MS, ANTICIPATE_SQ, HOP_MS, hopLift } from "../character/hop";
 import { FLOURISH_SETTLE_MS, FlourishPlayer } from "../character/flourish";
 import { SETTLE_IN_MS, glowAt, glowRamp, type GlowRamp } from "../character/walk";
-import { BODY_TIERS, EYE_INK, EYE_LON, EYE_R, EYE_SHUT, FLARE_REACH, FLARE_SECONDS, FLARE_SPREAD, FACE_R, GAZE_LAT, GLASS_MAGNIFY, NUB_DIM, NUB_LIT, NUB_LON, NUB_R_DIM, NUB_R_LIT, NUB_X, NUB_Y, THINK_EYE_X, THINK_EYE_Y, THINK_SQUINT, bodyPath, drawGlasses, glassLenses } from "../character/raster";
+import { BODY_FLOOR, BODY_TIERS, EYE_INK, EYE_LON, EYE_R, EYE_SHUT, FLARE_REACH, FLARE_SECONDS, FLARE_SPREAD, FACE_R, GAZE_LAT, GLASS_MAGNIFY, NUB_DIM, NUB_LIT, NUB_LON, NUB_R_DIM, NUB_R_LIT, NUB_X, NUB_Y, THINK_EYE_X, THINK_EYE_Y, THINK_SQUINT, bodyPath, drawGlasses, glassLenses } from "../character/raster";
 import { agentBeing, OWNER_BEING, unit, type Being } from "../character/body";
 import { hasDial, hasSky, spaceKey, type Space } from "../space-kinds";
 import {
@@ -4201,7 +4201,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
        * lib/aliveness). Each note's colour is still its aliveness.
        */
       const lit = auraLit();
-      const bodyLit = clamp01(0.55 + lit * 0.45);
+      const bodyLit = clamp01(BODY_FLOOR + lit * (1 - BODY_FLOOR));
       /* HANDED BACK AT REST (`SimApi.settleIn`, `character/walk.ts`). The
          walk home ends on the rest pose, fully lit and with no aura, so at
          `settle` 0 every idle term below is zero and the body is at full
