@@ -827,8 +827,12 @@ export interface ConversationOpenerInput {
   /** Not a question for the person: the questions the PERSON might ask next
       under this line (`askNextQuestions`, founder, 2026-12-28). */
   asks?:true;
+  /** The questions are written and shown already: answer these, in this order. */
+  given?:string[];
   repair?:{question:string;problems:string[]};
 }
+/** `answers`, in the order of `asks`: what WAKA says when that one is pressed. */
+export interface NextQuestionsResult {asks:string[];answers?:Array<{answer:string;citations:Array<{saveNumber:number;quote:string}>}>}
 export interface ConversationOpenerResult {question:string;details:Array<{saveNumber:number;detail:string}>}
 
 export interface ModelProvider {
@@ -838,7 +842,7 @@ export interface ModelProvider {
   /** Optional so a provider without it opens every chat with no question. */
   openConversation?(input:ConversationOpenerInput):Promise<ConversationOpenerResult>;
   /** The questions the PERSON might ask next under a line WAKA has said (`input.asks`). Optional: without it a line offers none. */
-  askNextQuestions?(input:ConversationOpenerInput):Promise<{asks:string[]}>;
+  askNextQuestions?(input:ConversationOpenerInput):Promise<NextQuestionsResult>;
   askReflectionQuestion(input: ReflectionQuestionInput): Promise<ReflectionQuestionResult>;
   /** Optional so a provider without it simply writes no hunch. */
   writeHunch?(input: HunchInput): Promise<HunchResult>;

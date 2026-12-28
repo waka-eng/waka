@@ -1097,78 +1097,12 @@
   pointer-events: auto;
 }
 
-/* A connected list: each principle is one point in the profile's direction.
-   Keep long lists and open evidence inside the sky's available viewport. */
-.jar-principles-list {
-  list-style: none;
-  /* room for the cards' shade, which the scroller would cut */
-  margin: 0 calc(-1 * var(--sp-16));
-  padding: var(--sp-8) var(--sp-16) var(--sp-24);
-  /* TALLER, AND SAYING WHEN THERE IS MORE (design audit, 2026-12-07): at
-     48dvh the list stopped on a whole third card with the screen's lower
-     third empty beneath it, so nine more principles read as none. It runs
-     nearer the foot now, and fades out while more is below. */
-  max-height: min(60dvh, 620px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: var(--jar-faint) transparent;
-  text-align: left;
-}
-.jar-principles-list[data-held] {
-  -webkit-mask-image: linear-gradient(to bottom, black calc(100% - var(--sp-48)), transparent);
-  mask-image: linear-gradient(to bottom, black calc(100% - var(--sp-48)), transparent);
-}
-/* The Principles page's own cards, one of them open. It was a rail of dots
-   with lopsided boxes beside it: the same principles in a second design. */
-.jar-principles-list > li {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  margin: 0;
-  padding: var(--sp-16) var(--sp-16) var(--sp-20);
-  border-radius: var(--r-surface-plump);
-  background: var(--mat-card);
-  box-shadow: var(--mat-card-shadow);
-}
-.jar-principles-list > li::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  background: var(--mat-catch-light);
-  box-shadow: var(--mat-rim);
-}
-.jar-principles-list > li + li,
-.jar-principles-list > .jar-values-held + .jar-values-held { margin-top: var(--sp-12); }
-/* The ones not open stand back; pressing one opens it instead. */
-.jar-principles-list:has(> li[data-expanded="true"]) > li[data-expanded="false"] > .jar-values-value { color: var(--jar-muted); }
-/* THE HELD CARD, OPENED (founder, 2026-12-27, of this card: "이것도 진짜
-   못생겼고"). Four sizes and three alignments stood in it: the statement
-   large at the left, a grey sentence under it, a ruled quote with a caption,
-   then words at the left and a pencil at the far right. It is the card the
-   Principles page holds, opened: the statement in that card's own type
-   (`.waka-held-words`: `--t-read`, in the middle), the saves it stands on
-   as the shared save card, and one centred row to act on it. */
-.jar-principles-list .jar-values-value,
-.jar-principles-list .jar-values-held--first .jar-values-value {
-  display: block;
-  width: 100%;
-  text-align: center;
-  font-size: var(--t-read);
-  font-weight: var(--w-read);
-  line-height: 1.45;
-  letter-spacing: -0.005em;
-  text-shadow: var(--glow-ink);
-  text-wrap: balance;
-}
-:lang(ko) .jar-principles-list .jar-values-value { line-height: 1.6; letter-spacing: -0.01em; }
-/* Edited, it keeps that type, so the words do not move as the caret arrives. */
+/* A HELD PRINCIPLE, OPENED WHERE IT STANDS (2026-12-28). The list and its
+   cards are the Principles page's own (`.waka-held`, claims.css and
+   material.css); what follows is only what an open card holds. */
+/* Edited, it keeps the card's type, so the words do not move as the caret arrives. */
 .jar-principles-list textarea.jar-ground-edit { font-size: var(--t-read); font-weight: var(--w-read); line-height: 1.45; letter-spacing: -0.005em; text-wrap: balance; }
 :lang(ko) .jar-principles-list textarea.jar-ground-edit { line-height: 1.6; letter-spacing: -0.01em; }
-.jar-principles-list button.jar-values-value { min-height: 44px; }
 .jar-principles-list button:focus-visible,
 .jar-principles-list summary:focus-visible {
   outline: 1px solid var(--jar-ink);
@@ -1227,9 +1161,6 @@
 .jar-principle-tools button:disabled { opacity: 0.3; cursor: default; }
 .jar-principle-tools button:not(:disabled) { color:var(--w-muted); }
 .jar-principle-tools svg { width:var(--sp-16); height:var(--sp-16); }
-.jar-principles-list > li > .jar-values-value {
-  max-width: 100%;
-}
 .jar-principle-verdict {
   display: flex;
   align-items: center;
@@ -1275,13 +1206,6 @@
 }
 @media (max-width: 600px) {
   .jar-values-room { width: calc(100vw - var(--sp-32)); }
-  .jar-principles-list > li > .jar-values-value {
-    max-width: 100%;
-  }
-  /* MEASURED (Playwright, 2026-12-07, at 390x664 and 375x568): the list
-     starts ~120px down; at 66dvh it ends above the way back's line on both,
-     and the next statement's first line, not only its dot, shows in the fade. */
-  .jar-principles-list { max-height: 66dvh; }
 }
 /* The layer names itself over the set — the board's TOP OF MIND ruling,
    applied standing in the sky, where the signpost that names the place is

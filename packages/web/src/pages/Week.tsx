@@ -35,7 +35,7 @@
  * saves (`lib/week-outbox` still sends what an older build left waiting).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
 
 import { CohortPlace } from "../components/CohortPlace";
 import { HomeBar } from "../components/HomeBar";
@@ -45,6 +45,7 @@ import { handToHome, type BarPress } from "../lib/bar-handoff";
 import { cohortSeat, forgetCohortMembership, forgetSeat, seatSeen, type CohortSeat } from "../lib/cohort-membership";
 import { forgetCohortPlacements } from "../lib/cohort-placement";
 import { readStoredLocale, t } from "../lib/i18n";
+import { EMPTY_VIEW, viewHref } from "../lib/view-location";
 import { supportedRecordingType } from "../lib/use-audio-recording";
 import { dictationAvailable } from "../lib/use-dictation";
 
@@ -81,6 +82,14 @@ export default function Week() {
     if (press) handToHome(press);
     navigate("/");
   }, [navigate]);
+  /* A SAVE A LINE RESTS ON OPENS, AND ITS ONE WAY BACK IS THIS PAGE, on the
+     line it was pressed on (`noteOver`, `lib/use-view-navigation`). */
+  const here = useLocation();
+  const openSave = useCallback((note: string, line: string) => {
+    if (!scope) return;
+    navigate("/week", { replace: true, state: { line } });
+    navigate(viewHref({ ...EMPTY_VIEW, open: "saves", note }), { state: { wakaView: { scope: `${scope.accountId}:${scope.profileId}`, query: "", noteOver: "/week" } } });
+  }, [navigate, scope]);
   useEffect(() => {
     if (seat.kind !== "in") return;
     const escape = (event: KeyboardEvent) => {
@@ -99,7 +108,8 @@ export default function Week() {
     <main className="waka-cohort-week" lang={locale === "ko-KR" ? "ko" : "en"} data-week>
       <h1 className="sr-only">{say("weekPlaceCohort")}</h1>
       <div className="waka-week-column">
-        <WeekSaid cohortId={seat.id} profileId={scope.profileId} locale={locale} />
+        <WeekSaid cohortId={seat.id} profileId={scope.profileId} locale={locale} onOpenSave={openSave}
+          first={(here.state as { line?: string } | null)?.line} />
         <CohortPlace scope={scope} cohortId={seat.id} moments={seat.moments} timezone={seat.timezone} locale={locale}
           onLeft={() => { forgetCohortPlacements(scope, seat.id); forgetCohortMembership(); forgetSeat(scope); setSeat({ kind: "away" }); }} />
       </div>

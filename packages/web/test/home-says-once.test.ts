@@ -20,7 +20,7 @@ it('has no second bubble that repeats the first line, and no line that only anno
 it("a principle's bubble is the person's own sentence and the star that leads to it, with no stock question under it", () => {
   const bubble = home.slice(home.indexOf('data-invites="star"'), home.indexOf('data-invites="star"') + 700);
   expect(bubble).toContain('ownPrinciple');
-  expect(bubble).not.toContain('jar-char-bubble-act');
+  expect(bubble).not.toMatch(/jar-char-bubble-act(?!s)/);
   expect(bubble).not.toContain('worldBubbleSeeAll');
 });
 

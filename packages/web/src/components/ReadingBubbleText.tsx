@@ -4,8 +4,8 @@ import { DialogSurface } from './DialogSurface';
 import { SurfaceHeader } from './SurfaceHeader';
 import { BreathWords } from './BreathWords';
 import { textLang } from '../lib/text-lang';
-import { GroundSaves, type GroundSaveCard } from './GroundSaves';
-import { BubbleMore } from './BubbleMore';
+import { LineSaves, type GroundSaveCard } from './GroundSaves';
+import { BubbleMore, type BubbleAct } from './BubbleMore';
 import { t, type SupportedLocale } from '../lib/locales';
 import { useLineOpen, type MakeWay } from '../lib/use-line-open';
 
@@ -26,15 +26,15 @@ const ReadingDetails = lazy(() => import('./ReadingDetails'));
  * lead is ONE short sentence, written from two or three of the person's own
  * saves (`grounds`).
  *
- * THE SENTENCE STANDS ALONE; A PRESS OPENS THE WHOLE OF IT (founder,
- * 2026-12-27: "now two things to read"; 2026-12-28: "speech bubble 누르면 이게
- * 보이고 길게 누르면 이게 보인다는건 전혀 유저가 모를 듯ㅋㅋ"). At rest: the
- * sentence, a small chevron that says there is more, and the act. Open, in
- * the same bubble: the sentence whole, however long; the saves it rests on,
- * which scroll if anything must; then "Not quite", Edit and Share as plain
- * words on one quiet row. REPLACES the long press and its sheet from the
- * foot of the screen (2026-11-26), and the page a long line opened on
- * (`WholeLine`, 2026-12-26).
+ * ONE LINE, ONE QUESTION, ONE ⋯ (founder, 2026-12-28, of the bubble that
+ * opened on itself, twice: "so uglyyyy", "여전히 못생겼다고 생각합니다만"). The
+ * bubble is the same bubble open or shut: the sentence, and at its foot the
+ * next question with ⋯ at its end. ⋯ holds what the line came from, "Not
+ * quite", Edit and Share. What it came from stands UNDER the bubble as the
+ * person's own saves, side by side on the night, where the creature stood;
+ * the creature steps down, and the words being read do not move. A press on
+ * the words does the same as the ⋯'s first row. REPLACES the accordion of
+ * the same day: a chevron, the saves in the bubble, and three grey words.
  *
  * EDIT IS THE ONE PAGE. Rewriting needs a field and room to type, so Edit
  * opens the quiet page with the words already in the field; leaving it with
@@ -97,24 +97,24 @@ export function ReadingBubbleText({ text, locale, onShare, onChat, chatLabel, ch
   /* Opened, it must still know how to close. */
   if (moreBelow && openedLong !== text) setOpenedLong(text);
   const opens = hasSaves || hasActs || openedLong === text;
+  const acts: BubbleAct[] = [
+    ...(onNotQuite ? [{ icon: 'bubble' as const, label: say('worldReadingNotQuite'), run: () => { shut(); onNotQuite(); } }] : []),
+    ...(edit ? [{ icon: 'edit' as const, label: say('worldEditWording'), run: edit }] : []),
+    ...(onShare ? [{ icon: 'share' as const, label: say('worldShare'), run: onShare }] : []),
+  ];
   return <>
     <span className="waka-reading-preview">
       <span ref={words} className="jar-char-bubble-reading" role="region" aria-label={say('worldNowTitle')} data-more={moreBelow ? "" : undefined}
         data-opens={opens ? '' : undefined} data-whole={open ? '' : undefined} tabIndex={-1}><BreathWords text={text} /></span>
     </span>
-    {opens ? <BubbleMore open={open} onToggle={toggle} locale={locale} /> : null}
-    {hasSaves && open ? <GroundSaves saves={grounds!} locale={locale} onOpen={onOpenGround} whole /> : null}
-    {hasActs && open ? <span className="waka-line-acts">
-      {onNotQuite ? <button type="button" onClick={() => { shut(); onNotQuite(); }}>{say('worldReadingNotQuite')}</button> : null}
-      {edit ? <button type="button" onClick={() => { words.current?.focus({ preventScroll: true }); edit(); }}>{say('worldEditWording')}</button> : null}
-      {onShare ? <button type="button" onClick={onShare}>{say('worldShare')}</button> : null}
-    </span> : null}
-    {hasWhy || chat ? <span className="jar-char-bubble-acts">
+    {hasWhy || chat || opens ? <span className="jar-char-bubble-acts">
       {hasWhy && onWhy ? <button type="button" className="jar-char-bubble-act" onClick={onWhy}>{whyLabel ?? say('worldReadingWhy')}</button> : null}
       {chat ? <button type="button" className="jar-char-bubble-act" disabled={chatDisabled} lang={textLang(chatLabel!)} data-invites="chat" onClick={chat}>
         {chatLabel}
       </button> : null}
+      {opens ? <BubbleMore open={open} onToggle={toggle} locale={locale} acts={acts} saves={hasSaves ? true : openedLong === text ? false : undefined} /> : null}
     </span> : null}
+    {hasSaves && open ? <LineSaves saves={grounds!} locale={locale} onOpen={onOpenGround} /> : null}
     {editing ? createPortal(<div className="waka-reading-sheet">
       <DialogSurface className="waka-reading-full" aria-label={say('worldNowTitle')} onClose={close}>
         <SurfaceHeader locale={locale} back={{ kind: 'close', onBack: close, disabled: editState.busy }} title={say('worldNowTitle')} />

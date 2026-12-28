@@ -60,7 +60,7 @@ it('refuses the folded review addresses rather than resolving them to an empty w
   expect(readViewLocation('/','?thought=answer-id')).toEqual(EMPTY_VIEW);
 });
 it('round-trips principle detail and sharing without putting the chosen wording in the URL',()=>{
-  const view={...EMPTY_VIEW,section:'sky' as const,principleId:'principle-id',sharePrinciple:true};
+  const view={...EMPTY_VIEW,principleId:'principle-id',sharePrinciple:true};
   expect(viewHref(view)).toBe('/principles/principle-id/share');expect(readViewLocation(viewHref(view))).toEqual(view);
   expect(readViewLocation('/principles/principle-id')).toEqual({...view,sharePrinciple:false});
 });
@@ -88,7 +88,7 @@ it('keeps the profile in conversation and principle URLs across reloads', () => 
     {...EMPTY_VIEW, wallId:'noah-id', conversationId:'new'},
     {...EMPTY_VIEW, wallId:'another-id', conversationId:'existing-chat'},
     {...EMPTY_VIEW, wallId:'noah-id', conversationId:'new', principleId:'principle-id'},
-    {...EMPTY_VIEW, wallId:'noah-id', section:'sky' as const, principleId:'principle-id', sharePrinciple:true},
+    {...EMPTY_VIEW, wallId:'noah-id', principleId:'principle-id', sharePrinciple:true},
   ]) {
     const url = new URL(viewHref(view), 'https://waka.example');
     expect(readViewLocation(url.pathname, url.search)).toEqual(view);

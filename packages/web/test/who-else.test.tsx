@@ -9,8 +9,8 @@
  * drawn: no heading over an empty space.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6). The HTTP reads only: in `lib/api` the
- * three reads `SaveBecame` makes for itself (`fetchCloseSaves`, `fetchSaveReaction`,
- * `fetchSaveThemes`), and in `lib/api/cohorts` the cohort list and who-else.
+ * two reads `SaveBecame` makes for itself (`fetchCloseSaves`, `fetchSaveReaction`),
+ * and in `lib/api/cohorts` the cohort list and who-else.
  * What is under test is what the note draws from their answers and which
  * reads it makes; membership (`lib/cohort-membership`) is the real module.
  * Names mix Korean and English.
@@ -25,7 +25,6 @@ const reads = vi.hoisted(() => ({ cohorts: vi.fn(), whoElse: vi.fn() }));
 vi.mock("../src/lib/api", async (importOriginal) => ({
   ...await importOriginal<typeof import("../src/lib/api")>(),
   fetchSaveReaction: async () => ({ phase: "none" }),
-  fetchSaveThemes: async () => [],
   fetchCloseSaves: async () => [],
 }));
 vi.mock("../src/lib/api/cohorts", async (importOriginal) => ({

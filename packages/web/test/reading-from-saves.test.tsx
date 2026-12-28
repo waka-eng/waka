@@ -67,7 +67,7 @@ beforeEach(() => { localStorage.clear(); vi.useFakeTimers({ toFake: ['setTimeout
 afterEach(() => { world?.unmount(); world = undefined; vi.useRealTimers(); });
 async function settle() { for (let turn = 0; turn < 8; turn += 1) { await world!.step(100); await act(async () => { await vi.advanceTimersByTimeAsync(100); }); } }
 
-const cards = () => [...world!.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble .waka-ground-save')];
+const cards = () => [...world!.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble .waka-line-save')];
 const acts = () => [...world!.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble .jar-char-bubble-act')].map(b => b.textContent);
 
 const press = async (node: Element) => act(async () => {
@@ -105,6 +105,6 @@ it('shows the sentence alone when no saves stand under it', async () => {
   GROUNDS.saves = [];
   world = await mountWorld(FACTS, { routerTools: <Where /> }); await settle();
   expect(world.container.querySelector('.jar-char-bubble .jar-char-bubble-reading')?.textContent).toBe('You keep choosing places over plans.');
-  expect(world.container.querySelector('.waka-ground-saves')).toBeNull();
+  expect(world.container.querySelector('.waka-ground-saves, .waka-line-saves')).toBeNull();
   expect(acts()).toEqual(['What would one more free evening change?']);
 });

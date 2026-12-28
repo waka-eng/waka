@@ -1,5 +1,5 @@
-/* The personal list shows the statement. Opening it reveals the supporting evidence. */
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+/* The personal list shows the statement. A press opens it where it stands, over the saves it rests on. */
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { DialogSurface } from "./DialogSurface";
 import { useNativeBack } from "./SurfaceHeader";
@@ -43,7 +43,7 @@ const PULL_HOME = 56;
  */
 const MAX_HELD = 3;
 
-export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own", onClose, onOpen, onShare, onNewSave, newSaveLabel, crossing = null, onCrossed, gesture = null, onAnswered, onOpenSave, saveCard }: {
+export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own", onClose, onOpen, onShare, onNewSave, newSaveLabel, crossing = null, onCrossed, gesture = null, onAnswered, onOpenSave, saveCard, openId = null, editing = null, edit, under, latest = null }: {
   /** A save the asked sentence stands on was pressed: open that save. */
   onOpenSave?: (inspirationId: string) => void;
   /** What a save with no words of its own is drawn as (its picture, a link's title). */
@@ -62,7 +62,17 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
   onClose: () => void;
   /** The page's address, for the native back gestures. */
   gesture?: string | null;
-  onOpen: (id: string) => void;
+  /** A press on a card: that one opens where it stands, or, open already, closes (null). */
+  onOpen: (id: string | null) => void;
+  /** The card that is open, by address (`/principles/:id`). */
+  openId?: string | null;
+  /** The card whose sentence is a field right now, and that field with its acts. */
+  editing?: string | null;
+  edit?: (row: ApiPrinciple) => ReactNode;
+  /** What stands under an open sentence. `above` and `below` are the cards beside it here. */
+  under?: (row: ApiPrinciple, above: string | null, below: string | null) => ReactNode;
+  /** What home holds after an act on one of these (corrected, moved, refused). */
+  latest?: ApiPrinciple[] | null;
   /** Opens the existing share artifact on an agent wall. */
   onShare?: (id: string) => void;
   onNewSave?: () => void;
@@ -105,6 +115,12 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
      answer ("I knew this" / "I hadn't seen this") and joins the list when
      that step ends, never both at once. */
   const rows = heldPrinciples(all).filter((row) => row.id !== asked?.id);
+  /* THE OPEN ONE IS ALWAYS AMONG THE THREE: home's bubble and an old link
+     reach one ranked past them, and then it takes the last seat. */
+  const top = [...rows].sort((a, b) => a.rank - b.rank).slice(0, MAX_HELD);
+  const open = openId ? rows.find((row) => row.id === openId) ?? null : null;
+  const shown = open && !top.includes(open) ? [...top.slice(0, MAX_HELD - 1), open] : top;
+  const gone = Boolean(openId) && !open;
   /**
    * THE FIRST ONE IS MET, ONCE.
    *
@@ -246,6 +262,11 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
   useEffect(() => {
     void load();
   }, [load]);
+  /* An act on an open card is home's (`latest`); what it did shows here. */
+  useEffect(() => { if (latest) setRows(latest); }, [latest]);
+  /* Opened near the foot of a phone, what it opens on is under the way back. */
+  const opened = useRef<HTMLLIElement>(null);
+  useEffect(() => { if (open && phase === "ready") opened.current?.scrollIntoView?.({ block: "nearest", behavior: "auto" }); }, [open?.id, phase]);
 
   /* ═══ THE WAY HOME IS THE ONE "<", WHERE EVERY PAGE HAS IT (2026-12-26) ═══
      Founder, the whole-flow walk: "Placement should also optimize for
@@ -352,7 +373,10 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
             {say(agent ? "worldPrinciplesFailedAgent" : "worldPrinciplesFailed")}{" "}
             <button type="button" onClick={() => void load()}>{say("worldRetry")}</button>
           </p>
-        ) : rows.length === 0 && !asked ? (
+        ) : null}
+        {/* AN ADDRESS WHOSE PRINCIPLE IS GONE says so, over what is held. */}
+        {phase === "ready" && gone && asked?.id !== openId ? <p className="waka-over-status waka-held-gone" role="status">{say("worldPrincipleUnavailable")}</p> : null}
+        {phase !== "ready" ? null : rows.length === 0 && !asked ? (
           /* THE WAIT IS THE GROUND BEING LAID — see `PrinciplesGround`. */
           <PrinciplesGround creature={creature} locale={locale} profileId={profileId} whose={whose} heldAt={heldAt} principleStatus={readingPaused.principleStatus}
             onNewSave={agent ? undefined : onNewSave} newSaveLabel={newSaveLabel} />
@@ -401,18 +425,27 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
               <span className="waka-ground-being" data-crossing-target={CREATURE_PRESENT} style={{ ["--being" as string]: `${CREATURE_PRESENT + 2}px` }}><Companion size={CREATURE_PRESENT} handle={creature} /></span>
             </div>
             {rows.length > 0 ? <>
-            <ul className="waka-held">
+            <ul className="waka-held jar-principles-list" aria-label={title}>
               {/* THREE AT MOST, ONE ABOVE THE OTHER. Founder, 2026-10-16:
                   "have max 3 principles only. vertical list of three". The
-                  rows arrive ranked, so the three are the top three. */}
-              {rows.slice(0, MAX_HELD).map((row, index) => {
+                  rows are ranked, so the three are the top three.
+
+                  AND ONE OF THEM OPENS WHERE IT STANDS (2026-12-28). It
+                  opened on a second page: the same sentences again, every
+                  one of them, with no creature and on another ground. */}
+              {shown.map((row, index) => {
                 const since = agent ? heldSince(row, locale) : null;
+                const isOpen = row.id === open?.id, field = editing === row.id;
                 return (
-                  <li key={row.id} className={`waka-held-card${arriving && index === 0 ? " waka-held-card--arriving" : ""}`}>
-                    <button type="button" className="waka-held-open" onClick={() => onOpen(row.id)}>
-                      <span className="waka-held-words">{row.statement}</span>
-                    </button>
-                    {agent ? (
+                  <li key={row.id} ref={isOpen ? opened : undefined} data-principle-id={row.id} data-expanded={isOpen || field}
+                    className={`waka-held-card${arriving && index === 0 ? " waka-held-card--arriving" : ""}`}>
+                    {field ? edit?.(row) : (
+                      <button type="button" className="waka-held-open" aria-expanded={isOpen} onClick={() => onOpen(isOpen ? null : row.id)}>
+                        <span className={`waka-held-words${row.state === "contested" ? " jar-values-value--contested" : ""}`}>{row.statement}</span>
+                      </button>
+                    )}
+                    {isOpen && !field ? <div className="waka-held-under">{under?.(row, shown[index - 1]?.id ?? null, shown[index + 1]?.id ?? null)}</div> : null}
+                    {agent && !isOpen ? (
                       <span className="waka-held-foot">
                         <span className="waka-held-proof">
                           {name ? <span className="waka-held-who">{name}</span> : null}

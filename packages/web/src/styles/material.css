@@ -195,6 +195,9 @@
   margin-left: -8px;
   transform: none;
   border-radius: 50% 50% 50% 50% / 42% 42% 58% 58%;
+  /* Only what hangs below the bubble's edge is drawn: the drop's other half
+     lay on the bubble as a second, paler circle (2026-12-28). */
+  clip-path: inset(8px -24px -40px -24px);
   box-shadow:
     0 0 1px 1px color-mix(in srgb, var(--bubble-fill) 80%, transparent),
     0 15.5px 0 -4.5px color-mix(in srgb, var(--jar-live) 88%, var(--jar-deep)),

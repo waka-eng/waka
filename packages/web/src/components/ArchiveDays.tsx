@@ -29,6 +29,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { HomeActionIcon } from "./HomeActionIcon";
+import { onlyLinks } from "../lib/inspiration-input";
 import { leadPicture, onlyAttachments, SavedPhoto } from "./SavedPhoto";
 import { shownPreview } from "../lib/inspiration-preview";
 import { archiveMonths, dayKey, lightLevel, monthKey, type ArchiveMonth } from "../lib/archive-days";
@@ -133,7 +134,7 @@ function SaveRow({ row, locale, onOpen }: { row: Inspiration; locale: SupportedL
      space on the right?"); on a phone they are a row of their own that
      scrolls sideways when there are many. */
   const pictures = picture ? [picture.id, ...row.attachments.filter((item) => item.type === "image" && item.id !== picture.id).map((item) => item.id)] : [];
-  const wordless = onlyAttachments(row.preview, row.attachments);
+  const wordless = onlyAttachments(row.preview, row.attachments) || onlyLinks(row.preview, row.attachments);
   /* A save that is only pictures says the first line read off it, or
      nothing: no scene description, no "Photo". Its name stays for a screen
      reader, in the reader's language. */
@@ -146,7 +147,9 @@ function SaveRow({ row, locale, onOpen }: { row: Inspiration; locale: SupportedL
   const pictureName = named && !named.unnamed ? givenPictureName(named.label) : null;
   const beside = wordless ? picture?.line ?? pictureName : null;
   const shown = wordless ? beside : words;
-  const kept = wordless ? keptLines(row.attachments, locale) : [];
+  /* A LINK SAVED WITH A WORD KEEPS ITS LINK (2026-12-28): "read again later"
+     alone does not say what. A recording or a file with words says enough. */
+  const kept = keptLines(row.attachments, locale).filter((item) => wordless || item.kind === "link");
   /* ═══ A PICTURE'S BOX IS RESERVED, AND NEVER CHANGES (audit SAV-02,
      2026-12-27) ═══ "it grows from 226 to 376px when the picture loads": a
      tall picture was given a taller frame once its bytes had landed, so

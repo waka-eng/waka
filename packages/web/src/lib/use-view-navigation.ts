@@ -80,10 +80,10 @@ export function useViewNavigation(scope: string | null) {
     const noteFrom = nextNote ? (opensFromList ? listHref! : options.replace && stored?.scope === current.scope ? stored.noteFrom : undefined) : undefined;
     /* OR WHATEVER ELSE IT WAS PRESSED ON (founder, 2026-12-28: "this e2e
        journey to deep dive into the saved inspiration is so messy and
-       long"): home's bubble, or the save it connects with. Back is a step
+       long"): home's bubble, a principle, or the save it connects with. Back is a step
        to that, never through a list nobody opened. The same note pushed
        again (the canonicaliser) is not a press, so it records nothing. */
-    const noteOver = nextNote ? (!options.replace && (!before?.open || (before.note && before.note !== nextNote)) ? previous
+    const noteOver = nextNote ? (!options.replace && (before?.open !== 'saves' || (before.note && before.note !== nextNote)) ? previous
       : options.replace && stored?.scope === current.scope ? stored.noteOver : undefined) : undefined;
     current.navigate(to, { replace: options.replace, state: { wakaView: { scope: current.scope, query: options.query ?? '', ...(composerFrom ? { composerFrom } : {}),...(shareFrom?{shareFrom}:{}),...(conversationFrom?{conversationFrom}:{}),...(openFrom?{openFrom}:{}),...(noteFrom?{noteFrom}:{}),...(noteOver?{noteOver}:{}) } } });
   }, []);

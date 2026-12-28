@@ -1749,10 +1749,13 @@
 .chat-page[data-paper] .chat-main:has(> .chat-subject) > .chat-scroll > .chat-transcript { margin-top: 0; }
 .chat-page[data-paper] .chat-messages > .chat-waiting:first-child { margin-top: 0; }
 .chat-page[data-paper] .chat-messages > .chat-notice { color: var(--compose-quiet); font-size: var(--t-ui); }
+.chat-page[data-paper] .chat-used { min-width: 0; max-width: 100%; }
+.chat-page[data-paper] .chat-used-caption { display: flex; align-items: center; gap: var(--sp-6); margin: var(--sp-14) 0 0; color: var(--compose-quiet); font-size: var(--t-ui); line-height: 1.4; }
+.chat-page[data-paper] .chat-used-caption > svg { flex: none; width: var(--sp-14); height: var(--sp-14); }
 .chat-page[data-paper] .chat-used-saves {
   /* a second save that does not fit takes its own line: beside a long one it
      was three letters and dots */
-  display: flex; flex-wrap: wrap; gap: var(--sp-8); margin: var(--sp-10) 0 0; padding: 0; list-style: none; min-width: 0;
+  display: flex; flex-wrap: wrap; gap: var(--sp-8); margin: var(--sp-8) 0 0; padding: 0; list-style: none; min-width: 0;
 }
 .chat-page[data-paper] .chat-used-saves > li { flex: 0 1 auto; min-width: 0; max-width: 100%; }
 .chat-page[data-paper] .chat-save-card {

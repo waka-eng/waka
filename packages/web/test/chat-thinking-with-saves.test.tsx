@@ -107,6 +107,8 @@ it('puts at most two of the saves a reply used under it, and each opens its save
   await act(async()=>root.render(<ConversationPanel scope={scope} id={id} locale="en-US" initialConversation={stored} onChoose={choose} onOpenSave={openSave}/>));await tick(0);
   const cards=[...host.querySelectorAll<HTMLButtonElement>('.chat-used-saves .chat-save-card')];
   expect(cards.map(card=>card.textContent)).toEqual(['Ship before it feels ready.']);
+  /* Founder, 2026-12-28: "이것들이 inspiration인것도 티가 하나도 안 나고". */
+  expect(host.querySelector('.chat-used-caption')?.textContent).toBe('What you saved');
   await act(async()=>cards[0]!.click());expect(openSave).toHaveBeenCalledWith(other);
   expect(host.querySelector('.chat-meta--time'),'a time is printed under the reply').toBeTruthy();
 });

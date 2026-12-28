@@ -76,24 +76,32 @@ it('marks a save from three weeks back or more as older, counted from the messag
   expect(sources.find(source=>source.text===POLISH)?.savedAgo).toBeUndefined();
 });
 
-it('asks once more for a reply that runs long, and shows the second one',async()=>{
+it('asks once more when a cut would leave too little, and shows the second one',async()=>{
   const f=await person();await f.save(SHIP);
-  answer.mockImplementationOnce(async()=>({kind:'reply',answer:'One thing. Two things. Three things. Four things. Five things.',followUpQuestion:null,citations:[]}));
+  answer.mockImplementationOnce(async()=>({kind:'reply',answer:'Yes. You saved “done is better than perfect”, and today you are polishing again.',followUpQuestion:null,citations:[]}));
   const {state,conversation}=await talk(f,'Ship the page or keep polishing it?');
   expect(state.phase).toBe('ready');expect(answer).toHaveBeenCalledTimes(2);
-  expect(answer.mock.calls[1]![0].repair).toMatchObject({answer:'One thing. Two things. Three things. Four things. Five things.'});
-  expect(answer.mock.calls[1]![0].repair!.problems.join(' ')).toContain('three short sentences');
+  expect(answer.mock.calls[1]![0].repair).toMatchObject({answer:'Yes. You saved “done is better than perfect”, and today you are polishing again.'});
   expect(conversation.messages.at(-1).content).toContain('You saved “Ship before it feels ready”');
 });
 
-it('cuts a reply to three sentences when asking again did not shorten it, and never asks a third time',async()=>{
+/* Founder, 2026-12-28: "답변 속도도 너무너무너무 느리고". REPLACES asking for the
+   whole reply again when it only ran long: a cut is instant. */
+it('cuts a reply that runs long at once, and never waits for a second one',async()=>{
   const f=await person();
   answer.mockImplementation(async()=>({kind:'reply',answer:'## Thoughts\n- One thing.\n- Two things.\n- Three things.\n- Four things.\n- Five things.',followUpQuestion:'And six?',citations:[]}));
   const {state,conversation}=await talk(f,'Life is great.');
-  expect(state.phase).toBe('ready');expect(answer).toHaveBeenCalledTimes(2);
+  expect(state.phase).toBe('ready');expect(answer).toHaveBeenCalledTimes(1);
   const reply=conversation.messages.at(-1);
   expect(reply.content).toBe('Thoughts One thing. Two things. Three things.');
   expect(reply.followUpQuestion).toBeNull();
+});
+
+it('hands no question back to someone who asked one, when it has questions of theirs to offer',async()=>{
+  const f=await person();await f.save(SHIP);
+  answer.mockImplementation(async()=>({kind:'reply',answer:'Send it: you saved “Ship before it feels ready”.',followUpQuestion:'What is stopping you?',nextAsks:['Who should see the page first?','What can stay rough on it?'],citations:[{sourceNumber:1,quote:'Ship before it feels ready'}]}));
+  const {conversation}=await talk(f,'Ship the page or keep polishing it?');
+  expect(conversation.messages.at(-1)).toMatchObject({followUpQuestion:null,nextAsks:['Who should see the page first?','What can stay rough on it?']});
 });
 
 it('removes a quote that is in no save rather than showing it, and fails the reply when nothing else was said',async()=>{

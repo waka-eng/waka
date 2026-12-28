@@ -28,14 +28,20 @@
 import { useInRouterContext, useNavigate } from 'react-router-dom';
 
 import type { CloseSave } from '../lib/api';
+import { linkWords } from '../lib/link-words';
 import { t, type SupportedLocale } from '../lib/locales';
 import { textLang } from '../lib/text-lang';
 import { EMPTY_VIEW, viewHref } from '../lib/view-location';
 import { dateWords } from '../lib/words';
 import { SavedPhoto } from './SavedPhoto';
 
-/** The first line of a save; a picture with nothing read off it is named as one. */
-export const saveLead = (save: CloseSave, locale: SupportedLocale) => save.words.split('\n')[0]!.trim() || t(locale, 'cohortPhoto');
+/** The first line of a save; a pasted link is its site, a picture with nothing read off it is named as one. */
+const saveLead = (save: CloseSave, locale: SupportedLocale) => {
+  const first = save.words.split('\n')[0]!.trim();
+  /* A pasted address is said by where it goes, never as the whole address. */
+  if (/^https?:\/\/\S+$/i.test(first)) return linkWords({ original: first, fallback: first }).title;
+  return first || t(locale, 'cohortPhoto');
+};
 
 function Row({ save, locale, whole }: { save: CloseSave; locale: SupportedLocale; whole?: boolean }) {
   const words = whole ? save.words.trim() || saveLead(save, locale) : saveLead(save, locale);
@@ -43,7 +49,8 @@ function Row({ save, locale, whole }: { save: CloseSave; locale: SupportedLocale
     <>
       {save.photoId ? <SavedPhoto id={save.photoId} className="waka-list-photo" /> : null}
       <span className="waka-list-words">
-        <span className="waka-list-lead" lang={textLang(words)}>{words}</span>
+        {/* A picture with no words is its picture; it is named for a screen reader only, as in home's bubble. */}
+        <span className={save.photoId && !save.words.trim() ? "sr-only" : "waka-list-lead"} lang={textLang(words)}>{words}</span>
         <span className="waka-list-meta">{dateWords(Date.parse(save.savedAt), Date.now(), locale)}</span>
       </span>
     </>

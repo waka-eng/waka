@@ -15,16 +15,24 @@
  * through the provider like every other, so the spending ceilings count
  * them. Never fails the job it runs in.
  *
+ * THE ANSWERS COME IN THE SAME CALL (founder, 2026-12-28: "답변 속도도
+ * 너무너무너무 느리고"): a pressed question is answered by the press itself
+ * (`readyAnswerFor`), with no job and no second call.
+ *
  * NEVER A GENERIC FALLBACK: questions refused twice (`gateOpeningAsks`) are
  * not stored, and nothing stands in for them.
  */
 import { and, asc, desc, eq, inArray, isNull, notInArray, or, sql } from 'drizzle-orm';
 import { chatOpenings, conversations, profiles, topOfMindEntries, topOfMinds } from '../db/index.js';
 import type { getDb } from './db.js';
-import { conversationHash, type ConversationSource } from './conversation-context.js';
+import { conversationHash, readConversationContext, type ConversationSource } from './conversation-context.js';
 import { prepareConversationOpening, resolveConversationOpening } from './conversation-opening.js';
 import { asksAreTheirs, ASKS_REPAIR, gateOpeningAsks } from './chat-opening-gates.js';
-import type { ConversationOpenerInput, ModelProvider } from './model-provider.js';
+import { judgeConversationReply, settleConversationReply } from './conversation-reply-gates.js';
+import { lineIsKorean } from './save-reaction-gates.js';
+import type { ConversationReference } from '../db/index.js';
+import type { ReadyAnswers } from '../db/schema-chat-openings.js';
+import type { ConversationOpenerInput, ConversationReplyInput, ModelProvider, NextQuestionsResult } from './model-provider.js';
 import { hiddenLiveLines } from './hidden-lines.js';
 import { personalEntryReadable } from './personal-output.js';
 import { listedConversation } from './conversation-stands.js';
@@ -46,13 +54,13 @@ export const liveLinesHome = async (db: Reader, profileId: string, limit: number
   .orderBy(sql`${topOfMindEntries.pinnedAt} IS NULL`, asc(topOfMindEntries.sortOrder), asc(topOfMindEntries.id)).limit(limit); };
 
 export interface ServedOpening { id: string; asks: string[] }
-export interface StandingOpening extends ServedOpening { subjectHash: string; line: string }
+export interface StandingOpening extends ServedOpening { subjectHash: string; line: string; answers: ReadyAnswers | null }
 /** The stored questions whose saves are all still in memory. Reads only. */
 export async function readStandingOpenings(db: Reader, profileId: string, hashes?: readonly string[]): Promise<StandingOpening[]> {
   if (hashes && !hashes.length) return [];
   const out = (id: typeof chatOpenings.inspirationId | typeof chatOpenings.otherInspirationId) => sql`NOT EXISTS(SELECT 1 FROM inspirations i WHERE i.profile_id=${chatOpenings.profileId} AND i.id=${id} AND i.memory_excluded_at IS NOT NULL)`;
   /* Questions that sound like WAKA asking them are written again, not offered. */
-  return (await db.select({ id: chatOpenings.id, asks: chatOpenings.asks, subjectHash: chatOpenings.subjectHash, line: chatOpenings.line })
+  return (await db.select({ id: chatOpenings.id, asks: chatOpenings.asks, subjectHash: chatOpenings.subjectHash, line: chatOpenings.line, answers: chatOpenings.answers })
     .from(chatOpenings).where(and(eq(chatOpenings.profileId, profileId), hashes ? inArray(chatOpenings.subjectHash, [...hashes]) : undefined, out(chatOpenings.inspirationId), out(chatOpenings.otherInspirationId)))).filter(row => asksAreTheirs(row.asks));
 }
 
@@ -61,6 +69,48 @@ export async function readStandingOpenings(db: Reader, profileId: string, hashes
 export async function readReactionAsks(db: Reader, profileId: string, inspirationId: string, line: string): Promise<string[] | null> {
   const [found] = await readStandingOpenings(db, profileId, [openingSubjectHash('inspiration', inspirationId, '')]);
   return found?.line === line ? found.asks : null;
+}
+
+/**
+ * The answers that may be said, each held to every rule a written reply is
+ * (`judgeConversationReply`): it rests on a save, quotes only what is there,
+ * is short, asks nothing back and is in the line's language. One that is not
+ * is left out, and pressing its question asks the writer as before.
+ */
+export function gateReadyAnswers(asks: readonly string[], written: NextQuestionsResult, line: string, saves: ReadonlyArray<Pick<ConversationSource, 'id' | 'hash' | 'text'>>, locale: ConversationReplyInput['preferredLocale']): ReadyAnswers {
+  const rows = asks.flatMap((ask, index) => {
+    /* The gate keeps every question and its place, or refuses the set. */
+    const found = written.answers?.[index];
+    if (!found?.answer) return [];
+    const input: ConversationReplyInput = { preferredLocale: locale, history: [{ role: 'user', content: ask }], groundingExpected: true, sources: saves.map(save => ({ kind: 'inspiration', text: save.text, truncated: false })) };
+    const reply = settleConversationReply({ kind: 'reply', answer: found.answer, followUpQuestion: null, citations: found.citations.map(row => ({ sourceNumber: row.saveNumber, quote: row.quote })) }, input);
+    if (!reply || /[?？]/u.test(reply.answer) || lineIsKorean(reply.answer) !== lineIsKorean(line) || reply.answer.length * 2 < found.answer.length || judgeConversationReply(reply, input).problems.length) return [];
+    return [{ ask, answer: reply.answer, citations: reply.citations.map(row => ({ inspirationId: saves[row.sourceNumber - 1]!.id, quote: row.quote })) }];
+  });
+  return { grounds: saves.map(({ id, hash }) => ({ id, hash })), rows };
+}
+
+/**
+ * The answer written ahead for what was just said, or null: ask the writer.
+ * Only while everything the person has said in this chat was one of the
+ * offered questions (their own words need an answer to THEM), and every save
+ * the answers were written from is still in memory and unchanged.
+ */
+export async function readyAnswerFor(db: Reader, profileId: string, subjectHash: string | null, history: ConversationReplyInput['history'], current: (references: ConversationReference[]) => Promise<Array<ConversationSource | null>>): Promise<{ answer: string; references: ConversationReference[]; nextAsks: string[] } | null> {
+  if (!subjectHash || !history.length) return null;
+  const [standing] = await readStandingOpenings(db, profileId, [subjectHash]);
+  if (!standing?.answers?.rows.length) return null;
+  const said = history.filter(row => row.role === 'user');
+  if (said.some(row => row.correction || !standing.asks.includes(row.content.trim()))) return null;
+  const latest = said.at(-1)!.content.trim(), row = standing.answers.rows.find(row => row.ask === latest);
+  if (!row || said.filter(turn => turn.content.trim() === latest).length > 1) return null;
+  const saves = await current(standing.answers.grounds.map(ground => ({ kind: 'inspiration' as const, ...ground })));
+  if (!saves.length || saves.some(source => !source)) return null;
+  const save = (id: string) => saves.find(source => source!.id === id);
+  const references = row.citations.map(({ inspirationId, quote }) => { const source = save(inspirationId), at = source?.text.indexOf(quote) ?? -1;
+    return source && at >= 0 ? { kind: source.kind, id: source.id, hash: source.hash, quoteStart: at, quoteLength: quote.length } : null; }).filter(row => row !== null);
+  if (!references.length || references.length !== row.citations.length) return null;
+  return { answer: row.answer, references, nextAsks: standing.asks.filter(ask => !said.some(turn => turn.content.trim() === ask)).slice(0, 2) };
 }
 
 type OpenerSaves = (db: Reader, profileId: string, pinned: ConversationSource, bound: ConversationSource[]) => Promise<ConversationSource[]>;
@@ -79,14 +129,16 @@ export async function writeChatOpenings(db: Db, profileId: string, deps: { provi
   const locale = owner.locale === 'ko-KR' ? 'ko-KR' as const : 'en-US' as const;
   const lines = await liveLinesHome(db, profileId, OPENING_LINES), hashOf = (line: { id: string; text: string }) => openingSubjectHash('top_of_mind_entry', line.id, line.text);
   /* A line no longer said takes its questions with it. */
-  const said = lines.map(hashOf), standing = new Set((await readStandingOpenings(db, profileId, said)).map(row => row.subjectHash));
+  const said = lines.map(hashOf), rows = await readStandingOpenings(db, profileId, said), standing = new Set(rows.map(row => row.subjectHash));
+  /* Questions from before answers were written with them are written once more. */
+  const complete = new Set(rows.filter(row => row.answers).map(row => row.subjectHash));
   const stored = await db.select({ id: chatOpenings.id, subjectHash: chatOpenings.subjectHash, saveId: chatOpenings.inspirationId }).from(chatOpenings).where(eq(chatOpenings.profileId, profileId));
   /* A save's own (`readReactionAsks`) goes with the save, not with the reading. */
   const gone = stored.filter(row => !standing.has(row.subjectHash) && row.subjectHash !== openingSubjectHash('inspiration', row.saveId, '')).map(row => row.id);
   if (gone.length) await db.delete(chatOpenings).where(and(eq(chatOpenings.profileId, profileId), inArray(chatOpenings.id, gone)));
   let written = 0;
   for (const line of lines) {
-    if (!line.text.trim() || standing.has(hashOf(line))) continue;
+    if (!line.text.trim() || complete.has(hashOf(line))) continue;
     try {
       const binding = await prepareConversationOpening(db, profileId, { locale, text: line.text, source: { kind: 'top_of_mind_entry', id: line.id, why: true } });
       const resolved = binding ? await resolveConversationOpening(db, profileId, binding, { display: false }) : null;
@@ -94,14 +146,42 @@ export async function writeChatOpenings(db: Db, profileId: string, deps: { provi
       const pinned = resolved.context[0]!;
       const work = deps.openerWork(pinned, await deps.openerSavesFor(db, profileId, pinned, resolved.context), (deps.now ?? new Date()).getTime(), locale, true);
       if (!work) continue;
-      const first = (await ask(work.input)).asks;
-      const asks = gateOpeningAsks(first, line.text) ?? gateOpeningAsks((await ask({ ...work.input, repair: { question: first.join(' '), problems: ASKS_REPAIR } })).asks, line.text);
+      let reply = await ask(work.input), asks = gateOpeningAsks(reply.asks, line.text);
+      if (!asks) { reply = await ask({ ...work.input, repair: { question: reply.asks.join(' '), problems: ASKS_REPAIR } }); asks = gateOpeningAsks(reply.asks, line.text); }
       if (!asks) { console.info('[chat-opening-gate]', JSON.stringify({ refused: 'asks' })); continue; }
-      await db.insert(chatOpenings).values({ profileId, subjectHash: hashOf(line), line: line.text.trim(), asks, inspirationId: work.saves[0]!.id, otherInspirationId: work.saves[1]?.id ?? null }).onConflictDoNothing();
+      const answers = gateReadyAnswers(asks, reply, line.text, work.saves, locale), row = { line: line.text.trim(), asks, answers, inspirationId: work.saves[0]!.id, otherInspirationId: work.saves[1]?.id ?? null };
+      await db.insert(chatOpenings).values({ profileId, subjectHash: hashOf(line), ...row }).onConflictDoUpdate({ target: [chatOpenings.profileId, chatOpenings.subjectHash], set: row });
       written += 1;
     } catch { /* A model that did not answer writes nothing: the line stands alone. */ }
   }
   return written;
+}
+
+/**
+ * THE SAME FOR A SAVE'S OWN QUESTIONS (2026-12-28). They are written with the
+ * save's reaction, which someone is watching for, so nothing is added to that
+ * call. Once the reaction is stored and on the screen, one small call answers
+ * the questions it offered, and pressing one waits for nothing either. Asked
+ * once: what cannot be answered well is left for the writer at the press.
+ */
+export async function answerReactionAsks(db: Db, profileId: string, inspirationId: string, deps: { provider: Pick<ModelProvider, 'askNextQuestions'>; openerWork: OpenerWork; now?: Date }): Promise<boolean> {
+  const ask = deps.provider.askNextQuestions?.bind(deps.provider);
+  const [standing] = ask ? await readStandingOpenings(db, profileId, [openingSubjectHash('inspiration', inspirationId, '')]) : [];
+  if (!ask || !standing || standing.answers) return false;
+  const [row] = await db.select({ other: chatOpenings.otherInspirationId, locale: profiles.preferredLocale }).from(chatOpenings)
+    .innerJoin(profiles, eq(profiles.id, chatOpenings.profileId)).where(and(eq(chatOpenings.id, standing.id), eq(chatOpenings.profileId, profileId)));
+  if (!row) return false;
+  const ids = [inspirationId, ...(row.other ? [row.other] : [])], locale = row.locale === 'ko-KR' ? 'ko-KR' as const : 'en-US' as const;
+  const read = (await readConversationContext(db, profileId, '', ids.map(id => ({ kind: 'inspiration' as const, id, hash: 'answers' })))).inspirations;
+  const saves = ids.flatMap(id => read.find(source => source.id === id) ?? []);
+  if (saves.length !== ids.length) return false;
+  const work = deps.openerWork({ ...saves[0]!, text: standing.line }, saves, (deps.now ?? new Date()).getTime(), locale, true);
+  if (!work) return false;
+  const said = await ask({ ...work.input, given: standing.asks });
+  /* Matched by its question, never by its place: an answer under the wrong question is worse than a wait. */
+  const answers = gateReadyAnswers(standing.asks, { asks: standing.asks, answers: standing.asks.map(asked => said.answers?.[said.asks.findIndex(back => back.trim() === asked)] ?? { answer: '', citations: [] }) }, standing.line, work.saves, locale);
+  const kept = await db.update(chatOpenings).set({ answers }).where(and(eq(chatOpenings.id, standing.id), eq(chatOpenings.profileId, profileId), eq(chatOpenings.line, standing.line), eq(chatOpenings.asks, standing.asks), isNull(chatOpenings.answers))).returning({ id: chatOpenings.id });
+  return kept.length > 0;
 }
 
 /**
