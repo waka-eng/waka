@@ -95,6 +95,12 @@ describe("background worker cron handler", () => {
     expect(hasNearTermRequestedReading).toHaveBeenCalledExactlyOnceWith([wake]);
     expect(runBackgroundJobWorker).toHaveBeenCalledOnce();
   });
+  it('takes no work when it is only asked to be ready for a reply',async()=>{
+    vi.stubEnv('AWS_LAMBDA_FUNCTION_NAME','test-worker');
+    expect(await handler({mode:'warm'},{invokedFunctionArn:'worker'})).toMatchObject({claimed:0,passes:0});
+    expect(runBackgroundJobWorker).not.toHaveBeenCalled();
+    expect(jobWakes.recoverBackgroundJobWakes).not.toHaveBeenCalled();
+  });
   it('does not redeliver completed, long-held or malformed reading requests',async()=>{
     vi.stubEnv('AWS_LAMBDA_FUNCTION_NAME','test-worker');
     expect(await handler({mode:'enqueue',wakes:[wake]})).toMatchObject({claimed:0});

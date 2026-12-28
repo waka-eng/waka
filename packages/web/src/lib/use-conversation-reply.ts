@@ -9,9 +9,13 @@ const MAX_CLIENT_ERRORS=2;
 const MAX_OLDER_MS=60_000;
 /** Failed reads (network, timeout, 5xx) in a row before the watch stops, as on dev. */
 const MAX_FAILED_READS=2;
-/** The old 35 regular pending observations plus one optional early read.
+/** While a person is most likely watching: a check halfway through each second. */
+const EARLY_READS=10;
+/** The 35 regular pending observations plus the optional early reads.
     Failed/older observations also consume this finite per-watch budget. */
-const MAX_STATUS_READS=36;
+const MAX_STATUS_READS=35+EARLY_READS;
+/** A status read slower than this leaves no room for one more before the next. */
+const QUICK_READ_MS=450;
 
 /** Reads resume work; only an explicit stop mutates it. */
 export function useConversationReply(profileId:string,id:string|null,enabled:boolean,revision:number,onConversation:(row:ApiConversation)=>void,messageWindowStart?:number){
@@ -76,13 +80,15 @@ export function useConversationReply(profileId:string,id:string|null,enabled:boo
         older=0;olderSince.current=null;setBehind(false);
         if(['pending','running'].includes(next.phase)){
           /* Keep every regular 1s/2s check and the old pending watch length.
-             One half-second check can deliver a quick reply sooner. Skip it
-             when even the first status read took >250ms; it is not a reason
-             to add client contention to an already slow read path. */
+             A half-second check between the first ten shows a written reply
+             up to half a second sooner. It was one check, and only when a read
+             took under 250ms, which a read from Korea seldom does. Still
+             skipped when the last read was slow: no contention is added to an
+             already slow read path. */
           if(early){regular();}
           else if(++polls<35&&reads<MAX_STATUS_READS){
             const delay=polls<=10?1000:2000;regularAt=performance.now()+delay;
-            const earlyCheck=polls===1&&performance.now()-started<=250;
+            const earlyCheck=polls<=EARLY_READS&&performance.now()-started<=QUICK_READ_MS;
             timer=window.setTimeout(()=>void read(earlyCheck),earlyCheck?500:delay);
           }else setWaiting(true);
         }
