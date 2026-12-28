@@ -22,6 +22,7 @@
  * Responses are `Cache-Control: private, no-store`.
  */
 import { PRINCIPLE_SHARE_CONSENT_VERSION, readSharedPrinciples, sharePrinciple, sharedPrinciplesAvailable, unsharePrinciple } from '../lib/cohort-principles.js';
+import { bodyLimit } from 'hono/body-limit';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { z } from 'zod';
 import { and, eq, sql } from 'drizzle-orm';
@@ -36,6 +37,7 @@ import { answerTonightLine, readTonightLine, readTonightTotals } from '../lib/to
 import { answerWeekReading, readWeekReading, readWeekReadingTotals, weekReadingDue, weekReadingOffered } from '../lib/week-reading.js';
 import { lostPodStepAsked } from '../lib/pod-lasting.js';
 import { enqueueMarkQuotes, enqueuePodSteps, enqueueWeekReading } from '../lib/queue.js';
+import { quoteFromTranscript, takeInTalkTranscript, transcriptFits, TRANSCRIPT_LINE_MAX_CHARS, TRANSCRIPT_MAX_BYTES, TRANSCRIPT_MAX_LINES } from '../lib/talk-transcript.js';
 import { askTalkRecording, takeDownTalkRecording, talkRecordingArrived, talkStore, TALK_MAX_SECONDS, type TalkStore } from '../lib/talk-recordings.js';
 import { answerMeeting, readMeetingTotals, readMyMeetings, suggestMeetings } from '../lib/meetings.js';
 import { clearPodOptIn, decidePodProposal, listPodProposals, POD_EDIT_MAX, POD_LINE_MAX, proposePods, readPodStanding, setPodMet, setPodOptIn } from '../lib/pods.js';
@@ -81,6 +83,11 @@ const momentSchema = z.object({
 }).strict().refine((m) => Date.parse(m.endsAt) > Date.parse(m.startsAt), 'A moment ends after it starts');
 /** `speakerSaidYes` is the organizer's word that the speaker agreed (ruling 7); without it there is no recording. */
 const recordingSchema = z.object({ startedAt: z.string().datetime(), seconds: z.number().int().min(1).max(TALK_MAX_SECONDS), speakerSaidYes: z.literal(true) }).strict();
+/** The same yes. Timed lines only: a speaker's name has nowhere to go in it, and is refused. */
+const second = z.number().int().min(0).max(TALK_MAX_SECONDS + 60);
+const transcriptSchema = z.object({ startedAt: z.string().datetime(), speakerSaidYes: z.literal(true),
+  lines: z.array(z.object({ from: second, to: second, text: z.string().trim().min(1).max(TRANSCRIPT_LINE_MAX_CHARS) }).strict()).min(1).max(TRANSCRIPT_MAX_LINES) }).strict()
+  .refine((body) => transcriptFits(body.lines));
 const momentsSchema = z.object({ moments: z.array(momentSchema).max(200) }).strict();
 /** The yes to sharing one principle: the revision of the sentence they were reading, and the wording they were shown. */
 const sharePrincipleSchema = z.object({ statementRevision: z.string().regex(/^[1-9][0-9]{0,18}$/),
@@ -263,6 +270,18 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     if (!waiting) return c.json({ error: 'The recording is not all there' }, 409);
     for (const profileId of waiting) await askMarkQuotes(profileId, target.momentId);
     return c.json({ recording: true });
+  });
+  /* Or a transcript with times, in place of the sound: the words are on the
+     marks before this answers, and only their Korean is left to the queue. */
+  routes.post('/:groupId/moments/:momentId/recording/transcript', bodyLimit({ maxSize: TRANSCRIPT_MAX_BYTES, onError: (c) => c.json({ error: 'The transcript is too large' }, 413) }), async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const target = await recordingOf(c);
+    if (!target) return c.json(NOT_FOUND, 404);
+    const body = await readBody(c, transcriptSchema);
+    if (!body) return c.json({ error: 'Invalid transcript' }, 400);
+    if (!await takeInTalkTranscript(getDatabase(), { ...target, startedAt: new Date(body.startedAt), lines: body.lines })) return c.json(NOT_FOUND, 404);
+    for (const profileId of await quoteFromTranscript(getDatabase(), target) ?? []) await askMarkQuotes(profileId, target.momentId);
+    return c.json({ recording: true }, 201);
   });
   /* Taking it down works with the flag off, like leaving. */
   routes.delete('/:groupId/moments/:momentId/recording', async (c) => {

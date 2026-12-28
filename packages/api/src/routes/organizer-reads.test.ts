@@ -42,6 +42,7 @@ type Kind = 'counts' | 'writes' | 'named';
 const ORGANIZER_ROUTES: Record<string, Kind> = {
   'POST /:groupId/moments/:momentId/recording': 'writes',
   'POST /:groupId/moments/:momentId/recording/arrived': 'writes',
+  'POST /:groupId/moments/:momentId/recording/transcript': 'writes',
   'DELETE /:groupId/moments/:momentId/recording': 'writes',
   'GET /:groupId/roster': 'named',
   'POST /:groupId/pod-steps': 'writes',

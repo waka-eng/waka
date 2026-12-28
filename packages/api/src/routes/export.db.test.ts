@@ -123,6 +123,13 @@ async function seedStack(profileId: string): Promise<Record<string, string[]>> {
       VALUES (${entry.id}, ${sig.id}, ${profileId}) RETURNING id`,
   );
 
+  await one(
+    "homeLineChoices",
+    await t.sql`
+      INSERT INTO home_line_choices (profile_id, top_of_mind_id, entry_id, candidates, shadow_pick, rule, reactions_read)
+      VALUES (${profileId}, ${tom.id}, ${entry.id}, '[{"type":"hypothesis","move":"thought","ground":"one","score":24}]'::jsonb, 0, 'landing-1', 0) RETURNING id`,
+  );
+
   const [principle] = await t.sql`
     INSERT INTO principles (profile_id, statement, type, state, origin, rank, chosen_over, unless_when)
     VALUES (${profileId}, ${"Depth over breadth."}, 'maxim', 'held', 'minted', 1, 'breadth', 'a deadline') RETURNING id`;

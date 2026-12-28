@@ -37,9 +37,15 @@ import * as harness from "./top-of-mind-harness.js";
 import * as distantPairs from "./distant-pairs.js";
 import * as leadCollision from "./lead-collision.js";
 import * as personAnswers from "./person-answers.js";
+import * as lineLanding from './line-landing.js';
+import * as lineLandingReport from './line-landing-report.js';
 import * as quality from "./top-of-mind-quality.js";
 import * as gemini from "../queue/gemini.js";
 import * as saveLink from "./save-link.js";
+import * as talkRecordings from "./talk-recordings.js";
+import * as talkTranscript from "./talk-transcript.js";
+
+import * as savePair from "./save-pair.js";
 import * as saveDrawingGates from "./save-drawing-gates.js";
 import * as saveDrawingRequest from "./save-drawing-request.js";
 import * as saveDrawings from "./save-drawings.js";
@@ -88,9 +94,15 @@ const MODULES: Record<string, Record<string, unknown>> = {
   // How far a person's own answers lower a signal or a save, how much of
   // them the writer is shown, and when a new line is a refused one again.
   "person-answers.ts": personAnswers,
+  // How a person's own past weighs the kinds of line, in shadow, and the rule
+  // for turning that on.
+  "line-landing.ts": lineLanding,
+  "line-landing-report.ts": lineLandingReport,
   "gemini.ts": gemini,
   // Whether a save links to an earlier one is decided by these, in code.
   "save-link.ts": saveLink,
+  // Which of those links is asked back as a pair to find, and from how many.
+  "save-pair.ts": savePair,
   // What an opened inspiration's drawing may read, spend and say.
   "save-drawing-gates.ts": saveDrawingGates,
   "save-drawings.ts": saveDrawings,
@@ -102,6 +114,9 @@ const MODULES: Record<string, Record<string, unknown>> = {
   // of this file exists to catch.
   "model-budget.ts": modelBudget,
   "openrouter-http.ts": openrouterHttp,
+  // How much of a talk is taken in, and for how long it is held.
+  "talk-recordings.ts": talkRecordings,
+  "talk-transcript.ts": talkTranscript,
 };
 
 /**

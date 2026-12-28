@@ -1,7 +1,7 @@
 import { fetchModelWithTimeout, getUnstreamedModelTimeoutMs, ModelRequestTimeoutError } from './gemini-http.js';
 import { toJsonSchema, type GeminiShapedRequest, type GeminiShapedSchema } from './generation-schema.js';
 import { MODEL_DECLINED } from './model-provider.js';
-import { CLAUDE_SONNET, ModelConfigurationError, nativeAnthropicTask, type GenerationTask } from './model-routing.js';
+import { ModelConfigurationError, nativeAnthropicTask, type GenerationTask } from './model-routing.js';
 import { recordModelUsage } from './model-usage.js';
 
 const MESSAGES_URL = 'https://api.anthropic.com/v1/messages';
@@ -89,8 +89,8 @@ async function callMessages(task: GenerationTask, system: string, content: Conte
     model, max_tokens: maxTokens, stream: false,
     ...(system ? { system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }] } : {}),
     messages: [{role:'user',content}],
-    // Sonnet 5.5 supports between_tools; Opus 5.5 and Haiku 5.5 use adaptive thinking.
-    thinking: model === CLAUDE_SONNET ? { type: 'between_tools' } : { type: 'adaptive' },
+    // Opus 5.6, Sonnet 5.6, and Haiku 5.5 all use adaptive thinking with effort.
+    thinking: { type: 'adaptive' },
     output_config: {effort,format:{type:'json_schema',schema:structuredSchema(schema)}},
   };
   const started = performance.now();

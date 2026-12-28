@@ -1,5 +1,5 @@
 {
-  "id": "670fb173-5358-40b6-8dce-4b8fd9ba2a65",
+  "id": "1c588ed8-49cc-48a3-ab3c-4c9f2b39dc17",
   "prevId": "796a70b9-cc09-4b94-9028-a984faf9d1e6",
   "version": "7",
   "dialect": "postgresql",
@@ -10657,138 +10657,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.save_drawings": {
-      "name": "save_drawings",
-      "schema": "",
-      "columns": {
-        "profile_id": {
-          "name": "profile_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "inspiration_id": {
-          "name": "inspiration_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "outcome": {
-          "name": "outcome",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "spec": {
-          "name": "spec",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sentence": {
-          "name": "sentence",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "question": {
-          "name": "question",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sources": {
-          "name": "sources",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "shows": {
-          "name": "shows",
-          "type": "uuid[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'"
-        },
-        "shows_principles": {
-          "name": "shows_principles",
-          "type": "uuid[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'"
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "seen_at": {
-          "name": "seen_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "save_drawings_shows_idx": {
-          "name": "save_drawings_shows_idx",
-          "columns": [
-            {
-              "expression": "shows",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "gin",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "save_drawings_inspiration_fk": {
-          "name": "save_drawings_inspiration_fk",
-          "tableFrom": "save_drawings",
-          "tableTo": "inspirations",
-          "columnsFrom": [
-            "profile_id",
-            "inspiration_id"
-          ],
-          "columnsTo": [
-            "profile_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "save_drawings_pkey": {
-          "name": "save_drawings_pkey",
-          "columns": [
-            "profile_id",
-            "inspiration_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "save_drawings_shape": {
-          "name": "save_drawings_shape",
-          "value": "(\"save_drawings\".\"outcome\" = 'drawn' AND \"save_drawings\".\"spec\" IS NOT NULL AND jsonb_typeof(\"save_drawings\".\"spec\") = 'object' AND char_length(\"save_drawings\".\"sentence\") BETWEEN 1 AND 160 AND char_length(\"save_drawings\".\"question\") BETWEEN 1 AND 160)\n    OR (\"save_drawings\".\"outcome\" IN ('none', 'refused') AND \"save_drawings\".\"spec\" IS NULL AND \"save_drawings\".\"sentence\" IS NULL AND \"save_drawings\".\"question\" IS NULL AND \"save_drawings\".\"sources\" = '[]'::jsonb)"
-        },
-        "save_drawings_bounded": {
-          "name": "save_drawings_bounded",
-          "value": "cardinality(\"save_drawings\".\"shows\") <= 3 AND cardinality(\"save_drawings\".\"shows_principles\") <= 3"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.chat_openings": {
       "name": "chat_openings",
       "schema": "",
@@ -13485,6 +13353,13 @@
           "primaryKey": false,
           "notNull": true
         },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'sound'"
+        },
         "key": {
           "name": "key",
           "type": "text",
@@ -13552,6 +13427,76 @@
         }
       },
       "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "talk_recordings_source": {
+          "name": "talk_recordings_source",
+          "value": "\"talk_recordings\".\"source\" IN ('sound', 'transcript')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.talk_transcript_lines": {
+      "name": "talk_transcript_lines",
+      "schema": "",
+      "columns": {
+        "group_moment_id": {
+          "name": "group_moment_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "from_second": {
+          "name": "from_second",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "to_second": {
+          "name": "to_second",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "text": {
+          "name": "text",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "talk_transcript_lines_group_moment_id_talk_recordings_group_moment_id_fk": {
+          "name": "talk_transcript_lines_group_moment_id_talk_recordings_group_moment_id_fk",
+          "tableFrom": "talk_transcript_lines",
+          "tableTo": "talk_recordings",
+          "columnsFrom": [
+            "group_moment_id"
+          ],
+          "columnsTo": [
+            "group_moment_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "talk_transcript_lines_pk": {
+          "name": "talk_transcript_lines_pk",
+          "columns": [
+            "group_moment_id",
+            "position"
+          ]
+        }
+      },
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
@@ -14586,7 +14531,6 @@
         "generate_hunch",
         "match_introductions",
         "react_to_save",
-        "draw_save",
         "write_week_reading",
         "write_pod_steps",
         "write_tonight_line",

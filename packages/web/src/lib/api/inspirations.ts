@@ -404,6 +404,15 @@ export type UnsaidReaction = { inspirationId: string; text: string; link?: SaveL
 export async function fetchUnsaidReaction(options: ProfileScoped = {}, signal?: AbortSignal): Promise<UnsaidReaction | null> {
   return (await getJson<{ reaction: UnsaidReaction | null }>(apiPath(`/inspirations/reactions/unsaid${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), "Failed to read the reaction", signal)).reaction;
 }
+/** A PAIR TO FIND (founder, 2026-12-28): one of the person's own saves, the
+    earlier one its stored line joins it to (what they share lit, and the
+    line), and one other earlier save that is not joined to it. Null: none
+    today. `day` is their own date; `played` leaves those saves' pairs out. */
+export type PairToFind = { own: CloseSave; pair: { save: CloseSave; why: string }; other: CloseSave; asks: string[] | null };
+export async function fetchPairToFind(day: string, played: readonly string[], options: ProfileScoped = {}, signal?: AbortSignal): Promise<PairToFind | null> {
+  const query = new URLSearchParams({ day, ...(played.length ? { exclude: played.join(',') } : {}), ...(options.profile ? { profile: options.profile } : {}) });
+  return (await getJson<{ pair: PairToFind | null }>(apiPath(`/inspirations/pair-to-find?${query}`), "Failed to read a pair", signal)).pair;
+}
 /** One press answers the reaction's question: the pick is kept as the save's
     reflection and the reading runs again. A second answer is refused (409). */
 export async function answerSaveReaction(id: string, pick: number, options: ProfileScoped = {}): Promise<void> {

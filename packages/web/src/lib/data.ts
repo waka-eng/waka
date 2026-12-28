@@ -260,6 +260,8 @@ export interface TopOfMind {
   supportChanged?: boolean;
   generationRevision?: string;
   profileId?: string;
+  /** The server keeps which lines were seen and opened (`lib/line-met.ts`). */
+  lineReports: boolean;
 }
 
 /* ------------------------------------------------------------- conversion */
@@ -497,6 +499,7 @@ function toTopOfMind(row: ApiTopOfMind): TopOfMind {
     supportChanged: row.supportChanged === true,
     generationRevision: row.generationRevision,
     profileId: row.profileId,
+    lineReports: row.lineReports === true,
   };
 }
 

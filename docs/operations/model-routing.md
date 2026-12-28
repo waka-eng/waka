@@ -7,8 +7,8 @@ Its native providers use task-specific models: OpenAI Responses uses Terra-low
 for text and supported vision, Sol-medium for reading drafts and the hunch, and
 Sol-low for mandatory publication review and the judge that ranks and critiques
 reading drafts; direct Anthropic Messages uses ephemeral system-prompt caching
-with Opus 5.5 (`claude-opus-5-5`, adaptive thinking, medium effort) for reading
-drafts and the hunch, Sonnet 5.5 (`claude-sonnet-5-5`, `between_tools` low
+with Opus 5.6 (`claude-opus-5-6`, adaptive thinking, medium effort) for reading
+drafts and the hunch, Sonnet 5.6 (`claude-sonnet-5-6`, adaptive thinking, low
 effort) for publication review, candidate judging, and Principle distillation,
 and Haiku 5.5 (`claude-haiku-5-5`, adaptive thinking, low effort) for chat,
 per-save plumbing, reflection/save reactions, and supported vision.
@@ -36,7 +36,7 @@ the existing `WAKA_MODEL_*` names; native IDs must be `gpt-6.1-terra` or
 `gpt-6.1-sol`, without an OR prefix. Sol never receives disabled reasoning or
 sampling controls; Terra-low tasks also omit sampling controls.
 For Anthropic, task configuration is read from the same `WAKA_MODEL_*` names;
-native IDs must be `claude-haiku-5-5`, `claude-sonnet-5-5` or `claude-opus-5-5`,
+native IDs must be `claude-haiku-5-5`, `claude-sonnet-5-6` or `claude-opus-5-6`,
 without an OR prefix.
 
 SST binds the selected generation credential to the API, BackgroundWorker and PrincipleRefresh. OpenAI uses `OpenAiApiKey` and `OPENAI_API_KEY`. Claude uses `AnthropicApiKey` and `ANTHROPIC_API_KEY`. Web, cleanup, monitoring, probe and budget functions receive no

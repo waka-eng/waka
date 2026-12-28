@@ -4,7 +4,8 @@
  * `the-week-comes-home`, plan F3). Nothing can be sent before the organizer
  * says the speaker agreed; the start time counts to the second; a file that
  * cannot be read says so and sends nothing; taking it down is one press. The
- * sound sent is the exact shape the server counts bytes in.
+ * sound sent is the exact shape the server counts bytes in. The same field
+ * takes a transcript with times: only seconds and words are sent, never a name.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): `fetch` (the server's side is proven in
  * `talk-recordings.db.test.ts`) and `OfflineAudioContext`, which jsdom does
@@ -62,6 +63,31 @@ it('a file it cannot read says so and sends nothing', async () => {
   readable = false; await open(); await choose(); await act(async () => $('[data-act="speaker-yes"]').click());
   await act(async () => $('[data-act="recording-send"]').click()); await settle();
   expect(calls).toEqual([]); expect($('[role="alert"]').textContent).toContain('보내지 못했어요');
+});
+const chooseText = (text: string, name = 'talk.md') => act(async () => {
+  const input = $<HTMLInputElement>('input[type="file"]'), file = new File([text], name);
+  Object.defineProperty(file, 'arrayBuffer', { value: async () => new TextEncoder().encode(text).buffer });
+  Object.defineProperty(input, 'files', { value: [file], configurable: true }); input.dispatchEvent(new Event('change', { bubbles: true }));
+});
+it('a transcript goes in the same field, after the same yes, without who said it', async () => {
+  await open(); await chooseText('### 00:12\n**하늘봄**: 작게 시작해요.\n'); await settle();
+  await time('2027-01-24T10:03:27');
+  const send = $<HTMLButtonElement>('[data-act="recording-send"]');
+  expect(send.disabled).toBe(true);
+  await act(async () => $('[data-act="speaker-yes"]').click()); await act(async () => send.click()); await settle();
+  expect(calls).toEqual([['POST', '/api/groups/c/moments/m/recording/transcript', { startedAt: '2027-01-24T01:03:27.000Z', speakerSaidYes: true, lines: [{ from: 12, to: 46, text: '작게 시작해요.' }] }]]);
+  expect($('[data-recording]').dataset.recording).toBe('in');
+});
+it('one with no times is refused when it is chosen; one that says its own clock fills the time in', async () => {
+  await open(); await chooseText('그냥 글이에요.', 'talk.txt'); await settle();
+  expect($('[role="alert"]').textContent).toContain('시각이 없어서'); expect(calls).toEqual([]);
+  expect($<HTMLButtonElement>('[data-act="recording-send"]').disabled).toBe(true);
+  const said = (at: string) => JSON.stringify({ paragraphs: [{ timeFrom: at, timeTo: null, segments: [{ content: '작게 시작해요.', speaker: null }] }] });
+  /* read the next evening: its clock is not the talk's */
+  await chooseText(said('2027-01-25T11:00:00Z'), 'talk.json'); await settle();
+  expect(host.querySelector('[role="alert"]')).toBeNull(); expect($<HTMLInputElement>('input[type="datetime-local"]').value).toBe('2027-01-24T10:00');
+  await chooseText(said('2027-01-24T01:04:09Z'), 'talk.json'); await settle();
+  expect($<HTMLInputElement>('input[type="datetime-local"]').value).toMatch(/^2027-01-24T10:04:09/); expect(host.textContent).toContain('첫 말이 나온 시각');
 });
 it('the sound is one channel, sixteen thousand a second, whole seconds', async () => {
   const left = new Float32Array(16_000 + 9).fill(0.5), right = new Float32Array(16_000 + 9).fill(-1.5);

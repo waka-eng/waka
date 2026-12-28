@@ -25,6 +25,7 @@ import { markNote, momentIsTheirs, noteMarkdown, NOTE_MAX_CHARS, readNote, readN
 import { recordOperationalFault } from '../lib/operational-fault.js';
 import { enqueueMarkQuotes, enqueueTonightLine, wakeCommittedBackgroundJobs } from '../lib/queue.js';
 import { talkRecordingIsIn } from '../lib/talk-recordings.js';
+import { quoteFromTranscript } from '../lib/talk-transcript.js';
 
 const uuid = z.string().uuid();
 const writeSchema = z.object({ text: z.string().max(NOTE_MAX_CHARS) }).strict();
@@ -79,7 +80,11 @@ export function createNoteRoutes(deps: NoteRouteDependencies = {}): Hono<AuthEnv
     /* and if the talk's recording is already in, for what was being said (F3) */
     try {
       const momentId = (await readNoteById(getDatabase(), me(c), id.data))?.momentId;
-      if (momentId && await talkRecordingIsIn(getDatabase(), momentId)) await enqueueMarkQuotes(me(c), momentId);
+      if (momentId && await talkRecordingIsIn(getDatabase(), momentId)) {
+        /* a transcript answers here; only its Korean, or a sound, is work for the queue */
+        const waiting = await quoteFromTranscript(getDatabase(), { momentId, profileId: me(c) });
+        if (!waiting || waiting.length) await enqueueMarkQuotes(me(c), momentId);
+      }
     } catch { recordOperationalFault('maintenance'); }
     await wakeCommittedBackgroundJobs();
     const { ok: _ok, ...kept } = marked;
