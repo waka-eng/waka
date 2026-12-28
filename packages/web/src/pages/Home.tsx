@@ -6780,7 +6780,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const [openerTurn, setOpenerTurn] = useState(0);
   /** The lines a new chat was asked to pass over, this visit (`openNewChat`). */
   const passedOver = useRef(new Set<string>());
-  const chatOn = useCallback((opener: { selection?:OpeningSelection;ask?: string; quote?: string; turn?: boolean; inspirationId?: string; sources?: ReadonlyArray<{ id: string; preview: string; photoId?: string | null; wordless?: boolean }>; whyOf?: Entry; asks?: readonly string[]; say?: string; another?: boolean }) => {
+  const chatOn = useCallback((opener: { selection?:OpeningSelection;ask?: string; quote?: string; turn?: boolean; inspirationId?: string; sources?: ReadonlyArray<{ id: string; preview: string; photoId?: string | null; wordless?: boolean }>; whyOf?: Entry; asks?: readonly string[]; say?: string; another?: boolean }, principleId?: string) => {
     chatOpener.current = { ...opener,selection:opener.selection??(opener.ask?{locale:localeRef.current,text:opener.ask}:undefined), id: null }; chatSwap.current = true;
     /* A line's question is asked for now, at the press, not when the page
        has opened (`lib/opening-ahead.ts`, 2026-12-27). */
@@ -6789,7 +6789,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (from && from.kind !== 'principle' && !from.question && !from.reaction && scope && navigator.onLine !== false) askAhead(scope.profileId, opener.selection!);
     setRecentInspiration(null);
     setOpenerTurn(turn => turn + 1);
-    viewNavigationRef.current.write({ ...EMPTY_VIEW, wallId: atWallRef.current.kind === 'agent' ? atWallRef.current.id : null, conversationId: 'new' });
+    viewNavigationRef.current.write({ ...EMPTY_VIEW, wallId: atWallRef.current.kind === 'agent' ? atWallRef.current.id : null, conversationId: 'new', ...(principleId ? { principleId } : {}) });
   }, []);
   const talkAbout = useCallback(async (kept: { id: string; text: string }) => {
     const profileId = memoryScope?.profileId;
@@ -9300,7 +9300,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                   {say("worldSharePrinciple")}
                                 </button>
                               ) : null}
-                              {storageScope&&!offline?<button type="button" onClick={()=>viewNavigation.write({...EMPTY_VIEW,wallId:atWall.kind==='agent'?atWall.id:null,conversationId:'new',principleId:pr.id})}>{say('worldTalkAboutThis')}</button>:null}
+                              {storageScope&&!offline?<button type="button" onClick={()=>chatOn({say:say('worldTestPrinciple')},pr.id)}>{say('worldTestPrinciple')}</button>:null}
                               {/* THE TOOLS END THE SAME ROW (founder,
                                   2026-12-26: the pencil floated on a line of
                                   its own under a divider). Words on the

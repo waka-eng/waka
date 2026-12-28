@@ -929,7 +929,9 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   const lastOwnId=[...(conversation?.messages??[])].reverse().find(message=>message.role==='user'&&message.content.trim())?.id;
   const askedOpener=useRef(false);
   useEffect(()=>{
-    if(id||askedOpener.current||loading||draftRef.current)return;
+    /* A question already said (a principle's own act) is the first turn: WAKA
+       answers it rather than asking one of its own. */
+    if(id||askedOpener.current||loading||draftRef.current||requestedOpener?.say?.trim())return;
     /* Asked at the press: its answer is taken as it stands, with no wait for
        the list of chats to say replies are on (the server refuses when they
        are not, and no chat is made). */

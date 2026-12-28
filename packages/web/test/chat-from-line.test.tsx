@@ -98,8 +98,9 @@ describe('a chat act stands only under a thought, in the words of its next move 
   it('no bubble says the bare "Chat about this", and none says a stock invitation or a guess no save said',()=>{
     const bubbles=['../src/components/ReadingBubbleText.tsx','../src/components/PrinciplesGround.tsx','../src/components/InspirationReviewCard.tsx'].map(file=>readFileSync(resolve(here,file),'utf8'));
     for(const source of bubbles)expect(source).not.toContain("'worldTalkAboutThis'");
-    /* The one place left is a principle's own page, opened on purpose; its chat opens on the principle. */
-    expect(home.match(/worldTalkAboutThis/g)?.length).toBe(1);expect(home).toMatch(/conversationId:'new',principleId:pr\.id\}\)\}>\{say\('worldTalkAboutThis'\)/);
+    /* A principle's page too (2026-12-28): its act is the question that tests it, already said. */
+    expect(home).not.toContain('worldTalkAboutThis');expect(en).not.toHaveProperty('worldTalkAboutThis');
+    expect(home).toContain("chatOn({say:say('worldTestPrinciple')},pr.id)");
     const simulation=readFileSync(resolve(here,'../src/canvas/simulation.ts'),'utf8');
     for(const key of ['worldCompanionChatPrompt','worldCompanionPrinciplesPrompt','worldSayFrontier1','worldSayFrontier2','worldSayWarm1','worldSayWarm2']){
       expect(en,key).not.toHaveProperty(key);expect(ko,key).not.toHaveProperty(key);expect(home).not.toContain(key);expect(simulation).not.toContain(key);}

@@ -282,6 +282,14 @@ it('loads the focus principle in the pre-flight, and sends nothing when it is un
   expect(host.textContent).toContain('This principle is no longer available.');
   expect((host.querySelector('.chat-send') as HTMLButtonElement).disabled).toBe(true);
 });
+it('a principle\'s own question is said at once, to that principle, as the first turn',async()=>{
+  stored.generationEnabled=true;
+  vi.mocked(fetchPrinciples).mockResolvedValue([{id:'principle-1',statement:'Leave room.',state:'held'} as never]);
+  await act(async()=>root.render(<ConversationPanel scope={scope} id={null} initialPrincipleId="principle-1" locale="en-US" onChoose={choose} opener={{say:'When would this be wrong?'}}/>));await tick();
+  expect(createConversation).toHaveBeenCalledTimes(1);
+  const call=vi.mocked(createConversation).mock.calls[0]!;
+  expect(call[3]).toBe('principle-1');expect(call[4]?.content).toBe('When would this be wrong?');
+});
 /* Review: the "Not sent" notice and its Retry stay until a send actually
    begins; a pre-flight whose guards bail must not wipe them. */
 it('keeps "Not sent" and Retry when the re-checked guards stop the send',async()=>{

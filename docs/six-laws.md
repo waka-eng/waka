@@ -2855,6 +2855,13 @@ change isn't confirmed yet"; it says sending again is safe, which it is (the
 server knows the message by its id). Held by `test/conversation-panel.test.tsx`
 and `test/page-trouble.test.ts`.
 
+2026-12-28, the last bare "Chat about this" (law 12), on a principle's own
+page. The founder: "이걸로 대화하기는 너무 내가 추구하는거랑 왜 다른지 너도 알지?"
+It handed the thinking back. The act is now the question that tests the
+principle, "When would this be wrong?", and the chat opens with it said, so
+WAKA answers from their saves. REPLACES the principle chat that opened on a
+question from WAKA. Held by `test/chat-from-line.test.tsx`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
