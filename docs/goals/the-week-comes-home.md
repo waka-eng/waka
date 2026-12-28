@@ -1638,3 +1638,24 @@ talk is a row under it. The organizer's page could not be scrolled, and does.
 Three structures were drawn and two deleted; what each was and what this
 replaces is in `docs/six-laws.md`, Law 5. No request, flag, consent word or
 notice changed.
+
+### 2026-12-28 — F3: a transcript instead of the sound
+
+**Built:** the console's one file field under a talk takes the sound or a transcript with times. From a transcript every mark gets the words said around its second by arithmetic, before the request ends: no sound stored, nothing heard, no job, no ceiling to wait behind. Same organizer's seat, same speaker's yes, same flag (still off), same take down.
+
+| | the sound | a transcript |
+| --- | --- | --- |
+| what is stored | the sound, 7 days | seconds and words, 7 days; no speaker, no file, no file name |
+| the words | a paid hearing for each passage | arithmetic |
+| Korean, when it is another language | in the same hearing | one short text call a passage, by the queue; the words stand without it |
+| a mark that arrives late | heard then | quoted as it arrives |
+
+**Why the whole transcript is held for a week.** A phone may hold a mark seven days before it reaches us, and nobody knows which minute it will want. After that the lines go and the quotes on marks stay.
+
+**Formats.** Documented by Tiro: the Markdown and JSON of its command line tool, and the JSON of its notes API. The docs' hosts were not reachable from the build, so this rests on search extracts of those pages (2026-12-28), not on the pages or on a real file; the addresses are at the top of `packages/web/src/lib/talk-transcript.ts`. Assumed: SRT, WebVTT, and text whose lines start with a time. Not readable: the PDF and Word its app exports, and the voice-file API's text, which has no times. A file with no times is refused.
+
+**Decisions:** the file is read in the organizer's browser, so names in it never leave the page. Anything short before a colon at the start of a line is taken for a name: losing "One thing:" is better than sending the name of a student who asked a question. A paragraph too long to quote whole is cut by even speech around the mark, with ten seconds' room each side: near, not exact.
+
+**Not known:** no real Tiro file has been tried; no live model has put a passage into Korean. A free Tiro note past its limit is masked, and its Markdown does not say so: that text would be quoted as it is. The notes API gives a hundred paragraphs at a time; a file holding only the first page places only the marks in it. A name said aloud stays in the words.
+
+**Check on a phone (dev, cohort switch on):** in the console open a talk, choose a `.txt` with `00:10 안녕하세요` in it, tick the yes, send. As a student with a mark ten seconds in, open the talk: the words are beside the mark. Take it down: they are gone.
