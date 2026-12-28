@@ -2085,6 +2085,20 @@ the organizer's talk title is still cut in a one-line field on a phone; "소모�
 because that press is a yes; any page on `.waka-page` with no scroller inside.
 Not verified: on a phone, with a real keyboard, or against a live stack.
 
+2026-12-28, the screens looked at again as a first-time person, one Trash.
+It was drawn twice: from Settings a page of rows that open in place, from the
+saves a thread of dated cards with a ⋯ on each, on its own ground. The saves
+open **Settings' own page** now (`SettingsFrame`, `TrashGroups`), over the
+list, and its "<" is the list, where it was. And its door had been the list's
+last word: at the foot of ten months of saves, and not there at all until the
+last page was read, so a person who had just deleted something was told
+nothing where they stood. Three were pictured at 390x664: the foot word, a can
+beside the search, the word beside the search. The word: a bare can beside a
+search glyph says "delete" (Law 1). It stands only while Trash holds something.
+**REPLACED:** "Trash is the saves' own rows" (TRASH-01, 2026-12-27) and its
+`TrashRow`; the list's last word (DEL-01, 2026-12-27). Held by
+`test/deleted-shelf.test.tsx` and `test/saves-rows.test.tsx`.
+
 ## Law 6 — Nothing moves unless the user moved it, and nothing is measured once
 
 > *"the page just feels unbalanced to my eyes"*

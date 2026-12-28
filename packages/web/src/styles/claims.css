@@ -4397,6 +4397,10 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
   display: grid;
   gap: var(--sp-4);
 }
+/* Trash opened over the saves is this page as a surface of its own: the
+   whole window, not a surface's 100dvh less 48px (2026-12-28). */
+.waka-account[data-jar-surface] { max-height: none; border: 0; border-radius: 0; }
+.waka-account .waka-settings-section > .waka-settings-note > .waka-over-clear { font-size: inherit; }
 
 /**
  * ONE RAMP, AND IT IS THE RAMP.
@@ -5773,8 +5777,6 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 :where(.waka-public-enter):focus-visible:not(:disabled),
 :where(.waka-profile-error button):hover:not(:disabled),
 :where(.waka-profile-error button):focus-visible:not(:disabled),
-:where(.waka-restore-notice button):hover:not(:disabled),
-:where(.waka-restore-notice button):focus-visible:not(:disabled),
 :where(.waka-inspiration-relevance button):hover:not(:disabled),
 :where(.waka-inspiration-relevance button):focus-visible:not(:disabled),
 :where(.waka-inspiration-review-action):hover:not(:disabled),
@@ -5964,7 +5966,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 
 /* THE CONFIRM ROW'S OWN LINE UNDER 560 IS GONE WITH THE CONFIRM ROW
    (2026-12-26). A chat's Delete has asked nothing since 2026-11-26 ("dont
-   confirm and just delete"), so `.waka-shelf-ask` had no renderer and the
+   confirm and just delete"), so its question had no renderer and the
    560 block wrapped a row for a question nobody is asked. What it protected
    is still held, by layout rather than by a breakpoint: Delete is laid over
    the row's own corner (`.waka-rail-item`, above), so the words that say
@@ -6182,43 +6184,6 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
     overscroll-behavior: contain;
   }
 }
-/* ---------------------------------------------------------------------------
- * The deleted shelf, and the moment just after a delete
- *
- * Founder, 2026-10-15: "just delete when user clicks on this, but give option
- * to undo it. also create option to see all deleted inspirations in the
- * inspirations list." See `SavesOverlay`'s `eraseOpen` and
- * `api/src/db/schema-deleted.ts`.
- * ------------------------------------------------------------------------- */
-
-/* The last tab, in a quieter dash than the shelves of kept things: it is
-   where things went, not a kind of thing you keep. */
-
-/* ═══ TRASH IS THE SAVES' OWN ROWS (audit TRASH-01, 2026-12-27: "a ruled
-   table with 12px acts at the far right and four type sizes") ═══ The
-   thread and its card (`ThreadDay`, `.waka-thread-row`), the acts in the
-   row's ⋯ (`.waka-rail-item`, the past chats' own), and three sizes: the
-   title as the saves sheet says its month, the saves at the reading size,
-   the day and the one quiet line at the small step. The ruled rows and
-   their two 12px verbs (`.waka-shelf-row`, `-acts`, `-back`, `-forget`)
-   are gone; `-ask` is the question's one line now. */
-.waka-shelf { display: flex; flex-direction: column; }
-.waka-shelf > .waka-shelf-kept { margin: 0 0 var(--sp-20); }
-.waka-shelf > .waka-over-status[role="alert"] { margin: 0 0 var(--sp-16); }
-/* The thread stands on the shelf's own gutter. */
-.waka-shelf .waka-days-thread { --days-gutter: 0px; }
-/* THE QUESTION AN UNRECOVERABLE ACT ASKS, under the card it is about: the
-   sheet's one line with words to press (`.waka-over-status`). */
-.waka-rail-item > .waka-shelf-ask { grid-area: 2 / 1; padding: var(--sp-10) var(--save-card-pad-x) 0; }
-/* A FINGER PRESSES THE CARD, which opens the same menu (`TrashRow`): where
-   nothing hovers the ⋯ is not drawn over the words, unless a keyboard is
-   on it. And the menu, a sheet from the foot there, lies over the page's
-   "<" (the head that holds it is a layer of 4). */
-@media (hover: none) {
-  .waka-shelf .waka-rail-item > .waka-row-acts > .waka-row-more:not(:focus-visible) { opacity: 0; pointer-events: none; }
-}
-.waka-shelf .waka-rail-item[data-reached] { z-index: 5; }
-
 /* ---------------------------------------------------------------------------
  * The walk between Now and Principles — see `CrossingCompanion`.
  *
@@ -6562,8 +6527,8 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 
 
 .waka-over--archive .waka-over-what { margin: 0; }
-.waka-restore-notice { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-8); font-size: var(--t-body); }
-.waka-restore-notice button { min-height: var(--sp-44); color: var(--ink); text-decoration: none; background: none; border: 0; font: inherit; cursor: pointer; }
+
+
 .waka-dock-making > .jar-source-status { position: absolute; bottom: calc(100% + var(--sp-8)); left: 0; right: 0; width: auto; max-width: none; margin: 0; padding: var(--sp-12) var(--sp-16); background: var(--paper); border: 1px solid var(--line); border-radius: var(--sp-12); font-size: var(--t-body); }
 
 /* Important settings text uses the reading register; fields keep the iOS-safe input size. */
@@ -7721,7 +7686,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   height: env(safe-area-inset-top); background: var(--days-ground);
 }
 /* Everything above and below the thread stands on the card's gutter. */
-.waka-days-card > :is(.waka-over-find, .waka-tabs, .waka-over-status, .waka-restore-notice, .waka-search-more, .waka-list.waka-shelf, .waka-days-focus),
+.waka-days-card > :is(.waka-over-find, .waka-tabs, .waka-over-status, .waka-search-more, .waka-days-focus),
 .waka-days-top:not(.waka-days-pin) > :is(.waka-over-find, .waka-tabs) {
   width: auto; max-width: none; margin-inline: var(--days-gutter);
 }
@@ -7747,35 +7712,11 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   --veil-fade: none;
 }
 
-/* In Trash the shelf's own head, with its "<", is what stays. */
-.waka-days-card > .waka-days-shelf-head {
-  position: sticky; top: env(safe-area-inset-top); z-index: 4;
-  padding: var(--page-top) var(--days-gutter) var(--sp-8); background: var(--days-ground);
-}
-/* Its box is the whole of it, padding and "<" together, so what scrolls
-   under it is covered (the head's own 44px height left the "<" hanging
-   below a 44px box once the padding was inside it). */
-.waka-days-card > .waka-days-shelf-head:is(.waka-surface-head, #waka-surface-head) { height: auto; }
-.waka-days-card > .waka-list.waka-shelf { margin-top: var(--sp-8); }
-/* ONE COLUMN, THE BAR'S (audit TRASH-01, 2026-12-27: "Back x440–484 y808
-   while content starts at x260"): Trash is one list of one kind of thing,
-   so it takes the bar's width, as the past chats do; its title, its rows
-   and its "<" share one centre line and one left edge. */
-.waka-over.waka-days-card:has(> .waka-days-shelf-head) { --days-column: var(--bar-width); --days-gutter: max(var(--sp-16), calc((100% - var(--days-column)) / 2)); }
-/* The title is said the way the saves sheet says its month and the past
-   chats say theirs: the same size, in ink, at the column's edge (it was a
-   small grey word centred over a column that starts at the left). */
-.waka-days-card > .waka-days-shelf-head > .waka-surface-title:is(.waka-surface-title, #waka-surface-head) {
-  grid-column: 1 / -1; grid-row: 1; justify-self: start; text-align: start; color: var(--ink);
-  font-size: clamp(18px, 1.5vw, 20px); letter-spacing: -0.01em;
-}
 /* AN EMPTY PLACE IS SAID ONCE, ON THE CENTRE LINE (audit SAV-05,
    2026-12-27), as the empty chats list says it (`chat.css`). */
 .waka-days-card > .waka-over-status.waka-over-empty { margin-block: auto; text-align: center; color: var(--ink-soft); font-size: var(--t-body); }
 /* and its one step stands under it, the bright word (2026-12-28) */
 .waka-over-status.waka-over-empty > button { display: block; margin: var(--sp-16) auto 0; }
-/* The list's last word, where a deleted save went (audit DEL-01). */
-.waka-days-card > .waka-days-trash { margin-top: var(--sp-8); margin-bottom: var(--sp-24); }
 .waka-days-focus {
   display: flex; align-items: baseline; gap: var(--sp-12); margin-top: var(--sp-28); margin-bottom: 0;
   font-size: clamp(13px, 1.1vw, 14px); color: var(--ink-label);
@@ -7961,8 +7902,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 /* ═══ A SAVE WITH NO WORDS SAYS WHAT IT IS (audit SAV-01, 2026-12-27: "a
    blank card in the saves list") ═══ A link, a recording, a file: its mark
    (the notepad's own, `HomeActionIcon`) and one line true of it, in the
-   row's reading voice; a link's host is the row's quiet second line. Trash
-   draws a deleted picture or file the same way (`TrashRow`). */
+   row's reading voice; a link's host is the row's quiet second line. */
 .waka-days-kept { display: flex; flex: 1 1 100%; align-items: flex-start; gap: var(--sp-10); min-width: 0; }
 .waka-days-kept-mark {
   flex: none; width: var(--sp-20); height: var(--sp-20); margin-top: var(--sp-2);
@@ -7982,7 +7922,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 .waka-over--chats .waka-days-thread { --days-gutter: 0px; }
 /* An earlier month, named once where it begins, on every width (the saves
    sheet says it so on a phone, and holds the month's name on a desk). */
-.waka-over--chats .waka-days-month-mark, .waka-shelf .waka-days-month-mark {
+.waka-over--chats .waka-days-month-mark {
   display: block; margin: 0; padding: var(--sp-8) 0 var(--sp-14);
   font-size: var(--t-ui); font-weight: 400; letter-spacing: 0.02em;
   color: color-mix(in srgb, var(--ink) 52%, transparent);
@@ -8026,13 +7966,18 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   padding: 0; border: 0; border-radius: var(--r-pill); background: none; cursor: pointer;
   color: color-mix(in srgb, var(--ink) 60%, transparent);
 }
+.waka-days-tools { display: flex; align-items: center; gap: var(--sp-16); }
+.waka-days-tools > .waka-days-find-open { margin: 0; }
+.waka-days-pin > .waka-days-tools { margin: calc(-1 * var(--sp-10)) calc(-1 * var(--sp-12)) calc(-1 * var(--sp-10)) 0; }
+.waka-days-tools > .waka-days-trash:is(:hover, :focus-visible) { color: var(--ink); outline: none; }
+.waka-days-tools > .waka-days-trash { min-height: var(--sp-44); padding: 0; border: 0; background: none; cursor: pointer; color: var(--muted); font-family: var(--waka-face); font-size: var(--t-ui); }
 /* On a desk it stands at the column's end on the month's own line
    (`--page-top`, 2026-12-28), as on a phone, and the field opens there. The
    two take no height of their own, so the month is the page's first line
    and does not move when the field opens; with tabs under them they do.
    MEASURED at 1440x900: search held a row of its own and the month began
    94px under the top. */
-.waka-days-top--held > .waka-days-find-open {
+.waka-days-top--held > .waka-days-tools {
   align-self: flex-end;
   margin: calc(var(--page-top) - var(--sp-10)) calc(var(--days-gutter) - var(--sp-12)) 0 0;
 }
@@ -8041,11 +7986,12 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 }
 /* the tags take the same line, up to the glyph or the open field */
 .waka-days-top--held:not(.waka-days-pin) > .waka-tabs { box-sizing: border-box; min-height: var(--sp-44); align-items: center; }
-.waka-days-top--held:not(.waka-days-pin) > .waka-days-find-open + .waka-tabs { margin-top: calc(-1 * var(--sp-44)); margin-inline-end: calc(var(--days-gutter) + var(--sp-44)); }
+.waka-days-top--held:not(.waka-days-pin) > .waka-days-tools + .waka-tabs { margin-top: calc(-1 * var(--sp-44)); margin-inline-end: calc(var(--days-gutter) + var(--sp-44)); }
+.waka-days-top--held:not(.waka-days-pin) > .waka-days-tools:has(> .waka-days-trash) + .waka-tabs { margin-inline-end: calc(var(--days-gutter) + 112px); }
 .waka-days-top--held:not(.waka-days-pin) > .waka-over-find + .waka-tabs { margin-top: calc(-1 * var(--sp-44) + var(--sp-2)); margin-inline-end: calc(var(--days-gutter) + min(320px, 50%) + var(--sp-16)); }
-.waka-days-top--held > .waka-days-find-open:last-child { margin-bottom: calc(var(--sp-10) - var(--page-top) - var(--sp-44)); }
+.waka-days-top--held > .waka-days-tools:last-child { margin-bottom: calc(var(--sp-10) - var(--page-top) - var(--sp-44)); }
 .waka-days-top--held:not(.waka-days-pin) > .waka-over-find:last-child { margin-bottom: calc(var(--sp-8) - var(--page-top) - var(--sp-40)); }
-.waka-days-focus + .waka-days-top--held > .waka-days-find-open { margin-top: var(--sp-10); }
+.waka-days-focus + .waka-days-top--held > .waka-days-tools { margin-top: var(--sp-10); }
 .waka-days-find-open > svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 .waka-days-find-open:is(:hover, :focus-visible) { color: var(--ink); outline: none; filter: var(--glow-glyph); }
 
@@ -8072,7 +8018,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
     --veil-fade: linear-gradient(180deg, black 82%, transparent);
   }
   .waka-days-pin > .waka-days-month-name { grid-area: 1 / 1; display: flex; align-items: center; min-height: 44px; }
-  .waka-days-pin > .waka-days-find-open { grid-area: 1 / 2; }
+  .waka-days-pin > .waka-days-tools { grid-area: 1 / 2; }
   .waka-days-pin > .waka-over-find { grid-area: 1 / 1 / 2 / -1; min-width: 0; min-height: 44px; margin: 0; border-radius: var(--sp-14); }
   .waka-days-pin > .waka-tabs { grid-column: 1 / -1; min-width: 0; }
   .waka-days-pin .waka-tabs { margin: 0; gap: var(--sp-6); }
