@@ -335,6 +335,20 @@ it('searches later chat messages literally and only within the selected profile'
   expect((await f.app.request('/conversations?q='+ 'a'.repeat(201))).status).toBe(400);
 });
 
+it('finds a chat by its words in any order and message, with any particle, the phrase as typed first',async()=>{
+  const f=await fixture(),other=await fixture(),later=randomUUID(),none=randomUUID();
+  await f.send('',{id:f.id,firstMessage:{id:randomUUID(),content:'가게 언제 열지 모르겠다'}});
+  await f.send('',{id:later,firstMessage:{id:randomUUID(),content:'월세를 계산했다'}});
+  await f.send(`/${later}/messages`,{id:randomUUID(),revision:1,content:'언제쯤 이면 될까'});
+  await f.send(`/${later}/messages`,{id:randomUUID(),revision:2,content:'작은 가게를 언제 열까'});
+  await f.send('',{id:none,firstMessage:{id:randomUUID(),content:'언제 쉬지'}});
+  await other.send('',{id:other.id,firstMessage:{id:randomUUID(),content:'남의 가게 언제'}});
+  await t.sql`UPDATE conversations SET updated_at=now()+interval '1 hour' WHERE id=${later}`;
+  const body=await(await f.app.request('/conversations?q='+encodeURIComponent('가게 언제'))).json() as any;
+  expect(body.conversations.map((row:any)=>[row.id,row.foundBy,row.match])).toEqual([[f.id,undefined,'가게 언제 열지 모르겠다'],[later,'words','작은 가게를 언제 열까']]);
+  expect((await(await f.app.request('/conversations?q='+encodeURIComponent('언제 가게%'))).json() as any).conversations).toEqual([]);
+});
+
 it('binds an owned application opening atomically without fabricating an assistant turn',async()=>{
   const f=await fixture(),other=await fixture(),words='I keep a reversible plan.',human='  That fits only this week.\nKeep my spacing.  ';
   const [artifact]=await t.sql`INSERT INTO top_of_minds(profile_id,version,status) VALUES(${f.profileId},1,'live') RETURNING id`;

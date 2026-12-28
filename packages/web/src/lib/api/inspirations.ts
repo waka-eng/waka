@@ -71,6 +71,11 @@ export interface ApiInspirationSummary {
   attachmentSummary: ApiAttachmentSummary[];
   /** Completed answers; offered-but-skipped questions do not mark this reflected. */
   reflectionCount: number;
+  /** In a search: made in the time it named, or found by its words apart. Absent
+      when the phrase itself was found, and on a list that is not a search. */
+  foundBy?: 'time' | 'words';
+  /** In a search: the part of a recording that was found. */
+  heard?: string;
 }
 
 /** One capture, opened: the full text and everything hanging off it. */
@@ -139,6 +144,9 @@ export interface UpdateInspirationRequest {
 export interface FetchInspirationsOptions extends ProfileScoped {
   includeCategories?: boolean;
   q?: string;
+  /** The stretches of time `q` names, and what it says beside them (`time-words.ts`). */
+  when?: string;
+  beside?: string;
   category?: string;
   limit?: number;
   /** Opaque, from a previous page's `nextCursor`. */
@@ -229,6 +237,7 @@ export async function fetchInspirationPage(
   const params = new URLSearchParams();
   if (options.profile) params.set("profile", options.profile);
   if (options.q) params.set("q", options.q);
+  if (options.q && options.when) { params.set("when", options.when); if (options.beside) params.set("beside", options.beside); }
   if (options.category) params.set("category", options.category);
   if (options.includeCategories) params.set("includeCategories", "true");
   if (typeof options.limit === "number") params.set("limit", String(options.limit));

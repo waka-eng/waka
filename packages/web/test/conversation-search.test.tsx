@@ -32,3 +32,8 @@ it('keeps recognizable titles with matching message snippets and ignores stale s
  await search('absent');await act(async()=>answer(3,[]));expect(host.textContent).toContain('No matches.');
  await search('');await act(async()=>answer(4,[row]));expect(calls[4]!.url).not.toContain('&q=');expect(host.textContent).toContain('Planning a walk');
 });
+it('the phrase as typed comes first, and a chat with only its words says so',async()=>{
+ await search('forest walk');
+ await act(async()=>answer(1,[{...row,id:'exact',preview:'Exact one',updatedAt:'2026-01-05T09:00:00Z'},{...row,id:'apart',preview:'Apart one',updatedAt:'2026-02-05T09:00:00Z',foundBy:'words'}] as never));
+ const text=host.textContent!;expect(text.indexOf('Exact one')).toBeLessThan(text.indexOf('Has all the words'));expect(text.indexOf('Has all the words')).toBeLessThan(text.indexOf('Apart one'));
+});

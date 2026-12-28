@@ -89,6 +89,8 @@ const ms = (iso: string | null | undefined): number => {
 export interface Inspiration {
   id: string;
   preview: string;
+  /** How a search found it, and the part of a recording it was found in. */
+  foundBy?: 'time' | 'words'; heard?: string;
   /**
    * Whether anything beyond this account can see it.
    *
@@ -287,9 +289,11 @@ export function toInspiration(row: {
   attachmentSummary: ApiAttachmentSummary[];
   reflectionCount: number;
   category?: string | null;
+  foundBy?: 'time' | 'words'; heard?: string;
 }): Inspiration {
   return {
     id: row.id,
+    ...(row.foundBy ? { foundBy: row.foundBy } : {}), ...(row.heard ? { heard: row.heard } : {}),
     preview: inspirationPreview(row.textPreview, row.attachmentSummary),
     /* absent means private: an older payload must never read as published */
     isPublic: row.visibility === "public",
