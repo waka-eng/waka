@@ -131,6 +131,8 @@ export const conversationReplyRequests=pgTable('conversation_reply_requests',{
   references:jsonb('references').$type<ConversationReference[]>().notNull().default(sql`'[]'::jsonb`),
   contextSources:jsonb('context_sources').$type<ConversationReference[]>(),
   followUpQuestion:text('follow_up_question'),failureCode:text('failure_code'),
+  /** What the PERSON might ask next, under a reply that asks them nothing (0137, 2026-12-28). */
+  nextAsks:jsonb('next_asks').$type<string[]>(),
   createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow(),
   dispatchedAt:timestamp('dispatched_at',{withTimezone:true}),finishedAt:timestamp('finished_at',{withTimezone:true}),
   retrievalDispatchedAt:timestamp('retrieval_dispatched_at',{withTimezone:true}),

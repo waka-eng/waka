@@ -25,7 +25,7 @@ import {fileURLToPath} from 'node:url';
 import {createRoot,type Root} from 'react-dom/client';
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {ConversationPanel} from '../src/components/ConversationPanel';
-import {createConversation,fetchConversation,fetchConversationReply,listConversations,openConversationWithQuestion,prepareConversationOpening,type ApiConversation,type ConversationReplyState} from '../src/lib/api/conversations';
+import {createConversation,fetchConversation,fetchConversationReply,listConversations,openConversationWithQuestion,prepareConversationOpening,saveConversationMessage,type ApiConversation,type ConversationReplyState} from '../src/lib/api/conversations';
 import {ApiError} from '../src/lib/api/http';
 import {chatOnSubject,forgetChat,forgetChatSubjects,noteChatOn} from '../src/lib/chat-subjects';
 import {ReadingBubbleText} from '../src/components/ReadingBubbleText';
@@ -255,6 +255,8 @@ describe('a new chat opens on something WAKA brings',()=>{
   it('the questions stand on the person’s side in the bar’s column, big enough for a thumb',()=>{
     expect(rule('.chat-page[data-paper] .chat-asks')).toMatch(/align-items: flex-end[^}]*width: var\(--bar-width\)/);
     expect(rule('.chat-page[data-paper] .chat-ask')).toContain('min-height: var(--sp-44)');
+    /* What can be said is an outline; what was saved is a filled card. */
+    expect(rule('.chat-page[data-paper] .chat-ask')).toContain('background: transparent');
     for(const key of ['worldAsksLabel','worldAnotherThought','worldKeepTalking'] as const){expect(ko[key]).toBeTruthy();expect(en[key]).toBeTruthy();}
   });
 });
@@ -269,4 +271,24 @@ describe('until the person speaks, WAKA is saying the line (2026-12-28)',()=>{
     expect(panelSource).toMatch(/const unsaid=!id&&!conversation&&!saying&&!sending/);
     expect(panelSource).toMatch(/subjectText&&unsaid\?<header className="chat-subject" data-unsaid="1"[\s\S]{0,260}chat-creature-says/);
   });
+});
+
+/* FOUNDER, 2026-12-28, of the screen after a pressed question: "그 이후 경험도 이상함". */
+describe('the way on under a reply',()=>{
+  const NEXT=['What did the smaller one change?','Could that be the plan next time?'];
+  const reply=(over:object={})=>{const base={profileId:scope.profileId,conversationId:'c-next',createdAt:'2026-12-28T00:00:00Z'};
+    return {...stored,id:'c-next',revision:2,opening:undefined,messages:[{...base,id:'m1',position:1,role:'user',content:'Which one?'},{...base,id:'m2',position:2,role:'assistant',content:'The smaller one.',citations:[],nextAsks:NEXT,...over}]} as unknown as ApiConversation;};
+  const show=async(over?:object)=>{stored=reply(over);await act(async()=>root.render(<ConversationPanel scope={scope} id="c-next" locale="en-US" initialConversation={stored} onChoose={choose} onOpenSave={openSave}/>));await tick(0);await tick(0);};
+  it('stands the reply’s own next questions over the bar, and they leave once the person writes',async()=>{
+    await show();expect(asked()).toEqual(NEXT);
+    await type('my own words');expect(asked()).toEqual([]);
+  });
+  it('says a pressed one as the person’s next message, once',async()=>{
+    vi.mocked(saveConversationMessage).mockImplementation(()=>new Promise(()=>undefined));
+    await show();await act(async()=>host.querySelectorAll<HTMLButtonElement>('.chat-ask')[0]!.click());await tick(0);await tick(0);
+    expect(saveConversationMessage).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(vi.mocked(saveConversationMessage).mock.calls[0])).toContain(NEXT[0]);
+    expect(asked()).toEqual([]);
+  });
+  it('draws nothing under a reply that brought none',async()=>{await show({nextAsks:[]});expect(asked()).toEqual([]);});
 });
