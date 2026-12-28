@@ -31,6 +31,7 @@ import {
 import { getDb } from "../lib/db.js";
 import { cohortsAvailable } from "../lib/cohorts.js";
 import type { AuthEnv } from "../lib/middleware.js";
+import { together } from "../lib/together.js";
 import { recordOperationalFault } from "../lib/operational-fault.js";
 import type { AuthenticatedSession } from "../lib/session.js";
 import { standingKey } from "../lib/mcp-reads.js";
@@ -276,11 +277,10 @@ export function registerCaptureRoutes(
               .returning(reflectionSelection)
           : [];
 
-        const processing = await requestSignalDerivation({ profileId: target.profileId, inspirationId: inserted.id,
-          reason: "created" }, tx);
+        const derive = () => requestSignalDerivation({ profileId: target.profileId, inspirationId: inserted.id, reason: "created" }, tx);
         /* Before any reading exists, a save with words asks for a hunch
            (insight goal, phase 3); an agent's own observation does not. */
-        if (parsed.data.text && source === "app" && !session.guest) await enqueueHunchAfterSave(target.profileId, tx);
+        const hunch = async () => { if (parsed.data.text && source === "app" && !session.guest) await enqueueHunchAfterSave(target.profileId, tx); };
         /* And the creature says one line back about it (founder,
            2026-11-28), in the same commit so the worker can start at once.
            A save with something still to be read (a picture, a link, a
@@ -292,11 +292,14 @@ export function registerCaptureRoutes(
            in) never get one, and nothing after a read can start one this
            did not decide on. */
         const personAtApp = !session.keyScoped && session.profile.type === "human";
-        if (personAtApp && source === "app" && target.profileId === session.profile.id && (allowance?.reaction ?? true)) {
+        const react = async () => {
+          if (!personAtApp || source !== "app" || target.profileId !== session.profile.id || !(allowance?.reaction ?? true)) return;
           const reading = insertedAttachments.some((row) => row.enrichmentStatus === "pending");
           if (reading) await enqueueSaveReaction(target.profileId, inserted.id, tx, { waitingForRead: true });
           else if (parsed.data.text.trim()) await enqueueSaveReaction(target.profileId, inserted.id, tx);
-        }
+        };
+        /* Three asks of the queue about the one save, none needing another. */
+        const [processing] = await together(derive, hunch, react);
         const saved={inspirationId:inserted.id,reflectionId:null,processing:processing.receipt};
         return {...saved,response:origin?await readSavedInspiration(tx,target.profileId,saved):{inspiration:{...serializeInspirationDetail(inserted,{attachments:insertedAttachments.map(serializeAttachment),reflections:insertedReflections}),conversationOrigin:null},processing:processing.receipt}};
       }, (tx, saved) => readSavedInspiration(tx, target.profileId, saved));
@@ -325,11 +328,10 @@ export function registerCaptureRoutes(
     }
 
     /* Tonight's line (goal the-week-comes-home, F1). After the commit and on
-       its own: it can never cost anyone a save. */
-    if (cohortsAvailable()) {
-      try { await enqueueTonightLine(target.profileId); } catch { recordOperationalFault('maintenance'); }
-    }
-    await wakeCommittedBackgroundJobs();
+       its own: it can never cost anyone a save, nor keep the worker from
+       starting on what was just saved. */
+    await Promise.all([wakeCommittedBackgroundJobs(), cohortsAvailable()
+      ? enqueueTonightLine(target.profileId).catch(() => { recordOperationalFault('maintenance'); }) : null]);
 
     return c.json({ ...persisted.response, ...(persisted.saveRequest ? { saveRequest: persisted.saveRequest } : {}) }, persisted.replayed ? 200 : 201);
   });

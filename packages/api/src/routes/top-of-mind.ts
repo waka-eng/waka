@@ -20,7 +20,7 @@
 
 import { openingSubjectHash, readStandingOpenings, standingChatFor, type ServedOpening } from "../lib/chat-openings.js";
 import { recordConsultation } from "../lib/consultations.js";
-import { and, asc, desc, eq, inArray, sql, getTableColumns } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql, getTableColumns, type SQL } from "drizzle-orm";
 import { Hono, type MiddlewareHandler } from "hono";
 import { z } from "zod";
 
@@ -40,6 +40,7 @@ import { projectPersonalEntries } from "../lib/personal-output.js";
 import { readGenerationRevision } from "../lib/generation-revision.js";
 import { acquireTopOfMindArtifactLock } from "../lib/top-of-mind-family-lock.js";
 import { validationDetails } from "../lib/validation.js";
+import { together } from "../lib/together.js";
 import { hiddenLineIds } from "../lib/hidden-lines.js";
 import { askForHiddenLineRewrite } from "../lib/hidden-line-rewrite.js";
 import { safeErrorDiagnostic } from "../lib/error-diagnostics.js";
@@ -174,22 +175,26 @@ async function loadEntries(
   topOfMindId: string,
   includeDismissed: boolean,
   includeWithheld = false,
+  /** The artifact's own rows, when the caller read them in its first trip. */
+  rows?: Array<typeof topOfMindEntries.$inferSelect>,
 ): Promise<{ entries: TopOfMindEntryView[]; supportChanged: boolean }> {
-  const entryRows = await db
-    .select()
-    .from(topOfMindEntries)
-    .where(eq(topOfMindEntries.topOfMindId, topOfMindId))
-    .orderBy(asc(topOfMindEntries.sortOrder));
+  const entryRows = rows ?? await entriesOf(db, topOfMindId);
 
   const selected = includeDismissed
     ? entryRows
     : entryRows.filter((row) => row.dismissedAt === null);
-  const projected = await projectPersonalEntries(db, profileId, selected, includeWithheld,true);
+  /* Asked of every line here at once, whether or not it ends up said: which
+     still stand, which are hidden, and what a press on each opens. */
+  const subjects = selected.map((row) => ({ kind: "top_of_mind_entry" as const, id: row.id, text: row.body }));
+  const [projected, hidden, openings, chats] = await together(
+    () => projectPersonalEntries(db, profileId, selected, includeWithheld, true),
+    () => includeWithheld ? new Set<string>() : hiddenLineIds(db, profileId, selected),
+    () => readStandingOpenings(db, profileId, subjects.map((row) => openingSubjectHash(row.kind, row.id, row.text))),
+    () => standingChatFor(db, profileId, subjects));
   /* A line WAKA wrote under the old rule, or with an English word left in
      its Korean, is not said (`hidden-lines.ts`, founder 2026-12-28); the next
      reading replaces it. Nothing is deleted, and a line the person kept,
      rewrote or said yes to is theirs. */
-  const hidden = includeWithheld ? new Set<string>() : await hiddenLineIds(db, profileId, projected.entries);
   const visible = projected.entries.filter((row) => !hidden.has(row.id));
   if (visible.length === 0) return { entries: [], supportChanged: projected.supportChanged };
 
@@ -234,9 +239,6 @@ async function loadEntries(
      알았는데 아니라 좀 놀랐도"): their next questions, written ahead, and the
      chat that already stands on it, so home decides at the press with
      nothing to ask. Two reads for the whole reading. */
-  const subjects = visible.map((row) => ({ kind: "top_of_mind_entry" as const, id: row.id, text: row.body }));
-  const openings = await readStandingOpenings(db, profileId, subjects.map((row) => openingSubjectHash(row.kind, row.id, row.text)));
-  const chats = await standingChatFor(db, profileId, subjects);
   const openingFor = (row: { id: string; body: string }) => { const found = openings.find((opening) => opening.subjectHash === openingSubjectHash("top_of_mind_entry", row.id, row.body)); return found ? { id: found.id, asks: found.asks } : null; };
 
   return { supportChanged: projected.supportChanged, entries: visible.map((row) => ({
@@ -258,6 +260,9 @@ async function loadEntries(
   })) };
 }
 
+const entriesOf = (db: WakaDb | WakaTx, topOfMindId: string | SQL) => db.select().from(topOfMindEntries)
+  .where(eq(topOfMindEntries.topOfMindId, topOfMindId)).orderBy(asc(topOfMindEntries.sortOrder));
+
 export async function getLiveTopOfMind(
   db: WakaDb,
   input: { profileId: string; includeDismissed?: boolean },
@@ -273,9 +278,13 @@ async function readProfileArtifact(db: WakaDb, input: { profileId: string; artif
   // The token and its projected data must come from one snapshot. Stamping
   // an old projection with a newer token would defeat client stale-read guards.
   return db.transaction(async (tx) => {
-  const revision = await readGenerationRevision(tx, { profileId: input.profileId });
-  if (!revision) return null;
-  const [artifact] = await tx
+  const which = and(eq(topOfMinds.profileId, input.profileId), input.artifactId
+    ? eq(topOfMinds.id, input.artifactId) : eq(topOfMinds.status, "live"));
+  /* One trip opens the snapshot and reads the reading and its lines from it. */
+  const [, revision, [artifact], entryRows] = await together(
+    () => tx.setTransaction({ isolationLevel: "repeatable read", accessMode: "read only" }),
+    () => readGenerationRevision(tx, { profileId: input.profileId }),
+    () => tx
     .select({ ...getTableColumns(topOfMinds), contentUpdatedAt: sql<string>`greatest(
       coalesce((SELECT max(v.created_at) FROM top_of_minds v WHERE v.profile_id=top_of_minds.profile_id
         AND v.created_at<=top_of_minds.created_at AND v.reason::text<>'no_change'), top_of_minds.created_at),
@@ -283,10 +292,10 @@ async function readProfileArtifact(db: WakaDb, input: { profileId: string; artif
         FROM top_of_mind_entries e JOIN top_of_minds v ON v.id=e.top_of_mind_id
         WHERE v.profile_id=top_of_minds.profile_id AND v.created_at<=top_of_minds.created_at))::text` })
     .from(topOfMinds)
-    .where(and(eq(topOfMinds.profileId, input.profileId), input.artifactId
-      ? eq(topOfMinds.id, input.artifactId) : eq(topOfMinds.status, "live")))
-    .limit(1);
-  if (!artifact) return null;
+    .where(which)
+    .limit(1),
+    () => entriesOf(tx, sql`(${tx.select({ id: topOfMinds.id }).from(topOfMinds).where(which).limit(1)})`));
+  if (!revision || !artifact) return null;
 
   return {
     id: artifact.id,
@@ -296,9 +305,9 @@ async function readProfileArtifact(db: WakaDb, input: { profileId: string; artif
     contentUpdatedAt: new Date(artifact.contentUpdatedAt ?? artifact.createdAt).toISOString(),
     profileId: input.profileId,
     generationRevision: revision.revision.toString(),
-    ...await loadEntries(tx, input.profileId, artifact.id, input.includeDismissed === true),
+    ...await loadEntries(tx, input.profileId, artifact.id, input.includeDismissed === true, false, entryRows),
   };
-  }, { isolationLevel: "repeatable read", accessMode: "read only" });
+  });
 }
 
 export async function listTopOfMindVersions(
@@ -512,7 +521,7 @@ export function createTopOfMindRoutes(
     });
     /* the read side answers for itself — the version served is the receipt,
        and "nothing synthesized yet" is a serve worth recording too */
-    await recordConsultation(db, {
+    const receipt = () => recordConsultation(db, {
       profileId: scope.profileId,
       session: c.get("session"),
       surface: "top_of_mind",
@@ -524,11 +533,9 @@ export function createTopOfMindRoutes(
        of the read. Awaited: the process may freeze once this responds. */
     const session = c.get("session");
     const theirOwn = session.profile.type === "human" && !session.keyScoped && !session.guest && scope.profileId === session.profile.id;
-    if (topOfMind && theirOwn) {
-      await (deps.askForRewrite ?? askForHiddenLineRewrite)(db, scope.profileId).catch((error: unknown) => {
-        console.warn("[top-of-mind] rewrite of a hidden line not asked for", { profileId: scope.profileId, error: safeErrorDiagnostic(error) });
-      });
-    }
+    await together(receipt, () => topOfMind && theirOwn ? (deps.askForRewrite ?? askForHiddenLineRewrite)(db, scope.profileId).catch((error: unknown) => {
+      console.warn("[top-of-mind] rewrite of a hidden line not asked for", { profileId: scope.profileId, error: safeErrorDiagnostic(error) });
+    }) : null);
     // Null rather than an empty artifact: "nothing has been synthesized yet"
     // is a different state from "the synthesis found nothing to say", and a
     // reader deserves to be able to tell them apart.

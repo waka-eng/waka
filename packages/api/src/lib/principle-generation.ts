@@ -16,6 +16,7 @@
  * qualification tests: docs/generation.md; phases: docs/goals/principles.md.
  */
 
+import { together } from './together.js';
 import { and, asc, desc, eq, getTableColumns, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { readTrajectory } from './signal-trajectory.js';
 import { countStances, readAmbition } from './save-stance.js';
@@ -339,15 +340,15 @@ export interface PrincipleGenerationDependencies {
 /** Prefer the established active-signal/reading bar. Only an unserved human
  * profile may use the first-Principle evidence, with direct owned origins. */
 export async function loadPrincipleMaterial(db: WakaDb | WakaTx, profileId: string, now = new Date()) {
-  const [profile] = await db.select({ preferredLocale:profiles.preferredLocale,type:profiles.type,accountId:profiles.accountId,
+  const [[profile],held] = await together(()=>db.select({ preferredLocale:profiles.preferredLocale,type:profiles.type,accountId:profiles.accountId,
     history:profilePrincipleHistory.profileId,firstPrincipleId:profilePrincipleHistory.firstPrincipleId,
     deedMints:profilePrincipleHistory.deedMints,deedOpen:deedPrincipleOpen(sql`${profiles.id}`) })
     .from(profiles).leftJoin(profilePrincipleHistory,eq(profilePrincipleHistory.profileId,profiles.id))
-    .where(eq(profiles.id,profileId)).limit(1);
-  const groupProfile=profile?.type==='group';
-  const activeSignals=groupProfile?[]:await db.select({ id:signals.id,statement:signals.statement,
+    .where(eq(profiles.id,profileId)).limit(1),
+  ()=>db.select({ id:signals.id,statement:signals.statement,
     lastEvidenceAt:signals.lastEvidenceAt, updatedAt:signals.updatedAt })
-    .from(signals).where(and(eq(signals.profileId,profileId),eq(signals.status,'active'),personalSignalReadable(profileId)));
+    .from(signals).where(and(eq(signals.profileId,profileId),eq(signals.status,'active'),personalSignalReadable(profileId))));
+  const groupProfile=profile?.type==='group',activeSignals=groupProfile?[]:held;
   const evidence=await loadCitationEvidence(db,profileId,activeSignals);
   const ordinary=computeCitationEligibility([...evidence.values()],now);
   const firstSignals: Array<FirstPrincipleSignal & { statement:string;lastEvidenceAt:Date|null }> = [];
