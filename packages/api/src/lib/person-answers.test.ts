@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { buildTopOfMindSynthesisRequest } from '../queue/gemini.js';
 import { chooseCollision, scoreCollision, COLLISION_RECENT_LEADS, type CollisionSave } from './lead-collision.js';
 import type { TopOfMindSynthesisInput } from './model-provider.js';
-import { paraphrasesRefusedLine, renderPersonAnswers, ANSWER_GATE_LINES, ANSWER_LINE_CHARS, ANSWER_PROMPT_LINES, ANSWER_WINDOW_DAYS,
+import { isTheSameSentence, paraphrasesRefusedLine, renderPersonAnswers, ANSWER_GATE_LINES, ANSWER_LINE_CHARS, ANSWER_PROMPT_LINES, ANSWER_WINDOW_DAYS,
   COLLISION_REFUSED_SAVE_WEIGHT, REFUSED_PARAPHRASE_MIN_OVERLAP, REFUSED_PARAPHRASE_MIN_SHARED, SELECTION_REFUSED_LINE_MULTIPLIER } from './person-answers.js';
 import { computeSelectionScore, SELECTION_DISPUTED_MULTIPLIER } from './top-of-mind-synthesis.js';
 
@@ -146,4 +146,13 @@ describe('2. what the writer is shown', () => {
     // The lead's earlier wordings keep their own bound.
     expect(COLLISION_RECENT_LEADS).toBe(3);
   });
+});
+
+it('knows the same sentence in another ending, and not one that denies it or adds to it (`isTheSameSentence`)', () => {
+  const refused = ['틀린 자리에서 오히려 사람들과 가까워진다.'];
+  expect(isTheSameSentence('틀린 자리에서 오히려 사람들과 가까워져요.', refused)).toBe(true);
+  expect(isTheSameSentence('틀린 자리에서 오히려 사람들과 가까워지지 않아요.', refused)).toBe(false);
+  expect(isTheSameSentence('합주실도 공연장도, 틀린 자리에서 오히려 사람들과 가까워져요.', refused)).toBe(false);
+  expect(isTheSameSentence('You never share early drafts with strangers.', ['You share early drafts with strangers'])).toBe(false);
+  expect(isTheSameSentence('Go on.', ['go on'])).toBe(true);
 });

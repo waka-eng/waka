@@ -10,6 +10,8 @@
  * when nobody has touched it and either
  *   it left another language's word in its sentence (`leavesForeignWord`), or
  *   it points at a thing it never named (`pointsAtNothing`), or
+ *   it is the sentence of a pattern they said no to (`isTheSameSentence`;
+ *   2026-12-28), until a yes to that pattern, or
  *   the same words already stood in a version written before the bar, unless
  *   the person's latest answer to those words is a yes.
  * By its words and not by its version's date: a run that writes nothing new
@@ -23,7 +25,8 @@ import { and, eq, inArray, isNull, lt } from 'drizzle-orm';
 import { topOfMindEntries, topOfMinds } from '../db/index.js';
 import type { getDb } from './db.js';
 import { LINE_BAR_SINCE, leavesForeignWord, pointsAtNothing } from './line-bar.js';
-import { answerLineKey, loadPersonAnswers } from './person-answers.js';
+import { answerLineKey, isTheSameSentence, loadPersonAnswers } from './person-answers.js';
+import { refusedStatements } from './signal-refusal.js';
 
 type Db = Pick<ReturnType<typeof getDb>, 'select'>;
 
@@ -36,6 +39,8 @@ const EVER = new Date(0);
 export async function hiddenLineIds(db: Db, profileId: string, rows: readonly LineForHiding[], now = new Date()): Promise<ReadonlySet<string>> {
   const open = rows.filter(row => row.lockedAt === null && row.pinnedAt === null && row.dismissedAt === null);
   const hidden = new Set(open.filter(row => leavesForeignWord(row.body) || pointsAtNothing(row.body)).map(row => row.id));
+  const refused = open.length ? await refusedStatements(db, profileId) : [];
+  if (refused.length) for (const row of open) if (isTheSameSentence(row.body, refused)) hidden.add(row.id);
   if (now.getTime() < LINE_BAR_SINCE.getTime()) return hidden;
   const unjudged = open.filter(row => !hidden.has(row.id));
   if (!unjudged.length) return hidden;

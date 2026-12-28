@@ -371,6 +371,7 @@ function feedbackFor(code: string, locale: SupportedLocale): string {
     case 'unresolved_conflict': return 'A contested signal may appear only in a tension that cites both of its sides.';
     case 'human_choice': return 'Do not repeat wording the person dismissed or already kept.';
     case 'refused_line': return 'This says again, in other words, a line the person said no to. Write about something else these saves show, with different details; never a paraphrase of a refused line.';
+    case 'their_words': return 'This only hands the person their own correction back. Keep what they said as the truth, and say what these saves show because of it.';
     case 'already_said': return 'This is, word for word, a line already said to this person lately. Say something these saves show that has not been said, with different details.';
     case 'language': return `Write every body, belief and prompt in natural ${language}.`;
     case 'single_source': return 'Connect at least two different saves in each entry; signals from one save count as one.';

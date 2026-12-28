@@ -11,22 +11,35 @@ const hostOf = (address: string) => { try { return new URL(/^www\./i.test(addres
  * and it is said as written. Null when there is nothing better than the text.
  */
 export function onlyLinkTitle(text: string, attachments: readonly Pick<ApiAttachmentSummary, 'type' | 'label'>[]): string | null {
-  const hosts = (text.match(ADDRESS) ?? []).map(hostOf);
-  if (!hosts.length || /[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(text.replace(ADDRESS, ''))) return null;
+  const hosts = onlyHosts(text);
+  if (!hosts) return null;
   const bare = (name: string) => name.replace(/^www\./i, '').toLowerCase();
-  return attachments.filter(item => item.type === 'link').map(item => item.label.trim())
-    .find(label => label && !/^https?:\/\//i.test(label) && !hosts.some(host => bare(host) === bare(label))) ?? null;
+  return linkLabels(attachments).find(label => !hosts.some(host => bare(host) === bare(label))) ?? null;
 }
+const linkLabels = (attachments: readonly Pick<ApiAttachmentSummary, 'type' | 'label'>[]) => attachments.filter(item => item.type === 'link')
+  .map(item => item.label.trim()).filter(label => label && !/^https?:\/\//i.test(label));
+/** The sites of a text that is addresses and nothing they said; null when they said anything. */
+const onlyHosts = (text: string) => {
+  const hosts = (text.match(ADDRESS) ?? []).map(hostOf);
+  return hosts.length && !/[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(text.replace(ADDRESS, '')) ? hosts : null;
+};
+
+/** The same for a text whose attachments may not be here: its title, else its site, never the address. */
+export const linkCalls = (text: string, attachments: readonly Pick<ApiAttachmentSummary, 'type' | 'label'>[] = []) =>
+  onlyLinkTitle(text, attachments) ?? (onlyHosts(text) ? linkLabels(attachments)[0] ?? onlyHosts(text)![0]?.replace(/^www\./i, '') : null) ?? text;
 
 /** THE STORED NAME, NEVER THE DRAWN ONE (2026-12-28): this label is English
  * on purpose. It is written into loaded rows and compared against
  * (`onlyAttachments`), so it must not change when the language does. A place
  * that DRAWS it goes through `shownPreview` below.
  *
+ * A LINK THAT NEVER SAID ITS TITLE IS ITS SITE (2026-12-28), as one saved
+ * with no text always was: a list row stood as the whole address.
+ *
  * A readable label when the author saved media without a note. Never turn
  * filenames, object keys or model descriptions into the person's own words. */
 export function inspirationPreview(text: string, attachments: Pick<ApiAttachmentSummary, 'type' | 'label'>[] = []) {
-  if (text.trim()) return onlyLinkTitle(text, attachments) ?? text;
+  if (text.trim()) return onlyLinkTitle(text, attachments) ?? (onlyHosts(text) ? linkLabels(attachments)[0] : null) ?? text;
   const counts = {image:0,audio:0,link:0,file:0};
   for (const item of attachments) counts[item.type] += 1;
   if (attachments.length === 1 && attachments[0]?.type === 'link') {

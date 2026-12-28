@@ -34,6 +34,8 @@
  */
 import { and, eq, sql } from 'drizzle-orm';
 
+import { principleOnRefusedSignal } from './signal-refusal.js';
+
 import { groupPrinciples } from '../db/index.js';
 import { cohortsAvailable } from './cohorts.js';
 import type { getDb } from './db.js';
@@ -52,8 +54,9 @@ export function sharedPrinciplesAvailable(env: Record<string, string | undefined
 }
 
 /* A sentence the person holds and has not disputed: said yes to, put in
-   their own words, or declared. A question still asked of them is not one. */
-const holdable = sql`(p.held_since IS NOT NULL OR p.locked_at IS NOT NULL OR p.origin = 'declared') AND p.state <> 'contested'`;
+   their own words, or declared. A question still asked of them is not one, and
+   neither is WAKA's sentence once they said no to a pattern under it. */
+const holdable = sql`(p.locked_at IS NOT NULL OR p.origin = 'declared' OR (p.held_since IS NOT NULL AND NOT ${principleOnRefusedSignal('p')})) AND p.state <> 'contested'`;
 
 export type ShareOutcome = 'ok' | 'missing' | 'changed';
 

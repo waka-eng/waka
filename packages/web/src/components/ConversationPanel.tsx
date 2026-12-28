@@ -103,7 +103,7 @@ import {dictationAvailable,useDictation} from '../lib/use-dictation';
 import {ApiError,fetchPrinciples,type ApiPrinciple} from '../lib/api';
 import {createInspiration} from '../lib/api/inspirations';
 import {t,type SupportedLocale} from '../lib/locales';
-import {readConversationDrafts,storeConversationDraft,clearConversationDraft,type ConversationDraft as Draft,type ConversationDraftAttachment,type StoredConversationDraft} from '../lib/conversation-drafts';
+import {readConversationDrafts,leftUnsent,storeConversationDraft,clearConversationDraft,type ConversationDraft as Draft,type ConversationDraftAttachment,type StoredConversationDraft} from '../lib/conversation-drafts';
 import {clearDraftLineage,recordDraftStored} from '../lib/draft-lineage';
 import {NoteBarAttach} from './NoteBar';
 import {ChatBar} from './ChatBar';
@@ -188,7 +188,10 @@ type ConversationPanelProps={scope:ProfileStorageScope;id:string|null;initialPri
     /** What the person might ask next about the line, to press (2026-12-28). */
     asks?:readonly string[];
     /** The one already pressed under the line on home: said at once. */
-    say?:string};
+    say?:string;
+    /** They asked for more of what WAKA said, and no question was in sight: WAKA
+        speaks first, and nothing is said for them (2026-12-28). */
+    goesOn?:boolean};
 };
 const selectionFor=(props:ConversationPanelProps)=>props.opener?.selection??(props.opener?.inspirationId?{locale:props.locale,text:props.opener.quote??'',source:{kind:'inspiration' as const,id:props.opener.inspirationId}}:props.opener?.ask?{locale:props.locale,text:props.opener.ask}:undefined);
 const noBack=()=>undefined;
@@ -197,6 +200,10 @@ export function ConversationPanel(props:ConversationPanelProps){
      to carry the gesture is gone, so the panel listens for it itself. */
   useNativeBack(props.onClose??noBack,props.onClose?props.gesture??null:null);
   const selection=selectionFor(props),identity=JSON.stringify(selection??null);
+  /* A NEW CHAT OPENED WITH NOTHING TO OPEN ON, BUT WITH WORDS LEFT UNSENT
+     (2026-12-28; a reload, or the phone closed the app): it is those words,
+     and the thought they answer. Read once, so sending them moves nothing. */
+  const [left]=useState(()=>!props.id&&!selection?leftUnsent(props.scope,props.initialPrincipleId):null);
   const [journal,setJournal]=useState<{identity:string;key:string}|null>(null),[journalFailed,setJournalFailed]=useState(false);
   useEffect(()=>{let active=true;setJournalFailed(false);if(!props.id&&selection)void openingJournal(selection).then(key=>{if(active)setJournal({identity,key});},()=>{if(active)setJournalFailed(true);});return()=>{active=false;};},[props.scope.accountId,props.scope.profileId,props.id,identity]);
   /* A line's or a save's key is its own identity, known at once: the page
@@ -209,15 +216,16 @@ export function ConversationPanel(props:ConversationPanelProps){
       :<div className="chat-waiting chat-waiting--open" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span><span className="sr-only">{t(props.locale,'worldChatLoading')}</span></div>}
     {/* Its way out while the opening is read, or when it cannot be. */}
     {props.onClose?<footer className="chat-composer"><ChatBar locale={props.locale} onBack={props.onClose}/></footer>:null}</div></section>;
-  const key=props.id??(selection?instant??journal!.key:`new:${props.initialPrincipleId??'general'}`);
-  return <ConversationPanelBody {...props} key={`${props.scope.accountId}:${props.scope.profileId}:${key}`} journal={key}/>;
+  const plain=`new:${props.initialPrincipleId??'general'}`,key=props.id??(selection?instant??journal!.key:left?.journal??plain);
+  return <ConversationPanelBody {...props} resumes={Boolean(left)&&!props.id&&!selection} key={`${props.scope.accountId}:${props.scope.profileId}:${key}`} journal={key}/>;
 }
-function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,locale,onChoose,onCreated,onHistory,onClose,onPastChats,onAnother,onOpenSave,onOpenDrawn,opener:requestedOpener,journal:boundJournal}:ConversationPanelProps&{journal:string}){
+function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,locale,onChoose,onCreated,onHistory,onClose,onPastChats,onAnother,onOpenSave,onOpenDrawn,opener:requestedOpener,journal:boundJournal,resumes=false}:ConversationPanelProps&{journal:string;/** It opens on words left unsent: their draft names what they answer. */resumes?:boolean}){
   /* THE MIC AND THE ATTACH TOOLS LIVE IN THIS PANEL'S OWN NOTE BAR (`NoteBar`,
      2026-11-08): the page's bar no longer lends them a slot. */
   const selection=selectionFor({scope,id,locale,onChoose,opener:requestedOpener});
   const journal=boundJournal;
-  const [openingView,setOpeningView]=useState<ConversationOpeningView|null>(null),[openingBusy,setOpeningBusy]=useState(Boolean(!id&&selection)),[openingFailed,setOpeningFailed]=useState(false),[openingReadFailed,setOpeningReadFailed]=useState(false),[openingAttempt]=useState(0);
+  const [openingView,setOpeningView]=useState<ConversationOpeningView|null>(null),[openingBusy,setOpeningBusy]=useState(Boolean(!id&&(selection||resumes))),[openingFailed,setOpeningFailed]=useState(false),[openingReadFailed,setOpeningReadFailed]=useState(false),[openingAttempt]=useState(0);
+  const openingViewRef=useRef(openingView);openingViewRef.current=openingView;
   const initial=initialConversation?.id===id&&initialConversation.profileId===scope.profileId?initialConversation:null;
   /* What the press already asked for (`lib/opening-ahead.ts`), taken once. */
   const [ahead]=useState(()=>id?null:takeAhead(scope.profileId,selection));
@@ -343,7 +351,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
     if(pending?.pending&&next.messages.some(message=>message.id===pending.id)){
       try{if(receipt.current){clearConversationDraft(receipt.current);clearDraftLineage(scope,receipt.current.key);}}catch{setStorageFailed(true);}
       receipt.current=undefined;draftRef.current=null;setDraft(null);setError(null);
-      if(!id){const about=requestedOpener?.selection?.source;if(about)noteChatOn(scope.profileId,about.kind==='top_of_mind_entry'||about.kind==='inspiration'&&about.hunch?requestedOpener!.selection!.text:about.id,next.id);onCreated?.(next);onChoose(next.id);}
+      if(!id){const about=requestedOpener?.selection?.source??(pending.opening?.kind==='source'?pending.opening.source:undefined),said=requestedOpener?.selection?.text??openingViewRef.current?.ask;if(about){const line=about.kind==='top_of_mind_entry'||'hunch' in about&&about.hunch||pending.opening?.kind==='source'&&pending.opening.hunch;if(!line||said)noteChatOn(scope.profileId,line?said!:about.id,next.id);}onCreated?.(next);onChoose(next.id);}
       /* Answered in a chat WAKA opened on a principle: that is the chat to go on with. */
       else if(next.initialPrinciple)noteChatOn(scope.profileId,next.initialPrinciple.id,next.id);
     }
@@ -402,7 +410,8 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   const [openerOff,setOpenerOff]=useState<'quiet'|'trouble'|null>(null);
   const openerFailed=!conversation?.messages.length&&reply.state?.messageId===null&&reply.state.phase==='failed';
   const openerTrouble=openerOff==='trouble'||openerFailed;
-  const lineExpectsQuestion=Boolean((id?conversation?conversation.opening?.available&&opensWithQuestion(conversation.opening):Boolean(requestedOpener&&selection?.source?.kind==='inspiration'&&!selection.source.question&&!selection.source.reaction&&!selection.source.drawing&&!selection.source.hunch):selection?.source&&selection.source.kind==='inspiration'&&!selection.source.question&&!selection.source.reaction&&!selection.source.drawing&&!selection.source.hunch&&requestedOpener&&!draft)
+  const goesOn=requestedOpener?.goesOn===true;
+  const lineExpectsQuestion=Boolean((goesOn&&!draft?.content.trim()||(id?conversation?conversation.opening?.available&&opensWithQuestion(conversation.opening):Boolean(requestedOpener&&selection?.source?.kind==='inspiration'&&!selection.source.question&&!selection.source.reaction&&!selection.source.drawing&&!selection.source.hunch):selection?.source&&selection.source.kind==='inspiration'&&!selection.source.question&&!selection.source.reaction&&!selection.source.drawing&&!selection.source.hunch&&requestedOpener&&!draft))
     &&!detached&&!openingFailed&&!conversation?.messages.length&&!sending&&!draft?.pending&&!openerOff&&!openerFailed&&generationEnabled!==false&&!error&&!reply.terminal&&!reply.stopped
     &&(!reply.state||replyPending));
   /* ═══ A PRESSED QUESTION IS SAID AT ONCE (founder, 2026-12-28: "체팅 경험
@@ -932,6 +941,9 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
      person's side. They leave once anything is typed or said.
      REPLACES the quoted-save starters of 2026-12-27 ("이건 왜 저장했어요?")
      and 2026-10's "a press never sends". */
+  /* Until WAKA has gone on, or it is known that it cannot (a refusal, a
+     question its gate would not let through), theirs are not offered yet. */
+  const wakaFirst=goesOn&&(lineExpectsQuestion||openerAsking||openerPending);
   const unsaid=!id&&!conversation&&!saying&&!sending&&!draft?.pending&&!openerAsking&&!error&&!hasOpeningQuote;
   /* A PICTURE UNDER THE REPLY ASKS ONE THING, AND IT IS ASKED WHERE EVERY NEXT
      QUESTION IS (2026-12-28): the chips step down to the picture's own. */
@@ -940,7 +952,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   /* AND UNDER EACH REPLY THAT ASKS NOTHING BACK (founder, 2026-12-28: "그 이후
      경험도 이상함"): an answer used to end in an empty field. The newest reply's
      own next questions stand where the first ones stood. */
-  const newest=conversation?.messages.at(-1),asksOffered=!id&&!conversation?(requestedOpener?.asks??[]).slice(0,3):newest?.role==='assistant'&&!awaitingReply&&!busy?pictureAsk?[pictureAsk]:newest.nextAsks??[]:[];
+  const newest=conversation?.messages.at(-1),asksOffered=wakaFirst&&!conversation?.messages.length?[]:!id&&!conversation||goesOn&&conversation&&!conversation.messages.length?(requestedOpener?.asks??[]).slice(0,3):newest?.role==='assistant'&&!awaitingReply&&!busy?pictureAsk?[pictureAsk]:newest.nextAsks??[]:[];
   const asksShown=!saying&&!sending&&!openingUnavailable&&!error&&!dictation.active&&!draft?.content.trim()&&!draft?.attachments?.length&&!uploads.length?asksOffered:[];
   /* WHAT WAS HERE WHEN THE CHAT OPENED DID NOT ARRIVE JUST NOW: a picture asked
      for in words begins by itself only under a reply that landed while they
@@ -963,7 +975,10 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   const aboutLine=lineBinding?lineBinding.kind==='source'&&(lineBinding.source.kind!=='inspiration'||lineBinding.hunch!==undefined):(!id||!conversation)&&!detached&&(selection?.source?.kind==='top_of_mind_entry'||selection?.source?.kind==='principle'||selection?.source?.hunch!==undefined)&&Boolean(opener);
   const subjectText=aboutLine?opener?.ask?.trim():first?.statement;
   /* The saves a reply used, under it: at most two. */
-  const usedSaves=(message:ApiConversation['messages'][number])=>message.role!=='assistant'?[]:citedOnce(message.citations??[]).slice(0,2);
+  /* NEVER THE ONE THE CHAT STANDS ON (2026-12-28): it is whole at the top, and
+     every reply about it put it there again under "My inspirations". */
+  const standsOn=savedOrigin?.id??(!hasOpeningQuote?undefined:lineBinding?.kind==='source'&&lineBinding.source.kind==='inspiration'?lineBinding.source.id:requestedOpener?.inspirationId);
+  const usedSaves=(message:ApiConversation['messages'][number])=>message.role!=='assistant'?[]:citedOnce(message.citations??[]).filter(row=>row.id!==standsOn).slice(0,2);
   /* ASKED FOR ONCE, WHEN THE CHAT OPENS ON SOMETHING: a line, a principle,
      or a save with nothing said about it yet. The chat is made now so the
      question has somewhere to arrive; refused (nothing to ask from, replies
@@ -1010,7 +1025,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
     }
     if(generationEnabled!==true||openingBusy)return;
     const binding=!detached&&openingView?.available?openingView.binding:undefined;
-    const from=binding?.kind==='source'&&!binding.question&&!binding.reaction&&!binding.hunch&&binding.source.kind==='inspiration'?{opening:binding}
+    const from=binding?.kind==='source'&&(goesOn||!binding.question&&!binding.reaction&&!binding.hunch&&binding.source.kind==='inspiration')?{opening:binding}
       :!selection&&initialPrincipleId&&focusPrinciple?{principleId:initialPrincipleId}:null;
     if(!from){setOpenerOff('quiet');return;}
     askedOpener.current=true;setOpenerAsking(true);const owner=lifecycle.current;
@@ -1107,7 +1122,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
               is the creature's question. */}
           {/* A chat that already has words keeps them; its subject is simply not shown. The chat that could not begin on its subject is the creature's to say (`chat-gone`, above). */}
           {openingUnavailable&&id?<p className="chat-reply-status" role="status">{say('worldConversationOpeningUnavailable')}</p>:null}
-          {savedOrigin&&!hasOpeningQuote?<div className="chat-topic" data-about="save"><span>{say('worldConversationAboutSave')}</span><blockquote>{originRepeated?conversation!.messages[0]!.content:savedOrigin.text}</blockquote></div>:null}
+          {savedOrigin&&!hasOpeningQuote?<div className="chat-topic" data-about="save"><span>{say('worldConversationAboutSave')}</span><blockquote>{savedOrigin.called??(originRepeated?conversation!.messages[0]!.content:savedOrigin.text)}</blockquote></div>:null}
           {/* ═══ THE ONE YOU ARE TALKING TO IS ON SCREEN ════════════════
               Founder, of the home screen: "this is my only favorite screen
               of the experience." Of this one, empty: "nothing here feels
@@ -1194,7 +1209,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                 the question stays above your answer once you give one. */}
             {hasOpeningQuote?<article className="chat-message chat-message--shared" data-role="assistant" data-provenance="application" data-run={opener?.ask?'fm':'fl'}>
               <p className="chat-said">{say('worldConversationWaka')}</p>
-              <figure className="chat-shared"><figcaption>{say('worldInspirationReviewOriginal')}</figcaption>{opener?.photoId?<SavedPhoto id={opener.photoId}/>:null}{opener?.quote?(opener.wordless?<span className="sr-only">{opener.quote}</span>:<ConversationText text={opener.quote}/>):null}</figure>
+              <figure className="chat-shared"><figcaption>{say('worldInspirationReviewOriginal')}</figcaption>{opener?.photoId?<SavedPhoto id={opener.photoId}/>:null}{opener?.quote?(opener.wordless?<span className="sr-only">{shownPreview(locale,opener.quote)}</span>:<ConversationText text={opener.quote}/>):null}</figure>
             </article>:null}
             {opener?.ask&&!aboutLine&&!empty&&(hasOpeningQuote||opener.turn||conversation?.messages.length||sending||!loading&&!error&&!dictation.active)?<article className="chat-message" data-role="assistant" data-provenance="application" data-run={hasOpeningQuote?'ml':opener.sources?.length?'fm':'fl'}>
               <p className="chat-said">{say('worldConversationWaka')}</p>

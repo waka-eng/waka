@@ -16,6 +16,7 @@ import { z } from "zod";
 import { hunches } from "../db/index.js";
 import { getDb } from "../lib/db.js";
 import { lockProfileHunches, readCurrentHunch, signalsBehind } from "../lib/hunches.js";
+import { correctSaveReaction } from "../lib/save-reactions.js";
 import { requireAuth, type AuthEnv } from "../lib/middleware.js";
 import { enqueueHunchAfterCorrection, enqueueTopOfMindRefresh, wakeCommittedBackgroundJobs } from "../lib/queue.js";
 import { createFeedbackForProfile } from "./feedback.js";
@@ -71,10 +72,14 @@ export function createHunchRoutes(deps: HunchRouteDependencies = {}): Hono<AuthE
         .set(body.data.answer === "yes" ? { status: "affirmed", updatedAt: sql`clock_timestamp()` }
           : { status: "declined", correction: body.data.correction, updatedAt: sql`clock_timestamp()` })
         .where(and(eq(hunches.id, id.data), eq(hunches.profileId, profileId), eq(hunches.status, "pending")))
-        .returning({ id: hunches.id, inspirationIds: hunches.inspirationIds });
+        .returning({ id: hunches.id, body: hunches.body, inspirationIds: hunches.inspirationIds });
       if (!row) return null;
       if (body.data.answer === "yes") await enqueueTopOfMindRefresh(profileId, "manual", tx);
-      else await enqueueHunchAfterCorrection(profileId, tx);
+      else {
+        /* The guess can be one inspiration's own thought: put right here, it is put right there. */
+        if (row.inspirationIds.length === 1 && row.body.length <= 160) await correctSaveReaction(tx, profileId, row.inspirationIds[0]!, { line: row.body, closer: body.data.correction });
+        await enqueueHunchAfterCorrection(profileId, tx);
+      }
       return row;
     });
     if (!settled) return c.json({ error: "That hunch is no longer open" }, 409);

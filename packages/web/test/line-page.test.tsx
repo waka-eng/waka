@@ -87,8 +87,8 @@ describe('what it came from, then what WAKA made of it, then one question', () =
   it('lights by ink alone, and what is read scrolls between the title and the question', () => {
     const css = source('styles/claims.css');
     const one = (selector: string) => { const at = css.indexOf(`\n${selector} {`); expect(at, `no rule for ${selector}`).toBeGreaterThan(-1); return css.slice(at, css.indexOf('}', at)); };
-    expect(one('.waka-lit')).toContain('background: none'); expect(one('.waka-line-from .waka-lit')).toContain('color: var(--ink)');
-    for (const rule of [one('.waka-lit'), one('.waka-line-from .waka-lit')]) expect(rule, 'the lit words carry more than light').not.toMatch(/underline|text-decoration|border|font-weight|font-size|box-shadow|outline/);
+    expect(one('.waka-lit')).toContain('background: none'); expect(one('.waka-lit')).toContain('color: var(--ink)');
+    for (const rule of [one('.waka-lit'), one('.jar-char-bubble .waka-lit')]) expect(rule, 'the lit words carry more than light').not.toMatch(/underline|text-decoration|border|font-weight|font-size|box-shadow|outline/);
     expect(one('.waka-line-body')).toMatch(/flex: 1 1 auto; min-height: 0;[^}]*overflow-y: auto/);
     for (const still of ['.waka-line-title', '.waka-line-asks']) expect(one(still), `${still} can stand over the words`).toContain('flex: none');
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{ \.waka-over--line\[data-arrives\] :is\([^)]*waka-line-light[^)]*\) \{ animation: none; \} \}/);

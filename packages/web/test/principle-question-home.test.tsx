@@ -17,6 +17,7 @@
  * place and the visit rules are the shipped ones.
  */
 import { act } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, pressHomeBar, type MountedWorld } from './helpers/render-home';
@@ -27,7 +28,11 @@ import { AskWords } from '../src/components/ReadingBubbleText';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [{ id: 'kept', text: 'Something I kept', daysAgo: 1 }] }));
 const server = vi.hoisted(() => ({ rows: [] as ApiPrinciple[] }));
-vi.mock('../src/lib/data', async original => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS) }));
+const READING = vi.hoisted(() => ({ lines: [] as string[] }));
+vi.mock('../src/lib/data', async original => { const theirs = dataMockFrom(FACTS);
+  return { ...await original<typeof import('../src/lib/data')>(), ...theirs,
+    loadTopOfMind: async (...args: never[]) => READING.lines.length ? { id: 'reading', version: 1, reason: 'initial', createdMs: Date.now(), lineReports: true, entries: READING.lines.map((body, sortOrder) => ({
+      id: `line-${sortOrder}`, type: 'pattern', body, belief: null, prompt: null, locked: false, pinned: false, dismissed: false, sortOrder, citedSignals: [], groundSaves: [], asks: [], chatId: null, createdMs: 1 })) } : (theirs as { loadTopOfMind: (...args: never[]) => Promise<unknown> }).loadTopOfMind(...args) }; });
 vi.mock('../src/lib/api', async original => ({
   ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),
   createInspiration: vi.fn(async (input: { text: string }) => ({ id: 'new-save', profileId: 'profile-viewer', text: input.text, kind: 'note', source: 'app',
@@ -64,13 +69,17 @@ const row = (id: string, rank: number, proposed = true): ApiPrinciple => ({ id, 
 
 let world: MountedWorld | undefined;
 beforeAll(() => { installCanvasStub(); setViewport(390, 844); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
-beforeEach(() => { vi.stubGlobal('indexedDB', new IDBFactory()); localStorage.clear(); sessionStorage.clear(); vi.clearAllMocks(); vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
+beforeEach(() => { READING.lines = []; vi.stubGlobal('indexedDB', new IDBFactory()); localStorage.clear(); sessionStorage.clear(); vi.clearAllMocks(); vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
 afterEach(() => { world?.unmount(); world = undefined; vi.useRealTimers(); vi.unstubAllGlobals(); });
 async function settle(ms = 100, turns = 8) { for (let turn = 0; turn < turns; turn += 1) { await world!.step(4); await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); } }
 /** What the creature's bubble asks, by the sentence's id. */
 const askedOnHome = () => [...world!.container.querySelectorAll<HTMLElement>('.jar-char-bubble [data-principle-question]')].map(node => node.dataset.principleQuestion);
 const askedInPrinciples = () => [...world!.container.querySelectorAll<HTMLElement>('.waka-held-asks [data-principle-question]')].map(node => node.dataset.principleQuestion);
 const press = async (selector: string) => { await act(async () => { world!.container.querySelector<HTMLButtonElement>(selector)!.click(); }); await settle(); };
+/** What the bubble says after the second answer, and the rows under it. */
+const onward = () => { const node = world!.container.querySelector('.jar-char-bubble [data-principle-onward]');
+  return node && { says: node.querySelector('.jar-char-bubble-reading')!.textContent, rows: [...node.querySelectorAll('button')].map(button => button.textContent) }; };
+const elsewhere = async () => { await act(async () => { document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })); }); await settle(); };
 /** Home opened again: back from the background. */
 const reopen = async () => { await act(async () => { document.dispatchEvent(new Event('visibilitychange')); }); await settle(); };
 
@@ -106,9 +115,43 @@ it('after a yes the bubble keeps the sentence for one optional press, then the v
   expect([...bubble.querySelectorAll('button')].map(button => button.textContent)).toEqual(['I knew this', "I hadn't seen this"]);
   await press('.jar-char-bubble [data-answer="new"]');
   expect(answerFeedbackNovelty).toHaveBeenCalledWith('verdict-1', 'new');
+  /* 2026-12-28: that answer is a measure of ours, so the bubble goes on once more; no question is written yet, so it offers the talk. */
+  expect(onward()).toEqual({ says: 'Sentence sharp.', rows: ['Talk about this'] });
+  await elsewhere();
   expect(askedOnHome()).toEqual([]);
   await reopen();
   expect(askedOnHome()).toEqual(['a']);
+});
+
+/* WHAT A YES LEADS TO IS THEIRS (first-week audit, 2026-12-28). */
+const strained = (over: Partial<ApiPrinciple> = {}): ApiPrinciple => ({ ...row('eat', 1), chosenOver: 'the counter', unlessWhen: 'when I am starving', citedSignals: [{ id: 's', statement: 'Meals',
+  examples: [{ text: 'Set the table for one tonight.', createdAt: '2026-12-02T00:00:00Z', inspirationId: 'table' }, { text: 'Starving, so I ate at the counter.', createdAt: '2026-12-09T00:00:00Z', inspirationId: 'counter' }] }], ...over });
+const sayYes = async (then: 'knew' | 'new' = 'knew') => {
+  vi.mocked(createFeedback).mockImplementationOnce(async input => {
+    server.rows = server.rows.map(item => item.id === input.targetId ? { ...item, proposed: undefined, heldSince: '2026-12-27T00:00:00Z' } : item);
+    return { id: 'verdict-3' } as never;
+  });
+  await press('.jar-char-bubble [data-answer="yes"]'); await press(`.jar-char-bubble [data-answer="${then}"]`);
+};
+it('a yes is followed by the one day of theirs that went another way, in its own words, and the row puts it beside the principle', async () => {
+  server.rows = [strained()];
+  world = await mountWorld(FACTS); await settle(); await sayYes();
+  expect(onward()).toEqual({ says: 'Starving, so I ate at the counter.', rows: ['See it beside the principle'] });
+  expect(world.container.querySelector('.jar-char-bubble [data-ground-save]'), 'the bubble held a card').toBeNull();
+  await press('.jar-char-bubble [data-principle-onward] button');
+  const page = document.querySelector('.waka-over--line')!;
+  expect(page.querySelector('.waka-line-said')?.textContent).toBe('Sentence eat.');
+  expect([...page.querySelectorAll('[data-against], [data-ground-save]')].map(node => node.getAttribute('data-ground-save') ?? node.textContent)).toEqual(['table', 'But this day went another way', 'counter']);
+});
+it.each([
+  ['no exception was ever shown', { unlessWhen: null }],
+  ['none of theirs says it', { unlessWhen: 'when guests come over' }],
+  ['the words are their own', { chosenOverByOwner: true }],
+  ['its support changed', { supportChanged: true }],
+])('WAKA stays quiet about another way when %s, and their next question comes instead', async (_why, over) => {
+  server.rows = [strained({ asks: ['What does a table change?'], ...over })];
+  world = await mountWorld(FACTS); await settle(); await sayYes('new');
+  expect(onward()).toEqual({ says: 'What does a table change?', rows: ['Hear the answer'] });
 });
 
 it('never asks right after a save: the question waits for the next time home is opened', async () => {
@@ -167,6 +210,9 @@ it('after a yes in the Principles place the sentence is shown once: in the bubbl
   expect(listed(), 'the sentence stood in the bubble and in the list at once').toEqual(['Sentence held.']);
   await press('.waka-held-asks [data-answer="knew"]');
   expect(answerFeedbackNovelty).toHaveBeenCalledWith('verdict-2', 'knew');
+  expect(world.container.querySelector('.waka-held-asks [data-principle-onward]'), 'the yes led nowhere').not.toBeNull();
+  expect(listed(), 'the sentence stood in the bubble and in the list at once').toEqual(['Sentence held.']);
+  await elsewhere();
   expect(askedInPrinciples()).toEqual([]);
   expect(listed()).toEqual(['Sentence held.', 'Sentence a.']);
 });
@@ -251,4 +297,38 @@ it('says where a press on the sentence goes in both languages, and Escape on the
   await act(async () => { linePage()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); }); await settle();
   expect(linePage()).toBeNull();
   expect(askedOnHome()).toEqual(['a']);
+});
+
+/* An audit of a student's first week, 2026-12-28: the phone closed the app on it. */
+it('what they were writing in the sentence is still in it when the app is opened again', async () => {
+  server.rows = [row('p1', 1)];
+  world = await mountWorld(FACTS); await settle();
+  await press('.jar-char-bubble [data-answer="not-quite"]');
+  const field = () => world!.container.querySelector<HTMLTextAreaElement>('.jar-char-bubble textarea.waka-ask-edit');
+  const type = (words: string) => act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field()!, words); field()!.dispatchEvent(new Event('input', { bubbles: true })); });
+  await type('I leave room, mostly on Sundays');
+  world.unmount(); world = await mountWorld(FACTS); await settle();
+  expect(field()?.value).toBe('I leave room, mostly on Sundays');
+  /* put away, it is the question again, and stays so */
+  await act(async () => { field()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); }); await settle();
+  expect(field()).toBeNull();
+  world.unmount(); world = await mountWorld(FACTS); await settle();
+  expect(field()).toBeNull();
+});
+/* THE SENTENCE THEY SAID YES TO STANDS ONCE (2026-12-29): its dot was still there for the second
+   answer when the same words came up behind it as the principle of the day. */
+let goHome: () => void; function Home() { const go = useNavigate(); goHome = () => go('/'); return null; }
+const linesBehind = () => world!.container.querySelectorAll('.jar-char-line-go').length;
+it.each([['on home', '/'], ['on its page', '/?open=principles'], ['on another device', '/']])('a yes given %s does not say the sentence on two dots', async (where, at) => {
+  server.rows = [row('a', 2)]; READING.lines = ['You guard your evenings.'];
+  vi.mocked(createFeedback).mockImplementationOnce(async input => {
+    server.rows = server.rows.map(item => item.id === input.targetId ? { ...item, proposed: undefined, heldSince: '2026-12-27T00:00:00Z' } : item);
+    return { id: 'verdict-9' } as never;
+  });
+  world = await mountWorld(FACTS, { initialEntries: [at], routerTools: <Home /> }); await settle();
+  if (where === 'on another device') { server.rows = [{ ...row('a', 2, false) }]; await reopen(); await settle(1000); expect(linesBehind()).toBe(2); return; }
+  if (at === '/') { expect(linesBehind(), 'the reading and the question').toBe(2); await act(async () => { world!.container.querySelectorAll<HTMLButtonElement>('.jar-char-line-go')[1]!.click(); }); await settle(); }
+  await press(at === '/' ? '.jar-char-bubble [data-answer="yes"]' : '.waka-held-asks [data-answer="yes"]');
+  if (at !== '/') await act(async () => goHome());
+  await settle(); expect(linesBehind(), 'the sentence stands on a second dot').toBeLessThanOrEqual(2);
 });

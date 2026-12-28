@@ -143,6 +143,24 @@ describe('after a yes: I knew this / I hadn\'t seen this', () => {
     expect(principleQuestion([row('b', 2)], 'p1'), 'something else was asked in the same visit').toBeNull();
   });
 
+  /* The second answer is a measure of ours, so it is never the last thing (first-week audit, 2026-12-28). */
+  it.each(['knew', 'new'] as const)('after "%s" the same bubble goes on to where the yes leads, with one row, and a press opens it', async novelty => {
+    const run = vi.fn(), onward = { of: 'But this day went another way', says: 'So hungry I ate at the counter.', row: { label: 'See it beside the principle', run } };
+    vi.mocked(createFeedback).mockResolvedValueOnce({ id: 'verdict-1' } as ApiFeedback);
+    await act(async () => { root.render(<PrincipleQuestion row={row('a', 1)} locale="en-US" profileId="p1" onAnswered={answered} onward={onward} />); });
+    await press('yes');
+    expect(host.textContent, 'two things were asked at once').not.toContain(onward.says);
+    await press(novelty);
+    expect(answerFeedbackNovelty).toHaveBeenCalledWith('verdict-1', novelty);
+    expect(principleQuestion([row('b', 2)], 'p1')?.id, 'the bubble was taken away').toBe('a');
+    expect(host.textContent).toContain(onward.of); expect(host.textContent).toContain(onward.says);
+    const buttons = [...host.querySelectorAll('button')];
+    expect(buttons.map(button => button.textContent)).toEqual([onward.row.label]);
+    await act(async () => buttons[0]!.click());
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(principleQuestion([row('b', 2)], 'p1')).toBeNull();
+  });
+
   it('is held for the visit and by the other place that asks, whatever the list now says', async () => {
     await saidYes();
     expect(principleQuestion([row('a', 1, false), row('b', 2)], 'p1')?.id, 'the next sentence was asked over the second answer').toBe('a');

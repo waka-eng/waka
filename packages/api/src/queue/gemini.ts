@@ -1353,7 +1353,13 @@ function buildTopOfMindSynthesisPrompt(input: TopOfMindSynthesisInput): string {
      saves (`leadSaveIds`), and this pair is one place to look. */
   if (!input.group && input.collision) {
     const chosen = input.collision;
-    sections.push(
+    if (chosen.back) sections.push(
+      'THE SAVES TO GO BACK TO. The person read a line you wrote from the saves below and told you what is closer: their answer is among the corrections. ' +
+      'Write the lead from these saves and no others, and name exactly these in leadSaveIds. Take what they said as true and let it change what you see between these saves. ' +
+      'Do not repeat their words back to them, do not return to the line they put right, and do not mention that they corrected you.\n' +
+      fence("the saves to go back to", chosen.saves.map(save => `save ${save.id}\n${save.material}`).join("\n\n")),
+    );
+    else sections.push(
       'ONE PAIR TO TRY. The two saves below sit close in meaning without saying the same thing, and the person has never put them side by side. ' +
       'Use them only if they give this person a better next move than any other saves above. If the only thing between them is how they were written, leave them.\n' +
       fence("a pair to try", chosen.saves.map(save => `save ${save.id}\n${save.material}`).join("\n\n")),

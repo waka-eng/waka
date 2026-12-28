@@ -41,7 +41,7 @@
  * question with its options, and at most two links).
  */
 import { databaseSqlState } from './error-diagnostics.js';
-import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { attachments, inspirations, profiles, reflections, chatOpenings, saveReactions, signalEvidence } from '../db/index.js';
 import type { getDb } from './db.js';
 import { isSupportedLocale } from './locales.js';
@@ -394,11 +394,12 @@ async function readAskHistory(db: Reader, profileId: string, inspirationId: stri
 
 export async function readSaveReaction(db: Reader, profileId: string, inspirationId: string) {
   const [row] = await db.select({ line: saveReactions.line, connectsTo: saveReactions.connectsTo, held: heldOf(profileId), question: saveReactions.question,
+    closer: saveReactions.closer, closerTo: saveReactions.closerTo,
     options: saveReactions.options, answeredAt: saveReactions.answeredAt }).from(saveReactions)
     .where(and(eq(saveReactions.profileId, profileId), eq(saveReactions.inspirationId, inspirationId))).limit(1);
   if (!row) return null;
-  const { question, options, answeredAt, held, ...rest } = row;
-  return { ...rest, connectsTo: row.connectsTo.filter(id => held.includes(id)), ask: openAsk({ question, options, answeredAt }) };
+  const { question, options, answeredAt, held, closer, closerTo, ...rest } = row;
+  return { ...rest, ...(closer && closerTo ? { closer, closerTo } : {}), connectsTo: row.connectsTo.filter(id => held.includes(id)), ask: openAsk({ question, options, answeredAt }) };
 }
 
 /**
@@ -444,7 +445,7 @@ export async function readUnsaidReactions(db: Reader, profileId: string, now = n
     question: saveReactions.question, options: saveReactions.options, answeredAt: saveReactions.answeredAt })
     .from(saveReactions)
     .innerJoin(inspirations, and(eq(inspirations.profileId, saveReactions.profileId), eq(inspirations.id, saveReactions.inspirationId)))
-    .where(and(eq(saveReactions.profileId, profileId), isNull(saveReactions.shownAt), isNull(inspirations.memoryExcludedAt),
+    .where(and(eq(saveReactions.profileId, profileId), isNull(saveReactions.shownAt), isNull(saveReactions.closerAt), isNull(inspirations.memoryExcludedAt),
       gt(inspirations.createdAt, new Date(now.getTime() - (later ? EARLIER_LINE_WINDOW_MS : LATE_LINE_WINDOW_MS))),
       /* What was passed over for a newer line stays passed over for the day. */
       later || !said?.newest ? undefined : sql`${saveReactions.createdAt} > ${said.newest}::timestamptz`))
@@ -457,6 +458,19 @@ export async function readUnsaidReactions(db: Reader, profileId: string, now = n
     const before = later && savedAt < today!;
     return { ...rest, connectsTo: rest.connectsTo.filter(id => held.includes(id)), ask: before ? null : openAsk({ question, options, answeredAt }), before };
   });
+}
+
+/**
+ * THEY SAID WHAT IS CLOSER (first-week audit, 2026-12-28). Kept beside the
+ * line it answers, which must be one they were shown for this save: its stored
+ * line, or the sentence under its drawing. Said again, the newest stands. It
+ * asks for nothing: the next reading is told (`loadSaveCorrections`).
+ */
+export async function correctSaveReaction(db: Pick<ReturnType<typeof getDb>, 'update'>, profileId: string, inspirationId: string, input: { line: string; closer: string }): Promise<boolean> {
+  return (await db.update(saveReactions).set({ closer: input.closer, closerTo: input.line, closerAt: sql`clock_timestamp()`, shownAt: sql`coalesce(${saveReactions.shownAt}, now())` })
+    .where(and(eq(saveReactions.profileId, profileId), eq(saveReactions.inspirationId, inspirationId), or(eq(saveReactions.line, input.line),
+      sql`EXISTS (SELECT 1 FROM save_drawings drawn WHERE drawn.profile_id = ${profileId}::uuid AND drawn.inspiration_id = ${inspirationId}::uuid AND drawn.sentence = ${input.line})`)))
+    .returning({ id: saveReactions.inspirationId })).length > 0;
 }
 
 /** The question still open on a reaction: asked, and not yet answered. */

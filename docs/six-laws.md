@@ -2862,6 +2862,52 @@ shown to have been read when the next one is written.
 
 2026-12-26, the whole journey's walk: the one answer the entry above left unread was the best one. "No" and "not quite" each changed what was written next; **"yes" changed nothing the person could see, and the line they had just accepted was replaced at the next refresh like any other.** The three answers now read as one rule: no, the line is rewritten and never said again; corrected, it is rewritten using their words; yes, it holds (`acceptedLeadHold` in `packages/api/src/lib/person-answers.ts`: up to 14 days from the yes, twice the 7 an unanswered lead may be held, ending sooner when a save under it goes or they answer it again). This replaces "an answered lead is never held" above, which is still true of a no and a correction. Also from the walk: a lead already said lately, word for word, was held back by a prompt line alone; code refuses it now (`already_said`), with the one retry. Not verified against a live model. Where else: a yes to a line under the lead, and a yes to a signal, hold nothing.
 
+2026-12-28, found by the audit of a student's first week: **a no was turned into a
+principle about them.** They pressed 아니에요 to a pattern, and days later their first
+principle was written from that pattern alone. Home's reading had lowered a refused pattern
+since 2026-12-26; nothing else that reads patterns looked at the answer. **The class: an
+answer read by the surface it was given on, and by none of the others that use the same
+sentence.** One predicate now (`signalRefused` in `packages/api/src/lib/signal-refusal.ts`),
+used by every path that says something from a pattern: both principle paths, what stands
+under a principle, guesses, a save's own page, what other AIs are given, the graph, a shared
+principle and introductions. A yes to a guess also used to file a yes on every pattern behind
+its saves, a refused one included; it no longer can. What stood on it is not deleted: their
+own words stay and are marked, WAKA's sentence leaves view and comes back with a yes. Home's
+reading still only lowers it, on purpose. Held by `signal-refusal.db`.
+
+The same no, on home (decided 2026-12-28): the refused pattern could still come back as a
+line, because only the prompt said not to. Code refuses it now, and a line already standing
+that is that sentence stops being said at the no. The inspirations under it may still say
+something else. Held by `person-answers.db` 10 and `hidden-lines.db`.
+
+The same audit: **a correction was never answered.** They typed what was closer, and about
+seventeen seconds later the line was about something else; where no new line came, the one
+they had just put right was said again after a minute and a half. The writer had read their
+words since 2026-12-26, but the pair under the line was "already said", so the subject was
+closed at the moment they opened it. **The class: an answer that is read, and changes
+something other than what was answered.** The next writing now goes back to the same saves,
+once, in the same calls; it may not repeat the line, nor only hand their words back. When
+nothing better comes, nothing is said about it: their words stand where the line was, and
+the line stays crossed out, on home, on its page, and for an early guess. The public page
+and chat stop using the crossed line too. Held by `person-answers.db` and
+`reading-not-quite`.
+
+And: **a yes was answered with a survey.** After 맞아요 to a principle the bubble asked
+알던 거예요 / 처음 알았어요 and then went away. That question is a measure of ours (goal
+`principles-find-people`, phase 3) and stays, but it may not be the last thing. The class:
+**a question asked for WAKA's sake, with nothing after it for the person's.** The same
+bubble now goes on once: to a day of their own that went another way, in its own words,
+where one is known; else to their next question. WAKA does not argue the other side: with
+no such day it is quiet about it. Held by `principle-question-home`.
+
+And: **a thought about one inspiration could not be called wrong at all.** 조금 달라요 was
+on every line of the reading; what WAKA said on an inspiration's own page, and of two found
+together, offered share and delete. The class: **WAKA says it, and there is no way to
+answer.** Both have the same act now, on the same path home, with the same field. Nothing
+is written again for one inspiration, so it says so by not saying "rethinking": their words
+stand where the line was at once. Held by `save-closer.db`, `pair-to-find`,
+`became-beside-words` and `save-became`.
+
 ---
 
 ## Law 11 — Under a statement about the person, the controls answer it; they never administer it
@@ -3878,6 +3924,80 @@ opens on a statement even when a newer thought asks. One list holds it (`kept-li
 by `kept-lines`, `kept-bubble`, `hunch-bubble`, `inspiration-review`, `held-lead`, `api`,
 `save-reactions.db` and `save-close.db`.
 
+**2026-12-28, the word that joins two saves was a gap (found by walking a student's first
+week).** **Light is the only meaning channel, and it was off.** Under an opened inspiration the
+earlier one lit the word they share in the dark ink made for WAKA's pale bubble, on a dark
+card: 1.07 to 1. **The class: an ink named for one ground, used on another.** A lit word is
+light wherever it stands now, and dark only inside the pale bubble; the words beside it step
+back a little. Held by `lit-contrast`, which works out the real contrast in each place a lit
+word is drawn and fails when a new place draws one unmeasured.
+
+**2026-12-28, "Saved text: http://… Link content: …" in a Korean chat (the same week).** **Law 7,
+the second time: how a thing was kept, shown as the thing.** The card under a reply was cut
+from the text prepared for the model, labels and all. **The class: one string with two
+readers.** What a save is called on a card is its own answer now, and the model's text never
+reaches one: their own words, else the link's title, else its site, else what they answered
+about it, else what kind of thing it is in their language. The same leak stood in the reading
+of a picture ("Words: … Image: …"), in the name a screen reader was given for a save with no
+words, and as an empty card for a voice note a line rests on. Held by `cited-save-words` and
+`attachment-preview`.
+
+**2026-12-28, words half typed went with the app (the same week).** **Law 10, before the
+answer is even sent.** A phone closes an app whenever it likes. A new chat has no address of
+its own, so it came back empty, and the words were found only by pressing the same line
+again; what was typed under "Not quite" was gone. **The class: kept on the device and not
+given back, or not kept at all.** A new chat with words left unsent opens on them and on
+the thought they answer, from an address or from home's chat button, before any new thought.
+A correction to a line, a guess or a principle comes back in its field with the line it
+answers. What is written down is the words and an id, never the thought's own sentence; it
+goes when it is sent, put away or a week old, and signing out takes it, as every draft. A
+thought deleted meanwhile leaves the words and WAKA says it is gone. Held by `left-unsent`,
+`home-line-held` and `principle-question-home`.
+"조금 달라요" about what WAKA said of an inspiration keeps its words the same way, each page's
+its own (`save:`, `drawn:` for the line of its drawing, `pair:`); the sentence they answer is
+never put on the device, so it is read again, and if it is gone or put right the words go.
+
+**2026-12-28, the last places an address stood as a name (the same week).** The entry above
+("an address stood as their words") reached what is quoted. **Law 1.** Two places were
+left: an older chat opened from a save stood under the raw address, and a link that never
+said its title was its whole address in the list, in search and on a line's page, with its
+site said again beneath. A chat's save is now `called` what its link calls itself, and an
+untitled link is its site. A word written beside a link always wins, and nothing sent to a
+shared view changed. Held by `inspiration-preview`, `conversation-panel` and
+`conversations.db`.
+
+**2026-12-28, "더 들어보기" spoke for them (the same week).** The founder had said it of the
+starters: "this is weird because im starting a convo, but then im asking myself a question
+by clicking on these options". **Law 1.** The row that says "Tell me more" sent their next
+question as their message, and they had never seen it. **The class: words put in their
+mouth.** A question on the screen that they press is theirs, and stays so. Where no
+question is shown, WAKA goes on: the chat opens on its thought and it speaks first, told
+the thought so it does not say it again (`say: null`, `goesOn`, `requestOpener`). If it has
+nothing to go on with, the questions stand there to be pressed. A line pressed inside a
+drawing sent a hidden question too, and now only opens. Held by `chat-thinking-with-saves`
+on both sides and `kept-bubble`.
+
+**2026-12-28, the last question's goodbye promised something (the same week).** The line
+about a line was already gone (the entry of the same day above). What was left was the end
+of it: "I'll think about what you said", and nothing they could see came of it. **Law 12.**
+It ends and thanks them. A chat already begun on the old words still opens on them. Held by
+`harvest-card`.
+
+**2026-12-28, the same thing said again, and a search that did not help the search (the same
+week).** A chat about an inspiration showed it whole at the top and again under every reply;
+the picture of a thought said "On my mind" in its date, over its bubble and in the sheet's
+title; a search that found nothing offered only to save something, and was gone after a
+reload. **Law 4, and Law 10 for the search.** A reply points only at other inspirations. The
+picture says what it is once, in the bubble; its line is the date. A search that finds
+nothing offers other words first, in the field, then the save. A search is kept in its own
+tab, for its own account, and leaves on signing out. Held by `chat-thinking-with-saves`,
+`share-sheet`, `saves-rows` and `list-view-state`.
+
+**2026-12-28, the answer row had no seen way out.** It takes home's whole bar, and since the
+words left in it come back, home could open on it with nowhere to save. **Law 2.** It has the
+one "<", in the pill as in a chat, and a press puts the correction away. Held by
+`home-line-held`.
+
 **2026-12-29, the first line was a question, or a line about a save, and had no name.**
 *"I feel like the first one should always say top of mind and then show the top of mind."*
 **Law 1, the same place said a different kind of thing each time, and named it only when it
@@ -3901,6 +4021,20 @@ reading, keeps its own name. Also found: "상부터 차려 봐요" passed for a 
 its verb and ending are one syllable; it is an offer now (`line-asks`). Held by
 `top-of-mind-first`, `stated-for.db`, `earlier-statement.db`, `line-page`, `kept-bubble`, `home-line-held`,
 `pair-to-find` and `line-asks`.
+
+**2026-12-29, an answer that home did not seem to have heard (walked, not reported).** Edit
+on a line they had put right said the line had changed. A pattern they had just said no to
+came up again as the first line until a reload. A pattern was asked about beside the line
+that said it. A principle stood on two dots for as long as its yes was being thanked. And a
+pattern or an earlier line they put right gave its place to another one, their words with it.
+**Law 1: one sentence, and each reader of it asked a different thing: its id, its exact words,
+or the words from before they changed it.** Now what they put right is found by the words home
+shows, and stands until something closer is written from the same saves; a new chat does not
+open on it; "the same sentence" is one rule, for home and the server (`isTheSameSentence`),
+and it knows that "찾고 있다" and "찾고 있어요" are one; and a no takes the sentence off home at
+the press, before anything is read again. Held by `just-refused`, `top-of-mind-first`,
+`reading-details`, `principle-question-home`, `home-line-held`, `earlier-statement.db` and
+`person-answers.db`.
 
 ## How to use this
 

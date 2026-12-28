@@ -170,6 +170,9 @@ export interface SignalSummary {
   /** The side that gave way when its owner settled a pair — a state read
       off the resolution, never a deletion. */
   yielded: boolean;
+  /** The owner said no to this wording. Listed because it is theirs, and
+      marked so no reader (another AI included) takes it for true. */
+  refused?: true;
   /* `sharedGroupIds` LEFT THIS SHAPE on 2026-10-15. It listed the rooms a
      signal had been shared into, and it cost a `signal_shares` query on every
      signals read. The web client stopped reading it when rooms came out
@@ -335,6 +338,7 @@ export async function decorateSignals(
     dismissed: row.dismissedAt !== null,
     contested: contestedIds.has(row.id),
     yielded: yieldedIds.has(row.id),
+    ...(latestVerdict.get(row.id) === "not_true" ? { refused: true as const } : {}),
     createdAt: row.createdAt.toISOString(),
   }));
 }

@@ -75,12 +75,23 @@ export const saveReactions = pgTable('save_reactions', {
      saves reacted to before stances were named. Never shown: it types the
      principles it is evidence for, in shadow. */
   stance: text('stance'),
+  /* ═══ WHAT THEY SAID IS CLOSER (first-week audit, 2026-12-28) ═══
+     A thought about a save could not be called wrong. `closer` is the
+     person's own words, `closerTo` the sentence they were answering (this
+     line, or the one under its drawing). Their words are shown where the
+     line was; the next reading is told of both (`loadSaveCorrections`). They
+     go with the row, as the line does: the save changed or left. */
+  closer: text('closer'),
+  closerTo: text('closer_to'),
+  closerAt: timestamp('closer_at', { withTimezone: true }),
   /* SUPERSEDED (migration 0130): what the moment came to is kept in
      `save_moments` below, which does not need a line to exist. This column
      is neither written nor read now; its rows were copied across, and it
      stays only because migrations here are additive. */
   moment: jsonb('moment').$type<StoredSaveMoment>(),
 }, (table) => ({
+  closerShape: check('save_reactions_closer_check', sql`num_nulls(${table.closer}, ${table.closerTo}, ${table.closerAt}) IN (0, 3)
+    AND (${table.closer} IS NULL OR (char_length(${table.closer}) BETWEEN 1 AND 2000 AND char_length(${table.closerTo}) BETWEEN 1 AND 160))`),
   whyShape: check('save_reactions_why_check', sql`(${table.why} IS NULL OR char_length(${table.why}) BETWEEN 8 AND 200)
     AND (${table.whyEmbedding} IS NULL OR (${table.why} IS NOT NULL AND ${table.whyEmbeddingModel} IS NOT NULL))`),
   stanceValue: check('save_reactions_stance_check', sql`${table.stance} IS NULL OR ${table.stance} IN ('did', 'means', 'admires')`),

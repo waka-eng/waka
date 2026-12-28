@@ -226,6 +226,17 @@ it("SAV-05: a search with no result is cleared by the field's x alone, and an em
   expect(host!.querySelector(".waka-over-clear"), "a second way to clear the search stands beside the x").toBeNull();
   expect(host!.querySelector(".waka-over-find-clear"), "the field's x is gone").not.toBeNull();
   act(() => root!.unmount()); host!.remove(); dock!.remove();
+  /* They are looking (2026-12-28): the first step looks again, the save comes after it. */
+  const saved = vi.fn();
+  await mount({ onNewSave: saved, viewState: { query: "zzzzqq", category: null, scrollTop: 0 } });
+  await vi.waitFor(() => expect(host!.textContent).toContain("검색 결과가 없어요."));
+  const steps = [...host!.querySelectorAll<HTMLButtonElement>(".waka-over-empty > button")];
+  expect(steps.map((node) => node.textContent)).toEqual(["다른 말로 찾기", "메모 저장하기"]);
+  act(() => steps[0]!.click());
+  const looked = host!.querySelector<HTMLInputElement>(".waka-over-search")!;
+  expect([document.activeElement === looked, looked.selectionStart, looked.selectionEnd, looked.value]).toEqual([true, 0, 6, "zzzzqq"]);
+  act(() => steps[1]!.click()); expect(saved).toHaveBeenCalledWith("zzzzqq");
+  act(() => root!.unmount()); host!.remove(); dock!.remove();
   state.rows = [];
   /* 2026-12-28 (founder: every place gives a question, a thought or an act):
      the empty list gives its one step, and it opens the notepad. */

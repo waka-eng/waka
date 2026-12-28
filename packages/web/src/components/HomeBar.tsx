@@ -55,6 +55,7 @@ import { useRef, useState } from 'react';
 
 import { PHOTO_ACCEPT } from '../lib/inspiration-photo';
 import { t, type SupportedLocale } from '../lib/locales';
+import { BackChevron } from './BackChevron';
 import { HomeActionIcon } from './HomeActionIcon';
 
 export function HomeBar(props: {
@@ -98,7 +99,7 @@ export function HomeBar(props: {
   /** The creature asked something (a reading's "What's closer?"): the bar is
       where the answer is typed, never a new box. Escape or an empty Send
       puts it back. */
-  answer?: { /** Words that did not go, given back. */ text?: string; placeholder: string; onSend: (text: string) => void; onCancel: () => void };
+  answer?: { /** Words that did not go, or were left when the app was closed, given back. */ text?: string; /** Told each change, so they can be kept. */ onText?: (text: string) => void; /** It was open when they left: the field waits for a press. */ resumed?: boolean; placeholder: string; onSend: (text: string) => void; onCancel: () => void };
   /** A page (save, a chat) is up and its own bar stands on this line: the
       contents fade out where they are, the pill holds until the page is in. */
   away?: boolean;
@@ -199,14 +200,18 @@ export function HomeBar(props: {
 /* THE BAR TAKES THE ANSWER (insight goal, phase 4; canvas "Not quite"):
    the same 64px pill, its words and one Send word at its end. Light only:
    Send is a word, never filled. */
-function AnswerPill({ locale, text: given = '', placeholder, onSend, onCancel }: { locale: SupportedLocale; text?: string; placeholder: string;
+function AnswerPill({ locale, text: given = '', placeholder, onText, resumed, onSend, onCancel }: { locale: SupportedLocale; text?: string; onText?: (text: string) => void; resumed?: boolean; placeholder: string;
   onSend: (text: string) => void; onCancel: () => void }): JSX.Element {
   const [text, setText] = useState(given);
   const send = () => { const said = text.trim(); if (said) onSend(said); else onCancel(); };
   return (
     <form className="waka-home-bar-pill waka-home-bar-answer" onSubmit={event => { event.preventDefault(); send(); }}>
-      <input className="waka-home-bar-answer-field" autoFocus value={text} placeholder={placeholder} aria-label={placeholder}
-        enterKeyHint="send" maxLength={500} onChange={event => setText(event.target.value)}
+      {/* THE WAY OUT, SEEN (2026-12-28): the row is the whole bar, and with words
+          left from before home opens on it, so without this nothing could be
+          saved until they were sent. The chat's "<", in the pill as there. */}
+      <BackChevron locale={locale} className="waka-home-bar-answer-back" onBack={onCancel} />
+      <input className="waka-home-bar-answer-field" autoFocus={!resumed} value={text} placeholder={placeholder} aria-label={placeholder}
+        enterKeyHint="send" maxLength={500} onChange={event => { setText(event.target.value); onText?.(event.target.value); }}
         onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onCancel(); } }} />
       <button type="submit" className="waka-home-bar-answer-send">{t(locale, 'worldConversationSend')}</button>
     </form>

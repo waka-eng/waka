@@ -2,7 +2,7 @@
  * text transformation; real input strings exercise it without replacing any layer.
  */
 import { describe, expect, it } from "vitest";
-import { principleEvidenceExcerpt } from "../src/components/PrincipleEvidence";
+import { principleEvidenceExcerpt, principleSaves, strainingSave } from "../src/components/PrincipleEvidence";
 
 describe("readable principle evidence", () => {
   it("keeps the pattern and removes embedded model annotations", () => {
@@ -20,4 +20,13 @@ describe("readable principle evidence", () => {
     expect(excerpt.endsWith("…")).toBe(true);
     expect(original.length).toBeGreaterThan(300);
   });
+});
+
+it("says a day that was only a link by its title, else its site, never its address", () => {
+  const at = "https://www.example.test/eating-alone?from=share", row = { statement: "Eat at a table.", unlessWhen: "when I am eating alone", chosenOver: "the counter",
+    citedSignals: [{ id: "s", statement: "Meals", examples: [{ text: at, createdAt: "2026-12-09T00:00:00Z", inspirationId: "link" }] }] } as never;
+  const titled = principleSaves(row, () => ({ words: "", photoId: null, attachments: [{ type: "link", label: "Eating alone, standing up" }] }));
+  expect(titled.map(card => card.words)).toEqual(["Eating alone, standing up"]);
+  expect(strainingSave(row, titled)?.words).toBe("Eating alone, standing up");
+  expect(principleSaves(row).map(card => card.words)).toEqual(["example.test"]);
 });

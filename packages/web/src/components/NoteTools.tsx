@@ -124,6 +124,9 @@ export function NoteTools(props: {
   /** Share this note as an image. Absent on the notepad: a note that was
       never kept has nothing yet to show anyone. */
   shareLabel?: string;
+  /** "Not quite", about what WAKA says of this one; absent when it says nothing. */
+  notQuiteLabel?: string;
+  onNotQuite?: () => void;
   onShare?: () => void;
   /** Download the original of a picture this note holds. Absent when it
       holds none. The page shows a picture trimmed; this is the whole file,
@@ -159,6 +162,7 @@ export function NoteTools(props: {
      open with no way to remove it). */
   const menu = <MoreMenu label={props.moreLabel ?? "More"} disabled={props.saving}
     rows={[
+      ...(props.onNotQuite && props.notQuiteLabel ? [{ label: props.notQuiteLabel, icon: "bubble" as const, act: props.onNotQuite }] : []),
       ...(props.onShare && props.shareLabel ? [{ label: props.shareLabel, icon: "share" as const, act: props.onShare }] : []),
       ...(props.onDownload && props.downloadLabel ? [{ label: props.downloadLabel, icon: "download" as const, act: props.onDownload }] : []),
       { label: props.eraseLabel, icon: "erase" as const, act: props.onErase, disabled: props.eraseDisabled },
@@ -411,7 +415,7 @@ export function NoteTools(props: {
 function MoreMenu(props: {
   label: string;
   disabled?: boolean;
-  rows: Array<{ label: string; icon: "share" | "download" | "erase"; act: () => void; disabled?: boolean }>;
+  rows: Array<{ label: string; icon: "bubble" | "share" | "download" | "erase"; act: () => void; disabled?: boolean }>;
 }): JSX.Element {
   const menu = useDockMenu(props.disabled);
   return (

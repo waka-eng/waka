@@ -23,8 +23,13 @@
  *
  *   AFTER A YES, ONE MORE PRESS, IF THEY LIKE. "I knew this" or "I hadn't
  *   seen this", about the sentence they just said yes to. It is said once,
- *   in the same bubble; it ends with either answer, with a press anywhere
- *   else, or with the visit. The visit asks nothing else meanwhile.
+ *   in the same bubble; it ends with a press anywhere else, or with the
+ *   visit. The visit asks nothing else meanwhile.
+ *
+ *   AND THE YES LEADS SOMEWHERE (first-week audit, 2026-12-28: they said yes,
+ *   were asked a survey question, and that was the end). After the second
+ *   answer the same bubble says one more thing out of their own inspirations
+ *   (`PrincipleQuestion`, `onward`).
  *
  * Home's bubble and the Principles place read the same answer from here, so
  * the two can never ask different things, and answering in one answers it in
@@ -39,7 +44,7 @@ interface Visit {
   /** Answered, or a save was made: nothing more is asked this visit. */
   done: boolean;
   /** They said yes: the sentence and the verdict the second answer belongs to. */
-  second: { row: ApiPrinciple; feedbackId: string } | null;
+  second: { row: ApiPrinciple; feedbackId: string; /** Said: what the yes leads on to stands now. */ onward?: true } | null;
 }
 /** The longest "over" a person can type: the server's bound on it
     (`PRINCIPLE_OVER_MAX_CHARS`), so the field stops where the save would. */
@@ -80,6 +85,18 @@ export function principleSaidYes(profileId: string | null | undefined, row: ApiP
   current.second = { row, feedbackId };
   tell();
 }
+
+/** The second answer is in: the same bubble goes on to where the yes leads. */
+export function principleGoesOn(profileId: string | null | undefined): void {
+  const current = visit(profileId);
+  if (!current.second) return;
+  current.second = { ...current.second, onward: true };
+  tell();
+}
+export const principleWentOn = (profileId: string | null | undefined, principleId: string): boolean => {
+  const second = visits.get(key(profileId))?.second;
+  return second?.row.id === principleId && second.onward === true;
+};
 
 /** The verdict a second answer about `principleId` belongs to, while one is still open. */
 export function principleSecondAnswer(profileId: string | null | undefined, principleId: string): string | null {

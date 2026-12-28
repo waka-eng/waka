@@ -50,7 +50,7 @@
  * saves it connected with and these, so a save is never only its own words
  * (journeys audit, item 7, 2026-12-06).
  */
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Hono } from "hono";
 import { z } from "zod";
 import { backgroundJobs, inspirations, reflections, saveReactions, signalEvidence, signals } from "../db/index.js";
@@ -58,11 +58,13 @@ import { requestSignalDerivation } from "../lib/inspiration-derivation-requests.
 import { saveReactionJobKey, wakeCommittedBackgroundJobs } from "../lib/queue.js";
 import type { getDb } from "../lib/db.js";
 import type { AuthEnv } from "../lib/middleware.js";
-import { markReactionAnswered, markReactionSaid, pickedAnswer, readSaveReaction, readUnsaidReactions } from "../lib/save-reactions.js";
+import { declineTheSameGuess } from "../lib/hunches.js";
+import { correctSaveReaction, markReactionAnswered, markReactionSaid, pickedAnswer, readSaveReaction, readUnsaidReactions } from "../lib/save-reactions.js";
 import { readReactionAsks } from "../lib/chat-openings.js";
 import { recordSaveMoment } from "../lib/save-moment.js";
 import { readCloseSaves, readLooking, readSaveLink, readSaveMoment, saysNow, standingThought, type SaveMomentOutcome } from "../lib/save-close.js";
 import { together } from "../lib/together.js";
+import { signalRefused } from "../lib/signal-refusal.js";
 import { emitOperationalMetric } from "../lib/operational-metrics.js";
 import { reflectionSelection, serializeReflection } from "./inspirations-serialization.js";
 import { resolveTargetProfile } from "./inspirations-tenancy.js";
@@ -171,6 +173,25 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
     return c.json(answered, 201);
   });
 
+  /* "NOT QUITE", FOR A THOUGHT ABOUT A SAVE (first-week audit, 2026-12-28): the
+     act every line of home has. `line` is the sentence they were looking at. */
+  routes.post("/:id/reaction/closer", async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    const idCheck = uuidSchema.safeParse(c.req.param("id"));
+    if (!idCheck.success) return c.json({ error: "Invalid inspiration id" }, 400);
+    const query = profileQuerySchema.safeParse(c.req.query());
+    if (!query.success) return c.json({ error: "Invalid query" }, 400);
+    const body = z.object({ line: z.string().trim().min(1).max(160), closer: z.string().trim().min(1).max(2_000) }).strict().safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: "What is closer is required" }, 400);
+    const db = getDatabase();
+    const target = await resolveTargetProfile(db, c.get("session"), query.data.profile, "write");
+    if (!target.ok) return c.json(target.body, target.status);
+    /* Another line stands there now, or it is not theirs: nothing is kept. */
+    const id = idCheck.data.toLowerCase(), { line, closer } = body.data;
+    if (!await db.transaction(async (tx) => { await declineTheSameGuess(tx, target.profileId, id, line, closer); return correctSaveReaction(tx, target.profileId, id, body.data); })) return c.json({ error: "That line is not there any more" }, 409);
+    return c.json({ heard: true }, 200);
+  });
+
   routes.get("/:id/reaction", async (c) => {
     c.header('Cache-Control', 'private, no-store');
     const idCheck = uuidSchema.safeParse(c.req.param("id"));
@@ -199,7 +220,10 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
          earlier save carries a line of its own. */
       const thought = moment.link?.why ? null : alone;
       /* What they might ask next, under the line it was written after and no other. */
-      const asks = (thought ?? moment.link?.why) === reaction.line ? next : null;
+      const asks = (thought ?? moment.link?.why) === reaction.line && !reaction.closer ? next : null;
+      /* THEY PUT IT RIGHT: their words are what is said of it now, and `old` is the sentence they answered. */
+      if (reaction.closer) return c.json({ phase: "ready" as const, outcome: moment.outcome, link: moment.link?.why ? { ...moment.link, why: reaction.closer } : moment.link,
+        ...(moment.link?.why ? {} : { thought: reaction.closer }), old: reaction.closerTo, ask: null, ...(moment.own ? { own: moment.own } : {}) }, 200);
       return c.json({ phase: "ready" as const, outcome: moment.outcome, link: moment.link, ...(thought ? { thought } : {}), ...(asks ? { asks } : {}), ask: moment.link ? null : reaction.ask, ...(moment.own ? { own: moment.own } : {}) }, 200);
     }
     /* The save decided at save time whether it gets a line: no job means
@@ -254,7 +278,7 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
       .from(signalEvidence)
       .innerJoin(signals, and(eq(signals.id, signalEvidence.signalId), eq(signals.profileId, target.profileId)))
       .where(and(eq(signalEvidence.inspirationId, id), eq(signalEvidence.ownerProfileId, target.profileId),
-        inArray(signals.status, ["emerging", "active"]), isNull(signals.dismissedAt)))
+        inArray(signals.status, ["emerging", "active"]), isNull(signals.dismissedAt), sql`NOT ${signalRefused()}`))
       .orderBy(desc(signals.updatedAt)).limit(20);
     const themes = rows
       .sort((a, b) => Number(b.status === "active") - Number(a.status === "active"))

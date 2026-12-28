@@ -9,7 +9,9 @@ import { apiPath, getJson, postJson, type ProfileScoped } from "./http";
 
 export interface ApiHunch { id: string; body: string; inspirationIds: string[]; status: "pending";
   /** The person's next questions, written ahead with it; the chat that already stands on it. */
-  asks?: string[]; chatId?: string | null }
+  asks?: string[]; chatId?: string | null;
+  /** Home's own: the guess they put right, once no other came. `body` is then their words. */
+  old?: string }
 
 const scoped = (path: string, options: ProfileScoped) => apiPath(`${path}${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ""}`);
 

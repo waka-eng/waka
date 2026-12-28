@@ -14,6 +14,12 @@
  *   there, in memory and unedited, they have not taken it away or answered it no or
  *   "not quite", and it is not one that is no longer said (`hidden-lines.ts`).
  *
+ *   Before either, and before a pattern: WHAT THEY PUT RIGHT (2026-12-29). They pressed
+ *   Not quite on the pattern or the earlier line said here and typed what is closer;
+ *   the next reading only asked, and another pattern stood where their words had. Now
+ *   their words stand, over the ones they put right, until something that states is
+ *   written from the same saves (`putRight`).
+ *
  *   A PRINCIPLE THEY SAID YES TO. It is about how they are and not about this week,
  *   so it comes after what was on their mind. But it states, it is theirs by their
  *   own answer, and it is never false, which "too soon" would be.
@@ -25,13 +31,14 @@
  *
  * ONLY THIS PERSON'S: every table is read by their own profile id.
  */
-import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
 
+import { asksOrOffers } from '../../../web/src/lib/line-asks.js';
 import { standsFirstOver } from '../../../web/src/lib/stated-for.js';
 import { principles, topOfMindEntries, topOfMinds } from '../db/index.js';
 import type { getDb } from './db.js';
 import { hiddenLineIds } from './hidden-lines.js';
-import { ANSWER_WINDOW_DAYS } from './person-answers.js';
+import { answerLineKey, ANSWER_WINDOW_DAYS, loadPersonAnswers, type CorrectedLine } from './person-answers.js';
 import { personalEntrySupportCurrent, personalPrincipleReadable } from './personal-output.js';
 import { PRINCIPLE_MIN_SIGNALS } from './principle-generation.js';
 import { PRINCIPLE_ASK_SINCE } from './principle-proposal.js';
@@ -80,6 +87,25 @@ export async function earlierStatement(db: Db, profileId: string, standing: read
   const row = fits.find(each => !hidden.has(each.id));
   return row ? { id: row.id, body: row.body, signalIds: row.signalIds,
     groundSaveIds: Array.isArray(row.groundSaveIds) ? row.groundSaveIds.filter((id): id is string => typeof id === 'string') : [] } : null;
+}
+
+/** The newest thing they put right in the first line's place, or in a reading before this one, that nothing closer has
+    been said of since. Which answers count is `loadPersonAnswers`'s to say, as it is for the writer: one rule. */
+export async function putRight(db: Db, profileId: string, standing: readonly string[], now = new Date()): Promise<CorrectedLine | null> {
+  const { corrected, refused } = await loadPersonAnswers(db, profileId, now);
+  const here = new Set(standing.map(answerLineKey));
+  /* A line of this reading they put right carries their words itself (`closer`). */
+  const fits = corrected.filter(row => !asksOrOffers(row.after) && !here.has(answerLineKey(row.before)) && !here.has(answerLineKey(row.after)));
+  if (!fits.length) return null;
+  const lines = await db.select({ body: topOfMindEntries.body, at: sql<string>`min(${topOfMinds.createdAt})::text`,
+    saveIds: sql<string[]>`coalesce(array_agg(DISTINCT ground.save_id) FILTER (WHERE ground.save_id IS NOT NULL), '{}')` })
+    .from(topOfMindEntries).innerJoin(topOfMinds, eq(topOfMinds.id, topOfMindEntries.topOfMindId))
+    .leftJoin(sql`LATERAL jsonb_array_elements_text(CASE WHEN jsonb_typeof(${topOfMindEntries.groundSaveIds}) = 'array' THEN ${topOfMindEntries.groundSaveIds} ELSE '[]'::jsonb END) AS ground(save_id)`, sql`true`)
+    .where(and(eq(topOfMinds.profileId, profileId), isNull(topOfMindEntries.dismissedAt))).groupBy(topOfMindEntries.body)
+    .having(sql`min(${topOfMinds.createdAt}) > ${fits.at(-1)!.at.toISOString()}::timestamptz`);
+  const no = new Set(refused.map(answerLineKey));
+  const since = lines.filter(line => !asksOrOffers(line.body) && !no.has(answerLineKey(line.body)));
+  return fits.find(row => !since.some(line => new Date(line.at) > row.at && line.saveIds.some(id => row.saveIds.includes(id)))) ?? null;
 }
 
 /** The principle they put first, of those they said yes to: declared, in their own words, or answered. One WAKA

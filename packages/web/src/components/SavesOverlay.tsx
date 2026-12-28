@@ -125,7 +125,8 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
   /** The person's seat, on their own archive only: an opened inspiration can be put in the cohort or taken out. */
   cohort?: { seat: CohortSeat; scope: ProfileStorageScope };
   /** What a line or a principle in an inspiration's drawing opens, and the chat its question begins. Only on the person's own. */
-  onDrawn?: { open: (from: DrawnFrom) => void; ask: (of: { id: string; text: string; sentence: string; question: string; drawn: boolean }) => void };
+  onDrawn?: { open: (from: DrawnFrom) => void; ask: (of: { id: string; text: string; sentence: string; question: string | null; drawn: boolean }) => void;
+    /** "Not quite" about what WAKA says of it (`SaveBecame`): asked on home, as for every other line. */ notQuite: (of: { id: string; line: string; drawn: boolean }) => void };
   canReview?:boolean; onRelevanceChanged?:()=>void;
   /** The server has confirmed a change to the live archive. */
   /** The saves changed on the server; `erased` is the one a delete just took. */
@@ -217,6 +218,9 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
      card grows from and shrinks back to, and it is where focus goes home to
      when the archive closes, even after a note has been opened and closed
      inside it in between. */
+  /** WAKA's sentence on the open one, as it stands on the page. */
+  const [wakaSays, setWakaSays] = useState<{ line: string; drawn: boolean } | null>(null);
+  const wakaSaid = useCallback((line: string | null, drawn: boolean) => setWakaSays(line ? { line, drawn } : null), []);
   const [opener] = useState<Element | null>(() => {
     const pressed = recentPress();
     if (pressed) return pressed;
@@ -1643,7 +1647,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
                     readings it feeds (`SaveBecame`). Its saves open in place
                     only while no unsaved word could be left behind. Its reads
                     begin with the press; it stands once the words do. */}
-                {!stored?.failed ? <SaveBecame stands={loaded} id={open.id} profileId={profileId ?? null} locale={locale}
+                {!stored?.failed ? <SaveBecame key={`became-${open.id}`} onSaid={wakaSaid} stands={loaded} id={open.id} profileId={profileId ?? null} locale={locale}
                   pictures={onDrawn ? { open: onDrawn.open, ask: (sentence, question, drawn) => onDrawn.ask({ id: open.id, text: (stored?.text ?? "").trim(), sentence, question, drawn }) } : undefined}
                   onOpen={saving || draft.trim() !== (stored?.text ?? "").trim() ? undefined : toConnected} /> : null}
 
@@ -1715,6 +1719,8 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
             /* Only a note with words has a card to make — its own words, read
                in full, never the list's cut of them. */
             shareLabel={loaded && draft.trim() ? say("worldShareInspirationTitle") : undefined}
+            notQuiteLabel={onDrawn && wakaSays && !saving && draft.trim() === (stored?.text ?? "").trim() ? say("worldReadingNotQuite") : undefined}
+            onNotQuite={() => { if (wakaSays) onDrawn?.notQuite({ id: open.id, ...wakaSays }); }}
             onShare={() => setShareOf(inspirationShareTarget(locale, { text: draft.trim(), capturedMs: open.capturedMs, attachments: open.attachments }))}
             /* The original of each picture it holds, untrimmed. */
             downloadLabel={openPictures.length === 1 ? say("worldPictureDownload") : undefined}
@@ -1850,7 +1856,13 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
                       two ways to clear"): the field's own x. The word stays
                       only for what the x does not clear, a tag. */}
                   {category ? <> <button type="button" className="waka-over-clear" onClick={resetFilters}>{say('worldClearFilters')}</button></>
-                    : onNewSave ? <button type="button" onClick={() => onNewSave(query)}>{say("worldCaptureInspiration")}</button> : null}
+                    : <>
+                      {/* THEY ARE LOOKING, SO THE FIRST STEP LOOKS (2026-12-28; it
+                          offered only to save what they could not find): the field
+                          again, its words picked up so the next ones replace them. */}
+                      <button type="button" onClick={() => { field.current?.focus(); field.current?.select(); }}>{say("worldInspirationsOtherWords")}</button>
+                      {onNewSave ? <button type="button" onClick={() => onNewSave(query)}>{say("worldCaptureInspiration")}</button> : null}
+                    </>}
                 </p>
               ) : searching && search.meaning.length ? (
                 /* WHEN WORDS FAIL, MEANING (journeys audit, item 8): the saves
