@@ -193,7 +193,7 @@ it("meets the first principle once, and only for someone who waited for it", asy
   root = createRoot(host);
   await overlay();
   expect(host.querySelector(".waka-held-first")?.textContent).toBe("Here it is. Your first principle.");
-  expect(host.querySelector(".waka-held-card--arriving")).not.toBeNull();
+  expect(host.querySelector(".waka-held-one--arriving")).not.toBeNull();
 
   await act(async () => root.unmount());
   root = createRoot(host);

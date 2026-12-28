@@ -8,6 +8,11 @@
  * again on this device, one a day, what the keyboard and a screen reader
  * are given, and that a friend can be asked only once it is found.
  *
+ * REPLACES 2026-12-28, earlier (founder, of the pair found, under the bubble:
+ * "디자인이 이상해"): the pair, its light, the next question and the friend all
+ * stood at the bubble once it was found. The bubble says the answer and has one
+ * row; the two, the question and the friend are on the page it opens.
+ *
  * WHAT THIS MOCKS, AND WHY (gate G6): through `helpers/render-home`,
  * `lib/data` (three saves, one reading), `lib/api` (`fetchPairToFind`, the
  * server's answer, and the verbs a mounted world asks for on boot),
@@ -69,7 +74,11 @@ const $ = <E extends HTMLElement = HTMLElement>(query: string) => world.containe
 const says = () => $('.jar-char-bubble .jar-char-bubble-reading')?.textContent?.trim() ?? null;
 const dots = () => [...world.container.querySelectorAll<HTMLButtonElement>('.jar-char-line-go')];
 const choices = () => [...world.container.querySelectorAll<HTMLButtonElement>('.waka-pair-pick button')];
-const cards = () => [...world.container.querySelectorAll<HTMLElement>('.waka-saves-meet button')].map(card => card.dataset.groundSave);
+const row = () => $<HTMLButtonElement>('.jar-char-bubble-acts .jar-char-bubble-act');
+/** Found, the two stand together on their own page (2026-12-28; they stood under the bubble). */
+const page = () => document.querySelector<HTMLElement>('.waka-over--line');
+const together = () => [...page()!.querySelectorAll<HTMLElement>('.waka-line-from')].map(one => one.dataset.groundSave);
+async function openPage() { await act(async () => { row()!.click(); }); await settle(); }
 async function toDot(at: number) { await act(async () => { dots().at(at)!.click(); }); await settle(); }
 async function open() { world = await mountWorld(FACTS); await settle(); await toDot(-1); }
 async function press(card: string) { await act(async () => { choices().find(one => one.dataset.groundSave === card)!.click(); }); await settle(); }
@@ -138,41 +147,48 @@ it('shows the one save as itself and the two as buttons, with nothing lit and no
   expect(choices().every(one => one.type === 'button' && !one.disabled)).toBe(true);
   expect($('.waka-pair-pick .waka-lit'), 'the words they share were lit before the pick').toBeNull();
   expect($('.waka-pair-pick .waka-line-save-day')).toBeNull();
-  const named = $('.waka-pair-pick .waka-line-saves-row')!.getAttribute('aria-labelledby')!;
+  expect([...world.container.querySelectorAll('.jar-char-bubble [data-ground-save]')], 'a third card').toHaveLength(2);
+  const named = $('.waka-pair-pick[role="group"]')!.getAttribute('aria-labelledby')!;
   expect(document.getElementById(named)!.textContent).toBe(en.pairAsk);
 });
 
-it.each([['the one WAKA had', id(2), en.pairSame], ['the other one', id(3), en.pairMine]])('meets %s with the pair, the sentence and one line of its own', async (_, picked, line) => {
+it.each([['the one WAKA had', id(2), en.pairSame], ['the other one', id(3), en.pairMine]])('meets %s with a line of its own and why, and one row to the two together', async (_, picked, line) => {
   await open();
   const status = $('.waka-pair-says')!;
   expect(status.getAttribute('role')).toBe('status');
   await press(picked);
   expect($('.waka-pair-says'), 'the region that is announced was replaced, so nothing would be').toBe(status);
   expect(says()).toBe(`${line} ${WHY}`);
-  expect(cards()).toEqual([id(1), id(2)]);
-  expect([...world.container.querySelectorAll('.waka-saves-meet .waka-lit')].map(one => one.textContent)).toEqual(['alone', 'alone']);
-  expect(world.container.querySelectorAll('.waka-meet-light')).toHaveLength(1);
   expect(choices()).toHaveLength(0);
-  expect((document.activeElement as HTMLElement).dataset.groundSave, 'the keyboard was left nowhere').toBe(id(2));
+  expect($('.jar-char-bubble [data-ground-save], .waka-pair-own'), 'a card stood in or under what was said').toBeNull();
+  expect([...world.container.querySelectorAll('.jar-char-bubble-act')].map(one => one.textContent)).toEqual([en.worldLineOpens]);
+  expect(document.activeElement, 'the keyboard was left nowhere').toBe(row());
+  await openPage();
+  expect(together()).toEqual([id(2), id(1)]);
+  expect([...page()!.querySelectorAll('.waka-lit')].map(one => one.textContent)).toEqual(['alone', 'alone']);
+  expect(page()!.querySelectorAll('.waka-line-light')).toHaveLength(1);
+  expect(page()!.querySelector('.waka-line-said')?.textContent).toBe(WHY);
 });
 
-it('lets the one that does not stay go before the two come together, and hears one press only', async () => {
+it('answers the press with light under the finger while the other goes, and hears one press only', async () => {
   await open();
   const other = choices().find(one => one.dataset.groundSave === id(3))!, joined = choices().find(one => one.dataset.groundSave === id(2))!;
   await act(async () => { other.click(); joined.click(); });
   expect(other.className).toContain('waka-pair-picked');
-  expect(other.className).toContain('waka-pair-goes');
-  expect(joined.className).not.toContain('waka-pair-goes');
+  expect(other.className, 'the one they pressed left under their finger').not.toContain('waka-pair-goes');
+  expect(joined.className).toContain('waka-pair-goes');
+  expect(joined.className, 'the second press was heard').not.toContain('waka-pair-picked');
   await settle();
   expect(says()).toContain(en.pairMine);
 });
 
-it('with less motion, the pair is there at once', async () => {
+it('with less motion, the answer is there at once', async () => {
   const less = vi.spyOn(motion, 'prefersStillness').mockReturnValue(true);
   try {
     await open();
     await act(async () => { choices()[0]!.click(); });
-    expect(cards()).toEqual([id(1), id(2)]);
+    expect(says()).toContain(WHY);
+    expect(choices()).toHaveLength(0);
   } finally { less.mockRestore(); }
 });
 
@@ -184,7 +200,8 @@ it('keeps what was picked while they are home, still when they come back to it, 
   expect(says()).toBe('What WAKA says first.');
   await toDot(-1);
   expect(says()).toBe(`${en.pairMine} ${WHY}`);
-  expect($('.waka-saves-meet')!.dataset.found, 'it crossed again').toBe('before');
+  expect(choices(), 'it was asked again').toHaveLength(0);
+  expect(document.activeElement, 'coming back to it took the keyboard from the dot').not.toBe(row());
 });
 
 it('goes back to the first line when pressed beside, or on Escape, with nothing said about it', async () => {
@@ -216,9 +233,10 @@ it('is not offered again on this device: not that day, and that pair never', asy
 
 it('ends on their own next question, which opens a chat on what was said', async () => {
   await open(); await press(id(2));
-  const act1 = $<HTMLButtonElement>('.jar-char-bubble-acts .jar-char-bubble-act')!;
-  expect(act1.textContent).toBe(ASK);
-  await act(async () => { act1.click(); }); await settle();
+  await openPage();
+  const ask = page()!.querySelector<HTMLButtonElement>('.waka-line-ask')!;
+  expect(ask.textContent).toBe(ASK);
+  await act(async () => { ask.click(); }); await settle();
   expect(JSON.stringify(CHAT.opener)).toContain(WHY);
   expect(window.location.search + JSON.stringify(CHAT.opener)).toContain(ASK);
 });
@@ -226,8 +244,9 @@ it('ends on their own next question, which opens a chat on what was said', async
 it('offers no chat when no question was stored for the line', async () => {
   vi.mocked(fetchPairToFind).mockResolvedValue({ ...PAIR, asks: null });
   await open(); await press(id(2));
-  expect([...world.container.querySelectorAll('.jar-char-bubble-act')].map(one => one.textContent)).toEqual([en.pairAskFriend]);
-  expect($('.jar-char-bubble-act[data-invites="chat"]')).toBeNull();
+  await openPage();
+  expect([...page()!.querySelectorAll('.waka-line-asks button')].map(one => one.textContent)).toEqual([en.pairAskFriend]);
+  expect(document.querySelector('[data-invites="chat"]:is(.jar-char-bubble-act, .waka-line-ask)')).toBeNull();
 });
 
 it('lets them ask a friend about the two once they are found, whichever they picked, and comes back to where it was', async () => {
@@ -237,8 +256,10 @@ it('lets them ask a friend about the two once they are found, whichever they pic
     await open();
     expect(world.container.textContent, 'it was offered before there was anything to ask about').not.toContain(en.pairAskFriend);
     await press(id(3));
-    const acts = [...world.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble-act')];
+    await openPage();
+    const acts = [...page()!.querySelectorAll<HTMLButtonElement>('.waka-line-asks button')];
     expect(acts.map(one => one.textContent), 'a friend stood before their own question').toEqual([ASK, en.pairAskFriend]);
+    expect(acts[1]!.className, 'the friend is as loud as the question').toBe('waka-line-aside');
     acts[1]!.focus();
     await act(async () => { acts[1]!.click(); }); await settle();
     const sheet = $('[role="dialog"].jar-thing-share')!;
@@ -247,8 +268,11 @@ it('lets them ask a friend about the two once they are found, whichever they pic
     expect(sheet.innerHTML, 'the answer was shown on the way to being asked').not.toContain(WHY);
     await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); }); await settle();
     expect($('[role="dialog"].jar-thing-share')).toBeNull();
-    expect(says(), 'Escape on the sheet put the pair away too').toBe(`${en.pairMine} ${WHY}`);
+    expect(page(), 'Escape on the sheet put the page away too').not.toBeNull();
     expect(document.activeElement?.textContent).toBe(en.pairAskFriend);
+    await act(async () => { page()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); }); await settle();
+    expect(page()).toBeNull();
+    expect(says(), 'it did not come back to where it was').toBe(`${en.pairMine} ${WHY}`);
   } finally { card.mockRestore(); }
 });
 
@@ -263,4 +287,32 @@ it('scores nobody, in either language', () => {
   const lines = [en, ko].flatMap(words => [words.pairAsk, words.pairSame, words.pairMine, words.pairAskFriend, words.pairCardAsks]);
   expect(lines.every(Boolean)).toBe(true);
   for (const line of lines) expect(line).not.toMatch(/wrong|right|correct|score|again|\d|틀렸|맞았|정답|점|다시/iu);
+});
+
+/* THE CREATURE IS CLEAR OF WHAT IS UNDER THE BUBBLE, OR OUT OF SIGHT, NEVER
+   HALF (lead, 2026-12-28). MOVED from `home-line-alone.test.tsx`: the two to
+   pick between are the one thing home still draws there. jsdom lays nothing
+   out, so the bubble's height is given: what is held is where the world puts
+   the creature for it. */
+it.each([
+  ['a short one leaves it where it is', 40, 'same'],
+  ['a tall one moves it down, wholly clear', 420, 'down'],
+  ['one that leaves no room above the bar sends it out of sight, and the tail with it', 700, 'out'],
+] as const)('%s', async (_, height, goes) => {
+  setViewport(390, 844);
+  const tall = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('jar-char-bubble-body') ? height : 0; });
+  try {
+    world = await mountWorld(FACTS); await settle();
+    const jar = $('.jar')!, px = (name: string) => parseFloat(jar.style.getPropertyValue(name)), rest = px('--jar-char-mid');
+    /* the bar, where a 844px phone draws it (the canvas stub gives every box the whole page) */
+    $('.waka-home-bar')!.getBoundingClientRect = () => new DOMRect(0, 752, 390, 64);
+    await toDot(-1);
+    const bubble = $('.jar-char-bubble:has(.waka-pair-pick)')!, mid = px('--jar-char-mid'), head = mid - px('--jar-char') / 2;
+    expect(bubble.hasAttribute('data-over')).toBe(goes === 'out');
+    if (goes === 'same') expect(mid).toBe(rest);
+    if (goes === 'down') { expect(head).toBeGreaterThanOrEqual(height + 12); expect(mid + px('--jar-char') / 2).toBeLessThan(844); }
+    if (goes === 'out') expect(head).toBeGreaterThan(844);
+    await press(id(2));
+    expect([px('--jar-char-mid'), bubble.hasAttribute('data-over')], 'picked, it did not come back').toEqual([rest, false]);
+  } finally { tall.mockRestore(); setViewport(1280, 900); }
 });

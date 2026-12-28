@@ -2340,8 +2340,9 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   }, [atNowView, reviewing, promptLines, reviewRetry, loadClaims, promptScope, setCharSay, breathe, endDissolve, stillBubbles]);
   const cancelDissolveRef = useRef(cancelDissolve); cancelDissolveRef.current = cancelDissolve;
   /* A SAVE OPENED FROM A LINE COMES BACK TO THAT LINE (2026-12-28): closed,
-     it used to land on the first one, not the one that was pressed. */
-  const readingSave = Boolean(viewNavigation.view?.note);
+     it used to land on the first one, not the one that was pressed. Its own
+     page comes back to it the same way. */
+  const readingSave = Boolean(viewNavigation.view?.note || viewNavigation.view?.line);
   useEffect(() => {
     if (atNowView && !reviewing && promptChoice.scope === promptScope) return;
     setCharSay('');
@@ -2362,7 +2363,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     const arm = () => {
       timer = window.setTimeout(() => {
         const held = [...document.querySelectorAll('.jar-char-bubble')]
-          .some(bubble => bubble.matches(':hover') || bubble.contains(document.activeElement) || bubble.querySelector('.jar-char-bubble-more[aria-expanded="true"]'));
+          .some(bubble => bubble.matches(':hover') || bubble.contains(document.activeElement));
         if (held) { arm(); return; }
         setCharSay('');
         promptChoiceRef.current = { scope: promptScope, kind: 'reading' };

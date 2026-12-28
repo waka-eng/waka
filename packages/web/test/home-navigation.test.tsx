@@ -246,7 +246,7 @@ it('says how the first principle forms when the sky has none',async()=>{
   principleState.rows=[];
   world=await mountWorld(FACTS,{initialEntries:['/?view=sky'],routerTools:<RouterTools/>});await settle();
   expect(world.container.querySelector('.jar-values-empty')?.textContent).toBe('Your first principle forms from what keeps coming back in your inspirations.');
-  expect(world.container.querySelector('.jar-principles-list')).toBeNull();
+  expect(world.container.querySelector('.waka-held')).toBeNull();
   world.unmount();
   principleState.rows=[{id:'principle-one',statement:'Leave room for thought.',type:'maxim',state:'held',origin:'declared',rank:0,locked:true,heldSince:null,conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[]}];
   world=await mountWorld(FACTS,{initialEntries:['/?view=sky'],routerTools:<RouterTools/>});await settle();
@@ -388,16 +388,30 @@ it('keeps a one-press way out of the sky and of the ground on your own wall',asy
    `canvas/simulation.ts`'s group branches came out and the two fields could
    no longer report anything but a constant, and the helper with them. */
 
+/* AN OPENED PRINCIPLE IS THE PAGE EVERY LINE OPENS (founder, 2026-12-28, of the
+   card that opened into more cards: "I don't know why but this is also too
+   ugly"). Its statement, what it rests on, one ask; every act is behind the ⋯.
+   REPLACES the card opened in the list with its row of words. */
+const principlePage=()=>world.container.querySelector<HTMLElement>('.waka-over--line[data-first]');
+const statementSaid=()=>principlePage()?.querySelector('.waka-line-said')?.textContent??null;
+const pageMore=()=>principlePage()?.querySelector<HTMLButtonElement>('.waka-line-more > button')??null;
+/** Opens the ⋯ if it is shut, and reads its rows. */
+const menuRows=async()=>{if(!principlePage()!.querySelector('[role="menu"]'))await act(async()=>pageMore()!.click());return [...principlePage()!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];};
+const menuSays=async()=>{const said=(await menuRows()).map(row=>row.textContent);await act(async()=>pageMore()!.click());return said;};
+const choose=async(word:string)=>{const row=(await menuRows()).find(one=>one.textContent===word);expect(row,`the menu has no "${word}"`).toBeDefined();await act(async()=>row!.click());await settle();};
+const inPage=(word:string)=>[...principlePage()!.querySelectorAll<HTMLButtonElement>('button')].find(button=>button.textContent===word);
+
 it('keeps the selected principle and its route after editing, so Back returns to the prior view',async()=>{
   principleState.rows=[{id:'principle-one',statement:'Leave room for thought.',type:'maxim',state:'held',origin:'declared',rank:0,locked:true,heldSince:null,conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[]}];
   vi.mocked(updatePrinciple).mockImplementation(async(_id,text)=>{principleState.rows=[{...principleState.rows[0],statement:text}];return principleState.rows[0];});
   world=await mountWorld(FACTS,{routerTools:<RouterTools/>});await settle();await navigate('/principles/principle-one');
-  await act(async()=>world.container.querySelector<HTMLButtonElement>('.jar-principle-edit')!.click());
+  await choose('Edit');
   const editor=world.container.querySelector<HTMLTextAreaElement>('[aria-label="This principle in your own words"]')!;
   await act(async()=>{Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(editor,'Leave unhurried time for thought.');editor.dispatchEvent(new Event('input',{bubbles:true}));});
-  await act(async()=>[...world.container.querySelectorAll<HTMLButtonElement>('.jar-principles-list button')].find(button=>button.textContent==='Save')!.click());await settle();
+  expect([statementSaid(),pageMore()],'the sentence stood beside its own field').toEqual([null,null]);
+  await act(async()=>inPage('Save')!.click());await settle();
   expect(location.pathname).toBe('/principles/principle-one');
-  expect(world.container.querySelector('.waka-held-words')?.textContent).toBe('Leave unhurried time for thought.');
+  expect(statementSaid()).toBe('Leave unhurried time for thought.');
   expect(updatePrinciple).toHaveBeenCalledWith('principle-one','Leave unhurried time for thought.', expect.objectContaining({ profile: VIEWER_ID }));
   await navigate(-1);expect(location.pathname+location.search).toBe('/');
 });
@@ -414,8 +428,8 @@ it('the rewrite form offers one optional line for what the words win over, sends
   const overLine=()=>world.container.querySelector('[data-principle-over-line]')?.textContent??null;
   const field=()=>world.container.querySelector<HTMLInputElement>('input[data-principle-over]')!;
   const type=async(text:string)=>act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(field(),text);field().dispatchEvent(new Event('input',{bubbles:true}));});
-  const save=async()=>{await act(async()=>[...world.container.querySelectorAll<HTMLButtonElement>('.jar-principles-list button')].find(button=>button.textContent==='Save')!.click());await settle();};
-  const edit=async()=>{await act(async()=>world.container.querySelector<HTMLButtonElement>('.jar-principle-edit')!.click());};
+  const save=async()=>{await act(async()=>inPage('Save')!.click());await settle();};
+  const edit=()=>choose('Edit');
   expect(overLine(),'a line stood under a sentence with nothing typed').toBeNull();
   await edit();
   expect(world.container.querySelectorAll('input[data-principle-over]'),'the ask stood more than once').toHaveLength(1);
@@ -451,26 +465,27 @@ it('an open principle can be put in the cohort after a yes asked in place, and t
   cohortState.cohorts=[{id:'cohort-1',name:'SNUTI',timezone:'Asia/Seoul',role:'member'}];cohortState.read={mine:[],shared:[{profileId:'someone',name:'Ben 벤',hue:20,statement:'Their sentence.',chosenOver:null}]};
   world=await mountWorld(FACTS,{routerTools:<RouterTools/>});await settle();await navigate('/principles/principle-one');await settle();
   const word=(which:string)=>world.container.querySelector<HTMLButtonElement>(`[data-principle-cohort="${which}"]`);
-  expect(word('in')?.textContent).toBe('Share with your cohort');
-  expect(/jar-values-sub/.test(word('in')!.className),'the word was not the quiet line').toBe(true);
-  /* the row of verbs under it is unchanged: the word is not one more thing in it */
-  expect([...world.container.querySelectorAll<HTMLButtonElement>('.jar-principles-list .jar-principle-actions > button')].map(button=>button.textContent)).toEqual(['Chat','Edit']);
-  await act(async()=>word('in')!.click());
+  const PUT='Share with your cohort',OUT='Stop sharing';
+  /* it is behind the ⋯ with every other act: the page itself asks one thing */
+  expect(await menuSays()).toEqual(['Edit',PUT,'Not my principle']);
+  expect([...principlePage()!.querySelectorAll('.waka-line-asks button')].map(button=>button.textContent)).toEqual(['Talk about this']);
+  await choose(PUT);
   expect(putPrincipleInCohort,'it went in before the yes').not.toHaveBeenCalled();
   expect(world.container.querySelector('[data-principle-cohort-ask]')?.textContent).toBe('Classmates who shared one too will see this sentence, what it wins over, and your name. Nothing else.');
-  expect([...world.container.querySelectorAll<HTMLButtonElement>('.jar-principles-list .jar-principle-actions > button')].map(button=>button.textContent)).toEqual(['Cancel','Share']);
+  /* asked where the question stood, and nothing else is asked with it */
+  expect([...principlePage()!.querySelectorAll('.waka-line-asks button')].map(button=>button.textContent)).toEqual(['Cancel','Share']);
   /* Cancel is a no: nothing is sent */
-  await act(async()=>[...world.container.querySelectorAll<HTMLButtonElement>('.jar-principle-actions > button')].find(button=>button.textContent==='Cancel')!.click());
-  expect(putPrincipleInCohort).not.toHaveBeenCalled();expect(word('in')).not.toBeNull();
+  await act(async()=>inPage('Cancel')!.click());
+  expect(putPrincipleInCohort).not.toHaveBeenCalled();expect(world.container.querySelector('[data-principle-cohort-ask]')).toBeNull();expect(await menuSays()).toContain(PUT);
   /* the yes: this sentence's revision, in the language it was read in */
-  await act(async()=>word('in')!.click());await act(async()=>word('yes')!.click());await settle();
+  await choose(PUT);await act(async()=>word('yes')!.click());await settle();
   expect(putPrincipleInCohort).toHaveBeenCalledWith('cohort-1','principle-one','4','en-US');
-  expect(word('out')?.textContent).toBe('Stop sharing');expect(word('in')).toBeNull();
+  expect(await menuSays()).toEqual(['Edit',OUT,'Not my principle']);
   /* nothing of anyone else's, and no numeral, is drawn here */
-  expect(world.container.querySelector('.jar-principles-list')!.textContent).not.toMatch(/Their sentence|Ben|\d/);
-  await act(async()=>word('out')!.click());await settle();
+  expect(principlePage()!.textContent).not.toMatch(/Their sentence|Ben|\d/);
+  await choose(OUT);
   expect(takePrincipleOutOfCohort).toHaveBeenCalledWith('cohort-1','principle-one');
-  expect(word('in')).not.toBeNull();
+  expect(await menuSays()).toContain(PUT);
 });
 it('under a principle of mine that is in the cohort, the classmates who chose the same way are named in their hues, with no numeral; nobody draws nothing',async()=>{
   const own={id:'principle-one',statement:'Leave room for thought.',statementRevision:'4',type:'maxim',state:'held',origin:'minted',rank:0,locked:true,heldSince:'2026-10-03T12:00:00Z',conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[]} as ApiPrinciple;
@@ -488,14 +503,15 @@ it('under a principle of mine that is in the cohort, the classmates who chose th
   /* the one with nobody says nothing at all: no "nobody yet" */
   await navigate('/principles/principle-two');await settle();
   expect(same()).toBeNull();
-  expect(world.container.querySelector('[data-principle-cohort="out"]')).not.toBeNull();
+  expect(await menuSays()).toContain('Stop sharing');
 });
 it('with the door not there (either flag off), or in the organizer\'s seat, an open principle offers no cohort word',async()=>{
   const own={id:'principle-one',statement:'Leave room for thought.',statementRevision:'4',type:'maxim',state:'held',origin:'minted',rank:0,locked:true,heldSince:'2026-10-03T12:00:00Z',conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[]} as ApiPrinciple;
   for(const [cohorts,read] of [[[{id:'cohort-1',name:'SNUTI',timezone:'Asia/Seoul',role:'member'}],null],[[{id:'cohort-1',name:'SNUTI',timezone:'Asia/Seoul',role:'owner'}],{mine:[],shared:[]}],[[],{mine:[],shared:[]}]] as const){
     principleState.rows=[own];cohortState.cohorts=[...cohorts];cohortState.read=read;forgetCohortMembership();
     world=await mountWorld(FACTS,{routerTools:<RouterTools/>});await settle();await navigate('/principles/principle-one');await settle();
-    expect(world.container.querySelector('.jar-principle-edit'),'the principle was not open').not.toBeNull();
+    expect(statementSaid(),'the principle was not open').toBe('Leave room for thought.');
+    expect(await menuSays()).toEqual(['Edit','Not my principle']);
     expect(world.container.querySelector('[data-principle-cohort]')).toBeNull();
     world.unmount();
   }
@@ -504,24 +520,22 @@ it('with the door not there (either flag off), or in the organizer\'s seat, an o
 it('shows principle management only after choosing the words to read',async()=>{
   principleState.rows=[{id:'principle-one',statement:'Leave room for thought.',type:'maxim',state:'held',origin:'declared',rank:0,locked:true,heldSince:null,conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[]}];
   world=await mountWorld(FACTS,{routerTools:<RouterTools/>});await settle();await navigate('/?open=principles');await settle();
-  expect(world.container.querySelector('.jar-principle-edit')).toBeNull();
+  expect(pageMore()).toBeNull();
   const words=()=>world.container.querySelector<HTMLButtonElement>('.waka-held-open')!;
-  expect(words().getAttribute('aria-expanded')).toBe('false');
+  expect(words().hasAttribute('aria-expanded'),'a row that leaves says it unfolds').toBe(false);
   await act(async()=>words().click());await settle();
   expect(location.pathname).toBe('/principles/principle-one');
-  expect(words().getAttribute('aria-expanded')).toBe('true');
-  expect(world.container.querySelector('.jar-principle-edit')).not.toBeNull();
-  /* THE SAME PAGE (2026-12-28): the creature and the one list stand, nothing is listed twice. */
-  expect(world.container.querySelectorAll('.waka-over--principles, .waka-principles').length).toBeGreaterThan(0);
-  expect(world.container.querySelectorAll('.jar-principles-list')).toHaveLength(1);
-  expect(world.container.textContent!.split('Leave room for thought.').length-1).toBe(1);
-  /* pressed again it closes where it stands; open or shut, one press back is home */
-  await act(async()=>words().click());await settle();
+  expect(statementSaid()).toBe('Leave room for thought.');expect(await menuSays()).toContain('Edit');
+  /* the list waits under it, unseen */
+  expect(world.container.querySelector('.waka-page--timeless')!.hasAttribute('data-under')).toBe(true);
+  /* its one way back is the list it was pressed in, and from there home */
+  await act(async()=>principlePage()!.querySelector<HTMLButtonElement>('.waka-back')!.click());await settle();
   expect(location.pathname+location.search).toBe('/?open=principles');
-  expect(world.container.querySelector('.jar-principle-edit')).toBeNull();
+  expect(principlePage()).toBeNull();
   await act(async()=>words().click());await settle();
+  await navigate(-1);expect(location.pathname+location.search).toBe('/?open=principles');
   await navigate(-1);expect(location.pathname+location.search).toBe('/');
-  expect(world.container.querySelector('.jar-principle-edit')).toBeNull();
+  expect(principlePage()).toBeNull();
 });
 /* ONE PRESS IN, ONE PRESS BACK TO WHERE IT WAS PRESSED (2026-12-28), from an
    opened principle. */
@@ -530,11 +544,11 @@ it('a save opened from a principle closes back to that principle, open',async()=
   principleState.rows=[{id:'principle-one',statement:'Leave room for thought.',type:'maxim',state:'held',origin:'minted',rank:0,locked:false,heldSince:null,conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[{id:'signal-one',statement:'Make space to think.',examples:[{text:'I left an unhurried morning for thinking.',createdAt:'2026-10-03T12:00:00Z',inspirationId:kept}]}]}];
   world=await mountWorld(FACTS,{routerTools:<RouterTools/>});await settle();await navigate('/?open=principles');await settle();
   await act(async()=>world.container.querySelector<HTMLButtonElement>('.waka-held-open')!.click());await settle();
-  await act(async()=>world.container.querySelector<HTMLButtonElement>('.jar-principle-evidence [data-ground-save]')!.click());await settle();
+  await act(async()=>world.container.querySelector<HTMLButtonElement>('.waka-over--line [data-ground-save]')!.click());await settle();
   expect(location.search).toBe(`?open=saves&note=${kept}`);
   await act(async()=>world.container.ownerDocument.querySelector<HTMLButtonElement>('.waka-compose-back')!.click());await settle();
   expect(location.pathname,'the save closed somewhere it was not pressed').toBe('/principles/principle-one');
-  expect(world.container.querySelector('.waka-held-open')!.getAttribute('aria-expanded')).toBe('true');
+  expect(statementSaid()).toBe('Leave room for thought.');
 });
 /* ONE OPEN, AND ONLY IT SPEAKS (design audit, 2026-12-25): the opened page
    printed the layer's name, when the next review runs, and every principle's
@@ -543,31 +557,42 @@ it('an open principle says its own state and nothing about the others or the nex
   const row=(id:string,statement:string,rank:number):ApiPrinciple=>({id,statement,type:'maxim',state:'aspirational',origin:'declared',rank,locked:true,heldSince:null,conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[]});
   principleState.rows=[row('principle-one','Leave room for thought.',0),row('principle-two','Finish what you start.',1)];
   world=await mountWorld(FACTS,{routerTools:<RouterTools/>});await settle();await navigate('/principles/principle-two');
-  expect([...world.container.querySelectorAll('.jar-principles-list [data-state-of]')].map(el=>el.closest('li')!.dataset.principleId)).toEqual(['principle-two']);
+  expect(statementSaid()).toBe('Finish what you start.');
+  expect(world.container.querySelectorAll('[data-state-of]')).toHaveLength(1);
+  expect(principlePage()!.querySelector('[data-state-of]')).not.toBeNull();
+  expect(principlePage()!.textContent).not.toContain('Leave room for thought.');
   expect(world.container.querySelector('.jar-values-eyebrow')).toBeNull();
 });
-/* ONE ROW UNDER AN OPEN PRINCIPLE (founder, 2026-12-26, of this card: "very
-   very ugly"): three grey links, a ruled-off fourth and the pencil on a line
-   of its own. Every act is a word in the one row (2026-12-28; the pencil and
-   the arrows were marks that named nothing), nothing sits under
-   it, and "Not my principle" is behind Edit with the wording, pressed here. */
-it('an open principle has one row of words, and Not my principle behind Edit',async()=>{
+/* ONE ASK UNDER AN OPEN PRINCIPLE (founder, 2026-12-26, of this card: "very
+   very ugly"; 2026-12-28: "too ugly"). Every act is a word in the one menu the
+   product has, and "Not my principle" is there with the rest. REPLACES the row
+   of words, and that one standing behind Edit. */
+it('an open principle asks one thing, and every act is behind its ⋯',async()=>{
   const minted={id:'principle-one',statement:'Leave room for thought.',statementRevision:'3',type:'maxim',state:'held',origin:'minted',rank:0,locked:false,heldSince:'2026-10-03T12:00:00Z',conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[]} as ApiPrinciple;
   /* A sentence still asked of the person is the creature's question, never a row in this list. */
   principleState.rows=[minted,{...minted,id:'principle-asked',statement:'Asked, not held.',rank:1,heldSince:null,proposed:true}];
   world=await mountWorld(FACTS,{routerTools:<RouterTools/>});await settle();await navigate('/principles/principle-one');
-  expect([...world.container.querySelectorAll<HTMLElement>('.jar-principles-list > li')].map(li=>li.dataset.principleId)).toEqual(['principle-one']);
-  const rows=world.container.querySelectorAll('.jar-principles-list .jar-principle-actions');
-  expect(rows).toHaveLength(1);
-  expect(rows[0]!.nextElementSibling,'something stood under the row').toBeNull();
-  expect(world.container.querySelector('.jar-principle-secondary')).toBeNull();
-  /* One thing to do in words; what it rests on is simply open, with no "See why" to press. */
-  expect([...rows[0]!.querySelectorAll(':scope > button')].map(button=>button.textContent)).toEqual(['Chat','Edit']);
-  await act(async()=>world.container.querySelector<HTMLButtonElement>('.jar-principle-edit')!.click());await settle();
-  const editing=[...world.container.querySelectorAll<HTMLButtonElement>('.jar-principles-list .jar-principle-actions > button')];
-  expect(editing.map(button=>button.textContent)).toEqual(['Save','Cancel','Not my principle']);
-  await act(async()=>editing[2]!.click());await settle();
+  expect([...world.container.querySelectorAll<HTMLElement>('.waka-held-one')].map(li=>li.dataset.principleId)).toEqual(['principle-one']);
+  /* the ask, "<" and "⋯": three controls, no row of words */
+  expect([...principlePage()!.querySelectorAll('button')].map(button=>button.textContent||button.getAttribute('aria-label'))).toEqual(['Talk about this','Back','More']);
+  expect(await menuSays()).toEqual(['Edit','Not my principle']);
+  await choose('Edit');
+  expect([...principlePage()!.querySelectorAll('.jar-principle-actions > button')].map(button=>button.textContent)).toEqual(['Save','Cancel']);
+  /* one layer at a time: the way back leaves the field, then the page */
+  await act(async()=>principlePage()!.querySelector<HTMLButtonElement>('.waka-back')!.click());await settle();
+  expect(statementSaid()).toBe('Leave room for thought.');
+  await choose('Not my principle');
   expect(disputePrinciple).toHaveBeenCalledWith('principle-one','3',VIEWER_ID);
+});
+it('takes back a sentence they wrote only after it is asked in place, and Cancel is a no',async()=>{
+  principleState.rows=[{id:'principle-one',statement:'Leave room for thought.',type:'maxim',state:'held',origin:'declared',rank:0,locked:true,heldSince:null,conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[]}];
+  world=await mountWorld(FACTS,{routerTools:<RouterTools/>});await settle();await navigate('/principles/principle-one');
+  const said=await menuSays();expect(said).toHaveLength(2);expect(said).not.toContain('Not my principle');
+  await choose(said[1]!);
+  const asks=()=>[...principlePage()!.querySelectorAll<HTMLButtonElement>('.waka-line-asks button')];
+  expect(asks()).toHaveLength(2);expect(asks()[0]!.textContent).toBe('Cancel');
+  await act(async()=>asks()[0]!.click());await settle();
+  expect(asks().map(button=>button.textContent)).toEqual(['Talk about this']);expect(statementSaid()).toBe('Leave room for thought.');
 });
 
 /* NOTHING TO RANK AGAINST (design audit, 2026-12-06, Law 4): one principle
@@ -577,27 +602,24 @@ it('offers to rank a principle only when there is another to rank it against',as
   const row=(id:string,statement:string,rank:number):ApiPrinciple=>({id,statement,type:'maxim',state:'held',origin:'declared',rank,locked:true,heldSince:null,conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[]});
   principleState.rows=[row('principle-one','Leave room for thought.',0)];
   world=await mountWorld(FACTS,{routerTools:<RouterTools/>});await settle();await navigate('/principles/principle-one');
-  expect(world.container.querySelector('.jar-principle-edit'),'the card is open').not.toBeNull();
-  expect(world.container.querySelectorAll('.jar-principle-move')).toHaveLength(0);
+  expect(await menuSays()).not.toEqual(expect.arrayContaining([expect.stringMatching(/^Matters/)]));
   world.unmount();
   principleState.rows=[row('principle-one','Leave room for thought.',0),row('principle-two','Finish what you start.',1)];
   world=await mountWorld(FACTS,{routerTools:<RouterTools/>});await settle();await navigate('/principles/principle-two');
-  const moves=[...world.container.querySelectorAll<HTMLButtonElement>('.jar-principle-move')];
-  expect(moves.map(move=>move.textContent),'the last has no way down, so none is drawn').toEqual(['Matters more']);
-  await act(async()=>moves[0]!.click());await settle();
+  expect((await menuSays()).filter(word=>/^Matters/.test(word!)),'the last has no way down, so none is offered').toEqual(['Matters more']);
+  await choose('Matters more');
   expect(reorderPrinciples).toHaveBeenCalledWith(['principle-two','principle-one'],expect.anything());
 });
 it('hides a principle’s expanded evidence when Back closes that principle',async()=>{
   principleState.rows=[{id:'principle-one',statement:'Leave room for thought.',type:'maxim',state:'held',origin:'minted',rank:0,locked:false,heldSince:null,conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[{id:'signal-one',statement:'Make space to think.',examples:[{text:'I left an unhurried morning for thinking.',createdAt:'2026-10-03T12:00:00Z'}]}]}];
   world=await mountWorld(FACTS,{routerTools:<RouterTools/>});await settle();await navigate('/principles/principle-one');
-  const buttons = [...world.container.querySelectorAll<HTMLButtonElement>('.jar-principle-actions button')];
-  expect(buttons.map(button => button.textContent)).not.toContain('Share');
-  /* Open is open (2026-12-26): what it rests on is there without a second press, so no "Why?" is offered. */
-  expect(buttons.map(button => button.textContent)).not.toContain('Why?');
-  expect(world.container.querySelector('.jar-principle-evidence')).not.toBeNull();
+  expect(await menuSays()).not.toContain('Share');
+  /* What it rests on is there without a second press, so no "Why?" is offered. */
+  expect(principlePage()!.textContent).not.toContain('Why?');
+  expect(principlePage()!.querySelector('.waka-line-from')?.textContent).toContain('I left an unhurried morning for thinking.');
   await navigate(-1);expect(location.pathname+location.search).toBe('/');
-  expect(world.container.textContent).not.toContain('Chat');
-  expect(world.container.querySelector('.jar-principle-evidence')).toBeNull();
+  expect(world.container.textContent).not.toContain('Talk about this');
+  expect(world.container.querySelector('.waka-over--line, .waka-line-from')).toBeNull();
 });
 
 it('starts a review beside the personal reading and restores home through Back',async()=>{

@@ -21,6 +21,12 @@
  * saves in the same order after a press, still no act that says it again, and
  * that a press on a save opens that one save.
  *
+ * AND THAT ONE ON 2026-12-28 (founder: "it should open up a page just to show
+ * it"). The press opens the line's own page, where the saves stand in the order
+ * they were saved. What is asserted now: the same saves and nothing else, no
+ * act in the bubble that says it again, a press on one opens that one save, and
+ * its way back is the page.
+ *
  * WHAT THIS MOCKS, AND WHY (gate G6): through `helpers/render-home`, `lib/data`
  * (the three layers the world reads: three saves, one signal, one reading
  * citing the signal and carrying its ground saves as the server sends them),
@@ -67,7 +73,7 @@ beforeEach(() => { localStorage.clear(); vi.useFakeTimers({ toFake: ['setTimeout
 afterEach(() => { world?.unmount(); world = undefined; vi.useRealTimers(); });
 async function settle() { for (let turn = 0; turn < 8; turn += 1) { await world!.step(100); await act(async () => { await vi.advanceTimersByTimeAsync(100); }); } }
 
-const cards = () => [...world!.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble .waka-line-save')];
+const cards = () => [...document.querySelectorAll<HTMLButtonElement>('.waka-over--line .waka-line-from')];
 const acts = () => [...world!.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble .jar-char-bubble-act')].map(b => b.textContent);
 
 const press = async (node: Element) => act(async () => {
@@ -76,35 +82,41 @@ const press = async (node: Element) => act(async () => {
   node.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 5, clientY: 5 }));
 });
 
-/* REWRITTEN 2026-12-27 (founder: "now two things to read"): this pinned the
-   three saves standing under the sentence at rest (2026-12-26). They stand
-   behind a press now. */
-it('keeps the three saves a reading rests on behind a press on its one sentence, and a press on one opens that save', async () => {
+it('keeps the three saves a reading rests on for its page, and a press on one opens that save and comes back', async () => {
   GROUNDS.saves = THREE;
   world = await mountWorld(FACTS, { routerTools: <Where /> }); await settle();
   const sentence = world.container.querySelector<HTMLElement>('.jar-char-bubble .jar-char-bubble-reading')!;
   expect(sentence.textContent).toBe('You keep choosing places over plans.');
-  expect(cards(), 'the saves were drawn under the sentence at rest').toEqual([]);
-  /* THE SAVES ARE THE WHY: no second control says it, no label names them. */
-  expect(acts()).toEqual(['What would one more free evening change?']);
+  expect(world.container.querySelector('.jar-char-bubble [data-ground-save]'), 'the saves were drawn under the sentence').toBeNull();
+  expect(acts()).toEqual(['Look closer']);
   await press(sentence); await settle();
+  const page = new URLSearchParams(location.search);
+  expect([page.get('open'), page.get('line')]).toEqual(['line', 'entry']);
   /* their own quoted words first, else the save's first line; the picture is a picture */
-  expect(cards().map(card => card.dataset.groundSave)).toEqual(['river', 'other', 'quit']);
-  expect(cards()[0]!.querySelector('.jar-char-bubble-close-to-words')?.textContent).toBe('the long way');
+  expect(cards().map(card => card.dataset.groundSave)).toEqual(['quit', 'other', 'river']);
+  expect(cards()[2]!.querySelector('.jar-char-bubble-close-to-words')?.textContent).toBe('the long way');
   expect(cards()[1]!.querySelector('.waka-saved-photo'), 'the picture save shows no picture').not.toBeNull();
   expect(cards()[1]!.querySelector('.jar-char-bubble-close-to-words'), 'a wordless picture was given words').toBeNull();
-  expect(cards()[2]!.textContent).toBe('I want to quit my job and build something of my own.');
-  expect(acts()).toEqual(['What would one more free evening change?']);
-  expect(world.container.querySelector('.jar-char-bubble')?.textContent).not.toMatch(/based on|From your/i);
-  await act(async () => cards()[2]!.click()); await settle();
+  expect(cards()[1]!.querySelector('.sr-only')?.textContent).toBe('A photo');
+  expect(cards()[0]!.querySelector('.jar-char-bubble-close-to-words')?.textContent).toBe('I want to quit my job and build something of my own.');
+  expect(cards().every(card => card.querySelector('.waka-line-day')?.textContent), 'one does not say its day').toBe(true);
+  expect(document.querySelector('.waka-over--line')!.textContent).not.toMatch(/based on/i);
+  await act(async () => cards()[0]!.click()); await settle();
   const address = new URLSearchParams(location.search);
   expect([address.get('open'), address.get('note')], 'the press did not open that save').toEqual(['saves', 'quit']);
+  await act(async () => document.querySelector<HTMLButtonElement>('.waka-compose-back')!.click()); await settle();
+  expect(cards(), 'the save closed somewhere it was not pressed').toHaveLength(3);
 });
 
-it('shows the sentence alone when no saves stand under it', async () => {
+it('a reading with no saves under it still opens, to its question alone', async () => {
   GROUNDS.saves = [];
   world = await mountWorld(FACTS, { routerTools: <Where /> }); await settle();
   expect(world.container.querySelector('.jar-char-bubble .jar-char-bubble-reading')?.textContent).toBe('You keep choosing places over plans.');
-  expect(world.container.querySelector('.waka-ground-saves, .waka-line-saves')).toBeNull();
-  expect(acts()).toEqual(['What would one more free evening change?']);
+  expect(acts()).toEqual(['Look closer']);
+  await press(world.container.querySelector('.jar-char-bubble .jar-char-bubble-reading')!); await settle();
+  const page = document.querySelector<HTMLElement>('.waka-over--line')!;
+  expect(cards()).toEqual([]);
+  expect(page.querySelector('.waka-line-title, .waka-line-light, .waka-line-stem'), 'an empty list was announced').toBeNull();
+  expect(page.querySelector('.waka-line-said')?.textContent).toBe('You keep choosing places over plans.');
+  expect(page.querySelector('.waka-line-ask')?.textContent).toBe('What would one more free evening change?');
 });

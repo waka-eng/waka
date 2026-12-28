@@ -22,7 +22,7 @@ const LINE = { id: 'e1', body: 'You save rooms after everyone has left.' };
 function Bubble({ scope = 'p1' as string | null, line = LINE, looking = true }) {
   const opened = useLineMet(scope, line, looking);
   return <div className="jar-char-bubble"><div className="jar-char-bubble-body">
-    <ReadingBubbleText text={line.body} locale="en-US" onOpened={opened} grounds={[{ id: 's1', words: 'the hall at six', photoId: null }]} /></div></div>;
+    <ReadingBubbleText text={line.body} locale="en-US" row={{ label: 'Look closer', run: opened }} /></div></div>;
 }
 
 let host: HTMLDivElement, root: Root, sent: ReturnType<typeof vi.fn>;
@@ -72,9 +72,8 @@ it('says a line was opened when it is, and a failure is dropped and tried again 
   await show();
   const words = () => host.querySelector<HTMLElement>('.jar-char-bubble-reading')!;
   await act(async () => words().click());
-  expect(words().hasAttribute('data-whole'), 'the line did not open').toBe(true);
   expect(acts()).toEqual([['e1/met', { act: 'opened' }]]);
-  await act(async () => words().click()); await act(async () => words().click());
+  await act(async () => words().click());
   expect(acts()).toHaveLength(2);
   expect(localStorage.length).toBe(0);
 });
@@ -87,6 +86,8 @@ it('sends nothing unless the reading itself says the server keeps it', async () 
   };
   expect(await read({})).toBe(false);
   expect(await read({ lineReports: true })).toBe(true);
+  /* a line is opened by its page (2026-12-28; it was the bubble that opened) */
+  expect(readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../src/pages/Home.tsx'), 'utf8')).toMatch(/if \(page\.id === shownLead\?\.id\) lineOpened\(\);/);
   /* home hands the hook no scope without it, and no scope sends nothing (above) */
   const home = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../src/pages/Home.tsx'), 'utf8');
   expect(home).toMatch(/useLineMet\(offline \|\| standingAsAgent \|\| !topOfMind\?\.lineReports \? null :/);

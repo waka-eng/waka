@@ -114,7 +114,8 @@ it('gives up on a photo that never answers', async () => {
 const measure = (text: string, size: number) => Array.from(text).length * size;
 it('sets both at one size, whole where they fit', () => {
   const { size, lines } = fitPair(['kiln at night', 'the oven at three'], 400, 354, measure);
-  expect(size).toBe(42);
+  /* the words are plain on the night, with no boxes to fit (2026-12-28), so they start larger: it was 42 */
+  expect(size).toBe(50);
   expect(lines.map(rows => rows.join(' '))).toEqual(['kiln at night', 'the oven at three']);
 });
 it('ends one that is too long between two words, and says that it goes on', () => {

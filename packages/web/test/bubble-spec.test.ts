@@ -123,7 +123,7 @@ describe("every speech bubble reads one shared spec", () => {
     expect(inBubble.length).toBeGreaterThan(3);
     for (const r of inBubble) expect(decl(r.body, "box-shadow") ?? "none", r.selectors.join()).toBe("none");
     const outlined = every.filter((r) => decl(r.body, "box-shadow") === "var(--ask-ring)").flatMap((r) => r.selectors);
-    for (const s of [".waka-over .waka-over-empty > button", ".waka-days-card .waka-over-empty > button", ".jar-principles-list .jar-principle-actions > button:not(.jar-principle-quiet)",
+    for (const s of [".waka-over .waka-over-empty > button", ".waka-days-card .waka-over-empty > button", ".jar-principle-actions > button:not(.jar-principle-quiet)",
       ".chat-page[data-paper] .chat-ask", ".chat-page[data-paper] .chat-picture-ask", "button.waka-drawing-ask"]) expect(outlined, s).toContain(s);
     const copies = every.filter((r) => /inset 0 0 0 1px/.test(decl(r.body, "box-shadow") ?? "") && r.selectors.some((s) => /-ask$/.test(s)));
     expect(copies.map((r) => r.selectors.join()), "an outline of its own instead of --ask-ring").toEqual([]);

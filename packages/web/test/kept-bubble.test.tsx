@@ -16,6 +16,14 @@
  * looking always ends in one of them. The reaction's own line (2026-11-28)
  * is no longer said, so the cases that held it now hold the link.
  *
+ * AND THE BUBBLE SAYS ONE THING (founder, 2026-12-28, of this moment: "I
+ * don't know why but this design is a little ugly and weird"; of a line with
+ * its saves under it: "too much going on"). REPLACES the earlier save drawn
+ * under the sentence, the new one beside it with a light between, and the
+ * passing cards under the lights. The bubble is the sentence and one row; the
+ * two stand together on the page it opens (`LinePage`). Same words written
+ * before: the row opens that earlier one itself.
+ *
  * WHAT THIS MOCKS, AND WHY (gate G6): `lib/data` (the three layers, the seam
  * `helpers/render-home` names), `lib/api`'s save, the question asked about it
  * and the verbs a mounted world asks for on boot, `lib/api/principles` and `lib/api/conversations` (the
@@ -83,7 +91,14 @@ const REACTION = 'Gluing the chair and the quiet lake, both slow work.';
 const linked = (why: string | null = REACTION): SaveReaction => why
   ? { phase: 'ready', outcome: 'link_with_why', link: { save: EARLIER, why }, ask: null }
   : { phase: 'none', outcome: 'link_only', link: { save: EARLIER, why: null } };
-const card = () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble button.waka-line-save--earlier');
+/** The bubble's one row, where there is somewhere to go. */
+const row = () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble .jar-char-bubble-act');
+const acts = () => [...world!.container.querySelectorAll('.jar-char-bubble .jar-char-bubble-act')].map(one => one.textContent);
+/** Nothing that was saved is drawn in the bubble or under it, whatever it says. */
+const bare = () => expect(world!.container.querySelector('.jar-char-bubble :is([data-ground-save], .waka-saved-photo, .jar-char-bubble-close-to-words)'), 'a save was drawn on home').toBeNull();
+const page = () => document.querySelector<HTMLElement>('.waka-over--line');
+const together = () => [...page()!.querySelectorAll<HTMLElement>('.waka-line-from')].map(one => one.dataset.groundSave);
+async function openPage() { await act(async () => row()!.click()); await settle(); }
 beforeEach(() => {
   vi.mocked(fetchSaveReaction).mockReset();
   vi.mocked(fetchUnsaidReaction).mockReset().mockResolvedValue(null);
@@ -159,10 +174,10 @@ async function saveWords(words: string) {
   await act(async () => world!.container.querySelector<HTMLButtonElement>('.waka-dock-save')!.click());
 }
 
-/* THE EARLIER SAVE ITSELF (founder, 2026-12-26): "Saved" at once, then the
-   one line why in its place and, under it, the earlier save drawn as a save,
-   with the chat under both. No label says they are related. */
-it('answers a save with the earlier save and its one line, which stay long enough to be taken, then go', async () => {
+/* THE EARLIER SAVE (founder, 2026-12-26): "Saved" at once, then the one line
+   why in its place, and one row to the two of them. No label says they are
+   related. */
+it('answers a save with its one line and the way to the two of them, which stay long enough to be taken, then go', async () => {
   world = await mountWorld(FACTS); await settle();
   await saveWords('Glued the chair myself.');
   await settle(50, 6);
@@ -171,15 +186,10 @@ it('answers a save with the earlier save and its one line, which stay long enoug
   await settle(400, 6); // two seconds on: it lands
   expect(bubble(), 'the line why was not said').toBe(REACTION);
   expect(world.container.querySelector('.jar-char-bubble-reaction')?.textContent, 'the line came in without its light').toBe(REACTION);
-  expect(card()?.getAttribute('data-ground-save'), 'the earlier save was not shown').toBe('kept');
-  expect(card()!.className, 'it is not the card every line\'s saves are').toContain('waka-line-save');
-  expect(card()!.querySelector('.jar-char-bubble-close-to-words')?.textContent).toBe(EARLIER.words);
-  expect(world.container.querySelector('.jar-char-bubble')?.textContent, 'a label stood over the save').not.toMatch(/close to|related|connected/i);
-  expect(world.container.querySelectorAll('.jar-char-bubble .waka-line-save--earlier'), 'more than one thing was shown').toHaveLength(1);
+  bare();
+  expect(world.container.querySelector('.jar-char-bubble')?.textContent, 'a label stood over it').not.toMatch(/close to|related|connected/i);
   expect(vi.mocked(markReactionSaid).mock.calls.map(call => call[0]), 'said in time, it would be said again on the next visit').toEqual(['new-save']);
-  const acts = world.container.querySelector('.jar-char-bubble-acts')?.textContent ?? '';
-  expect(acts, 'a chat with no next move of its own stood under the link').not.toContain('Chat about this');
-  expect(acts, 'See all came back').not.toContain('See all');
+  expect(acts(), 'more than one way on').toEqual(['Look closer']);
   expect(vi.mocked(fetchCloseSaves), 'the bubble asked for a list of near saves').not.toHaveBeenCalled();
   await settle(500, 4); // five seconds on
   expect(bubble(), 'it went with the whispers, at four seconds').toBe(REACTION);
@@ -199,14 +209,14 @@ it('asks the one question under "Saved" when there is no earlier save, and one p
   await settle(400, 6);
   expect(world.container.querySelector('.jar-char-bubble-ask')?.textContent, 'the question was not asked').toBe(ask.question);
   expect(bubble(), 'something else was said over the question').toBe('Saved');
-  expect(card(), 'a save stood beside the question').toBeNull();
-  const row = () => [...world!.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble-acts--ask .jar-char-bubble-act')];
-  expect(row().map(b => b.textContent), 'the readings are not the foot row').toEqual(['The chair itself', 'Gluing it myself', 'Something else']);
+  bare();
+  const readings = () => [...world!.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble-acts--ask .jar-char-bubble-act')];
+  expect(readings().map(b => b.textContent), 'the readings are not the foot row').toEqual(['The chair itself', 'Gluing it myself', 'Something else']);
   expect(world.container.textContent, 'a generic chat stood beside the question').not.toContain('Chat about this');
-  await act(async () => row()[1]!.click());
+  await act(async () => readings()[1]!.click());
   await settle(50, 2);
   expect(vi.mocked(answerSaveReaction).mock.calls[0]?.slice(0, 2), 'the press kept nothing').toEqual(['new-save', 1]);
-  expect(row().map(b => [b.textContent, b.getAttribute('aria-pressed'), b.disabled]), 'the row did not show what was kept').toEqual([['Gluing it myself', 'true', true]]);
+  expect(readings().map(b => [b.textContent, b.getAttribute('aria-pressed'), b.disabled]), 'the row did not show what was kept').toEqual([['Gluing it myself', 'true', true]]);
 });
 
 it('asks nothing when the server asked nothing: the link keeps its chat', async () => {
@@ -232,7 +242,7 @@ it.each([
   await settle(400, 14); // five and a half seconds on
   expect(said()).toBe('Saved');
   expect(world.container.querySelector('.jar-char-bubble-thinking'), 'lights with nothing to look through').toBeNull();
-  expect(world.container.querySelector('.jar-char-bubble .waka-saves-meet')).toBeNull();
+  bare();
   expect(world.container.querySelector('.jar-char-bubble-acts')?.textContent ?? '').toBe('');
   /* It keeps looking for as long as "Saved" stands, twenty seconds
      (2026-12-06: three missed nearly every real line; 2026-12-15: fifteen cut
@@ -254,7 +264,7 @@ it('says plainly that nothing is like this yet, once nothing is still being writ
   await settle(50, 6);
   expect(bubble()).toBe("Nothing like this yet. I’ll tell you when something connects.");
   expect(world.container.querySelector('.jar-char-bubble-thinking'), 'the lights were shown though the check found nothing').toBeNull();
-  expect(world.container.querySelector('.jar-char-bubble .waka-saves-meet')).toBeNull();
+  bare();
   expect(world.container.querySelector('.jar-char-bubble-acts')?.textContent ?? '').toBe('');
   await settle(500, 8);
   expect(vi.mocked(fetchSaveReaction), 'it kept looking after saying there is nothing').toHaveBeenCalledTimes(1);
@@ -264,7 +274,7 @@ it('says plainly that nothing is like this yet, once nothing is still being writ
 /* WAKA'S THOUGHT IS HEARD (2026-12-28). The check comes back in two seconds
    with no earlier save; the thought is still being written. It used to say
    "Nothing like this yet" then and stop asking. */
-it('keeps its lights while the thought is written, with no pair drawn, and then says the thought', async () => {
+it('keeps its lights while the thought is written, with nothing drawn, and then says the thought', async () => {
   vi.mocked(fetchSaveReaction).mockReset().mockResolvedValueOnce({ phase: 'pending', candidates: [] }).mockResolvedValueOnce({ phase: 'pending', candidates: [] })
     .mockResolvedValue({ phase: 'ready', outcome: 'first_of_kind', link: null, thought: 'Maybe the glue taught you more than the chair.', ask: null });
   world = await mountWorld(FACTS); await settle();
@@ -272,7 +282,7 @@ it('keeps its lights while the thought is written, with no pair drawn, and then 
   await settle(50, 6);
   expect(bubble()).toBe('Saved');
   expect(world.container.querySelector('.jar-char-bubble-thinking'), 'nothing says a thought is coming').not.toBeNull();
-  expect(world.container.querySelector('.jar-char-bubble .waka-saves-meet'), 'their own words read back alone').toBeNull();
+  bare();
   await settle(400, 6);
   expect(bubble()).toBe('Maybe the glue taught you more than the chair.');
 });
@@ -298,28 +308,27 @@ it('says of the very first save what another one would do', async () => {
 
 /* THE PROMISE KEPT (founder, 2026-12-26: "i dont want to kill those
    expectations and anticipation with nothing found every time"). A save that
-   was told "I'll keep it close" is come back to by a later one: the same
-   earlier-save row, lit, and where "Saved" would stand alone, the one line
-   that answers that promise. With a why, the why is the line and the light
-   alone says the rest. An ordinary earlier save is never lit. */
-it('shows the first-of-its-kind save come back to as the promise kept: lit, and one line in the promise\'s words', async () => {
+   was told "I'll keep it close" is come back to by a later one: where "Saved"
+   would stand alone, the one line that answers that promise. With a why, the
+   why is the line. 2026-12-28: the light it was said in went with the card. */
+it('says of the first-of-its-kind save come back to one line in the promise\'s words, and opens the two', async () => {
   vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'ready', outcome: 'link_only', link: { save: EARLIER, why: null, keptPromise: true }, ask: null });
   world = await mountWorld(FACTS); await settle();
   await saveWords('Glued the chair myself.');
   await settle(50, 6);
   expect(bubble()).toBe('Something connects to this one now.');
-  expect(card()?.closest('.waka-saves-meet')?.hasAttribute('data-kept')).toBe(true);
-  expect(world.container.querySelectorAll('.jar-char-bubble .waka-line-save--earlier'), 'one save, nothing beside it').toHaveLength(1);
+  bare(); expect(acts()).toEqual(['Look closer']);
   expect(vi.mocked(markReactionSaid).mock.calls.map(call => call[0])).toEqual(['new-save']);
+  await openPage();
+  expect(together()).toEqual(['kept', 'new-save']);
 });
 
-it('keeps the why as the one line when the promise kept has one, and never lights an ordinary earlier save', async () => {
+it('keeps the why as the one line when the promise kept has one, and says an ordinary earlier save plainly', async () => {
   vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'ready', outcome: 'link_with_why', link: { save: EARLIER, why: REACTION, keptPromise: true }, ask: null });
   world = await mountWorld(FACTS); await settle();
   await saveWords('Glued the chair myself.');
   await settle(50, 6);
-  expect(bubble()).toBe(REACTION);
-  expect(card()?.closest('.waka-saves-meet')?.hasAttribute('data-kept')).toBe(true);
+  expect(bubble()).toBe(REACTION); bare();
   world.unmount();
   vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue(linked(null));
   world = await mountWorld(FACTS); await settle();
@@ -327,7 +336,23 @@ it('keeps the why as the one line when the promise kept has one, and never light
   await settle(50, 6);
   /* "Saved" over another save read as if that one had just been saved (2026-12-28). */
   expect(bubble()).toBe('This one came to mind.');
-  expect(card()?.closest('.waka-saves-meet')?.hasAttribute('data-kept')).toBe(false);
+  bare(); expect(acts()).toEqual(['Look closer']);
+});
+
+/* WRITTEN AGAIN ON ANOTHER DAY: one sentence with the day, and the way to that
+   day's one. Never the same words twice on a page. */
+it('says of the same words written before the day, and its row opens that earlier one', async () => {
+  vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'ready', outcome: 'link_only', own: { words: 'The moon on the lake, quiet again.' },
+    link: { save: { ...EARLIER, kind: 'note', savedAt: '2020-10-14T03:00:00Z' }, why: null }, ask: null });
+  world = await mountWorld(FACTS, { routerTools: <Address /> }); await settle();
+  await saveWords('The moon on the lake, quiet again.');
+  await settle(50, 6);
+  expect(bubble()).toBe('You wrote this on Oct 14, 2020, too.');
+  bare(); expect(acts()).toEqual(['Open that one']);
+  await openPage();
+  const at = new URLSearchParams(address);
+  expect([at.get('open'), at.get('note'), page()]).toEqual(['saves', 'kept', null]);
+  expect(vi.mocked(markLinkOpened).mock.calls.map(call => call[0])).toEqual(['new-save']);
 });
 
 /* WAKA BRINGS THE THOUGHT (founder, 2026-12-28): said alone, with no card, no
@@ -339,8 +364,7 @@ it('says its own thought about the save alone, once, with nothing under it', asy
   await saveWords('Glued the chair myself.');
   await settle(50, 6);
   expect(bubble()).toBe(thought);
-  expect(card()).toBeNull();
-  expect(world.container.querySelector('.jar-char-bubble-act')).toBeNull();
+  bare(); expect(acts()).toEqual([]);
   expect(vi.mocked(markReactionSaid).mock.calls.map(call => call[0])).toEqual(['new-save']);
 });
 
@@ -380,9 +404,9 @@ it('a thought with a next question of its own offers that question, never a bare
 
 /* THE LIGHTS SAY WHAT THEY ARE DOING (the same day: "the light should make
    clear what its trying to do"): once there are earlier saves to go through,
-   the three lights and those saves, dim, under them. The looking ends in a
-   save: here the nearest one alone, because no line stood. */
-it('shows the earlier saves it is going through under its lights, and ends in the nearest one alone', async () => {
+   the three lights. The looking ends in a save: here the nearest one alone,
+   because no line stood. 2026-12-28: the saves it goes through are not drawn. */
+it('has three lights and nothing else while it goes through earlier saves, and ends in the nearest one', async () => {
   vi.mocked(fetchSaveReaction).mockReset()
     .mockResolvedValueOnce({ phase: 'pending' }).mockResolvedValueOnce({ phase: 'pending', candidates: [EARLIER, OTHER] })
     .mockResolvedValueOnce({ phase: 'pending', candidates: [EARLIER, OTHER] }).mockResolvedValue(linked(null));
@@ -395,38 +419,44 @@ it('shows the earlier saves it is going through under its lights, and ends in th
   // The wait is drawn as light; its words are for a screen reader only (2026-12-22, "so ugly").
   expect(world.container.querySelectorAll('.jar-char-bubble-thinking .chat-thinking-dots i')).toHaveLength(3);
   expect(world.container.querySelector('.jar-char-bubble-thinking .sr-only')?.textContent).toBe('Looking through what you saved');
-  const passing = world.container.querySelector('.jar-char-bubble .waka-meet-passing');
-  expect(passing?.getAttribute('aria-hidden'), 'the passing saves were read aloud').toBe('true');
-  expect([...passing!.querySelectorAll('.jar-char-bubble-close-to-words')].map(n => n.textContent)).toEqual([EARLIER.words, OTHER.words]);
-  expect(passing!.querySelector('button'), 'a passing save could be pressed').toBeNull();
+  bare();
+  expect(acts()).toEqual([]);
   await settle(400, 6);
   expect(world.container.querySelector('.jar-char-bubble-thinking'), 'the lights stayed on').toBeNull();
-  expect(world.container.querySelector('.jar-char-bubble .waka-meet-passing')).toBeNull();
   expect(bubble(), 'an earlier save stood under "Saved"').toBe('This one came to mind.');
-  expect(card()?.getAttribute('data-ground-save')).toBe('kept');
-  /* REPLACED (founder meeting, 2026-12-28): its own words were never shown
-     back; now they are one half of the pair, once, as a card, never in the sentence. */
-  expect([...world.container.querySelectorAll('.waka-saves-meet .jar-char-bubble-close-to-words')].map(n => n.textContent)).toEqual(['Glued the chair myself.', EARLIER.words]);
-  expect(bubble(), 'its own words were read back in the sentence').not.toContain('Glued the chair');
+  bare(); await openPage();
+  /* its own words are one half of the two, on the page, never read back in the sentence */
+  expect([...page()!.querySelectorAll('.jar-char-bubble-close-to-words')].map(n => n.textContent)).toEqual([EARLIER.words, 'Glued the chair myself.']);
+  expect(page()!.querySelector('.waka-line-said')?.textContent).toBe('This one came to mind.');
 });
 
 /* TWO SAVES MEET (founder meeting, 2026-12-28: "저장하자마자 … 이거랑 이거랑
-   이런 연결점이 있어요"): both stand under the sentence, the words the server
-   says they share lit in each, and a span that is not there lights nothing. */
-it('stands the new save beside the earlier one, the words they share lit in both, and opens either', async () => {
+   이런 연결점이 있어요"): both stand on the page the sentence opens, the words
+   the server says they share lit in each, and a span that is not there lights
+   nothing. */
+it('stands the new save with the earlier one on its page, the words they share lit in both, and opens either', async () => {
   const word = (text: string, of: string) => ({ start: of.indexOf(text), end: of.indexOf(text) + text.length, text });
   const own = 'Glued the chair by the quiet window.', shared = 'quiet';
   const save = { ...EARLIER, words: 'A quiet lake.', lit: [word(shared, 'A quiet lake.'), { start: 0, end: 4, text: 'lake' }], ownLit: [word(shared, own)] };
   vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'ready', outcome: 'link_with_why', own: { words: own }, link: { save, why: REACTION }, ask: null });
-  world = await mountWorld(FACTS); await settle();
+  world = await mountWorld(FACTS, { routerTools: <Address /> }); await settle();
   await saveWords(own);
   await settle(50, 6);
-  const cards = [...world.container.querySelectorAll<HTMLButtonElement>('.waka-saves-meet button.waka-line-save')];
-  expect(cards.map(one => one.getAttribute('data-ground-save'))).toEqual(['new-save', 'kept']);
+  bare(); await openPage();
+  const cards = [...page()!.querySelectorAll<HTMLButtonElement>('.waka-line-from')];
+  expect(cards.map(one => one.dataset.groundSave)).toEqual(['kept', 'new-save']);
   expect(cards.map(one => [...one.querySelectorAll('.waka-lit')].map(mark => mark.textContent))).toEqual([[shared], [shared]]);
-  expect(world.container.querySelectorAll('.waka-saves-meet .waka-meet-light')).toHaveLength(1);
-  await act(async () => { cards[0]!.click(); }); await settle();
-  expect(vi.mocked(markLinkOpened), 'their own new save was counted as the earlier one opened').not.toHaveBeenCalled();
+  expect(page()!.querySelectorAll('.waka-line-light')).toHaveLength(1);
+  expect(page()!.querySelector('.waka-line-said')?.textContent).toBe(REACTION);
+  /* the moment passes on home while its page is being read; the page stays as it was opened */
+  await settle(500, 50);
+  expect(together()).toEqual(['kept', 'new-save']);
+  /* the server has the new one by now */
+  FACTS.inspirations.push({ id: 'new-save', text: own, daysAgo: 0 });
+  try {
+    await act(async () => page()!.querySelectorAll<HTMLButtonElement>('.waka-line-from')[1]!.click()); await settle();
+    expect(new URLSearchParams(address).get('note')).toBe('new-save');
+  } finally { FACTS.inspirations.pop(); }
 });
 
 it('ends a looking that outlasts the bubble\'s patience in the first save it was going through', async () => {
@@ -436,12 +466,11 @@ it('ends a looking that outlasts the bubble\'s patience in the first save it was
   await settle(500, 8);
   expect(world.container.querySelector('.jar-char-bubble-thinking')).not.toBeNull();
   /* The model never answered. Once the last look is back the bubble has
-     stood its twenty seconds, so the card is carried by the next bubble that
-     stands; here the state is read before it goes. */
-  let ended: string | null = null;
-  for (let i = 0; i < 60 && !ended; i += 1) { await settle(250, 2); ended = card()?.getAttribute('data-ground-save') ?? null; }
-  expect(ended, 'the looking ended in nothing').toBe('other');
+     stood its twenty seconds; here the state is read before it goes. */
+  for (let i = 0; i < 60 && !row(); i += 1) await settle(250, 2);
   expect(world.container.querySelector('.jar-char-bubble-thinking')).toBeNull();
+  await openPage();
+  expect(together(), 'the looking ended in nothing').toContain('other');
 });
 
 /* REPLACED, founder, 2026-12-28, of this bubble: "이걸로 대화하기는 너무 내가
@@ -463,7 +492,7 @@ it('holds a screenshot on "Saved" while its line is coming, then says the line w
   expect(bubble(), 'the picture\'s raw words stood in for its reaction').toBe('Saved');
   await settle(500, 8); // about seven seconds on
   expect(bubble()).toBe(SHOT_REACTION);
-  expect(world.container.querySelector('.jar-char-bubble-acts')?.textContent ?? '').toBe('');
+  expect(acts()).toEqual(['Look closer']);
 });
 
 /* "none" means none is coming (its job ended without a line): it stops
@@ -514,8 +543,7 @@ it('shows a link that landed after they left, once, on the next visit home, as t
   vi.mocked(fetchUnsaidReaction).mockResolvedValueOnce(LATE).mockResolvedValue(null);
   world = await mountWorld(FACTS); await settle();
   expect(bubble(), 'the late line was not said on the visit home').toBe(LATE_LINE);
-  expect(card()?.getAttribute('data-ground-save'), 'the earlier save was not shown with it').toBe('kept');
-  expect(world.container.querySelector('.jar-char-bubble-acts')?.textContent ?? '').toBe('');
+  bare(); expect(acts(), 'there is no way to the earlier one').toEqual(['Look closer']);
   expect(vi.mocked(markReactionSaid).mock.calls.map(call => call[0]), 'it was not marked said').toEqual([LATE.inspirationId]);
   expect(vi.mocked(fetchSaveReaction), 'it asked again for a line it already had').not.toHaveBeenCalled();
   await settle(500, 44); // twenty two seconds on: it passed, like every line said over the bubble
@@ -523,23 +551,24 @@ it('shows a link that landed after they left, once, on the next visit home, as t
   expect(vi.mocked(fetchUnsaidReaction), 'it asked more than once in one visit').toHaveBeenCalledTimes(1);
 });
 
-/* A line that lands after the bubble stopped looking is said once the
-   bubble is free again, in the same visit (code review round 4). */
-/* THE PRESS OPENS THAT SAVE (founder, 2026-12-26: an immediate way "to
-   follow up"), at its own address, the way the days card opens one, and the
-   press is counted. */
-it('opens the earlier save on a press, at its own address, and counts the press', async () => {
+/* THE PRESS OPENS THE TWO, AND EACH ONE FROM THERE (founder, 2026-12-26: an
+   immediate way "to follow up"), at their own addresses, and it is counted. */
+it('opens the page of the two on a press, counts it, and each opens from there and comes back', async () => {
   world = await mountWorld(FACTS, { routerTools: <Address /> }); await settle();
   await saveWords('Sat by the water.');
   await settle(400, 6);
-  expect(card(), 'the earlier save was not shown').not.toBeNull();
-  await act(async () => card()!.click()); await settle();
-  expect(card(), 'the press did not open the save').toBeNull();
+  await openPage();
+  expect([new URLSearchParams(address).get('open'), new URLSearchParams(address).get('line')]).toEqual(['line', 'new-save']);
+  expect(vi.mocked(markLinkOpened).mock.calls.map(call => call[0]), 'the press was not counted, or not for the save just made').toEqual(['new-save']);
+  await act(async () => page()!.querySelector<HTMLButtonElement>('[data-ground-save="kept"]')!.click()); await settle();
   const at = new URLSearchParams(address);
   expect([at.get('open'), at.get('note')], 'the press did not open the save it names').toEqual(['saves', 'kept']);
-  expect(vi.mocked(markLinkOpened).mock.calls.map(call => call[0]), 'the press was not counted, or not for the save just made').toEqual(['new-save']);
+  await act(async () => document.querySelector<HTMLButtonElement>('.waka-compose-back')!.click()); await settle();
+  expect(together(), 'it closed somewhere it was not pressed').toEqual(['kept', 'new-save']);
 });
 
+/* A line that lands after the bubble stopped looking is said once the
+   bubble is free again, in the same visit (code review round 4). */
 it('offers a line that landed after the bubble gave up, later in the same visit', async () => {
   vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'pending' });
   vi.mocked(fetchUnsaidReaction).mockReset().mockResolvedValue(null);

@@ -412,7 +412,7 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
               <span className="waka-ground-being" data-crossing-target={CREATURE_PRESENT} style={{ ["--being" as string]: `${CREATURE_PRESENT + 2}px` }}><Companion size={CREATURE_PRESENT} handle={creature} /></span>
             </div>
             {rows.length > 0 ? <>
-            <ul className="waka-held jar-principles-list" aria-label={title}>
+            <ul className="waka-held" aria-label={title}>
               {/* THREE AT MOST, ONE ABOVE THE OTHER. Founder, 2026-10-16:
                   "have max 3 principles only. vertical list of three". The
                   rows are ranked, so the three are the top three.
