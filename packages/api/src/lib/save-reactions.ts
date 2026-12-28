@@ -359,8 +359,10 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
    (`assertBackgroundJobOwnership`). The whole job was then put off for fifteen
    seconds or more, its finished line thrown away and paid for again. The write
    alone is tried again: a refused one holds nothing and wrote nothing, and
-   every lock and check in it is taken afresh. Still busy, it is put off as before. */
-const TURNS_MS = [100, 200, 400, 800, 1_500];
+   every lock and check in it is taken afresh. Reading a save for patterns can
+   hold the memory for five seconds across a slow wire; past eight this is put
+   off as before. */
+const TURNS_MS = [100, 200, 400, 800, 1_500, 2_500, 2_500];
 async function whenFree<T>(write: () => Promise<T>): Promise<T> {
   for (const wait of TURNS_MS) {
     try { return await write(); }
