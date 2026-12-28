@@ -193,10 +193,32 @@ other engines here drew it dim, so why is not known, only that the page no
 longer depends on it. Replaced: that wording, and the browser placeholder.
 Held by `test/compose-page.test.tsx`.
 
+2026-12-28, home's bubble on a desk, *"speech bubble 누르면 이게 보이고 길게
+누르면 이게 보인다는건 전혀 유저가 모를 듯ㅋㅋ"*. Two gestures, neither said on
+the screen: a press opened the saves and cut the line at four lines, a long
+press rose a sheet with "Not quite", Edit and Share. **The rule: nothing is
+reachable only by a long press, a pull, a swipe or a hover; the visible way
+comes first and the gesture is a shortcut to the same thing.** The bubble has
+one small chevron under its words, and one opened state: the line whole,
+however long; its saves, which scroll if anything must; the three acts as
+plain words; the chat act. The creature steps down to stand clear of it, or
+is out of sight where the bar leaves no room: never half behind the words. Drawn three
+ways (boxed saves, acts above the saves, saves as hairlined lines); the third
+was kept. **REPLACES** the long press and its sheet (2026-11-26), the page a
+long line opened on (`WholeLine`, 2026-12-26) and "nothing new is drawn to
+say so" (2026-12-27). The sweep: a past chat's ⋯ (Delete) was unseen on a
+phone, reachable by a pull or a hold only, and on a desk by hover only: it
+is always drawn now (**REPLACES** "a finger: unseen and unpressable",
+2026-12-27). Already had a visible way: a Trash row (a press on its card), a
+review card's throw (its answers in words), a sheet's pull down (its grip is
+a button), the edge swipe (the bar's "<"). A picture opened whole zooms by
+double tap, double click or pinch, as pictures do everywhere, and hides no
+act. Held by the last test of `test/reading-bubble-text.test.tsx`, which
+names every listener for a hold or a right click with its visible way.
+
 2026-12-28, the third look, of a principle's card: the whole card opens and
 nothing on it said so. It wears the small mark every row that leads on wears.
-Same day, of home's bubble: *"speech bubble 누르면 이게 보이고 길게 누르면 이게
-보인다는건 전혀 유저가 모를 듯ㅋㅋ"*. In the same round: the principle share's
+In the same round: the principle share's
 "수정" and "꾸미기" are one fold, its words first; a new note and an opened one
 say their moment in one form; a picture's centred words are evened as the
 page's are. Held by `test/page-trouble.test.ts`, `test/principle-share.test.tsx`
@@ -923,6 +945,36 @@ only opens a chat on one.** And one placeholder for the one bar: the empty
 chat's field read "무슨 생각 중이에요?" and every other chat's "메시지
 입력"; it is "메시지 입력" everywhere (**REPLACES 2026-12-26 "the field
 asks"**). Held by `conversation-starters.db.test.ts` and
+`test/chat-from-line.test.tsx`.
+**The rows are REPLACED, 2026-12-28 (below); the one placeholder stands.**
+
+2026-12-28, the chat, *"이거 누르면 대화 이어가는줄 알았는데 아니라 좀 놀랐도 /
+체팅 경험 너무 느리고 / its not like ur initiating the convo so idk what to
+do"*, *"유저한테 왜 저장했냐고 그렇게 다 물어보기전에"*, and of the bubble after a
+save, *"이걸로 대화하기는 너무 내가 추구하는거랑 왜 다른지 너도 알지?"*. One cause:
+WAKA offered a chat where it had said nothing, and left the person to find
+what to talk about. **The rule: a chat act stands only under a thought WAKA
+has said, and its words are the next move that thought opens.** The two or
+three questions the person might ask next are written when the reading is
+(`api/lib/chat-openings.ts`), kept with the line, and served with it: the
+first is the act on home, and all of them stand over the bar in the chat.
+Pressing one says it, at once. A line already talked about says "Keep
+talking" and goes back to that chat (`subject_hash`, `lib/chat-subjects.ts`).
+The round Chat opens on the first line not yet talked about; "Another one"
+goes to the next. Nothing stored, nothing offered, and no stock sentence
+stands in. "Saved" stands alone.
+**REPLACES:** 2026-12-26 "WAKA asks one sharp question", for a line (it is
+kept for one save and a principle); 2026-12-27 "the question is asked for at
+the press", for a line; the quoted-save starters of 2026-12-27, and with them
+"a press never sends"; 2026-11-20 "after you save something it should prompt
+the user to chat more about it" and E4's "Chat about this" under a save and
+under a link; 2026-11-12, the chat on "Does this still matter to you?" and on
+the principles page's status line; 2026-12-27 a home line that opens on one
+of its saves (`lib/chat-offer.ts`). Also gone, because no save had said them:
+"Want to chat about what's on your mind?", "Which principles are guiding you
+lately?" (a principle of theirs is said instead), "Last week is still on your
+mind", "Some of what you saved isn't part of a pattern yet". Held by
+`chat-openings.db.test.ts`, `chat-opening-gates.test.ts` and
 `test/chat-from-line.test.tsx`.
 
 2026-12-27, the desktop audit, SET-04, *"every device prints a timestamp to the minute; the list has no group; an unnamed device is '이름 없는 기기'"* (the evidence: "마지막 사용 2026. 12. 26. 오전 2:53" at 12px under each of four rows):

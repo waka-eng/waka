@@ -50,7 +50,7 @@ vi.mock('../src/lib/data', async (original) => ({ ...await original<typeof impor
     id: 'entry', type: 'tension', body: 'You ask for evenings nobody can touch.', belief: null, prompt: null, locked: false, pinned: false,
     dismissed: false, sortOrder: 0, citedSignals: [{ id: 'sig', statement: 'Evenings' }], createdMs: Date.now(),
     /* as `packages/api/src/lib/shared-words.ts` serves them: spans of `preview` */
-    groundSaves: [
+    asks: ['What would one more free evening change?'], groundSaves: [
       { inspirationId: 'six', preview: 'I want evenings where nobody needs me after six', quote: null, attachments: [], savedAt: '2026-12-26T10:00:00.000Z', lit: [{ start: 7, end: 15, text: 'evenings' }], litFrom: 'overlap' },
       { inspirationId: 'founders', preview: 'The founders who gave up their evenings to answer at 2am were the ones I trusted', quote: null, attachments: [], savedAt: '2026-12-18T10:00:00.000Z', lit: [{ start: 31, end: 39, text: 'evenings' }], litFrom: 'overlap' },
     ] }] }) : null,
@@ -97,7 +97,7 @@ it('the top of mind stands alone at rest, however long home is left; a press ope
   await settle(20);
   expect(drawn(), 'the bubble changed at rest').toEqual(atRest);
   expect(tiles()).toEqual([]);
-  expect([...body.querySelectorAll('.jar-char-bubble-act')].map(b => b.textContent)).toEqual(['Chat about this']);
+  expect([...body.querySelectorAll('.jar-char-bubble-act')].map(b => b.textContent)).toEqual(['What would one more free evening change?']);
 
   await press(sentence()); await settle(2);
   const cards = [...body.querySelectorAll<HTMLElement>('.waka-ground-save')];
@@ -105,7 +105,7 @@ it('the top of mind stands alone at rest, however long home is left; a press ope
   expect([...body.querySelectorAll('.waka-lit')].map(mark => mark.textContent), 'the words the two saves share are not lit').toEqual(['evenings', 'evenings']);
   expect(body.textContent, 'a numeral or a label rides with the pair').not.toMatch(/\d+ |shared|in common|based on|From your/i);
   /* the sentence and the act are where they were in the order of things */
-  expect([...body.children].map(child => child.className.split(' ')[0])).toEqual(['waka-reading-preview', 'waka-ground-saves', 'jar-char-bubble-acts']);
+  expect([...body.children].map(child => child.className.split(' ')[0])).toEqual(['waka-reading-preview', 'jar-char-bubble-more', 'waka-ground-saves', 'waka-line-acts', 'jar-char-bubble-acts']);
 
   await press(sentence()); await settle(2);
   expect(tiles(), 'a second press left the pair open').toEqual([]);
@@ -121,7 +121,7 @@ it('the top of mind stands alone at rest, however long home is left; a press ope
 it('the chat a line opens still stands on the line’s saves, though home does not draw them at rest', async () => {
   world = await mountWorld(FACTS); await settle();
   expect(tiles()).toEqual([]);
-  const chat = [...world.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble .jar-char-bubble-act')].find(b => b.textContent === 'Chat about this')!;
+  const chat = [...world.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble .jar-char-bubble-act')].find(b => b.textContent === 'What would one more free evening change?')!;
   await act(async () => chat.click()); await settle(3);
   const opener = STATE.opener as { selection?: { text: string; source?: { kind: string; id: string; why?: boolean } }; sources?: Array<{ id: string; preview: string }> } | null;
   expect(opener?.selection?.source, 'the chat did not open on the line').toEqual({ kind: 'top_of_mind_entry', id: 'entry', why: true });
@@ -146,7 +146,7 @@ it('an early guess stands alone under its label; a press opens the saves it name
   const body = world.container.querySelector('.jar-char-bubble .jar-char-bubble-body')!;
   expect(body.querySelector('.jar-char-bubble-reading')?.textContent).toBe('You seem to guard your evenings.');
   expect(tiles(), 'the early guess drew save tiles with no press').toEqual([]);
-  expect([...body.children].map(child => child.className.split(' ')[0])).toEqual(['jar-char-bubble-of', 'jar-char-bubble-reading', 'jar-char-bubble-acts']);
+  expect([...body.children].map(child => child.className.split(' ')[0])).toEqual(['jar-char-bubble-of', 'jar-char-bubble-reading', 'jar-char-bubble-more', 'jar-char-bubble-acts']);
   await act(async () => body.querySelector<HTMLElement>('.jar-char-bubble-reading')!.click());
   expect([...body.querySelectorAll<HTMLElement>('.waka-ground-save')].map(card => card.dataset.groundSave)).toEqual(['six', 'founders']);
   await act(async () => body.querySelector<HTMLElement>('.jar-char-bubble-reading')!.click());
@@ -169,11 +169,49 @@ it('nowhere on home are save tiles drawn under a line without a press, except ri
   const drawn = [...home.matchAll(/(\{[^{}<]*\? )?<GroundSaves saves=\{(\w+)\}/g)].map(match => [match[2], (match[1] ?? '').trim()]);
   expect(drawn).toEqual([['claimGrounds', ''], ['hunchGrounds', '{hunchSaves.open ?']]);
   expect(home).toMatch(/<ClaimSlip[\s\S]*?<GroundSaves saves=\{claimGrounds\}[\s\S]*?<\/ClaimSlip>/);
-  expect(uses(reading, 'GroundSaves')).toEqual(['{hasSaves && saves.open ?']);
+  expect(uses(reading, 'GroundSaves')).toEqual(['{hasSaves && open ?']);
   /* the pair after a save: only while that save's reaction stands */
   expect(uses(home, 'LinkedSave')).toEqual(['{keptLink ?']);
   expect(uses(home, 'LookingSaves').length).toBe(1);
   expect(home).toMatch(/\{keptLooking \? <>[\s\S]*?<LookingSaves saves=\{keptLooking\}/);
   /* and no line is handed saves to draw by any other name */
   expect(home, 'a tile class is drawn by home directly').not.toMatch(/className="[^"]*(waka-ground-save|jar-char-bubble-close-to)/);
+});
+
+/* THE CREATURE IS CLEAR OF THE OPENED BUBBLE, OR OUT OF SIGHT, NEVER HALF
+   (lead, 2026-12-28). jsdom lays nothing out, so the bubble's height is
+   given: what is held is where the world puts the creature for it. */
+it.each([
+  ['a short opened bubble leaves it where it is', 40, 'same'],
+  ['a tall one moves it down, wholly clear', 420, 'down'],
+  ['one that leaves no room above the bar sends it out of sight, and the tail with it', 700, 'out'],
+] as const)('%s', async (_, height, goes) => {
+  const tall = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('jar-char-bubble-body') ? height : 0; });
+  try {
+    world = await mountWorld(FACTS); await settle();
+    const jar = world.container.querySelector<HTMLElement>('.jar')!, px = (name: string) => parseFloat(jar.style.getPropertyValue(name));
+    const bubble = world.container.querySelector<HTMLElement>('.jar-char-bubble--reading')!, rest = px('--jar-char-mid');
+    /* the bar, where a 844px phone draws it (the canvas stub gives every box the whole page) */
+    world.container.querySelector<HTMLElement>('.waka-home-bar')!.getBoundingClientRect = () => new DOMRect(0, 752, 390, 64);
+    await press(sentence()); await settle(2);
+    const mid = px('--jar-char-mid'), head = mid - px('--jar-char') / 2;
+    expect(bubble.hasAttribute('data-over')).toBe(goes === 'out');
+    if (goes === 'same') expect(mid).toBe(rest);
+    if (goes === 'down') { expect(head).toBeGreaterThanOrEqual(height + 12); expect(mid + px('--jar-char') / 2).toBeLessThan(844); }
+    if (goes === 'out') expect(head).toBeGreaterThan(844);
+    await press(sentence()); await settle(2);
+    expect([px('--jar-char-mid'), bubble.hasAttribute('data-over')], 'closed, it did not come back').toEqual([rest, false]);
+  } finally { tall.mockRestore(); }
+});
+it('a scrolled list of saves fades at the end that has more, and only there', async () => {
+  const more = [vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('waka-ground-saves') ? 200 : 0; }),
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('waka-ground-saves') ? 80 : 0; })];
+  try {
+    world = await mountWorld(FACTS); await settle();
+    await press(sentence()); await settle(2);
+    const list = world.container.querySelector<HTMLElement>('.waka-ground-saves--whole')!, ends = () => [list.hasAttribute('data-above'), list.hasAttribute('data-below')];
+    expect(ends()).toEqual([false, true]);
+    list.scrollTop = 60; list.dispatchEvent(new Event('scroll')); expect(ends()).toEqual([true, true]);
+    list.scrollTop = 120; list.dispatchEvent(new Event('scroll')); expect(ends()).toEqual([true, false]);
+  } finally { more.forEach(spy => spy.mockRestore()); }
 });

@@ -1392,6 +1392,16 @@ export type ClaimedBackgroundJob = BackgroundJob & {
   terminalRecoveryVersion?: string | null;
 };
 
+/* WHAT A CHAT ON HOME'S LINES OPENS WITH, WRITTEN AHEAD (founder, 2026-12-28:
+   "체팅 경험 너무 느리고"), so a press waits for nothing (`chat-openings.ts`). */
+async function writeOpeningsAhead(profileId: string): Promise<void> {
+  try {
+    const [{ writeChatOpenings }, { openerSavesFor, openerWork }, { getDefaultModelProvider }] = await Promise.all([
+      import('./chat-openings.js'), import('./conversation-replies.js'), import('./model-provider.js')]);
+    await writeChatOpenings(getDb(), profileId, { provider: await getDefaultModelProvider(), openerSavesFor, openerWork });
+  } catch (error) { console.warn("[background-jobs] chat openings not written", safeErrorDiagnostic(error)); }
+}
+
 export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<BackgroundJobResult | void> {
   if (isRetiredGroupWork(job)) return settleRetiredGroupJob(job);
   if(job.type==='refresh_top_of_mind'&&readingWakeContext.getStore())rememberReadingWake({id:job.id,profileId:job.profileId,requestVersion:job.requestVersion.toString()});
@@ -1697,6 +1707,9 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
       });
 
       // Changed evidence and its reading request were committed together.
+      /* A line from before openings were written, or one whose questions were
+         refused, gets them here; with every line written this asks nothing. */
+      await writeOpeningsAhead(job.profileId);
       return;
     }
 
@@ -1716,6 +1729,8 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
            harness again: a new request never rides a cheap retry. */
         harness: await claimReadingHarness(job),
       });
+      /* After the reading is committed, and never able to fail it. */
+      await writeOpeningsAhead(job.profileId);
       console.log("[background-jobs] refreshed top of mind", {
         jobId: job.id,
         profileId: job.profileId,

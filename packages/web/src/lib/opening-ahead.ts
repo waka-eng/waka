@@ -6,7 +6,8 @@
  * could see until the chat page had opened, mounted, and read two things in
  * turn: the line's binding, then (only after the list of chats had said
  * replies are on) the request that makes the chat and asks for WAKA's
- * question. Both now leave at the press, one after the other with nothing
+ * question. (Since 2026-12-28 a line needs only its binding; a save with
+ * nothing said about it still asks.) Both now leave at the press, one after the other with nothing
  * waited for in between, and the page that opens takes their results
  * instead of asking again.
  *
@@ -26,8 +27,11 @@ const held=new Map<string,Ahead>();
 const FRESH_MS=15_000;
 const keyOf=(profileId:string,selection:OpeningSelection)=>{const journal=openingJournalNow(selection);return journal?`${profileId}:${journal}`:null;};
 
-/** Only a line or a save with nothing said about it gets a question (the page's own rule). */
-export const opensWithQuestion=(view:ConversationOpeningView)=>Boolean(view.available&&view.binding?.kind==='source'&&!view.binding.question&&!view.binding.reaction&&view.binding.source.kind!=='principle');
+/** Only a save with nothing said about it gets a question (the page's own rule).
+    NOT A LINE (founder, 2026-12-28; REPLACES 2026-12-26 "WAKA asks one sharp
+    question" for a line): the line is itself what WAKA said, and the person's
+    next questions come with it, so nothing is asked for and nothing is waited for. */
+export const opensWithQuestion=(view:ConversationOpeningView)=>Boolean(view.available&&view.binding?.kind==='source'&&!view.binding.question&&!view.binding.reaction&&view.binding.source.kind==='inspiration');
 
 /** Called by the press itself. Safe to call twice: the second press joins the first. */
 export function askAhead(profileId:string,selection:OpeningSelection){

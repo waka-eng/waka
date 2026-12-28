@@ -2920,11 +2920,12 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
      where        over the card's end, centred on its height; the card is
                   the row's whole width whether the ⋯ shows or not, so
                   nothing changes size
-     a pointer    the ⋯ shows while its row is under the pointer
-     a keyboard   it is the stop after its row, and shows with the focus
-     a finger     unseen and unpressable; the row pulled left or held opens
-                  the same menu (`ChatRow`)
-     the words    stop short of it wherever a pointer can bring it up */
+     always       it stands there, quiet, on every pointer (2026-12-28;
+                  REPLACES "a finger: unseen and unpressable"): what only a
+                  pull or a hold could reach, nobody would know was there.
+                  Both still open the same menu (`ChatRow`)
+     a keyboard   it is the stop after its row
+     the words    stop short of it */
 .waka-days-saves > .waka-rail-item {
   position: relative;
   display: grid;
@@ -2935,10 +2936,9 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 .waka-rail-item > .waka-row-acts { grid-area: 1 / 1; }
 .waka-rail-item > .waka-row-acts { justify-self: end; align-self: center; margin-inline-end: var(--sp-4); }
 .waka-rail-item > .waka-row-acts > .waka-row-more {
-  color: color-mix(in srgb, var(--ink) 60%, transparent);
-  opacity: 0;
+  color: color-mix(in srgb, var(--ink) 38%, transparent);
 }
-.waka-rail-item:is(:hover, :focus-within, [data-reached]) > .waka-row-acts > .waka-row-more { opacity: 1; }
+.waka-rail-item:is(:hover, :focus-within, [data-reached]) > .waka-row-acts > .waka-row-more { color: color-mix(in srgb, var(--ink) 60%, transparent); }
 .waka-rail-item > .waka-row-acts > .waka-row-more:is(:hover, :focus-visible, [aria-expanded="true"]) { color: var(--ink); background: none; filter: var(--glow-glyph); outline: none; }
 /* Above the rows under it, while it is open. */
 .waka-rail-item[data-reached] { z-index: 3; }
@@ -2947,13 +2947,7 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 /* (The card's own padding rule is two classes strong and later in the
    file, so this one names both: MEASURED 2026-12-27 at 1440, without it a
    row's words ran to 968 under a ⋯ whose box starts at 952.) */
-@media (hover: hover) {
-  .waka-rail-item > .waka-thread-row.waka-list-row { padding-inline-end: var(--sp-48); }
-}
-/* WHERE NOTHING HOVERS the ⋯ takes no press it cannot be seen to take. */
-@media (hover: none) {
-  .waka-rail-item:not(:focus-within, [data-reached]) > .waka-row-acts > .waka-row-more { pointer-events: none; }
-}
+.waka-rail-item > .waka-thread-row.waka-list-row { padding-inline-end: var(--sp-48); }
 
 .waka-rail-warn {
   grid-area: 2 / 1;
@@ -6604,22 +6598,6 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 @media (max-height: 500px) {
   .jar-char-bubble--reading .waka-reading-preview .jar-char-bubble-reading { max-height: 30dvh; }
 }
-/* Pressed, the whole line: the same bubble, as tall as its words. */
-.waka-reading-whole { position: fixed; inset: 0; z-index: 120; display: grid; place-items: center; padding: calc(var(--sp-24) + env(safe-area-inset-top)) var(--sp-24) var(--sp-24); background: color-mix(in srgb, var(--bg) 72%, transparent); animation: waka-soft-in var(--dur-fade) var(--ease-settle) backwards; }
-.waka-reading-whole > .waka-reading-whole-bubble { position: relative; box-sizing: border-box; display: flex; flex-direction: column; width: min(24rem, 100%); max-height: 100%; }
-/* IT STANDS OUTSIDE THE WORLD (a portal on the body), where `--jar-deep` is
-   not named, so every colour the bubble mixes with it was invalid and the
-   bubble drew with no fill at all: the line's own bubble showed through it
-   (pictured 2026-12-26, the first time it was opened by a touch). The same
-   literal `.jar` names. No tail: it is not above the creature here. And its
-   one row is the screen's height, not its own, so "no taller than the
-   screen" is a height that exists: a long read ran off both ends. */
-.waka-reading-whole { --jar-deep: var(--moon-ground); grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
-.waka-reading-whole > .waka-reading-whole-bubble::after { content: none; }
-/* The words and the saves under them scroll as one when they are taller than the screen. */
-.waka-reading-whole-all { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.waka-reading-whole-words { flex: none; margin: 0; padding: var(--sp-24) var(--sp-24) var(--sp-18); outline: none; color: var(--waka-on-light); font-family: var(--waka-face); font-size: var(--bubble-text); text-align: center; overflow-wrap: anywhere; }
-@media (prefers-reduced-motion: reduce) { .waka-reading-whole { animation: none; } }
 /* The read in full is a page now (2026-11-12); this only holds it. */
 .waka-reading-sheet { position: fixed; inset: 0; z-index: 120; display: grid; place-items: stretch; padding: 0; background: none; }
 .waka-reading-full { display: flex; flex-direction: column; width: min(36rem, 100%); max-height: 100%; overflow: hidden; padding: var(--sp-24); border: 1px solid var(--line); border-radius: var(--sp-24); background: var(--paper); color: var(--ink); font-family: var(--waka-face); }
@@ -7400,24 +7378,6 @@ body .jar-seek.jar-inspiration-composer, body .jar-seek.jar-inspiration-composer
 .waka-week-share { min-height: var(--sp-44); padding: 0 var(--sp-16); border: 0; background: none; color: var(--ink); font-family: var(--waka-face); font-size: var(--bubble-act); cursor: pointer; }
 .waka-week-share:disabled { opacity: var(--act-off); cursor: default; }
 @media (prefers-reduced-motion: reduce) { .waka-week-sheet { animation: none; } }
-/* ═══ AN ACTION SHEET (iOS's way to offer an item's other actions) ═══════
-   From the foot of the screen over a dim; grouped acts, Cancel apart below.
-   Never filled: the acts are words on the raised ground. */
-.waka-action-sheet { position: fixed; inset: 0; z-index: 200; display: flex; align-items: flex-end; justify-content: center; }
-.waka-action-sheet-scrim { position: absolute; inset: 0; border: 0; padding: 0; background: color-mix(in srgb, var(--bg) 55%, transparent); cursor: default; }
-.waka-action-sheet-card {
-  position: relative; width: min(100% - 2 * var(--sp-8), 420px); display: flex; flex-direction: column; gap: var(--sp-8);
-  margin-bottom: calc(var(--sp-8) + env(safe-area-inset-bottom)); animation: waka-sheet-up 260ms var(--ease-float) both;
-}
-.waka-action-sheet-group { display: flex; flex-direction: column; border-radius: var(--sp-14); overflow: hidden; background: var(--waka-raised); }
-.waka-action-sheet-group > button + button { border-top: 1px solid var(--line); }
-.waka-action-sheet button:not(.waka-action-sheet-scrim) {
-  min-height: 56px; border: 0; background: var(--waka-raised); color: var(--ink);
-  font-family: var(--waka-face); font-size: var(--t-input); cursor: pointer;
-}
-.waka-action-sheet-cancel { border-radius: var(--sp-14); font-weight: 500; }
-.waka-action-sheet .waka-action-sheet-group > button + button { border-top: 1px solid var(--line); }
-@media (prefers-reduced-motion: reduce) { .waka-action-sheet-card { animation: none; } }
 /* ═══ ON A PHONE, ⋯ RISES FROM THE FOOT (iOS action sheets; founder,
    2026-11-26, from the iOS audit) ═══ The same menu and its keys
    (`useDockMenu`), drawn as a sheet over a dim: a press on the dim closes
@@ -9443,17 +9403,64 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    In a save that shares words with the one beside it, the save steps back
    and the shared words keep the full ink: no underline, no fill, no weight,
    no numeral. A save with nothing shared stays in full ink, unlit. */
-.jar-char-bubble-reading[data-opens] { cursor: pointer; -webkit-tap-highlight-color: transparent; transition: color 160ms var(--ease-settle); }
-@media (hover: hover) {
-  .jar-char-bubble-reading[data-opens][aria-expanded="false"]:hover { color: color-mix(in srgb, var(--waka-on-light) 78%, transparent); }
+.jar-char-bubble-body:has(> .jar-char-bubble-more) { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+/* THE CHEVRON (2026-12-28): small to the eye, a thumb's width to press, and
+   it takes no more of the bubble than its own light: the target runs over
+   the empty light around it. It turns over when open. */
+.jar-char-bubble-more {
+  position: relative; flex: none; display: grid; place-items: center; width: var(--sp-72); height: var(--sp-12); margin: 0; padding: 0; border: 0; background: none;
+  color: color-mix(in srgb, var(--waka-on-light) 52%, transparent); cursor: pointer;
 }
-.jar-char-bubble-reading[data-opens]:focus-visible { outline: 2px solid color-mix(in srgb, var(--waka-on-light) 55%, transparent); outline-offset: var(--sp-4); border-radius: var(--sp-4); }
+.jar-char-bubble-more::before { content: ""; position: absolute; inset: calc(var(--sp-16) * -1) 0; }
+.jar-char-bubble-more > svg { transition: transform 200ms var(--ease-settle); }
+.jar-char-bubble-more[aria-expanded="true"] > svg { transform: rotate(180deg); }
+.jar-char-bubble-more:hover, .jar-char-bubble-body:hover > .jar-char-bubble-more { color: var(--waka-on-light); }
+.jar-char-bubble-more:focus-visible { outline: 2px solid color-mix(in srgb, var(--waka-on-light) 55%, transparent) !important; outline-offset: var(--sp-4); border-radius: var(--sp-4); }
+@media (prefers-reduced-motion: reduce) { .jar-char-bubble-more > svg { transition: none; } }
+/* WHAT THE PERSON CAN DO WITH THE LINE: plain words on one quiet row. */
+.waka-line-acts { flex: none; display: flex; justify-content: center; gap: var(--sp-8); }
+.waka-line-acts > button {
+  min-height: var(--sp-44); margin: 0; padding: 0 var(--sp-12); border: 0; background: none; cursor: pointer;
+  color: color-mix(in srgb, var(--waka-on-light) 64%, transparent); font-family: var(--waka-face); font-size: var(--t-ui); font-weight: 400;
+}
+.waka-line-acts > button:is(:hover, :focus-visible) { color: var(--waka-on-light); }
+.waka-line-acts > button:focus-visible { outline: 2px solid color-mix(in srgb, var(--waka-on-light) 55%, transparent) !important; outline-offset: calc(var(--sp-4) * -1); border-radius: var(--sp-8); }
+/* OPEN, THE LINE IS WHOLE, HOWEVER LONG. The bubble first takes the slot
+   over the creature; what does not fit there grows down (`safe`: an
+   overflow runs down, never off the top), as far as the bar, and the
+   creature steps down to stand clear of it or is out of sight
+   (`SimApi.makeWay`): never half behind the words. Past that the saves
+   scroll. */
+.jar-char-bubble:has(.jar-char-bubble-more[aria-expanded="true"]) { align-items: safe flex-end; z-index: 6; padding-top: calc(var(--waka-corner) + var(--sp-24) + env(safe-area-inset-top)); }
+.jar-char-bubble[data-over]:has(.jar-char-bubble-more) { align-items: flex-start; }
+.jar-char-bubble:has(.jar-char-bubble-more[aria-expanded="true"]) .jar-char-bubble-body {
+  max-height: calc(100dvh - var(--waka-corner) - var(--sp-24) - env(safe-area-inset-top) - var(--sp-72) - var(--sp-48) - env(safe-area-inset-bottom));
+}
+.jar-char-bubble[data-over] > .jar-char-bubble-body::after { content: none; }
+/* The saves give way first, down to two lines; the line only on a screen it
+   could not fit alone, where it scrolls rather than lose its end. */
+.jar-char-bubble--reading .waka-reading-preview .jar-char-bubble-reading[data-whole] { max-height: none; }
+/* THE SAVES ARE LINES, NOT BOXES, HERE (three treatments drawn 2026-12-28):
+   a hairline between them, in the bubble's own light. */
+.jar-char-bubble .waka-ground-saves--whole.waka-ground-saves { gap: 0; flex-shrink: 9999; grid-auto-rows: max-content; }
+.jar-char-bubble .waka-ground-saves--whole > .waka-ground-save.waka-ground-save {
+  min-height: var(--sp-44); padding: var(--sp-10) 2px; border-top: 1px solid color-mix(in srgb, var(--waka-on-light) 11%, transparent); border-radius: 0; background: none; box-shadow: none; text-align: start;
+}
+.jar-char-bubble .waka-ground-saves--whole > .waka-ground-save.waka-ground-save:hover:not(:disabled) { background: color-mix(in srgb, var(--waka-on-light) 5%, transparent); }
+.jar-char-bubble .waka-ground-saves--whole + .waka-line-acts { border-top: 1px solid color-mix(in srgb, var(--waka-on-light) 11%, transparent); align-self: stretch; margin-top: calc(var(--sp-6) * -1); }
+.waka-line-acts:has(+ .jar-char-bubble-acts) { margin-bottom: calc(var(--sp-6) * -1); }
+/* The next question can run to a second line. */
+.jar-char-bubble-act[data-invites="chat"] { white-space: normal; text-wrap: balance; padding-block: var(--sp-10); line-height: 1.4; overflow-wrap: anywhere; }
 .jar-char-bubble .waka-ground-saves--whole { width: 0; min-width: 100%; margin-top: var(--sp-12); flex: 0 1 auto; min-height: calc(var(--t-ui) * var(--bubble-lh) * 2 + var(--sp-8) * 2); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
 .jar-char-bubble .waka-ground-saves--whole > .waka-ground-save { margin-top: 0; }
-/* The sentence is never the one that gives way: opened, it keeps every line (a reading from before
-   2026-12-26, long, keeps four and scrolls), and saves taller than what is left scroll under it. */
-.jar-char-bubble--reading .waka-reading-preview:has(+ .waka-ground-saves--whole) { flex-shrink: 0; }
-.jar-char-bubble--reading .waka-reading-preview:has(+ .waka-ground-saves--whole) .jar-char-bubble-reading { max-height: calc(var(--bubble-text) * var(--bubble-lh) * 4); }
+/* The saves' own fade, the length the held lists use, at whichever end has more. */
+.jar-char-bubble .waka-ground-saves--whole:is([data-above], [data-below]) {
+  --above: 0px; --below: 0px;
+  -webkit-mask-image: linear-gradient(180deg, transparent calc(var(--above) * 0.35), currentColor var(--above), currentColor calc(100% - var(--below)), transparent calc(100% - var(--below) * 0.35));
+  mask-image: linear-gradient(180deg, transparent calc(var(--above) * 0.35), currentColor var(--above), currentColor calc(100% - var(--below)), transparent calc(100% - var(--below) * 0.35));
+}
+.jar-char-bubble .waka-ground-saves--whole[data-above] { --above: var(--sp-28); }
+.jar-char-bubble .waka-ground-saves--whole[data-below] { --below: var(--sp-28); }
 .jar-char-bubble-close-to-words[data-lit] { color: color-mix(in srgb, var(--waka-on-light) 58%, transparent); }
 .waka-lit { background: none; color: var(--waka-on-light); font: inherit; }
 /* ═══ A NEW LINE GLOWS ONCE (founder, 2026-12-26: "a soft glow, once") ═════

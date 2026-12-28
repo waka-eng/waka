@@ -57,6 +57,14 @@ export const conversations=pgTable('conversations',{
   initialInspirationId:uuid('initial_inspiration_id'),
   /** Application-authored descriptor only; resolved through current owned sources. */
   opening:jsonb('opening').$type<Record<string,unknown>|null>(),
+  /* WHAT IT WAS OPENED ON, IN A FORM THAT OUTLIVES A NEW READING (migration
+     0136, 2026-12-28; founder: "이거 누르면 대화 이어가는줄 알았는데 아니라
+     좀 놀랐도"). `opening` names a top of mind line by its id, and a line
+     gets a new id with every version of the reading, so the same sentence
+     pressed again could not find its chat. This is a digest of the line's
+     words (or the save's id): `openingSubjectHash`, `lib/chat-openings.ts`.
+     NULL on chats made before the column and on chats opened on nothing. */
+  subjectHash:text('subject_hash'),
   revision:integer('revision').notNull().default(0),
   /**
    * WHOSE MEMORY THE REPLY READS. Founder, 2026-10-15: "new chat should also
@@ -88,6 +96,7 @@ export const conversations=pgTable('conversations',{
    */
   initialInspirationFk:foreignKey({columns:[table.profileId,table.initialInspirationId],foreignColumns:[inspirations.profileId,inspirations.id],name:'conversations_initial_inspiration_fk'}),
   ownerUpdated:index('conversations_owner_updated_idx').on(table.profileId,table.updatedAt),
+  ownerSubject:index('conversations_owner_subject_idx').on(table.profileId,table.subjectHash),
   /* Removing an agent nulls this column across every chat that named it. */
   agentProfile:index('conversations_agent_profile_idx').on(table.agentProfileId),
   openingDescriptor:check('conversations_opening_descriptor_check',sql`${table.opening} IS NULL OR coalesce((jsonb_typeof(${table.opening})='object' AND ${table.opening}->>'version'='1' AND ${table.opening}->>'kind' IN ('source','prompt','activity') AND (${table.opening} - ARRAY['version','locale','hash','kind','source','why','supports','question','imageId','key','asOf','day','backing'])='{}'::jsonb),false)`),

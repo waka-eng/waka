@@ -33,7 +33,9 @@ export const JOURNEY_SPENDS = {
      check, and a relation judgment per candidate against the standing set. */
   "a principle run, if any": { distillPrinciples: [0, 1], assessPrincipleGrounding: [0, 1], judgePrincipleRelation: [0, 3] },
   "a hunch, if any": { writeHunch: [0, 1] },
-  "an opening question": { openConversation: [1, 2] },
+  /* What the person might ask next under each of home's lines (OPENING_LINES,
+     3), each with one repair, written once a line (2026-12-28). */
+  "the next questions, if any": { askNextQuestions: [0, 6] },
   "a reply": { answerConversation: [1, 2] },
 } as const satisfies Record<string, JourneyCalls>;
 export type JourneySpend = keyof typeof JOURNEY_SPENDS;
@@ -48,17 +50,17 @@ export interface JourneyStep {
   gates: string;
 }
 
-const READING_AND_AFTER = ["a reading", "a principle run, if any"] as const;
-const READING_IF_ANY_AND_AFTER = ["a reading, if any", "a principle run, if any"] as const;
+const READING_AND_AFTER = ["a reading", "the next questions, if any", "a principle run, if any"] as const;
+const READING_IF_ANY_AND_AFTER = ["a reading, if any", "the next questions, if any", "a principle run, if any"] as const;
 
 export const JOURNEY_STEPS: readonly JourneyStep[] = [
-  { key: "first_save", step: "The first save", spends: ["one save", "a hunch, if any"],
+  { key: "first_save", step: "The first save", spends: ["one save", "the next questions, if any", "a hunch, if any"],
     gates: "`gateSaveReaction`; the outcome is `first_of_kind`, written to `save_moments`" },
   { key: "second_save", step: "The second save, days later: the first top of mind", spends: ["one save", ...READING_IF_ANY_AND_AFTER, "a hunch, if any"],
     gates: "the reading harness and `reviewTopOfMind`; a lead needs a qualifying pair" },
-  { key: "later_save", step: "Each later save while a top of mind stands", spends: ["one save"],
+  { key: "later_save", step: "Each later save while a top of mind stands", spends: ["one save", "the next questions, if any"],
     gates: "match or mint; `emerging` to `active` at `SIGNAL_PROMOTION_MIN_EVIDENCE` (3)" },
-  { key: "linking_save", step: "A save that links back to an earlier one", spends: ["one save"],
+  { key: "linking_save", step: "A save that links back to an earlier one", spends: ["one save", "the next questions, if any"],
     gates: "`judgeSaveLink` (never a newer save, itself, or the same sitting); the promise is kept once" },
   { key: "refresh", step: "A top of mind refresh the person asks for", spends: READING_AND_AFTER,
     gates: "`findLeadCollision` offers a pair; the writer names the saves (`leadSaveIds`), code checks them and stores `ground_save_ids`; `lineBarIssue` and `LINE_FLOOR` (3)" },
@@ -74,11 +76,11 @@ export const JOURNEY_STEPS: readonly JourneyStep[] = [
     gates: "`principleProposed`: served only under `?proposed=1` to the person's own session until answered; no reading is asked for" },
   { key: "principle_edit", step: "Rewriting a proposed principle", spends: [],
     gates: "their wording is locked and held from that moment" },
-  { key: "chat_open", step: "Opening a chat from the top of mind line", spends: ["an opening question"],
-    gates: "`gateConversationOpener`: one question, one repair, or none" },
+  { key: "chat_open", step: "Opening a chat from the top of mind line", spends: [],
+    gates: "the line itself opens it; `gateOpeningAsks` held its next questions when they were written" },
   { key: "chat_message", step: "Each message in the chat", spends: ["a reply"],
     gates: "`judgeConversationReply`, then one repair: quotes and citations must be in the sources; an off-topic ask is declined" },
-  { key: "chat_save", step: "Saving their own message from the chat", spends: ["one save"],
+  { key: "chat_save", step: "Saving their own message from the chat", spends: ["one save", "the next questions, if any"],
     gates: "the idempotency key: a second send is the same save" },
   { key: "exclude_save", step: "Leaving out of memory (or deleting) a save the home line was written from", spends: READING_AND_AFTER,
     gates: "its evidence is removed; links, ground saves and the next reply stop reading it; the line is rewritten now (`liveLeadStandsOn`) and a yes no longer holds it" },

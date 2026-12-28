@@ -21,6 +21,7 @@
  * Appearance is not claimed — `aura` is read off the audit as the numbers the
  * loop drew with, never as pixels.
  */
+import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
@@ -116,7 +117,7 @@ it('never calls a bright companion quiet: its words read the same light as its g
   expect(WARM, `a bright aura said "${said}"`).not.toContain(said);
 });
 
-it('says it has been quiet when nothing has been saved in weeks', async () => {
+it('says nothing it cannot know on a dim wall: no guess about last week, no "quiet" on the day of a save (founder, 2026-12-28)', async () => {
   FACTS.inspirations = [30, 31, 32, 33, 34].map((daysAgo) => ({ id: `old-${daysAgo}`, text: `Something old ${daysAgo}`, daysAgo }));
   /* "now" is the newest save, so the quiet stretch is the time since it:
      one save today keeps the dial on today while the rest are weeks old */
@@ -124,7 +125,7 @@ it('says it has been quiet when nothing has been saved in weeks', async () => {
   world = await mountWorld(FACTS); await settle();
   expect(world.audit().aura.lit).toBeLessThanOrEqual(0.55);
   const said = await ask();
-  expect([...QUIET, ...WARM, ...FRONTIER], `a dim aura said "${said}"`).toContain(said);
+  expect([...QUIET, ...WARM, ...FRONTIER], `a dim aura said "${said}"`).not.toContain(said);
 });
 
 
@@ -171,7 +172,7 @@ it('a drag to Principles does not light the creature on the swallowed click', as
   expect(world.audit().aura.lit - before, 'the click a drag swallows still flared').toBeLessThan(0.1);
 });
 
-it("still speaks on a dim wall while the press's own flare is up", async () => {
+it("reads the saving, not the press's own flare, when it chooses what to say", async () => {
   /* `sayLine` read the drawn reach, flare included — so the press that asked
      for a sentence pushed a quiet wall over the silence line and came out
      mute. Timers only, no frames: the flare is still at full when the grace
@@ -181,6 +182,7 @@ it("still speaks on a dim wall while the press's own flare is up", async () => {
   await act(async () => { press()!.click(); });
   await act(async () => { await vi.advanceTimersByTimeAsync(400); });
   expect(world.audit().aura.lit, 'the flare had already decayed; this test is not testing it').toBeGreaterThan(0.55);
-  const said = speech();
-  expect([...QUIET, ...WARM, ...FRONTIER], `a dim wall pressed said "${said}"`).toContain(said);
+  /* The dim band's sentences went on 2026-12-28 (stock guesses), so what is
+     said no longer shows which light was read: the source does. */
+  expect(readFileSync('src/canvas/simulation.ts', 'utf8')).toMatch(/const shine = savingLit\(\);/);
 });

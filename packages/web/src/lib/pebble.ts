@@ -37,8 +37,6 @@ export const PEBBLES = [
   ".waka-back",
   ".waka-held-share",
   ".waka-tab",
-  ".waka-action-sheet-group > button",
-  ".waka-action-sheet-cancel",
   ".waka-note-bar-action",
   ".waka-intro-act",
   ".waka-intro-end",

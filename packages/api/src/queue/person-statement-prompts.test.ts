@@ -44,6 +44,7 @@ const BUILDERS: Record<string, Kind> = {
   buildReviewQuestionRequest: 'writes about the person',
   buildConversationReplyRequest: 'writes about the person',
   buildConversationOpenerRequest: 'writes about the person',
+  buildNextQuestionsRequest: 'writes about the person',
   buildReviewAnswerDerivationRequest: 'writes about the person',
   /* A verdict on a statement, a pair or a draft: nothing new is said of anyone. */
   buildSignalSupportRequest: 'judges only',

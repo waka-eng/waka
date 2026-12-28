@@ -10,7 +10,7 @@ import { WhoElse } from './WhoElse';
 
 /** `link`: the ONE earlier save this one connects with, and the line why
     when one stood. `first`: nothing like it had been saved before. */
-type Became = { link: SaveLink | null; first: boolean; ask: SaveReactionAsk | null; close: CloseSave[]; themes: SaveTheme[] };
+type Became = { link: SaveLink | null; thought: string | null; first: boolean; ask: SaveReactionAsk | null; close: CloseSave[]; themes: SaveTheme[] };
 
 /** What a save became, read from the server. `fresh`: just made, so what it
     comes to is looked for as it is written, and `looking` holds the earlier
@@ -35,13 +35,15 @@ function useBecame(id: string, profileId: string | null, fresh: boolean): { read
       if (controller.signal.aborted) return;
       /* A looking that ran out still ends in the first save it went through. */
       const moment = savedMoment(answer, true);
-      const link = moment?.kind === 'link' ? { save: moment.save, why: moment.why, ...(moment.kept ? { keptPromise: true as const } : {}) } : null;
+      const link = moment?.kind === 'link' ? { save: moment.save, why: moment.why, ...(moment.kept ? { keptPromise: true as const } : {}) }
+        /* On its own page the earlier save stands under the thought; in the moment, one thing. */
+        : !fresh && answer?.link ? answer.link : null;
       const [close, themes] = fresh ? [[], []] : await Promise.all([
         fetchCloseSaves(id, scope, controller.signal).catch(() => [] as CloseSave[]),
         fetchSaveThemes(id, scope, controller.signal).catch(() => [] as SaveTheme[]),
       ]);
       /* Said once, whole: nothing is added under what they are reading. */
-      if (!controller.signal.aborted) setBecame({ id, looking: null, read: { link, first: moment?.kind === 'first', ask: moment?.kind === 'ask' ? moment.ask : null,
+      if (!controller.signal.aborted) setBecame({ id, looking: null, read: { link, thought: moment?.kind === 'thought' ? moment.line : null, first: moment?.kind === 'first', ask: moment?.kind === 'ask' ? moment.ask : null,
         close: close.filter(row => row.id !== link?.save.id), themes } });
     })();
     return () => controller.abort();
@@ -83,9 +85,9 @@ export function SavedMoment({ id, profileId, locale, people, onStands }: {
   id: string; profileId: string | null; locale: SupportedLocale; people: ApiWhoElsePerson[]; onStands: () => void;
 }) {
   const { read, looking } = useBecame(id, profileId, true);
-  const [under, setUnder] = useState<'who' | 'link' | 'first' | null>(null);
+  const [under, setUnder] = useState<'who' | 'link' | 'thought' | 'first' | null>(null);
   /* Names are said as soon as they are known: there is nothing in them to press. */
-  const now = people.length ? 'who' : read?.link ? 'link' : read?.first ? 'first' : null;
+  const now = people.length ? 'who' : read?.link ? 'link' : read?.thought ? 'thought' : read?.first ? 'first' : null;
   useEffect(() => { if (now && !under) setUnder(now); }, [now, under]);
   /* The lights only while the earlier save is what will be shown. */
   const goingThrough = !under && !people.length ? looking : null;
@@ -95,7 +97,7 @@ export function SavedMoment({ id, profileId, locale, people, onStands }: {
      the server keeps it on the save, so a first of its kind can be come
      back to, and the promise kept is shown one time only. */
   useEffect(() => {
-    if (under === 'link' || under === 'first') void markReactionSaid(id, profileId ? { profile: profileId } : {}).catch(() => { /* a record, never in the way */ });
+    if (under === 'link' || under === 'thought' || under === 'first') void markReactionSaid(id, profileId ? { profile: profileId } : {}).catch(() => { /* a record, never in the way */ });
   }, [under, id, profileId]);
   if (!stands) return null;
   return (
@@ -105,6 +107,7 @@ export function SavedMoment({ id, profileId, locale, people, onStands }: {
         <LookingSaves saves={goingThrough} locale={locale} />
       </> : under === 'who' ? <WhoElse people={people} locale={locale} />
           : under === 'link' && read?.link ? <Linked of={id} link={read.link} profileId={profileId} locale={locale} here kept={read.link.keptPromise === true} />
+            : under === 'thought' && read?.thought ? <p className="waka-back-reading-line" data-line lang={textLang(read.thought)}>{read.thought}</p>
             : under === 'first' ? <p className="waka-back-reading-line" data-first>{t(locale, 'worldBubbleFirstOfKind')}</p> : null}
     </div>
   );
@@ -117,8 +120,8 @@ export function SavedMoment({ id, profileId, locale, people, onStands }: {
  * the earlier save the creature showed, the other saves near it and the
  * readings it now feeds were gone the moment the bubble faded. Under the
  * words, in the note's own column: the earlier save it connects with, as
- * that save, with the one line why (`LinkedSave`, 2026-12-26; the reaction's
- * own line is no longer said anywhere), the other saves it is close to
+ * that save, with the one line why (`LinkedSave`, 2026-12-26), or WAKA's own
+ * thought about it when no line why stands (2026-12-28), the other saves it is close to
  * (each opens that save), and the readings it is part of, an active one lit
  * and an emerging one dim — light, never a word for the state.
  *
@@ -149,10 +152,11 @@ export function SaveBecame({ id, profileId, locale, onOpen, follow = false, asks
     return () => controller.abort();
   }, [id, profileId]);
   const who = whoElse?.id === id ? whoElse.people : [];
-  if (!read || (!read.link && !read.close.length && !read.themes.length && !who.length && !(follow && asks && read.ask))) return null;
+  if (!read || (!read.link && !read.thought && !read.close.length && !read.themes.length && !who.length && !(follow && asks && read.ask))) return null;
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   return (
     <section className="waka-became" aria-label={say('worldNoteBecame')}>
+      {read.thought ? <p className="waka-back-reading-line" data-line lang={textLang(read.thought)}>{read.thought}</p> : null}
       {read.link ? <Linked of={id} link={read.link} profileId={profileId} locale={locale} onOpen={onOpen} still={!follow && !onOpen} /> : null}
       {follow ? null : read.close.length ? (
         <div className="waka-became-part">

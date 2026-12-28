@@ -36,7 +36,9 @@ export function openingIdentity(value:unknown):string{
 }
 const ref=(row:ConversationSource)=>({kind:row.kind,id:row.id,hash:row.hash});
 const same=(a:unknown,b:unknown)=>conversationHash(a)===conversationHash(b);
-const catalogue=(lang:'en-US'|'ko-KR')=>lang==='ko-KR'?ko:en;
+/* The creature no longer says this (2026-12-28), but a chat already begun on it still opens on the words it was begun with. */
+const RETIRED={'en-US':{'worldCompanionChatPrompt':'Want to chat about what’s on your mind?'},'ko-KR':{'worldCompanionChatPrompt':'요즘 자주 하는 생각, 같이 얘기해 볼까요?'}} as const;
+const catalogue=(lang:'en-US'|'ko-KR')=>({...(lang==='ko-KR'?ko:en),...RETIRED[lang]});
 /* THE CREATURE'S LINE BACK TO A SAVE (founder, 2026-11-28) opens the chat
    about it: the stored line is WAKA's first turn, named in the binding by
    its digest. The digest is NOT part of the source proof: when the line is

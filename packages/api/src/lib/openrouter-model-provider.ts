@@ -39,6 +39,8 @@ import {
   buildConversationReplyRequest,
   buildConversationOpenerRequest,
   parseConversationOpener,
+  buildNextQuestionsRequest,
+  parseNextQuestions,
   parseConversationReply,
   buildReviewAnswerDerivationRequest,
   buildSignalExtractionRequest,
@@ -177,6 +179,10 @@ export function createOpenRouterModelProvider(): ModelProvider {
       if(payload===null||payload===MODEL_DECLINED)throw new ModelDidNotAnswerError('conversation reply');return parseConversationReply(payload,input);
     },
     /* The opening question: the chat route and its cost line, the same cap. */
+    async askNextQuestions(input){
+      const payload=await callOpenRouter(chatTurn(buildNextQuestionsRequest(input)),'next questions');
+      if(payload===null||payload===MODEL_DECLINED)throw new ModelDidNotAnswerError('next questions');return parseNextQuestions(payload);
+    },
     async openConversation(input){
       const payload=await callOpenRouter(chatTurn(buildConversationOpenerRequest(input)),'conversation opener');
       if(payload===null||payload===MODEL_DECLINED)throw new ModelDidNotAnswerError('conversation opener');return parseConversationOpener(payload);
