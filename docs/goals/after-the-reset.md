@@ -59,3 +59,8 @@ question; the ones only the founder can do are at the end.
   asked; the chat looks for its reply twice a second for the first ten
   seconds. **Not measured in production:** the median is still to be read from
   `[conversation-timing]` once this is live.
+- 2026-12-28, found on the way. The question WAKA asks after a save could not
+  open its chat: the opening had carried a `reaction` key since 2026-11-28 and
+  the table's check never allowed it, so the press ended in an error. Migration
+  0139 allows it; a test presses the question through the real route and
+  database.
