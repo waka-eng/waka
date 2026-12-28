@@ -1425,6 +1425,8 @@ body textarea {
   body .waka-note-page:not(.waka-over--note .waka-note-page) {
     font-size: var(--t-lead) !important;
   }
+  /* A principle, edited in the type it is read in. */
+  body .jar-principles-list textarea.jar-ground-edit { font-size: var(--t-read) !important; }
   /* Writing is set at the size it was spoken (`--t-writing`, system.css). */
   body .jar-seek.jar-inspiration-composer .jar-composer-body > .jar-composer-text {
     font-size: var(--t-writing) !important;

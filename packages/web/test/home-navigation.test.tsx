@@ -522,8 +522,8 @@ it('an open principle says its own state and nothing about the others or the nex
 /* ONE ROW UNDER AN OPEN PRINCIPLE (founder, 2026-12-26, of this card: "very
    very ugly"): three grey links, a ruled-off fourth and the pencil on a line
    of its own. The pencil ends the row the words are in, nothing sits under
-   it, and "Not really" is behind the pencil with the wording, pressed here. */
-it('an open principle has one row of actions with the pencil in it, and Not really behind the pencil',async()=>{
+   it, and "Not my principle" is behind the pencil with the wording, pressed here. */
+it('an open principle has one row of actions with the pencil in it, and Not my principle behind the pencil',async()=>{
   const minted={id:'principle-one',statement:'Leave room for thought.',statementRevision:'3',type:'maxim',state:'held',origin:'minted',rank:0,locked:false,heldSince:'2026-10-03T12:00:00Z',conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[]} as ApiPrinciple;
   /* A sentence still asked of the person is the creature's question, never a row in this list. */
   principleState.rows=[minted,{...minted,id:'principle-asked',statement:'Asked, not held.',rank:1,heldSince:null,proposed:true}];
@@ -538,7 +538,7 @@ it('an open principle has one row of actions with the pencil in it, and Not real
   expect([...rows[0]!.querySelectorAll(':scope > button')].map(button=>button.textContent)).toEqual(['Chat about this']);
   await act(async()=>world.container.querySelector<HTMLButtonElement>('.jar-principle-edit')!.click());await settle();
   const editing=[...world.container.querySelectorAll<HTMLButtonElement>('.jar-principles-list .jar-principle-actions > button')];
-  expect(editing.map(button=>button.textContent)).toEqual(['Save','Cancel','Not really']);
+  expect(editing.map(button=>button.textContent)).toEqual(['Save','Cancel','Not my principle']);
   await act(async()=>editing[2]!.click());await settle();
   expect(disputePrinciple).toHaveBeenCalledWith('principle-one','3',VIEWER_ID);
 });

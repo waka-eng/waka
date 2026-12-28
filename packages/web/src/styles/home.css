@@ -1153,7 +1153,6 @@
    (`.waka-held-words`: `--t-read`, in the middle), the saves it stands on
    as the shared save card, and one centred row to act on it. */
 .jar-principles-list .jar-values-value,
-.jar-principles-list textarea.jar-ground-edit,
 .jar-principles-list .jar-values-held--first .jar-values-value {
   display: block;
   width: 100%;
@@ -1165,7 +1164,10 @@
   text-shadow: var(--glow-ink);
   text-wrap: balance;
 }
-:lang(ko) .jar-principles-list :is(.jar-values-value, textarea.jar-ground-edit) { line-height: 1.6; letter-spacing: -0.01em; }
+:lang(ko) .jar-principles-list .jar-values-value { line-height: 1.6; letter-spacing: -0.01em; }
+/* Edited, it keeps that type, so the words do not move as the caret arrives. */
+.jar-principles-list textarea.jar-ground-edit { font-size: var(--t-read); font-weight: var(--w-read); line-height: 1.45; letter-spacing: -0.005em; text-wrap: balance; }
+:lang(ko) .jar-principles-list textarea.jar-ground-edit { line-height: 1.6; letter-spacing: -0.01em; }
 .jar-principles-list button.jar-values-value { min-height: 44px; }
 .jar-principles-list button:focus-visible,
 .jar-principles-list summary:focus-visible {
