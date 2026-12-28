@@ -3564,6 +3564,16 @@ when they answer. REPLACES the bubble before the first word and the title over
 the talk after it. **The class: in a chat everything said is a message.** Held
 by `chat-from-line`.
 
+**2026-12-28, all of them together are "내 영감" (law 4, one word for one
+thing).** Founder, of the label over what a line came from: "내가 저장한 건 말고
+그냥 내 영감 이렇게 하는 게 나을 것 같아." The same things were "내가 저장한 것"
+there and "저장한 메모" on the bar and over the list. One name now, everywhere it
+stands as a name; inside a sentence one of them is still 메모. REPLACES the ban
+on 영감 for this one name. Held by `i18n`. The gap at the left of the message
+field, reported again the same day ("too much space on the left that is being
+unused"), measured at six sizes: 16 from 900 wide, where the "<" stands outside
+it; under that the "<" is what stands there.
+
 **2026-12-28, the small faults the January 10 rehearsal left (no founder words;
 found by walking the day as five made-up people).** **Law 4, once is enough, on the
 server too:** the same words written twice took two of the places a week's

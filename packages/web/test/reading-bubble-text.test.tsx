@@ -125,7 +125,7 @@ it('at rest the sentence stands alone over its one act: no saves are drawn until
     expect(sentence.textContent).toBe(SENTENCE);
     /* one small sign that there is more, and it is the control */
     const more = host.querySelector<HTMLButtonElement>('.jar-char-bubble-more')!;
-    expect([more.getAttribute('aria-expanded'), more.getAttribute('aria-label'), more.textContent]).toEqual(['false', 'What you saved', '']);
+    expect([more.getAttribute('aria-expanded'), more.getAttribute('aria-label'), more.textContent]).toEqual(['false', 'Your inspirations', '']);
     expect(host.querySelectorAll('button').length).toBe(2);
     expect(host.textContent).not.toMatch(/based on|from your/i);
     expect([...host.querySelectorAll('.jar-char-bubble-acts button')].map(b => b.textContent)).toEqual(['What would I keep?', '']);

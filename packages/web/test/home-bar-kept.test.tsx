@@ -41,7 +41,7 @@ it('stands Saves, the pill and Talk in that order, and says no numeral', async (
 
 it('names Saves in Korean', async () => {
   await draw('ko-KR', () => undefined);
-  expect(host.querySelector('.waka-home-bar-saves')?.getAttribute('aria-label')).toBe('저장한 메모');
+  expect(host.querySelector('.waka-home-bar-saves')?.getAttribute('aria-label')).toBe('내 영감');
 });
 
 it('opens Saves once per press', async () => {
