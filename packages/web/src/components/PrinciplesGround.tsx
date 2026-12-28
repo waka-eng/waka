@@ -143,7 +143,13 @@ export function PrinciplesGround({ creature, locale, profileId, whose = "own", h
             tail — and ends in the same foot row. */}
         <div className="jar-char-bubble-body waka-ground-bubble">
           <span className="jar-char-bubble-reading" role="status"><BreathWords text={line} /></span>
-          {!agent && !readingLine && count < GROUND_SEATS && onNewSave ? (
+          {/* NO CHAT WITHOUT A THOUGHT (Law 12, 2026-12-28). With the seats
+              full this offered "Chat about this" under a line that says only
+              that WAKA is still looking: the person was handed the job of
+              finding something to say. What helps here is the next save, so
+              that is the one act, also when no principle is clear yet; a line
+              about when the notes are read next still has none. */}
+          {!agent && !readingMessage && onNewSave ? (
             <span className="jar-char-bubble-acts">
               <button type="button" className="jar-char-bubble-act" onClick={onNewSave}>
                 {newSaveLabel ?? say("worldBubbleActAdd")}

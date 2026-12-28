@@ -81,7 +81,10 @@ describe("the chat list", () => {
         onClose={() => undefined} onOpen={open} />,
     );
     expect(host.textContent).toContain("No chats yet.");
-    await press("New chat");
+    /* 2026-12-28: the line itself gives the step, not only the corner. */
+    const step = host.querySelector<HTMLButtonElement>(".waka-over-empty > button")!;
+    expect(step.textContent).toBe("New chat");
+    await act(async () => { step.click(); });
     expect(open).toHaveBeenCalledWith(null);
   });
 });

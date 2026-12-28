@@ -1,0 +1,158 @@
+// @vitest-environment jsdom
+/**
+ * WHAT WAKA SAYS ABOUT THE WEEK, ONE LINE AT A TIME (2026-12-28; before it
+ * "Back to you", goal `the-week-comes-home`, task E3; plan F2). One bubble
+ * over the creature holds one line: this evening's, or the week's reading,
+ * or the press that asks for a reading ("Read my week"). A line is drawn
+ * with the saves it rests on as save cards and its answers in the bubble's
+ * foot, Yes / Partly / Not me and, after a Yes or a Partly, known or new.
+ * The answer is kept on the server (one per line): reopening shows the one
+ * they gave in ink, and a second press replaces it. Not me asks nothing
+ * more. Too few saves says so; a newer reading can be asked for after new
+ * saves. Two lines are stepped between with the dots; they are never both
+ * drawn.
+ *
+ * 2026-12-28 (docs/six-laws.md, Law 5, "the reading is one line at a
+ * time"): this file held `BackToYou`, which drew what the last save became,
+ * who else, tonight's line and the week's reading down one stream. Those
+ * expectations are replaced here; what the last save became is home's own
+ * after-save answer and is held by home's tests.
+ *
+ * WHAT THIS MOCKS, AND WHY (gate G6). HTTP only: `readWeekReading`,
+ * `askWeekReading`, `answerWeekReading`, `readTonightLine`,
+ * and `answerTonightLine` in `lib/api/cohorts` (a small in-memory server).
+ * The creature and the bubble are the real ones. Words mix Korean and
+ * English.
+ */
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+type Reading = { id: string; body: string; writtenAt: string; saves: Array<{ id: string; text: string }>; verdict: string | null; novelty: string | null; newer: boolean };
+const server = vi.hoisted(() => ({ reading: null as Reading | null, tonight: null as (Omit<Reading, 'writtenAt' | 'newer'> & { evening: string }) | null, outcome: 'asked', queued: false, asks: 0, answers: [] as Array<[string, string, string | null]> }));
+const written = (): Reading => ({ id: 'w-1', body: '이번 주 저장은 당도계와 yield forecast 쪽으로 돌아와요', writtenAt: '2027-01-25T12:00:00Z',
+  saves: [{ id: 's-1', text: '밭마다 센서를 달아 당도계 숫자를 모으고 싶다', talk: '작은 팀 small teams' }, { id: 's-2', text: 'a yield forecast must be simple enough for a farmer', talk: null }],
+  verdict: null, novelty: null, newer: false });
+vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../src/lib/api/cohorts')>(),
+  /* The queue's job: the reading lands on the first read after the ask. */
+  readWeekReading: async () => { if (server.queued) { server.queued = false; server.reading = written(); } return server.reading; },
+  askWeekReading: async () => {
+    server.asks += 1;
+    if (server.outcome === 'asked') server.queued = true;
+    return { outcome: server.outcome, reading: server.reading };
+  },
+  readTonightLine: async () => server.tonight,
+  answerTonightLine: async (_cohort: string, id: string, verdict: string, novelty: string | null) => {
+    server.answers.push([id, verdict, novelty]);
+    server.tonight = { ...server.tonight!, verdict, novelty };
+    return server.tonight;
+  },
+  answerWeekReading: async (_cohort: string, id: string, verdict: string, novelty: string | null) => {
+    server.answers.push([id, verdict, novelty]);
+    server.reading = { ...server.reading!, verdict, novelty: verdict === 'not_true' ? null : novelty };
+    return server.reading;
+  },
+}));
+import { WeekSaid } from '../src/components/WeekSaid';
+
+const scope = { accountId: 'account-a', profileId: 'profile-a' };
+let host: HTMLDivElement, root: Root;
+beforeEach(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  localStorage.clear(); server.reading = null; server.tonight = null; server.outcome = 'asked'; server.queued = false; server.asks = 0; server.answers = [];
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+});
+afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
+
+const settle = async () => { for (let i = 0; i < 20; i += 1) await act(async () => { await Promise.resolve(); }); };
+const open = async () => { await act(async () => root.render(<WeekSaid profileId={scope.profileId} locale="ko-KR" cohortId="c-1" />)); await settle(); };
+const press = async (name: string) => { await act(async () => host.querySelector<HTMLButtonElement>(`[data-act="${name}"]`)!.click()); await settle(); };
+/* The week reading is written by the queue: the page looks again after a pause. */
+const wait = (ms: number) => act(async () => { await new Promise((done) => setTimeout(done, ms)); });
+const line = () => host.querySelector('[data-reading] [data-said-line]')?.textContent;
+const cards = (within = '[data-reading]') => [...host.querySelectorAll(`${within} [data-reading-saves] .jar-char-bubble-close-to-words`)].map((one) => one.textContent);
+
+it('nothing is written until asked; the week read on request, with its saves as cards; Yes, then known or new', async () => {
+  await open();
+  expect(line()).toBeUndefined();
+  expect(server.asks).toBe(0);
+  expect(host.querySelector('[data-act="read-week"]')?.textContent).toBe('이번 주 정리해 보기');
+  /* one thing to say: no dots to step between */
+  expect(host.querySelector('[data-line]')).toBeNull();
+  await press('read-week');
+  /* while it reads: the three lights, the words for a screen reader only, and nothing to press twice */
+  expect(host.querySelector('[data-reading-now] .chat-thinking-dots')).not.toBeNull();
+  expect(host.querySelector('[data-reading-now] .sr-only')?.textContent).toBe('이번 주를 정리하고 있어요…');
+  expect(host.querySelector('[data-act="read-week"]')).toBeNull();
+  await wait(3_100); await settle();
+  expect(host.querySelector('[data-reading-now]')).toBeNull();
+  expect(host.querySelector('.waka-week-arriving')).not.toBeNull();
+  expect(server.asks).toBe(1);
+  expect(line()).toBe('이번 주 저장은 당도계와 yield forecast 쪽으로 돌아와요');
+  expect(cards()).toEqual(['밭마다 센서를 달아 당도계 숫자를 모으고 싶다', 'a yield forecast must be simple enough for a farmer']);
+  /* the answers are the bubble's own, in its foot: the yes in ink, the others quiet */
+  const foot = host.querySelector('.waka-week-says .jar-char-bubble-acts')!;
+  expect([...foot.querySelectorAll('button')].map((b) => [b.dataset.act, b.className.includes('--quiet')])).toEqual([['yes', false], ['partly', true], ['not-me', true]]);
+  expect(host.querySelector('[data-act="knew"]')).toBeNull();
+  await press('yes');
+  expect(server.answers).toEqual([['w-1', 'true', null]]);
+  /* the second step stands where the three stood: one row of answers, never two */
+  expect(host.querySelectorAll('.waka-week-says .jar-char-bubble-acts').length).toBe(1);
+  expect(host.querySelector('[data-act="yes"]')).toBeNull();
+  expect(host.querySelector('[data-act="knew"]')?.textContent).toBe('알던 거예요');
+  await press('new');
+  expect(server.answers.at(-1)).toEqual(['w-1', 'true', 'new']);
+
+  /* reopening shows the answer they gave: it lives on the server */
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  await open();
+  expect(host.querySelector('.waka-week-arriving')).toBeNull();
+  expect(line()).toBe('이번 주 저장은 당도계와 yield forecast 쪽으로 돌아와요');
+  expect(host.querySelector('[data-act="yes"]')?.getAttribute('aria-pressed')).toBe('true');
+  expect(server.asks).toBe(1);
+});
+
+it('Not me asks nothing more, and replaces an earlier answer; newer saves offer another reading behind the dots', async () => {
+  server.reading = { ...written(), verdict: 'partly', novelty: 'knew', newer: true };
+  await open();
+  expect(host.querySelector('[data-act="partly"]')?.getAttribute('aria-pressed')).toBe('true');
+  await press('not-me');
+  expect(server.answers).toEqual([['w-1', 'not_true', null]]);
+  expect(host.querySelector('[data-act="knew"]')).toBeNull();
+  /* the reading stands; asking again is the other line */
+  expect(host.querySelector('[data-act="read-again"]')).toBeNull();
+  await act(async () => host.querySelector<HTMLButtonElement>('[data-line="ask"]')!.click()); await settle();
+  expect(host.querySelector('[data-act="read-again"]')?.textContent).toBe('새로 저장한 것까지 다시 정리하기');
+  expect(line()).toBeUndefined();
+});
+
+it('too few saves this week says so, and draws no reading', async () => {
+  server.outcome = 'too_few';
+  await open();
+  await press('read-week');
+  expect(line()).toBeUndefined();
+  expect(host.querySelector('[data-reading-wait]')?.textContent).toBe('이번 주는 아직 정리할 만큼 쌓이지 않았어요.');
+});
+
+it("ONE LINE AT A TIME: tonight's line stands first and alone, answered on its own; the week's is a dot away", async () => {
+  server.tonight = { id: 't-1', evening: '2027-01-20', body: '오늘 두 번이나 작은 팀 쪽에 멈췄어요', saves: [{ id: 's-1', text: '작은 팀으로 시작한다', talk: null }], verdict: null, novelty: null };
+  server.reading = written();
+  await open();
+  expect(host.querySelector('[data-tonight] [data-said-line]')?.textContent).toBe('오늘 두 번이나 작은 팀 쪽에 멈췄어요');
+  expect(cards('[data-tonight]')).toEqual(['작은 팀으로 시작한다']);
+  /* one sentence drawn, one bubble, one row of answers */
+  expect(host.querySelectorAll('[data-said-line]').length).toBe(1);
+  expect(host.querySelectorAll('.jar-char-bubble-body').length).toBe(1);
+  expect(line()).toBeUndefined();
+  expect([...host.querySelectorAll<HTMLElement>('[data-line]')].map((dot) => dot.dataset.line)).toEqual(['tonight', 'week']);
+  await press('yes'); await press('new');
+  expect(server.answers).toEqual([['t-1', 'true', null], ['t-1', 'true', 'new']]);
+  await act(async () => host.querySelector<HTMLButtonElement>('[data-line="week"]')!.click()); await settle();
+  expect(host.querySelectorAll('[data-said-line]').length).toBe(1);
+  expect(host.querySelector('[data-tonight]')).toBeNull();
+  expect(line()).toBe('이번 주 저장은 당도계와 yield forecast 쪽으로 돌아와요');
+  /* never a count of anything */
+  expect(host.querySelector('.waka-week-says')!.textContent).not.toMatch(/\d/);
+});

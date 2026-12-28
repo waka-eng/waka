@@ -37,6 +37,7 @@ import { useEffect, useRef } from "react";
 
 import { PHOTO_ACCEPT } from "../lib/inspiration-photo";
 import { FILE_ACCEPT } from "../lib/api/file-accept";
+import { WorkingLights } from './WorkingLights';
 import { HomeActionIcon } from "./HomeActionIcon";
 import { NoteBar } from "./NoteBar";
 import { LiveWord } from "./LiveWord";
@@ -390,9 +391,9 @@ export function NoteTools(props: {
       state={<>{props.failed ? (
         <span className="waka-dock-state" role="alert">{props.failed}</span>
       ) : props.attaching ? (
-        <span className="waka-dock-state" role="status">{props.uploading}</span>
+        <span className="waka-dock-state" role="status"><WorkingLights words={props.uploading} /></span>
       ) : props.status ? (
-        <span className="waka-dock-state" role="status">{props.status}</span>
+        <span className="waka-dock-state" role="status"><WorkingLights words={props.status} /></span>
       ) : null}</>}
     />
   );

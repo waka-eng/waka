@@ -34,15 +34,15 @@ import { safeInAppPath } from "../lib/sign-in-destination";
 import { currentKeep } from "../lib/onboarding-answers";
 import { pendingShare } from "./ShareArrival";
 import { LoadingHome } from "./LoadingHome";
-import { inACohort } from "../lib/cohort-membership";
-import { readProfileText } from "../lib/profile-storage";
+import { inACohort, seatSeen } from "../lib/cohort-membership";
 
 export interface RequireAuthProps {
   children: ReactNode;
   requireAdmin?: boolean;
   /** The cohort's own place (goal `the-week-comes-home`, E): its door, the
       join link with the notice, the yes and a name, is its onboarding. The
-      page sends anyone outside a cohort home, where onboarding applies.
+      page sends anyone outside a cohort home, where onboarding applies
+      (and home lets a cohort member in the same way, below).
       The organizer's console (G1) is a tool, not the product: it shows
       nothing but a refusal to anyone the server does not let organize. */
   cohortPlace?: boolean;
@@ -95,24 +95,26 @@ export function RequireAuth({ children, requireAdmin = false, cohortPlace = fals
     return <Navigate to="/login" replace />;
   }
 
-  /* A COHORT MEMBER OPENING WAKA LANDS ON THE WEEK (goal `the-week-comes-home`;
-     audit 2026-12-23 finding 6). The home-screen icon opens `/`, and a
-     student who joined by link never did onboarding: they were sent there,
-     or to a world that is not their week. A plain open (`/`, nothing asked
-     for) goes to /week when this device has seen their seat; one not yet
-     onboarded asks the server first, then goes to /week or onboarding. The
-     week sends anyone outside a cohort home, so a stale seat costs one hop. */
-  const plainOpen = location.pathname === "/" && !location.search && !location.hash;
-  if (plainOpen && account && profile && readProfileText({ accountId: account.id, profileId: profile.id }, "weekSeat")) {
-    return <Navigate to="/week" replace />;
-  }
-  if (plainOpen && account && profile && !account.onboardingCompletedAt) {
-    return <WeekOrOnboarding profileId={profile.id} />;
-  }
-
+  /* HOME IS HOME FOR EVERYONE (2026-12-28; docs/six-laws.md, Law 2). A cohort
+     member's plain open of `/` used to be sent to `/week` ("a cohort member
+     opening WAKA lands on the week", 2026-12-23), which is why the week had
+     no way back: back was the week again. The redirect is gone. The week is
+     a place reached from home by one word in home's corner, and it leaves by
+     the "<" every page has.
+     A STUDENT WHO JOINED BY LINK NEVER DID ONBOARDING: the notice, the yes
+     and a name were their way in. They are let into home as they were let
+     into the week; anyone else not yet onboarded goes to onboarding. A seat
+     this device has seen answers at once; otherwise the server is asked. */
   if (account && !account.onboardingCompletedAt && location.pathname !== "/onboarding" && !cohortPlace) {
     const from = `${location.pathname}${location.search}${location.hash}`;
-    return <Navigate to="/onboarding" replace state={{ from }} />;
+    if (!profile) return <Navigate to="/onboarding" replace state={{ from }} />;
+    if (!seatSeen({ accountId: account.id, profileId: profile.id })) {
+      return (
+        <MemberOrOnboarding key={`${account.id}:${profile.id}`} profileId={profile.id} from={from}>
+          {requireAdmin && !account.isAdmin ? <Navigate to="/" replace /> : children}
+        </MemberOrOnboarding>
+      );
+    }
   }
 
   /* A dev server's `?preview=1` lets an onboarded account walk the flow; it
@@ -136,8 +138,8 @@ export function RequireAuth({ children, requireAdmin = false, cohortPlace = fals
   return <Fragment key={`${account?.id ?? ""}:${profile?.id ?? ""}`}>{children}</Fragment>;
 }
 
-/** Not yet onboarded, opening `/`: a cohort member goes to the week, anyone else to onboarding. */
-function WeekOrOnboarding({ profileId }: { profileId: string }): JSX.Element {
+/** Not yet onboarded: a cohort member is let in, anyone else goes to onboarding. */
+function MemberOrOnboarding({ profileId, from, children }: { profileId: string; from: string; children: ReactNode }): JSX.Element {
   const [member, setMember] = useState<boolean | null>(null);
   useEffect(() => {
     let live = true;
@@ -145,5 +147,5 @@ function WeekOrOnboarding({ profileId }: { profileId: string }): JSX.Element {
     return () => { live = false; };
   }, [profileId]);
   if (member === null) return <LoadingHome />;
-  return member ? <Navigate to="/week" replace /> : <Navigate to="/onboarding" replace state={{ from: "/" }} />;
+  return member ? <>{children}</> : <Navigate to="/onboarding" replace state={{ from }} />;
 }

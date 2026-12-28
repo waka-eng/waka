@@ -184,6 +184,15 @@
      one column stays on the bar's 560 (`--bar-width`). It replaces the
      saves' own 920 (2026-11-30) and its 1120 past 1600. */
   --wide: 1040px;
+  /* ═══ WHERE A PAGE'S FIRST LINE STANDS (the second look, 2026-12-28) ═══
+     MEASURED on dev at 1440x900: Settings, its pages and Trash began 21px
+     under the top, an opened save 48, the past chats 54, the note 66 and
+     the saves' month 94, so every press from one page to the next moved
+     the first thing read. One distance, from the top safe edge to the top
+     of the first line (a title, a month, a save's date), on every width. It
+     is 20 because that is where Settings, Trash, an opened save and the note
+     already stood on a phone; the two lists that stood lower came up. */
+  --page-top: var(--sp-20);
   --bar-radius: var(--r-pill);
   --bar-gap: var(--sp-8);
   /* A PAGE OVER THE WORLD, NOT INSTEAD OF IT (founder, 2026-11-30: opening

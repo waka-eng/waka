@@ -355,9 +355,6 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
           </p>
         ) : rows.length === 0 && !asked ? (
           /* THE WAIT IS THE GROUND BEING LAID — see `PrinciplesGround`. */
-          /* No chat act on an agent's ground: the chat would open with the
-             agent's line posted as the owner's own first message. Home omits
-             it too; this holds even when a caller does not. */
           <PrinciplesGround creature={creature} locale={locale} profileId={profileId} whose={whose} heldAt={heldAt} principleStatus={readingPaused.principleStatus}
             onNewSave={agent ? undefined : onNewSave} newSaveLabel={newSaveLabel} />
         ) : (

@@ -95,6 +95,7 @@ import {HomeActionIcon} from './HomeActionIcon';
 import {useNativeBack} from './SurfaceHeader';
 import {usePageFollowsKeyboard} from '../lib/use-page-follows-keyboard';
 import {SavedPhoto} from './SavedPhoto';
+import {shownPreview} from '../lib/inspiration-preview';
 import {timeOf} from '../lib/words';
 import {dictationAvailable,useDictation} from '../lib/use-dictation';
 import {ApiError,fetchPrinciples,type ApiPrinciple} from '../lib/api';
@@ -1120,7 +1121,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
               <div className="chat-bubble"><p>{say('worldReadingWhyLabel')}:</p></div>
               {opener.sources.map(row=><figure key={row.id} className="chat-shared">
                 {row.photoId?<SavedPhoto id={row.photoId}/>:null}
-                {row.wordless?<span className="sr-only">{row.preview}</span>:<ConversationText text={row.preview}/>}
+                {row.wordless?<span className="sr-only">{shownPreview(locale,row.preview)}</span>:<ConversationText text={row.preview}/>}
               </figure>)}
             </article>:null}
             {(conversation?.messages??[]).map((message,at,all)=>{
@@ -1172,7 +1173,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                   aria-label={say(keptWords[message.id]==='saved'?'worldChatWordsSaved':'worldChatSaveWords')} aria-pressed={keptWords[message.id]==='saved'} disabled={keptWords[message.id]==='saving'}
                   onClick={()=>void keepWords(message)}><HomeActionIcon kind="keep"/></button>:null}
                 {usedSaves(message).length?<ul className="chat-used-saves">{usedSaves(message).map(row=><li key={row.id}>
-                  <button type="button" className="chat-save-card" disabled={!onOpenSave} onClick={()=>onOpenSave?.(row.id)}><span>{row.preview}</span></button></li>)}</ul>:null}
+                  <button type="button" className="chat-save-card" disabled={!onOpenSave} onClick={()=>onOpenSave?.(row.id)}><span>{shownPreview(locale,row.preview??'')}</span></button></li>)}</ul>:null}
                 {run.endsWith('l')&&message.createdAt?<p className="chat-meta chat-meta--time">{timeOf(Date.parse(message.createdAt),locale)}</p>:null}
               </article>;
             })}

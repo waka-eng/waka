@@ -126,6 +126,7 @@ it("the foot is the way out and then home's round door, each named", async () =>
   await show([chat("a", 0)], { onOpen: open, onBack: back });
   const foot = [...host.querySelectorAll<HTMLButtonElement>(".chat-bar.chat-list-bar button")];
   expect(foot.map((node) => node.className)).toEqual(["waka-back chat-back-now", "chat-list-new waka-home-bar-round"]);
+  expect(bare(read("styles/chat.css")), "a bare mark stood across from a round door").toMatch(/\.chat-bar\.chat-list-bar > \.chat-back-now[^{]*\{[^}]*width: var\(--bar-height\);[^}]*border-radius: 50%; background: var\(--waka-raised\)/);
   expect(foot[1]!.getAttribute("aria-label")).toBe("New chat");
   expect(foot[1]!.textContent, "the door is a pill of words again").toBe("");
   expect(foot[1]!.querySelector('[data-home-action-icon="bubble"]'), "it is not home's Chat glyph").not.toBeNull();
@@ -175,4 +176,17 @@ it("search is a glyph at the end of the title's line until it is asked for, and 
 it("the thread's line runs from one day's light to the next, so it ends at the last light", () => {
   expect(claims, "one line the height of the thread, running on past its last row").not.toMatch(/\.waka-days-thread::before/);
   expect(claims).toMatch(/\.waka-days-day:not\(:last-child\)::before \{[^}]*bottom: calc\(-1 \* var\(--thread-light, var\(--sp-14\)\)\);/);
+});
+
+/* 2026-12-28, the second look: "오후 11:54 ght". The lead was eighty characters
+   and the tail stood beside the hour. The row says the opening whole and the
+   style sheet cuts it; beside the hour there is nothing. */
+it("a long opening is one lead the style sheet clamps: no tail of it stands beside the hour", async () => {
+  const long = "what should I read next based on my saves? be specific, I have ~2 hrs on the flight and want one thing only";
+  await show([chat("long", 0, long)]);
+  const row = host!.querySelector(".waka-rail-item")!;
+  expect(row.querySelector(".waka-list-lead")!.textContent).toBe(long);
+  expect(row.querySelector(".waka-list-rest"), "a tail of the opening is beside the hour").toBeNull();
+  expect(row.querySelector(".waka-list-meta")!.textContent).toBe(row.querySelector(".waka-list-date")!.textContent);
+  expect(claims).toMatch(/\.waka-list-lead\.waka-thread-words\s*\{[^}]*line-clamp:\s*3/);
 });

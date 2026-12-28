@@ -368,6 +368,10 @@ export function InspirationComposer(props: {
      slim row under them. `Home` owns the microphone and the save rule, so it
      hands the three pieces in; this page lays them out. */
   noteBar?: { mic: ReactNode; save: ReactNode; state: ReactNode };
+  /** A COHORT MEMBER'S CHOICE, WHERE THE SAVE IS MADE (2026-12-28): "In the
+      cohort", one quiet word at the end of the day's line. Off for every
+      save until pressed; lit while on. Absent for anyone outside a cohort. */
+  cohort?: { on: boolean; onToggle: () => void };
   /** A file through the file door (a PDF, a document), beside the photo. */
   onDocuments?: (files: File[]) => void;
   /** Files were dropped while the page could not take them (a save in
@@ -654,7 +658,10 @@ export function InspirationComposer(props: {
       if (!last) return;
       event.preventDefault(); last.focus(); last.setSelectionRange(last.value.length, last.value.length);
     }}>
-    <p className="waka-compose-day">{owner(pageDay(when.current, props.locale))}</p>
+    {props.cohort ? <div className="waka-compose-top">
+      <p className="waka-compose-day">{owner(pageDay(when.current, props.locale))}</p>
+      <button type="button" className="waka-compose-cohort" data-act="in-cohort" aria-pressed={props.cohort.on} disabled={blocked} onClick={props.cohort.onToggle}>{say('weekInCohort')}</button>
+    </div> : <p className="waka-compose-day">{owner(pageDay(when.current, props.locale))}</p>}
     {/* A share from another app (F5) still offers its two acts. */}
     {props.arrival && !props.media.some(item => item.type === 'image') ? <div className="waka-note-arrival">
       <button type="button" className="waka-note-arrival-act" onClick={() => [...(bodyRef.current?.querySelectorAll<HTMLTextAreaElement>('.waka-compose-field') ?? [])].pop()?.focus()}>{say('worldShareAddNote')}</button>

@@ -1,6 +1,12 @@
 import type { ApiAttachmentSummary } from './api';
+import { t, type SupportedLocale } from './locales';
 
-/** A readable label when the author saved media without a note. Never turn
+/** THE STORED NAME, NEVER THE DRAWN ONE (2026-12-28): this label is English
+ * on purpose. It is written into loaded rows and compared against
+ * (`onlyAttachments`), so it must not change when the language does. A place
+ * that DRAWS it goes through `shownPreview` below.
+ *
+ * A readable label when the author saved media without a note. Never turn
  * filenames, object keys or model descriptions into the person's own words. */
 export function inspirationPreview(text: string, attachments: Pick<ApiAttachmentSummary, 'type' | 'label'>[] = []) {
   if (text.trim()) return text;
@@ -17,4 +23,31 @@ export function inspirationPreview(text: string, attachments: Pick<ApiAttachment
     counts.audio ? `${counts.audio === 1 ? 'Recording' : `${counts.audio} recordings`}` : '',
     counts.link ? `${counts.link === 1 ? 'Link' : `${counts.link} links`}` : '',
     counts.file ? `${counts.file === 1 ? 'File' : `${counts.file} files`}` : ''].filter(Boolean).join(' · ') || 'Inspiration';
+}
+
+const KIND = /^(?:(Photo|Recording|Link|File)|\d+ (photo|recording|link|file)s)$/;
+const WORD = { photo: 'worldSavePreviewPhoto', recording: 'worldSavePreviewRecording', link: 'worldSavePreviewLink', file: 'worldSavePreviewFile' } as const;
+
+/**
+ * WHAT A SAVE WITH NO WORDS IS CALLED ON SCREEN (2026-12-28, founder, circling
+ * "Inspiration" in a Korean list). `inspirationPreview` names such a save in
+ * English ("Photo", "3 photos", "Saved link", "Inspiration") and that name is
+ * stored on the row, so a Korean list, search and card showed English, with a
+ * count ("states render, numerals never"). Every place that draws a preview
+ * passes it through here: the stored name is said in the reader's language,
+ * as what it is and not how many (사진, 녹음, 링크, 파일); anything else, which
+ * is the person's own words, a link's title or its host, is returned as is.
+ *
+ * Give the save's attachments wherever they are known: then only a preview
+ * that really is the stored name is translated, and a person who wrote the
+ * one word "Photo" keeps it. Without them (a citation, an evidence row) the
+ * shape of the name decides.
+ */
+export function shownPreview(locale: SupportedLocale, preview: string, attachments?: readonly Pick<ApiAttachmentSummary, 'type' | 'label'>[]): string {
+  if (attachments && preview !== inspirationPreview('', [...attachments])) return preview;
+  if (preview === 'Inspiration') return t(locale, 'worldSavePreviewNothing');
+  if (preview === 'Saved link') return t(locale, 'worldSavePreviewLink');
+  const parts = preview.split(' · ').map(part => KIND.exec(part));
+  if (!parts.length || parts.some(part => !part)) return preview;
+  return parts.map(part => t(locale, WORD[(part![1] ?? part![2])!.toLowerCase() as keyof typeof WORD])).join(' · ');
 }

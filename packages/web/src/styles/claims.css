@@ -2282,67 +2282,62 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 .waka-who-else { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-6) var(--sp-16); }
 .waka-who-else-name { color: var(--ink-soft); text-shadow: 0 0 12px hsl(var(--who-hue) 70% 60% / 0.55); }
 
-/* ═══ THE WEEK, ON A PHONE (task E1; one page, 2026-12-25) ═══════════════
-   Three places along the top. Save is a page exactly as tall as the screen
-   (or what the keyboard leaves of it, `--week-height`): the talk, its note
-   or the creature, then the composer at the foot. Every press is a thumb's
-   width; nothing is filled. */
-/* ═══ THE WEEK PAGE ON THE PRODUCT'S MEASURE AND SIZES (audit COH-01,
-   COH-02, 2026-12-27; behind `WAKA_COHORTS`) ═══ A first pass, in dress
-   only: the column is the bar's 560 (it was 520 inside a 560 box); a talk's
-   title is a line at the reading size, not a 30px heading ("i dont want
-   first sentence to be big title like this"); a line about the person is
-   at the bubble's reading size, not 30px twice down the page; a classmate's
-   save wears the one save card with the saver's name as its quiet line.
-   Not done here: the three places in the bar's pill, home's composer in
-   place of this one, the answers in the pill. */
-.waka-phone-week { box-sizing: border-box; max-width: calc(var(--bar-width) + 2 * var(--sp-20)); margin: 0 auto; padding: calc(var(--sp-8) + env(safe-area-inset-top)) var(--sp-20) calc(var(--sp-44) + env(safe-area-inset-bottom)); display: grid; gap: var(--sp-24); font-family: var(--waka-face); overflow-wrap: anywhere; overflow-x: clip; }
-.waka-phone-week--save { position: relative; top: var(--week-top, 0px); display: flex; flex-direction: column; gap: var(--sp-8); height: var(--week-height, 100dvh); padding-bottom: calc(var(--sp-12) + env(safe-area-inset-bottom)); overflow-y: auto; }
-.waka-phone-week--save > * { flex: none; }
-.waka-phone-week-field, .waka-moment-note-field { box-sizing: border-box; width: 100%; margin: 0; padding: 0; border: 0; background: none; resize: none; outline: none; color: var(--ink); font: inherit; font-size: var(--t-input); line-height: 1.6; }
-.waka-phone-week-field { min-height: 1.6em; max-height: 8em; padding-inline: var(--sp-8); field-sizing: content; }
-.waka-week-composer { display: grid; gap: var(--sp-6); padding: var(--sp-14) var(--sp-10) var(--sp-6); border-radius: var(--sp-26); background: var(--waka-raised); }
-.waka-phone-week-row { display: flex; align-items: center; }
-.waka-week-tool, .waka-week-save { all: unset; box-sizing: border-box; min-width: var(--sp-44); height: var(--sp-44); display: grid; place-items: center; color: var(--ink-soft); cursor: pointer; }
-.waka-week-tool { position: relative; }
-.waka-week-tool svg, .waka-moment-note-export svg { width: var(--sp-22); height: var(--sp-22); }
-.waka-week-tool[aria-pressed="true"], .waka-week-tool:focus-within, .waka-week-tool:focus-visible { color: var(--ink); filter: var(--glow-glyph-lit); }
-.waka-week-save { margin-left: auto; padding-inline: var(--sp-14); color: var(--ink); font-size: var(--t-input); text-shadow: var(--glow-lit); }
-.waka-week-save:disabled, .waka-week-tool:disabled { opacity: 0.38; text-shadow: none; cursor: default; }
-.waka-week-pickeds { list-style: none; margin: 0; padding: 0 var(--sp-4); display: flex; gap: var(--sp-8); overflow-x: auto; }
-.waka-week-picked { all: unset; display: grid; place-items: center; width: var(--sp-64); height: var(--sp-64); border-radius: var(--sp-12); overflow: hidden; background: var(--waka-raised); color: var(--ink); cursor: pointer; }
-.waka-week-picked img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.waka-week-still { flex: 1 1 0 !important; min-height: 0; margin-inline: calc(-1 * var(--sp-20)); display: grid; place-items: center; overflow: hidden; }
-/* The moment a save is made: a line and one thing under it, in the place of
-   the note's own row, which comes back when they write on. It scrolls in
-   itself when the keyboard leaves it little room. */
-.waka-week-said { flex: 0 1 auto !important; min-height: 0; max-height: 52%; overflow-y: auto; padding-block: var(--sp-8) var(--sp-16); }
-.waka-week-said:has(.waka-saved-moment) { min-height: 7rem; }
-.waka-week-said > p { margin: 0; }
-.waka-saved-moment { display: grid; gap: var(--sp-16); }
-.waka-saved-moment > .waka-week-ask { justify-self: start; }
-.waka-phone-week--save:has(.waka-saved-moment) .waka-moment-note-row { display: none; }
-.waka-phone-week--save:has(.waka-saved-moment) .waka-moment-note { min-height: var(--sp-64); }
-/* With no talk the creature stands in the middle, and what it says under it. */
-.waka-week-still ~ .waka-week-said { text-align: center; }
-.waka-week-still ~ .waka-week-said :is(.waka-saved-moment, .waka-became-part, .waka-who-else) { justify-items: center; justify-content: center; }
-.waka-week-still ~ .waka-week-said .waka-week-ask { justify-self: center; }
-.waka-back-to-you > .waka-became { margin-top: 0; }
+/* ═══ THE COHORT'S WEEK IS ONE PAGE ON THE PRODUCT'S SKELETON (2026-12-28;
+   audit COH-01, COH-02; behind `WAKA_COHORTS`) ═══
+   It was its own app: three places as tabs across the top, a composer of
+   its own, two readings at once, no way back. It is the skeleton every
+   page stands on: the creature with its one bubble on the centre line
+   (`.waka-ground-hero`, as Principles), what it stands on under it in the
+   bar's 560 column, and home's bar at the foot with the way back as its
+   left circle. REPLACED: "three places along the top" and "the composer at
+   the foot" (2025-12-25), and the 2026-12-27 pass that left both. */
+.waka-cohort-week { --jar-live: var(--moon-warm); --jar-deep: var(--moon-ground); position: fixed; inset: 0; z-index: 56; display: block; box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; background: var(--bg); padding: calc(var(--sp-40) + env(safe-area-inset-top)) var(--sp-16) calc(var(--bar-bottom) + var(--bar-height) + var(--sp-48)); font-family: var(--waka-face); overflow-wrap: anywhere; overflow-x: clip; }
+.waka-week-column { box-sizing: border-box; width: 100%; max-width: var(--bar-width); margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-40); }
+/* The bubble is as wide as the question a sitting asks (`.waka-held-asks`). */
+.waka-week-hero { margin: 0; }
+.waka-week-says { box-sizing: border-box; width: min(100%, 26rem); max-width: 100%; }
+.waka-week-says > .waka-ask { display: flex; flex-direction: column; align-items: stretch; }
+.waka-week-arriving .jar-bubble-ph { animation: jar-bubble-focus var(--dur-focus) var(--ease-settle) backwards; animation-delay: calc(180ms + var(--ph, 0) * var(--dur-stagger)); }
+/* The saves a line rests on are read, not pressed: full ink, as a sitting's. */
+.waka-week-says .waka-ground-saves { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); align-self: stretch; }
+.waka-week-says .waka-ground-saves > .waka-ground-save:disabled { color: inherit; opacity: 1; }
+/* Only the press that asks: no rule above it, there is nothing over it to part from. */
+.waka-week-says > .waka-ask > .jar-char-bubble-acts:first-child { margin-top: 0; padding-top: 0; }
+.waka-week-says > .waka-ask > .jar-char-bubble-acts:first-child::before { content: none; }
+/* Two lines to say: the dots home steps its lines with, under the creature. */
+.waka-week-lines { position: relative; z-index: 1; display: flex; justify-content: center; margin-top: calc(-1 * var(--sp-56)); }
+/* THE BAR ON A PAGE: the left circle is the way back, and the pill stays on
+   the centre line because the right circle holds its place unseen. */
+.waka-home-bar--page .waka-home-bar-chat[data-nothing] { display: flex; visibility: hidden; }
+.waka-home-bar-back { color: var(--ink-soft); }
+/* What scrolls under the bar fades out above it, as under every page's foot. */
+.waka-cohort-week::after { content: ""; position: fixed; z-index: 57; inset: auto 0 0 0; height: calc(var(--bar-bottom) + var(--bar-height) + var(--sp-32)); pointer-events: none; background: linear-gradient(to top, var(--bg) 62%, transparent); }
+/* THE DOOR TO IT FROM HOME: one word in the corner home keeps empty, in the
+   corner marks' own ink. Never a count, never a light. */
+.waka-corners > .waka-corner-word { width: auto; min-width: var(--waka-corner); padding-inline: var(--sp-8); border-radius: var(--sp-22); font-size: var(--t-ui); text-decoration: none; white-space: nowrap; }
+/* "IN THE COHORT", WHERE A SAVE IS MADE: a quiet word at the end of the
+   day's line on the note screen (and beside "save this line" in a talk's
+   note). Off, it is the day line's own grey; on, full ink and lit. Light
+   is the state; nothing fills and nothing is ticked. */
+.waka-compose-top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-12); }
+.waka-compose-cohort, .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-compose-cohort { all: unset; box-sizing: border-box; flex: none; min-height: var(--sp-44); margin-block: calc(-1 * var(--sp-14)); display: inline-flex; align-items: center; cursor: pointer; color: var(--muted); font-size: var(--t-ui); }
+.waka-compose-cohort[aria-pressed="true"], .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-compose-cohort[aria-pressed="true"] { color: var(--ink); text-shadow: var(--glow-lit); }
+.waka-compose-cohort:focus-visible, .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-compose-cohort:focus-visible { color: var(--ink); text-shadow: var(--glow-quiet); }
+.waka-compose-cohort:disabled, .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-compose-cohort:disabled { opacity: 0.38; cursor: default; }
+.waka-moment-note-row > .waka-compose-cohort { margin-block: 0; margin-left: auto; font-size: var(--t-body); }
+.waka-moment-note-field { box-sizing: border-box; width: 100%; margin: 0; padding: 0; border: 0; background: none; resize: none; outline: none; color: var(--ink); font: inherit; font-size: var(--t-input); line-height: 1.6; }
+.waka-moment-note-export svg { width: var(--sp-22); height: var(--sp-22); }
 .waka-became-question { color: var(--ink); }
 .waka-became-said { margin: 0; color: var(--ink-soft); }
 .waka-became-more { display: flex; align-items: center; gap: var(--sp-12); }
 .waka-became-more > .field-input { flex: 1 1 auto; min-width: 0; font-family: inherit; }
-.waka-phone-week-pick { all: unset; min-height: var(--sp-44); display: inline-flex; align-items: center; color: var(--ink-soft); cursor: pointer; }
-.waka-phone-week-moment { all: unset; min-height: var(--sp-44); display: flex; flex-wrap: wrap; align-items: baseline; align-content: center; column-gap: 0.3em; cursor: pointer; color: var(--muted); }
-.waka-phone-week-moment[aria-pressed="true"] { color: var(--ink); font-size: var(--t-read); font-weight: 500; }
+.waka-saved-moment { display: grid; gap: var(--sp-16); }
 .waka-phone-week-when { white-space: pre; color: var(--muted); font-size: var(--t-ui); }
-.waka-phone-week-toggle { min-height: var(--sp-44); margin-left: auto; display: flex; align-items: center; gap: var(--sp-8); color: var(--ink-soft); font-size: var(--t-body); cursor: pointer; }
-.waka-phone-week-note { margin: 0; color: var(--muted); font-size: var(--t-ui); text-align: center; }
-/* The talk's note: the field over a copy of its words. The copy gives the
-   page its height, and its marked lines give their light through the field. */
-.waka-moment-note { flex: 1 1 0 !important; min-height: 8rem; display: flex; flex-direction: column; gap: var(--sp-6); }
-.waka-moment-note-page { flex: 1 1 0; min-height: 0; margin-inline: calc(-1 * var(--sp-20)); padding: var(--sp-8) var(--sp-20); overflow-y: auto; }
-.waka-moment-note-sheet { display: grid; min-height: 100%; }
+/* The talk's note, inside its talk: the field over a copy of its words. The
+   copy gives the field its height, and its marked lines give their light
+   through the field. */
+.waka-moment-note { display: grid; gap: var(--sp-6); }
+.waka-moment-note-sheet { display: grid; min-height: calc(var(--t-input) * 1.6); }
 .waka-moment-note-field, .waka-moment-note-behind { grid-area: 1 / 1; white-space: pre-wrap; overflow-wrap: anywhere; }
 .waka-moment-note-field { position: relative; overflow: hidden; }
 .waka-moment-note-behind { font-size: var(--t-input); line-height: 1.6; color: transparent; pointer-events: none; }
@@ -2351,32 +2346,16 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 .waka-moment-note-act { all: unset; min-height: var(--sp-44); display: inline-flex; align-items: center; cursor: pointer; color: var(--ink); font-size: var(--t-body); }
 .waka-moment-note-export { min-width: var(--sp-44); justify-content: center; color: var(--muted); }
 .waka-moment-note-quiet { margin: 0; color: var(--muted); font-size: var(--t-ui); }
-.waka-back-to-you { display: grid; gap: var(--sp-40); }
-/* The creature's light is drawn wider than its body: the box is the body's. */
-.waka-week-body { position: relative; width: var(--creature-present); height: var(--creature-present); }
-.waka-back-being { position: relative; justify-self: center; width: var(--creature-present); height: var(--creature-present); margin-block: var(--sp-24) 0; }
-.waka-week-body > *, .waka-back-being > * { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
-.waka-back-reading { display: grid; gap: var(--sp-12); }
 .waka-back-reading-line { margin: 0; color: var(--moon-warm); font-size: var(--t-bubble-reading); line-height: 1.45; text-wrap: balance; }
-.waka-back-reading-line--arriving .jar-bubble-ph { animation: jar-bubble-focus var(--dur-focus) var(--ease-settle) backwards; animation-delay: calc(180ms + var(--ph, 0) * var(--dur-stagger)); }
-.waka-week-ask { all: unset; box-sizing: border-box; justify-self: center; min-height: var(--sp-48); padding-inline: var(--sp-24); display: inline-flex; align-items: center; border-radius: var(--sp-24); background: var(--waka-raised); color: var(--ink); cursor: pointer; }
-.waka-week-ask:focus-visible { text-shadow: var(--glow-lit); }
 .waka-back-reading-row { display: flex; flex-wrap: wrap; gap: 0 var(--sp-20); }
 .waka-back-act { all: unset; min-height: var(--sp-44); display: inline-flex; align-items: center; cursor: pointer; color: var(--ink-soft); font-size: var(--t-body); }
 .waka-back-act:focus-visible { color: var(--ink); text-shadow: var(--glow-quiet); }
 /* Only where a pointer hovers: a phone keeps `:hover` on the last tap (Law 4). */
 @media (hover: hover) {
-  .waka-back-act:hover, .waka-moment-note-act:hover, .waka-phone-week-pick:hover, .waka-week-tool:hover { color: var(--ink); text-shadow: var(--glow-quiet); }
+  .waka-back-act:hover, .waka-moment-note-act:hover, .waka-compose-cohort:hover { color: var(--ink); text-shadow: var(--glow-quiet); }
 }
-.waka-moment-note-act:focus-visible, .waka-phone-week-pick:focus-visible, .waka-phone-week-moment:focus-visible { text-shadow: var(--glow-lit); }
-/* The week's reading (plan F2): the saves it rests on, quiet; my answer lit. */
-/* Under a line about them: each save as they kept it, and the talk it came
-   from, so a thread through three talks can be seen to run through three. */
-.waka-back-reading-saves { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-14); }
-.waka-back-reading-saves > li { display: grid; gap: var(--sp-2); color: var(--ink); font-size: var(--t-ui); }
-.waka-back-reading-talk { color: var(--muted); font-size: var(--t-ui); }
+.waka-moment-note-act:focus-visible { text-shadow: var(--glow-lit); }
 .waka-back-act[aria-pressed="true"] { color: var(--ink); text-shadow: var(--glow-lit); }
-.waka-back-reading-wait { margin: 0; text-align: center; color: var(--muted); font-size: var(--t-ui); }
 .waka-cohort-place { display: grid; gap: var(--sp-40); }
 .waka-cohort-moments { margin: 0; padding: 0; list-style: none; display: grid; }
 .waka-cohort-day { padding-top: var(--sp-16); }
@@ -2409,12 +2388,6 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 .waka-cohort-meeting { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-6) var(--sp-12); }
 .waka-cohort-meet-presses { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 0 var(--sp-20); }
 .waka-cohort-meet-presses [aria-pressed="true"] { color: var(--ink); border-color: currentColor; }
-.waka-week-places { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 var(--sp-24); }
-.waka-week-place { all: unset; min-height: var(--sp-44); display: inline-flex; align-items: center; cursor: pointer; color: var(--muted); font-size: var(--t-body); }
-.waka-week-place:focus-visible { color: var(--ink); text-shadow: var(--glow-lit); }
-.waka-week-place[aria-pressed="true"] { color: var(--ink); text-shadow: var(--glow-lit); }
-/* Something came back and has not been looked at: a small light by its name. */
-.waka-week-place[data-waiting-line]::after { content: ""; width: var(--sp-6); height: var(--sp-6); margin: 0 0 var(--sp-12) var(--sp-4); border-radius: 50%; background: var(--moon-warm); box-shadow: 0 0 var(--sp-8) var(--moon-warm); }
 /* ═══ THE ORGANIZER'S CONSOLE IS A PAGE OF THIS PRODUCT (audit COH-03,
    2026-12-27) ═══
    It was a raw form: a 36px title, a 664 column of its own, four fields to a
@@ -5362,7 +5335,7 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
    The id-strength `:is` is the header's own, so this is read after it. */
 .waka-account .waka-surface-head:is(.waka-surface-head, #waka-surface-head) {
   display: flex; align-items: center; height: auto; min-height: var(--sp-44);
-  margin: 0; padding-top: var(--sp-20);
+  margin: 0; padding-top: var(--page-top);
 }
 .waka-account .waka-surface-title:is(.waka-surface-title, #waka-surface-head) {
   flex: 1; min-width: 0; margin: 0; outline: none; text-align: start;
@@ -7608,8 +7581,9 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
    it is stands 48px under the top and the words 16px under that. */
 .waka-page.waka-page--note { background: var(--page-veil); }
 .waka-over--note .waka-over-one > .waka-note-day {
-  /* 48px under the top, as the save page: the page already pads 12 */
-  width: 100%; max-width: var(--bar-width); margin: calc(var(--sp-48) - var(--sp-12)) auto var(--sp-16);
+  /* the page's first line (`--page-top`), as the save page: the page
+     already pads 12. It was 48 on a desk and 20 on a phone. */
+  width: 100%; max-width: var(--bar-width); margin: calc(var(--page-top) - var(--sp-12)) auto var(--sp-16);
   color: var(--compose-quiet); font-family: var(--waka-face); font-size: var(--t-ui); font-weight: 400; line-height: normal;
 }
 .waka-over--note .waka-over-one > .waka-note-row > .waka-note-bar--saved {
@@ -7664,7 +7638,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
      under it. The page keeps the 16px gutter, so the bar is home's row. */
   .waka-page.waka-page--note:is(.waka-page--note, #waka-note) { padding-inline: max(var(--sp-16), env(safe-area-inset-left)) max(var(--sp-16), env(safe-area-inset-right)); }
   .waka-page--note > .waka-over.waka-over--note:is(.waka-over--note, #waka-note) { width: 100%; margin-inline: 0; padding-inline: 0; }
-  .waka-over--note .waka-over-one > .waka-note-day { max-width: none; margin: calc(var(--sp-20) - var(--sp-12)) var(--sp-6) var(--sp-14); width: auto; }
+  .waka-over--note .waka-over-one > .waka-note-day { max-width: none; margin: calc(var(--page-top) - var(--sp-12)) var(--sp-6) var(--sp-14); width: auto; }
   .waka-over--note :is(.waka-note-page, .waka-note-loading, .waka-sheet-picture, .jar-saved-attachments, .jar-attachment-preview, .waka-note-picture, .waka-note-read, .waka-became) { max-width: none; width: calc(100% - var(--sp-12)); margin-inline: var(--sp-6); }
 }
 /* ROOM FOR THE ENDS THAT LEAN OUT (audit, 2026-11-26): the header's ⋯ and
@@ -7817,8 +7791,15 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
      foot) is painted in the night itself, so nothing that scrolls under it
      shows through; measured by eye at 1280-2000px, the home world behind is
      dark enough at the top and foot that no band shows where they meet. */
-  --days-ground: color-mix(in srgb, var(--mat-night) 97%, var(--mat-warm));
-  --days-veil: color-mix(in srgb, var(--days-ground) 74%, transparent);
+  /* ONE GROUND (the second look, 2026-12-28): the list stood on a veil of
+     its own warmed grey with home blurred under it, so an empty, waiting or
+     failed list showed the creature, its bubble and a button as ghosts, and
+     the saves were the one page of another colour. It is the night every
+     other page stands on, and home is not drawn under it. REPLACES "HOME
+     STAYS BEHIND IT, DIMMED" (2026-11-30), as Settings' was replaced
+     (SET-01, 2026-12-27). */
+  --days-ground: var(--bg);
+  --days-veil: var(--days-ground);
   position: relative; isolation: isolate;
   flex: none; gap: 0; box-sizing: border-box;
   width: 100%; height: 100%; max-width: none; max-height: none;
@@ -7870,7 +7851,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 /* In Trash the shelf's own head, with its "<", is what stays. */
 .waka-days-card > .waka-days-shelf-head {
   position: sticky; top: env(safe-area-inset-top); z-index: 4;
-  padding: var(--sp-20) var(--days-gutter) var(--sp-8); background: var(--days-ground);
+  padding: var(--page-top) var(--days-gutter) var(--sp-8); background: var(--days-ground);
 }
 /* Its box is the whole of it, padding and "<" together, so what scrolls
    under it is covered (the head's own 44px height left the "<" hanging
@@ -7892,6 +7873,8 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 /* AN EMPTY PLACE IS SAID ONCE, ON THE CENTRE LINE (audit SAV-05,
    2026-12-27), as the empty chats list says it (`chat.css`). */
 .waka-days-card > .waka-over-status.waka-over-empty { margin-block: auto; text-align: center; color: var(--ink-soft); font-size: var(--t-body); }
+/* and its one step stands under it, the bright word (2026-12-28) */
+.waka-over-status.waka-over-empty > button { display: block; margin: var(--sp-16) auto 0; }
 /* The list's last word, where a deleted save went (audit DEL-01). */
 .waka-days-card > .waka-days-trash { margin-top: var(--sp-8); margin-bottom: var(--sp-24); }
 .waka-days-focus {
@@ -7914,7 +7897,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 .waka-days-card > .waka-over-wait { display: flex; }
 .waka-days-month-head {
   display: flex; align-items: baseline; gap: var(--sp-16);
-  padding: var(--sp-22) var(--days-gutter) var(--sp-8);
+  padding: var(--page-top) var(--days-gutter) var(--sp-8);
 }
 .waka-days-month-name {
   flex: 1; margin: 0; outline: none;
@@ -8098,7 +8081,6 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 /* The past chats wear the same thread on their own page, which has its own
    gutter; a step of air between the search and the first day. */
 .waka-over--chats .waka-days-thread { --days-gutter: 0px; }
-.waka-over--chats > .chat-list-months { margin-top: var(--sp-20); }
 /* An earlier month, named once where it begins, on every width (the saves
    sheet says it so on a phone, and holds the month's name on a desk). */
 .waka-over--chats .waka-days-month-mark, .waka-shelf .waka-days-month-mark {
@@ -8145,12 +8127,25 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   padding: 0; border: 0; border-radius: var(--r-pill); background: none; cursor: pointer;
   color: color-mix(in srgb, var(--ink) 60%, transparent);
 }
-/* On a desk it stands where the field will open: the same line, the same
-   height (the field's 40px under 28px of air), at the column's end. */
+/* On a desk it stands at the column's end on the month's own line
+   (`--page-top`, 2026-12-28), as on a phone, and the field opens there. The
+   two take no height of their own, so the month is the page's first line
+   and does not move when the field opens; with tabs under them they do.
+   MEASURED at 1440x900: search held a row of its own and the month began
+   94px under the top. */
 .waka-days-top--held > .waka-days-find-open {
   align-self: flex-end;
-  margin: calc(var(--sp-28) - var(--sp-2)) calc(var(--days-gutter) - var(--sp-12)) calc(-1 * var(--sp-2)) 0;
+  margin: calc(var(--page-top) - var(--sp-10)) calc(var(--days-gutter) - var(--sp-12)) 0 0;
 }
+.waka-days-top--held:not(.waka-days-pin) > .waka-over-find {
+  align-self: flex-end; width: min(320px, 50%); margin: calc(var(--page-top) - var(--sp-8)) var(--days-gutter) 0 0;
+}
+/* the tags take the same line, up to the glyph or the open field */
+.waka-days-top--held:not(.waka-days-pin) > .waka-tabs { box-sizing: border-box; min-height: var(--sp-44); align-items: center; }
+.waka-days-top--held:not(.waka-days-pin) > .waka-days-find-open + .waka-tabs { margin-top: calc(-1 * var(--sp-44)); margin-inline-end: calc(var(--days-gutter) + var(--sp-44)); }
+.waka-days-top--held:not(.waka-days-pin) > .waka-over-find + .waka-tabs { margin-top: calc(-1 * var(--sp-44) + var(--sp-2)); margin-inline-end: calc(var(--days-gutter) + min(320px, 50%) + var(--sp-16)); }
+.waka-days-top--held > .waka-days-find-open:last-child { margin-bottom: calc(var(--sp-10) - var(--page-top) - var(--sp-44)); }
+.waka-days-top--held:not(.waka-days-pin) > .waka-over-find:last-child { margin-bottom: calc(var(--sp-8) - var(--page-top) - var(--sp-40)); }
 .waka-days-focus + .waka-days-top--held > .waka-days-find-open { margin-top: var(--sp-10); }
 .waka-days-find-open > svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 .waka-days-find-open:is(:hover, :focus-visible) { color: var(--ink); outline: none; filter: var(--glow-glyph); }
@@ -8162,7 +8157,11 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
    the thread takes the board's 52px date column, and a day's pictures are a
    row of their own over the words, scrolling sideways when there are many. */
 @media (max-width: 900px) {
-  .waka-over.waka-days-card { --days-gutter: var(--sp-22); }
+  /* THE BAR'S EDGES (the second look, 2026-12-28): 22px here put the month,
+     the rows and the search glyph 6px inside the edges every other phone
+     page keeps (Settings, a chat, the bar itself: `--bar-width`, 16px).
+     MEASURED at 390x844: month x 22 before, 16 after. */
+  .waka-over.waka-days-card { --days-gutter: var(--sp-16); }
   .waka-days-month-mark { display: block; }
   /* The month and the search glyph share the first row; the field, once
      open, takes the whole of it. */
@@ -8170,7 +8169,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
     position: sticky; top: env(safe-area-inset-top); z-index: 3;
     display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
     gap: var(--sp-14) var(--sp-12);
-    padding: var(--sp-20) var(--days-gutter) var(--sp-14);
+    padding: calc(var(--page-top) - var(--sp-10)) var(--days-gutter) var(--sp-14);
     --veil-fade: linear-gradient(180deg, black 82%, transparent);
   }
   .waka-days-pin > .waka-days-month-name { grid-area: 1 / 1; display: flex; align-items: center; min-height: 44px; }
@@ -8215,12 +8214,10 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   .waka-list-lead.waka-thread-words { font-size: var(--t-body); }
   .waka-days-card .waka-list-lead.waka-days-words,
   .waka-days-card .waka-days-save--picture .waka-days-words { flex: none; max-width: none; -webkit-line-clamp: 3; line-clamp: 3; }
-  /* The chats' thread stands where the saves' does: 22px in from the window
-     (the page's own 16 and this). */
-  .waka-over--chats .waka-days-thread { --days-gutter: var(--sp-6); }
-  .waka-over--chats .waka-days-month-mark { padding-inline: var(--sp-6); }
-  /* the title's line stands on the thread's gutter */
-  .waka-over--chats > .chat-list-head { padding-inline: var(--sp-6); }
+  /* The chats' thread, its months and its title stand where the saves' do,
+     on the bar's edges (2026-12-28): the page's own 16 and nothing more.
+     They were 22 in, the gutter the saves had. */
+  .waka-over--chats .waka-days-month-mark { padding-inline: 0; }
 
 }
 @media (prefers-reduced-motion: reduce) {
@@ -8875,7 +8872,6 @@ span.waka-linked-save { cursor: default; }
 @keyframes waka-looking-stay { from { opacity: 0; } to { opacity: 0.42; } }
 @media (prefers-reduced-motion: reduce) { .waka-looking-saves { display: none; } }
 .waka-saved-looking { display: flex; color: var(--moon-warm); min-height: var(--sp-16); align-items: center; }
-.waka-week-still ~ .waka-week-said .waka-saved-looking { justify-content: center; }
 /* ═══ ONE WAITING: THREE LIGHTS, DRAWN ONCE (2026-12-26) ═══════════════════
    Founder: "Placement should also optimize for simplicity and beauty and
    consistent across entire experience." The lights were drawn in the chat's
@@ -8957,7 +8953,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
      bar, so the page had two pairs of edges. The column is `--bar-width`:
      the day, the words and the row under them begin and end together. */
   width: var(--bar-width); flex: 1 1 auto; min-height: 0;
-  margin: 0; padding: calc(var(--sp-48) + env(safe-area-inset-top)) 0 0; background: none; box-shadow: none; border-radius: 0;
+  margin: 0; padding: calc(var(--page-top) + env(safe-area-inset-top)) 0 0; background: none; box-shadow: none; border-radius: 0;
 }
 .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-compose-page {
   flex: 1 1 auto; max-width: none; width: 100%; margin: 0; padding: 0 0 var(--sp-24); gap: var(--sp-18);
@@ -9286,56 +9282,12 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 }
 
 @layer chrome {
-/* ═══ THE GRABBER (navigation redesign, 2026-12-06) ═══
-   A place over home leaves the way it came: the grabber at its top, pressed
-   or swiped down, or Escape. 44px tall to press, a 36 by 5 bar of light to
-   see (light is the meaning channel, so it glows a little); full ink under
-   a pointer or focus. Held at the top while what is under it scrolls. */
-.waka-grabber {
-  appearance: none; position: sticky; top: 0; z-index: 4;
-  display: flex; align-items: flex-start; justify-content: center;
-  width: 100%; height: var(--sp-28); padding: var(--sp-10) 0 0; margin: 0;
-  border: 0; background: none; cursor: pointer; touch-action: none;
-}
-.waka-grabber-bar {
-  display: block; width: 36px; height: 5px; border-radius: 3px;
-  background: color-mix(in srgb, var(--ink) 34%, transparent);
-  transition: background 200ms var(--ease-settle), box-shadow 200ms var(--ease-settle);
-}
-.waka-grabber:is(:hover, :focus-visible) { outline: none; }
-.waka-grabber:is(:hover, :focus-visible) > .waka-grabber-bar {
-  background: color-mix(in srgb, var(--ink) 88%, transparent);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--mat-warm) 45%, transparent);
-}
-/* MEASURED 2026-12-06 at 1440x900: on a desk the grabber is the one way
-   out a mouse can see, so it is lit brighter and wider than on a phone,
-   where the swipe carries it. */
-@media (min-width: 901px) {
-  .waka-grabber { height: var(--sp-32); padding-top: var(--sp-12); }
-  .waka-grabber-bar { width: 44px; background: color-mix(in srgb, var(--ink) 58%, transparent); }
-}
-/* The held top of Saves stands under the grabber, not under the notch. */
-.waka-over.waka-days-card > .waka-grabber { margin-bottom: calc(-1 * var(--sp-28)); }
-.waka-over.waka-days-card { --days-grab-h: var(--sp-28); }
-/* SAVES ON A PHONE IS A SHEET (navigation redesign, 2026-12-06): it rises
-   from the Saves circle and stops under the creature's sky, so the dimmed
-   world above says where it came from and where it goes. On a desk it fills
-   the window (founder, 2026-11-30: "Just make it fill the whole page").
-   MEASURED 2026-12-06 at 390x664 and 1440x900: 900px is where the days
-   card's own phone layout (the pin, `narrow` in SavesOverlay) starts, so
-   the sheet and the pin arrive together. */
-@media (max-width: 900px) {
-  .waka-page.waka-page--days { justify-content: flex-end; }
-  .waka-over.waka-days-card {
-    height: calc(100% - env(safe-area-inset-top) - var(--sp-44));
-    border-radius: var(--sp-24) var(--sp-24) 0 0;
-    background: var(--days-ground);
-    box-shadow: 0 -12px 40px color-mix(in srgb, black 45%, transparent);
-    overflow-x: hidden;
-  }
-  .waka-over.waka-days-card::before { height: 0; }
-}
-
+/* ═══ THE SAVES' WAY OUT IS THE ONE "<" (the second look, 2026-12-28) ═══
+   The grabber and the phone's sheet are gone (see `SavesOverlay`): the list
+   is a page on the night, on every width, and its header draws only the
+   foot's "<". The header keeps no room of its own at the top; the month is
+   the page's first line. */
+.waka-days-card > .waka-days-head:is(.waka-surface-head, #waka-surface-head) { display: block; height: 0; min-height: 0; }
 /* ═══ "IS THIS YOU?" (founder, 2026-12-26; `PrincipleQuestion`) ═══════════
    A sentence the system wrote, asked rather than stated: a quiet label, the
    sentence, and three answers. Yes is the one in full light; Not quite and
