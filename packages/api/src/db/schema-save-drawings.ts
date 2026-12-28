@@ -1,0 +1,48 @@
+import { sql } from 'drizzle-orm';
+import { check, foreignKey, index, jsonb, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { inspirations } from './schema-inspirations';
+
+/** One thing in a drawing that is something of theirs, with its words as shown when it was drawn. */
+export interface StoredDrawingSource { thing: string; kind: 'inspiration' | 'line' | 'principle'; id: string; words: string }
+
+/**
+ * ═══ WHAT WAKA DREW OF AN OPENED INSPIRATION (founder, 2026-12-28) ═══
+ *
+ * "visualize that inspiration in a way I can like understand it further",
+ * "that same visual should also like bring in things they saved before, their
+ * current top of mind principle". One row per inspiration, written once when
+ * it is first opened. `spec` is words and relations only (`drawing-spec.ts`
+ * on the web), never a drawing: the device draws it.
+ *
+ * `outcome` is kept when there is nothing to draw ('none') or nothing that
+ * passed ('refused'), with no words in the row, so opening it again never
+ * pays again.
+ *
+ * A DRAWING GOES WITH WHAT IT SHOWS. Triggers delete the row when its own
+ * inspiration, or one it shows, is changed, deleted or leaves memory, or when
+ * a principle it shows is rewritten, disputed or deleted; opening it then
+ * draws it again. A top-of-mind line changes often, so its words are kept as
+ * they were shown and the read decides whether it can still be opened.
+ */
+export const saveDrawings = pgTable('save_drawings', {
+  profileId: uuid('profile_id').notNull(),
+  inspirationId: uuid('inspiration_id').notNull(),
+  outcome: text('outcome').$type<'drawn' | 'none' | 'refused'>().notNull(),
+  spec: jsonb('spec').$type<Record<string, unknown>>(),
+  sentence: text('sentence'),
+  question: text('question'),
+  sources: jsonb('sources').$type<StoredDrawingSource[]>().notNull().default([]),
+  shows: uuid('shows').array().notNull().default([]),
+  showsPrinciples: uuid('shows_principles').array().notNull().default([]),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  /** When this person first saw it drawn. Null: it still draws itself once. */
+  seenAt: timestamp('seen_at', { withTimezone: true }),
+}, (table) => ({
+  pk: primaryKey({ name: 'save_drawings_pkey', columns: [table.profileId, table.inspirationId] }),
+  inspirationFk: foreignKey({ columns: [table.profileId, table.inspirationId], foreignColumns: [inspirations.profileId, inspirations.id],
+    name: 'save_drawings_inspiration_fk' }).onDelete('cascade'),
+  showsIdx: index('save_drawings_shows_idx').using('gin', table.shows),
+  shape: check('save_drawings_shape', sql`(${table.outcome} = 'drawn' AND ${table.spec} IS NOT NULL AND jsonb_typeof(${table.spec}) = 'object' AND char_length(${table.sentence}) BETWEEN 1 AND 160 AND char_length(${table.question}) BETWEEN 1 AND 160)
+    OR (${table.outcome} IN ('none', 'refused') AND ${table.spec} IS NULL AND ${table.sentence} IS NULL AND ${table.question} IS NULL AND ${table.sources} = '[]'::jsonb)`),
+  bounded: check('save_drawings_bounded', sql`cardinality(${table.shows}) <= 3 AND cardinality(${table.showsPrinciples}) <= 3`),
+}));

@@ -50,7 +50,7 @@ export const DRAWING_MAX_LINKS = 8;
 /** How many earlier inspirations, lines and principles one drawing may show. */
 export const DRAWING_MAX_WOVEN = 3;
 /** Longest words on one thing, in characters. A line or a principle is a sentence, so it gets more. */
-export const DRAWING_WORDS = { ko: 16, en: 30, koSentence: 24, enSentence: 46, koEnd: 6, enEnd: 10 } as const;
+export const DRAWING_WORDS = { ko: 18, en: 34, koSentence: 24, enSentence: 46, koEnd: 6, enEnd: 10 } as const;
 
 export const isKoreanText = (text: string): boolean => /[가-힣]/u.test(text);
 /** Whether the words fit the bound for what they are on. */

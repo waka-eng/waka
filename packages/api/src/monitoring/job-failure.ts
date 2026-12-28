@@ -18,6 +18,7 @@ const jobLabels = {
   generate_hunch: 'Write a hunch from the first saves',
   match_introductions: 'Look for an introduction between two consenting people',
   react_to_save: 'Say one line back to a save',
+  draw_save: 'Draw an opened save',
   write_week_reading: "Read a student's week back to them",
   write_tonight_line: "Say one line back about a student's day",
   quote_marks: "Find what a speaker was saying when a student marked a line",

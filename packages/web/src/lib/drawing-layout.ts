@@ -163,8 +163,12 @@ function rows(spec: DrawingSpec, kinds: Kinds, width: number): Draft | null {
     /* A thing under (or over) one other lines up with it when nothing is in the way. */
     const settle = (level: string[], beside: (id: string) => string[]) => {
       const wanted = level.map(id => { const near = beside(id); return near.length ? near.reduce((sum, other) => sum + x.get(other)!, 0) / near.length : x.get(id)!; });
-      if (level.some((id, at) => wanted[at]! - boxWidth(id) / 2 < centre - wide / 2 || wanted[at]! + boxWidth(id) / 2 > centre + wide / 2
-        || at > 0 && wanted[at]! - boxWidth(id) / 2 < wanted[at - 1]! + boxWidth(level[at - 1]!) / 2 + gutter)) return;
+      /* Two that want the same spot make room, each giving as little as it must. */
+      for (let at = 1; at < level.length; at += 1) wanted[at] = Math.max(wanted[at]!, wanted[at - 1]! + (boxWidth(level[at - 1]!) + boxWidth(level[at]!)) / 2 + gutter);
+      const over = Math.max(0, wanted.at(-1)! + boxWidth(level.at(-1)!) / 2 - (centre + wide / 2)), short = Math.max(0, centre - wide / 2 - (wanted[0]! - boxWidth(level[0]!) / 2));
+      if (over && short) return;
+      wanted.forEach((at, index) => { wanted[index] = at - over + short; });
+      if (wanted[0]! - boxWidth(level[0]!) / 2 < centre - wide / 2 - 0.5 || wanted.at(-1)! + boxWidth(level.at(-1)!) / 2 > centre + wide / 2 + 0.5) return;
       level.forEach((id, at) => x.set(id, wanted[at]!));
     };
     for (let at = 1; at < order.length; at += 1) settle(order[at]!, id => steps.filter(step => step.b === id).map(step => step.a));
@@ -359,13 +363,19 @@ const time: Maker = (spec, kinds, width, now) => {
   if (used.length < 2 || slots.some(slot => slot.length > 2)) return null;
   const on = new Set(used.flat().map(thing => thing.id));
   if (spec.links.some(link => on.has(link.from) && on.has(link.to) && link.how === 'pulls')) return null;
-  const column = whole / used.length, rise = 13, y0 = PAD + 12 + rise * (used.length - 1), points: Point[] = used.map((_, at) => [left + column * (at + 0.5), y0 - rise * at] as const);
-  let bottom = 0;
-  used.forEach((slot, at) => { const [x, y] = points[at]!; let next = y + 14;
-    for (const [index, thing] of slot.entries()) { const made = make(thing, kinds.get(thing.id) ?? 'idea', thing.id === spec.lit, column - 14, false, 3); if (!made) { bottom = -1; return; }
-      const node = place(made, x, next); if (index === 0) { node.dot = [x, y]; out.ports.set(node.id, { top: [x, y - 9] }); } out.nodes.push(node); next += made.h + 8; }
-    if (bottom >= 0) bottom = Math.max(bottom, next - 8); });
-  if (bottom < 0) return null;
+  const column = whole / used.length, rise = 13;
+  /* Names under the line, each in its own stretch. Where one would be squeezed,
+     every other one stands over the line instead, and each has twice the room. */
+  const made = (room: number) => used.map(slot => slot.map(thing => make(thing, kinds.get(thing.id) ?? 'idea', thing.id === spec.lit, room, false, 3)));
+  const plain = made(column - 14), over = plain.some(slot => slot.some(one => !one)) ? made(Math.min(column * 1.5, whole / 2 - 8, 170)) : null, all = over ?? plain;
+  if (all.some(slot => slot.some(one => !one)) || over && used.some((slot, at) => at % 2 === 1 && slot.length > 1)) return null;
+  const raised = Math.max(0, ...used.map((_, at) => over && at % 2 ? all[at]![0]!.h + 6 : 0));
+  const y0 = PAD + 12 + raised + rise * (used.length - 1), points: Point[] = used.map((_, at) => [left + column * (at + 0.5), y0 - rise * at] as const);
+  let bottom = y0 + 8;
+  used.forEach((_, at) => { const [x, y] = points[at]!; let next = y + 14;
+    for (const [index, one] of all[at]!.entries()) { const up = over && at % 2, cx = Math.min(Math.max(x, PAD + one!.w / 2), width - PAD - one!.w / 2), node = place(one!, cx, up ? y - 14 - one!.h : next);
+      if (index === 0) { node.dot = [x, y]; out.ports.set(node.id, { top: up ? [cx, node.y - 3] : [x, y - 9] }); } out.nodes.push(node); if (!up) next += one!.h + 8; }
+    bottom = Math.max(bottom, next - 8); });
   const slope = -rise / column;
   for (let at = 0; at < used.length; at += 1) {
     const [x, y] = points[at]!, stretch = (from: number, to: number, look: Partial<DrawnLine>) => out.lines.push(straight([x + from, y + slope * from], [x + to, y + slope * to], look));

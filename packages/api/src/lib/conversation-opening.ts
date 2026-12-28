@@ -1,6 +1,6 @@
 import {and,asc,eq,inArray,sql} from 'drizzle-orm';
 import {z} from 'zod';
-import {attachments,hunches,inspirations,saveReactions,signals,topOfMindEntries,topOfMindEntrySignals,topOfMinds} from '../db/index.js';
+import {attachments,hunches,inspirations,saveDrawings,saveReactions,signals,topOfMindEntries,topOfMindEntrySignals,topOfMinds} from '../db/index.js';
 import type {getDb} from './db.js';
 import {conversationHash,currentConversationReferences,readConversationContext,type ConversationSource} from './conversation-context.js';
 import {hiddenLineIds} from './hidden-lines.js';
@@ -27,7 +27,7 @@ export const conversationOpeningSchema=z.discriminatedUnion('kind',[
   z.object({...base,kind:z.literal('activity'),asOf:z.string().datetime(),day:z.number().int().min(0).max(13),backing:z.enum(['inspirations','suppressions','top_of_minds','consultations'])}).strict(),
 ]);
 export type ConversationOpening=z.infer<typeof conversationOpeningSchema>;
-export const openingSelectionSchema=z.object({locale,text:z.string().max(16000),source:z.object({kind:reference.shape.kind,id:uuid,why:z.boolean().optional(),question:z.literal('worldInspirationReviewQuestion').optional(),imageId:uuid.optional(),reaction:z.literal(true).optional(),hunch:uuid.optional(),supportIds:z.array(uuid).max(3).optional()}).strict().optional()}).strict();
+export const openingSelectionSchema=z.object({locale,text:z.string().max(16000),source:z.object({kind:reference.shape.kind,id:uuid,why:z.boolean().optional(),question:z.literal('worldInspirationReviewQuestion').optional(),imageId:uuid.optional(),reaction:z.literal(true).optional(),drawing:z.literal(true).optional(),hunch:uuid.optional(),supportIds:z.array(uuid).max(3).optional()}).strict().optional()}).strict();
 type Reader=Pick<ReturnType<typeof getDb>,'select'|'execute'>;
 const identity=(row:{kind:string;id:string;hash:string})=>[row.kind,row.id,row.hash];
 /** JSONB key order is not an idempotency token. Compare a canonical tuple. */
@@ -47,6 +47,12 @@ const catalogue=(lang:'en-US'|'ko-KR')=>({...(lang==='ko-KR'?ko:en),...RETIRED[l
    still opens on the save, without that line, instead of "unavailable"
    (code review round 3). */
 const reactionDigest=(line:string)=>conversationHash(['save_reaction',line]);
+/* A chat begun from the question under a drawing opens on the drawing's
+   sentence, bound the same way: gone or drawn again, it opens on the save. */
+async function storedDrawingLine(db:Reader,profileId:string,inspirationId:string){
+  const [row]=await db.select({line:saveDrawings.sentence}).from(saveDrawings).where(and(eq(saveDrawings.profileId,profileId),eq(saveDrawings.inspirationId,inspirationId))).limit(1);
+  return row?.line??undefined;
+}
 async function storedReaction(db:Reader,profileId:string,inspirationId:string){
   const [row]=await db.select({line:saveReactions.line}).from(saveReactions).where(and(eq(saveReactions.profileId,profileId),eq(saveReactions.inspirationId,inspirationId))).limit(1);
   return row?.line;
@@ -131,8 +137,8 @@ export async function prepareConversationOpening(db:Reader,profileId:string,sele
       if((await hiddenLineIds(db,profileId,rows)).size)return null;
     }
     if(selection.source.hunch){
-      const {kind,id,hunch:hunchId,why,question,imageId,reaction,supportIds}=selection.source;
-      if(kind!=='inspiration'||why||question||imageId||reaction||supportIds)return null;
+      const {kind,id,hunch:hunchId,why,question,imageId,reaction,drawing,supportIds}=selection.source;
+      if(kind!=='inspiration'||why||question||imageId||reaction||drawing||supportIds)return null;
       const guess=await storedHunch(db,profileId,hunchId);
       if(!guess||guess.body!==selection.text||guess.inspirationIds[0]!==id)return null;
       const read=(await readConversationContext(db,profileId,'',guess.inspirationIds.map(id=>({kind:'inspiration' as const,id,hash:'prepare'})))).inspirations;
@@ -148,11 +154,11 @@ export async function prepareConversationOpening(db:Reader,profileId:string,sele
     if(why&&primary.kind!=='top_of_mind_entry'||(selection.source.question||selection.source.imageId)&&primary.kind!=='inspiration'||selection.source.supportIds&&!why)return null;
     const witnesses=why?await whyReferences(db,profileId,primary.id,selection.source.supportIds):[];if(!witnesses)return null;
     const supports=witnesses.map(ref);
-    const question=selection.source.question,imageId=selection.source.imageId,wantsReaction=selection.source.reaction===true;
+    const question=selection.source.question,imageId=selection.source.imageId,wantsDrawing=selection.source.drawing===true,wantsReaction=selection.source.reaction===true||wantsDrawing;
     if(wantsReaction&&(primary.kind!=='inspiration'||question||imageId))return null;
     /* A line gone since the bubble said it (its cited save deleted) opens
        the chat on the save alone, never a refusal (code review round 4). */
-    const line=wantsReaction?await storedReaction(db,profileId,primary.id):undefined;
+    const line=wantsReaction?await (wantsDrawing?storedDrawingLine:storedReaction)(db,profileId,primary.id):undefined;
     return {version:1,locale:lang,kind:'source',source:ref(primary),why,supports,...(question?{question}:{}),...(imageId?{imageId}:{}),...(line?{reaction:reactionDigest(line)}:{}),hash:sourceHash(ref(primary),why,supports,question??null,imageId??null)};
   }
   const key=promptKeys.find(key=>catalogue(lang)[key]===selection.text);
@@ -170,8 +176,8 @@ export async function resolveConversationOpening(db:Reader,profileId:string,valu
     if(binding.why&&binding.source.kind!=='top_of_mind_entry'||!binding.why&&!binding.hunch&&binding.supports.length||binding.hunch&&(binding.why||binding.question||binding.imageId||binding.reaction||binding.source.kind!=='inspiration')||binding.supports.some(row=>row.kind!=='inspiration')||new Set(binding.supports.map(row=>row.id)).size!==binding.supports.length||(binding.question||binding.imageId||binding.reaction)&&binding.source.kind!=='inspiration'||binding.reaction&&(binding.question||binding.imageId))return missing;
     /* Read once per resolve (code review round 3). A line gone or changed
        is simply not said: the chat opens on the save alone. */
-    const stored=binding.reaction?await storedReaction(db,profileId,binding.source.id):undefined;
-    const line=stored&&reactionDigest(stored)===binding.reaction?stored:undefined;
+    const stored=binding.reaction?[await storedReaction(db,profileId,binding.source.id),await storedDrawingLine(db,profileId,binding.source.id)]:[];
+    const line=stored.find(line=>line!==undefined&&reactionDigest(line)===binding.reaction);
     const guess=binding.hunch?await storedHunch(db,profileId,binding.hunch.id):undefined;
     if(binding.hunch&&(!guess||hunchDigest(guess.body)!==binding.hunch.hash||!same(guess.inspirationIds,[binding.source,...binding.supports].map(row=>row.id))))return missing;
     const ask=guess?.body??line??(binding.question?catalogue(binding.locale)[binding.question]:undefined);
