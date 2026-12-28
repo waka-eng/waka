@@ -3,6 +3,7 @@
 import {describe,expect,it} from 'vitest';
 import {TOP_OF_MIND_SYNTHESIS_SYSTEM_INSTRUCTION,TOP_OF_MIND_JUDGE_SYSTEM_INSTRUCTION,buildTopOfMindJudgeRequest,buildTopOfMindReviewRequest,buildTopOfMindSynthesisRequest,parseTopOfMindJudge} from './gemini.js';
 import type {TopOfMindSynthesisInput} from '../lib/model-provider.js';
+import {LINE_BAR_RULES,lineBarIssue} from '../lib/line-bar.js';
 import {READING_LEAD_MAX_KOREAN_CHARS,READING_LEAD_MAX_WORDS,usesDash,usesStockPhrase} from '../lib/top-of-mind-quality.js';
 
 const input:TopOfMindSynthesisInput={profileId:'p',preferredLocale:'en-US',provisional:false,
@@ -22,21 +23,28 @@ it('distinguishes a saved reference from attendance and leads with selected focu
    was ~15 restraint rules, banned quoting, and ended on "noChange". These pin
    the replacement's load-bearing parts so a later edit cannot quietly drop them. */
 describe('the reading instruction leads with what a reading is for',()=>{
-  it('names the job, the six criteria, the voice and the trace test before the fact rules',()=>{
+  it('names the job, the bar, the voice and the trace test before the fact rules',()=>{
     const text=TOP_OF_MIND_SYNTHESIS_SYSTEM_INSTRUCTION;
     expect(text).toMatch(/perceptive friend/);
-    for(const criterion of ['Specific:','Surprising:','Connective:','Tension or change:','Evidenced:','Confident:'])expect(text).toContain(criterion);
+    /* NEW RULING (founder, 2026-12-28: "what am I supposed to think or ask or do after I see this"):
+       the six criteria (2026-11-28) are replaced by the one bar every line is
+       held to (`lib/line-bar.ts`, docs/goals/lines-worth-reading.md). */
+    expect(text).toContain(LINE_BAR_RULES);
+    expect(text).toContain('HOW TO FIND THE LEAD');
+    expect(text.indexOf('leadNext: the exact words')).toBeLessThan(text.indexOf('Then write the lead'));
     expect(text).toContain('The trace test');
     expect(text).toContain('Dissolve, never stack');
     /* ONE SENTENCE OVER THE SAVES (founder, 2026-12-26: "this current top of
        mind feels so complex and not wow"). This asserted "at most about 30
        words" in one or two sentences; the lead is now one sentence, because
        the saves it rests on are shown under it and need no retelling. */
-    expect(text).toContain(`The lead is ONE sentence`);
-    expect(text).toContain(`at most about\n  ${READING_LEAD_MAX_WORDS} words in English, or about ${READING_LEAD_MAX_KOREAN_CHARS} characters in Korean`);
-    expect(text).toContain('tension or\n  pull BETWEEN them');
+    /* NEW RULING (2026-12-28): one sentence or two short ones, and no
+       longer "the pull between them", which made a pull where there was
+       none. Still never a retelling. */
+    expect(text).toContain('ONE sentence, or two short\n  ones');
+    expect(text).toContain(`at most about ${READING_LEAD_MAX_WORDS} words in English, or about ${READING_LEAD_MAX_KOREAN_CHARS} characters in\n  Korean`);
+    expect(text).not.toContain('pull BETWEEN them');
     expect(text).toContain('does not retell any of them');
-    expect(text).not.toContain('30 words');
     expect(text).toContain('never a description of what one save says');
     expect(text).toContain('at most eight of their own words');
     expect(text.indexOf('WHAT A READING THAT LANDS DOES')).toBeLessThan(text.indexOf('FACTS STAY STRICT'));
@@ -48,29 +56,33 @@ describe('the reading instruction leads with what a reading is for',()=>{
        line, insight". With the lead one sentence (2026-12-26) there is no
        second line left to be optional: the sentence is the shape. What is
        pinned now is that no shape line or explanation follows it. */
-    expect(text).toContain('It has no separate\n  shape line and no explanation after it');
+    expect(text).toContain('No explanation follows\n  it');
     expect(text).toContain('Vary the opening');
     expect(text).toContain('No stock phrases');
     expect(text).toContain('Look across contexts');
     const lead=user(buildTopOfMindSynthesisRequest({...input,angle:'cross_context'}));
-    expect(lead).toMatch(/look first for a pairing of saves from DIFFERENT contexts/);
+    /* 2026-12-28: a place to look is now an unstated assumption, above all across contexts. */
+    expect(lead).toMatch(/take for granted and none of them says, above all saves from DIFFERENT contexts/);
     // The examples' own leads never open on a bare list of three, nor use the stock phrases.
     const leads=text.slice(text.indexOf('EXAMPLES')).split('\n').filter(line=>line.startsWith('Lead'));
     for(const line of leads){expect(line).not.toMatch(/^Lead[^:]*: [^.]+, [^.]+, [^.]+\./);expect(usesStockPhrase(line)).toBe(false);}
-    /* Each example lead is itself one sentence within the asked length (2026-12-26). */
+    /* Each example lead is one or two short sentences within the asked length
+       (2026-12-28; it was one sentence), and passes the bar's own check. */
     const examples=text.slice(text.indexOf('EXAMPLES'));
     for(const match of examples.matchAll(/^Lead[^:]*: ([^]*?)\n\n/gm)){
       const lead=match[1]!.replace(/\s+/g,' ').trim();
-      expect(lead.match(/[.!?]/g)).toHaveLength(1);
-      expect(lead.split(' ').length).toBeLessThanOrEqual(READING_LEAD_MAX_WORDS);
+      expect(lead.match(/[.!?]/g)!.length).toBeLessThanOrEqual(2);
+      expect(/[가-힣]/.test(lead)?lead.length/READING_LEAD_MAX_KOREAN_CHARS:lead.split(' ').length/READING_LEAD_MAX_WORDS,'about the asked length').toBeLessThanOrEqual(1.2);
+      expect(lineBarIssue(lead,[])).toBeNull();
     }
     expect([...examples.matchAll(/^Lead[^:]*: ([^]*?)\n\n/gm)]).toHaveLength(3);
   });
-  it('carries three invented examples and three anti-examples, written without dashes',()=>{
+  it('carries three invented examples and four anti-examples, written without dashes',()=>{
     const examples=TOP_OF_MIND_SYNTHESIS_SYSTEM_INSTRUCTION.slice(TOP_OF_MIND_SYNTHESIS_SYSTEM_INSTRUCTION.indexOf('EXAMPLES'));
     expect(examples.match(/^Lead/gm)).toHaveLength(3);
     // The third anti-example is the formula the live eval kept finding (2026-11-28).
-    expect(examples.match(/^Not this/gm)).toHaveLength(3);
+    // The second (2026-12-28) is true and leaves the person nowhere to go.
+    expect(examples.match(/^Not this/gm)).toHaveLength(4);
     expect(usesDash(examples)).toBe(false);
   });
   it('no longer pulls toward returning nothing or the old reading',()=>{
@@ -100,7 +112,8 @@ describe('the reading instruction leads with what a reading is for',()=>{
     expect(korean).toContain('마지막 점검');
     expect(korean).toContain('End no sentence in the formal 니다 form');
     for (const word of ['영감', '시그널', '신호', '노트', '간직', '리뷰', '당신', '메모리']) expect(korean).toContain(word);
-    expect(korean).toContain('look first for where two saves pull against each other');
+    // 2026-12-28: the second draft hunts a bold thought, not a pull between two saves.
+    expect(korean).toContain('look first for one bold thought these saves make possible');
     expect(korean).toContain('<<<draft to improve>>>');
     expect(korean).toContain('<<<what a careful reader said is wrong with it>>>\n- ends on a trait anyone has');
     expect(buildTopOfMindSynthesisRequest({...input,angle:'change'}).generationConfig.temperature).toBeGreaterThan(0);
@@ -120,17 +133,18 @@ describe('the reviewer is strict about facts, not about interpretation',()=>{
 
 describe('the candidate judge',()=>{
   const judgeInput={preferredLocale:'en-US' as const,candidates:[{body:'One.',saveIds:['s1']},{body:'Two.',saveIds:['s2']}],saves:[{id:'s1',material:'m1'},{id:'s2',material:'m2'}]};
-  it('scores the six criteria and fences candidates and material',()=>{
+  it('scores the bar and fences candidates and material',()=>{
     const request=buildTopOfMindJudgeRequest(judgeInput);
-    for(const name of ['specific','surprising','connective','tension','evidenced','confident','inventsFacts'])expect(TOP_OF_MIND_JUDGE_SYSTEM_INSTRUCTION).toContain(name);
+    // 2026-12-28: the bar's criteria replace the six of 2026-11-28.
+    for(const name of ['next','stance','new','matters','evidenced','clear','inventsFacts'])expect(TOP_OF_MIND_JUDGE_SYSTEM_INSTRUCTION).toContain(name);
     expect(request.contents[0]!.parts[0]!.text).toContain('<<<reading_candidates>>>');
     expect(request.generationConfig.responseSchema.properties!.candidates).toMatchObject({minItems:2,maxItems:2});
   });
   it('requires one verdict per candidate with bounded scores',()=>{
-    const row=(index:number)=>({index,specific:3,surprising:3,connective:3,tension:3,evidenced:3,confident:3,inventsFacts:false,reasons:['  fix the ending  ',7]});
+    const row=(index:number)=>({index,next:3,stance:3,new:3,matters:3,evidenced:3,clear:3,inventsFacts:false,reasons:['  fix the ending  ',7]});
     expect(parseTopOfMindJudge({candidates:[row(1),row(0)]},judgeInput).candidates.map(r=>[r.index,r.reasons])).toEqual([[0,['fix the ending']],[1,['fix the ending']]]);
     expect(()=>parseTopOfMindJudge({candidates:[row(0)]},judgeInput)).toThrow(/malformed/);
     expect(()=>parseTopOfMindJudge({candidates:[row(0),row(0)]},judgeInput)).toThrow(/malformed/);
-    expect(()=>parseTopOfMindJudge({candidates:[{...row(0),specific:9},row(1)]},judgeInput)).toThrow(/malformed/);
+    expect(()=>parseTopOfMindJudge({candidates:[{...row(0),next:9},row(1)]},judgeInput)).toThrow(/malformed/);
   });
 });

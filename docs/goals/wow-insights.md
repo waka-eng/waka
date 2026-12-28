@@ -310,6 +310,10 @@ which nothing is shown, conflicts with the founder's no-gatekeeping rule: saving
 person's signal, and the top of mind always says something. A reserve price may only
 choose WHICH line wins a moment, never whether WAKA speaks.
 
+**Replaced 2026-12-28** (docs/goals/lines-worth-reading.md). The founder: "Only those things
+should be in the speech bubble, never anything too generic." A lead under the floor is not
+shown; what stands is kept, and with nothing standing nothing is said in its place.
+
 ## Rules that hold throughout
 
 The judge is never shown to the pipeline, and the hidden truths never enter a prompt the

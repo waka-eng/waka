@@ -316,6 +316,8 @@ export interface TopOfMindSynthesisResult {
    * caller decides, and records the decision either way.
    */
   noChange?: boolean;
+  /** The saves the writer says its lead rests on. The caller checks every id. */
+  leadSaveIds?: string[];
 }
 
 /** Independent publication review, using only this profile's current sources. */
@@ -374,7 +376,7 @@ export interface TopOfMindJudgeInput {
   groups?: Array<{ saveIds: string[]; reason: string }>;
 }
 
-export const TOP_OF_MIND_JUDGE_CRITERIA = ['specific', 'surprising', 'connective', 'tension', 'evidenced', 'confident'] as const;
+export const TOP_OF_MIND_JUDGE_CRITERIA = ['next', 'stance', 'new', 'matters', 'evidenced', 'clear'] as const;
 export type TopOfMindJudgeCriterion = (typeof TOP_OF_MIND_JUDGE_CRITERIA)[number];
 
 export interface TopOfMindJudgeResult {

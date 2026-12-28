@@ -323,12 +323,14 @@ describe('a save gets one line back', () => {
     const loaded = (await loadSaveReactionInput(t.db as never, p.profileId, now, async () => ({ older: found, near: found })))!;
     const gate = (line: string, connectsTo: string[], echoes = loaded.input.echoes) => gateSaveReaction({ line, anchor: 'cabin', connectsTo },
       { ground: loaded.ground, recent: loaded.input.recent, echoes, earlierCount: 1 });
-    expect(gate('A cabin with one room. You saved one a year ago.', [echo])).toEqual({ line: 'A cabin with one room.', connectsTo: [] });
+    /* What it cites stays while the line still names something of that save
+       (2026-12-28): the thought joins the two. */
+    expect(gate('A cabin with one room. You saved one a year ago.', [echo])).toEqual({ line: 'A cabin with one room.', connectsTo: [echo] });
     expect(gate('A cabin with one room. You saved one months ago.', [])).toEqual({ line: 'A cabin with one room.', connectsTo: [] });
     expect(gate('The cabin came back from a couple of months ago.', [echo])).toEqual({ line: 'The cabin came back from a couple of months ago.', connectsTo: [echo] });
     /* An echo that was not a return keeps the weaker, true claim only. */
     const notReturned = loaded.input.echoes!.map(row => ({ ...row, cameBack: false }));
-    expect(gate('A cabin with one room. It came back from a couple of months ago.', [echo], notReturned)).toEqual({ line: 'A cabin with one room.', connectsTo: [] });
+    expect(gate('A cabin with one room. It came back from a couple of months ago.', [echo], notReturned)).toEqual({ line: 'A cabin with one room.', connectsTo: [echo] });
     expect(gate('This cabin sits close to one from a couple of months ago.', [echo], notReturned)).toEqual({ line: 'This cabin sits close to one from a couple of months ago.', connectsTo: [echo] });
     /* With no search at all, nothing older is offered and the line is written from the recent saves. */
     expect((await loadSaveReactionInput(t.db as never, p.profileId, now))?.input.echoes).toEqual([]);
@@ -735,19 +737,23 @@ describe('a line that landed after they moved on (founder, 2026-11-28)', () => {
     expect(await unsaid(p), 'a said line repeated').toBeNull();
   });
 
-  it('says nothing late for a reaction with no link and no question', async () => {
+  /* NEW RULING (founder, 2026-12-28, of a bubble that said only "Saved"):
+     WAKA brings the thought. Until then a reaction with no link was never said. */
+  it('says a late thought, over the save it joins or alone, and nothing for one the bar refuses', async () => {
     const p = await person(), earlier = await baker(p);
     await reacted(p, 'A studio with one chair.', 'One chair. Small on purpose?', hoursAgo(2));
-    expect(await unsaid(p), 'a line with no earlier save').toBeNull();
-    await reacted(p, 'A garden of herbs on a fire escape.', 'Herbs on a fire escape. Which ones?', hoursAgo(1), [earlier]);
-    expect(await unsaid(p), 'a line not held to the earlier save').toBeNull();
+    expect(await unsaid(p), 'a line with no earlier save').toMatchObject({ link: null, thought: 'One chair. Small on purpose?' });
+    await reacted(p, 'A garden of herbs on a fire escape.', 'Maybe the herbs need someone awake as early as the baker.', hoursAgo(1), [earlier]);
+    expect(await unsaid(p), 'a thought over the earlier save').toMatchObject({ link: { why: 'Maybe the herbs need someone awake as early as the baker.', save: { id: earlier } } });
+    await reacted(p, 'A garden of herbs by the stairs.', 'Want to chat about the herbs?', hoursAgo(0.5));
+    expect(await unsaid(p), 'a chat offered in place of a thought').toBeNull();
   });
 
   it('still asks an open question late, with no link beside it', async () => {
     const p = await person();
     const id = await save(p.profileId, 'A studio with one chair.', hoursAgo(1));
     await t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,question,options) VALUES (${p.profileId},${id},'One chair in a studio.','The one chair, or the empty studio?',${['The chair', 'The empty studio']}::text[])`;
-    expect(await unsaid(p)).toEqual({ inspirationId: id, text: 'A studio with one chair.', link: null, ask: { question: 'The one chair, or the empty studio?', options: ['The chair', 'The empty studio'] } });
+    expect(await unsaid(p)).toEqual({ inspirationId: id, text: 'A studio with one chair.', link: null, thought: 'One chair in a studio.', ask: { question: 'The one chair, or the empty studio?', options: ['The chair', 'The empty studio'] } });
   });
 
   it('never offers a line the bubble already said, or one whose save left memory', async () => {
@@ -803,7 +809,9 @@ describe('right after a save: the earlier save itself, or nothing', () => {
     expect(row).toMatchObject({ line: WHY, connects_to: [baker], question: null, readings: ['Working alone', 'The night hours'], shown_at: null });
   });
 
-  it('a link whose line fails the gate yields no line and no link', async () => {
+  /* NEW RULING (2026-12-28): the refused link is still never shown; the
+     reaction's own line, which passed its gates, now is. */
+  it('a link whose line fails the gate yields no link, and the thought alone', async () => {
     const p = await person();
     const baker = await save(p.profileId, BAKER, '2026-11-01T12:00:00Z');
     for (const [at, why] of [
@@ -815,19 +823,18 @@ describe('right after a save: the earlier save itself, or nothing', () => {
       react.mockResolvedValue({ line, connectsTo: [], links: [{ to: baker, line: why }] });
       expect(await write(p, now)).toBe('written');
       const sent = await p.served(now);
-      expect(sent, why).toEqual({ phase: 'ready', outcome: null, link: null, ask: null });
-      expect(JSON.stringify(sent)).not.toContain('potter');
+      expect(sent, why).toEqual({ phase: 'ready', outcome: null, link: null, thought: line, ask: null });
       expect((await t.sql`SELECT connects_to FROM save_reactions WHERE inspiration_id=${now}`)[0]!.connects_to).toEqual([]);
     }
   });
 
-  it('with no link the question stands as it did; nothing else is said', async () => {
+  it('with no link the question stands as it did, with the thought (2026-12-28)', async () => {
     const p = await person();
     const now = await save(p.profileId, POTTER, '2026-12-20T12:00:00Z');
     const ask = { question: 'The potter alone, or the kiln at night?', options: ['Working alone', 'The night hours'] };
     react.mockResolvedValue({ line, connectsTo: [], readings: ask.options, ask, links: [] });
     expect(await write(p, now)).toBe('written');
-    expect(await p.served(now)).toEqual({ phase: 'ready', outcome: null, link: null, ask });
+    expect(await p.served(now)).toEqual({ phase: 'ready', outcome: null, link: null, thought: line, ask });
   });
 
   it('never links a save from the same sitting, and prefers the old one over the same-day near-repeat', async () => {
@@ -838,11 +845,27 @@ describe('right after a save: the earlier save itself, or nothing', () => {
     const now = await save(p.profileId, POTTER, '2026-12-20T12:00:00Z');
     react.mockResolvedValue({ line, connectsTo: [], links: [{ to: sitting, line: WHY }] });
     expect(await write(p, now)).toBe('written');
-    expect(await p.served(now)).toEqual({ phase: 'ready', outcome: null, link: null, ask: null });
+    expect(await p.served(now)).toEqual({ phase: 'ready', outcome: null, link: null, thought: line, ask: null });
     const next = await save(p.profileId, POTTER, '2026-12-20T12:00:01Z');
     react.mockResolvedValue({ line, connectsTo: [], links: [{ to: today, line: WHY }, { to: old, line: WHY }] });
     expect(await write(p, next)).toBe('written');
     expect((await p.served(next)).link?.save.id).toBe(old);
+  });
+
+  it('says a thought that joins an earlier save, over that save, before a line of what they share (founder, 2026-12-28)', async () => {
+    const p = await person();
+    const baker = await save(p.profileId, BAKER, '2026-11-01T12:00:00Z');
+    const now = await save(p.profileId, POTTER, '2026-12-20T12:00:00Z');
+    const joins = 'Maybe the potter fires alone at night for the same reason the baker lights the ovens: nobody asks yet.';
+    react.mockResolvedValue({ line: joins, connectsTo: [baker], links: [{ to: baker, line: WHY }] });
+    expect(await write(p, now)).toBe('written');
+    expect(await p.served(now)).toMatchObject({ outcome: 'link_with_why', ask: null, link: { why: joins, save: { id: baker } } });
+    /* One the bar refuses is asked for once more, and a second is not said. */
+    react.mockClear();
+    const next = await save(p.profileId, POTTER, '2026-12-21T12:00:00Z');
+    react.mockResolvedValue({ line: 'You saved three things about a potter.', connectsTo: [], links: [] });
+    expect(await write(p, next)).toBe('refused');
+    expect(react).toHaveBeenCalledTimes(2);
   });
 
   it('a link stands though the reaction line was refused, with no second ask', async () => {
