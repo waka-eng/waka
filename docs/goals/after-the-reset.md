@@ -64,3 +64,8 @@ question; the ones only the founder can do are at the end.
   person's next question, answered ahead, and opens a chat on itself with the
   saves it rests on. One more small model call for each new guess. **Not
   checked:** what the live model writes there.
+- 2026-12-28, found on the way. The question WAKA asks after a save could not
+  open its chat: the opening had carried a `reaction` key since 2026-11-28 and
+  the table's check never allowed it, so the press ended in an error. Migration
+  0139 allows it; a test presses the question through the real route and
+  database.
