@@ -3485,6 +3485,19 @@ for only after the full words had come back. They are asked for with the press,
 in parallel, and shown only once the words stand, so nothing moves under the
 reader. Held by `became-beside-words.test.tsx`.
 
+**2026-12-28, every page waited for one answer before asking the next question
+(the same complaint as the slow chat; found by counting trips on a slow
+wire).** The server and its database are far apart, and home, the list, one
+inspiration, its thought, Principles and a save each paid that distance once
+per question. Questions that do not need each other go together now; every lock
+is still held before what it guards is read. A save's words leave at the press,
+because what had to be asked first is asked while they are being written. Home
+and the week load while the session is being checked, and show nothing before
+it is. And a thought already written no longer waits fifteen seconds because
+the save's own other work held the memory for a moment: the write tries again.
+Held by `pages-sooner.db.test.ts`, which counts the trips, `home-ahead.test.ts`,
+`authored-save.test.tsx`, `cohort-place.test.tsx` and `save-reactions.db.test.ts`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
