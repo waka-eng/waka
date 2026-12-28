@@ -13,6 +13,7 @@ import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm';
 
 import { attachments, inspirationEmbeddings, inspirations, saveMoments, saveReactions } from '../db/index.js';
 import type { getDb } from './db.js';
+import { together } from './together.js';
 import { readEmbeddingIndexPolicy } from './embedding-index-coordination.js';
 import { FIRST_SAVES_TOGETHER, linkTier, SAME_SITTING_MINUTES } from './save-link.js';
 import { loadSaveMaterials, type SaveMaterial } from './save-material.js';
@@ -61,18 +62,17 @@ export interface OwnShown { words: string }
 export interface CloseSaves { saves: CloseSave[]; own: OwnShown | null }
 
 export async function readCloseSaves(db: Db, profileId: string, inspirationId: string): Promise<CloseSaves> {
-  const [own] = await db.select({ createdAt: inspirations.createdAt }).from(inspirations)
-    .where(and(eq(inspirations.profileId, profileId), eq(inspirations.id, inspirationId), isNull(inspirations.memoryExcludedAt))).limit(1);
+  const [[own], reaction, ground, early] = await together(() => inMemory(db, profileId, inspirationId), () => readSaveReaction(db, profileId, inspirationId),
+    () => placeByMeaning(db, profileId, inspirationId), () => amongFirst(db, profileId, inspirationId));
   if (!own) return { saves: [], own: null };
-  const reaction = await readSaveReaction(db, profileId, inspirationId);
   const cited = reaction?.connectsTo ?? [];
-  const ids = [...new Set([...cited, ...await nearest(db, profileId, inspirationId, own.createdAt) ?? []])].slice(0, CLOSE_SAVES_SHOWN);
+  const ids = [...new Set([...cited, ...await nearestTo(db, profileId, inspirationId, own.createdAt, ground) ?? []])].slice(0, CLOSE_SAVES_SHOWN);
   if (!ids.length) return { saves: [], own: null };
-  const [materials, photos] = await Promise.all([loadSaveMaterials(db, profileId, [inspirationId, ...ids]), firstPhotos(db, profileId, ids)]);
+  const [materials, photos] = await together(() => loadSaveMaterials(db, profileId, [inspirationId, ...ids]), () => firstPhotos(db, profileId, ids));
   const opened = materials.get(inspirationId);
   /* The stored line is the basis only for the one save it is about, and only
      while it still stands as a link between the two (`judgeSaveLink`). */
-  const stands = opened && reaction && cited[0] && materials.get(cited[0]) ? linkStands(opened, materials.get(cited[0])!, reaction.line, await amongFirst(db, profileId, opened)) : null;
+  const stands = opened && reaction && cited[0] && materials.get(cited[0]) ? linkStands(opened, materials.get(cited[0])!, reaction.line, early) : null;
   const saves = ids.flatMap((id) => {
     const save = materials.get(id), shown = save ? asShown(save, photos.get(id) ?? null) : null;
     return shown ? [opened ? lit(opened, save!, shown, id === cited[0] ? stands : null) : shown] : [];
@@ -81,7 +81,9 @@ export async function readCloseSaves(db: Db, profileId: string, inspirationId: s
 }
 
 /** One of their first few, which may meet each other within one sitting. */
-const amongFirst = async (db: Db, profileId: string, save: SaveMaterial) => await countEarlierSaves(db, profileId, save) < FIRST_SAVES_TOGETHER;
+const amongFirst = async (db: Db, profileId: string, id: string) => await countEarlierSaves(db, profileId, id) < FIRST_SAVES_TOGETHER;
+const inMemory = (db: Db, profileId: string, id: string) => db.select({ createdAt: inspirations.createdAt }).from(inspirations)
+  .where(and(eq(inspirations.profileId, profileId), eq(inspirations.id, id), isNull(inspirations.memoryExcludedAt))).limit(1);
 
 /** The first picture of each save that has one. */
 export async function firstPhotos(db: Db, profileId: string, ids: string[]): Promise<Map<string, string>> {
@@ -151,10 +153,10 @@ export interface ShownSaveLink { save: CloseSave; why: string; own: OwnShown }
 export async function readSaveLink(db: Db, profileId: string, inspirationId: string, reaction: { line: string; connectsTo: readonly string[] } | null): Promise<ShownSaveLink | null> {
   const to = reaction?.connectsTo[0];
   if (!reaction || !to) return null;
-  const [materials, photos] = await Promise.all([loadSaveMaterials(db, profileId, [inspirationId, to]), firstPhotos(db, profileId, [to])]);
+  const [materials, photos, early] = await together(() => loadSaveMaterials(db, profileId, [inspirationId, to]), () => firstPhotos(db, profileId, [to]), () => amongFirst(db, profileId, inspirationId));
   const own = materials.get(inspirationId), earlier = materials.get(to);
   if (!own || !earlier) return null;
-  const why = lineOverEarlier(own, earlier, reaction.line, await amongFirst(db, profileId, own));
+  const why = lineOverEarlier(own, earlier, reaction.line, early);
   const save = why ? asShown(earlier, photos.get(to) ?? null) : null;
   return save && why ? { save: lit(own, earlier, save, why), why, own: { words: shownWords(own) } } : null;
 }
@@ -162,10 +164,16 @@ export async function readSaveLink(db: Db, profileId: string, inspirationId: str
 /** Earlier saves nearest this one by stored vectors, strongest first; null
     while this save's own vector is not made yet. */
 export async function nearest(db: Db, profileId: string, inspirationId: string, savedBefore: Date): Promise<string[] | null> {
-  const policy = await readEmbeddingIndexPolicy(db, profileId);
-  const [vector] = await db.select({ embedding: inspirationEmbeddings.embedding, model: inspirationEmbeddings.model }).from(inspirationEmbeddings)
+  return nearestTo(db, profileId, inspirationId, savedBefore, await placeByMeaning(db, profileId, inspirationId));
+}
+/** What a nearest search starts from: the profile's policy, and this save's own vector in its space. */
+async function placeByMeaning(db: Db, profileId: string, inspirationId: string) {
+  const [policy, vectors] = await together(() => readEmbeddingIndexPolicy(db, profileId), () => db.select({ embedding: inspirationEmbeddings.embedding, model: inspirationEmbeddings.model }).from(inspirationEmbeddings)
     .where(and(eq(inspirationEmbeddings.profileId, profileId), eq(inspirationEmbeddings.inspirationId, inspirationId),
-      eq(inspirationEmbeddings.model, policy.activeSpace), eq(inspirationEmbeddings.inputScope, 'personal'))).limit(1);
+      eq(inspirationEmbeddings.inputScope, 'personal'))));
+  return { policy, vector: vectors.find((row) => row.model === policy.activeSpace) };
+}
+async function nearestTo(db: Db, profileId: string, inspirationId: string, savedBefore: Date, { policy, vector }: Awaited<ReturnType<typeof placeByMeaning>>): Promise<string[] | null> {
   if (!vector) return null;
   return (await findRelatedInspirations(db, { profileId, inspirationId, embedding: vector.embedding, model: vector.model, policy, savedBefore })).map((row) => row.id);
 }
@@ -203,12 +211,11 @@ export interface Looking { candidates: CloseSave[] | null; own: OwnShown | null;
 
 export async function readLooking(db: Db, profileId: string, inspirationId: string): Promise<Looking> {
   const nothing = (candidates: CloseSave[] | null): Looking => ({ candidates, own: null, link: null });
-  const [own] = await db.select({ createdAt: inspirations.createdAt }).from(inspirations)
-    .where(and(eq(inspirations.profileId, profileId), eq(inspirations.id, inspirationId), isNull(inspirations.memoryExcludedAt))).limit(1);
+  const [[own], ground] = await together(() => inMemory(db, profileId, inspirationId), () => placeByMeaning(db, profileId, inspirationId));
   if (!own) return nothing(null);
   /* Cut in the scan, so a run of saves from this sitting cannot crowd every
      earlier one out of the nearest few. */
-  const ids = await nearest(db, profileId, inspirationId, new Date(own.createdAt.getTime() - SAME_SITTING_MINUTES * 60_000 + 1));
+  const ids = await nearestTo(db, profileId, inspirationId, new Date(own.createdAt.getTime() - SAME_SITTING_MINUTES * 60_000 + 1), ground);
   if (!ids) return nothing(null);
   if (!ids.length) return nothing([]);
   const [materials, photos] = await Promise.all([loadSaveMaterials(db, profileId, [inspirationId, ...ids]), firstPhotos(db, profileId, ids)]);
@@ -265,11 +272,10 @@ export async function readSaveMoment(db: Db, profileId: string, inspirationId: s
  * link and no payoff.
  */
 async function promiseKept(db: Db, profileId: string, inspirationId: string, earlierId: string): Promise<boolean> {
-  const [first] = await db.select({ id: saveMoments.inspirationId }).from(saveMoments)
-    .where(and(eq(saveMoments.profileId, profileId), eq(saveMoments.inspirationId, earlierId), eq(saveMoments.outcome, 'first_of_kind'))).limit(1);
-  if (!first) return false;
-  const [taken] = await db.select({ id: saveMoments.inspirationId }).from(saveMoments)
+  const [[first], [taken]] = await together(() => db.select({ id: saveMoments.inspirationId }).from(saveMoments)
+    .where(and(eq(saveMoments.profileId, profileId), eq(saveMoments.inspirationId, earlierId), eq(saveMoments.outcome, 'first_of_kind'))).limit(1),
+    () => db.select({ id: saveMoments.inspirationId }).from(saveMoments)
     .where(and(eq(saveMoments.profileId, profileId), ne(saveMoments.inspirationId, inspirationId),
-      eq(saveMoments.linkedId, earlierId), eq(saveMoments.kept, true))).limit(1);
-  return !taken;
+      eq(saveMoments.linkedId, earlierId), eq(saveMoments.kept, true))).limit(1));
+  return Boolean(first) && !taken;
 }
