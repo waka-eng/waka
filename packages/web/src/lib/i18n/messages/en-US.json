@@ -1092,5 +1092,8 @@
   "consoleStepsAsked": "Writing the new pods' steps now. Each pod sees its step on its own page.",
   "consoleStepsNone": "No new step was written. Pods that have one keep it.",
   "worldChatSaveWords": "Save these words",
-  "worldChatWordsSaved": "Saved"
+  "worldChatWordsSaved": "Saved",
+  "pairAsk": "Which one does this go with?",
+  "pairSame": "I picked that one too.",
+  "pairMine": "I went with this one."
 }

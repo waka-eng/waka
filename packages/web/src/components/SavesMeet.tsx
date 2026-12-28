@@ -31,16 +31,18 @@ import type { SupportedLocale } from '../lib/locales';
 import { dateWords } from '../lib/words';
 import { LineSave, LineSavesCaption, type GroundSaveCard } from './GroundSaves';
 
-export function SavesMeet({ own, link, looking, kept = false, locale, onOpen, onOpenOwn }: {
+export function SavesMeet({ own, link, looking, kept = false, found, locale, onOpen, onOpenOwn }: {
   /** What was just saved; null when it has neither words nor a picture to show (a recording not yet heard). */
   own: GroundSaveCard | null; link: CloseSave | null; looking?: readonly CloseSave[] | null;
   /** The earlier save was told it would be kept close, and this is that promise kept. */
-  kept?: boolean; locale: SupportedLocale; onOpen: (id: string) => void; onOpenOwn: (id: string) => void;
+  kept?: boolean;
+  /** The person found the pair themselves (`PairToFind`): `now`, the two have just come together, so the light waits until they stand; `before`, they stand as they were left. */
+  found?: 'now' | 'before'; locale: SupportedLocale; onOpen: (id: string) => void; onOpenOwn: (id: string) => void;
 }): JSX.Element {
   const caption = useId();
   const day = (save: CloseSave) => dateWords(Date.parse(save.savedAt), Date.now(), locale);
   const passing = link ? [] : (looking ?? []).slice(0, 3);
-  return <span className="waka-line-saves waka-saves-meet" role="group" aria-labelledby={caption} data-meets={link ? link.id : undefined} data-kept={kept ? '' : undefined}>
+  return <span className="waka-line-saves waka-saves-meet" role="group" aria-labelledby={caption} data-meets={link ? link.id : undefined} data-kept={kept ? '' : undefined} data-found={found}>
     <LineSavesCaption id={caption} locale={locale} />
     <span className="waka-line-saves-row">
       {own ? <LineSave save={{ ...own, lit: link?.ownLit }} locale={locale} onOpen={onOpenOwn} /> : null}

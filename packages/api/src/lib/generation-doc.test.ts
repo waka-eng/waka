@@ -42,6 +42,8 @@ import * as gemini from "../queue/gemini.js";
 import * as saveLink from "./save-link.js";
 import * as talkRecordings from "./talk-recordings.js";
 import * as talkTranscript from "./talk-transcript.js";
+
+import * as savePair from "./save-pair.js";
 import * as signalRoutes from '../routes/signals.js';
 import { JOURNEY_SPENDS, JOURNEY_STEPS, journeyCalls, journeyRow, journeySpendRow, type JourneySpend } from "../../test/helpers/whole-journey.js";
 
@@ -90,6 +92,8 @@ const MODULES: Record<string, Record<string, unknown>> = {
   "gemini.ts": gemini,
   // Whether a save links to an earlier one is decided by these, in code.
   "save-link.ts": saveLink,
+  // Which of those links is asked back as a pair to find, and from how many.
+  "save-pair.ts": savePair,
   "inspiration-embeddings.ts": embeddings,
   // What the pipeline is allowed to spend is tuning like any other: the
   // budget decides whether an account's derivation runs now or in an hour,
