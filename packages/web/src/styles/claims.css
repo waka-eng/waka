@@ -3040,7 +3040,7 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
   flex: 0 0 auto;
   white-space: nowrap;
   min-height: 32px;
-  padding: 0 var(--sp-8);
+  padding: 0 var(--sp-14);
   border: 0;
   border-radius: var(--r-pill);
   background: transparent;
@@ -3063,7 +3063,7 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
    reaches into the gutter. The row, not the tab, because the row is the
    sideways scroller and would clip a tab that stepped out of it. */
 .waka-tabs {
-  margin-inline-start: calc(-1 * var(--sp-8));
+  margin-inline-start: calc(-1 * var(--sp-14));
 }
 
 /* Not on the lit tab. `.waka-tab:hover` (two classes' weight) outranks
@@ -3073,16 +3073,19 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
   color: color-mix(in srgb, var(--ink) 70%, var(--muted));
 }
 
-/* CHOSEN: full ink and a soft lit line under it, never filled. Pointed at
-   is only a step toward ink (above), so the two never look alike. */
+/* CHOSEN IS A QUIET RING, THE SAME ON EVERY WIDTH (founder, 2026-12-28:
+   "this selection of the tab is kind of ugly", then, of the drawings, the
+   ring without the press's light: "이거"). It was an underline on a desk,
+   and on a phone the press's bloom stood past the ring and was cut flat.
+   Pointed at is only a step toward ink (above). */
 .waka-tab--on {
-  border-color: transparent;
-  background: none;
+  position: relative;
   color: var(--ink);
-  text-decoration-line: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 6px;
-  text-decoration-color: color-mix(in srgb, var(--ink) 55%, transparent);
+}
+.waka-tab--on::after {
+  content: ""; position: absolute; inset: 50% 0 auto; height: 30px; translate: 0 -50%;
+  border-radius: var(--r-pill); pointer-events: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 22%, transparent), 0 0 14px color-mix(in srgb, var(--mat-warm) 8%, transparent);
 }
 
 .waka-tab:focus-visible {
@@ -8219,14 +8222,8 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
     padding: 0 var(--sp-14); border-radius: var(--r-pill);
     font-size: var(--t-ui); color: color-mix(in srgb, var(--ink) 55%, transparent);
   }
-  /* The chosen chip is a ring of light the height of the words, inside a
-     press that keeps its full touch height. */
-  .waka-days-pin .waka-tab--on { position: relative; color: var(--ink); text-decoration-line: none; }
-  .waka-days-pin .waka-tab--on::after {
-    content: ""; position: absolute; inset: 50% 0 auto; height: 30px; translate: 0 -50%;
-    border-radius: var(--r-pill); pointer-events: none;
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 22%, transparent), 0 0 14px color-mix(in srgb, var(--mat-warm) 8%, transparent);
-  }
+  /* Two classes' weight, as the resting colour above has. */
+  .waka-days-pin .waka-tab--on { color: var(--ink); }
   .waka-days-thread { padding-top: var(--sp-6); }
   .waka-days-month-mark {
     margin: 0; padding: var(--sp-8) var(--days-gutter) var(--sp-14);
@@ -8802,7 +8799,14 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   border: 0; border-radius: 0; background: none; resize: none; overflow: hidden; outline: none;
   color: var(--ink); font-family: var(--waka-face); font-weight: var(--w-read); font-size: var(--t-page-body); line-height: 1.6;
 }
-.jar-seek.jar-inspiration-composer .waka-compose-page .waka-compose-field::placeholder { color: var(--compose-faint); font: inherit; letter-spacing: inherit; text-transform: none; }
+/* A HINT NEVER READS AS WRITING (founder, 2026-12-28: it "feels like it's a
+   already written text"): on the field's own line and size, well under the
+   words' ink, and never in the way of the press. */
+.jar-inspiration-composer .waka-compose-hint {
+  position: absolute; inset: 0 0 auto; pointer-events: none; user-select: none; -webkit-user-select: none;
+  color: var(--ink); opacity: 0.42;
+  font-family: var(--waka-face); font-weight: var(--w-read); font-size: var(--t-page-body); line-height: 1.6;
+}
 /* NO LINE IS A TITLE (founder, 2026-12-27: "i dont want first sentence to be
    big title like this"). The first line is in the field, face and size of
    every line after it; the large serif first line is gone. A pasted list

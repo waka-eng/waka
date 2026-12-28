@@ -67,7 +67,8 @@ export function useArchiveSearch(profile: string | null | undefined, query: stri
           else { cache.delete(memory); setRead(null); setStatus({ key, phase: 'failed' }); }
         }
       } finally { if (request.current === controller) setRefreshing(false); }
-    }, previous ? 0 : 200);
+    // The wait is for a hand still typing; a pressed tag has nothing to wait for.
+    }, previous || !query ? 0 : 200);
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [key, profile, query, category, memory, revision, refresh]);
 

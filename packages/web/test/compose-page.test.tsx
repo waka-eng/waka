@@ -364,13 +364,13 @@ describe('the page, drawn', () => {
     const lead = host.querySelector('.waka-compose-lead img');
     expect(lead?.getAttribute('alt'), 'the first picture does not lead').toBe('p.png');
     const field = fields()[0]!;
-    expect(field.getAttribute('placeholder')).toBe('Say something about it');
+    expect(field.getAttribute('aria-placeholder')).toBe('Say something about it');
     expect(lead!.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING, 'the words are not under the picture').toBeTruthy();
     expect(document.activeElement, 'the caret is not under the picture').toBe(field);
     /* Words written later stay under it. */
     await type(field, 'the light at 5:10');
     expect(host.querySelector('.waka-compose-lead')!.compareDocumentPosition(fields()[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(fields()[0]!.getAttribute('placeholder')).toBeNull();
+    expect(fields()[0]!.getAttribute('aria-placeholder')).toBeNull();
   });
 
   it('leads two as a large pair, and past two the first leads over a grid', async () => {
@@ -430,7 +430,10 @@ describe('the page, drawn', () => {
     await show('https://example.com/only');
     const tail = host.querySelector<HTMLTextAreaElement>('[data-tail]');
     expect(tail, 'no field after the link').not.toBeNull();
-    expect(tail!.getAttribute('placeholder')).toBe('What stayed with you?');
+    expect(tail!.getAttribute('aria-placeholder')).toBe('Save an inspiration');
+    /* drawn by the page and never by the browser (founder, 2026-12-28) */
+    expect(tail!.hasAttribute('placeholder')).toBe(false);
+    expect(host.querySelector('.waka-compose-hint')?.textContent).toBe('Save an inspiration');
   });
 
   /* Code review, 2026-11-30: a caret move asked for with words the owner

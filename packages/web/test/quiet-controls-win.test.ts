@@ -56,7 +56,8 @@ describe("a quiet control's own rule wins over its container's", () => {
     [".waka-composer-mic--on", ".waka-composer-mic:hover:not(:disabled)"],
   ])("draws %s differently from its hover, by more than colour, and never fills it", (on, hover) => {
     const rules = selectors();
-    const onBody = rules.filter((row) => row.selector === on).map((row) => row.body).join(";");
+    /* 2026-12-28: a mark may be drawn on the control's own `::after` (the tag's ring). */
+    const onBody = rules.filter((row) => row.selector === on || row.selector === `${on}::after`).map((row) => row.body).join(";");
     const hoverBody = rules.filter((row) => row.selector === hover).map((row) => row.body).join(";");
     expect(onBody, `no rule for ${on}`).not.toBe("");
     expect(onBody, `${on} has no mark beyond colour`).toMatch(/text-decoration|box-shadow|filter|border-bottom/);
