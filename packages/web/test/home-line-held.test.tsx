@@ -253,7 +253,8 @@ it('what was half typed under Not quite is there when home is opened again, with
 it('its line gone, or put away, home opens as it does', async () => {
   await mount(); await click(row()); await item('Not quite'); await type(field()!, 'It is the morn');
   world!.unmount(); STATE.lines = [SECOND]; await mount();
-  expect([sentence()!.textContent, field()]).toEqual([SECOND.body, null]);
+  /* what is left only asks, and a question is never first (founder, 2026-12-29) */
+  expect([sentence()!.textContent, field()]).toEqual(['It’s too soon to say it in one line. I’m still reading.', null]);
   world!.unmount(); STATE.lines = [FIRST, SECOND]; await mount();
   await act(async () => { field()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); });
   world!.unmount(); await mount(); expect(field()).toBeNull();
