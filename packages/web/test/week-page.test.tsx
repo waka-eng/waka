@@ -264,6 +264,8 @@ it('a save under a line opens, and its one way back is this page on that line', 
   await settle();
   await click('.waka-week-says [data-act="from"]');
   expect(here).toBe('/week');
+  /* the page has no ground of its own, so the week under it is not drawn (it showed through, 2026-12-28) */
+  expect(document.querySelector('body > .waka-page > .waka-over--line'), 'not where the sheet hides the week for it').not.toBeNull();
   await act(async () => document.querySelector<HTMLButtonElement>('.waka-over--line [data-ground-save="save-1"]')!.click()); await settle();
   expect(here).toBe('/?open=saves&note=save-1');
   expect(over, 'the save forgot where it was pressed').toBe('/week');

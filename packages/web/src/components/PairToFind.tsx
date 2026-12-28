@@ -92,7 +92,7 @@ export function PairToFind({ game, onPick, onAway, locale, makeWay, onTogether }
       <span id={question} className="jar-char-bubble-reading waka-pair-says" role="status" data-leaving={leaving ? '' : undefined}>
         {met ? <><span key="said">{t(locale, picked === joined.id ? 'pairSame' : 'pairMine')} </span><span key="why" lang={textLang(pair.pair.why)}>{pair.pair.why}</span></> : <BreathWords text={t(locale, 'pairAsk')} />}
       </span>
-      {met ? <BubbleFoot row={{ label: t(locale, 'worldLineOpens'), run: onTogether }} />
+      {met ? <BubbleFoot row={{ label: t(locale, 'worldLineTogether'), run: onTogether }} />
         : <span role="group" aria-labelledby={question} className="waka-pair-pick">
           {pairSides(pair).map(save => <LineSave key={save.id} save={{ id: save.id, words: save.words, photoId: save.photoId }} locale={locale} onOpen={press}
             className={leaving ? save.id === leaving ? ' waka-pair-picked' : ' waka-pair-goes' : ''} />)}

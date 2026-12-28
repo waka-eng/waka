@@ -15,8 +15,8 @@ import type {
   TopOfMindSynthesisInput,
   TopOfMindSynthesisResult,
 } from './model-provider.js';
-import { readingWords, sameStem } from './top-of-mind-quality.js';
 import { asksOrOffers } from '../../../web/src/lib/line-asks.js';
+import { sameThought } from '../../../web/src/lib/same-thought.js';
 
 /** Candidate readings written per refresh before the judge chooses. */
 export const TOP_OF_MIND_CANDIDATES = 2;
@@ -170,17 +170,6 @@ export const READING_OTHER_LINES = 2;
  */
 const asksLast = (a: TopOfMindSynthesisEntry, b: TopOfMindSynthesisEntry) => Number(asksOrOffers(a.body)) - Number(asksOrOffers(b.body));
 const LEAD_STATES = 'The first line is their top of mind and must state it: what their mind is on and what that turns on. Move the question or the offer to an entry of its own after it.';
-/** Whether two lines are about the same thing: nearly half of the shorter
- * one's own words are in the other. Two lines a person reads one after the
- * other must be two thoughts. */
-export const SAME_THOUGHT_SHARE = 0.45;
-export function sameThought(a: string, b: string): boolean {
-  const [left, right] = [a, b].map(text => [...new Set(readingWords(text))]) as [string[], string[]];
-  const [short, long] = left.length <= right.length ? [left, right] : [right, left];
-  if (!short.length) return true;
-  return short.filter(word => long.some(other => sameStem(word, other))).length / short.length >= SAME_THOUGHT_SHARE;
-}
-
 interface Ranked {
   candidate: Viable;
   verdict: TopOfMindJudgeResult['candidates'][number];

@@ -16,6 +16,7 @@ import { textLang } from '../lib/text-lang';
 import { firstPhoto, leadPicture, onlyAttachments } from '../components/SavedPhoto';
 import { LinePage, type LineContent } from '../components/LinePage';
 import { asksOrOffers, guessAsks } from '../lib/line-asks';
+import { askBeyond } from '../lib/same-thought';
 import { homeLines } from '../lib/home-lines';
 import { GroundSaves, type GroundSaveCard } from '../components/GroundSaves';
 import { PublicWord } from '../components/PublicChoice';
@@ -6783,7 +6784,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      as that save, with one line why when one stood; or one plain line that
      there is nothing like it yet. The reaction's own line is no longer said.
      The lights come on only once the server has earlier saves to look
-     through, and those saves pass under them. */
+     through, and the sentence says so. */
   /* Keyed on the save's beat as well as its id, so each "Saved" waits for
      its own answer and never shows the one before it. */
   const [saveReaction, setSaveReaction] = useState<{ id: string; beat: number; moment: SavedMoment | null; done: boolean } | null>(null);
@@ -6851,8 +6852,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
       /* Not kept: the row offers the readings again, nothing else is said. */
       .catch(() => setAskPicked(current => current?.id === id ? null : current));
   };
-  /** The earlier saves it is going through: the lights, and those saves. */
-  const keptLooking = keptMoment?.kind === 'looking' ? keptMoment.saves : null;
+  /** What it is doing, in the one sentence that says it is saved. */
+  const keptLooking = keptMoment?.kind === 'looking' ? `${savedWord.replace(/[.]$/, '')}.\n${say(keptMoment.at === 'comparing' ? 'worldBubbleComparing' : 'worldBubbleReadingFirst')}` : null;
   /** Opens the earlier save as the days card opens one: its own address
       (`?open=saves&note=`), so Back steps to the days and the browser's
       Back returns here. The press is counted. */
@@ -8667,10 +8668,20 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const inOrder = (saves: GroundSaveCard[]) => [...saves].sort((a, b) => Date.parse(a.savedAt ?? '') - Date.parse(b.savedAt ?? '') || 0);
   const backHomeTo = (then: () => void) => () => { closePage(); then(); };
   const goOn = (chat: string) => ({ label: say('worldKeepTalking'), run: () => { chatSwap.current = false; openTalk(chat); } });
+  /** The page's one question: the first of theirs that is not the line said
+      again (`askBeyond`), else the plain offer. Either way it opens the chat. */
+  const askUnder = (line: string, asks: readonly string[] | null | undefined, run: (say: string) => void) => {
+    const beyond = askBeyond(line, asks), said = beyond ?? asks?.[0];
+    return said ? { label: beyond ?? say('worldLineMore'), run: () => run(said) } : undefined;
+  };
+  /** What a press on a line's row GIVES (founder, 2026-12-28: "저걸 왜 눌러야
+      되는지 사실 감이 안 잡히거든"): never a sentence that could be another line. */
+  const pageRow = (page: LineContent): BubbleRow | undefined => page.saves.length || page.ask || page.acts?.length
+    ? { label: say(page.saves.length ? 'worldLineOpens' : page.ask ? 'worldLineMore' : 'worldLineWhole'), run: () => openLine(page) } : undefined;
   const entryLine = (entry: Entry): LineContent => {
-    const chat = chatOnEntryNow(entry), next = nextAsks(entry)[0];
+    const chat = chatOnEntryNow(entry);
     return { id: entry.id, line: entry.body, saves: inOrder(pageSaves(entry.groundSaves)),
-      ask: chat ? goOn(chat) : next ? { label: next, run: () => chatOnEntry(entry, next) } : undefined,
+      ask: chat ? goOn(chat) : askUnder(entry.body, nextAsks(entry), next => chatOnEntry(entry, next)),
       ...(storageScope && !offline ? {
         edit: { profileId: storageScope.profileId, onMutation: beginReadingMutation, onUpdated: () => verifyReadingRef.current(true) },
         acts: [
@@ -8680,21 +8691,21 @@ const RETRY_READ_LIMIT_MS = 20_000;
         ] } : {}) };
   };
   const guessLine = (guess: ApiHunch): LineContent => ({ id: guess.id, line: guess.body, saves: inOrder(hunchGrounds),
-    ask: hunchChat ? goOn(hunchChat) : guess.asks?.[0] ? { label: guess.asks[0], run: () => chatOnHunch(guess, guess.asks?.[0]) } : undefined,
+    ask: hunchChat ? goOn(hunchChat) : askUnder(guess.body, guess.asks, next => chatOnHunch(guess, next)),
     acts: offline ? [] : [{ icon: 'bubble', label: say('worldReadingNotQuite'), run: backHomeTo(() => setHunchStep({ phase: 'asking', old: guess.body })) }] });
   const keptLine = (): LineContent | null => {
     if (!keptLink || !visibleInspiration || !keptReaction) return null;
-    const id = visibleInspiration.id, own = visibleInspiration.own.trim(), words = keptLink.own ?? own, next = keptAsks?.[0], said = keptReaction;
+    const id = visibleInspiration.id, own = visibleInspiration.own.trim(), words = keptLink.own ?? own, said = keptReaction;
     return { id, line: said, saves: inOrder([{ ...keptLink.save }, ...(words || keptImageId ? [{ id, words, photoId: keptImageId, lit: keptLink.save.ownLit, savedAt: new Date().toISOString() }] : [])]),
-      ask: next ? { label: next, run: () => chatOn({ ask: said, turn: true, quote: own, inspirationId: id, asks: keptAsks, say: next,
-        selection: { locale, text: own, source: { kind: 'inspiration', id, reaction: true } } }) } : undefined };
+      ask: askUnder(said, keptAsks, next => chatOn({ ask: said, turn: true, quote: own, inspirationId: id, asks: keptAsks, say: next,
+        selection: { locale, text: own, source: { kind: 'inspiration', id, reaction: true } } })) };
   };
   const pairLine = (): LineContent | null => {
     if (!pairGame?.picked) return null;
-    const { own, pair, asks } = pairGame.pair, next = asks?.[0];
+    const { own, pair, asks } = pairGame.pair;
     return { id: own.id, line: pair.why, saves: inOrder([{ ...own, lit: pair.save.ownLit }, pair.save]),
-      ask: next ? { label: next, run: () => chatOn({ ask: pair.why, turn: true, quote: own.words, inspirationId: own.id, asks: asks ?? undefined, say: next,
-        selection: { locale, text: own.words, source: { kind: 'inspiration', id: own.id, reaction: true } } }) } : undefined,
+      ask: askUnder(pair.why, asks, next => chatOn({ ask: pair.why, turn: true, quote: own.words, inspirationId: own.id, asks: asks ?? undefined, say: next,
+        selection: { locale, text: own.words, source: { kind: 'inspiration', id: own.id, reaction: true } } })),
       aside: { label: say('pairAskFriend'), run: () => setThingShare({ kind: 'pair', saves: [own, pair.save] }) } };
   };
   /* What was opened stays as it was opened: the moment after a save passes
@@ -8744,8 +8755,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const entryRow = (entry: Entry): BubbleRow | undefined => {
     const chat = chatOnEntryNow(entry);
     if (asksOrOffers(entry.body)) return offline ? undefined : { chat: true, disabled: talking, ...(chat ? goOn(chat) : { label: say('worldLineAnswer'), run: () => chatOnEntry(entry) }) };
-    const page = entryLine(entry);
-    return page.saves.length || page.ask || page.acts?.length ? { label: say('worldLineOpens'), run: () => openLine(page) } : undefined;
+    return pageRow(entryLine(entry));
   };
   /* A principle's address holds nothing else (`view-location`), so its save
      opens as its own place, and its one way back is the principle, open as it was. */
@@ -11112,7 +11122,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                     (2026-12-28). */}
                                 <ReadingBubbleText key="hunch" text={hunch.body} locale={locale}
                                   row={guessAsks(hunch.body) ? offline ? undefined : { chat: true, disabled: talking, ...(hunchChat ? goOn(hunchChat) : { label: say('worldLineAnswer'), run: () => chatOnHunch(hunch) }) }
-                                    : { label: say('worldLineOpens'), run: () => openLine(guessLine(hunch)) }} />
+                                    : pageRow(guessLine(hunch))} />
                               </>
                         ) : tentativeClaim ? (
                           /* ═══ "I MIGHT BE NOTICING" (design F3, from #463) ═══
@@ -11183,7 +11193,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
             <div className="jar-char-bubble" data-invites="star" data-jar-chrome="1" data-jar-interactive="1">
               <span className="jar-char-bubble-body">
                 <span className="jar-char-bubble-reading" role="status"><BreathWords text={ownPrinciple} /></span>
-                {todaysPrinciple ? <BubbleFoot row={{ label: say('worldLineOpens'), run: () => openLine(principleLine(todaysPrinciple)) }} /> : null}
+                {todaysPrinciple ? <BubbleFoot row={pageRow(principleLine(todaysPrinciple))!} /> : null}
               </span>
             </div>
           ) : null}
@@ -11254,14 +11264,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
                       own sentence handed back to them is an echo, not a
                       reply, so it is gone everywhere, not only for text. When
                       no line comes, "Saved" stands alone with its chat. */}
-                  <span className="jar-char-bubble-reading" role="status">{savedWord}</span>
-                  {/* THE WAIT RENDERS, IT IS NOT PRINTED (founder, 2026-12-22,
-                      of "Thinking about it…": "so ugly"). A second, greyer
-                      line of words under "Saved" said one state twice (Law 4)
-                      in a voice the bubble has nowhere else. It is the chat's
-                      own three lights now (Law 5: one material), the words
-                      kept for a screen reader only. */}
-                  <span className="jar-char-bubble-thinking"><span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span><span className="sr-only">{say('worldBubbleLooking')}</span></span>
+                  <span className="jar-char-bubble-reading waka-kept-doing" role="status">{keptLooking}</span>
+                  {/* WHAT THE WAIT IS FOR, SAID (founder, 2026-12-28: "이 과정이 대체
+                      뭘 위한 과정인지가 너무 뭐가 없어서 좀 별로"). The reason was for a
+                      screen reader only, since a second, greyer line under
+                      "Saved" was "so ugly" (2026-12-22). It is one sentence
+                      now, one ink, one size, and the lights under it stand
+                      where the answer's row will, so nothing moves. */}
+                  <span className="jar-char-bubble-thinking waka-kept-lights" aria-hidden="true"><span className="chat-thinking-dots"><i/><i/><i/></span></span>
                 </> : <span className="jar-char-bubble-reading" role="status">{
                   /* A SAVE OPENS A CONVERSATION, IT DOES NOT END ONE. Founder
                      meeting, 2026-11-20: "after you save something it should
@@ -11316,11 +11326,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
                      REPLACES 2026-11-20 "after you save something it should
                      prompt the user to chat more about it" and E4's "Chat
                      about this". */
-                  keptLink ? <BubbleFoot row={keptLink.again ? { label: say('worldLineThen'), run: () => openLinked(keptLink.save.id) } : { label: say('worldLineOpens'), run: () => openLine(keptLine()) }} />
+                  keptLink ? <BubbleFoot row={keptLink.again ? { label: say('worldLineThen'), run: () => openLinked(keptLink.save.id) } : { label: say('worldLineTogether'), run: () => openLine(keptLine()) }} />
                     : keptReaction && keptAsks?.length && visibleInspiration && !offline ? (() => {
-                      /* No other inspiration to go and see: its next question, or, where the thought asks, the answer to that. */
+                      /* No other inspiration to go and see: the chat, which goes on from their next question (it was that
+                         question itself, one more line to read), or, where the thought asks, the answer to that. */
                       const own = visibleInspiration.own.trim(), id = visibleInspiration.id, asks = asksOrOffers(keptReaction);
-                      return <BubbleFoot row={{ chat: true, disabled: talking, label: asks ? say('worldLineAnswer') : keptAsks[0]!, run: () => chatOn({ ask: keptReaction, turn: true, quote: own, inspirationId: id, asks: keptAsks, ...(asks ? {} : { say: keptAsks[0] }),
+                      return <BubbleFoot row={{ chat: true, disabled: talking, label: say(asks ? 'worldLineAnswer' : 'worldLineMore'), run: () => chatOn({ ask: keptReaction, turn: true, quote: own, inspirationId: id, asks: keptAsks, ...(asks ? {} : { say: keptAsks[0] }),
                         selection: { locale, text: own, source: { kind: 'inspiration', id, reaction: true } } }) }} />;
                     })() : null
                 ) : charSay !== '' && charSay === replyLineRef.current ? (

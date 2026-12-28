@@ -22,7 +22,7 @@ const LINE = { id: 'e1', body: 'You save rooms after everyone has left.' };
 function Bubble({ scope = 'p1' as string | null, line = LINE, looking = true }) {
   const opened = useLineMet(scope, line, looking);
   return <div className="jar-char-bubble"><div className="jar-char-bubble-body">
-    <ReadingBubbleText text={line.body} locale="en-US" row={{ label: 'Look closer', run: opened }} /></div></div>;
+    <ReadingBubbleText text={line.body} locale="en-US" row={{ label: 'See where this came from', run: opened }} /></div></div>;
 }
 
 let host: HTMLDivElement, root: Root, sent: ReturnType<typeof vi.fn>;

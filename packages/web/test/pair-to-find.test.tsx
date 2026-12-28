@@ -161,7 +161,7 @@ it.each([['the one WAKA had', id(2), en.pairSame], ['the other one', id(3), en.p
   expect(says()).toBe(`${line} ${WHY}`);
   expect(choices()).toHaveLength(0);
   expect($('.jar-char-bubble [data-ground-save], .waka-pair-own'), 'a card stood in or under what was said').toBeNull();
-  expect([...world.container.querySelectorAll('.jar-char-bubble-act')].map(one => one.textContent)).toEqual([en.worldLineOpens]);
+  expect([...world.container.querySelectorAll('.jar-char-bubble-act')].map(one => one.textContent)).toEqual([en.worldLineTogether]);
   expect(document.activeElement, 'the keyboard was left nowhere').toBe(row());
   await openPage();
   expect(together()).toEqual([id(2), id(1)]);

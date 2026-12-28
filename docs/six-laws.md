@@ -3655,6 +3655,43 @@ the save's own other work held the memory for a moment: the write tries again.
 Held by `pages-sooner.db.test.ts`, which counts the trips, `home-ahead.test.ts`,
 `authored-save.test.tsx`, `cohort-place.test.tsx` and `save-reactions.db.test.ts`.
 
+**2026-12-28, home says one thing; where it came from is a page.** The founder, of the
+bubble with its saves, its question and its acts in and under it: "I think where the
+thoughts came from and these specific inspiration save should never be shown here like
+this but it should open up a page just to show it ... I feel like it's too much going on";
+of the pair and of the friend's card: "디자인이 이상해"; of the moment after a save: "this
+design is a little ugly and weird"; of an opened principle: "this is also too ugly".
+**The class: a surface that opens inside itself (Law 5, and Law 4).** The sentence, its
+evidence, the next question and every answer to it were each given room where one
+sentence stands, so each screen was redrawn alone, several times in one day, and came back.
+One page now (`LinePage`), an address of its own, for the top of mind, an early guess, a
+pair, the moment after a save, a principle and the week's line; the bubble has the line
+and one row. REPLACES `LineSaves`, `SavesMeet`, `BubbleMore`, `useClearBelow`. The first
+bubble is labelled Top of Mind when it states one ("first speech bubble should be labeled
+in smaller text as Top of Mind"), and never when it asks. Held by `line-page` and
+`home-line-alone`.
+
+**2026-12-28, a wait that did not say what for (note 26 again).** "이거 좋긴 한데 이거랑 비슷한
+영감을 찾고 있다든지 뭐 지금 보이는 이 과정이 대체 뭘 위한 과정인지가 너무 뭐가 없어서 좀 별로인
+것 같아. 그리고 솔직히 이 디자인도 좀 조잡한 것 같고." **Law 4, cut too far:** the reason had been
+taken off the screen because a second, greyer line was "so ugly" (2026-12-22), and was left
+for a screen reader only. What was wrong was the second voice, not the words. It is one
+sentence in one ink now: saved, and what it is doing. It says it is comparing only while
+there is something to compare, that it is reading only while it reads, and otherwise only
+"Saved", with no lights. The answer comes up in the same bubble, at the same width, on the
+same line. The same silent lights stood on an opened inspiration; the same words are
+there. `SavedMoment`, which no page drew any more, went. Held by `kept-bubble` and
+`saved-moment-payoff`.
+
+**2026-12-28, a button wearing another question.** "질문도 질문인데 밑에 써 있는 그 버튼 누르는
+버튼 저걸 왜 눌러야 되는지 사실 감이 안 잡히거든. 그러니까 좀 뭔가 이상해 아직도." **Law 1: a row
+says what pressing it gives, never a sentence that could be another line.** Under a
+question stood the same question in other words, as the button. Every row on home now names
+what it opens: where this came from, the one it connects to, an answer, more. The person's
+own next question stands on the line's page, and is still what the press says for them;
+one that rewords its line gives way to the next (`askBeyond`), there and on an opened
+inspiration. Held by `line-page`, which reads every row in both languages.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

@@ -131,14 +131,17 @@ describe('what follows "Saved"', () => {
   /* 2026-12-28. REPLACES "lights only when there are earlier saves to go
      through; none found is said at once" (2026-12-26): the check lands before
      the thought about this save is written, and saying it stopped the looking,
-     so on a first day the thought was never heard. */
-  it('has lights once the check came back, or while a picture is read, and says "first" only when nothing is still being written', () => {
+     so on a first day the thought was never heard. The same day (founder: "이
+     과정이 대체 뭘 위한 과정인지가 너무 뭐가 없어서"): it says what it is doing, so it
+     has lights only while there is something to compare or to read. */
+  it('waits aloud only while it compares or reads, and says "first" only when nothing is still being written', () => {
     expect(savedMoment(null)).toBeNull();
     expect(savedMoment({ phase: 'pending' }), 'lights before the check came back').toBeNull();
-    expect(savedMoment({ phase: 'pending' }, false, true), 'a picture being read shows nothing').toEqual({ kind: 'looking', saves: [] });
-    expect(savedMoment({ phase: 'pending', candidates: [] })).toEqual({ kind: 'looking', saves: [] });
+    expect(savedMoment({ phase: 'pending' }, false, true), 'a picture being read shows nothing').toEqual({ kind: 'looking', at: 'reading' });
+    expect(savedMoment({ phase: 'pending', candidates: [] }), 'it said it was looking with nothing to look through').toBeNull();
     expect(savedMoment({ phase: 'pending', candidates: [] }, true), 'given up on, it was marked as said and the late thought lost').toBeNull();
-    expect(savedMoment({ phase: 'pending', candidates: [EARLIER, OTHER] })).toEqual({ kind: 'looking', saves: [EARLIER, OTHER] });
+    expect(savedMoment({ phase: 'pending', candidates: [EARLIER, OTHER] })).toEqual({ kind: 'looking', at: 'comparing' });
+    expect(savedMoment({ phase: 'pending', candidates: [EARLIER] }, false, true), 'read already, and still said to be read').toEqual({ kind: 'looking', at: 'comparing' });
   });
   it('ends a looking in a save: with its line, alone, or (given up on) the first one it went through', () => {
     expect(savedMoment(linked())).toEqual({ kind: 'link', save: EARLIER, why: REACTION, kept: false });
@@ -189,7 +192,7 @@ it('answers a save with its one line and the way to the two of them, which stay 
   bare();
   expect(world.container.querySelector('.jar-char-bubble')?.textContent, 'a label stood over it').not.toMatch(/close to|related|connected/i);
   expect(vi.mocked(markReactionSaid).mock.calls.map(call => call[0]), 'said in time, it would be said again on the next visit').toEqual(['new-save']);
-  expect(acts(), 'more than one way on').toEqual(['Look closer']);
+  expect(acts(), 'more than one way on').toEqual(['See the one it connects to']);
   expect(vi.mocked(fetchCloseSaves), 'the bubble asked for a list of near saves').not.toHaveBeenCalled();
   await settle(500, 4); // five seconds on
   expect(bubble(), 'it went with the whispers, at four seconds').toBe(REACTION);
@@ -274,14 +277,15 @@ it('says plainly that nothing is like this yet, once nothing is still being writ
 /* WAKA'S THOUGHT IS HEARD (2026-12-28). The check comes back in two seconds
    with no earlier save; the thought is still being written. It used to say
    "Nothing like this yet" then and stop asking. */
-it('keeps its lights while the thought is written, with nothing drawn, and then says the thought', async () => {
+it('keeps asking while the thought is written, says no more than "Saved" meanwhile, and then says the thought', async () => {
   vi.mocked(fetchSaveReaction).mockReset().mockResolvedValueOnce({ phase: 'pending', candidates: [] }).mockResolvedValueOnce({ phase: 'pending', candidates: [] })
     .mockResolvedValue({ phase: 'ready', outcome: 'first_of_kind', link: null, thought: 'Maybe the glue taught you more than the chair.', ask: null });
   world = await mountWorld(FACTS); await settle();
   await saveWords('Glued the chair myself.');
   await settle(50, 6);
   expect(bubble()).toBe('Saved');
-  expect(world.container.querySelector('.jar-char-bubble-thinking'), 'nothing says a thought is coming').not.toBeNull();
+  /* 2026-12-28: there is nothing to compare it with, so it does not say it is looking */
+  expect(world.container.querySelector('.jar-char-bubble-thinking'), 'lights over nothing').toBeNull();
   bare();
   await settle(400, 6);
   expect(bubble()).toBe('Maybe the glue taught you more than the chair.');
@@ -317,7 +321,7 @@ it('says of the first-of-its-kind save come back to one line in the promise\'s w
   await saveWords('Glued the chair myself.');
   await settle(50, 6);
   expect(bubble()).toBe('Something connects to this one now.');
-  bare(); expect(acts()).toEqual(['Look closer']);
+  bare(); expect(acts()).toEqual(['See the one it connects to']);
   expect(vi.mocked(markReactionSaid).mock.calls.map(call => call[0])).toEqual(['new-save']);
   await openPage();
   expect(together()).toEqual(['kept', 'new-save']);
@@ -336,7 +340,7 @@ it('keeps the why as the one line when the promise kept has one, and says an ord
   await settle(50, 6);
   /* "Saved" over another save read as if that one had just been saved (2026-12-28). */
   expect(bubble()).toBe('This one came to mind.');
-  bare(); expect(acts()).toEqual(['Look closer']);
+  bare(); expect(acts()).toEqual(['See the one it connects to']);
 });
 
 /* WRITTEN AGAIN ON ANOTHER DAY: one sentence with the day, and the way to that
@@ -387,13 +391,16 @@ it('says the thought about a save made while an early guess stands, with a patte
   } finally { vi.mocked(listClaims).mockResolvedValue({ claims: [], more: false }); vi.mocked(fetchHunch).mockResolvedValue(null); }
 });
 
-it('a thought with a next question of its own offers that question, never a bare chat', async () => {
+/* 2026-12-28, founder, of a question with the same question reworded under it:
+   "저걸 왜 눌러야 되는지 사실 감이 안 잡히거든". The row says what the press gives;
+   their question is still what it says. */
+it('a thought with a next question of its own offers more, and the press says that question', async () => {
   const thought = 'A mended chair says someone stayed.', asks = ['What did I stay for this year?', 'What would I mend next?'];
   vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'ready', outcome: null, link: null, thought, asks, ask: null });
   world = await mountWorld(FACTS); await settle();
   await saveWords('Glued the chair myself.');
   await settle(50, 6);
-  expect([...world.container.querySelectorAll('.jar-char-bubble-act')].map(act => act.textContent)).toEqual([asks[0]]);
+  expect([...world.container.querySelectorAll('.jar-char-bubble-act')].map(act => act.textContent)).toEqual(['Tell me more']);
   vi.mocked(prepareConversationOpening).mockReturnValue(new Promise(() => {}));
   await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click());
   await settle(50, 2);
@@ -405,8 +412,10 @@ it('a thought with a next question of its own offers that question, never a bare
 /* THE LIGHTS SAY WHAT THEY ARE DOING (the same day: "the light should make
    clear what its trying to do"): once there are earlier saves to go through,
    the three lights. The looking ends in a save: here the nearest one alone,
-   because no line stood. 2026-12-28: the saves it goes through are not drawn. */
-it('has three lights and nothing else while it goes through earlier saves, and ends in the nearest one', async () => {
+   because no line stood. 2026-12-28: the saves it goes through are not drawn,
+   and the reason is said, in the bubble's one ink ("뭘 위한 과정인지가 너무 뭐가
+   없어서"). */
+it('says what it is looking for over three lights while it goes through earlier saves, and ends in the nearest one', async () => {
   vi.mocked(fetchSaveReaction).mockReset()
     .mockResolvedValueOnce({ phase: 'pending' }).mockResolvedValueOnce({ phase: 'pending', candidates: [EARLIER, OTHER] })
     .mockResolvedValueOnce({ phase: 'pending', candidates: [EARLIER, OTHER] }).mockResolvedValue(linked(null));
@@ -415,10 +424,12 @@ it('has three lights and nothing else while it goes through earlier saves, and e
   await settle(10, 1);
   expect(world.container.querySelector('.jar-char-bubble-thinking'), 'lights before anything to look through').toBeNull();
   await settle(100, 5); // the second look: there are saves to go through
-  expect(said()).toBe('Saved');
-  // The wait is drawn as light; its words are for a screen reader only (2026-12-22, "so ugly").
+  expect(said()).toBe('Saved.\nLet me see what it connects to.');
+  /* one sentence in one voice, heard as it is read; never a second, greyer line (2026-12-22, "so ugly") */
+  expect(world.container.querySelectorAll('.jar-char-bubble .jar-char-bubble-body > *')).toHaveLength(2);
+  expect(world.container.querySelector('.jar-char-bubble-reading')?.getAttribute('role')).toBe('status');
   expect(world.container.querySelectorAll('.jar-char-bubble-thinking .chat-thinking-dots i')).toHaveLength(3);
-  expect(world.container.querySelector('.jar-char-bubble-thinking .sr-only')?.textContent).toBe('Looking through what you saved');
+  expect(world.container.querySelector('.jar-char-bubble-thinking')?.getAttribute('aria-hidden')).toBe('true');
   bare();
   expect(acts()).toEqual([]);
   await settle(400, 6);
@@ -489,10 +500,10 @@ it('holds a screenshot on "Saved" while its line is coming, then says the line w
   world = await mountWorld(FACTS); await settle();
   await saveWords('SCREENSHOT');
   await settle(400, 6); // more than three seconds on: a worded save would have stopped looking
-  expect(bubble(), 'the picture\'s raw words stood in for its reaction').toBe('Saved');
+  expect(bubble(), 'the picture\'s raw words stood in for its reaction').toBe('Saved.\nLet me read it first.');
   await settle(500, 8); // about seven seconds on
   expect(bubble()).toBe(SHOT_REACTION);
-  expect(acts()).toEqual(['Look closer']);
+  expect(acts()).toEqual(['See the one it connects to']);
 });
 
 /* "none" means none is coming (its job ended without a line): it stops
@@ -514,9 +525,10 @@ it('stops looking after twenty seconds and stays "Saved", without the screenshot
   world = await mountWorld(FACTS); await settle();
   await saveWords('SCREENSHOT');
   await settle(500, 12); // six seconds on: still looking
-  expect(bubble()).toBe('Saved');
+  expect(bubble()).toBe('Saved.\nLet me read it first.');
   await settle(500, 32); // twenty-two seconds on: it gave up
   expect(world.container.querySelector('.jar-char-bubble-thinking')).toBeNull();
+  expect(bubble()).not.toContain('read it first');
   expect(world.container.querySelector('.jar-char-bubble')?.textContent ?? '').not.toContain('Rent a studio');
   const looked = vi.mocked(fetchSaveReaction).mock.calls.length;
   await settle(500, 6);
@@ -543,7 +555,7 @@ it('shows a link that landed after they left, once, on the next visit home, as t
   vi.mocked(fetchUnsaidReaction).mockResolvedValueOnce(LATE).mockResolvedValue(null);
   world = await mountWorld(FACTS); await settle();
   expect(bubble(), 'the late line was not said on the visit home').toBe(LATE_LINE);
-  bare(); expect(acts(), 'there is no way to the earlier one').toEqual(['Look closer']);
+  bare(); expect(acts(), 'there is no way to the earlier one').toEqual(['See the one it connects to']);
   expect(vi.mocked(markReactionSaid).mock.calls.map(call => call[0]), 'it was not marked said').toEqual([LATE.inspirationId]);
   expect(vi.mocked(fetchSaveReaction), 'it asked again for a line it already had').not.toHaveBeenCalled();
   await settle(500, 44); // twenty two seconds on: it passed, like every line said over the bubble

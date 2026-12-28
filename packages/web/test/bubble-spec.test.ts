@@ -144,6 +144,7 @@ describe("every speech bubble reads one shared spec", () => {
         const value = decl(r.body, prop);
         if (value === undefined) continue;
         if (prop === "width" && value === "max-content") continue; // shrink to content
+        if (prop === "width" && value === "var(--bubble-max)") continue; // the shared measure itself, filled: the wait after a save and its answer
         offenders.push(`${r.file}: ${r.selectors.join(", ")} { ${prop}: ${value} }`);
       }
     }

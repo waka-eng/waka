@@ -67,7 +67,7 @@ it('gives every save card its corners, padding and fill from the same tokens', (
   const cards = [
     rule(claims, '.jar-char-bubble-close-to {'),                              // under a top of mind line
     rule(claims, '.waka-list-row.waka-thread-row {'),                         // on the saves sheet and in the past chats (ONE ROW, 2026-12-26)
-    rule(claims, '.waka-saved-moment .waka-linked-save, .waka-became .waka-linked-save {'), // the week page, an opened save
+    rule(claims, '.waka-became .waka-linked-save {'), // an opened save
     rule(chat, '.chat-page[data-paper] .chat-save-card {'),                   // in a chat
   ];
   /* After a save, and under any opened line: the card on the night, its own fill (`LineSave`, 2026-12-28). */

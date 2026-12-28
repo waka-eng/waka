@@ -32,10 +32,10 @@ const cutWhere = (long: () => boolean) => {
 
 it('is the sentence and one row, and nothing else', async () => {
   const run = vi.fn();
-  await draw({ row: { label: 'Look closer', run } });
+  await draw({ row: { label: 'See where this came from', run } });
   expect([...host.children].map(child => child.className)).toEqual(['waka-reading-preview', 'jar-char-bubble-acts']);
   expect(words().textContent).toBe(SENTENCE);
-  expect([...host.querySelectorAll('button')].map(button => button.textContent)).toEqual(['Look closer']);
+  expect([...host.querySelectorAll('button')].map(button => button.textContent)).toEqual(['See where this came from']);
   expect(host.querySelector('[data-ground-save], [role="menu"], [aria-haspopup], [aria-expanded]'), 'something opens in the bubble').toBeNull();
   await act(async () => host.querySelector('button')!.click());
   expect(run).toHaveBeenCalledOnce();
@@ -44,7 +44,7 @@ it('is the sentence and one row, and nothing else', async () => {
 
 it('a press on the words does what the row does; a scroll, a hold or a selection does nothing', async () => {
   const run = vi.fn();
-  await draw({ row: { label: 'Look closer', run } });
+  await draw({ row: { label: 'See where this came from', run } });
   await act(async () => { for (const kind of ['pointerdown', 'pointerup', 'contextmenu']) words().dispatchEvent(new MouseEvent(kind, { bubbles: true, cancelable: true })); });
   expect(run).not.toHaveBeenCalled();
   window.getSelection()!.selectAllChildren(words());
@@ -59,7 +59,7 @@ it('says a row that opens a chat is one, in the language of its words', async ()
   await draw({ row: { label: '그 저녁에 뭘 하고 싶어요?', run: () => undefined, chat: true } });
   const row = host.querySelector('button')!;
   expect([row.dataset.invites, row.lang]).toEqual(['chat', 'ko']);
-  await draw({ row: { label: 'Look closer', run: () => undefined } });
+  await draw({ row: { label: 'See where this came from', run: () => undefined } });
   expect(host.querySelector('button')!.dataset.invites).toBeUndefined();
 });
 
@@ -93,8 +93,8 @@ it('a sentence cut at rest with no row of its own has one that opens the whole o
   await press(words());
   expect(onWhole).toHaveBeenCalledOnce();
   /* its own row leads to the page, where it is whole */
-  await draw({ onWhole, row: { label: 'Look closer', run: () => undefined } });
-  expect([...host.querySelectorAll('button')].map(button => button.textContent)).toEqual(['Look closer']);
+  await draw({ onWhole, row: { label: 'See where this came from', run: () => undefined } });
+  expect([...host.querySelectorAll('button')].map(button => button.textContent)).toEqual(['See where this came from']);
 });
 
 const sheet = async () => {

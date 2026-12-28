@@ -1,27 +1,29 @@
 // @vitest-environment jsdom
 /**
- * THE PROMISE KEPT, on the week page and never on an opened save (founder,
- * 2026-12-26: "i dont want to kill those expectations and anticipation with
- * nothing found every time").
+ * THE PROMISE KEPT IS A MOMENT, NOT A MARK (founder, 2026-12-26: "i dont want
+ * to kill those expectations and anticipation with nothing found every time").
  *
- * A save that was the first of its kind was told it would be kept close.
- * When a later save links back to it, the moment after that save shows the
- * earlier save lit, with the one line that answers the promise when no why
- * stands, in both languages. The moment reports what it came to once, so the
- * server keeps it on the save. An opened save (`SaveBecame`) shows the same
- * link as an ordinary earlier save: the payoff is a moment, not a mark.
+ * A save that was the first of its kind was told it would be kept close. When
+ * a later save links back to it, home's bubble says so once
+ * (`kept-bubble.test.tsx`). An opened save (`SaveBecame`) shows the same link
+ * as an ordinary earlier save, and reports nothing.
+ *
+ * 2026-12-28: the week page's own version of the moment (`SavedMoment`, the
+ * earlier saves passing under the lights) had no page left that drew it, and
+ * went with its three cases; home's bubble carries them. What an opened save
+ * waits in says what for, in home's words.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6). The HTTP calls only, in `lib/api`: the
  * reaction read, the two reports (`markReactionSaid`, `markLinkOpened`) and
  * the reads an opened save makes; `lib/api/cohorts` answers that the person
- * is in no cohort. What is under test is what the components draw and which
- * reports they send. Words mix Korean and English.
+ * is in no cohort. `lib/use-save-drawing` says a drawing is on its way or not.
+ * What is under test is what the component draws and which reports it sends. Words mix Korean and English.
  */
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { SaveBecame, SavedMoment } from "../src/components/SaveBecame";
+import { SaveBecame } from "../src/components/SaveBecame";
 import { fetchSaveReaction, markReactionSaid, type SaveReaction } from "../src/lib/api";
 
 vi.mock("../src/lib/api", async (importOriginal) => ({
@@ -37,6 +39,9 @@ vi.mock("../src/lib/api/cohorts", async (importOriginal) => ({
   getWhoElse: async () => [],
 }));
 
+const DRAWING = vi.hoisted(() => ({ making: false }));
+vi.mock("../src/lib/use-save-drawing", () => ({ useSaveDrawing: () => ({ drawing: null, making: DRAWING.making, coming: DRAWING.making }) }));
+
 const FIRST = { id: "first", words: "작은 팀이 더 빨리 배운다, small teams", photoId: null, savedAt: new Date(Date.now() - 9 * 86_400_000).toISOString() };
 const WHY = "셋이서 만든 앱도 작은 팀도 그냥 물어보면 되는 크기예요.";
 const kept = (why: string | null): SaveReaction => ({ phase: "ready", outcome: why ? "link_with_why" : "link_only", link: { save: FIRST, why, keptPromise: true }, ask: null });
@@ -45,54 +50,44 @@ let host: HTMLDivElement, root: Root;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
-  vi.mocked(fetchSaveReaction).mockReset(); vi.mocked(markReactionSaid).mockClear();
+  vi.mocked(fetchSaveReaction).mockReset(); vi.mocked(markReactionSaid).mockClear(); DRAWING.making = false;
 });
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 const settle = async () => { for (let turn = 0; turn < 6; turn += 1) await act(async () => { await Promise.resolve(); }); };
-const moment = async (locale: "en-US" | "ko-KR", answer: SaveReaction) => {
-  vi.mocked(fetchSaveReaction).mockResolvedValue(answer);
-  await act(async () => root.render(<SavedMoment id="now" profileId="p1" locale={locale} people={[]} onStands={() => {}} />));
-  await settle();
-};
 const line = () => host.querySelector("[data-line]")?.textContent ?? null;
 const row = () => host.querySelector("[data-linked-save]");
-
-it("shows the save that was kept close lit, with the one line that answers the promise, in both languages", async () => {
-  await moment("ko-KR", kept(null));
-  expect(line()).toBe("전에 저장한 이것과 이어져요.");
-  expect(row()?.classList.contains("waka-linked-save--lit")).toBe(true);
-  expect(host.querySelectorAll("[data-linked-save]")).toHaveLength(1);
-  expect(vi.mocked(markReactionSaid).mock.calls, "what the moment came to is reported once").toEqual([["now", { profile: "p1" }]]);
-  await act(async () => root.render(<></>));
-  await moment("en-US", kept(null));
-  expect(line()).toBe("Something connects to this one now.");
-});
-
-it("with a why, the why is the only line and the light says the rest", async () => {
-  await moment("ko-KR", kept(WHY));
-  expect(host.querySelectorAll("[data-line]")).toHaveLength(1);
-  expect(line()).toBe(WHY);
-  expect(row()?.classList.contains("waka-linked-save--lit")).toBe(true);
-});
-
-it("an ordinary earlier save is not lit and gets no line, and a first of its kind is reported too", async () => {
-  await moment("ko-KR", { phase: "none", outcome: "link_only", link: { save: FIRST, why: null } });
-  expect(line()).toBeNull();
-  expect(row()?.classList.contains("waka-linked-save--lit")).toBe(false);
-  await act(async () => root.render(<></>));
-  vi.mocked(markReactionSaid).mockClear();
-  /* 2026-12-28: said once nothing is still being written, not the moment the check comes back. */
-  await moment("ko-KR", { phase: "none", outcome: "first_of_kind", link: null });
-  expect(host.querySelector("[data-first]")?.textContent).toBe("이런 건 처음이네요. 이어지는 게 생기면 알려 줄게요.");
-  expect(vi.mocked(markReactionSaid).mock.calls).toEqual([["now", { profile: "p1" }]]);
-});
 
 it("an opened save shows the same link as any earlier save: the payoff is the moment's alone", async () => {
   vi.mocked(fetchSaveReaction).mockResolvedValue(kept(null));
   await act(async () => root.render(<SaveBecame id="now" profileId="p1" locale="ko-KR" onOpen={() => {}} />));
   await settle();
   expect(row()).not.toBeNull();
-  expect(row()?.classList.contains("waka-linked-save--lit")).toBe(false);
+  expect(row()?.className).toBe("waka-list-row waka-linked-save");
   expect(line()).toBeNull();
   expect(vi.mocked(markReactionSaid)).not.toHaveBeenCalled();
+});
+
+it.each([["ko-KR", "이어지는 게 있는지 찾아볼게요."], ["en-US", "Let me see what it connects to."]] as const)("while its drawing is made, an opened save says what the lights are for, in home's words (%s)", async (locale, words) => {
+  DRAWING.making = true;
+  vi.mocked(fetchSaveReaction).mockResolvedValue({ phase: "none" });
+  await act(async () => root.render(<SaveBecame id="now" profileId="p1" locale={locale} onOpen={() => {}} pictures={{}} />));
+  await settle();
+  const waits = host.querySelector(".waka-saved-looking")!;
+  expect([waits.getAttribute("role"), waits.textContent]).toEqual(["status", words]);
+  expect(waits.querySelectorAll(".chat-thinking-dots i")).toHaveLength(3);
+  expect(waits.querySelector(".sr-only"), "the reason is for a screen reader only again").toBeNull();
+});
+
+it("its next question is never its line said again", async () => {
+  const thought = "Leaving the party before the last song, again.";
+  for (const [asks, label] of [[["Why leave the party before the last song?", "Who would I stay for?"], "Who would I stay for?"], [["Leaving a party before the last song again?"], "Tell me more"]] as const) {
+    vi.mocked(fetchSaveReaction).mockResolvedValue({ phase: "ready", thought, asks: [...asks], ask: null });
+    const pressed: string[] = [];
+    await act(async () => root.render(<SaveBecame key={label} id={label} profileId="p1" locale="en-US" onOpen={() => {}} pictures={{ ask: (_, question) => pressed.push(question) }} />));
+    await settle();
+    const next = host.querySelector<HTMLButtonElement>(".waka-drawing-ask")!;
+    expect(next.textContent).toBe(label);
+    act(() => next.click());
+    expect(pressed).toEqual([asks.find(ask => ask === label) ?? asks[0]]);
+  }
 });

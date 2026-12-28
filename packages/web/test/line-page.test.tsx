@@ -14,6 +14,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LinePage, type LineContent } from '../src/components/LinePage';
 import type { Entry } from '../src/lib/data';
 import { homeLines } from '../src/lib/home-lines';
+import en from '../src/lib/i18n/messages/en-US.json';
+import ko from '../src/lib/i18n/messages/ko-KR.json';
+import { askBeyond } from '../src/lib/same-thought';
 
 vi.mock('../src/components/ReadingDetails', () => ({ default: ({ text }: { text: string }) => <textarea readOnly value={text} /> }));
 
@@ -169,5 +172,37 @@ describe('what home says first, and what comes after', () => {
   it('with only questions, one still leads, and has no Top of Mind over it', () => {
     expect(ids([ASKS, MORE])).toEqual(['asks', ['more']]);
     expect(source('pages/Home.tsx')).toMatch(/asksOrOffers\(shownLead\.body\) \? null : <span className="jar-char-bubble-of">\{say\(.worldTopOfMind.\)\}/);
+  });
+});
+
+/* "질문도 질문인데 밑에 써 있는 그 버튼 누르는 버튼 저걸 왜 눌러야 되는지 사실 감이 안 잡히거든."
+   (founder, 2026-12-28, of a question with the same question in other words under it) */
+describe('a row says what pressing it gives', () => {
+  const home = source('pages/Home.tsx'), rows = [
+    ...home.matchAll(/<BubbleFoot row=\{[\s\S]*?\/>/g), ...home.matchAll(/ row=\{(?:entryRow|guessAsks)[\s\S]*?\/>/g),
+    ...home.matchAll(/const (?:pageRow|entryRow|goOn) = [\s\S]*?;\n/g), ...source('components/PairToFind.tsx').matchAll(/<BubbleFoot row=\{[^\n]*/g),
+    ...source('components/ReadingBubbleText.tsx').matchAll(/const shown[^\n]*/g), ...source('components/WeekSaid.tsx').matchAll(/<BubbleFoot[^\n]*|data-act="from"[^\n]*/g),
+  ].map(match => match[0]);
+  const keys = [...new Set(rows.flatMap(row => [...row.matchAll(/'(world\w+)'|"(world\w+)"/g)].map(match => (match[1] ?? match[2])!)))];
+
+  it('no row on home is a question, in either language, and none is words written for a line', () => {
+    expect(keys.sort()).toEqual(['worldKeepTalking', 'worldLineAnswer', 'worldLineMore', 'worldLineOpens', 'worldLineThen', 'worldLineTogether', 'worldLineWhole']);
+    for (const key of keys) for (const words of [en, ko] as Record<string, string>[]) expect(words[key], key).toMatch(/[^?？]$/);
+    for (const row of rows) for (const label of row.matchAll(/label: (?!string)([^,}\n]+)/g)) expect(label[1], 'a row wears words that could be another line').toMatch(/^(?:say|t)\(/);
+  });
+
+  it('the page\'s question is never its line in other words: the next one that is not, or none', () => {
+    const line = 'What if the bookshop could start without the shop?', again = 'Could the bookshop start without a shop first?', other = 'Who already asks me what to read?';
+    expect(askBeyond(line, [again, other])).toBe(other);
+    expect(askBeyond(line, [again])).toBeNull();
+    expect(askBeyond('가게 없이 추천부터 시작하면 어때요?', ['가게 없이 추천만 먼저 해 보면 어떨까?', '누가 먼저 물어볼까?'])).toBe('누가 먼저 물어볼까?');
+    expect(askBeyond(line, [line])).toBeNull(); expect(askBeyond(line, undefined)).toBeNull();
+    /* a question ABOUT its line names what the line is about, and stands */
+    for (const [said, ask] of [['You guard your evenings.', 'What are the evenings for?'], ['불을 켜 두는 사람 곁에 오래 있어요.', '나는 언제 불을 켜 두지?']]) expect(askBeyond(said!, [ask!])).toBe(ask);
+  });
+  it('every page of a line asks through that check', () => {
+    const page = home.slice(home.indexOf('const askUnder = '), home.indexOf('const openedLine = '));
+    expect(page).toMatch(/const beyond = askBeyond\(line, asks\)[\s\S]*?label: beyond \?\? say\('worldLineMore'\)/);
+    expect(page.match(/\bask: [^\n]*/g)!.filter(row => !/askUnder\(|ask: (?:said|pair\.why), turn/.test(row))).toEqual([]);
   });
 });

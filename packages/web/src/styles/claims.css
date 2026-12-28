@@ -2309,6 +2309,8 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
    left circle. REPLACED: "three places along the top" and "the composer at
    the foot" (2025-12-25), and the 2026-12-27 pass that left both. */
 .waka-cohort-week { --jar-live: var(--moon-warm); --jar-deep: var(--moon-ground); position: fixed; inset: 0; z-index: 56; display: block; box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; background: var(--bg); padding: calc(var(--sp-40) + env(safe-area-inset-top)) var(--sp-16) calc(var(--bar-bottom) + var(--bar-height) + var(--sp-48)); font-family: var(--waka-face); overflow-wrap: anywhere; overflow-x: clip; }
+/* The page a line opens (`LinePage`) has no ground of its own: the week waits under it, unseen. */
+body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden; }
 .waka-week-column { box-sizing: border-box; width: 100%; max-width: var(--bar-width); margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-24); }
 /* The bubble is as wide as the question a sitting asks (`.waka-held-asks`). */
 .waka-week-hero { margin: 0; }
@@ -2368,7 +2370,6 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 .waka-public-button:focus-visible, .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-public-button:focus-visible { text-shadow: var(--glow-lit); }
 .waka-moment-note-field { box-sizing: border-box; width: 100%; margin: 0; padding: 0; border: 0; background: none; resize: none; outline: none; color: var(--ink); font: inherit; font-size: var(--t-input); line-height: 1.6; }
 .waka-moment-note-export svg { width: var(--sp-22); height: var(--sp-22); }
-.waka-saved-moment { display: grid; gap: var(--sp-16); }
 /* The talk's note, inside its talk: the field over a copy of its words. The
    copy gives the field its height, and its marked lines give their light
    through the field. */
@@ -5130,6 +5131,14 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
   margin-top: var(--sp-8);
   opacity: 0.55;
 }
+/* THE WAIT AND WHAT ENDS IT ARE ONE BUBBLE (founder, 2026-12-28, of "Saved"
+   over three lights and two grey cards: "이 디자인도 좀 조잡한 것 같고"). It says
+   that it is saved and what it is doing, at the one size; the lights take the
+   room the answer's row will, and both are the bubble's full measure, so the
+   answer comes up where the words stood and no edge of the bubble moves. */
+.waka-kept-doing { white-space: pre-line; }
+.jar-char-bubble-body:has(> .waka-kept-doing, .jar-char-bubble-reaction) { box-sizing: border-box; width: var(--bubble-max); }
+.jar-char-bubble-thinking.waka-kept-lights { align-items: center; min-height: var(--bubble-act-h); margin: var(--sp-4) 0 calc(var(--bubble-pad-y) * -1); }
 .jar-char-bubble-of.waka-share-site {
   color: color-mix(in srgb, var(--waka-on-light) 45%, transparent);
   overflow-wrap: anywhere;
@@ -8706,31 +8715,9 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
    ink; on the week page it stands under the line in the page's ink. */
 span.waka-linked-save { cursor: default; }
 .waka-linked-save .waka-list-lead { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; text-wrap: pretty; }
-.waka-saved-moment .waka-linked-save, .waka-became .waka-linked-save { box-sizing: border-box; padding: var(--save-card-pad); min-height: var(--sp-44); justify-content: center; border-radius: var(--save-card-r); background: var(--save-card-fill); }
-.waka-saved-moment .waka-looking-save { background: none; }
-.waka-linked-save[aria-expanded="true"] .waka-list-lead { display: block; white-space: pre-wrap; }
-/* THE PROMISE KEPT (the same day; `LinkedSave`, `kept`): the earlier save
-   that was told "I'll keep it close", now come back to. The same row, lit,
-   and nothing else: on the night its words stand in full ink in the lit
-   glow; in the bubble, which is already light, the light pools behind the
-   row. It is a state, so it does not move. */
-/* The lead is clamped to two lines, which clips: it is given the glow's own
-   reach as padding, taken back as margin, so the light is never cut square. */
-.waka-linked-save--lit .waka-list-lead { color: var(--moon-warm); text-shadow: var(--glow-lit); padding: var(--sp-12); margin: calc(-1 * var(--sp-12)); }
-/* WHAT THE LIGHTS ARE DOING (the same day: "the light should make clear
-   what its trying to do"): the earlier saves WAKA is going through pass
-   under its lights, one at a time and dim, in the place the one it ends in
-   will stand, so nothing jumps when it lands. Motion explains: with reduced
-   motion there are the lights alone. */
-.waka-looking-saves { display: grid; align-self: stretch; }
-.waka-looking-save { grid-area: 1 / 1; opacity: 0; animation: waka-looking-pass 1.1s var(--ease) both; }
-/* Gone through ONCE, never in a loop: the farther ones pass, and the nearest
-   (the one a looking ends in when no line stands) comes last and stays. */
-.waka-looking-save:first-child { animation-name: waka-looking-stay; }
-@keyframes waka-looking-pass { 0%, 100% { opacity: 0; } 25%, 75% { opacity: 0.42; } }
-@keyframes waka-looking-stay { from { opacity: 0; } to { opacity: 0.42; } }
-@media (prefers-reduced-motion: reduce) { .waka-looking-saves { display: none; } }
-.waka-saved-looking { display: flex; color: var(--moon-warm); min-height: var(--sp-16); align-items: center; }
+.waka-became .waka-linked-save { box-sizing: border-box; padding: var(--save-card-pad); min-height: var(--sp-44); justify-content: center; border-radius: var(--save-card-r); background: var(--save-card-fill); }
+/* What it is doing, and its lights under that (`SaveBecame`). */
+.waka-saved-looking > .chat-thinking-dots { margin-top: var(--sp-12); color: var(--moon-warm); }
 /* ═══ ONE WAITING: THREE LIGHTS, DRAWN ONCE (2026-12-26) ═══════════════════
    Founder: "Placement should also optimize for simplicity and beauty and
    consistent across entire experience." The lights were drawn in the chat's
