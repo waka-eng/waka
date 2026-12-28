@@ -23,13 +23,14 @@ const bundle = Object.fromEntries([
   chunk('assets/Welcome.js', '/x/src/components/onboarding/Welcome.tsx', ['assets/index.js']),
   chunk('assets/both.js', null),
 ].map((one) => [one.fileName, one]));
-const page = '<html><head><meta charset="utf-8"><script type="module" src="/assets/index.js"></script><link rel="modulepreload" href="/assets/shared.js"><link rel="stylesheet" href="/assets/index.css"></head><body></body></html>';
+const page = '<html><head><meta charset="utf-8"><script type="module" src="/assets/index.js"></script><link rel="modulepreload" href="/assets/shared.js"><link rel="preload" as="font" href="/a"><link rel="preload" as="font" href="/b"><link rel="preload" as="font" href="/c"><link rel="preload" as="font" href="/d"><link rel="stylesheet" href="/assets/index.css"></head><body></body></html>';
 const build = (all: object = bundle) => (pagesAhead().transformIndexHtml as unknown as { handler: (html: string, ctx: { bundle: object }) => string }).handler(page, { bundle: all });
 const known = JSON.stringify({ account: { id: 'a', onboardingCompletedAt: '2026-12-01' }, profile: { id: 'p' } });
-const asked = (pathname: string, viewer: string | null) => {
-  const script = /<script>([\s\S]*?)<\/script>/.exec(build())![1]!, links: Array<{ rel: string; href: string }> = [];
+const asked = (pathname: string, viewer: string | null, landed = 3) => {
+  const script = /<script>([\s\S]*?)<\/script>/.exec(build())![1]!, links: Array<{ rel: string; href: string }> = [], heard = new Set<(event: object) => void>();
   runInNewContext(script, { location: { pathname }, localStorage: { getItem: (key: string) => (key === VIEWER_KEY ? viewer : null) },
-    document: { createElement: () => ({}), head: { appendChild: (link: never) => links.push(link) } }, JSON });
+    document: { addEventListener: (_name: string, hear: () => void) => heard.add(hear), removeEventListener: (_name: string, hear: () => void) => heard.delete(hear), createElement: () => ({}), head: { appendChild: (link: never) => links.push(link) } }, JSON });
+  for (let at = 0; at < landed; at++) for (const hear of [...heard]) hear({ target: { tagName: 'LINK' } });
   return links.map((link) => `${link.rel} ${link.href}`);
 };
 
@@ -44,6 +45,12 @@ it('names only the page being opened', () => {
 it('asks for nothing when what the device holds cannot be read, or nobody finished signing up', () => {
   expect(asked('/', '{')).toEqual([]);
   expect(asked('/', JSON.stringify({ account: { id: 'a', onboardingCompletedAt: null } }))).toEqual([]);
+});
+it('asks as the document’s own last files land, not among the first and not after them', () => {
+  /* six files named here, the last four still on their way at the second */
+  expect(asked('/', known, 1)).toEqual([]);
+  expect(asked('/', known, 2)).toHaveLength(3);
+  expect(asked('/', known, 6)).toHaveLength(3); // once
 });
 it('stands before the first stylesheet, which would hold it back', () => {
   const html = build();
