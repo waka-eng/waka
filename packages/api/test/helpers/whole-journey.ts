@@ -34,8 +34,9 @@ export const JOURNEY_SPENDS = {
   "a principle run, if any": { distillPrinciples: [0, 1], assessPrincipleGrounding: [0, 1], judgePrincipleRelation: [0, 3] },
   "a hunch, if any": { writeHunch: [0, 1] },
   /* What the person might ask next under each of home's lines (OPENING_LINES,
-     3), each with one repair, written once a line (2026-12-28). */
-  "the next questions, if any": { askNextQuestions: [0, 7] },
+     3), each with one repair, and under a new save's reaction; and once,
+     with no repair, under a new early guess (2026-12-28). */
+  "the next questions, if any": { askNextQuestions: [0, 8] },
   "a reply": { answerConversation: [1, 2] },
 } as const satisfies Record<string, JourneyCalls>;
 export type JourneySpend = keyof typeof JOURNEY_SPENDS;

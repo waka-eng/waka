@@ -227,10 +227,10 @@ it('a member who says no, or erases their account, takes the step with them; the
   expect((await appFor(people[1]!).request(`/api/groups/${cohort.id}/pod-yes`, del)).status).toBe(204);
   let [left] = await t.sql`SELECT count(*)::int AS n FROM pod_steps`;
   expect(left!.n).toBe(0);
-  expect((await standing(people[0]!, cohort.id)).pod!.step).toBeNull();
 
-  /* written again for the three who remain, then one erases their account */
-  expect(await (await steps(organizer, cohort.id)).json()).toEqual({ asked: 1 });
+  /* written again for the three who remain when one of them looks, then one erases their account */
+  expect((await standing(people[0]!, cohort.id)).pod!.step).not.toBeNull();
+  expect(await (await steps(organizer, cohort.id)).json()).toEqual({ asked: 0 });
   expect(drained.at(-1)).toEqual({ written: 1, skipped: 0 });
   const [account] = await t.sql`SELECT account_id FROM profiles WHERE id = ${people[2]!.profileId}`;
   await eraseAccount(account!.account_id as string, { db: t.db as never, deleteAttachmentObjects: async () => {} });
@@ -247,6 +247,38 @@ it('asking queues one job per cohort under the organizer; asking again while it 
   expect(given).toHaveLength(0);
 });
 
+
+it('a step lost before it is answered is written again for those who stay, once, when one of them looks', async () => {
+  const { organizer, cohort, people, shared } = await seatedFour();
+  const looks = (person: Person) => standing(person, cohort.id);
+  /* never asked for: looking asks nothing */
+  expect((await looks(people[0]!)).pod!.step).toBeNull();
+  expect(drained).toHaveLength(0);
+  await steps(organizer, cohort.id);
+
+  /* one leaves the cohort, whose save it quoted */
+  expect((await appFor(people[3]!).request(`/api/groups/${cohort.id}/leave`, json({}))).status).toBeLessThan(300);
+  expect((await t.sql`SELECT count(*)::int AS n FROM pod_steps`)[0]!.n).toBe(0);
+  expect((await looks(people[0]!)).pod!.step).not.toBeNull();
+  expect(given.at(-1)!.saves.map((one) => one.id)).not.toContain(shared[3]);
+  expect(drained).toHaveLength(2);
+
+  /* a save it quotes is taken out; this time the writer has nothing the pod could share, and is not asked at every look */
+  oneMember = true;
+  const quoted = (await t.sql`SELECT inspiration_ids FROM pod_steps`)[0]!.inspiration_ids as string[];
+  const owner = people[shared.indexOf(quoted[0]!)]!;
+  expect((await appFor(owner).request(`/api/inspirations/${quoted[0]}/groups/${cohort.id}`, del)).status).toBeLessThan(300);
+  for (const person of [people[0]!, people[1]!, people[0]!]) expect((await looks(person)).pod!.step).toBeNull();
+  expect(drained).toHaveLength(3);
+  oneMember = false;
+
+  /* answered, then lost: it was theirs, and it is not replaced */
+  await steps(organizer, cohort.id);
+  expect((await appFor(people[0]!).request(`/api/groups/${cohort.id}/pod-step/answer`, put({ answer: 'done' }))).status).toBe(200);
+  await t.sql`DELETE FROM pod_steps`;
+  expect((await looks(people[1]!)).pod!.step).toBeNull();
+  expect(drained).toHaveLength(4);
+});
 
 it('we met today: the pod\'s, by any member, once a day, taken back by a press, and it is what the week-four measure counts', async () => {
   const { organizer, cohort, people } = await seatedFour();

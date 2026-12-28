@@ -16,6 +16,7 @@ import { hunches, inspirations, profiles, saveReactions, signalEvidence, signals
 import type { getDb } from './db.js';
 import { hasSaveMaterial, loadSaveMaterials, renderSaveMaterial } from './save-material.js';
 import { isSupportedLocale } from './locales.js';
+import { draftHunchOpening, openingSubjectHash, readStandingOpenings, standingChatFor, writeHunchOpening, type OpenerWork } from './chat-openings.js';
 import type { HunchInput, ModelProvider } from './model-provider.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -134,8 +135,10 @@ export async function loadHunchInput(db: Pick<Db, 'select'>, profileId: string):
  * keeps one pending hunch even when two writers overlap (a reclaimed lease,
  * a direct caller).
  */
-export async function writeHunchForProfile(db: Db, provider: Pick<ModelProvider, 'writeHunch'>, input: {
+export async function writeHunchForProfile(db: Db, provider: Pick<ModelProvider, 'writeHunch' | 'askNextQuestions'>, input: {
   profileId: string; beforeCommit?: (tx: Tx) => Promise<void>;
+  /** What the guess's next questions are written from (`conversation-replies.ts`); without it the guess stands alone. */
+  openerWork?: OpenerWork;
 }): Promise<'written' | 'skipped'> {
   if (!provider.writeHunch) return 'skipped';
   /* the backstop: a job queued for a first visit (by any path) writes nothing */
@@ -149,6 +152,7 @@ export async function writeHunchForProfile(db: Db, provider: Pick<ModelProvider,
   /* Several thoughts in one call, the best marked first (`parseHunchDrafts`,
      2026-12-28); when even that one is under the bar there is no guess. */
   if (result.belowBar) return 'skipped';
+  const opening = input.openerWork ? await draftHunchOpening(db, input.profileId, { body: result.hunch, inspirationIds: result.inspirationIds }, { provider, openerWork: input.openerWork }) : null;
   return db.transaction(async (tx) => {
     await lockProfileHunches(tx, input.profileId);
     await input.beforeCommit?.(tx);
@@ -164,19 +168,25 @@ export async function writeHunchForProfile(db: Db, provider: Pick<ModelProvider,
     await tx.update(hunches).set({ status: 'replaced', updatedAt: sql`now()` })
       .where(and(eq(hunches.profileId, input.profileId), eq(hunches.status, 'pending')));
     await tx.insert(hunches).values({ profileId: input.profileId, body: result.hunch, inspirationIds: result.inspirationIds });
+    await writeHunchOpening(tx, input.profileId, opening);
     return 'written';
   });
 }
 
-export type HunchView = { id: string; body: string; inspirationIds: string[]; status: 'pending' | 'affirmed' | 'declined' };
+export type HunchView = { id: string; body: string; inspirationIds: string[]; status: 'pending' | 'affirmed' | 'declined';
+  /** The person's next questions, written ahead with it; and the chat that already stands on it. */
+  asks: string[]; chatId: string | null };
 
 /** The hunch the creature says now: the newest pending one, while no reading is live. */
-export async function readCurrentHunch(db: Pick<Db, 'select'>, profileId: string): Promise<HunchView | null> {
+export async function readCurrentHunch(db: Pick<Db, 'select' | 'execute'>, profileId: string): Promise<HunchView | null> {
   if (await hasLiveReading(db, profileId)) return null;
   const [row] = await db.select({ id: hunches.id, body: hunches.body, inspirationIds: hunches.inspirationIds, status: hunches.status })
     .from(hunches).where(and(eq(hunches.profileId, profileId), eq(hunches.status, 'pending')))
     .orderBy(desc(hunches.createdAt)).limit(1);
-  return row ? { ...row, status: 'pending' } : null;
+  if (!row) return null;
+  const [opening] = await readStandingOpenings(db, profileId, [openingSubjectHash('hunch', '', row.body)]);
+  const chats = await standingChatFor(db, profileId, [{ kind: 'hunch', id: row.id, text: row.body }]);
+  return { ...row, status: 'pending', asks: opening?.asks ?? [], chatId: chats.get(row.id) ?? null };
 }
 
 /** Signals resting on the cited saves, for Yes to affirm. */

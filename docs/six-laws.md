@@ -3249,6 +3249,34 @@ have was the slow one. They are answered while the reaction is being read.
 Adds to "answered the moment it is pressed" (the same day). Held by
 `chat-openings.db.test.ts`.
 
+2026-12-28, the first thing WAKA says to someone new (law 12). The founder:
+"모든 곳에서 사용자에게 떠넘기기보단 사용자가 더 좋은 질문과 생각과 행동 중 뭐 하나라도 할 수
+있게 계속 도와줘". Before there is a top of mind home says one early guess, and
+it asked only to be marked: "Yes" or "Not quite". It now has the shape of every
+other line: the sentence, the person's next question with its answer ready, and
+⋯ for what it came from and "Not quite". A new chat opens on it too.
+REPLACED: Yes and Not quite at the foot of a guess (2026-11-26), and the thanks
+a Yes was answered with. Held by `hunch-bubble.test.tsx`,
+`home-line-alone.test.tsx` and `chat-openings.db.test.ts`.
+
+**2026-12-28, a founder meeting, of the moment after a save:** "저장하자마자
+갑자기 막 애니메이션 나오면서 이거랑 이거랑 이런 이런 연결점이 있어요." *Law 12 (and
+Law 5: one material).* The bubble said why two saves connect while one of the
+two had just left the screen. Now both stand under the sentence as the cards
+every line's saves are (`SavesMeet`): the shared words light in the new one, a
+light crosses to the earlier one and its words light where it lands. Once,
+because the person saved something. The server had been sending which words
+since 2026-12-27; nothing drew them. The same words are lit on an opened
+save's earlier one.
+REPLACES 2026-12-14 ("instead of rereading what I say…": the new save's words
+are never shown back) for the pair only: alone they were an echo, beside the
+save they meet they are half of what is said. Still never in the sentence, and
+never when nothing was found. Not chosen, drawn first: both saves inside the
+bubble (three texts in one box), and the two adrift in the night over the
+sentence (a layout nothing else here has).
+**Left different on purpose:** the week page after a talk, where the new save's
+words are not on the page yet; it lights the earlier one's words only.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

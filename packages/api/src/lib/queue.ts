@@ -1080,6 +1080,28 @@ async function wakeBackgroundWorker(wakes: BackgroundJobWakeReference[] = []): P
   }
 }
 
+/**
+ * SOMEONE IS OPENING A CHAT: START THE WORKER BEFORE THEY ASK (2026-12-28).
+ *
+ * After a quiet spell the first reply also waited for a container to start and
+ * for its code to load. That can happen while the person is still reading or
+ * typing. The worker is asked to load and return (`mode: 'warm'`): it claims
+ * nothing, calls no model and writes nothing. At most once in WARM_EVERY_MS
+ * from one API container. A failure is silence: the reply then starts as before.
+ */
+const WARM_EVERY_MS = 4 * 60_000;
+let warmedAt = 0;
+export async function warmReplyWorker(now = Date.now()): Promise<void> {
+  const functionName = process.env.WAKA_BACKGROUND_WORKER_FUNCTION;
+  if (!functionName || isBackgroundWorkerProcess() || now - warmedAt < WARM_EVERY_MS) return;
+  warmedAt = now;
+  try {
+    const { InvokeCommand, LambdaClient } = await import("@aws-sdk/client-lambda");
+    lambdaClient ??= new LambdaClient({});
+    await lambdaClient.send(new InvokeCommand({ FunctionName: functionName, InvocationType: "Event", Payload: new TextEncoder().encode('{"mode":"warm"}') }));
+  } catch { /* Only speed was at stake. */ }
+}
+
 /** Reused across invocations of a warm container. */
 let lambdaClient: import("@aws-sdk/client-lambda").LambdaClient | null = null;
 
@@ -1501,7 +1523,8 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
       }
       if ((job.payload as Record<string, unknown> | null)?.burst !== true) return dropPoisonPayload(job);
       const provider = await getDefaultModelProvider();
-      await writeHunchForProfile(getDb(), provider, { profileId: job.profileId,
+      const { openerWork } = await import('./conversation-replies.js');
+      await writeHunchForProfile(getDb(), provider, { profileId: job.profileId, openerWork,
         beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true) });
       return;
     }

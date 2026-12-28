@@ -15,9 +15,9 @@ import { firstPhoto, leadPicture, onlyAttachments } from '../components/SavedPho
 import { BubbleMore } from '../components/BubbleMore';
 import { GroundSaves, LineSaves, type GroundSaveCard } from '../components/GroundSaves';
 import { anyLit } from '../lib/lit-words';
-import { useLineOpen } from '../lib/use-line-open';
+import { useLineOpen, useClearBelow } from '../lib/use-line-open';
 import { otherWords } from '../lib/other-words';
-import { useHeldLead, useLeadGlow } from '../lib/held-lead';
+import { LEAD_AWAY_MS, useHeldLead, useLeadGlow } from '../lib/held-lead';
 /**
  * WAKA — the world. Home, at `/`.
  *
@@ -156,7 +156,7 @@ import { canKeep, KEEP_FILE_LIMIT, whyNotKept, type KeepReadiness } from "../lib
 import { dictationAvailable, useDictation } from "../lib/use-dictation";
 import { useImageWords } from "../lib/use-image-words";
 import { bubbleStayMs, momentSettled, reactionLooks, savedMoment, type SavedMoment } from "../lib/kept-bubble";
-import { LinkedSave, LookingSaves } from "../components/LinkedSave";
+import { SavesMeet } from "../components/SavesMeet";
 import { PrinciplesOverlay, PrinciplesAsterisk } from "../components/PrinciplesOverlay";
 import { useOpenClaimsLink } from "../lib/open-claims-link";
 import { InspirationReviewCard } from "../components/InspirationReviewCard";
@@ -2169,7 +2169,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      stands struck through while it rethinks, and the new hunch takes its
      place. Written by the server after a save, so home asks again for a
      little while after each save and each answer. */
-  const [hunchStep, setHunchStep] = useState<null | { phase: 'asking' | 'thinking' | 'thanks'; old: string }>(null);
+  const [hunchStep, setHunchStep] = useState<null | { phase: 'asking' | 'thinking'; old: string }>(null);
   const hunchProfile = !standingAsAgent && !offline && storageScope ? storageScope.profileId : null;
   const hunchPolls = useRef(0);
   /** The first ask for a hunch has answered (or failed): until then the day
@@ -2229,18 +2229,6 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const hunchRef = useRef(hunch); hunchRef.current = hunch;
   /* A reading arriving ends the hunch: the reading is what the creature says. */
   useEffect(() => { if (lead) { hunchPolls.current += 1; setHunch(null); setHunchStep(null); } }, [lead]);
-  const answerHunchYes = useCallback(() => {
-    const current = hunchRef.current;
-    if (!current || !hunchProfile) return;
-    setHunchStep({ phase: 'thanks', old: current.body });
-    /* the person answered: what it says back wells up */
-    breathe();
-    void answerHunch(current.id, { answer: 'yes' }, { profile: hunchProfile }).catch(() => setHunchStep(null));
-    for (let at = 4_000; at <= 60_000; at += 4_000) window.setTimeout(() => {
-      readingNeedsLatestRef.current = true; verifyReadingRef.current(true);
-    }, at);
-    window.setTimeout(() => { if (hunchRef.current?.id === current.id) { setHunch(null); setHunchStep(null); } }, 62_000);
-  }, [hunchProfile, breathe]);
   const sendHunchCorrection = useCallback((text: string) => {
     const current = hunchRef.current;
     if (!current || !hunchProfile) return;
@@ -3454,7 +3442,6 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     firstReadWasComing.current = firstReadComing;
   }, [firstReadComing, loadPersonalReading, absorbBoard]);
 
-const AWAY_LONG_ENOUGH_MS = 30_000;
 /** How long a card's Try again may wait before it is a failed read again. */
 const RETRY_READ_LIMIT_MS = 20_000;
   useEffect(() => {
@@ -3466,7 +3453,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       }
       const away = hiddenAt === null ? 0 : Date.now() - hiddenAt;
       hiddenAt = null;
-      if (away < AWAY_LONG_ENOUGH_MS) return;
+      if (away < LEAD_AWAY_MS) return;
       /* the fixture has no server to ask, and a signed-out visitor has no
          business making three requests that will all 401 */
       if (offlineRef.current) return;
@@ -3484,9 +3471,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
         }),
         readSkyRef.current(),
       ]);
-      // Recheck the displayed artifact, not a newer headline behind an open
-      // composer. A pending save offers its completed reading explicitly.
-      if (latestReadingRef.current) verifyReadingRef.current(false);
+      /* THE NEWEST READING, not another look at the one on screen: a tab left
+         open kept yesterday's line until a reload (2026-12-28). `useHeldLead`
+         decides whether it may take its place. Behind an open composer nothing
+         is replaced, and a pending save offers its own reading explicitly. */
+      if (latestReadingRef.current) {
+        if (!sourceProcessingActiveRef.current && !isEditableTarget(document.activeElement)) readingNeedsLatestRef.current = true;
+        verifyReadingRef.current(false);
+      }
       else if (!sourceProcessingActiveRef.current && !isEditableTarget(document.activeElement)) {
         void loadPersonalReading().then((tom) => {
           if (!sourceProcessingActiveRef.current && !isEditableTarget(document.activeElement)) absorbBoard(tom);
@@ -6526,7 +6518,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
        has opened (`lib/opening-ahead.ts`, 2026-12-27). */
     const scope = chatScopeRef.current;
     const from = opener.selection?.source;
-    if (from && from.kind !== 'principle' && !from.question && !from.reaction && scope && navigator.onLine !== false) askAhead(scope.profileId, opener.selection!);
+    if (from && from.kind !== 'principle' && !from.question && !from.reaction && !from.hunch && scope && navigator.onLine !== false) askAhead(scope.profileId, opener.selection!);
     setRecentInspiration(null);
     setOpenerTurn(turn => turn + 1);
     viewNavigationRef.current.write({ ...EMPTY_VIEW, wallId: atWallRef.current.kind === 'agent' ? atWallRef.current.id : null, conversationId: 'new', ...(principleId ? { principleId } : {}) });
@@ -8273,11 +8265,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const from = Math.floor(Date.now() / 86_400_000) % principles.length;
     return [...principles.slice(from), ...principles.slice(0, from)].find(row => !passedOver.current.has(row.id)); };
   const openNewChat = () => { const next = offline ? undefined : freshEntries()[0]; if (next) { chatOnEntry(next, undefined, true); return; }
+    /* Before there is a reading, the early guess is what WAKA brings. */
+    if (!offline && !standingAsAgent && !lead && hunch?.asks?.length && !hunchChat && !passedOver.current.has(hunch.body)) { chatOnHunch(hunch, undefined, true); return; }
     const own = offline ? undefined : freshPrinciple();
     if (own) { passedOver.current.add(own.id); chatOn({}, own.id); } else openTalk(null); };
   const leadGlows = useLeadGlow(storageScope?.profileId ?? null, shownLead && !standingAsAgent ? shownLead.body : null, !leadAway);
   /** An early guess stands alone too; a press on it opens its saves in place (2026-12-27). */
-  const hunchLine = useRef<HTMLSpanElement>(null);
   const openGroundSave = (id: string) => { const nav = viewNavigationRef.current;
     nav.write({ ...(nav.view ?? EMPTY_VIEW), open: 'saves', note: id, compose: false, conversationId: null }); };
   /* AN EARLY GUESS RESTS ON SAVES TOO: the one or two the hunch names, from
@@ -8290,7 +8283,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
       words: onlyAttachments(row.preview, row.attachments) ? picture?.line ?? (picture ? '' : shownPreview(locale, row.preview, row.attachments)) : row.preview.split('\n')[0]!.trim() }];
   }).slice(0, 2);
   const makeWay = useCallback((need: number | null) => simApiRef.current?.makeWay(need), []);
-  const hunchSaves = useLineOpen(hunchLine, hunch?.body ?? '', hunchGrounds.length > 0 && !hunchStep, makeWay);
+  /* THE EARLY GUESS LEADS ON AS A LINE OF THE READING DOES (2026-12-28): it had
+     asked for a "Yes" and gave nothing back. */
+  const hunchChat = hunch ? chatOnSubject(storageScope?.profileId, hunch.body, hunch.chatId) : null;
+  const chatOnHunch = (guess: ApiHunch, saying?: string, another = false) => chatOn({ ask: guess.body, turn: true, another,
+    ...(guess.inspirationIds[0] ? { selection: { locale, text: guess.body, source: { kind: 'inspiration' as const, id: guess.inspirationIds[0], hunch: guess.id } } } : {}),
+    sources: hunchGrounds.map(card => ({ id: card.id, preview: card.words, photoId: card.photoId, wordless: !card.words })), asks: guess.asks, say: saying });
   /* A SAVE UNDER A PRINCIPLE THAT HAS NO WORDS OF ITS OWN (2026-12-27): its
      picture, or what a link calls itself, from the saves already on this
      page; the server sends only words. Unknown here, it is left out. */
@@ -8300,6 +8298,13 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const picture = leadPicture(row.attachments);
     return { photoId: picture?.id ?? null, words: picture?.line ?? (picture ? '' : row.attachments[0]?.label ?? '') };
   };
+  /* THE PAIR A SAVE HAS JUST MADE: the bubble makes room for it as an opened
+     line does for its saves. */
+  const keptBubble = useRef<HTMLDivElement>(null);
+  const keptOwnWords = (keptMoment?.kind === 'link' || keptMoment?.kind === 'looking' ? keptMoment.own : undefined) ?? visibleInspiration?.own.trim() ?? '';
+  const keptOwnCard: GroundSaveCard | null = visibleInspiration && (keptOwnWords || keptImageId) ? { id: visibleInspiration.id, words: keptOwnWords, photoId: keptImageId } : null;
+  const keptPair = Boolean(keptLink || keptLooking);
+  useClearBelow(keptBubble, keptPair, makeWay, true);
   const principleLine = useRef<HTMLSpanElement>(null);
   const ownPrincipleSaves = todaysPrinciple && companionPrompt === 'principles' ? principleSaves(todaysPrinciple, principleSaveCard).slice(0, 3) : [];
   const principleOpens = useLineOpen(principleLine, ownPrinciple, ownPrincipleSaves.length > 0, makeWay);
@@ -10882,9 +10887,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                             : hunchStep?.phase === 'thinking' ? <>
                               <span className="waka-reading-old">{hunchStep.old}</span>
                               <span className="jar-char-bubble-reading" role="status"><BreathWords text={say('worldReadingRethinking')} /></span>
-                            </> : hunchStep?.phase === 'thanks'
-                              ? <span className="jar-char-bubble-reading" role="status"><BreathWords text={say('worldHunchThanks')} /></span>
-                              : <>
+                            </> : <>
                                 {/* ═══ AN EARLY GUESS (founder, 2026-12-26) ═══
                                     Before there is a top of mind, home says
                                     its first guess, and says that it is one:
@@ -10897,14 +10900,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                     (founder, 2026-12-27: "now two things to
                                     read"); the ⋯ at the foot shows them
                                     (2026-12-28). */}
-                                <span ref={hunchLine} className="jar-char-bubble-reading" data-opens={hunchGrounds.length ? '' : undefined}><BreathWords text={hunch.body} /></span>
-                                <span className="jar-char-bubble-acts">
-                                  <button type="button" className="jar-char-bubble-act" onClick={answerHunchYes}>{say('worldBubbleYes')}</button>
-                                  <button type="button" className="jar-char-bubble-act"
-                                    onClick={() => setHunchStep({ phase: 'asking', old: hunch.body })}>{say('worldReadingNotQuite')}</button>
-                                  {hunchGrounds.length ? <BubbleMore open={hunchSaves.open} onToggle={hunchSaves.toggle} locale={locale} saves /> : null}
-                                </span>
-                                {hunchSaves.open ? <LineSaves saves={hunchGrounds} locale={locale} onOpen={openGroundSave} /> : null}
+                                <ReadingBubbleText key="hunch" text={hunch.body} locale={locale} makeWay={makeWay} grounds={hunchGrounds} onOpenGround={openGroundSave}
+                                  chatLabel={offline ? undefined : hunchChat ? say('worldKeepTalking') : hunch.asks?.[0]}
+                                  onChat={() => { if (hunchChat) { chatSwap.current = false; openTalk(hunchChat); } else chatOnHunch(hunch, hunch.asks?.[0]); }} chatDisabled={talking}
+                                  onNotQuite={offline ? undefined : () => setHunchStep({ phase: 'asking', old: hunch.body })} />
                               </>
                         ) : tentativeClaim ? (
                           /* ═══ "I MIGHT BE NOTICING" (design F3, from #463) ═══
@@ -10993,7 +10992,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                2026-10-15: "make all ... the speech bubbles be the same color
                ... as the top of mind ... don't do that." */
             <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
-              <div className="jar-char-bubble-body">
+              <div ref={keptBubble} className="jar-char-bubble-body">
                 {/* THE SENTENCE IS THE DOOR — there is no longer a second
                     line under it offering to open one.
 
@@ -11039,11 +11038,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
                       own three lights now (Law 5: one material), the words
                       kept for a screen reader only. */}
                   <span className="jar-char-bubble-thinking"><span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span><span className="sr-only">{say('worldBubbleLooking')}</span></span>
-                  {/* WHAT THE LIGHTS ARE DOING (founder, 2026-12-26: "the light
-                      should make clear what its trying to do"): the earlier
-                      saves it is going through pass under them, dim, and the
-                      looking ends in one of them. */}
-                  <LookingSaves saves={keptLooking} locale={locale} />
                 </> : <span className="jar-char-bubble-reading" role="status">{
                   /* A SAVE OPENS A CONVERSATION, IT DOES NOT END ONE. Founder
                      meeting, 2026-11-20: "after you save something it should
@@ -11052,9 +11046,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
                      the act under it is the chat about it. */
                   charSay === say('worldBubbleKept') && keptReaction ? <span key={keptReaction} className="jar-char-bubble-reaction" lang={textLang(keptReaction)}>{keptReaction}</span> : companionLine}</span>}
                 {charSay === say('worldBubbleKept') && keptAsk ? <span className="jar-char-bubble-ask" lang={textLang(keptAsk.question)}>{keptAsk.question}</span> : null}
-                {/* THE EARLIER SAVE ITSELF, as the saves list draws a save
-                    (`LinkedSave`): no label over it; the line above is why. */}
-                {keptLink ? <LinkedSave save={keptLink.save} locale={locale} onOpen={openLinked} kept={keptLink.kept} /> : null}
                 {/* ═══ CHAT WHEN THERE IS SOMETHING, SAVE WHEN THERE IS NOT ══
                     Founder, of "Quiet lately — Let's talk about it":
                     "determine when it's appropriate to say 'lets chat about
@@ -11116,6 +11107,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
                      review, 2026-11-19). */
                   null
                 ) : null}
+                {/* BOTH SAVES, UNDER THE SENTENCE, AND WHERE THEY MEET
+                    (`SavesMeet`, 2026-12-28): what they just saved and the
+                    earlier one, or the ones being gone through. */}
+                {keptPair ? <SavesMeet own={keptOwnCard} link={keptLink?.save ?? null} looking={keptLooking} kept={keptLink?.kept} locale={locale} onOpen={openLinked} onOpenOwn={openGroundSave} /> : null}
               </div>
             </div>
           ) : null}

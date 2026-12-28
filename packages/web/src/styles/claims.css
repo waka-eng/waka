@@ -8680,20 +8680,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
    In the bubble it is the row over the foot's hairline, in the bubble's own
    ink; on the week page it stands under the line in the page's ink. */
 span.waka-linked-save { cursor: default; }
-/* IT WEARS THE ONE SAVE CARD NOW (2026-12-26, the whole-flow walk). The rule
-   above was "drawn as the saves list draws a save", and the same day the
-   saves list began drawing a save as a soft card, so this row alone kept a
-   hairline over it while the tiles under a top of mind line, in the same
-   bubble, were cards. REPLACES "the row over the foot's hairline". */
-.jar-char-bubble .waka-linked-save {
-  box-sizing: border-box; align-self: stretch; margin-top: var(--sp-10); padding: var(--save-card-pad);
-  border: 0; border-radius: var(--save-card-r); background: var(--save-card-fill); color: inherit; text-align: start;
-}
-.jar-char-bubble .waka-linked-save :is(.waka-list-lead, .waka-list-meta) { color: inherit; }
 .waka-linked-save .waka-list-lead { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; text-wrap: pretty; }
-.jar-char-bubble .waka-linked-save .waka-list-meta { opacity: 0.6; }
-.jar-char-bubble .waka-linked-save > .waka-list-photo { width: var(--sp-44); height: var(--sp-56); }
-.jar-char-bubble button.waka-linked-save:focus-visible { outline-color: currentColor; }
 .waka-saved-moment .waka-linked-save, .waka-became .waka-linked-save { box-sizing: border-box; padding: var(--save-card-pad); min-height: var(--sp-44); justify-content: center; border-radius: var(--save-card-r); background: var(--save-card-fill); }
 .waka-saved-moment .waka-looking-save { background: none; }
 .waka-linked-save[aria-expanded="true"] .waka-list-lead { display: block; white-space: pre-wrap; }
@@ -8705,8 +8692,6 @@ span.waka-linked-save { cursor: default; }
 /* The lead is clamped to two lines, which clips: it is given the glow's own
    reach as padding, taken back as margin, so the light is never cut square. */
 .waka-linked-save--lit .waka-list-lead { color: var(--moon-warm); text-shadow: var(--glow-lit); padding: var(--sp-12); margin: calc(-1 * var(--sp-12)); }
-.jar-char-bubble .waka-linked-save--lit { background: radial-gradient(closest-side, var(--moon-warm), transparent); }
-.jar-char-bubble .waka-linked-save--lit .waka-list-lead { color: inherit; text-shadow: none; padding: 0; margin: 0; }
 /* WHAT THE LIGHTS ARE DOING (the same day: "the light should make clear
    what its trying to do"): the earlier saves WAKA is going through pass
    under its lights, one at a time and dim, in the place the one it ends in
@@ -8714,7 +8699,6 @@ span.waka-linked-save { cursor: default; }
    motion there are the lights alone. */
 .waka-looking-saves { display: grid; align-self: stretch; }
 .waka-looking-save { grid-area: 1 / 1; opacity: 0; animation: waka-looking-pass 1.1s var(--ease) both; }
-.jar-char-bubble .waka-looking-save { background: none; }
 /* Gone through ONCE, never in a loop: the farther ones pass, and the nearest
    (the one a looking ends in when no line stands) comes last and stays. */
 .waka-looking-save:first-child { animation-name: waka-looking-stay; }
@@ -9252,7 +9236,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 /* Its menu is over everything home has, the bar with it. */
 .jar-mouth:has(.jar-char-bubble-acts-more [role="menu"]) { z-index: 70; }
 /* Every bubble that opens keeps the same top, the one a reading keeps. */
-.jar-char-bubble:has(.jar-char-bubble-more) { padding-top: calc(var(--waka-corner) + var(--sp-24) + env(safe-area-inset-top)); }
+.jar-char-bubble:has(.jar-char-bubble-more, .waka-saves-meet) { padding-top: calc(var(--waka-corner) + var(--sp-24) + env(safe-area-inset-top)); }
 
 /* ═══ WHAT IT CAME FROM (`LineSaves`; founder, 2026-12-28: "이것들이
    inspiration인것도 티가 하나도 안 나고") ═══ The person's own saves as things:
@@ -9300,15 +9284,38 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    top to itself, and the cards are two lines tall. With the top kept clear
    for them the line itself had no height at all. */
 @media (max-height: 500px) and (min-width: 600px) {
-  .jar-char-bubble:has(.jar-char-bubble-more) { padding-top: var(--sp-6); }
+  .jar-char-bubble:has(.jar-char-bubble-more, .waka-saves-meet) { padding-top: var(--sp-6); }
   /* and it takes the width it has: at 320px a line of two faded its second,
      at rest, with 260px of night on either side (MEASURED at 844x390) */
   .jar-char-bubble { --bubble-max: min(440px, 100% - 2 * (var(--waka-corner) + var(--sp-24))); --bubble-pad-y: var(--sp-6); --bubble-pad: var(--bubble-pad-y) var(--bubble-pad-x); }
   .waka-line-saves { --line-save-h: 76px; top: calc(100% + var(--sp-8)); gap: var(--sp-6); }
-  .waka-line-save > .jar-char-bubble-close-to-words { -webkit-line-clamp: 2; line-clamp: 2; }
+  .waka-line-save.waka-line-save > .jar-char-bubble-close-to-words { -webkit-line-clamp: 2; line-clamp: 2; }
+  .waka-saves-meet .waka-line-save-day { display: none; }
   .jar-char-bubble[data-opened] > .jar-char-bubble-body.jar-char-bubble-body:has(> .waka-line-saves) { max-height: calc(100dvh - var(--sp-12) - var(--sp-96) - 76px - var(--sp-36)); }
 }
 @media (prefers-reduced-motion: reduce) { .jar-char-bubble[data-opened].jar-char-bubble { transition: none; } .waka-line-saves { animation: none; } }
+/* ═══ TWO SAVES MEET (`SavesMeet`; founder meeting, 2026-12-28) ═══ The
+   words they share light in the new one, one light crosses to the earlier
+   one, and that one's words light where it lands. Once, after a save. The
+   light stays between them: it is what the sentence over them says. */
+.waka-saves-meet > .waka-line-saves-row { position: relative; }
+.waka-line-save-day { position: absolute; inset: auto var(--sp-12) var(--sp-10); color: color-mix(in srgb, var(--ink) 56%, transparent); font-size: var(--t-meta); line-height: 1.4; }
+.waka-line-save:has(> .waka-line-save-day) > .jar-char-bubble-close-to-words { -webkit-line-clamp: 4; line-clamp: 4; }
+.waka-saves-meet .waka-lit { text-shadow: var(--glow-lit); animation: waka-meet-word 420ms var(--ease) backwards; }
+.waka-line-save--earlier { animation: waka-meet-come 420ms var(--ease) backwards; }
+.waka-line-save--earlier .waka-lit { animation-delay: 900ms; }
+/* The promise kept: the one that was told it would be kept close comes back lit whole. */
+.waka-saves-meet[data-kept] .waka-line-save--earlier { background: color-mix(in srgb, var(--moon-warm) 24%, var(--bg)); }
+.waka-meet-light { position: absolute; z-index: 1; top: 50%; left: 50%; width: var(--sp-72); height: var(--sp-72); translate: -50% -50%; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(closest-side, var(--ink) 0 7%, color-mix(in srgb, var(--moon-warm) 62%, transparent) 14%, color-mix(in srgb, var(--moon-warm) 20%, transparent) 42%, transparent); animation: waka-meet-cross 1100ms 260ms var(--ease) backwards; }
+.waka-meet-passing { display: grid; min-width: 0; height: 100%; }
+.waka-meet-pass { grid-area: 1 / 1; min-width: 0; height: 100%; overflow: hidden; opacity: 0; animation: waka-looking-pass 1.1s var(--ease) both; }
+.waka-meet-pass:first-child { animation-name: waka-looking-stay; }
+.waka-meet-pass > .waka-line-save { width: 100%; }
+@keyframes waka-meet-word { from { color: color-mix(in srgb, var(--ink) 72%, transparent); text-shadow: none; } }
+@keyframes waka-meet-come { from { opacity: 0.42; } }
+@keyframes waka-meet-cross { 0% { left: 25%; opacity: 0; } 20% { opacity: 1; } 65% { left: 75%; } 100% { left: 50%; } }
+@media (prefers-reduced-motion: reduce) { .waka-saves-meet :is(.waka-lit, .waka-line-save--earlier), .waka-meet-light { animation: none; } .waka-meet-passing { visibility: hidden; } }
 .jar-char-bubble--reading .waka-reading-preview .jar-char-bubble-reading[data-whole] { max-height: none; }
 /* A SAVE INSIDE A BUBBLE, WHERE A REVIEW IS ABOUT IT, IS A SOFT PLACE TO
    PRESS (founder, 2026-12-28, of ruled lines with every word: "so uglyyyy"). Two lines at most, inset in

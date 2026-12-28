@@ -99,7 +99,7 @@ export const conversations=pgTable('conversations',{
   ownerSubject:index('conversations_owner_subject_idx').on(table.profileId,table.subjectHash),
   /* Removing an agent nulls this column across every chat that named it. */
   agentProfile:index('conversations_agent_profile_idx').on(table.agentProfileId),
-  openingDescriptor:check('conversations_opening_descriptor_check',sql`${table.opening} IS NULL OR coalesce((jsonb_typeof(${table.opening})='object' AND ${table.opening}->>'version'='1' AND ${table.opening}->>'kind' IN ('source','prompt','activity') AND (${table.opening} - ARRAY['version','locale','hash','kind','source','why','supports','question','imageId','key','asOf','day','backing'])='{}'::jsonb),false)`),
+  openingDescriptor:check('conversations_opening_descriptor_check',sql`${table.opening} IS NULL OR coalesce((jsonb_typeof(${table.opening})='object' AND ${table.opening}->>'version'='1' AND ${table.opening}->>'kind' IN ('source','prompt','activity') AND (${table.opening} - ARRAY['version','locale','hash','kind','source','why','supports','question','imageId','reaction','hunch','key','asOf','day','backing'])='{}'::jsonb),false)`),
   revisionBounds:check('conversations_revision_bounds',sql`${table.revision} BETWEEN 0 AND 200`),
   /* Spelled out because the migration that created it is: keep it equal to
      `conversationPerspectiveValues`. */

@@ -14,7 +14,7 @@ import {profileQuerySchema} from './inspirations-validation.js';
 import {CONVERSATION_LIMITS,conversationCapabilities,conversationMemory,conversationRepliesEnabled,currentConversationReferences,readPerspectiveContext,type ConversationSource} from '../lib/conversation-context.js';
 import {CONVERSATION_STARTERS,conversationPreview} from '../lib/conversation-preview.js';
 import {ConversationReplyError,conversationReplyWindow,projectConversationMessages,readConversationReference,readConversationReplyState,requestConversationReply,requestConversationReplyInTransaction,requestConversationOpenerInTransaction,stopConversationReply} from '../lib/conversation-replies.js';
-import {wakeCommittedBackgroundJobs} from '../lib/queue.js';
+import {wakeCommittedBackgroundJobs,warmReplyWorker} from '../lib/queue.js';
 import {measurePerformanceStage} from '../lib/performance-stages.js';
 import {createConversationApiTiming} from '../lib/conversation-timing.js';
 import {personalPrincipleReadable} from '../lib/personal-output.js';
@@ -133,14 +133,14 @@ export function createConversationRoutes(deps:{getDatabase?:typeof getDb;authMid
     const query=(c.req.query('q')??'').trim().toLowerCase();
     const matches=sql`strpos(lower(m.content),${query})>0`;
     const search=query ? sql`exists (SELECT 1 FROM conversation_messages m WHERE m.profile_id=${profileId}::uuid AND m.conversation_id=conversations.id AND ${matches})` : undefined;
-    const rows=await database().select({id:conversations.id,profileId:conversations.profileId,updatedAt:conversations.updatedAt,revision:conversations.revision,
+    const [rows]=await Promise.all([database().select({id:conversations.id,profileId:conversations.profileId,updatedAt:conversations.updatedAt,revision:conversations.revision,
       ...(query ? {match:sql<string>`(SELECT substring(m.content from greatest(1,strpos(lower(m.content),${query})-40) for 180) FROM conversation_messages m WHERE m.profile_id=${profileId}::uuid AND m.conversation_id=conversations.id AND ${matches} ORDER BY m.position LIMIT 1)`} : {}),
       preview:sql<string>`coalesce((SELECT left(trim(m.content),120) FROM conversation_messages m
         WHERE m.profile_id=${profileId}::uuid AND m.conversation_id=conversations.id AND m.role='user' AND length(trim(m.content))>0
         ORDER BY CASE WHEN trim(m.content) IN (${sql.join(CONVERSATION_STARTERS.map(value=>sql`${value}`),sql`, `)}) THEN 1 ELSE 0 END,m.position LIMIT 1),'')`})
       /* What is listed is what `profileHasStandingChat` answers for: one
          predicate, so home's Chat is never drawn onto an empty list. */
-      .from(conversations).where(and(listedConversation(profileId),search)).orderBy(desc(conversations.updatedAt),asc(conversations.id)).limit(CONVERSATION_LIMITS.conversations);
+      .from(conversations).where(and(listedConversation(profileId),search)).orderBy(desc(conversations.updatedAt),asc(conversations.id)).limit(CONVERSATION_LIMITS.conversations),warmReplyWorker()]);
     return c.json({profileId,conversations:rows,...conversationCapabilities()});
   });
   routes.post('/opening',async c=>{
@@ -232,7 +232,7 @@ export function createConversationRoutes(deps:{getDatabase?:typeof getDb;authMid
       const perspective = 'mine' as const, agentProfileId = null;
       /* WHAT IT STANDS ON, kept so the same line pressed again finds this chat. */
       const subject=bound?.available&&bound.binding.kind==='source'?bound.context[0]:undefined;
-      const subjectHash=subject&&subject.kind!=='principle'?openingSubjectHash(subject.kind,subject.id,subject.text):input.data.inspirationId?openingSubjectHash('inspiration',input.data.inspirationId,''):null;
+      const subjectHash=bound?.available&&bound.binding.kind==='source'&&bound.binding.hunch?openingSubjectHash('hunch','',bound.ask??''):subject&&subject.kind!=='principle'?openingSubjectHash(subject.kind,subject.id,subject.text):input.data.inspirationId?openingSubjectHash('inspiration',input.data.inspirationId,''):null;
       await tx.insert(conversations).values({id:input.data.id,profileId,initialPrincipleId:input.data.principleId??null,initialInspirationId:input.data.inspirationId??null,perspective,agentProfileId,opening:input.data.opening??null,subjectHash,revision:first?1:0});
       if(first){
         await tx.insert(conversationMessages).values({id:first.id,profileId,conversationId:input.data.id,position:1,role:'user',content:storedContent(first.content)});
@@ -257,7 +257,7 @@ export function createConversationRoutes(deps:{getDatabase?:typeof getDb;authMid
   routes.get('/:id',async c=>{
     const id=uuid.safeParse(c.req.param('id'));if(!id.success)return c.json({error:'Invalid conversation'},400);
     const window=messageWindow(c.req.query('from'),c.req.query('limit'));
-    const row=await database().transaction(tx=>readConversation(tx,c.get('conversationProfileId'),id.data,window),{isolationLevel:'repeatable read',accessMode:'read only'});
+    const [row]=await Promise.all([database().transaction(tx=>readConversation(tx,c.get('conversationProfileId'),id.data,window),{isolationLevel:'repeatable read',accessMode:'read only'}),warmReplyWorker()]);
     return c.json({conversation:row,...conversationCapabilities()});
   });
   /**
