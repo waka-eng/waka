@@ -610,7 +610,7 @@ it('shows Top of Mind before pending reviews and cycles only on avatar presses',
   expect(bubbleText()).toContain(body);
 });
 
-it('skips review when nothing waits and opens the selected principles flow', async () => {
+it('skips review when nothing waits and the principle’s act asks what would make it wrong', async () => {
   vi.mocked(fetchPrinciples).mockResolvedValue([HELD]);
   await mountQueue();
   await act(async () => world.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click());
@@ -620,8 +620,9 @@ it('skips review when nothing waits and opens the selected principles flow', asy
     await act(async () => world.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click());
   expect(world.container.querySelector('.jar-char-bubble')?.textContent).toContain(HELD.statement);
   await act(async () => world.container.querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click());
-  await world.step(16); /* a tap's move lands (FLOURISH_SETTLE_MS at most) before the walk */
-  expect(walkedToPrinciples()).toBe(true);
+  await world.step(16); /* a tap's move lands (FLOURISH_SETTLE_MS at most) */
+  /* 2026-12-28: its act is the thought's next question, asked in a chat on it; the star beside it is the way to all of them. */
+  expect(world.container.ownerDocument.location.search + world.container.innerHTML).toContain(HELD.id);
 });
 
 it('never offers the principles line to a person who holds none', async () => {

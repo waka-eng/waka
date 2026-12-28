@@ -40,7 +40,7 @@ import { projectPersonalEntries } from "../lib/personal-output.js";
 import { readGenerationRevision } from "../lib/generation-revision.js";
 import { acquireTopOfMindArtifactLock } from "../lib/top-of-mind-family-lock.js";
 import { validationDetails } from "../lib/validation.js";
-import { loadWeeklyLine } from "../lib/weekly-line.js";
+import { leavesForeignWord } from "../lib/line-bar.js";
 import { loadGroundSaves, type GroundSave } from "../lib/ground-saves.js";
 import { loadProfileTarget, resolveProfileScope } from "./signals.js";
 
@@ -180,7 +180,11 @@ async function loadEntries(
     ? entryRows
     : entryRows.filter((row) => row.dismissedAt === null);
   const projected = await projectPersonalEntries(db, profileId, selected, includeWithheld,true);
-  const visible = projected.entries;
+  /* A line WAKA wrote with an English word left in its Korean is not said
+     (`leavesForeignWord`, founder 2026-12-28); the next reading replaces it.
+     Nothing is deleted, and a line the person kept or rewrote is theirs. */
+  const visible = includeWithheld ? projected.entries : projected.entries.filter((row) =>
+    row.lockedAt !== null || row.pinnedAt !== null || row.dismissedAt !== null || !leavesForeignWord(row.body));
   if (visible.length === 0) return { entries: [], supportChanged: projected.supportChanged };
 
   const citationRows=projected.citations;
@@ -511,20 +515,6 @@ export function createTopOfMindRoutes(
     // is a different state from "the synthesis found nothing to say", and a
     // reader deserves to be able to tell them apart.
     return c.json({ topOfMind }, 200);
-  });
-
-  /* YOUR WEEK, IN ONE LINE (`lib/weekly-line.ts`): the lead reading, when
-     this week wrote or confirmed it and two of this week's saves stand under
-     it; null otherwise. A read of the reading, so it reads as one. */
-  routes.get("/week", async (c) => {
-    const query = scopeQuerySchema.safeParse(c.req.query());
-    if (!query.success) return c.json({ error: "Invalid query", details: validationDetails(query.error) }, 400);
-    const db = getDatabase();
-    const scope = await resolveProfileScope(db, c.get("session"), query.data.profile, "read", loadProfile);
-    if (!scope.ok) return c.json(scope.body, scope.status);
-    const reading = await getTopOfMind(db, { profileId: scope.profileId });
-    c.header("Cache-Control", "private, no-store");
-    return c.json({ week: await loadWeeklyLine(db, scope.profileId, reading, new Date()) }, 200);
   });
 
   routes.get("/versions", async (c) => {

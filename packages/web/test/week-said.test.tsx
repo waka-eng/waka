@@ -77,7 +77,7 @@ it('nothing is written until asked; the week read on request, with its saves as 
   await open();
   expect(line()).toBeUndefined();
   expect(server.asks).toBe(0);
-  expect(host.querySelector('[data-act="read-week"]')?.textContent).toBe('이번 주 정리해 보기');
+  expect(host.querySelector('[data-act="read-week"]')?.textContent).toBe('이번 주를 한 문장으로 정리하기');
   /* one thing to say: no dots to step between */
   expect(host.querySelector('[data-line]')).toBeNull();
   await press('read-week');
@@ -133,7 +133,7 @@ it('too few saves this week says so, and draws no reading', async () => {
   await open();
   await press('read-week');
   expect(line()).toBeUndefined();
-  expect(host.querySelector('[data-reading-wait]')?.textContent).toBe('이번 주는 아직 정리할 만큼 쌓이지 않았어요.');
+  expect(host.querySelector('[data-reading-wait]')?.textContent).toBe('조금만 더 저장하면 이번 주를 한 문장으로 정리해 줄게요.');
 });
 
 it("ONE LINE AT A TIME: tonight's line stands first and alone, answered on its own; the week's is a dot away", async () => {

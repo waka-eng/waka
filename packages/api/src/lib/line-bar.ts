@@ -20,7 +20,7 @@
  *
  * WHEN A LINE IS REFUSED, NOTHING IS SAID IN ITS PLACE.
  */
-import { copiesSource, readingWords, sameStem } from './top-of-mind-quality.js';
+import { copiesSource, readingWords, sameStem, withoutQuotes } from './top-of-mind-quality.js';
 import { GENERIC_ASK } from './save-reaction-gates.js';
 
 /** The most saves one line rests on. */
@@ -56,7 +56,7 @@ export const LINE_BAR_SINCE = new Date('2026-12-28T02:30:00Z');
 export const beforeLineBar = (writtenAt: Date | null, now: Date): boolean =>
   writtenAt !== null && now.getTime() >= LINE_BAR_SINCE.getTime() && writtenAt.getTime() < LINE_BAR_SINCE.getTime();
 
-export type LineBarIssue = 'surface' | 'invitation' | 'template' | 'verdict' | 'names_no_save' | 'one_save' | 'bare_question';
+export type LineBarIssue = 'surface' | 'invitation' | 'template' | 'verdict' | 'names_no_save' | 'one_save' | 'bare_question' | 'foreign_word';
 export interface LineBarSave { id: string; texts: readonly string[] }
 
 /* A line about how something was saved, not about what it says. */
@@ -83,6 +83,20 @@ const sentencesOf = (line: string) => line.split(/(?<=[.?!？。])\s+/u).map(par
 const isHangul = (word: string) => /\p{Script=Hangul}/u.test(word);
 
 /**
+ * AN ENGLISH WORD LEFT IN A KOREAN SENTENCE (founder, 2026-12-28, of their
+ * own home's line: "너무 이상한데?"). The save was English and the writer left
+ * one of its words where it had no Korean for it. A name keeps its capital
+ * and a quoted word is the save's own, so both stand; a plain lowercase word
+ * outside quotes does not. Refused when written, and not shown when it was
+ * written before this (`routes/top-of-mind.ts`).
+ */
+export function leavesForeignWord(line: string): boolean {
+  const own = withoutQuotes(line.normalize('NFC')).replace(/(?<![\p{L}\p{N}])'[^']+'/gu, ' ');
+  const hangul = own.match(/\p{Script=Hangul}/gu)?.length ?? 0, all = own.match(/\p{L}/gu)?.length ?? 0;
+  return hangul * 2 >= all && hangul > 0 && /(?<![\p{L}\p{N}.@/_-])[a-z]{3,}(?![\p{Script=Latin}\p{N}@/_-]|\.[a-z])/u.test(own);
+}
+
+/**
  * Why a line may not be shown, or null. `saves` are the saves the line rests
  * on, each with everything it holds (typed words, image words, a link's
  * title and page). A save with no word in the line's script (an English save
@@ -92,6 +106,7 @@ const isHangul = (word: string) => /\p{Script=Hangul}/u.test(word);
 export function lineBarIssue(line: string, saves: readonly LineBarSave[]): LineBarIssue | null {
   const text = line.normalize('NFC').replace(/\s+/gu, ' ').trim();
   if (!text) return 'names_no_save';
+  if (leavesForeignWord(text)) return 'foreign_word';
   if (SURFACE.some(shape => shape.test(text))) return 'surface';
   if (INVITATION.test(text) || GENERIC_ASK.test(text)) return 'invitation';
   if (TEMPLATE.test(text)) return 'template';
@@ -127,6 +142,7 @@ export function lineBarFeedback(issue: LineBarIssue): string {
     case 'verdict': return 'It judged the person. Be bold about the thing they saved, never about who they are.';
     case 'names_no_save': return 'It named nothing from the saves it rests on. Use one real thing from them, in their own word.';
     case 'one_save': return 'It only said one save again. Say what becomes possible when two of them are read together.';
+    case 'foreign_word': return 'It left an English word inside a Korean sentence. Say that idea in plain Korean a friend would say out loud, not word for word.';
     case 'bare_question': return 'It was only a question. Put a thought on the table first, or inside the question.';
   }
 }

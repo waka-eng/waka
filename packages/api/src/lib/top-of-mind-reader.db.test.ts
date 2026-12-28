@@ -10,6 +10,7 @@ import { approveReadingReview } from '../../test/helpers/top-of-mind-review.js';
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 import { refreshTopOfMindForProfile } from './top-of-mind-synthesis.js';
 import { hasLiveReading } from './hunches.js';
+import { getLiveTopOfMind } from '../routes/top-of-mind.js';
 import { TOP_OF_MIND_MAX_MODEL_CALLS } from './top-of-mind-harness.js';
 import type { ModelProvider, TopOfMindJudgeInput, TopOfMindJudgeResult, TopOfMindReviewInput, TopOfMindReviewResult, TopOfMindSynthesisInput, TopOfMindSynthesisResult } from './model-provider.js';
 
@@ -257,6 +258,26 @@ it('writes a lead from before the line bar again, though nothing new arrived', a
   await refresh(again, { reason: 'signals_changed', now: dayLater() });
   expect(again.synthesizeTopOfMind.mock.calls.every(([call]) => !call.maintain)).toBe(true);
   expect(again.judgeTopOfMindCandidates).toHaveBeenCalled();
+});
+
+it('does not show a stored line with an English word left in its Korean, keeps it, and writes it again (founder, 2026-12-28)', async () => {
+  await refresh(recordedProvider()); await afterTheBar();
+  const say = async (body: string) => {
+    await t.sql`UPDATE top_of_mind_entries e SET body=${body} FROM top_of_minds a WHERE a.id=e.top_of_mind_id AND a.profile_id=${profileId}`;
+    await t.sql`UPDATE top_of_mind_entry_signals c SET entry_body_revision=e.body_revision FROM top_of_mind_entries e WHERE e.id=c.entry_id`;
+    return (await getLiveTopOfMind(t.db as never, { profileId }))!.entries.map(entry => entry.body);
+  };
+  const plain = '할머니의 손맛처럼 금 간 그릇도 손이 먼저 알지도 몰라요.', left = '할머니는 재지 않는데 그릇의 mending만은 귀하다고 해요.';
+  expect(await say(plain)).toEqual([plain]);
+  expect(await say(left)).toEqual([]);
+  expect((await liveBodies()).map(row => row.body)).toEqual([left]);
+  const again = recordedProvider();
+  await refresh(again, { reason: 'signals_changed', now: dayLater() });
+  expect(again.synthesizeTopOfMind.mock.calls.every(([call]) => !call.maintain)).toBe(true);
+  expect((await liveBodies()).map(row => row.body)).toEqual([lead]);
+  /* Theirs once they keep it, whatever it says. */
+  await say(left); await t.sql`UPDATE top_of_mind_entries SET pinned_at=now()`;
+  expect((await getLiveTopOfMind(t.db as never, { profileId }))!.entries.map(entry => entry.body)).toEqual([left]);
 });
 
 it('keeps what stands, and asks for nothing more, when no draft clears the bar (2026-12-28)', async () => {

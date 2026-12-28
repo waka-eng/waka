@@ -42,7 +42,7 @@ interface QueuedMark { clientMarkId: string; text: string; lineStart: number; li
 const refused = (error: unknown) => error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429;
 const newId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}`);
 
-export function MomentNote({ scope, momentId, locale, focus = false, inCohort = false, beside, onlyWritten = false, onMarked }: { /** A line was saved: whatever was chosen for it was that line's. */ onMarked?: () => void; scope: ProfileStorageScope; momentId: string; locale: SupportedLocale; focus?: boolean; inCohort?: boolean; /** stands at the end of the note's own row */ beside?: ReactNode;
+export function MomentNote({ scope, momentId, locale, focus = false, inCohort = false, beside, onlyWritten = false, onMarked, onLit }: { /** The saves whose lines are lit here now. */ onLit?: (ids: readonly string[]) => void; /** A line was saved: whatever was chosen for it was that line's. */ onMarked?: () => void; scope: ProfileStorageScope; momentId: string; locale: SupportedLocale; focus?: boolean; inCohort?: boolean; /** stands at the end of the note's own row */ beside?: ReactNode;
   /** A talk that is over (2026-12-28): its note stands only if something was
       written in it. An empty field under every past talk is a control with
       nothing to do; the talk on now always has its note. */ onlyWritten?: boolean }) {
@@ -141,7 +141,7 @@ export function MomentNote({ scope, momentId, locale, focus = false, inCohort = 
     const expected = words.split("\n").slice(lines.lineStart, lines.lineEnd + 1).join("\n").trim();
     setKept(false); setNotKept(false);
     /* On the phone first: a mark made with no network is sent when it returns. */
-    setQueued([...queued(), { clientMarkId: newId(), text: words, ...lines, expected, inCohort, at: new Date().toISOString() }]);
+    setQueued([...queued(), { clientMarkId: newId(), text: words, ...lines, expected, inCohort: inCohort && Boolean(expected), at: new Date().toISOString() }]);
     onMarked?.();
     await sendMarks();
   };
@@ -151,11 +151,16 @@ export function MomentNote({ scope, momentId, locale, focus = false, inCohort = 
   const lines = text.split("\n");
   const lit = note ? litLines(note.text, note.marks, text) : new Set<number>();
 
+  /* Said once: what is lit here is not repeated under the note. */
+  const litIds = note ? note.marks.filter((one) => lines.some((line, at) => lit.has(at) && line === note.text.split("\n")[one.lineStart])).map((one) => one.inspirationId).join(" ") : "";
+  useEffect(() => { onLit?.(litIds ? litIds.split(" ") : []); }, [litIds]); // eslint-disable-line react-hooks/exhaustive-deps -- when the lit lines change
+
   /* Once there are words the field stays, even if they are all deleted again. */
   if (onlyWritten && (!read || !started.current)) return null;
 
   return (
     <section className="waka-moment-note" data-note>
+      <div className="waka-moment-note-paper" onClick={(event) => { if (event.target === event.currentTarget) field.current?.focus(); }}>
         <div className="waka-moment-note-sheet">
           <div className="waka-moment-note-behind" aria-hidden="true" lang={textLang(text)}>
             {lines.map((line, at) => <span key={at} className={lit.has(at) ? "waka-moment-note-lit" : undefined}>{line}{"\n"}</span>)}
@@ -163,6 +168,12 @@ export function MomentNote({ scope, momentId, locale, focus = false, inCohort = 
           <textarea ref={field} className="waka-moment-note-field" value={text} rows={1} lang={textLang(text)}
             aria-label={say("weekNoteLabel")} placeholder={say("weekNoteLabel")} onChange={(event) => change(event.target.value)} />
         </div>
+      <div className="waka-moment-note-row">
+        <button type="button" className="waka-moment-note-act" data-act="mark" onMouseDown={(event) => event.preventDefault()} onClick={() => void mark()}>{say(text.trim() ? "weekMark" : "weekMarkMoment")}</button>
+        {text.trim() ? beside : null}
+        {note?.text ? <a className="waka-moment-note-act waka-moment-note-export" data-act="export" href={noteExportPath(note.id)} download aria-label={say("weekExport")} title={say("weekExport")}><HomeActionIcon kind="download" /></a> : null}
+      </div>
+      </div>
       {lit.size ? (
         <ul className="sr-only" data-lit>
           {lines.map((line, at) => (lit.has(at) ? <li key={at} lang={textLang(line)}>{line}</li> : null))}
@@ -171,11 +182,6 @@ export function MomentNote({ scope, momentId, locale, focus = false, inCohort = 
       {kept ? <p className={kept === "lit" ? "sr-only" : "waka-moment-note-quiet"} role="status" data-kept>{say("weekMarked")}</p> : null}
       {notKept ? <p className="waka-moment-note-quiet" role="status" data-not-kept>{say("weekMarkNotKept")}</p> : null}
       {waiting ? <p className="waka-moment-note-quiet" role="status" data-note-waiting>{say("weekWaiting")}</p> : null}
-      <div className="waka-moment-note-row">
-        <button type="button" className="waka-moment-note-act" data-act="mark" onMouseDown={(event) => event.preventDefault()} onClick={() => void mark()}>{say("weekMark")}</button>
-        {note?.text ? <a className="waka-moment-note-act waka-moment-note-export" data-act="export" href={noteExportPath(note.id)} download aria-label={say("weekExport")} title={say("weekExport")}><HomeActionIcon kind="download" /></a> : null}
-        {beside}
-      </div>
     </section>
   );
 }

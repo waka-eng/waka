@@ -55,7 +55,7 @@ import {
 import {embeddingCandidateRules,type EmbeddingIndexPolicy} from "./embedding-policy.js";
 import { readableEmbeddingSpace } from './embedding-provider.js';
 import { loadSignalVectors } from './signal-vectors.js';
-import { beforeLineBar, lineBarFeedback, lineBarIssue } from './line-bar.js';
+import { beforeLineBar, leavesForeignWord, lineBarFeedback, lineBarIssue } from './line-bar.js';
 import { chooseCollision, leadCarriesEachSave, loadCollisionVectors, loadRecentLeads, COLLISION_HOLD_MAX_DAYS, COLLISION_RECENT_LEADS, COLLISION_SAVE_CHARS,
   type CollisionChoice, type RecentLead } from './lead-collision.js';
 import { centerOnPoolMean, rerankForDistinctness, type PreparedVectors } from './meaning-distinctness.js';
@@ -1587,7 +1587,10 @@ export async function refreshTopOfMindForProfile(
     /* A lead written before the bar (line-bar.ts) is rewritten once even when
        nothing new arrived: keeping it would keep a line that leaves the
        person nowhere to go. After that run the version is newer than the bar. */
-    const oldRule = liveVisible && beforeLineBar(live?.createdAt ?? null, now);
+    /* So is one the person is no longer shown because a word of it was left in
+       English (`leavesForeignWord`): keeping it would keep an empty place. */
+    const oldRule = liveVisible && (beforeLineBar(live?.createdAt ?? null, now) ||
+      (liveBefore?.entries ?? []).some(entry => entry.dismissedAt === null && !isHumanTouched(entry) && leavesForeignWord(entry.body)));
     const maintain = liveVisible && input.reason !== 'manual' && !newMaterial && !oldRule;
     /* DISTANT SAVES THAT MEET (phase 4), only when a reading will actually be
        written from the material: never on the maintain path, and only when
@@ -1809,6 +1812,11 @@ export async function refreshTopOfMindForProfile(
          and a lead held by their yes never reaches this line (`keptWording`). */
       if (!publishedWording.has(publishedKey(entry)) && saidBefore.has(answerLineKey(entry.body))) {
         note('already_said'); report?.('checks', 'already_said', { entryIndex }); return false;
+      }
+      /* Never kept because it stood before: it is not shown either. */
+      if (leavesForeignWord(entry.body)) {
+        const line = lineBarFeedback('foreign_word'); if (!reasons.includes(line)) reasons.push(line);
+        report?.('checks', 'bar_foreign_word', { entryIndex }); return false;
       }
       /* THE BAR (founder, 2026-12-28; line-bar.ts), for newly written text. */
       if (barred.has(entry.body) && !publishedWording.has(publishedKey(entry))) {

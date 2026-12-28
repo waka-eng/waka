@@ -394,34 +394,6 @@
 .waka-home-bar-door[aria-pressed="true"] { color: white; text-shadow: var(--glow-lit); }
 .waka-home-bar-glyph--lit svg,
 .waka-home-bar-door[aria-pressed="true"] svg { filter: var(--glow-glyph-lit); }
-/* ═══ c. SHEETS RISE WITH THE GLIDE AND WEAR THE MATERIAL ═══════════════
-   From 30% below, floating a touch past their mark as a blur clears; down
-   on the settle. The sky shows through; the top edge catches a line of
-   moonlight; no borders. */
-.waka-week-sheet {
-  isolation: isolate;
-  border-radius: var(--r-sheet) var(--r-sheet) 0 0;
-  background: var(--mat-sheet);
-  -webkit-backdrop-filter: blur(30px) saturate(115%); backdrop-filter: blur(30px) saturate(115%);
-  box-shadow: var(--mat-sheet-shadow);
-  animation: waka-sheet-rise var(--dur-glide) var(--ease-float) backwards, waka-sheet-clear 320ms var(--ease-settle) backwards;
-}
-.waka-week-sheet::before {
-  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
-  background: var(--mat-catch-light); box-shadow: var(--mat-rim);
-}
-.waka-week-sheet::after {
-  content: ""; position: absolute; top: 0; left: 18%; right: 18%; height: 1px; pointer-events: none;
-  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--mat-catch) 42%, transparent), transparent);
-}
-@keyframes waka-sheet-rise { from { translate: 0 30%; } to { translate: none; } }
-@keyframes waka-sheet-clear { from { opacity: 0; filter: blur(8px); } to { opacity: 1; filter: none; } }
-/* the grabber at the week card's top: lit, a touch larger */
-.waka-week-grab::before {
-  width: 36px; height: 5px; border-radius: 3px;
-  background: color-mix(in srgb, var(--ink) 50%, transparent);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--mat-warm) 30%, transparent);
-}
 .waka-list-row .waka-list-photo { border-radius: var(--r-thumb); }
 /* The search: a soft well, no edge. */
 .waka-over-find {
@@ -583,7 +555,6 @@
     animation: waka-pebble-glow var(--dur-fade) var(--ease-settle) backwards;
     --reduced-fade: var(--dur-fade);
   }
-  .waka-week-sheet { animation: waka-soft-in var(--dur-fade) var(--ease-settle) backwards; --reduced-fade: var(--dur-fade); }
   [data-motion="modal"] { animation: waka-soft-in var(--dur-fade) var(--ease-settle) backwards; --reduced-fade: var(--dur-fade); }
   [data-motion="modal"][data-leaving] { animation: none; }
   .waka-held > .waka-held-card--arriving { animation: none; }
