@@ -51,6 +51,7 @@ import { startAnalytics } from './lib/analytics';
 import { installPebbles } from './lib/pebble';
 import { applyDocumentLocale, readStoredLocale } from './lib/locales';
 import { forgetLegacyHeldStores } from './lib/onboarding-answers';
+import { installShareWorker, SHARE_IN } from './lib/share-worker';
 // The one typeface, from the app's own origin, for the web and the phone
 // build alike. It holds only @font-face rules, so it may stand before the
 // layer order below.
@@ -187,6 +188,8 @@ installPreloadRecovery();
 /* Onboarding's answers live in memory now; the stores that once held them go. */
 forgetLegacyHeldStores();
 startAnalytics();
+/* Android's share menu can send a picture (`lib/share-worker.ts`). */
+installShareWorker();
 // Every pebble answers a press with light and a spring (`lib/pebble.ts`).
 installPebbles();
 
@@ -248,6 +251,9 @@ if (returnPageAttempt() !== null) {
               the page then says the link is not open. */}
           <Route path="/join/:code" element={<SurfaceBoundary surface="a cohort link"><Suspense fallback={<LoadingHome />}><JoinCohort /></Suspense></SurfaceBoundary>} />
           <Route path="/share" element={<ShareArrival />} />
+          {/* Where the share menu sends a picture; the worker answers it. A
+              page load here (Back, a reload) has nothing to show. */}
+          <Route path={SHARE_IN} element={<ShareArrival />} />
           {/* Where Google or Apple, opened in a popup from onboarding's
               remember beat, land: it tells the page that opened it, and closes. */}
           <Route path="/auth/done" element={<AuthDone />} />

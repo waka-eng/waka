@@ -310,7 +310,7 @@ it("adds a host-only security policy to the public router without changing its o
   expect(start).toBeGreaterThan(0);
   expect(end).toBeGreaterThan(start);
 
-  const evaluate = new Function("publicDomain", "aws", "sst", "$util", "WAKA_CERT_ARN",
+  const evaluate = new Function("publicDomain", "aws", "sst", "$util", "WAKA_CERT_ARN", "SHARE_IN_INJECTION",
     sstConfig.slice(start, end) + "\nreturn router;");
   const resources: string[] = [];
   const aws = { cloudfront: { ResponseHeadersPolicy: class {
@@ -321,10 +321,11 @@ it("adds a host-only security policy to the public router without changing its o
     constructor(name: string, public args: any) { resources.push(name); }
   } } };
   const util = { all: (values: unknown[]) => ({ apply: (read: (input: unknown[]) => unknown) => read(values) }) };
-  expect(evaluate(undefined, aws, sst, util, "cert")).toBeUndefined();
+  expect(evaluate(undefined, aws, sst, util, "cert", "share rule")).toBeUndefined();
   expect(resources).toEqual([]);
 
-  const router = evaluate("waka.im", aws, sst, util, "cert");
+  const router = evaluate("waka.im", aws, sst, util, "cert", "share rule");
+  expect(router.args.edge).toEqual({ viewerRequest: { injection: "share rule" } });
   expect(resources).toEqual(["PublicResponseHeaders", "Router"]);
   const cdn = { defaultCacheBehavior: { targetOriginId: "existing", cachePolicyId: "existing-cache" } };
   router.args.transform.cdn(cdn);

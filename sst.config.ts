@@ -131,6 +131,7 @@ export default $config({
     /** OpenRouter supplies Embedding2, audio and GIF/HEIF descriptions. */
     const openRouterApiKey = new sst.Secret("OpenRouterApiKey");
     const { hostedModelProfile } = await import('./infra/hosted-generation.mjs');
+    const { SHARE_IN_INJECTION, WEB_FILE_OPTIONS } = await import('./infra/share-in.mjs');
     const modelProfile = hostedModelProfile(isModelProfileStage ? process.env.WAKA_GENERATION_PROVIDER : undefined);
     const openAiApiKey = isModelProfileStage && modelProfile.WAKA_GENERATION_PROVIDER === "openai" ? new sst.Secret("OpenAiApiKey") : undefined;
     const anthropicApiKey = isModelProfileStage && modelProfile.WAKA_GENERATION_PROVIDER === "anthropic" ? new sst.Secret("AnthropicApiKey") : undefined;
@@ -355,6 +356,8 @@ export default $config({
 
     const router = publicDomain && responseHeaders
       ? new sst.aws.Router("Router", {
+          // A picture shared while the phone has no share worker (infra/share-in.mjs).
+          edge: { viewerRequest: { injection: SHARE_IN_INJECTION } },
           transform: {
             cdn: (args) => {
               args.defaultCacheBehavior = $util.all([args.defaultCacheBehavior, responseHeaders.id])
@@ -816,6 +819,8 @@ export default $config({
 
     const web = new sst.aws.StaticSite("Web", {
       path: "packages/web",
+      // The share worker's file is never held at the edge (infra/share-in.mjs).
+      assets: { fileOptions: [...WEB_FILE_OPTIONS] },
       ...(router
         ? {
             router: {
