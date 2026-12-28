@@ -105,7 +105,9 @@ export interface AssessSignalSupportPayload {
 
 export interface RefreshTopOfMindPayload {
   /** Why the artifact is being reconsidered — recorded on the new version. */
-  reason: "signals_changed" | "manual";
+  reason: "signals_changed" | "manual" | "all_read";
+  /** With `all_read`: when the day it is written for began (`lib/new-from-old.ts`). */
+  day?: string;
 }
 
 export interface RefreshGroupTopOfMindPayload {

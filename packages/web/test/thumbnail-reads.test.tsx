@@ -9,8 +9,8 @@ import {createRoot} from 'react-dom/client';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {ThumbnailProvider,ThumbnailStore} from '../src/lib/thumbnail-reads';
 import {SavedPhoto} from '../src/components/SavedPhoto';
-import {fetchAttachmentUrl} from '../src/lib/api/attachments';
-vi.mock('../src/lib/api/attachments',async original=>({...await original<any>(),fetchAttachmentUrl:vi.fn()}));
+import {fetchAttachmentUrl,fetchSmallPicture} from '../src/lib/api/attachments';
+vi.mock('../src/lib/api/attachments',async original=>({...await original<any>(),fetchAttachmentUrl:vi.fn(),fetchSmallPicture:vi.fn()}));
 let observers:FakeObserver[],stores:ThumbnailStore[],roots:Array<ReturnType<typeof createRoot>>;
 class FakeObserver{
  nodes=new Set<Element>();constructor(readonly callback:IntersectionObserverCallback){observers.push(this);}
@@ -71,4 +71,13 @@ it('clears old owner URLs synchronously on logout/switch and survives StrictMode
  await render('account-a:profile-a');const target=host.querySelector('span')!;observers.at(-1)!.show(target);await tick();expect(host.querySelector('img')?.src).toBe('https://fixture.invalid/owner-a');
  await render(null);expect(host.querySelector('img')).toBeNull();
  vi.mocked(fetchAttachmentUrl).mockResolvedValue('https://fixture.invalid/owner-b');await render('account-b:profile-b');observers.at(-1)!.show(host.querySelector('span')!);await tick();expect(host.querySelector('img')?.src).toBe('https://fixture.invalid/owner-b');expect(fetchAttachmentUrl).toHaveBeenCalledTimes(2);
+});
+
+it('a tile in a list reads the small picture; one drawn large reads the picture',async()=>{
+ vi.mocked(fetchAttachmentUrl).mockResolvedValue('https://bucket.test/whole');vi.mocked(fetchSmallPicture).mockResolvedValue('data:image/jpeg;base64,/9j/AA');
+ const host=document.createElement('div');document.body.append(host);const root=createRoot(host);roots.push(root);
+ await act(async()=>root.render(<ThumbnailProvider owner="a:p"><SavedPhoto id="one" small/><SavedPhoto id="one"/></ThumbnailProvider>));
+ await act(async()=>{for(const tile of host.querySelectorAll('.waka-saved-photo'))observers[0]!.show(tile);});await tick();
+ expect([...host.querySelectorAll('img')].map(image=>image.getAttribute('src'))).toEqual(['data:image/jpeg;base64,/9j/AA','https://bucket.test/whole']);
+ expect(vi.mocked(fetchSmallPicture).mock.lastCall![0]).toBe('one');expect(vi.mocked(fetchAttachmentUrl).mock.lastCall![0]).toBe('one');
 });

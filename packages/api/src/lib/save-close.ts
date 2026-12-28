@@ -17,7 +17,7 @@ import { together } from './together.js';
 import { readEmbeddingIndexPolicy } from './embedding-index-coordination.js';
 import { FIRST_SAVES_TOGETHER, linkTier, SAME_SITTING_MINUTES } from './save-link.js';
 import { loadSaveMaterials, type SaveMaterial } from './save-material.js';
-import { onlyLinkTitle, saveExcerpt, saveExcerptSource, saysNothing } from './save-reaction-material.js';
+import { onlyLinkTitle, saveExcerptSource, saysNothing, shownExcerpt } from './save-reaction-material.js';
 import { lineOverEarlier, linkStands, thoughtHolds } from './save-thought.js';
 import { countEarlierSaves, readSaveReaction } from './save-reactions.js';
 import { eachOnce, litPair, oneWord, type LitSource, type LitSpan } from './shared-words.js';
@@ -98,7 +98,7 @@ export async function firstPhotos(db: Db, profileId: string, ids: string[]): Pro
 }
 
 /** The words shown for a save, the same wherever it is shown. */
-const shownWords = (save: SaveMaterial) => saveExcerpt(save, CLOSE_SAVE_CHARS);
+const shownWords = (save: SaveMaterial) => shownExcerpt(save, CLOSE_SAVE_CHARS);
 
 /** A save as it is shown from another: its own words, or its picture. */
 export function asShown(save: SaveMaterial, photoId: string | null): CloseSave | null {

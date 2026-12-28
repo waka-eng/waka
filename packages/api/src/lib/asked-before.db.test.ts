@@ -158,6 +158,17 @@ describe('what it rests on', () => {
     expect(await who.home()).toBeNull();
     expect(await other.home(), 'another person lost theirs').toMatchObject({ sentence: SAID });
   });
+  it('stands while a small picture of its photo is stored, and goes when the words read off it change', async () => {
+    const who = await person(), id = await who.save(A);
+    const [photo] = await t.sql`INSERT INTO attachments(profile_id,inspiration_id,type,url,s3_key,enrichment_status) VALUES (${who.profileId},${id},'image','s3://k','k','ready') RETURNING id`;
+    await who.look(id); await drain(); expect(await who.home()).toMatchObject({ save: { id } });
+    await t.sql`UPDATE attachments SET small_picture='data:image/webp;base64,AAAA', updated_at=now() WHERE id=${photo!.id}`; expect(await who.home()).toMatchObject({ save: { id } });
+    await t.sql`UPDATE attachments SET enrichment_text='Words: 다른 말' WHERE id=${photo!.id}`; expect(await who.home()).toBeNull();
+  });
+  it('quotes their words without the address beside them', async () => {
+    const who = await person(), id = await who.save(`${A} https://streets.example/sign`); await who.look(id); await drain();
+    expect(ask).toHaveBeenCalledWith(expect.objectContaining({ saved: A })); expect(await who.home()).toMatchObject({ save: { id, words: A } });
+  });
   it('leaves none of its words behind, and a touch that changes nothing takes nothing', async () => {
     const who = await answered();
     await t.sql`UPDATE inspirations SET text=text WHERE id=${who.id}`; expect(await who.home()).not.toBeNull();
@@ -297,4 +308,18 @@ it('is off unless it is turned on: nothing is marked, asked or served', async ()
     expect(await who.look(await who.save(A))).toBe(false);
   }
   expect(await readAsked(t.db as never, who.profileId)).not.toBeNull();
+});
+it('off, nothing home, a chat, a reading or a save asks for looks at it: its table can be gone', async () => {
+  const who = await answered(), plain = await person(); await who.as()('POST', `/asked/${who.lines[0]}/closer`, { line: SAID, closer: '열쇠집이에요.' });
+  const binding = await prepareConversationOpening(t.db as never, who.profileId, { locale: 'ko-KR', text: SAID, source: { kind: 'inspiration', id: who.id, asked: true } });
+  vi.stubEnv('WAKA_ASKED_BEFORE', '0');
+  expect(await assembleProfileExport(t.db as never, plain.profileId), 'marked for none of their questions').toHaveProperty('askedBefore');
+  await t.sql`DELETE FROM asked_before WHERE profile_id=${plain.profileId}`; expect(await assembleProfileExport(t.db as never, plain.profileId)).not.toHaveProperty('askedBefore');
+  await t.sql`ALTER TABLE asked_before RENAME TO asked_before_away`;
+  try {
+    const keys = Object.keys((await who.as()('GET')).body.topOfMind!); expect(keys).toContain('entries'); expect(keys).not.toContain('asked');
+    expect(await withSaveCorrections(t.db as never, who.profileId, NO_ANSWERS, new Date())).toMatchObject({ corrections: [] });
+    expect(await resolveConversationOpening(t.db as never, who.profileId, binding)).toMatchObject({ available: true });
+    expect(await who.look(await who.save(A))).toBe(false);
+  } finally { await t.sql`ALTER TABLE asked_before_away RENAME TO asked_before`; }
 });

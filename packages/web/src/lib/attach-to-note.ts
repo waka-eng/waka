@@ -1,5 +1,6 @@
 import { ApiError, finalizeAttachment, presignAttachment, uploadToPresignedUrl } from "./api";
 import { cleanedForUpload } from "./clean-upload";
+import { smallPicture } from "./small-picture";
 
 /**
  * THE NOTE ITSELF IS GONE — and only that (review, 2026-10-22). Finalize's
@@ -50,6 +51,7 @@ export async function attachToNote(
     key = pre.key;
     await recovery?.onUploaded(key);
   }
+  const small = to.type === 'image' ? await smallPicture(file) : null;
   checkOwner();
   try {
     await finalizeAttachment({
@@ -59,6 +61,7 @@ export async function attachToNote(
       name: file.name,
       size: file.size,
       ...(file.type ? { contentType: file.type } : {}),
+      ...(small ? { small } : {}),
     });
   } catch (reason) {
     if (reason instanceof ApiError && (reason.status === 410 || (reason.status === 404 && reason.message === PARENT_GONE))) {

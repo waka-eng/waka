@@ -44,7 +44,7 @@ export async function askForHiddenLineRewrite(db: ReturnType<typeof getDb>, prof
       WITH waiting AS (SELECT id, payload ? 'hiddenLineWake' OR last_error IS NOT NULL AS left_alone FROM background_jobs
         WHERE profile_id = ${profileId}::uuid AND type::text = 'refresh_top_of_mind' AND status::text = 'pending' FOR UPDATE),
       woken AS (UPDATE background_jobs job SET run_after = LEAST(job.run_after, now()), updated_at = now(),
-          payload = job.payload || '{"hiddenLineWake": true}'::jsonb
+          payload = CASE WHEN job.payload->>'reason' = 'all_read' THEN '{"reason": "signals_changed"}'::jsonb ELSE job.payload END || '{"hiddenLineWake": true}'::jsonb
         FROM waiting WHERE job.id = waiting.id AND NOT waiting.left_alone RETURNING job.id, job.request_version)
       SELECT waiting.id, woken.request_version::text AS "requestVersion", woken.id IS NOT NULL AS woken
         FROM waiting LEFT JOIN woken ON woken.id = waiting.id`);

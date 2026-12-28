@@ -144,8 +144,10 @@ async function readProfileExport(db: ExportReader, profileId: string) {
     .from(inspirations)
     .where(eq(inspirations.profileId, profileId))
     .orderBy(asc(inspirations.createdAt), asc(inspirations.id)));
+  /* The small picture is the picture itself again, made for lists. */
+  const { smallPicture: _small, ...exportedAttachmentFields } = getTableColumns(attachments);
   const attachmentRows = await read(db
-    .select()
+    .select(exportedAttachmentFields)
     .from(attachments)
     .where(eq(attachments.profileId, profileId))
     .orderBy(asc(attachments.createdAt), asc(attachments.id)));
@@ -312,7 +314,7 @@ async function readProfileExport(db: ExportReader, profileId: string) {
     /* And of the replies they asked to see. */
     conversationDrawings: await read(db.select().from(conversationDrawings).where(and(eq(conversationDrawings.profileId, profileId), eq(conversationDrawings.outcome, 'drawn'))).orderBy(asc(conversationDrawings.createdAt), asc(conversationDrawings.messageId))),
     /* Which questions of WAKA's were on their screen, and what answered one later. */
-    askedBefore: (await read(db.select().from(askedBefore).where(eq(askedBefore.profileId, profileId)).orderBy(asc(askedBefore.shownAt), asc(askedBefore.entryId)))).map(row => ({ ...row, bodyRevision: row.bodyRevision.toString() })),
+    ...(rows => rows.length ? { askedBefore: rows } : {})((await read(db.select().from(askedBefore).where(eq(askedBefore.profileId, profileId)).orderBy(asc(askedBefore.shownAt), asc(askedBefore.entryId)))).map(row => ({ ...row, bodyRevision: row.bodyRevision.toString() }))),
     attachments: attachmentRows,
     reflections: reflectionRows,
     reviewSessions: await read(db.select().from(reviewSessions).where(eq(reviewSessions.profileId,profileId)).orderBy(asc(reviewSessions.createdAt),asc(reviewSessions.id))),

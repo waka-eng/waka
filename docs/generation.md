@@ -906,8 +906,71 @@ carries instead (`earlier-statement.ts`) the newest line of an earlier reading t
 holds: it states, in the same language; what it cites is current and each save it was
 written from is there, in memory and unedited since; it was not taken away or answered no or
 "not quite"; it is not a hidden line, nor a repeat of one standing; and it was last said
-within `EARLIER_DAYS` (30). Failing that, the first principle they said yes to. No call is made for it, and `nothing-stated`'s one-day wait before asking
+within `EARLIER_DAYS` (30). Failing that, the first principle they said yes to. Before all
+of these comes what they put right there (`putRight`): when they answered such a pattern or
+earlier line "Not quite" with their own words, `states` carries those words, with the
+sentence they answered in `old`, and home says one over the other crossed out. They stand
+until a line that states was written, since, from one of the same saves; or a later answer
+to the same sentence; or 30 days (`ANSWER_WINDOW_DAYS`). No call is made for it, and `nothing-stated`'s one-day wait before asking
 the writer again is unchanged.
+
+**And when what it states was read on an earlier day (2026-12-29).** A reading with nothing
+new under it stands for weeks, and home said its one sentence on every day of them. Home's
+read now always carries, on its first line, `also`: up to eight such lines of earlier
+readings (newest first, each with its own saves) and up to three principles they said yes
+to, no two saying the same thing, by the same rules as above; none beside a line they
+pinned. Before those, when the reading states, comes what they put right (`putRight` above, with
+its `old`): their words are not lost because the line they answered stood there on its turn. None
+of the others is a sentence they refused, crossed out or said is closer, whatever its ending
+(`isTheSameSentence`). Which lines were read, on which day, is kept on the device alone
+(`web/src/lib/lines-read.ts`), and home chooses there (`home-lines.ts`): a pinned line; else
+a line not read before today, in the order reading, what they put right, pattern under a question,
+earlier line, principle (their own words count as read from the day they wrote them, and still stand
+first for one day before they take turns); else the one read longest ago, and of those the one that stood first longest ago.
+What is read today changes nothing until tomorrow, so the first line is one line all day.
+
+**A new thought from old inspirations (2026-12-29). OFF unless `WAKA_NEW_FROM_OLD=1`.**
+A reading is written only when something changes, and one asked for with nothing new is only
+kept up (`maintain`): the choice of a pair is never made. That choice would find one: it
+looks at every inspiration under the twelve strongest signals and leaves out the pairs of
+the last three readings. So home, the first time in a day it stands in front of the person
+with every line of the live reading that can stand first read before that day and none
+pinned, says so (`POST /api/top-of-mind/all-read`: the reading's id and when their next day
+begins, no line and no reading day). `lib/new-from-old.ts` then queues one
+`refresh_top_of_mind` with reason `all_read`, due when that next day begins. Nothing waits
+for it and today's first line stays.
+
+- One a day, and one for each reading: one that wrote nothing is not tried over the same
+  reading again. Never for a guest, a key or an agent. More than four hours late, or with
+  the setting off since, it is dropped.
+- Anything new of theirs takes its place in the queue at once; it never takes the place of
+  one that is waiting.
+- No model is asked when no fresh pair is near enough, closeness is unknown, the last
+  reading is under a day old, or the first line is theirs or held by their yes. For this
+  reason the pairs of the last 30 readings are left out, not three: with three, the first
+  pair came back at the fifth.
+- The hourly count, the cohort's ceiling and the bound of 8 calls a reading hold as for any
+  other.
+
+**Calls.** Usually 4: two drafts, one critique, one review. A second draft, a choice
+between two or a comparison with the standing line can make it 8, never more. Then the
+questions under each new line of home, one small call each (three lines at most, a second
+try each at most). Principles are not distilled again: their material is the same.
+
+**Cost, from `model-prices.ts` and the real requests built over 18 Korean inspirations
+(no call was made; tokens estimated from characters).** A draft reads about 8,000 tokens, a
+critique 1,700, a review 2,100. On the hosted profile ($2 in, $10 out per million; the
+questions $1 and $5):
+
+| One writing | Without thinking | With thinking (assumed: 1,500 tokens a draft, 500 a check) |
+|---|---|---|
+| Usual, 4 calls and the questions under one or two lines | about $0.06 | about $0.10 |
+| The most, 8 calls and questions under three | about $0.13 | about $0.21 |
+
+On the other hosted profile the drafts are twice the price and the usual one is about $0.18
+with thinking. A person who opens home daily and makes no new inspiration gets one about every other day
+(written for one morning, read that day, asked for the next), so about 15 a month: about
+$1.50, until their pairs run out. Someone who does not open home costs nothing.
 
 ### 3. Synthesis: the reader sees the saves, and a bounded harness writes
 
@@ -1617,9 +1680,9 @@ the steering for that run, never the reading (savepoint; only the error's
 name is logged).
 
 1. **Selection (code, no model).** A signal cited by a refused line, and by
-   no accepted or corrected line, scores `SELECTION_REFUSED_LINE_MULTIPLIER`
+   no accepted line and none put right since that no, scores `SELECTION_REFUSED_LINE_MULTIPLIER`
    (0.7) of itself. A save in the stored pair of a refused line
-   (`ground_save_ids`), and of no accepted or corrected one, costs its pair
+   (`ground_save_ids`), and of no accepted one or one put right since, costs its pair
    `COLLISION_REFUSED_SAVE_WEIGHT` (0.5) each. Nothing is excluded: the
    person refused a sentence, and the save may still be the one that
    matters. A line written before pairs were stored has no stored saves, so
@@ -1642,7 +1705,9 @@ name is logged).
    wording, or at least `REFUSED_PARAPHRASE_MIN_SHARED` (3) shared concrete
    words covering `REFUSED_PARAPHRASE_MIN_OVERLAP` (0.7) of the shorter of
    the two. A match is refused with the code `refused_line`, and the one
-   existing retry is told why. A line in another script than the refused
+   existing retry is told why. When that retry does no better the run ends
+   as "nothing better came": nothing is published, what stands (or the
+   dismissed line's silence) stays, and no job fails or runs again. A line in another script than the refused
    one shares no words and passes: that case is left to the instruction.
    Words already published are refused only when they are the refused line
    itself, so the gate never empties a standing reading over a resemblance.
@@ -1703,7 +1768,11 @@ name is logged).
    job is not run again. `GET /api/top-of-mind` sends `closer` beside such
    a line (`theirWordsFor`), and home says those words with the old line
    crossed out. The public page, chat, stored questions and drawings leave
-   the old line out.
+   the old line out. **A pattern said in the first line's place is a line
+   here too** (2026-12-29): `loadPersonAnswers` reads its "Not quite" with
+   the others, so it is one of the corrections the writer is shown and is
+   gone back to once, to the saves home showed under it. It was one verdict
+   among up to 20, and nothing went back.
 7. **What a yes to a principle leads to** (first-week audit, 2026-12-28).
    After the second answer the same bubble says one more thing, with no
    model call. First, one of their own inspirations that went another way
@@ -1829,7 +1898,7 @@ A sitting contains at most **five cards total**, one visible at a time:
 | Priority | Eligible content | Order and repeat rule |
 | --- | --- | --- |
 | 1 | Pending captures proposed by a collector/MCP connection for the human to keep or decline | Oldest proposal first. Pending proposals expire after seven days, so they take the slots remaining after reserving up to two for due originals. Kept, declined and expired proposals do not return. |
-| 2 | Saved originals due for a relevance check (up to two reserved slots) | First check thirty days after saving; then thirty days after “Still relevant,” or seven days after “Later.” Oldest due first, with creation date/ID ties. “No longer relevant” stays in the archive, stops returning, and withdraws its derived support. It can be made relevant again from the archive. |
+| 2 | Saved originals due for a relevance check (up to two reserved slots) | First check thirty days after saving; then a year after “Still relevant” (since 2026-12-29, and for a yes given before that day too; it was thirty days), or seven days after “Later.” Those due take turns by the day (`today`, the start of the person's own day; the day in UTC without it): the next day starts at the next one, and nothing moves within a day. “No longer relevant” stays in the archive, stops returning, and withdraws its derived support. It can be made relevant again from the archive. |
 | 3 | Active or emerging signals with no feedback on their current wording | Most recent evidence first, then creation date and ID for stable ties. Confidence does not affect this order. A changed statement can return after its sources are revalidated. |
 | 4 | Active, unlocked signals whose latest answer on the current wording was `true` or `partly` more than 90 days ago (`CLAIM_REASK_DAYS`) | Oldest answer first, only in slots not taken by unanswered signals. A fresh answer restarts the interval. `not_true` on the same wording is not re-asked. |
 
@@ -2962,6 +3031,7 @@ The authoritative values. Machine-checked against code — see
 | `COLLISION_HOLD_MAX_DAYS` | 7 | Longest the gate may hold a standing reading; past it a run with no pair writes as before |
 | `GROUND_SAVES_SITTING_MS` | 1800000 | Two saves closer in time than this (30 minutes) are one sitting: never both under one line, never a lead pair |
 | `COLLISION_RECENT_LEADS` | 3 | The person's last leads that count as already said |
+| `COLLISION_RECENT_LEADS_NOTHING_NEW` | 30 | The same, for a reading written with nothing new (`WAKA_NEW_FROM_OLD`): with three, the first pair came back at the fifth |
 | `COLLISION_SAVE_CHARS` | 800 | Characters of each chosen save the lead writer reads |
 | `COLLISION_SAME_SIGNAL_WEIGHT` | 0.6 | Score share of a pair behind one signal, against a pair behind two |
 | `COLLISION_USED_SAVE_WEIGHT` | 0.5 | Score factor for each save of the pair that stood under a recent lead |

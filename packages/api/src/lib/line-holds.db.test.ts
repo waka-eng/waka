@@ -274,7 +274,7 @@ it('3. dismissing the lead asks for the next line now; another honest line is wr
   });
 });
 
-it('3b. when no other line can be written honestly, home says nothing rather than the refused line in other words', async () => {
+it('3b. when no other line can be written honestly, home says nothing rather than the refused line in other words, and nothing has failed', async () => {
   const me = await teacher();
   // The only pair is the one under the dismissed line, and the writer can only say that line again.
   const provider = recordedProvider(me, input => input.answers?.refused.length ? HOME_AGAIN : HOME_LEAD);
@@ -282,9 +282,10 @@ it('3b. when no other line can be written honestly, home says nothing rather tha
     await refresh(me, provider, now, ONE_PAIR);
     const lead = (await liveLead(me))!;
     await updateLiveEntry(t.db as never, { profileId: me.profileId, entryId: lead.id as string, patch: { dismissedAt: later(0, 1) } });
-    await expect(refresh(me, provider, later(0, 2), ONE_PAIR)).rejects.toBeInstanceOf(TopOfMindPublicationError);
+    /* That nothing better came is an answer, so the run ends: thrown, it was run twice more and left a failed job (2026-12-28). */
+    expect(await refresh(me, provider, later(0, 2), ONE_PAIR)).toMatchObject({ status: 'versioned', reason: 'no_change' });
     const logged = assessment(info);
-    expect(logged).toMatchObject({ acceptedEntries: 0, canPublish: false });
+    expect(logged).toMatchObject({ acceptedEntries: 0, canPublish: true });
     expect(logged.rejected).toMatchObject({ checks_refused_line: expect.any(Number) });
     expect(logged.modelCalls.total).toBeLessThanOrEqual(TOP_OF_MIND_MAX_MODEL_CALLS);
     // Nothing is served; the dismissed line is still stored.

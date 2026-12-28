@@ -46,9 +46,10 @@ import { validationDetails } from "../lib/validation.js";
 import { together } from "../lib/together.js";
 import { feedbackWordingCurrent } from "../lib/feedback-revisions.js";
 import { leavesForeignWord, pointsAtNothing } from "../lib/line-bar.js";
-import { confirmedPrinciple, earlierStatement } from "../lib/earlier-statement.js";
+import { confirmedPrinciples, earlierStatements, putRight } from "../lib/earlier-statement.js";
 import { hiddenLineIds } from "../lib/hidden-lines.js";
-import { theirWordsFor } from "../lib/person-answers.js";
+import { askForNewFromOld, newFromOldAvailable } from "../lib/new-from-old.js";
+import { loadPersonAnswers, theirWordsFor } from "../lib/person-answers.js";
 import { askForHiddenLineRewrite } from "../lib/hidden-line-rewrite.js";
 import { safeErrorDiagnostic } from "../lib/error-diagnostics.js";
 import { lineLandingAvailable, markHomeLine } from "../lib/line-landing.js";
@@ -108,6 +109,7 @@ const updateEntryBodySchema = z
 
 const askedCloserSchema = z.object({ line: z.string().trim().min(1).max(MAX_ENTRY_BODY_LENGTH), closer: z.string().trim().min(1).max(MAX_ENTRY_BODY_LENGTH) }).strict();
 const metBodySchema = z.object({ act: z.enum(["seen", "opened"]) }).strict();
+const allReadBodySchema = z.object({ readingId: z.string().uuid(), tomorrow: z.string().datetime() }).strict();
 
 // ---------------------------------------------------------------------------
 // Response shapes
@@ -150,7 +152,12 @@ export interface TopOfMindEntryView {
       (`web/src/lib/stated-for.ts`, founder 2026-12-29). When every line asks and none
       has one, the first of them carries a line of an earlier reading, or a principle
       they said yes to (`earlier-statement.ts`). Null when nothing can be said. */
-  states?: { signalId?: string; entryId?: string; principleId?: string; text: string; groundSaves: GroundSave[] } | null;
+  states?: { signalId?: string; entryId?: string; principleId?: string; text: string;
+    /** `text` is what they said is closer, and this is the pattern or the earlier line they said it of. */
+    old?: string; groundSaves: GroundSave[] } | null;
+  /** On the first line of what home reads: what else of theirs can be said first, once what the
+      reading states was read on an earlier day (`earlier-statement.ts`): what they put right, then newest first. */
+  also?: Array<{ signalId?: string; entryId?: string; principleId?: string; text: string; old?: string; groundSaves: GroundSave[] }>;
   createdAt: string;
   supportChanged?: boolean;
 }
@@ -269,19 +276,35 @@ async function loadEntries(
       (cited) => !refused.has(cited.id) && !leavesForeignWord(cited.statement) && !pointsAtNothing(cited.statement));
     return said ? [[row.id, said] as const] : [];
   }));
-  /* Nothing in the reading states, nor under it. One more read, and only then. */
-  const standing = forHome && asking.length === visible.length && !states.size
-    ? [...asking.map((row) => row.body), ...entryRows.map((row) => row.body)] : null;
-  const earlier = standing && await earlierStatement(db, profileId, standing);
-  const principle = standing && !earlier ? await confirmedPrinciple(db, profileId, standing) : null;
-  const instead = new Map(visible.flatMap((row, index): Array<[string, { signalId?: string; entryId?: string; principleId?: string; text: string }]> => {
+  /* What else can be said first: what they put right here, in their words, before anything they have said
+     nothing of; then, on a day when what the reading states was read before, an earlier line or a principle
+     (`earlier-statement.ts`). None of those says again what stands here, what they put right, or what they
+     said no to. One they pinned gives its place to nothing. */
+  const turns = forHome && !visible.some((row) => row.pinnedAt !== null && !asksOrOffers(row.body));
+  const answers = turns ? await loadPersonAnswers(db, profileId, new Date()) : null;
+  const right = answers && await putRight(db, profileId, entryRows.map((row) => row.body), answers);
+  const standing = [...asking.map((row) => row.body), ...entryRows.map((row) => row.body), ...theirs.values(), ...(right ? [right.after] : [])];
+  const said = answers ? [...answers.refused, ...answers.corrected.flatMap((row) => [row.before, row.after])] : [];
+  const [earliers, principlesHeld] = turns ? await together(
+    () => earlierStatements(db, profileId, standing, said), () => confirmedPrinciples(db, profileId, standing, said)) : [[], []];
+  const rightWords = right && { ...(right.kind === "signal" ? { signalId: right.id } : { entryId: right.id }), text: right.after, old: right.before };
+  /* Every line asks: their words take the first one's place, over the pattern it rests on. */
+  const rightFirst = Boolean(right) && visible.every((row) => asksOrOffers(theirs.get(row.body) ?? row.body));
+  if (rightFirst) states.delete(visible[0]!.id);
+  /* Nothing in the reading states, nor under it: the first of them stands in for its first line. */
+  const alone = !rightFirst && asking.length === visible.length && !states.size;
+  const earlier = alone ? earliers[0] : undefined, principle = alone && !earlier ? principlesHeld[0] : undefined;
+  const instead = new Map(visible.flatMap((row, index): Array<[string, { signalId?: string; entryId?: string; principleId?: string; text: string; old?: string }]> => {
+    if (rightFirst && !index) return [[row.id, rightWords!]];
     const said = states.get(row.id);
     if (said) return [[row.id, { signalId: said.id, text: said.statement }]];
     if (index || !(earlier || principle)) return [];
     return [[row.id, earlier ? { entryId: earlier.id, text: earlier.body } : { principleId: principle!.id, text: principle!.statement }]];
   }));
   const groundSaves = await loadGroundSaves(db, profileId, [...[...states].map(([id, said]) => ({ id: `states:${id}`, signalIds: [said.id], min: 1 })),
-    ...(earlier ? [{ id: `states:${visible[0]!.id}`, signalIds: earlier.signalIds, storedSaveIds: earlier.groundSaveIds, min: 1 }] : []), ...visible.map((row) => ({
+    ...(right ? [{ id: "right", signalIds: [...right.signalIds], storedSaveIds: right.kind === "line" ? [...right.saveIds] : null, min: 1 }] : []),
+    ...(earlier ? [{ id: `states:${visible[0]!.id}`, signalIds: earlier.signalIds, storedSaveIds: earlier.groundSaveIds, min: 1 }] : []),
+    ...earliers.map((row) => ({ id: `also:${row.id}`, signalIds: row.signalIds, storedSaveIds: row.groundSaveIds, min: 1 })), ...visible.map((row) => ({
     id: row.id, signalIds: (citationsByEntry.get(row.id) ?? []).map((cited) => cited.id),
     storedSaveIds: Array.isArray(row.groundSaveIds) ? row.groundSaveIds.filter((id): id is string => typeof id === "string") : null }))]);
 
@@ -292,7 +315,10 @@ async function loadEntries(
      nothing to ask. Two reads for the whole reading. */
   const openingFor = (row: { id: string; body: string }) => { const found = openings.find((opening) => opening.subjectHash === openingSubjectHash("top_of_mind_entry", row.id, row.body)); return found ? { id: found.id, asks: found.asks } : null; };
 
-  return { supportChanged: projected.supportChanged, entries: visible.map((row) => ({
+  const also = [...(rightWords && !rightFirst ? [{ ...rightWords, groundSaves: groundSaves.get("right") ?? [] }] : []),
+    ...earliers.map((row) => ({ entryId: row.id, text: row.body, groundSaves: groundSaves.get(`also:${row.id}`) ?? [] })),
+    ...principlesHeld.map((row) => ({ principleId: row.id, text: row.statement, groundSaves: [] }))];
+  return { supportChanged: projected.supportChanged, entries: visible.map((row, index) => ({
     opening: openingFor(row),
     chatId: chats.get(row.id) ?? null,
     id: row.id,
@@ -307,7 +333,8 @@ async function loadEntries(
     sortOrder: row.sortOrder,
     citedSignals: citationsByEntry.get(row.id) ?? [],
     groundSaves: groundSaves.get(row.id) ?? [],
-    ...(asksOrOffers(row.body) ? { states: instead.has(row.id) ? { ...instead.get(row.id)!, groundSaves: groundSaves.get(`states:${row.id}`) ?? [] } : null } : {}),
+    ...(asksOrOffers(row.body) ? { states: instead.has(row.id) ? { ...instead.get(row.id)!, groundSaves: groundSaves.get(rightFirst && !index ? "right" : `states:${row.id}`) ?? [] } : null } : {}),
+    ...(index === 0 && also.length ? { also } : {}),
     createdAt: row.createdAt.toISOString(),
     supportChanged: row.supportChanged,
   })) };
@@ -601,7 +628,9 @@ export function createTopOfMindRoutes(
     // reader deserves to be able to tell them apart.
     /* The page reports a line seen or opened only when it is told to: the
        field is absent while `WAKA_LINE_LANDING` is off (docs/what-lands.md). */
+    /* So is `allReadReports`, while `WAKA_NEW_FROM_OLD` is off (lib/new-from-old.ts). */
     return c.json({ topOfMind: topOfMind && theirOwn ? { ...topOfMind, ...(lineLandingAvailable() ? { lineReports: true } : {}),
+      ...(newFromOldAvailable() ? { allReadReports: true } : {}),
       ...(looksBack ? { questionReports: true, asked } : {}) } : topOfMind }, 200);
   });
 
@@ -797,6 +826,17 @@ export function createTopOfMindRoutes(
     if (!own) return c.json({ error: "Not found" }, 404);
     if (!body.success) return c.json({ error: "Invalid correction" }, 400);
     return await correctAsked(getDatabase(), own.profileId, own.entryId, { sentence: body.data.line, closer: body.data.closer }) ? c.json({ kept: true }, 200) : c.json({ error: "Not found" }, 404);
+  });
+
+  /* They have read all of this reading before today: another may be written for tomorrow
+     (lib/new-from-old.ts). Nothing of what they read is said or kept. */
+  routes.post("/all-read", async (c) => {
+    if (!newFromOldAvailable()) return c.json({ error: "Not available" }, 404);
+    const body = allReadBodySchema.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: "Invalid reading report" }, 400);
+    const session = c.get("session");
+    if (session.profile.type !== "human" || session.keyScoped || session.guest) return c.json({ asked: false }, 200);
+    return c.json({ asked: await askForNewFromOld(getDatabase(), session.profile.id, { readingId: body.data.readingId, tomorrow: new Date(body.data.tomorrow) }) === "asked" }, 200);
   });
 
   // Pin, dismiss, and restore are entry state rather than feedback: the

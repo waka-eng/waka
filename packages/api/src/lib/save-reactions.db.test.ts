@@ -522,6 +522,35 @@ describe('a save gets one line back', () => {
   });
 });
 
+/* Past the hour's starts (2026-12-29): the thought is put off for most of an hour, and home stood over its lights as if it were being written. */
+describe('a thought put off past the time anyone waits', () => {
+  const spend = (profileId: string, count: number) => t.sql`INSERT INTO background_job_runs(account_id,job_id,attempt,started_at)
+    SELECT (SELECT account_id FROM profiles WHERE id=${profileId}),gen_random_uuid(),1,now()-interval '10 minutes' FROM generate_series(1,${count})`;
+  it('is said to be for later, and is written and said once there is room, for that person alone', async () => {
+    const p = await person(), other = await person();
+    react.mockResolvedValue({ line: 'A one-chair studio. Small on purpose?', connectsTo: [] });
+    await spend(p.profileId, 60);
+    const id = await p.saveWords('A studio with one chair in it, rented by the hour.'), theirs = await other.saveWords('A studio with a stove in it.');
+    expect(await p.served(id), 'it is only due, and nothing is known yet').toEqual({ phase: 'pending' });
+    await drainBackgroundJobs({ limit: 5, now: new Date(Date.now() + 1000) });
+    expect(await p.served(id)).toEqual({ phase: 'pending', later: true });
+    expect(await other.served(theirs), 'one person\'s hour put off another\'s thought').not.toHaveProperty('later');
+    expect((await p.app.request(`/api/inspirations/${theirs}/reaction`)).status).toBe(404);
+    await drainBackgroundJobs({ limit: 5, now: new Date(Date.now() + 51 * 60_000) });
+    expect(await p.reaction(id)).toMatchObject({ phase: 'ready', line: 'A one-chair studio. Small on purpose?' });
+    expect((await readUnsaidReactions(t.db as never, p.profileId)).map(row => row.inspirationId)).toEqual([id]);
+  });
+  it('with something to read first it is the read that says so, never the day its own date is out', async () => {
+    const p = await person();
+    const id = await save(p.profileId, '', new Date().toISOString());
+    await enqueueSaveReaction(p.profileId, id, t.db as never, { waitingForRead: true });
+    const [read] = await t.sql`INSERT INTO background_jobs(profile_id,type,payload,status,run_after) VALUES (${p.profileId},'enrich_attachment',${JSON.stringify({ inspirationId: id, attachmentId: randomUUID() })}::text::jsonb,'pending',now()) RETURNING id`;
+    expect(await p.served(id)).toEqual({ phase: 'pending' });
+    await t.sql`UPDATE background_jobs SET run_after=now()+interval '40 minutes' WHERE id=${read!.id}`;
+    expect(await p.served(id)).toEqual({ phase: 'pending', later: true });
+  });
+});
+
 describe('a screenshot or a link saved without words', () => {
   async function wordless(profileId: string, attachments: Array<{ type: 'image' | 'link'; url: string }>) {
     const [row] = await t.sql`INSERT INTO inspirations(profile_id,text) VALUES (${profileId},'') RETURNING id`;

@@ -1,6 +1,6 @@
 {
-  "id": "636cfe3d-057f-45d9-9aa4-033dcab6c043",
-  "prevId": "979cd53e-f228-40c9-a37f-75938470adcc",
+  "id": "ea0ee227-4c77-4e27-88bf-0815677000c2",
+  "prevId": "2ac82630-dec4-418f-8da3-254a79606a0d",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -3401,6 +3401,12 @@
         "image_height": {
           "name": "image_height",
           "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "small_picture": {
+          "name": "small_picture",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
@@ -10970,190 +10976,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.asked_before": {
-      "name": "asked_before",
-      "schema": "",
-      "columns": {
-        "profile_id": {
-          "name": "profile_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "entry_id": {
-          "name": "entry_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "top_of_mind_id": {
-          "name": "top_of_mind_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "body_revision": {
-          "name": "body_revision",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "shown_at": {
-          "name": "shown_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "tried": {
-          "name": "tried",
-          "type": "uuid[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'"
-        },
-        "inspiration_id": {
-          "name": "inspiration_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "span": {
-          "name": "span",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sentence": {
-          "name": "sentence",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "next_question": {
-          "name": "next_question",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "answered_at": {
-          "name": "answered_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "said_at": {
-          "name": "said_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "closer": {
-          "name": "closer",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "closer_at": {
-          "name": "closer_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "asked_before_inspiration_idx": {
-          "name": "asked_before_inspiration_idx",
-          "columns": [
-            {
-              "expression": "profile_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "inspiration_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "asked_before_reading_fk": {
-          "name": "asked_before_reading_fk",
-          "tableFrom": "asked_before",
-          "tableTo": "top_of_minds",
-          "columnsFrom": [
-            "profile_id",
-            "top_of_mind_id"
-          ],
-          "columnsTo": [
-            "profile_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "asked_before_entry_fk": {
-          "name": "asked_before_entry_fk",
-          "tableFrom": "asked_before",
-          "tableTo": "top_of_mind_entries",
-          "columnsFrom": [
-            "top_of_mind_id",
-            "entry_id"
-          ],
-          "columnsTo": [
-            "top_of_mind_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "asked_before_inspiration_fk": {
-          "name": "asked_before_inspiration_fk",
-          "tableFrom": "asked_before",
-          "tableTo": "inspirations",
-          "columnsFrom": [
-            "profile_id",
-            "inspiration_id"
-          ],
-          "columnsTo": [
-            "profile_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "asked_before_pkey": {
-          "name": "asked_before_pkey",
-          "columns": [
-            "profile_id",
-            "entry_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "asked_before_shape": {
-          "name": "asked_before_shape",
-          "value": "CASE WHEN \"asked_before\".\"inspiration_id\" IS NULL\n    THEN \"asked_before\".\"span\" IS NULL AND \"asked_before\".\"sentence\" IS NULL AND \"asked_before\".\"next_question\" IS NULL AND \"asked_before\".\"answered_at\" IS NULL AND \"asked_before\".\"closer\" IS NULL AND \"asked_before\".\"closer_at\" IS NULL\n    ELSE coalesce(char_length(\"asked_before\".\"span\") BETWEEN 1 AND 240 AND char_length(\"asked_before\".\"sentence\") BETWEEN 1 AND 200, false) AND \"asked_before\".\"answered_at\" IS NOT NULL\n      AND (\"asked_before\".\"next_question\" IS NULL OR char_length(\"asked_before\".\"next_question\") BETWEEN 1 AND 200)\n      AND (\"asked_before\".\"closer\" IS NULL) = (\"asked_before\".\"closer_at\" IS NULL) AND (\"asked_before\".\"closer\" IS NULL OR char_length(\"asked_before\".\"closer\") BETWEEN 1 AND 1000) END"
-        },
-        "asked_before_bounded": {
-          "name": "asked_before_bounded",
-          "value": "cardinality(\"asked_before\".\"tried\") <= 24"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.chat_openings": {
       "name": "chat_openings",
       "schema": "",
@@ -15189,7 +15011,6 @@
         "match_introductions",
         "react_to_save",
         "draw_save",
-        "answer_asked",
         "write_week_reading",
         "write_pod_steps",
         "write_tonight_line",

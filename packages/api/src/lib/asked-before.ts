@@ -25,6 +25,7 @@
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 
 import { answerLineKey, isTheSameSentence, loadPersonAnswers, paraphrasesRefusedLine } from './person-answers.js';
+import { askedBeforeAvailable } from './asked-before-flag.js';
 import { answeringText, judgeAskedAnswer, reallyAsks, saysEnough, tooTender } from './asked-before-gates.js';
 import { askedBefore, attachments, conversations, inspirations, profiles, topOfMindEntries, topOfMinds } from '../db/index.js';
 import { openingSubjectHash } from './chat-openings.js';
@@ -37,6 +38,7 @@ import { leavesForeignWord, pointsAtNothing } from './line-bar.js';
 import { isSupportedLocale } from './locales.js';
 import type { ModelProvider } from './model-provider.js';
 import { personalEntrySupportCurrent } from './personal-output.js';
+import { besideAddress } from './quoted-save.js';
 import { lineIsKorean } from './save-reaction-gates.js';
 import { firstPhotos } from './save-close.js';
 import { holdStill } from './save-drawings.js';
@@ -51,9 +53,7 @@ type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 type Reader = Pick<Db, 'select' | 'execute'>;
 
 /** Off unless it is turned on: the privacy policy must first say WAKA keeps which questions a person was shown. */
-export function askedBeforeAvailable(env: Record<string, string | undefined> = process.env): boolean {
-  return env.WAKA_ASKED_BEFORE === '1';
-}
+export { askedBeforeAvailable };
 
 /** Days since it was on their screen before a question may come back: always another month. */
 export const ASKED_MIN_DAYS = 31;
@@ -260,13 +260,14 @@ export async function readAsked(db: Reader, profileId: string, now = new Date())
   if (lineIsKorean(row.told.sentence!) !== (row.locale === 'ko-KR')) return null;
   const { told } = row, id = told.inspirationId!, span = told.span!, save = (await loadSaveMaterials(db as Db, profileId, [id])).get(id);
   if (!save) return null;
-  const own = save.text.normalize('NFC').replace(/\s+/gu, ' ').trim(), pictured = !answeringText({ ...save, attachments: save.attachments.filter(row => row.type !== 'image') }).includes(span);
+  const own = besideAddress(save.text).normalize('NFC').replace(/\s+/gu, ' ').trim(), pictured = !answeringText({ ...save, attachments: save.attachments.filter(row => row.type !== 'image') }).includes(span);
   const photoId = pictured ? (await firstPhotos(db as Db, profileId, [id])).get(id) ?? null : null;
   return { id: told.entryId, askedAt: told.shownAt.toISOString(), question: row.body, sentence: told.sentence!, save: { id, words: own.includes(span) && own.length <= SHOWN_WHOLE ? own : span, photoId, savedAt: save.createdAt.toISOString() }, span, next: told.nextQuestion, ...(told.closer ? { closer: told.closer } : {}) };
 }
 
 /** The sentence said of this inspiration, for a chat begun from its page (`conversation-opening.ts`). */
 export async function storedAskedLine(db: Pick<Db, 'select'>, profileId: string, inspirationId: string): Promise<string[]> {
+  if (!askedBeforeAvailable()) return [];
   const rows = await db.select({ line: askedBefore.sentence }).from(askedBefore).where(and(eq(askedBefore.profileId, profileId), eq(askedBefore.inspirationId, inspirationId), isNotNull(askedBefore.sentence)));
   return rows.map(row => row.line!);
 }

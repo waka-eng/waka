@@ -61,3 +61,11 @@ it('says one thing once, and one person\'s lines to that person only', async () 
   await act(async () => root.render(<List owner="someone else" />));
   expect(kept.lines).toEqual([]); expect(said()).toEqual([]);
 });
+
+it('one the server says is for later ends the wait at once, at "Saved" and nothing else', async () => {
+  vi.mocked(fetchSaveReaction).mockClear().mockResolvedValue({ phase: 'pending', later: true });
+  await act(async () => kept.put(save('e'))); await wait();
+  expect(kept.looking, 'the lights went on over something nobody is writing').toBeNull();
+  expect(kept.newest).toMatchObject({ id: 'e', done: true, moment: null }); expect(said()).toEqual([]);
+  expect(vi.mocked(fetchSaveReaction)).toHaveBeenCalledTimes(1);
+});

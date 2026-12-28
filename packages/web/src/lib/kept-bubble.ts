@@ -53,9 +53,12 @@ export function reactionLooks(media: boolean): number[] {
 }
 
 /** With an earlier save in hand, twenty seconds of comparing is enough: it
-    ends in that one, and a line written later is still said (`fetchUnsaidReaction`). */
+    ends in that one, and a line written later is still said (`fetchUnsaidReaction`).
+    AND WHEN THE SERVER SAYS `later`, AT ONCE (2026-12-29): past an hour's work for one
+    account the line is written up to an hour on, and the lights went for a minute over
+    something nobody was writing. "Saved" is what is true, and it stands alone. */
 export const lookedEnough = (answer: SaveReaction, waitedMs: number) =>
-  answer.phase === 'pending' && waitedMs >= KEPT_STAY_MS && Boolean(answer.candidates?.length);
+  answer.phase === 'pending' && (answer.later === true || waitedMs >= KEPT_STAY_MS && Boolean(answer.candidates?.length));
 
 /** Milliseconds left for a whisper, from when it began. `looking`: "Saved" is
     waiting for its line. */

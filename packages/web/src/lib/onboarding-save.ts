@@ -28,7 +28,7 @@ export interface AnswerMedia {
   type: 'image' | 'audio';
   name?: string;
   blob: Blob;
-  uploaded?: { key: string; contentType: string; size: number };
+  uploaded?: { key: string; contentType: string; size: number; small?: string };
 }
 
 /** What an answer is, as the create API names it. */

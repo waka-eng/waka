@@ -7,7 +7,7 @@
  */
 import type { getDb } from './db.js';
 import { loadSaveMaterials } from './save-material.js';
-import { saveExcerpt } from './save-reaction-material.js';
+import { shownExcerpt } from './save-reaction-material.js';
 import { saveTalks } from './save-talks.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -20,5 +20,5 @@ export async function citedSaves(db: Pick<Db, 'select'>, profileId: string, grou
   const materials = await loadSaveMaterials(db, profileId, ids);
   const saves = ids.flatMap((id) => materials.has(id) ? [materials.get(id)!] : []);
   const talks = await saveTalks(db, profileId, groupId, saves, from);
-  return saves.flatMap((save) => { const text = saveExcerpt(save); return text ? [{ id: save.id, text, talk: talks.get(save.id) ?? null }] : []; });
+  return saves.flatMap((save) => { const text = shownExcerpt(save); return text ? [{ id: save.id, text, talk: talks.get(save.id) ?? null }] : []; });
 }

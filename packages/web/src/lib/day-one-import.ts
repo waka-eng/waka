@@ -27,6 +27,7 @@ import { ApiError, createInspiration, presignAttachment, uploadToPresignedUrl, t
 import type { WaitingSave } from './week-outbox';
 import { inspectAttachmentFile } from './api/file-accept';
 import { cleanedForUpload } from './clean-upload';
+import { smallPicture } from './small-picture';
 import { aiChatText } from './ai-chat-share';
 import { inspirationLinks } from './inspiration-input';
 import { KEEP_FILE_LIMIT } from './keep-ready';
@@ -189,7 +190,7 @@ async function handOn(onUnsent: Unsent | undefined, save: WaitingSave): Promise<
 async function bringOne(item: Ready, profileId: string, signal: AbortSignal, onUnsent?: Unsent): Promise<ApiInspiration | 'waits' | null> {
   const requestId = crypto.randomUUID();
   if (item.type === 'words') return bringWords(item, profileId, requestId, signal, onUnsent);
-  let uploaded: { key: string; contentType: string; size: number } | null = null;
+  let uploaded: { key: string; contentType: string; size: number; small?: string } | null = null;
   let pause = 0, body: CreateInspirationRequest | null = null;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     if (signal.aborted) return null;
@@ -206,7 +207,8 @@ async function bringOne(item: Ready, profileId: string, signal: AbortSignal, onU
         stage = 'bucket';
         await uploadToPresignedUrl(signed.uploadUrl, blob, signed.headers, transfer.signal);
         if (transfer.signal.aborted) throw transfer.signal.reason;
-        uploaded = { key: signed.key, contentType: item.contentType, size: blob.size };
+        const small = item.type === 'image' ? await smallPicture(blob) : null;
+        uploaded = { key: signed.key, contentType: item.contentType, size: blob.size, ...(small ? { small } : {}) };
         stage = 'api';
       }
       /* A FILE DOES NOT NAME A KIND (as in `keepIt`): a photo alone is an

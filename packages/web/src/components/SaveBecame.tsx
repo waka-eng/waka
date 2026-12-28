@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { fetchCloseSaves, fetchSaveReaction, markDrawingSeen, markLinkOpened, type CloseSave, type SaveLink, type SaveReaction } from '../lib/api';
 import { getWhoElse, type ApiWhoElsePerson } from '../lib/api/cohorts';
 import { inACohort } from '../lib/cohort-membership';
@@ -96,7 +96,13 @@ function Linked({ of, link, profileId, locale, onOpen, still }: { of: string; li
 export function SaveBecame({ id, profileId, locale, onOpen, stands = true, pictures, onSaid }: { /** The sentence of WAKA's on the page now, which "Not quite" answers, and whether it is the drawing's; null with none, or once they have. */ onSaid?: (line: string | null, drawn: boolean) => void; id: string; profileId: string | null; locale: SupportedLocale; onOpen?: (id: string) => void; /** False while the page's own words are not there yet. */ stands?: boolean;
   /** Their own page of it: what a line or a principle in the drawing opens, and the chat its question begins. */ pictures?: { open?: (from: DrawnFrom) => void; ask?: (sentence: string, /** Null: they asked for more, and WAKA goes on. */ question: string | null, /** The sentence is the drawing's, not what WAKA wrote of it. */ drawn: boolean) => void } }) {
   const read = useBecame(id, profileId);
-  const drawn = useSaveDrawing(id, Boolean(pictures), stands);
+  /* NOTHING OF WAKA'S STANDS HERE YET (2026-12-28): it says it is drawing,
+     with its lights, UNDER the inspirations this one is close to, which were
+     held back for as long as it drew. The drawing lands where that was said,
+     so nothing moves; if none comes, it says so in the same place. */
+  const quiet = useRef(false); quiet.current = Boolean(read && !read.old && !read.thought && !read.link?.why);
+  const drawn = useSaveDrawing(id, Boolean(pictures), stands, quiet);
+  const under = quiet.current && Boolean(drawn.making);
   const drawing = useMemo(() => drawn.drawing && !read?.old && drawable(drawn.drawing.spec, new Map(drawn.drawing.from.map(row => [row.thing, row.kind]))) ? drawn.drawing : null, [drawn.drawing, read?.old]);
   /* Who else is read on its own, so the line and the readings never wait on it. */
   const [whoElse, setWhoElse] = useState<{ id: string; people: ApiWhoElsePerson[] } | null>(null);
@@ -118,7 +124,7 @@ export function SaveBecame({ id, profileId, locale, onOpen, stands = true, pictu
   const { link } = read;
   /* On an opened save an earlier one with nothing said about it is one of the close ones. */
   const alone = link && (!link.why || drawing) ? link : null;
-  const inFigure = drawing && shownIn(drawing.spec, new Map(drawing.from.map(row => [row.thing, row.kind]))), inIt = new Set(drawing?.from.filter(row => inFigure!.has(row.thing)).map(row => row.id));
+  const inFigure = drawing && !under && shownIn(drawing.spec, new Map(drawing.from.map(row => [row.thing, row.kind]))), inIt = new Set(inFigure ? drawing!.from.filter(row => inFigure.has(row.thing)).map(row => row.id) : []);
   /* Under the drawing, and only once it is settled whether there is one: nothing moves. */
   /* WHAT IT ASKS NEXT, DRAWN OR NOT (2026-12-28): only a drawing carried its
      question, so a written thought was the end of the page. The same words
@@ -128,17 +134,15 @@ export function SaveBecame({ id, profileId, locale, onOpen, stands = true, pictu
   const beyond = said ? askBeyond(said, read.asks) : null;
   /* "Tell me more" says nothing for them: WAKA goes on (2026-12-28). */
   const next = !drawing && !drawn.coming && said && read.asks.length && onOpen && pictures?.ask ? { said, asks: beyond, label: beyond ?? say('worldLineMore'), ask: pictures.ask } : null;
-  const close = drawn.coming ? [] : eachOnce(alone ? [alone.save, ...read.close] : read.close).filter(row => !inIt.has(row.id));
+  const close = drawn.coming && !under ? [] : eachOnce(alone ? [alone.save, ...read.close] : read.close).filter(row => !inIt.has(row.id));
+  const figure = drawing ? <ThoughtDrawing key={id} spec={drawing.spec} from={drawing.from} sentence={drawing.sentence} question={drawing.question} first={drawing.first}
+    onSeen={() => { void markDrawingSeen(id).catch(() => { /* it draws itself once more, nothing worse */ }); }}
+    onOpen={onOpen ? from => (from.kind === 'inspiration' ? onOpen(from.id) : pictures?.open?.(from)) : undefined}
+    onAsk={onOpen && pictures?.ask ? () => pictures.ask!(drawing.sentence, drawing.question, true) : undefined} /> : null;
   return (
     <section className="waka-became" aria-label={say('worldNoteBecame')}>
       {read.old ? <del className="waka-line-old waka-became-old" lang={textLang(read.old)}>{read.old}</del> : null}
-      {drawing ? <ThoughtDrawing key={id} spec={drawing.spec} from={drawing.from} sentence={drawing.sentence} question={drawing.question} first={drawing.first}
-        onSeen={() => { void markDrawingSeen(id).catch(() => { /* it draws itself once more, nothing worse */ }); }}
-        onOpen={onOpen ? from => (from.kind === 'inspiration' ? onOpen(from.id) : pictures?.open?.(from)) : undefined}
-        onAsk={onOpen && pictures?.ask ? () => pictures.ask!(drawing.sentence, drawing.question, true) : undefined} />
-        : read.thought ? <p className="waka-back-reading-line" data-line lang={textLang(read.thought)}>{read.thought}</p> : null}
-      {/* Nothing of WAKA's to stand in its place meanwhile: its lights, as wherever it is looking. */}
-      {drawn.making && !read.thought && !(link && !alone) ? <p className="waka-back-reading-line waka-saved-looking" role="status">{say('worldDrawingTry')}<span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span></p> : null}
+      {under ? null : figure ?? (read.thought ? <p className="waka-back-reading-line" data-line lang={textLang(read.thought)}>{read.thought}</p> : null)}
       {link && !alone ? <Linked of={id} link={link} profileId={profileId} locale={locale} onOpen={onOpen} still={!onOpen} /> : null}
       {next ? <button type="button" className="waka-drawing-ask" data-invites="chat" onClick={() => next.ask(next.said, next.asks, false)}>{next.label}</button> : null}
       {close.length ? (
@@ -154,7 +158,10 @@ export function SaveBecame({ id, profileId, locale, onOpen, stands = true, pictu
           </ul>
         </div>
       ) : null}
-      {drawn.coming ? null : <WhoElse people={who} locale={locale} />}
+      {drawn.coming && !under ? null : <WhoElse people={who} locale={locale} />}
+      {!under ? null : figure ?? <p className="waka-back-reading-line waka-saved-looking" role="status">
+        {say(drawn.missed === 'none' ? 'worldDrawingNone' : drawn.missed ? 'worldDrawingLater' : 'worldDrawingTry')}
+        {drawn.missed ? null : <span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span>}</p>}
     </section>
   );
 }

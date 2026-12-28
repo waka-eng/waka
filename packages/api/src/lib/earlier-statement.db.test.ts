@@ -139,6 +139,66 @@ describe('the newest line of an earlier reading', () => {
   });
 });
 
+describe('what they put right', () => {
+  const ALOUD = '사람이 적은 방이 제일 편해요.', SECOND = '늦게 먹는 저녁이 제일 좋아요.', WORDS = '방 크기보다 아는 사람이 있는지가 먼저예요.';
+  /** A pattern that can be said to them, under today's first line, on one of the earlier saves. */
+  const under = async (who: Awaited<ReturnType<typeof person>>, statement: string) => {
+    const [signal] = await t.sql`INSERT INTO signals(profile_id,statement) VALUES (${who.profileId},${statement}) RETURNING id`;
+    await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id) VALUES (${who.profileId},${who.profileId},${signal!.id},${who.saves[0]!})`;
+    await t.sql`INSERT INTO top_of_mind_entry_signals(entry_id,signal_id,owner_profile_id) VALUES (${who.lines[ASK]!},${signal!.id},${who.profileId})`;
+    return signal!.id as string; };
+  const answer = (who: { profileId: string }, kind: 'signal' | 'top_of_mind_entry', id: string, value: 'partly' | 'true' | 'not_true', words?: string) =>
+    createFeedbackForProfile(t.db as never, { profileId: who.profileId, targetType: kind, targetId: id, value, ...(words ? { correctionText: words } : {}) });
+  /** The next reading: these lines, from these saves. */
+  const next = async (who: Awaited<ReturnType<typeof person>>, lines: string[], from: string[]) => {
+    await t.sql`UPDATE top_of_minds SET status='superseded', replaced_at=now() WHERE profile_id=${who.profileId} AND status='live'`;
+    const [reading] = await t.sql`INSERT INTO top_of_minds(profile_id,version,status,reason,created_at) VALUES (${who.profileId},(SELECT max(version)+1 FROM top_of_minds WHERE profile_id=${who.profileId}),'live','initial',clock_timestamp()) RETURNING id`;
+    for (const [order, body] of lines.entries()) {
+      const [line] = await t.sql`INSERT INTO top_of_mind_entries(top_of_mind_id,type,body,sort_order,ground_save_ids) VALUES (${reading!.id},'pattern',${body},${order},${JSON.stringify(from)}::text::jsonb) RETURNING id`;
+      await t.sql`INSERT INTO top_of_mind_entry_signals(entry_id,signal_id,owner_profile_id) VALUES (${line!.id},${who.signalId},${who.profileId})`; who.lines[body] = line!.id as string; } };
+
+  it('a pattern keeps their words over it, before another pattern and an earlier line, in this reading and the next one that only asks', async () => {
+    const who = await person([{ lines: [OLD] }]), stranger = await person([{ lines: [OLD] }]);
+    const said = await under(who, ALOUD); await under(who, SECOND); const theirs = await under(stranger, ALOUD);
+    expect(await first(who.profileId)).toMatchObject({ signalId: said, text: ALOUD });
+    await answer(who, 'signal', said, 'partly', WORDS);
+    const kept = { signalId: said, text: WORDS, old: ALOUD };
+    expect(await first(who.profileId)).toMatchObject(kept);
+    expect((await first(who.profileId))!.groundSaves.map(save => save.inspirationId)).toEqual([who.saves[0]]);
+    await next(who, ['오늘은 누구를 부를까요?'], who.saves);
+    expect(await first(who.profileId), 'another line took the place of their words').toMatchObject(kept);
+    expect(await first(stranger.profileId), 'somebody else\'s words').toMatchObject({ signalId: theirs, text: ALOUD });
+    expect(await first(stranger.profileId)).not.toHaveProperty('old');
+    /* their last answer counts */
+    await answer(who, 'signal', said, 'not_true'); expect(await says(who.profileId)).toBe(OLD);
+  });
+  it('so does an earlier line', async () => {
+    const who = await person([{ lines: [OLD] }]), stranger = await person([{ lines: [OLD] }]);
+    await answer(who, 'top_of_mind_entry', who.lines[OLD]!, 'partly', WORDS);
+    const kept = { entryId: who.lines[OLD], text: WORDS, old: OLD };
+    expect(await first(who.profileId)).toMatchObject(kept);
+    expect((await first(who.profileId))!.groundSaves.map(save => save.inspirationId).sort()).toEqual([...who.saves].sort());
+    await under(who, SECOND); expect(await first(who.profileId), 'a pattern they said nothing of came before it').toMatchObject(kept);
+    expect(await first(stranger.profileId)).toMatchObject({ entryId: stranger.lines[OLD], text: OLD });
+  });
+  it('gives way to something that states and was written from the same saves, and to nothing else', async () => {
+    const who = await person([]), said = await under(who, ALOUD), elsewhere = await t.sql`SELECT id FROM inspirations WHERE profile_id=${who.profileId} AND NOT (id = ANY(${who.saves}))`;
+    await answer(who, 'signal', said, 'partly', WORDS);
+    await next(who, [NEWER], [elsewhere[0]!.id as string]); await next(who, [ASK], who.saves);
+    expect(await first(who.profileId), 'a line about something else').toMatchObject({ text: WORDS, old: ALOUD });
+    await next(who, [OLD], who.saves); await next(who, [ASK], who.saves);
+    expect(await first(who.profileId)).not.toHaveProperty('old');
+  });
+  it('is never words that ask, and never a pattern whose saves are gone', async () => {
+    const asks = await person([]), one = await under(asks, ALOUD); await answer(asks, 'signal', one, 'partly', '누가 오는지가 먼저 아닐까요?');
+    expect(await says(asks.profileId)).toBeNull();
+    const gone = await person([]), two = await under(gone, ALOUD); await answer(gone, 'signal', two, 'partly', WORDS); await next(gone, [ASK], []);
+    expect(await says(gone.profileId)).toBe(WORDS);
+    await t.sql`DELETE FROM inspirations WHERE id=${gone.saves[0]!}`;
+    expect(await says(gone.profileId)).toBeNull();
+  });
+});
+
 describe('a principle they said yes to', () => {
   it('comes after an earlier line, and before nothing at all', async () => {
     const who = await person([{ lines: [OLD] }]);
@@ -168,5 +228,57 @@ describe('a principle they said yes to', () => {
     expect(await says(who.profileId)).toBeNull();
     await t.sql`UPDATE principles SET created_at='2026-12-27T00:00:00Z', held_since=now() WHERE id=${minted!.id}`;
     expect(await says(who.profileId)).toBe('작은 식탁이 좋아요.');
+  });
+});
+
+describe('what else can be said first on a later day', () => {
+  const also = async (profileId: string) => (await getLiveTopOfMind(t.db as never, { profileId }))!.entries.map(row => row.also?.map(one => one.text) ?? null);
+  const HELD = '밥은 같이 먹어요.', THIRD = '산책은 비 온 뒤에 가는 걸 좋아해요.';
+  it('is offered beside a reading that states, newest first, each with its own saves, no two the same thing', async () => {
+    const who = await person([{ lines: [THIRD] }, { lines: [OLD, '한 사람 목소리가 들릴 만큼 작은 자리를 찾고 있어요!'] }], [NEWER, ASK]);
+    await principle(who.profileId, HELD); await principle(who.profileId, '늦게까지 남아요.', { state: 'contested' });
+    expect(await also(who.profileId)).toEqual([[OLD, THIRD, HELD], null]);
+    const [first] = (await getLiveTopOfMind(t.db as never, { profileId: who.profileId }))!.entries;
+    expect(first!.also![0]).toMatchObject({ entryId: who.lines[OLD] }); expect(first!.also![0]!.groundSaves.map(save => save.inspirationId)).toEqual(who.saves);
+    expect((await getTopOfMindVersion(t.db as never, { profileId: who.profileId, artifactId: who.readings[2]! }))!.entries[0], 'a page of history offers it').not.toHaveProperty('also');
+  });
+  it('is only theirs, never one that no longer holds, and nothing beside one they pinned', async () => {
+    const who = await person([{ lines: [OLD] }], [NEWER]), other = await person([{ lines: [THIRD] }], [NEWER]);
+    await principle(other.profileId, HELD);
+    expect(await also(who.profileId)).toEqual([[OLD]]); expect(await also(other.profileId)).toEqual([[THIRD, HELD]]);
+    await t.sql`UPDATE top_of_mind_entries SET pinned_at=now() WHERE id=${other.lines[NEWER]!}`;
+    expect(await also(other.profileId)).toEqual([null]);
+    await t.sql`DELETE FROM inspirations WHERE id=${who.saves[1]!}`;
+    expect(await also(who.profileId)).toEqual([null]);
+  });
+  /* The two rules meet (2026-12-29): the turn an earlier line takes, and what they answered. */
+  const all = async (profileId: string) => (await getLiveTopOfMind(t.db as never, { profileId }))!.entries[0]!;
+  const file = (profileId: string, id: string, value: 'partly' | 'not_true', words?: string, kind: 'signal' | 'top_of_mind_entry' = 'top_of_mind_entry') =>
+    createFeedbackForProfile(t.db as never, { profileId, targetType: kind, targetId: id, value, ...(words ? { correctionText: words } : {}) });
+  const WORDS = '방 크기보다 아는 사람이 있는지가 먼저예요.';
+  it('an earlier line they put right keeps their words beside a reading that states, before the others, and is not offered again', async () => {
+    const who = await person([{ lines: [THIRD] }, { lines: [OLD] }], [NEWER]), other = await person([{ lines: [THIRD] }, { lines: [OLD] }], [NEWER]);
+    /* the same words are also a principle of theirs: one of the two is said */
+    await principle(who.profileId, '방 크기보다 아는 사람이 있는지가 먼저예요!'); await principle(who.profileId, HELD);
+    await file(who.profileId, who.lines[OLD]!, 'partly', WORDS);
+    const { also: offered, states } = await all(who.profileId);
+    expect(states).toBeUndefined();
+    expect(offered!.map(row => [row.text, row.old ?? null])).toEqual([[WORDS, OLD], [THIRD, null], [HELD, null]]);
+    expect(offered![0]).toMatchObject({ entryId: who.lines[OLD] }); expect(offered![0]!.groundSaves.map(save => save.inspirationId).sort()).toEqual([...who.saves].sort());
+    expect(await also(other.profileId), 'somebody else\'s answer').toEqual([[OLD, THIRD]]);
+  });
+  it('where every line asks their words stand first, and what is offered after them says neither those nor what they crossed out', async () => {
+    const who = await person([{ lines: [THIRD] }, { lines: [WORDS] }, { lines: [OLD] }]);
+    await file(who.profileId, who.lines[OLD]!, 'partly', WORDS);
+    const row = await all(who.profileId);
+    expect(row.states).toMatchObject({ text: WORDS, old: OLD }); expect(row.also!.map(one => one.text)).toEqual([THIRD]);
+  });
+  it('is never a sentence they said no to, in whatever ending it was written', async () => {
+    const NO = '한 사람 목소리가 들릴 만큼 작은 자리를 찾고 있다.';
+    const who = await person([{ lines: [NO, THIRD] }, { lines: [OLD] }], [NEWER]), other = await person([{ lines: [NO, THIRD] }, { lines: [OLD] }], [NEWER]);
+    await principle(who.profileId, '한 사람 목소리가 들릴 만큼 작은 자리를 찾고 있어요!');
+    await file(who.profileId, who.lines[NO]!, 'not_true');
+    expect(await also(who.profileId)).toEqual([[THIRD]]);
+    expect((await also(other.profileId))[0]).toContain(OLD);
   });
 });

@@ -15,7 +15,7 @@ import {buildTextPreview} from './inspiration-serialization.js';
 import {imageWordsState} from './image-words.js';
 import {assembleTheWeather} from './the-weather.js';
 import en from '../../../web/src/lib/i18n/messages/en-US.json';
-import {linkTitle,quotedText,saveKinds,savedAs} from './quoted-save.js';
+import {besideAddress,linkTitle,quotedText,saveKinds,savedAs} from './quoted-save.js';
 import ko from '../../../web/src/lib/i18n/messages/ko-KR.json';
 
 const uuid=z.string().uuid().transform(value=>value.toLowerCase());
@@ -185,7 +185,12 @@ export async function prepareConversationOpening(db:Reader,profileId:string,sele
     const titled=primary?.kind==='inspiration'?await quotedAs(db,profileId,primary.id):null;
     /* The sentence that says what answered an old question (`asked-before.ts`) is what the chat opens on, so it is what is proved. */
     const answered=selection.source.asked?(await storedAskedLine(db,profileId,selection.source.id)).find(line=>line===selection.text):undefined;
-    if(!primary||answered===undefined&&(titled===null||titled!==selection.text)&&await sourceText(db,profileId,primary,selection.source.imageId,selection.source.question)!==selection.text)return null;
+    if(!primary)return null;
+    if(answered===undefined&&(titled===null||titled!==selection.text)){
+      const said=await sourceText(db,profileId,primary,selection.source.imageId,selection.source.question);
+      /* A picture's words after theirs: a screen quotes the two without the address between. */
+      if(said!==selection.text&&(said===undefined||titled===null||besideAddress(said)!==selection.text))return null;
+    }
     const why=selection.source.why===true;
     if(why&&primary.kind!=='top_of_mind_entry'||(selection.source.question||selection.source.imageId)&&primary.kind!=='inspiration'||selection.source.supportIds&&!why)return null;
     const witnesses=why?await whyReferences(db,profileId,primary.id,selection.source.supportIds):[];if(!witnesses)return null;

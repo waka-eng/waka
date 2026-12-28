@@ -206,7 +206,7 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
        The job is read before the line: a line written in between is found, never missed. */
     const [[save], [job], reaction] = await together(() => db.select({ id: inspirations.id, source: inspirations.source, excluded: inspirations.memoryExcludedAt }).from(inspirations)
       .where(and(eq(inspirations.profileId, target.profileId), eq(inspirations.id, id))).limit(1),
-      () => db.select({ status: backgroundJobs.status }).from(backgroundJobs)
+      () => db.select({ status: backgroundJobs.status, later: reactionIsLater(target.profileId) }).from(backgroundJobs)
         .where(and(eq(backgroundJobs.profileId, target.profileId), eq(backgroundJobs.idempotencyKey, saveReactionJobKey(target.profileId, id)))).limit(1),
       () => readSaveReaction(db, target.profileId, id));
     if (!save) return c.json({ error: "Inspiration not found" }, 404);
@@ -230,6 +230,8 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
        none is coming. A job waiting for its read is still pending. */
     /* What is not known yet is left out, not sent as null. */
     if (job && (job.status === "pending" || job.status === "running")) {
+      /* Put off past the time anyone waits, by the hourly count or a ceiling (`model-budget.ts`): said as it is. */
+      if (job.status === "pending" && job.later) return c.json({ phase: "pending" as const, later: true as const }, 200);
       /* THE PAIR FIRST (lead, 2026-12-27): with candidates comes the first
          of them as `link` (why null: the sentence is still being written)
          and the new save's own words, so the pair can be drawn now. When the
@@ -289,6 +291,15 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
 }
 
 const THEMES_SHOWN = 3;
+
+/** How long home waits for the line (`REACTION_WAIT_MS`, `web/src/lib/kept-bubble.ts`). */
+const REACTION_WAITED_SECONDS = 60;
+/** Whether the line cannot come while they wait: its job is not due by then or, when it waits for a
+    picture, a link or a recording to be read first (its own date is a day out), that read is not. */
+const reactionIsLater = (profileId: string) => sql<boolean>`(CASE WHEN "background_jobs"."payload"->>'waitingForRead' = 'true'
+  THEN (SELECT max(reading.run_after) FROM background_jobs AS reading WHERE reading.profile_id = ${profileId}::uuid AND reading.type = 'enrich_attachment'::background_job_type
+    AND reading.status = 'pending'::background_job_status AND reading.payload->>'inspirationId' = "background_jobs"."payload"->>'inspirationId')
+  ELSE "background_jobs"."run_after" END) > now() + ${REACTION_WAITED_SECONDS} * interval '1 second'`;
 
 /** What the moment came to was shown, or its save opened: closed fields
     only, never an id. */

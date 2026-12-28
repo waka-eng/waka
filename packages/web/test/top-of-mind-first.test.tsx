@@ -18,6 +18,9 @@ import { apiMockFrom, dataMockFrom, mountWorld, pressHomeBar, VIEWER_ID, type Mo
 import { createFeedback, fetchSaveReaction, fetchUnsaidReaction, listClaims, markReactionSaid } from '../src/lib/api';
 import { reportLineMet } from '../src/lib/api/top-of-mind';
 import type { Entry } from '../src/lib/data';
+import { t } from '../src/lib/locales';
+import { dayKey } from '../src/lib/archive-days';
+import { lineMark } from '../src/lib/line-mark';
 import { homeLines } from '../src/lib/home-lines';
 import { asksOrOffers } from '../src/lib/line-asks';
 
@@ -26,9 +29,10 @@ const FACTS = vi.hoisted(() => ({ inspirations: [
   { id: 'kitchen', text: 'Cooked for three and nobody left until midnight.', daysAgo: 9 },
   { id: 'bench', text: 'A bench by the canal, one other person on it.', daysAgo: 30 },
 ] }));
-const STATE = vi.hoisted(() => ({ locale: 'en-US', entries: [] as unknown[], principles: [] as unknown[], introductions: null as unknown, outbox: null as null | ((news: unknown) => void) }));
+const STATE = vi.hoisted(() => ({ locale: 'en-US', entries: [] as unknown[], principles: [] as unknown[], introductions: null as unknown, outbox: null as null | ((news: unknown) => void), wait: null as Promise<never> | null, asked: 0 }));
 vi.mock('../src/lib/data', async original => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS),
-  loadTopOfMind: async () => ({ id: 'reading', version: 1, reason: 'initial', createdMs: Date.now(), lineReports: true, entries: STATE.entries }) }));
+  loadTopOfMindVersion: async () => STATE.wait ?? { id: 'reading', version: 1, reason: 'initial', createdMs: Date.now(), lineReports: true, entries: STATE.entries },
+  loadTopOfMind: async () => { STATE.asked += 1; return STATE.wait ?? ({ id: 'reading', version: 1, reason: 'initial', createdMs: Date.now(), lineReports: true, entries: STATE.entries }); } }));
 vi.mock('../src/lib/api/top-of-mind', async original => ({ ...await original<typeof import('../src/lib/api/top-of-mind')>(), reportLineMet: vi.fn(async () => undefined) }));
 vi.mock('../src/lib/api/principles', async original => ({ ...await original<typeof import('../src/lib/api/principles')>(),
   fetchPrincipleRead: vi.fn(async () => ({ principles: STATE.principles, status: { phase: 'ready', eligible: false } })) }));
@@ -62,7 +66,7 @@ const states = (locale: Locale) => ({ states: { signalId: 'signal-room', text: S
 
 let world: MountedWorld | undefined, seen: { mockReturnValue: (state: 'hidden' | 'visible') => unknown };
 beforeAll(() => { installCanvasStub(); setViewport(390, 844); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
-beforeEach(() => { localStorage.clear(); sessionStorage.clear(); STATE.principles = []; STATE.introductions = null; seen = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+beforeEach(() => { localStorage.clear(); sessionStorage.clear(); STATE.principles = []; STATE.introductions = null; STATE.wait = null; STATE.asked = 0; seen = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
   for (const mock of [createFeedback, reportLineMet, markReactionSaid]) vi.mocked(mock).mockClear();
   vi.mocked(fetchUnsaidReaction).mockReset().mockResolvedValue(null); vi.mocked(listClaims).mockResolvedValue({ claims: [], more: false });
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
@@ -211,6 +215,68 @@ it('what WAKA said of a save in the very words of the first line is not a second
   await open('en-US', [entry('states', S.states, 0), entry('ask', S.ask, 1)]);
   first('en-US', S.states); expect(dots()).toHaveLength(2);
   expect(vi.mocked(markReactionSaid)).toHaveBeenCalledTimes(1);
+});
+
+/* ═══ THE WALK'S FAULTS (2026-12-29) ═══ */
+const claim = (id: string, statement: string) => ({ id, statement, status: 'active', confidence: 80, evidenceCount: 3, lastEvidenceAt: null, locked: false, unsupported: false, sharedGroupIds: [], createdAt: '2026-12-01T00:00:00Z' });
+const waiting = (...claims: unknown[]) => vi.mocked(listClaims).mockResolvedValue({ claims, more: false } as never);
+const answerWith = (value: string) => act(async () => world!.container.querySelector<HTMLButtonElement>(`.jar-char-bubble [data-answer="${value}"]`)!.click());
+
+it.each([['the first line', 0], ['a line behind it', 1]])('does not ask about a pattern %s says in as good as its own words', async (_where, at) => {
+  const line = '한 사람 목소리가 들릴 만큼 작은 자리를 찾아요.', other = SAYS['ko-KR'].other;
+  waiting(claim('elsewhere', '한 사람 목소리가 들릴 만큼 작은 자리를 찾는다.'));
+  await open('ko-KR', at ? [entry('b', other, 0), entry('a', line, 1)] : [entry('a', line, 0), entry('b', other, 1)]);
+  expect(dots(), 'the same sentence stands on two dots, and one of them doubts it').toHaveLength(2);
+});
+
+/* Seen on the walk of five days: they answered another card, a new line came, and the pattern that had been their
+   top of mind that morning was asked about, "Does this feel right?". */
+it('does not ask, later in the day, about the pattern that stood first that morning; the next day it may', async () => {
+  const S = SAYS['ko-KR'], key = `waka:lines-first:${VIEWER_ID}`, mark = (day: string) => localStorage.setItem(key, JSON.stringify([[lineMark(S.pattern), day]]));
+  waiting(claim('signal-room', S.pattern));
+  mark(dayKey(Date.now())); await open('ko-KR', [entry('b', S.other, 0)]); expect(dots()).toHaveLength(0); world!.unmount();
+  mark(dayKey(Date.now() - 86_400_000)); await open('ko-KR', [entry('b', S.other, 0)]); expect(dots()).toHaveLength(2);
+});
+
+it('what they said no to is not said again, not even before the reading is read again', async () => {
+  const S = SAYS['ko-KR'], said = '작은 방에서 부르는 노래가 제일 편해요.';
+  waiting(claim('signal-room', S.pattern));
+  /* The pattern is asked while the second question rests on it, and nothing on home says it. */
+  const rows = [entry('ask', S.ask, 0, { states: { signalId: 'other', text: said, groundSaves: [] }, citedSignals: [cite('other', said)] }), entry('offer', S.offer, 1, states('ko-KR'))];
+  await open('ko-KR', rows); first('ko-KR', said);
+  await press(3); expect(world!.container.querySelector('.jar-char-bubble')!.textContent).toContain(S.pattern);
+  /* The no goes, and the next read of the reading never answers. The first line is one they read before today. */
+  STATE.wait = new Promise(() => undefined); const heard: string[] = [];
+  waiting();
+  await answerWith('no');
+  await settle(3); /* the card goes */
+  for (let turn = 0; turn < 60; turn += 1) { await settle(1, 400); heard.push(words() ?? ''); }
+  expect(dots().length, 'home never came back').toBeGreaterThan(1);
+  expect(vi.mocked(createFeedback)).toHaveBeenCalledWith(expect.objectContaining({ targetType: 'signal', targetId: 'signal-room', value: 'not_true' }));
+  expect(STATE.asked, 'the reading was not asked for again').toBeGreaterThan(1);
+  for (let dot = 0; dot < dots().length; dot += 1) { await press(dot); heard.push(words() ?? ''); }
+  expect(heard).toContain(said); expect(heard, heard.join('/')).not.toContain(S.pattern);
+});
+
+it('says its goodbye after the last one it asks, though another waits behind words home is saying', async () => {
+  const S = SAYS['en-US']; waiting(claim('asked', 'I keep dinners short.'), claim('said', S.states));
+  await open('en-US', [entry('states', S.states, 0)]); await press(1);
+  await answerWith('no'); await settle(5);
+  expect(world!.container.querySelector('.jar-char-bubble')!.textContent).toContain(t('en-US', 'worldSittingOver'));
+});
+
+it('their words stand first, over the pattern or the earlier line they put right, and stay so when home is opened again', async () => {
+  const S = SAYS['en-US'];
+  for (const from of [{ signalId: 'signal-room' }, { entryId: 'old-line' }]) {
+    await open('en-US', [entry('ask', S.ask, 0, { states: { ...from, text: 'With people I know.', old: S.pattern, groundSaves: [ground('bench', 'A bench by the canal, one other person on it.')] } })]);
+    first('en-US', 'With people I know.');
+    expect(world!.container.querySelector('.jar-char-bubble del')?.textContent).toBe(S.pattern);
+    await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click()); await settle();
+    expect([page()!.querySelector('.waka-line-said')?.textContent, page()!.querySelector('del')?.textContent]).toEqual(['With people I know.', S.pattern]);
+    await act(async () => page()!.querySelector<HTMLButtonElement>('.waka-line-more > button')!.click()); await settle(2);
+    expect([...page()!.querySelectorAll('[role="menuitem"]')].map(one => one.textContent)).toEqual(['Share']);
+    world!.unmount();
+  }
 });
 
 describe('whatever the reading holds', () => {

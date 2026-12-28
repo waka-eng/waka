@@ -723,7 +723,8 @@ machine memory; `review_after` schedules its next user-initiated check.
 `review_version`, `review_request_id`, and `review_choice` fence concurrent and
 retried decisions. A relevance choice is not signal feedback and never adds
 evidence or rewrites the original. “Later” defers seven days; “Still relevant”
-defers thirty days. “No longer relevant” withdraws its derived support and
+defers a year (`review_after` still stores thirty days on from the answer, and
+the read adds the rest, so a yes from before 2026-12-29 holds as long). “No longer relevant” withdraws its derived support and
 keeps its words and attachments. The archive can make it relevant again.
 Human-locked wording is preserved under the existing unsupported rules.
 Eligibility is calculated on reads, with no scheduled database polling.
@@ -1384,7 +1385,7 @@ when its words change or it leaves memory.
 
 ### A question asked months ago, and what answered it (2026-12-29)
 
-`asked_before` (migration 0147, `lib/asked-before.ts`), one row per question of
+`asked_before` (migration 0148, `lib/asked-before.ts`), one row per question of
 their reading that was on their screen. Written only while
 `WAKA_ASKED_BEFORE=1`; off today.
 

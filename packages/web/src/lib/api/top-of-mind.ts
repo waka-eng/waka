@@ -59,7 +59,7 @@ export interface ApiGroundSave {
 /** What is said first on home in place of a line that asks, with its own saves:
     a pattern it rests on, a line of an earlier reading that still holds, or a
     principle they said yes to. Exactly one of the ids is set. */
-export interface ApiStates { signalId?: string; entryId?: string; principleId?: string; text: string; groundSaves?: ApiGroundSave[] }
+export interface ApiStates { signalId?: string; entryId?: string; principleId?: string; text: string; /** `text` is their words, put where this was. */ old?: string; groundSaves?: ApiGroundSave[] }
 
 /**
  * One statement inside the artifact. `locked` is the same rule as a signal's:
@@ -92,6 +92,8 @@ export interface ApiTopOfMindEntry {
   chatId?: string | null;
   /** Set on a line that asks when one of its patterns can be said (2026-12-29); absent on an older server. */
   states?: ApiStates | null;
+  /** On the first entry: what else can be said first once what states was read on an earlier day; absent on an older server. */
+  also?: ApiStates[];
   createdAt: string;
   supportChanged?: boolean;
 }
@@ -115,6 +117,8 @@ export interface ApiTopOfMind {
   profileId?: string;
   /** Present only while the server keeps which lines were seen and opened. */
   lineReports?: boolean;
+  /** Set while home may say that all of it was read (`all-read`). */
+  allReadReports?: boolean;
   /** Present only while the server keeps which questions were on screen (`WAKA_ASKED_BEFORE`). */
   questionReports?: boolean;
   asked?: ApiAsked | null;
@@ -306,6 +310,12 @@ export async function markAskedSaid(entryId: string): Promise<void> {
 /** What is closer than the sentence that was said. */
 export async function correctAsked(entryId: string, line: string, closer: string): Promise<void> {
   await postJson(apiPath(`/top-of-mind/asked/${encodeURIComponent(entryId)}/closer`), { line, closer }, "Failed to keep what is closer");
+}
+
+/** POST /top-of-mind/all-read: they had read all of this reading before today. Asked only while the
+    reading carries `allReadReports`. `tomorrow`: when their next day begins. */
+export async function reportAllRead(readingId: string, tomorrow: string): Promise<void> {
+  await postJson(apiPath("/top-of-mind/all-read"), { readingId, tomorrow }, "Failed to note this reading");
 }
 
 /** POST /top-of-mind/entries/:entryId/restore */

@@ -5,7 +5,7 @@ import { fetchSaveDrawing, openSaveDrawing, type SaveDrawing } from './api/inspi
     settles without it, and it stands the next time this is opened. */
 const DRAWING_LOOKS = [700, 700, 900, 1_100, 1_400, 1_600, 1_800] as const;
 
-export interface DrawingRead { /** Something may still come: nothing is put under what they read until it has. */ coming: boolean; /** It is being drawn, said by the server. */ making?: boolean; drawing: SaveDrawing | null }
+export interface DrawingRead { /** Something may still come: nothing is put under what they read until it has. */ coming: boolean; /** It was being drawn while they looked, said by the server; still so once it is `drawing` or `missed`. */ making?: boolean; /** It was said to be on its way, and did not come: there is none, or it is still being drawn. */ missed?: 'none' | 'later'; drawing: SaveDrawing | null }
 /**
  * ═══ THE DRAWING ARRIVES WITHOUT MOVING THE PAGE (founder law: the world
  * never moves unless the person moved it) ═══
@@ -21,8 +21,12 @@ export interface DrawingRead { /** Something may still come: nothing is put unde
  * under a finger; a space held open for it stood empty whenever there was no
  * drawing, which is often; waiting for the next opening every time kept it
  * from the one moment it is for.
+ *
+ * `free`: where nothing of WAKA's stood in its place, the page said it was
+ * being drawn and it lands under everything else, so it moves nothing
+ * whatever they have begun on (2026-12-28).
  */
-export function useSaveDrawing(id: string, on: boolean, stands = true): DrawingRead {
+export function useSaveDrawing(id: string, on: boolean, stands = true, free?: { readonly current: boolean }): DrawingRead {
   const [read, setRead] = useState<{ id: string } & DrawingRead>({ id, coming: on, drawing: null });
   const begun = useRef(false), page = useRef(stands); page.current = stands;
   useEffect(() => {
@@ -34,13 +38,14 @@ export function useSaveDrawing(id: string, on: boolean, stands = true): DrawingR
     void (async () => {
       let look = await openSaveDrawing(id, signal).catch(() => null);
       for (const wait of DRAWING_LOOKS) {
-        if (signal.aborted || look?.phase !== 'drawing' || begun.current) break;
+        if (signal.aborted || look?.phase !== 'drawing' || begun.current && !free?.current) break;
         if (!shown) { shown = true; setRead({ id, coming: true, making: true, drawing: null }); }
         await new Promise(resolve => window.setTimeout(resolve, wait));
         if (!signal.aborted) look = await fetchSaveDrawing(id, signal).catch(() => look);
       }
       if (signal.aborted) return;
-      setRead({ id, coming: false, drawing: look?.phase === 'ready' && !(shown && begun.current) ? look.drawing : null });
+      const drawing = look?.phase === 'ready' && !(shown && begun.current && !free?.current) ? look.drawing : null;
+      setRead({ id, coming: false, ...(shown && !drawing ? { missed: look?.phase === 'drawing' ? 'later' as const : 'none' as const } : {}), ...(shown ? { making: true } : {}), drawing });
     })();
     return () => controller.abort();
   }, [id, on]);

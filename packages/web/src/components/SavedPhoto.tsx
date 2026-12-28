@@ -9,8 +9,10 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { type ApiAttachmentSummary } from '../lib/api';
-import {useThumbnailStore} from '../lib/thumbnail-reads';
-import { inspirationPreview } from '../lib/inspiration-preview';
+import {smallOf,useThumbnailStore} from '../lib/thumbnail-reads';
+import { WANTS_SMALL } from '../lib/api/attachments';
+import { inspirationPreview, linkCalls } from '../lib/inspiration-preview';
+import { textLang } from '../lib/text-lang';
 
 /** The first picture of a save, if it has one. */
 export function firstPhoto(attachments: readonly ApiAttachmentSummary[]): string | null {
@@ -34,15 +36,28 @@ export function onlyAttachments(preview: string, attachments: readonly ApiAttach
   return attachments.length > 0 && preview === inspirationPreview('', [...attachments]);
 }
 
-export function SavedPhoto({ id, className }: { id: string; className?: string }): JSX.Element {
+/** `small` where it is drawn small: a list never opens the whole photograph.
+    `instead`: what stands in its place until it has landed, and stays when it never does.
+    Given wherever the picture stands for the words, which are then said nowhere else
+    (2026-12-29: a photo that did not load left a day over an empty place). An address
+    pasted beside them is not their words here either. */
+export function SavedPhoto({ id: picture, className, small, instead: words }: { id: string; className?: string; small?: boolean; instead?: string }): JSX.Element {
+  const id=small?smallOf(picture):picture,instead=words&&linkCalls(words);
   const store=useThumbnailStore(),node=useRef<HTMLSpanElement>(null);
   const [shown,setShown]=useState<{store:typeof store;id:string;url:string|null}|null>(null);
   useEffect(() => {
     if(!store||!node.current)return;
     return store.observe(node.current,id,url=>setShown({store,id,url}));
   }, [id,store]);
+  const [landed,setLanded]=useState<string|null>(null);
   const url=shown?.store===store&&shown.id===id?shown.url:null;
+  /* Opened so that it may be read, and only then: the same one download draws the tile and makes its small one. */
+  const readable=url?.endsWith(WANTS_SMALL)?'anonymous' as const:undefined;
   return <span ref={node} className={`waka-saved-photo${className ? ` ${className}` : ''}`} aria-hidden="true">
-    {url ? <img src={url} alt="" loading="lazy" decoding="async" onError={()=>store?.invalidate(id)} /> : null}
+    {instead && landed !== id ? <span className="waka-photo-instead" lang={textLang(instead)}>{instead}</span> : null}
+    {/* Never `lazy`: the store gives an address only to a tile in sight, and the words
+        above it could hold the picture under the edge, so that it never came. */}
+    {url ? <img key={readable} crossOrigin={readable} src={readable?url.slice(0,-WANTS_SMALL.length):url} alt="" decoding="async"
+      onLoad={event=>{setLanded(id);if(small)store?.loaded(id,event.currentTarget);}} onError={()=>{setLanded(null);store?.invalidate(id);}} /> : null}
   </span>;
 }

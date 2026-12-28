@@ -1,5 +1,6 @@
 import { presignAttachment, uploadToPresignedUrl } from './api';
 import { cleanedForUpload } from './clean-upload';
+import { smallPicture } from './small-picture';
 import type { InspirationDraftMedia } from './inspiration-draft-store';
 import { DraftProblem } from './draft-problem';
 
@@ -33,7 +34,9 @@ export async function uploadInspirationMedia(input: {
       await uploadToPresignedUrl(signed.uploadUrl, blob, signed.headers, transfer.signal);
       input.assertCurrent();
       if (transfer.signal.aborted) throw transfer.signal.reason;
-      uploaded = { key: signed.key, contentType: blob.type, size: blob.size };
+      const small = item.type === 'image' ? await smallPicture(blob) : null;
+      input.assertCurrent();
+      uploaded = { key: signed.key, contentType: blob.type, size: blob.size, ...(small ? { small } : {}) };
     } catch (reason) {
       input.assertCurrent();
       /* A FLAG, WRITTEN AS THE KEY THAT SAYS IT. This was an English sentence

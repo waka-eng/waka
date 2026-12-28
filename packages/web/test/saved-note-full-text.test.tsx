@@ -495,3 +495,31 @@ it("aborts the mic when the note closes: the words heard are kept, a late result
     delete (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition;
   }
 });
+
+/* AN ADDRESS PASTED BESIDE THE WORDS (2026-12-28) has its own card under them:
+   it stands in the field once the field is pressed, and is never lost. */
+it("reads as their words, is written in whole, and never saves without the address", async () => {
+  const at = "https://example.test/a", text = `Paper turning is the best sound\n${at}`;
+  const row = { ...longRow, preview: text, attachments: [{ id: "l1", type: "link", label: "A page", url: at }] };
+  await openSave(row, text);
+  await answer(true);
+  expect(page().value).toBe("Paper turning is the best sound");
+  /* something that writes without pressing the field never writes from the short words */
+  await type("Paper turning is the best sound!");
+  expect([page().value, save()]).toEqual([text, null]);
+  await act(async () => closer!());
+  await act(async () => host.querySelector<HTMLButtonElement>(".waka-list-row")!.click());
+  await answer(true);
+  expect(page().value).toBe("Paper turning is the best sound");
+  await act(async () => page().focus());
+  expect(page().value).toBe(text);
+  await type(`${text} again`);
+  await act(async () => save().click());
+  expect(state.written).toEqual([{ id: "long-1", text: `${text} again` }]);
+});
+it("keeps the address in sight when no card shows it", async () => {
+  const text = "Paper turning is the best sound\nhttps://example.test/a";
+  await openSave({ ...longRow, preview: text }, text);
+  await answer(true);
+  expect(page().value).toBe(text);
+});

@@ -354,14 +354,14 @@ describe('the moment after a save: a cheap check first, and three endings', () =
   });
 
   /* 2026-12-28: the page of what a line came from showed the pasted address as their words. */
-  it('shows a save that is only a link by its title, and words written beside a link as written', async () => {
+  it('shows a save that is only a link by its title, and words written beside a link without its address', async () => {
     const p = await person(), address = 'https://example.test/a/long/path';
     const linkOf = (id: string) => t.sql`INSERT INTO attachments(profile_id,inspiration_id,type,url,title,hostname) VALUES (${p.profileId},${id},'link',${address},'가마를 지키는 밤','example.test')`;
     const only = await p.save(address, '2027-01-20T12:00:00Z', 3); await linkOf(only);
     const now = await p.save(POTTER, '2027-01-26T12:00:00Z', 3);
     expect((await p.moment(now)).link?.save).toMatchObject({ id: only, words: '가마를 지키는 밤', wordsAre: 'read', kind: 'link' });
     const beside = await p.save(`${address} 다시 읽기`, '2027-01-21T12:00:00Z', 5); await linkOf(beside);
-    expect((await p.moment(await p.save('밤에 읽는 사람', '2027-01-27T12:00:00Z', 5))).link?.save).toMatchObject({ id: beside, words: `${address} 다시 읽기`, wordsAre: 'own', kind: 'note' });
+    expect((await p.moment(await p.save('밤에 읽는 사람', '2027-01-27T12:00:00Z', 5))).link?.save).toMatchObject({ id: beside, words: '다시 읽기', wordsAre: 'own', kind: 'note' });
   });
 
   it('promises nothing about a save that says nothing', async () => {

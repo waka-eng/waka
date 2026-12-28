@@ -16,6 +16,7 @@
 import { gateOneAsk } from './chat-opening-gates.js';
 import { saidHeavy } from './conversation-turn.js';
 import { leavesForeignWord, lineBarIssue, pointsAtNothing } from './line-bar.js';
+import { besideAddress, onlyAddress } from './quoted-save.js';
 import type { AskedAnswerResult } from './model-provider.js';
 import { ABOUT_THEM, FEELS, PRESCRIBES } from './save-drawing-gates.js';
 import { splitImageReading, type SaveMaterial } from './save-material.js';
@@ -52,7 +53,8 @@ export function answeringText(save: Pick<SaveMaterial, 'text' | 'reflections' | 
     if (row.type === 'image') { const words = row.text ? splitImageReading(row.text).words : null; return words && !/^none\.?$/iu.test(words.trim()) ? words : ''; }
     return row.type === 'audio' ? row.text ?? '' : '';
   });
-  return [save.text, ...save.reflections.map(row => row.answer), ...read].map(flat).filter(Boolean).join('\n');
+  /* The address beside their words is not theirs, and nothing is quoted with it (`quoted-save`). */
+  return [onlyAddress(save.text) ? '' : besideAddress(save.text), ...save.reflections.map(row => row.answer), ...read].map(flat).filter(Boolean).join('\n');
 }
 /** Too few words to be an answer to anything. */
 export const saysEnough = (text: string): boolean => (text.match(/[가-힣]/gu)?.length ?? 0) >= 6 || (text.match(/[\p{L}'’]+/gu)?.length ?? 0) >= 4;

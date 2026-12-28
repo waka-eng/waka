@@ -746,9 +746,12 @@ export async function enqueueTopOfMindRefresh(
       payload = CASE
         WHEN ${RUNNING_JOB_STATUS} AND NOT background_jobs.rerun_requested THEN EXCLUDED.payload
         WHEN EXCLUDED.payload->>'reason' = 'manual' THEN EXCLUDED.payload
+        -- One that nothing of theirs asked for, waiting for tomorrow (lib/new-from-old.ts),
+        -- gives its place to one that something did, and does not make it wait.
+        WHEN background_jobs.payload->>'reason' = 'all_read' THEN EXCLUDED.payload
         ELSE background_jobs.payload
       END,
-      run_after = CASE WHEN EXCLUDED.payload->>'reason' = 'manual'
+      run_after = CASE WHEN EXCLUDED.payload->>'reason' = 'manual' OR background_jobs.payload->>'reason' = 'all_read' AND NOT ${RUNNING_JOB_STATUS}
         THEN LEAST(background_jobs.run_after, now()) ELSE background_jobs.run_after END,
       result = NULL,
       updated_at = now()
@@ -1813,6 +1816,11 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
     case "refresh_top_of_mind": {
       const payload = parseRefreshTopOfMindPayload(job.payload);
       if (!payload) return dropPoisonPayload(job);
+      if (payload.reason === "all_read") {
+        const { newFromOldAvailable, NEW_FROM_OLD_LATE_MS } = await import("./new-from-old.js");
+        /* Turned off since, or so late that they may have opened that day already. */
+        if (!newFromOldAvailable() || !(Date.now() <= Date.parse(payload.day ?? "") + NEW_FROM_OLD_LATE_MS)) return;
+      }
 
       const result = await refreshTopOfMindForProfile({
         profileId: job.profileId,
@@ -1827,7 +1835,7 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
         harness: await claimReadingHarness(job),
       });
       /* After the reading is committed, and never able to fail it. */
-      await writeOpeningsAhead(job.profileId);
+      if (result.status !== "kept") await writeOpeningsAhead(job.profileId);
       console.log("[background-jobs] refreshed top of mind", {
         jobId: job.id,
         profileId: job.profileId,
@@ -1838,7 +1846,7 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
       });
       return {
         kind: "top_of_mind", topOfMindId: result.topOfMindId, version: result.version,
-        outcome: result.entryCount === 0 ? "empty"
+        outcome: result.status === "kept" ? "unchanged" : result.entryCount === 0 ? "empty"
           : result.reason === "no_change" ? "unchanged" : "changed",
       };
     }
@@ -2013,6 +2021,7 @@ export async function claimReadingHarness(job: Pick<ClaimedBackgroundJob, "id" |
 
 function parseRefreshTopOfMindPayload(payload: unknown): RefreshTopOfMindPayload | null {
   const reason = readString(payload, "reason");
+  if (reason === "all_read") return { reason, day: readString(payload, "day") ?? undefined };
   if (reason !== "signals_changed" && reason !== "manual") return null;
   return { reason };
 }
@@ -2179,11 +2188,13 @@ function rankedRunnableJobs(nowIso: string,overdueBeforeIso?:string) {
       candidate.id,
       candidate.profile_id,
       (candidate.status = 'running'::background_job_status) AS reclaimed,
-      -- 3: a chat reply someone is waiting on; 2: a save's reaction, or the drawing
-      -- of an opened one, someone is watching for; 1: a new account's first read; 0: everything else.
-      (CASE WHEN ${waitedReply(sql`candidate`, nowIso)} THEN 3
+      -- 4: a chat reply someone is waiting on; 3: a save's reaction someone is watching for;
+      -- 2: the drawing of an opened save (it tied with the reaction, and could take the hour's
+      -- last start from it, 2026-12-29); 1: a new account's first read; 0: everything else.
+      (CASE WHEN ${waitedReply(sql`candidate`, nowIso)} THEN 4
       WHEN candidate.type IN ('react_to_save'::background_job_type, 'draw_save'::background_job_type)
-        AND GREATEST(candidate.created_at, candidate.run_after) > ${nowIso}::timestamptz - (${SAVE_REACTION_FRESH_SECONDS} || ' seconds')::interval THEN 2
+        AND GREATEST(candidate.created_at, candidate.run_after) > ${nowIso}::timestamptz - (${SAVE_REACTION_FRESH_SECONDS} || ' seconds')::interval
+        THEN CASE WHEN candidate.type = 'react_to_save'::background_job_type THEN 3 ELSE 2 END
       WHEN (candidate.type IN ('enrich_attachment'::background_job_type, 'derive_signals'::background_job_type, 'generate_hunch'::background_job_type, 'refresh_top_of_mind'::background_job_type)
         AND GREATEST(candidate.created_at, candidate.run_after) > ${nowIso}::timestamptz - (${FIRST_READ_FRESH_SECONDS} || ' seconds')::interval
         AND EXISTS (

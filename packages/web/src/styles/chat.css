@@ -1530,10 +1530,12 @@
 /* WHAT SCROLLS UNDER THE FOOT GOES INTO THE NIGHT (MEASURED at 1440x900 with
    ten chats: a row's words stood between the "<" and the door, and under
    both). The foot stands on a ground that fades in above it, the width of
-   the column, drawn under the two controls. */
+   the column and no wider, drawn under the two controls. It reached 16px past
+   each side, so a phone's list could be dragged sideways, and pressing
+   search moved it (MEASURED 2026-12-28 at 390x844: 374px of page in 358). */
 .waka-over--chats > .chat-bar.chat-list-bar::before {
   content: ""; position: absolute; z-index: -1; pointer-events: none;
-  inset: calc(-1 * var(--sp-32)) calc(-1 * var(--sp-16)) calc(-1 * var(--bar-bottom));
+  inset: calc(-1 * var(--sp-32)) 0 calc(-1 * var(--bar-bottom));
   background: linear-gradient(180deg, transparent, var(--moon-ground) var(--sp-32));
 }
 .waka-over--chats > .waka-over-wait { display: flex; justify-content: center; }
@@ -1570,7 +1572,8 @@
   flex: 1; min-width: 0; margin: 0; color: var(--ink);
   font-family: var(--waka-face); font-size: clamp(18px, 1.5vw, 20px); font-weight: 400; letter-spacing: -0.01em; text-align: start;
 }
-.chat-list-head > .waka-days-find-open { margin: 0 calc(-1 * var(--sp-12)) 0 0; }
+/* its glyph ends at the column's edge and nothing of it stands past it: 12px did, and the list could be dragged (MEASURED 2026-12-28 at 390x844) */
+.chat-list-head > .waka-days-find-open { margin: 0; justify-items: end; justify-content: end; }
 .chat-list-head > .waka-over-find { flex: 1; min-width: 0; height: var(--sp-44); min-height: var(--sp-44); margin: 0; border-radius: var(--sp-14); font-size: var(--t-body); }
 /* ONE COLUMN, THE BAR'S (2026-12-27): the title, the rows and the foot share
    the bar's width, so at 1440 they share one centre line and both edges

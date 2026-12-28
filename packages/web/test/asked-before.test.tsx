@@ -13,17 +13,19 @@ import { act } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { apiMockFrom, dataMockFrom, mountWorld, VIEWER_ID, type MountedWorld } from './helpers/render-home';
+import { listClaims } from '../src/lib/api';
 import { correctAsked, markAskedSaid, reportLineMet, type ApiAsked } from '../src/lib/api/top-of-mind';
 import type { Entry } from '../src/lib/data';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [{ id: 'sign', text: '간판 글씨가 하나 떨어진 채로 십 년째인 세탁소', daysAgo: 150 }, { id: 'bench', text: 'A bench by the canal.', daysAgo: 30 }] }));
 const STATE = vi.hoisted(() => ({ locale: 'ko-KR', entries: [] as unknown[], more: {} as object }));
 vi.mock('../src/lib/data', async original => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS),
-  loadTopOfMind: async () => ({ id: 'reading', version: 1, reason: 'initial', createdMs: Date.now(), lineReports: false, entries: STATE.entries, ...STATE.more }) }));
+  loadTopOfMind: async () => ({ id: 'reading', version: 1, reason: 'initial', createdMs: Date.now(), lineReports: false, entries: STATE.entries, ...STATE.more }),
+  loadTopOfMindVersion: async () => ({ id: 'reading', version: 1, reason: 'initial', createdMs: Date.now(), lineReports: false, entries: STATE.entries, ...STATE.more }) }));
 vi.mock('../src/lib/api/top-of-mind', async original => ({ ...await original<typeof import('../src/lib/api/top-of-mind')>(),
   reportLineMet: vi.fn(async () => undefined), markAskedSaid: vi.fn(async () => undefined), correctAsked: vi.fn(async () => undefined) }));
 vi.mock('../src/lib/api', async original => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),
-  fetchHunch: vi.fn(async () => null), listClaims: vi.fn(async () => ({ claims: [], more: false })), fetchUnsaidReaction: vi.fn(async () => null), fetchSaveReaction: vi.fn(async () => ({ phase: 'none' })) }));
+  fetchHunch: vi.fn(async () => null), createFeedback: vi.fn(async () => ({})), listClaims: vi.fn(async () => ({ claims: [], more: false })), fetchUnsaidReaction: vi.fn(async () => null), fetchSaveReaction: vi.fn(async () => ({ phase: 'none' })) }));
 vi.mock('../src/lib/auth-context', async original => {
   const session = () => ({ status: 'authenticated', account: { id: 'account-1', email: 'you@example.test' },
     profile: { id: VIEWER_ID, name: 'You', type: 'human', preferredLocale: STATE.locale }, profiles: [], refresh: async () => undefined, signOut: async () => undefined });
@@ -99,6 +101,34 @@ describe('it is said, and put right', () => {
   it('once put right, asks nothing written for the sentence they crossed out', async () => {
     await open('ko-KR', { questionReports: true, asked: { ...ASKED, closer: '열쇠집이에요.' } }); await dot(1); await pressed(SAYS['ko-KR'].opens);
     expect($('.waka-line-said')!.textContent).toBe('열쇠집이에요.'); expect($('.waka-line-old')!.textContent).toBe(ASKED.sentence); expect($('.waka-line-ask')).toBeNull();
+  });
+});
+
+describe('beside what else home says today', () => {
+  it('is not there while one of today\'s lines says it, or asks that question, already', async () => {
+    await open('ko-KR', { questionReports: true, asked: { ...ASKED, closer: SAYS['ko-KR'].lead } }); expect(dots()).toHaveLength(2);
+    world!.unmount(); await open('ko-KR', { questionReports: true, asked: { ...ASKED, question: SAYS['ko-KR'].asks } }); expect(dots()).toHaveLength(2);
+  });
+});
+
+describe('a question about the same sentence', () => {
+  it('waits for another day', async () => {
+    const claim = { id: 'c', statement: ASKED.sentence, status: 'active', confidence: 80, evidenceCount: 3, lastEvidenceAt: null, locked: false, unsupported: false, sharedGroupIds: [], createdAt: '2026-12-01T00:00:00Z' };
+    vi.mocked(listClaims).mockResolvedValue({ claims: [claim], more: false } as never); await open('ko-KR'); expect(dots()).toHaveLength(3);
+    world!.unmount(); vi.mocked(listClaims).mockResolvedValue({ claims: [{ ...claim, statement: '새 연필보다 짧아진 연필을 아껴요.' }], more: false } as never); await open('ko-KR'); expect(dots()).toHaveLength(4);
+    vi.mocked(listClaims).mockResolvedValue({ claims: [], more: false });
+  });
+});
+
+describe('a no to its sentence', () => {
+  it('keeps it off home, though a reading that landed since still brings it', async () => {
+    const claim = { id: 'c', statement: ASKED.sentence, status: 'active', confidence: 80, evidenceCount: 3, lastEvidenceAt: null, locked: false, unsupported: false, sharedGroupIds: [], createdAt: '2026-12-01T00:00:00Z' };
+    for (const [no, stand] of [['no', 2], ['yes', 3]] as const) {
+      vi.mocked(listClaims).mockResolvedValue({ claims: [claim], more: false } as never); await open('ko-KR', { questionReports: true, asked: null }); expect(dots()).toHaveLength(3); await dot(2);
+      vi.mocked(listClaims).mockResolvedValue({ claims: [], more: false }); STATE.more = { questionReports: true, asked: ASKED };
+      await act(async () => $<HTMLButtonElement>(`[data-answer="${no}"]`)!.click()); await settle(20); await act(async () => { window.dispatchEvent(new Event('focus')); }); await settle();
+      expect(dots(), no).toHaveLength(stand); world!.unmount(); localStorage.clear(); sessionStorage.clear();
+    }
   });
 });
 
