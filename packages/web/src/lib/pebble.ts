@@ -29,6 +29,26 @@
 
 import { prefersStillness } from "./motion";
 
+/** A save, a chat, a row: something wide, so it gives less under the finger. */
+const PEBBLE_CARDS = [
+  ".waka-list-row",
+  ".waka-line-save",
+  ".waka-ground-save",
+  ".chat-save-card",
+  ".chat-ask",
+  ".waka-settings-row",
+  ".waka-add-row",
+  ".waka-note-picture-open",
+  ".jar-char-bubble-reading[data-opens]",
+] as const;
+/** Drawn as a word or a glyph with nothing round it: it lights, and no light
+    is drawn in the shape of a button that is not there. */
+const BARE = ".jar-char-line-go, .waka-principles-spark, .waka-corner, .waka-days-find-open, .waka-dock-tool, .jar-note-actions-trigger, .chat-past, .waka-held-open, .jar-principle-actions button, .jar-principle-quiet, .waka-settings-edit, .waka-settings-foot-word, .onb-quiet, .waka-tab";
+
+/** The sentence that opens its saves: its box ends at its words, so a light
+    under the finger would be cut flat there. It only gives. */
+const WORDS = ".jar-char-bubble-reading";
+
 export const PEBBLES = [
   ".waka-home-bar-door",
   ".waka-home-bar-round",
@@ -41,11 +61,31 @@ export const PEBBLES = [
   ".waka-intro-act",
   ".waka-intro-end",
   ".waka-intro-send",
+  /* EVERY PRESS ANSWERS (2026-12-28). Held for a tenth of a second at
+     390x664, 26 kinds of control on eleven screens changed nothing at all: every
+     save, every past chat, the star, the cog, every ⋯, the tools of a note.
+     The light was the bar's alone. */
+  ".waka-principles-spark",
+  ".waka-corner",
+  ".jar-char-bubble-more",
+  ".jar-char-line-go",
+  ".waka-days-find-open",
+  ".waka-dock-tool",
+  ".jar-note-actions-trigger",
+  ".chat-past",
+  ".waka-held-open",
+  ".jar-principle-actions button",
+  ".jar-principle-quiet",
+  ".waka-settings-edit",
+  ".waka-settings-foot-word",
+  ".onb-quiet",
+  ...PEBBLE_CARDS,
 ] as const;
 
 export type PebbleGround = "bar" | "ink" | "night";
 
 const SELECTOR = PEBBLES.join(", ");
+const CARDS = PEBBLE_CARDS.join(", ");
 /** How far a finger may travel and still be pressing, not scrolling. */
 const SLOP = 8;
 /** How long a still finger rests before the pebble answers it. */
@@ -58,10 +98,12 @@ const lastSpring = new WeakMap<HTMLElement, string>();
 /** What ground a pebble sits on, which decides what its light is. */
 export function groundOf(pebble: Element): PebbleGround {
   if (pebble.closest(".waka-home-bar")) return "bar";
+  /* A line's saves hang from the bubble but lie on the night. */
+  if (pebble.matches(".waka-line-save")) return "night";
+  if (pebble.closest(".jar-char-bubble-body")) return "ink";
   /* A tab's press is 44px and its ring 30, so a bloom stood past the ring
      and was cut flat (founder, 2026-12-28). Its word lights, as a bar's does. */
-  if (pebble.matches(".waka-tab")) return "bar";
-  if (pebble.closest(".jar-char-bubble-body")) return "ink";
+  if (pebble.matches(BARE)) return "bar";
   return "night";
 }
 
@@ -74,12 +116,13 @@ function pebbleAt(target: EventTarget | null): HTMLElement | null {
 
 function press(pebble: HTMLElement, x: string, y: string) {
   pebble.dataset.pebble = groundOf(pebble);
+  if (pebble.matches(CARDS)) pebble.dataset.wide = "";
   pebble.style.setProperty("--press-x", x);
   pebble.style.setProperty("--press-y", y);
   pebble.dataset.pressed = "";
   delete pebble.dataset.sprung;
   delete pebble.dataset.bloomed;
-  pebble.dataset.bloom = flip(pebble.dataset.bloom);
+  if (!pebble.matches(WORDS)) pebble.dataset.bloom = flip(pebble.dataset.bloom);
 }
 
 function release(pebble: HTMLElement) {

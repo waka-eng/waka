@@ -9442,6 +9442,18 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 /* THE QUESTION IN THE CREATURE'S BUBBLE, with the saves it stands on: wide
    enough for two saves side by side, never wider than the column. */
 .waka-held-asks { box-sizing: border-box; width: min(100%, 26rem); max-width: 100%; }
+/* MEASURED at 844x390 (a phone on its side; 390x844 upright is untouched): the
+   question over WAKA left it a slice of its head, cut by the column's foot,
+   and with a two line principle nothing at all. The window is wide, so WAKA
+   stands beside what it says, whole. No tail: it would point at the ground. */
+@media (max-height: 500px) and (min-width: 600px) {
+  .waka-held-hero:has(> .waka-ground-bubble) { flex-direction: row; justify-content: center; gap: var(--sp-24); }
+  .waka-held-hero:has(> .waka-ground-bubble) > .waka-ground-being { order: -1; flex: none; margin: calc(var(--being) * -1.5); }
+  /* its light ends before the column's edge, 108px away, not on it */
+  .waka-held-hero:has(> .waka-ground-bubble) > .waka-ground-being .waka-companion { --waka-companion-spread: 0.55 !important; }
+  .waka-held-hero > .waka-ground-bubble { flex: 0 1 26rem; min-width: 0; margin: 0; }
+  .waka-held-hero > .waka-ground-bubble.waka-ground-bubble::after { content: none; }
+}
 /* UNDER AN OPENED PRINCIPLE the same save cards stand two across, in as
    many rows as there are saves (a principle can stand on six or more, and
    in one row they were slivers of two letters); one alone takes the row. */
