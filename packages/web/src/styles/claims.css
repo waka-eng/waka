@@ -2345,17 +2345,23 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 /* THE DOOR TO IT FROM HOME: one word in the corner home keeps empty, in the
    corner marks' own ink. Never a count, never a light. */
 .waka-corners > .waka-corner-word { width: auto; min-width: var(--waka-corner); padding-inline: var(--sp-8); border-radius: var(--sp-22); font-size: var(--t-ui); text-decoration: none; white-space: nowrap; }
-/* "IN THE COHORT", WHERE A SAVE IS MADE: a quiet word at the end of the
-   day's line on the note screen (and beside "save this line" in a talk's
-   note). Off, it is the day line's own grey; on, full ink and lit. Light
-   is the state; nothing fills and nothing is ticked. */
+/* PUBLIC OR PRIVATE (`PublicChoice`, 2026-12-28): the word that is true now
+   with its mark, at the end of the day's line, beside "save this line", on a
+   card of theirs. Public is full ink as well; the word and the mark are what
+   say it. */
 .waka-note-day > h2 { margin: 0; font: inherit; color: inherit; }
-.waka-compose-top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-12); }
-.waka-compose-cohort, .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-compose-cohort { all: unset; box-sizing: border-box; flex: none; min-height: var(--sp-44); margin-block: calc(-1 * var(--sp-14)); display: inline-flex; align-items: center; cursor: pointer; color: var(--muted); font-size: var(--t-ui); }
-.waka-compose-cohort[data-in], .waka-compose-cohort[aria-pressed="true"], .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-compose-cohort[aria-pressed="true"] { color: var(--ink); text-shadow: var(--glow-lit); }
-.waka-compose-cohort:focus-visible, .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-compose-cohort:focus-visible { color: var(--ink); text-shadow: var(--glow-quiet); }
-.waka-compose-cohort:disabled, .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-compose-cohort:disabled { opacity: 0.38; cursor: default; }
-.waka-moment-note-row > .waka-compose-cohort { margin-block: 0; font-size: var(--t-body); }
+.waka-compose-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--sp-12); }
+.waka-public, .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-public { all: unset; box-sizing: border-box; flex: none; justify-self: start; min-height: var(--sp-44); margin-block: calc(-1 * var(--sp-12)); display: inline-flex; align-items: center; gap: var(--sp-6); cursor: pointer; color: var(--ink-soft); font-size: var(--t-ui); }
+.waka-public[data-in], .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-public[data-in] { color: var(--ink); }
+.waka-public:focus-visible, .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-public:focus-visible { color: var(--ink); text-shadow: var(--glow-lit); }
+.waka-public:disabled, .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-public:disabled { opacity: 0.38; cursor: default; }
+.waka-moment-note-row > .waka-public { margin-block: 0; }
+.jar-principles-list .waka-public { display: flex; width: fit-content; margin: 0 auto; }
+/* WHO PUBLIC IS, said the first time, on a line of its own under the word. */
+.waka-public-ask { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8) var(--sp-20); padding-block: var(--sp-12) var(--sp-4); }
+.waka-public-ask > p { flex: 1 0 100%; margin: 0; color: var(--ink); font-size: var(--t-body); line-height: 1.55; text-wrap: pretty; }
+.waka-public-button, .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-public-button { all: unset; box-sizing: border-box; min-height: var(--sp-44); padding-inline: var(--sp-20); display: inline-flex; align-items: center; border-radius: var(--r-pill); box-shadow: var(--ask-ring); cursor: pointer; color: var(--ink); font-size: var(--t-body); }
+.waka-public-button:focus-visible, .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-public-button:focus-visible { text-shadow: var(--glow-lit); }
 .waka-moment-note-field { box-sizing: border-box; width: 100%; margin: 0; padding: 0; border: 0; background: none; resize: none; outline: none; color: var(--ink); font: inherit; font-size: var(--t-input); line-height: 1.6; }
 .waka-moment-note-export svg { width: var(--sp-22); height: var(--sp-22); }
 .waka-saved-moment { display: grid; gap: var(--sp-16); }
@@ -2381,7 +2387,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 .waka-back-act:focus-visible { color: var(--ink); text-shadow: var(--glow-quiet); }
 /* Only where a pointer hovers: a phone keeps `:hover` on the last tap (Law 4). */
 @media (hover: hover) {
-  .waka-back-act:hover, .waka-moment-note-act:hover, .waka-compose-cohort:hover { color: var(--ink); text-shadow: var(--glow-quiet); }
+  .waka-back-act:hover, .waka-moment-note-act:hover, .waka-public:hover { color: var(--ink); text-shadow: var(--glow-quiet); }
 }
 .waka-moment-note-act:focus-visible { text-shadow: var(--glow-lit); }
 .waka-back-act[aria-pressed="true"] { color: var(--ink); text-shadow: var(--glow-lit); }
@@ -6792,14 +6798,6 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
   border-radius: 50%; background: var(--w-warm); box-shadow: 0 0 10px 2px color-mix(in srgb, var(--w-warm) 55%, transparent);
 }
 .waka-home-bar-notice[data-waiting="light"] > span::before { margin-inline-end: 0; }
-/* Beside its words, not under them: on a phone on its side there is one line's
-   height between the creature and the bar. */
-.waka-home-bar-notice:has(> .waka-home-bar-notice-ask) { display: flex; align-items: center; justify-content: center; gap: var(--sp-12); padding-block: 0; }
-/* Its one act, an outline as every act on the dark ground is, over the press that puts the line away. */
-.waka-home-bar-notice-ask {
-  position: relative; z-index: 1; flex: none; min-height: var(--sp-44); padding: 0 var(--sp-20);
-  border: 0; border-radius: var(--r-pill); background: none; box-shadow: var(--ask-ring); color: var(--ink); font: inherit; cursor: pointer;
-}
 /* The whole line is the press that puts it away; nothing is drawn for it. */
 .waka-home-bar-notice-close {
   position: absolute; inset: 0; padding: 0; border: 0; border-radius: var(--r-pill); background: none; cursor: pointer;

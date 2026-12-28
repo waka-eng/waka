@@ -26,7 +26,7 @@ import { createInspirationsRoutes } from './inspirations.js';
 
 const SAID = {
   saved: { en: 'Saved. Only you can see it.', ko: '저장했어요. 나만 볼 수 있어요.' },
-  inCohort: { en: 'Saved, and in the cohort.', ko: '저장했고, 기수에도 넣었어요.' },
+  inCohort: { en: 'Saved as public. The people in your program and its organizers can see it.', ko: '공개로 저장했어요. 같은 프로그램 사람들과 운영진이 봐요.' },
   tooBig: { en: 'That is too big to send. Make it smaller and share it again.', ko: '너무 커서 보내지 못했어요. 크기를 줄여서 다시 공유해 주세요.' },
   unreadable: { en: 'Only a picture, a link or words can be sent from here.', ko: '여기서는 사진, 링크, 글만 보낼 수 있어요.' },
   busy: { en: 'Too many pictures this hour. Try again later.', ko: '한 시간에 보낼 수 있는 사진을 다 보냈어요. 나중에 다시 해 주세요.' },

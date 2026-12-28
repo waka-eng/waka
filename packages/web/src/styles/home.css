@@ -1259,14 +1259,6 @@
   color: var(--jar-muted);
 }
 
-/* The same quiet line, pressed: putting a principle in the cohort, or taking
-   it out (phase 5). No shape of its own: the line's type, and ink on hover. */
-.jar-principle-cohort {
-  display: block; margin-inline: auto; padding: 0; border: 0; background: none; cursor: pointer;
-  font-family: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 30%, transparent); text-underline-offset: 0.25em;
-}
-.jar-principle-cohort:hover:not(:disabled), .jar-principle-cohort:focus-visible { color: var(--jar-ink); }
-
 /* Under it once it is in: who chose the same way (phase 6). The quiet
    line's type, the names in the cohort's own name style. */
 .jar-principle-same { display: grid; gap: var(--sp-6); justify-items: center; }

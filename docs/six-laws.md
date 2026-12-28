@@ -3562,6 +3562,32 @@ zeros read as "nobody answered" when nobody could be counted yet; it says so. He
 `week-reading.db`, `save-close.db`, `january-five.db`, `cohorts.db`,
 `save-in-cohort` and `cohort-console`.
 
+**2026-12-28, the founder's notes on the audit page: public or private, one that
+did not save, "nothing to say yet", the week.**
+*"기수라는 단어가 이상해. public vs private으로 가자"* (**Law 1:** a control says
+what is so.) One control wherever someone decides who sees something of theirs:
+비공개 / 공개, the word with its own mark, so it is never told by brightness
+alone. The first press says who public is and asks; it starts private every time.
+기수 is gone from what a student reads except the sentence they consent to when
+they share a principle, which is a stored yes. REPLACES "In the cohort" and "Take
+out of the cohort" (earlier today). Looked at and not taken: both words side by
+side (only brightness told which), and an outlined pill (louder than the words).
+*"저장하지 못한 게 있다는 문구랑 열기 버튼의 위치가 별로야"* (**one thing is
+said, by WAKA.**) It is WAKA's line, with one row that opens it, and stands alone
+until opened. *"아직은 할 많이 없다는게 좀 이상해"* (**Law 12.**) When what waited
+arrives WAKA says that; a home with no reading yet says what WAKA is doing and
+when it will speak. Not taken: "하나만 더 들려줄래요?" (asks for more right after
+a save, ruled out 2026-12-06), "오늘 눈에 들어온 거 있어요?" (fits anyone, any
+day), "천천히 읽고 있어요" (a wait with nothing after it), a line from an old
+inspiration (a second thing to read). *"뭔지 모르겠는데 좀 이상함"* of the week:
+WAKA, a label, a sentence and two cards stood over the talk they had come for.
+During a talk its time, title and field are first, then WAKA with the sentence
+and its answers; what it came from is behind the ⋯. With no talk on, WAKA is
+first. Three were pictured: where it came from as the one row (it put January's
+three answers a press further away), both rows (a stack), and this. Held by
+`public-save`, `cohort-place`, `week-page`, `week-said`, `home-capture-recovery`
+and `home-reading-state`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
