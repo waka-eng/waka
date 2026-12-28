@@ -163,7 +163,7 @@ function rows(spec: DrawingSpec, kinds: Kinds, width: number): Draft | null {
     /* A thing under (or over) one other lines up with it when nothing is in the way. */
     const settle = (level: string[], beside: (id: string) => string[]) => {
       const wanted = level.map(id => { const near = beside(id); return near.length ? near.reduce((sum, other) => sum + x.get(other)!, 0) / near.length : x.get(id)!; });
-      /* Two that want the same spot make room, each giving as little as it must. */
+      /* Two that want the same spot make space, each giving as little as it must. */
       for (let at = 1; at < level.length; at += 1) wanted[at] = Math.max(wanted[at]!, wanted[at - 1]! + (boxWidth(level[at - 1]!) + boxWidth(level[at]!)) / 2 + gutter);
       const over = Math.max(0, wanted.at(-1)! + boxWidth(level.at(-1)!) / 2 - (centre + wide / 2)), short = Math.max(0, centre - wide / 2 - (wanted[0]! - boxWidth(level[0]!) / 2));
       if (over && short) return;
@@ -234,9 +234,9 @@ const inside: Maker = (spec, kinds, width) => {
     if (!made) return null;
     out.nodes.push(place(made, width / 2, y + 12)); y += 12 + made.h + 14;
   }
-  const last = chain.at(-1)!, room = whole - (chain.length - 1) * inset * 2 - 24, mades = last.map(id => make(byId.get(id)!, kinds.get(id) ?? 'idea', id === spec.lit, (room - (last.length - 1) * 16) / last.length));
+  const last = chain.at(-1)!, space = whole - (chain.length - 1) * inset * 2 - 24, mades = last.map(id => make(byId.get(id)!, kinds.get(id) ?? 'idea', id === spec.lit, (space - (last.length - 1) * 16) / last.length));
   if (mades.some(made => !made)) return null;
-  y += 4; mades.forEach((made, at) => out.nodes.push(place(made!, width / 2 + (at - (last.length - 1) / 2) * (room / last.length), y)));
+  y += 4; mades.forEach((made, at) => out.nodes.push(place(made!, width / 2 + (at - (last.length - 1) / 2) * (space / last.length), y)));
   y += Math.max(...mades.map(made => made!.h)) + 16;
   for (const [at, level] of chain.slice(0, -1).entries()) {
     const thing = byId.get(level[0]!)!, x = width / 2 - whole / 2 + at * inset;
@@ -365,8 +365,8 @@ const time: Maker = (spec, kinds, width, now) => {
   if (spec.links.some(link => on.has(link.from) && on.has(link.to) && link.how === 'pulls')) return null;
   const column = whole / used.length, rise = 13;
   /* Names under the line, each in its own stretch. Where one would be squeezed,
-     every other one stands over the line instead, and each has twice the room. */
-  const made = (room: number) => used.map(slot => slot.map(thing => make(thing, kinds.get(thing.id) ?? 'idea', thing.id === spec.lit, room, false, 3)));
+     every other one stands over the line instead, and each has twice the space. */
+  const made = (space: number) => used.map(slot => slot.map(thing => make(thing, kinds.get(thing.id) ?? 'idea', thing.id === spec.lit, space, false, 3)));
   const plain = made(column - 14), over = plain.some(slot => slot.some(one => !one)) ? made(Math.min(column * 1.5, whole / 2 - 8, 170)) : null, all = over ?? plain;
   if (all.some(slot => slot.some(one => !one)) || over && used.some((slot, at) => at % 2 === 1 && slot.length > 1)) return null;
   const raised = Math.max(0, ...used.map((_, at) => over && at % 2 ? all[at]![0]!.h + 6 : 0));
@@ -454,7 +454,7 @@ const movePath = (d: string, by: number) => d.replace(/([ML])(-?[\d.]+) (-?[\d.]
 /* ── its own check ─────────────────────────────────────────────────────── */
 type Box = { x: number; y: number; w: number; h: number };
 const wordsOf = (node: DrawnNode): Box => node.form === 'idea' ? { x: node.x, y: node.textY, w: node.w, h: node.lines.length * node.leading } : node;
-const meet = (a: Box, b: Box, room = 0) => a.x < b.x + b.w + room && b.x < a.x + a.w + room && a.y < b.y + b.h + room && b.y < a.y + a.h + room;
+const meet = (a: Box, b: Box, space = 0) => a.x < b.x + b.w + space && b.x < a.x + a.w + space && a.y < b.y + b.h + space && b.y < a.y + a.h + space;
 /** What is wrong with a finished drawing, or null. Tested over thousands of specs. */
 export function drawingFault(drawing: Pick<Drawing, 'width' | 'height' | 'nodes' | 'lines' | 'words' | 'shapes'>): string | null {
   const { width, height, nodes, lines, words, shapes } = drawing, all: Array<{ box: Box; id: string }> = [...nodes.map(node => ({ box: wordsOf(node), id: node.id })), ...words.map((word, at) => ({ box: word, id: `word ${at}` }))];

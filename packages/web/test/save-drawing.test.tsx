@@ -7,8 +7,9 @@
  * pressed; and nothing a model wrote is ever markup.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): in `lib/api` the reads this part makes
- * (`fetchSaveReaction`, `fetchCloseSaves`, `openSaveDrawing`,
- * `fetchSaveDrawing`, `markDrawingSeen`): they are HTTP, and what is under
+ * (`fetchSaveReaction`, `fetchCloseSaves`, `markDrawingSeen`) and in
+ * `lib/api/inspirations` the two that ask for a drawing (`openSaveDrawing`,
+ * `fetchSaveDrawing`): they are HTTP, and what is under
  * test is what the page does with their answers. The rest of `lib/api`, the
  * layout and the drawing itself are real. The clock is faked for the looks.
  */
