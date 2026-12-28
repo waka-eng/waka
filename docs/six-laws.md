@@ -510,7 +510,7 @@ light ends before the column's edge. Drawn first: WAKA beside (chosen), WAKA
 small under the bubble (still cut), and no WAKA (then nobody is asking).
 Upright is untouched, and so is 1000x760. REPLACES the column of question over
 creature (2026-12-27, "one form") on a short wide window only.
-Held by `test/carry.test.ts`. **Where else to look:** any column that stacks the
+Held by `test/carry-to-save.test.ts`. **Where else to look:** any column that stacks the
 creature under words, seen at 390 high.
 
 ## Law 4 — Don't print what the person can already see or already knows
@@ -2468,7 +2468,7 @@ not come is not carried into an empty frame.
 Less motion asked for, or a WebView without it: the change simply happens.
 REPLACES: the opened save's page fading in from nothing, and the list's own
 420ms shrink over black (kept only where the platform cannot).
-Held by `test/carry.test.ts` and `test/motion-tokens.test.ts`.
+Held by `test/carry-to-save.test.ts` and `test/motion-tokens.test.ts`.
 **Where it is still broken:** settings still arrives in one frame, and a chat
 fades in rather than growing from the line that asked.
 

@@ -5342,10 +5342,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
    * everything else home.
    */
   const backPageRef = useRef<() => void>(() => undefined);
+  /* An open save goes back onto the card it was opened from (`lib/carry`). */
   const backPage = () => {
+    const note = viewNavigationRef.current.view?.note;
+    if (note && closeSavedNote.current) carryFromSave(note, stepBack); else stepBack();
+  };
+  const stepBack = () => {
     const close = closeSavedNote.current;
-    const held = viewNavigationRef.current.view?.note;
-    if (close) { if (held) carryFromSave(held, close); else close(); return; }
+    if (close) { close(); return; }
     if (making === 'inspiration') {
       /* A second press on "<" while it asks is "no, I'm staying". */
       if (leaveAsking) { setLeaveAsking(false); return; }

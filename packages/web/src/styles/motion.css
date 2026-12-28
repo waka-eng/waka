@@ -72,6 +72,7 @@
    its picture) travels over them from where it stood to where it stands. The
    carried thing keeps its own size and is never stretched: words hold their
    top left, a picture covers its frame. Nothing here takes a press. */
+@layer base {
 ::view-transition { pointer-events: none; }
 ::view-transition-old(root),
 ::view-transition-new(root) { animation-duration: var(--dur-carry); animation-timing-function: var(--ease-settle); }
@@ -98,3 +99,4 @@
 ::view-transition-group(waka-sheet) { animation: none; }
 ::view-transition-old(waka-sheet) { animation: waka-sheet-home var(--dur-carry) var(--ease-settle) both; }
 @keyframes waka-sheet-home { to { opacity: 0; transform: var(--sheet-home, none); } }
+}
