@@ -190,3 +190,15 @@ it('a save that turned out to be gone closes onto the list, which says so, where
   await run(() => nav.closeNote(true));
   expect(here).toBe('/?open=saves');
 });
+
+/* ONE PRESS BACK TO WHERE IT WAS PRESSED (2026-12-28), whatever page that was:
+   a save pressed in the question on Principles closed onto the saves list,
+   which nobody had opened. */
+it.each(['/?open=principles', '/principles/one', '/?open=claims'])('a save pressed on %s closes back to it, in one press', async (page) => {
+  await mount(['/']);
+  await run(() => go(page));
+  await run(() => nav.write({ ...nav.view!, open: 'saves', note: 'kept', principleId: null }));
+  expect(here).toBe('/?open=saves&note=kept');
+  await run(() => nav.closeNote());
+  expect(here).toBe(page);
+});

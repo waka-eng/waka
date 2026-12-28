@@ -240,10 +240,11 @@ describe("what a principle stands on (the opened card, and under the question)",
 
   it("the opened card is the held card opened: its statement in the card's own type, one centred row to act", () => {
     const home = css("home.css");
-    const value = rule(home, ".jar-principles-list .jar-values-value,\n.jar-principles-list .jar-values-held--first .jar-values-value");
-    expect(value).toContain("text-align: center");
-    expect(value).toContain("font-size: var(--t-read)");
-    expect(value).toContain("font-weight: var(--w-read)");
+    /* It opens where it stands (2026-12-28), so there is one sentence and one type for it; the field keeps that type. */
+    const field = rule(home, ".jar-principles-list textarea.jar-ground-edit");
+    expect(field).toContain("font-size: var(--t-read)");
+    expect(field).toContain("font-weight: var(--w-read)");
+    expect(home, "the second list came back").not.toMatch(/\.jar-principles-list > li/);
     expect(rule(home, ".jar-principle-actions")).toContain("justify-content: center");
     expect(rule(home, ".jar-principle-tools")).not.toContain("margin-left: auto");
   });

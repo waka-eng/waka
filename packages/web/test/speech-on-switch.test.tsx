@@ -62,3 +62,28 @@ it('goes from the first line to the principle and back, a different sentence beh
   await act(async () => { world.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click(); }); await settle();
   expect(speech()).toBe(first);
 });
+
+/* IT SHOWS THAT IT OPENS, STAYS WHILE IT IS READ, AND IS WHERE ITS SAVE COMES
+   BACK TO (2026-12-28). It was a sentence with nothing to press; opened by a
+   finger it was taken away after six seconds; a save closed onto the first line. */
+it('the principle line opens on its saves, is not taken away while open, and a save opened from it closes back to it', async () => {
+  const save = 'kept', held = HELD as { citedSignals: unknown[] };
+  held.citedSignals = [{ id: 's-1', statement: 'x', examples: [{ text: 'I left the job I could go back to.', createdAt: '2026-10-01T00:00:00Z', inspirationId: save }] }];
+  try {
+    world = await mountWorld(FACTS); await settle();
+    const $ = (selector: string) => world.container.querySelector<HTMLElement>(selector);
+    const press = async (selector: string) => { await act(async () => { $(selector)!.click(); }); await settle(); };
+    const lines = world.container.querySelectorAll<HTMLElement>('.jar-char-line-go');
+    await act(async () => { lines[lines.length - 1]!.click(); }); await settle();
+    expect(speech()).toBe('Choose what you can undo.');
+    expect($('[data-ground-save]'), 'a save was drawn before a press').toBeNull();
+    await press('.jar-char-bubble-more');
+    expect($(`.jar-char-bubble [data-ground-save="${save}"]`)).not.toBeNull();
+    (document.activeElement as HTMLElement | null)?.blur();
+    await act(async () => { await vi.advanceTimersByTimeAsync(20_000); }); await settle();
+    expect(speech(), 'the opened line was taken away').toBe('Choose what you can undo.');
+    await press(`.jar-char-bubble [data-ground-save="${save}"]`);
+    await press('.waka-compose-back');
+    expect(speech(), 'the save closed onto another line').toBe('Choose what you can undo.');
+  } finally { held.citedSignals = []; }
+});

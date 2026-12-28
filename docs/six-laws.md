@@ -1621,10 +1621,8 @@ row's far end" (2026-12-26; one centred row); and the 580px sky column.
 Held by `test/principles-desktop.test.tsx`, `test/principles-ground.test.tsx`
 and `test/principle-question.test.tsx`.
 
-Where else to look: the opened principle stands on home's sky (no star
-trails, no creature) while the list stands on the Principles page, so
-opening a card still changes the ground under it; they are one card but
-not yet one page. Loading and trouble on Principles are one line at the
+Where else to look: the opened principle stood on home's sky while the list
+stood on the Principles page; one page since 2026-12-28. Loading and trouble on Principles are one line at the
 column's top left with the rest of the page empty (the rule of
 2026-12-26), which on a desktop window is a very quiet failure. An
 agent's wall keeps its name, date and Share under each statement and was
@@ -3030,6 +3028,39 @@ It is gone from both languages: a line is followed by questions written for it,
 or by none. REPLACES the stock test of a principle and of a line without its
 own questions (earlier the same day). Held by `test/chat-from-line.test.tsx`
 and `test/home-says-once.test.ts`.
+
+2026-12-28, a principle opens where it stands (laws 1, 3 and 8). The founder,
+of a journey like this one: "so messy and long", and of two things alike,
+"1번이랑 2번 똑같은데?". A press on a principle left its page for a second list of
+the same sentences on another ground, with no creature and more of them than
+the page had shown, and the way home went back through the first. A card now
+opens in place: its saves, chat, pencil and only the arrows that go somewhere;
+pressed again it closes. From home, three presses in to a save and two back.
+The old sky address goes to this page. REPLACES the opened principle as a
+second list in the sky (2026-09-01, 2026-12-26), "`/?view=sky` is left alone"
+(ADDR-02), and the greyed arrow at each end of the list. Held by
+`test/home-navigation.test.tsx`, `test/principles-desktop.test.tsx`,
+`test/view-location.test.ts` and `test/old-addresses.test.ts`.
+
+2026-12-28, one press back to where it was pressed, everywhere a save opens
+(laws 3 and 8). A save opened from the question on Principles closed onto the
+saves list; one opened from home's second or third line came back to the
+first; and in the week, the same card that opens everywhere else did nothing.
+All of them open, and each closes to its own line. A line a person has opened
+is not taken away while they read it (a finger neither points nor focuses, so
+on a phone it was, after six seconds). REPLACES "the saves a line rests on are
+read, not pressed" in the week, and a note's return being kept only from home.
+Held by `test/note-address-history.test.tsx`, `test/week-page.test.tsx` and
+`test/speech-on-switch.test.tsx`.
+
+2026-12-28, the principle home says shows that it opens (laws 2 and 8). It
+stood as a sentence with nothing to press; the only way on was a star across
+the screen that nothing tied to it. It has the small mark every line has, and
+opens on the saves it rests on; the star is still where the rest are. A
+bubble holding one short press, or two short halves of a sentence, is as wide
+as its words. REPLACES the star as that line's only way in (earlier the same
+day). Held by `test/speech-on-switch.test.tsx`, `test/home-line-alone.test.tsx`
+and `test/first-run.test.tsx`.
 
 ## How to use this
 

@@ -50,7 +50,11 @@ type Line = "tonight" | "week" | "ask";
 const WEEK_READING_LOOK_MS = 3_000;
 const WEEK_READING_LOOKS = 20;
 
-export function WeekSaid({ cohortId, profileId, locale }: { cohortId: string; profileId: string; locale: SupportedLocale }) {
+export function WeekSaid({ cohortId, profileId, locale, first = null, onOpenSave }: { cohortId: string; profileId: string; locale: SupportedLocale;
+  /** The line that stood when a save was opened from it: Back shows that one again. */
+  first?: string | null;
+  /** A press on a save a line rests on opens it, as that card does everywhere else. */
+  onOpenSave?: (inspirationId: string, line: string) => void }) {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const [reading, setReading] = useState<ApiWeekReading | null>(null);
   const [tonight, setTonight] = useState<ApiTonightLine | null>(null);
@@ -58,7 +62,7 @@ export function WeekSaid({ cohortId, profileId, locale }: { cohortId: string; pr
   /** The reading that landed while the student waited for it: it arrives; one already there just stands. */
   const [arrived, setArrived] = useState<{ id: string; nth: number } | null>(null);
   /** Which line stands, once they chose; until then the first there is. */
-  const [chosen, setChosen] = useState<Line | null>(null);
+  const [chosen, setChosen] = useState<Line | null>(first as Line | null);
   const live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
 
@@ -132,9 +136,9 @@ export function WeekSaid({ cohortId, profileId, locale }: { cohortId: string; pr
             )}
           </span>
         ) : line === "tonight" && tonight ? (
-          <Said key={tonight.id} kind="tonight" said={tonight} locale={locale} onAnswer={(verdict, novelty) => void answerTonight(verdict, novelty)} />
+          <Said key={tonight.id} kind="tonight" said={tonight} locale={locale} onOpenSave={onOpenSave && ((id) => onOpenSave(id, "tonight"))} onAnswer={(verdict, novelty) => void answerTonight(verdict, novelty)} />
         ) : reading ? (
-          <Said key={reading.id} kind="week" said={reading} arriving={arrived?.id === reading.id} locale={locale} onAnswer={(verdict, novelty) => void answerWeek(verdict, novelty)} />
+          <Said key={reading.id} kind="week" said={reading} arriving={arrived?.id === reading.id} locale={locale} onOpenSave={onOpenSave && ((id) => onOpenSave(id, "week"))} onAnswer={(verdict, novelty) => void answerWeek(verdict, novelty)} />
         ) : null}
       </div>
       <span className="waka-ground-being"><Companion size={CREATURE_PRESENT} glasses={waiting} thinking={waiting} flareKey={arrived?.nth ?? 0} /></span>
@@ -153,7 +157,7 @@ export function WeekSaid({ cohortId, profileId, locale }: { cohortId: string; pr
 }
 
 /** One line about the student, the saves it rests on, and their answer to it, in the bubble's form. */
-function Said({ kind, said, arriving = false, locale, onAnswer }: { kind: "tonight" | "week"; arriving?: boolean; said: Pick<ApiWeekReading, "body" | "saves" | "verdict" | "novelty">; locale: SupportedLocale; onAnswer: (verdict: ApiWeekVerdict, novelty: "knew" | "new" | null) => void }) {
+function Said({ kind, said, arriving = false, locale, onAnswer, onOpenSave }: { onOpenSave?: (inspirationId: string) => void; kind: "tonight" | "week"; arriving?: boolean; said: Pick<ApiWeekReading, "body" | "saves" | "verdict" | "novelty">; locale: SupportedLocale; onAnswer: (verdict: ApiWeekVerdict, novelty: "knew" | "new" | null) => void }) {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const { verdict, novelty } = said;
   const act = "jar-char-bubble-act", quiet = `${act} ${act}--quiet`;
@@ -167,7 +171,7 @@ function Said({ kind, said, arriving = false, locale, onAnswer }: { kind: "tonig
       {/* What it rests on: their own saves, as the cards a sitting shows. The
           talk a save was made in is not repeated here; the cohort's list
           under the creature says it. */}
-      {said.saves.length ? <span data-reading-saves aria-label={say("backWeekFrom")}><GroundSaves saves={said.saves.map((save) => ({ id: save.id, words: save.text }))} locale={locale} /></span> : null}
+      {said.saves.length ? <span data-reading-saves aria-label={say("backWeekFrom")}><GroundSaves saves={said.saves.map((save) => ({ id: save.id, words: save.text }))} locale={locale} onOpen={onOpenSave} /></span> : null}
       {second ? (
         <span className="jar-char-bubble-acts">
           <button type="button" className={quiet} data-act="knew" aria-pressed={false} onClick={() => onAnswer(verdict!, "knew")}>{say("backKnew")}</button>

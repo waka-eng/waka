@@ -166,7 +166,7 @@ it('nowhere on home are save tiles drawn under a line without a press, except ri
      person entered by a press and answers by its saves. It is named here
      so a third use has to be argued for. */
   const drawn = [...home.matchAll(/(\{[^{}<]*\? )?<GroundSaves saves=\{(\w+)\}/g)].map(match => [match[2], (match[1] ?? '').trim()]);
-  expect(drawn).toEqual([['claimGrounds', ''], ['hunchGrounds', '{hunchSaves.open ?']]);
+  expect(drawn).toEqual([['claimGrounds', ''], ['hunchGrounds', '{hunchSaves.open ?'], ['ownPrincipleSaves', '{principleOpens.open ?']]);
   expect(home).toMatch(/<ClaimSlip[\s\S]*?<GroundSaves saves=\{claimGrounds\}[\s\S]*?<\/ClaimSlip>/);
   expect(uses(reading, 'GroundSaves')).toEqual(['{hasSaves && open ?']);
   /* the pair after a save: only while that save's reaction stands */
