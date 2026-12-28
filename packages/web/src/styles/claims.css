@@ -9297,7 +9297,10 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    top to itself, and the cards are two lines tall. With the top kept clear
    for them the line itself had no height at all. */
 @media (max-height: 500px) and (min-width: 600px) {
-  .jar-char-bubble:has(.jar-char-bubble-more) { padding-top: var(--sp-12); }
+  .jar-char-bubble:has(.jar-char-bubble-more) { padding-top: var(--sp-6); }
+  /* and it takes the width it has: at 320px a line of two faded its second,
+     at rest, with 260px of night on either side (MEASURED at 844x390) */
+  .jar-char-bubble { --bubble-max: min(440px, 100% - 2 * (var(--waka-corner) + var(--sp-24))); --bubble-pad-y: var(--sp-6); --bubble-pad: var(--bubble-pad-y) var(--bubble-pad-x); }
   .waka-line-saves { --line-save-h: 76px; top: calc(100% + var(--sp-8)); gap: var(--sp-6); }
   .waka-line-save > .jar-char-bubble-close-to-words { -webkit-line-clamp: 2; line-clamp: 2; }
   .jar-char-bubble[data-opened] > .jar-char-bubble-body.jar-char-bubble-body:has(> .waka-line-saves) { max-height: calc(100dvh - var(--sp-12) - var(--sp-96) - 76px - var(--sp-36)); }

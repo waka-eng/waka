@@ -45,6 +45,8 @@ it('starts with an exportable preview and keeps editing and customization option
   await mount();await settle();
   expect(host.querySelector('img')?.alt).toBe(source.statement);
   expect(button('Download image').disabled).toBe(false);
+  /* The two words are there with no share sheet to open, as on a save (2026-12-28). */
+  expect([...host.querySelectorAll('.jar-share-actions button')].map(node=>node.textContent)).toEqual(['Share','Download image']);
   /* one fold for everything that changes the card, its words first (2026-12-28) */
   const folds=[...host.querySelectorAll('details')],customize=folds[0]!;
   expect(folds.map(fold=>fold.querySelector('summary')?.textContent)).toEqual(['Customize']);expect(customize.open).toBe(false);

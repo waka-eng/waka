@@ -1151,6 +1151,15 @@ screen in Korean even when joining failed; not one word of the notice changed.
 **REPLACED:** the radio group of 2026-11-29. Held by
 `test/onboarding-flow.test.tsx`.
 
+2026-12-28, the same walk: an empty list of past chats said "새 대화" in the
+middle and drew the round door that does the same at the end of the bar's
+line. One new chat on a page: with nothing listed, the word is it. Held by
+`test/no-dead-ends.test.tsx`. And on a phone on its side a line of two lines
+faded its second at rest with 260px of night on either side (MEASURED at
+844x390): the bubble is wider there and its own margins smaller, so the line
+is whole. On the shortest phones (667x375) a second line still fades until it
+is pressed.
+
 ## Law 5 — The product is one material, and every surface wears it
 
 > *"Speech bubble doesn't match the grainy texture of the character and the product"*
@@ -2121,6 +2130,11 @@ search glyph says "delete" (Law 1). It stands only while Trash holds something.
 **REPLACED:** "Trash is the saves' own rows" (TRASH-01, 2026-12-27) and its
 `TrashRow`; the list's last word (DEL-01, 2026-12-27). Held by
 `test/deleted-shelf.test.tsx` and `test/saves-rows.test.tsx`.
+
+2026-12-28, the same walk: where a device has no share sheet, a principle's
+share page lost its word Share and a save's kept it (it copies the picture).
+The two words are on both, always, and do the same. Held by
+`test/principle-share.test.tsx`.
 
 ## Law 6 — Nothing moves unless the user moved it, and nothing is measured once
 
