@@ -69,6 +69,20 @@ question; the ones only the founder can do are at the end.
   the table's check never allowed it, so the press ended in an error. Migration
   0139 allows it; a test presses the question through the real route and
   database.
+- 2026-12-28, item 8 (finding people). Thirty made-up students now live the
+  whole week through the real routes and database on every change
+  (`cohort-rehearsal.db.test.ts`): join, five days of saves in and out of the
+  cohort, two rounds of meetings, the week read back, pods, one no, one leaving,
+  one erasure. Nobody was sent anything that was not theirs, and nobody was left
+  without a meeting or, having said yes, a pod: also the five whose interest
+  nobody shared. **What it showed:** when one member left, or a save it quoted
+  was changed or taken out, a pod lost its one shared step until the organizer
+  happened to ask again. Now those who stay are written another, once, when one
+  of them looks (migration 0140). The switch and what it does are on one page:
+  `docs/operations/the-week-runbook.md`. It stays off.
+- 2026-12-28, item 9 (the five-person test). The page for the day:
+  `docs/operations/january-10.md`.
+
 - 2026-12-28, item 1's leftover. A tab left open kept its old line until a
   reload: coming back checked the line on screen again and never asked for a
   newer one. Now thirty seconds or more away asks for the newest, and it may

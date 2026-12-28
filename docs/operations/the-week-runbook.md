@@ -25,6 +25,38 @@ person can be both, except during a talk.
 - [ ] Each speaker has said yes or no to being recorded.
 - [ ] One phone has joined with the real link, saved a screenshot, and seen it in the cohort.
 
+## The one switch, and what it does
+
+`WAKA_COHORTS=1` opens the cohort, and `WAKA_COHORT_ORGANIZERS` (addresses,
+comma separated) says who may make one. Both are read by the API **and** the
+background worker, so both go in the block of `sst.config.ts` the two share.
+Until they are there no deploy can turn it on. The change is two lines:
+
+```ts
+...(process.env.WAKA_COHORTS === "1" ? { WAKA_COHORTS: "1" } : {}),
+...(process.env.WAKA_COHORT_ORGANIZERS ? { WAKA_COHORT_ORGANIZERS: process.env.WAKA_COHORT_ORGANIZERS } : {}),
+```
+
+| Who | What changes the moment it is on |
+| --- | --- |
+| Someone in no cohort | Nothing they can see. |
+| A listed organizer | `/cohort-console` works: make a cohort, set its talks, read the roster (names, never words), suggest meetings, propose and approve pods, read counts. |
+| Anyone with the join link | Reads the notice and says yes or no. Nothing is shared by joining. |
+| A student who joined | `/week` works. A save *they* put in the cohort is seen by classmates under its talk, by name. Who else saved the same, meetings, their own week read back, tonight's line, a pod if they say yes, the talk's note, and the iPhone shortcut. |
+| Everyone's bill | Each member's account stops answering at US$1 a month, the cohort at US$35. Every save is still kept. |
+
+**What stays off.** Sharing a principle needs `WAKA_SHARED_PRINCIPLES` as well,
+and introductions between strangers need their own switch.
+
+**Off again** is the same change taken back. Every door closes; leaving,
+saying no to a pod and taking a save out still work; nobody loses a save.
+
+**Rehearsed** by thirty made-up students, whole week, on every change:
+`packages/api/src/routes/cohort-rehearsal.db.test.ts`. After each stage every
+one of them opens every page, and it stops if anyone is sent a word, an address
+or a yes that was not theirs to see. It runs on a stand-in for the model, so it
+says nothing about how good the lines are; January 10 does.
+
 ## During each moment
 
 | When | Organizer | Operator |
