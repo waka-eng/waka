@@ -31,7 +31,7 @@ const keyOf=(profileId:string,selection:OpeningSelection)=>{const journal=openin
     NOT A LINE (founder, 2026-12-28; REPLACES 2026-12-26 "WAKA asks one sharp
     question" for a line): the line is itself what WAKA said, and the person's
     next questions come with it, so nothing is asked for and nothing is waited for. */
-export const opensWithQuestion=(view:ConversationOpeningView)=>Boolean(view.available&&view.binding?.kind==='source'&&!view.binding.question&&!view.binding.reaction&&view.binding.source.kind==='inspiration');
+export const opensWithQuestion=(view:ConversationOpeningView)=>Boolean(view.available&&view.binding?.kind==='source'&&!view.binding.question&&!view.binding.reaction&&!view.binding.hunch&&view.binding.source.kind==='inspiration');
 
 /** Called by the press itself. Safe to call twice: the second press joins the first. */
 export function askAhead(profileId:string,selection:OpeningSelection){

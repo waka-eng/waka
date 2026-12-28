@@ -114,7 +114,7 @@ the drift lock holds both tables below to that file.
 | a reading, if any | `synthesizeTopOfMind` 0 to 4, `judgeTopOfMindCandidates` 0 to 2, `reviewTopOfMind` 0 to 2 |
 | a principle run, if any | `distillPrinciples` 0 to 1, `assessPrincipleGrounding` 0 to 1, `judgePrincipleRelation` 0 to 3 |
 | a hunch, if any | `writeHunch` 0 to 1 |
-| the next questions, if any | `askNextQuestions` 0 to 7 |
+| the next questions, if any | `askNextQuestions` 0 to 8 |
 | a reply | `answerConversation` 1 to 2 |
 
 A reading's ceiling is `TOP_OF_MIND_MAX_MODEL_CALLS` (8); a principle run
@@ -1453,11 +1453,16 @@ each save: for every joined save the writer copies a few of its own words
 word, found in that save's material, never its why line). Each save's
 domain-free why (`save_reactions.why`) goes in as a hint toward far pairs,
 and the groups standing signals already hold (`kin`) as known links, never
-as limits. The parser also refuses any question (the bubble already asks
-Yes or Not quite), cause read from when things were saved, and the "less
+as limits. The parser also refuses any question (the person's next
+question already stands under it), cause read from when things were saved, and the "less
 about X, more about Y" reframe (`inventsHunchLink`). Its prompt carries invented examples and
 anti-examples, and its parser applies the dash, stock-phrase and Korean
-gates. It reads each save through `renderSaveMaterial`, so an image, link or
+gates. **What stands under a guess is the person's next question**, written with
+its answers in one call after the guess and stored in the same transaction
+(`draftHunchOpening`, `writeHunchOpening`; no second try, and a model that says
+nothing leaves the guess alone). A press opens a chat on the guess itself, with
+both its saves (`opening.hunch`). REPLACES (2026-12-28) "Yes" and "Not quite"
+at its foot: Not quite is behind the ⋯, and no screen sends a Yes any more. It reads each save through `renderSaveMaterial`, so an image, link or
 recording saved without typed words counts: a save is read when its rendering
 carries anything, and one still being read is skipped until it is ready. Every
 ask goes to the profile's ONE hunch job (`generate_hunch:<profile>`, rounds 4

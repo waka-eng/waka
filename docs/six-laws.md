@@ -3171,6 +3171,16 @@ have was the slow one. They are answered while the reaction is being read.
 Adds to "answered the moment it is pressed" (the same day). Held by
 `chat-openings.db.test.ts`.
 
+2026-12-28, the first thing WAKA says to someone new (law 12). The founder:
+"모든 곳에서 사용자에게 떠넘기기보단 사용자가 더 좋은 질문과 생각과 행동 중 뭐 하나라도 할 수
+있게 계속 도와줘". Before there is a top of mind home says one early guess, and
+it asked only to be marked: "Yes" or "Not quite". It now has the shape of every
+other line: the sentence, the person's next question with its answer ready, and
+⋯ for what it came from and "Not quite". A new chat opens on it too.
+REPLACED: Yes and Not quite at the foot of a guess (2026-11-26), and the thanks
+a Yes was answered with. Held by `hunch-bubble.test.tsx`,
+`home-line-alone.test.tsx` and `chat-openings.db.test.ts`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

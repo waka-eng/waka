@@ -59,3 +59,8 @@ question; the ones only the founder can do are at the end.
   asked; the chat looks for its reply twice a second for the first ten
   seconds. **Not measured in production:** the median is still to be read from
   `[conversation-timing]` once this is live.
+- 2026-12-28, item 7 (a first day that shows the point). The early guess home
+  says before there is a reading asked only for a Yes. It now leads on with the
+  person's next question, answered ahead, and opens a chat on itself with the
+  saves it rests on. One more small model call for each new guess. **Not
+  checked:** what the live model writes there.

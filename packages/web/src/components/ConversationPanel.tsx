@@ -387,7 +387,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   const [openerOff,setOpenerOff]=useState<'quiet'|'trouble'|null>(null);
   const openerFailed=!conversation?.messages.length&&reply.state?.messageId===null&&reply.state.phase==='failed';
   const openerTrouble=openerOff==='trouble'||openerFailed;
-  const lineExpectsQuestion=Boolean((id?conversation?conversation.opening?.available&&opensWithQuestion(conversation.opening):Boolean(requestedOpener&&selection?.source?.kind==='inspiration'&&!selection.source.question&&!selection.source.reaction):selection?.source&&selection.source.kind==='inspiration'&&!selection.source.question&&!selection.source.reaction&&requestedOpener&&!draft)
+  const lineExpectsQuestion=Boolean((id?conversation?conversation.opening?.available&&opensWithQuestion(conversation.opening):Boolean(requestedOpener&&selection?.source?.kind==='inspiration'&&!selection.source.question&&!selection.source.reaction&&!selection.source.hunch):selection?.source&&selection.source.kind==='inspiration'&&!selection.source.question&&!selection.source.reaction&&!selection.source.hunch&&requestedOpener&&!draft)
     &&!detached&&!openingFailed&&!conversation?.messages.length&&!sending&&!draft?.pending&&!openerOff&&!openerFailed&&generationEnabled!==false&&!error&&!reply.terminal&&!reply.stopped
     &&(!reply.state||replyPending));
   /* ═══ A PRESSED QUESTION IS SAID AT ONCE (founder, 2026-12-28: "체팅 경험
@@ -645,7 +645,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
       const attachmentIds=intent.attachments?.length?{attachmentIds:intent.attachments.map(item=>item.id)}:{};
       const next=id?await run(signal=>{const input={id:intent.id,content:intent.content,revision:intent.revision,...(replies?{requestReply:true}:{}),...attachmentIds},from=conversationRef.current?.messageWindowStart;
         return from!==undefined?saveConversationMessage(scope.profileId,id,input,signal,from):saveConversationMessage(scope.profileId,id,input,signal);})
-        :await run(signal=>createConversation(scope.profileId,intent.conversationId!,signal,initialPrincipleId,{id:intent.id,content:intent.content,requestReply:replies===true,...attachmentIds},legacyPerspective&&talkAgent?{perspective:legacyPerspective,agentId:talkAgent}:undefined,intent.opening===null?undefined:intent.opening?.kind==='source'&&intent.opening.source.kind==='inspiration'?intent.opening.source.id:requestedOpener?.inspirationId,intent.opening??undefined));
+        :await run(signal=>createConversation(scope.profileId,intent.conversationId!,signal,initialPrincipleId,{id:intent.id,content:intent.content,requestReply:replies===true,...attachmentIds},legacyPerspective&&talkAgent?{perspective:legacyPerspective,agentId:talkAgent}:undefined,intent.opening===null?undefined:intent.opening?.kind==='source'&&intent.opening.source.kind==='inspiration'&&!intent.opening.hunch?intent.opening.source.id:requestedOpener?.inspirationId,intent.opening??undefined));
       acknowledge();
       if(mine(owner)){observe(next);setError(null);setUnsent(false);setAttachNote(null);if(id)reply.check();}
     }catch(reason){
@@ -895,7 +895,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   const gone=openingUnavailable&&!id&&!draft?.pending;
   const chatWithoutIt=()=>{const held=draftRef.current;const next:Draft=held?{...held,opening:null,updatedAt:Date.now()}:{id:crypto.randomUUID(),writer:writer.current,content:'',revision:0,pending:false,updatedAt:Date.now(),opening:null};if(keep(next)){setOpeningView(null);setOpeningFailed(false);setOpeningReadFailed(false);setOpeningBusy(false);}};
   const lineBinding=resolvedOpening?.binding??(conversation?.opening||detached?undefined:openingView?.binding);
-  const aboutLine=lineBinding?lineBinding.kind==='source'&&lineBinding.source.kind==='top_of_mind_entry':(!id||!conversation)&&!detached&&selection?.source?.kind==='top_of_mind_entry'&&Boolean(opener);
+  const aboutLine=lineBinding?lineBinding.kind==='source'&&(lineBinding.source.kind==='top_of_mind_entry'||lineBinding.hunch!==undefined):(!id||!conversation)&&!detached&&(selection?.source?.kind==='top_of_mind_entry'||selection?.source?.hunch!==undefined)&&Boolean(opener);
   const subjectText=aboutLine?opener?.ask?.trim():first?.statement;
   /* The saves a reply used, under it: at most two. */
   const usedSaves=(message:ApiConversation['messages'][number])=>message.role!=='assistant'?[]:(message.citations??[])
@@ -946,7 +946,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
     }
     if(generationEnabled!==true||openingBusy)return;
     const binding=!detached&&openingView?.available?openingView.binding:undefined;
-    const from=binding?.kind==='source'&&!binding.question&&!binding.reaction&&binding.source.kind==='inspiration'?{opening:binding}
+    const from=binding?.kind==='source'&&!binding.question&&!binding.reaction&&!binding.hunch&&binding.source.kind==='inspiration'?{opening:binding}
       :!selection&&initialPrincipleId&&focusPrinciple?{principleId:initialPrincipleId}:null;
     if(!from){setOpenerOff('quiet');return;}
     askedOpener.current=true;setOpenerAsking(true);const owner=lifecycle.current;

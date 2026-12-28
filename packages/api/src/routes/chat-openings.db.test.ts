@@ -23,6 +23,7 @@ import {postgresBackgroundJobStore,processBackgroundJob} from '../lib/queue.js';
 import {answerReactionAsks,openingSubjectHash,readStandingOpenings,standingChatFor,writeChatOpenings} from '../lib/chat-openings.js';
 import {openerSavesFor,openerWork} from '../lib/conversation-replies.js';
 import {getLiveTopOfMind} from './top-of-mind.js';
+import {readCurrentHunch,writeHunchForProfile} from '../lib/hunches.js';
 let t:TestDatabase;const connection=process.env.DB_CONNECTION_URL!;
 const SHIP='Ship before it feels ready. The page is never done.',POLISH='A week spent polishing one page taught me what I was afraid of.',LINE='You keep circling the gap between finishing and releasing.';
 const ASKS=['What would shipping the page today cost?','When did the polishing start?'];
@@ -231,4 +232,66 @@ it('writes no answer for a reaction that changed while it was being written, a s
   expect(await answerSave(stranger,polish)).toBe(false);
   await t.sql`UPDATE inspirations SET memory_excluded_at=now() WHERE id=${ship}`;
   expect(await answerSave(f,polish)).toBe(false);expect(next).not.toHaveBeenCalled();
+});
+
+/* HOME'S EARLY GUESS (2026-12-28): what someone new hears before there is a
+   reading leads on as a line of the reading does. */
+const GUESS='Finishing and being afraid may be one thing here.';
+async function guessed(f:Awaited<ReturnType<typeof person>>,body=GUESS){
+  const polish=await f.save(POLISH),ship=await f.save(SHIP);
+  const model={writeHunch:vi.fn(async()=>({hunch:body,inspirationIds:[polish,ship]})),askNextQuestions:next} as unknown as ModelProvider;
+  const again=(said=body)=>writeHunchForProfile(getDb(),{...model,writeHunch:vi.fn(async()=>({hunch:said,inspirationIds:[polish,ship]}))} as unknown as ModelProvider,{profileId:f.profileId,openerWork});
+  expect(await again()).toBe('written');
+  return {polish,ship,again,read:()=>readCurrentHunch(getDb(),f.profileId)};
+}
+const onGuess=(f:Awaited<ReturnType<typeof person>>,row:{id:string;body:string},id:string)=>f.post('/opening',{locale:'en-US',text:row.body,source:{kind:'inspiration',id,hunch:row.id}});
+it('an early guess arrives with their next questions, and a press on one is answered at once on both its saves',async()=>{
+  const f=await person();next.mockImplementation(answered);const g=await guessed(f),row=(await g.read())!;
+  expect(row).toMatchObject({body:GUESS,asks:ASKS,chatId:null});expect(next).toHaveBeenCalledTimes(1);
+  const opened=(await(await onGuess(f,row,g.polish)).json() as any).opening;
+  expect(opened).toMatchObject({available:true,ask:GUESS});expect(opened.quote).toBeUndefined();
+  expect(opened.sources.map((save:any)=>save.id)).toEqual([g.polish,g.ship]);
+  const id=randomUUID(),made=await f.post('',{id,opening:opened.binding,firstMessage:{id:randomUUID(),content:ASKS[0],requestReply:true}});
+  if(made.status!==200)throw new Error(await made.text());
+  expect((await made.json() as any).conversation.messages.map((message:any)=>message.content)).toEqual([ASKS[0],SAID[0]]);
+  expect(answer).not.toHaveBeenCalled();
+  /* Pressed again it goes on there; the chat about the save itself is another one. */
+  expect((await g.read())!.chatId).toBe(id);
+  expect((await standingChatFor(getDb(),f.profileId,[{kind:'inspiration',id:g.polish}])).size).toBe(0);
+  /* Answered or replaced later, the chat still opens on it; their own words go to the writer with both saves. */
+  await t.sql`UPDATE hunches SET status='replaced'`;
+  expect((await f.get('/'+id)).conversation.opening).toMatchObject({available:true,ask:GUESS});
+  await f.post(`/${id}/messages`,{id:randomUUID(),content:'I think it began with the page.',revision:2,requestReply:true}).then(async said=>expect(said.status,await said.clone().text()).toBe(200));while(!answer.mock.calls.length&&await work());
+  expect(answer.mock.calls[0]![0]).toMatchObject({applicationOpening:{text:GUESS}});
+  expect(answer.mock.calls[0]![0].sources.map(source=>source.text)).toEqual(expect.arrayContaining([POLISH,SHIP]));
+});
+it('a new guess takes the last one’s questions with it, a reading’s pass leaves them, and a silent model leaves the guess alone',async()=>{
+  const f=await person();next.mockImplementation(answered);const g=await guessed(f);
+  await write(f);expect((await g.read())!.asks).toEqual(ASKS);
+  next.mockRejectedValueOnce(new Error('Synthetic silence'));
+  expect(await g.again('Another thought about the page.')).toBe('written');
+  expect(await g.read()).toMatchObject({body:'Another thought about the page.',asks:[]});
+  expect(await t.sql`SELECT 1 FROM chat_openings WHERE profile_id=${f.profileId}`).toHaveLength(0);
+});
+it('opens on no guess that is another person’s, not worded so, or resting on a different save; and goes with its save',async()=>{
+  const f=await person();next.mockImplementation(answered);const g=await guessed(f),row=(await g.read())!,stranger=await person();
+  expect((await onGuess(stranger,row,g.polish)).status).toBe(409);
+  expect((await onGuess(f,{...row,body:'Something else.'},g.polish)).status).toBe(409);
+  expect((await onGuess(f,row,g.ship)).status).toBe(409);
+  await t.sql`DELETE FROM inspirations WHERE id=${g.ship}`;
+  expect((await onGuess(f,row,g.polish)).status).toBe(409);
+  expect(await t.sql`SELECT 1 FROM chat_openings WHERE profile_id=${f.profileId}`).toHaveLength(0);
+});
+
+/* FOUND 2026-12-28 while building the early guess's chat: `reaction` had been a
+   field of the opening since 2026-11-28, and the column's check never allowed it,
+   so a question pressed under a new save's reaction made no chat at all. */
+it('a question pressed under a save’s reaction makes the chat, on the line it was pressed under',async()=>{
+  const f=await person(),{polish,ship}=await reacted(f);next.mockImplementation(answered);await answerSave(f,polish);
+  await t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,connects_to) VALUES(${f.profileId},${polish},${REACTED},${[ship]}::uuid[])`;
+  const opened=(await(await f.post('/opening',{locale:'en-US',text:POLISH,source:{kind:'inspiration',id:polish,reaction:true}})).json() as any).opening;
+  expect(opened).toMatchObject({available:true,ask:REACTED,binding:{reaction:expect.any(String)}});
+  const made=await f.post('',{id:randomUUID(),opening:opened.binding,inspirationId:polish,firstMessage:{id:randomUUID(),content:ASKS[0],requestReply:true}});
+  expect(made.status,await made.clone().text()).toBe(200);
+  expect((await made.json() as any).conversation.messages.map((message:any)=>message.content)).toEqual([ASKS[0],SAID[0]]);
 });

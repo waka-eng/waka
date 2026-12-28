@@ -1523,7 +1523,8 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
       }
       if ((job.payload as Record<string, unknown> | null)?.burst !== true) return dropPoisonPayload(job);
       const provider = await getDefaultModelProvider();
-      await writeHunchForProfile(getDb(), provider, { profileId: job.profileId,
+      const { openerWork } = await import('./conversation-replies.js');
+      await writeHunchForProfile(getDb(), provider, { profileId: job.profileId, openerWork,
         beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true) });
       return;
     }
