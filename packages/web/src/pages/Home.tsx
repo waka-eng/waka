@@ -1,4 +1,4 @@
-import type {OpeningSelection} from '../lib/conversation-opening';
+import {openingJournalNow,type OpeningSelection} from '../lib/conversation-opening';
 import {askAhead} from '../lib/opening-ahead';
 import { sameWords } from '../lib/same-words';
 import {chatOnSubject} from '../lib/chat-subjects';
@@ -107,6 +107,8 @@ import { useDismissAway } from "../lib/dismiss";
 import { isEditableTarget } from "../lib/surface-input";
 import { plainListText } from "../lib/pasted-list";
 import { profileStorageKey, readProfileText, writeProfileText, type ProfileStorageScope } from "../lib/profile-storage";
+import { dropOldTyped, keepTyped, readTyped } from "../lib/typed-answers";
+import { leftUnsent } from "../lib/conversation-drafts";
 import { useTopOfMindRefresh } from "../lib/use-top-of-mind-refresh";
 import { useProfileListViews } from '../lib/list-view-state';
 import { useInspirationProcessing } from '../lib/use-inspiration-processing';
@@ -1454,9 +1456,9 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      "partly" with the person's words, which the server already turns into an
      immediate re-read that must honour them; home asks for the reading again
      until it changes, and says so if it takes long. */
-  const [notQuite, setNotQuite] = useState<null | { entryId: string; old: string; phase: 'asking' | 'thinking' | 'slow'; /** It did not go: the words, given back. */ unsent?: string }>(null);
+  const [notQuite, setNotQuite] = useState<null | { entryId: string; old: string; phase: 'asking' | 'thinking' | 'slow'; /** It did not go: the words, given back. */ unsent?: string; /** Left half typed when the app was closed. */ typed?: string }>(null);
   /** The same, of an early guess (`pollHunch`). */
-  const [hunchStep, setHunchStep] = useState<null | { phase: 'asking' | 'thinking'; old: string; unsent?: string }>(null);
+  const [hunchStep, setHunchStep] = useState<null | { phase: 'asking' | 'thinking'; old: string; unsent?: string; typed?: string }>(null);
   /* THE LINES NEVER CHANGE UNDER YOUR EYES, AND A NEW ONE GLOWS ONCE (founder,
      2026-12-26, "a soft glow, once"; see `lib/held-lead.ts`). The whole
      reading is held, not its first line alone: the first line and the dots
@@ -2243,11 +2245,17 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   // cursor synchronous so rapid taps cannot replay the same choice.
   const notQuiteTimers = useRef<number[]>([]);
   useEffect(() => () => notQuiteTimers.current.forEach(id => window.clearTimeout(id)), []);
+  /* WORDS HALF TYPED UNDER A LINE COME BACK WITH IT (2026-12-28; `typed-answers`):
+     the phone closed the app on them. Once a visit, on the line or guess they
+     answer if it still stands; sent or put away, they go. */
+  const typedBack = useRef(false);
+  const answerPutAway = (about: string) => keepTyped(storageScope, about, null);
   const sendNotQuite = useCallback((text: string) => {
     const asked = notQuiteRef.current;
     if (!asked) return;
     setNotQuite({ entryId: asked.entryId, old: asked.old, phase: 'thinking' });
     void orStalled(createFeedback({ targetType: 'top_of_mind_entry', targetId: asked.entryId, value: 'partly', correctionText: text })).then(() => {
+      keepTyped(storageScope, `line:${asked.entryId}`, null);
       if (!notQuiteRef.current) return;
       /* Ask for the latest reading, not the version on screen. */
       for (let at = 4_000; at <= 88_000; at += 4_000) notQuiteTimers.current.push(window.setTimeout(() => {
@@ -2257,7 +2265,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
       notQuiteTimers.current.push(window.setTimeout(() => setNotQuite(null), 96_000));
     /* It did not go, so nothing is being rethought: the words are back in the field. */
     }).catch(() => setNotQuite(was => was && { ...asked, unsent: text }));
-  }, []);
+  }, [storageScope]);
   const notQuiteRef = useRef(notQuite); notQuiteRef.current = notQuite;
   /* The new reading landed: it is another one, and does not say the words answered. */
   const readingNow = topOfMind ? `${topOfMind.id}:${topOfMind.version}` : '';
@@ -2358,9 +2366,18 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     if (!current || !hunchProfile) return;
     setHunchStep({ phase: 'thinking', old: current.body });
     void orStalled(answerHunch(current.id, { answer: 'not_quite', correction: text }, { profile: hunchProfile }))
-      .then(() => pollHunch(current.id, 24))
+      .then(() => { keepTyped(storageScope, `guess:${current.id}`, null); pollHunch(current.id, 24); })
       .catch(() => setHunchStep(was => was && { phase: 'asking', old: current.body, unsent: text }));
-  }, [hunchProfile, pollHunch]);
+  }, [hunchProfile, pollHunch, storageScope]);
+  useEffect(() => {
+    if (typedBack.current || standingAsAgent || offline || !lead && !hunch) return;
+    typedBack.current = true; dropOldTyped(storageScope);
+    const row = lead ? notes?.find(row => readTyped(storageScope, `line:${row.id}`)) : undefined;
+    const left = row ? readTyped(storageScope, `line:${row.id}`) : !lead && hunch ? readTyped(storageScope, `guess:${hunch.id}`) : null;
+    if (!left) return;
+    if (row) setNotQuite(was => was ?? { entryId: row.id, old: row.body, phase: 'asking', typed: left.text });
+    else if (hunch) setHunchStep(was => was ?? { phase: 'asking', old: hunch.body, typed: left.text });
+  }, [notes, lead, hunch, standingAsAgent, offline, storageScope]);
   /* ═══ INTRODUCTIONS (design "Introductions: visit, preview, shared line,
      chat, ended", 2026-11-29) ═══
      Two consenting people close in meaning, introduced by light alone: no
@@ -7470,13 +7487,13 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const theirs = over ? { chosenOver: over } : before?.chosenOverByOwner ? { chosenOver: null } : {};
     void updatePrinciple(draft.id, text, memoryScope ? { profile: memoryScope.profileId, expectedStatementRevision: before?.statementRevision, ...theirs }
       : 'chosenOver' in theirs ? theirs : undefined)
-      .then(() => reloadPrinciples())
+      .then(() => { keepTyped(storageScope, `principle:${draft.id}`, null); return reloadPrinciples(); })
       .then(() => {
         setPDraft(null);
       })
       .catch((err) => setCharSay(whyFailed(err, say("worldNotSaved"))))
       .finally(() => setPBusy(false));
-  }, [pDraft, pBusy, reloadPrinciples, whyFailed, memoryScope, principles]);
+  }, [pDraft, pBusy, reloadPrinciples, whyFailed, memoryScope, principles, storageScope]);
 
   const disputeThisPrinciple = useCallback(
     (id: string, disputeId?: string, targetRevision?: string) => {
@@ -8577,7 +8594,19 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const freshPrinciple = () => { if (standingAsAgent || !principles.length) return undefined;
     const from = Math.floor(Date.now() / 86_400_000) % principles.length;
     return [...principles.slice(from), ...principles.slice(0, from)].find(row => !passedOver.current.has(row.id)); };
-  const openNewChat = () => { const next = offline ? undefined : freshEntries()[0]; if (next) { chatOnEntry(next, undefined, true); return; }
+  const openNewChat = (another = false) => {
+    /* WORDS LEFT UNSENT COME FIRST (2026-12-28): the phone closed the app and home
+       is where it opens again. The chat they were in, on the thought they answer. */
+    const left = another || !conversationScope ? null : leftUnsent(conversationScope);
+    /* a line or a principle still standing opens as its own press opens it, so a
+       reading proved again since does not turn it away */
+    const from = left?.value.opening?.kind === 'source' ? left.value.opening.source : null;
+    const line = from?.kind === 'top_of_mind_entry' ? notes?.find(row => row.id === from.id) : undefined;
+    if (line && left!.journal === openingJournalNow({ locale, text: '', source: { kind: 'top_of_mind_entry', id: line.id, why: true } })) { chatOnEntry(line); return; }
+    const held = from?.kind === 'principle' ? principles.find(row => row.id === from.id) : undefined;
+    if (held && left!.journal === openingJournalNow({ locale, text: '', source: { kind: 'principle', id: held.id } })) { chatOnPrinciple(held); return; }
+    if (left) { const about = /^new:([0-9a-f-]{36})$/i.exec(left.journal)?.[1]; openTalk(null, about ?? null); return; }
+    const next = offline ? undefined : freshEntries()[0]; if (next) { chatOnEntry(next, undefined, true); return; }
     /* Before there is a reading, the early guess is what WAKA brings. */
     if (!offline && !standingAsAgent && !lead && hunch?.asks?.length && !hunchChat && !passedOver.current.has(hunch.body)) { chatOnHunch(hunch, undefined, true); return; }
     const own = offline ? undefined : freshPrinciple();
@@ -8619,7 +8648,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
      a card used to leave the page for a second list of the same sentences
      on another ground (docs/six-laws.md). `above` and `below` are the cards
      beside it on the page, which is what the arrows move it past. */
-  const dropPDraft = () => { setPDraft(null); setPLeaving(false); };
+  const dropPDraft = () => { if (pDraft) keepTyped(storageScope, `principle:${pDraft.id}`, null); setPDraft(null); setPLeaving(false); };
+  const writePDraft = (next: { id: string; text: string; over: string }) => { setPDraft(next); keepTyped(storageScope, `principle:${next.id}`, next); };
   /** "<" and Escape while one is being edited: out of the edit, and with words typed it asks. */
   const leavePDraft = () => {
     if (pBusy) return;
@@ -8637,7 +8667,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         rows={1}
         autoFocus
         onChange={(e) =>
-          setPDraft({ id: pr.id, text: e.target.value, over: pDraft.over })
+          writePDraft({ id: pr.id, text: e.target.value, over: pDraft.over })
         }
         onKeyDown={(e) => {
           if (e.key === "Escape") {
@@ -8651,7 +8681,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           never checked, never filled by WAKA. */}
       <input type="text" className="jar-ground-edit jar-principle-over" data-principle-over="1" maxLength={PRINCIPLE_OVER_MAX}
         aria-label={say("principleOverAsk")} placeholder={say("principleOverAsk")} value={pDraft.over} autoComplete="off"
-        onChange={(e) => setPDraft({ id: pr.id, text: pDraft.text, over: e.target.value })}
+        onChange={(e) => writePDraft({ id: pr.id, text: pDraft.text, over: e.target.value })}
         onKeyDown={(e) => {
           if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); leavePDraft(); }
           else if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); savePrinciple(); }
@@ -8781,7 +8811,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         </span>
       </> : undefined,
       acts: [
-        { label: say("worldPrincipleEdit"), run: () => { setPGoing(null); setPPutting(null); setPDraft({ id: pr.id, text: pr.statement, over: pr.chosenOverByOwner ? pr.chosenOver ?? "" : "" }); } },
+        { label: say("worldPrincipleEdit"), run: () => { setPGoing(null); setPPutting(null); const left = readTyped(storageScope, `principle:${pr.id}`); setPDraft({ id: pr.id, text: left?.text ?? pr.statement, over: left?.over ?? (pr.chosenOverByOwner ? pr.chosenOver ?? "" : "") }); } },
         /* ONLY A STEP THAT GOES SOMEWHERE (Law 4): the first has no way up,
            the last no way down. Moved, the list is where it shows. */
         ...(beside?.above ? [{ label: say("worldMattersMore"), disabled: pBusy, run: () => move(beside.above!) }] : []),
@@ -12952,12 +12982,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
              UNLESS AN EARLIER CHAT STANDS: the circle is the one way from
              home back to it, so it is drawn with nothing saved too. Known
              without a request of home's own (`chat-stands`). */
-          onChat={!standingAsAgent && (!inspirations || (inspirations.length + fieldBeyond === 0 && !earlierChat)) ? undefined : openNewChat}
+          onChat={!standingAsAgent && (!inspirations || (inspirations.length + fieldBeyond === 0 && !earlierChat)) ? undefined : () => openNewChat()}
           /* Fresh only: a bar mounted again later (back from Principles)
              does not replay an old answer. */
           beckon={beckonLit.n && Date.now() - beckonLit.at < 1700 && beckonLit.to !== 'star' ? { n: beckonLit.n, to: beckonLit.to } : undefined}
-          answer={notQuite?.phase === 'asking' ? { text: notQuite.unsent, placeholder: say('worldReadingCloser'), onSend: sendNotQuite, onCancel: () => setNotQuite(null) }
-            : hunchStep?.phase === 'asking' ? { text: hunchStep.unsent, placeholder: say('worldReadingCloser'), onSend: sendHunchCorrection, onCancel: () => setHunchStep(null) }
+          answer={notQuite?.phase === 'asking' ? { text: notQuite.unsent ?? notQuite.typed, resumed: notQuite.typed !== undefined, onText: text => keepTyped(storageScope, `line:${notQuite.entryId}`, { text }), placeholder: say('worldReadingCloser'), onSend: sendNotQuite, onCancel: () => { answerPutAway(`line:${notQuite.entryId}`); setNotQuite(null); } }
+            : hunchStep?.phase === 'asking' ? { text: hunchStep.unsent ?? hunchStep.typed, resumed: hunchStep.typed !== undefined, onText: text => { if (hunch) keepTyped(storageScope, `guess:${hunch.id}`, { text }); }, placeholder: say('worldReadingCloser'), onSend: sendHunchCorrection, onCancel: () => { if (hunch) answerPutAway(`guess:${hunch.id}`); setHunchStep(null); } }
             : undefined}
           saved={barSaved}
           notice={notQuite?.unsent || hunchStep?.unsent ? { text: say('worldConversationNotSent') }
@@ -13219,7 +13249,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
               onOpenSave={id => { const nav = viewNavigationRef.current; carryToSave(id, () => nav.write({ ...(nav.view ?? EMPTY_VIEW), open: 'saves', note: id, compose: false, conversationId: null })); }}
               onOpenDrawn={openDrawn}
               onAnother={(() => { const now = chatOpener.current; if (talkId || !now?.another || !now.ask || freshEntries().filter(row => row.body !== now.ask).length === 0) return undefined;
-                return () => { passedOver.current.add(now.ask!); openNewChat(); }; })()}
+                return () => { passedOver.current.add(now.ask!); openNewChat(true); }; })()}
               onPastChats={viewNavigation.view?.sharePrinciple || !hasOtherChats(talkId) ? undefined : () => { chatSwap.current = true; openOverHome('conversations'); }}
               /* The bar's middle group, lent for the mic and the ＋. */
               onCreated={row=>{if(row.profileId===conversationScope.profileId)committedTalk.current={owner,row};if(chatOpener.current&&chatOpener.current.id===null&&talkId===null)chatOpener.current={...chatOpener.current,id:row.id};}}

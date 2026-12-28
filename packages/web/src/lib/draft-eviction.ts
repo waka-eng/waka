@@ -109,6 +109,9 @@ const UNSENT_KEY_PREFIXES = [
   /* LIVE: `principle-artifact-drafts.ts`. A principle card being composed to
      share, carrying the person's own rewording of their statement. */
   'principleArtifact:',
+  /* LIVE: `typed-answers.ts`. What was being said back under "Not quite", or a
+     line or principle being reworded. */
+  'typedAnswer:',
 ] as const;
 
 function clearPrefix(scope: ProfileStorageScope, prefix: string): void {

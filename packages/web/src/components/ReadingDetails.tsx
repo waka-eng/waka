@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { fetchTopOfMind, updateTopOfMindEntry, type ApiTopOfMindEntry } from '../lib/api/top-of-mind';
+import { useOptionalAuth } from '../lib/auth-context';
 import { t, type SupportedLocale } from '../lib/locales';
+import { keepTyped, readTyped } from '../lib/typed-answers';
 
 export interface ReadingDetailActions {
   profileId: string;
@@ -16,6 +18,13 @@ export default function ReadingDetails({ text, locale, actions, onClose, onEditS
   const [entry, setEntry] = useState<ApiTopOfMindEntry | null>(null);
   const [loading, setLoading] = useState(true), [failed, setFailed] = useState(false), [retry, setRetry] = useState(0);
   const [words, setWords] = useState(text);
+  const accountId = useOptionalAuth()?.account?.id, scope = accountId ? { accountId, profileId: actions.profileId } : null;
+  const about = entry ? `reword:${entry.id}` : null;
+  const type = (next: string) => { setWords(next); if (about) keepTyped(scope, about, next !== text ? { text: next } : null); };
+  /* A phone closing the app takes nothing off the page first, so what is put
+     away here (saved, cancelled, let go) goes and what was cut off stays. */
+  useEffect(() => { if (!about || !scope) return; const left = readTyped(scope, about); if (left) setWords(left.text);
+    return () => keepTyped(scope, about, null); }, [about, scope?.accountId, scope?.profileId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [busy, setBusy] = useState(false);
   useEffect(() => { onEditState?.({ dirty: words !== text, busy }); }, [words, text, busy, onEditState]);
   const alive = useRef(true);
@@ -52,7 +61,7 @@ export default function ReadingDetails({ text, locale, actions, onClose, onEditS
         this page: "sooo big and ugly"): no "Last updated", no locked hint,
         no sources; where a read came from is Why?'s chat. */}
     <div>
-      <textarea aria-label={t(locale, 'worldEditWording')} autoFocus value={words} maxLength={2000} disabled={busy} onChange={event => setWords(event.currentTarget.value)} />
+      <textarea aria-label={t(locale, 'worldEditWording')} autoFocus value={words} maxLength={2000} disabled={busy} onChange={event => type(event.currentTarget.value)} />
       <button disabled={busy} onClick={onClose}>{t(locale, 'worldCancel')}</button>
       <button disabled={busy || !words.trim()} onClick={() => void write()}>{t(locale, 'worldSave')}</button>
     </div>

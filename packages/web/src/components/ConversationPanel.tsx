@@ -103,7 +103,7 @@ import {dictationAvailable,useDictation} from '../lib/use-dictation';
 import {ApiError,fetchPrinciples,type ApiPrinciple} from '../lib/api';
 import {createInspiration} from '../lib/api/inspirations';
 import {t,type SupportedLocale} from '../lib/locales';
-import {readConversationDrafts,storeConversationDraft,clearConversationDraft,type ConversationDraft as Draft,type ConversationDraftAttachment,type StoredConversationDraft} from '../lib/conversation-drafts';
+import {readConversationDrafts,leftUnsent,storeConversationDraft,clearConversationDraft,type ConversationDraft as Draft,type ConversationDraftAttachment,type StoredConversationDraft} from '../lib/conversation-drafts';
 import {clearDraftLineage,recordDraftStored} from '../lib/draft-lineage';
 import {NoteBarAttach} from './NoteBar';
 import {ChatBar} from './ChatBar';
@@ -197,6 +197,10 @@ export function ConversationPanel(props:ConversationPanelProps){
      to carry the gesture is gone, so the panel listens for it itself. */
   useNativeBack(props.onClose??noBack,props.onClose?props.gesture??null:null);
   const selection=selectionFor(props),identity=JSON.stringify(selection??null);
+  /* A NEW CHAT OPENED WITH NOTHING TO OPEN ON, BUT WITH WORDS LEFT UNSENT
+     (2026-12-28; a reload, or the phone closed the app): it is those words,
+     and the thought they answer. Read once, so sending them moves nothing. */
+  const [left]=useState(()=>!props.id&&!selection?leftUnsent(props.scope,props.initialPrincipleId):null);
   const [journal,setJournal]=useState<{identity:string;key:string}|null>(null),[journalFailed,setJournalFailed]=useState(false);
   useEffect(()=>{let active=true;setJournalFailed(false);if(!props.id&&selection)void openingJournal(selection).then(key=>{if(active)setJournal({identity,key});},()=>{if(active)setJournalFailed(true);});return()=>{active=false;};},[props.scope.accountId,props.scope.profileId,props.id,identity]);
   /* A line's or a save's key is its own identity, known at once: the page
@@ -209,15 +213,16 @@ export function ConversationPanel(props:ConversationPanelProps){
       :<div className="chat-waiting chat-waiting--open" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span><span className="sr-only">{t(props.locale,'worldChatLoading')}</span></div>}
     {/* Its way out while the opening is read, or when it cannot be. */}
     {props.onClose?<footer className="chat-composer"><ChatBar locale={props.locale} onBack={props.onClose}/></footer>:null}</div></section>;
-  const key=props.id??(selection?instant??journal!.key:`new:${props.initialPrincipleId??'general'}`);
-  return <ConversationPanelBody {...props} key={`${props.scope.accountId}:${props.scope.profileId}:${key}`} journal={key}/>;
+  const plain=`new:${props.initialPrincipleId??'general'}`,key=props.id??(selection?instant??journal!.key:left?.journal??plain);
+  return <ConversationPanelBody {...props} resumes={Boolean(left)&&!props.id&&!selection} key={`${props.scope.accountId}:${props.scope.profileId}:${key}`} journal={key}/>;
 }
-function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,locale,onChoose,onCreated,onHistory,onClose,onPastChats,onAnother,onOpenSave,onOpenDrawn,opener:requestedOpener,journal:boundJournal}:ConversationPanelProps&{journal:string}){
+function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,locale,onChoose,onCreated,onHistory,onClose,onPastChats,onAnother,onOpenSave,onOpenDrawn,opener:requestedOpener,journal:boundJournal,resumes=false}:ConversationPanelProps&{journal:string;/** It opens on words left unsent: their draft names what they answer. */resumes?:boolean}){
   /* THE MIC AND THE ATTACH TOOLS LIVE IN THIS PANEL'S OWN NOTE BAR (`NoteBar`,
      2026-11-08): the page's bar no longer lends them a slot. */
   const selection=selectionFor({scope,id,locale,onChoose,opener:requestedOpener});
   const journal=boundJournal;
-  const [openingView,setOpeningView]=useState<ConversationOpeningView|null>(null),[openingBusy,setOpeningBusy]=useState(Boolean(!id&&selection)),[openingFailed,setOpeningFailed]=useState(false),[openingReadFailed,setOpeningReadFailed]=useState(false),[openingAttempt]=useState(0);
+  const [openingView,setOpeningView]=useState<ConversationOpeningView|null>(null),[openingBusy,setOpeningBusy]=useState(Boolean(!id&&(selection||resumes))),[openingFailed,setOpeningFailed]=useState(false),[openingReadFailed,setOpeningReadFailed]=useState(false),[openingAttempt]=useState(0);
+  const openingViewRef=useRef(openingView);openingViewRef.current=openingView;
   const initial=initialConversation?.id===id&&initialConversation.profileId===scope.profileId?initialConversation:null;
   /* What the press already asked for (`lib/opening-ahead.ts`), taken once. */
   const [ahead]=useState(()=>id?null:takeAhead(scope.profileId,selection));
@@ -343,7 +348,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
     if(pending?.pending&&next.messages.some(message=>message.id===pending.id)){
       try{if(receipt.current){clearConversationDraft(receipt.current);clearDraftLineage(scope,receipt.current.key);}}catch{setStorageFailed(true);}
       receipt.current=undefined;draftRef.current=null;setDraft(null);setError(null);
-      if(!id){const about=requestedOpener?.selection?.source;if(about)noteChatOn(scope.profileId,about.kind==='top_of_mind_entry'||about.kind==='inspiration'&&about.hunch?requestedOpener!.selection!.text:about.id,next.id);onCreated?.(next);onChoose(next.id);}
+      if(!id){const about=requestedOpener?.selection?.source??(pending.opening?.kind==='source'?pending.opening.source:undefined),said=requestedOpener?.selection?.text??openingViewRef.current?.ask;if(about){const line=about.kind==='top_of_mind_entry'||'hunch' in about&&about.hunch||pending.opening?.kind==='source'&&pending.opening.hunch;if(!line||said)noteChatOn(scope.profileId,line?said!:about.id,next.id);}onCreated?.(next);onChoose(next.id);}
       /* Answered in a chat WAKA opened on a principle: that is the chat to go on with. */
       else if(next.initialPrinciple)noteChatOn(scope.profileId,next.initialPrinciple.id,next.id);
     }

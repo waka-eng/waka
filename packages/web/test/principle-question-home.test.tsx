@@ -252,3 +252,20 @@ it('says where a press on the sentence goes in both languages, and Escape on the
   expect(linePage()).toBeNull();
   expect(askedOnHome()).toEqual(['a']);
 });
+
+/* An audit of a student's first week, 2026-12-28: the phone closed the app on it. */
+it('what they were writing in the sentence is still in it when the app is opened again', async () => {
+  server.rows = [row('p1', 1)];
+  world = await mountWorld(FACTS); await settle();
+  await press('.jar-char-bubble [data-answer="not-quite"]');
+  const field = () => world!.container.querySelector<HTMLTextAreaElement>('.jar-char-bubble textarea.waka-ask-edit');
+  const type = (words: string) => act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field()!, words); field()!.dispatchEvent(new Event('input', { bubbles: true })); });
+  await type('I leave room, mostly on Sundays');
+  world.unmount(); world = await mountWorld(FACTS); await settle();
+  expect(field()?.value).toBe('I leave room, mostly on Sundays');
+  /* put away, it is the question again, and stays so */
+  await act(async () => { field()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); }); await settle();
+  expect(field()).toBeNull();
+  world.unmount(); world = await mountWorld(FACTS); await settle();
+  expect(field()).toBeNull();
+});

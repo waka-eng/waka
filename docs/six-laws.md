@@ -3888,6 +3888,18 @@ of a picture ("Words: … Image: …"), in the name a screen reader was given fo
 words, and as an empty card for a voice note a line rests on. Held by `cited-save-words` and
 `attachment-preview`.
 
+**2026-12-28, words half typed went with the app (the same week).** **Law 10, before the
+answer is even sent.** A phone closes an app whenever it likes. A new chat has no address of
+its own, so it came back empty, and the words were found only by pressing the same line
+again; what was typed under "Not quite" was gone. **The class: kept on the device and not
+given back, or not kept at all.** A new chat with words left unsent opens on them and on
+the thought they answer, from an address or from home's chat button, before any new thought.
+A correction to a line, a guess or a principle comes back in its field with the line it
+answers. What is written down is the words and an id, never the thought's own sentence; it
+goes when it is sent, put away or a week old, and signing out takes it, as every draft. A
+thought deleted meanwhile leaves the words and WAKA says it is gone. Held by `left-unsent`,
+`home-line-held` and `principle-question-home`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
