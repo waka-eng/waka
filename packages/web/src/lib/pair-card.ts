@@ -68,8 +68,8 @@ export async function renderPairCard({ sides, asks }: { sides: readonly [PairCar
   const askRows = balanceArtifactText(asks, WIDE, text => measure(text, askSize)), askLine = askSize * 1.28, askH = askRows.length * askLine;
   const photos = sides.filter(side => side.photo).length, photoH = photos === 2 ? 400 : 300, sparkH = 92;
   /* What the words may take: all that the question, the light, the creature and a picture leave. */
-  const room = SIDE - MARGIN * 2 - askH - 56 - sparkH - beingH - 40 - (photos === 1 ? photoH : 0);
-  const fit = fitPair(sides.map(side => side.photo ? '' : side.words.trim()), WIDE - 40, photos ? room : room / 2, measure);
+  const spare = SIDE - MARGIN * 2 - askH - 56 - sparkH - beingH - 40 - (photos === 1 ? photoH : 0);
+  const fit = fitPair(sides.map(side => side.photo ? '' : side.words.trim()), WIDE - 40, photos ? spare : spare / 2, measure);
   const row = fit.size * LEADING;
   const sideH = (at: number) => sides[at]!.photo ? photoH : fit.lines[at]!.length * row;
   const body = photos === 2 ? photoH : sideH(0) + sparkH + sideH(1);
