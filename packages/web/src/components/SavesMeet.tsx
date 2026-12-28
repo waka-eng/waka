@@ -1,0 +1,55 @@
+/**
+ * ═══ TWO SAVES MEET (founder meeting, 2026-12-28) ═══════════════════════════
+ *
+ * "저장하자마자 갑자기 막 애니메이션 나오면서 이거랑 이거랑 이런 연결점이 있어요":
+ * the moment after a save showed the earlier save alone, so the connection
+ * was a sentence about something no longer on the screen. Now both stand
+ * under the sentence: what they just saved, and the one it meets.
+ *
+ * WHAT MOVES, AND WHY. The words the two share light in the new save; one
+ * light leaves it and crosses to the earlier one; that one's words light
+ * where it lands, and the light stays between them. It happens once, because
+ * the person saved something, and it says which save found which. With reduced
+ * motion the same picture stands, already lit.
+ *
+ * NOTHING IS CLAIMED THAT IS NOT THERE: the lit words are the server's
+ * (`shared-words.ts`), lit only where they stand exactly. A pair that shares
+ * none stands with the light between them and no word lit.
+ *
+ * NO NEW CARD: these are the cards every line's saves are (`LineSave`). While
+ * WAKA is still looking, the new save already stands and the saves it goes
+ * through pass beside it, dim, the nearest last.
+ *
+ * REPLACES 2026-12-14 (the new save's words are never shown back) for this
+ * one place: alone they were an echo; beside the save they meet they are half
+ * of what is being said.
+ */
+import { useId } from 'react';
+
+import type { CloseSave } from '../lib/api';
+import type { SupportedLocale } from '../lib/locales';
+import { dateWords } from '../lib/words';
+import { LineSave, LineSavesCaption, type GroundSaveCard } from './GroundSaves';
+
+export function SavesMeet({ own, link, looking, kept = false, locale, onOpen, onOpenOwn }: {
+  /** What was just saved; null when it has neither words nor a picture to show (a recording not yet heard). */
+  own: GroundSaveCard | null; link: CloseSave | null; looking?: readonly CloseSave[] | null;
+  /** The earlier save was told it would be kept close, and this is that promise kept. */
+  kept?: boolean; locale: SupportedLocale; onOpen: (id: string) => void; onOpenOwn: (id: string) => void;
+}): JSX.Element {
+  const caption = useId();
+  const day = (save: CloseSave) => dateWords(Date.parse(save.savedAt), Date.now(), locale);
+  const passing = link ? [] : (looking ?? []).slice(0, 3);
+  return <span className="waka-line-saves waka-saves-meet" role="group" aria-labelledby={caption} data-meets={link ? link.id : undefined} data-kept={kept ? '' : undefined}>
+    <LineSavesCaption id={caption} locale={locale} />
+    <span className="waka-line-saves-row">
+      {own ? <LineSave save={{ ...own, lit: link?.ownLit }} locale={locale} onOpen={onOpenOwn} /> : null}
+      {link ? <LineSave key={link.id} save={link} locale={locale} day={day(link)} onOpen={onOpen} className=" waka-line-save--earlier" />
+        : <span className="waka-meet-passing" aria-hidden="true">
+          {passing.map((save, at) => <span key={save.id} className="waka-meet-pass" style={{ animationDelay: `${(at ? passing.length - 1 - at : passing.length - 1) * 1.1}s` }}>
+            <LineSave save={{ id: save.id, words: save.words, photoId: save.photoId }} locale={locale} day={day(save)} still /></span>)}
+        </span>}
+      {link && own ? <i className="waka-meet-light" aria-hidden="true" /> : null}
+    </span>
+  </span>;
+}
