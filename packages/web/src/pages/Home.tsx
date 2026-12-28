@@ -1851,7 +1851,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /* NEVER THE WORDS ALREADY STANDING (founder, 2026-12-28: "두번째로 가다가
      1번으로 돌아가 둘이 같은거라서"). A principle that says what the first line
      says is passed over; with no other, there is no second line and no dot. */
-  const todaysPrinciple = otherWords(principles, [lead?.body, hunch?.body, ...linesBehind.map(row => row.body),
+  /* Nor one that conflicts with another of theirs (2026-12-29): alone it read as settled. */
+  const todaysPrinciple = otherWords(principles.filter(row => row.state !== 'contested'), [lead?.body, hunch?.body, ...linesBehind.map(row => row.body),
     ...askedPrinciples.map(row => row.statement), ...(lead ? [] : claimQueue.map(claim => claim.statement))]);
   const ownPrinciple = todaysPrinciple?.statement ?? '';
   const atNowView = !viewNavigation.view?.open && !viewNavigation.view?.conversationId &&
@@ -5589,8 +5590,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
     }
     /* EVERY OTHER "<" GOES HOME: a chat, Past chats, Inspirations (founder,
        2026-11-12: "regardless how many times you do that the back button
-       should always go back to home"), except a sentence pressed on Principles. */
-    if (viewNavigationRef.current.closeLineToPrinciples()) return;
+       should always go back to home"), except a sentence pressed on Principles, and a
+       principle pressed on the one it conflicts with. */
+    if (viewNavigationRef.current.closeLineBack()) return;
     closePage();
   };
   backPageRef.current = backPage;
@@ -8754,6 +8756,15 @@ const RETRY_READ_LIMIT_MS = 20_000;
       </span>}
     </>
   );
+  /** The held principles this one conflicts with, whichever of the two the server wrote it on. */
+  const againstPrinciples = (pr: ApiPrinciple) => pr.state !== "contested" ? []
+    : principles.filter(row => row.id !== pr.id && (row.id === pr.conflictsWithId || row.conflictsWithId === pr.id));
+  /** Opened over this one, at the same kind of address, so "<" comes back to it. */
+  const openOtherPrinciple = (other: ApiPrinciple) => {
+    if (!pick) { openLine(principleLine(other)); return; }
+    lineArrives.current = true;
+    viewNavigation.write({ ...EMPTY_VIEW, wallId: atWall.kind === "agent" ? atWall.id : null, principleId: other.id });
+  };
   /** The quiet facts under an opened principle. */
   const principleFacts = (pr: ApiPrinciple) => (
     <>
@@ -8762,21 +8773,28 @@ const RETRY_READ_LIMIT_MS = 20_000;
           is already in the sentence WAKA wrote. */}
       {pr.chosenOverByOwner && pr.chosenOver
         ? <span className="jar-principle-over" data-principle-over-line="1">{formatMessage(locale, "principleOverLine", { option: pr.chosenOver })}</span> : null}
-      {pr.state === "contested" ? (
+      {pr.state === "contested" && (pr.disputeId || againstPrinciples(pr).length) ? (
         /* An unarbitrated conflict, one layer up — the
            same truth #307 gave signals: the record holds
            a dispute, so the page must not read settled.
            Rank decides meanwhile; your verbs settle it. */
-        <span className="jar-principle-verdict">
-          <span className="jar-values-sub">{say(pr.disputeId ? "worldPrincipleDisputed" : "worldValueContested")}</span>
-          {pr.disputeId ? <button type="button" className="jar-principle-restore" disabled={pBusy}
+        <div className="jar-principle-verdict">
+          {pr.disputeId ? <><span className="jar-values-sub">{say("worldPrincipleDisputed")}</span><button type="button" className="jar-principle-restore" disabled={pBusy}
             onClick={() => disputeThisPrinciple(pr.id, pr.disputeId!)}>
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
               <path d="M8 6 4 10l4 4M4 10h10a5 5 0 0 1 0 10" />
             </svg>
             {say("worldPrincipleKeep")}
-          </button> : null}
-        </span>
+          </button></> : null}
+          {/* WITH WHICH (2026-12-29): it said that principles conflict and never which, so
+              there was nothing to weigh. The other one is said, and opens on its own
+              inspirations. Neither is called the right one. One that is gone names nothing. */}
+          {againstPrinciples(pr).map(other => <span key={other.id} className="jar-principle-other">
+            <span className="jar-values-sub">{say("worldPrincipleAgainst")}</span>
+            <button type="button" className="waka-line-ask" data-principle-against={other.id} lang={textLang(other.statement)}
+              onClick={() => openOtherPrinciple(other)}>{other.statement}</button>
+          </span>)}
+        </div>
       ) : pr.state === "aspirational" && !pr.unsupported ? (
         /* The one distinction worth carrying up here:
            declared-but-not-yet-demonstrated is a

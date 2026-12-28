@@ -1129,12 +1129,15 @@
 .jar-board-acts button.jar-board-act { font-size:var(--t-ui); letter-spacing:normal; text-transform:none; }
 .jar-principle-verdict {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: var(--sp-16);
   margin-top: var(--sp-6);
   color: var(--jar-faint);
 }
+/* The one it conflicts with: on a row of its own, its words the press. */
+.jar-principle-other { display: grid; flex: 1 0 100%; justify-items: center; gap: var(--sp-8); }
 .jar-principle-restore {
   appearance: none;
   display: inline-flex;

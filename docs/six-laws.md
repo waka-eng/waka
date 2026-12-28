@@ -4022,6 +4022,24 @@ its verb and ending are one syllable; it is an offer now (`line-asks`). Held by
 `top-of-mind-first`, `stated-for.db`, `earlier-statement.db`, `line-page`, `kept-bubble`, `home-line-held`,
 `pair-to-find` and `line-asks`.
 
+### 2026-12-29, "이 메모, 지금도 중요해요?" asked the same thing every day (found by using it for months)
+
+**Law 6, a question that never moves on, and Law 10, an answer not taken as one.** The
+one asked about was always the one due longest, so one left unanswered stood there every day,
+and a yes was asked again a month later. **The class: a queue whose front never changes stops
+being read.** Those due take turns by the day now, the same one all day; a yes holds for a
+year, one given before this day too, and "later" for a week. Held by `inspiration-relevance.db`.
+
+### 2026-12-29, "원칙끼리 서로 부딪혀요" never said with which (found by using it for months)
+
+**Law 12, a finding handed over without the finding.** The page of a principle in conflict
+said that principles conflict, and offered a chat to find out which. **The class: WAKA names
+what it knows.** The other one is said there in its own words and opens on its own page, with
+its own inspirations, and says this one back; "<" returns to the one it was opened from.
+Neither is called the right one. With the other one gone, no conflict is claimed. Home's
+principle of the day passes over a contested one, which read as settled there. Held by
+`home-navigation`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
