@@ -9,13 +9,14 @@
  *
  * With `WAKA_COHORTS` off neither function touches the database.
  */
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, sql, type SQL } from 'drizzle-orm';
 
 import { cohortModelSpend, groupMembers, groups, profiles } from '../db/index.js';
 import { cohortsAvailable } from './cohorts.js';
 import type { getDb } from './db.js';
 import { COHORT_MODEL_CEILING_USD, COHORT_SPEND_RECHECK_MS } from './model-budget.js';
 import { recordOperationalFault } from './operational-fault.js';
+import { together } from './together.js';
 
 type Db = ReturnType<typeof getDb>;
 
@@ -26,20 +27,17 @@ export function spendMonth(now: Date): string {
 }
 
 /** The cohort an account's work is charged to: the one it joined last. */
-async function cohortOf(db: Pick<Db, 'select'>, accountId: string): Promise<string | null> {
-  const [seat] = await db.select({ groupId: groupMembers.groupId }).from(groupMembers)
+const cohortSeat = (db: Pick<Db, 'select'>, accountId: string | SQL) => db.select({ groupId: groupMembers.groupId }).from(groupMembers)
     .innerJoin(groups, eq(groups.id, groupMembers.groupId))
     .innerJoin(profiles, eq(profiles.id, groupMembers.profileId))
     .where(and(eq(profiles.accountId, accountId), eq(groups.kind, 'cohort')))
     .orderBy(desc(groupMembers.createdAt), desc(groupMembers.id)).limit(1);
-  return seat?.groupId ?? null;
-}
 
-async function spentThisMonth(db: Pick<Db, 'select'>, groupId: string, accountId: string, now: Date) {
+async function spentThisMonth(db: Pick<Db, 'select'>, groupId: string | ReturnType<typeof cohortSeat>, accountId: string, now: Date) {
   const [row] = await db.select({
     cohort: sql<string>`coalesce(sum(${cohortModelSpend.micros}), 0)`,
     account: sql<string>`coalesce(sum(${cohortModelSpend.micros}) FILTER (WHERE ${cohortModelSpend.accountId} = ${accountId}::uuid), 0)`,
-  }).from(cohortModelSpend).where(and(eq(cohortModelSpend.groupId, groupId), eq(cohortModelSpend.month, spendMonth(now))));
+  }).from(cohortModelSpend).where(and(eq(cohortModelSpend.groupId, typeof groupId === 'string' ? groupId : sql`(${groupId})`), eq(cohortModelSpend.month, spendMonth(now))));
   return { cohort: Number(row?.cohort ?? 0), account: Number(row?.account ?? 0) };
 }
 
@@ -52,9 +50,9 @@ export interface CohortSpendHold {
 /** Null when this account's work may start now. */
 export async function cohortSpendHold(db: Db, accountId: string, now: Date): Promise<CohortSpendHold | null> {
   if (!cohortsAvailable()) return null;
-  const groupId = await cohortOf(db, accountId);
+  const [[seat], spent] = await together(() => cohortSeat(db, accountId), () => spentThisMonth(db, cohortSeat(db, accountId), accountId, now));
+  const groupId = seat?.groupId;
   if (!groupId) return null;
-  const spent = await spentThisMonth(db, groupId, accountId, now);
   /* Looked at again within the hour, so a raised ceiling or a new month is
      noticed without anyone moving rows by hand. */
   const until = new Date(now.getTime() + COHORT_SPEND_RECHECK_MS);
@@ -69,18 +67,18 @@ export async function cohortSpendHold(db: Db, accountId: string, now: Date): Pro
 /** Adds one job's cost, and says once when the cohort passes half and four fifths of its ceiling. */
 export async function chargeCohortSpend(db: Db, profileId: string, micros: number, now: Date): Promise<void> {
   if (!cohortsAvailable() || micros <= 0) return;
-  const [owner] = await db.select({ accountId: profiles.accountId }).from(profiles).where(eq(profiles.id, profileId));
-  const accountId = owner?.accountId;
-  if (!accountId) return;
-  const groupId = await cohortOf(db, accountId);
-  if (!groupId) return;
+  const owned = () => db.select({ accountId: profiles.accountId }).from(profiles).where(eq(profiles.id, profileId));
+  const [[owner], [seat]] = await together(owned, () => cohortSeat(db, sql`(${owned()})`));
+  const accountId = owner?.accountId, groupId = seat?.groupId;
+  if (!accountId || !groupId) return;
   const after = await db.transaction(async (tx) => {
     /* one at a time per cohort, so each threshold is crossed by exactly one charge */
-    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`waka.cohort-spend:${groupId}`}, 0))`);
-    await tx.insert(cohortModelSpend).values({ groupId, accountId, month: spendMonth(now), micros })
-      .onConflictDoUpdate({ target: [cohortModelSpend.groupId, cohortModelSpend.month, cohortModelSpend.accountId],
-        set: { micros: sql`${cohortModelSpend.micros} + ${micros}`, updatedAt: now } });
-    return (await spentThisMonth(tx, groupId, accountId, now)).cohort;
+    const [, , spent] = await together(() => tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`waka.cohort-spend:${groupId}`}, 0))`),
+      () => tx.insert(cohortModelSpend).values({ groupId, accountId, month: spendMonth(now), micros })
+        .onConflictDoUpdate({ target: [cohortModelSpend.groupId, cohortModelSpend.month, cohortModelSpend.accountId],
+          set: { micros: sql`${cohortModelSpend.micros} + ${micros}`, updatedAt: now } }),
+      () => spentThisMonth(tx, groupId, accountId, now));
+    return spent.cohort;
   });
   const ceiling = usd(COHORT_MODEL_CEILING_USD.cohort);
   const passed = (share: number) => after >= ceiling * share && after - micros < ceiling * share;

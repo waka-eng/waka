@@ -12,6 +12,7 @@ import {OpenRouterHttpError} from './openrouter-http.js';
 import {BackgroundJobHeldError} from './background-job-hold.js';
 import {EmbeddingDispatchExpired,assertEmbeddingDispatchDeadline,type EmbeddingDispatchDeadline} from './embedding-dispatch.js';
 import {EmbeddingSourceReadLimit} from './embedding-source-limits.js';
+import {together} from './together.js';
 import {databaseSqlState} from './error-diagnostics.js';
 import {finishLiveEmbedding,readLiveEmbeddingCheckpoint,stageLiveEmbedding,type LiveEmbeddingCheckpoint} from './embedding-index-checkpoint.js';
 import {Embedding2ResponseError,type Embedding2ResponseFailure} from './embedding-2-response.js';
@@ -52,17 +53,20 @@ export interface IndexSourceDependencies{
  dispatchDeadline?:EmbeddingDispatchDeadline;
 }
 const space:EmbeddingSpace={model:EMBEDDING_2_SPACE.id,dimensions:EMBEDDING_2_SPACE.dimensions};
-async function source(db:Db|Tx,work:Work,lock=false):Promise<Source>{
- try{return await readEmbeddingIndexSource(db as Db,work,lock);}
+async function source(db:Db|Tx,work:Work,lock=false,last?:()=>Promise<unknown>):Promise<Source>{
+ try{return await readEmbeddingIndexSource(db as Db,work,lock,undefined,last);}
  catch(error){if(error instanceof EmbeddingSourceReadLimit)throw new EmbeddingIndexNeedsRetry('input_too_large');throw error;}
 }
 async function generation(tx:Tx,profileId:string){await tx.execute(sql`SELECT profile_id FROM generation_revisions WHERE profile_id=${profileId}::uuid FOR UPDATE NOWAIT`);}
-async function vector(db:Db|Tx,work:Work,hash:string|null,lock=false){
+type VectorRow={embedding:unknown;dimensions:number;input_hash:string}|undefined;
+const vectorOf=(row:VectorRow,hash:string|null)=>hash!==null&&row?.input_hash===hash&&embeddingInSpace(row.embedding,row.dimensions,space)?row.embedding:null;
+async function vectorRow(db:Db|Tx,work:Work,lock=false):Promise<VectorRow>{
  const rows=work.source_kind==='inspiration'
   ?await db.execute<{embedding:unknown;dimensions:number;input_hash:string}>(sql`SELECT embedding,dimensions,input_hash FROM inspiration_embeddings WHERE profile_id=${work.profile_id}::uuid AND inspiration_id=${work.source_id}::uuid AND model=${work.space} AND input_scope=${work.input_scope} ${lock?sql`FOR SHARE NOWAIT`:sql``}`)
   :await db.execute<{embedding:unknown;dimensions:number;input_hash:string}>(sql`SELECT embedding,dimensions,input_hash FROM signal_embeddings WHERE profile_id=${work.profile_id}::uuid AND signal_id=${work.source_id}::uuid AND model=${work.space} ${lock?sql`FOR SHARE NOWAIT`:sql``}`);
- return hash!==null&&rows[0]?.input_hash===hash&&embeddingInSpace(rows[0].embedding,rows[0].dimensions,space)?rows[0].embedding:null;
+ return rows[0];
 }
+async function vector(db:Db|Tx,work:Work,hash:string|null,lock=false){return vectorOf(await vectorRow(db,work,lock),hash);}
 async function vectorPresent(db:Db|Tx,work:Work){
  const rows=work.source_kind==='inspiration'
   ?await db.execute(sql`SELECT id FROM inspiration_embeddings WHERE profile_id=${work.profile_id}::uuid AND inspiration_id=${work.source_id}::uuid AND model=${work.space} AND input_scope=${work.input_scope}`)
@@ -88,19 +92,23 @@ export async function indexEmbeddingSource(db:Db,input:IndexSourceInput,deps:Ind
  // A migration manifest steps past a cell it can never index instead of
  // stopping the whole bounded batch. Live work keeps its explicit refusal.
  const refusedUnderManifest=(reason:'prior_attempt'|'committed_without_current_vector'|'input_too_large')=>({status:'refused_under_manifest' as const,reason,generated:false,embedding:null,inputHash:null});
- let initial:Source;
- try{initial=await source(db,work);}catch(error){if(migration&&error instanceof EmbeddingIndexNeedsRetry&&error.code==='input_too_large')return refusedUnderManifest('input_too_large');throw error;}
+ const base=indexRequestKeyBase(migration?.manifestHash??'live',work.id,work.requested_version,policy.activeEpoch);
+ // One trip, in this order: the source, its stored vector, and the attempts
+ // made on it. The attempts stay behind the vector (see reusePublished).
+ const attempts=()=>db.execute<{request_key:string;status:string;http_status:number|null;inflight_until:string;fresh:boolean;id:string}>(sql`SELECT request_key,status,http_status,id,(started_at+interval '30 seconds')::text AS inflight_until,started_at>clock_timestamp()-interval '30 seconds' AS fresh FROM embedding_index_attempts WHERE account_id=${work.account_id}::uuid AND (request_key IN (${sql.join(indexRequestKeys(base).map(k=>sql`${k}`),sql`,`)}) OR (profile_id=${work.profile_id}::uuid AND space=${work.space} AND source_kind=${work.source_kind} AND source_id=${work.source_id}::uuid AND input_scope=${work.input_scope} AND dispatch_family='index' AND status IN ('reserved','received','unknown'))) ORDER BY request_key`);
+ let initial:Source,stored:VectorRow,prior:Awaited<ReturnType<typeof attempts>>;
+ try{[initial,stored,prior]=await together(()=>source(db,work),()=>vectorRow(db,work),attempts);}catch(error){if(migration&&error instanceof EmbeddingIndexNeedsRetry&&error.code==='input_too_large')return refusedUnderManifest('input_too_large');throw error;}
  const hash=initial.eligible?embeddingInputHash(work.space,initial.input):null;
  if(initial.eligible&&Buffer.byteLength(initial.input)>EMBEDDING_INDEX_LIMITS.sourceBytes){if(migration)return refusedUnderManifest('input_too_large');throw new EmbeddingIndexNeedsRetry('input_too_large');}
  const snapshot:SettleEmbeddingWork={profileId:work.profile_id,workId:work.id,version:BigInt(work.requested_version),space:work.space,activeEpoch:policy.activeEpoch,inputHash:hash,outcome:initial.eligible?'current':'ineligible'};
- const prove=async(tx:Tx)=>{const current=await source(tx,work,true);await generation(tx,work.profile_id);if(current.eligible!==initial.eligible||current.eligible&&embeddingInputHash(work.space,current.input)!==hash)throw new EmbeddingIndexError('stale');};
+ const prove=async(tx:Tx)=>{const current=await source(tx,work,true,()=>generation(tx,work.profile_id));if(current.eligible!==initial.eligible||current.eligible&&embeddingInputHash(work.space,current.input)!==hash)throw new EmbeddingIndexError('stale');};
  const actualCurrent=async(tx:Tx)=>initial.eligible?Boolean(await vector(tx,work,hash,true)):!await vectorPresent(tx,work);
  const reconcile=async(reader:Db)=>reader.transaction(async tx=>{
   const [state]=await tx.execute<{policy:unknown;requested:string;completed:string}>(sql`SELECT ${embeddingPolicySql(work.profile_id)} AS policy,requested_version::text AS requested,completed_version::text AS completed FROM embedding_index_work WHERE id=${work.id}::uuid AND profile_id=${work.profile_id}::uuid`);
   if(!state||embeddingPolicyIdentity(parseEmbeddingPolicy(work.profile_id,state.policy))!==embeddingPolicyIdentity(policy)||BigInt(state.requested)!==snapshot.version||BigInt(state.completed)<snapshot.version)return false;
   const current=await source(tx,work);return current.eligible===initial.eligible&&(current.eligible?embeddingInputHash(work.space,current.input)===hash&&Boolean(await vector(tx,work,hash)):!await vectorPresent(tx,work));
  },{isolationLevel:'repeatable read',accessMode:'read only'});
- const cached=initial.eligible?await vector(db,work,hash):null;
+ const cached=initial.eligible?vectorOf(stored,hash):null;
  if(!initial.eligible||cached){await commitEmbeddingIndexResult(db,snapshot,{prove,current:actualCurrent,claim:deps.beforeCommit,write:async tx=>{if(!initial.eligible)await writeVector(tx,work,null,null);else if(!await vector(tx,work,hash,true))throw new EmbeddingIndexError('stale');}}, {reconcile});return{status:initial.eligible?'unchanged' as const:'ineligible' as const,generated:false,embedding:cached,inputHash:hash};}
  // The first vector read preceded the attempt/checkpoint read. A winner
  // may have published in between. Only reuse its completed work and re-read
@@ -134,8 +142,6 @@ export async function indexEmbeddingSource(db:Db,input:IndexSourceInput,deps:Ind
  const dispatchGuard=()=>{if(deps.dispatchDeadline)assertEmbeddingDispatchDeadline(deps.dispatchDeadline);};
  const client=deps.client??createEmbeddingClient({timeoutMs:5000,exchangeTimeoutMs:10000,beforeDispatch:dispatchGuard},policy,migration&&policy.activeSpace!==work.space?'building':'active');
  if(client.model!==work.space||client.dimensions!==undefined&&client.dimensions!==768)throw new EmbeddingIndexError('identity');
- const base=indexRequestKeyBase(migration?.manifestHash??'live',work.id,work.requested_version,policy.activeEpoch);
- const prior=await db.execute<{request_key:string;status:string;http_status:number|null;inflight_until:string;fresh:boolean;id:string}>(sql`SELECT request_key,status,http_status,id,(started_at+interval '30 seconds')::text AS inflight_until,started_at>clock_timestamp()-interval '30 seconds' AS fresh FROM embedding_index_attempts WHERE account_id=${work.account_id}::uuid AND (request_key IN (${sql.join(indexRequestKeys(base).map(k=>sql`${k}`),sql`,`)}) OR (profile_id=${work.profile_id}::uuid AND space=${work.space} AND source_kind=${work.source_kind} AND source_id=${work.source_id}::uuid AND input_scope=${work.input_scope} AND dispatch_family='index' AND status IN ('reserved','received','unknown'))) ORDER BY request_key`);
  const checkpoint = (attemptId:string,requestKey:string):LiveEmbeddingCheckpoint => ({
   workId:work.id,version:snapshot.version,epoch:policy.activeEpoch,accountId:work.account_id,profileId:work.profile_id,
   sourceKind:work.source_kind,sourceId:work.source_id,scope:work.input_scope,inputHash:hash!,attemptId,requestKey,
@@ -147,7 +153,7 @@ export async function indexEmbeddingSource(db:Db,input:IndexSourceInput,deps:Ind
    await commitEmbeddingIndexResult(db,snapshot,{
     prove,claim:deps.beforeCommit,
     current:async tx=>{const current=await actualCurrent(tx);if(current)await finish(tx);return current;},
-    write:async tx=>{await writeVector(tx,work,hash,values);await finish(tx);},
+    write:async tx=>{await together(()=>writeVector(tx,work,hash,values),()=>finish(tx));},
    },{reconcile});
   } catch(error) {
    if(error instanceof EmbeddingIndexError && error.code==='stale')throw error;

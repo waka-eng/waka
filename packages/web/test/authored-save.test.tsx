@@ -381,3 +381,35 @@ it('bounds stalled draft cleanup and rejects its late result after a successful 
   await act(async()=>latest.retry());await act(async()=>release());
   expect(adopted).toEqual(['retry']);expect(records()).toHaveLength(0);expect(createInspiration).toHaveBeenCalledOnce();
 });
+
+/* THE WORDS LEAVE AT THE PRESS (2026-12-28). Every save asked the server
+   whether its brand new request was already there, and waited, before a word
+   was sent. What that question proves is asked while the words are written. */
+it('sends the words at the press, with nothing asked first, once the server is known to honor identities', async () => {
+  vi.mocked(fetchInspirationSaveRequest).mockRejectedValue(new ApiError({ status: 404, code: 'save_not_found', message: 'Not found' }));
+  vi.mocked(createInspiration).mockReturnValue(new Promise(() => undefined));
+  await act(async () => root.render(<Probe />));
+  await act(async () => { latest.prepare(); }); await act(async () => { latest.prepare(); });
+  expect(fetchInspirationSaveRequest).toHaveBeenCalledOnce();
+  vi.mocked(fetchInspirationSaveRequest).mockClear();
+  await act(async () => { latest.start(input); });
+  expect(createInspiration).toHaveBeenCalledOnce(); expect(fetchInspirationSaveRequest).not.toHaveBeenCalled();
+});
+
+it('still looks before a second send of the same request, however well the server is known', async () => {
+  vi.mocked(fetchInspirationSaveRequest).mockRejectedValue(new ApiError({ status: 404, code: 'save_not_found', message: 'Not found' }));
+  vi.mocked(createInspiration).mockRejectedValue(new Error('Lost response'));
+  await act(async () => root.render(<Probe />)); await act(async () => { latest.prepare(); });
+  await act(async () => { latest.start(input); });
+  vi.mocked(fetchInspirationSaveRequest).mockClear();
+  await act(async () => { await latest.retry(); });
+  expect(fetchInspirationSaveRequest).toHaveBeenCalledOnce();
+  expect(vi.mocked(fetchInspirationSaveRequest).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(createInspiration).mock.invocationCallOrder[1]!);
+});
+
+it('an older server learned of ahead still gets no words', async () => {
+  vi.mocked(fetchInspirationSaveRequest).mockRejectedValue(new ApiError({ status: 404, message: 'Not Found' }));
+  await act(async () => root.render(<Probe />)); await act(async () => { latest.prepare(); });
+  await act(async () => { latest.start(input); });
+  expect(latest.phase).toBe('unsupported'); expect(createInspiration).not.toHaveBeenCalled();
+});

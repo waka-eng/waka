@@ -7943,6 +7943,10 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   --frame-w: var(--sp-48); --frame-h: var(--sp-48);
 }
 .waka-days-saves > li > .waka-list-row.waka-days-save--picture { flex: 1 1 auto; width: auto; flex-wrap: nowrap; align-items: center; gap: var(--sp-16); }
+/* A photo nobody wrote on is the whole row, so it stands at the size a phone
+   gives it: a 48px picture alone in a wide card read as an empty row (the
+   desktop look, 2026-12-28, at 1000x700). */
+.waka-days-card .waka-days-save--picture:not(:has(.waka-days-words)) { --frame-w: 88px; --frame-h: 112px; }
 .waka-days-card .waka-days-frame:nth-child(n + 4) { display: none; }
 .waka-days-frame {
   flex: none; display: block; width: var(--frame-w); height: var(--frame-h);
@@ -9607,7 +9611,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
     width: var(--sp-44); min-width: var(--sp-44); height: var(--sp-44); min-height: var(--sp-44); border-radius: 50%; background: var(--waka-raised); color: var(--ink);
   }
   .waka-over.waka-days-card { --back-gutter: calc(var(--sp-44) + var(--sp-56)); --back-column: min(var(--wide), 100vw - 2 * var(--back-gutter)); --days-gutter: max(var(--back-gutter), calc((100% - var(--days-column)) / 2)); }
-  .chat-page .chat-bar > .waka-note-bar.chat-pill[data-note-bar] { padding-inline-start: var(--sp-16); }
+  .chat-page .chat-bar.chat-bar > .waka-note-bar.chat-pill[data-note-bar] { padding-inline-start: var(--sp-16); }
   /* With nothing beside it, a writing page's pill is the bar's whole width,
      and the week's Save stands in its middle. The week's bar gives up its
      transform so the "<" inside it can stand on the window. */

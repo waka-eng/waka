@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { EMBEDDING_2_SPACE } from './embedding-2-space.js';
+import { together } from './together.js';
 import { EmbeddingIndexError } from './embedding-index-coordination.js';
 
 type Db = PostgresJsDatabase<typeof import('../db/index.js')>;
@@ -38,16 +39,14 @@ const attemptIdentity = (c: LiveEmbeddingCheckpoint) => sql`
  * Checkpointing is private; publication still requires current material and a live claim. */
 export async function stageLiveEmbedding(db: Db, c: LiveEmbeddingCheckpoint, values: number[]) {
   return db.transaction(async tx => {
-    await tx.execute(sql`SET LOCAL lock_timeout='750ms'`);
-    await tx.execute(sql`SET LOCAL statement_timeout='2s'`);
-    await tx.execute(sql`SELECT embedding_index_shared_fence(${c.profileId}::uuid)`);
-    const [cell] = await tx.execute(sql`
+    const [, , , [cell]] = await together(() => tx.execute(sql`SET LOCAL lock_timeout='750ms'`), () => tx.execute(sql`SET LOCAL statement_timeout='2s'`),
+      () => tx.execute(sql`SELECT embedding_index_shared_fence(${c.profileId}::uuid)`), () => tx.execute(sql`
       SELECT w.id FROM embedding_index_work w
       JOIN profile_embedding_indexes p ON p.profile_id=w.profile_id
       JOIN profiles owner ON owner.id=w.profile_id
       WHERE ${cellIdentity(c)} AND p.active_epoch=${c.epoch}::bigint AND p.active_space=w.space
         AND owner.account_id=${c.accountId}::uuid AND w.pending_embedding IS NULL
-      FOR UPDATE OF w`);
+      FOR UPDATE OF w`));
     if (!cell) {
       // The input changed or disappeared before a known valid result returned.
       // Only retire our own receipt when the exact identity is no longer current.
@@ -57,13 +56,12 @@ export async function stageLiveEmbedding(db: Db, c: LiveEmbeddingCheckpoint, val
           WHERE ${cellIdentity(c)} AND p.active_epoch=${c.epoch}::bigint AND p.active_space=w.space)`);
       return false;
     }
-    const [received] = await tx.execute(sql`UPDATE embedding_index_attempts a
+    const [[received]] = await together(() => tx.execute(sql`UPDATE embedding_index_attempts a
       SET status='received',finished_at=clock_timestamp()
-      WHERE ${attemptIdentity(c)} AND a.status='reserved' RETURNING a.id`);
-    if (!received) throw new EmbeddingIndexError('outcome_unknown');
-    await tx.execute(sql`UPDATE embedding_index_work w
+      WHERE ${attemptIdentity(c)} AND a.status='reserved' RETURNING a.id`), () => tx.execute(sql`UPDATE embedding_index_work w
       SET pending_embedding=${JSON.stringify({attemptId:c.attemptId,values})}::jsonb
-      WHERE ${cellIdentity(c)}`);
+      WHERE ${cellIdentity(c)}`));
+    if (!received) throw new EmbeddingIndexError('outcome_unknown');
     return true;
   });
 }

@@ -206,6 +206,7 @@ import { writeTalkDrawing } from './conversation-drawings.js';
 import { writeSaveDrawing } from './save-drawings.js';
 import { recordSaveMoment } from './save-moment.js';
 import { embeddingEchoes } from './save-echoes.js';
+import { together } from './together.js';
 import { checkTwinRelation, recordWhyTwin } from './save-twins.js';
 import { introductionsAvailable, matchIntroductionsForProfile, sweepIntroductionPasses, type FollowUp, type SweepResult } from './introductions.js';
 import { loadReviewQuestionContext } from './review-dialogue-context.js';
@@ -640,15 +641,16 @@ export async function enqueueDeriveSignals(
   const persist = async (tx: Pick<ReturnType<typeof getDb>, "execute">) => {
     // Source deletion locks its parent before cancelling jobs. Take the same
     // order before binding a new receipt.
-    const source = await tx.execute(sql`SELECT id FROM inspirations WHERE id = ${inspirationId}::uuid
-      AND profile_id = ${profileId}::uuid FOR KEY SHARE`);
-    if (!source.length) throw new InspirationProcessingUnavailableError();
-    const job = await enqueueKeyedJob({
+    const [, job] = await together(async () => {
+      const source = await tx.execute(sql`SELECT id FROM inspirations WHERE id = ${inspirationId}::uuid
+        AND profile_id = ${profileId}::uuid FOR KEY SHARE`);
+      if (!source.length) throw new InspirationProcessingUnavailableError();
+    }, () => enqueueKeyedJob({
       profileId,
       type: "derive_signals",
       payload: { inspirationId, reason },
       idempotencyKey: `derive_signals:${inspirationId}`,
-    }, tx);
+    }, tx));
     const receipt = await recordInspirationProcessingRequest(tx, { ownerProfileId: profileId, inspirationId,
       profileId, job });
     return { ...job, receipt };
@@ -797,8 +799,8 @@ export async function enqueueProfileHunch(profileId: string,
    read. */
 async function askForProfileHunch(profileId: string, db: Pick<ReturnType<typeof getDb>, "execute" | "select">,
   options: { immediate?: boolean; forSave?: string } = {}): Promise<EnqueueResult | null> {
-  if (await profileIsGuest(db, profileId)) return null;
-  if (await hasLiveReading(db, profileId)) return null;
+  const [guest, reading] = await together(() => profileIsGuest(db, profileId), () => hasLiveReading(db, profileId));
+  if (guest || reading) return null;
   if (options.forSave && !(await hunchWindowIds(db as ReturnType<typeof getDb>, profileId)).includes(options.forSave)) return null;
   return upsertProfileHunch(profileId, db, options);
 }
@@ -1245,7 +1247,9 @@ export async function drainBackgroundJobs(
     }
 
     if (!head.reclaimed) {
-      const usage = await store.usageForAccount(head.accountId, modelBudgetWindowStart(now));
+      /* Neither ceiling needs the other's answer; both are read before the claim. */
+      const [usage, hold] = await together(() => store.usageForAccount(head.accountId, modelBudgetWindowStart(now)),
+        () => store.cohortSpendHold?.(head.accountId, now));
       const verdict = assessModelBudget(usage, now);
       if (!verdict.withinBudget) {
         if (deferrals >= MAX_BUDGET_DEFERRALS_PER_DRAIN) break;
@@ -1270,7 +1274,6 @@ export async function drainBackgroundJobs(
       }
       /* The cohort's month (task H2). The save behind this work is already
          kept; at the ceiling only the model's part of it waits. */
-      const hold = await store.cohortSpendHold?.(head.accountId, now);
       if (hold) {
         if (deferrals >= MAX_BUDGET_DEFERRALS_PER_DRAIN) break;
         deferrals += 1;
@@ -1389,6 +1392,10 @@ async function readJobLock<T>(lock: JobLockLocation, query: PromiseLike<T>): Pro
 async function assertBackgroundJobOwnership(tx: Pick<ReturnType<typeof getDb>, "select">, job: BackgroundJob, noWait = false) {
   const lockedAt = coerceNullableDate(job.lockedAt);
   if (!lockedAt) throw new Error("Background job ownership changed before commit");
+  const lease = () => readJobLock('job_lease', tx.select({ id: backgroundJobs.id }).from(backgroundJobs)
+    .where(and(eq(backgroundJobs.id, job.id), eq(backgroundJobs.profileId, job.profileId),
+      eq(backgroundJobs.type, job.type), eq(backgroundJobs.status, "running"),
+      eq(backgroundJobs.lockedAt, lockedAt), eq(backgroundJobs.attempts, job.attempts))).for("update", noWait ? { noWait: true } : {}));
   if (noWait) {
     // Mutation triggers advance revisions before source routes enqueue work.
     // Taking the job first and then waiting for such a revision would invert
@@ -1410,14 +1417,15 @@ async function assertBackgroundJobOwnership(tx: Pick<ReturnType<typeof getDb>, "
         for (const row of destinations) owners.add(row.profileId);
       }
     }
-    await readJobLock('profile_revision', tx.select({ id: generationRevisions.profileId }).from(generationRevisions)
+    const revisions = () => readJobLock('profile_revision', tx.select({ id: generationRevisions.profileId }).from(generationRevisions)
       .where(inArray(generationRevisions.profileId, [...owners])).orderBy(asc(generationRevisions.profileId))
       .for("update", { noWait: true }));
+    /* One trip, revisions first: the lease is asked for only behind them. */
+    const [, [owned]] = await together(revisions, lease);
+    if (!owned) throw new Error("Background job ownership changed before commit");
+    return;
   }
-  const [owned] = await readJobLock('job_lease', tx.select({ id: backgroundJobs.id }).from(backgroundJobs)
-    .where(and(eq(backgroundJobs.id, job.id), eq(backgroundJobs.profileId, job.profileId),
-      eq(backgroundJobs.type, job.type), eq(backgroundJobs.status, "running"),
-      eq(backgroundJobs.lockedAt, lockedAt), eq(backgroundJobs.attempts, job.attempts))).for("update", noWait ? { noWait: true } : {}));
+  const [owned] = await lease();
   if (!owned) throw new Error("Background job ownership changed before commit");
 }
 
@@ -2455,10 +2463,11 @@ async function claimNextBackgroundJob(now = new Date(), overdueBefore?: Date, ca
   // share this fence, and the second statement observes the previous claim's
   // commit. The transaction ends before a lease is armed or work runs.
   const rows = hosted ? await db.transaction(async tx => {
-    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended('waka.background-job-claims', 0))`);
+    await together(() => tx.setTransaction({ isolationLevel: 'read committed' }),
+      () => tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended('waka.background-job-claims', 0))`));
     if (canClaim && !canClaim()) return [];
     return claim(tx);
-  }, { isolationLevel: 'read committed' }) : await claim(db);
+  }) : await claim(db);
 
   const result = rows as unknown as ClaimedBackgroundJob[];
   const job = result[0];

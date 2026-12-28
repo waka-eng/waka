@@ -20,6 +20,8 @@ import { and, desc, eq, isNull } from 'drizzle-orm';
 import { inspirationEmbeddings, inspirations } from '../db/index.js';
 import { cosineSimilarity } from '../scoring/vector.js';
 import type { getDb } from './db.js';
+import type { EmbeddingIndexPolicy } from './embedding-policy.js';
+import { together } from './together.js';
 import { readEmbeddingIndexPolicy } from './embedding-index-coordination.js';
 import { embeddingRetrievalMinimum } from './embedding-policy.js';
 import { configuredEmbeddingClient } from './embedding-provider.js';
@@ -41,19 +43,21 @@ export const MEANING_FALLBACK = {
 /** Ids of the person's saves nearest the query in meaning, strongest first. */
 export async function findByMeaning(db: Db, input: {
   profileId: string; accountId: string; query: string; exclude: readonly string[]; client?: GeminiEmbeddingClient;
+  /** Already read beside the words, when the caller did. */
+  policy?: EmbeddingIndexPolicy;
 }): Promise<string[]> {
   try {
-    const policy = await readEmbeddingIndexPolicy(db, input.profileId);
+    const policy = input.policy ?? await readEmbeddingIndexPolicy(db, input.profileId);
     const client = input.client ?? configuredEmbeddingClient({ timeoutMs: RECALL_TIMEOUT_MS, exchangeTimeoutMs: RECALL_TIMEOUT_MS + 1_000 }, policy).client;
     if (!client) return [];
     if (!(await reserveRecallAttempt(db, input.accountId)).allowed) return [];
-    const vector = await client.embed(input.query, 'RETRIEVAL_QUERY');
-    const rows = await db.select({ id: inspirationEmbeddings.inspirationId, embedding: inspirationEmbeddings.embedding })
+    /* The stored vectors are the same whatever the query turns out to be, so they are read while it is embedded. */
+    const [vector, rows] = await together(() => client.embed(input.query, 'RETRIEVAL_QUERY'), () => db.select({ id: inspirationEmbeddings.inspirationId, embedding: inspirationEmbeddings.embedding })
       .from(inspirationEmbeddings)
       .innerJoin(inspirations, and(eq(inspirations.profileId, inspirationEmbeddings.profileId), eq(inspirations.id, inspirationEmbeddings.inspirationId)))
       .where(and(eq(inspirationEmbeddings.profileId, input.profileId), eq(inspirationEmbeddings.model, client.model),
         eq(inspirationEmbeddings.inputScope, 'personal'), isNull(inspirations.memoryExcludedAt)))
-      .orderBy(desc(inspirations.createdAt)).limit(MEANING_FALLBACK.scanRows);
+      .orderBy(desc(inspirations.createdAt)).limit(MEANING_FALLBACK.scanRows));
     const floor = embeddingRetrievalMinimum(policy, 'recall', RECALL_MIN_COSINE);
     const skip = new Set(input.exclude);
     return rows
