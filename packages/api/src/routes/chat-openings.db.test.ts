@@ -232,3 +232,16 @@ it('writes no answer for a reaction that changed while it was being written, a s
   await t.sql`UPDATE inspirations SET memory_excluded_at=now() WHERE id=${ship}`;
   expect(await answerSave(f,polish)).toBe(false);expect(next).not.toHaveBeenCalled();
 });
+
+/* FOUND 2026-12-28 while building a chat on home's early guess: `reaction` had been a
+   field of the opening since 2026-11-28, and the column's check never allowed it,
+   so a question pressed under a new save's reaction made no chat at all. */
+it('a question pressed under a save’s reaction makes the chat, on the line it was pressed under',async()=>{
+  const f=await person(),{polish,ship}=await reacted(f);next.mockImplementation(answered);await answerSave(f,polish);
+  await t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,connects_to) VALUES(${f.profileId},${polish},${REACTED},${[ship]}::uuid[])`;
+  const opened=(await(await f.post('/opening',{locale:'en-US',text:POLISH,source:{kind:'inspiration',id:polish,reaction:true}})).json() as any).opening;
+  expect(opened).toMatchObject({available:true,ask:REACTED,binding:{reaction:expect.any(String)}});
+  const made=await f.post('',{id:randomUUID(),opening:opened.binding,inspirationId:polish,firstMessage:{id:randomUUID(),content:ASKS[0],requestReply:true}});
+  expect(made.status,await made.clone().text()).toBe(200);
+  expect((await made.json() as any).conversation.messages.map((message:any)=>message.content)).toEqual([ASKS[0],SAID[0]]);
+});

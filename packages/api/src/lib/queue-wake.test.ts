@@ -7,7 +7,7 @@ vi.mock('@aws-sdk/client-lambda',()=>({
   LambdaClient:class {send=send;},
   InvokeCommand:class {constructor(readonly input:unknown){}},
 }));
-import {wakeCommittedBackgroundJobs} from './queue.js';
+import {wakeCommittedBackgroundJobs,warmReplyWorker} from './queue.js';
 beforeEach(()=>{
   send.mockReset().mockResolvedValue({StatusCode:202});
   vi.stubEnv('WAKA_BACKGROUND_JOB_AUTODRAIN','0');
@@ -29,4 +29,14 @@ it('does not turn a saved capture into a write failure when the wake transport f
   const warn=vi.spyOn(console,'warn').mockImplementation(()=>{});
   try{send.mockRejectedValue(new Error('Synthetic unavailable transport'));await expect(wakeCommittedBackgroundJobs()).resolves.toBeUndefined();}
   finally{warn.mockRestore();}
+});
+it('starts the worker once for people opening chats, and never fails the read that asked',async()=>{
+  const at=Date.now()+3_600_000;
+  send.mockRejectedValueOnce(new Error('Synthetic unavailable transport'));
+  await expect(warmReplyWorker(at)).resolves.toBeUndefined();
+  await warmReplyWorker(at+60_000);expect(send).toHaveBeenCalledOnce();
+  await warmReplyWorker(at+5*60_000);expect(send).toHaveBeenCalledTimes(2);
+  expect(JSON.parse(new TextDecoder().decode(send.mock.calls[1][0].input.Payload))).toEqual({mode:'warm'});
+  vi.stubEnv('AWS_LAMBDA_FUNCTION_NAME','synthetic-worker');
+  await warmReplyWorker(at+3_600_000);expect(send).toHaveBeenCalledTimes(2);
 });
