@@ -20,7 +20,7 @@ import type {AuthEnv} from '../lib/middleware.js';
 import {getDb} from '../lib/db.js';
 import {setDefaultModelProviderForTests,type NextQuestionsResult,type ConversationOpenerInput,type ConversationReplyInput,type ConversationReplyResult,type ModelProvider} from '../lib/model-provider.js';
 import {postgresBackgroundJobStore,processBackgroundJob} from '../lib/queue.js';
-import {readStandingOpenings,standingChatFor,writeChatOpenings} from '../lib/chat-openings.js';
+import {answerReactionAsks,openingSubjectHash,readStandingOpenings,standingChatFor,writeChatOpenings} from '../lib/chat-openings.js';
 import {openerSavesFor,openerWork} from '../lib/conversation-replies.js';
 import {getLiveTopOfMind} from './top-of-mind.js';
 let t:TestDatabase;const connection=process.env.DB_CONNECTION_URL!;
@@ -195,4 +195,40 @@ it('writes a line again once when its questions are from before answers, and not
   await t.sql`UPDATE chat_openings SET answers=NULL`;next.mockImplementation(answered);
   expect(await write(f)).toBe(1);expect(await write(f)).toBe(0);
   const rows=await t.sql`SELECT answers FROM chat_openings WHERE profile_id=${f.profileId}`;expect(rows).toHaveLength(1);expect(rows[0]!.answers.rows).toHaveLength(2);
+});
+
+/* A SAVE'S OWN QUESTIONS (2026-12-28), written with its reaction and answered
+   just after it. */
+const REACTED='The page and the fear were the same thing.';
+async function reacted(f:Awaited<ReturnType<typeof person>>){
+  const polish=await f.save(POLISH),ship=await f.save(SHIP);
+  await t.sql`INSERT INTO chat_openings(profile_id,subject_hash,line,asks,inspiration_id,other_inspiration_id) VALUES(${f.profileId},${openingSubjectHash('inspiration',polish,'')},${REACTED},${JSON.stringify(ASKS)}::jsonb,${polish},${ship})`;
+  return {polish,ship};
+}
+const answerSave=(f:Awaited<ReturnType<typeof person>>,id:string)=>answerReactionAsks(getDb(),f.profileId,id,{provider:provider(),openerWork});
+const stored=async(f:Awaited<ReturnType<typeof person>>)=>(await t.sql`SELECT answers FROM chat_openings WHERE profile_id=${f.profileId}`)[0]?.answers;
+it('answers a save’s own questions once, as they were shown, and the press waits for nothing',async()=>{
+  const f=await person(),{polish}=await reacted(f);next.mockImplementation(answered);
+  expect(await answerSave(f,polish)).toBe(true);
+  expect(next.mock.calls[0]![0]).toMatchObject({given:ASKS,subject:{text:REACTED},saves:[{text:POLISH},{text:SHIP}]});
+  expect(await answerSave(f,polish)).toBe(false);expect(next).toHaveBeenCalledTimes(1);
+  const made=await f.post('',{id:randomUUID(),inspirationId:polish,firstMessage:{id:randomUUID(),content:ASKS[0],requestReply:true}});
+  expect(made.status).toBe(200);
+  expect((await made.json() as any).conversation.messages.map((row:any)=>row.content)).toEqual([ASKS[0],SAID[0]]);
+  expect(answer).not.toHaveBeenCalled();
+});
+it('keeps an answer only under the question it answers',async()=>{
+  const f=await person(),{polish}=await reacted(f);
+  next.mockImplementation(async input=>{const said=await answered(input);return {asks:[ASKS[1]!,'Something else entirely?'],answers:[said.answers![1]!,said.answers![0]!]};});
+  await answerSave(f,polish);
+  expect((await stored(f)).rows.map((row:any)=>[row.ask,row.answer])).toEqual([[ASKS[1],SAID[1]]]);
+});
+it('writes no answer for a reaction that changed while it was being written, a save out of memory, or another person’s save',async()=>{
+  const f=await person(),{polish,ship}=await reacted(f);
+  next.mockImplementation(async input=>{await t.sql`UPDATE chat_openings SET line='A newer line.' WHERE profile_id=${f.profileId}`;return answered(input);});
+  expect(await answerSave(f,polish)).toBe(false);expect(await stored(f)).toBeNull();
+  const stranger=await person();next.mockClear();
+  expect(await answerSave(stranger,polish)).toBe(false);
+  await t.sql`UPDATE inspirations SET memory_excluded_at=now() WHERE id=${ship}`;
+  expect(await answerSave(f,polish)).toBe(false);expect(next).not.toHaveBeenCalled();
 });

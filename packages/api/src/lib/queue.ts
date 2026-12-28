@@ -1402,6 +1402,15 @@ async function writeOpeningsAhead(profileId: string): Promise<void> {
   } catch (error) { console.warn("[background-jobs] chat openings not written", safeErrorDiagnostic(error)); }
 }
 
+/** The same for the questions under a save's reaction, once it is on the screen. */
+async function answerSaveAhead(profileId: string, inspirationId: string): Promise<void> {
+  try {
+    const [{ answerReactionAsks }, { openerWork }, { getDefaultModelProvider }] = await Promise.all([
+      import('./chat-openings.js'), import('./conversation-replies.js'), import('./model-provider.js')]);
+    await answerReactionAsks(getDb(), profileId, inspirationId, { provider: await getDefaultModelProvider(), openerWork });
+  } catch (error) { console.warn("[background-jobs] save answers not written", safeErrorDiagnostic(error)); }
+}
+
 export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<BackgroundJobResult | void> {
   if (isRetiredGroupWork(job)) return settleRetiredGroupJob(job);
   if(job.type==='refresh_top_of_mind'&&readingWakeContext.getStore())rememberReadingWake({id:job.id,profileId:job.profileId,requestVersion:job.requestVersion.toString()});
@@ -1556,6 +1565,8 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
         outcome = await writeSaveReaction(getDb(), provider, { profileId: job.profileId, inspirationId: save, findEchoes: embeddingEchoes(getDb()),
           beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true) });
       } finally { await keepMoment(); }
+      /* The questions under it, answered while the line is being read. */
+      if (outcome === 'written') await answerSaveAhead(job.profileId, save);
       /* After the line is committed, so it never waits on this: the save's
          why is embedded and its hidden twin looked for, in shadow. */
       if (outcome === 'written' && await recordWhyTwin(getDb(), { profileId: job.profileId, inspirationId: save })) {

@@ -3155,6 +3155,13 @@ is passed over for another they hold; with none, there is one line and no dot.
 Adds to "what the creature goes between" (2026-12-28). Held by
 `test/speech-on-switch.test.tsx`.
 
+2026-12-28, a question WAKA offers never makes them wait (law 8). The founder:
+"답변 속도도 너무너무너무 느리고". The questions under a line had their answers
+ready and the ones under a new save did not, so the first chat most people
+have was the slow one. They are answered while the reaction is being read.
+Adds to "answered the moment it is pressed" (the same day). Held by
+`chat-openings.db.test.ts`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

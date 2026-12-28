@@ -25,7 +25,7 @@
 import { and, asc, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { chatOpenings, conversations, profiles, topOfMindEntries, topOfMinds } from '../db/index.js';
 import type { getDb } from './db.js';
-import { conversationHash, type ConversationSource } from './conversation-context.js';
+import { conversationHash, readConversationContext, type ConversationSource } from './conversation-context.js';
 import { prepareConversationOpening, resolveConversationOpening } from './conversation-opening.js';
 import { asksAreTheirs, ASKS_REPAIR, gateOpeningAsks } from './chat-opening-gates.js';
 import { judgeConversationReply, settleConversationReply } from './conversation-reply-gates.js';
@@ -80,7 +80,7 @@ export function gateReadyAnswers(asks: readonly string[], written: NextQuestions
   const rows = asks.flatMap((ask, index) => {
     /* The gate keeps every question and its place, or refuses the set. */
     const found = written.answers?.[index];
-    if (!found) return [];
+    if (!found?.answer) return [];
     const input: ConversationReplyInput = { preferredLocale: locale, history: [{ role: 'user', content: ask }], groundingExpected: true, sources: saves.map(save => ({ kind: 'inspiration', text: save.text, truncated: false })) };
     const reply = settleConversationReply({ kind: 'reply', answer: found.answer, followUpQuestion: null, citations: found.citations.map(row => ({ sourceNumber: row.saveNumber, quote: row.quote })) }, input);
     if (!reply || /[?？]/u.test(reply.answer) || lineIsKorean(reply.answer) !== lineIsKorean(line) || reply.answer.length * 2 < found.answer.length || judgeConversationReply(reply, input).problems.length) return [];
@@ -154,6 +154,33 @@ export async function writeChatOpenings(db: Db, profileId: string, deps: { provi
     } catch { /* A model that did not answer writes nothing: the line stands alone. */ }
   }
   return written;
+}
+
+/**
+ * THE SAME FOR A SAVE'S OWN QUESTIONS (2026-12-28). They are written with the
+ * save's reaction, which someone is watching for, so nothing is added to that
+ * call. Once the reaction is stored and on the screen, one small call answers
+ * the questions it offered, and pressing one waits for nothing either. Asked
+ * once: what cannot be answered well is left for the writer at the press.
+ */
+export async function answerReactionAsks(db: Db, profileId: string, inspirationId: string, deps: { provider: Pick<ModelProvider, 'askNextQuestions'>; openerWork: OpenerWork; now?: Date }): Promise<boolean> {
+  const ask = deps.provider.askNextQuestions?.bind(deps.provider);
+  const [standing] = ask ? await readStandingOpenings(db, profileId, [openingSubjectHash('inspiration', inspirationId, '')]) : [];
+  if (!ask || !standing || standing.answers) return false;
+  const [row] = await db.select({ other: chatOpenings.otherInspirationId, locale: profiles.preferredLocale }).from(chatOpenings)
+    .innerJoin(profiles, eq(profiles.id, chatOpenings.profileId)).where(and(eq(chatOpenings.id, standing.id), eq(chatOpenings.profileId, profileId)));
+  if (!row) return false;
+  const ids = [inspirationId, ...(row.other ? [row.other] : [])], locale = row.locale === 'ko-KR' ? 'ko-KR' as const : 'en-US' as const;
+  const read = (await readConversationContext(db, profileId, '', ids.map(id => ({ kind: 'inspiration' as const, id, hash: 'answers' })))).inspirations;
+  const saves = ids.flatMap(id => read.find(source => source.id === id) ?? []);
+  if (saves.length !== ids.length) return false;
+  const work = deps.openerWork({ ...saves[0]!, text: standing.line }, saves, (deps.now ?? new Date()).getTime(), locale, true);
+  if (!work) return false;
+  const said = await ask({ ...work.input, given: standing.asks });
+  /* Matched by its question, never by its place: an answer under the wrong question is worse than a wait. */
+  const answers = gateReadyAnswers(standing.asks, { asks: standing.asks, answers: standing.asks.map(asked => said.answers?.[said.asks.findIndex(back => back.trim() === asked)] ?? { answer: '', citations: [] }) }, standing.line, work.saves, locale);
+  const kept = await db.update(chatOpenings).set({ answers }).where(and(eq(chatOpenings.id, standing.id), eq(chatOpenings.profileId, profileId), eq(chatOpenings.line, standing.line), eq(chatOpenings.asks, standing.asks), isNull(chatOpenings.answers))).returning({ id: chatOpenings.id });
+  return kept.length > 0;
 }
 
 /**

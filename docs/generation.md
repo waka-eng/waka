@@ -114,7 +114,7 @@ the drift lock holds both tables below to that file.
 | a reading, if any | `synthesizeTopOfMind` 0 to 4, `judgeTopOfMindCandidates` 0 to 2, `reviewTopOfMind` 0 to 2 |
 | a principle run, if any | `distillPrinciples` 0 to 1, `assessPrincipleGrounding` 0 to 1, `judgePrincipleRelation` 0 to 3 |
 | a hunch, if any | `writeHunch` 0 to 1 |
-| the next questions, if any | `askNextQuestions` 0 to 6 |
+| the next questions, if any | `askNextQuestions` 0 to 7 |
 | a reply | `answerConversation` 1 to 2 |
 
 A reading's ceiling is `TOP_OF_MIND_MAX_MODEL_CALLS` (8); a principle run
@@ -1905,6 +1905,11 @@ opened from a line begins with **one sharp question** from WAKA.
   nothing is left does the reply fail. This second call is **not** counted in
   the twenty hourly slots (the request row has no column for it); it is bounded
   at one per reply and logged as `[conversation-gate]`.
+- **A save's own questions are answered too** (2026-12-28). They are written with
+  its reaction; once that line is stored, one more call to the chat route
+  answers them (`answerReactionAsks`, `lib/chat-openings.ts`), held to the same
+  gates and matched by the question, never by its place. The reaction itself
+  waits for none of it.
 - **It waits behind nothing** (2026-12-28). A fresh reply is claimed before any
   other job and has two seats of its own past the four live claims
   (`waitedReply`, `lib/queue.ts`); it used to take its turn behind every read of

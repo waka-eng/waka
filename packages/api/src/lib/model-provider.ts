@@ -827,6 +827,8 @@ export interface ConversationOpenerInput {
   /** Not a question for the person: the questions the PERSON might ask next
       under this line (`askNextQuestions`, founder, 2026-12-28). */
   asks?:true;
+  /** The questions are written and shown already: answer these, in this order. */
+  given?:string[];
   repair?:{question:string;problems:string[]};
 }
 /** `answers`, in the order of `asks`: what WAKA says when that one is pressed. */
