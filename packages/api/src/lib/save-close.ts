@@ -17,7 +17,7 @@ import { together } from './together.js';
 import { readEmbeddingIndexPolicy } from './embedding-index-coordination.js';
 import { FIRST_SAVES_TOGETHER, linkTier, SAME_SITTING_MINUTES } from './save-link.js';
 import { loadSaveMaterials, type SaveMaterial } from './save-material.js';
-import { saveExcerpt, saveExcerptSource, saysNothing } from './save-reaction-material.js';
+import { onlyLinkTitle, saveExcerpt, saveExcerptSource, saysNothing } from './save-reaction-material.js';
 import { lineOverEarlier, linkStands, thoughtHolds } from './save-thought.js';
 import { countEarlierSaves, readSaveReaction } from './save-reactions.js';
 import { eachOnce, litPair, oneWord, type LitSource, type LitSpan } from './shared-words.js';
@@ -107,7 +107,7 @@ export function asShown(save: SaveMaterial, photoId: string | null): CloseSave |
   const linked = save.attachments.find(row => row.type === 'link');
   /* What its card is: the person's words; else its picture, its link, its
      recording, in that order whatever order the rows were read in. */
-  const kind = save.text.trim() ? 'note' as const : photoId ? 'image' as const : linked ? 'link' as const
+  const kind = save.text.trim() && !onlyLinkTitle(save) ? 'note' as const : photoId ? 'image' as const : linked ? 'link' as const
     : save.attachments.some(row => row.type === 'audio') ? 'audio' as const : save.attachments[0]?.type ?? 'note' as const;
   const wordsAre = words ? saveExcerptSource(save) : null;
   return { id: save.id, words, photoId, savedAt: save.createdAt.toISOString(), kind, ...(wordsAre ? { wordsAre } : {}),
@@ -176,9 +176,9 @@ async function placeByMeaning(db: Db, profileId: string, inspirationId: string) 
       eq(inspirationEmbeddings.inputScope, 'personal'))));
   return { policy, vector: vectors.find((row) => row.model === policy.activeSpace) };
 }
-async function nearestTo(db: Db, profileId: string, inspirationId: string, savedBefore: Date, { policy, vector }: Awaited<ReturnType<typeof placeByMeaning>>): Promise<string[] | null> {
+async function nearestTo(db: Db, profileId: string, inspirationId: string, savedBefore: Date | undefined, { policy, vector }: Awaited<ReturnType<typeof placeByMeaning>>): Promise<string[] | null> {
   if (!vector) return null;
-  return (await findRelatedInspirations(db, { profileId, inspirationId, embedding: vector.embedding, model: vector.model, policy, savedBefore })).map((row) => row.id);
+  return (await findRelatedInspirations(db, { profileId, inspirationId, embedding: vector.embedding, model: vector.model, policy, ...(savedBefore ? { savedBefore } : {}) })).map((row) => row.id);
 }
 
 /**
@@ -245,9 +245,11 @@ export async function readLooking(db: Db, profileId: string, inspirationId: stri
  *                   model said nothing usable, or was never reached): it is
  *                   really the nearest, and the person judges with their
  *                   own eyes;
- *   first_of_kind   nothing like it before: said plainly, as a beginning;
- *   null            its meaning was never read, or it says too little to be
- *                   a kind of anything: nothing can be said.
+ *   first_of_kind   nothing like it among all their saves, this sitting's
+ *                   too: said plainly, as a beginning;
+ *   null            its meaning was never read, it says too little to be a
+ *                   kind of anything, or only this sitting holds one like
+ *                   it: nothing can be said.
  */
 export type SaveMomentOutcome = 'link_with_why' | 'link_only' | 'first_of_kind';
 /** `keptPromise`: the earlier save was told it was the first of its kind
@@ -268,7 +270,14 @@ export async function readSaveMoment(db: Db, profileId: string, inspirationId: s
   /* "Nothing like this yet. I'll tell you when something connects" fits any
      one word (2026-12-28). A bare word is only saved. */
   const own = (await loadSaveMaterials(db, profileId, [inspirationId])).get(inspirationId);
-  return { outcome: own && !own.attachments.length && oneWord(own.text) ? null : 'first_of_kind', link: null };
+  if (own && !own.attachments.length && oneWord(own.text)) return { outcome: null, link: null };
+  /* THE LOOKING LEFT OUT THIS SITTING, SO IT CANNOT SAY "NOTHING LIKE THIS YET"
+     (2026-12-28, walking a new student's first minutes: two thoughts on one
+     thing, ten minutes apart, and the second was called the first of its kind).
+     Every other save in memory is asked once more, here only. One made this
+     sitting is still never shown as a link: there is just nothing to say. */
+  const near = await nearestTo(db, profileId, inspirationId, undefined, await placeByMeaning(db, profileId, inspirationId));
+  return { outcome: near?.length ? null : 'first_of_kind', link: null };
 }
 
 /**

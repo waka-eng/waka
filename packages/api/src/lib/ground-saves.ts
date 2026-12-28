@@ -52,6 +52,7 @@ export const GROUND_SAVES_MIN = 2;
    this file. (This file used to reach the signals route, and that import
    cycle left the route unmounted in tests; it imports no route now.) */
 export { GROUND_SAVES_SITTING_MS } from './signal-derivation-thresholds.js';
+import { onlyAddress } from './quoted-save.js';
 import { GROUND_SAVES_SITTING_MS } from './signal-derivation-thresholds.js';
 
 export interface GroundSave {
@@ -78,7 +79,8 @@ type Candidate = Pick<SignalEvidenceItem, "inspirationId" | "preview" | "quote" 
 /** The person's own words only: a line lifted from a link's page or read
     off a picture is not something they said. */
 function ownQuote(item: SignalEvidenceItem): string | null {
-  return item.quoteSource === "own" ? item.quote : null;
+  /* An address is nobody's words (`quoted-save.ts`). */
+  return item.quoteSource === "own" && item.quote && !onlyAddress(item.quote) ? item.quote : null;
 }
 
 /**

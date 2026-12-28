@@ -58,7 +58,7 @@ import { requestSignalDerivation } from "../lib/inspiration-derivation-requests.
 import { saveReactionJobKey, wakeCommittedBackgroundJobs } from "../lib/queue.js";
 import type { getDb } from "../lib/db.js";
 import type { AuthEnv } from "../lib/middleware.js";
-import { markReactionAnswered, markReactionSaid, pickedAnswer, readSaveReaction, readUnsaidReaction } from "../lib/save-reactions.js";
+import { markReactionAnswered, markReactionSaid, pickedAnswer, readSaveReaction, readUnsaidReactions } from "../lib/save-reactions.js";
 import { readReactionAsks } from "../lib/chat-openings.js";
 import { recordSaveMoment } from "../lib/save-moment.js";
 import { readCloseSaves, readLooking, readSaveLink, readSaveMoment, standingThought, type SaveMomentOutcome } from "../lib/save-close.js";
@@ -73,19 +73,22 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
      asks for the newest one not yet said, says it once, and marks it. */
   routes.get("/reactions/unsaid", async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    const query = profileQuerySchema.safeParse(c.req.query());
+    const query = profileQuerySchema.extend({ today: z.string().datetime().optional() }).safeParse(c.req.query());
     if (!query.success) return c.json({ error: "Invalid query" }, 400);
     const db = getDatabase();
     const target = await resolveTargetProfile(db, c.get("session"), query.data.profile, "write");
     if (!target.ok) return c.json(target.body, target.status);
-    const row = await readUnsaidReaction(db, target.profileId);
-    const held = row ? await readSaveLink(db, target.profileId, row.inspirationId, row) : null;
-    const link = held ? { save: held.save, why: held.why } : null;
-    const ask = link ? null : row?.ask ?? null;
-    const thought = row && !link ? await standingThought(db, target.profileId, row.inspirationId, row) : null;
-    /* Nothing to show for it (no link, no thought, no open question): nothing is said. */
-    const asks = row && (thought ?? link?.why) === row.line ? await readReactionAsks(db, target.profileId, row.inspirationId, row.line) : null;
-    return c.json({ reaction: row && (link || ask || thought) ? { inspirationId: row.inspirationId, text: row.text, link, ask, ...(thought ? { thought } : {}), ...(asks ? { asks } : {}), ...(held ? { own: held.own } : {}) } : null }, 200);
+    for (const row of await readUnsaidReactions(db, target.profileId, new Date(), query.data.today ? new Date(query.data.today) : undefined)) {
+      const held = await readSaveLink(db, target.profileId, row.inspirationId, row);
+      const link = held ? { save: held.save, why: held.why } : null;
+      const ask = link ? null : row.ask;
+      const thought = link ? null : await standingThought(db, target.profileId, row.inspirationId, row);
+      /* Nothing to show for it (no link, no thought, no open question): nothing is said. */
+      if (!link && !ask && !thought) continue;
+      const asks = (thought ?? link?.why) === row.line ? await readReactionAsks(db, target.profileId, row.inspirationId, row.line) : null;
+      return c.json({ reaction: { inspirationId: row.inspirationId, text: row.text, link, ask, ...(thought ? { thought } : {}), ...(asks ? { asks } : {}), ...(held ? { own: held.own } : {}), ...(row.before ? { before: true } : {}) } }, 200);
+    }
+    return c.json({ reaction: null }, 200);
   });
 
   routes.post("/:id/reaction/said", async (c) => {

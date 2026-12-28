@@ -16,6 +16,7 @@
  *                connection.
  */
 import { splitImageReading, type SaveMaterial } from './save-material.js';
+import { quotedText } from './quoted-save.js';
 import { letters } from './shared-words.js';
 
 const clip = (value: string, max: number) => value.length > max ? `${value.slice(0, max).trimEnd()}…` : value;
@@ -66,7 +67,16 @@ export function saveVoice(save: Parts): string {
     ...save.attachments.flatMap(row => row.type === 'audio' ? [row.text ?? ''] : [])].filter(value => value.trim()).join('\n');
 }
 
+/** What the link of a save that is only a link calls itself, else null. */
+export function onlyLinkTitle(save: Parts): string | null {
+  const title = save.attachments.find(row => row.type === 'link' && row.title?.trim())?.title;
+  const said = quotedText(save.text, title);
+  return said === save.text ? null : said;
+}
+
 export function saveExcerpt(save: Parts, max = 160): string {
+  const titled = onlyLinkTitle(save);
+  if (titled) return clip(titled, max);
   if (save.text.trim()) return clip(tidy(save.text), max);
   for (const row of save.attachments) {
     const first = readOff(row, true).map(tidy).find(Boolean);
@@ -81,6 +91,7 @@ export function saveExcerpt(save: Parts, max = 160): string {
     no words ('scene'). Null when the excerpt is empty. A scene is nobody's
     words, so code never matches it against another save (`shared-words.ts`). */
 export function saveExcerptSource(save: Parts): 'own' | 'read' | 'scene' | null {
+  if (onlyLinkTitle(save)) return 'read';
   if (save.text.trim()) return 'own';
   for (const row of save.attachments) {
     const at = readOff(row, true).map(tidy).findIndex(Boolean);

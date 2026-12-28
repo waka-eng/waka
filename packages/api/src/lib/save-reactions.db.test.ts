@@ -18,7 +18,7 @@ import { setDefaultModelProviderForTests, type ModelProvider, type SaveReactionI
 import { buildSaveReactionRequest, parseSaveReaction } from '../queue/gemini.js';
 import { drainBackgroundJobs, enqueueSaveReaction, settleReactionAfterFailedRead } from './queue.js';
 import { createInspirationsRoutes } from '../routes/inspirations.js';
-import { loadSaveReactionInput, readSaveReaction, readUnsaidReaction, transientReactionFailure, writeSaveReaction } from './save-reactions.js';
+import { loadSaveReactionInput, readSaveReaction, readUnsaidReactions, transientReactionFailure, writeSaveReaction } from './save-reactions.js';
 import { OpenRouterHttpError } from './openrouter-http.js';
 import { gateSaveReaction, lineIsKorean } from './save-reaction-gates.js';
 import { setAskHoldoutForTests } from './save-ask-budget.js';
@@ -268,7 +268,7 @@ describe('a save gets one line back', () => {
     await t.sql`UPDATE inspirations SET memory_excluded_at=now() WHERE id=${c}`;
     await t.sql`INSERT INTO save_reactions (profile_id, inspiration_id, line, connects_to) VALUES (${p.profileId}, ${now}, 'Another one about leaving to build.', ${[c, randomUUID(), b]}::uuid[])`;
     expect(await p.reaction(now)).toEqual({ phase: 'ready', line: 'Another one about leaving to build.', connectsTo: [b], ask: null });
-    expect((await readUnsaidReaction(t.db as never, p.profileId, new Date('2026-11-28T13:00:00Z')))?.connectsTo).toEqual([b]);
+    expect((await readUnsaidReactions(t.db as never, p.profileId, new Date('2026-11-28T13:00:00Z')))[0]?.connectsTo).toEqual([b]);
   });
 
   /* AN ECHO ACROSS TIME (founder, 2026-12-06: "time axis is sooo
@@ -728,8 +728,8 @@ describe('a screenshot or a link saved without words', () => {
    with neither has nothing to say on the next visit either. */
 describe('a line that landed after they moved on (founder, 2026-11-28)', () => {
   type Late = { inspirationId: string; text: string; link: { save: { id: string; words: string; photoId: string | null; savedAt: string }; why: string } | null; ask: unknown } | null;
-  const unsaid = async (p: Awaited<ReturnType<typeof person>>) =>
-    ((await (await p.app.request('/api/inspirations/reactions/unsaid')).json()) as { reaction: Late }).reaction;
+  const unsaid = async (p: Awaited<ReturnType<typeof person>>, today?: string) =>
+    ((await (await p.app.request(`/api/inspirations/reactions/unsaid${today ? `?today=${encodeURIComponent(today)}` : ''}`)).json()) as { reaction: Late }).reaction;
   const said = async (p: Awaited<ReturnType<typeof person>>, id: string) => p.app.request(`/api/inspirations/${id}/reaction/said`, { method: 'POST' });
   const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
   const BAKER = 'The baker on our street starts the ovens before anyone is awake.';
@@ -788,6 +788,32 @@ describe('a line that landed after they moved on (founder, 2026-11-28)', () => {
     const p = await person(), earlier = await baker(p);
     await reacted(p, 'A studio with one chair.', 'One chair in the studio, and the baker alone at the ovens.', hoursAgo(30), [earlier]);
     expect(await unsaid(p)).toBeNull();
+  });
+
+  /* 2026-12-28: a day later home opened on the line it had closed on, while
+     thoughts written for the saves in between had never been seen. */
+  it('on a later day offers the newest thought nobody has seen, one a day, and never its question', async () => {
+    const p = await person(), q = await person(), today = hoursAgo(1);
+    const first = await reacted(p, 'A studio with one chair.', 'One chair in a studio is a promise to work alone.', hoursAgo(40));
+    const second = await reacted(p, 'A garden of herbs.', 'A garden of herbs is a kitchen that waits.', hoursAgo(39));
+    await t.sql`UPDATE save_reactions SET question='The herbs, or the garden?',options=${['The herbs', 'The garden']}::text[] WHERE inspiration_id=${second}`;
+    const third = await reacted(p, 'A bus at night.', 'A bus at night is a room that moves.', hoursAgo(38));
+    await said(p, third); await t.sql`UPDATE save_reactions SET shown_at=${hoursAgo(38)}::timestamptz WHERE inspiration_id=${third}`;
+    await reacted(p, 'A tin of buttons.', 'A tin of buttons keeps coats that are gone.', hoursAgo(24 * 8));
+    expect(await unsaid(p), 'without their day, only the newest save\'s own line').toBeNull();
+    expect(await unsaid(p, hoursAgo(48)), 'one was already said that day').toBeNull();
+    expect(await unsaid(p, today)).toEqual({ inspirationId: second, text: 'A garden of herbs.', link: null, thought: 'A garden of herbs is a kitchen that waits.', ask: null, before: true });
+    await said(p, second);
+    expect(await unsaid(p, today), 'a second one the same day').toBeNull();
+    await t.sql`UPDATE save_reactions SET shown_at=${hoursAgo(20)}::timestamptz WHERE inspiration_id=${second}`;
+    expect(await unsaid(p, today)).toMatchObject({ inspirationId: first });
+    await said(p, first); await t.sql`UPDATE save_reactions SET shown_at=${hoursAgo(20)}::timestamptz WHERE inspiration_id=${first}`;
+    expect(await unsaid(p, today), 'older than a week').toBeNull();
+    /* a save of today is today's, in its own words and not as one from before */
+    await reacted(p, 'A chair by the door.', 'A chair by the door is for whoever is leaving.', hoursAgo(0.5));
+    expect(await unsaid(p, today)).not.toHaveProperty('before');
+    expect(await unsaid(q, today)).toBeNull();
+    expect((await p.app.request('/api/inspirations/reactions/unsaid?today=yesterday')).status).toBe(400);
   });
 
   it('keeps each person\'s lines their own', async () => {

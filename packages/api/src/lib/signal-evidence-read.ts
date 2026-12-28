@@ -13,6 +13,7 @@ import { attachments, inspirations, reflections, signalEvidence, signals } from 
 import { effectiveAttachmentStatus, effectiveAttachmentText } from "./attachment-material.js";
 import type { getDb } from "./db.js";
 import { quoteForEvidence } from "./salience.js";
+import { linkTitle, quotedText } from "./quoted-save.js";
 import { evidenceSupportCurrent } from "./signal-support-state.js";
 
 type WakaDb = ReturnType<typeof getDb>;
@@ -71,6 +72,7 @@ export async function loadProfileSignalEvidence(
          as old as the memory, not as the pass that noticed it */
       createdAt: inspirations.createdAt,
       text: inspirations.text,
+      title: linkTitle(),
     })
     .from(signalEvidence)
     .innerJoin(signals, eq(signals.id, signalEvidence.signalId))
@@ -104,7 +106,7 @@ export async function loadProfileSignalEvidence(
       const item: SignalEvidenceItem = {
         inspirationId: evidence.inspirationId,
         current: evidence.current === true,
-        preview: truncateEvidencePreview(evidence.text),
+        preview: truncateEvidencePreview(quotedText(evidence.text, evidence.title)),
         reason: evidence.current === true && evidence.material ? evidence.reason : null,
         quote,
         quoteSource: quote ? evidence.quoteSource : null,

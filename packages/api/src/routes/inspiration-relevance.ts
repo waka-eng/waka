@@ -25,7 +25,7 @@ const selection = {
   createdAt: inspirations.createdAt, reviewVersion: inspirations.reviewVersion,
   memoryExcludedAt: inspirations.memoryExcludedAt, reviewAfter: inspirations.reviewAfter,
   sourceRevision: sql<string>`${inspirationRevisions.personalRevision}::text`,
-  attachmentLabel: sql<string | null>`(SELECT coalesce(a.name,a.url,a.type::text) FROM attachments a
+  attachmentLabel: sql<string | null>`(SELECT coalesce(a.name,CASE WHEN a.type='link' THEN nullif(btrim(a.title),'') END,a.url,a.type::text) FROM attachments a
     WHERE a.profile_id=${inspirations.profileId} AND a.inspiration_id=${inspirations.id} ORDER BY a.created_at,a.id LIMIT 1)`,
   /* A picture is shown as the picture, never its file name (founder,
      2026-11-27, of a review that read only "IMG_1431.png"). */
