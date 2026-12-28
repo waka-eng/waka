@@ -118,8 +118,14 @@ async function week() {
   for (const student of students.slice(0, 9)) expect((await appFor(student).request(`/api/groups/${cohort.id}/pod-yes`, json({ city: 'Seoul' }, 'PUT'))).status).toBe(200);
   const proposed = await appFor(organizer).request(`/api/groups/${cohort.id}/pod-proposals`, { method: 'POST' });
   expect(proposed.status).toBe(201);
-  const { proposals } = await proposed.json() as { proposals: { id: string }[] };
-  const approved = await appFor(organizer).request(`/api/groups/${cohort.id}/pod-proposals/${proposals[0]!.id}/decision`,
+  const { proposals } = await proposed.json() as { proposals: { id: string; members: { profileId: string }[] }[] };
+  /* Groups come from random ids. The four are seated in the group that already
+     holds most of them: were they the whole of another one, it would be left
+     empty and nothing would wait. */
+  const four = new Set(students.slice(0, 4).map((s) => s.profileId));
+  const holds = (p: { members: { profileId: string }[] }) => p.members.filter((m) => four.has(m.profileId)).length;
+  const home = [...proposals].sort((a, b) => holds(b) - holds(a))[0]!;
+  const approved = await appFor(organizer).request(`/api/groups/${cohort.id}/pod-proposals/${home.id}/decision`,
     json({ approve: true, line: '작은 팀 small teams', members: students.slice(0, 4).map((s) => s.profileId) }));
   expect(approved.status).toBe(200);
   const waiting = ((await approved.json()) as { proposals: { id: string; status: string; members: unknown[] }[] }).proposals.find((p) => p.status === 'proposed' && p.members.length);
