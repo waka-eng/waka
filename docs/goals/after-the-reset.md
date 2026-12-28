@@ -85,5 +85,12 @@ question; the ones only the founder can do are at the end.
   happened to ask again. Now those who stay are written another, once, when one
   of them looks (migration 0140). The switch and what it does are on one page:
   `docs/operations/the-week-runbook.md`. It stays off.
+- 2026-12-28, item 5 (what lands), first slice, in shadow. Beside each new home
+  line WAKA now records which line the person's own past reactions would have
+  put first (migration 0141). What people see is unchanged, and a test holds
+  it. The map of what is recorded, how the past is weighed, and the rule for
+  turning it on: `docs/what-lands.md`. Two reactions were kept nowhere and now
+  are: the line was on screen, and it was opened. **Not known:** whether the
+  new order is any better. The weekly report says so when there is enough.
 - 2026-12-28, item 9 (the five-person test). The page for the day:
   `docs/operations/january-10.md`.

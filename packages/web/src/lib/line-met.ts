@@ -1,0 +1,51 @@
+import { useCallback, useEffect } from 'react';
+
+import { reportLineMet } from './api/top-of-mind';
+import { lineMark } from './held-lead';
+
+/**
+ * ═══ THE LINE WAS SEEN, AND THE LINE WAS OPENED (docs/what-lands.md) ══════
+ *
+ * What a person does with home's line is kept where they do it: an answer, a
+ * chat, a dismissal. Two things were kept nowhere: that the line was in front
+ * of them at all, and that they opened it to what it stands on. Without the
+ * first, a line nobody saw looks like one they passed over.
+ *
+ * NOTHING ON SCREEN DEPENDS ON THIS. It is sent after the line is up, once
+ * for each wording on this device, and a failure is dropped: the next visit
+ * tries again. The words are not sent and not stored, only the line's id.
+ */
+
+/** In front of them this long, with the window showing, before it was seen. */
+export const LINE_MET_MS = 2_000;
+
+const key = (scope: string, act: 'seen' | 'opened') => `waka:line-met:${act}:${scope}`;
+
+function report(scope: string, line: { id: string; body: string }, act: 'seen' | 'opened'): void {
+  const mark = lineMark(line.body);
+  try {
+    if (localStorage.getItem(key(scope, act)) === mark) return;
+    localStorage.setItem(key(scope, act), mark);
+  } catch { return; }
+  void reportLineMet(line.id, act).catch(() => {
+    try { if (localStorage.getItem(key(scope, act)) === mark) localStorage.removeItem(key(scope, act)); } catch { /* nothing to take back */ }
+  });
+}
+
+/** `scope`: the person's own profile, or null where it is not their line to
+ * report. Returns what to call when they open it. */
+export function useLineMet(scope: string | null, line: { id: string; body: string } | null, looking: boolean): () => void {
+  const id = line?.id ?? null, body = line?.body ?? null;
+  useEffect(() => {
+    if (!scope || !id || !body || !looking) return;
+    let timer: number | undefined;
+    const wait = () => {
+      window.clearTimeout(timer);
+      if (document.visibilityState !== 'hidden') timer = window.setTimeout(() => report(scope, { id, body }, 'seen'), LINE_MET_MS);
+    };
+    wait();
+    document.addEventListener('visibilitychange', wait);
+    return () => { window.clearTimeout(timer); document.removeEventListener('visibilitychange', wait); };
+  }, [scope, id, body, looking]);
+  return useCallback(() => { if (scope && id && body) report(scope, { id, body }, 'opened'); }, [scope, id, body]);
+}

@@ -37,6 +37,8 @@ import * as harness from "./top-of-mind-harness.js";
 import * as distantPairs from "./distant-pairs.js";
 import * as leadCollision from "./lead-collision.js";
 import * as personAnswers from "./person-answers.js";
+import * as lineLanding from './line-landing.js';
+import * as lineLandingReport from './line-landing-report.js';
 import * as quality from "./top-of-mind-quality.js";
 import * as gemini from "../queue/gemini.js";
 import * as saveLink from "./save-link.js";
@@ -85,6 +87,10 @@ const MODULES: Record<string, Record<string, unknown>> = {
   // How far a person's own answers lower a signal or a save, how much of
   // them the writer is shown, and when a new line is a refused one again.
   "person-answers.ts": personAnswers,
+  // How a person's own past weighs the kinds of line, in shadow, and the rule
+  // for turning that on.
+  "line-landing.ts": lineLanding,
+  "line-landing-report.ts": lineLandingReport,
   "gemini.ts": gemini,
   // Whether a save links to an earlier one is decided by these, in code.
   "save-link.ts": saveLink,

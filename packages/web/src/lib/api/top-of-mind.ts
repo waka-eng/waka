@@ -267,6 +267,14 @@ export async function releaseTopOfMindEntry(
   return body.entry;
 }
 
+/**
+ * POST /top-of-mind/entries/:entryId/met: this line was on screen, or was
+ * opened. Nothing waits for it and nothing shows it (`lib/line-met.ts`).
+ */
+export async function reportLineMet(entryId: string, act: "seen" | "opened"): Promise<void> {
+  await postJson(apiPath(`/top-of-mind/entries/${encodeURIComponent(entryId)}/met`), { act }, "Failed to note this line");
+}
+
 /** POST /top-of-mind/entries/:entryId/restore */
 export async function restoreTopOfMindEntry(
   entryId: string,

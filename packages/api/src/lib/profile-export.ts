@@ -68,6 +68,7 @@ import {
   topOfMindEntries,
   topOfMindEntrySignals,
   topOfMinds,
+  homeLineChoices,
 } from "../db/index.js";
 import type { getDb } from "./db.js";
 
@@ -337,6 +338,10 @@ async function readProfileExport(db: ExportReader, profileId: string) {
     principleSignals: principleCitationRows.map((row) => ({ ...row, statementRevision: row.statementRevision?.toString() ?? null,
       principleStatementRevision: row.principleStatementRevision?.toString() ?? null })),
     principleStatements: principleStatementRows,
+    /* Which kind of line home chose, which kind their own reactions would
+       have put first, and when the line was seen and opened: labels and times,
+       and what was said is in `topOfMindEntries`. */
+    homeLineChoices: await read(db.select().from(homeLineChoices).where(eq(homeLineChoices.profileId, profileId)).orderBy(asc(homeLineChoices.createdAt), asc(homeLineChoices.id))),
     consultations: consultationRows,
     suppressions: suppressionRows,
     feedback: feedbackRows.map((row) => ({ ...row, targetRevision: row.targetRevision?.toString() ?? null })),

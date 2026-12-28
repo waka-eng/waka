@@ -43,6 +43,7 @@ import { validationDetails } from "../lib/validation.js";
 import { hiddenLineIds } from "../lib/hidden-lines.js";
 import { askForHiddenLineRewrite } from "../lib/hidden-line-rewrite.js";
 import { safeErrorDiagnostic } from "../lib/error-diagnostics.js";
+import { markHomeLine } from "../lib/line-landing.js";
 import { loadGroundSaves, type GroundSave } from "../lib/ground-saves.js";
 import { loadProfileTarget, resolveProfileScope } from "./signals.js";
 
@@ -95,6 +96,8 @@ const updateEntryBodySchema = z
       .max(MAX_ENTRY_BODY_LENGTH, `body must be <= ${MAX_ENTRY_BODY_LENGTH} characters`),
   })
   .strict();
+
+const metBodySchema = z.object({ act: z.enum(["seen", "opened"]) }).strict();
 
 // ---------------------------------------------------------------------------
 // Response shapes
@@ -690,6 +693,19 @@ export function createTopOfMindRoutes(
       return c.json({ entry }, 200);
     });
   };
+
+  /* THE LINE WAS ON SCREEN, OR WAS OPENED (docs/what-lands.md): the two
+     reactions nothing else keeps. Sent by the page after the line is up, so
+     opening home waits for nothing. The person's own session on their own
+     line only; anyone else is told nothing was kept. */
+  routes.post("/entries/:entryId/met", async (c) => {
+    const params = entryParamsSchema.safeParse(c.req.param());
+    const body = metBodySchema.safeParse(await c.req.json().catch(() => null));
+    if (!params.success || !body.success) return c.json({ error: "Invalid line report" }, 400);
+    const session = c.get("session");
+    if (session.profile.type !== "human" || session.keyScoped || session.guest) return c.json({ kept: false }, 200);
+    return c.json({ kept: await markHomeLine(getDatabase(), { profileId: session.profile.id, entryId: params.data.entryId, act: body.data.act }) }, 200);
+  });
 
   // Pin, dismiss, and restore are entry state rather than feedback: the
   // generator reads them on every pass, and carries them into the version it

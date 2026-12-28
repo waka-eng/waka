@@ -104,6 +104,7 @@ const REGISTER: Record<string, string> = {
   putPrincipleInCohort: "takePrincipleOutOfCohort",
   takePrincipleOutOfCohort: "putPrincipleInCohort",
   placeInCohort: "RULED: the way back is taking a save out of the cohort (DELETE /api/inspirations/:id/groups/:groupId), which works with the flag off like leaving; its press is in the cohort place (`CohortPlace`, task E4 of `the-week-comes-home`)",
+  reportLineMet: "RULED: not a choice the person makes: it notes once that home's line was on screen or was opened (docs/what-lands.md), nothing shown depends on it, and it goes with the line or the account",
   writeMomentNote: "RULED: writing the note again is its own way back (one note a talk; each write replaces the words), and the note is never material, so nothing downstream needs undoing",
   markNoteLines: "RULED: a mark makes an ordinary save, and its way back is that save's own delete in the archive; the note's words are untouched by a mark, so there is nothing in the note to undo",
   takeOutOfCohort: "RULED: the way back is putting it in again (placeInCohort), from the save page's In the cohort toggle; taking out never deletes the save",

@@ -64,6 +64,7 @@ import { getDb } from "./db.js";
 import { computeSignalConfidence, selectIndependentEvidence, type ConfidenceEvidence } from "./signal-lifecycle.js";
 import {loadSignalEvidence} from './review-evidence.js';
 import { heatShare, personalHalfLifeDays, readTrajectory } from './signal-trajectory.js';
+import { lineShape, recordHomeLineChoice, shadowChoice } from './line-landing.js';
 import { normalizeSupportedLocale } from "./locales.js";
 import {
   getDefaultModelProvider,
@@ -241,6 +242,8 @@ export interface TopOfMindRefreshDependencies {
   collision?: boolean;
   /** Tests only: how the candidate saves' vectors are read (defaults to `loadCollisionVectors`). */
   collisionVectors?: typeof loadCollisionVectors;
+  /** Tests only: how the other order is worked out (defaults to `shadowChoice`). */
+  shadowChoice?: typeof shadowChoice;
   /** Worker claim fence, inside the final transaction after input validation. */
   beforeCommit?: (tx: Pick<WakaTx, "select">) => Promise<void>;
   onPublished?: (tx: WakaTx, publication: { profileId: string; result: BackgroundJobResult }) => Promise<void>;
@@ -1892,7 +1895,8 @@ export async function refreshTopOfMindForProfile(
   let feedbackReasons: string[] = [];
   let lastDraft: TopOfMindSynthesisEntry[] = [];
   let emptyReply = false;
-  let harness: Omit<WrittenReading, 'result' | 'rejectedLeadKeys'> | null = null;
+  let harness: Omit<WrittenReading, 'result' | 'rejectedLeadKeys' | 'couldLead'> | null = null;
+  let couldLead: WrittenReading['couldLead'] = [];
 
   const applyWritten = (synthesis: TopOfMindSynthesisResult) => {
     generated = []; generationFailure = null; emptyReply = false;
@@ -2005,8 +2009,9 @@ export async function refreshTopOfMindForProfile(
           const mine = outcome.kept.filter(entry => !keptWording(entry));
           return { lead: mine[0] ?? null, reasons: outcome.reasons, written: mine };
         } });
-      const { result, rejectedLeadKeys: knownRejected, ...summary } = written;
+      const { result, rejectedLeadKeys: knownRejected, couldLead: cleared, ...summary } = written;
       harness = summary;
+      couldLead = cleared;
       rejectedLeadKeys = knownRejected;
       if (summary.chosen === 'abstained') {
         reportRejection('checks', 'candidate_invented_facts');
@@ -2129,6 +2134,24 @@ export async function refreshTopOfMindForProfile(
     // entries could be placed by their cited signals' vectors.
     distinctness: distinctness ? { board: boardMeasured, ...distinctness } : null }));
 
+  /* WHAT LANDS WITH THEM, IN SHADOW (docs/what-lands.md): the line their own
+     past reactions would have put first, worked out beside the one chosen
+     above and never read by it. Before the write lock, so nobody waits for
+     it, and a failure costs the record alone. */
+  const newLead = generated.find(entry => !keptWording(entry));
+  const homeLine = newLead && generationFailure === null ? await (async () => {
+    const shapeOf = (entry: TopOfMindSynthesisEntry) => lineShape({ type: entry.type, body: entry.body,
+      savedAt: savesFor(entry).flatMap(id => quality.materials?.get(id)?.createdAt ?? []) });
+    /* A retry, or a lead the reviewer refused, leaves a line nothing else was
+       weighed against: it is kept as the one candidate it was. */
+    const lines = couldLead[0]?.entry.body === newLead.body ? couldLead : [{ entry: newLead, score: null }];
+    return { body: newLead.body, choice: await (deps.shadowChoice ?? shadowChoice)(db, input.profileId,
+      lines.map(({ entry, score }) => ({ ...shapeOf(entry), score })), now) };
+  })().catch((error: unknown) => {
+    console.warn('[top-of-mind] shadow order unavailable', JSON.stringify({ error: error instanceof Error ? error.name : 'unknown' }));
+    return null;
+  }) : null;
+
   const written = await db.transaction(async (tx) => {
     await acquireTopOfMindArtifactLock(tx, { profileId: input.profileId });
     await assertGenerationRevision(tx, revision);
@@ -2189,6 +2212,22 @@ export async function refreshTopOfMindForProfile(
       now,
       materialAsOf,
     });
+
+    /* Only when the new line is what home says now: not behind one the person
+       kept, and not the words that stood there already. */
+    const says = entries.find(entry => entry.dismissedAt === null);
+    const saidBeforeThis = previous?.storedEntries.filter(entry => entry.dismissedAt === null).sort((a, b) => a.sortOrder - b.sortOrder)[0]?.body;
+    if (homeLine && says?.body === homeLine.body && saidBeforeThis !== homeLine.body) {
+      try {
+        await tx.transaction(async savepoint => {
+          const [entry] = await savepoint.select({ id: topOfMindEntries.id }).from(topOfMindEntries)
+            .where(and(eq(topOfMindEntries.topOfMindId, created.id), eq(topOfMindEntries.body, homeLine.body))).orderBy(asc(topOfMindEntries.sortOrder)).limit(1);
+          if (entry) await recordHomeLineChoice(savepoint, { profileId: input.profileId, topOfMindId: created.id, entryId: entry.id, choice: homeLine.choice });
+        });
+      } catch (error) {
+        console.warn('[top-of-mind] shadow order not kept', JSON.stringify({ error: error instanceof Error ? error.name : 'unknown' }));
+      }
+    }
 
     if (generationFailure === null) await deps.onPublished?.(tx, { profileId: input.profileId, result: { kind: "top_of_mind", topOfMindId: created.id,
       version: created.version, outcome: entries.length === 0 ? "empty" : reason === "no_change" ? "unchanged" : "changed" } });
