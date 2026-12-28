@@ -521,6 +521,25 @@ it('says the thought about a save made while an early guess stands, with a patte
   } finally { vi.mocked(listClaims).mockResolvedValue({ claims: [], more: false }); vi.mocked(fetchHunch).mockResolvedValue(null); }
 });
 
+/* The same day, rehearsed again: with no guess and only the pattern asked, every
+   save after the first pattern got "Saved" by the bar and its thought was never
+   said. The save is answered, and the question is one dot away. */
+it('says the thought about a save made while a pattern is being asked, and keeps the question a dot away', async () => {
+  const thought = 'A mended chair says someone stayed.';
+  vi.mocked(listClaims).mockResolvedValue({ claims: [{ id: 'c1', statement: 'Keeps returning to repair.', statementRevision: '1', status: 'emerging', evidenceCount: 1, contested: false, examples: [] }], more: false } as never);
+  vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'ready', outcome: null, link: null, thought, ask: null });
+  try {
+    world = await mountWorld(FACTS); await settle();
+    expect(bubble(), 'the pattern is not what is asked').toContain('Keeps returning to repair.');
+    await saveWords('Glued the chair myself.');
+    await settle(50, 6);
+    expect(bubble()).toBe(thought);
+    expect(vi.mocked(markReactionSaid).mock.calls.map(call => call[0])).toEqual(['new-save']);
+    await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-line-go')!.click()); await settle();
+    expect(bubble(), 'the question was lost to the save').toContain('Keeps returning to repair.');
+  } finally { vi.mocked(listClaims).mockResolvedValue({ claims: [], more: false }); }
+});
+
 /* 2026-12-28, founder, of a question with the same question reworded under it:
    "저걸 왜 눌러야 되는지 사실 감이 안 잡히거든". The row says what the press gives.
    REPLACED the same day (an audit of a student's first week): "their question is

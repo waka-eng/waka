@@ -81,11 +81,9 @@ export function HomeBar(props: {
       (2026-12-26). */
   onChat?: () => void;
   chatDisabled?: boolean;
-  /** "Saved", for a moment after a save lands; it takes the pull's place. */
-  saved?: boolean;
   /** A line that must outlast the bubble (day one import: what did not come
       in). It takes
-      the pull's place, before "Saved"; a press puts it away. `waiting`: saves
+      the pull's place; a press puts it away. `waiting`: saves
       on this device that have not reached the server: a still light, and why
       unless the creature is saying it. It stands until they have, and has
       nothing to press. */
@@ -119,7 +117,7 @@ export function HomeBar(props: {
       {...(props.dropping && !props.away ? { 'data-dropping': '' } : {})}
       {...(props.away ? { inert: '', 'aria-hidden': true } : {})}>
       {/* Stepped back under a page, nothing stands over it: no count, no
-          "Saved", no notice (founder: no count of saves while saving). */}
+          notice (founder: no count of saves while saving). */}
       {props.away ? null : props.notice ? (
         /* The words are a polite live region; the press over them is named
            for what it does (final review, 2026-11-27). */
@@ -127,8 +125,6 @@ export function HomeBar(props: {
           <span>{props.notice.waiting === 'light' ? <span className="sr-only">{props.notice.text}</span> : props.notice.text}</span>
           {props.notice.onDismiss ? <button type="button" className="waka-home-bar-notice-close" aria-label={say('worldClose')} onClick={props.notice.onDismiss} /> : null}
         </div>
-      ) : props.saved ? (
-        <p className="waka-home-bar-saved" role="status">{say('worldBubbleKept')}</p>
       ) : null}
       <div className="waka-home-bar-row">
         {/* SAVES | SAVE | TALK (navigation redesign, 2026-12-06: "love what u

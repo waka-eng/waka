@@ -110,6 +110,9 @@ it('in home\'s own file every cohort thing stands behind the seat, and only on t
   expect(home).toContain('if (storageScope && intent.profileId === storageScope.profileId) void placeChosenSave(storageScope, intent.draft, made.id)');
   expect(home.match(/placeChosenSave\(/g)?.length).toBe(1);
   expect(home).not.toContain('placeSaveInCohort');
+  /* and for someone with a seat, only them, the talks' page is fetched before a hall's network can go */
+  expect(home).toMatch(/if \(seated\) void import\(.\.\/Week.\)\.catch\(\(\) => undefined\); \}, \[seated\]\);/);
+  expect(home).toContain('const seated = Boolean(cohort.seat);');
   /* no redirect to the week is left anywhere a signed-in person passes */
   const gate = readFileSync(resolve(__dirname, '../src/components/RequireAuth.tsx'), 'utf8');
   expect(gate).not.toMatch(/Navigate to="\/week"/);

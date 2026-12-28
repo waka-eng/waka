@@ -196,3 +196,22 @@ it('a server in trouble is not called the network, and the note goes when it is 
     expect(server.puts, 'it goes on sending').toBe(1);
   } finally { vi.useRealTimers(); }
 });
+
+/* REHEARSED (2026-12-28): a line made public said nothing of it until the page
+   was opened again. The talk is told when a line has LANDED, never at the press. */
+it('says a line has landed, and whether it was made public, only once the server has it', async () => {
+  const landed: boolean[] = [];
+  const draw = async (inCohort: boolean) => { await act(async () => root.render(<MomentNote scope={scope} momentId="m-1" locale="ko-KR" inCohort={inCohort} onLanded={(is) => landed.push(is)} />)); await settle(); };
+  await draw(true);
+  await type('막차 놓친 사람이 the map을 제일 잘 안다');
+  server.up = false;
+  await press('mark');
+  expect(landed).toEqual([]);
+  server.up = true;
+  await act(async () => { window.dispatchEvent(new Event('online')); }); await settle();
+  expect(landed).toEqual([true]);
+  await draw(false);
+  await type('다른 줄 another line');
+  await press('mark');
+  expect(landed).toEqual([true, false]);
+});

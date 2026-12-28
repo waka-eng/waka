@@ -39,6 +39,7 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   readWeekReading: async () => { if (server.queued) { server.queued = false; server.reading = written(); } return server.reading; },
   askWeekReading: async () => {
     server.asks += 1;
+    if (server.outcome === 'offline') throw new TypeError('Failed to fetch');
     if (server.outcome === 'asked') server.queued = true;
     return { outcome: server.outcome, reading: server.reading };
   },
@@ -144,7 +145,7 @@ it('too few saves this week says so, and draws no reading', async () => {
   await open();
   await press('read-week');
   expect(line()).toBeUndefined();
-  expect(host.querySelector('[data-reading-wait]')?.textContent).toBe('조금만 더 저장하면 이번 주를 한 문장으로 정리해 줄게요.');
+  expect(host.querySelector('[data-reading-wait]')?.textContent).toBe('저장한 게 조금 모이면 이번 주를 한 문장으로 정리해 줄게요.');
 });
 
 it("ONE LINE AT A TIME: tonight's line stands first and alone, answered on its own; the week's is a dot away", async () => {
@@ -178,6 +179,15 @@ it('offers no reading while there are too few saves to write one', async () => {
   await act(async () => root.render(<WeekSaid profileId={scope.profileId} locale="ko-KR" cohortId="c-1" />));
   await settle();
   expect(host.querySelector('[data-act="read-week"]')).toBeNull();
-  expect(host.querySelector('[data-reading-wait]')?.textContent).toBe('조금만 더 저장하면 이번 주를 한 문장으로 정리해 줄게요.');
+  expect(host.querySelector('[data-reading-wait]')?.textContent).toBe('저장한 게 조금 모이면 이번 주를 한 문장으로 정리해 줄게요.');
   expect(server.asks).toBe(0);
+});
+
+/* Rehearsed with no network (2026-12-28): the press did nothing that could be seen. */
+it('a press that reaches nobody says so, and can be pressed again', async () => {
+  server.outcome = 'offline';
+  await open();
+  await press('read-week');
+  expect(host.querySelector('[data-reading-wait]')?.textContent).toBe('지금은 정리할 수 없어요. 조금 뒤에 다시 눌러 주세요.');
+  expect(host.querySelector('[data-act="read-week"]')).not.toBeNull();
 });

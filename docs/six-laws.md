@@ -4142,6 +4142,19 @@ forgets. Under a question on home it now means not today, on this device and for
 another question may be asked in its place, and the next day it may come back (`put-off.ts`).
 Leaving a question any other way still means nothing. Held by `put-off`.
 
+### Law 12, again: what is pressed must look pressed, and must answer (2026-12-28)
+
+Found by playing January 10 with five phones and an organizer's desk. The class:
+an act that does not look like one, or that answers with something untrue or
+with nothing. The console's acts were grey words beside grey labels. A link
+opened twice read its notice again. "Could not suggest, try again" stood where
+nobody was new to meet. The week's press did nothing with no network, and 강연
+with no network gave the browser's error page. A save made while a pattern was
+asked got one word and lost its thought. **Held by** `cohort-console`,
+`join-cohort`, `surface-boundary`, `week-said`, `cohort-place`, `moment-note`,
+`kept-bubble`, and the five-person walk in `january-five.db.test.ts`.
+**Look next** at any `catch` that sets a page back to rest without a word.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
