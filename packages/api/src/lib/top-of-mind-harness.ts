@@ -16,6 +16,7 @@ import type {
   TopOfMindSynthesisResult,
 } from './model-provider.js';
 import { readingWords, sameStem } from './top-of-mind-quality.js';
+import { asksOrOffers } from '../../../web/src/lib/line-asks.js';
 
 /** Candidate readings written per refresh before the judge chooses. */
 export const TOP_OF_MIND_CANDIDATES = 2;
@@ -156,9 +157,19 @@ export function readingLeadKey(entry: TopOfMindSynthesisEntry, savesFor: WriteRe
  * lead among them when it says something else. No call is added.
  */
 export const SCORED_LINES = 4;
-/** The other lines a reading may carry beside its lead. The best one passed
- * both judges 24 times in 28, the next best 10 in 14, the third 3 in 6. */
-export const READING_OTHER_LINES = 1;
+/** The other lines a reading may carry after its lead: the questions and
+ * claims that make the person think (founder, 2026-12-28; it was 1). Each has
+ * cleared the same floor in a call that is made anyway. */
+export const READING_OTHER_LINES = 2;
+/**
+ * THE FIRST LINE IS THEIR TOP OF MIND, SO IT STATES (founder, 2026-12-28:
+ * "확실히 질문이 아닌 top of mind가 있어야하고"). Among lines good enough to show,
+ * one that states leads before one that asks or offers. A preference, not a
+ * gate: when only a question is good enough it is still said, and home does
+ * not call it their top of mind (`asksOrOffers`).
+ */
+const asksLast = (a: TopOfMindSynthesisEntry, b: TopOfMindSynthesisEntry) => Number(asksOrOffers(a.body)) - Number(asksOrOffers(b.body));
+const LEAD_STATES = 'The first line is their top of mind and must state it: what their mind is on and what that turns on. Move the question or the offer to an entry of its own after it.';
 /** Whether two lines are about the same thing: nearly half of the shorter
  * one's own words are in the other. Two lines a person reads one after the
  * other must be two thoughts. */
@@ -211,7 +222,7 @@ export async function writeReading(options: WriteReadingOptions): Promise<Writte
   if (!written.length) throw (settled.find((row): row is PromiseRejectedResult => row.status === 'rejected')!.reason);
   const assess = (result: TopOfMindSynthesisResult): Viable | null => {
     const { lead, reasons, written: mine } = check(result);
-    return lead ? { result, lead, reasons, others: (mine ?? []).filter(entry => entry !== lead), key: readingLeadKey(lead, savesFor) } : null;
+    return lead ? { result, lead, reasons: asksOrOffers(lead.body) && !reasons.includes(LEAD_STATES) ? [...reasons, LEAD_STATES] : reasons, others: (mine ?? []).filter(entry => entry !== lead), key: readingLeadKey(lead, savesFor) } : null;
   };
   const byLead = new Map<string, Viable>();
   for (const result of written) {
@@ -235,10 +246,13 @@ export async function writeReading(options: WriteReadingOptions): Promise<Writte
     const mine = new Set([row.lead, ...row.others].map(entry => entry.body));
     const pool = [...cleared.values()].sort((a, b) => b.score - a.score);
     const own = cleared.get(row.key);
+    const rivals = new Set(viable.map(each => each.lead));
     const stood: Array<{ published: TopOfMindSynthesisResult; lead: (typeof pool)[number] }> = [];
-    for (const lead of own ? [own, ...pool.filter(line => line !== own)] : pool) {
+    for (const lead of (own ? [own, ...pool.filter(line => line !== own)] : pool).sort((a, b) => asksLast(a.entry, b.entry))) {
       const lines = [lead.entry];
-      for (const { entry } of pool) if (lines.length <= READING_OTHER_LINES && !lines.some(line => sameThought(line.body, entry.body))) lines.push(entry);
+      /* The questions and claims first: another draft's own top of mind, which
+         may be this one in other words, only fills a place they leave. */
+      for (const { entry } of [...pool].sort((a, b) => Number(rivals.has(a.entry) && !asksOrOffers(a.entry.body)) - Number(rivals.has(b.entry) && !asksOrOffers(b.entry.body)))) if (lines.length <= READING_OTHER_LINES && !lines.some(line => sameThought(line.body, entry.body))) lines.push(entry);
       const published = { ...result, entries: [...result.entries.filter(entry => !mine.has(entry.body)), ...lines] };
       if (check(published).lead?.body === lead.entry.body) stood.push({ published, lead });
     }
@@ -295,7 +309,7 @@ export async function writeReading(options: WriteReadingOptions): Promise<Writte
       const candidate = rows[verdict.index]!;
       return rejectedLeadKeys.has(candidate.key) ? [] : [{ candidate, verdict,
         score: lineTotal(verdict.scores) }];
-    }).sort((a, b) => Number(clearsFloor(b.verdict)) - Number(clearsFloor(a.verdict)) || b.score - a.score || a.verdict.index - b.verdict.index);
+    }).sort((a, b) => Number(clearsFloor(b.verdict)) - Number(clearsFloor(a.verdict)) || asksLast(a.candidate.lead, b.candidate.lead) || b.score - a.score || a.verdict.index - b.verdict.index);
   };
   let ranked;
   try {

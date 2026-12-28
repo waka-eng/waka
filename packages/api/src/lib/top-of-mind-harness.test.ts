@@ -41,7 +41,28 @@ describe('the lines beside the lead', () => {
     const reading = await run;
     expect(judged).toHaveBeenCalledOnce();
     expect(judged.mock.calls[0]![0].candidates).toHaveLength(4);
-    expect(reading.result.entries.map(row => row.body)).toEqual([kept.body, 'Mina could test the bakery menu.', 'Grandfather never heard your violin.']);
+    expect(reading.result.entries.map(row => row.body)).toEqual([kept.body, 'Mina could test the bakery menu.', 'Runners sleep badly before races.', 'Grandfather never heard your violin.']);
+  });
+  /* "top of mind는 확실히 질문이 아닌 top of mind가 있어야하고" (founder, 2026-12-28). */
+  const say = (lines: Record<string, string[]>, judge: (body: string) => TopOfMindJudgeResult['candidates'][number]) => {
+    const asked = vi.fn(async (request: TopOfMindSynthesisInput) => ({ entries: lines[request.revision ? 'revised' : request.angle!]!.map(entry) }));
+    return { asked, run: writeReading({ provider: { synthesizeTopOfMind: asked, judgeTopOfMindCandidates: async request => ({ candidates: request.candidates.map((row, index) => ({ ...judge(row.body), index })) }) },
+      input, check: result => ({ lead: result.entries[0] ?? null, reasons: [], written: result.entries }), savesFor, budget: new ReadingCallBudget(), priorReadingVisible: false, publicationReserve: 3 }) };
+  };
+  it('leads with a line that states before a better one that asks, and says the question after it', async () => {
+    const { asked, run } = say({ cross_context: ['What if Mina tested the bakery menu?'], tension: ['Grandfather never heard your violin.'] }, body => verdict(0, body.startsWith('What') ? 5 : 3));
+    expect((await run).result.entries.map(row => row.body)).toEqual(['Grandfather never heard your violin.', 'What if Mina tested the bakery menu?']);
+    expect(asked, 'a stated lead was sent back to be rewritten').toHaveBeenCalledTimes(2);
+  });
+  it('says the question and the claim, not the other draft\'s top of mind, when all of them are good', async () => {
+    const { run } = say({ cross_context: ['Mina could test the bakery menu.', 'What would you cook for grandfather?'], tension: ['The bakery turns on who tastes it first.', 'Paint fades before leases end.'] }, body => verdict(0, body.startsWith('The bakery') ? 4 : body.startsWith('Mina') ? 5 : 3));
+    expect((await run).result.entries.map(row => row.body)).toEqual(['Mina could test the bakery menu.', 'What would you cook for grandfather?', 'Paint fades before leases end.']);
+  });
+  it('asks once for a stated lead when every draft asks, and still says the question when that is all there is', async () => {
+    const { asked, run } = say({ cross_context: ['What if Mina tested the bakery menu?'], tension: ['How about playing for grandfather?'], revised: ['Paint fades before leases end.'] }, body => verdict(0, body.startsWith('Paint') ? 2 : 4));
+    const reading = await run;
+    expect(asked.mock.calls.at(-1)![0].revision!.reasons.join(' ')).toMatch(/top of mind and must state it/);
+    expect(reading.result.entries[0]!.body).toBe('What if Mina tested the bakery menu?');
   });
   it('never publishes a line that invents a fact, whatever it scored', async () => {
     const reading = await written(body => verdict(0, body.startsWith('Mina') ? 5 : 4, [], body.startsWith('Grandfather'))).run;

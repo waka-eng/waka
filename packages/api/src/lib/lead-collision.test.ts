@@ -146,7 +146,7 @@ describe("the writer's instruction", () => {
 
   it('keeps each draft angle its own place to look, pair or none', () => {
     for (const angle of ['tension', 'cross_context'] as const) {
-      const look = (text: string) => text.split('\n\n').find(part => part.startsWith("For this draft's lead"));
+      const look = (text: string) => text.split('\n\n').find(part => part.startsWith('For this draft, look first'));
       expect(look(prompt({ ...input, collision, angle }))).toBe(look(prompt({ ...input, angle })));
       expect(look(prompt({ ...input, angle }))).toBeTruthy();
     }

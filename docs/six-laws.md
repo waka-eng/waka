@@ -3597,6 +3597,15 @@ next only when it had a drawing; a written thought asks too, in the words home u
 Principles is the three lights in the middle, not a word under the "<". Held by
 `back-at-a-desk`, `waka-beside-what-it-says`, `became-beside-words` and `leaving-a-search`.
 
+**2026-12-28, the top of mind states, then asks and claims.** The founder: "top of mind는
+확실히 질문이 아닌 top of mind가 있어야하고, 그 뒤에는 이런저런 thought provoking questions and
+claims 있으면 좋을 듯". **Law 10, written and never read:** the writer was told to put a
+claim second and a question third, and only the second is scored, so no question could reach
+home. One draft now puts its question second, the other its claim. The examples taught one
+sentence ("not this, it turns on that"), and five leads in six copied it; they no longer do.
+Numbers, all from stand-ins: `docs/goals/lines-worth-reading.md`. Held by
+`personal-synthesis-policy`.
+
 **2026-12-28, every page waited for one answer before asking the next question
 (the same complaint as the slow chat; found by counting trips on a slow
 wire).** The server and its database are far apart, and home, the list, one

@@ -396,3 +396,54 @@ writers, not the production models.
   earlier save is still shown under it.
 - One unreadable row no longer voids a whole score sheet; its line simply has no verdict.
 - "~으니까" is plain Korean and allowed; only the formal ㅂ니까 is refused.
+
+## The top of mind states, then a question and a claim (2026-12-28)
+
+The founder: "top of mind는 확실히 질문이 아닌 top of mind가 있어야하고, 그 뒤에는 이런저런 thought
+provoking questions and claims 있으면 좋을 듯."
+
+**Weaker evidence than the rounds above.** One stand-in wrote the lines, scored them by the
+candidate judge's instruction in a separate pass, and changed the instruction between rounds.
+It knew which round it was scoring and there was no second judge. No production model was
+called. First drafts, one a person, the two places to look taking turns. All people invented,
+new each round, and each round's people were written before the wording they tested. A line
+passes with 3 or more on all six criteria, read once, nothing invented.
+
+| | People | Lead passes | Question and claim pass | All three pass | Leads built as "not this but that" or "it comes down to" | Refused or flagged by the code checks |
+| --- | --- | --- | --- | --- | --- | --- |
+| Round 1, the first wording | 10 | 5/10 | 7/20 | 1/10 | 6/10 | 5/30 |
+| Round 2 | 6 | 6/6 | 8/12 | 3/6 | 5/6 | 1/18 |
+| Round 3, what ships (thin and mundane accounts) | 6 | 5/6 | 8/12 | 2/6 | 2/6 | 0/18 |
+
+Six people a round cannot tell 5/6 from 6/6. Read it as: leads better than round 1, the
+lines after them better but a third still fail.
+
+**What failed in round 1.** Leads: two facts set against each other with nothing said about
+what follows (2), a reason that did not lead to the thought (2), a pointer to something
+unnamed (1). Lines after: they leaned on words from the lead ("그 자리", "this"), stacked an
+"if" on another "if", or offered a reason that did not hold.
+
+**What changed.** The lead starts from what is still open, newest first, and looks in other
+saves for what it turns on. The bold thought moved to the entries after it. Each entry is
+read on its own and holds one idea. After round 2, the examples and one rule turned away from
+the "not this, it turns on that" sentence.
+
+**A fault found on the way.** Only a draft's lead and second entry are scored, and the
+question was asked for third, so it could never be shown. One draft now writes its question
+second, the other its claim.
+
+Before and after, invented people, not the same ones:
+
+- Lead, before: "손이 느린 게 걱정이지만, 환자들이 기억하는 간호사는 빠른 사람보다 이름을 아는 사람이에요."
+  (nobody's saves say what patients remember, and nothing follows). After: "내년 회장은 투표
+  공지로는 안 나올지도 몰라요. 올해도 할 사람이 없어서 맡은 거였고, 공지엔 둘만 답했으니까요."
+- Lead, before: "You keep feeling the groups here are already closed, but the last time
+  someone opened one, you said you don't climb." After: "Ripping out sleeve 2 is really a
+  question about time: you want Grandpa to wear the sweater, and he sleeps most afternoons now."
+- Claim, before: "빨리 다녀오는 것보다 3월 공연을 같이 하고 가는 게 그 자리를 더 오래 지켜 줄지도
+  몰라요." After: "언니는 말이 돼야 간다지만, 일본어는 가야 늘지도 몰라요."
+
+**Still open.** The production writer. A person whose saves hold nothing undecided: the one
+lead that failed in round 3 only gave their feeling back. In the code, the losing draft's lead
+can take one of the two places after the lead, and when neither lead clears the bar a claim
+can lead and be called the top of mind.
