@@ -1030,6 +1030,13 @@
       "when": 1798487181484,
       "tag": "0146_attachment_small_picture",
       "breakpoints": true
+    },
+    {
+      "idx": 147,
+      "version": "7",
+      "when": 1798487241484,
+      "tag": "0147_small_picture_is_not_material",
+      "breakpoints": true
     }
   ]
 }

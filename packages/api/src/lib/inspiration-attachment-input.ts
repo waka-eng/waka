@@ -71,6 +71,8 @@ const name = z.string().trim().max(255).optional();
 /** THE PICTURE, SMALL (0146), as the browser made it: a JPEG and nothing else,
     by its first bytes too, and small enough to stand on the row. */
 export const SMALL_PICTURE_MAX = 24_000;
+/** A picture lighter than this is its own small one. `WORTH_IT` in the browser. */
+export const SMALL_PICTURE_WORTH_IT = 40_000;
 export const smallPictureSchema = z.string().max(SMALL_PICTURE_MAX).regex(/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/, 'Not a small JPEG');
 export const inspirationAttachmentInputSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('link'), url: z.string().trim().url().max(2048).refine((value) => /^https?:\/\//i.test(value), 'Use an HTTP or HTTPS link'), name }).strict(),
