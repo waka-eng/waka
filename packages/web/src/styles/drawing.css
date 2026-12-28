@@ -46,6 +46,18 @@ button.waka-drawing-thing:focus-visible, .waka-drawing-ask:focus-visible { outli
 /* Pressable, it is the outline every next question stands in (`--ask-ring`). */
 button.waka-drawing-ask { box-sizing: border-box; min-height: var(--sp-44); padding: var(--ask-pad); border: 0; border-radius: var(--save-card-r); background: none; box-shadow: var(--ask-ring); color: var(--ink); font-family: inherit; cursor: pointer; }
 
+/* A PHONE ON ITS SIDE: the drawing on the left, what it says and asks beside
+   it. MEASURED at 844x390 (390x664 upright is untouched): one over the other
+   they were 280px tall in the 230 a chat has there, so its last word stood
+   under the question. */
+@media (max-height: 500px) and (min-width: 600px) {
+  .waka-drawing:has(> .waka-drawing-says) { grid-template-columns: minmax(0, 1fr) minmax(0, 13rem); column-gap: var(--sp-16); align-content: center; }
+  .waka-drawing > .waka-drawing-space { grid-row: 1 / span 2; }
+  .waka-drawing > :is(.waka-drawing-says, .waka-drawing-ask) { grid-column: 2; }
+  .waka-drawing > .waka-drawing-says { align-self: end; }
+  .waka-drawing > .waka-drawing-says:last-child { grid-row: 1 / span 2; align-self: center; }
+}
+
 /* IT DRAWS ITSELF ONCE, in the order it should be thought: about a second and
    a half in all, one easing, then it stands. */
 @media (prefers-reduced-motion: no-preference) {

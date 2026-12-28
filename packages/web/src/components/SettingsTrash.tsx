@@ -83,14 +83,6 @@ export function TrashGroups({ locale, profileId, trash, onRestored, onOpen }: {
         /* A picture is named as what it is, never by its file's name (TRASH-01, 2026-12-27). */
         const words = item.text.trim() || (item.hadPhoto ? attachmentLabel(locale, "image") : item.attachmentName?.trim() || say("worldDeletedAttachmentOnly"));
         const open = asked === item.id;
-        if (open && forGood) return (
-          <SettingsAsk key={item.id} refQuestion={question} busy={busy} question={say("worldDeletedForgetSure")}
-            quiet={say("worldCancel")} onQuiet={() => setForGood(false)}
-            act={say("worldDelete")} onAct={() => void act(item.id, async () => {
-              await forgetDeletedInspiration(item.id, where);
-              clips.drop(item.id, profileId ?? null);
-            }, "worldDeleteFailed")} />
-        );
         return (
           <div key={item.id} className="waka-settings-opens">
             {/* The row shows the first of the words; opened, all of them. A second press puts it back. */}
@@ -98,7 +90,15 @@ export function TrashGroups({ locale, profileId, trash, onRestored, onOpen }: {
               onClick={() => { setAsked(open ? null : item.id); setForGood(false); setTrouble(null); }}>
               <span className={open ? "waka-settings-whole" : "waka-settings-one-line"} lang={textLang(words)}>{words}</span>
             </button>
-            {open ? <>
+            {/* ASKED UNDER THE WORDS IT IS ABOUT (2026-12-28): the question
+                took their place, so the one act nothing brings back was
+                agreed to without seeing what it would delete. */}
+            {open && forGood ? <SettingsAsk refQuestion={question} busy={busy} question={say("worldDeletedForgetSure")}
+              quiet={say("worldCancel")} onQuiet={() => setForGood(false)}
+              act={say("worldDelete")} onAct={() => void act(item.id, async () => {
+                await forgetDeletedInspiration(item.id, where);
+                clips.drop(item.id, profileId ?? null);
+              }, "worldDeleteFailed")} /> : open ? <>
               {/* Legacy copies predate attachment retention. */}
               {item.hadPhoto && !item.attachmentCount ? <p className="waka-settings-note waka-settings-small">{say("worldDeletedAttachmentsGone")}</p> : null}
               <div className="waka-settings-row waka-settings-pair">
