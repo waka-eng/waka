@@ -108,6 +108,7 @@ import { isEditableTarget } from "../lib/surface-input";
 import { plainListText } from "../lib/pasted-list";
 import { profileStorageKey, readProfileText, writeProfileText, type ProfileStorageScope } from "../lib/profile-storage";
 import { dropOldTyped, keepTyped, readTyped, typedOfSave } from "../lib/typed-answers";
+import { lineBeingAnswered } from "../lib/line-being-answered";
 import { dropConversationDrafts, leftUnsent } from "../lib/conversation-drafts";
 import { useTopOfMindRefresh } from "../lib/use-top-of-mind-refresh";
 import { useProfileListViews } from '../lib/list-view-state';
@@ -139,7 +140,7 @@ import { ReviewEvidence } from '../components/ReviewEvidence';
 import type { ApiSignalReviewEvidence } from '../lib/api/signals';
 import { InspirationAttachments } from '../components/InspirationAttachments';
 import { loadInspirationDraft, type InspirationDraftMedia } from '../lib/inspiration-draft-store';
-import { answerSaveReaction, correctSaveReaction, fetchSaveDrawing, fetchSaveReaction, fetchUnsaidReaction, markLinkOpened, markReactionSaid, type CloseSave } from '../lib/api';
+import { answerSaveReaction, correctSaveReaction, fetchUnsaidReaction, markLinkOpened, markReactionSaid, type CloseSave } from '../lib/api';
 import { IntroductionBubble, IntroductionChat, IntroductionPreview, IntroductionScene, introOnHome } from '../components/IntroductionVisit';
 import { useIntroductions } from '../lib/introductions';
 import { answerHunch, fetchHunch, type ApiHunch } from '../lib/api';
@@ -2402,10 +2403,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
       /* WHAT WAKA SAID OF AN INSPIRATION, the same: the device keeps no sentence,
          so the one they were answering is read again. Gone, or put right since,
          the words have nothing to answer. */
-      const { about, of, id, text } = ofSave;
-      const says = of === 'drawn' ? fetchSaveDrawing(id).then(look => look.phase === 'ready' ? look.drawing.sentence : null)
-        : fetchSaveReaction(id, { profile: storageScope?.profileId }).then(read => read.phase !== 'ready' || read.old ? null : (of === 'pair' ? null : read.thought) ?? read.link?.why ?? null);
-      void says.then(line => {
+      const { about, id, text } = ofSave;
+      void lineBeingAnswered(ofSave, storageScope?.profileId).then(line => {
         if (!line) keepTyped(storageScope, about, null);
         else setNotQuite(was => was ?? { entryId: id, save: id, about, old: line, phase: 'asking', typed: text });
       }).catch(() => { /* not read this time: the act on its page still gives them back */ });
