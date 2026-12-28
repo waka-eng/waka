@@ -75,7 +75,7 @@ export async function loadSaveDrawingInput(db: Db, profileId: string, inspiratio
   ];
   const known: DrawingKnown[] = offered.map((row, at) => ({ n: at + 1, ...row }));
   const voice = saveVoice(save), locale = drawingLocale(voice, isSupportedLocale(profile.locale) ? profile.locale : 'en-US');
-  const input: SaveDrawingInput = { locale, material: renderSaveMaterial(save, SAVE_DRAWING_MATERIAL_CHARS), known: known.map(row => ({ n: row.n, kind: row.kind, words: row.ground })) };
+  const input: SaveDrawingInput = { preferredLocale: locale, material: renderSaveMaterial(save, SAVE_DRAWING_MATERIAL_CHARS), known: known.map(row => ({ n: row.n, kind: row.kind, words: row.ground })) };
   return { input, materials, context: { ground, voice, locale, known } };
 }
 

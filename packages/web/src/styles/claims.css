@@ -2288,7 +2288,8 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
    where the field grows with its words: an older browser without
    `field-sizing` keeps the floor rather than a two-row box that scrolls. */
 @supports (field-sizing: content) {
-  .waka-over--note:has(.waka-became) .waka-note-page { min-height: 0; }
+  /* and it never shrinks for what follows: a tall drawing cut the save's second line in half */
+  .waka-over--note:has(.waka-became) .waka-note-page { min-height: 0; flex-shrink: 0; }
 }
 /* Who else kept this (task D3): each classmate's name in their own light. */
 .waka-who-else { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-6) var(--sp-16); }

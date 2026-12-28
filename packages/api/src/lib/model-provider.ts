@@ -838,7 +838,7 @@ export interface ConversationOpenerResult {question:string;details:Array<{saveNu
 
 /** What one drawing is written from (`save-drawings.ts`): the save, and the few things of theirs it may be woven with. */
 export interface SaveDrawingInput {
-  locale: 'en-US' | 'ko-KR';
+  preferredLocale: 'en-US' | 'ko-KR';
   material: string;
   known: Array<{ n: number; kind: 'inspiration' | 'line' | 'principle'; words: string }>;
   /** Why a first answer was not used (`DrawingRefusal`). */

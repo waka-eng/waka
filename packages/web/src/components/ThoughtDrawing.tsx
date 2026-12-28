@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { DrawingSource, DrawingSpec } from '../lib/drawing-spec';
 import { DRAWING_MAX_WIDTH, layDrawing, type DrawingForm } from '../lib/drawing-layout';
 import { drawingInWords } from '../lib/drawing-words';
@@ -30,9 +30,10 @@ export interface DrawnFrom { thing: string; kind: DrawingSource; id: string; /**
  *
  * It draws itself once, in the order it should be thought, then stands.
  */
-export function ThoughtDrawing({ spec, from, sentence, question, first, onOpen, onAsk }: {
+export function ThoughtDrawing({ spec, from, sentence, question, first, onSeen, onOpen, onAsk }: {
   spec: DrawingSpec; from: readonly DrawnFrom[]; sentence: string; question: string | null;
   /** True the first time this person sees it. */ first: boolean;
+  /** It has come into view for the first time, so it has begun to draw itself. */ onSeen?: () => void;
   onOpen?: (from: DrawnFrom) => void; onAsk?: () => void;
 }) {
   const box = useRef<HTMLDivElement>(null), [width, setWidth] = useState(342), [draws] = useState(first);
@@ -43,13 +44,23 @@ export function ThoughtDrawing({ spec, from, sentence, question, first, onOpen, 
     if (typeof ResizeObserver === 'undefined') return;
     const watch = new ResizeObserver(read); watch.observe(at); return () => watch.disconnect();
   }, []);
+  /* Drawn when it is SEEN, not when it is mounted: under a long inspiration it
+     waits, its space already held, until enough of it is on the screen and clear of the bar. */
+  const [seen, setSeen] = useState(false), tell = useRef(onSeen); tell.current = onSeen;
+  useEffect(() => {
+    if (!draws || seen) return;
+    const begin = () => { setSeen(true); tell.current?.(); };
+    if (typeof IntersectionObserver === 'undefined') { begin(); return; }
+    const watch = new IntersectionObserver(rows => { if (rows.some(row => row.isIntersecting)) { watch.disconnect(); begin(); } }, { threshold: 0.4, rootMargin: '0px 0px -96px 0px' });
+    if (box.current) watch.observe(box.current); return () => watch.disconnect();
+  }, [draws, seen]);
   const korean = textLang(sentence) === 'ko', sources = useMemo(() => new Map(from.map(row => [row.thing, row])), [from]);
   const drawing = useMemo(() => layDrawing(spec, new Map<string, DrawingForm>(from.map(row => [row.thing, row.kind])), width, t(korean ? 'ko-KR' : 'en-US', 'drawingNow')), [spec, from, width, korean]);
   if (!drawing) return null;
   const after = (step: number, late = 0) => ({ '--at': ((step + late) / Math.max(1, drawing.steps)).toFixed(3) }) as CSSProperties;
   const px = (value: number) => `${Math.round(value * 10) / 10}px`;
   return (
-    <figure className="waka-drawing" data-draws={draws ? '' : undefined} lang={textLang(sentence)}>
+    <figure className="waka-drawing" data-draws={draws ? (seen ? '' : 'waits') : undefined} lang={textLang(sentence)}>
       <div className="waka-drawing-space" ref={box}>
         <div className="waka-drawing-field" role="group" aria-label={drawingInWords(spec, korean)} style={{ width: px(drawing.width), height: px(drawing.height) }}>
           <svg aria-hidden="true" focusable="false" viewBox={`0 0 ${drawing.width} ${drawing.height}`} width={drawing.width} height={drawing.height}>

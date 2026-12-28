@@ -42,7 +42,7 @@ button.waka-drawing-thing:focus-visible, .waka-drawing-ask:focus-visible { outli
 .waka-drawing-end { position: absolute; color: var(--ink-label); font-size: 12.5px; line-height: 17px; text-align: center; white-space: nowrap; }
 
 .waka-drawing-says { max-width: 34ch; color: var(--moon-ink); font-size: var(--t-page-body); line-height: 1.5; text-align: center; text-wrap: balance; word-break: keep-all; }
-.waka-drawing-ask { max-width: 36ch; min-height: var(--sp-44); margin: calc(-1 * var(--sp-8)) 0 0; padding: var(--sp-8) var(--sp-12); border: 0; border-radius: var(--r-pill); background: none; color: var(--moon-muted); font: inherit; font-size: var(--t-ui); line-height: 1.45; text-align: center; text-wrap: balance; word-break: keep-all; }
+.waka-drawing-ask { max-width: 36ch; min-height: var(--sp-44); margin: calc(-1 * var(--sp-8)) 0 0; padding: var(--sp-8) var(--sp-12); border: 0; border-radius: var(--r-pill); background: none; color: color-mix(in srgb, var(--moon-ink) 82%, transparent); font: inherit; font-size: var(--t-ui); line-height: 1.45; text-align: center; text-wrap: balance; word-break: keep-all; }
 button.waka-drawing-ask { cursor: pointer; }
 
 /* IT DRAWS ITSELF ONCE, in the order it should be thought: about a second and
@@ -50,6 +50,7 @@ button.waka-drawing-ask { cursor: pointer; }
 @media (prefers-reduced-motion: no-preference) {
   .waka-drawing[data-draws] :is(.waka-drawing-thing, .waka-drawing-dot, .waka-drawing-shape, .waka-drawing-lens, .waka-drawing-line[data-dotted], .waka-drawing-head) { animation: waka-drawing-comes 420ms var(--ease-settle) calc(var(--at, 0) * 900ms) both; }
   .waka-drawing[data-draws] .waka-drawing-line:not([data-dotted]) > path:not(.waka-drawing-head) { stroke-dasharray: 1; animation: waka-drawing-runs 420ms var(--ease-settle) calc(var(--at, 0) * 900ms) both; }
+  .waka-drawing[data-draws='waits'], .waka-drawing[data-draws='waits'] * { animation-play-state: paused !important; }
   .waka-drawing[data-draws] :is(.waka-drawing-says, .waka-drawing-ask) { animation: waka-drawing-comes 420ms var(--ease-settle) 1080ms both; }
 }
 @keyframes waka-drawing-comes { from { opacity: 0; } }
