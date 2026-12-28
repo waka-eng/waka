@@ -3413,6 +3413,41 @@ linked" (2026-12-26), for a person's first three only. "The queue's place for a
 new account ends with onboarding" (2026-12-06). Held by `kept-bubble.test.tsx`,
 `empty-home-asks.test.tsx`, `first-day.db.test.ts` and `queue-fairness.db.test.ts`.
 
+**2026-12-28, every screen looked at as a stranger (found by looking).** *Law 5
+(one material), of what can be pressed.* The founder: "simple design is best",
+"every text and component must earn its place, consistent across the entire
+experience", and of hidden gestures, "no user would know". A question of
+WAKA's stood in three looks: a line of words under a hairline in the bubbles, a
+line of words alone under a drawing, an outline in a chat. Two of the three
+read as another sentence. The class: **words that can be pressed and words that
+can only be read look the same.** Now one outline, `--ask-ring`, on every one:
+home, the moment after a save, a pair, an early guess, a principle's answers,
+the week, a drawing, a chat, an empty page's one step. A filled card is only
+ever something the person saved. Compared on real screens at 390x664: this
+outline; a small chat glyph before the words, which drifted from a question of
+two lines and still read as a sentence; and a soft fill, which read as a saved
+card. The line is drawn 36px tall inside a 44px target, so no bubble grew.
+REPLACED: the bubble's acts in one row under a hairline with rules between them
+(2026-10-15, "i like this the most"), and "rather than put it in a button"
+(2026-10-12). Both were about a bubble with one act on one screen; the same act
+now stands in nine places. Held by `bubble-spec.test.ts`.
+Also the same walk. In the moment after a save the question stood for half a
+second under an empty bubble; it comes with the thought. WAKA's line on an
+opened inspiration stood at the edge in the size of their own words, as their
+next paragraph; it is centred, as the drawing's sentence is. On a phone on its
+side: the words written and the words opened keep the bar's column, a new
+chat's questions stand side by side clear of WAKA, and a page shared in is
+named once, so its first words are on the screen. On a desk a new chat's bubble
+no longer touches WAKA's head.
+**Left on purpose:** a wrong turn's "Try again", a sheet's Save, and settings'
+rows keep their own looks: they are controls, not something WAKA said.
+
+**2026-12-28, what WAKA made of an inspiration waited its turn (law 8, a press
+answers at once).** Its thought, its drawing and what it connects to were asked
+for only after the full words had come back. They are asked for with the press,
+in parallel, and shown only once the words stand, so nothing moves under the
+reader. Held by `became-beside-words.test.tsx`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
