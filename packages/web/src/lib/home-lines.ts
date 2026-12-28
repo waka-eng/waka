@@ -19,7 +19,9 @@
  * AND A DAY OPENS ON ONE THEY HAVE NOT JUST READ (2026-12-29). With no new save the
  * reading stands, and home said its one sentence every day of a month. So once every
  * line that states was read on an earlier day, all of the above take turns: one never
- * read, then the one read longest ago. The day decides, and nothing within it.
+ * read, then the one read longest ago. The day decides, and nothing within it. What they
+ * put right counts as read from the start, and stands first for one day all the same: a
+ * reading written on their answer can land over it before it ever stood.
  */
 import type { ApiStates } from './api/top-of-mind';
 import type { Entry } from './data';
@@ -64,7 +66,8 @@ export function homeLines(entries: readonly Entry[] | null, read?: (body: string
   const also = order.flatMap(row => (row.also ?? []).flatMap(one => said(row, one) ?? [])), right = [...instead, ...also].filter(row => row.old);
   const can = [...stated, ...right, ...instead, ...also]
     .filter((row, at, all) => all.findIndex(one => sameWords(one.body, row.body)) === at);
-  const when = new Map(can.map(row => [row, read?.(row.body) ?? '']));
+  /* Their own words are no news to them, and still have a day of standing here before they wait their turn. */
+  const when = new Map(can.map(row => { const on = read?.(row.body) ?? ''; return [row, row.old && on.endsWith(' ') ? '' : on]; }));
   const first: Entry = (stated[0]?.pinned ? stated[0] : [...can].sort((a, b) => when.get(a)! < when.get(b)! ? -1 : when.get(a)! > when.get(b)! ? 1 : 0)[0])
     ?? { ...order[0]!, id: NOTHING_STATED, from: 'nothing', body: '', belief: null, prompt: null, locked: false, pinned: false, citedSignals: [], groundSaves: [], asks: [], chatId: null };
   const behind: Entry[] = [], most = first.from ? BEHIND + 1 : BEHIND;

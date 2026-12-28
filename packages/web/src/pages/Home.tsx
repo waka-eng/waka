@@ -26,7 +26,7 @@ import { otherWords } from '../lib/other-words';
 import { useLineMet, whenInFront } from '../lib/line-met';
 import { dayKey } from '../lib/archive-days';
 import { useAllRead } from '../lib/all-read';
-import { keepRead, useLineRead } from '../lib/lines-read';
+import { keepRead, stoodToday, useLineRead } from '../lib/lines-read';
 import { withoutRefused } from '../lib/just-refused';
 import { isTheSameSentence } from '../lib/same-thought';
 import { LEAD_AWAY_MS, useHeldReading, useLeadGlow } from '../lib/held-lead';
@@ -1781,10 +1781,12 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const [reviewLoadFailed,setReviewLoadFailed]=useState(false);
   const [claimsWaiting, setClaimQueue] = useState<ApiClaim[]>([]);
   /* What home says as their top of mind is not also asked about behind it: the same sentence twice, one of them
-     doubted. Any of its lines, and by its words: a line can say a pattern without being it. */
+     doubted. Any of its lines, and by its words: a line can say a pattern without being it. Nor what stood first
+     earlier today, when an answer of theirs brought a new line in its place. */
   const claimQueue = useMemo(() => { if (atWall.kind !== 'self' || !lead) return claimsWaiting;
     const said = [lead, ...linesBehind].flatMap(row => row.old ? [row.body, row.old] : [row.body]);
-    return claimsWaiting.filter(claim => claim.id !== lead.id && !isTheSameSentence(claim.statement, said)); }, [claimsWaiting, lead, linesBehind, atWall.kind]);
+    const stood = stoodToday(storageScope?.profileId ?? '');
+    return claimsWaiting.filter(claim => claim.id !== lead.id && !stood(claim.statement) && !isTheSameSentence(claim.statement, said)); }, [claimsWaiting, lead, linesBehind, atWall.kind, storageScope?.profileId]);
   const claimQueueRef = useRef(claimQueue); claimQueueRef.current = claimQueue;
   /**
    * WHAT A COLLECTOR PICKED FROM YOUR DAY, WAITING TO BE KEPT OR LET GO.
@@ -2325,7 +2327,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     setNotQuite({ ...asked, unsent: undefined, typed: undefined, phase: 'thinking' });
     void orStalled(createFeedback({ targetType: asked.signal ? 'signal' : 'top_of_mind_entry', targetId: asked.entryId, value: 'partly', correctionText: text })).then(() => {
       keepTyped(storageScope, `line:${asked.entryId}`, null);
-      /* Their own words are not a line they have yet to read: they stand today, and take turns after. */
+      /* Their own words are not a line they have yet to read: they stand for a day (`homeLines`), and take turns after. */
       if (storageScope) keepRead(storageScope.profileId, text);
       if (!notQuiteRef.current) return;
       /* Ask for the latest reading, not the version on screen. */

@@ -4117,8 +4117,10 @@ open on it; "the same sentence" is one rule, for home and the server (`isTheSame
 and it knows that "찾고 있다" and "찾고 있어요" are one; and a no takes the sentence off home at
 the press, before anything is read again. On a later day, when home takes turns among what
 is true of them, their words come before a pattern or an earlier line, with a reading that states
-or without; they wrote them, so they are no news the day after; and nothing that takes a turn is
-a sentence they refused or put right. Held by `held-lead`, `just-refused`, `top-of-mind-first`,
+or without; they have one day of standing there even when a new reading
+landed over them first, and then take turns; and nothing that takes a turn is
+a sentence they refused or put right. Nor is a pattern that stood first in the morning asked about
+in the afternoon, when an answer brought a new line. Held by `held-lead`, `just-refused`, `top-of-mind-first`,
 `reading-details`, `principle-question-home`, `home-line-held`, `earlier-statement.db` and
 `person-answers.db`.
 

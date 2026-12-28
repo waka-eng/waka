@@ -41,7 +41,13 @@ export function readBefore(scope: string, day: string): (body: string) => string
   return body => { const mark = lineMark(body), on = read!.get(mark); return on ? `${on} ${led!.get(mark) ?? ''}` : null; };
 }
 
-/** What they wrote themselves is read as they write it (`Not quite`): it stands today, and is no news tomorrow. */
+/** Whether these words stood first today: what home said as theirs this morning it does not doubt this afternoon. */
+export function stoodToday(scope: string): (body: string) => boolean {
+  const today = dayKey(Date.now()), marks = new Set(stored(key(scope, true)).filter(row => row[1] === today).map(row => row[0]));
+  return body => marks.has(lineMark(body));
+}
+
+/** What they wrote themselves is read as they write it (`Not quite`), though it may not have stood first yet (`homeLines`). */
 export function keepRead(scope: string, body: string): void { keep(key(scope), lineMark(body), dayKey(Date.now())); }
 
 /** Keeps that this line was in front of them, once it has been for a moment; `first`: as the first line. */

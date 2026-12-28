@@ -19,6 +19,8 @@ import { createFeedback, fetchSaveReaction, fetchUnsaidReaction, listClaims, mar
 import { reportLineMet } from '../src/lib/api/top-of-mind';
 import type { Entry } from '../src/lib/data';
 import { t } from '../src/lib/locales';
+import { dayKey } from '../src/lib/archive-days';
+import { lineMark } from '../src/lib/line-mark';
 import { homeLines } from '../src/lib/home-lines';
 import { asksOrOffers } from '../src/lib/line-asks';
 
@@ -225,6 +227,15 @@ it.each([['the first line', 0], ['a line behind it', 1]])('does not ask about a 
   waiting(claim('elsewhere', '한 사람 목소리가 들릴 만큼 작은 자리를 찾는다.'));
   await open('ko-KR', at ? [entry('b', other, 0), entry('a', line, 1)] : [entry('a', line, 0), entry('b', other, 1)]);
   expect(dots(), 'the same sentence stands on two dots, and one of them doubts it').toHaveLength(2);
+});
+
+/* Seen on the walk of five days: they answered another card, a new line came, and the pattern that had been their
+   top of mind that morning was asked about, "Does this feel right?". */
+it('does not ask, later in the day, about the pattern that stood first that morning; the next day it may', async () => {
+  const S = SAYS['ko-KR'], key = `waka:lines-first:${VIEWER_ID}`, mark = (day: string) => localStorage.setItem(key, JSON.stringify([[lineMark(S.pattern), day]]));
+  waiting(claim('signal-room', S.pattern));
+  mark(dayKey(Date.now())); await open('ko-KR', [entry('b', S.other, 0)]); expect(dots()).toHaveLength(0); world!.unmount();
+  mark(dayKey(Date.now() - 86_400_000)); await open('ko-KR', [entry('b', S.other, 0)]); expect(dots()).toHaveLength(2);
 });
 
 it('what they said no to is not said again, not even before the reading is read again', async () => {

@@ -923,8 +923,8 @@ of the others is a sentence they refused, crossed out or said is closer, whateve
 (`isTheSameSentence`). Which lines were read, on which day, is kept on the device alone
 (`web/src/lib/lines-read.ts`), and home chooses there (`home-lines.ts`): a pinned line; else
 a line not read before today, in the order reading, what they put right, pattern under a question,
-earlier line, principle (their own words count as read on the day they wrote them, so they stand
-that day and are not what the next one opens on); else the one read longest ago, and of those the one that stood first longest ago.
+earlier line, principle (their own words count as read from the day they wrote them, and still stand
+first for one day before they take turns); else the one read longest ago, and of those the one that stood first longest ago.
 What is read today changes nothing until tomorrow, so the first line is one line all day.
 
 **A new thought from old inspirations (2026-12-29). OFF unless `WAKA_NEW_FROM_OLD=1`.**
