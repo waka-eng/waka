@@ -119,7 +119,11 @@ export function LinePage({ content, arrives, locale, asking, gesture = null, onO
       <div className="waka-line-body">{!content ? <span className="waka-line-column" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i /><i /><i /></span><span className="sr-only">{say('worldSourceChecking')}</span></span>
         : content.field ? <div className="waka-line-column waka-line-field">{content.field}</div>
         : content.first ? <div className="waka-line-column">{said}{content.facts}{froms || content.after ? <>{stem}{title}{froms}{content.after}</> : null}{against}</div>
-        : <div className="waka-line-column">{froms ? <>{froms}{stem}</> : null}{said}</div>}</div>
+        : <div className="waka-line-column" data-many={saves.length > 2 ? '' : undefined}>{froms ?? said}</div>}</div>
+      {/* WHAT IT MADE OF THEM IS NEVER UNDER THE FOLD (found by a walk, 2026-12-28: two
+          photos filled the page and hid the sentence it is the page of). It stands right
+          under them, and where they are taller than the window they scroll over it. */}
+      {content && !content.field && !content.first && froms ? <div className="waka-line-made">{stem}{said}</div> : null}
       {content?.confirm && !content.field ? <div className="waka-line-asks">{content.confirm}</div> : !content?.field && (content?.ask || content?.aside) ? <div className="waka-line-asks">
         {content.ask?.said ? <p className="waka-line-next" lang={textLang(content.ask.said)}>{content.ask.said}</p> : null}
         {content.ask ? <button type="button" className="waka-line-ask" lang={textLang(content.ask.label)} data-invites="chat" disabled={asking} onClick={content.ask.run}>{content.ask.label}</button> : null}

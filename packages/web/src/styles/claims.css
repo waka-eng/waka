@@ -9231,6 +9231,16 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .waka-line-title { flex: none; display: flex; align-items: center; justify-content: center; gap: var(--sp-6); margin: 0; padding-top: calc(var(--page-top) + env(safe-area-inset-top)); color: var(--ink-label); font-family: var(--waka-face); font-size: var(--t-ui); font-weight: 400; line-height: 1.4; }
 .waka-line-title > svg { width: var(--sp-14); height: var(--sp-14); }
 .waka-line-body { flex: 1 1 auto; min-height: 0; display: flex; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; mask-image: linear-gradient(to bottom, transparent, var(--ink) var(--sp-20), var(--ink) calc(100% - var(--sp-20)), transparent); }
+/* What it made of them has its own room under them: together they stand in the
+   middle, and where there is more than fits, only what it came from scrolls. */
+.waka-over--line:has(> .waka-line-made) > .waka-line-body { flex: 0 1 auto; margin-top: auto; }
+.waka-line-made { flex: none; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; width: min(34ch, 100%); max-height: 50%; margin: 0 auto auto; padding-bottom: var(--sp-20); overflow-y: auto; scrollbar-width: none; text-align: center; }
+.waka-line-made > .waka-line-stem { margin-top: 0; }
+/* Three or more are seen together before they are seen large: a press opens one. */
+.waka-over--line { --many-h: clamp(var(--sp-72), 14dvh - var(--sp-20), 150px); }
+.waka-line-column[data-many] .waka-line-photo { min-width: 0; min-height: var(--many-h); border-radius: var(--sp-14); }
+.waka-line-column[data-many] .waka-line-photo > img { height: var(--many-h); min-width: calc(var(--many-h) * 0.75); object-fit: cover; object-position: 50% 12%; }
+.waka-line-column[data-many] .waka-line-light { width: var(--sp-40); height: var(--sp-40); }
 .waka-line-column { display: flex; flex-direction: column; align-items: center; width: min(34ch, 100%); margin: auto; padding: var(--sp-20) 0; box-sizing: border-box; text-align: center; }
 .waka-line-froms { display: contents; list-style: none; }
 .waka-line-froms > li { display: flex; justify-content: center; max-width: 100%; }
@@ -9285,6 +9295,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .waka-line-light { width: var(--sp-40); height: var(--sp-40); margin: 0; }
   .waka-line-from > .jar-char-bubble-close-to-words { -webkit-line-clamp: 3; line-clamp: 3; }
   .waka-line-stem { height: var(--sp-16); margin: var(--sp-6) 0; }
+  .waka-line-made { width: 100%; padding-bottom: var(--sp-8); }
   .waka-line-asks { display: flex; justify-content: center; align-items: center; padding: var(--sp-4) 0; }
 }
 /* The next question can run to a second line. */

@@ -45,13 +45,27 @@ describe('what it came from, then what WAKA made of it, then one question', () =
   it('stands in that order, with no box round any of it', async () => {
     const run = vi.fn();
     await draw({ ask: { label: 'What would I keep?', run } });
-    expect(all('.waka-over--line > *').map(node => node.className.split(' ')[0])).toEqual(['waka-line-title', 'waka-line-body', 'waka-line-asks', 'chat-bar']);
-    expect(all('.waka-line-column > *').map(node => node.className)).toEqual(['waka-line-froms', 'waka-line-stem', 'waka-line-said']);
+    expect(all('.waka-over--line > *').map(node => node.className.split(' ')[0])).toEqual(['waka-line-title', 'waka-line-body', 'waka-line-made', 'waka-line-asks', 'chat-bar']);
+    expect(all('.waka-line-column > *').map(node => node.className)).toEqual(['waka-line-froms']);
+    expect(all('.waka-line-made > *').map(node => node.className)).toEqual(['waka-line-stem', 'waka-line-said']);
     expect(all('.waka-line-from').map(node => node.dataset.groundSave)).toEqual(['a', 'b', 'c']);
     expect(all('.waka-line-light'), 'one light between each two').toHaveLength(2);
     expect($('.waka-ground-save, .waka-line-save'), 'a card').toBeNull();
     await act(async () => $<HTMLButtonElement>('.waka-line-ask')!.click());
     expect(run).toHaveBeenCalledOnce();
+  });
+
+  /* Two photos of three pushed the sentence off the page it is the page of (a walk, 2026-12-28).
+     MEASURED at 390x664, 390x844, 844x390 and 1000x800: all of it is on screen on opening. */
+  it('the sentence never scrolls away under what it came from, and three or more are drawn small', async () => {
+    await draw();
+    expect($('.waka-line-said')!.closest('.waka-line-body'), 'it is under the fold when they are tall').toBeNull();
+    expect($('.waka-line-column')!.dataset.many).toBe('');
+    await draw({ saves: SAVES.slice(0, 2) }); expect($('.waka-line-column')!.dataset.many).toBeUndefined();
+    await draw({ saves: [] }); expect($('.waka-line-said')?.textContent, 'with nothing to stand on it is still said').toBe(LINE);
+    const css = source('styles/claims.css');
+    expect(css).toMatch(/\n\.waka-over--line:has\(> \.waka-line-made\) > \.waka-line-body \{ flex: 0 1 auto;/);
+    expect(css).toMatch(/\n\.waka-line-made \{ flex: none;/);
   });
 
   it('each is a press that opens that one, says its day, and a picture is its picture', async () => {
