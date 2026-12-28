@@ -108,3 +108,19 @@ it('drops an old profile optional result after the profile changes',async()=>{
   await mount();await tick(500);await act(async()=>root.render(<Harness profile="other"/>));
   await act(async()=>resolveLate({...pending,phase:'ready',revision:99}));expect(watch.state).toMatchObject({profileId:'other',revision:2});expect(delivered).toHaveBeenCalledOnce();expect(delivered.mock.calls[0]![0].profileId).toBe('other');
 });
+/* 2026-12-28, "답변 속도도 너무너무너무 느리고": the reply travels with the news of it. */
+it('shows a reply that came with its news without asking for the chat again',async()=>{
+  const chat={id:'conversation',profileId:'profile',revision:2,createdAt:'2026-01-01T00:00:00Z',updatedAt:'2026-01-01T00:00:00Z',messages:[]};
+  vi.mocked(fetchConversationReply).mockResolvedValue({...pending,phase:'ready',revision:2,conversation:chat});
+  await mount();
+  expect(vi.mocked(fetchConversationReply).mock.calls[0]![3]).toEqual({revision:1});expect(fetchConversation).not.toHaveBeenCalled();
+  expect(delivered).toHaveBeenCalledExactlyOnceWith(chat);expect(watch.state).toEqual({...pending,phase:'ready',revision:2});
+});
+it('keeps news an early check found when the chat takes longer than its slot, and shows it once',async()=>{
+  arrives=350;let resolveChat!:(value:Awaited<ReturnType<typeof fetchConversation>>)=>void;let signal:AbortSignal|undefined;
+  vi.mocked(fetchConversation).mockImplementationOnce((_p,_id,given)=>{signal=given;return new Promise(resolve=>{resolveChat=resolve;});}).mockImplementation(()=>new Promise(()=>{}));
+  await mount();await tick(1000);expect(starts).toEqual([0,500,1000]);expect(signal?.aborted).toBe(false);expect(delivered).not.toHaveBeenCalled();
+  await act(async()=>resolveChat({id:'conversation',profileId:'profile',revision:2,createdAt:'2026-01-01T00:00:00Z',updatedAt:'2026-01-01T00:00:00Z',messages:[]}));
+  expect(delivered).toHaveBeenCalledOnce();expect(watch.state).toMatchObject({phase:'ready',revision:2});
+  await tick(5000);expect(delivered).toHaveBeenCalledOnce();expect(starts).toHaveLength(3);
+});
