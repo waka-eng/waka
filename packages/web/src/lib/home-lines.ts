@@ -11,8 +11,11 @@
  * question led, unnamed. Now the first line is, in this order:
  *   a line of the reading that states;
  *   the pattern one of its questions was written from (`stated-for`);
+ *   the newest line of an earlier reading that still holds, then a principle they
+ *   said yes to (both chosen by the server, `earlier-statement`);
  *   plainly, that it is too soon to say it in one line (`from: 'nothing'`; home has the words).
  */
+import type { ApiStates } from './api/top-of-mind';
 import type { Entry } from './data';
 import { asksOrOffers } from './line-asks';
 import { sameWords } from './same-words';
@@ -24,15 +27,17 @@ const BEHIND = 2;
 const NOTHING_STATED = 'nothing-stated';
 
 /** What stands in for a line that asks: the server's choice, or this page's own with an older server. */
-function signalUnder(entry: Entry, bodies: readonly string[]): Entry | null {
+function insteadOf(entry: Entry, bodies: readonly string[]): Entry | null {
   /* An older server says only that they answered a pattern, never what: one answered is left out, unless the words are theirs. */
-  const chosen = entry.states !== undefined ? entry.states : (() => {
+  const chosen: ApiStates | null = entry.states !== undefined ? entry.states : (() => {
     const found = statedFor(entry, bodies, row => !row.answered || row.locked);
     return found && { signalId: found.id, text: found.statement, groundSaves: undefined };
   })();
   if (!chosen || !asksOrOffers(entry.body) || asksOrOffers(chosen.text)) return null;
-  return { ...entry, id: chosen.signalId, from: 'signal', body: chosen.text, type: 'pattern', belief: null, prompt: null, states: null, locked: false, pinned: false,
-    citedSignals: entry.citedSignals.filter(row => row.id === chosen.signalId), groundSaves: chosen.groundSaves, asks: [], chatId: null };
+  const id = chosen.signalId ?? chosen.entryId ?? chosen.principleId;
+  if (!id) return null;
+  return { ...entry, id, from: chosen.signalId ? 'signal' : chosen.entryId ? 'earlier' : 'principle', body: chosen.text, type: 'pattern', belief: null, prompt: null, states: null, locked: false, pinned: false,
+    citedSignals: entry.citedSignals.filter(row => row.id === id), groundSaves: chosen.groundSaves, asks: [], chatId: null };
 }
 
 /** `first`: their top of mind, which never asks; null only with no line at all.
@@ -44,7 +49,7 @@ export function homeLines(entries: readonly Entry[] | null, read?: (body: string
   const order = [...(entries ?? [])].sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.sortOrder - b.sortOrder);
   if (!order.length) return { first: null, behind: [] };
   const bodies = order.map(row => row.body), stated = order.filter(row => !asksOrOffers(row.body));
-  const can = stated.length ? stated : order.flatMap(row => signalUnder(row, bodies) ?? []);
+  const can = stated.length ? stated : order.flatMap(row => insteadOf(row, bodies) ?? []);
   const first: Entry = (stated[0]?.pinned ? stated[0] : can.find(row => !read?.(row.body)) ?? can[0])
     ?? { ...order[0]!, id: NOTHING_STATED, from: 'nothing', body: '', belief: null, prompt: null, locked: false, pinned: false, citedSignals: [], groundSaves: [], asks: [], chatId: null };
   const behind: Entry[] = [], most = first.from ? BEHIND + 1 : BEHIND;

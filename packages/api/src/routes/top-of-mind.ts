@@ -46,6 +46,7 @@ import { validationDetails } from "../lib/validation.js";
 import { together } from "../lib/together.js";
 import { feedbackWordingCurrent } from "../lib/feedback-revisions.js";
 import { leavesForeignWord, pointsAtNothing } from "../lib/line-bar.js";
+import { confirmedPrinciple, earlierStatement } from "../lib/earlier-statement.js";
 import { hiddenLineIds } from "../lib/hidden-lines.js";
 import { askForHiddenLineRewrite } from "../lib/hidden-line-rewrite.js";
 import { safeErrorDiagnostic } from "../lib/error-diagnostics.js";
@@ -140,8 +141,10 @@ export interface TopOfMindEntryView {
   groundSaves: GroundSave[];
   /** For a line that asks: the pattern it rests on, said as a statement, with that
       pattern's own saves. Home says it first when no line of the reading states
-      (`web/src/lib/stated-for.ts`, founder 2026-12-29). Null when none can be said. */
-  states?: { signalId: string; text: string; groundSaves: GroundSave[] } | null;
+      (`web/src/lib/stated-for.ts`, founder 2026-12-29). When every line asks and none
+      has one, the first of them carries a line of an earlier reading, or a principle
+      they said yes to (`earlier-statement.ts`). Null when nothing can be said. */
+  states?: { signalId?: string; entryId?: string; principleId?: string; text: string; groundSaves: GroundSave[] } | null;
   createdAt: string;
   supportChanged?: boolean;
 }
@@ -195,6 +198,8 @@ async function loadEntries(
   includeWithheld = false,
   /** The artifact's own rows, when the caller read them in its first trip. */
   rows?: Array<typeof topOfMindEntries.$inferSelect>,
+  /** Whether this is what home reads: only then is anything looked for beyond the reading. */
+  forHome = false,
 ): Promise<{ entries: TopOfMindEntryView[]; supportChanged: boolean }> {
   const entryRows = rows ?? await entriesOf(db, topOfMindId);
 
@@ -257,7 +262,19 @@ async function loadEntries(
       (cited) => !refused.has(cited.id) && !leavesForeignWord(cited.statement) && !pointsAtNothing(cited.statement));
     return said ? [[row.id, said] as const] : [];
   }));
-  const groundSaves = await loadGroundSaves(db, profileId, [...[...states].map(([id, said]) => ({ id: `states:${id}`, signalIds: [said.id], min: 1 })), ...visible.map((row) => ({
+  /* Nothing in the reading states, nor under it. One more read, and only then. */
+  const standing = forHome && asking.length === visible.length && !states.size
+    ? [...asking.map((row) => row.body), ...entryRows.map((row) => row.body)] : null;
+  const earlier = standing && await earlierStatement(db, profileId, standing);
+  const principle = standing && !earlier ? await confirmedPrinciple(db, profileId, standing) : null;
+  const instead = new Map(visible.flatMap((row, index): Array<[string, { signalId?: string; entryId?: string; principleId?: string; text: string }]> => {
+    const said = states.get(row.id);
+    if (said) return [[row.id, { signalId: said.id, text: said.statement }]];
+    if (index || !(earlier || principle)) return [];
+    return [[row.id, earlier ? { entryId: earlier.id, text: earlier.body } : { principleId: principle!.id, text: principle!.statement }]];
+  }));
+  const groundSaves = await loadGroundSaves(db, profileId, [...[...states].map(([id, said]) => ({ id: `states:${id}`, signalIds: [said.id], min: 1 })),
+    ...(earlier ? [{ id: `states:${visible[0]!.id}`, signalIds: earlier.signalIds, storedSaveIds: earlier.groundSaveIds, min: 1 }] : []), ...visible.map((row) => ({
     id: row.id, signalIds: (citationsByEntry.get(row.id) ?? []).map((cited) => cited.id),
     storedSaveIds: Array.isArray(row.groundSaveIds) ? row.groundSaveIds.filter((id): id is string => typeof id === "string") : null }))]);
 
@@ -282,7 +299,7 @@ async function loadEntries(
     sortOrder: row.sortOrder,
     citedSignals: citationsByEntry.get(row.id) ?? [],
     groundSaves: groundSaves.get(row.id) ?? [],
-    ...(asksOrOffers(row.body) ? { states: states.has(row.id) ? { signalId: states.get(row.id)!.id, text: states.get(row.id)!.statement, groundSaves: groundSaves.get(`states:${row.id}`) ?? [] } : null } : {}),
+    ...(asksOrOffers(row.body) ? { states: instead.has(row.id) ? { ...instead.get(row.id)!, groundSaves: groundSaves.get(`states:${row.id}`) ?? [] } : null } : {}),
     createdAt: row.createdAt.toISOString(),
     supportChanged: row.supportChanged,
   })) };
@@ -333,7 +350,7 @@ async function readProfileArtifact(db: WakaDb, input: { profileId: string; artif
     contentUpdatedAt: new Date(artifact.contentUpdatedAt ?? artifact.createdAt).toISOString(),
     profileId: input.profileId,
     generationRevision: revision.revision.toString(),
-    ...await loadEntries(tx, input.profileId, artifact.id, input.includeDismissed === true, false, entryRows),
+    ...await loadEntries(tx, input.profileId, artifact.id, input.includeDismissed === true, false, entryRows, !input.artifactId),
   };
   });
 }

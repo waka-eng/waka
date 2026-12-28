@@ -54,6 +54,7 @@ const SAYS = {
     pattern: '사람이 적은 방이 제일 편하다고 생각해요.', plain: '아직 한마디로 말하기는 일러요. 더 읽어 보고 있어요.', kept: '작은 식탁은 사람을 늦게까지 붙잡아 둬요.', other: '셋이면 저녁이 대화 하나로 모여요.' },
 } as const;
 type Locale = keyof typeof SAYS;
+const PRINCIPLE = { id: 'p1', statement: '', statementRevision: '1', type: 'maxim', state: 'held', origin: 'declared', rank: 0, locked: true, heldSince: '2026-12-26T00:00:00Z', conflictsWithId: null, citedSignals: [], createdAt: '2026-12-26T00:00:00Z' };
 const cite = (id: string, statement: string, more = {}) => ({ id, statement, answered: false, locked: false, contested: false, ...more });
 const ground = (id: string, preview: string) => ({ inspirationId: id, preview, quote: null, attachments: [], savedAt: '2026-12-20T10:00:00.000Z' });
 const entry = (id: string, body: string, sortOrder: number, more = {}): Entry => ({ id, type: 'pattern', body, belief: null, prompt: null, locked: false, pinned: false, dismissed: false, sortOrder, citedSignals: [], groundSaves: [], asks: [], chatId: null, createdMs: 1, ...more }) as Entry;
@@ -99,6 +100,13 @@ describe.each<Locale>(['en-US', 'ko-KR'])('the first dot is named, and states (%
     expect(world!.container.querySelector('.jar-char-bubble-act')).toBeNull();
     await settle(30); expect(vi.mocked(reportLineMet), 'words that are not a line of theirs were reported as one').not.toHaveBeenCalled();
   });
+  it('with nothing under the questions either, it is a line of an earlier reading, or a principle they said yes to', async () => {
+    await open(locale, questions({ states: { entryId: 'old-line', text: S.states, groundSaves: [ground('bench', 'A bench by the canal, one other person on it.')] } }));
+    first(locale, S.states); expect(dots()).toHaveLength(3);
+    world!.unmount(); STATE.principles = [{ ...PRINCIPLE, statement: S.other }];
+    await open(locale, questions({ states: { principleId: 'p1', text: S.other, groundSaves: [] } }));
+    first(locale, S.other); expect(dots(), 'the principle is said twice').toHaveLength(3);
+  });
   it('a question they pinned is the first of those behind, never the first', async () => {
     await open(locale, [entry('ask', S.ask, 1, { pinned: true, ...states(locale) }), entry('states', S.states, 0)]);
     first(locale, S.states); await press(1); expect(words()).toBe(S.ask);
@@ -125,8 +133,8 @@ describe.each<Locale>(['en-US', 'ko-KR'])('the first dot is named, and states (%
     await press(1); expect(words()).toBe(S.kept);
     await press(3); expect(words()).toBe(S.other);
   });
-  it('the next day opens on it, with the thought not yet seen as the next dot', async () => {
-    vi.mocked(fetchUnsaidReaction).mockResolvedValue({ inspirationId: 'bench', text: 'A bench.', link: null, thought: S.kept, ask: null, before: true });
+  it.each([['the next day', { before: true }], ['the same day', {}]])('%s opens on it, with what they have not seen as the next dot', async (_when, more) => {
+    vi.mocked(fetchUnsaidReaction).mockResolvedValue({ inspirationId: 'bench', text: 'A bench.', link: null, thought: S.kept, ask: null, ...more });
     await open(locale, [entry('states', S.states, 0), entry('ask', S.ask, 1)]);
     first(locale, S.states); expect(vi.mocked(markReactionSaid)).not.toHaveBeenCalled();
     await press(1); expect([label(), words()]).toEqual([null, S.kept]);
@@ -141,7 +149,7 @@ describe.each<Locale>(['en-US', 'ko-KR'])('the first dot is named, and states (%
     await press(0); first(locale, S.states);
   });
   it('a sentence that asks "is this you?" waits behind it', async () => {
-    STATE.principles = [{ id: 'p1', statement: S.other, statementRevision: '1', type: 'maxim', state: 'held', origin: 'minted', rank: 0, locked: false, heldSince: null, conflictsWithId: null, citedSignals: [], createdAt: '2026-12-26T00:00:00Z', proposed: true }];
+    STATE.principles = [{ ...PRINCIPLE, origin: 'minted', locked: false, heldSince: null, statement: S.other, proposed: true }];
     await open(locale, [entry('states', S.states, 0)]);
     first(locale, S.states); expect(dots()).toHaveLength(2);
     await press(1); expect(words()).toBe(S.other);
@@ -163,6 +171,32 @@ it('opens the pattern on a page of its own, and "Not quite" corrects the pattern
   await act(async () => world!.container.querySelector<HTMLFormElement>('.waka-home-bar-answer')!.requestSubmit());
   expect(vi.mocked(createFeedback)).toHaveBeenCalledWith({ targetType: 'signal', targetId: 'signal-room', value: 'partly', correctionText: 'With people I know.' });
   expect(vi.mocked(reportLineMet), 'a pattern was reported as a line of the reading').not.toHaveBeenCalled();
+});
+
+it('opens an earlier line on its own saves, and "Not quite" is of that line', async () => {
+  const S = SAYS['en-US'];
+  await open('en-US', [entry('ask', S.ask, 0, { states: { entryId: 'old-line', text: S.states, groundSaves: [ground('bench', 'A bench by the canal, one other person on it.')] } })]);
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click()); await settle();
+  expect([page()!.querySelector('.waka-line-said')?.textContent, [...page()!.querySelectorAll('[data-ground-save]')].map(one => one.getAttribute('data-ground-save'))]).toEqual([S.states, ['bench']]);
+  await act(async () => page()!.querySelector<HTMLButtonElement>('.waka-line-more > button')!.click()); await settle(2);
+  const items = [...page()!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+  expect(items.map(one => one.textContent), 'something is offered that acts on nothing').toEqual(['Not quite', 'Share']);
+  await act(async () => items[0]!.click()); await settle();
+  const field = world!.container.querySelector<HTMLInputElement>('.waka-home-bar-answer-field')!;
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, 'Any room, with friends.'); field.dispatchEvent(new Event('input', { bubbles: true })); });
+  await act(async () => world!.container.querySelector<HTMLFormElement>('.waka-home-bar-answer')!.requestSubmit());
+  expect(vi.mocked(createFeedback)).toHaveBeenCalledWith({ targetType: 'top_of_mind_entry', targetId: 'old-line', value: 'partly', correctionText: 'Any room, with friends.' });
+});
+
+it('opens a principle said first as the principle it is', async () => {
+  const S = SAYS['en-US'];
+  STATE.principles = [{ ...PRINCIPLE, statement: S.other }];
+  await open('en-US', [entry('ask', S.ask, 0, { states: { principleId: 'p1', text: S.other, groundSaves: [] } })]);
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click()); await settle();
+  expect(page()!.querySelector('.waka-line-said')?.textContent).toBe(S.other);
+  await act(async () => page()!.querySelector<HTMLButtonElement>('.waka-line-more > button')!.click()); await settle(2);
+  const items = [...page()!.querySelectorAll('[role="menuitem"]')].map(one => one.textContent);
+  expect(items).toContain('Edit'); expect(items, 'it is corrected as a line of the reading').not.toContain('Not quite');
 });
 
 it('does not ask about the pattern it is saying', async () => {

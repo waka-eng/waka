@@ -43,6 +43,13 @@ function saysAsTheyDo(statement: string, like: string): boolean {
   return text.split(/\s+/u).length <= MAX_WORDS && /\b(?:i|i'm|i’m|me|my|mine|we|our|you|your)\b/iu.test(text) && !/\bthe (?:user|person)\b/iu.test(text);
 }
 
+/** Whether a line WAKA once said, or a principle they hold, can stand first over these: it states, in their
+    language, something none of them says already. It was written to be said, so its voice is not judged again. */
+export function standsFirstOver(text: string, beside: readonly string[]): boolean {
+  return Boolean(beside[0]) && !asksOrOffers(text) && korean(text) === korean(beside[0]!)
+    && beside.every(other => letters(other) !== letters(text) && askBeyond(text, [other]) !== null);
+}
+
 /** The pattern to say in place of a line that asks, or null. `may`: what else the asker knows against one. */
 export function statedFor(line: AskingLine, others: readonly string[] = [], may: (ground: StatedGround) => boolean = () => true): StatedGround | null {
   if (!asksOrOffers(line.body)) return null;

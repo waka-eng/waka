@@ -119,6 +119,8 @@ it('is asked and shown on the person\'s own wall only', () => {
 it('is a later dot while a save is being answered, and takes nothing\'s place', async () => {
   vi.mocked(fetchUnsaidReaction).mockResolvedValueOnce({ inspirationId: 'late', text: 'A saved thing', thought: 'A thought about it.' });
   world = await mountWorld(FACTS); await settle(4);
+  expect(says(), 'home opened on something other than its first line').toBe('What WAKA says first.');
+  await act(async () => dots()[1]!.click()); await settle(8);
   expect(says()).toBe('A thought about it.');
   await settle(220);
   expect(says(), 'it left by itself').toBe('A thought about it.');

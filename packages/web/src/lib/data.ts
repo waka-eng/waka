@@ -253,9 +253,9 @@ export interface Entry {
   supportChanged?: boolean;
   /** What this line, which asks, rests on, said as a statement (`stated-for`); undefined from an older server. */
   states?: ApiStates | null;
-  /** Home's first line when it is not one of the reading's own (`home-lines`): a
-      pattern, whose `id` is then the pattern's, or nothing that can be stated yet. */
-  from?: 'signal' | 'nothing';
+  /** Home's first line when it is not one of the reading's own (`home-lines`). `id` is
+      then that of the pattern, the line of an earlier reading or the principle. */
+  from?: 'signal' | 'earlier' | 'principle' | 'nothing';
 }
 
 export interface TopOfMind {

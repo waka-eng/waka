@@ -706,13 +706,19 @@ it('waits for a captioned screenshot\'s line as long as for a bare one', async (
 });
 
 /* A LINE THAT LANDED AFTER THEY MOVED ON (founder, 2026-11-28): said once,
-   the next time they are home, as the same bubble. */
+   the next time they are home, as the same bubble. 2026-12-29, REPLACES "home opens on it": home always
+   opens on its first line, the same day too, and this is the dot after it. */
 const LATE_LINE = 'Herbs on a fire escape and the quiet lake, both small and tended.';
 const LATE = { inspirationId: '55555555-5555-4555-8555-555555555555', text: 'A garden of herbs on a fire escape.', link: { save: EARLIER, why: LATE_LINE }, ask: null };
 it('shows a link that landed after they left, once, on the next visit home, as the same save, and marks it said', async () => {
   vi.mocked(fetchUnsaidReaction).mockResolvedValueOnce(LATE).mockResolvedValue(null);
   world = await mountWorld(FACTS); await settle();
-  expect(bubble(), 'the late line was not said on the visit home').toBe(LATE_LINE);
+  expect(bubble(), 'home opened on it').not.toBe(LATE_LINE);
+  await settle(500, 20);
+  expect(dots().map(one => one.getAttribute('aria-current')), 'it is not the next dot').toEqual(['true', null]);
+  expect(vi.mocked(markReactionSaid), 'said before it was seen').not.toHaveBeenCalled();
+  await act(async () => dots()[1]!.click()); await settle();
+  expect(bubble(), 'the late line was not said when it was pressed').toBe(LATE_LINE);
   bare(); expect(acts(), 'there is no way to the earlier one').toEqual(['See the one it connects to']);
   expect(vi.mocked(markReactionSaid).mock.calls.map(call => call[0]), 'it was not marked said').toEqual([LATE.inspirationId]);
   expect(vi.mocked(fetchSaveReaction), 'it asked again for a line it already had').not.toHaveBeenCalled();
@@ -791,14 +797,16 @@ it('offers a line that landed after the bubble gave up, later in the same visit,
   expect(bubble()).toBe(REACTION);
 });
 
-/* THE LATE LINE IS WHAT HOME OPENS ON, NOT WHAT IT CHANGES TO (2026-12-28). */
-it('says nothing until it knows whether a line landed while they were away, and never waits for long', async () => {
+/* REPLACES "says nothing until it knows whether a line landed" (2026-12-29): what lands takes no place, so home
+   waits for nothing, and nothing moves when it comes. */
+it('speaks at once, whether or not a line landed while they were away, and does not move when one did', async () => {
   let answer: (late: typeof LATE) => void = () => {};
   vi.mocked(fetchUnsaidReaction).mockReturnValueOnce(new Promise(done => { answer = done as never; }));
   world = await mountWorld(FACTS); await settle();
-  expect(world.container.querySelector('.jar-char-bubble'), 'it spoke, to be spoken over').toBeNull();
+  const first = bubble();
+  expect(first, 'it waited to speak').toBeTruthy();
   await act(async () => answer(LATE)); await settle();
-  expect(bubble()).toBe(LATE_LINE);
+  expect(bubble(), 'it was spoken over').toBe(first); expect(dots()).toHaveLength(2);
   world.unmount();
   vi.mocked(fetchUnsaidReaction).mockReturnValueOnce(new Promise(() => {}));
   world = await mountWorld(FACTS); await settle(500, 8);
@@ -808,6 +816,7 @@ it('says nothing until it knows whether a line landed while they were away, and 
 it('does not say it again on a later visit, once it has been said', async () => {
   vi.mocked(fetchUnsaidReaction).mockResolvedValueOnce(LATE).mockResolvedValue(null);
   world = await mountWorld(FACTS); await settle();
+  await act(async () => dots()[1]!.click()); await settle();
   expect(bubble()).toBe(LATE_LINE);
   world.unmount();
   world = await mountWorld(FACTS); await settle();
@@ -870,6 +879,7 @@ it('a save that arrives by itself is one more dot behind the line being read, an
   vi.mocked(fetchUnsaidReaction).mockResolvedValueOnce(LATE).mockResolvedValue(null);
   vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue(thinks('What waited was a chair by the door.'));
   world = await mountWorld(FACTS); await settle();
+  await act(async () => dots()[1]!.click()); await settle();
   expect(bubble()).toBe(LATE_LINE); expect(dots()).toHaveLength(2);
   await lands();
   expect(bubble(), 'it was said over a line nobody pressed away').toBe(LATE_LINE);

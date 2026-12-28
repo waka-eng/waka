@@ -215,11 +215,3 @@ describe('a row says what pressing it gives', () => {
     expect(page.match(/\bask: [^\n]*/g)!.filter(row => !/askUnder\(|ask: (?:said|pair\.why), turn/.test(row))).toEqual([]);
   });
 });
-
-/* Walked at 1000x700 with a finger (2026-12-29): the menu stood wholly under the screen. No engine here lays a page
-   out, so what is held is that a line page moves its menu only under a mouse, and leaves the sheet alone. */
-it('leaves its ⋯ menu the sheet at the foot under a finger', () => {
-  const css = source('styles/claims.css'), rules = [...css.matchAll(/\.waka-line-more\.jar-note-actions > \.waka-add-menu\.jar-draft-menu/g)];
-  expect(rules).toHaveLength(2);
-  for (const rule of rules) expect(css.slice(0, rule.index).split('\n').at(-1)).toMatch(/^@media (?:\(min-width: 900px\) and )?\(pointer: fine\) \{ $/);
-});

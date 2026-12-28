@@ -899,7 +899,12 @@ word for word, and that pattern's own saves (`statedFor`, `web/src/lib/stated-fo
 stored belief is preferred when it is one of them. Left out: a pattern that asks, is
 disputed, was answered no or "not quite" in its present words, is in another language, is
 too long, or is written about the person and not as they speak. Home says it first and the
-question after it. No call is made for it, and `nothing-stated`'s one-day wait before asking
+question after it. When every line asks and none has such a pattern, the first of them
+carries instead (`earlier-statement.ts`) the newest line of an earlier reading that still
+holds: it states, in the same language; what it cites is current and each save it was
+written from is there, in memory and unedited since; it was not taken away or answered no or
+"not quite"; it is not a hidden line, nor a repeat of one standing; and it was last said
+within `EARLIER_DAYS` (30). Failing that, the first principle they said yes to. No call is made for it, and `nothing-stated`'s one-day wait before asking
 the writer again is unchanged.
 
 ### 3. Synthesis: the reader sees the saves, and a bounded harness writes
