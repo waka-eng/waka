@@ -78,8 +78,8 @@ export function bubbleStayMs(input: { kept: boolean; waitingForWords: boolean; e
  */
 export type SavedMoment =
   | { kind: 'looking'; saves: CloseSave[] }
-  | { kind: 'link'; save: CloseSave; why: string | null; kept: boolean }
-  | { kind: 'thought'; line: string }
+  | { kind: 'link'; save: CloseSave; why: string | null; kept: boolean; asks?: readonly string[] }
+  | { kind: 'thought'; line: string; /** The person's next questions after it, when it opens any. */ asks?: readonly string[] }
   | { kind: 'first' }
   | { kind: 'ask'; ask: SaveReactionAsk };
 
@@ -92,8 +92,9 @@ export function savedMoment(answer: SaveReaction | null, gaveUp = false): SavedM
     return gaveUp ? { kind: 'link', save: nearest, why: null, kept: false } : { kind: 'looking', saves: answer.candidates };
   }
   const thought = answer.phase === 'ready' && !answer.link?.why && !answer.link?.keptPromise ? answer.thought : undefined;
-  if (thought) return { kind: 'thought', line: thought };
-  if (answer.link) return { kind: 'link', save: answer.link.save, why: answer.link.why, kept: answer.link.keptPromise === true };
+  const asks = answer.phase === 'ready' && answer.asks?.length ? { asks: answer.asks } : {};
+  if (thought) return { kind: 'thought', line: thought, ...asks };
+  if (answer.link) return { kind: 'link', save: answer.link.save, why: answer.link.why, kept: answer.link.keptPromise === true, ...(answer.link.why ? asks : {}) };
   const ask = answer.phase === 'ready' ? answer.ask ?? null : null;
   if (ask) return { kind: 'ask', ask };
   return answer.outcome === 'first_of_kind' ? { kind: 'first' } : null;

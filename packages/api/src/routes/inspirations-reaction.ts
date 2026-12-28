@@ -59,6 +59,7 @@ import { saveReactionJobKey, wakeCommittedBackgroundJobs } from "../lib/queue.js
 import type { getDb } from "../lib/db.js";
 import type { AuthEnv } from "../lib/middleware.js";
 import { markReactionAnswered, markReactionSaid, pickedAnswer, readSaveReaction, readUnsaidReaction } from "../lib/save-reactions.js";
+import { readReactionAsks } from "../lib/chat-openings.js";
 import { recordSaveMoment } from "../lib/save-moment.js";
 import { readCloseSaves, readLooking, readSaveLink, readSaveMoment, standingThought, type SaveMomentOutcome } from "../lib/save-close.js";
 import { emitOperationalMetric } from "../lib/operational-metrics.js";
@@ -82,7 +83,8 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
     const ask = link ? null : row?.ask ?? null;
     const thought = row && !link ? await standingThought(db, target.profileId, row.inspirationId, row) : null;
     /* Nothing to show for it (no link, no thought, no open question): nothing is said. */
-    return c.json({ reaction: row && (link || ask || thought) ? { inspirationId: row.inspirationId, text: row.text, link, ask, ...(thought ? { thought } : {}), ...(held ? { own: held.own } : {}) } : null }, 200);
+    const asks = row && (thought ?? link?.why) === row.line ? await readReactionAsks(db, target.profileId, row.inspirationId, row.line) : null;
+    return c.json({ reaction: row && (link || ask || thought) ? { inspirationId: row.inspirationId, text: row.text, link, ask, ...(thought ? { thought } : {}), ...(asks ? { asks } : {}), ...(held ? { own: held.own } : {}) } : null }, 200);
   });
 
   routes.post("/:id/reaction/said", async (c) => {
@@ -178,7 +180,9 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
       /* A thought about this save alone (founder, 2026-12-28): said when no
          earlier save carries a line of its own. */
       const thought = moment.link?.why ? null : await standingThought(db, target.profileId, id, reaction);
-      return c.json({ phase: "ready" as const, outcome: moment.outcome, link: moment.link, ...(thought ? { thought } : {}), ask: moment.link ? null : reaction.ask, ...(moment.own ? { own: moment.own } : {}) }, 200);
+      /* What they might ask next, under the line it was written after and no other. */
+      const asks = (thought ?? moment.link?.why) === reaction.line ? await readReactionAsks(db, target.profileId, id, reaction.line) : null;
+      return c.json({ phase: "ready" as const, outcome: moment.outcome, link: moment.link, ...(thought ? { thought } : {}), ...(asks ? { asks } : {}), ask: moment.link ? null : reaction.ask, ...(moment.own ? { own: moment.own } : {}) }, 200);
     }
     const [job] = await db.select({ status: backgroundJobs.status }).from(backgroundJobs)
       .where(and(eq(backgroundJobs.profileId, target.profileId), eq(backgroundJobs.idempotencyKey, saveReactionJobKey(target.profileId, id)))).limit(1);
