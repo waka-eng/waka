@@ -1,6 +1,6 @@
 import {and,asc,eq,inArray,sql} from 'drizzle-orm';
 import {z} from 'zod';
-import {attachments,hunches,inspirations,saveDrawings,saveReactions,signals,topOfMindEntries,topOfMindEntrySignals,topOfMinds} from '../db/index.js';
+import {attachments,hunches,inspirations,principles,principleSignals,saveDrawings,saveReactions,signals,topOfMindEntries,topOfMindEntrySignals,topOfMinds} from '../db/index.js';
 import type {getDb} from './db.js';
 import {conversationHash,currentConversationReferences,readConversationContext,type ConversationSource} from './conversation-context.js';
 import {hiddenLineIds} from './hidden-lines.js';
@@ -36,7 +36,9 @@ export function openingIdentity(value:unknown):string{
   if(value==null)return 'none';const row=conversationOpeningSchema.parse(value);
   return conversationHash(row.kind==='source'?[1,row.locale,row.kind,row.hash,identity(row.source),row.why,row.supports.map(identity),row.question??null,row.imageId??null,...(row.reaction?[row.reaction]:[]),...(row.hunch?['hunch',row.hunch.id,row.hunch.hash]:[])]:row.kind==='prompt'?[1,row.locale,row.kind,row.hash,row.key]:[1,row.locale,row.kind,row.hash,row.asOf,row.day,row.backing]);
 }
-const ref=(row:ConversationSource)=>({kind:row.kind,id:row.id,hash:row.hash});
+/* A chat stands on a principle's WORDS: put in another place in the list, or
+   resting on a save fewer, it is the same sentence and the chat still opens on it. */
+const ref=(row:ConversationSource)=>({kind:row.kind,id:row.id,hash:row.wordsHash??row.hash});
 const same=(a:unknown,b:unknown)=>conversationHash(a)===conversationHash(b);
 /* The creature no longer says this (2026-12-28), but a chat already begun on it still opens on the words it was begun with. */
 const RETIRED={'en-US':{'worldCompanionChatPrompt':'Want to chat about what’s on your mind?'},'ko-KR':{'worldCompanionChatPrompt':'요즘 자주 하는 생각, 같이 얘기해 볼까요?'}} as const;
@@ -131,6 +133,21 @@ async function whyReferences(db:Reader,profileId:string,entryId:string,wanted?:s
  * opening question is asked from when home shows the line alone. Never
  * shown; scoped to the profile by every read under it. */
 export async function lineWitnesses(db:Reader,profileId:string,entryId:string){return await whyReferences(db,profileId,entryId,undefined,true)??[];}
+/** The saves a principle rests on, up to three: the newest under each of its
+ * signals that still hold, one signal at a time. Never shown; scoped as above. */
+export async function principleWitnesses(db:Reader,profileId:string,principleId:string){
+  const links=await db.select({id:signals.id}).from(principleSignals)
+    .innerJoin(principles,and(eq(principles.id,principleSignals.principleId),eq(principles.profileId,profileId)))
+    .innerJoin(signals,and(eq(signals.id,principleSignals.signalId),eq(signals.profileId,profileId)))
+    .where(and(eq(principleSignals.principleId,principleId),personalSignalReadable(profileId),citationStatementCurrent('principle_signals'),citationBodyCurrent('principle_signals','principles','principle_statement_revision','statement_revision')))
+    .orderBy(asc(signals.id)).limit(20);
+  const evidence=await loadSignalEvidence(db,profileId,links.map(row=>row.id));
+  const under=links.map(link=>(evidence.witnesses.get(link.id)??[]).flatMap(row=>row.lineage?.kind==='inspiration'?row.lineage.originIds:[]).reverse());
+  const ids=[...new Set([0,1,2].flatMap(at=>under.flatMap(row=>row[at]??[])))].slice(0,3);
+  if(!ids.length)return [];
+  const read=(await readConversationContext(db,profileId,'',ids.map(id=>({kind:'inspiration' as const,id,hash:'prepare'})))).inspirations;
+  return ids.flatMap(id=>read.find(row=>row.id===id)??[]);
+}
 const sentence=(text:string,lang:'en-US'|'ko-KR')=>lang==='ko-KR'?text:text.charAt(0).toLocaleUpperCase('en-US')+text.slice(1);
 async function activity(db:Reader,profileId:string,lang:'en-US'|'ko-KR',asOf:string){
   const weather=await assembleTheWeather(db as ReturnType<typeof getDb>,{profileId,now:new Date(asOf),includeAntechamber:false,locale:lang});
