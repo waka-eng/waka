@@ -15,7 +15,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import { groupInspirations, groupMembers, podSteps, profiles } from '../db/index.js';
 import type { getDb } from './db.js';
 import type { ModelProvider, PodStepInput } from './model-provider.js';
-import { recordPodStepAnswer } from './pod-lasting.js';
+import { recordPodStepAnswer, recordPodStepWritten, unansweredStepWrittenAt } from './pod-lasting.js';
 import { loadSaveMaterials, renderSaveMaterial } from './save-material.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -92,7 +92,9 @@ export async function writePodSteps(db: Db, provider: Pick<ModelProvider, 'write
       const held = await tx.select({ id: groupInspirations.inspirationId }).from(groupInspirations)
         .where(and(eq(groupInspirations.groupId, cohortId), inArray(groupInspirations.inspirationId, cited))).for('share');
       if (held.length !== cited.length) return [];
-      return tx.insert(podSteps).values({ podGroupId: podId, body: result.step.trim(), inspirationIds: cited }).onConflictDoNothing().returning({ id: podSteps.podGroupId });
+      const step = await tx.insert(podSteps).values({ podGroupId: podId, body: result.step.trim(), inspirationIds: cited }).onConflictDoNothing().returning({ id: podSteps.podGroupId });
+      if (step.length) await recordPodStepWritten(tx, podId);
+      return step;
     });
     if (inserted.length) written += 1; else skipped += 1;
   }
@@ -118,6 +120,26 @@ export async function answerPodStep(db: Db, input: { cohortId: string; profileId
     await recordPodStepAnswer(tx, { podGroupIds: updated.map((row) => row.pod_group_id), answer: input.answer });
     return updated.length > 0;
   });
+}
+
+/**
+ * THOSE WHO STAY ARE NOT LEFT WITHOUT A STEP. This member's pod had one nobody
+ * had answered, and it has gone: a member left, or a save it quoted was edited,
+ * deleted or taken out. Null when the pod has its step, never had one, answered
+ * it, or has nobody left to do it with. Until 2026-12-28 it came back only when
+ * the organizer thought to ask, and nothing told them to
+ * (`cohort-rehearsal.db.test.ts`).
+ */
+export async function findLostPodStep(db: Db, input: { cohortId: string; profileId: string }): Promise<{ podGroupId: string; organizerProfileId: string; writtenAt: string } | null> {
+  const [pod] = await db.execute(sql`SELECT g.id, o.profile_id AS organizer FROM groups g
+    JOIN group_members gm ON gm.group_id = g.id AND gm.profile_id = ${input.profileId}
+    JOIN group_members o ON o.group_id = g.parent_group_id AND o.role = 'owner'
+    WHERE g.parent_group_id = ${input.cohortId} AND g.kind = 'pod'
+      AND NOT EXISTS (SELECT 1 FROM pod_steps s WHERE s.pod_group_id = g.id)
+      AND (SELECT count(*) FROM group_members still WHERE still.group_id = g.id) > 1
+    LIMIT 1`) as unknown as Array<{ id: string; organizer: string }>;
+  const writtenAt = pod ? await unansweredStepWrittenAt(db, pod.id) : null;
+  return pod && writtenAt ? { podGroupId: pod.id, organizerProfileId: pod.organizer, writtenAt } : null;
 }
 
 /**

@@ -107,6 +107,10 @@ export const podSteps = pgTable('pod_steps', {
  *                        themselves are not kept here.
  *   `made_something_at`  when the pod first said it had done its step.
  *                        `pod_steps` goes when a member leaves; this stays.
+ *   `step_written_at`    while the pod has a step nobody has answered, when
+ *                        it was written. A step goes with a save it quotes
+ *                        or a member who leaves; this says there was one, so
+ *                        those who stay are written another, once.
  *
  * `not_recorded` is a pod older than this table. `pod_group_id` is
  * deliberately not a foreign key: the row outlives the pod's seats. It goes
@@ -126,6 +130,7 @@ export const podLasting = pgTable('pod_lasting', {
   cities: text('cities').$type<PodCities>().notNull().default('not_recorded'),
   approvedAt: timestamp('approved_at', { withTimezone: true }).notNull().defaultNow(),
   madeSomethingAt: timestamp('made_something_at', { withTimezone: true }),
+  stepWrittenAt: timestamp('step_written_at', { withTimezone: true }),
 }, (table) => ({
   originCheck: check('pod_lasting_origin_check', sql`${table.origin} IN ('mutual', 'shared_saves', 'not_recorded')`),
   citiesCheck: check('pod_lasting_cities_check', sql`${table.cities} IN ('same', 'different', 'not_said', 'not_recorded')`),
