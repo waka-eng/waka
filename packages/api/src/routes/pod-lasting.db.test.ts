@@ -117,7 +117,7 @@ it('at approval: how the pod formed and whether its cities are one or several, w
     [first, 'mutual', 'same', null], [second, 'shared_saves', 'same', null], [third, 'shared_saves', 'not_said', null], [fourth, 'shared_saves', 'different', null]]);
   for (const row of rows) expect(row.group_id).toBe(w.cohort.id);
   /* NOBODY IS IN IT: no person's id, no name, no city, no word */
-  expect(Object.keys(rows[0]!).sort()).toEqual(['approved_at', 'cities', 'group_id', 'made_something_at', 'origin', 'pod_group_id']);
+  expect(Object.keys(rows[0]!).sort()).toEqual(['approved_at', 'cities', 'group_id', 'made_something_at', 'origin', 'pod_group_id', 'step_written_at']);
   const text = JSON.stringify(rows);
   for (const person of [w.organizer, ...w.students]) { expect(text).not.toContain(person.profileId); expect(text).not.toContain(person.name); }
   expect(text).not.toMatch(/Seoul|서울|Busan|부산|small teams|one thing/);

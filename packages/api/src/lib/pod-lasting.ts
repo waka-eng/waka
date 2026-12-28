@@ -7,15 +7,18 @@
  *     "keep talking", or from shared saves alone) and whether its members
  *     gave the same city or different ones;
  *   - when a pod says it has done its step: the first time, kept after the
- *     step itself has gone with a member who left.
+ *     step itself has gone with a member who left;
+ *   - while a pod's step waits for an answer: that there is one, so that a
+ *     step lost with a save or a member can be told from one never written.
  *
  * NO PERSON IS WRITTEN. The row holds the pod, the cohort, two words and two
  * times. The cities are compared here and not kept; who said "keep talking"
  * to whom is read as both-sided pairs only (`readMutualPairs`), so a
  * one-sided yes or a "not now" never reaches this file.
  *
- * NOBODY IS SERVED THIS. The one reader is the counts in
- * `cohort-assumptions.ts`, with the small-number floor.
+ * NOBODY IS SERVED THIS. It is read for the counts in
+ * `cohort-assumptions.ts`, with the small-number floor, and to tell that a
+ * step was lost (`findLostPodStep`), which no answer says.
  */
 import { sql } from 'drizzle-orm';
 
@@ -73,6 +76,8 @@ export async function recordPodFormed(db: Executor, input: { cohortId: string; p
 export async function recordPodStepAnswer(db: Executor, input: { podGroupIds: readonly string[]; answer: 'done' | 'not_for_me' }): Promise<void> {
   if (!input.podGroupIds.length) return;
   const pods = sql.join(input.podGroupIds.map((id) => sql`${id}::uuid`), sql`, `);
+  /* answered either way, it is not written again when it goes */
+  await db.execute(sql`UPDATE pod_lasting SET step_written_at = NULL WHERE pod_group_id IN (${pods})`);
   if (input.answer === 'done') {
     await db.execute(sql`INSERT INTO pod_lasting (pod_group_id, group_id, approved_at, made_something_at)
       SELECT g.id, g.parent_group_id, g.created_at, now() FROM groups g WHERE g.id IN (${pods}) AND g.kind = 'pod' AND g.parent_group_id IS NOT NULL
@@ -80,4 +85,22 @@ export async function recordPodStepAnswer(db: Executor, input: { podGroupIds: re
   } else {
     await db.execute(sql`UPDATE pod_lasting SET made_something_at = NULL WHERE pod_group_id IN (${pods})`);
   }
+}
+
+/** A pod's step was just written. Call in the same transaction. */
+export async function recordPodStepWritten(db: Executor, podGroupId: string): Promise<void> {
+  await db.execute(sql`INSERT INTO pod_lasting (pod_group_id, group_id, approved_at, step_written_at)
+    SELECT g.id, g.parent_group_id, g.created_at, now() FROM groups g WHERE g.id = ${podGroupId}::uuid AND g.kind = 'pod' AND g.parent_group_id IS NOT NULL
+    ON CONFLICT (pod_group_id) DO UPDATE SET step_written_at = EXCLUDED.step_written_at`);
+}
+
+/** When the step nobody has answered was written, or null: this pod never had one, or answered it. */
+export async function unansweredStepWrittenAt(db: Executor, podGroupId: string): Promise<string | null> {
+  const [row] = await db.execute(sql`SELECT step_written_at::text AS written_at FROM pod_lasting WHERE pod_group_id = ${podGroupId}::uuid`) as Array<{ written_at: string | null }>;
+  return row?.written_at ?? null;
+}
+
+/** A lost step was asked for again. Once for each: a writer that finds nothing to say is not asked at every look. */
+export async function lostPodStepAsked(db: Executor, lost: { podGroupId: string; writtenAt: string }): Promise<void> {
+  await db.execute(sql`UPDATE pod_lasting SET step_written_at = NULL WHERE pod_group_id = ${lost.podGroupId}::uuid AND step_written_at = ${lost.writtenAt}::timestamptz`);
 }
