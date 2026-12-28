@@ -193,6 +193,15 @@ other engines here drew it dim, so why is not known, only that the page no
 longer depends on it. Replaced: that wording, and the browser placeholder.
 Held by `test/compose-page.test.tsx`.
 
+2026-12-28, the third look, of a principle's card: the whole card opens and
+nothing on it said so. It wears the small mark every row that leads on wears.
+Same day, of home's bubble: *"speech bubble 누르면 이게 보이고 길게 누르면 이게
+보인다는건 전혀 유저가 모를 듯ㅋㅋ"*. In the same round: the principle share's
+"수정" and "꾸미기" are one fold, its words first; a new note and an opened one
+say their moment in one form; a picture's centred words are evened as the
+page's are. Held by `test/page-trouble.test.ts`, `test/principle-share.test.tsx`
+and `test/principle-artifact.test.ts`.
+
 ## Law 2 — Every surface you can enter has a visible way out, and it costs one press
 
 > *"after I click on it, I feel like I'm lost how to go back to the previous screen"*

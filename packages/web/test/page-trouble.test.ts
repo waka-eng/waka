@@ -29,3 +29,7 @@ it("shows one way in at a time: email open puts Google, Apple and Google's line 
   const css = read("styles/onboarding.css");
   expect(css).toContain(".onb .onb-ways:has(> .onb-unfold:not([hidden])):not(:has(.login-recover)) > :is(.onb-peb--lit, .onb-peb--apple, .onb-ways-hint:not([data-kakao-hint])) { display: none; }");
 });
+
+it("an openable principle says so before it is pressed", () => {
+  expect(read("styles/claims.css")).toMatch(/\.waka-held-open::before \{[^}]*content: ""/);
+});

@@ -8242,11 +8242,12 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   /* A pressed day lands just under the pin (the scroller's padding); its
      date is held under the pin while its day is on screen, as on a desk. */
   /* A DAY IS ONE LINE (2026-12-26): MEASURED at 390, "25일 (금)" is 55px and
-     broke in two in the 52px column while "17일 (목)" beside it did not. */
-  .waka-days-day { grid-template-columns: var(--sp-56) 18px minmax(0, 1fr); padding-bottom: var(--sp-26); scroll-margin-top: var(--sp-8); }
+     broke in two in the 52px column while "17일 (목)" beside it did not. "Yesterday" is 57px and ran into its
+     dot (2026-12-28), so the column is one step wider. */
+  .waka-days-day { grid-template-columns: 62px 18px minmax(0, 1fr); padding-bottom: var(--sp-26); scroll-margin-top: var(--sp-8); }
   .waka-days-date { padding-top: var(--sp-2); font-size: var(--t-ui); white-space: nowrap; }
   .waka-days-knot { top: calc(env(safe-area-inset-top) + var(--days-top-h, 0px) + var(--sp-6)); margin-top: var(--sp-6); }
-  .waka-days-day:not(:last-child)::before { left: 65px; --thread-light: var(--sp-10); }
+  .waka-days-day:not(:last-child)::before { left: 71px; --thread-light: var(--sp-10); }
   .waka-days-saves { gap: var(--sp-18); padding-left: var(--sp-14); }
   .waka-days-card .waka-list-row.waka-days-save, .waka-days-saves > li > .waka-list-row.waka-days-save--picture { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: var(--sp-10); width: auto; }
   /* a phone's row of pictures scrolls sideways, so it holds them all */
@@ -8484,7 +8485,9 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   .waka-note-picture .waka-note-picture-open { width: min(100%, calc(max(12rem, 45dvh) * var(--pic-ratio, 1))); }
 }
 /* and on a phone, where the picture is what was saved, as tall as the page
-   being written lets it stand (2026-12-28) */
+   being written lets it stand. MEASURED (Playwright, 2026-12-28, 390x844):
+   a tall screenshot stood 176x380 under the 45% above, too small to read,
+   and stands 265x574 at 68%, clear of the bar. */
 @media (max-width: 899px) and (min-height: 560px) {
   .waka-note-picture .waka-note-picture-open { width: min(100%, calc(68dvh * var(--pic-ratio, 1))); }
 }
@@ -9484,7 +9487,14 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    WAY IN: the statement's button reaches the card's edge (its `::after`),
    so the hand the pointer shows and the light the card takes say the same
    thing, and a press on the card's air is not lost (Law 1). */
-.waka-held-open { position: static; text-align: center; }
+.waka-held-open { position: static; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-10); text-align: center; }
+/* THE CARD SAYS IT OPENS (2026-12-28, Law 1): the same small mark every row
+   that leads on wears, under the statement because the statement is centred.
+   Nothing on the card said a press did anything. (`::after` is the press.) */
+.waka-held-open::before {
+  content: ""; order: 1; flex: none; width: 6px; height: 6px; transform: rotate(45deg);
+  border: solid color-mix(in srgb, var(--ink) 45%, transparent); border-width: 0 1.5px 1.5px 0;
+}
 .waka-held-open::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 .waka-held-card { border-radius: var(--r-surface-plump); }
 .waka-held-open:focus-visible::after { box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 55%, transparent); border-radius: var(--r-surface-plump); }
