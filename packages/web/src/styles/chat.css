@@ -1660,6 +1660,12 @@
    an empty 44px column, mirrored. The pill's centre is the creature's. */
 .chat-bar > .chat-back-now { grid-column: 1; justify-self: start; }
 .chat-bar > .waka-note-bar { grid-column: 2; }
+/* TWO ROUND DOORS ON ONE LINE (2026-12-28, Law 3): on the past chats the "<"
+   was a bare mark across from the round new-chat door, on the one page left
+   where it stands alone. It is the round door every such page has. */
+.chat-bar.chat-list-bar > .chat-back-now:is(.waka-back, #waka-back) {
+  width: var(--bar-height); height: var(--bar-height); padding: 0; border-radius: 50%; background: var(--waka-raised); color: var(--ink);
+}
 /* The chats list fills its page, so its row stands on the bar line
    (it was capped 48px short of the window). */
 .waka-page > .waka-over.waka-over--chats { max-height: none; height: 100%; }

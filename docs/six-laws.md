@@ -401,6 +401,11 @@ the saves do (they were 22 in). REPLACED: "when it is stands 48px under the top"
 
 ---
 
+2026-12-28, found by comparing pages after the "<" became home's round door:
+the past chats kept a bare mark, across from the round new-chat door on the
+same line. It is the round door there too. Held by
+`test/past-chats-desktop.test.tsx`.
+
 ## Law 4 — Don't print what the person can already see or already knows
 
 > *"remove things not 100% necessary"* (pointing at "Enter to keep")
