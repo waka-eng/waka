@@ -333,6 +333,13 @@ const REVIEW_CARD_LIMIT = 5;
    fetch on a normal connection, so the light and the sentence read as one
    event rather than two. */
 const LIT_MS = 1400;
+/** A connection that stalls answers neither way: a correction not answered for
+    by then did not go, and its words come back (review, 2026-12-28). */
+const CORRECTION_SEND_MS = 30_000;
+function orStalled<T>(sent: Promise<T>): Promise<T> {
+  let timer = 0;
+  return Promise.race([sent, new Promise<never>((_, no) => { timer = window.setTimeout(() => no(new Error('stalled')), CORRECTION_SEND_MS); })]).finally(() => window.clearTimeout(timer));
+}
 /** How long home's first line waits for the read that may take its place (see `firstLineHeld`). */
 const FIRST_LINE_WAIT_MS = 3000;
 /** How long a tapped bubble stays before the creature goes back to what is on your mind. */
@@ -2192,7 +2199,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     const asked = notQuiteRef.current;
     if (!asked) return;
     setNotQuite({ entryId: asked.entryId, old: asked.old, phase: 'thinking' });
-    void createFeedback({ targetType: 'top_of_mind_entry', targetId: asked.entryId, value: 'partly', correctionText: text }).then(() => {
+    void orStalled(createFeedback({ targetType: 'top_of_mind_entry', targetId: asked.entryId, value: 'partly', correctionText: text })).then(() => {
       if (!notQuiteRef.current) return;
       /* Ask for the latest reading, not the version on screen. */
       for (let at = 4_000; at <= 88_000; at += 4_000) notQuiteTimers.current.push(window.setTimeout(() => {
@@ -2232,6 +2239,9 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     const run = ++hunchPolls.current;
     const ask = (left: number) => {
       if (run !== hunchPolls.current) return;
+      /* No other guess came: it is not being rethought any more, and what
+         stood behind it can be reached again. */
+      const again = () => { if (left > 1) window.setTimeout(() => ask(left - 1), 2_500); else if (run === hunchPolls.current) setHunchStep(was => was?.phase === 'thinking' ? null : was); };
       /* "ASKED" IS SAID WITH THE ANSWER, NOT BEFORE IT (2026-12-26): said a
          tick earlier, the day one ask stood in the bubble for that tick and
          the guess then took its place. */
@@ -2239,8 +2249,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
         if (run !== hunchPolls.current) return;
         if (next && next.id !== notId) { setHunch(next); setHunchStep(null); return; }
         if (!next && notId === null) setHunch(null);
-        if (left > 1) window.setTimeout(() => ask(left - 1), 2_500);
-      }).catch(() => { if (left > 1) window.setTimeout(() => ask(left - 1), 2_500); }).finally(() => setHunchAsked(true));
+        again();
+      }).catch(again).finally(() => setHunchAsked(true));
     };
     ask(tries);
   }, [hunchProfile]);
@@ -2284,7 +2294,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     const current = hunchRef.current;
     if (!current || !hunchProfile) return;
     setHunchStep({ phase: 'thinking', old: current.body });
-    void answerHunch(current.id, { answer: 'not_quite', correction: text }, { profile: hunchProfile })
+    void orStalled(answerHunch(current.id, { answer: 'not_quite', correction: text }, { profile: hunchProfile }))
       .then(() => pollHunch(current.id, 24))
       .catch(() => setHunchStep(was => was && { phase: 'asking', old: current.body, unsent: text }));
   }, [hunchProfile, pollHunch]);

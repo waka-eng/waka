@@ -158,6 +158,17 @@ it('an answer that does not go is given back in the field, and nothing says it i
   expect(world!.container.querySelector('.waka-home-bar-notice')).toBeNull();
 });
 
+it('an answer the network never answers for is given back too, not rethought for ever', async () => {
+  vi.mocked(createFeedback).mockImplementationOnce(() => new Promise(() => undefined));
+  await mount(); await click(row()); await item('Not quite');
+  await type(field()!, 'It is the mornings.');
+  await act(async () => world!.container.querySelector<HTMLFormElement>('.waka-home-bar-answer')!.requestSubmit()); await settle(2);
+  expect(world!.container.querySelector('.jar-char-bubble')!.textContent).toContain('Rethinking');
+  await settle(4, 10_000);
+  expect(field()?.value).toBe('It is the mornings.');
+  expect(world!.container.querySelector('.jar-char-bubble')!.textContent).not.toContain('Rethinking');
+});
+
 it('says a line was opened when its page is', async () => {
   await mount();
   expect(vi.mocked(reportLineMet).mock.calls.filter(([, act]) => act === 'opened')).toEqual([]);

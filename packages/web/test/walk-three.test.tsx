@@ -147,7 +147,7 @@ it("the creature stands where home stands it for a review sitting, and the glass
 
 it("with nothing saved the creature has one line, and one line draws no dots", () => {
   const home = bare(read("pages/Home.tsx"));
-  expect(home).toMatch(/promptLines = useMemo<CompanionPrompt\[\]>\(\(\) => refused \? \['refused'\] : \['reading',/);
+  expect(home).toMatch(/promptLines = useMemo<CompanionPrompt\[\]>\(\(\) => correcting \? \['reading'\] : refused \? \['refused'\] : \['reading',/);
   expect(home).toMatch(/homeChromeShown && promptLines\.length > 1 \?/);
 });
 

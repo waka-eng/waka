@@ -86,6 +86,17 @@ it('says the hunch before any reading, and Not quite takes the answer in the bar
   expect(world.container.querySelector('.waka-reading-old')).toBeNull();
 });
 
+it('stops saying it is rethinking when no other guess comes', async () => {
+  world = await mountWorld(FACTS); await settle();
+  await more(); await act(async () => row_('Not quite')!.click()); await settle();
+  const field = world.container.querySelector<HTMLInputElement>('.waka-home-bar-answer-field')!;
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, 'Room to grow.'); field.dispatchEvent(new Event('input', { bubbles: true })); });
+  await act(async () => world!.container.querySelector<HTMLFormElement>('.waka-home-bar-answer')!.requestSubmit()); await settle();
+  expect(bubble()).toContain('Rethinking');
+  await settle(10_000);
+  expect(bubble()).not.toContain('Rethinking');
+});
+
 it('gives the words back when the correction of a guess does not go', async () => {
   vi.mocked(answerHunch).mockRejectedValueOnce(new Error('down'));
   world = await mountWorld(FACTS); await settle();
