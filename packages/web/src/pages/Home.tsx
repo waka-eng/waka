@@ -15,7 +15,7 @@ import { firstPhoto, leadPicture, onlyAttachments } from '../components/SavedPho
 import { BubbleMore } from '../components/BubbleMore';
 import { GroundSaves, LineSaves, type GroundSaveCard } from '../components/GroundSaves';
 import { anyLit } from '../lib/lit-words';
-import { useLineOpen } from '../lib/use-line-open';
+import { useLineOpen, useClearBelow } from '../lib/use-line-open';
 import { otherWords } from '../lib/other-words';
 import { useLineMet } from '../lib/line-met';
 import { LEAD_AWAY_MS, useHeldLead, useLeadGlow } from '../lib/held-lead';
@@ -157,7 +157,7 @@ import { canKeep, KEEP_FILE_LIMIT, whyNotKept, type KeepReadiness } from "../lib
 import { dictationAvailable, useDictation } from "../lib/use-dictation";
 import { useImageWords } from "../lib/use-image-words";
 import { bubbleStayMs, momentSettled, reactionLooks, savedMoment, type SavedMoment } from "../lib/kept-bubble";
-import { LinkedSave, LookingSaves } from "../components/LinkedSave";
+import { SavesMeet } from "../components/SavesMeet";
 import { PrinciplesOverlay, PrinciplesAsterisk } from "../components/PrinciplesOverlay";
 import { useOpenClaimsLink } from "../lib/open-claims-link";
 import { InspirationReviewCard } from "../components/InspirationReviewCard";
@@ -8298,6 +8298,13 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const picture = leadPicture(row.attachments);
     return { photoId: picture?.id ?? null, words: picture?.line ?? (picture ? '' : row.attachments[0]?.label ?? '') };
   };
+  /* THE PAIR A SAVE HAS JUST MADE: the bubble makes room for it as an opened
+     line does for its saves. */
+  const keptBubble = useRef<HTMLDivElement>(null);
+  const keptOwnWords = (keptMoment?.kind === 'link' || keptMoment?.kind === 'looking' ? keptMoment.own : undefined) ?? visibleInspiration?.own.trim() ?? '';
+  const keptOwnCard: GroundSaveCard | null = visibleInspiration && (keptOwnWords || keptImageId) ? { id: visibleInspiration.id, words: keptOwnWords, photoId: keptImageId } : null;
+  const keptPair = Boolean(keptLink || keptLooking);
+  useClearBelow(keptBubble, keptPair, makeWay, true);
   const principleLine = useRef<HTMLSpanElement>(null);
   const ownPrincipleSaves = todaysPrinciple && companionPrompt === 'principles' ? principleSaves(todaysPrinciple, principleSaveCard).slice(0, 3) : [];
   const principleOpens = useLineOpen(principleLine, ownPrinciple, ownPrincipleSaves.length > 0, makeWay);
@@ -11000,7 +11007,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                2026-10-15: "make all ... the speech bubbles be the same color
                ... as the top of mind ... don't do that." */
             <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
-              <div className="jar-char-bubble-body">
+              <div ref={keptBubble} className="jar-char-bubble-body">
                 {/* THE SENTENCE IS THE DOOR — there is no longer a second
                     line under it offering to open one.
 
@@ -11046,11 +11053,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
                       own three lights now (Law 5: one material), the words
                       kept for a screen reader only. */}
                   <span className="jar-char-bubble-thinking"><span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span><span className="sr-only">{say('worldBubbleLooking')}</span></span>
-                  {/* WHAT THE LIGHTS ARE DOING (founder, 2026-12-26: "the light
-                      should make clear what its trying to do"): the earlier
-                      saves it is going through pass under them, dim, and the
-                      looking ends in one of them. */}
-                  <LookingSaves saves={keptLooking} locale={locale} />
                 </> : <span className="jar-char-bubble-reading" role="status">{
                   /* A SAVE OPENS A CONVERSATION, IT DOES NOT END ONE. Founder
                      meeting, 2026-11-20: "after you save something it should
@@ -11059,9 +11061,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
                      the act under it is the chat about it. */
                   charSay === say('worldBubbleKept') && keptReaction ? <span key={keptReaction} className="jar-char-bubble-reaction" lang={textLang(keptReaction)}>{keptReaction}</span> : companionLine}</span>}
                 {charSay === say('worldBubbleKept') && keptAsk ? <span className="jar-char-bubble-ask" lang={textLang(keptAsk.question)}>{keptAsk.question}</span> : null}
-                {/* THE EARLIER SAVE ITSELF, as the saves list draws a save
-                    (`LinkedSave`): no label over it; the line above is why. */}
-                {keptLink ? <LinkedSave save={keptLink.save} locale={locale} onOpen={openLinked} kept={keptLink.kept} /> : null}
                 {/* ═══ CHAT WHEN THERE IS SOMETHING, SAVE WHEN THERE IS NOT ══
                     Founder, of "Quiet lately — Let's talk about it":
                     "determine when it's appropriate to say 'lets chat about
@@ -11123,6 +11122,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
                      review, 2026-11-19). */
                   null
                 ) : null}
+                {/* BOTH SAVES, UNDER THE SENTENCE, AND WHERE THEY MEET
+                    (`SavesMeet`, 2026-12-28): what they just saved and the
+                    earlier one, or the ones being gone through. */}
+                {keptPair ? <SavesMeet own={keptOwnCard} link={keptLink?.save ?? null} looking={keptLooking} kept={keptLink?.kept} locale={locale} onOpen={openLinked} onOpenOwn={openGroundSave} /> : null}
               </div>
             </div>
           ) : null}

@@ -41,6 +41,25 @@ export function useLineOpen(line: RefObject<HTMLElement | null>, text: string, o
     inside.addEventListener('contextmenu', reach);
     return () => { window.removeEventListener('pointerdown', down, true); inside.removeEventListener('click', press); inside.removeEventListener('contextmenu', reach); };
   }, [opens, line, text, toggle]);
+  useClearBelow(line, open, way);
+  useEffect(() => {
+    if (!open) return;
+    const bubble = () => line.current?.closest('.jar-char-bubble-body') ?? null;
+    /* A PRESS ON A PAGE STANDING OVER HOME IS NOT A PRESS OUTSIDE THE BUBBLE:
+       a save opened from it, and its way back, leave it open as it was. */
+    const covered = () => document.querySelector('.waka-over--note') !== null;
+    const away = (event: PointerEvent) => { const inside = bubble(); if (inside && !covered() && event.target instanceof Node && !inside.contains(event.target)) close(); };
+    const key = (event: KeyboardEvent) => { if (event.key === 'Escape' && !covered()) close(); };
+    document.addEventListener('pointerdown', away, true);
+    document.addEventListener('keydown', key);
+    return () => { document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', key); };
+  }, [open, close, line]);
+  return { open, toggle, close };
+}
+
+/** Room for the saves under a bubble, while `open`: a line that was pressed,
+    or the pair a save has just made (`SavesMeet`). */
+export function useClearBelow(line: RefObject<HTMLElement | null>, open: boolean, way?: MakeWay, /** Stands at the top it always keeps from the start: what is under it is still growing. */ atTop = false) {
   /* THE WORDS BEING READ STAY WHERE THEY ARE; THE CREATURE MAKES ROOM
      (`SimApi.makeWay`). Told how far down the bubble and the saves under it
      reach, it stands wholly clear below them, or is out of sight. Only when
@@ -52,7 +71,7 @@ export function useLineOpen(line: RefObject<HTMLElement | null>, text: string, o
     const inside = line.current?.closest<HTMLElement>('.jar-char-bubble-body'), slot = inside?.closest<HTMLElement>('.jar-char-bubble');
     if (!open || !inside || !slot) return;
     const highest = parseFloat(getComputedStyle(slot).paddingTop) || 0;
-    let rest = Math.max(highest, inside.getBoundingClientRect().top - slot.getBoundingClientRect().top);
+    let rest = atTop ? highest : Math.max(highest, inside.getBoundingClientRect().top - slot.getBoundingClientRect().top);
     const stand = (top: number) => slot.style.setProperty('--line-top', `${Math.round(top)}px`);
     stand(rest);
     slot.setAttribute('data-opened', '');
@@ -81,18 +100,5 @@ export function useLineOpen(line: RefObject<HTMLElement | null>, text: string, o
       void slot.offsetHeight;
       slot.style.transition = '';
     };
-  }, [open, line]);
-  useEffect(() => {
-    if (!open) return;
-    const bubble = () => line.current?.closest('.jar-char-bubble-body') ?? null;
-    /* A PRESS ON A PAGE STANDING OVER HOME IS NOT A PRESS OUTSIDE THE BUBBLE:
-       a save opened from it, and its way back, leave it open as it was. */
-    const covered = () => document.querySelector('.waka-over--note') !== null;
-    const away = (event: PointerEvent) => { const inside = bubble(); if (inside && !covered() && event.target instanceof Node && !inside.contains(event.target)) close(); };
-    const key = (event: KeyboardEvent) => { if (event.key === 'Escape' && !covered()) close(); };
-    document.addEventListener('pointerdown', away, true);
-    document.addEventListener('keydown', key);
-    return () => { document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', key); };
-  }, [open, close, line]);
-  return { open, toggle, close };
+  }, [open, line, atTop]);
 }
