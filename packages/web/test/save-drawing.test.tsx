@@ -106,7 +106,6 @@ it('says in words what it shows, and draws what a model wrote as text', async ()
 
 it('is asked for on their own page of it only', async () => {
   await show({ pictures: undefined }); expect(reads.open).not.toHaveBeenCalled(); expect(text()).toContain(THOUGHT);
-  await show({ id: 'second', follow: true }); expect(reads.open).not.toHaveBeenCalled();
 });
 
 it('a chat from a drawing is not the chat from the inspiration alone', () => {

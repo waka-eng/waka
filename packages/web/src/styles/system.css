@@ -349,6 +349,11 @@
   --bubble-ls: -0.01em;
   --bubble-label: var(--t-ui);
   --bubble-act: var(--t-body);
+  /* The outline of what can be pressed on the dark ground; in WAKA's pale
+     bubble it is the row under the hairline (the rule, once: `claims.css`,
+     THE GROUND SAYS WHICH). Never a fill: a filled card is something saved. */
+  --ask-ring: inset 0 0 0 1px color-mix(in srgb, currentColor 30%, transparent);
+  --ask-pad: var(--sp-10) var(--sp-16);
   --bubble-act-h: var(--waka-corner);
   --bubble-max: min(320px, 100% - var(--sp-32));
   --bubble-pad-y: var(--sp-12);

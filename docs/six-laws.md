@@ -3352,6 +3352,8 @@ crossing: the three fading into the pair (the same two texts in new places,
 with nothing saying they are the same ones).
 Held by `pair-to-find.test.tsx` and `inspirations-pair.db.test.ts`.
 
+
+
 2026-12-28, WAKA leads through a whole talk (law 12). The founder: "정말
 적극적으로 다가와야 돼. 좋은 생각을 할 수 있고 좋은 질문을 할 수 있도록"; "대화 수준도 너무
 이상해..ㅋㅋ". The first line was good and by the third turn WAKA was asking
@@ -3449,6 +3451,39 @@ reply it is kept, and whichever brings it first is shown. Where to look next:
 the reading page and a save's own page, which still ask in single file. Held by
 `conversation-sooner.db.test.ts`, `use-conversation-reply.test.tsx` and
 `conversation-window-api.test.ts`.
+
+**2026-12-28, every screen looked at as a stranger (found by looking).** *Law 5
+(one material), of what can be pressed.* The founder: "simple design is best",
+"every text and component must earn its place, consistent across the entire
+experience", and of hidden gestures, "no user would know". On the dark ground a
+drawing's question and an empty page's one step were words alone, and read as
+another sentence; a chat's next questions already stood in an outline. The
+class: **words that can be pressed and words that can only be read look the
+same.** The rule: **the ground says which.** In WAKA's pale bubble an act is the
+row under the hairline (the founder, 2026-10-15, "i like this the most"; and
+"rather than put it in a button", 2026-10-12), wherever a pale bubble stands. On
+the dark ground, where there is no bubble to be the foot of, it is one outline,
+`--ask-ring`: a drawing's question, a new chat's and a reply's, an open
+principle's first word, an empty page's one step. A filled card is only ever
+something the person saved. The outline was tried inside the bubble too: a box
+in a box, and it cost a line of WAKA's sentence. Held by `bubble-spec.test.ts`.
+Also the same walk. In the moment after a save the question stood for half a
+second under an empty bubble; it comes with the thought. WAKA's line on an
+opened inspiration stood at the edge in the size of their own words, as their
+next paragraph; it is centred, as the drawing's sentence is. On a phone on its
+side: the words written and the words opened keep the bar's column, a new
+chat's questions stand side by side clear of WAKA, a page shared in is named
+once, so its first words are on the screen, and the saves list's way back
+stands under the days, not over a card. On a desk a new chat's bubble no longer
+touches WAKA's head.
+**Left on purpose:** a wrong turn's "Try again", a sheet's Save, and settings'
+rows keep their own looks: they are controls, not something WAKA said.
+
+**2026-12-28, what WAKA made of an inspiration waited its turn (law 6,
+nothing moves under the reader).** Its thought, its drawing and what it connects to were asked
+for only after the full words had come back. They are asked for with the press,
+in parallel, and shown only once the words stand, so nothing moves under the
+reader. Held by `became-beside-words.test.tsx`.
 
 ## How to use this
 
