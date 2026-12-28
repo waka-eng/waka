@@ -2302,7 +2302,7 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
    left circle. REPLACED: "three places along the top" and "the composer at
    the foot" (2025-12-25), and the 2026-12-27 pass that left both. */
 .waka-cohort-week { --jar-live: var(--moon-warm); --jar-deep: var(--moon-ground); position: fixed; inset: 0; z-index: 56; display: block; box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; background: var(--bg); padding: calc(var(--sp-40) + env(safe-area-inset-top)) var(--sp-16) calc(var(--bar-bottom) + var(--bar-height) + var(--sp-48)); font-family: var(--waka-face); overflow-wrap: anywhere; overflow-x: clip; }
-.waka-week-column { box-sizing: border-box; width: 100%; max-width: var(--bar-width); margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-40); }
+.waka-week-column { box-sizing: border-box; width: 100%; max-width: var(--bar-width); margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-24); }
 /* The bubble is as wide as the question a sitting asks (`.waka-held-asks`). */
 .waka-week-hero { margin: 0; }
 .waka-week-says { box-sizing: border-box; width: min(100%, 26rem); max-width: 100%; }
@@ -2311,17 +2311,21 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 /* The saves a line rests on are read, not pressed: full ink, as a sitting's. */
 .waka-week-says .waka-ground-saves { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); align-self: stretch; }
 .waka-week-says .waka-ground-saves > .waka-ground-save:disabled { color: inherit; opacity: 1; }
-/* Only the press that asks: no rule above it, there is nothing over it to part from. */
-.waka-week-says > .waka-ask > .jar-char-bubble-acts:first-child { margin-top: 0; padding-top: 0; }
+/* Only the press that asks: no rule above it, and it is the bubble's whole
+   height. The row cancels the bubble's bottom padding because it is a foot;
+   alone it cancels the top as well, or its words sit low (they did, by about 6px at 390 by 844). */
+.waka-week-says > .waka-ask > .jar-char-bubble-acts:first-child { margin-top: calc(-1 * var(--bubble-pad-y)); padding-top: 0; }
 .waka-week-says > .waka-ask > .jar-char-bubble-acts:first-child::before { content: none; }
 /* Two lines to say: the dots home steps its lines with, under the creature. */
 .waka-week-lines { position: relative; z-index: 1; display: flex; justify-content: center; margin-top: calc(-1 * var(--sp-56)); }
-/* THE BAR ON A PAGE: the left circle is the way back, and the pill stays on
-   the centre line because the right circle holds its place unseen. */
-.waka-home-bar--page .waka-home-bar-chat[data-nothing] { display: flex; visibility: hidden; }
+/* THE BAR ON A PAGE ENDS WHERE THE PAGE ENDS (2026-12-28): the way back at the
+   column's start, as on every page, the save at its end, as the past chats'
+   door. The pill still hugs its words. It stood on the centre line beside a
+   right circle held unseen, so what could be seen leaned left. */
+.waka-home-bar--page > .waka-home-bar-row { justify-content: space-between; }
 .waka-home-bar-back { color: var(--ink-soft); }
-/* What scrolls under the bar fades out above it, as under every page's foot. */
-.waka-cohort-week::after { content: ""; position: fixed; z-index: 57; inset: auto 0 0 0; height: calc(var(--bar-bottom) + var(--bar-height) + var(--sp-32)); pointer-events: none; background: linear-gradient(to top, var(--bg) 62%, transparent); }
+/* What scrolls under the bar is gone before it reaches it: solid as high as the bar, fading only above. */
+.waka-cohort-week::after { content: ""; position: fixed; z-index: 57; inset: auto 0 0 0; height: calc(var(--bar-bottom) + var(--bar-height) + var(--sp-40)); pointer-events: none; background: linear-gradient(to top, var(--bg) calc(100% - var(--sp-40)), transparent); }
 /* THE DOOR TO IT FROM HOME: one word in the corner home keeps empty, in the
    corner marks' own ink. Never a count, never a light. */
 .waka-corners > .waka-corner-word { width: auto; min-width: var(--waka-corner); padding-inline: var(--sp-8); border-radius: var(--sp-22); font-size: var(--t-ui); text-decoration: none; white-space: nowrap; }
@@ -2334,7 +2338,7 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 .waka-compose-cohort[aria-pressed="true"], .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-compose-cohort[aria-pressed="true"] { color: var(--ink); text-shadow: var(--glow-lit); }
 .waka-compose-cohort:focus-visible, .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-compose-cohort:focus-visible { color: var(--ink); text-shadow: var(--glow-quiet); }
 .waka-compose-cohort:disabled, .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-compose-cohort:disabled { opacity: 0.38; cursor: default; }
-.waka-moment-note-row > .waka-compose-cohort { margin-block: 0; margin-left: auto; font-size: var(--t-body); }
+.waka-moment-note-row > .waka-compose-cohort { margin-block: 0; font-size: var(--t-body); }
 .waka-moment-note-field { box-sizing: border-box; width: 100%; margin: 0; padding: 0; border: 0; background: none; resize: none; outline: none; color: var(--ink); font: inherit; font-size: var(--t-input); line-height: 1.6; }
 .waka-moment-note-export svg { width: var(--sp-22); height: var(--sp-22); }
 .waka-became-question { color: var(--ink); }
@@ -2342,19 +2346,22 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 .waka-became-more { display: flex; align-items: center; gap: var(--sp-12); }
 .waka-became-more > .field-input { flex: 1 1 auto; min-width: 0; font-family: inherit; }
 .waka-saved-moment { display: grid; gap: var(--sp-16); }
-.waka-phone-week-when { white-space: pre; color: var(--muted); font-size: var(--t-ui); }
 /* The talk's note, inside its talk: the field over a copy of its words. The
    copy gives the field its height, and its marked lines give their light
    through the field. */
-.waka-moment-note { display: grid; gap: var(--sp-6); }
-.waka-moment-note-sheet { display: grid; min-height: calc(var(--t-input) * 1.6); }
+.waka-moment-note { display: grid; gap: var(--sp-8); }
+/* WHAT IS WRITTEN IN HAS AN EDGE, and its acts stand inside it, side by side:
+   the line's save, then whether that line goes in the cohort. */
+.waka-moment-note-paper { display: grid; padding: var(--sp-12) var(--sp-16) var(--sp-4); border-radius: var(--save-card-r); box-shadow: var(--act-ring-rest); cursor: text; }
+.waka-moment-note-paper:focus-within { box-shadow: var(--act-ring); }
+.waka-moment-note-sheet { display: grid; min-height: calc(var(--t-input) * 1.6 * 2); }
 .waka-moment-note-field, .waka-moment-note-behind { grid-area: 1 / 1; white-space: pre-wrap; overflow-wrap: anywhere; }
 .waka-moment-note-field { position: relative; overflow: hidden; }
 .waka-moment-note-behind { font-size: var(--t-input); line-height: 1.6; color: transparent; pointer-events: none; }
 .waka-moment-note-lit { text-shadow: var(--glow-lit), 0 0 22px color-mix(in srgb, var(--mat-warm) 60%, transparent); animation: jar-bubble-arrive 600ms var(--ease-settle) backwards; }
-.waka-moment-note-row { display: flex; align-items: center; gap: var(--sp-4) var(--sp-12); }
+.waka-moment-note-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-20); }
 .waka-moment-note-act { all: unset; min-height: var(--sp-44); display: inline-flex; align-items: center; cursor: pointer; color: var(--ink); font-size: var(--t-body); }
-.waka-moment-note-export { min-width: var(--sp-44); justify-content: center; color: var(--muted); }
+.waka-moment-note-export { min-width: var(--sp-44); margin-inline: auto calc(-1 * var(--sp-10)); justify-content: center; color: var(--muted); }
 .waka-moment-note-quiet { margin: 0; color: var(--muted); font-size: var(--t-ui); }
 .waka-back-reading-line { margin: 0; color: var(--moon-warm); font-size: var(--t-bubble-reading); line-height: 1.45; text-wrap: balance; }
 .waka-back-reading-row { display: flex; flex-wrap: wrap; gap: 0 var(--sp-20); }
@@ -2366,38 +2373,45 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 }
 .waka-moment-note-act:focus-visible { text-shadow: var(--glow-lit); }
 .waka-back-act[aria-pressed="true"] { color: var(--ink); text-shadow: var(--glow-lit); }
-.waka-cohort-place { display: grid; gap: var(--sp-40); }
-.waka-cohort-moments { margin: 0; padding: 0; list-style: none; display: grid; }
-.waka-cohort-day { padding-top: var(--sp-16); }
-.waka-cohort-day:first-child { padding-top: 0; }
-.waka-cohort-leave { justify-self: start; color: var(--muted); }
-.waka-cohort-foot { display: grid; justify-items: start; }
-.waka-cohort-foot > .waka-became-part { width: 100%; padding-block: var(--sp-12); }
-.waka-cohort-foot > .waka-became-part > .waka-back-act { justify-self: start; }
-.waka-cohort-foot .waka-who-else { padding-block: var(--sp-6) var(--sp-16); }
-.waka-cohort-foot .waka-who-else[hidden] { display: none; }
-.waka-cohort-moment { all: unset; min-height: var(--sp-44); display: flex; flex-wrap: wrap; align-items: baseline; align-content: center; cursor: pointer; color: var(--ink-soft); }
-.waka-cohort-moment[aria-expanded="true"] { color: var(--ink); text-shadow: var(--glow-quiet); }
-.waka-cohort-opened { display: grid; gap: var(--sp-24); padding-block: var(--sp-8) var(--sp-24); }
-.waka-cohort-saves { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-16); }
-.waka-cohort-save-words { margin: 0; color: var(--ink); }
-/* A CLASSMATE'S SAVE IS THE ONE SAVE CARD (audit COH-02): its words in the
-   card, the saver's name as the quiet line over them, as a save's day is. */
-[data-others] > .waka-cohort-saves { gap: var(--sp-8); }
-[data-others] > .waka-cohort-saves > li { display: flex; flex-direction: column-reverse; gap: var(--sp-2); padding: var(--save-card-pad); border-radius: var(--save-card-r); background: var(--save-card-fill); color: var(--ink); }
+/* ONE TALK IS THE PAGE (2026-12-28; docs/six-laws.md, Law 5). Four sizes of
+   thing and no more: the open talk's title (`--t-read`); what names a part
+   (`.waka-week-head`, 15 in soft ink); what is read (15 in full ink); and one
+   quiet 13 for when and who. What is written in has an edge, a save is the
+   one save card, a list of rows is the grouped list. */
+.waka-cohort-place { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-40); }
+.waka-cohort-place ul { margin: 0; padding: 0; list-style: none; }
+.waka-week-part { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-12); }
+.waka-week-head { margin: 0; color: var(--ink-soft); font-size: var(--t-body); font-weight: 500; line-height: 1.4; }
+.waka-week-talk { display: grid; grid-template-columns: minmax(0, 1fr); outline: none; scroll-margin-top: var(--sp-40); }
+.waka-week-title { margin: 0; color: var(--ink); font-size: var(--t-read); font-weight: 500; line-height: 1.45; text-wrap: pretty; }
+.waka-cohort-when { margin: 0; color: var(--muted); font-size: var(--t-ui); font-weight: 400; line-height: 1.4; }
+.waka-week-title + .waka-cohort-when { margin-top: var(--sp-4); }
+.waka-week-list { border-radius: var(--list-group-r); background: var(--list-group-fill); }
+.waka-week-list > li + li { border-top: 1px solid var(--line); }
+.waka-week-list > li { margin-inline: var(--sp-16); }
+.waka-cohort-moment { all: unset; box-sizing: border-box; width: 100%; min-height: var(--sp-56); padding-block: var(--sp-10); display: grid; align-content: center; gap: var(--sp-2); cursor: pointer; color: var(--ink); font-size: var(--t-body); line-height: 1.45; }
+.waka-week-list > .waka-cohort-moment { padding-inline: var(--sp-16); }
+.waka-cohort-moment:focus-visible { text-shadow: var(--glow-lit); }
+.waka-cohort-opened { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-24); padding-top: var(--sp-16); }
+.waka-cohort-saves, .waka-cohort-meetings { display: grid; gap: var(--sp-8); }
+.waka-cohort-saves > li, .waka-week-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); padding: var(--save-card-pad); border-radius: var(--save-card-r); background: var(--save-card-fill); color: var(--ink); }
+.waka-cohort-save-words { margin: 0; color: var(--ink); font-size: var(--t-body); line-height: 1.55; }
 .waka-cohort-save-where { color: var(--muted); font-size: var(--t-meta); }
-/* LEAVING IS NOT ONE MORE ROW OF THE LIST (audit COH-02): it stood 24px
-   under "People" in the same grey. It is the last thing on the page, apart. */
-.waka-cohort-foot > .waka-cohort-leave { margin-top: var(--sp-40); }
-.waka-cohort-saver { color: var(--muted); font-size: var(--t-ui); }
-/* The pod's step (plan F5): what to make together; the pod's answer is lit. */
-.waka-cohort-pod-step { display: grid; gap: var(--sp-12); padding-top: var(--sp-12); }
-/* Someone to meet (Phase 9): a name, then two presses; mine is lit. */
-.waka-cohort-meetings { display: flex; flex-direction: column; gap: var(--sp-12); list-style: none; margin: 0; padding: 0; }
-.waka-cohort-meeting .waka-who-else-name { color: var(--moon-warm); font-size: var(--t-reading); }
-.waka-cohort-meeting { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-6) var(--sp-12); }
-.waka-cohort-meet-presses { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 0 var(--sp-20); }
-.waka-cohort-meet-presses [aria-pressed="true"] { color: var(--ink); border-color: currentColor; }
+.waka-cohort-saver { margin: 0; color: var(--muted); font-size: var(--t-ui); line-height: 1.5; }
+.waka-cohort-quote { display: grid; gap: var(--sp-4); margin-top: var(--sp-8); padding-top: var(--sp-12); border-top: 1px solid var(--line); }
+.waka-cohort-quote > p { margin: 0; color: var(--ink-soft); font-size: var(--t-body); line-height: 1.55; }
+.waka-cohort-saves [data-who-else] { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-4) var(--sp-12); margin-top: var(--sp-8); }
+.waka-week-acts { display: flex; flex-wrap: wrap; gap: 0 var(--sp-20); margin-bottom: calc(-1 * var(--sp-8)); }
+.waka-cohort-saves > li > .waka-back-act { justify-self: start; margin-bottom: calc(-1 * var(--sp-10)); color: var(--muted); }
+.waka-week-none { margin: 0; color: var(--ink-soft); font-size: var(--t-body); line-height: 1.55; text-align: center; text-wrap: balance; }
+.waka-week-quiet, .waka-cohort-leave { justify-self: start; color: var(--muted); }
+.waka-week-yes { color: var(--ink); }
+.waka-week-card > .waka-week-city { min-height: var(--sp-44); padding: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; font-family: inherit; font-size: var(--t-input); }
+.waka-cohort-foot { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-8); }
+.waka-cohort-foot .waka-who-else { padding: var(--sp-4) var(--sp-16) var(--sp-16); }
+.waka-cohort-foot .waka-week-card .waka-who-else { padding: 0; }
+.waka-cohort-foot .waka-who-else[hidden] { display: none; }
+.waka-cohort-foot > .waka-cohort-leave { margin-top: var(--sp-24); }
 /* ═══ THE ORGANIZER'S CONSOLE IS A PAGE OF THIS PRODUCT (audit COH-03,
    2026-12-27) ═══
    It was a raw form: a 36px title, a 664 column of its own, four fields to a
@@ -2408,7 +2422,14 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
    and the two times side by side, the people as rows, the counts as rows.
    The counts stay: they are what the organizer's gates read, and nobody but
    the organizer sees this page. */
-.waka-page.waka-console { display: grid; align-content: start; gap: var(--sp-32); width: 100%; max-width: calc(var(--bar-width) + var(--sp-32)); margin: 0 auto; padding-inline: var(--sp-16); padding-bottom: calc(var(--bar-bottom) + var(--sp-96)); font-family: var(--waka-face); box-sizing: border-box; }
+/* IT SCROLLS, AND NOTHING RUNS UNDER THE WAY BACK (2026-12-28). `.waka-page`
+   is a fixed box that hides what does not fit, because every other page puts
+   its own scroller inside it. This one had none: at 390 by 844 it held 4071px
+   and showed the first 844, so the people, the counts and the pods could not
+   be reached. The ground under the "<" is solid as high as the circle and
+   fades only above it, across the page. */
+.waka-console > .waka-surface-head .waka-surface-foot::before { inset-block-start: calc(-1 * var(--sp-40)); background: linear-gradient(to top, var(--bg) calc(100% - var(--sp-40)), transparent); }
+.waka-page.waka-console { overflow-y: auto; overscroll-behavior: contain; display: grid; align-content: start; gap: var(--sp-32); width: 100%; max-width: calc(var(--bar-width) + var(--sp-32)); margin: 0 auto; padding: calc(var(--sp-24) + env(safe-area-inset-top)) var(--sp-16) calc(var(--bar-bottom) + var(--bar-height) + var(--sp-48)); font-family: var(--waka-face); box-sizing: border-box; }
 .waka-console-title { margin: 0; color: var(--ink); font-size: var(--t-read); font-weight: 500; line-height: 1.4; }
 .waka-console .field-input { font-family: inherit; font-size: var(--t-input); color-scheme: dark; min-width: 0; width: 100%; box-sizing: border-box; }
 .waka-console-part { display: grid; gap: var(--sp-12); }
