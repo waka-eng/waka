@@ -33,11 +33,11 @@ export async function askForHiddenLineRewrite(db: ReturnType<typeof getDb>, prof
     if (written) return null;
     const refreshes = and(eq(backgroundJobs.profileId, profileId), eq(backgroundJobs.type, 'refresh_top_of_mind'));
     const [since] = await tx.select({ id: backgroundJobs.id }).from(backgroundJobs).where(and(refreshes, or(
-      gte(backgroundJobs.createdAt, LINE_BAR_SINCE), gte(backgroundJobs.startedAt, LINE_BAR_SINCE), eq(backgroundJobs.status, 'running'),
+      and(gte(backgroundJobs.createdAt, LINE_BAR_SINCE), ne(backgroundJobs.status, 'pending')), gte(backgroundJobs.startedAt, LINE_BAR_SINCE), eq(backgroundJobs.status, 'running'),
       and(sql`${backgroundJobs.status} IN ('succeeded', 'failed')`, gte(backgroundJobs.updatedAt, LINE_BAR_SINCE))))).limit(1);
     if (since) return null;
-    /* A refresh from before the bar may be asleep until the day's shift
-       opens. It is the ask already: wake it once (marked on its payload, so
+    /* A refresh may be asleep until the day's shift opens: from before the
+       bar, or from a save made after it and before home was opened. It is the ask already: wake it once (marked on its payload, so
        later reads leave it alone) instead of joining it on every read. One
        resting after an error keeps its own backoff. */
     const [asleep] = await tx.execute<{ id: string; requestVersion: string; woken: boolean }>(sql`
@@ -50,6 +50,8 @@ export async function askForHiddenLineRewrite(db: ReturnType<typeof getDb>, prof
         FROM waiting LEFT JOIN woken ON woken.id = waiting.id`);
     if (asleep) return asleep.woken ? { id: asleep.id, requestVersion: asleep.requestVersion } : null;
     const asked = await enqueueTopOfMindRefresh(profileId, 'signals_changed', tx);
+    /* Its own ask is marked too, so the next read does not wake it again. */
+    await tx.update(backgroundJobs).set({ payload: sql`${backgroundJobs.payload} || '{"hiddenLineWake": true}'::jsonb` }).where(eq(backgroundJobs.id, asked.jobId));
     return { id: asked.jobId, requestVersion: asked.requestVersion };
   });
   if (!job) return 'skipped';

@@ -2997,6 +2997,15 @@ out under the foot (law 3); the creature rises there. Held by
 
 2026-12-28, "keep exploring and iterating to make new 100% or close to it" (law 12, WAKA's written lines). A line gives its reason in the same sentence, three thoughts are written and read back in one call, and only a line read against the bar reaches home. The readings, what was missed, and the rulings replaced are in `docs/goals/lines-worth-reading.md`, "Round two".
 
+2026-12-28, a line that points at nothing (law 12). The founder, of their
+home's line: "이게 뭔뜻이여ㅋㅋㅋ". Three saves had been pressed into one
+sentence about "그 방", a room no save held and the line never named, and the
+question under it asked about the same room. A line may only point at what it
+has already named (`pointsAtNothing`, line-bar.ts): one that does not is
+refused when written and no longer said if it was written before. The writer
+may leave a save out rather than join three. REPLACES nothing; it narrows
+"SAY IT STRAIGHT".
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

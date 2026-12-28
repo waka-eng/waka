@@ -196,6 +196,17 @@ it('wakes a refresh asleep since before the bar, once, instead of joining it on 
   expect(new Date(job!.run_after as string).getTime()).toBeGreaterThan(Date.now() + HOUR);
 });
 
+it('wakes a refresh a save queued after the bar and before home was opened, once', async () => {
+  const who = await person(); await reading(who, OLD, ago(2));
+  await t.sql`INSERT INTO background_jobs(profile_id,type,payload,run_after) VALUES(${who.profileId},'refresh_top_of_mind','{"reason":"signals_changed"}',now()+interval '20 hours')`;
+  await home(who.session());
+  expect(new Date((await jobs(who))[0]!.run_after as string).getTime()).toBeLessThanOrEqual(Date.now() + 1000);
+  await t.sql`UPDATE background_jobs SET run_after=now()+interval '20 hours'`;
+  await home(who.session());
+  expect(await jobs(who)).toHaveLength(1);
+  expect(new Date((await jobs(who))[0]!.run_after as string).getTime()).toBeGreaterThan(Date.now() + HOUR);
+});
+
 it('asks for nobody but the person themselves: no guest, key, agent, public reader or other profile', async () => {
   const who = await person(); await reading(who, OLD, ago(2));
   const [agent] = await t.sql`INSERT INTO profiles(account_id,type,name) VALUES(${who.accountId},'agent','Synthetic agent') RETURNING id`;

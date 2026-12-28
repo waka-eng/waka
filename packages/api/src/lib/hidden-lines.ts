@@ -9,6 +9,7 @@
  * ONE RULE FOR EVERY READER, so none of them can disagree. A line is hidden
  * when nobody has touched it and either
  *   it left another language's word in its sentence (`leavesForeignWord`), or
+ *   it points at a thing it never named (`pointsAtNothing`), or
  *   the same words already stood in a version written before the bar, unless
  *   the person's latest answer to those words is a yes.
  * By its words and not by its version's date: a run that writes nothing new
@@ -21,7 +22,7 @@ import { and, eq, inArray, isNull, lt } from 'drizzle-orm';
 
 import { topOfMindEntries, topOfMinds } from '../db/index.js';
 import type { getDb } from './db.js';
-import { LINE_BAR_SINCE, leavesForeignWord } from './line-bar.js';
+import { LINE_BAR_SINCE, leavesForeignWord, pointsAtNothing } from './line-bar.js';
 import { answerLineKey, loadPersonAnswers } from './person-answers.js';
 
 type Db = Pick<ReturnType<typeof getDb>, 'select'>;
@@ -34,7 +35,7 @@ const EVER = new Date(0);
 /** The ids, of these lines of this profile's own reading, that are not said. */
 export async function hiddenLineIds(db: Db, profileId: string, rows: readonly LineForHiding[], now = new Date()): Promise<ReadonlySet<string>> {
   const open = rows.filter(row => row.lockedAt === null && row.pinnedAt === null && row.dismissedAt === null);
-  const hidden = new Set(open.filter(row => leavesForeignWord(row.body)).map(row => row.id));
+  const hidden = new Set(open.filter(row => leavesForeignWord(row.body) || pointsAtNothing(row.body)).map(row => row.id));
   if (now.getTime() < LINE_BAR_SINCE.getTime()) return hidden;
   const unjudged = open.filter(row => !hidden.has(row.id));
   if (!unjudged.length) return hidden;
