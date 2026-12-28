@@ -33,7 +33,7 @@ async function person() {
   const [p] = await t.sql`INSERT INTO profiles(account_id,type,name) VALUES (${a!.id},'human','Test') RETURNING id`;
   return { profileId: p!.id as string, accountId: a!.id as string };
 }
-async function pattern(profileId: string, statement: string, saves: string[], status: 'active' | 'emerging' = 'active') {
+async function mySignal(profileId: string, statement: string, saves: string[], status: 'active' | 'emerging' = 'active') {
   const [s] = await t.sql`INSERT INTO signals(profile_id,statement) VALUES (${profileId},${statement}) RETURNING id`;
   await t.sql`INSERT INTO signal_statements(profile_id,signal_id,statement,reason) VALUES (${profileId},${s!.id},${statement},'derived')`;
   const saveIds: string[] = [];
@@ -49,7 +49,7 @@ const threeSaves = (n: number) => [0, 1, 2].map((i) => `${n}/${i}: small experim
 /** Four active patterns in a live reading: one can be refused and three still meet the bar. */
 async function ordinary(profileId: string, count = 4) {
   const rows = [];
-  for (let n = 0; n < count; n++) rows.push(await pattern(profileId, `Pattern number ${n}`, threeSaves(n)));
+  for (let n = 0; n < count; n++) rows.push(await mySignal(profileId, `Pattern number ${n}`, threeSaves(n)));
   const [tom] = await t.sql`INSERT INTO top_of_minds(profile_id) VALUES (${profileId}) RETURNING id`;
   const [entry] = await t.sql`INSERT INTO top_of_mind_entries(top_of_mind_id,type,body) VALUES (${tom!.id},'pattern','A present focus') RETURNING id`;
   for (const row of rows) await t.sql`INSERT INTO top_of_mind_entry_signals(entry_id,signal_id) VALUES (${entry!.id},${row.id})`;
@@ -108,8 +108,8 @@ describe('a pattern they said no to feeds no principle', () => {
   });
   it('the first, two-pattern path closes on a no and opens again on a yes', async () => {
     const me = await person();
-    const a = await pattern(me.profileId, 'I solve a wrong answer again', ['I solved the wrong one again tonight.'], 'emerging');
-    await pattern(me.profileId, 'I stay when talk stops', ['We sat without talking and I stayed.'], 'emerging');
+    const a = await mySignal(me.profileId, 'I solve a wrong answer again', ['I solved the wrong one again tonight.'], 'emerging');
+    await mySignal(me.profileId, 'I stay when talk stops', ['We sat without talking and I stayed.'], 'emerging');
     expect((await material(me.profileId)).mode).toBe('first');
     await say(me.profileId, a.id, 'not_true');
     expect((await material(me.profileId)).mode).toBeNull();
@@ -120,7 +120,7 @@ describe('a pattern they said no to feeds no principle', () => {
     const minted = async (answer: 'not_true' | 'partly') => {
       const me = await person();
       await ordinary(me.profileId);
-      const { id } = await pattern(me.profileId, 'Small experiments before every bold bet afterwards', threeSaves(9));
+      const { id } = await mySignal(me.profileId, 'Small experiments before every bold bet afterwards', threeSaves(9));
       await say(me.profileId, id, answer);
       return (await writer('Small experiments before every bold bet.').run(me.profileId)).minted;
     };
@@ -149,42 +149,42 @@ describe('a pattern they said no to feeds no principle', () => {
 
 describe('a principle already standing on it', () => {
   it("WAKA's sentence leaves view, is never deleted, and a yes brings it back as it was", async () => {
-    const me = await person(), patterns = await ordinary(me.profileId, 3);
+    const me = await person(), mySignals = await ordinary(me.profileId, 3);
     await writer().run(me.profileId);
     const [p] = await rows(me.profileId);
     await say(me.profileId, p!.id, 'true', 'principle');
     const [before] = await held(me.profileId);
     expect(before).toMatchObject({ statement: RULE });
-    await say(me.profileId, patterns[0]!.id, 'not_true');
+    await say(me.profileId, mySignals[0]!.id, 'not_true');
     expect(await held(me.profileId)).toEqual([]);
     expect(await get(me, '/graph')).not.toContain(RULE);
     // The next loss check of any kind must not take it for lost evidence.
-    expect((await reconcilePrinciplesAfterSignalLoss(t.db as never, { profileId: me.profileId, signalIds: [patterns[1]!.id] })).removed).toEqual([]);
+    expect((await reconcilePrinciplesAfterSignalLoss(t.db as never, { profileId: me.profileId, signalIds: [mySignals[1]!.id] })).removed).toEqual([]);
     expect(await rows(me.profileId)).toHaveLength(1);
-    await say(me.profileId, patterns[0]!.id, 'true');
+    await say(me.profileId, mySignals[0]!.id, 'true');
     expect((await held(me.profileId))[0]).toMatchObject({ statement: RULE, heldSince: before!.heldSince });
   });
   it('an unanswered question about it is no longer asked', async () => {
-    const me = await person(), patterns = await ordinary(me.profileId, 3);
+    const me = await person(), mySignals = await ordinary(me.profileId, 3);
     await writer().run(me.profileId);
     const asked = () => loadPrincipleViews(t.db as never, me.profileId, { proposed: true });
     expect(await asked()).toHaveLength(1);
-    await say(me.profileId, patterns[2]!.id, 'not_true');
+    await say(me.profileId, mySignals[2]!.id, 'not_true');
     expect(await asked()).toEqual([]);
     expect(await rows(me.profileId)).toMatchObject([{ held_since: null, unsupported_at: null }]);
-    await say(me.profileId, patterns[2]!.id, 'true');
+    await say(me.profileId, mySignals[2]!.id, 'true');
     expect(await asked(), 'the yes was to the pattern, not to the principle').toMatchObject([{ proposed: true }]);
   });
   it('their own words stay, marked as any lost support is, and the refused sentence is no reason under them', async () => {
-    const me = await person(), patterns = await ordinary(me.profileId, 3);
+    const me = await person(), mySignals = await ordinary(me.profileId, 3);
     await writer().run(me.profileId);
     const [p] = await rows(me.profileId);
     await t.sql`UPDATE principles SET locked_at=now(),held_since=now() WHERE id=${p!.id}`;
-    await say(me.profileId, patterns[0]!.id, 'not_true');
+    await say(me.profileId, mySignals[0]!.id, 'not_true');
     expect(await rows(me.profileId)).toMatchObject([{ statement: RULE, state: 'aspirational' }]);
     const [view] = await held(me.profileId);
-    expect(view!.citedSignals.map((s) => s.id)).not.toContain(patterns[0]!.id);
-    await say(me.profileId, patterns[0]!.id, 'true');
+    expect(view!.citedSignals.map((s) => s.id)).not.toContain(mySignals[0]!.id);
+    await say(me.profileId, mySignals[0]!.id, 'true');
     expect(await rows(me.profileId)).toMatchObject([{ state: 'held', unsupported_at: null }]);
   });
 });
