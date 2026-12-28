@@ -23,7 +23,8 @@
  * way through stops the queue, and the rest are left out too. The person is
  * told plainly that some, or none, came in, and what they can do about it.
  */
-import { ApiError, createInspiration, presignAttachment, uploadToPresignedUrl, type ApiInspiration } from './api';
+import { ApiError, createInspiration, presignAttachment, uploadToPresignedUrl, type ApiInspiration, type CreateInspirationRequest } from './api';
+import type { WaitingSave } from './week-outbox';
 import { inspectAttachmentFile } from './api/file-accept';
 import { cleanedForUpload } from './clean-upload';
 import { aiChatText } from './ai-chat-share';
@@ -168,17 +169,28 @@ function waitOut(ms: number, signal: AbortSignal): Promise<void> {
     on each transfer: a stalled PUT fails, and the run always finishes. */
 const TRANSFER_DEADLINE_MS = 120_000;
 
+/* WHAT THE NETWORK WOULD NOT TAKE WAITS (2026-12-28). It was counted as left
+   out and had to be chosen again, which in a hall with weak wifi was most of
+   a day's screenshots. After its two tries it is handed on, under the same
+   request id once it was sent, to the line every other waiting save is in
+   (`week-outbox`), and it arrives by itself. Refusals are still left out. */
+type Unsent = (save: WaitingSave) => Promise<void>;
+async function handOn(onUnsent: Unsent | undefined, save: WaitingSave): Promise<'waits' | null> {
+  if (!onUnsent) return null;
+  try { await onUnsent(save); return 'waits'; } catch { return null; /* the device had no space for it: left out, and said */ }
+}
+
 /**
  * ONE SAVE FOR ONE ITEM, tried twice at most. The upload is not repeated once
  * it reached the bucket (a second presign would spend a second place in the
  * hourly budget for bytes already there), and the save keeps one request id
  * across both tries, so the server replays rather than saving it twice.
  */
-async function bringOne(item: Ready, profileId: string, signal: AbortSignal): Promise<ApiInspiration | null> {
+async function bringOne(item: Ready, profileId: string, signal: AbortSignal, onUnsent?: Unsent): Promise<ApiInspiration | 'waits' | null> {
   const requestId = crypto.randomUUID();
-  if (item.type === 'words') return bringWords(item, profileId, requestId, signal);
+  if (item.type === 'words') return bringWords(item, profileId, requestId, signal, onUnsent);
   let uploaded: { key: string; contentType: string; size: number } | null = null;
-  let pause = 0;
+  let pause = 0, body: CreateInspirationRequest | null = null;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     if (signal.aborted) return null;
     const transfer = new AbortController();
@@ -199,14 +211,19 @@ async function bringOne(item: Ready, profileId: string, signal: AbortSignal): Pr
       }
       /* A FILE DOES NOT NAME A KIND (as in `keepIt`): a photo alone is an
          'image', a file alone is a 'note'. */
-      return await createInspiration({
+      body = {
         text: '', kind: item.type === 'image' ? 'image' : 'note', source: 'app', arrivedVia: 'import',
         attachments: [{ type: item.type, ...uploaded, ...(item.name ? { name: item.name } : {}) }],
-      }, { profile: profileId, requestId, signal: transfer.signal });
+      };
+      return await createInspiration(body, { profile: profileId, requestId, signal: transfer.signal });
     } catch (reason) {
       const stop = stopsTheQueue(reason, stage);
       if (stop) throw stop;
       if (signal.aborted || !triedAgain(reason, stage)) return null;
+      if (attempt === 1 || navigator.onLine === false) {
+        return handOn(onUnsent, { text: '', arrivedVia: 'import', ...(body ? { sent: { requestId, input: body } } : {}),
+          media: [{ id: crypto.randomUUID(), type: item.type, blob: item.blob, ...(item.name ? { name: item.name } : {}), ...(uploaded ? { uploaded } : {}) }] });
+      }
       pause = attempt === 0 ? pauseBefore(reason, stage) : 0;
     } finally {
       clearTimeout(deadline);
@@ -219,18 +236,20 @@ async function bringOne(item: Ready, profileId: string, signal: AbortSignal): Pr
 
 /** A note's words: one save, no upload, the same one retry under the same
     request id, and the same reading of what stops the queue. */
-async function bringWords(item: Words, profileId: string, requestId: string, signal: AbortSignal): Promise<ApiInspiration | null> {
+async function bringWords(item: Words, profileId: string, requestId: string, signal: AbortSignal, onUnsent?: Unsent): Promise<ApiInspiration | 'waits' | null> {
+  const body: CreateInspirationRequest = { text: aiChatText(item.text) ?? item.text, kind: 'note', source: 'app', arrivedVia: 'import' };
   for (let attempt = 0; attempt < 2; attempt += 1) {
     if (signal.aborted) return null;
     try {
       /* An exported AI chat picked as a note keeps the AI's lines as quotes,
          as a paste or a share does, so they are never read as the person's words. */
-      return await createInspiration({ text: aiChatText(item.text) ?? item.text, kind: 'note', source: 'app', arrivedVia: 'import' }, { profile: profileId, requestId, signal });
+      return await createInspiration(body, { profile: profileId, requestId, signal });
     } catch (reason) {
       const stop = stopsTheQueue(reason, 'api');
       if (stop) throw stop;
       if (signal.aborted || !triedAgain(reason, 'api')) return null;
-      if (attempt === 0) await waitOut(pauseBefore(reason, 'api'), signal);
+      if (attempt === 1 || navigator.onLine === false) return handOn(onUnsent, { text: body.text, media: [], sent: { requestId, input: body } });
+      await waitOut(pauseBefore(reason, 'api'), signal);
     }
   }
   return null;
@@ -250,7 +269,8 @@ export function bringInWords(words: string, options: { profile: string; requestI
   return createInspiration({ text, kind: attachments.length ? 'mixed' : 'note', source: 'app', arrivedVia: 'import', ...(attachments.length ? { attachments } : {}) }, options);
 }
 
-/** How a run ended. `capacity` is the hourly upload budget running out. */
+/** How a run ended. `capacity` is the hourly upload budget running out;
+    what waits for the network is neither landed nor left out. */
 export interface ImportOutcome { landed: number; leftOut: number; capacity: boolean }
 
 /**
@@ -265,6 +285,8 @@ export interface ImportOutcome { landed: number; leftOut: number; capacity: bool
 export async function bringInImports(input: {
   files: File[]; door: ImportDoor; profileId: string; signal: AbortSignal;
   onLanded: (saved: ApiInspiration) => void;
+  /** Takes what the network would not (see `handOn`). */
+  onUnsent?: Unsent;
 }): Promise<ImportOutcome> {
   const checked = await Promise.all(input.files.map(file => readyForImport(file, input.door)));
   const queue: Ready[] = [];
@@ -276,13 +298,14 @@ export async function bringInImports(input: {
     if (uploads >= IMPORT_MAX_ITEMS || bytes + item.blob.size > IMPORT_MAX_BYTES) continue;
     queue.push(item); uploads += 1; bytes += item.blob.size;
   }
-  let landed = 0, next = 0, stopped = false, capacity = false;
+  let landed = 0, waits = 0, next = 0, stopped = false, capacity = false;
   const worker = async () => {
     while (!stopped && !input.signal.aborted && next < queue.length) {
       const item = queue[next++]!;
       try {
-        const saved = await bringOne(item, input.profileId, input.signal);
-        if (saved && !input.signal.aborted) { landed += 1; input.onLanded(saved); }
+        const saved = await bringOne(item, input.profileId, input.signal, input.onUnsent);
+        if (saved === 'waits') waits += 1;
+        else if (saved && !input.signal.aborted) { landed += 1; input.onLanded(saved); }
       } catch (reason) {
         stopped = true;
         if (reason instanceof QueueStop && reason.capacity) capacity = true;
@@ -290,5 +313,5 @@ export async function bringInImports(input: {
     }
   };
   await Promise.all(Array.from({ length: Math.min(IMPORT_CONCURRENCY, queue.length) }, worker));
-  return { landed, leftOut: input.files.length - landed, capacity };
+  return { landed, leftOut: input.files.length - landed - waits, capacity };
 }

@@ -580,6 +580,8 @@
   "worldSaveInvalid": "내용을 모두 저장하지 못했어요. 쓴 내용은 그대로 있어요.",
   "worldSaveKeptCheckFailed": "메모는 저장했지만 열지 못했어요. 다시 시도해 주세요.",
   "worldSaveRejected": "저장하지 못했어요. 쓴 내용을 고쳐서 다시 해 보세요.",
+  "worldSaveWaits": "연결되면 알아서 보낼게요.",
+  "worldSaveRefused": "저장하지 못한 게 있어요. 내용은 그대로예요.",
   "worldSaveRemoved": "그 메모는 삭제됐어요.",
   "worldSaveResetConfirm": "쓰던 글은 남아 있어요. 이미 저장됐는지 먼저 확인해 주세요. 다시 시작하면 같은 메모가 두 번 저장될 수 있어요.",
   "worldSaveStartAgain": "다시 시작",

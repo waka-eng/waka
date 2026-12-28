@@ -64,7 +64,7 @@ const FACTS = {
 /** every keep the page attempts, in order, so the request can be read back */
 const kept: Array<{ visibility?: string }> = [];
 const saveCalls: Array<{ text: string; requestId?: string; profile?: string }> = [];
-const saveControl = vi.hoisted(() => ({ loseNext: false, holdNext: false, release: null as null | (() => void) }));
+const saveControl = vi.hoisted(() => ({ loseNext: false, holdNext: false, loseHeld: false, release: null as null | (() => void) }));
 const IDENTITY = vi.hoisted(() => ({ accountId: "account-1", profileId: "profile-viewer" }));
 
 vi.mock("../src/lib/api", async (importOriginal) => {
@@ -77,7 +77,7 @@ vi.mock("../src/lib/api", async (importOriginal) => {
       kept.push({ visibility: body.visibility });
       saveCalls.push({ text: body.text, requestId: options.requestId, profile: options.profile });
       if (saveControl.loseNext) { saveControl.loseNext = false; throw new Error('Response lost'); }
-      if (saveControl.holdNext) { saveControl.holdNext = false; await new Promise<void>((resolve) => { saveControl.release = resolve; }); }
+      if (saveControl.holdNext) { saveControl.holdNext = false; await new Promise<void>((resolve) => { saveControl.release = resolve; }); if (saveControl.loseHeld) throw new Error('Response lost'); }
       const now = new Date().toISOString();
       return {
         id: `made-${kept.length}`,
@@ -122,6 +122,11 @@ vi.mock("../src/lib/auth-context", async (importOriginal) => {
 const SCOPE = { accountId: "account-1", profileId: VIEWER_ID };
 const DRAFT_KEY = profileStorageKey(SCOPE, "draft")!;
 
+/* Loaded after the mocks: it imports the mocked `lib/api` itself. */
+let flushWeekOutbox: typeof import("../src/lib/week-outbox").flushWeekOutbox;
+let weekOutboxWaiting: typeof import("../src/lib/week-outbox").weekOutboxWaiting;
+beforeAll(async () => { ({ flushWeekOutbox, weekOutboxWaiting } = await import("../src/lib/week-outbox")); });
+
 let layout: MountedWorld | undefined;
 
 beforeAll(() => {
@@ -134,7 +139,7 @@ beforeEach(() => {
   IDENTITY.accountId = SCOPE.accountId;
   IDENTITY.profileId = SCOPE.profileId;
   kept.length = 0;
-  saveCalls.length = 0; saveControl.loseNext = false; saveControl.holdNext = false; saveControl.release = null;
+  saveCalls.length = 0; saveControl.loseNext = false; saveControl.holdNext = false; saveControl.loseHeld = false; saveControl.release = null;
   window.localStorage.clear();
 });
 
@@ -213,10 +218,12 @@ describe("the capture remembers where it last went", () => {
     await worldWithTheMouthOpen(); await press(/^save$/i);
     expect(saveCalls).toHaveLength(1);
     expect(saveCalls[0]?.requestId).toMatch(/^[0-9a-f-]{36}$/);
-    /* The button that saved is the one that tries again (2026-12-28). */
-    await act(async () => layout!.container.querySelector<HTMLButtonElement>('.waka-compose-save')!.click());
+    /* The note is free, and it is tried again by itself (2026-12-28). */
+    await vi.waitFor(async () => { await act(async () => {}); expect(weekOutboxWaiting(SCOPE)).toBe(1); });
+    await act(async () => flushWeekOutbox(SCOPE));
     expect(saveCalls).toHaveLength(2);
     expect(saveCalls[1]).toEqual(saveCalls[0]);
+    expect(weekOutboxWaiting(SCOPE)).toBe(0);
     expect(Object.keys(localStorage).filter((key) => key.includes(':pendingSave:'))).toHaveLength(0);
   });
 
@@ -238,7 +245,7 @@ describe("the capture remembers where it last went", () => {
   });
 
   it('Escape keeps a newer short draft while an earlier save is uncertain', async () => {
-    saveControl.loseNext = true;
+    saveControl.holdNext = true; saveControl.loseHeld = true;
     await worldWithTheMouthOpen(); await press(/^save$/i);
     await act(async () => layout!.container.querySelector<HTMLTextAreaElement>('.jar-mouth-rest')!.dispatchEvent(new FocusEvent('focusin',{bubbles:true})));
     const field = layout!.container.querySelector<HTMLTextAreaElement>('.jar-mouth-field')!;
@@ -246,10 +253,16 @@ describe("the capture remembers where it last went", () => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, 'A newer thought');
       field.dispatchEvent(new Event('input', { bubbles: true }));
     });
+    /* The answer is lost with newer words on the page: the first goes on by
+       itself (2026-12-28), and the page keeps what was written since. */
+    await act(async () => saveControl.release!());
+    await vi.waitFor(async () => { await act(async () => {}); expect(weekOutboxWaiting(SCOPE)).toBe(1); });
+    expect(field.value).toBe('A newer thought');
     await act(async () => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
     expect(localStorage.getItem(DRAFT_KEY)).toBe('A newer thought');
     expect(saveCalls).toHaveLength(1);
-    expect(Object.keys(localStorage).filter((key) => key.includes(':pendingSave:'))).toHaveLength(1);
+    expect(Object.keys(localStorage).filter((key) => key.includes(':pendingSave:'))).toHaveLength(0);
+    expect(weekOutboxWaiting(SCOPE)).toBe(1);
     /* Nothing to reopen: `.jar-mouth-rest` IS the box, and the newer draft is
        sitting in it. That the words survived an uncertain save is the claim;
        where they survived is no longer a second screen. */

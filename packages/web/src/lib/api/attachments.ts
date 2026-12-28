@@ -294,6 +294,8 @@ export async function uploadToPresignedUrl(
     // useful detail (the AWS-side reason) is in `res.statusText`.
     throw new ApiError({
       status: res.status,
+      /* Which door said no: a ticket that ran out is not the API refusing. */
+      code: "object_store",
       message: `Upload failed (HTTP ${res.status}). Please try again.`,
       unsaid: true,
     });

@@ -9,31 +9,61 @@
  * placement leaves the save private, a refused save goes back to being an
  * ordinary draft. A queued draft is never adopted by a composer.
  *
+ * Since 2026-12-28 every save from home's note waits here too, so the rest of
+ * the promise is held here: a lost answer is settled by asking, one stuck or
+ * refused save stops nothing behind it, words wait where files cannot be
+ * stored, a device that keeps nothing says so, and signing out loses nothing.
+ *
  * WHAT THIS MOCKS, AND WHY (gate G6). `indexedDB` is `fake-indexeddb`, the
  * browser storage engine in Node; the real draft store runs on it, in its web
- * format (`lib/platform` says "not the native build"). The two HTTP calls,
- * `createInspiration` in `lib/api` and `placeInCohort` in `lib/api/cohorts`,
- * are swapped, because "the network is cut" and "refused" are what they
- * answer (`ApiError` from `lib/api/http` is the real class); media
- * upload is not exercised here (no media). Words mix Korean and English.
+ * format (`lib/platform` says "not the native build"). The HTTP calls of
+ * `lib/api` (`createInspiration`, the two reads that ask whether a save
+ * arrived, and the upload's two steps) and `placeInCohort` in
+ * `lib/api/cohorts` are one small server that keeps one save per request id,
+ * as the real one does, because "the network is cut", "the answer was lost"
+ * and "refused" are what they answer (`ApiError` from `lib/api/http` is the
+ * real class). `Blob` is Node's, which this storage engine can clone. Words mix Korean and English.
  * A link typed on the week goes up as a link attachment, as on Home, so the
  * page is fetched and read (audit 2026-12-23 finding 8).
  */
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const net = vi.hoisted(() => ({ up: false, bodies: [] as Array<{ text: string; kind?: string; attachments?: unknown[] }>, created: [] as Array<{ text: string; requestId: string }>, placed: [] as Array<[string, string, string | null]>, placeUp: true, refuseCreate: '', refusePlace: false }));
+const net = vi.hoisted(() => ({ up: false, bodies: [] as Array<{ text: string; kind?: string; attachments?: unknown[] }>, created: [] as Array<{ text: string; requestId: string }>, placed: [] as Array<[string, string, string | null]>, placeUp: true, refuseCreate: '', refusePlace: false,
+  loseAnswers: 0, busyFor: '', asked: 0, posts: 0, uploads: [] as string[], presigns: 0, uploadsUp: true, bucketEmpty: false, signedOut: false, removed: false }));
 vi.mock('../src/lib/platform', () => ({ isMobileBuild: false }));
 vi.mock('../src/lib/api', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/lib/api')>(),
-  createInspiration: async (input: { text: string }, options: { requestId: string }) => {
-    if (!net.up) throw new TypeError('Failed to fetch');
-    if (net.refuseCreate && input.text.includes(net.refuseCreate)) { const { ApiError } = await import('../src/lib/api/http'); throw new ApiError({ status: 400, message: 'refused' }); }
+  createInspiration: async (input: { text: string; attachments?: Array<{ key?: string }> }, options: { requestId: string; signal?: AbortSignal }) => {
+    if (!net.up || options.signal?.aborted) throw new TypeError('Failed to fetch');
+    const { ApiError } = await import('../src/lib/api/http');
+    net.posts += 1;
+    if (net.signedOut) throw new ApiError({ status: 401, message: 'signed out' });
+    if (net.refuseCreate && input.text.includes(net.refuseCreate)) throw new ApiError({ status: 400, message: 'refused' });
+    if (net.busyFor && input.text.includes(net.busyFor)) throw new ApiError({ status: 503, message: 'busy' });
+    if (net.bucketEmpty && input.attachments?.some((item) => item.key === 'object-1')) throw new ApiError({ status: 404, code: 'attachment_upload_missing', message: 'gone' });
     net.bodies.push(input);
     const prior = net.created.find((row) => row.requestId === options.requestId);
     if (!prior) net.created.push({ text: input.text, requestId: options.requestId });
+    if (net.loseAnswers > 0) { net.loseAnswers -= 1; throw new ApiError({ status: 0, message: 'the answer was lost' }); }
     return { id: `save-${options.requestId.slice(0, 8)}`, text: input.text };
   },
+  fetchInspirationSaveRequest: async (requestId: string) => {
+    if (!net.up) throw new TypeError('Failed to fetch');
+    const { ApiError } = await import('../src/lib/api/http');
+    net.asked += 1;
+    if (net.removed) throw new ApiError({ status: 410, code: 'saved_item_removed', message: 'removed' });
+    if (!net.created.some((row) => row.requestId === requestId)) throw new ApiError({ status: 404, code: 'save_not_found', message: 'no' });
+    return { inspirationId: `save-${requestId.slice(0, 8)}` };
+  },
+  fetchInspiration: async (id: string) => ({ id, text: net.created.find((row) => id === `save-${row.requestId.slice(0, 8)}`)!.text }),
+  presignAttachment: async () => {
+    net.presigns += 1;
+    const { ApiError } = await import('../src/lib/api/http');
+    if (!net.up || !net.uploadsUp) throw new ApiError({ status: 0, message: 'no answer' });
+    return { key: `object-${net.uploads.length + 1}`, uploadUrl: 'https://bucket.test', headers: {} };
+  },
+  uploadToPresignedUrl: async () => { net.uploads.push('up'); },
 }));
 vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/lib/api/cohorts')>(),
@@ -44,13 +74,17 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   },
 }));
 
-import { enqueueWeekSaves, flushWeekOutbox, weekOutboxWaiting } from '../src/lib/week-outbox';
+import { Blob } from 'node:buffer';
+import { clearInspirationDrafts, loadInspirationDraft } from '../src/lib/inspiration-draft-store';
+import { enqueueWeekSaves, flushWeekOutbox, forgetWaitingSaves, refusedSave, reopenRefused, watchOutbox, weekOutboxWaiting } from '../src/lib/week-outbox';
 
 const scope = { accountId: 'account-a', profileId: 'profile-a' };
 beforeEach(() => {
   vi.stubGlobal('indexedDB', new IDBFactory());
+  vi.stubGlobal('Blob', Blob);
   localStorage.clear();
-  Object.assign(net, { up: false, bodies: [], created: [], placed: [], placeUp: true, refuseCreate: '', refusePlace: false });
+  Object.assign(net, { up: false, bodies: [], created: [], placed: [], placeUp: true, refuseCreate: '', refusePlace: false,
+    loseAnswers: 0, busyFor: '', asked: 0, posts: 0, uploads: [], presigns: 0, uploadsUp: true, bucketEmpty: false, signedOut: false, removed: false });
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -102,7 +136,6 @@ it('one press: pictures with no words are a save each; with words, one save hold
 });
 
 it('a refusal does not block the queue: a refused placement keeps the save private, a refused save goes back to the composer', async () => {
-  const { loadInspirationDraft } = await import('../src/lib/inspiration-draft-store');
   net.up = true; net.refusePlace = true; net.refuseCreate = '거절 refused';
   await enqueueWeekSaves(scope, [{ text: '떠난 기수 left the cohort', media: [] }], { groupId: 'cohort-1', momentId: null });
   await enqueueWeekSaves(scope, [{ text: '거절 refused words', media: [] }], null);
@@ -113,7 +146,11 @@ it('a refusal does not block the queue: a refused placement keeps the save priva
   expect(landed.map((row) => row.text)).toEqual(['떠난 기수 left the cohort', '그 뒤 after it']);
   expect(net.placed).toEqual([]);
   expect(weekOutboxWaiting(scope)).toBe(0);
+  /* it is kept and marked, not slipped into the next note; opened, it is an ordinary draft */
+  expect(await loadInspirationDraft(scope)).toBeNull();
+  expect(await reopenRefused(scope, refusedSave(scope)!)).toBe('거절 refused words');
   expect((await loadInspirationDraft(scope))?.text).toBe('거절 refused words');
+  expect(refusedSave(scope)).toBeNull();
 });
 
 it('a link typed on the week goes up as a link, so its page is read; words without one carry none', async () => {
@@ -124,4 +161,106 @@ it('a link typed on the week goes up as a link, so its page is read; words witho
   expect(net.bodies[0]).toMatchObject({ kind: 'mixed', attachments: [{ type: 'link', url: 'https://example.org/yield-forecast?from=talk' }] });
   expect(net.bodies[1]).toMatchObject({ kind: 'note' });
   expect(net.bodies[1]!.attachments).toBeUndefined();
+});
+
+const picture = (id: string) => ({ id, type: 'image' as const, name: `${id}.png`, blob: new Blob([id], { type: 'image/png' }) as unknown as globalThis.Blob });
+
+it('an answer lost after the server kept the save is settled by asking: one save, sent once', async () => {
+  net.up = true; net.loseAnswers = 1;
+  await enqueueWeekSaves(scope, [{ text: '응답이 사라진 저장, a lost answer', media: [] }], null);
+  await enqueueWeekSaves(scope, [{ text: '그다음 next', media: [] }], null);
+  await expect(flushWeekOutbox(scope)).rejects.toThrow('the answer was lost');
+  expect(weekOutboxWaiting(scope)).toBe(2);
+  const landed = await flushWeekOutbox(scope);
+  expect(landed.map((row) => row.text)).toEqual(['응답이 사라진 저장, a lost answer', '그다음 next']);
+  expect(net.created).toHaveLength(2);
+  expect(net.posts).toBe(2); /* the first was asked about, never posted again */
+  expect(net.asked).toBe(1);
+});
+
+it('a save deleted elsewhere while it waited for its answer is let go, not made again', async () => {
+  net.up = true; net.loseAnswers = 1;
+  await enqueueWeekSaves(scope, [{ text: '지운 것 deleted', media: [] }], null);
+  await expect(flushWeekOutbox(scope)).rejects.toThrow();
+  net.removed = true;
+  expect(await flushWeekOutbox(scope)).toEqual([]);
+  expect(weekOutboxWaiting(scope)).toBe(0);
+  expect(net.posts).toBe(1);
+});
+
+it('a picture this wifi cannot carry, and a save the server keeps failing on, are stepped past and still wait', async () => {
+  net.up = true; net.uploadsUp = false; net.busyFor = '바쁜 busy';
+  await enqueueWeekSaves(scope, [{ text: '', media: [picture('heavy')] }], null);
+  await enqueueWeekSaves(scope, [{ text: '바쁜 busy one', media: [] }], null);
+  await enqueueWeekSaves(scope, [{ text: '가벼운 글 light words', media: [] }], null);
+  for (let i = 0; i < 6; i += 1) await flushWeekOutbox(scope).catch(() => undefined);
+  expect(net.created.map((row) => row.text)).toEqual(['가벼운 글 light words']);
+  expect(weekOutboxWaiting(scope)).toBe(2);
+  /* and they never stand in front of what is written next */
+  await enqueueWeekSaves(scope, [{ text: '새 글 newer words', media: [] }], null);
+  const presigned = net.presigns; let before = -1;
+  const stop = watchOutbox((one) => { if (one.kind === 'landed') before = net.presigns; });
+  await flushWeekOutbox(scope).catch(() => undefined); stop();
+  expect([net.created.at(-1)!.text, before]).toEqual(['새 글 newer words', presigned]);
+  net.uploadsUp = true; net.busyFor = '';
+  await flushWeekOutbox(scope);
+  expect(net.created.map((row) => row.text)).toEqual(['가벼운 글 light words', '새 글 newer words', '', '바쁜 busy one']);
+  expect(net.uploads).toHaveLength(1);
+});
+
+it('a session that ran out is not a refusal: everything waits for the sign-in', async () => {
+  net.up = true; net.signedOut = true;
+  await enqueueWeekSaves(scope, [{ text: '하나 one', media: [] }], null);
+  await expect(flushWeekOutbox(scope)).rejects.toThrow();
+  expect([weekOutboxWaiting(scope), refusedSave(scope)]).toEqual([1, null]);
+  net.signedOut = false;
+  expect(await flushWeekOutbox(scope)).toHaveLength(1);
+});
+
+it('signing out keeps what was pressed, pictures too; deleting the account does not', async () => {
+  await enqueueWeekSaves(scope, [{ text: '', media: [picture('mine')] }], null);
+  await clearInspirationDrafts(scope); /* what signing out runs */
+  net.up = true;
+  expect(await flushWeekOutbox(scope)).toHaveLength(1);
+  expect(net.uploads).toHaveLength(1);
+  net.up = false;
+  await enqueueWeekSaves(scope, [{ text: '', media: [picture('gone')] }], null);
+  await forgetWaitingSaves(scope);
+  expect(weekOutboxWaiting(scope)).toBe(0);
+});
+
+it('another person signing in stops the send, and nothing of the first is refused or lost for it', async () => {
+  net.up = true;
+  await enqueueWeekSaves(scope, [{ text: '첫 사람 first person', media: [] }], null);
+  const leaving = new AbortController(); leaving.abort(new Error('signed out'));
+  await expect(flushWeekOutbox(scope, leaving.signal)).rejects.toThrow('signed out');
+  expect([net.posts, weekOutboxWaiting(scope), refusedSave(scope)]).toEqual([0, 1, null]);
+});
+
+it('words wait where files cannot be stored; a picture there is refused before the note lets go of it', async () => {
+  vi.stubGlobal('indexedDB', undefined);
+  await enqueueWeekSaves(scope, [{ text: '글만 words only', media: [] }], null);
+  await expect(enqueueWeekSaves(scope, [{ text: '', media: [picture('nowhere')] }], null)).rejects.toThrow();
+  expect(weekOutboxWaiting(scope)).toBe(1);
+  net.up = true;
+  expect(await flushWeekOutbox(scope)).toHaveLength(1);
+});
+
+it('a full device says so: the press throws, and nothing waits that is not there', async () => {
+  const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError'); });
+  await expect(enqueueWeekSaves(scope, [{ text: '못 담은 글', media: [] }], null)).rejects.toThrow('full');
+  full.mockRestore();
+  expect(weekOutboxWaiting(scope)).toBe(0);
+});
+
+it('an upload the bucket no longer has goes up again from the bytes on the device', async () => {
+  net.up = true; net.bucketEmpty = true;
+  const news: string[] = []; const stop = watchOutbox((one) => { news.push(one.kind); });
+  await enqueueWeekSaves(scope, [{ text: '사진과 글 both', media: [picture('again')] }], null);
+  await expect(flushWeekOutbox(scope)).rejects.toThrow('gone');
+  await flushWeekOutbox(scope); stop();
+  expect(net.uploads).toHaveLength(2);
+  expect(net.created).toHaveLength(1);
+  expect(net.bodies.at(-1)!.attachments).toMatchObject([{ type: 'image', key: 'object-2' }]);
+  expect(news.filter((kind) => kind === 'landed' || kind === 'rested')).toEqual(['landed', 'rested']);
 });

@@ -4,6 +4,7 @@
  * the viewer. `lib/inspiration-draft-store` only pauses settlement before
  * calling the real store, exposing asynchronous storage boundaries.
  * fake-indexeddb replaces `indexedDB`; `Blob` uses cloneable Node bytes.
+ * `navigator.onLine` is set to say there is no network.
  * `helpers/canvas-stub` and
  * `helpers/render-home` replace drawing/time, not saving or draft recovery. */
 import {act} from 'react';
@@ -15,6 +16,9 @@ import {apiMockFrom,dataMockFrom,mountWorld,VIEWER_ID,type MountedWorld} from '.
 import {ApiError,createInspiration,fetchInspiration,fetchInspirationSaveRequest,presignAttachment,uploadToPresignedUrl,type ApiInspiration} from '../src/lib/api';
 import {loadInspirationDraft,newInspirationDraft,writeInspirationDraft} from '../src/lib/inspiration-draft-store';
 import {profileStorageKey} from '../src/lib/profile-storage';
+import {WeekOutboxFlush} from '../src/components/WeekOutboxFlush';
+import {refusedSave,weekOutboxWaiting} from '../src/lib/week-outbox';
+import {createRoot,type Root} from 'react-dom/client';
 
 const facts=vi.hoisted(()=>({inspirations:[]}));
 const storage=vi.hoisted(()=>({hold:null as Promise<void>|null,entered:false,writeHold:null as Promise<void>|null,writeEntered:false}));
@@ -52,7 +56,11 @@ beforeEach(()=>{
     kind:'note',source:'app',visibility:'private',category:null,experienceId:null,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),attachments:[],reflections:[]} as ApiInspiration));
   vi.mocked(fetchInspiration).mockReset().mockResolvedValue({id:'saved-one',profileId:VIEWER_ID,text:'A deliberate capture.',kind:'note',source:'app',createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),attachments:[],reflections:[]});
 });
-afterEach(()=>{world?.unmount();world=undefined;vi.unstubAllGlobals();vi.useRealTimers();});
+/** The app's shell sends what waits (`WeekOutboxFlush`); these tests start it when "the network" is back. */
+let shell:Root|undefined;
+const network=(up:boolean)=>Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>up});
+async function sender(){shell=createRoot(document.createElement('div'));await act(async()=>shell!.render(<WeekOutboxFlush/>));}
+afterEach(()=>{network(true);act(()=>shell?.unmount());shell=undefined;world?.unmount();world=undefined;vi.unstubAllGlobals();vi.useRealTimers();});
 async function open(text:string){
   world=await mountWorld(facts,{initialEntries:['/?compose=1']});
   await vi.waitFor(async()=>{await act(async()=>{});expect(field()).toBeTruthy();});
@@ -110,23 +118,71 @@ it('recovers a partial upload after remount and retries a lost save response wit
   await writeInspirationDraft(scope,draft,0);
   vi.mocked(uploadToPresignedUrl).mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Offline'));
   await open('Both sources belong together.');await act(async()=>save().click());
-  await vi.waitFor(async()=>expect((await loadInspirationDraft(scope))?.media[1]?.uploadError).toBeTruthy());
-  const recovered=await loadInspirationDraft(scope);
-  expect(recovered?.media[0]?.uploaded?.key).toBe('objects/one.pdf');
-  expect(await recovered?.media[1]?.blob?.text()).toBe('two');expect(createInspiration).not.toHaveBeenCalled();
+  /* it waits on the device, whole, and the note is free (2026-12-28) */
+  await vi.waitFor(async()=>{await act(async()=>{});expect(weekOutboxWaiting(scope)).toBe(1);expect(field()).toBeNull();});
+  expect(document.querySelector('.waka-home-bar-notice[data-waiting]')?.textContent).toBe('It sends itself once you’re connected.');
+  expect(document.querySelector('.jar-char-bubble')?.textContent).toContain('Waiting for the network. It will send itself.');
+  expect(createInspiration).not.toHaveBeenCalled();expect(await loadInspirationDraft(scope)).toBeNull();
   world!.unmount();world=undefined;
-  vi.mocked(createInspiration).mockRejectedValueOnce(new Error('Lost save response'));
-  await open('Both sources belong together.');await act(async()=>save().click());
-  await vi.waitFor(()=>expect([...document.querySelectorAll('button')].some(button=>button.textContent==='Try again')).toBe(true));
-  expect(journals()).toHaveLength(1);
-  await act(async()=>[...document.querySelectorAll<HTMLButtonElement>('button')].find(button=>button.textContent==='Try again')!.click());
-  await vi.waitFor(async()=>{await act(async()=>{});expect(createInspiration).toHaveBeenCalledTimes(2);expect(journals()).toHaveLength(0);});
+  vi.mocked(createInspiration).mockRejectedValueOnce(new ApiError({status:0,message:'Lost save response'}));
+  world=await mountWorld(facts);await sender();
+  await vi.waitFor(async()=>{await act(async()=>{});expect(createInspiration).toHaveBeenCalledOnce();});
+  expect(weekOutboxWaiting(scope)).toBe(1);
+  await act(async()=>{window.dispatchEvent(new Event('online'));});
+  await vi.waitFor(async()=>{await act(async()=>{});expect(createInspiration).toHaveBeenCalledTimes(2);expect(weekOutboxWaiting(scope)).toBe(0);});
   expect(vi.mocked(presignAttachment).mock.calls.map(call=>call[0].filename)).toEqual(['one.pdf','two.pdf','two.pdf']);
   const [first,second]=vi.mocked(createInspiration).mock.calls;
-  expect(first?.[0]).toMatchObject({attachments:[{key:'objects/one.pdf'},{key:'objects/two.pdf'}]});
+  expect(first?.[0]).toMatchObject({text:'Both sources belong together.',attachments:[{key:'objects/one.pdf'},{key:'objects/two.pdf'}]});
   expect(second?.[0]).toEqual(first?.[0]);
   expect(second?.[1]).toMatchObject({profile:VIEWER_ID,requestId:first?.[1]?.requestId});
+  /* asked by that id before it was sent again */
+  expect(vi.mocked(fetchInspirationSaveRequest).mock.calls.at(-1)?.[0]).toBe(first?.[1]?.requestId);
   expect(await loadInspirationDraft(scope)).toBeNull();
+});
+
+it('one save waiting never stops the next: three with no network, then all three, once each, in order',async()=>{
+  network(false);
+  const bar=()=>document.querySelector<HTMLButtonElement>('.waka-home-bar-field');
+  await open('First thought.');await act(async()=>save().click());
+  for(const words of ['Second thought.','Third thought.']){
+    await vi.waitFor(async()=>{await act(async()=>{});expect(field()).toBeNull();expect(bar()).toBeTruthy();});
+    await act(async()=>bar()!.click());
+    await vi.waitFor(async()=>{await act(async()=>{});expect(field()).toBeTruthy();expect(field().value).toBe('');});
+    await type(words);await vi.waitFor(async()=>{await act(async()=>{});expect(save()?.disabled).toBe(false);});
+    await act(async()=>save().click());
+  }
+  await vi.waitFor(async()=>{await act(async()=>{});expect(weekOutboxWaiting(scope)).toBe(3);});
+  expect(createInspiration).not.toHaveBeenCalled();expect(journals()).toHaveLength(0);
+  network(true);
+  vi.mocked(createInspiration).mockImplementation(async input=>({id:`saved-${input.text}`,profileId:VIEWER_ID,text:input.text,kind:'note',source:'app',visibility:'private',category:null,experienceId:null,
+    createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),attachments:[],reflections:[]} as ApiInspiration));
+  await sender();
+  await vi.waitFor(async()=>{await act(async()=>{});expect(weekOutboxWaiting(scope)).toBe(0);});
+  expect(vi.mocked(createInspiration).mock.calls.map(call=>call[0].text)).toEqual(['First thought.','Second thought.','Third thought.']);
+  expect(document.querySelector('.waka-home-bar-notice[data-waiting]')).toBeNull();
+});
+
+it('a refused save says so on its own page, which can save again at once',async()=>{
+  vi.mocked(createInspiration).mockRejectedValueOnce(new ApiError({status:400,message:'Too long',fieldErrors:{text:['That is too long.']}}));
+  await open('A deliberate capture.');await act(async()=>save().click());
+  await vi.waitFor(async()=>{await act(async()=>{});expect(document.body.textContent).toContain('That is too long.');expect(save()?.disabled).toBe(false);});
+  expect(field()?.value).toBe('A deliberate capture.');expect([journals().length,weekOutboxWaiting(scope)]).toEqual([0,0]);
+  await act(async()=>save().click());
+  await vi.waitFor(async()=>{await act(async()=>{});expect(createInspiration).toHaveBeenCalledTimes(2);expect(journals()).toHaveLength(0);});
+});
+
+it('one refused while it waited is said above the bar and opens as a note; the one behind it arrives',async()=>{
+  network(false);
+  await open('Refused words.');await act(async()=>save().click());
+  await vi.waitFor(async()=>{await act(async()=>{});expect(weekOutboxWaiting(scope)).toBe(1);expect(field()).toBeNull();});
+  vi.mocked(createInspiration).mockRejectedValueOnce(new ApiError({status:400,message:'refused'}));
+  await sender();
+  await vi.waitFor(async()=>{await act(async()=>{});expect(refusedSave(scope)).toBeTruthy();});
+  const open_=document.querySelector<HTMLButtonElement>('.waka-home-bar-notice-ask')!;
+  expect(document.querySelector('.waka-home-bar-notice')?.textContent).toContain('Something didn’t save.');
+  await act(async()=>open_.click());
+  await vi.waitFor(async()=>{await act(async()=>{});expect(field()?.value).toBe('Refused words.');});
+  expect(refusedSave(scope)).toBeNull();
 });
 
 it.each([true,false])('a rapid double press saves once and settles the submitted draft (IndexedDB: %s)',async available=>{
@@ -181,24 +237,21 @@ it('preserves a newer identical text draft when IndexedDB is unavailable',async(
 });
 
 it('does not clear a newer identical draft when an older pending save was deleted on the server',async()=>{
-  vi.mocked(createInspiration).mockRejectedValueOnce(new Error('Lost response'));
+  let lose!:()=>void;vi.mocked(createInspiration).mockImplementationOnce(()=>new Promise((_,reject)=>{lose=()=>reject(new Error('Lost response'));}));
   await open('A deliberate capture.');await act(async()=>save().click());
-  await vi.waitFor(()=>expect([...document.querySelectorAll('button')].some(button=>button.textContent==='Try again')).toBe(true));
-  expect(journals()).toHaveLength(1);
+  await vi.waitFor(()=>expect(createInspiration).toHaveBeenCalledOnce());
   const intent=JSON.parse(localStorage.getItem(journals()[0]!)!);
   expect(intent.input.text).toBe('A deliberate capture.');
   expect(intent.draft).toMatchObject({id:expect.any(String),revision:expect.any(Number)});
   await type('A newer version of that thought.');await type('A deliberate capture.');
   await vi.waitFor(async()=>expect((await loadInspirationDraft(scope))?.revision).toBeGreaterThan(intent.draft.revision));
   vi.mocked(fetchInspirationSaveRequest).mockRejectedValue(new ApiError({status:410,code:'saved_item_removed',message:'Removed'}));
-  let release!:()=>void;storage.hold=new Promise(resolve=>{release=resolve;});
-  try {
-    await act(async()=>[...document.querySelectorAll<HTMLButtonElement>('button')].find(button=>button.textContent==='Try again')!.click());
-    await vi.waitFor(()=>expect(storage.entered).toBe(true));
-    expect(journals()).toHaveLength(1);
-  } finally {await act(async()=>{release();await loadInspirationDraft(scope);});}
-  await vi.waitFor(async()=>{await act(async()=>{});expect(journals()).toHaveLength(0);});
-  expect(storage.entered).toBe(true);
+  await act(async()=>lose());
+  /* the older save goes on in the line under its own id; the newer words stay on the page */
+  await vi.waitFor(async()=>{await act(async()=>{});expect(journals()).toHaveLength(0);expect(weekOutboxWaiting(scope)).toBe(1);});
+  await sender();
+  await vi.waitFor(async()=>{await act(async()=>{});expect(weekOutboxWaiting(scope)).toBe(0);});
+  expect(vi.mocked(fetchInspirationSaveRequest).mock.calls.at(-1)?.[0]).toBe(intent.requestId);
   expect(field()?.value).toBe('A deliberate capture.');
   expect((await loadInspirationDraft(scope))?.text).toBe('A deliberate capture.');
   expect(createInspiration).toHaveBeenCalledOnce();
