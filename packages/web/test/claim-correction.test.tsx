@@ -104,7 +104,8 @@ beforeAll(() => {
   installCanvasStub(); setViewport(1280, 900);
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
-afterEach(() => { world?.unmount(); vi.clearAllMocks(); vi.mocked(fetchPrinciples).mockResolvedValue([]); vi.mocked(loadTopOfMind).mockResolvedValue(null); vi.useRealTimers(); });
+/* "Later" holds for the day on this device (`put-off`), so each test starts a day of its own. */
+afterEach(() => { world?.unmount(); localStorage.clear(); vi.clearAllMocks(); vi.mocked(fetchPrinciples).mockResolvedValue([]); vi.mocked(loadTopOfMind).mockResolvedValue(null); vi.useRealTimers(); });
 
 /** The answers, read by their words rather than by their order. */
 function direction(label: string): HTMLButtonElement {

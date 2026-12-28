@@ -53,6 +53,7 @@ import { loadPersonAnswers, theirWordsFor } from "../lib/person-answers.js";
 import { askForHiddenLineRewrite } from "../lib/hidden-line-rewrite.js";
 import { safeErrorDiagnostic } from "../lib/error-diagnostics.js";
 import { lineLandingAvailable, markHomeLine } from "../lib/line-landing.js";
+import { askedBeforeAvailable, correctAsked, markAskedSaid, markQuestionShown, readAsked } from "../lib/asked-before.js";
 import { loadGroundSaves, type GroundSave } from "../lib/ground-saves.js";
 import { loadProfileTarget, resolveProfileScope } from "./signals.js";
 
@@ -106,6 +107,7 @@ const updateEntryBodySchema = z
   })
   .strict();
 
+const askedCloserSchema = z.object({ line: z.string().trim().min(1).max(MAX_ENTRY_BODY_LENGTH), closer: z.string().trim().min(1).max(MAX_ENTRY_BODY_LENGTH) }).strict();
 const metBodySchema = z.object({ act: z.enum(["seen", "opened"]) }).strict();
 const allReadBodySchema = z.object({ readingId: z.string().uuid(), tomorrow: z.string().datetime() }).strict();
 
@@ -611,8 +613,15 @@ export function createTopOfMindRoutes(
        of the read. Awaited: the process may freeze once this responds. */
     const session = c.get("session");
     const theirOwn = session.profile.type === "human" && !session.keyScoped && !session.guest && scope.profileId === session.profile.id;
-    await together(receipt, () => topOfMind && theirOwn ? (deps.askForRewrite ?? askForHiddenLineRewrite)(db, scope.profileId).catch((error: unknown) => {
+    /* A question of theirs from months ago that something they saved since
+       answers (`asked-before.ts`): their own session only, read apart from the
+       reading so no other reader of it can carry it, and never at its cost. */
+    const looksBack = topOfMind !== null && theirOwn && askedBeforeAvailable();
+    const [, , asked] = await together(receipt, () => topOfMind && theirOwn ? (deps.askForRewrite ?? askForHiddenLineRewrite)(db, scope.profileId).catch((error: unknown) => {
       console.warn("[top-of-mind] rewrite of a hidden line not asked for", { profileId: scope.profileId, error: safeErrorDiagnostic(error) });
+    }) : null, () => looksBack ? readAsked(db, scope.profileId).catch((error: unknown) => {
+      console.warn("[top-of-mind] an old question not read", { profileId: scope.profileId, error: safeErrorDiagnostic(error) });
+      return null;
     }) : null);
     // Null rather than an empty artifact: "nothing has been synthesized yet"
     // is a different state from "the synthesis found nothing to say", and a
@@ -621,7 +630,8 @@ export function createTopOfMindRoutes(
        field is absent while `WAKA_LINE_LANDING` is off (docs/what-lands.md). */
     /* So is `allReadReports`, while `WAKA_NEW_FROM_OLD` is off (lib/new-from-old.ts). */
     return c.json({ topOfMind: topOfMind && theirOwn ? { ...topOfMind, ...(lineLandingAvailable() ? { lineReports: true } : {}),
-      ...(newFromOldAvailable() ? { allReadReports: true } : {}) } : topOfMind }, 200);
+      ...(newFromOldAvailable() ? { allReadReports: true } : {}),
+      ...(looksBack ? { questionReports: true, asked } : {}) } : topOfMind }, 200);
   });
 
   routes.get("/versions", async (c) => {
@@ -788,15 +798,34 @@ export function createTopOfMindRoutes(
      reactions nothing else keeps. Sent by the page after the line is up, so
      opening home waits for nothing. The person's own session on their own
      line only; anyone else is told nothing was kept. While
-     `WAKA_LINE_LANDING` is off the door is not there. */
+     `WAKA_LINE_LANDING` and `WAKA_ASKED_BEFORE` are both off the door is not
+     there; the second keeps only that a question was on screen, and when. */
   routes.post("/entries/:entryId/met", async (c) => {
-    if (!lineLandingAvailable()) return c.json({ error: "Line reports are not available" }, 404);
+    if (!lineLandingAvailable() && !askedBeforeAvailable()) return c.json({ error: "Line reports are not available" }, 404);
     const params = entryParamsSchema.safeParse(c.req.param());
     const body = metBodySchema.safeParse(await c.req.json().catch(() => null));
     if (!params.success || !body.success) return c.json({ error: "Invalid line report" }, 400);
     const session = c.get("session");
     if (session.profile.type !== "human" || session.keyScoped || session.guest) return c.json({ kept: false }, 200);
-    return c.json({ kept: await markHomeLine(getDatabase(), { profileId: session.profile.id, entryId: params.data.entryId, act: body.data.act }) }, 200);
+    const db = getDatabase(), line = { profileId: session.profile.id, entryId: params.data.entryId };
+    const kept = lineLandingAvailable() && await markHomeLine(db, { ...line, act: body.data.act });
+    return c.json({ kept: askedBeforeAvailable() && await markQuestionShown(db, line.profileId, line.entryId) || kept }, 200);
+  });
+
+  /* HOME SAID WHAT ANSWERED AN OLD QUESTION, OR THEY SAID IT IS NOT QUITE THAT
+     (`asked-before.ts`). Their own session, their own row; for anyone else the
+     door is not there. */
+  const ownAsked = (c: Parameters<MiddlewareHandler<AuthEnv>>[0]) => { const session = c.get("session"), params = entryParamsSchema.safeParse(c.req.param());
+    return askedBeforeAvailable() && params.success && session.profile.type === "human" && !session.keyScoped && !session.guest ? { profileId: session.profile.id, entryId: params.data.entryId } : null; };
+  routes.post("/asked/:entryId/said", async (c) => {
+    const own = ownAsked(c);
+    return own ? c.json({ said: await markAskedSaid(getDatabase(), own.profileId, own.entryId) }, 200) : c.json({ error: "Not found" }, 404);
+  });
+  routes.post("/asked/:entryId/closer", async (c) => {
+    const own = ownAsked(c), body = askedCloserSchema.safeParse(await c.req.json().catch(() => null));
+    if (!own) return c.json({ error: "Not found" }, 404);
+    if (!body.success) return c.json({ error: "Invalid correction" }, 400);
+    return await correctAsked(getDatabase(), own.profileId, own.entryId, { sentence: body.data.line, closer: body.data.closer }) ? c.json({ kept: true }, 200) : c.json({ error: "Not found" }, 404);
   });
 
   /* They have read all of this reading before today: another may be written for tomorrow

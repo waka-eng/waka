@@ -188,6 +188,10 @@ export function dialMonth(ms: number, T: number, locale: WordsLocale = "en-US"):
   return thisYear ? month : `${month} ${d.getFullYear()}`;
 }
 
+/** The month in full, with no year: `June`, `6월`. Only for what is less than a year past. */
+export const monthName = (ms: number, locale: WordsLocale = "en-US"): string =>
+  locale === "ko-KR" ? `${new Date(ms).getMonth() + 1}월` : new Date(ms).toLocaleDateString("en-US", { month: "long" });
+
 /**
  * THE LINE AT THE TOP OF A NOTE — the day AND the minute it was begun.
  *

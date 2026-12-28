@@ -862,6 +862,11 @@ export interface RawDrawing {
 }
 export interface SaveDrawingResult { drawing: RawDrawing | null; /** It answered, in no shape that can be read. */ malformed?: true }
 
+/** What the one check of an old question reads (`asked-before.ts`): the line as it was asked, and what they saved since. */
+export interface AskedAnswerInput { preferredLocale: 'en-US' | 'ko-KR'; question: string; saved: string }
+/** Null: it does not answer. */
+export interface AskedAnswerResult { answer: { span: string; sentence: string; next: string | null } | null }
+
 export interface ModelProvider {
   readonly name: string;
   readonly pinnedModel?: string;
@@ -884,6 +889,8 @@ export interface ModelProvider {
   reactToSave?(input: SaveReactionInput): Promise<SaveReactionResult>;
   /** One opened save as a small drawing, in words only, or none (founder, 2026-12-28). Optional: without it there is no drawing. */
   drawSave?(input: SaveDrawingInput): Promise<SaveDrawingResult>;
+  /** Whether a new inspiration answers a question asked months ago, and the sentence that says so (2026-12-29). Optional: without it none is ever said. */
+  answerAsked?(input: AskedAnswerInput): Promise<AskedAnswerResult>;
   /** Optional so a provider without it leaves a twin unchecked (shadow only). */
   relateTwin?(input: TwinRelationInput): Promise<TwinRelationResult>;
   askReviewQuestion(input:ReviewQuestionInput):Promise<ReviewQuestionResult>;

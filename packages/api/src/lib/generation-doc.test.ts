@@ -46,6 +46,9 @@ import * as talkRecordings from "./talk-recordings.js";
 import * as talkTranscript from "./talk-transcript.js";
 
 import * as savePair from "./save-pair.js";
+import * as askedBefore from "./asked-before.js";
+import * as askedBeforeGates from "./asked-before-gates.js";
+import { ASKED_ANSWER_MAX_OUTPUT_TOKENS } from "./asked-before-request.js";
 import * as saveDrawingGates from "./save-drawing-gates.js";
 import * as saveDrawingRequest from "./save-drawing-request.js";
 import * as saveDrawings from "./save-drawings.js";
@@ -106,6 +109,10 @@ const MODULES: Record<string, Record<string, unknown>> = {
   "save-pair.ts": savePair,
   // What an opened inspiration's drawing may read, spend and say.
   "save-drawing-gates.ts": saveDrawingGates,
+  // When a question of months ago may come back, and what that may cost and say.
+  "asked-before.ts": askedBefore,
+  "asked-before-gates.ts": askedBeforeGates,
+  "asked-before-request.ts": { ASKED_ANSWER_MAX_OUTPUT_TOKENS },
   "save-drawings.ts": saveDrawings,
   // And a reply's picture.
   "conversation-drawings.ts": conversationDrawings,
