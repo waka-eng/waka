@@ -59,6 +59,40 @@ it.each(['Inspirations', 'Chats'])('parks the covered canvas on %s and resumes w
   expect(features).toHaveBeenCalled();
 });
 
+/* A SLOW PHONE (2026-12-28): the world's canvas is the whole screen at the
+   screen's own sharpness, so what is painted on it is what a frame costs. */
+it('left alone, draws half the frames, and a touch brings every frame back at once', async () => {
+  world = await mountWorld(facts);
+  const context = world.container.querySelector<HTMLCanvasElement>('.jar-canvas')!.getContext('2d')!;
+  const draw = vi.fn(context.clearRect);
+  context.clearRect = draw;
+  await world.step(60 * 12);
+  draw.mockClear();
+  await world.step(600);
+  expect(draw.mock.calls.length).toBeGreaterThan(240); // never frozen
+  expect(draw.mock.calls.length).toBeLessThan(400); // a blink or a glance is still whole
+  draw.mockClear();
+  act(() => pointer(world.container.querySelector('.jar')!, 'pointerdown', 40, 60));
+  await world.step(60);
+  expect(draw.mock.calls.length).toBeGreaterThanOrEqual(59);
+});
+
+it('paints the glow on its own small canvas and lays the vignette once', async () => {
+  world = await mountWorld(facts);
+  const pen = (name: string) => world.container.querySelector<HTMLCanvasElement>(name)!.getContext('2d')!;
+  const of = (name: string) => { const context = pen(name), spy = vi.fn(context.drawImage); context.drawImage = spy as never; return spy; };
+  await world.step(30);
+  const world2d = of('.jar-canvas'), glow = of('.jar-glow'), vignette = of('.jar-vignette');
+  await world.step(60);
+  expect(glow.mock.calls.length).toBe(4 * 60);
+  expect(vignette).not.toHaveBeenCalled();
+  /* what is left on the full-screen canvas is dust: nothing wider than a few dozen pixels */
+  const widest = Math.max(...world2d.mock.calls.map(call => Number(call[3])));
+  expect(world2d).toHaveBeenCalled(); expect(widest).toBeLessThan(60);
+  const order = [...world.container.querySelectorAll('.jar-glow, .jar-canvas, .jar-vignette, .jar-creature')].map(node => node.className);
+  expect(order).toEqual(['jar-glow', 'jar-canvas', 'jar-vignette', 'jar-creature']);
+});
+
 const simulation = () => (window as unknown as { wakaSim: () => SimApi }).wakaSim();
 
 const pointer = (target: EventTarget, type: string, x: number, y: number) => {

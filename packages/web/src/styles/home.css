@@ -4362,6 +4362,19 @@ input.jar-principle-over::placeholder { color: var(--jar-muted); opacity: 1; }
 
 /* Home's creature, on a canvas of its own (`canvas/creature-layer.ts`): right
    above the world's, placed by a transform the loop writes every frame. */
+/* The creature's glow under the world's canvas, the vignette over it (`canvas/light-layers`). */
+.jar-glow,
+.jar-vignette {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  display: block;
+  pointer-events: none;
+}
+.jar-glow { visibility: hidden; }
+.jar-vignette { width: 100%; height: 100%; }
+
 .jar-creature {
   position: absolute;
   top: 0;

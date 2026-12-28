@@ -90,7 +90,8 @@ import type { MutableRefObject, RefObject } from "react";
 import { bakeBeing, buildPalette, MACHINE_CELLS, type BeingSprites, type Palette } from "./palette";
 import { onViewportSettle, renderScale } from "./scale";
 import { creatureLayer as makeCreatureLayer } from "./creature-layer";
-import { VIGNETTE, mix, rgbCss } from "./sprites";
+import { glowLayer as makeGlowLayer, vignetteLayer } from "./light-layers";
+import { mix, rgbCss } from "./sprites";
 import type { Measured } from "./measured";
 import { ANTICIPATE_MS, ANTICIPATE_SQ, HOP_MS, hopLift } from "../character/hop";
 import { FLOURISH_SETTLE_MS, FlourishPlayer } from "../character/flourish";
@@ -352,6 +353,10 @@ const FLICK = 380;
  */
 const SETTLE_IDLE = 2500;
 const SETTLE_MIN = 0.2;
+/** Left alone, the world is drawn about thirty times a second and not sixty
+    (`tick`): what still moves then is under a pixel a frame. In ms, a little
+    under two frames of a 60 Hz screen. */
+const LEFT_ALONE_MS = 30;
 /** How fast the world eases back down into its hold. */
 const EASE_SETTLE = 0.08;
 /**
@@ -1310,6 +1315,8 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
     /* Home's creature draws on a canvas of its own, sized from the screen
        every frame (`creature-layer.ts`). */
     const creatureLayer = makeCreatureLayer(canvas);
+    /* laid after the creature's, so it stands between the world and the creature */
+    const vignette = vignetteLayer(canvas), glowLayer = makeGlowLayer(canvas);
 
     /* ONE FIELD, BUILT ONCE, WHOLE. What you kept and what your agents kept
        live in the same ground — that is the whole of the direction, and it is
@@ -4261,17 +4268,21 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
          slow independent orbits. Additive, so it reads as emitted light.
          `strength` scales it as a whole: 1 at home, rising after the walk
          home hands the creature back and falling as a walk takes it away. */
+      let drewGlow = false;
       const paintAura = (x: number, y: number, strength: number) => {
-        ctx!.globalCompositeOperation = "lighter";
         const auraR = companion.size * lerp(1.25, 2.1, lit) * (1 + companion.flare * FLARE_SPREAD);
+        const off = view.reduced ? 0 : companion.size * 0.08;
+        /* on its own small canvas (`light-layers`), in screen coordinates; the widest bloom is 1.05 of the reach */
+        const own = glowLayer.begin(x - cam.x, y - cam.y, auraR * 1.05 + off), glowPen = own ?? ctx!;
+        if (own) { drewGlow = true; x -= cam.x; y -= cam.y; }
+        glowPen.globalCompositeOperation = "lighter";
         for (let i = 0; i < 4; i++) {
           const ph = t * (0.16 + i * 0.05) + i * 1.9;
-          const off = view.reduced ? 0 : companion.size * 0.08;
           const rr = auraR * (0.72 + i * 0.11);
           /* multiply on paper tints rather than emits, so it needs more of the
              halo to carry the same reading of "inspired" */
-          ctx!.globalAlpha = lerp(0.1, 0.55, lit) * (0.55 - i * 0.08) * strength;
-          ctx!.drawImage(
+          glowPen.globalAlpha = lerp(0.1, 0.55, lit) * (0.55 - i * 0.08) * strength;
+          glowPen.drawImage(
             wear.aura[i],
             x + Math.cos(ph) * off - rr,
             y + Math.sin(ph) * off - rr,
@@ -4758,12 +4769,13 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
          across the image as you scrolled. It now lives on a DOM layer above
          the canvas, where it has an opaque backdrop and belongs to the lens.)
 
-         The corners fall away, as a night lens does: */
-      ctx!.globalCompositeOperation = "source-over";
-      ctx!.globalAlpha = VIGNETTE;
-      ctx!.drawImage(pal.vignette, cam.x, cam.y, view.w, view.h);
+         The corners fall away, as a night lens does. The vignette never changes,
+         so it is laid over this canvas once and not painted a frame
+         (`light-layers`). */
+      vignette.lay(pal.vignette);
       ctx!.globalAlpha = 1;
       ctx!.globalCompositeOperation = "source-over";
+      if (!drewGlow) glowLayer.idle();
       if (!drewBody) creatureLayer.idle();
     }
 
@@ -4791,9 +4803,18 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       if (mouth) mouth.style.transform = `translate3d(0, ${(-cam.y).toFixed(1)}px, 0)`;
     }
 
+    /** The last frame found nothing moving but the hover and the dust. */
+    let leftAlone = false;
+
     function tick(now: number) {
       if (document.hidden) { clock.running = false; return; }
       clock.raf = requestAnimationFrame(tick);
+      /* NOTHING IS HAPPENING, SO HALF THE FRAMES DO (a slow phone, 2026-12-28).
+         Home drew itself sixty times a second for as long as it was open, for a
+         hover of a pixel and dust: the battery of someone who left it lying
+         there. Any press or change wakes it to every frame, at once (`wake`),
+         and so does anything of its own that moves faster than dust. */
+      if (leftAlone && stir.at <= clock.prev && now - clock.prev < LEFT_ALONE_MS) return;
       /* dt is clamped BOTH ways: a wake() racing a queued frame can hand a
          timestamp older than prev (heavily throttled tabs make it seconds),
          and a negative dt turns every 1-pow(k,dt) ease into a backward
@@ -5339,6 +5360,8 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
           }
         }
       }
+      leftAlone = stir.amp === SETTLE_MIN && !easing && !gesture.down && !trip.active && !cam.xBack && !cam.aiming && !selActive &&
+        companion.blink <= 0 && !companion.glowRamp && Math.abs(companion.eyeTX - companion.eyeX) < 0.05 && Math.abs(companion.eyeTY - companion.eyeY) < 0.05;
       if (awake) clock.lastActive = now;
       const grace = view.reduced ? 200 : 2600; /* breath settles, then true rest */
       if (now - clock.lastActive > grace) {
@@ -6882,6 +6905,8 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
 
     return () => {
       creatureLayer.dispose();
+      vignette.dispose();
+      glowLayer.dispose();
       /* Whoever waited on a landing is told, once this teardown is done: a
          rebuilt world must not strand the walk that was waiting on it. */
       const landed = companion.landed.splice(0);
