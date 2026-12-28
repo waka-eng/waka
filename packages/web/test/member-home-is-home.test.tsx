@@ -1,11 +1,16 @@
 // @vitest-environment jsdom
 /**
- * A COHORT MEMBER OPENING WAKA LANDS ON THE WEEK (goal `the-week-comes-home`;
- * audit 2026-12-23 finding 6). The home-screen icon opens `/`. A student
- * whose seat this device has seen goes to /week. One who joined by link and
- * never did onboarding is asked about on the server: a cohort member goes to
- * /week, anyone else to onboarding as before. An onboarded person outside a
- * cohort stays home, and an address with a view in it is left alone.
+ * HOME IS HOME FOR EVERYONE (2026-12-28; docs/six-laws.md, Law 2). The
+ * home-screen icon opens `/`, and `/` is home: for a cohort member too.
+ *
+ * 2026-12-28: this file held the ruling that replaced, "A COHORT MEMBER
+ * OPENING WAKA LANDS ON THE WEEK" (goal `the-week-comes-home`; audit
+ * 2026-12-23 finding 6): a seen seat sent a plain open of `/` to /week. It
+ * now pins the opposite, and what is left of the gate: a student who joined
+ * by link and never did onboarding is still not walked through it (they are
+ * let into home, where the week is one word away); anyone else who never
+ * did it goes to onboarding as before; the week's own address still opens
+ * for a member.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): `fetchCurrentViewer` in `lib/api` (no
  * server: the session) and `listMyCohorts` in `lib/api/cohorts` (the
@@ -60,17 +65,25 @@ async function open(path: string) {
   return host.textContent;
 }
 
-it('a seat this device has seen: opening / lands on the week, without asking', async () => {
+it("a member's / is home: a seat this device has seen sends nobody anywhere, and nothing is asked", async () => {
   net.done = "2027-01-10T00:00:00Z";
   writeProfileText({ accountId: "acc-1", profileId: "prof-1" }, "weekSeat", JSON.stringify({ id: "c-1", timezone: "Asia/Seoul", moments: [] }));
-  expect(await open("/")).toBe("WEEK");
+  expect(await open("/")).toBe("HOME");
   expect(net.asked).toBe(0);
+  await act(async () => root.unmount()); root = createRoot(host);
+  expect(await open("/week"), "the week's own address still opens").toBe("WEEK");
 });
 
-it('joined by link, never onboarded: a cohort member lands on the week, anyone else on onboarding', async () => {
+it('joined by link, never onboarded: a cohort member is let into home, anyone else goes to onboarding', async () => {
   net.cohorts = [{ id: "c-1", name: "기수 1" }];
-  expect(await open("/")).toBe("WEEK");
+  expect(await open("/")).toBe("HOME");
   await act(async () => root.unmount()); root = createRoot(host); forgetCohortMembership();
+  /* a seat already seen answers without the network */
+  writeProfileText({ accountId: "acc-1", profileId: "prof-1" }, "weekSeat", JSON.stringify({ id: "c-1", timezone: "Asia/Seoul", moments: [] }));
+  net.asked = 0;
+  expect(await open("/")).toBe("HOME");
+  expect(net.asked).toBe(0);
+  await act(async () => root.unmount()); root = createRoot(host); forgetCohortMembership(); localStorage.clear();
   net.cohorts = [];
   expect(await open("/")).toBe("ONBOARDING");
 });

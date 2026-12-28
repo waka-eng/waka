@@ -42,6 +42,10 @@ it("gives a classmate's save the one save card, and sets leaving apart", () => {
   const card = /\[data-others\] > \.waka-cohort-saves > li \{([^}]*)\}/.exec(claims)?.[1] ?? "";
   for (const said of ["padding: var(--save-card-pad)", "border-radius: var(--save-card-r)", "background: var(--save-card-fill)"]) expect(card).toContain(said);
   expect(claims).toContain(".waka-cohort-foot > .waka-cohort-leave { margin-top: var(--sp-40); }");
-  /* a talk's title is a line at the reading size, never a heading's */
-  expect(claims).toMatch(/\.waka-phone-week-moment\[aria-pressed="true"\] \{[^}]*font-size: var\(--t-read\);/);
+  /* 2026-12-28 (docs/six-laws.md, Law 5, "one bar"): this line pinned the
+     week composer's talk picker (`.waka-phone-week-moment`), which went with
+     the composer. A talk's title is still a line, never a heading: the
+     cohort's own row, at the reading size its ground gives it. */
+  expect(claims).not.toContain(".waka-phone-week-moment");
+  expect(claims).toMatch(/\.waka-cohort-moment \{[^}]*all: unset;/);
 });
