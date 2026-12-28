@@ -161,7 +161,7 @@ function sameVerb(own: string, said: string): boolean {
 }
 
 /** Whether `text` uses a word of the save that would not fit any save. */
-function saysSomethingOfItsOwn(text: string, ground: string): boolean {
+export function saysSomethingOfItsOwn(text: string, ground: string): boolean {
   const stems = new Set((ground.match(/[가-힣]+/gu) ?? []).map(koStem));
   return (text.match(/[\p{L}\p{N}'’]+/gu) ?? []).some(token => {
     if (/[가-힣]/u.test(token)) {

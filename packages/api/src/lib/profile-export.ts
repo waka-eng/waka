@@ -50,6 +50,7 @@ import {
   profiles,
   reflections,
   reviewSessions,
+  saveDrawings,
   reviewItems,
   reviewAnswers,
   reviewAnswerSources,
@@ -68,6 +69,7 @@ import {
   topOfMindEntries,
   topOfMindEntrySignals,
   topOfMinds,
+  homeLineChoices,
 } from "../db/index.js";
 import type { getDb } from "./db.js";
 
@@ -303,6 +305,8 @@ async function readProfileExport(db: ExportReader, profileId: string) {
       .from(groupReadLedger).where(eq(groupReadLedger.readerProfileId, profileId))
       .groupBy(groupReadLedger.groupId, groupReadLedger.door, groupReadLedger.day)
       .orderBy(asc(groupReadLedger.day), asc(groupReadLedger.groupId), asc(groupReadLedger.door))),
+    /* What WAKA drew of the inspirations they opened: its words, and which of their own things it shows. */
+    saveDrawings: await read(db.select().from(saveDrawings).where(and(eq(saveDrawings.profileId, profileId), eq(saveDrawings.outcome, 'drawn'))).orderBy(asc(saveDrawings.createdAt), asc(saveDrawings.inspirationId))),
     attachments: attachmentRows,
     reflections: reflectionRows,
     reviewSessions: await read(db.select().from(reviewSessions).where(eq(reviewSessions.profileId,profileId)).orderBy(asc(reviewSessions.createdAt),asc(reviewSessions.id))),
@@ -337,6 +341,10 @@ async function readProfileExport(db: ExportReader, profileId: string) {
     principleSignals: principleCitationRows.map((row) => ({ ...row, statementRevision: row.statementRevision?.toString() ?? null,
       principleStatementRevision: row.principleStatementRevision?.toString() ?? null })),
     principleStatements: principleStatementRows,
+    /* Which kind of line home chose, which kind their own reactions would
+       have put first, and when the line was seen and opened: labels and times,
+       and what was said is in `topOfMindEntries`. */
+    homeLineChoices: await read(db.select().from(homeLineChoices).where(eq(homeLineChoices.profileId, profileId)).orderBy(asc(homeLineChoices.createdAt), asc(homeLineChoices.id))),
     consultations: consultationRows,
     suppressions: suppressionRows,
     feedback: feedbackRows.map((row) => ({ ...row, targetRevision: row.targetRevision?.toString() ?? null })),

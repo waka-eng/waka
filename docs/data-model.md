@@ -1328,6 +1328,21 @@ agent's relayed excerpt, an agent's own observation.
   together. A failed queue insertion cannot leave an accepted but unprocessed
   correction behind.
 
+### Which line home chose, and what came of it (2026-12-28)
+
+`home_line_choices` (migration 0142, `packages/api/src/lib/line-landing.ts`,
+`docs/what-lands.md`), one row each time a newly written line took the lead of
+a person's own reading. Written only while `WAKA_LINE_LANDING=1`; off today. In
+shadow: nothing shown reads it.
+
+| Column | |
+| --- | --- |
+| `profile_id`, `top_of_mind_id`, `entry_id` | the line said; two composite foreign keys hold it to a reading of the same profile, cascade |
+| `candidates` | the lines that could have led, in today's order: type, move, ground and score, never words or save ids |
+| `shadow_pick` | the place in that list of the line their own past reactions would have put first (checked to be inside it) |
+| `rule`, `reactions_read` | which scoring rule said so, and how many earlier reactions it had |
+| `seen_at`, `opened_at` | first time the line was on screen, and was opened; kept here because a write to the entry moves the generation revision |
+
 ### What the moment after a save came to (2026-12-26)
 
 `save_reactions` holds one row per save that got a line back, and `line` is
@@ -1361,6 +1376,33 @@ Not in the profile export, as the 0128 column was not. Read only by
 rows across (own saves in memory only; an earlier save only while it is the
 same profile's and in memory), and nothing writes or reads it now. The column
 and its trigger are left in place.
+
+### An opened inspiration, drawn (2026-12-28)
+
+`save_drawings` (migration 0143, `lib/save-drawings.ts`), one row per
+inspiration, written the first time the person opens it.
+
+| Column | |
+| --- | --- |
+| `profile_id`, `inspiration_id` | primary key; foreign key to the inspiration, cascade |
+| `outcome` | `drawn`, `none` (no picture says more than the words) or `refused` (nothing passed the checks); the last two hold no words, so opening it again never pays again |
+| `spec` | things in short words, relations, one lit, one arrangement: never SVG, HTML or a position |
+| `sentence`, `question` | what the picture makes visible, and what the person might ask next |
+| `sources` | each thing that is something else of theirs: kind, id, and its words as drawn |
+| `shows`, `shows_principles` | the inspirations and principles it shows |
+| `created_at`, `seen_at` | `seen_at` null: it still draws itself once |
+
+**It is derived, and it goes with what it shows.** Triggers delete the row
+when its inspiration (or an answer or attachment of it), an inspiration in
+`shows`, or a principle in `shows_principles` is changed, deleted or leaves
+memory. A top-of-mind line is kept as the words it was drawn with, with the
+ids of the inspirations it was written from (`under`); the read says whether it
+can still be opened, and shows no drawing once the person refused the line or
+one of those inspirations is gone. Read and written by the person's own
+session on their own profile; another person's id is a 404; none for guests,
+keys or agents. Erased with the account (cascade) and in the profile export
+(`saveDrawings`, the drawn ones). How it is written: `docs/generation.md`,
+"An opened inspiration, drawn once".
 
 ## Harvest candidates (before layer 1)
 
@@ -1793,6 +1835,8 @@ words on arrival.)
    for a mark sit on the mark's origin row (`quote`, `quote_ko`): read only by the
    student who marked it, never by a classmate, the organizer or the layers above,
    and never as the student's own words. The sound is deleted after seven days;
+   a transcript given instead (`talk_transcript_lines`: seconds and words, never
+   who spoke) goes by the daily sweep after the same seven days;
    taking the recording down deletes every quote made from it.
 8. Anything an agent shows to another person (a pod's line, who else kept
    this) carries a `decision_trace` proving every input was visible to that

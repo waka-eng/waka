@@ -127,6 +127,7 @@ A second bucket, "Vault", is retired but still exists.
 | Deleted saves for 30 days | `deleted_inspirations` | swept daily (`lib/deleted-shelf.ts`) |
 | Answers to WAKA's questions | `reflections`, review tables | |
 | **Derived**: signals and their evidence, top of mind and its versions, **principles** and their statements, hunches, week readings, tonight's lines | `signals*`, `top_of_mind*`, `principles*`, `hunches`, `week_readings`, `tonight_lines` | statements about the person |
+| **What WAKA drew of an opened inspiration**: short words, relations, a sentence, a question; ids of the inspirations and principles shown | `save_drawings` | derived; deleted when anything it shows is changed or deleted; in the export; erased with the account |
 | **Embeddings** (768 numbers per save or signal) | embedding tables (pgvector) | derived from save text |
 | **Chat** with WAKA, its attachments | `conversations`, `conversation_messages` | |
 | Feedback: true / partly / not true, knew / new | `feedback`, `save_reactions` | |
@@ -134,7 +135,7 @@ A second bucket, "Vault", is retired but still exists.
 | Cohort records: each put-in and take-out with time and reason; first showing of "who else"; nameless counts of declines and erasures | `group_placement_events`, `who_else_first_shown`, `group_tallies` | append-only |
 | **Read ledger**: whose data, who read, seat, door, day | `group_read_ledger` | ids and a time, never words |
 | Pods: opt-in, city (free text), proposals, steps, "we met" | `pod_*`, `meetings` | |
-| Talk recordings and transcripts | `talk_recordings`, S3 | speakers' voices |
+| Talk recordings and transcripts | `talk_recordings`, `talk_passages`, `talk_transcript_lines`, S3 | speakers' voices, or their words with times and no speaker labels (a student's question, or a name said aloud, can be among them). The sound and the whole transcript go after 7 days (the transcript by a daily sweep, so up to a day later); quotes on marks stay until taken down or the save is deleted |
 | Tool access records | `consultations`, `mcp_reads` | what a connected tool read |
 | Background jobs and model spend | `background_jobs`, `cohort_model_spend` | payloads hold ids |
 | First-visit guests | `accounts` with `guest_expires_at` | erased after a week |

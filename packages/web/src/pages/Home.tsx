@@ -17,6 +17,7 @@ import { GroundSaves, LineSaves, type GroundSaveCard } from '../components/Groun
 import { anyLit } from '../lib/lit-words';
 import { useLineOpen, useClearBelow } from '../lib/use-line-open';
 import { otherWords } from '../lib/other-words';
+import { useLineMet } from '../lib/line-met';
 import { LEAD_AWAY_MS, useHeldLead, useLeadGlow } from '../lib/held-lead';
 /**
  * WAKA — the world. Home, at `/`.
@@ -118,6 +119,7 @@ import { PrincipleShare } from '../components/PrincipleShare';
 import { SHARED_KEY, SHARED_MAX_AGE_MS, sharedText, type SharedPayload } from '../components/ShareArrival';
 import { ShareSheet, inspirationShareTarget, type ShareTarget } from '../components/ShareSheet';
 import { type CreatureSpot } from '../components/CrossingCompanion';
+import { carryFromSave, carryToSave, raiseSheet } from '../lib/carry';
 import { DUR, prefersStillness } from '../lib/motion';
 import { BreathWords } from '../components/BreathWords';
 import { toolName } from '../lib/tool-name';
@@ -157,6 +159,8 @@ import { dictationAvailable, useDictation } from "../lib/use-dictation";
 import { useImageWords } from "../lib/use-image-words";
 import { bubbleStayMs, momentSettled, reactionLooks, savedMoment, type SavedMoment } from "../lib/kept-bubble";
 import { SavesMeet } from "../components/SavesMeet";
+import { PairToFind } from "../components/PairToFind";
+import { usePairToFind } from "../lib/pair-to-find";
 import { PrinciplesOverlay, PrinciplesAsterisk } from "../components/PrinciplesOverlay";
 import { useOpenClaimsLink } from "../lib/open-claims-link";
 import { InspirationReviewCard } from "../components/InspirationReviewCard";
@@ -1124,7 +1128,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /** A requested activity line or a short confirmation/error from an action. */
   const [charSay, setCharSayNow] = useState("");
   const charSayRef = useRef(charSay); charSayRef.current = charSay;
-  type CompanionPrompt = 'reading' | 'review' | 'principles';
+  type CompanionPrompt = 'reading' | 'review' | 'principles' | 'pair';
   const promptScope = `${storageScope?.accountId ?? ''}:${spaceKey(atWall)}`;
   const promptScopeRef = useRef(promptScope); promptScopeRef.current = promptScope;
   const [promptChoice, setPromptChoice] = useState<{ scope: string; kind: CompanionPrompt }>(() => ({ scope: promptScope, kind: 'reading' }));
@@ -1795,13 +1799,21 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const todaysPrinciple = otherWords(principles, [lead?.body, heldBody.current, hunch?.body,
     ...askedPrinciples.map(row => row.statement), ...(lead ? [] : claimQueue.map(claim => claim.statement))]);
   const ownPrinciple = todaysPrinciple?.statement ?? '';
+  const atNowView = !viewNavigation.view?.open && !viewNavigation.view?.conversationId &&
+    !viewNavigation.view?.compose && !viewNavigation.view?.sharePrinciple && !viewNavigation.view?.principleId;
   /* A DOT IS SOMETHING IT HAS TO SAY (founder, 2026-12-28: "1번이랑 2번
      똑같은데? 심지어 2로 넘어가려다 1로 돌아와"). The second line said what
      had been saved that day, and with nothing new it fell back to the first,
      which welled up again as if it were another. What was saved today is no
      thought, question or next step (Law 12), so that line is gone. */
+  /* THE LAST OF THEM IS A PAIR TO FIND, WHEN THERE IS ONE (founder,
+     2026-12-28; `components/PairToFind`): one a day, on their own wall, and
+     its dot goes while anything else is being said. */
+  const { game: pairGame, pick: pickPair, gone: pairGone } = usePairToFind(storageScope,
+    phase === 'ready' && atWall.kind === 'self' && !offline && !charSay && !reviewing && atNowView && (inspirations?.length ?? 0) > 2, atNowView || Boolean(viewNavigation.view?.note));
+  const pairAsks = Boolean(pairGame) && atWall.kind === 'self' && !charSay;
   const promptLines = useMemo<CompanionPrompt[]>(() => ['reading',
-    ...(canOfferReview ? ['review' as const] : []), ...(ownPrinciple ? ['principles' as const] : [])], [canOfferReview, ownPrinciple]);
+    ...(canOfferReview ? ['review' as const] : []), ...(ownPrinciple ? ['principles' as const] : []), ...(pairAsks ? ['pair' as const] : [])], [canOfferReview, ownPrinciple, pairAsks]);
   const companionPrompt = promptChoice.scope !== promptScope || !promptLines.includes(promptChoice.kind)
     ? 'reading' : promptChoice.kind;
   promptChoiceRef.current = { scope: promptScope, kind: companionPrompt };
@@ -2132,8 +2144,6 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      screen to walk. */
   /* One page: the list, and the list with one of its cards open. */
   const principlesOpen = viewNavigation.view?.open === 'principles' || pick !== null;
-  const atNowView = !viewNavigation.view?.open && !viewNavigation.view?.conversationId &&
-    !viewNavigation.view?.compose && !viewNavigation.view?.sharePrinciple && !viewNavigation.view?.principleId;
   // One deliberate cycle, with no timer advancing the invitation. Keep the
   // cursor synchronous so rapid taps cannot replay the same choice.
   /* "NOT QUITE" ON A READING (insight goal, phase 4). The answer goes in as
@@ -2337,7 +2347,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      wait starts again instead (a finger neither points nor focuses, so on a
      phone an opened line used to shut itself while it was read). */
   useEffect(() => {
-    if (companionPrompt === 'reading' || !atNowView || reviewing) return;
+    /* A pair to find is being remembered over: it waits as long as they do. */
+    if (companionPrompt === 'reading' || companionPrompt === 'pair' || !atNowView || reviewing) return;
     let timer = 0;
     const arm = () => {
       timer = window.setTimeout(() => {
@@ -5342,7 +5353,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
    * everything else home.
    */
   const backPageRef = useRef<() => void>(() => undefined);
+  /* An open save goes back onto the card it was opened from (`lib/carry`). */
   const backPage = () => {
+    const note = viewNavigationRef.current.view?.note;
+    if (note && closeSavedNote.current) carryFromSave(note, stepBack); else stepBack();
+  };
+  const stepBack = () => {
     const close = closeSavedNote.current;
     if (close) { close(); return; }
     if (making === 'inspiration') {
@@ -6530,7 +6546,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
        has opened (`lib/opening-ahead.ts`, 2026-12-27). */
     const scope = chatScopeRef.current;
     const from = opener.selection?.source;
-    if (from && from.kind !== 'principle' && !from.question && !from.reaction && !from.hunch && scope && navigator.onLine !== false) askAhead(scope.profileId, opener.selection!);
+    if (from && from.kind !== 'principle' && !from.question && !from.reaction && !from.drawing && !from.hunch && scope && navigator.onLine !== false) askAhead(scope.profileId, opener.selection!);
     setRecentInspiration(null);
     setOpenerTurn(turn => turn + 1);
     viewNavigationRef.current.write({ ...EMPTY_VIEW, wallId: atWallRef.current.kind === 'agent' ? atWallRef.current.id : null, conversationId: 'new', ...(principleId ? { principleId } : {}) });
@@ -6698,7 +6714,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const openLinked = (id: string) => {
     if (keptLink && visibleInspiration) void markLinkOpened(visibleInspiration.id, memoryScope?.profileId ? { profile: memoryScope.profileId } : {}).catch(() => { /* a count, never in the way */ });
     const nav = viewNavigationRef.current;
-    nav.write({ ...(nav.view ?? EMPTY_VIEW), open: 'saves', note: id, compose: false, conversationId: null });
+    carryToSave(id, () => nav.write({ ...(nav.view ?? EMPTY_VIEW), open: 'saves', note: id, compose: false, conversationId: null }));
   };
   /* ONCE SAID, NEVER AGAIN. What the bubble came to (an earlier save, or
      nothing like it yet) is marked on the server, so it is not said a second
@@ -7844,6 +7860,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
 
   const inspirationRemovedFromView = useCallback((serverId: string, visualId = serverId) => {
     sourceListMutationRef.current += 1;
+    pairGone(serverId);
     /* ONLY IF IT IS STILL THE ONE OPEN. A delete is a round trip, and a
        person who pressed delete on A and stepped to B before it landed was
        having B's panel closed under them by A's answer. */
@@ -8282,9 +8299,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const own = offline ? undefined : freshPrinciple();
     if (own) { passedOver.current.add(own.id); chatOn({}, own.id); } else openTalk(null); };
   const leadGlows = useLeadGlow(storageScope?.profileId ?? null, shownLead && !standingAsAgent ? shownLead.body : null, !leadAway);
+  const lineOpened = useLineMet(offline || standingAsAgent || !topOfMind?.lineReports ? null : storageScope?.profileId ?? null, shownLead, !leadAway);
   /** An early guess stands alone too; a press on it opens its saves in place (2026-12-27). */
   const openGroundSave = (id: string) => { const nav = viewNavigationRef.current;
-    nav.write({ ...(nav.view ?? EMPTY_VIEW), open: 'saves', note: id, compose: false, conversationId: null }); };
+    carryToSave(id, () => nav.write({ ...(nav.view ?? EMPTY_VIEW), open: 'saves', note: id, compose: false, conversationId: null })); };
   /* AN EARLY GUESS RESTS ON SAVES TOO: the one or two the hunch names, from
      the saves already on this page. */
   const hunchGrounds: GroundSaveCard[] = (hunch?.inspirationIds ?? []).flatMap(id => {
@@ -8537,7 +8555,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* A principle's address holds nothing else (`view-location`), so its save
      opens as its own place, and its one way back is the principle, open as it was. */
   const openPrincipleSave = (id: string) => { const nav = viewNavigationRef.current;
-    nav.write({ ...EMPTY_VIEW, wallId: nav.view?.wallId ?? null, open: 'saves', note: id }); };
+    carryToSave(id, () => nav.write({ ...EMPTY_VIEW, wallId: nav.view?.wallId ?? null, open: 'saves', note: id })); };
   /* ═══ A PATTERN STILL FORMING, ASKED IN THE BUBBLE (design F3) ════════
      Only before there is a read — with one, the read is what the bubble is
      for — and never on an agent's wall, whose patterns are the agent's. */
@@ -8596,7 +8614,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      2026-11-27: opened from "9 inspirations" it still said "From 2
      inspirations"). Closing the sheet ends the look, however it reopens. */
   useEffect(() => { if (!savesOpen) setSavesFocus(null); }, [savesOpen]);
-  const openSheet = useCallback(() => { openOverHome('saves'); feel('light'); }, [openOverHome]);
+  const openSheet = useCallback(() => { raiseSheet(() => openOverHome('saves'), '.waka-days-card'); feel('light'); }, [openOverHome]);
   /* The bar's count always opens every save, whatever look was left set. */
   const openAllSaves = useCallback(() => { setSavesFocus(null); openSheet(); }, [openSheet]);
 
@@ -10814,7 +10832,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                words they share lit. Not quite, Edit and
                                Share are rows of the ⋯ at the foot
                                (2026-12-28). */
-                            grounds={openedCards(shownLead.groundSaves)} onOpenGround={openGroundSave}
+                            grounds={openedCards(shownLead.groundSaves)} onOpenGround={openGroundSave} onOpened={lineOpened}
                             details={storageScope && !offline ? { profileId: storageScope.profileId, onMutation: beginReadingMutation,
                               onUpdated: () => verifyReadingRef.current(true) } : undefined}
                             /* `why`: the chat stands on the line AND the saves under it
@@ -10984,6 +11002,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 {principleOpens.open ? <LineSaves saves={ownPrincipleSaves} locale={locale} onOpen={openGroundSave} /> : null}
               </span>
             </div>
+          ) : null}
+          {!(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && companionPrompt === 'pair' && pairGame ? (
+            <PairToFind key={pairGame.pair.own.id} game={pairGame} onPick={pickPair} onAway={() => creatureSpeaks('reading')} locale={locale} makeWay={makeWay} onOpen={openGroundSave} chatDisabled={talking}
+              onChat={offline ? undefined : ask => { const { own, pair } = pairGame.pair;
+                chatOn({ ask: pair.why, turn: true, quote: own.words, inspirationId: own.id, asks: pairGame.pair.asks ?? undefined, say: ask,
+                  selection: { locale, text: own.words, source: { kind: 'inspiration', id: own.id, reaction: true } } }); }} />
           ) : null}
           {offeredShare && !standingAsAgent && memoryScope?.profileId === storageScope?.profileId && !mouthOpen && !turning ? (
             <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
@@ -12725,6 +12749,16 @@ const RETRY_READ_LIMIT_MS = 20_000;
         title={say('worldMenuField')}
         focus={savesFocus} onClearFocus={() => setSavesFocus(null)}
         onNewSave={conversationProfile.type === 'human' ? startNewInspiration : undefined}
+        /* THINK IN PICTURES (2026-12-28): a line in an inspiration's drawing
+           opens the chat home opens on it, a principle its own page, and the
+           question under it a chat on the inspiration. */
+        onDrawn={conversationProfile.type === 'human' && conversationScope.profileId === storageScope?.profileId ? {
+          open: from => { const entry = from.kind === 'line' ? notes?.find(row => row.id === from.id) : undefined;
+            if (entry) { const chat = chatOnEntryNow(entry); if (chat) openTalk(chat); else chatOnEntry(entry, nextAsks(entry)[0]); }
+            else if (from.kind === 'principle') viewNavigation.write({ ...EMPTY_VIEW, principleId: from.id }); },
+          ask: ({ id, text, sentence, question }) => { if (!offline) chatOn({ ask: sentence, turn: true, quote: text, inspirationId: id, asks: [question], say: question,
+            selection: { locale, text, source: { kind: 'inspiration', id, drawing: true } } }); },
+        } : undefined}
         /* THE SWITCH IS IN THE CORNER, AND IT ALWAYS WAS. Founder: "if the
            user changes it in the modal, then the page behind it should also
            change." Still exactly what happens — `ME / MY AGENT` in the
@@ -12828,7 +12862,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
               onClose={backPage} gesture={viewNavigation.href}
               /* A save under a reply opens at its own address, as the
                  "close to" card on home does; Back returns to the chat. */
-              onOpenSave={id => { const nav = viewNavigationRef.current; nav.write({ ...(nav.view ?? EMPTY_VIEW), open: 'saves', note: id, compose: false, conversationId: null }); }}
+              onOpenSave={id => { const nav = viewNavigationRef.current; carryToSave(id, () => nav.write({ ...(nav.view ?? EMPTY_VIEW), open: 'saves', note: id, compose: false, conversationId: null })); }}
               onAnother={(() => { const now = chatOpener.current; if (talkId || !now?.another || !now.ask || freshEntries().filter(row => row.body !== now.ask).length === 0) return undefined;
                 return () => { passedOver.current.add(now.ask!); openNewChat(); }; })()}
               onPastChats={viewNavigation.view?.sharePrinciple || !hasOtherChats(talkId) ? undefined : () => { chatSwap.current = true; openOverHome('conversations'); }}

@@ -93,6 +93,11 @@ export async function uploadTalkRecording(groupId: string, momentId: string, sou
   await postJson(`${recordingPath(groupId, momentId)}/arrived`, {}, "Could not send the recording");
 }
 
+/** Or its transcript, as `lib/talk-transcript` read it: timed lines, no speakers. The speaker has agreed. */
+export function sendTalkTranscript(groupId: string, momentId: string, lines: Array<{ from: number; to: number; text: string }>, startedAt: string): Promise<unknown> {
+  return postJson(`${recordingPath(groupId, momentId)}/transcript`, { startedAt, lines, speakerSaidYes: true }, "Could not send the transcript");
+}
+
 /** The speaker changed their mind: the sound and every quote made from it go. */
 export function takeDownTalkRecording(groupId: string, momentId: string): Promise<void> {
   return requestVoid(recordingPath(groupId, momentId), "DELETE", undefined, "Could not take the recording down");

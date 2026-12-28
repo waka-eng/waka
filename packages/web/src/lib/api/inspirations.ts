@@ -17,6 +17,7 @@ import {
   requestVoid,
   type ProfileScoped,
 } from "./http";
+import type { DrawingSource, DrawingSpec } from '../drawing-spec';
 import type { ApiAttachment, ApiAttachmentSummary } from "./attachments";
 import type { ApiInspirationProcessingReceipt } from './inspiration-processing';
 import type { ApiInspirationSaveReceipt, InspirationSaveOptions } from './inspiration-save-requests';
@@ -403,6 +404,15 @@ export type UnsaidReaction = { inspirationId: string; text: string; link?: SaveL
 export async function fetchUnsaidReaction(options: ProfileScoped = {}, signal?: AbortSignal): Promise<UnsaidReaction | null> {
   return (await getJson<{ reaction: UnsaidReaction | null }>(apiPath(`/inspirations/reactions/unsaid${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), "Failed to read the reaction", signal)).reaction;
 }
+/** A PAIR TO FIND (founder, 2026-12-28): one of the person's own saves, the
+    earlier one its stored line joins it to (what they share lit, and the
+    line), and one other earlier save that is not joined to it. Null: none
+    today. `day` is their own date; `played` leaves those saves' pairs out. */
+export type PairToFind = { own: CloseSave; pair: { save: CloseSave; why: string }; other: CloseSave; asks: string[] | null };
+export async function fetchPairToFind(day: string, played: readonly string[], options: ProfileScoped = {}, signal?: AbortSignal): Promise<PairToFind | null> {
+  const query = new URLSearchParams({ day, ...(played.length ? { exclude: played.join(',') } : {}), ...(options.profile ? { profile: options.profile } : {}) });
+  return (await getJson<{ pair: PairToFind | null }>(apiPath(`/inspirations/pair-to-find?${query}`), "Failed to read a pair", signal)).pair;
+}
 /** One press answers the reaction's question: the pick is kept as the save's
     reflection and the reading runs again. A second answer is refused (409). */
 export async function answerSaveReaction(id: string, pick: number, options: ProfileScoped = {}): Promise<void> {
@@ -411,6 +421,23 @@ export async function answerSaveReaction(id: string, pick: number, options: Prof
 /** The creature has said this line (and so never says it, or an older one, again). */
 export async function markReactionSaid(id: string, options: ProfileScoped = {}): Promise<void> {
   await postJson(apiPath(`/inspirations/${encodeURIComponent(id)}/reaction/said${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), {}, "Failed to mark the reaction said");
+}
+/** WHAT WAKA DREW OF IT (founder, 2026-12-28): a spec in words our own layout
+    turns into a drawing. `drawing`: being made now. `none`: there is none.
+    `first`: this person has not seen it draw itself yet. A line's `opens` is
+    false once home no longer says it in those words. */
+export type SaveDrawing = { spec: DrawingSpec; sentence: string; question: string; first: boolean; from: Array<{ thing: string; kind: DrawingSource; id: string; opens: boolean }> };
+export type SaveDrawingLook = { phase: "ready"; drawing: SaveDrawing } | { phase: "drawing" | "none" };
+/** It was opened: asks for the drawing, once however often it is opened. */
+export async function openSaveDrawing(id: string, signal?: AbortSignal): Promise<SaveDrawingLook> {
+  return postJson<SaveDrawingLook>(apiPath(`/inspirations/${encodeURIComponent(id)}/drawing`), {}, "Failed to read the drawing", signal);
+}
+/** Looks again while it is being made; asks for nothing. */
+export async function fetchSaveDrawing(id: string, signal?: AbortSignal): Promise<SaveDrawingLook> {
+  return getJson<SaveDrawingLook>(apiPath(`/inspirations/${encodeURIComponent(id)}/drawing`), "Failed to read the drawing", signal);
+}
+export async function markDrawingSeen(id: string): Promise<void> {
+  await postJson(apiPath(`/inspirations/${encodeURIComponent(id)}/drawing/seen`), {}, "Failed to mark the drawing seen");
 }
 /** The person pressed the earlier save the moment showed: counted, so
     whether that moment is worth following is measured (founder, 2026-12-26). */

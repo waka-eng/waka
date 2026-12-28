@@ -34,6 +34,7 @@
  * composer's own camera door; and the week's own offline outbox for new
  * saves (`lib/week-outbox` still sends what an older build left waiting).
  */
+import { carryToSave } from "../lib/carry";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 
@@ -87,8 +88,10 @@ export default function Week() {
   const here = useLocation();
   const openSave = useCallback((note: string, line: string) => {
     if (!scope) return;
-    navigate("/week", { replace: true, state: { line } });
-    navigate(viewHref({ ...EMPTY_VIEW, open: "saves", note }), { state: { wakaView: { scope: `${scope.accountId}:${scope.profileId}`, query: "", noteOver: "/week" } } });
+    carryToSave(note, () => {
+      navigate("/week", { replace: true, state: { line } });
+      navigate(viewHref({ ...EMPTY_VIEW, open: "saves", note }), { state: { wakaView: { scope: `${scope.accountId}:${scope.profileId}`, query: "", noteOver: "/week" } } });
+    });
   }, [navigate, scope]);
   useEffect(() => {
     if (seat.kind !== "in") return;

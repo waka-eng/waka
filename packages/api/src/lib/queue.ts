@@ -177,7 +177,7 @@ import { applySignalSupportReview } from './signal-support-apply.js';
 import { SupportSourceUnavailableError } from './signal-support-review.js';
 import { isRetiredGroupWork, retiredGroupWork, withoutLegacyGroupDestination } from './retired-group-work.js';
 import { bindInspirationSupportReading } from './inspiration-processing.js';
-import { getDefaultModelProvider, MalformedModelOutputError, ModelDidNotAnswerError } from "./model-provider.js";
+import { getDefaultModelProvider, getPictureModelProvider, MalformedModelOutputError, ModelDidNotAnswerError } from "./model-provider.js";
 import { InspirationProcessingUnavailableError, recordInspirationProcessingRequest, recordInspirationReadingResult, type InspirationProcessingReceipt } from "./inspiration-processing.js";
 import {
   type AccountModelUsage,
@@ -195,12 +195,14 @@ import { loadReflectionQuestionContext } from './reflection-question-context.js'
 import { hasLiveReading, hunchWindowIds, writeHunchForProfile } from './hunches.js';
 import { cohortsAvailable, loadCohortMembership } from './cohorts.js';
 import { momentIsTheirs } from './moment-notes.js';
-import { hearPassage } from './talk-passage.js';
+import { hearPassage, sayInKorean } from './talk-passage.js';
 import { quoteMarks, talkStore, TalkSoundUnavailableError } from './talk-recordings.js';
+import { koreanForQuotes } from './talk-transcript.js';
 import { tonightDue, writeTonightLine } from './tonight-line.js';
 import { writeWeekReading } from './week-reading.js';
 import { writePodSteps } from './pod-steps.js';
 import { writeSaveReaction } from './save-reactions.js';
+import { writeSaveDrawing } from './save-drawings.js';
 import { recordSaveMoment } from './save-moment.js';
 import { embeddingEchoes } from './save-echoes.js';
 import { checkTwinRelation, recordWhyTwin } from './save-twins.js';
@@ -423,6 +425,7 @@ async function enqueueKeyedJob(input: {
     | "generate_hunch"
     | "match_introductions"
     | "react_to_save"
+    | "draw_save"
     | "write_week_reading"
     | "write_pod_steps"
     | "write_tonight_line"
@@ -879,6 +882,13 @@ export async function enqueueSaveReaction(profileId: string, inspirationId: stri
     idempotencyKey: saveReactionJobKey(profileId, inspirationId), maxAttempts: 1,
     ...(options.waitingForRead ? { runAfter: new Date(Date.now() + SAVE_REACTION_READ_WAIT_MS) } : {}) }, transaction);
 }
+
+/** The one job an inspiration's drawing is, by inspiration. */
+export const saveDrawingJobKey = (profileId: string, inspirationId: string) => `draw_save:${profileId}:${inspirationId}`;
+/** Asked for by the person opening it, and only then (founder, 2026-12-28).
+ * One attempt: they are looking at it now, and opening it again asks again. */
+export const enqueueSaveDrawing = (profileId: string, inspirationId: string, transaction: Pick<ReturnType<typeof getDb>, "execute">): Promise<EnqueueResult> =>
+  enqueueKeyedJob({ profileId, type: "draw_save", payload: { inspirationId }, idempotencyKey: saveDrawingJobKey(profileId, inspirationId), maxAttempts: 1 }, transaction);
 
 /** The read a waiting reaction was waiting for has landed: wake it, once
  * nothing of the save is still being read. Only a job the save itself
@@ -1553,6 +1563,7 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
       if (!momentId) return dropPoisonPayload(job);
       if (!cohortsAvailable() || !await momentIsTheirs(getDb(), job.profileId, momentId)) return;
       await quoteMarks(getDb(), { store: talkStore, hear: hearPassage }, { profileId: job.profileId, momentId });
+      await koreanForQuotes(getDb(), sayInKorean, { profileId: job.profileId, momentId });
       return;
     }
     case "write_pod_steps": {
@@ -1597,6 +1608,15 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
            the person's own saves (gate G3), still in shadow. */
         await checkTwinRelation(getDb(), provider, { profileId: job.profileId, inspirationId: save });
       }
+      return;
+    }
+    case "draw_save": {
+      const save = readString(job.payload, "inspirationId");
+      if (!save) return dropPoisonPayload(job);
+      /* They have long closed it: opening it again asks again. */
+      if (Date.now() - Math.max(coerceDate(job.createdAt).getTime(), coerceDate(job.runAfter).getTime()) > SAVE_REACTION_STALE_MS) return;
+      await writeSaveDrawing(getDb(), await getPictureModelProvider(), { profileId: job.profileId, inspirationId: save,
+        beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true) });
       return;
     }
     case "match_introductions": {
@@ -2116,10 +2136,10 @@ function rankedRunnableJobs(nowIso: string,overdueBeforeIso?:string) {
       candidate.id,
       candidate.profile_id,
       (candidate.status = 'running'::background_job_status) AS reclaimed,
-      -- 3: a chat reply someone is waiting on; 2: a save's reaction someone
-      -- is watching for; 1: a new account's first read; 0: everything else.
+      -- 3: a chat reply someone is waiting on; 2: a save's reaction, or the drawing
+      -- of an opened one, someone is watching for; 1: a new account's first read; 0: everything else.
       (CASE WHEN ${waitedReply(sql`candidate`, nowIso)} THEN 3
-      WHEN candidate.type = 'react_to_save'::background_job_type
+      WHEN candidate.type IN ('react_to_save'::background_job_type, 'draw_save'::background_job_type)
         AND GREATEST(candidate.created_at, candidate.run_after) > ${nowIso}::timestamptz - (${SAVE_REACTION_FRESH_SECONDS} || ' seconds')::interval THEN 2
       WHEN (candidate.type IN ('enrich_attachment'::background_job_type, 'derive_signals'::background_job_type, 'generate_hunch'::background_job_type, 'refresh_top_of_mind'::background_job_type)
         AND GREATEST(candidate.created_at, candidate.run_after) > ${nowIso}::timestamptz - (${FIRST_READ_FRESH_SECONDS} || ' seconds')::interval

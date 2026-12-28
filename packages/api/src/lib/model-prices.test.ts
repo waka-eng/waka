@@ -26,7 +26,7 @@ it('every model a deployed stage may call has a price', () => {
 it('a direct call is charged by its tokens, cached ones once and at their own price', async () => {
   expect(await charged('openai', 'gpt-6.1-terra', { input_tokens: 1000, output_tokens: 100 })).toBe(1500);
   expect(await charged('openai', 'gpt-6.1-terra', { input_tokens: 1000, output_tokens: 100, input_tokens_details: { cached_tokens: 800 } })).toBe(740);
-  expect(await charged('anthropic', 'claude-opus-5-5', { input_tokens: 1000, output_tokens: 100, cache_read_input_tokens: 1000, cache_creation_input_tokens: 1000 })).toBe(11_200);
+  expect(await charged('anthropic', 'claude-opus-5-6', { input_tokens: 1000, output_tokens: 100, cache_read_input_tokens: 1000, cache_creation_input_tokens: 1000 })).toBe(11_200);
   expect(await charged('anthropic', 'claude-haiku-5-5', { input_tokens: 1000, output_tokens: 100 })).toBe(150);
   expect(await charged('anthropic', 'claude-haiku-5-5', { input_tokens: 200_000, output_tokens: 0 })).toBe(100_000);
 });

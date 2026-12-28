@@ -2288,7 +2288,8 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
    where the field grows with its words: an older browser without
    `field-sizing` keeps the floor rather than a two-row box that scrolls. */
 @supports (field-sizing: content) {
-  .waka-over--note:has(.waka-became) .waka-note-page { min-height: 0; }
+  /* and it never shrinks for what follows: a tall drawing cut the save's second line in half */
+  .waka-over--note:has(.waka-became) .waka-note-page { min-height: 0; flex-shrink: 0; }
 }
 /* Who else kept this (task D3): each classmate's name in their own light. */
 .waka-who-else { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-6) var(--sp-16); }
@@ -9236,7 +9237,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 /* Its menu is over everything home has, the bar with it. */
 .jar-mouth:has(.jar-char-bubble-acts-more [role="menu"]) { z-index: 70; }
 /* Every bubble that opens keeps the same top, the one a reading keeps. */
-.jar-char-bubble:has(.jar-char-bubble-more, .waka-saves-meet) { padding-top: calc(var(--waka-corner) + var(--sp-24) + env(safe-area-inset-top)); }
+.jar-char-bubble:has(.jar-char-bubble-more, .waka-saves-meet, .waka-pair-pick) { padding-top: calc(var(--waka-corner) + var(--sp-24) + env(safe-area-inset-top)); }
 
 /* ═══ WHAT IT CAME FROM (`LineSaves`; founder, 2026-12-28: "이것들이
    inspiration인것도 티가 하나도 안 나고") ═══ The person's own saves as things:
@@ -9284,13 +9285,17 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    top to itself, and the cards are two lines tall. With the top kept clear
    for them the line itself had no height at all. */
 @media (max-height: 500px) and (min-width: 600px) {
-  .jar-char-bubble:has(.jar-char-bubble-more, .waka-saves-meet) { padding-top: var(--sp-6); }
+  .jar-char-bubble:has(.jar-char-bubble-more, .waka-saves-meet, .waka-pair-pick) { padding-top: var(--sp-6); }
   /* and it takes the width it has: at 320px a line of two faded its second,
      at rest, with 260px of night on either side (MEASURED at 844x390) */
   .jar-char-bubble { --bubble-max: min(440px, 100% - 2 * (var(--waka-corner) + var(--sp-24))); --bubble-pad-y: var(--sp-6); --bubble-pad: var(--bubble-pad-y) var(--bubble-pad-x); }
   .waka-line-saves { --line-save-h: 76px; top: calc(100% + var(--sp-8)); gap: var(--sp-6); }
   .waka-line-save.waka-line-save.waka-line-save > .jar-char-bubble-close-to-words { -webkit-line-clamp: 2; line-clamp: 2; }
   .waka-saves-meet .waka-line-save-day { display: none; }
+  /* and the two to pick between are three lines tall: words are all there is to pick by, and the bar is 40px further down (MEASURED at 844x390) */
+  .waka-pair-pick { --line-save-h: 96px; --pair-photo-h: 60px; }
+  .waka-pair-pick.waka-pair-pick .waka-line-saves-row > .waka-line-save > .jar-char-bubble-close-to-words { -webkit-line-clamp: 3; line-clamp: 3; }
+  .waka-pair-pick.waka-pair-pick .waka-pair-own > .jar-char-bubble-close-to-words { -webkit-line-clamp: 2; line-clamp: 2; }
   .jar-char-bubble[data-opened] > .jar-char-bubble-body.jar-char-bubble-body:has(> .waka-line-saves) { max-height: calc(100dvh - var(--sp-12) - var(--sp-96) - 76px - var(--sp-36)); }
 }
 @media (prefers-reduced-motion: reduce) { .jar-char-bubble[data-opened].jar-char-bubble { transition: none; } .waka-line-saves { animation: none; } }
@@ -9316,6 +9321,39 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 @keyframes waka-meet-come { from { opacity: 0.42; } }
 @keyframes waka-meet-cross { 0% { left: 25%; opacity: 0; } 20% { opacity: 1; } 65% { left: 75%; } 100% { left: 50%; } }
 @media (prefers-reduced-motion: reduce) { .waka-saves-meet :is(.waka-lit, .waka-line-save--earlier), .waka-meet-light { animation: none; } .waka-meet-passing { visibility: hidden; } }
+/* ═══ WHICH ONE DOES THIS GO WITH? (`PairToFind`; founder, 2026-12-28) ═══
+   The save across the top, lit because it is the one being asked about; the two it could go with side by side under it on
+   the cards the pair ends on, so the one that belongs only has to move. */
+.waka-pair-one { display: grid; }
+.waka-line-save.waka-pair-own { height: auto; min-height: var(--sp-44); background: color-mix(in srgb, var(--ink) 20%, var(--bg)); }
+.waka-pair-own > .jar-char-bubble-close-to-words.jar-char-bubble-close-to-words { -webkit-line-clamp: 3; line-clamp: 3; }
+.waka-pair-own:has(> .waka-line-save-photo) { height: var(--pair-photo-h, 96px); }
+.waka-pair-pick { gap: var(--sp-8); }
+.waka-pair-pick > .waka-line-saves-caption { margin-bottom: var(--sp-2); }
+.waka-pair-pick > .waka-line-saves-row { margin-top: var(--sp-8); }
+.waka-pair-pick .waka-line-saves-row > .waka-line-save > .jar-char-bubble-close-to-words { -webkit-line-clamp: 4; line-clamp: 4; }
+.waka-pair-pick .waka-line-save { transition: background 180ms var(--ease), box-shadow 180ms var(--ease), opacity 200ms var(--ease); }
+/* The creature steps down first, so no card is ever over its head. */
+:is(.jar--breath-a, .jar--breath-b) .jar-char-bubble > .jar-char-bubble-body:has(> .waka-pair-pick, > [data-found="before"]) { animation-delay: 200ms; }
+/* Pressed, it takes the light; the one that does not stay goes after it. */
+.waka-pair-pick .waka-pair-picked { background: color-mix(in srgb, var(--moon-warm) 24%, var(--bg)); box-shadow: 0 0 var(--sp-28) color-mix(in srgb, var(--moon-warm) 34%, transparent); }
+.waka-pair-pick .waka-pair-goes { opacity: 0; }
+.waka-pair-pick .waka-pair-goes.waka-pair-picked { transition-delay: 0ms, 0ms, 360ms; }
+.waka-pair-says[data-leaving] { opacity: 0; transition: opacity 200ms var(--ease); }
+/* The light waits until the two stand side by side. */
+.waka-saves-meet[data-found="now"] { animation: none; --meet-after: 560ms; }
+.waka-saves-meet[data-found="now"] .waka-lit { animation-name: waka-pair-word; animation-delay: var(--meet-after); }
+.waka-saves-meet[data-found="now"] .waka-line-save--earlier { z-index: 1; animation: none; }
+.waka-saves-meet[data-found="now"] .waka-line-save--earlier .waka-lit { animation-delay: calc(var(--meet-after) + 900ms); }
+.waka-saves-meet[data-found="now"] .waka-meet-light { animation-delay: calc(var(--meet-after) + 260ms); }
+.waka-saves-meet[data-found="now"] .waka-line-save-day { animation: waka-pair-come 300ms 420ms var(--ease) backwards; }
+.waka-saves-meet[data-found="now"] .jar-char-bubble-close-to-words[data-lit] { animation: waka-pair-dim 560ms var(--ease) backwards; }
+.jar-char-bubble-body:has(> [data-found="now"]) > :is(.waka-pair-says, .jar-char-bubble-acts) { animation: waka-pair-come 420ms 300ms var(--ease) backwards; }
+.waka-saves-meet[data-found="before"], .waka-saves-meet[data-found="before"] :is(.waka-lit, .waka-line-save--earlier, .waka-meet-light) { animation: none; }
+@keyframes waka-pair-word { from { color: inherit; text-shadow: none; } }
+@keyframes waka-pair-come { from { opacity: 0; } }
+@keyframes waka-pair-dim { from { color: var(--ink); } }
+@media (prefers-reduced-motion: reduce) { .waka-pair-says, .waka-pair-pick .waka-line-save { transition: none; } .waka-saves-meet[data-found] :is(.waka-lit, .waka-line-save--earlier, .waka-meet-light, .waka-line-save-day, .jar-char-bubble-close-to-words[data-lit]), .jar-char-bubble-body:has(> [data-found]) > :is(.waka-pair-says, .jar-char-bubble-acts) { animation: none; } }
 .jar-char-bubble--reading .waka-reading-preview .jar-char-bubble-reading[data-whole] { max-height: none; }
 /* A SAVE INSIDE A BUBBLE, WHERE A REVIEW IS ABOUT IT, IS A SOFT PLACE TO
    PRESS (founder, 2026-12-28, of ruled lines with every word: "so uglyyyy"). Two lines at most, inset in
@@ -9405,6 +9443,18 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 /* THE QUESTION IN THE CREATURE'S BUBBLE, with the saves it stands on: wide
    enough for two saves side by side, never wider than the column. */
 .waka-held-asks { box-sizing: border-box; width: min(100%, 26rem); max-width: 100%; }
+/* MEASURED at 844x390 (a phone on its side; 390x844 upright is untouched): the
+   question over WAKA left it a slice of its head, cut by the column's foot,
+   and with a two line principle nothing at all. The window is wide, so WAKA
+   stands beside what it says, whole. No tail: it would point at the ground. */
+@media (max-height: 500px) and (min-width: 600px) {
+  .waka-held-hero:has(> .waka-ground-bubble) { flex-direction: row; justify-content: center; gap: var(--sp-24); }
+  .waka-held-hero:has(> .waka-ground-bubble) > .waka-ground-being { order: -1; flex: none; margin: calc(var(--being) * -1.5); }
+  /* its light ends before the column's edge, 108px away, not on it */
+  .waka-held-hero:has(> .waka-ground-bubble) > .waka-ground-being .waka-companion { --waka-companion-spread: 0.55 !important; }
+  .waka-held-hero > .waka-ground-bubble { flex: 0 1 26rem; min-width: 0; margin: 0; }
+  .waka-held-hero > .waka-ground-bubble.waka-ground-bubble::after { content: none; }
+}
 /* UNDER AN OPENED PRINCIPLE the same save cards stand two across, in as
    many rows as there are saves (a principle can stand on six or more, and
    in one row they were slivers of two letters); one alone takes the row. */

@@ -84,7 +84,7 @@ export async function readCloseSaves(db: Db, profileId: string, inspirationId: s
 const amongFirst = async (db: Db, profileId: string, save: SaveMaterial) => await countEarlierSaves(db, profileId, save) < FIRST_SAVES_TOGETHER;
 
 /** The first picture of each save that has one. */
-async function firstPhotos(db: Db, profileId: string, ids: string[]): Promise<Map<string, string>> {
+export async function firstPhotos(db: Db, profileId: string, ids: string[]): Promise<Map<string, string>> {
   const rows = await db.select({ id: attachments.id, inspirationId: attachments.inspirationId }).from(attachments)
     .where(and(eq(attachments.profileId, profileId), inArray(attachments.inspirationId, ids), eq(attachments.type, 'image'))).orderBy(asc(attachments.createdAt), asc(attachments.id));
   const first = new Map<string, string>();
@@ -96,7 +96,7 @@ async function firstPhotos(db: Db, profileId: string, ids: string[]): Promise<Ma
 const shownWords = (save: SaveMaterial) => saveExcerpt(save, CLOSE_SAVE_CHARS);
 
 /** A save as it is shown from another: its own words, or its picture. */
-function asShown(save: SaveMaterial, photoId: string | null): CloseSave | null {
+export function asShown(save: SaveMaterial, photoId: string | null): CloseSave | null {
   const words = shownWords(save);
   if (!words && !photoId) return null;
   const linked = save.attachments.find(row => row.type === 'link');
@@ -161,7 +161,7 @@ export async function readSaveLink(db: Db, profileId: string, inspirationId: str
 
 /** Earlier saves nearest this one by stored vectors, strongest first; null
     while this save's own vector is not made yet. */
-async function nearest(db: Db, profileId: string, inspirationId: string, savedBefore: Date): Promise<string[] | null> {
+export async function nearest(db: Db, profileId: string, inspirationId: string, savedBefore: Date): Promise<string[] | null> {
   const policy = await readEmbeddingIndexPolicy(db, profileId);
   const [vector] = await db.select({ embedding: inspirationEmbeddings.embedding, model: inspirationEmbeddings.model }).from(inspirationEmbeddings)
     .where(and(eq(inspirationEmbeddings.profileId, profileId), eq(inspirationEmbeddings.inspirationId, inspirationId),
