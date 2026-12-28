@@ -4078,9 +4078,30 @@ was slow or never came left a date and nothing under it, though the words were t
 class: whatever stands in place of words says them until it is really there.** `SavedPhoto`
 takes `instead` (their words, else 사진) wherever the picture is alone: the page of a line or
 a principle, the two to pick between, the one a question is about. A recording or a file with no
-words is said by what it is, never by its file's name. And on a phone held sideways three or
-more inspirations stand one under another; five side by side were two characters wide.
+words is said by what it is, never by its file's name. And on a phone held sideways three
+inspirations stand side by side and four or more one under another; five side by side were two
+characters wide.
 Held by `line-page`.
+
+**2026-12-28, seven months of inspirations, and the old ones could not be reached.** Found by
+walking an account of seven months, not said by the founder. **Law 7, a rule kept only where
+it was first pointed at,** and **Law 4** for the last two. **The class: a page built on a week of
+use.** The page of where a line came from put the line itself under its photographs, so with
+three of them it was off the screen: it stands still at the foot now, and three or more
+photographs are small. The one search field read "8월", "지난 여름" or "last December" as
+letters: it reads a time as a time now, alone or beside other words, says so when that month is
+empty, and shows apart what only has the word in it. It finds words in any order, whatever
+particle they carry, the phrase itself first, in chats too; "비슷한 내용" starts with the closest,
+and a recording shows the words it was found by. An address pasted beside words had been
+taken out only where it was the whole text: it goes wherever they are quoted or listed, and
+their field has it once it is pressed; one that the sentence is about stays. A list fetched
+whole photographs to show them small: each new one brings a small one, kept on its own row
+(migration 0146); older ones still open whole. "그림으로 그려 볼게요." held back the close
+inspirations and left without a word: it is said under them, the drawing lands there, and it
+says when there is none. Held by `line-page`, `time-words`, `archive-search`,
+`inspiration-find.db`, `find-words`, `conversation-search`, `conversations.db`, `quoted-save`,
+`inspiration-preview`, `saved-note-full-text`, `small-picture`, `attachment-read.db`,
+`thumbnail-reads`, `save-drawing` and `principles-asked-once`.
 
 ## How to use this
 

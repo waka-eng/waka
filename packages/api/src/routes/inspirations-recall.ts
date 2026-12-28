@@ -10,12 +10,13 @@
  * tenant predicate itself.
  */
 
-import { and, asc, desc, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 
 import { attachments, experiences, inspirations, inspirationRevisions, reflections } from "../db/index.js";
 import {readInspirationSnapshot} from '../lib/inspiration-snapshots.js';
-import {currentInspirationTextSearchVector} from '../lib/inspiration-search.js';
+import { foundInspirations, FOUND } from '../lib/inspiration-find.js';
+import { whereFound } from '../lib/find-words.js';
 import { findByMeaning, MEANING_FALLBACK } from '../lib/meaning-search.js';
 import type { GeminiEmbeddingClient } from '../lib/inspiration-embeddings.js';
 import { getDb } from "../lib/db.js";
@@ -46,6 +47,8 @@ import {
 interface ListCursor {
   createdAt: string;
   id: string;
+  /** How a search found the last row (`FOUND`): its results come in that order first. */
+  found: number;
 }
 
 /**
@@ -53,8 +56,8 @@ interface ListCursor {
  * offset would quietly skip or repeat rows whenever a capture lands mid-scroll.
  * Opaque so the ordering can change without breaking a client that stored one.
  */
-function encodeCursor(row: { createdAt: Date; cursorCreatedAt: string; id: string }): string {
-  return Buffer.from(`${row.cursorCreatedAt}|${row.id}`, "utf8").toString("base64url");
+function encodeCursor(row: { createdAt: Date; cursorCreatedAt: string; id: string; found: number | null }): string {
+  return Buffer.from(`${row.found === null ? "" : `${row.found}~`}${row.cursorCreatedAt}|${row.id}`, "utf8").toString("base64url");
 }
 
 function decodeCursor(raw: string): ListCursor | null {
@@ -66,20 +69,11 @@ function decodeCursor(raw: string): ListCursor | null {
   }
   const separator = decoded.lastIndexOf("|");
   if (separator <= 0) return null;
-  const createdAt = decoded.slice(0, separator);
+  const [, found, createdAt] = /^(?:([012])~)?(.*)$/s.exec(decoded.slice(0, separator))!;
   const id = decoded.slice(separator + 1);
   if (!uuidSchema.safeParse(id).success) return null;
-  if (Number.isNaN(Date.parse(createdAt))) return null;
-  return { createdAt, id };
-}
-
-/**
- * Escape the pattern's own wildcards so a member searching for "50%" is not
- * handed everything. `!` as the escape character keeps the SQL literal free of
- * backslashes.
- */
-export function buildLikePattern(query: string): string {
-  return `%${query.replace(/[!%_]/g, (char) => `!${char}`)}%`;
+  if (!createdAt || Number.isNaN(Date.parse(createdAt))) return null;
+  return { createdAt, id, found: Number(found ?? FOUND.exact) };
 }
 
 export function registerRecallRoutes(
@@ -107,9 +101,8 @@ export function registerRecallRoutes(
    * finding things that are there — which is indistinguishable, from the
    * outside, from the memory not holding them.
    *
-   * `plainto_tsquery` handles whole words; the ILIKE arm covers the partial and
-   * short queries a lexeme match cannot see (a prefix, a fragment of an
-   * unspaced language, a stray punctuation mark).
+   * What finds an inspiration, and in what order they come, is
+   * `lib/inspiration-find.ts`.
    */
   routes.get("/", async (c) => {
     const query = listQuerySchema.safeParse(c.req.query());
@@ -131,25 +124,9 @@ export function registerRecallRoutes(
     const filters = [eq(inspirations.profileId, target.profileId)];
     if (query.data.category) filters.push(eq(inspirations.category, query.data.category));
 
-    if (search) {
-      // Cheap literal matching first. Candidate subqueries are uncorrelated
-      // and explicitly owned, so children are matched once rather than once
-      // per source. IN preserves one original even with multiple witnesses.
-      const matches = or(
-        sql`${inspirations.text} ilike ${buildLikePattern(search)} escape '!'`,
-        inArray(inspirations.id,db.select({id:inspirations.id}).from(inspirations).where(and(
-          eq(inspirations.profileId,target.profileId),sql`${currentInspirationTextSearchVector} @@ plainto_tsquery('simple',${search})`))),
-        inArray(inspirations.id,db.select({id:reflections.inspirationId}).from(reflections).where(and(
-          eq(reflections.profileId,target.profileId),eq(reflections.skipped,false),sql`${reflections.answer} ilike ${buildLikePattern(search)} escape '!'`))),
-        inArray(inspirations.id,db.select({id:attachments.inspirationId}).from(attachments).where(and(
-          eq(attachments.profileId,target.profileId),sql`(
-          (${effectiveAttachmentStatus}='ready' AND ${effectiveAttachmentText} ilike ${buildLikePattern(search)} escape '!')
-          OR ${attachments.name} ilike ${buildLikePattern(search)} escape '!'
-          OR (${attachments.type}='link' AND (${attachments.title} ilike ${buildLikePattern(search)} escape '!'
-            OR ${attachments.url} ilike ${buildLikePattern(search)} escape '!')))`))),
-      );
-      if (matches) filters.push(matches);
-    }
+    /* Which of theirs it finds, and how: `inspiration-find.ts`. */
+    const matched = search ? foundInspirations(db, target.profileId, { query: search, times: query.data.when, beside: query.data.beside }) : null;
+    if (matched) filters.push(sql`${matched.found} is not null`);
 
     /* THE NAMED GROUND AS A LENS (meeting, 2026-08-17). By name, because a
        name is how the caller — usually an agent mid-task — refers to the
@@ -185,9 +162,8 @@ export function registerRecallRoutes(
     if (query.data.cursor) {
       const cursor = decodeCursor(query.data.cursor);
       if (!cursor) return c.json({ error: "Invalid cursor" }, 400);
-      filters.push(
-        sql`(${inspirations.createdAt}, ${inspirations.id}) < (${cursor.createdAt}::timestamptz, ${cursor.id}::uuid)`,
-      );
+      const older = sql`(${inspirations.createdAt}, ${inspirations.id}) < (${cursor.createdAt}::timestamptz, ${cursor.id}::uuid)`;
+      filters.push(matched ? sql`(${matched.found} > ${cursor.found} or (${matched.found} = ${cursor.found} and ${older}))` : older);
     }
 
     const selection={
@@ -203,20 +179,30 @@ export function registerRecallRoutes(
         previewSource: sql<string>`left(${inspirations.text}, ${sql.raw(String(PREVIEW_SOURCE_CHARS))})`,
         textLength: sql<number>`char_length(${inspirations.text})`,
         materialRevision: sql<string|null>`${inspirationRevisions.personalRevision}::text`,
+        /* A RECORDING THAT WAS FOUND SAYS WHERE (2026-12-29): the row said only
+           "녹음", so what was found in it had to be opened to be seen. Only for
+           a search; the list itself still never carries what was said. */
+        spoken: search ? sql<string|null>`(select string_agg(${effectiveAttachmentText}, E'\n' order by ${attachments.createdAt}, ${attachments.id}) from ${attachments}
+          where ${attachments.profileId}=${target.profileId} and ${attachments.inspirationId}=${inspirations.id} and ${attachments.type}='audio' and ${effectiveAttachmentStatus}='ready')` : sql<string|null>`NULL`,
       };
-    // Count matching identities once, before LIMIT, then fetch only the page's
-    // previews/revisions. WindowAgg is a subquery barrier: long text and child
-    // summaries are not materialized for the entire matching archive.
-    const firstSearch=search&&!query.data.cursor?db.select({id:inspirations.id,
-      total:sql<number>`cast(count(*) over() as int)`.as('total')}).from(inspirations)
-      .where(and(...contentFilters)).orderBy(desc(inspirations.createdAt),desc(inspirations.id)).limit(limit).as('matched_inspirations'):null;
+    // Matching identities are found and, on a first page, counted once, before
+    // LIMIT; only the page's previews and revisions are fetched. WindowAgg is a
+    // subquery barrier: long text and child summaries are not materialized for
+    // the entire matching archive.
+    const first=!query.data.cursor;
+    const page=matched?db.select({id:inspirations.id,found:sql<number>`${matched.found}`.as('how'),
+      total:(first?sql<number|null>`cast(count(*) over() as int)`:sql<number|null>`NULL::int`).as('total')}).from(inspirations)
+      .innerJoin(matched,eq(matched.id,inspirations.id))
+      .where(and(...filters)).orderBy(asc(matched.found),desc(inspirations.createdAt),desc(inspirations.id)).limit(limit).as('matched_inspirations'):null;
     /* A first page asks for everything it needs that is not about its own rows in one trip. */
-    const first=!query.data.cursor,mayAskMeaning=Boolean(firstSearch)&&!query.data.category&&query.data.experience===undefined;
-    const readRows=async()=>firstSearch?await db.select({...selection,total:firstSearch.total}).from(firstSearch)
-      .innerJoin(inspirations,and(eq(inspirations.profileId,target.profileId),eq(inspirations.id,firstSearch.id)))
+    const mayAskMeaning=Boolean(page)&&first&&!query.data.category&&query.data.experience===undefined
+      /* A time alone is not something to be near to. */
+      &&!(query.data.when&&!query.data.beside);
+    const readRows=async()=>page?await db.select({...selection,total:page.total,found:sql<number|null>`${page.found}`}).from(page)
+      .innerJoin(inspirations,and(eq(inspirations.profileId,target.profileId),eq(inspirations.id,page.id)))
       .leftJoin(inspirationRevisions,and(eq(inspirationRevisions.profileId,inspirations.profileId),eq(inspirationRevisions.inspirationId,inspirations.id)))
-      .orderBy(desc(inspirations.createdAt),desc(inspirations.id))
-      :await db.select({...selection,total:sql<number|null>`NULL`})
+      .orderBy(asc(page.found),desc(inspirations.createdAt),desc(inspirations.id))
+      :await db.select({...selection,total:sql<number|null>`NULL`,found:sql<number|null>`NULL`})
       .from(inspirations)
       .leftJoin(inspirationRevisions,and(eq(inspirationRevisions.profileId,inspirations.profileId),eq(inspirationRevisions.inspirationId,inspirations.id)))
       .where(and(...filters))
@@ -227,7 +213,7 @@ export function registerRecallRoutes(
     // Category choices describe the whole owned archive, even when only its
     // first page is rendered. Opt-in avoids this work for later pages/search.
     const [rows,totals,policy,categoryRows]=await together(readRows,
-      ()=>first&&!firstSearch?db.select({total:sql<number>`cast(count(*) as int)`}).from(inspirations).where(and(...contentFilters)):null,
+      ()=>first&&!page?db.select({total:sql<number>`cast(count(*) as int)`}).from(inspirations).where(and(...contentFilters)):null,
       ()=>mayAskMeaning?readEmbeddingIndexPolicy(db,target.profileId).catch(()=>undefined):undefined,
       ()=>query.data.includeCategories?db.select({category:inspirations.category})
         .from(inspirations).where(and(eq(inspirations.profileId,target.profileId),isNotNull(inspirations.category)))
@@ -259,16 +245,19 @@ export function registerRecallRoutes(
        page one; a page asked for with a cursor is by definition not the first.
        This matters because the route was fast before the total existed, and
        an addition has no business taxing a walk that predates it. */
-    const total: number | undefined=firstSearch?Number(rows[0]?.total??0):totals?Number(totals[0]?.total??rows.length):undefined;
+    const total: number | undefined=page&&first?Number(rows[0]?.total??0):totals?Number(totals[0]?.total??rows.length):undefined;
     /* WHEN WORDS FAIL, MEANING (journeys audit, item 8): a first page of a
        plain search with too few word matches adds the saves nearest the
        query in meaning, after the word matches and marked as such
        (`meaning`), so the page says what they are. `total` stays the word
        count; the cursor stays the words' own. */
     const last = rows.length === limit ? rows[rows.length - 1] : undefined;
+    /* The words that are looked for, beside any time that was named. */
+    const looked = query.data.when ? query.data.beside : search;
     let meaning: string[] = [];
-    if (mayAskMeaning && rows.length < MEANING_FALLBACK.belowWordMatches) {
-      meaning = await findByMeaning(db, { profileId: target.profileId, accountId: session.account.id, query: search!,
+    /* A time and a word that found something is an answer; near in meaning is for one that did not. */
+    if (mayAskMeaning && rows.length < (query.data.when ? 1 : MEANING_FALLBACK.belowWordMatches)) {
+      meaning = await findByMeaning(db, { profileId: target.profileId, accountId: session.account.id, query: looked!,
         exclude: rows.map(row => row.id), client: meaningClient, policy });
     }
     /* The pictures and links a row leads with: one read shared with the saves
@@ -276,7 +265,7 @@ export function registerRecallRoutes(
        the rows meaning found, which name the same ids. */
     const ids = [...rows.map((row) => row.id), ...meaning];
     const [found, summaryByInspiration, reflectionCountRows] = await together(
-      () => meaning.length ? db.select({ ...selection, total: sql<number | null>`NULL` }).from(inspirations)
+      () => meaning.length ? db.select({ ...selection, total: sql<number | null>`NULL`, found: sql<number | null>`NULL` }).from(inspirations)
           .leftJoin(inspirationRevisions, and(eq(inspirationRevisions.profileId, inspirations.profileId), eq(inspirationRevisions.inspirationId, inspirations.id)))
           .where(and(eq(inspirations.profileId, target.profileId), inArray(inspirations.id, meaning))) : [],
       () => ids.length ? loadAttachmentSummaries(db, target.profileId, ids) : new Map<string, AttachmentSummaryEntry[]>(),
@@ -295,6 +284,7 @@ export function registerRecallRoutes(
                 ),
               )
               .groupBy(reflections.inspirationId) : []);
+    const heardIn = (row: { spoken: string | null }) => row.spoken && looked ? whereFound(row.spoken, looked) : null;
     const byId = new Map(found.map(row => [row.id, row]));
     meaning = meaning.filter(id => byId.has(id));
     rows.push(...meaning.map(id => byId.get(id)!) as typeof rows);
@@ -305,12 +295,14 @@ export function registerRecallRoutes(
 
     return c.json(
       {
-        inspirations: rows.map((row) =>
-          serializeInspirationSummary(row, {
+        inspirations: rows.map((row) => ({
+          ...serializeInspirationSummary(row, {
             attachments: summaryByInspiration.get(row.id) ?? [],
             reflectionCount: reflectionCounts.get(row.id) ?? 0,
           }),
-        ),
+          ...(row.found === FOUND.time ? { foundBy: "time" as const } : row.found === FOUND.words ? { foundBy: "words" as const } : {}),
+          ...(heardIn(row) ? { heard: heardIn(row) } : {}),
+        })),
         ...(total !== undefined ? { total } : {}),
         ...(categoryRows ? { categories: categoryRows.map(row => row.category!).filter(Boolean) } : {}),
         ...(last ? { nextCursor: encodeCursor(last) } : {}),

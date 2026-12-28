@@ -124,6 +124,11 @@ export const attachments = pgTable(
     previewImageUrl: text("preview_image_url"),
     imageWidth: integer("image_width"),
     imageHeight: integer("image_height"),
+    /** THE PICTURE, SMALL (0146): a `data:` JPEG for a list, made in the
+        person's browser when they added it. On the row itself, so it is read
+        only by who may read the row and goes when the row goes. Null for
+        everything older, and wherever the browser could not make one. */
+    smallPicture: text("small_picture"),
 
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

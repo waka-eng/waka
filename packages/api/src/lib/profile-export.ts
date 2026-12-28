@@ -143,8 +143,10 @@ async function readProfileExport(db: ExportReader, profileId: string) {
     .from(inspirations)
     .where(eq(inspirations.profileId, profileId))
     .orderBy(asc(inspirations.createdAt), asc(inspirations.id)));
+  /* The small picture is the picture itself again, made for lists. */
+  const { smallPicture: _small, ...exportedAttachmentFields } = getTableColumns(attachments);
   const attachmentRows = await read(db
-    .select()
+    .select(exportedAttachmentFields)
     .from(attachments)
     .where(eq(attachments.profileId, profileId))
     .orderBy(asc(attachments.createdAt), asc(attachments.id)));

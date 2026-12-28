@@ -144,6 +144,14 @@ describe('the saves a top-of-mind entry rests on', () => {
     expect([link!.preview, link!.quote]).toEqual(['A page about cabins', null]);
   });
 
+  it('says their words, and the quote lit in them, without the address pasted beside them', async () => {
+    const said = '종이 넘기는 소리가 제일 좋았다', at = `${said}\nhttps://example.test/a/b`;
+    const p = await person('beside', [[{ text: at, hoursAgo: 3, quote: at }], [{ text: 'A cabin with no signal.', hoursAgo: 50 }]]);
+    const [save] = (await direct(p))!.filter((one) => one.inspirationId === p.ids[0][0]);
+    expect(save).toMatchObject({ preview: said, quote: said, lit: [{ start: 0, end: said.length }], litFrom: 'quote' });
+    expect((await t.sql`SELECT text FROM inspirations WHERE id=${p.ids[0][0]}`)[0]!.text, 'what is kept is as they wrote it').toBe(at);
+  });
+
   it('drops a deleted save', async () => {
     const p = await person('gone', [
       [{ text: 'Deleted later.', hoursAgo: 2, quote: 'Deleted later' }, { text: 'Stays, one.', hoursAgo: 20 }],

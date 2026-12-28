@@ -211,13 +211,14 @@ it('carries a picked inspiration from create, switches it mid-thread, clears it 
   expect((await f.send('',{id:f.id,inspirationId:first})).status).toBe(200);
   expect((await read()).initialInspiration).toEqual({id:first,text:'A ferry timetable I keep meaning to use.'});
   // An address is nobody's words: a save that is only a link is called what the
-  // link calls itself (2026-12-28), and one with a word beside it is as written.
+  // link calls itself (2026-12-28), and one with words beside it is called those
+  // words; what they wrote is sent as it is stored.
   const film=await keep(f.profileId,'https://page.example/film'),beside=await keep(f.profileId,'https://page.example/film for Mina');
   for(const id of [film,beside])await t.sql`INSERT INTO attachments(profile_id,inspiration_id,type,url,title) VALUES(${f.profileId},${id},'link','https://page.example/film','The scene a director cut')`;
   await patch(f.id,{inspirationId:film});
   expect((await read()).initialInspiration).toEqual({id:film,text:'https://page.example/film',called:'The scene a director cut'});
   await patch(f.id,{inspirationId:beside});
-  expect((await read()).initialInspiration).toEqual({id:beside,text:'https://page.example/film for Mina'});
+  expect((await read()).initialInspiration).toEqual({id:beside,text:'https://page.example/film for Mina',called:'for Mina'});
   expect((await patch(f.id,{inspirationId:second})).status).toBe(200);
   expect((await read()).initialInspiration.text).toBe('x'.repeat(120));
   // The rail moving is not a message. Every concurrent writer compares against
@@ -333,6 +334,20 @@ it('searches later chat messages literally and only within the selected profile'
   expect(JSON.stringify(body)).not.toContain('PRIVATE');
   expect((await(await f.app.request('/conversations?q=50xcomplete')).json() as any).conversations).toEqual([]);
   expect((await f.app.request('/conversations?q='+ 'a'.repeat(201))).status).toBe(400);
+});
+
+it('finds a chat by its words in any order and message, with any particle, the phrase as typed first',async()=>{
+  const f=await fixture(),other=await fixture(),later=randomUUID(),none=randomUUID();
+  await f.send('',{id:f.id,firstMessage:{id:randomUUID(),content:'가게 언제 열지 모르겠다'}});
+  await f.send('',{id:later,firstMessage:{id:randomUUID(),content:'월세를 계산했다'}});
+  await f.send(`/${later}/messages`,{id:randomUUID(),revision:1,content:'언제쯤 이면 될까'});
+  await f.send(`/${later}/messages`,{id:randomUUID(),revision:2,content:'작은 가게를 언제 열까'});
+  await f.send('',{id:none,firstMessage:{id:randomUUID(),content:'언제 쉬지'}});
+  await other.send('',{id:other.id,firstMessage:{id:randomUUID(),content:'남의 가게 언제'}});
+  await t.sql`UPDATE conversations SET updated_at=now()+interval '1 hour' WHERE id=${later}`;
+  const body=await(await f.app.request('/conversations?q='+encodeURIComponent('가게 언제'))).json() as any;
+  expect(body.conversations.map((row:any)=>[row.id,row.foundBy,row.match])).toEqual([[f.id,undefined,'가게 언제 열지 모르겠다'],[later,'words','작은 가게를 언제 열까']]);
+  expect((await(await f.app.request('/conversations?q='+encodeURIComponent('언제 가게%'))).json() as any).conversations).toEqual([]);
 });
 
 it('binds an owned application opening atomically without fabricating an assistant turn',async()=>{

@@ -24,6 +24,7 @@ import {personalPrincipleReadable} from '../lib/personal-output.js';
 import {PRINCIPLE_MIN_SIGNALS} from '../lib/principle-generation.js';
 import {ConversationAttachmentError,MAX_MESSAGE_ATTACHMENTS,conversationAttachmentKeys,linkMessageAttachments,readMessageAttachments} from '../lib/conversation-attachments.js';
 import {linkTitle,quotedText} from '../lib/quoted-save.js';
+import {findWords} from '../lib/find-words.js';
 import {sweepAttachmentObjects,type DeleteAttachmentObjects} from '../lib/attachment-sweep.js';
 
 const uuid=z.string().uuid().transform(value=>value.toLowerCase());
@@ -125,6 +126,11 @@ async function requireOwnedInspiration(db:Reader,profileId:string,inspirationId:
   if(!source)throw new ConversationError('This inspiration is not available.',404);
 }
 
+/** What the person said first in a chat, which is what its row is called. */
+const firstSaid=(profileId:string)=>sql<string>`coalesce((SELECT left(trim(m.content),120) FROM conversation_messages m
+  WHERE m.profile_id=${profileId}::uuid AND m.conversation_id=conversations.id AND m.role='user' AND length(trim(m.content))>0
+  ORDER BY CASE WHEN trim(m.content) IN (${sql.join(CONVERSATION_STARTERS.map(value=>sql`${value}`),sql`, `)}) THEN 1 ELSE 0 END,m.position LIMIT 1),'')`;
+
 export function createConversationRoutes(deps:{getDatabase?:typeof getDb;authMiddleware?:typeof requireAuth;deleteAttachmentObjects?:DeleteAttachmentObjects}={}){
   /* SAID, SET GOING, THEN SHOWN (founder, 2026-12-28: "답변 속도도 너무너무너무
      느리고"). What the person sent is committed; whoever answers it is woken
@@ -155,17 +161,27 @@ export function createConversationRoutes(deps:{getDatabase?:typeof getDb;authMid
   });
   routes.get('/',async c=>{
     const profileId=c.get('conversationProfileId');
-    const query=(c.req.query('q')??'').trim().toLowerCase();
-    const matches=sql`strpos(lower(m.content),${query})>0`;
-    const search=query ? sql`exists (SELECT 1 FROM conversation_messages m WHERE m.profile_id=${profileId}::uuid AND m.conversation_id=conversations.id AND ${matches})` : undefined;
-    const [rows]=await Promise.all([database().select({id:conversations.id,profileId:conversations.profileId,updatedAt:conversations.updatedAt,revision:conversations.revision,
-      ...(query ? {match:sql<string>`(SELECT substring(m.content from greatest(1,strpos(lower(m.content),${query})-40) for 180) FROM conversation_messages m WHERE m.profile_id=${profileId}::uuid AND m.conversation_id=conversations.id AND ${matches} ORDER BY m.position LIMIT 1)`} : {}),
-      preview:sql<string>`coalesce((SELECT left(trim(m.content),120) FROM conversation_messages m
-        WHERE m.profile_id=${profileId}::uuid AND m.conversation_id=conversations.id AND m.role='user' AND length(trim(m.content))>0
-        ORDER BY CASE WHEN trim(m.content) IN (${sql.join(CONVERSATION_STARTERS.map(value=>sql`${value}`),sql`, `)}) THEN 1 ELSE 0 END,m.position LIMIT 1),'')`})
+    /* THE PHRASE, THEN EVERY WORD OF IT ANYWHERE IN THE CHAT (2026-12-29): "가게 언제" missed
+       "가게를 언제 열까요". Words and particles as for inspirations (`find-words.ts`). `strpos`
+       reads no wildcards. The row shows the message that says the most of it. */
+    const query=(c.req.query('q')??'').trim().toLowerCase(),words=query?findWords(query):[];
+    const said=(low:ReturnType<typeof sql.raw>,word:string)=>sql`strpos(${low},${word})>0`;
+    const whole=sql.raw('m.phrase'),low=sql.raw('m.low');
+    const hits=query?database().$with('hits').as(database().select({id:sql<string>`m.conversation_id`.as('chat_id'),phrase:sql<boolean>`bool_or(${whole})`.as('has_phrase'),
+        match:sql<string>`(array_agg(m.near order by ${whole} desc, m.words desc, m.position))[1]`.as('near_words')})
+      .from(sql`(SELECT m.*,${said(low,query)} AS phrase,${sql.join([sql`0`,...words.map(word=>sql`(${said(low,word)})::int`)],sql`+`)} AS words,
+          substring(m.content from greatest(1,coalesce(${sql.join([query,...words].map(word=>sql`nullif(strpos(${low},${word}),0)`),sql`,`)},1)-40) for 180) AS near
+        FROM (SELECT conversation_id,position,content,lower(content) AS low FROM conversation_messages WHERE profile_id=${profileId}::uuid OFFSET 0) m) m`)
+      .groupBy(sql`m.conversation_id`)
+      .having(sql`bool_or(${whole})${words.length?sql` or (${sql.join(words.map(word=>sql`bool_or(${said(low,word)})`),sql` and `)})`:sql``}`)):null;
+    const listed=hits?database().with(hits).select({id:conversations.id,profileId:conversations.profileId,updatedAt:conversations.updatedAt,revision:conversations.revision,match:hits.match,phrase:hits.phrase,preview:firstSaid(profileId)})
+        .from(conversations).innerJoin(hits,eq(hits.id,conversations.id)).where(listedConversation(profileId)).orderBy(desc(hits.phrase),desc(conversations.updatedAt),asc(conversations.id))
       /* What is listed is what `profileHasStandingChat` answers for: one
          predicate, so home's Chat is never drawn onto an empty list. */
-      .from(conversations).where(and(listedConversation(profileId),search)).orderBy(desc(conversations.updatedAt),asc(conversations.id)).limit(CONVERSATION_LIMITS.conversations),warmReplyWorker()]);
+      :database().select({id:conversations.id,profileId:conversations.profileId,updatedAt:conversations.updatedAt,revision:conversations.revision,preview:firstSaid(profileId)})
+        .from(conversations).where(listedConversation(profileId)).orderBy(desc(conversations.updatedAt),asc(conversations.id));
+    const [found]=await Promise.all([listed.limit(CONVERSATION_LIMITS.conversations),warmReplyWorker()]);
+    const rows=found.map(row=>{const {phrase,...rest}=row as typeof row&{phrase?:boolean};return phrase===false?{...rest,foundBy:'words' as const}:rest;});
     return c.json({profileId,conversations:rows,...conversationCapabilities()});
   });
   routes.post('/opening',async c=>{

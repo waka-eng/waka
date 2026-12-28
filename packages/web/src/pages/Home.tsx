@@ -149,11 +149,12 @@ import { feel } from '../lib/haptics';
 import { createInspiration, declineHarvest, keepHarvest, listClaims, listHarvest, updateInspiration, type ApiClaim, type ApiHarvestCandidate, type HarvestReason } from '../lib/api';
 import { wordsCanStand } from '../lib/note-words';
 import { WorkingLights } from '../components/WorkingLights';
-import { inspirationPreview, linkCalls, shownPreview } from '../lib/inspiration-preview';
+import { besideAddress, inspirationPreview, linkCalls, shownPreview } from '../lib/inspiration-preview';
 import { candidateSaveRequestId } from '../lib/harvest';
 import { inspirationInputMedia, inspirationWithPendingLink, removeInspirationLink } from '../lib/inspiration-input';
 import { inspectInspirationPhoto, PHOTO_ACCEPT, PhotoRefused } from '../lib/inspiration-photo';
 import { cleanedForUpload } from '../lib/clean-upload';
+import { smallPicture } from '../lib/small-picture';
 import { uploadInspirationMedia } from '../lib/inspiration-media-upload';
 import { restoreInspirationDraft, settleInspirationDraft } from '../lib/authored-save-drafts';
 import { AuthoredSaveNotice, saveRetries } from '../components/AuthoredSaveNotice';
@@ -7485,9 +7486,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
      Each reloads from the server rather than patching state by hand: rank is
      decided there (declaring re-ranks, disputing can change a state), and a
      list this short is not worth a reconciliation that can disagree with it. */
+  const principlesAsking = useRef<{ profileId: string | undefined; at: number; rows: Promise<ApiPrinciple[]> } | null>(null);
   const reloadPrinciples = useCallback(async () => {
     const profileId = memoryScopeRef.current?.profileId;
-    const rows = await fetchPrinciples(profileId ? { profile: profileId, proposed: true } : { proposed: true });
+    const asked = fetchPrinciples(profileId ? { profile: profileId, proposed: true } : { proposed: true });
+    principlesAsking.current = { profileId, at: Date.now(), rows: asked };
+    const rows = await asked;
     if (memoryScopeRef.current?.profileId === profileId) setPrincipleMemory({ profileId, rows, read: true });
   }, []);
   /* OPENING HOME IS A NEW VISIT for "Is this you?" (`lib/principle-question.ts`):
@@ -7802,6 +7806,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         size: checked.size,
       }, undefined, { profile: atWallRef.current.kind === 'agent' ? atWallRef.current.id : storageScope?.profileId });
       await uploadToPresignedUrl(pre.uploadUrl, checked, pre.headers);
+      const small = await smallPicture(checked);
       await finalizeAttachment({
         /* NOT A GUESS ANY MORE. The sniffer only ever returns one of the seven
            image types, so there is no second branch left to take: the old
@@ -7812,6 +7817,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
         key: pre.key,
         name: checked.name,
         contentType: checked.type,
+        size: checked.size,
+        ...(small ? { small } : {}),
       });
       /* the detail is re-read so the OPEN memory shows its new attachment;
          nothing on the field waits for it any more — an orb is a disc */
@@ -8613,7 +8620,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
      is shown by its preview and the spans go with it. */
   const pageSaves = (saves: Entry['groundSaves']): GroundSaveCard[] => groundCards(saves).map((card, at) => {
     const save = saves![at]!, lit = anyLit(save.preview, save.lit);
-    return { ...card, words: lit ? save.preview : card.photoId ? card.words : (save.quote || (save.preview.trim() && inspirationPreview(save.preview, save.attachments))).trim() || card.words, savedAt: save.savedAt, ...(lit ? { lit: save.lit } : {}) };
+    /* The lit spans index `preview`, so the address beside their words is only cut from its end. */
+    const bare = besideAddress(save.preview), whole = save.preview.startsWith(bare) ? bare : save.preview;
+    return { ...card, words: lit ? whole : card.photoId ? card.words : (save.quote || (save.preview.trim() && inspirationPreview(save.preview, save.attachments))).trim() || card.words, savedAt: save.savedAt, ...(lit ? { lit: save.lit } : {}) };
   });
   /* The held line may be older than what was last read: the chat on it is asked of the newest read. */
   const chatOnEntryNow = (entry: Entry) => chatOnSubject(storageScope?.profileId, entry.body, notes?.find(row => row.body === entry.body)?.chatId ?? entry.chatId);
@@ -9504,6 +9513,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
                       active={here && !offlineRef.current}
                       locale={locale}
                       onRead={acceptPrinciples}
+                      justAsked={() => { const asked = principlesAsking.current;
+                        return asked && asked.profileId === memoryProfileId && Date.now() - asked.at < 5_000 ? asked.rows : null; }}
                     /> : null}
                     {/* AN EMPTIED SKY SAYS HOW IT FILLS (design audit,
                         2026-12-07; the 08-31 audit's open question). The sky

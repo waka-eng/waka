@@ -80,6 +80,20 @@ it('keeps the thought when there is no drawing, when it fails, and when it never
   expect(figure()).toBeNull(); expect(text()).toContain(THOUGHT); expect(listed()).toEqual(['kiln', 'alone']);
 });
 
+/* 2026-12-28, seven months of use: with nothing of WAKA's to stand there, "Let me try drawing it." held back the close
+   inspirations for as long as it drew, and went without a word when there was none. */
+it.each([['ready', SENTENCE], ['none', 'Nothing in this one to draw.'], ['drawing', 'This one takes longer to draw.']] as const)('says it is drawing under the close ones, and there it lands or says it did not (%s)', async (phase, said) => {
+  reads.reaction.mockResolvedValue({ phase: 'ready', outcome: 'none', thought: null, link: null, ask: null });
+  reads.open.mockResolvedValue({ phase: 'drawing' }); reads.look.mockResolvedValueOnce({ phase: 'drawing' }).mockResolvedValue(phase === 'ready' ? ready() : { phase }); await show();
+  const after = (words: string) => text().indexOf(words) > text().indexOf(ALONE.words);
+  expect(listed()).toEqual(['kiln', 'alone']); expect(after('Let me try drawing it.')).toBe(true); expect(host.querySelector('.chat-thinking-dots')).not.toBeNull();
+  /* it lands under everything, so what they have begun on is not moved by it */
+  await act(async () => { window.dispatchEvent(new Event('wheel')); });
+  await wait(20_000);
+  expect(listed(), 'nothing over it moved').toEqual(['kiln', 'alone']); expect(after(said)).toBe(true);
+  expect(text()).not.toContain('Let me try drawing it.'); expect(host.querySelector('.chat-thinking-dots')).toBeNull(); expect(Boolean(figure())).toBe(phase === 'ready');
+});
+
 it('opens what a pressed part is, and asks the question as a chat', async () => {
   reads.open.mockResolvedValue(ready()); await show();
   const press = async (words: string) => { await act(async () => [...figure()!.querySelectorAll('button')].find(button => button.textContent === words)!.click()); };

@@ -16,7 +16,7 @@
  *                connection.
  */
 import { splitImageReading, type SaveMaterial } from './save-material.js';
-import { quotedText } from './quoted-save.js';
+import { besideAddress, onlyAddress, quotedText } from './quoted-save.js';
 import { letters } from './shared-words.js';
 
 const clip = (value: string, max: number) => value.length > max ? `${value.slice(0, max).trimEnd()}…` : value;
@@ -70,8 +70,7 @@ export function saveVoice(save: Parts): string {
 /** What the link of a save that is only a link calls itself, else null. */
 export function onlyLinkTitle(save: Parts): string | null {
   const title = save.attachments.find(row => row.type === 'link' && row.title?.trim())?.title;
-  const said = quotedText(save.text, title);
-  return said === save.text ? null : said;
+  return title && onlyAddress(save.text) ? quotedText(save.text, title) : null;
 }
 
 export function saveExcerpt(save: Parts, max = 160): string {
@@ -84,6 +83,10 @@ export function saveExcerpt(save: Parts, max = 160): string {
   }
   return '';
 }
+
+/** The same as it is shown to the person, without the address pasted beside
+    their words. A model is still given the text whole (`saveExcerpt`). */
+export const shownExcerpt = (save: Parts, max = 160) => saveExcerpt({ ...save, text: besideAddress(save.text) }, max);
 
 /** Whose words `saveExcerpt` returns: the person's own text ('own'), words
     really in what they saved (read off a picture, a link's title or page, a

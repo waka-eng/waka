@@ -1,0 +1,1 @@
+ALTER TABLE "attachments" ADD COLUMN "small_picture" text;

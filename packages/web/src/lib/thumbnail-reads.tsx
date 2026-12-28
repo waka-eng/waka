@@ -1,16 +1,20 @@
 import {createContext,useContext,useLayoutEffect,useMemo,type ReactNode} from 'react';
-import {fetchAttachmentUrl} from './api/attachments';
+import {fetchAttachmentUrl,fetchSmallPicture} from './api/attachments';
 
 const LIMIT=3,CACHE_LIMIT=64,FRESH_MS=4*60_000;
 type Subscription={node:HTMLElement;id:string;visible:boolean;active:boolean;change:(url:string|null)=>void};
 type Item={url:string|null;until:number;attempts:number;retryAt:number;imageFailures:number;controller?:AbortController;users:Set<Subscription>};
+const SMALL='?small';
+/** What a tile in a list observes: the small picture, held apart from the picture. */
+export const smallOf=(id:string)=>id+SMALL;
+const readPicture=(key:string,signal?:AbortSignal)=>key.endsWith(SMALL)?fetchSmallPicture(key.slice(0,-SMALL.length),signal):fetchAttachmentUrl(key,signal);
 /** One authenticated scope, one observer and one bounded request queue. URLs
  * never leave this provider's memory; disposal fences even a late response. */
 export class ThumbnailStore{
  private items=new Map<string,Item>();private nodes=new Map<HTMLElement,Subscription>();
  private observer:IntersectionObserver|null=null;private active=0;private closed=false;private timer:number|undefined;private frame:number|undefined;
  private fallbackListening=false;
- constructor(readonly owner:string,private read=fetchAttachmentUrl){}
+ constructor(readonly owner:string,private read=readPicture){}
  private visible(item:Item){return [...item.users].some(u=>u.active&&u.visible);}
  private emit(item:Item){for(const u of item.users)if(u.active)u.change(u.visible?item.url:null);}
  private item(id:string){let item=this.items.get(id);if(!item){item={url:null,until:0,attempts:0,retryAt:0,imageFailures:0,users:new Set()};this.items.set(id,item);}return item;}

@@ -39,7 +39,7 @@ import { GetObjectCommand, PutObjectCommand, type S3Client } from "@aws-sdk/clie
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 import { makeAttachmentsS3Client } from "../lib/s3-client.js";
-import { and, eq, isNotNull } from "drizzle-orm";
+import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 
@@ -57,7 +57,7 @@ import { safeErrorDiagnostic } from "../lib/error-diagnostics.js";
 import { type AuthEnv, profileAccessError, requireAuth, asAccountProfile } from "../lib/middleware.js";
 import { enqueueEnrichAttachment, wakeCommittedBackgroundJobs } from "../lib/queue.js";
 import { attachmentKeyPrefix, getAttachmentsBucket } from '../lib/attachment-storage.js';
-import { ALLOWED_ATTACHMENT_CONTENT_TYPE, attachmentReadOverrides, MAX_ATTACHMENT_UPLOAD_BYTES, MAX_INSPIRATION_ATTACHMENTS, isAllowedFileContentType, isRasterImageContentType } from '../lib/inspiration-attachment-input.js';
+import { ALLOWED_ATTACHMENT_CONTENT_TYPE, attachmentReadOverrides, MAX_ATTACHMENT_UPLOAD_BYTES, MAX_INSPIRATION_ATTACHMENTS, isAllowedFileContentType, isRasterImageContentType, smallPictureSchema } from '../lib/inspiration-attachment-input.js';
 import { InspirationAttachmentError, assertAttachmentKeysUnused, lockAttachmentKeys, verifyUploadedAttachment, type AttachmentHead } from '../lib/inspiration-attachments.js';
 import { ConversationAttachmentError, MAX_MESSAGE_ATTACHMENTS, MAX_STAGED_MESSAGE_ATTACHMENTS, discardStagedAttachment, messageAttachmentSelection, serializeMessageAttachment, stagedCapCutoff, unreferencedAttachmentKeys } from '../lib/conversation-attachments.js';
 import { sweepAttachmentObjects, type DeleteAttachmentObjects } from '../lib/attachment-sweep.js';
@@ -173,10 +173,12 @@ const finalizeS3Schema = z.object({
   contentType: z.string().trim().min(1).max(255)
     .refine(value => ALLOWED_ATTACHMENT_CONTENT_TYPE.test(value), "This file type cannot be attached"),
   size: z.number().int().positive().max(MAX_ATTACHMENT_UPLOAD_BYTES),
+  small: smallPictureSchema.optional(),
 }).strict().superRefine((value, context) => {
   if (value.type !== 'file' && !value.contentType.toLowerCase().startsWith(value.type + '/')) {
     context.addIssue({ code: 'custom', path: ['contentType'], message: 'This file type does not match the attachment' });
   }
+  if (value.small && value.type !== 'image') context.addIssue({ code: 'custom', path: ['small'], message: 'Only a picture has a small one' });
 });
 
 /**
@@ -503,9 +505,11 @@ attachmentsRoutes.get('/:attachmentId/url', async c => {
   c.header('Cache-Control', 'private, no-store');
   const id = z.string().uuid().safeParse(c.req.param('attachmentId'));
   if (!id.success) return c.json({ error: 'Invalid attachment' }, 400);
+  /* A list asks for the small one; a picture without one opens whole. */
+  const wantsSmall = c.req.query('size') === 'small';
   const db = getDatabase(), session = c.get('session');
   const [row] = await db.select({ id: attachments.id, profileId: attachments.profileId, key: attachments.s3Key,
-    url: attachments.url, conversationId: attachments.conversationId, contentType: attachments.contentType, accountId: profiles.accountId, type: profiles.type }).from(attachments)
+    url: attachments.url, small: wantsSmall ? attachments.smallPicture : sql<null>`null`, conversationId: attachments.conversationId, contentType: attachments.contentType, accountId: profiles.accountId, type: profiles.type }).from(attachments)
     .innerJoin(profiles, eq(profiles.id, attachments.profileId)).where(eq(attachments.id, id.data)).limit(1);
   if (!row || row.accountId !== session.profile.accountId) return c.json({ error: 'Attachment not found' }, 404);
   /* A chat's photos and files are as private as the chat: conversations are
@@ -516,6 +520,7 @@ attachmentsRoutes.get('/:attachmentId/url', async c => {
   if (!target) return c.json({ error: 'Attachment not found' }, 404);
   const denied = await profileAccessError(db, session, target, 'read');
   if (denied) return c.json(denied, 403);
+  if (row.small) return c.json({ attachmentId: row.id, url: row.small, expiresAt: null });
   if (!row.key) {
     if (!/^https?:\/\//i.test(row.url)) return c.json({ error: 'Attachment unavailable' }, 404);
     return c.json({ attachmentId: row.id, url: row.url, expiresAt: null });
@@ -759,6 +764,7 @@ attachmentsRoutes.post("/", async (c) => {
         type,
         ...object,
         name: name ?? null,
+        ...(parsed.data.small ? { smallPicture: parsed.data.small } : {}),
         enrichmentStatus: initialEnrichmentStatus(type),
       };
     } catch (error) {
