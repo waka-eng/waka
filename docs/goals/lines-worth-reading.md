@@ -96,6 +96,22 @@ embeddings. The choice among close saves is the code's own scoring. Critique and
 calls are not reproduced for either version, so both are measured as first drafts. The
 judges and the writer may share tastes, since both are stand-ins.
 
+## Added after the baseline was written: a stance
+
+2026-12-28, after the baseline lines were written and before any approach was judged. The
+founder: "우리 측에서 먼저 야 이런 생각은 안 해봤지, 야 이런 거는 어떻게 생각해, 좀 적극적으로,
+정말 적극적으로 다가와야 돼. 좋은 생각을 할 수 있고 좋은 질문을 할 수 있도록."
+
+**Gate 8, a stance.** The line puts a thought or a position on the table that the person can
+agree with, argue with or run with in one reply. Only observing fails, and so does only
+asking. The boldness is in the thought, never in a claim about the person, and a bold idea
+is plainly WAKA's own. The boundary stands: WAKA reveals, it never prescribes, and it never
+invents a want, a tradeoff or a principle the saves do not show.
+
+From the side-by-side round on, every line, today's included, is judged on it, and rates are
+given with and without it. The target and the revert rule below are unchanged and are read
+without it, since they were set before it existed.
+
 ## Target and revert rule (set before the baseline)
 
 - **Target**: on the held-out people, at least **60%** of home leads pass both judges.
