@@ -43,7 +43,9 @@ export interface LineContent {
   /** The inspirations it was said of, the earliest first. */
   saves: readonly GroundSaveCard[];
   /** The person's own next question, or going on with the chat that stands. */
-  ask?: { label: string; run: () => void };
+  ask?: { label: string; run: () => void;
+    /** Their next question, shown over the row, which then says what a press gives (a principle, 2026-12-28). */
+    said?: string };
   /** One quiet word under it. */
   aside?: { label: string; run: () => void };
   /** "Not quite" and Share, behind the ⋯. */
@@ -112,6 +114,7 @@ export function LinePage({ content, arrives, locale, asking, gesture = null, onO
         : content.first ? <div className="waka-line-column">{said}{content.facts}{froms || content.after ? <>{stem}{title}{froms}{content.after}</> : null}</div>
         : <div className="waka-line-column">{froms ? <>{froms}{stem}</> : null}{said}</div>}</div>
       {content?.confirm && !content.field ? <div className="waka-line-asks">{content.confirm}</div> : !content?.field && (content?.ask || content?.aside) ? <div className="waka-line-asks">
+        {content.ask?.said ? <p className="waka-line-next" lang={textLang(content.ask.said)}>{content.ask.said}</p> : null}
         {content.ask ? <button type="button" className="waka-line-ask" lang={textLang(content.ask.label)} data-invites="chat" disabled={asking} onClick={content.ask.run}>{content.ask.label}</button> : null}
         {content.aside ? <button type="button" className="waka-line-aside" onClick={content.aside.run}>{content.aside.label}</button> : null}
       </div> : null}

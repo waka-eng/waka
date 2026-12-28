@@ -51,6 +51,10 @@ export interface ApiPrinciple {
       for it (`proposed`); the person holds nothing marked this way yet
       (`lib/principle-question.ts` decides which one is asked, and when). */
   proposed?: boolean;
+  /** What the person might ask next about it, written ahead with its answer,
+      and the chat that already stands on it. Their own read alone has them. */
+  asks?: string[];
+  chatId?: string;
 }
 
 export interface ApiPrincipleStatus {

@@ -10,8 +10,8 @@
  * written when the reading is, kept in `chat_openings`, and served with the
  * line. A press costs no model call.
  *
- * FEW CALLS: the first `OPENING_LINES` lines in home's order; a line that has
- * its row is left alone; one call each and at most one repair. They go
+ * FEW CALLS: the first `OPENING_LINES` lines in home's order, then at most
+ * `OPENING_PRINCIPLES_PER_RUN` held principles; one that has its row is left alone; one call each and at most one repair. They go
  * through the provider like every other, so the spending ceilings count
  * them. Never fails the job it runs in.
  *
@@ -22,8 +22,8 @@
  * NEVER A GENERIC FALLBACK: questions refused twice (`gateOpeningAsks`) are
  * not stored, and nothing stands in for them.
  */
-import { and, asc, desc, eq, inArray, isNull, notInArray, or, sql } from 'drizzle-orm';
-import { chatOpenings, conversations, profiles, topOfMindEntries, topOfMinds } from '../db/index.js';
+import { and, asc, desc, eq, inArray, isNull, ne, notInArray, or, sql } from 'drizzle-orm';
+import { chatOpenings, conversations, principles, profiles, topOfMindEntries, topOfMinds } from '../db/index.js';
 import type { getDb } from './db.js';
 import { conversationHash, readConversationContext, type ConversationSource } from './conversation-context.js';
 import { prepareConversationOpening, resolveConversationOpening } from './conversation-opening.js';
@@ -34,24 +34,37 @@ import type { ConversationReference } from '../db/index.js';
 import type { ReadyAnswers } from '../db/schema-chat-openings.js';
 import type { ConversationOpenerInput, ConversationReplyInput, ModelProvider, NextQuestionsResult } from './model-provider.js';
 import { hiddenLiveLines } from './hidden-lines.js';
-import { personalEntryReadable } from './personal-output.js';
+import { personalEntryReadable, personalPrincipleReadable } from './personal-output.js';
+import { PRINCIPLE_MIN_SIGNALS } from './principle-generation.js';
+import { principleProposed } from './principle-proposal.js';
 import { listedConversation } from './conversation-stands.js';
+import { together } from './together.js';
 
 type Db = ReturnType<typeof getDb>;
 type Reader = Pick<Db, 'select' | 'execute'>;
 
 /** How many lines of the reading get their next questions: the ones home may say. */
 export const OPENING_LINES = 3;
+/** How many held principles may get theirs in one run of a job. */
+export const OPENING_PRINCIPLES_PER_RUN = 2;
 
-/** What a chat, and a line's stored questions, are filed under: the line's words (or the early guess's), or the save's id. */
-export const openingSubjectHash = (kind: 'top_of_mind_entry' | 'inspiration' | 'hunch', id: string, text: string) =>
-  conversationHash(['chat_opening', kind, kind === 'inspiration' ? id : text.trim()]);
+type OpeningKind = 'top_of_mind_entry' | 'inspiration' | 'hunch' | 'principle';
+/** What a chat, and a line's stored questions, are filed under: the line's words (or the early guess's), the save's id, or a principle's id AND its words. */
+export const openingSubjectHash = (kind: OpeningKind, id: string, text: string) =>
+  conversationHash(['chat_opening', kind, kind === 'inspiration' ? id : text.trim(), ...(kind === 'principle' ? [id] : [])]);
 
 /** The live lines home says, in home's order: pinned, else first. */
 export const liveLinesHome = async (db: Reader, profileId: string, limit: number) => { const hidden = (await hiddenLiveLines(db, profileId)).map(line => line.id); return db.select({ id: topOfMindEntries.id, text: topOfMindEntries.body }).from(topOfMindEntries)
   .innerJoin(topOfMinds, eq(topOfMinds.id, topOfMindEntries.topOfMindId))
   .where(and(eq(topOfMinds.profileId, profileId), eq(topOfMinds.status, 'live'), isNull(topOfMindEntries.dismissedAt), personalEntryReadable(profileId), hidden.length ? notInArray(topOfMindEntries.id, hidden) : undefined))
   .orderBy(sql`${topOfMindEntries.pinnedAt} IS NULL`, asc(topOfMindEntries.sortOrder), asc(topOfMindEntries.id)).limit(limit); };
+
+/** The principles a person HOLDS, in their order: never one still asked about, refused, disputed or no longer supported. A person's own only. */
+const heldPrinciples = (db: Reader, profileId: string) => db.select({ id: principles.id, text: principles.statement }).from(principles)
+  .innerJoin(profiles, eq(profiles.id, principles.profileId))
+  .where(and(eq(principles.profileId, profileId), eq(profiles.type, 'human'), isNull(profiles.groupId), personalPrincipleReadable(profileId, PRINCIPLE_MIN_SIGNALS),
+    sql`NOT ${principleProposed()}`, isNull(principles.unsupportedAt), ne(principles.state, 'contested')))
+  .orderBy(asc(principles.rank), asc(principles.id));
 
 export interface ServedOpening { id: string; asks: string[] }
 export interface StandingOpening extends ServedOpening { subjectHash: string; line: string; answers: ReadyAnswers | null }
@@ -132,7 +145,9 @@ export async function writeChatOpenings(db: Db, profileId: string, deps: { provi
   const locale = owner.locale === 'ko-KR' ? 'ko-KR' as const : 'en-US' as const;
   const lines = await liveLinesHome(db, profileId, OPENING_LINES), hashOf = (line: { id: string; text: string }) => openingSubjectHash('top_of_mind_entry', line.id, line.text);
   /* A line no longer said takes its questions with it. */
-  const said = lines.map(hashOf), rows = await readStandingOpenings(db, profileId, said), standing = new Set(rows.map(row => row.subjectHash));
+  const held = await heldPrinciples(db, profileId), heldHash = (row: { id: string; text: string }) => openingSubjectHash('principle', row.id, row.text);
+  /* A principle's stand while it is held in these words: edited, disputed or gone, its old ones are among `gone` below. */
+  const said = [...lines.map(hashOf), ...held.map(heldHash)], rows = await readStandingOpenings(db, profileId, said), standing = new Set(rows.map(row => row.subjectHash));
   /* Questions from before answers were written with them are written once more. */
   const complete = new Set(rows.filter(row => row.answers).map(row => row.subjectHash));
   const stored = await db.select({ id: chatOpenings.id, subjectHash: chatOpenings.subjectHash, line: chatOpenings.line, saveId: chatOpenings.inspirationId }).from(chatOpenings).where(eq(chatOpenings.profileId, profileId));
@@ -140,25 +155,69 @@ export async function writeChatOpenings(db: Db, profileId: string, deps: { provi
   /* An early guess's go when the next guess is written (`writeHunchOpening`). */
   const gone = stored.filter(row => !standing.has(row.subjectHash) && row.subjectHash !== openingSubjectHash('inspiration', row.saveId, '') && row.subjectHash !== openingSubjectHash('hunch', '', row.line)).map(row => row.id);
   if (gone.length) await db.delete(chatOpenings).where(and(eq(chatOpenings.profileId, profileId), inArray(chatOpenings.id, gone)));
+  /** One subject: one call, at most one repair. Whether the writer was asked, and whether what it wrote stands. */
+  const write = async (subject: { text: string; hash: string; source: { kind: 'top_of_mind_entry' | 'principle'; id: string; why?: true } }, stillStands?: () => Promise<boolean>) => {
+    let asked = false;
+    try {
+      const binding = await prepareConversationOpening(db, profileId, { locale, text: subject.text, source: subject.source });
+      const resolved = binding ? await resolveConversationOpening(db, profileId, binding, { display: false }) : null;
+      if (!resolved?.available) return { asked, written: false };
+      const pinned = resolved.context[0]!;
+      const work = deps.openerWork(pinned, await deps.openerSavesFor(db, profileId, pinned, resolved.context), (deps.now ?? new Date()).getTime(), locale, true);
+      if (!work) return { asked, written: false };
+      asked = true;
+      let reply = await ask(work.input), asks = gateOpeningAsks(reply.asks, subject.text);
+      if (!asks) { reply = await ask({ ...work.input, repair: { question: reply.asks.join(' '), problems: ASKS_REPAIR } }); asks = gateOpeningAsks(reply.asks, subject.text); }
+      if (!asks) { console.info('[chat-opening-gate]', JSON.stringify({ refused: 'asks' })); return { asked, written: false }; }
+      if (stillStands && !await stillStands()) return { asked, written: false };
+      const answers = gateReadyAnswers(asks, reply, subject.text, work.saves, locale), row = { line: subject.text.trim(), asks, answers, inspirationId: work.saves[0]!.id, otherInspirationId: work.saves[1]?.id ?? null };
+      await db.insert(chatOpenings).values({ profileId, subjectHash: subject.hash, ...row }).onConflictDoUpdate({ target: [chatOpenings.profileId, chatOpenings.subjectHash], set: row });
+      return { asked, written: true };
+    } catch { return { asked, written: false }; /* A model that did not answer writes nothing: the line stands alone. */ }
+  };
   let written = 0;
   for (const line of lines) {
     if (!line.text.trim() || complete.has(hashOf(line))) continue;
-    try {
-      const binding = await prepareConversationOpening(db, profileId, { locale, text: line.text, source: { kind: 'top_of_mind_entry', id: line.id, why: true } });
-      const resolved = binding ? await resolveConversationOpening(db, profileId, binding, { display: false }) : null;
-      if (!resolved?.available) continue;
-      const pinned = resolved.context[0]!;
-      const work = deps.openerWork(pinned, await deps.openerSavesFor(db, profileId, pinned, resolved.context), (deps.now ?? new Date()).getTime(), locale, true);
-      if (!work) continue;
-      let reply = await ask(work.input), asks = gateOpeningAsks(reply.asks, line.text);
-      if (!asks) { reply = await ask({ ...work.input, repair: { question: reply.asks.join(' '), problems: ASKS_REPAIR } }); asks = gateOpeningAsks(reply.asks, line.text); }
-      if (!asks) { console.info('[chat-opening-gate]', JSON.stringify({ refused: 'asks' })); continue; }
-      const answers = gateReadyAnswers(asks, reply, line.text, work.saves, locale), row = { line: line.text.trim(), asks, answers, inspirationId: work.saves[0]!.id, otherInspirationId: work.saves[1]?.id ?? null };
-      await db.insert(chatOpenings).values({ profileId, subjectHash: hashOf(line), ...row }).onConflictDoUpdate({ target: [chatOpenings.profileId, chatOpenings.subjectHash], set: row });
-      written += 1;
-    } catch { /* A model that did not answer writes nothing: the line stands alone. */ }
+    if ((await write({ text: line.text, hash: hashOf(line), source: { kind: 'top_of_mind_entry', id: line.id, why: true } })).written) written += 1;
+  }
+  /* A PRINCIPLE THEY HOLD LEADS ON TOO (2026-12-28): a few at a time, once for
+     its words. One already talked about goes on with its chat, so it needs none. */
+  const waiting = held.filter(row => row.text.trim() && !standing.has(heldHash(row)));
+  const talked = await standingChatFor(db, profileId, waiting.map(row => ({ kind: 'principle' as const, ...row })));
+  let turns = OPENING_PRINCIPLES_PER_RUN;
+  for (const row of waiting) {
+    if (!turns) break;
+    if (talked.has(row.id)) continue;
+    /* Edited, disputed or deleted while it was being written: those words are not kept. */
+    const done = await write({ text: row.text, hash: heldHash(row), source: { kind: 'principle', id: row.id } },
+      async () => (await heldPrinciples(db, profileId)).some(now => now.id === row.id && now.text === row.text));
+    if (done.asked) turns -= 1;
+    if (done.written) written += 1;
   }
   return written;
+}
+
+/** Its words changed, or it is no longer theirs to hold: what was written under it goes at once, whichever wording it was for. */
+export async function forgetPrincipleOpenings(tx: Pick<Db, 'select' | 'delete'>, profileId: string, principleId: string): Promise<void> {
+  const stored = await tx.select({ id: chatOpenings.id, subjectHash: chatOpenings.subjectHash, line: chatOpenings.line }).from(chatOpenings).where(eq(chatOpenings.profileId, profileId));
+  const old = stored.filter(row => row.subjectHash === openingSubjectHash('principle', principleId, row.line)).map(row => row.id);
+  if (old.length) await tx.delete(chatOpenings).where(and(eq(chatOpenings.profileId, profileId), inArray(chatOpenings.id, old)));
+}
+
+/**
+ * What a principle's own page leads on with: its next questions, and the chat
+ * that already stands on it. FOR THE PERSON'S OWN READ ONLY: the route asks for
+ * it on the owner's human session and nowhere else, and it is no part of
+ * `loadPrincipleViews`, which the context pack and every other reader share.
+ */
+export async function principleOpenings(db: Reader, profileId: string, shown: ReadonlyArray<{ id: string; statement: string }>): Promise<Map<string, { asks?: string[]; chatId?: string }>> {
+  if (!shown.length) return new Map();
+  const [held, stored, chats] = await together(() => heldPrinciples(db, profileId), () => readStandingOpenings(db, profileId, shown.map(row => openingSubjectHash('principle', row.id, row.statement))),
+    () => standingChatFor(db, profileId, shown.map(row => ({ kind: 'principle' as const, id: row.id, text: row.statement }))));
+  return new Map(shown.map(row => {
+    const found = held.some(own => own.id === row.id) ? stored.find(one => one.subjectHash === openingSubjectHash('principle', row.id, row.statement)) : undefined, chatId = chats.get(row.id);
+    return [row.id, { ...(found?.asks.length ? { asks: found.asks } : {}), ...(chatId ? { chatId } : {}) }];
+  }));
 }
 
 /**
@@ -229,20 +288,20 @@ export async function writeHunchOpening(tx: Pick<Db, 'select' | 'delete' | 'inse
  * reading), or, for chats made before that column, by the id the opening
  * named. Keyed by the id asked for. Only chats "Past chats" lists.
  */
-export async function standingChatFor(db: Pick<Db, 'select'>, profileId: string, subjects: ReadonlyArray<{ kind: 'top_of_mind_entry' | 'inspiration' | 'hunch'; id: string; text?: string }>): Promise<Map<string, string>> {
+export async function standingChatFor(db: Pick<Db, 'select'>, profileId: string, subjects: ReadonlyArray<{ kind: OpeningKind; id: string; text?: string }>): Promise<Map<string, string>> {
   const found = new Map<string, string>();
   if (!subjects.length) return found;
   const hashes = subjects.map(subject => openingSubjectHash(subject.kind, subject.id, subject.text ?? ''));
   const ids = subjects.map(subject => subject.id);
   /* A chat on an early guess names the guess's first save as its source: it is not the chat about that save. */
   const ownSubject = sql`CASE WHEN ${conversations.opening}->'hunch' IS NULL THEN ${conversations.opening}->'source'->>'id' END`;
-  const rows = await db.select({ id: conversations.id, subjectHash: conversations.subjectHash, source: sql<string | null>`${ownSubject}`, inspirationId: conversations.initialInspirationId })
+  const rows = await db.select({ id: conversations.id, subjectHash: conversations.subjectHash, source: sql<string | null>`${ownSubject}`, inspirationId: conversations.initialInspirationId, principleId: conversations.initialPrincipleId })
     .from(conversations).where(and(listedConversation(profileId),
       sql`EXISTS(SELECT 1 FROM conversation_messages m WHERE m.profile_id=${profileId}::uuid AND m.conversation_id=${conversations.id} AND m.role='user')`,
-      or(inArray(conversations.subjectHash, hashes), inArray(ownSubject, ids), inArray(conversations.initialInspirationId, ids))))
+      or(inArray(conversations.subjectHash, hashes), inArray(ownSubject, ids), inArray(conversations.initialInspirationId, ids), inArray(conversations.initialPrincipleId, ids))))
     .orderBy(desc(conversations.updatedAt), asc(conversations.id)).limit(50);
   for (const [index, subject] of subjects.entries()) {
-    const row = rows.find(row => row.subjectHash === hashes[index] || row.source === subject.id || subject.kind === 'inspiration' && row.inspirationId === subject.id);
+    const row = rows.find(row => row.subjectHash === hashes[index] || row.source === subject.id || subject.kind === 'inspiration' && row.inspirationId === subject.id || subject.kind === 'principle' && row.principleId === subject.id);
     if (row) found.set(subject.id, row.id);
   }
   return found;

@@ -3717,6 +3717,21 @@ for: a wait says what is running, or nothing. A phone's own back skipped the lis
 threw away typed words: it is the same "<" everywhere, and typed words are asked about.
 Held by `home-line-held`, `surface-header`, `kept-bubble` and `hunch-bubble`.
 
+**2026-12-28, a principle was the one line that asked back.** Of what was already said of a
+line and a save, "이걸로 대화하기는 너무 내가 추구하는거랑 왜 다른지 너도 알지?~", and of every
+surface, "모든 곳에서 사용자에게 떠넘기기보단 …". **Law 12, on the surface it had not reached.**
+A line, a save and an early guess had their next questions written ahead; a principle the
+person holds had "Talk about this", which opened three lights while a model wrote a question
+to ask THEM. Its page now shows what they might ask next, from the saves the principle rests
+on, and the row under it says what a press gives: the chat opens on the principle with the
+answer there. One already talked about goes on with that chat. **The class: a fix made where
+it was reported.** The questions were filed for the three kinds of line in hand, and
+nothing listed what else can be opened and talked about. Still so: a principle confirmed a
+moment ago, or one the writer had nothing sound for, keeps the old words until a later save
+or reading. Held by `principle-openings` (who it is written for, when it goes, and
+that no reader but its owner is served it), `home-navigation`, `home-line-held` and
+`chat-from-line`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

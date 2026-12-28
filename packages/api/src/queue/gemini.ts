@@ -3267,7 +3267,7 @@ export const CHAT_NEXT_INSTRUCTION=[
 export function buildNextQuestionsRequest(input:ConversationOpenerInput):GenerateContentRequest{
   if(!input.subject||!input.saves.length||input.saves.length>4||JSON.stringify({...input,repair:undefined}).length>12000)throw new ModelDidNotAnswerError('next questions input bounds');
   return {systemInstruction:{parts:[{text:aboutThePerson(CHAT_NEXT_INSTRUCTION)}]},contents:[{role:'user',parts:[{text:[`Preferred locale: ${input.preferredLocale}`,
-    fence('the line you have just said',input.subject.text),...input.saves.map((save,index)=>fence(`save ${index+1}`,JSON.stringify(save))),
+    fence(input.subject.kind==='principle'?'a principle this person holds, which you have just said back to them: the line':'the line you have just said',input.subject.text),...input.saves.map((save,index)=>fence(`save ${index+1}`,JSON.stringify(save))),
     ...(input.given?.length?[fence('the questions, already shown to them',JSON.stringify(input.given)),'These are the questions. Return them in asks exactly as they are, in the same order, and answer each one.']:[]),
     ...(input.repair?[fence('your previous questions, which cannot be shown',input.repair.question),['Write them again. What was wrong:',...input.repair.problems.map(line=>`- ${line}`)].join('\n')]:[]),
   ].join('\n\n')}]}],generationConfig:{temperature:.4,maxOutputTokens:CONVERSATION_REPLY_OUTPUT_TOKENS,responseMimeType:'application/json',responseSchema:{type:'OBJECT',properties:{

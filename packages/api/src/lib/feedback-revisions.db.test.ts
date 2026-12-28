@@ -45,7 +45,7 @@ async function context(profileId: string) {
   return seen;
 }
 
-function actor(profileId: string) {
+function correcting(profileId: string) {
   const app = new Hono<AuthEnv>();
   app.route('/feedback', createFeedbackRoutes({ getDatabase: () => t.db as never, authMiddleware: async (c, next) => {
     c.set('session', { sessionId: '00000000-0000-4000-8000-000000000001',
@@ -53,7 +53,10 @@ function actor(profileId: string) {
       profile: { id: profileId, accountId: '00000000-0000-4000-8000-000000000002', type: 'human', name: 'Fixture', preferredLocale: 'en-US' } });
     await next();
   } }));
-  return (targetId: string, targetRevision = '1') => app.request('/feedback', { method: 'POST',
+  return (path: string, init: RequestInit) => app.request(path, init);
+}
+function actor(profileId: string) {
+  return (targetId: string, targetRevision = '1') => correcting(profileId)('/feedback', { method: 'POST',
     headers: { 'content-type': 'application/json' }, body: JSON.stringify({ targetType: 'signal', targetId, targetRevision, value: 'partly' }) });
 }
 
@@ -239,6 +242,27 @@ describe('feedback stays with its words, not just its ID', () => {
       VALUES (${f.profileId},'top_of_mind_entry',${entry.id},'partly','Keep my nuance')`;
     await t.sql`UPDATE inspirations SET text='Different source' WHERE id=${f.sources[0]!}`;
     expect(await context(f.profileId)).toMatchObject([{ about: 'My own sentence', correction: 'Keep my nuance' }]);
+  });
+
+  /* Every line can be answered on its own page (2026-12-28), so the door takes
+     a correction of any of them: not only of the first, and of one whose
+     reading was replaced while it was being read. */
+  it.each([['a later line of the live reading', 'live'], ['a line of a reading since replaced', 'superseded']] as const)(
+    'takes a correction in their own words of %s from its owner, and from nobody else', async (_which, status) => {
+    const f = await fixture(), stranger = await fixture();
+    const [reading] = await t.sql`INSERT INTO top_of_minds(profile_id,version,status) VALUES (${f.profileId},1,${status}) RETURNING id`;
+    if (status === 'superseded') await t.sql`INSERT INTO top_of_minds(profile_id,version,status) VALUES (${f.profileId},2,'live')`;
+    await t.sql`INSERT INTO top_of_mind_entries(top_of_mind_id,type,body,sort_order) VALUES (${reading.id},'pattern','The first line',0)`;
+    const [later] = await t.sql`INSERT INTO top_of_mind_entries(top_of_mind_id,type,body,sort_order) VALUES (${reading.id},'pattern','A later line',2) RETURNING id`;
+    const correct = (profileId: string) => correcting(profileId)('/feedback', { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ targetType: 'top_of_mind_entry', targetId: later.id, value: 'partly', correctionText: 'Closer to this' }) });
+    const refused = await correct(stranger.profileId);
+    expect(refused.status).toBeGreaterThanOrEqual(400); expect(refused.status).toBeLessThan(500);
+    expect(await t.sql`SELECT id FROM feedback`).toHaveLength(0);
+    const taken = await correct(f.profileId);
+    expect(taken.status, await taken.clone().text()).toBeLessThan(300);
+    expect(await t.sql`SELECT profile_id,target_type,target_id,value,correction_text FROM feedback`)
+      .toEqual([{ profile_id: f.profileId, target_type: 'top_of_mind_entry', target_id: later.id, value: 'partly', correction_text: 'Closer to this' }]);
   });
 
   it('queues an explicit personal correction without the passive daily floor', async () => {

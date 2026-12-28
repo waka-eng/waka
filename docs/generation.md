@@ -114,7 +114,7 @@ the drift lock holds both tables below to that file.
 | a reading, if any | `synthesizeTopOfMind` 0 to 4, `judgeTopOfMindCandidates` 0 to 2, `reviewTopOfMind` 0 to 2 |
 | a principle run, if any | `distillPrinciples` 0 to 1, `assessPrincipleGrounding` 0 to 1, `judgePrincipleRelation` 0 to 3 |
 | a hunch, if any | `writeHunch` 0 to 1 |
-| the next questions, if any | `askNextQuestions` 0 to 8 |
+| the next questions, if any | `askNextQuestions` 0 to 12 |
 | a drawing | `drawSave` 1 to 2 |
 | a reply | `answerConversation` 1 to 2 |
 
@@ -2030,6 +2030,25 @@ still read the same. Anything else goes to the writer. What is written ahead
 rests on at most two saves, the two its row is deleted with. A line whose
 questions predate this is written once more. A save's own questions
 (`save-reactions.ts`) have no answer yet.
+
+**A principle they hold has its own** (2026-12-28). After the lines, the same
+run writes for at most `OPENING_PRINCIPLES_PER_RUN` (2) held principles that
+have none: one call each and at most one repair, the same writer, gates, table
+and spending ceilings, no job of its own. Held means readable and answered: never one
+still asked about, refused, disputed or no longer supported, and never an
+agent's. It is asked from the saves the principle rests on
+(`principleWitnesses`), one of which is enough; only a principle with none (put
+in their own words, or declared) takes the saves nearest its words. A principle
+already talked about is passed over: its page goes on with that chat. The row is
+filed under the principle's id AND its words, so an edited sentence never shows
+what was written for the old one; the edit, the undoing of an edit, "Not my
+principle" and the removal delete it in their own transaction
+(`forgetPrincipleOpenings`), and any other way out is cleared by the next run.
+Once written it is never written again for those words; refused twice, nothing
+is stored, the page keeps "Talk about this", and a later run may try once more.
+Only `GET /api/principles` on the owner's own human session serves the questions
+and the chat (`principleOpenings`), never the answers; the document for other
+AIs, an agent, a keeper key and a cohort get the sentence alone.
 
 ### An opened inspiration, drawn once (founder, 2026-12-28)
 

@@ -191,6 +191,17 @@ it('a chat already begun on a line is gone on with, from its row and from its pa
   expect(page()!.querySelector('.waka-line-ask')?.textContent, 'the question again, for a second chat').toBe(going);
 });
 
+it('a principle opened from home shows their next question, and the press takes it to the chat already said', async () => {
+  const one = PRINCIPLES[0] as (typeof PRINCIPLES)[number] & { asks?: string[] };
+  one.asks = ['Who gets the empty hour?', 'What fills it first?'];
+  try {
+    await mount(); await go('/?open=line&line=principle-one');
+    expect(page()!.querySelector('.waka-line-next')?.textContent).toBe(one.asks[0]);
+    await click(page()!.querySelector('.waka-line-ask'));
+    expect(STATE.opener).toMatchObject({ ask: 'Leave room for thought.', say: one.asks[0], asks: one.asks, selection: { source: { kind: 'principle', id: 'principle-one' } } });
+  } finally { delete one.asks; }
+});
+
 it('"<" while a principle opened from home is being edited leaves the edit first, and asks when words were typed', async () => {
   await mount(); await go('/?open=line&line=principle-one');
   expect(said()).toBe('Leave room for thought.');

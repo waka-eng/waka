@@ -37,6 +37,7 @@ import {
 } from "../db/index.js";
 import type { getDb } from "./db.js";
 import { lockSignalStatementSources, requestSignalStatementWork } from './signal-statement-work.js';
+import { forgetPrincipleOpenings } from "./chat-openings.js";
 
 type WakaDb = ReturnType<typeof getDb>;
 type WakaTx = Parameters<Parameters<WakaDb["transaction"]>[0]>[0];
@@ -275,6 +276,7 @@ export async function revertPrincipleStatement(
        those words (principles-find-people, phase 4), and so does any
        cohort's share of them (phase 5). */
     await tx.delete(groupPrinciples).where(and(eq(groupPrinciples.principleId, input.principleId), eq(groupPrinciples.profileId, input.profileId)));
+    await forgetPrincipleOpenings(tx, input.profileId, input.principleId);
     await tx
       .update(principles)
       .set({ statement: machine.statement, lockedAt: null, updatedAt: now, chosenOver: null, unlessWhen: null, chosenOverByOwner: false })
