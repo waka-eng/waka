@@ -335,7 +335,8 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
           <p className="waka-over-status waka-over-empty" role="alert">{say("worldChatHistoryFailed")}{" "}
             <button type="button" onClick={() => setAttempt((n) => n + 1)}>{say("worldRetry")}</button></p>
         ) : rows.length === 0 && search ? (
-          <p className="waka-over-status" role="status">{say("worldChatsNoMatches")}</p>
+          <p className="waka-over-status waka-over-empty"><span role="status">{say("worldChatsNoMatches")}</span>
+            <button type="button" onClick={() => onOpen(null)}>{say("worldConversationNew")}</button></p>
         ) : rows.length === 0 ? (
           /* the empty list gives its one step (founder, 2026-12-28), as the
              empty saves list does */

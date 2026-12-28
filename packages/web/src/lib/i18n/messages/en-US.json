@@ -29,7 +29,7 @@
   "signupAppleRelay": "This address comes from Sign in with Apple. Use Continue with Apple for it.",
   "loginInvalidCredentials": "Incorrect email or password.",
   "loginNetworkError": "Couldn’t connect. Check your connection and try again.",
-  "loginNoResetYet": "WAKA can’t reset passwords yet. If this is also your Google address, Continue with Google opens the same account.",
+  "loginNoResetYet": "WAKA can’t reset passwords yet. If this is also your Google address, this opens the same account.",
   "loginPassword": "Password",
   "loginPasswordMin": "Password must be at least {count} characters",
   "loginPasswordRequired": "Password is required",

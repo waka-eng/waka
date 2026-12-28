@@ -1976,7 +1976,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                    would silently answer a different question from the one asked.
                    So it says what happened, and the way out of the filter is in
                    the header where it always is. */
-                <p className="waka-over-status">
+                <p className="waka-over-status waka-over-empty">
                   {say(focus ? "worldClaimFromGone" : "worldInspirationsNoHits")}
                   {/* A search alone is cleared as a search, in plain words on the
                       sentence's line (audit, 2026-11-26: "Clear filters" with no
@@ -1985,7 +1985,8 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                       two ways to clear"): the field's own x. The word stays
                       only for what the x does not clear, a tag or a
                       reading's saves. */}
-                  {(category || focus) ? <> <button type="button" className="waka-over-clear" onClick={resetFilters}>{say('worldClearFilters')}</button></> : null}
+                  {(category || focus) ? <> <button type="button" className="waka-over-clear" onClick={resetFilters}>{say('worldClearFilters')}</button></>
+                    : onNewSave ? <button type="button" onClick={onNewSave}>{say("worldCaptureInspiration")}</button> : null}
                 </p>
               ) : searching && search.meaning.length ? (
                 /* WHEN WORDS FAIL, MEANING (journeys audit, item 8): the saves

@@ -313,12 +313,6 @@ function PasswordForm({
 
   return (
     <form className="login-form" onSubmit={handleSubmit} noValidate>
-      {formError ? (
-        <div className="form-error" role="alert">
-          {formError}
-        </div>
-      ) : null}
-
       <label className="field">
         <span className="field-label">{t(locale, "loginEmail")}</span>
         <input
@@ -357,7 +351,7 @@ function PasswordForm({
           }
         />
       </label>
-      <FieldTrouble form="signup" email={emailError} password={passwordError} />
+      <FieldTrouble form="signup" email={emailError} password={passwordError} said={formError} />
 
       {/* `btn-doorway`: the login page's own submit, and NOT `.profile-card`'s
           save or onboarding's. `.login-card` is shared by four screens, so
@@ -375,8 +369,9 @@ function PasswordForm({
     sentence under each field: "조잡하고 못생겼는데?"). Two sentences cut the
     one card of two rows in half; the field it is about is where the cursor
     already stands. */
-function FieldTrouble({ form, email, password }: { form: "signup" | "login"; email?: string; password?: string }): JSX.Element | null {
+function FieldTrouble({ form, email, password, said }: { form: "signup" | "login"; email?: string; password?: string; said?: string | null }): JSX.Element | null {
   const line = email ?? password;
+  if (!line && said) return <span className="field-error form-error" role="alert">{said}</span>;
   return line ? <span id={`${form}-${email ? "email" : "password"}-error`} className="field-error" role="alert">{line}</span> : null;
 }
 
@@ -498,36 +493,6 @@ export function LoginForm({ locale = readStoredLocale(), onSubmitting, destinati
 
   return (
     <form className="login-form" onSubmit={handleSubmit} noValidate>
-      {formError ? (
-        <div className="form-error" role="alert">
-          {formError}
-          {/* THE WAY BACK IN, SAID WHERE THE PERSON IS STUCK.
-              Found in the heuristic pass, 2026-08-26: there is no password
-              reset anywhere in this product — `auth-password.ts` has exactly
-              `signup` and `login` — so someone who forgets one is locked out
-              of everything they kept, on a door that says "return to what you
-              kept". The message said "Incorrect email or password." and
-              stopped there, and a person would go looking for the reset link
-              that is not there.
-
-              What IS true is that `auth-google.ts` links an existing account
-              by VERIFIED email, so Continue with Google below really does open
-              the same archive — and it refuses to link an unverified claim,
-              which is why saying this is safe rather than an invitation. The
-              missing reset is stated plainly rather than left to be
-              discovered: this product's whole posture is that it does not have
-              quiet corners, and "there is no way to do this" is exactly the
-              kind of thing a quiet corner hides.
-
-              Only under the credentials failure. A network error or an
-              unavailable endpoint is not a person who has forgotten
-              something, and offering them a way back in would be noise. */}
-          {wrongCredentials ? (
-            <span className="login-recover">{t(locale, "loginNoResetYet")}</span>
-          ) : null}
-        </div>
-      ) : null}
-
       <label className="field">
         <span className="field-label">{t(locale, "loginEmail")}</span>
         <input
@@ -563,7 +528,7 @@ export function LoginForm({ locale = readStoredLocale(), onSubmitting, destinati
           aria-describedby={passwordError && !emailError ? "login-password-error" : undefined}
         />
       </label>
-      <FieldTrouble form="login" email={emailError} password={passwordError} />
+      <FieldTrouble form="login" email={emailError} password={passwordError} said={formError} />
 
       {/* `btn-doorway`: the login page's own submit, and NOT `.profile-card`'s
           save or onboarding's. `.login-card` is shared by four screens, so
@@ -572,6 +537,29 @@ export function LoginForm({ locale = readStoredLocale(), onSubmitting, destinati
       <button className="btn-primary btn-doorway" type="submit" disabled={submitting}>
         {submitting ? t(locale, "loginSigningIn") : t(locale, "loginTab")}
       </button>
+
+      {/* THE WAY BACK IN, SAID WHERE THE PERSON IS STUCK.
+          Found in the heuristic pass, 2026-08-26: there is no password
+          reset anywhere in this product — `auth-password.ts` has exactly
+          `signup` and `login` — so someone who forgets one is locked out
+          of everything they kept, on a door that says "return to what you
+          kept". The message said "Incorrect email or password." and
+          stopped there, and a person would go looking for the reset link
+          that is not there.
+
+          What IS true is that `auth-google.ts` links an existing account
+          by VERIFIED email, so Continue with Google below really does open
+          the same archive — and it refuses to link an unverified claim,
+          which is why saying this is safe rather than an invitation. The
+          missing reset is stated plainly rather than left to be
+          discovered: this product's whole posture is that it does not have
+          quiet corners, and "there is no way to do this" is exactly the
+          kind of thing a quiet corner hides.
+
+          Only under the credentials failure. A network error or an
+          unavailable endpoint is not a person who has forgotten
+          something, and offering them a way back in would be noise. */}
+      {wrongCredentials ? <p className="login-recover">{t(locale, "loginNoResetYet")}</p> : null}
     </form>
   );
 }

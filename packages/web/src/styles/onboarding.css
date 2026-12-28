@@ -333,10 +333,15 @@
   --onb-say-floor: max(96px, calc(50dvh - 130px - env(safe-area-inset-top)));
 }
 .onb-entry .onb-stage { padding: calc(var(--sp-56) + env(safe-area-inset-top)) var(--sp-28) calc(var(--sp-20) + env(safe-area-inset-bottom)); }
-/* THE FORM OPEN ON A PHONE (2026-12-28): opening it is the person's move, so
-   the creature rises a step and the two fields have air above them. */
-@media (max-width: 700px) {
-  .onb-entry:has(.onb-unfold:not([hidden])) { --onb-say-floor: max(96px, calc(50dvh - 200px - env(safe-area-inset-top))); }
+/* THE FORM OPEN (2026-12-28): opening it is the person's move, so the
+   creature rises a step and the two fields have air above them. On every
+   window, so a wrong password's words fit without anything moving again. */
+.onb-entry:has(.onb-unfold:not([hidden])) { --onb-say-floor: max(96px, calc(50dvh - 200px - env(safe-area-inset-top))); }
+/* MEASURED at 390x664 (a phone with the browser's bars showing) and 1440x760:
+   the pebble under the words was cut by the window's foot. */
+@media (max-height: 800px) {
+  .onb-entry:has(.onb-unfold:not([hidden])) { --onb-say-floor: max(84px, calc(50dvh - 260px - env(safe-area-inset-top))); }
+  .onb-entry:has(.onb-unfold:not([hidden])) .onb-stage { padding-top: calc(var(--sp-12) + env(safe-area-inset-top)); padding-bottom: calc(var(--sp-8) + env(safe-area-inset-bottom)); }
 }
 .onb-entry-top { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; padding-bottom: var(--sp-24); }
 .onb-entry-say { position: relative; align-self: stretch; flex: none; height: var(--onb-say-floor); }
@@ -356,8 +361,8 @@
   color: rgba(239, 233, 222, 0.55); font-size: var(--t-body); cursor: pointer;
 }
 .onb .onb-lang-choice--on { color: var(--onb-ink); }
-.onb-lang--inline { gap: var(--sp-4); }
-.onb .onb-lang--inline .onb-lang-choice { padding: 0 var(--sp-14); }
+.onb-lang--inline { gap: var(--sp-4); margin-bottom: var(--sp-8); }
+.onb .onb-lang--inline .onb-lang-choice { min-height: 36px; padding: 0 var(--sp-16); border-radius: 999px; }
 .onb-lang--inline .onb-lang-choice--on { box-shadow: inset 0 0 0 1px rgba(243, 236, 223, 0.28); }
 .onb-ways .form-error { margin: 0; font-style: normal; color: var(--onb-ink); font-size: var(--t-body); text-align: center; background: none; border: 0; padding: 0; }
 .onb-ways .waka-settings-note { margin: 0; color: var(--onb-ink-soft); font-size: var(--t-ui); text-align: center; }
@@ -383,7 +388,7 @@
 .onb .onb-unfold .field-label { margin: 0 0 0 var(--sp-6); color: var(--onb-quiet-ink); font-size: var(--t-ui); font-weight: 400; letter-spacing: 0; }
 .onb .onb-unfold .field-input,
 .onb .onb-well {
-  width: 100%; height: 54px; box-sizing: border-box; padding: 0 var(--sp-18); border: 0; border-radius: 16px;
+  width: 100%; height: 56px; box-sizing: border-box; padding: 0 var(--sp-24); border: 0; border-radius: 999px;
   background: rgba(255, 242, 220, 0.07);
   color: var(--onb-ink); font-family: var(--waka-face); font-size: var(--t-input); outline: none;
 }
@@ -410,7 +415,13 @@
    "WAKA can't reset passwords yet". What Google hands over is said wherever
    Google can be pressed. */
 .onb .onb-ways:has(> .onb-unfold:not([hidden])):not(:has(.login-recover)) > :is(.onb-peb--lit, .onb-peb--apple, .onb-ways-hint:not([data-kakao-hint])) { display: none; }
-.onb .onb-unfold .login-recover { display: block; margin-top: var(--sp-4); color: var(--onb-ink-soft); }
+/* THE OTHER WAY IN COMES AFTER THE WORDS THAT OFFER IT (2026-12-28). Google
+   came back ABOVE the fields, with a paragraph between the two, and pushed
+   the last line off a phone. What was wrong is said under the fields as
+   every other trouble is; then the words, then Google. */
+.onb .onb-unfold .login-recover { margin: var(--sp-8) 0 0; color: var(--onb-ink-soft); font-size: var(--t-ui); line-height: 1.5; text-align: center; text-wrap: balance; }
+.onb .onb-ways:has(.login-recover) > .onb-unfold { order: -1; }
+.onb .onb-ways:has(.login-recover) > .onb-ways-hint:not([data-kakao-hint]) { display: none; }
 .onb-well-label { display: block; width: 100%; }
 
 /* ─── WORDS TO READ, IN THE CREATURE'S PLACE (`Door.tsx`, 2026-12-26) ───
