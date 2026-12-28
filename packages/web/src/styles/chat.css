@@ -1536,6 +1536,10 @@
   inset: calc(-1 * var(--sp-32)) calc(-1 * var(--sp-16)) calc(-1 * var(--bar-bottom));
   background: linear-gradient(180deg, transparent, var(--moon-ground) var(--sp-32));
 }
+/* THE LIST GOES UP AND DOWN ONLY (2026-12-28). That ground reaches 16px past
+   the column at each side, so a phone's list could be dragged sideways
+   (MEASURED at 390x844: 374px of page in 358). */
+.waka-page > .waka-over.waka-over--chats { overflow-x: hidden; }
 .waka-over--chats > .waka-over-wait { display: flex; justify-content: center; }
 /* ON THE KEYBOARD the page is the visual viewport (`usePageFollowsKeyboard`
    marks it `data-keyboard`), so the row rides the keys, closer to them. */

@@ -854,6 +854,8 @@
   "worldBubbleComesToMind": "저장한 것 중에 이게 떠올랐어요.",
   "worldBubbleComparing": "이어지는 게 있는지 찾아볼게요.",
   "worldDrawingTry": "그림으로 그려 볼게요.",
+  "worldDrawingNone": "이건 그릴 만한 게 없었어요.",
+  "worldDrawingLater": "그리는 데 좀 더 걸려요. 다음에 열면 다시 볼게요.",
   "savedThinking": "잠깐 생각해 볼게요.",
   "worldBubbleReadingFirst": "먼저 읽어 볼게요.",
   "worldReadWordsLabel": "사진에서 읽은 글",

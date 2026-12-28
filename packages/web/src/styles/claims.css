@@ -8672,7 +8672,7 @@ span.waka-linked-save { cursor: default; }
 .waka-linked-save .waka-list-lead { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; text-wrap: pretty; }
 .waka-became .waka-linked-save { box-sizing: border-box; padding: var(--save-card-pad); min-height: var(--sp-44); justify-content: center; border-radius: var(--save-card-r); background: var(--save-card-fill); }
 /* What it is doing, and its lights under that (`SaveBecame`). */
-.waka-saved-looking > .chat-thinking-dots { margin-top: var(--sp-12); color: var(--moon-warm); }
+.waka-saved-looking > .chat-thinking-dots { justify-content: center; margin-top: var(--sp-12); color: var(--moon-warm); }
 /* ═══ ONE WAITING: THREE LIGHTS, DRAWN ONCE (2026-12-26) ═══════════════════
    Founder: "Placement should also optimize for simplicity and beauty and
    consistent across entire experience." The lights were drawn in the chat's

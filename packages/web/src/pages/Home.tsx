@@ -7482,9 +7482,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
      Each reloads from the server rather than patching state by hand: rank is
      decided there (declaring re-ranks, disputing can change a state), and a
      list this short is not worth a reconciliation that can disagree with it. */
+  const principlesAsking = useRef<{ profileId: string | undefined; at: number; rows: Promise<ApiPrinciple[]> } | null>(null);
   const reloadPrinciples = useCallback(async () => {
     const profileId = memoryScopeRef.current?.profileId;
-    const rows = await fetchPrinciples(profileId ? { profile: profileId, proposed: true } : { proposed: true });
+    const asked = fetchPrinciples(profileId ? { profile: profileId, proposed: true } : { proposed: true });
+    principlesAsking.current = { profileId, at: Date.now(), rows: asked };
+    const rows = await asked;
     if (memoryScopeRef.current?.profileId === profileId) setPrincipleMemory({ profileId, rows, read: true });
   }, []);
   /* OPENING HOME IS A NEW VISIT for "Is this you?" (`lib/principle-question.ts`):
@@ -9482,6 +9485,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
                       active={here && !offlineRef.current}
                       locale={locale}
                       onRead={acceptPrinciples}
+                      justAsked={() => { const asked = principlesAsking.current;
+                        return asked && asked.profileId === memoryProfileId && Date.now() - asked.at < 5_000 ? asked.rows : null; }}
                     /> : null}
                     {/* AN EMPTIED SKY SAYS HOW IT FILLS (design audit,
                         2026-12-07; the 08-31 audit's open question). The sky
