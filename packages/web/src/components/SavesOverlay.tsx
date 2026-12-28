@@ -83,7 +83,7 @@ import { ListeningView } from "./ListeningView";
 import { inspectInspirationPhoto } from "../lib/inspiration-photo";
 import { inspectAttachmentFile } from "../lib/api/file-accept";
 import { onlyLinks } from "../lib/inspiration-input";
-import { inspirationPreview, shownPreview } from "../lib/inspiration-preview";
+import { besideAddress, inspirationPreview, shownPreview } from "../lib/inspiration-preview";
 import { readNoteEdit, writeNoteEdit, clearNoteEdit } from "../lib/note-edit-drafts";
 import type { ProfileStorageScope } from "../lib/profile-storage";
 import { finishInspirationDelete, readAfterInspirationDeletes, trackInspirationDelete } from '../lib/pending-inspiration-deletes';
@@ -380,6 +380,8 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
      no "editing" flag any more because there is no mode to be in. `draft` is
      seeded when a note opens and written back when it closes. */
   const [draft, setDraft] = useState("");
+  /* The note whose words are being written in, from the first press into them until it closes (`resting`). */
+  const [writing, setWriting] = useState<string | null>(null);
   const editRevision = useRef<string | null>(null);
   const [editUnavailable, setEditUnavailable] = useState(false);
   const [editConflict, setEditConflict] = useState(false);
@@ -824,7 +826,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
     /* Opened fresh, by a press or by its address: no departure yet. */
     addressFor.current = { id: row.id, named: false, left: false };
     setOpen(row);
-    setDraft("");
+    setDraft(""); setWriting(null);
     setSaveFailed(false);
     readNote(row.id, whole);
   }, [readNote]);
@@ -1095,6 +1097,10 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
    */
   /* The full text is in the editor — the one condition for writing it. */
   const loaded = Boolean(open) && stored?.id === open?.id && typeof stored?.text === "string";
+  /* READ, THEIR WORDS; WRITTEN IN, ALL THEY KEPT (2026-12-28): an address
+     pasted beside the words has its own card under them, so it stands in the
+     field only once the field is pressed. With no card it is never left out. */
+  const resting = loaded && writing !== open?.id && draft === stored?.text && Boolean(open?.attachments.some(item => item.type === "link"));
   const keepState: KeepReadiness = {
     /* `hasWords` MEANS "THERE IS SOMETHING TO KEEP", and on a note that is
        already stored that means the words have CHANGED. An unchanged note has
@@ -1626,7 +1632,8 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
                   /* UNTIL THE FULL TEXT ARRIVES the list's preview stands in,
                      read-only, so the page does not open blank — and nothing
                      typed can land in it, because there is no draft yet. */
-                  value={loaded ? draft : shownPreview(locale, open.preview, open.attachments)}
+                  value={resting ? besideAddress(draft) : loaded ? draft : shownPreview(locale, open.preview, open.attachments)}
+                  onFocus={() => setWriting(open.id)}
                   readOnly={saving || !loaded}
                   {...(onlyLinks(loaded ? draft : open.preview, open.attachments) ? { "data-only-link": "" } : {})}
                   /* THE EMPTY INSPIRATION SAYS WHAT IT NEEDS: with nothing
@@ -1635,7 +1642,8 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
                   placeholder={loaded && open.attachments.length === 0 ? say("worldNoteNeedsSomething") : undefined}
                   aria-busy={!loaded && !stored?.failed}
                   aria-label={say("worldCaptureInspiration")}
-                  onChange={(event) => editOpenNote(event.target.value)}
+                  /* Never written from the resting words: they are not the whole text. */
+                  onChange={(event) => { if (resting) setWriting(open.id); else editOpenNote(event.target.value); }}
                 />}
 
                 {/* WHAT YOU KEPT IT FROM. A saved link reached this page as a

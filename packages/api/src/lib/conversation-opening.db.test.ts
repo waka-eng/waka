@@ -61,3 +61,15 @@ it('resolves current image words by owned attachment identity without storing th
   await t.sql`UPDATE attachments SET transcript_correction='Corrected words',transcript_revision=transcript_revision+1 WHERE id=${photo.id}`;
   expect(await projectConversationOpening(t.db as never,f.profileId,binding)).toMatchObject({available:false});
 });
+
+/* 2026-12-28: every screen quotes a save without the address pasted beside its words, so that is what a chat is opened with. */
+it('opens on their words without the address, as a screen quotes them, and with a picture’s words after them',async()=>{
+  const f=await fixture(),stored='Paper turning is the best sound\nhttps://example.test/a',id=await inspiration(f.profileId,stored);
+  const [photo]=await t.sql`INSERT INTO attachments(profile_id,inspiration_id,type,url,s3_key,enrichment_status,enrichment_text) VALUES(${f.profileId},${id},'image','synthetic','synthetic/beside','ready','Words: A quoted line.\nImage: A synthetic page.') RETURNING id`;
+  const said='Paper turning is the best sound',source={kind:'inspiration' as const,id};
+  for(const [text,from] of [[said,source],[stored,source],[`${said}\n\n“A quoted line.”`,{...source,imageId:photo.id}]] as const){
+    const binding=await prepareConversationOpening(t.db as never,f.profileId,{locale:'en-US',text,source:from});expect(binding,text).not.toBeNull();
+    expect(await projectConversationOpening(t.db as never,f.profileId,binding)).toMatchObject({available:true,quote:text===stored?said:text});
+  }
+  expect(await prepareConversationOpening(t.db as never,f.profileId,{locale:'en-US',text:'Paper turning',source})).toBeNull();
+});
