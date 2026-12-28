@@ -16,8 +16,9 @@
  * to whom is read as both-sided pairs only (`readMutualPairs`), so a
  * one-sided yes or a "not now" never reaches this file.
  *
- * NOBODY IS SERVED THIS. The one reader is the counts in
- * `cohort-assumptions.ts`, with the small-number floor.
+ * NOBODY IS SERVED THIS. It is read for the counts in
+ * `cohort-assumptions.ts`, with the small-number floor, and to tell that a
+ * step was lost (`findLostPodStep`), which no answer says.
  */
 import { sql } from 'drizzle-orm';
 
@@ -93,28 +94,13 @@ export async function recordPodStepWritten(db: Executor, podGroupId: string): Pr
     ON CONFLICT (pod_group_id) DO UPDATE SET step_written_at = EXCLUDED.step_written_at`);
 }
 
-export interface LostPodStep { podGroupId: string; organizerProfileId: string; writtenAt: string }
-
-/**
- * THOSE WHO STAY ARE NOT LEFT WITHOUT A STEP. This member's pod had one nobody
- * had answered, and it has gone: a member left, or a save it quoted was edited,
- * deleted or taken out. Null when the pod has its step, never had one, answered
- * it, or has nobody left to do it with. Until 2026-12-28 it came back only when
- * the organizer thought to ask, and nothing told them to
- * (`cohort-rehearsal.db.test.ts`).
- */
-export async function findLostPodStep(db: Executor, input: { cohortId: string; profileId: string }): Promise<LostPodStep | null> {
-  const [row] = await db.execute(sql`SELECT l.pod_group_id, l.step_written_at::text AS written_at, o.profile_id AS organizer
-    FROM group_members gm JOIN pod_lasting l ON l.pod_group_id = gm.group_id AND l.group_id = ${input.cohortId}::uuid
-    JOIN group_members o ON o.group_id = l.group_id AND o.role = 'owner'
-    WHERE gm.profile_id = ${input.profileId}::uuid AND l.step_written_at IS NOT NULL
-      AND NOT EXISTS (SELECT 1 FROM pod_steps s WHERE s.pod_group_id = l.pod_group_id)
-      AND (SELECT count(*) FROM group_members still WHERE still.group_id = l.pod_group_id) > 1
-    LIMIT 1`) as Array<{ pod_group_id: string; written_at: string; organizer: string }>;
-  return row ? { podGroupId: row.pod_group_id, organizerProfileId: row.organizer, writtenAt: row.written_at } : null;
+/** When the step nobody has answered was written, or null: this pod never had one, or answered it. */
+export async function unansweredStepWrittenAt(db: Executor, podGroupId: string): Promise<string | null> {
+  const [row] = await db.execute(sql`SELECT step_written_at::text AS written_at FROM pod_lasting WHERE pod_group_id = ${podGroupId}::uuid`) as Array<{ written_at: string | null }>;
+  return row?.written_at ?? null;
 }
 
-/** It was asked for again. Once for each step lost: a writer that finds nothing to say is not asked at every look. */
-export async function lostPodStepAsked(db: Executor, lost: LostPodStep): Promise<void> {
+/** A lost step was asked for again. Once for each: a writer that finds nothing to say is not asked at every look. */
+export async function lostPodStepAsked(db: Executor, lost: { podGroupId: string; writtenAt: string }): Promise<void> {
   await db.execute(sql`UPDATE pod_lasting SET step_written_at = NULL WHERE pod_group_id = ${lost.podGroupId}::uuid AND step_written_at = ${lost.writtenAt}::timestamptz`);
 }

@@ -1,0 +1,1 @@
+ALTER TABLE "pod_lasting" ADD COLUMN "step_written_at" timestamp with time zone;
