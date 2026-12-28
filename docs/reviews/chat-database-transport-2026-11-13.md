@@ -1,6 +1,6 @@
 # Chat database transport review — 2026-11-13
 
-Status: offline candidate; bounded actual development pooler compatibility passed.
+Status: live in development; production joins 2026-12-28 (last section). At the time of the review: offline candidate; bounded actual development pooler compatibility passed.
 Reviewed PR/CI/deployment acceptance is required before activation. Production is unchanged.
 Baseline: development `1511c53ec95e1c752afb1b42408f04178cadf7cd`.
 
@@ -117,3 +117,29 @@ actual account/plan/cost review, complete writer quiescence, consistent copy,
 identity/queue/index preservation and a safe post-write rollback plan. No region,
 resource or database cutover is authorized by this candidate. The existing Google
 embedding HTTP402 is a separate availability/quality issue, not repaired here.
+
+## 2026-12-28: production joins
+
+Production's API and worker now opt in too. The development stage has run this
+transport since November against the same provider's pooler, and the reads a chat
+reply asks together (`lib/together.ts`) only travel in one trip on a connection
+that prepares its statements. In a local simulation of the distance between
+server and database, production's old setting kept a second message at 16.8
+seconds where the prepared one took 7.3. Those are simulated, not measured on
+waka.im.
+
+**Off switch:** the repository variable `WAKA_PRODUCTION_PREPARED_QUERIES` set to
+`0`, then the next production deploy. It has its own name because the deploy
+also runs database scripts, which must not read the runtime's setting.
+
+**A migration while a server is warm:** a statement that names its columns keeps
+working after one is added. One that reads every column fails once inside a
+transaction and works on the next try; the only such read of a table that grows
+is an indexing attempt's, which its queue tries again. Held by
+`postgres-transport.db.test.ts`.
+
+**Proved on production's own endpoint, by the deploy:** before the servers are
+updated, `scripts/check-prepared-transport.mjs` asks that database constants
+from two clients, one of them holding a connection, so a pooler must hand a
+prepared statement to another connection. It reads no table. If it fails, the
+deploy stops with the old servers still running.
