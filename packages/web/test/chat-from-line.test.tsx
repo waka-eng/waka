@@ -28,7 +28,7 @@ import {ConversationPanel} from '../src/components/ConversationPanel';
 import {createConversation,fetchConversation,fetchConversationReply,listConversations,openConversationWithQuestion,prepareConversationOpening,saveConversationMessage,type ApiConversation,type ConversationReplyState} from '../src/lib/api/conversations';
 import {ApiError} from '../src/lib/api/http';
 import {chatOnSubject,forgetChat,forgetChatSubjects,noteChatOn} from '../src/lib/chat-subjects';
-import {ReadingBubbleText} from '../src/components/ReadingBubbleText';
+import {LinePage} from '../src/components/LinePage';
 import type {OpeningSelection} from '../src/lib/conversation-opening';
 import {askAhead,forgetAhead} from '../src/lib/opening-ahead';
 import en from '../src/lib/i18n/messages/en-US.json';
@@ -87,16 +87,17 @@ const lineSelection={locale:'en-US' as const,text:LINE,source:{kind:'top_of_mind
 const ASKS=['What would releasing it unfinished cost?','What do I call finished?'];
 
 describe('a chat act stands only under a thought, in the words of its next move (founder, 2026-12-28)',()=>{
-  const draw=async(props:{chatLabel?:string})=>{const press=vi.fn();
-    await act(async()=>root.render(<ReadingBubbleText text={LINE} locale="en-US" onChat={press} {...props}/>));
+  /* 2026-12-28, later: the question is on the line's own page (`LinePage`), and the bubble has one row that opens it. */
+  const draw=async(label?:string)=>{const press=vi.fn();
+    await act(async()=>root.render(<LinePage locale="en-US" onOpen={()=>undefined} onBack={()=>undefined} content={{id:ENTRY,line:LINE,saves:[],ask:label?{label,run:press}:undefined}}/>));
     return {press,acts:[...host.querySelectorAll<HTMLButtonElement>('[data-invites="chat"]')]};};
-  it('a line with no next question and no chat draws no chat act',async()=>{expect((await draw({})).acts).toEqual([]);});
+  it('a line with no next question and no chat draws no chat act',async()=>{expect((await draw()).acts).toEqual([]);});
   it('a line with one draws that question as the act',async()=>{
-    const {acts,press}=await draw({chatLabel:ASKS[0]});
+    const {acts,press}=await draw(ASKS[0]);
     expect(acts.map(row=>row.textContent)).toEqual([ASKS[0]]);await act(async()=>acts[0]!.click());expect(press).toHaveBeenCalledTimes(1);
   });
   it('no bubble says the bare "Chat about this", and none says a stock invitation or a guess no save said',()=>{
-    const bubbles=['../src/components/ReadingBubbleText.tsx','../src/components/PrinciplesGround.tsx','../src/components/InspirationReviewCard.tsx'].map(file=>readFileSync(resolve(here,file),'utf8'));
+    const bubbles=['../src/components/ReadingBubbleText.tsx','../src/components/LinePage.tsx','../src/components/PrinciplesGround.tsx','../src/components/InspirationReviewCard.tsx'].map(file=>readFileSync(resolve(here,file),'utf8'));
     for(const source of bubbles)expect(source).not.toContain("'worldTalkAboutThis'");
     expect(home).not.toContain('worldTalkAboutThis');expect(en).not.toHaveProperty('worldTalkAboutThis');
     /* NOR ONE QUESTION UNDER EVERY THOUGHT (founder, 2026-12-28: "이게 안 맞을때도
@@ -107,15 +108,8 @@ describe('a chat act stands only under a thought, in the words of its next move 
     for(const key of ['worldCompanionChatPrompt','worldCompanionPrinciplesPrompt','worldSayFrontier1','worldSayFrontier2','worldSayWarm1','worldSayWarm2']){
       expect(en,key).not.toHaveProperty(key);expect(ko,key).not.toHaveProperty(key);expect(home).not.toContain(key);expect(simulation).not.toContain(key);}
   });
-  it('after a save, "Saved" alone offers no chat',()=>{
-    const at=home.indexOf(") : charSay === say('worldBubbleKept') ? (");expect(at).toBeGreaterThan(-1);
-    const branch=home.slice(at,home.indexOf(") : charSay !== ''",at));
-    /* 2026-12-28, later the same day: a thought brings the person's own next
-       question (`next`), and only then is there an act, in its words. */
-    expect(branch).toMatch(/keptReaction && keptAsks\?\.length && visibleInspiration && !offline \? \(/);
-    expect(branch).toMatch(/>\{keptAsks\[0\]\}<\/button>/);
-    expect(branch).toMatch(/\) : null\s*$/);
-  });
+  /* 'after a save, "Saved" alone offers no chat', and what does stand there, are pressed in
+     `kept-bubble.test.tsx` (2026-12-28; it read the source here). */
 });
 
 describe('the chat already begun on a line is the one a press goes back to',()=>{
@@ -124,10 +118,8 @@ describe('the chat already begun on a line is the one a press goes back to',()=>
     noteChatOn('p',LINE,'begun');expect(chatOnSubject('p',LINE,'read')).toBe('begun');expect(chatOnSubject('q',LINE)).toBeNull();
     forgetChat('begun');expect(chatOnSubject('p',LINE)).toBeNull();
   });
-  it('home asks for it before it opens a new one',()=>{
-    expect(home).toMatch(/if \(leadChat\) \{[^}]*openTalk\(leadChat\); \} else chatOnEntry\(shownLead, nextAsks\(shownLead\)\[0\]\)/);
-    expect(home).toContain("leadChat ? say('worldKeepTalking') : nextAsks(shownLead)[0]");
-  });
+  /* That home goes back to it, from the line's row and from its page, is pressed in
+     `home-line-held.test.tsx` (2026-12-28; it read the source here). */
 });
 
 describe('the gone state, when it honestly happens',()=>{

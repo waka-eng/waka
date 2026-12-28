@@ -24,7 +24,7 @@
  * The creature and the bubble are the real ones. Words mix Korean and
  * English.
  */
-import { act } from 'react';
+import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -67,13 +67,17 @@ beforeEach(() => {
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
 
 const settle = async () => { for (let i = 0; i < 20; i += 1) await act(async () => { await Promise.resolve(); }); };
-const open = async () => { await act(async () => root.render(<WeekSaid profileId={scope.profileId} locale="ko-KR" cohortId="c-1" />)); await settle(); };
+/** The week page holds which page is open in its address's state; here a state does. */
+const Said = () => { const [from, setFrom] = useState(false); return <WeekSaid profileId={scope.profileId} locale="ko-KR" cohortId="c-1" from={from} onFrom={() => setFrom(true)} onBack={() => setFrom(false)} />; };
+const open = async () => { await act(async () => root.render(<Said />)); await settle(); };
 const press = async (name: string) => { await act(async () => host.querySelector<HTMLButtonElement>(`[data-act="${name}"]`)!.click()); await settle(); };
 /* The week reading is written by the queue: the page looks again after a pause. */
 const wait = (ms: number) => act(async () => { await new Promise((done) => setTimeout(done, ms)); });
 const line = () => host.querySelector('[data-reading] [data-said-line]')?.textContent;
-const from = async () => { await act(async () => host.querySelector<HTMLButtonElement>('.waka-week-says .jar-char-bubble-more')!.click()); await settle(); };
-const cards = (within = '[data-reading]') => [...host.querySelectorAll(`${within} [data-reading-saves] .jar-char-bubble-close-to-words`)].map((one) => one.textContent);
+const from = async () => press('from');
+/* The bubble never holds them: they are on the line's own page (`LinePage`). */
+const cards = () => { expect(host.querySelector('[data-ground-save]'), 'an inspiration was drawn on the week page').toBeNull(); return [...document.querySelectorAll('.waka-over--line [data-ground-save] .jar-char-bubble-close-to-words')].map((one) => one.textContent); };
+const leave = async () => { await act(async () => document.querySelector<HTMLButtonElement>('.waka-over--line .waka-back')!.click()); await settle(); };
 
 it('nothing is written until asked; the week read on request, with its saves as cards; Yes, then known or new', async () => {
   await open();
@@ -97,6 +101,7 @@ it('nothing is written until asked; the week read on request, with its saves as 
   expect(cards()).toEqual([]); expect(host.querySelector('.waka-week-says .jar-char-bubble-of')).toBeNull();
   await from();
   expect(cards()).toEqual(['밭마다 센서를 달아 당도계 숫자를 모으고 싶다', 'a yield forecast must be simple enough for a farmer']);
+  await leave(); expect(cards()).toEqual([]);
   /* the answers are the bubble's own, in its foot: the yes in ink, the others quiet */
   const foot = host.querySelector('.waka-week-says .jar-char-bubble-acts')!;
   expect([...foot.querySelectorAll<HTMLButtonElement>('button[data-act]')].map((b) => [b.dataset.act, b.className.includes('--quiet')])).toEqual([['yes', false], ['partly', true], ['not-me', true]]);
@@ -147,9 +152,10 @@ it("ONE LINE AT A TIME: tonight's line stands first and alone, answered on its o
   server.reading = written();
   await open();
   expect(host.querySelector('[data-tonight] [data-said-line]')?.textContent).toBe('오늘 두 번이나 작은 팀 쪽에 멈췄어요');
-  expect(cards('[data-tonight]')).toEqual([]);
+  expect(cards()).toEqual([]);
   await from();
-  expect(cards('[data-tonight]')).toEqual(['작은 팀으로 시작한다']);
+  expect(cards()).toEqual(['작은 팀으로 시작한다']);
+  await leave();
   /* one sentence drawn, one bubble, one row of answers */
   expect(host.querySelectorAll('[data-said-line]').length).toBe(1);
   expect(host.querySelectorAll('.jar-char-bubble-body').length).toBe(1);

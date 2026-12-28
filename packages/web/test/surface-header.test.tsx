@@ -15,6 +15,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SurfaceHeader } from '../src/components/SurfaceHeader';
 import { DialogSurface } from '../src/components/DialogSurface';
+import { LinePage } from '../src/components/LinePage';
 import { ListeningView } from '../src/components/ListeningView';
 
 const device = vi.hoisted(() => ({ platform: 'ios', native: true, back: null as (() => void) | null, remove: vi.fn() }));
@@ -253,5 +254,25 @@ describe('listening is a full-screen layer', () => {
       await mount(false);
       expect(document.querySelectorAll('[inert]'), 'the page stayed inert after the view closed').toHaveLength(0);
     } finally { outside.remove(); }
+  });
+});
+
+/* A line's page took neither (review, 2026-12-28): the system back left an
+   opened principle for home, and the edge swipe did nothing. */
+describe('the platform\'s own back is a line page\'s "<" too', () => {
+  const page = () => <LinePage locale="en-US" content={{ id: 'e', line: 'You save doors.', saves: [] }} gesture="/?open=line&line=e" onOpen={() => undefined} onBack={back} />;
+  it('answers Android\'s back', async () => {
+    device.platform = 'android';
+    await act(async () => root.render(page()));
+    await act(async () => { await vi.waitFor(() => expect(device.back).not.toBeNull()); });
+    await act(async () => device.back!());
+    expect(back).toHaveBeenCalledOnce();
+  });
+  it('answers the edge swipe', async () => {
+    await act(async () => root.render(page())); await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+    const touch = (type: string, clientX: number) => { const event = new Event(type, { bubbles: true, cancelable: true }), at = [{ clientX, clientY: 300 }];
+      Object.assign(event, { touches: type === 'touchend' ? [] : at, changedTouches: at }); host.querySelector('.waka-line-said')!.dispatchEvent(event); };
+    await act(async () => { touch('touchstart', 6); touch('touchmove', 60); touch('touchend', 120); });
+    expect(back).toHaveBeenCalledOnce();
   });
 });

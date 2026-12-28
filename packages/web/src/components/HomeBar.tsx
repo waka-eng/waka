@@ -98,7 +98,7 @@ export function HomeBar(props: {
   /** The creature asked something (a reading's "What's closer?"): the bar is
       where the answer is typed, never a new box. Escape or an empty Send
       puts it back. */
-  answer?: { placeholder: string; onSend: (text: string) => void; onCancel: () => void };
+  answer?: { /** Words that did not go, given back. */ text?: string; placeholder: string; onSend: (text: string) => void; onCancel: () => void };
   /** A page (save, a chat) is up and its own bar stands on this line: the
       contents fade out where they are, the pill holds until the page is in. */
   away?: boolean;
@@ -199,9 +199,9 @@ export function HomeBar(props: {
 /* THE BAR TAKES THE ANSWER (insight goal, phase 4; canvas "Not quite"):
    the same 64px pill, its words and one Send word at its end. Light only:
    Send is a word, never filled. */
-function AnswerPill({ locale, placeholder, onSend, onCancel }: { locale: SupportedLocale; placeholder: string;
+function AnswerPill({ locale, text: given = '', placeholder, onSend, onCancel }: { locale: SupportedLocale; text?: string; placeholder: string;
   onSend: (text: string) => void; onCancel: () => void }): JSX.Element {
-  const [text, setText] = useState('');
+  const [text, setText] = useState(given);
   const send = () => { const said = text.trim(); if (said) onSend(said); else onCancel(); };
   return (
     <form className="waka-home-bar-pill waka-home-bar-answer" onSubmit={event => { event.preventDefault(); send(); }}>

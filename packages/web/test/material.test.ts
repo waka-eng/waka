@@ -64,7 +64,7 @@ describe("an entrance leaves nothing behind", () => {
 });
 
 describe("the material", () => {
-  it("is worn by the bar, the held cards and the bubble", () => {
+  it("is worn by the bar and the bubble, and by no statement", () => {
     expect(rule(".waka-home-bar-pill,\n.waka-home-bar-round")).toContain("background: var(--mat-raised)");
     /* The inspirations days (2026-11-30) are the night, barely warmed, and
        fill the whole window: the founder took the card away ("This box makes
@@ -78,11 +78,11 @@ describe("the material", () => {
     expect(card).toContain("--days-veil: var(--days-ground)");
     expect(card).toContain("width: 100%; height: 100%");
     expect(card).toContain("border-radius: 0; box-shadow: none");
-    expect(rule(".waka-held-card")).toContain("background: var(--mat-card)");
-    expect(rule(".waka-held-card")).toContain("border: 0");
-    /* The sentence sits in the middle of the LIT card: the shaded foot gets
-       more padding than the top (2026-11-29, "the text sits low"). */
-    expect(rule(".waka-held-card")).toContain("padding-block: var(--sp-16) var(--sp-24)");
+    /* A HELD PRINCIPLE IS NOT A CARD ANY MORE (founder, 2026-12-28, of the
+       opened one: "too ugly"): a statement on the night, opened on its page.
+       REPLACES its `--mat-card` ground, no border and shaded foot. */
+    for (const sheet of [MATERIAL, claims]) expect(sheet, "the held card came back").not.toMatch(/\.waka-held-card\b/);
+    expect(claims).toMatch(/\n\.waka-held-open \{[^}]*border: 0;\s*background: transparent;/);
     expect(rule(".jar-char-bubble-body")).toContain("radial-gradient(120% 95% at 50% 28%");
   });
 

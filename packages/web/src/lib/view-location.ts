@@ -26,12 +26,12 @@ export type ViewSection = 'top' | 'field' | 'sky';
    click on it to go to a new page where the user can engage with it." It is
    an `open` rather than a route for the same reason the other four are: the
    world stays mounted behind it, so leaving is a return rather than a trip. */
-export type ViewOpen = 'saves' | 'claims' | 'principles' | 'conversations';
+export type ViewOpen = 'saves' | 'claims' | 'principles' | 'conversations' | 'line';
 /* `'reading'` LEFT THIS LIST WITH THE PAGE IT NAMED. An address that reads
    cleanly and resolves to nothing is the worst of the two ways a link can
    die — this file already says so about `/review/:id` — so it is not parsed
    rather than parsed into a surface that no longer exists. */
-const OPEN: readonly ViewOpen[] = ['saves', 'claims', 'principles', 'conversations'];
+const OPEN: readonly ViewOpen[] = ['saves', 'claims', 'principles', 'conversations', 'line'];
 export interface ViewLocation {
   wallId: string | null;
   label?: string;
@@ -53,8 +53,11 @@ export interface ViewLocation {
       router's ordinary cases, with no entry of our own to manage
       (`docs/plans/back-from-layers.md`). */
   note: string | null;
+  /** The line of WAKA's whose page is open (`components/LinePage`), by its
+      own id. Only ever beside `open: 'line'`. */
+  line: string | null;
 }
-export const EMPTY_VIEW: ViewLocation = { wallId: null, section: 'top', inspirationId: null, reflectionId: null, memberId: null, at: null, find: false, compose: false,principleId:null,sharePrinciple:false,conversationId:null,open:null,note:null };
+export const EMPTY_VIEW: ViewLocation = { wallId: null, section: 'top', inspirationId: null, reflectionId: null, memberId: null, at: null, find: false, compose: false,principleId:null,sharePrinciple:false,conversationId:null,open:null,note:null,line:null };
 const id = (value: string | null) => value && /^[a-zA-Z0-9_-]{1,120}$/.test(value) ? value : null;
 
 export function readViewLocation(pathname: string, search = ''): ViewLocation | null {
@@ -90,6 +93,8 @@ export function readViewLocation(pathname: string, search = ''): ViewLocation | 
   const open = params.get('open')?.trim() || null;
   view.open = OPEN.find((name) => name === open) ?? null;
   view.note = view.open === 'saves' ? id(params.get('note')) : null;
+  view.line = view.open === 'line' ? id(params.get('line')) : null;
+  if (view.open === 'line' && !view.line) view.open = null;
   view.find = params.get('find') === '1';
   view.compose = params.get('compose') === '1';
   const section = params.get('view');
@@ -118,6 +123,7 @@ export function viewHref(view: ViewLocation): string {
   if (view.compose) params.set('compose', '1');
   if (view.open) params.set('open', view.open);
   if (view.open === 'saves' && view.note) params.set('note', view.note);
+  if (view.open === 'line' && view.line) params.set('line', view.line);
   return path + (params.size ? `?${params}` : '');
 }
 

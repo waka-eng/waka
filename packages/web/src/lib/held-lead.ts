@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+
+import type { Entry } from './data';
+import { homeLines } from './home-lines';
 
 /**
  * ═══ A NEW LINE: HELD WHILE YOU LOOK, LIT ONCE WHEN YOU MEET IT ═══════════
@@ -18,6 +21,11 @@ import { useEffect, useRef, useState } from 'react';
  * land. Without the few seconds below it was held as if they had been
  * reading the old one, so an open tab kept yesterday's line (2026-12-28).
  *
+ * THE WHOLE READING IS HELD, NOT ITS FIRST LINE (2026-12-28). Holding only the
+ * first line put it beside the dots of the reading that had just landed: a
+ * second dot said the held line word for word, and a dot being read went.
+ * What stands is one reading, and the first line and the dots both come from it.
+ *
  * LIGHT IS THE ONLY MEANING CHANNEL. The new line is simply there next time,
  * and the bubble glows once, the first time that wording is seen on this
  * device. No badge, no words.
@@ -32,15 +40,19 @@ export const LEAD_RETURN_MS = 3_000;
 /** How long the bubble carries the glow mark; the light itself is CSS. */
 export const LEAD_GLOW_MS = 2_400;
 
-interface Line { id: string; body: string }
+type Lines = ReturnType<typeof homeLines>;
+const each = ({ first, behind }: Lines) => first ? [first, ...behind] : [];
+/** The same lines in the same places, whatever else about them is newer. */
+const sameLines = (left: Entry[], right: Entry[]) => left.length === right.length && left.every((row, at) => row.id === right[at]!.id || row.body === right[at]!.body);
 
 /**
- * The line to show. `away`: home's bubble is not being looked at (something
- * is open over it, or another section is). `moving`: the person is in the
- * middle of changing the reading themselves.
+ * The first line and those behind it, of the reading to show. `away`: home's
+ * bubble is not being looked at (something is open over it, or another section
+ * is). `moving`: the person is in the middle of changing the reading themselves.
  */
-export function useHeldLead<T extends Line>(lead: T | null, state: { away: boolean; moving: boolean }): T | null {
-  const shown = useRef<T | null>(lead);
+export function useHeldReading(entries: readonly Entry[] | null, state: { away: boolean; moving: boolean }): Lines {
+  const latest = useMemo(() => homeLines(entries), [entries]);
+  const shown = useRef(latest);
   const movedAt = useRef(Number.NEGATIVE_INFINITY);
   const leftWindow = useRef(false);
   const hiddenAt = useRef<number | null>(null);
@@ -60,9 +72,8 @@ export function useHeldLead<T extends Line>(lead: T | null, state: { away: boole
   const now = Date.now();
   if (state.moving) movedAt.current = now;
   const held = shown.current;
-  const sameLine = Boolean(held && lead && (held.id === lead.id || held.body === lead.body));
-  if (!held || !lead || sameLine || state.away || state.moving || leftWindow.current || document.visibilityState === 'hidden' || now - movedAt.current < LEAD_OWN_MOVE_MS || now - backAt.current < LEAD_RETURN_MS) {
-    shown.current = lead;
+  if (!held.first || !latest.first || sameLines(each(held), each(latest)) || state.away || state.moving || leftWindow.current || document.visibilityState === 'hidden' || now - movedAt.current < LEAD_OWN_MOVE_MS || now - backAt.current < LEAD_RETURN_MS) {
+    shown.current = latest;
   }
   leftWindow.current = false;
   return shown.current;

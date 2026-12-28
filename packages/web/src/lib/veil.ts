@@ -23,7 +23,7 @@ function veilMs(): number {
     page a chat or Past chats stands in. */
 export function veilElement(): HTMLElement | null {
   return document.querySelector<HTMLElement>('.jar-inspiration-composer')
-    ?? document.querySelector<HTMLElement>('.waka-over--talk, .waka-over--chats')?.closest<HTMLElement>('.waka-page') ?? null;
+    ?? document.querySelector<HTMLElement>('.waka-over--talk, .waka-over--chats, .waka-over--line')?.closest<HTMLElement>('.waka-page') ?? null;
 }
 
 /** Calls `done` once the veil is in; returns a cancel. */

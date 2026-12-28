@@ -89,8 +89,10 @@ it('closes home from a chat and from Past chats, however many times they were sw
    reply. */
 it('opens a read\'s chat on WAKA saying it, not on you sending it', async () => {
   world = await mountWorld(FACTS, { routerTools: <RouterTools /> }); await settle();
-  const talk = [...world.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble-act')].find(b => b.dataset.invites === 'chat');
-  expect(talk, 'the bubble offers no Chat about this').toBeTruthy();
+  /* 2026-12-28: the next question is on the read's own page, one row away. */
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click()); await settle();
+  const talk = document.querySelector<HTMLButtonElement>('.waka-over--line .waka-line-ask[data-invites="chat"]');
+  expect(talk?.textContent, 'the page of the read has no next question').toBe('When did I last keep one?');
   await act(async () => talk!.click()); await settle();
   expect(location.pathname).toBe('/chat/new');
   /* It is WAKA's first turn, whole, not a bubble the top of the screen cuts

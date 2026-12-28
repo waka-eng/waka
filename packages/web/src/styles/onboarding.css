@@ -411,7 +411,7 @@
 }
 .onb .onb-unfold .login-form > .field > .field-input { height: 56px; padding: 0 var(--sp-24) 0 108px; border-radius: 999px; }
 /* what is wrong stands in air already kept for it, so nothing moves */
-.onb .onb-unfold .login-form > .btn-primary { margin-top: 22px; }
+.onb .onb-unfold .login-form > .btn-primary { margin-top: var(--sp-22); }
 .onb .onb-unfold .login-form:has(> .field-error) > .btn-primary { margin-top: 0; }
 .onb .onb-unfold .field-error { color: var(--onb-ink); font-family: var(--waka-face); font-size: var(--t-ui); letter-spacing: 0; line-height: 18px; margin: calc(-1 * var(--sp-4)) 0; padding: 0; text-align: center; }
 /* ONE WAY IN AT A TIME (founder, 2026-12-28: "조잡하고 못생겼는데?"). Email

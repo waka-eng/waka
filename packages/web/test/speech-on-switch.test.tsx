@@ -105,7 +105,7 @@ it('never picks words already standing, on any day', () => {
 /* IT SHOWS THAT IT OPENS, STAYS WHILE IT IS READ, AND IS WHERE ITS SAVE COMES
    BACK TO (2026-12-28). It was a sentence with nothing to press; opened by a
    finger it was taken away after six seconds; a save closed onto the first line. */
-it('the principle line opens on its saves, is not taken away while open, and a save opened from it closes back to it', async () => {
+it('the principle line opens its page, is not taken away behind it, and an inspiration opened from it closes back to it', async () => {
   const save = 'kept', held = HELD as { citedSignals: unknown[] };
   held.citedSignals = [{ id: 's-1', statement: 'x', examples: [{ text: 'I left the job I could go back to.', createdAt: '2026-10-01T00:00:00Z', inspirationId: save }] }];
   try {
@@ -116,16 +116,19 @@ it('the principle line opens on its saves, is not taken away while open, and a s
     await act(async () => { lines[lines.length - 1]!.click(); }); await settle();
     expect(speech()).toBe('Choose what you can undo.');
     expect($('[data-ground-save]'), 'a save was drawn before a press').toBeNull();
-    await press('.jar-char-bubble-more');
-    expect($(`.jar-char-bubble [data-ground-save="${save}"]`)).not.toBeNull();
+    await press('.jar-char-bubble-act');
+    expect($('.waka-over--line .waka-line-said')?.textContent).toBe('Choose what you can undo.');
+    expect($(`.jar-char-bubble [data-ground-save]`), 'it was drawn in the bubble').toBeNull();
     (document.activeElement as HTMLElement | null)?.blur();
     await act(async () => { await vi.advanceTimersByTimeAsync(20_000); }); await settle();
     expect(speech(), 'the opened line was taken away').toBe('Choose what you can undo.');
-    await press(`.jar-char-bubble [data-ground-save="${save}"]`);
+    await press(`.waka-over--line [data-ground-save="${save}"]`);
     /* As a finger does it: the way back is outside the bubble, and is not a press that shuts it. */
     await act(async () => { $('.waka-compose-back')!.dispatchEvent(new Event('pointerdown', { bubbles: true })); });
     await press('.waka-compose-back');
-    expect($('.jar-char-bubble-more')?.getAttribute('aria-expanded'), 'the bubble shut behind the save').toBe('true');
-    expect(speech(), 'the save closed onto another line').toBe('Choose what you can undo.');
+    expect($('.waka-over--line .waka-line-said')?.textContent, 'the page shut behind it').toBe('Choose what you can undo.');
+    await press('.waka-over--line .waka-back');
+    expect($('.waka-over--line')).toBeNull();
+    expect(speech(), 'the page closed onto another line').toBe('Choose what you can undo.');
   } finally { held.citedSignals = []; }
 });

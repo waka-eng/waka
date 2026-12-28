@@ -31,7 +31,9 @@ it("shows one way in at a time: email open puts Google, Apple and Google's line 
 });
 
 it("an openable principle says so before it is pressed", () => {
-  expect(read("styles/claims.css")).toMatch(/\.waka-held-open::before \{[^}]*content: ""/);
+  expect(read("styles/claims.css")).toMatch(/\.waka-held-words::after \{[^}]*content: ""/);
+  /* 2026-12-28: a statement on the night with no card; the mark every row that opens has stands at its end */
+  expect(read("components/PrinciplesOverlay.tsx")).toMatch(/className="waka-held-open"[\s\S]{0,200}?waka-held-words/);
 });
 
 it("says a wrong password under the fields, and offers Google after the words that offer it", () => {

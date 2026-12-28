@@ -17,11 +17,12 @@
  * (`helpers/canvas-stub`). The page, the bar and the bubble are the shipped ones.
  */
 import { act } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, pressHomeBar, VIEWER_ID, type MountedWorld } from './helpers/render-home';
 import { answerHunch, fetchHunch } from '../src/lib/api';
+import { noteChatOn } from '../src/lib/chat-subjects';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [
   { id: 'river', text: 'Walked home the long way to hear the river.', daysAgo: 1 },
@@ -41,8 +42,8 @@ vi.mock('../src/lib/auth-context', async (original) => {
   return { ...await original<typeof import('../src/lib/auth-context')>(), useOptionalAuth: () => session, useAuth: () => session };
 });
 
-let world: MountedWorld | undefined, location: ReturnType<typeof useLocation>;
-function Where() { location = useLocation(); return null; }
+let world: MountedWorld | undefined, location: ReturnType<typeof useLocation>, navigate: NavigateFunction;
+function Where() { location = useLocation(); navigate = useNavigate(); return null; }
 beforeAll(() => { installCanvasStub(); setViewport(390, 844); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 beforeEach(() => {
   localStorage.clear(); vi.mocked(answerHunch).mockClear();
@@ -52,8 +53,12 @@ beforeEach(() => {
 afterEach(() => { world?.unmount(); world = undefined; vi.useRealTimers(); });
 async function settle(ms = 100) { for (let turn = 0; turn < 8; turn += 1) { await world!.step(100); await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); } }
 const bubble = () => world!.container.querySelector('.jar-char-bubble')?.textContent ?? '';
-const row_ = (label: string) => [...world!.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble .waka-add-row')].find(b => b.textContent === label);
-const more = async () => { await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble-more')!.click()); await settle(); };
+const row_ = (label: string) => [...world!.container.querySelectorAll<HTMLButtonElement>('.waka-line-more [role="menuitem"]')].find(b => b.textContent === label);
+/** The ⋯ of the page the line's row opens (`LinePage`). */
+const more = async () => {
+  if (!world!.container.querySelector('.waka-over--line')) { await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click()); await settle(); }
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.waka-line-more > button')!.click()); await settle();
+};
 const act_ = (label: string) => [...world!.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble-act')].find(b => b.textContent === label);
 
 it('says the hunch before any reading, and Not quite takes the answer in the bar, then shows the new hunch', async () => {
@@ -61,7 +66,9 @@ it('says the hunch before any reading, and Not quite takes the answer in the bar
   expect(bubble()).toContain('Two of your saves are about leaving somewhere. Am I close?');
   expect(act_('Yes') ?? act_('Not quite'), 'the guess still asks to be marked').toBeUndefined();
   await more(); await act(async () => row_('Not quite')!.click()); await settle();
-  expect(bubble()).toContain('What’s closer?');
+  /* 2026-12-28: asked once, by the field; the line being corrected stays to be looked at */
+  expect(bubble()).toContain('Two of your saves are about leaving somewhere. Am I close?'); expect(bubble()).not.toContain('What’s closer?');
+  expect(world.container.querySelector('.waka-reading-old')).toBeNull();
   const field = world.container.querySelector<HTMLInputElement>('.waka-home-bar-answer-field');
   expect(field, 'the bar did not become the answer box').not.toBeNull();
   await act(async () => {
@@ -79,31 +86,69 @@ it('says the hunch before any reading, and Not quite takes the answer in the bar
   expect(world.container.querySelector('.waka-reading-old')).toBeNull();
 });
 
+it('stops saying it is rethinking when no other guess comes', async () => {
+  world = await mountWorld(FACTS); await settle();
+  await more(); await act(async () => row_('Not quite')!.click()); await settle();
+  const field = world.container.querySelector<HTMLInputElement>('.waka-home-bar-answer-field')!;
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, 'Room to grow.'); field.dispatchEvent(new Event('input', { bubbles: true })); });
+  await act(async () => world!.container.querySelector<HTMLFormElement>('.waka-home-bar-answer')!.requestSubmit()); await settle();
+  expect(bubble()).toContain('Rethinking');
+  await settle(10_000);
+  expect(bubble()).not.toContain('Rethinking');
+});
+
+it('gives the words back when the correction of a guess does not go', async () => {
+  vi.mocked(answerHunch).mockRejectedValueOnce(new Error('down'));
+  world = await mountWorld(FACTS); await settle();
+  await more(); await act(async () => row_('Not quite')!.click()); await settle();
+  const field = () => world!.container.querySelector<HTMLInputElement>('.waka-home-bar-answer-field');
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), 'Room to grow.'); field()!.dispatchEvent(new Event('input', { bubbles: true })); });
+  await act(async () => world!.container.querySelector<HTMLFormElement>('.waka-home-bar-answer')!.requestSubmit()); await settle();
+  expect(field()?.value).toBe('Room to grow.');
+  expect(world.container.querySelector('.waka-home-bar-notice')?.textContent).toContain('Couldn’t send');
+  expect(bubble()).not.toContain('Rethinking');
+});
+
+/* A chat begun on the guess, and Back to its page (review, 2026-12-28): the
+   page was the copy it was opened with, so it asked again and began a second. */
+it('goes on with the chat begun on a guess when its page is come back to', async () => {
+  HUNCH.now = { ...HUNCH.now!, asks: ['Where was I trying to go?'] };
+  world = await mountWorld(FACTS, { routerTools: <Where /> }); await settle();
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click()); await settle();
+  expect(world.container.querySelector('.waka-line-ask')?.textContent).toBe('Where was I trying to go?');
+  noteChatOn(VIEWER_ID, HUNCH.now!.body, 'begun-chat');
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.waka-over--line [data-ground-save]')!.click()); await settle();
+  await act(async () => navigate(-1)); await settle();
+  expect(world.container.querySelector('.waka-line-ask')?.textContent).toBe('Keep talking');
+});
+
 /* AN EARLY GUESS (founder, 2026-12-26): before there is a top of mind, home
    says its first guess, marked as one.
    REWRITTEN 2026-12-27 (founder: "I feel like showing these preview of the
    inspirations make it more confusing… now two things to read"; "didnt we
    decide this is too noisy"): this pinned the one or two saves standing
    under the guess at rest. The guess stands alone, as the top of mind does
-   (Law 7), and a press on it opens the saves it rests on in place. */
-it('marks the hunch as an early guess that stands alone, and the ⋯ opens the saves it rests on', async () => {
+   (Law 7), and its row opens the page of what it rests on (2026-12-28). */
+it('marks the hunch as an early guess that stands alone, and its row opens what it rests on', async () => {
   world = await mountWorld(FACTS, { routerTools: <Where /> }); await settle();
   const said = world.container.querySelector('.jar-char-bubble .jar-char-bubble-body')!;
   expect(said.querySelector('.jar-char-bubble-of')?.textContent).toBe('An early guess');
-  expect(said.querySelectorAll('.waka-line-save')).toHaveLength(0);
-  await more(); await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble .waka-add-row')!.click()); await settle();
-  const cards = [...world.container.querySelectorAll<HTMLButtonElement>('.waka-line-save')];
-  expect(cards.map(card => [card.dataset.groundSave, card.textContent])).toEqual([
-    ['river', 'Walked home the long way to hear the river.'], ['quit', 'I want to quit my job and build something of my own.']]);
-  await act(async () => cards[0]!.click()); await settle();
+  expect(said.querySelectorAll('[data-ground-save]')).toHaveLength(0);
+  await act(async () => said.querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click()); await settle();
+  const cards = [...world.container.querySelectorAll<HTMLButtonElement>('.waka-over--line [data-ground-save]')];
+  expect(cards.map(card => [card.dataset.groundSave, card.querySelector('.jar-char-bubble-close-to-words')?.textContent])).toEqual([
+    ['quit', 'I want to quit my job and build something of my own.'], ['river', 'Walked home the long way to hear the river.']]); // the earliest first
+  await act(async () => cards[1]!.click()); await settle();
   const address = new URLSearchParams(location.search);
   expect([address.get('open'), address.get('note')]).toEqual(['saves', 'river']);
 });
 
-it('leads on with their next question, and a press opens the chat on the guess with it said', async () => {
+it('leads on with their next question on its page, and a press opens the chat on the guess with it said', async () => {
   HUNCH.now = { ...HUNCH.now!, asks: ['Where was I trying to go?', 'What would staying look like?'] };
   world = await mountWorld(FACTS, { routerTools: <Where /> }); await settle();
-  await act(async () => act_('Where was I trying to go?')!.click()); await settle();
+  expect(bubble(), 'a second question under the guess').not.toContain('Where was I trying to go?');
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click()); await settle();
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.waka-line-ask')!.click()); await settle();
   expect(new URLSearchParams(location.search).get('chat') ?? location.pathname).toMatch(/new|conversations/);
 });
 

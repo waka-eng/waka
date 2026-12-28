@@ -447,38 +447,6 @@
     color-mix(in srgb, var(--mat-warm) 1.5%, transparent) 70%,
     transparent);
 }
-.waka-held-card {
-  position: relative;
-  isolation: isolate;
-  justify-content: center;
-  min-height: 112px;
-  /* THE MIDDLE THE EYE SEES, NOT THE BOX'S (2026-11-29, App Store capture:
-     "the text sits low, empty space above the sentence"). The card's light
-     falls from the top and its foot is shaded (`--mat-card-shadow`'s inset
-     12px/24px dark), so the card reads shorter at the bottom than its box,
-     and a sentence centred in the box sat low in the card. The padding gives
-     the foot back what the shade takes: 16 above, as before, and 24 below,
-     so the sentence rises 4px to the middle of the lit card. */
-  padding-block: var(--sp-16) var(--sp-24);
-  border: 0;
-  border-radius: var(--r-surface-plump);
-  background: var(--mat-card);
-  box-shadow: var(--mat-card-shadow);
-  transition: box-shadow 280ms var(--ease-settle);
-}
-.waka-held-card::before {
-  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
-  background: var(--mat-catch-light); box-shadow: var(--mat-rim);
-}
-.waka-held-card::after {
-  content: ""; position: absolute; top: 0; left: 22%; right: 22%; height: 1px; pointer-events: none;
-  background: var(--mat-moonline);
-}
-/* The statement takes the card's middle, the same in every card: the open
-   button no longer stretches to push it to the top. */
-.waka-held-open { flex: 0 0 auto; }
-.waka-held-card:hover,
-.waka-held-card:focus-within { border-color: transparent; box-shadow: var(--mat-card-shadow), 0 0 32px color-mix(in srgb, var(--mat-warm) 8%, transparent); }
 .waka-held-words {
   font-size: var(--t-read);
   font-weight: var(--w-read);
@@ -487,16 +455,11 @@
   text-shadow: var(--glow-ink);
 }
 :lang(ko) .waka-held-words { line-height: 1.6; letter-spacing: -0.01em; }
-/* The cards arrive with the crossing's own reveal (`waka-cross-cards-in`,
-   after the creature has passed them); a second entrance here would play
-   it twice. The newly held one comes up in light once. */
-.waka-held > .waka-held-card--arriving {
-  animation: waka-held-lit 1800ms var(--ease-settle) backwards;
-}
-@keyframes waka-held-lit {
-  from { box-shadow: var(--mat-card-shadow), 0 0 32px color-mix(in srgb, var(--mat-warm) 22%, transparent); }
-  to { box-shadow: var(--mat-card-shadow); }
-}
+/* They arrive with the crossing's own reveal (`waka-cross-cards-in`); a
+   second entrance here would play it twice. The newly held one comes up in
+   light once. */
+.waka-held > .waka-held-one--arriving .waka-held-words { animation: waka-held-lit 1800ms var(--ease-settle) backwards; }
+@keyframes waka-held-lit { from { color: var(--moon-warm); text-shadow: var(--glow-lit); } }
 /* The card that isn't there yet, and its seats: the same soft corners. */
 .waka-ground-card { border-radius: var(--r-surface-plump); }
 .waka-ground-words { text-shadow: var(--glow-ink); }
@@ -563,7 +526,7 @@
   }
   [data-motion="modal"] { animation: waka-soft-in var(--dur-fade) var(--ease-settle) backwards; --reduced-fade: var(--dur-fade); }
   [data-motion="modal"][data-leaving] { animation: none; }
-  .waka-held > .waka-held-card--arriving { animation: none; }
+  .waka-held > .waka-held-one--arriving .waka-held-words { animation: none; }
   @media (pointer: coarse) { .jar-note-actions > .waka-add-menu.jar-draft-menu { animation: none; } }
 }
 @keyframes waka-pebble-glow { 0% { --bloom-a: 0; } 30% { --bloom-a: 0.8; } 100% { --bloom-a: 0; } }

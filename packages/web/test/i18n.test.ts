@@ -129,6 +129,9 @@ describe("i18n catalog", () => {
     for (const locale of supportedLocaleValues) {
       for (const [key, value] of Object.entries(messageCatalogs[locale])) {
         if (locale === "ko-KR" && FOUNDER_SAID[key] === value) continue;
+        /* And the label over the first bubble, in his words (2026-12-28):
+           "first speech bubble should be labeled in smaller text as Top of Mind". */
+        if (locale === "en-US" && key === "worldTopOfMind" && value === "Top of Mind") continue;
         for (const word of RETIRED[locale]) {
           if (typeof value === "string" && word.test(value)) offenders.push(`${locale} ${key}: "${value.slice(0, 60)}" (${word})`);
         }
