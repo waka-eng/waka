@@ -9294,6 +9294,16 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   width: min(var(--bar-width), 100%); height: var(--bar-height); margin: 0 auto; pointer-events: none;
 }
 .waka-bar-line > * { pointer-events: auto; }
+/* ═══ ALONE, THE WAY OUT IS THE BAR'S LEFT CIRCLE (founder, 2026-12-28:
+   "이거 뒤로 못 돌아가는거 별로인디? 이것도 약간 못생긴거 같고") ═══ In a chat the
+   "<" lies in the pill and at home a round door stands in this place; on a
+   page with neither it was a thin mark on the bare night that did not look
+   like something to press. It is home's round door here, the same size on
+   the same ground. Replaces "never a pill or a fill" (2026-12-06) where it
+   stands alone; beside a pill it is still the quiet mark. */
+.waka-bar-line > .waka-back:only-child:is(.waka-back, #waka-back) {
+  width: var(--bar-height); height: var(--bar-height); border-radius: 50%; background: var(--waka-raised); color: var(--ink);
+}
 }
 
 @layer chrome {

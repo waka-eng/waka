@@ -275,6 +275,15 @@ that is not a handle). The public page's way on was a 13px word in the
 corner that pushed the title aside on a phone: it is the pebble at the foot.
 Where else: old addresses that still draw old screens (audit ADDR-02).
 
+2026-12-28, the founder on a phone, of Settings, *"이거 뒤로 못 돌아가는거
+별로인디? 이것도 약간 못생긴거 같고"*: the "<" was there, a thin mark alone on
+the bare night at the foot, where home has a round door. It did not look like
+something to press. Where it stands alone on the bar's line it is home's
+round door now, 64px on the raised ground, on every page `SurfaceHeader`
+draws and on Principles; beside a pill it stays the quiet mark. **A way out
+has to look like one, not only be one.** Replaced: "never a pill or a fill"
+(2026-12-06), for the "<" that stands alone.
+
 ## Law 3 — A change to the system lands on every surface, not the one being looked at
 
 > *"why this screen so different? it should get the full changes from [the other screen]"*
