@@ -40,7 +40,8 @@ describe("the pebble", () => {
     const [door, act, tab] = [...document.querySelectorAll("button")];
     expect(groundOf(door!)).toBe("bar");
     expect(groundOf(act!)).toBe("ink");
-    expect(groundOf(tab!)).toBe("night");
+    /* 2026-12-28: a tag lights its word and draws nothing behind it. */
+    expect(groundOf(tab!)).toBe("bar");
     pointer("pointerdown", door!); pointer("pointerup", door!);
     expect(door!.dataset.pebble).toBe("bar");
   });

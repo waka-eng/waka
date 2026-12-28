@@ -59,7 +59,7 @@ shows, remove it (six-laws, Law 4).
 | --- | --- | --- | --- |
 | The act of saving | **저장** (저장하기, 저장, 저장했어요) | 남기기, 담기, 적기, 올리기, 간직 | What a freshman says out loud: "이거 와카에 저장해 놔야지." It covers a photo, a link and a recording as well as words, and it is the English ruling too ("save instead of keep"). 남기다 needs an object (메모를 남기다) and its doer is the writer, so WAKA saying 남겼어요 had the wrong subject and no object. 담기 is a shopping cart; 적기 is words only; 올리기 is posting in public. **gate** |
 | Its done state | **저장했어요** | 남겼어요, 저장됨 on a line WAKA speaks | WAKA did the storing, so WAKA can say it. 저장됨 stays for a small state mark that nobody speaks. |
-| Writing into a field | **적다** (마음에 남은 걸 적어 보세요, 한마디 적기) | 메모 남기기… | A placeholder invites writing; the button beside it does the saving. |
+| Writing into a field | **적다** (한마디 적기); an empty save field says **영감 저장**, the founder's words (2026-12-28) and the one place 영감 is said | 메모 남기기… | A placeholder invites writing; the button beside it does the saving. |
 | One saved thing | **메모** | 노트, 기록, 영감, 메모리, 조각 | Held since 2026-11 (Law 4, `walk-two.test.tsx`). 노트 is reserved for a talk's notes; 기록 was drifting in beside it and is now only 지난 기록 (the days list). |
 | The saved list | **저장한 메모** | 보관함, 저장함 | The verb and the noun together; nothing new to learn. |
 | Top of mind | **요즘 드는 생각** | 요즘 마음에 있는 것, 탑 오브 마인드 | Already the word; two strings had drifted. |

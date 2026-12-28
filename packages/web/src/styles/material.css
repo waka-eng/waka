@@ -432,7 +432,8 @@
 .waka-over-find:focus-within { border-color: transparent; box-shadow: var(--mat-well-shadow), 0 0 0 1px color-mix(in srgb, var(--mat-warm) 22%, transparent); }
 /* Tabs answer in brightness, never an underline or a fill. */
 .waka-tab { transition: color 280ms var(--ease-settle), text-shadow 280ms var(--ease-settle), scale var(--dur-press) var(--ease-settle); }
-.waka-tab--on { color: white; text-decoration-line: none; text-shadow: var(--glow-lit); }
+.waka-tab--on { text-shadow: var(--glow-lit); }
+.waka-tab { -webkit-tap-highlight-color: transparent; }
 
 /* The action sheet and the week's card: the same rise and material. */
 .waka-action-sheet-card { animation: waka-sheet-rise var(--dur-glide) var(--ease-float) backwards, waka-sheet-clear 320ms var(--ease-settle) backwards; }
