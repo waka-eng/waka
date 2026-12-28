@@ -129,7 +129,7 @@ import { ReviewEvidence } from '../components/ReviewEvidence';
 import type { ApiSignalReviewEvidence } from '../lib/api/signals';
 import { InspirationAttachments } from '../components/InspirationAttachments';
 import { loadInspirationDraft, type InspirationDraftMedia } from '../lib/inspiration-draft-store';
-import { answerSaveReaction, fetchSaveReaction, fetchUnsaidReaction, markLinkOpened, markReactionSaid, type SaveReaction } from '../lib/api';
+import { answerSaveReaction, fetchSaveReaction, fetchUnsaidReaction, markLinkOpened, markReactionSaid, type CloseSave, type SaveReaction } from '../lib/api';
 import { IntroductionBubble, IntroductionChat, IntroductionPreview, IntroductionScene, introOnHome } from '../components/IntroductionVisit';
 import { useIntroductions } from '../lib/introductions';
 import { answerHunch, fetchHunch, type ApiHunch } from '../lib/api';
@@ -162,6 +162,7 @@ import { useImageWords } from "../lib/use-image-words";
 import { bubbleStayMs, momentSettled, reactionLooks, savedMoment, type SavedMoment } from "../lib/kept-bubble";
 import { SavesMeet } from "../components/SavesMeet";
 import { PairToFind } from "../components/PairToFind";
+import { PairShare } from "../components/PairShare";
 import { usePairToFind } from "../lib/pair-to-find";
 import { PrinciplesOverlay, PrinciplesAsterisk } from "../components/PrinciplesOverlay";
 import { useOpenClaimsLink } from "../lib/open-claims-link";
@@ -1320,7 +1321,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
    * made in one sitting, so they open over whatever was in front of you
    * and close back to it.
    */
-  const [thingShare, setThingShare] = useState<ShareTarget | null>(null);
+  const [thingShare, setThingShare] = useState<ShareTarget | { kind: 'pair'; saves: [CloseSave, CloseSave] } | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
   /* The sky's two discrete facts, pushed up from the loop: is the camera
      standing in it (the dial has no meaning among candidates), and which
@@ -11140,6 +11141,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           ) : null}
           {!(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && companionPrompt === 'pair' && pairGame ? (
             <PairToFind key={pairGame.pair.own.id} game={pairGame} onPick={pickPair} onAway={() => creatureSpeaks('reading')} locale={locale} makeWay={makeWay} onOpen={openGroundSave} chatDisabled={talking}
+              onAskFriend={saves => setThingShare({ kind: 'pair', saves })}
               onChat={offline ? undefined : ask => { const { own, pair } = pairGame.pair;
                 chatOn({ ask: pair.why, turn: true, quote: own.words, inspirationId: own.id, asks: pairGame.pair.asks ?? undefined, say: ask,
                   selection: { locale, text: own.words, source: { kind: 'inspiration', id: own.id, reaction: true } } }); }} />
@@ -12821,7 +12823,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         key={`${conversationScope?.accountId}:${conversationScope?.profileId}:${viewNavigation.view.principleId}`} scope={conversationScope ?? storageScope}
         id={viewNavigation.view.principleId} name={conversationProfile?.name??''} locale={locale} onClose={viewNavigation.closeShare}
         onChoose={id=>viewNavigation.write({...EMPTY_VIEW,wallId:viewNavigation.view?.wallId??null,principleId:id,sharePrinciple:true},{replace:true})}/>:null}
-      {thingShare ? (
+      {thingShare?.kind === 'pair' ? <PairShare saves={thingShare.saves} locale={locale} onClose={() => setThingShare(null)} /> : thingShare ? (
         <ShareSheet target={thingShare} locale={locale} onClose={() => setThingShare(null)} />
       ) : null}
 

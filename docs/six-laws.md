@@ -3515,6 +3515,16 @@ week to read, and the invitation says what the next page does. The other reasons
 a Save can be off already stand where they are (a marked file, a running
 recording). Held by `day-one-import`, `week-said` and `join-cohort`.
 
+**2026-12-28, a game that ended with the person alone (law 12, a moment leaves
+them with somewhere to go).** Founder: "The fun is people and the creature;
+never points, counts or streaks." Found by playing the pair through: once it was
+found there was a question for WAKA and nothing for anyone else. Under it now
+stands "Ask a friend": the two as a picture, WAKA asking what they share, the
+answer left off. **The class: a share says what was concluded; this one asks.**
+A machine's description of a photo is never said as their words, on the picture
+or to a screen reader. Held by `pair-share` and
+`pair-to-find`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

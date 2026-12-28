@@ -38,6 +38,9 @@
  * Trash opened over that list (2026-12-28) makes 10 modal call sites. It is
  * the whole window, with nothing beside it to press; its "<" and Escape go
  * back to the list.
+ * Asking a friend about two inspirations (`components/PairShare.tsx`, the same
+ * day) makes 11 modal call sites. It never opted in: it covers the screen as
+ * the other shares do, and its < or Escape leaves it.
  *
  * That is worse than an uncovered sheet, because the file holding the rule
  * was the one place anybody auditing dismissal would look, and it reported
