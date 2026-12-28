@@ -1,0 +1,1 @@
+ALTER TABLE "conversation_reply_requests" ADD COLUMN "next_asks" jsonb;

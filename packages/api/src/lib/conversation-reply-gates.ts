@@ -95,7 +95,7 @@ const citationHolds = (citation: { sourceNumber: number; quote: string }, input:
 export function judgeConversationReply(result: ConversationReplyResult, input: ConversationReplyInput): { reply: ConversationReplyResult; problems: ReplyProblem[] } {
   const detail = replyAsksForDetail(input.history.at(-1)?.content ?? ''), kind = result.kind === 'decline' ? 'decline' as const : 'reply' as const;
   const reply: ConversationReplyResult = { kind, answer: tidyReplyText(result.answer, detail), followUpQuestion: result.followUpQuestion ? tidyReplyText(result.followUpQuestion) : null,
-    citations: kind === 'decline' ? [] : result.citations };
+    citations: kind === 'decline' ? [] : result.citations, ...(result.nextAsks?.length ? { nextAsks: result.nextAsks } : {}) };
   const problems: ReplyProblem[] = [], text = whole(reply);
   if (over(text, boundsFor(kind, detail))) problems.push('long');
   if (unsupportedQuotes(text, input).length) problems.push('quote');
