@@ -1621,10 +1621,8 @@ row's far end" (2026-12-26; one centred row); and the 580px sky column.
 Held by `test/principles-desktop.test.tsx`, `test/principles-ground.test.tsx`
 and `test/principle-question.test.tsx`.
 
-Where else to look: the opened principle stands on home's sky (no star
-trails, no creature) while the list stands on the Principles page, so
-opening a card still changes the ground under it; they are one card but
-not yet one page. Loading and trouble on Principles are one line at the
+Where else to look: the opened principle stood on home's sky while the list
+stood on the Principles page; one page since 2026-12-28. Loading and trouble on Principles are one line at the
 column's top left with the rest of the page empty (the rule of
 2026-12-26), which on a desktop window is a very quiet failure. An
 agent's wall keeps its name, date and Share under each statement and was
@@ -3041,6 +3039,82 @@ both. One that breaks a rule is left out in code; they go with the saves they
 were written from and with the chat. REPLACES "the presses are for a new chat
 only" (2026-12-28, earlier). Held by `chat-opening-gates.test.ts`,
 `conversation-thinking-with-saves.db.test.ts` and `test/chat-from-line.test.tsx`.
+
+2026-12-28, from a save to the saves around it, walked by pressing on a phone
+and a laptop (laws 2, 5 and 12). Each ruling, what it replaces, what holds it:
+
+- *A connection opens and stays open.* Pressing a save under an opened save
+  drew it for a moment and fell back to the list: the first save, losing its
+  place, asked for its own close while the address still named it. REPLACES
+  that close; only a press on "<" closes. One press in, one back to the save it
+  was pressed on, one to the list, search and scroll as they were. Held by
+  `test/save-became.test.tsx`.
+- *One shape for a save under a save.* There were four: WAKA's line larger than
+  the person's own words, a card, raw text with a small mark, and WAKA's filed
+  readings ("늦게까지 일하는 사람을 믿는다"), which nobody could press. Each is the one
+  save card; an earlier save with nothing said about it stands under "비슷한 메모"
+  ("Similar", which was "Close to"). REPLACES the raw list and the readings
+  under an opened save (journeys audit, item 7). Held by
+  `test/save-became.test.tsx`.
+- *"Saved" never stands over another save.* It read as if the old one had just
+  been saved. An earlier save with no reason to give says "저장한 것 중에 이게
+  떠올랐어요." / "This one came to mind." REPLACES "an earlier save alone leaves
+  Saved" (2026-12-26). Held by `test/kept-bubble.test.tsx`.
+- *A link is said by its title, everywhere.* A pasted address is stored as the
+  save's words, so the list read the whole address over three lines; a link
+  saved with a word ("나중에 다시 읽기") showed the word and never the link. The row
+  is the link, under the word when there is one. Opened, the address steps back
+  and the title may take two lines: it was cut mid-word with no mark. REPLACES
+  "one line each" for the title (NOTE-06). Held by `test/saves-rows.test.tsx`.
+- *A delete is in Trash when it leaves the list.* Undo went on 2026-11-26 and
+  its six second wait stayed, in which the save was nowhere. REPLACES the wait.
+  Held by `test/home-navigation.test.tsx` and `test/saves-rows.test.tsx`.
+- *Nothing is said about nothing.* An empty list had a month and a search; the
+  Trash whose last save was just restored still said when things are erased.
+  Held by `test/saves-rows.test.tsx`.
+- *An open microphone is lit.* On the save page it was a black screen and one
+  small grey word. The breathing light stands beside the word; the creature
+  still does not listen there (2026-11-30 stands). Held by
+  `test/inspiration-composer.test.tsx`.
+
+Where else: with a long archive, the word Trash is at the end of all of it.
+
+The same day, two small ones: "그 메모는 이제 없어요." has its own space above the
+first row, and a microphone nobody has spoken into shows its light in the middle
+of the page instead of at its top edge (law 5).
+
+2026-12-28, a principle opens where it stands (laws 1, 3 and 8). The founder,
+of a journey like this one: "so messy and long", and of two things alike,
+"1번이랑 2번 똑같은데?". A press on a principle left its page for a second list of
+the same sentences on another ground, with no creature and more of them than
+the page had shown, and the way home went back through the first. A card now
+opens in place: its saves, chat, pencil and only the arrows that go somewhere;
+pressed again it closes. From home, three presses in to a save and two back.
+The old sky address goes to this page. REPLACES the opened principle as a
+second list in the sky (2026-09-01, 2026-12-26), "`/?view=sky` is left alone"
+(ADDR-02), and the greyed arrow at each end of the list. Held by
+`test/home-navigation.test.tsx`, `test/principles-desktop.test.tsx`,
+`test/view-location.test.ts` and `test/old-addresses.test.ts`.
+
+2026-12-28, one press back to where it was pressed, everywhere a save opens
+(laws 3 and 8). A save opened from the question on Principles closed onto the
+saves list; one opened from home's second or third line came back to the
+first; and in the week, the same card that opens everywhere else did nothing.
+All of them open, and each closes to its own line. A line a person has opened
+is not taken away while they read it (a finger neither points nor focuses, so
+on a phone it was, after six seconds). REPLACES "the saves a line rests on are
+read, not pressed" in the week, and a note's return being kept only from home.
+Held by `test/note-address-history.test.tsx`, `test/week-page.test.tsx` and
+`test/speech-on-switch.test.tsx`.
+
+2026-12-28, the principle home says shows that it opens (laws 2 and 8). It
+stood as a sentence with nothing to press; the only way on was a star across
+the screen that nothing tied to it. It has the small mark every line has, and
+opens on the saves it rests on; the star is still where the rest are. A
+bubble holding one short press, or two short halves of a sentence, is as wide
+as its words. REPLACES the star as that line's only way in (earlier the same
+day). Held by `test/speech-on-switch.test.tsx`, `test/home-line-alone.test.tsx`
+and `test/first-run.test.tsx`.
 
 2026-12-28, the bubble keeps its shape (laws 5, 4 and 2). The founder, of the
 opened bubble, "so uglyyyy", and after its first redrawing, "여전히 못생겼다고

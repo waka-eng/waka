@@ -88,8 +88,7 @@ import { createConversation, listConversations } from "../lib/api/conversations"
 import { useChatStands } from "../lib/chat-stands";
 import { DialogSurface } from "../components/DialogSurface";
 import { SurfaceHeader, useNativeBack } from "../components/SurfaceHeader";
-import { useHeldGround } from "../components/ArchiveDays";
-import { PrincipleEvidence } from "../components/PrincipleEvidence";
+import { PrincipleEvidence, principleSaves } from "../components/PrincipleEvidence";
 import { Link, useNavigate } from "react-router-dom";
 import { useViewNavigation } from '../lib/use-view-navigation';
 import { EMPTY_VIEW, readViewLocation, resolveViewWall, viewHref, type ViewLocation, type ViewOpen } from '../lib/view-location';
@@ -845,12 +844,6 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const principleRows = principleMemory.profileId === memoryProfileId ? principleMemory.rows : [];
   const principles = useMemo(() => heldPrinciples(principleRows), [principleRows]);
   const askedPrinciples = useMemo(() => principleRows.filter(row => row.proposed), [principleRows]);
-  /* MORE OF THEM BELOW (design audit, 2026-12-07). The sky's list scrolls
-     inside its own box, and with many principles it stopped on a whole card
-     with nothing to say others were under it. While more is below, the list
-     is marked held and its last line fades out (home.css). */
-  const [principleList, setPrincipleList] = useState<HTMLUListElement | null>(null);
-  useHeldGround(principleList, "bottom", String(principles.length));
   const principlesRead = principleMemory.profileId === memoryProfileId && principleMemory.read;
   const acceptPrinciples = useCallback((rows: ApiPrinciple[]) => {
     if (memoryScopeRef.current?.profileId === memoryProfileId) setPrincipleMemory({ profileId: memoryProfileId, rows, read: true });
@@ -875,18 +868,12 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
    * `pGoing` is the two-step on removal — a destructive word is never beside
    * its own yes, the same rule the settings sheet keeps four times over.
    */
-  const [pick, setPick] = useState<string | null>(null);
+  /* WHICH ONE IS OPEN IS THE ADDRESS (`/principles/:id`), so a save opened
+     from it comes back to it open. */
+  const pick = viewNavigation.view?.conversationId || viewNavigation.view?.sharePrinciple ? null : viewNavigation.view?.principleId ?? null;
   /* Which of them stand in the person's cohort (phase 5). Read again when a
      sentence or what it wins over changes: a rewrite takes it out. */
   const principleCohort = usePrincipleCohort(memoryProfileId, useMemo(() => principles.map(row => `${row.id}:${row.statementRevision ?? ""}:${row.chosenOver ?? ""}`).join("|"), [principles]), pick !== null);
-  const pickedPrincipleExists=principles.some(row=>row.id===pick);
-  useEffect(()=>{
-    if(!pick||!pickedPrincipleExists||viewNavigation.view?.sharePrinciple)return;
-    const row=Array.from(measured.root.current?.querySelectorAll<HTMLElement>('[data-principle-id]')??[]).find(element=>element.dataset.principleId===pick);
-    const list=row?.parentElement;if(!row||!list)return;
-    const top=row.getBoundingClientRect().top-list.getBoundingClientRect().top+list.scrollTop;
-    if(top<list.scrollTop||top+row.offsetHeight>list.scrollTop+list.clientHeight)list.scrollTop=Math.max(0,top);
-  },[pick,pickedPrincipleExists,viewNavigation.view?.sharePrinciple]);
   /* `over`: what they say these words win over, typed by them or empty
      (principles-find-people, phase 4). Opened with their own earlier answer
      and never with anything WAKA wrote. */
@@ -2142,7 +2129,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      whole first. Only between Now and Principles: from Inspirations or a
      chat, the page simply appears, because the creature was not standing on
      screen to walk. */
-  const principlesOpen = viewNavigation.view?.open === 'principles';
+  /* One page: the list, and the list with one of its cards open. */
+  const principlesOpen = viewNavigation.view?.open === 'principles' || pick !== null;
   const atNowView = !viewNavigation.view?.open && !viewNavigation.view?.conversationId &&
     !viewNavigation.view?.compose && !viewNavigation.view?.sharePrinciple && !viewNavigation.view?.principleId;
   // One deliberate cycle, with no timer advancing the invitation. Keep the
@@ -2343,24 +2331,29 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     dissolveTimer.current = window.setTimeout(speak, still ? DUR.fade : DUR.dissolve);
   }, [atNowView, reviewing, promptLines, reviewRetry, loadClaims, promptScope, setCharSay, breathe, endDissolve, stillBubbles]);
   const cancelDissolveRef = useRef(cancelDissolve); cancelDissolveRef.current = cancelDissolve;
+  /* A SAVE OPENED FROM A LINE COMES BACK TO THAT LINE (2026-12-28): closed,
+     it used to land on the first one, not the one that was pressed. */
+  const readingSave = Boolean(viewNavigation.view?.note);
   useEffect(() => {
     if (atNowView && !reviewing && promptChoice.scope === promptScope) return;
     setCharSay('');
+    if (readingSave && !reviewing && promptChoice.scope === promptScope) return;
     promptChoiceRef.current = { scope: promptScope, kind: 'reading' };
     setPromptChoice(promptChoiceRef.current);
-  }, [atNowView, reviewing, promptScope, promptChoice.scope, setCharSay]);
+  }, [atNowView, readingSave, reviewing, promptScope, promptChoice.scope, setCharSay]);
   /* TOP OF MIND IS THE MAIN BUBBLE (2026-11-09). Founder: "even after
      message changes after use clicks on it, it should return to top of mind
      after a few sec". Every tap restarts the wait; a bubble the person is
-     pointing at or has focus in is not taken from them, so the wait starts
-     again instead. */
+     pointing at, has focus in, or has opened is not taken from them, so the
+     wait starts again instead (a finger neither points nor focuses, so on a
+     phone an opened line used to shut itself while it was read). */
   useEffect(() => {
     if (companionPrompt === 'reading' || !atNowView || reviewing) return;
     let timer = 0;
     const arm = () => {
       timer = window.setTimeout(() => {
         const held = [...document.querySelectorAll('.jar-char-bubble')]
-          .some(bubble => bubble.matches(':hover') || bubble.contains(document.activeElement));
+          .some(bubble => bubble.matches(':hover') || bubble.contains(document.activeElement) || bubble.querySelector('.jar-char-bubble-more[aria-expanded="true"]'));
         if (held) { arm(); return; }
         setCharSay('');
         promptChoiceRef.current = { scope: promptScope, kind: 'reading' };
@@ -2413,7 +2406,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      parameters are what mount one. */
   const canvasCovered = Boolean(
     viewNavigation.view?.open || viewNavigation.view?.conversationId ||
-    viewNavigation.view?.sharePrinciple || viewNavigation.view?.compose,
+    viewNavigation.view?.principleId || viewNavigation.view?.compose,
   );
   /* The walk home is still the page's creature until it arrives. The
      background canvas is visible again and can resume during that walk. */
@@ -4832,7 +4825,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
        WHATEVER is held up: a destination, or a conversation, which have
        separate closes because they have separate addresses. */
     if (what === null) {
-      if (nav.view?.open === 'principles') { nav.closeToHome(); return; }
+      if (nav.view?.open === 'principles' || (nav.view?.principleId && !nav.view.conversationId)) { nav.closeToHome(); return; }
       if (nav.view?.conversationId) nav.closeConversation();
       /* THROUGH `leaveOpen`, not through `closeOpen`: this is the same exit
          the bar's Now row takes, and it is reachable with a saved note open
@@ -5340,9 +5333,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
     viewNavigationRef.current.closeToHome();
   };
 
-  /** A principle's "<" (and its Escape): back to the Principles page. */
+  /** The bare sky's "<" (`/?view=sky`, an old address): to the Principles page. */
   const backToPrinciples = () => viewNavigationRef.current.write({ ...EMPTY_VIEW, wallId: viewNavigationRef.current.view?.wallId ?? null, open: 'principles' });
-  const backToPrinciplesRef = useRef(backToPrinciples); backToPrinciplesRef.current = backToPrinciples;
   /* A PAGE WHOSE OWNER IS NOT KNOWN YET stands in with its own "<"; Escape
      is that "<" too (nav system R3; back audit, 2026-11-12). */
   const standingIn = (listing || making === 'talk' || principlesOpen) && !storageScope;
@@ -6663,10 +6655,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const keptMoment = charSay === say('worldBubbleKept') ? ownReaction?.moment ?? null : null;
   const keptLink = keptMoment?.kind === 'link' ? keptMoment : null;
   /** The one line said in place of "Saved": why the two connect, or that
-      there is nothing like it yet. An earlier save alone leaves "Saved",
-      unless it is the one that was told it would be kept close: then the
-      line says so, in the words that promise used. */
-  const keptReaction = keptLink?.why ?? (keptLink?.kept ? say('worldBubblePromiseKept') : keptMoment?.kind === 'thought' ? keptMoment.line : keptMoment?.kind === 'first' ? say(savedCount === 1 ? 'firstSaveLine' : 'worldBubbleFirstOfKind') : null);
+      there is nothing like it yet. An earlier save with no line
+      why says that it came to mind: "Saved" over another save read as if
+      that one had just been saved (2026-12-28). The one that was told it
+      would be kept close says so, in the words that promise used. */
+  const keptReaction = keptLink?.why ?? (keptLink ? say(keptLink.kept ? 'worldBubblePromiseKept' : 'worldBubbleComesToMind') : keptMoment?.kind === 'thought' ? keptMoment.line : keptMoment?.kind === 'first' ? say(savedCount === 1 ? 'firstSaveLine' : 'worldBubbleFirstOfKind') : null);
   /* ═══ ONE QUESTION, OR NONE (founder, 2026-12-06: "right after saving only
      if it is high quality question (dont ask if not high quality). also no
      penalization for not saving. once saved, that should end experience,
@@ -7205,7 +7198,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
         .then(() => reloadPrinciples())
         .then(() => {
           setPGoing(null);
-          setPick(null);
+          const nav = viewNavigationRef.current;
+          nav.write({ ...EMPTY_VIEW, wallId: nav.view?.wallId ?? null, open: 'principles' }, { replace: true });
         })
         .catch((err) => setCharSay(whyFailed(err, say("worldPrincipleStillHere"))))
         .finally(() => setPBusy(false));
@@ -7213,17 +7207,16 @@ const RETRY_READ_LIMIT_MS = 20_000;
     [pBusy, reloadPrinciples, whyFailed],
   );
 
-  /* MOVED BY ONE PLACE, NOT DRAGGED. Rank IS the ordering — "states render,
+  /* MOVED PAST THE CARD BESIDE IT, NOT DRAGGED. Rank IS the ordering — "states render,
      numerals never" — so the act is `above the one before it`, and the whole
      order is sent because that is what the route takes and what makes it
      stick against the next generation. */
   const movePrinciple = useCallback(
-    (id: string, by: -1 | 1) => {
+    (id: string, past: string) => {
       if (pBusy) return;
       const order = [...principles].sort((a, b) => a.rank - b.rank).map((x) => x.id);
-      const at = order.indexOf(id);
-      const to = at + by;
-      if (at < 0 || to < 0 || to >= order.length) return;
+      const at = order.indexOf(id), to = order.indexOf(past);
+      if (at < 0 || to < 0) return;
       order.splice(to, 0, ...order.splice(at, 1));
       setPBusy(true);
       reorderPrinciples(order, memoryScopeRef.current?.profileId)
@@ -7499,10 +7492,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
         else if (reviewing && atNowView && nothingOpen && !harvestWhy) { event.preventDefault(); event.stopPropagation(); leaveReview(); }
         /* With the why panel up, Escape closes the panel; the sitting stays. */
         else if (reviewing && atNowView && nothingOpen && harvestWhy) { event.preventDefault(); event.stopPropagation(); setHarvestWhy(null); }
-        /* A PRINCIPLE IN THE SKY: Escape is its "<", back to Principles. */
-        else if (inSky && viewNavigationRef.current.view?.principleId && !principlesOpen && nothingOpen) {
-          event.preventDefault(); event.stopPropagation(); backToPrinciplesRef.current();
-        }
         return;
       }
       const target = event.target instanceof Element ? event.target : null;
@@ -8055,7 +8044,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
     linkedReflectionRef.current = null;
     setReflectOpen(false); setSelectedId(null); setDetachedInspiration(null);
     setSeek(desired.find ? viewNavigation.query : null);
-    setPick(desired.principleId);
     setMouthOpen(desired.compose);
     const finish = () => { if (current()) { appliedViewKey.current = key; appliedViewHref.current = hrefAt; restoringViewRef.current = false; canonicalizeViewRef.current = true; setViewSettled((value) => value + 1); } };
     const run = async () => {
@@ -8122,8 +8110,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
     inspirationId: selectedViewBall?.sigId ?? selectedId,
     reflectionId: reflectOpen ? (requestedViewRef.current?.inspirationId === (selectedViewBall?.sigId ?? selectedId) ? requestedViewRef.current?.reflectionId ?? 'open' : 'open') : null,
     find: seek !== null, compose: mouthOpen,
-    principleId:viewNavigation.view?.conversationId==='new'?viewNavigation.view.principleId:inSky?pick:null,
-    sharePrinciple:inSky&&(viewNavigation.view?.sharePrinciple??false),conversationId:viewNavigation.view?.conversationId??null,
+    principleId:viewNavigation.view?.principleId??null,
+    sharePrinciple:viewNavigation.view?.sharePrinciple??false,conversationId:viewNavigation.view?.conversationId??null,
     /* WHAT IS HELD UP IS NOT SOMETHING THE WORLD OBSERVES, so it is carried
        rather than derived — the same as the review, the conversation and the
        share above it.
@@ -8310,6 +8298,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const picture = leadPicture(row.attachments);
     return { photoId: picture?.id ?? null, words: picture?.line ?? (picture ? '' : row.attachments[0]?.label ?? '') };
   };
+  const principleLine = useRef<HTMLSpanElement>(null);
+  const ownPrincipleSaves = todaysPrinciple && companionPrompt === 'principles' ? principleSaves(todaysPrinciple, principleSaveCard) : [];
+  const principleOpens = useLineOpen(principleLine, ownPrinciple, ownPrincipleSaves.length > 0, makeWay);
   /* ═══ A READING IN A SITTING RESTS ON SAVES THE SAME WAY (2026-12-27) ═══
      The sentence is asked as "Is this you?" is asked over a principle: in
      the bubble, with the two or three saves it stands on under it as saves
@@ -8329,8 +8320,228 @@ const RETRY_READ_LIMIT_MS = 20_000;
     return [card];
   }).slice(0, CLAIM_GROUNDS_SHOWN);
   const claimHasMore = (sittingClaim?.from?.length ?? 0) > claimGrounds.length;
+  /* ═══ A HELD PRINCIPLE, OPENED WHERE IT STANDS (2026-12-28) ═══════════
+     What the Principles page draws inside a card: the sentence as a field
+     while it is being corrected, and what is under an open one. A press on
+     a card used to leave the page for a second list of the same sentences
+     on another ground (docs/six-laws.md). `above` and `below` are the cards
+     beside it on the page, which is what the arrows move it past. */
+  const editPrinciple = (pr: ApiPrinciple) => pDraft?.id !== pr.id ? null : (
+    <>
+      <textarea
+        className="jar-ground-edit"
+        aria-label={say("worldPrincipleInYourWords")}
+        value={pDraft.text}
+        /* As tall as its words (2026-12-27): two rows cut a three-line principle as it opened. */
+        ref={node => { if (node) { node.style.height = 'auto'; node.style.height = `${node.scrollHeight}px`; } }}
+        rows={1}
+        autoFocus
+        onChange={(e) =>
+          setPDraft({ id: pr.id, text: e.target.value, over: pDraft.over })
+        }
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            e.preventDefault();
+            setPDraft(null);
+          }
+        }}
+      />
+      {/* ONE QUIET LINE, THEIRS TO FILL OR LEAVE (phase 4):
+          what these words win over. Never required,
+          never checked, never filled by WAKA. */}
+      <input type="text" className="jar-ground-edit jar-principle-over" data-principle-over="1" maxLength={PRINCIPLE_OVER_MAX}
+        aria-label={say("principleOverAsk")} placeholder={say("principleOverAsk")} value={pDraft.over} autoComplete="off"
+        onChange={(e) => setPDraft({ id: pr.id, text: pDraft.text, over: e.target.value })}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") { e.preventDefault(); setPDraft(null); }
+          else if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); savePrinciple(); }
+        }} />
+      {/* ONE ROW, AND THE WAY OUT OF THE SENTENCE IS IN IT
+          (founder, 2026-12-26, of this card: "very
+          very ugly"). Fixing the words and saying the
+          sentence is not theirs are the same door:
+          the pencil. So "Not really" (a sentence the
+          system wrote) and "Remove" (one they wrote)
+          stand here, at the row's far end, instead of
+          as a third grey link under every open card. */}
+      <span className="jar-ask jar-principle-actions">
+        {pGoing === pr.id ? <>
+          {/* ASKED IN PLACE: the question, Cancel,
+              then the verb (the one destructive
+              pattern for what cannot be undone). */}
+          <span className="jar-principle-ask">{say("worldPrincipleRemoveQuestion")}</span>
+          <button type="button" className="jar-principle-quiet" onClick={() => setPGoing(null)}>
+            {say("worldCancel")}
+          </button>
+          <button type="button" disabled={pBusy} onClick={() => removePrinciple(pr.id)}>
+            {pBusy ? say("worldWithdrawing") : say("worldYesWithdrawIt")}
+          </button>
+        </> : <>
+        <button type="button" disabled={pBusy} onClick={savePrinciple}>
+          {pBusy ? say("worldSaving") : say("worldSave")}
+        </button>
+        <button type="button" className="jar-principle-quiet" onClick={() => setPDraft(null)}>
+          {say("worldLeaveIt")}
+        </button>
+        {/* WHOSE SENTENCE IT IS DECIDES WHICH WAY OUT
+            IT HAS (2026-08-26): you ANSWER what the
+            machine claims (`origin: minted`, a
+            counted stance, and fading never deletes),
+            and you WITHDRAW what you said yourself
+            (`declared`). Never both on one sentence. */}
+        {pr.origin === "minted" ? !pr.disputeId ? (
+          <button type="button" disabled={pBusy} className="jar-principle-quiet jar-principle-disagree"
+            onClick={() => { setPDraft(null); disputeThisPrinciple(pr.id, undefined, pr.statementRevision); }}>
+            {say("worldNotMine")}
+          </button>
+        ) : null : (
+          <button type="button" className="jar-principle-quiet jar-principle-disagree" onClick={() => setPGoing(pr.id)}>
+            {say("worldWithdraw")}
+          </button>
+        )}
+        </>}
+      </span>
+    </>
+  );
+  const underPrinciple = (pr: ApiPrinciple, above: string | null, below: string | null) => (
+    <>
+      {/* WHAT THEY SAID IT WINS OVER, in their words, under
+          their sentence. Only theirs: a grounded option
+          is already in the sentence WAKA wrote. */}
+      {pr.chosenOverByOwner && pr.chosenOver
+        ? <span className="jar-principle-over" data-principle-over-line="1">{formatMessage(locale, "principleOverLine", { option: pr.chosenOver })}</span> : null}
+      {pr.state === "contested" ? (
+        /* An unarbitrated conflict, one layer up — the
+           same truth #307 gave signals: the record holds
+           a dispute, so the page must not read settled.
+           Rank decides meanwhile; your verbs settle it. */
+        <span className="jar-principle-verdict">
+          <span className="jar-values-sub">{say(pr.disputeId ? "worldPrincipleDisputed" : "worldValueContested")}</span>
+          {pr.disputeId ? <button type="button" className="jar-principle-restore" disabled={pBusy}
+            onClick={() => disputeThisPrinciple(pr.id, pr.disputeId!)}>
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+              <path d="M8 6 4 10l4 4M4 10h10a5 5 0 0 1 0 10" />
+            </svg>
+            {say("worldPrincipleKeep")}
+          </button> : null}
+        </span>
+      ) : pr.state === "aspirational" && !pr.unsupported ? (
+        /* The one distinction worth carrying up here:
+           declared-but-not-yet-demonstrated is a
+           different claim from earned, and the canon
+           already has the word for it. */
+        <p className="jar-values-sub" data-state-of>{say("worldAspirational")}</p>
+      ) : pr.locked ? (
+        /* Your words, not the machine's — the same quiet
+           mark the board gives a sentence the person took
+           into their own hand. */
+        <p className="jar-values-sub" data-state-of>{say("worldWrittenByHand")}</p>
+      ) : null}
+      {/* ONE QUIET WORD, UNDER THE SENTENCE (phase 5): there
+          only for a student whose cohort has the door,
+          on their own wall. Out: the press asks first,
+          in the row below. In: one press takes it out,
+          at once. A line of its own, so the row of
+          verbs under it stays one row. */}
+      {pPutting !== pr.id && atWall.kind === "self" && principleCohort.available && !offline && pr.state !== "contested" && pr.statementRevision ? (
+        principleCohort.isIn(pr.id)
+          ? <button type="button" className="jar-values-sub jar-principle-cohort" data-principle-cohort="out" disabled={pBusy} onClick={() => {
+              setPBusy(true);
+              void principleCohort.takeOut(pr.id).then((went) => { if (!went) setCharSay(say("worldNotSaved")); }).finally(() => setPBusy(false));
+            }}>{say("principleCohortOut")}</button>
+          : <button type="button" className="jar-values-sub jar-principle-cohort" data-principle-cohort="in" disabled={pBusy} onClick={() => setPPutting(pr.id)}>{say("principleCohortPut")}</button>
+      ) : null}
+      {/* WHO CHOSE THE SAME WAY (phase 6): under a principle of
+          mine that is in the cohort, the few classmates whose
+          own shared principle chooses the same way, each by
+          name in their own light. Names, never a count;
+          nothing at all when nobody. */}
+      {atWall.kind === "self" && principleCohort.sameWay(pr.id).length ? (
+        <div className="jar-values-sub jar-principle-same" data-principle-same-way="1">
+          <span>{say("principleSameWay")}</span>
+          <ul className="waka-who-else">
+            {principleCohort.sameWay(pr.id).map((person) => (
+              <li key={person.profileId} className="waka-who-else-name" lang={textLang(person.name)} style={{ ["--who-hue" as string]: String(person.hue) }}>{person.name}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {pr.unsupported ? <p className="jar-values-sub">{say("worldPrincipleSupportChanged")}</p> : null}
+      {!pr.unsupported && pr.supportChanged ? <p className="jar-values-sub">{say("worldPrincipleSupportUnconfirmed")}</p> : null}
+      {/* OPEN IS OPEN (founder, 2026-12-26, of this card:
+          "very very ugly"; and the same day, every
+          control must earn its place). What a principle
+          rests on used to wait behind a second press,
+          "See why", one more grey link in the row.
+          Opening the sentence is already asking why, so
+          the saves under it are simply there. */}
+      {pr.citedSignals.length > 0 ? (
+        <PrincipleEvidence row={pr} locale={locale} onOpenSave={openPrincipleSave} cardFor={principleSaveCard} />
+      ) : null}
+        <div className="jar-ask jar-principle-actions">
+          {/* PUTTING IT IN THE COHORT IS ASKED IN PLACE, FOR
+              THIS SENTENCE (phase 5): what will be seen
+              and by whom, Cancel, then the verb. While it
+              is asked the row holds nothing else. */}
+          {pPutting === pr.id ? <>
+            <span className="jar-principle-ask" data-principle-cohort-ask="1">{say("principleCohortAsk")}</span>
+            <button type="button" className="jar-principle-quiet" onClick={() => setPPutting(null)}>{say("worldCancel")}</button>
+            <button type="button" disabled={pBusy} data-principle-cohort="yes" onClick={() => {
+              setPBusy(true);
+              void principleCohort.putIn(pr.id, pr.statementRevision ?? "", locale)
+                .then((went) => { if (went) setPPutting(null); else setCharSay(say("worldNotSaved")); })
+                .finally(() => setPBusy(false));
+            }}>{say("worldSharePrinciple")}</button>
+          </> : <>
+          {atWall.kind === "agent" && storageScope && !offline ? (
+            <button type="button" onClick={() => viewNavigation.write({...EMPTY_VIEW, wallId:atWall.id, principleId:pr.id, sharePrinciple:true})}>
+              {say("worldSharePrinciple")}
+            </button>
+          ) : null}
+          {storageScope&&!offline?<button type="button" onClick={()=>chatOn({},pr.id)}>{say('worldBarChat')}</button>:null}
+          {/* THE TOOLS END THE SAME ROW (founder,
+              2026-12-26: the pencil floated on a line of
+              its own under a divider). Words on the
+              left, what the person says about the
+              sentence; marks on the right, what they do
+              to it. One row, two registers (Law 11). */}
+          <span className="jar-principle-tools">
+          <button
+            type="button"
+            className="jar-principle-edit"
+            aria-label={say("worldPrincipleEdit")}
+            title={say("worldPrincipleEdit")}
+            onClick={() => { setPGoing(null); setPDraft({ id: pr.id, text: pr.statement, over: pr.chosenOverByOwner ? pr.chosenOver ?? "" : "" }); }}
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+              <path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15v5Z" />
+            </svg>
+          </button>
+          {/* ONLY AN ARROW THAT GOES SOMEWHERE (design audit, 2026-12-06,
+              Law 4; finished 2026-12-28): one principle has neither, the
+              first has no way up, the last no way down. A greyed arrow is a
+              control that can never do anything. */}
+          {above ? <button type="button" className="jar-principle-move"
+            aria-label={say("worldMattersMore")} title={say("worldMattersMore")}
+            disabled={pBusy} onClick={() => movePrinciple(pr.id, above)}>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+              <path d="M12 19V5m-6 6 6-6 6 6" />
+            </svg>
+          </button> : null}
+          {below ? <button type="button" className="jar-principle-move"
+            aria-label={say("worldMattersLess")} title={say("worldMattersLess")}
+            disabled={pBusy} onClick={() => movePrinciple(pr.id, below)}>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+              <path d="M12 5v14m-6-6 6 6 6-6" />
+            </svg>
+          </button> : null}
+          </span>
+          </>}
+        </div>
+    </>
+  );
   /* A principle's address holds nothing else (`view-location`), so its save
-     opens as its own place; the browser's Back returns to the principle. */
+     opens as its own place, and its one way back is the principle, open as it was. */
   const openPrincipleSave = (id: string) => { const nav = viewNavigationRef.current;
     nav.write({ ...EMPTY_VIEW, wallId: nav.view?.wallId ?? null, open: 'saves', note: id }); };
   /* ═══ A PATTERN STILL FORMING, ASKED IN THE BUBBLE (design F3) ════════
@@ -8490,7 +8701,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                   <span className="waka-dock-state" role="status">{composerState === say('worldComposerUploading') ? <WorkingLights words={composerState} /> : composerState}</span>
                 ) : null}
   </>);
-  const backgroundHidden = Boolean(viewNavigation.view?.open || viewNavigation.view?.conversationId || viewNavigation.view?.sharePrinciple || viewNavigation.view?.compose || walkingHome);
+  const backgroundHidden = Boolean(viewNavigation.view?.open || viewNavigation.view?.conversationId || viewNavigation.view?.principleId || viewNavigation.view?.compose || walkingHome);
   /* ═══ DROP A SCREENSHOT ANYWHERE ON HOME, OR PASTE ONE (founder,
      2026-12-27: "I also want to build ability to just drag and drop
      screenshots right into the Waka surface") ═══════════════════════════
@@ -8767,307 +8978,18 @@ const RETRY_READ_LIMIT_MS = 20_000;
                       active={here && !offlineRef.current}
                       locale={locale}
                       onRead={acceptPrinciples}
-                      quiet={Boolean(pick)}
                     /> : null}
-                    {here&&pick&&principlesRead&&!principles.some(row=>row.id===pick)?<p role="status" className="jar-values-sub">
-                      {/* The header's "<" is the way out (nav system R2). */}
-                      {say('worldPrincipleUnavailable')}
-                    </p>:null}
                     {/* AN EMPTIED SKY SAYS HOW IT FILLS (design audit,
                         2026-12-07; the 08-31 audit's open question). The sky
                         is reached by opening a principle, but the last one
                         removed while standing here, or an old link, left a
                         dark screen with only the way back. It says what the
                         Principles page says while it waits, in the same words. */}
-                    {here && principlesRead && principles.length === 0 && !pick ? <>
+                    {here && principlesRead && principles.length === 0 ? <>
                       <p className="jar-values-eyebrow jar-label">{say("worldPrinciplesShortcut")}</p>
                       <p className="jar-values-lead jar-values-empty">{say("worldGroundNone")}</p>
                     </> : null}
-                    {here && principles.length > 0 ? (
-                      <>
-                        {/* THE LAYER, NOT THE NAME — the same ruling the board
-                            follows ("this should always say TOP OF MIND at the
-                            top no matter what room"): standing in the sky,
-                            nothing else says what kind of sentences these are,
-                            because the signpost that names the place hides
-                            while you are in it. */}
-                        {/* Opened from the list, one stands open among the
-                            others and the list has just named them (Law 4). */}
-                        {pick ? null : <p className="jar-values-eyebrow jar-label">
-                          {say("worldPrinciplesShortcut")}
-                        </p>}
-                    {/* Ranked, and the rank is the order — never a number
-                        beside a statement. */}
-                    <ul ref={setPrincipleList} className="jar-principles-list" role="list" aria-label={say("worldPrinciplesShortcut")} data-jar-interactive="1" data-held-scroller="1">
-                    {[...principles]
-                      .sort((a, b) => a.rank - b.rank)
-                      .map((pr, i, ranked) => (
-                        <li
-                          key={pr.id}
-                          data-principle-id={pr.id}
-                          data-expanded={pick === pr.id || pDraft?.id === pr.id}
-                          className={
-                            /* RANK AS PRESENCE, NEVER AS A NUMBER. The top
-                               value is the one that wins when two conflict,
-                               and it stands a step larger — the same channel
-                               (size, light) the world uses everywhere it
-                               means "this leads". */
-                            i === 0
-                              ? "jar-values-held jar-values-held--first"
-                              : "jar-values-held"
-                          }
-                        >
-                          {/* CORRECTING IT IN PLACE, the same shape the
-                              card and the pattern already use: the
-                              sentence becomes a field where it stands, so
-                              the words do not move when the caret
-                              arrives. */}
-                          {pDraft && pDraft.id === pr.id ? (
-                            <>
-                              <textarea
-                                className="jar-ground-edit"
-                                aria-label={say("worldPrincipleInYourWords")}
-                                value={pDraft.text}
-                                /* As tall as its words (2026-12-27): two rows cut a three-line principle as it opened. */
-                                ref={node => { if (node) { node.style.height = 'auto'; node.style.height = `${node.scrollHeight}px`; } }}
-                                rows={1}
-                                autoFocus
-                                onChange={(e) =>
-                                  setPDraft({ id: pr.id, text: e.target.value, over: pDraft.over })
-                                }
-                                onKeyDown={(e) => {
-                                  if (e.key === "Escape") {
-                                    e.preventDefault();
-                                    setPDraft(null);
-                                  }
-                                }}
-                              />
-                              {/* ONE QUIET LINE, THEIRS TO FILL OR LEAVE (phase 4):
-                                  what these words win over. Never required,
-                                  never checked, never filled by WAKA. */}
-                              <input type="text" className="jar-ground-edit jar-principle-over" data-principle-over="1" maxLength={PRINCIPLE_OVER_MAX}
-                                aria-label={say("principleOverAsk")} placeholder={say("principleOverAsk")} value={pDraft.over} autoComplete="off"
-                                onChange={(e) => setPDraft({ id: pr.id, text: pDraft.text, over: e.target.value })}
-                                onKeyDown={(e) => {
-                                  if (e.key === "Escape") { e.preventDefault(); setPDraft(null); }
-                                  else if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); savePrinciple(); }
-                                }} />
-                              {/* ONE ROW, AND THE WAY OUT OF THE SENTENCE IS IN IT
-                                  (founder, 2026-12-26, of this card: "very
-                                  very ugly"). Fixing the words and saying the
-                                  sentence is not theirs are the same door:
-                                  the pencil. So "Not really" (a sentence the
-                                  system wrote) and "Remove" (one they wrote)
-                                  stand here, at the row's far end, instead of
-                                  as a third grey link under every open card. */}
-                              <span className="jar-ask jar-principle-actions">
-                                {pGoing === pr.id ? <>
-                                  {/* ASKED IN PLACE: the question, Cancel,
-                                      then the verb (the one destructive
-                                      pattern for what cannot be undone). */}
-                                  <span className="jar-principle-ask">{say("worldPrincipleRemoveQuestion")}</span>
-                                  <button type="button" className="jar-principle-quiet" onClick={() => setPGoing(null)}>
-                                    {say("worldCancel")}
-                                  </button>
-                                  <button type="button" disabled={pBusy} onClick={() => removePrinciple(pr.id)}>
-                                    {pBusy ? say("worldWithdrawing") : say("worldYesWithdrawIt")}
-                                  </button>
-                                </> : <>
-                                <button type="button" disabled={pBusy} onClick={savePrinciple}>
-                                  {pBusy ? say("worldSaving") : say("worldSave")}
-                                </button>
-                                <button type="button" className="jar-principle-quiet" onClick={() => setPDraft(null)}>
-                                  {say("worldLeaveIt")}
-                                </button>
-                                {/* WHOSE SENTENCE IT IS DECIDES WHICH WAY OUT
-                                    IT HAS (2026-08-26): you ANSWER what the
-                                    machine claims (`origin: minted`, a
-                                    counted stance, and fading never deletes),
-                                    and you WITHDRAW what you said yourself
-                                    (`declared`). Never both on one sentence. */}
-                                {pr.origin === "minted" ? !pr.disputeId ? (
-                                  <button type="button" disabled={pBusy} className="jar-principle-quiet jar-principle-disagree"
-                                    onClick={() => { setPDraft(null); disputeThisPrinciple(pr.id, undefined, pr.statementRevision); }}>
-                                    {say("worldNotMine")}
-                                  </button>
-                                ) : null : (
-                                  <button type="button" className="jar-principle-quiet jar-principle-disagree" onClick={() => setPGoing(pr.id)}>
-                                    {say("worldWithdraw")}
-                                  </button>
-                                )}
-                                </>}
-                              </span>
-                            </>
-                          ) : (
-                            <button
-                              type="button"
-                              className={
-                                pr.state === "contested"
-                                  ? "jar-values-value jar-values-value--contested"
-                                  : "jar-values-value"
-                              }
-                              aria-expanded={pick === pr.id}
-                              onClick={() => {
-                                const selected=pick===pr.id?null:pr.id;setPick(selected);
-                                viewNavigation.write({...EMPTY_VIEW,wallId:atWall.kind==='agent'?atWall.id:null,section:'sky',principleId:selected});
-                              }}
-                            >
-                              {pr.statement}
-                            </button>
-                          )}
-                          {/* WHAT THEY SAID IT WINS OVER, in their words, under
-                              their sentence. Only theirs: a grounded option
-                              is already in the sentence WAKA wrote. */}
-                          {pr.chosenOverByOwner && pr.chosenOver && pick === pr.id && pDraft?.id !== pr.id
-                            ? <span className="jar-principle-over" data-principle-over-line="1">{formatMessage(locale, "principleOverLine", { option: pr.chosenOver })}</span> : null}
-                          {pr.state === "contested" ? (
-                            /* An unarbitrated conflict, one layer up — the
-                               same truth #307 gave signals: the record holds
-                               a dispute, so the page must not read settled.
-                               Rank decides meanwhile; your verbs settle it. */
-                            <span className="jar-principle-verdict">
-                              <span className="jar-values-sub">{say(pr.disputeId ? "worldPrincipleDisputed" : "worldValueContested")}</span>
-                              {pr.disputeId ? <button type="button" className="jar-principle-restore" disabled={pBusy}
-                                onClick={() => disputeThisPrinciple(pr.id, pr.disputeId!)}>
-                                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-                                  <path d="M8 6 4 10l4 4M4 10h10a5 5 0 0 1 0 10" />
-                                </svg>
-                                {say("worldPrincipleKeep")}
-                              </button> : null}
-                            </span>
-                          ) : pick !== pr.id || pDraft ? null : pr.state === "aspirational" && !pr.unsupported ? (
-                            /* The one distinction worth carrying up here:
-                               declared-but-not-yet-demonstrated is a
-                               different claim from earned, and the canon
-                               already has the word for it. */
-                            <p className="jar-values-sub" data-state-of>{say("worldAspirational")}</p>
-                          ) : pr.locked ? (
-                            /* Your words, not the machine's — the same quiet
-                               mark the board gives a sentence the person took
-                               into their own hand. */
-                            <p className="jar-values-sub" data-state-of>{say("worldWrittenByHand")}</p>
-                          ) : null}
-                          {/* ONE QUIET WORD, UNDER THE SENTENCE (phase 5): there
-                              only for a student whose cohort has the door,
-                              on their own wall. Out: the press asks first,
-                              in the row below. In: one press takes it out,
-                              at once. A line of its own, so the row of
-                              verbs under it stays one row. */}
-                          {pick === pr.id && !pDraft && pPutting !== pr.id && atWall.kind === "self" && principleCohort.available && !offline && pr.state !== "contested" && pr.statementRevision ? (
-                            principleCohort.isIn(pr.id)
-                              ? <button type="button" className="jar-values-sub jar-principle-cohort" data-principle-cohort="out" disabled={pBusy} onClick={() => {
-                                  setPBusy(true);
-                                  void principleCohort.takeOut(pr.id).then((went) => { if (!went) setCharSay(say("worldNotSaved")); }).finally(() => setPBusy(false));
-                                }}>{say("principleCohortOut")}</button>
-                              : <button type="button" className="jar-values-sub jar-principle-cohort" data-principle-cohort="in" disabled={pBusy} onClick={() => setPPutting(pr.id)}>{say("principleCohortPut")}</button>
-                          ) : null}
-                          {/* WHO CHOSE THE SAME WAY (phase 6): under a principle of
-                              mine that is in the cohort, the few classmates whose
-                              own shared principle chooses the same way, each by
-                              name in their own light. Names, never a count;
-                              nothing at all when nobody. */}
-                          {pick === pr.id && !pDraft && atWall.kind === "self" && principleCohort.sameWay(pr.id).length ? (
-                            <div className="jar-values-sub jar-principle-same" data-principle-same-way="1">
-                              <span>{say("principleSameWay")}</span>
-                              <ul className="waka-who-else">
-                                {principleCohort.sameWay(pr.id).map((person) => (
-                                  <li key={person.profileId} className="waka-who-else-name" lang={textLang(person.name)} style={{ ["--who-hue" as string]: String(person.hue) }}>{person.name}</li>
-                                ))}
-                              </ul>
-                            </div>
-                          ) : null}
-                          {pr.unsupported ? <p className="jar-values-sub">{say("worldPrincipleSupportChanged")}</p> : null}
-                          {!pr.unsupported && pr.supportChanged ? <p className="jar-values-sub">{say("worldPrincipleSupportUnconfirmed")}</p> : null}
-                          {/* THE VERBS, under the sentence they are about.
-                              Order is by consequence: correcting is
-                              harmless, moving is reversible, disputing is
-                              a stance the machine will read, and removing
-                              is last and asks. */}
-                          {/* THE ROOTS, one layer down. From here the
-                              world's existing path continues: each of
-                              these is a pattern, and pressing a pattern
-                              in the grounds band opens the memories under
-                              IT. Four layers, reachable in hops, with no
-                              second picture of the place. */}
-                          {/* OPEN IS OPEN (founder, 2026-12-26, of this card:
-                              "very very ugly"; and the same day, every
-                              control must earn its place). What a principle
-                              rests on used to wait behind a second press,
-                              "See why", one more grey link in the row.
-                              Opening the sentence is already asking why, so
-                              the saves under it are simply there. */}
-                          {pick === pr.id && !pDraft && pr.citedSignals.length > 0 ? (
-                            <PrincipleEvidence row={pr} locale={locale} onOpenSave={openPrincipleSave} cardFor={principleSaveCard} />
-                          ) : null}
-                          {pick === pr.id && !pDraft ? (
-                            <div className="jar-ask jar-principle-actions">
-                              {/* PUTTING IT IN THE COHORT IS ASKED IN PLACE, FOR
-                                  THIS SENTENCE (phase 5): what will be seen
-                                  and by whom, Cancel, then the verb. While it
-                                  is asked the row holds nothing else. */}
-                              {pPutting === pr.id ? <>
-                                <span className="jar-principle-ask" data-principle-cohort-ask="1">{say("principleCohortAsk")}</span>
-                                <button type="button" className="jar-principle-quiet" onClick={() => setPPutting(null)}>{say("worldCancel")}</button>
-                                <button type="button" disabled={pBusy} data-principle-cohort="yes" onClick={() => {
-                                  setPBusy(true);
-                                  void principleCohort.putIn(pr.id, pr.statementRevision ?? "", locale)
-                                    .then((went) => { if (went) setPPutting(null); else setCharSay(say("worldNotSaved")); })
-                                    .finally(() => setPBusy(false));
-                                }}>{say("worldSharePrinciple")}</button>
-                              </> : <>
-                              {atWall.kind === "agent" && storageScope && !offline ? (
-                                <button type="button" onClick={() => viewNavigation.write({...EMPTY_VIEW, wallId:atWall.id, section:"sky", principleId:pr.id, sharePrinciple:true})}>
-                                  {say("worldSharePrinciple")}
-                                </button>
-                              ) : null}
-                              {storageScope&&!offline?<button type="button" onClick={()=>chatOn({},pr.id)}>{say('worldBarChat')}</button>:null}
-                              {/* THE TOOLS END THE SAME ROW (founder,
-                                  2026-12-26: the pencil floated on a line of
-                                  its own under a divider). Words on the
-                                  left, what the person says about the
-                                  sentence; marks on the right, what they do
-                                  to it. One row, two registers (Law 11). */}
-                              <span className="jar-principle-tools">
-                              <button
-                                type="button"
-                                className="jar-principle-edit"
-                                aria-label={say("worldPrincipleEdit")}
-                                title={say("worldPrincipleEdit")}
-                                onClick={() => { setPGoing(null); setPDraft({ id: pr.id, text: pr.statement, over: pr.chosenOverByOwner ? pr.chosenOver ?? "" : "" }); }}
-                              >
-                                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-                                  <path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15v5Z" />
-                                </svg>
-                              </button>
-                              {/* NOTHING TO RANK AGAINST (design audit,
-                                  2026-12-06, Law 4). With one principle both
-                                  arrows stood greyed, controls that can never
-                                  do anything; they come with the second. */}
-                              {ranked.length > 1 ? <>
-                              <button type="button" className="jar-principle-move"
-                                aria-label={say("worldMattersMore")} title={say("worldMattersMore")}
-                                disabled={pBusy || i === 0} onClick={() => movePrinciple(pr.id, -1)}>
-                                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-                                  <path d="M12 19V5m-6 6 6-6 6 6" />
-                                </svg>
-                              </button>
-                              <button type="button" className="jar-principle-move"
-                                aria-label={say("worldMattersLess")} title={say("worldMattersLess")}
-                                disabled={pBusy || i === ranked.length - 1} onClick={() => movePrinciple(pr.id, 1)}>
-                                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-                                  <path d="M12 5v14m-6-6 6 6 6-6" />
-                                </svg>
-                              </button>
-                              </> : null}
-                              </span>
-                              </>}
-                            </div>
-                          ) : null}
-                        </li>
-                      ))}
-                    </ul>
-                      </>
-                    ) : !here && w.kind === "agent" ? (
+                    {!here && w.kind === "agent" ? (
                       <>
                         <p className="jar-values-lead">
                           {formatMessage(locale, "worldValuesLeadOther", { name: w.name })}
@@ -11053,7 +10975,13 @@ const RETRY_READ_LIMIT_MS = 20_000;
           {!(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && companionPrompt === 'principles' ? (
             <div className="jar-char-bubble" data-invites="star" data-jar-chrome="1" data-jar-interactive="1">
               <span className="jar-char-bubble-body">
-                <span className="jar-char-bubble-reading" role="status"><BreathWords text={ownPrinciple} /></span>
+                <span ref={principleLine} className="jar-char-bubble-reading" role="status" data-opens={ownPrincipleSaves.length ? '' : undefined}><BreathWords text={ownPrinciple} /></span>
+                {/* IT OPENS AS EVERY LINE DOES (2026-12-28): the small mark,
+                    and the saves it rests on under it. The sentence alone,
+                    with only the star across the screen to go to, said
+                    nothing about itself being pressable, because it was not. */}
+                {ownPrincipleSaves.length ? <BubbleMore open={principleOpens.open} onToggle={principleOpens.toggle} locale={locale} /> : null}
+                {principleOpens.open ? <GroundSaves saves={ownPrincipleSaves} locale={locale} onOpen={openGroundSave} whole /> : null}
               </span>
             </div>
           ) : null}
@@ -12733,7 +12661,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       {storageScope&&viewNavigation.view?.principleId&&viewNavigation.view.sharePrinciple?<PrincipleShare
         key={`${conversationScope?.accountId}:${conversationScope?.profileId}:${viewNavigation.view.principleId}`} scope={conversationScope ?? storageScope}
         id={viewNavigation.view.principleId} name={conversationProfile?.name??''} locale={locale} onClose={viewNavigation.closeShare}
-        onChoose={id=>viewNavigation.write({...EMPTY_VIEW,wallId:viewNavigation.view?.wallId??null,section:'sky',principleId:id,sharePrinciple:true},{replace:true})}/>:null}
+        onChoose={id=>viewNavigation.write({...EMPTY_VIEW,wallId:viewNavigation.view?.wallId??null,principleId:id,sharePrinciple:true},{replace:true})}/>:null}
       {thingShare ? (
         <ShareSheet target={thingShare} locale={locale} onClose={() => setThingShare(null)} />
       ) : null}
@@ -12824,12 +12752,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
         newSaveLabel={say('worldDockSaves')}
         onAnswered={reloadPrinciples} onOpenSave={openPrincipleSave} saveCard={principleSaveCard}
         onClose={closePage} gesture={principlesCrossing ? null : viewNavigation.href}
-        /* Opening one REPLACES the overlay rather than stacking on it: the
-           principle's own surface is the next thing to read, not a sheet on
-           top of a sheet, and `closeOpen` would otherwise have to know which
-           of two things it was closing. */
-        onOpen={id=>viewNavigation.write({...EMPTY_VIEW,wallId:atWall.kind==='agent'?atWall.id:null,section:'sky',principleId:id})}
-        onShare={atWall.kind === "agent" ? id => viewNavigation.write({...EMPTY_VIEW, wallId:atWall.id, section:"sky", principleId:id, sharePrinciple:true}) : undefined}
+        /* A card opens in place, so its address replaces the page's: "<" is
+           one press home from either. */
+        openId={pick} editing={pDraft?.id ?? null} edit={editPrinciple} under={underPrinciple} latest={principlesRead ? principleRows : null}
+        onOpen={id=>viewNavigation.write({...EMPTY_VIEW,wallId:atWall.kind==='agent'?atWall.id:null,...(id?{principleId:id}:{open:'principles' as const})},{replace:true})}
+        onShare={atWall.kind === "agent" ? id => viewNavigation.write({...EMPTY_VIEW, wallId:atWall.id, principleId:id, sharePrinciple:true}) : undefined}
         crossing={principlesCrossing}
         /* Home, the world takes the creature back in the rest pose the walk
            ended on and lets its idle come back (`SimApi.settleIn`), rather

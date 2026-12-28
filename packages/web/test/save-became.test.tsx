@@ -6,15 +6,16 @@
  * and the readings the save feeds were gone once the bubble faded: an opened
  * save was only its own words. Here a save is opened from the archive and
  * the earlier save it connects with (as that save, under the one line why;
- * founder, 2026-12-26, the reaction's own line is no longer said), another
- * close save and two readings are read under the words; pressing either
- * save opens it in place; with nothing to show, nothing (no heading over an
- * empty space) is drawn.
+ * founder, 2026-12-26, the reaction's own line is no longer said) and the
+ * other close ones are read under the words, every one the same card
+ * (2026-12-28: they were a card, raw text and two readings nobody could
+ * press); pressing one opens it in place; with nothing to show, nothing (no
+ * heading over an empty space) is drawn.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6). `lib/data` is where the archive's rows
  * enter it (see `one-note.test.tsx` for why that and not `lib/api`). In
- * `lib/api` only the three reads this part makes are swapped
- * (`fetchSaveReaction`, `fetchSaveThemes`, `fetchCloseSaves`): they are HTTP,
+ * `lib/api` only the two reads this part makes are swapped
+ * (`fetchSaveReaction`, `fetchCloseSaves`): they are HTTP,
  * and what is under test is what the note draws from their answers. The rest
  * of `lib/api` is spread through. `helpers/archive` plays `Home`'s part,
  * mounting the archive inside the real recorder provider as `Home` does.
@@ -31,13 +32,12 @@ const rows = vi.hoisted(() => {
   return { cabin: row("cabin", "A cabin built alone over three summers", 0), bakery: row("bakery", "The bakery that remembers every regular", 60), boat: row("boat", "A boat planked by one man", 90) };
 });
 const reads = vi.hoisted(() => ({
-  reaction: vi.fn(), themes: vi.fn(), close: vi.fn(),
+  reaction: vi.fn(), close: vi.fn(),
 }));
 
 vi.mock("../src/lib/api", async (importOriginal) => ({
   ...await importOriginal<typeof import("../src/lib/api")>(),
   fetchSaveReaction: (...args: unknown[]) => reads.reaction(...args),
-  fetchSaveThemes: (...args: unknown[]) => reads.themes(...args),
   fetchCloseSaves: (...args: unknown[]) => reads.close(...args),
 }));
 vi.mock("../src/lib/data", async (importOriginal) => ({
@@ -52,7 +52,7 @@ vi.mock("../src/lib/data", async (importOriginal) => ({
 let host: HTMLDivElement, root: Root, closeToBakery = true;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  reads.reaction.mockReset(); reads.themes.mockReset(); reads.close.mockReset();
+  reads.reaction.mockReset(); reads.close.mockReset();
   /* The cabin is close to the bakery; the bakery to nothing. */
   reads.close.mockImplementation(async (id: string) => (id === "cabin" && closeToBakery ? [BAKERY, { id: "boat", words: rows.boat.preview, photoId: null, savedAt: "2026-08-04T19:30:00Z" }] : []));
   closeToBakery = true;
@@ -67,70 +67,71 @@ const linked = (why: string) => ({ phase: "ready", outcome: "link_with_why", lin
 const turns = async (n = 12) => { for (let i = 0; i < n; i += 1) await act(async () => { await Promise.resolve(); }); };
 const became = () => host.querySelector(".waka-became");
 
-async function open(lead: string): Promise<void> {
-  await act(async () => root.render(<Archive locale="en-US" title="Saved" onBack={vi.fn()} />));
+async function open(lead: string, address: Partial<Parameters<typeof Archive>[0]> = {}): Promise<void> {
+  await act(async () => root.render(<Archive locale="en-US" title="Saved" onBack={vi.fn()} {...address} />));
   await turns();
   const row = [...host.querySelectorAll<HTMLButtonElement>(".waka-list-row")].find(item => item.textContent?.includes(lead))!;
   await act(async () => row.click());
   await turns();
 }
 
-it("shows the earlier save under its one line, the other save it is close to and the readings it feeds, lit by state", async () => {
+it("shows the earlier save under its one line and the other save it is close to, each the same card, and nothing that cannot be pressed", async () => {
   reads.reaction.mockResolvedValue(linked("A cabin by one pair of hands, a bakery that remembers by name."));
-  reads.themes.mockResolvedValue([
-    { id: "s1", statement: "Wants a life with fewer, longer projects", state: "active" },
-    { id: "s2", statement: "Drawn to work done by hand", state: "emerging" },
-  ]);
   await open("A cabin");
   expect(became()?.querySelector("[data-line]")?.textContent).toBe("A cabin by one pair of hands, a bakery that remembers by name.");
-  const earlier = became()!.querySelector<HTMLButtonElement>("button[data-linked-save]")!;
-  expect(earlier.className, "not drawn as the saves list draws a save").toContain("waka-list-row");
-  expect(earlier.querySelector(".waka-list-lead")?.textContent).toBe(rows.bakery.preview);
-  expect([...became()!.querySelectorAll("button.waka-became-save")].map(item => item.textContent), "the linked save was listed a second time").toEqual([rows.boat.preview]);
-  const themes = [...(became()?.querySelectorAll(".waka-became-theme") ?? [])];
-  expect(themes.map(item => [item.textContent, item.className])).toEqual([
-    ["Wants a life with fewer, longer projects", "waka-became-theme waka-became-theme--active"],
-    ["Drawn to work done by hand", "waka-became-theme waka-became-theme--emerging"],
-  ]);
-  expect([...became()!.querySelectorAll(".waka-became-part")].map(item => item.textContent).join(" "), "a state is light, never a word or a count").not.toMatch(/\d|active|emerging/i);
+  const cards = [...became()!.querySelectorAll<HTMLButtonElement>("button[data-linked-save]")];
+  expect(cards.map(card => card.querySelector(".waka-list-lead")?.textContent), "a save was left out, or listed twice").toEqual([rows.bakery.preview, rows.boat.preview]);
+  for (const card of cards) expect(card.className, "not drawn as the saves list draws a save").toContain("waka-list-row");
+  expect(became()!.querySelector(".waka-became-part")?.contains(cards[0]!), "the one with its line stands under that line").toBe(false);
+  expect(became()!.querySelector(".waka-became-part .waka-became-what")?.textContent).toBe("Similar");
 
   /* The earlier save opens in place. */
   reads.reaction.mockResolvedValue({ phase: "none" });
-  reads.themes.mockResolvedValue([]);
-  await act(async () => earlier.click());
+  await act(async () => cards[0]!.click());
   await turns();
+  expect(host.querySelector<HTMLTextAreaElement>(".waka-note-page")?.value).toBe(rows.bakery.preview);
+});
+
+/* Seen in a browser, 2026-12-28: the second save flashed and the list came
+   back. The first one, losing its place, asked for its own close while the
+   address still named it, and that stepped back over the press. */
+it("opening the save it connects with asks for that address alone, never for a close of the first", async () => {
+  reads.reaction.mockResolvedValue(linked("Made slowly."));
+  const told = vi.fn();
+  await open("A cabin", { noteAddress: "cabin", onNoteAddress: told });
+  told.mockClear();
+  await act(async () => became()!.querySelector<HTMLButtonElement>("button[data-linked-save]")!.click());
+  await turns();
+  expect(told.mock.calls).toEqual([["open", "bakery"]]);
   expect(host.querySelector<HTMLTextAreaElement>(".waka-note-page")?.value).toBe(rows.bakery.preview);
 });
 
 it("draws nothing when a save has no line, no close save and feeds nothing", async () => {
   closeToBakery = false;
   reads.reaction.mockResolvedValue({ phase: "none" });
-  reads.themes.mockResolvedValue([]);
   await open("A cabin");
   expect(host.querySelector(".waka-note-page")).not.toBeNull();
   expect(became(), "a heading over an empty space").toBeNull();
 });
 
-it("shows the nearest earlier save alone when no line stood, and nothing for a save with nothing like it", async () => {
+it("shows an earlier save with no line among the close ones, under the word that says what they are, and nothing for a save with nothing like it", async () => {
   closeToBakery = false;
   reads.reaction.mockResolvedValue({ phase: "none", outcome: "link_only", link: { save: BAKERY, why: null } });
-  reads.themes.mockResolvedValue([]);
   await open("A cabin");
   expect(became()?.querySelector("[data-line]"), "a line with no line to say").toBeNull();
   expect(became()?.querySelector("[data-linked-save]")?.getAttribute("data-linked-save")).toBe("bakery");
+  expect(became()?.querySelector(".waka-became-part [data-linked-save]"), "a card with nothing to say why it is there").not.toBeNull();
 });
 
 it("says nothing under a save that was the first of its kind, long after", async () => {
   closeToBakery = false;
   reads.reaction.mockResolvedValue({ phase: "none", outcome: "first_of_kind", link: null });
-  reads.themes.mockResolvedValue([]);
   await open("A cabin");
   expect(became()).toBeNull();
 });
 
 it("keeps a close save from leaving unsaved words behind", async () => {
   reads.reaction.mockResolvedValue(linked("Made slowly."));
-  reads.themes.mockResolvedValue([]);
   await open("A cabin");
   const page = host.querySelector<HTMLTextAreaElement>(".waka-note-page")!;
   await act(async () => {
@@ -138,6 +139,5 @@ it("keeps a close save from leaving unsaved words behind", async () => {
     page.dispatchEvent(new Event("input", { bubbles: true }));
   });
   expect(became()?.querySelector("button"), "a press that would drop the edit").toBeNull();
-  expect(became()?.querySelector("[data-linked-save] .waka-list-lead")?.textContent).toBe(rows.bakery.preview);
-  expect(became()?.querySelector(".waka-became-save")?.textContent).toBe(rows.boat.preview);
+  expect([...became()!.querySelectorAll("[data-linked-save] .waka-list-lead")].map(item => item.textContent)).toEqual([rows.bakery.preview, rows.boat.preview]);
 });

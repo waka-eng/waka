@@ -27,6 +27,11 @@ it("sends each old address to the saves sheet", () => {
   expect(todaysAddress("/", "?find=1&at=1700000000000", "#x")).toBe("/?open=saves&at=1700000000000#x");
 });
 
+it("sends the sky's old address, a second list of the same principles, to the Principles page", () => {
+  expect(todaysAddress("/", "?view=sky")).toBe("/?open=principles");
+  expect(todaysAddress("/", "?view=sky&profile=agent-1", "#x")).toBe("/?open=principles&profile=agent-1#x");
+});
+
 it("the new address is read as the saves sheet with that save open", () => {
   const next = new URL(todaysAddress("/", `?inspiration=${ID}`)!, "https://waka.test");
   const view = readViewLocation(next.pathname, next.search);
@@ -37,7 +42,7 @@ it("the new address is read as the saves sheet with that save open", () => {
 
 it("leaves alone what the saves sheet cannot show, and every address of today", () => {
   for (const [path, search] of [
-    ["/", ""], ["/", "?open=saves"], ["/", `?open=saves&note=${ID}`], ["/", "?view=sky"], ["/", "?view=top"],
+    ["/", ""], ["/", "?open=saves"], ["/", `?open=saves&note=${ID}`], ["/", "?view=top"],
     ["/", `?inspiration=${ID}&reflection=open`], ["/", `?inspiration=${ID}&member=${ID}`], ["/", "?inspiration=<script>"],
     [`/w/${ID}`, `?inspiration=${ID}`], ["/days", ""], ["/week", "?find=1"], ["/", "?find=0"],
   ] as const) expect(todaysAddress(path, search), path + search).toBeNull();

@@ -397,13 +397,6 @@ export async function answerInWords(id: string, question: string, answer: string
   await postJson(apiPath(`/inspirations/${encodeURIComponent(id)}/reflections${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), { question, answer }, "Failed to keep the answer");
 }
 
-/** What a save feeds: the live readings that cite it, active first, three at
-    most (journeys audit, item 7). Their state is drawn in light, never named. */
-export type SaveTheme = { id: string; statement: string; state: "emerging" | "active" };
-export async function fetchSaveThemes(id: string, options: ProfileScoped = {}, signal?: AbortSignal): Promise<SaveTheme[]> {
-  return (await getJson<{ themes: SaveTheme[] }>(apiPath(`/inspirations/${encodeURIComponent(id)}/themes${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), "Failed to read what this save feeds", signal)).themes ?? [];
-}
-
 /** A line that landed after the person moved on: the newest not yet said
     (founder, 2026-11-28). `text` is the save's own words, maybe empty. */
 export type UnsaidReaction = { inspirationId: string; text: string; link?: SaveLink | null; thought?: string; asks?: string[]; ask?: SaveReactionAsk | null; own?: OwnShown };
