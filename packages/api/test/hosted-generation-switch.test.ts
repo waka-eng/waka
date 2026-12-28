@@ -49,9 +49,9 @@ it('keeps the two hosted profiles exclusive, including linked secrets', () => {
   expect(profile.WAKA_AUDIO_PROVIDER).toBe('openrouter');
   expect(profile).toMatchObject({
     WAKA_GENERATION_PROVIDER: 'anthropic',
-    WAKA_MODEL_SYNTHESIZE: 'claude-opus-5-5',
-    WAKA_MODEL_TOP_OF_MIND_REVIEW: 'claude-sonnet-5-5',
-    WAKA_MODEL_PRINCIPLES: 'claude-sonnet-5-5',
+    WAKA_MODEL_SYNTHESIZE: 'claude-opus-5-6',
+    WAKA_MODEL_TOP_OF_MIND_REVIEW: 'claude-sonnet-5-6',
+    WAKA_MODEL_PRINCIPLES: 'claude-sonnet-5-6',
     WAKA_MODEL_CHAT: 'claude-haiku-5-5',
     WAKA_MODEL_EXTRACT: 'claude-haiku-5-5',
     WAKA_MODEL_SUPPORT: 'claude-haiku-5-5',

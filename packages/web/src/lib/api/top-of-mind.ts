@@ -104,6 +104,8 @@ export interface ApiTopOfMind {
   supportChanged?: boolean;
   generationRevision?: string;
   profileId?: string;
+  /** Present only while the server keeps which lines were seen and opened. */
+  lineReports?: boolean;
 }
 
 export type ApiTopOfMindStatus = "live" | "superseded";
@@ -265,6 +267,14 @@ export async function releaseTopOfMindEntry(
     "Failed to hand this line back",
   );
   return body.entry;
+}
+
+/**
+ * POST /top-of-mind/entries/:entryId/met: this line was on screen, or was
+ * opened. Nothing waits for it and nothing shows it (`lib/line-met.ts`).
+ */
+export async function reportLineMet(entryId: string, act: "seen" | "opened"): Promise<void> {
+  await postJson(apiPath(`/top-of-mind/entries/${encodeURIComponent(entryId)}/met`), { act }, "Failed to note this line");
 }
 
 /** POST /top-of-mind/entries/:entryId/restore */

@@ -12,7 +12,7 @@
  *
  * A quote sits on the mark's origin row: only the student who marked it reads
  * it, and it goes when their save goes. Taking the recording down takes every
- * quote made from it.
+ * quote made from it. A transcript in place of the sound: `talk-transcript.ts`.
  */
 import { randomUUID } from 'node:crypto';
 import { GetObjectCommand, HeadObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
@@ -32,8 +32,8 @@ type Db = ReturnType<typeof getDb>;
 export const TALK_BYTES_PER_SECOND = 32_000;
 export const TALK_HEADER_BYTES = 44;
 export const TALK_MAX_SECONDS = 3 * 60 * 60;
-/** The sound itself goes after this, by the ordinary object sweep. */
-const TALK_KEPT_MS = 7 * 24 * 60 * 60 * 1000;
+/** The sound itself goes after this, by the ordinary object sweep; a transcript by `sweepTalkTranscripts`. */
+export const TALK_KEPT_MS = 7 * 24 * 60 * 60 * 1000;
 const TICKET_SECONDS = 60 * 60;
 /** How far either side of a mark its words reach (plan F3). */
 const REACH_SECONDS = 15;
@@ -121,7 +121,7 @@ export async function askTalkRecording(db: Db, store: TalkStore, input: { groupI
 /** The upload finished: true when every promised byte is there. Then the students whose marks wait. */
 export async function talkRecordingArrived(db: Db, store: TalkStore, input: { groupId: string; momentId: string }): Promise<string[] | null> {
   const [recording] = await db.select().from(talkRecordings).where(and(eq(talkRecordings.groupMomentId, input.momentId), eq(talkRecordings.groupId, input.groupId)));
-  if (!recording || await store.size(recording.key) !== talkSize(recording.seconds)) return null;
+  if (recording?.source !== 'sound' || await store.size(recording.key) !== talkSize(recording.seconds)) return null;
   await db.update(talkRecordings).set({ arrivedAt: new Date() }).where(and(eq(talkRecordings.groupMomentId, input.momentId), eq(talkRecordings.key, recording.key)));
   await db.update(groupMoments).set({ transcriptStatus: 'done' }).where(eq(groupMoments.id, input.momentId));
   const rows = await db.selectDistinct({ profileId: notes.profileId }).from(notes)
@@ -132,7 +132,7 @@ export async function talkRecordingArrived(db: Db, store: TalkStore, input: { gr
 }
 
 /** The speaker changed their mind, or it was the wrong file: the sound, the words heard and every quote go. */
-export async function takeDownTalkRecording(db: Db, input: { groupId: string; momentId: string }): Promise<void> {
+export async function takeDownTalkRecording(db: Pick<Db, 'transaction'>, input: { groupId: string; momentId: string }): Promise<void> {
   await db.transaction(async (tx) => {
     const [gone] = await tx.delete(talkRecordings).where(and(eq(talkRecordings.groupMomentId, input.momentId), eq(talkRecordings.groupId, input.groupId))).returning({ key: talkRecordings.key });
     if (!gone) return;
@@ -156,7 +156,7 @@ export async function talkRecordingIsIn(db: Db, momentId: string): Promise<boole
  */
 export async function quoteMarks(db: Db, deps: { store: TalkStore; hear: HearPassage }, input: { profileId: string; momentId: string }): Promise<number> {
   const [recording] = await db.select().from(talkRecordings).where(eq(talkRecordings.groupMomentId, input.momentId));
-  if (!recording?.arrivedAt) return 0;
+  if (!recording?.arrivedAt || recording.source !== 'sound') return 0;
   const marks = await db.select({ inspirationId: inspirationNoteOrigins.inspirationId, markedAt: inspirationNoteOrigins.markedAt }).from(inspirationNoteOrigins)
     .innerJoin(notes, and(eq(notes.profileId, inspirationNoteOrigins.profileId), eq(notes.id, inspirationNoteOrigins.noteId)))
     .where(and(eq(inspirationNoteOrigins.profileId, input.profileId), eq(notes.groupMomentId, input.momentId), isNull(inspirationNoteOrigins.quote)))

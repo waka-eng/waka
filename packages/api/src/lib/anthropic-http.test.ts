@@ -8,7 +8,7 @@ import {describeImage} from './image-description.js';
 import {getDefaultModelProvider, MODEL_DECLINED, setDefaultModelProviderForTests} from './model-provider.js';
 
 const HAIKU = 'claude-haiku-5-5';
-const SONNET = 'claude-sonnet-5-5';
+const SONNET = 'claude-sonnet-5-6';
 const fetchFn = vi.fn<typeof fetch>();
 const mockMessage = (payload: unknown, patch: Record<string,unknown> = {}, model = HAIKU) => Response.json({
   type:'message',role:'assistant',model,stop_reason:'end_turn',
@@ -111,7 +111,7 @@ describe('the explicit Claude route',()=>{
     expect(fetchFn.mock.calls.every(([url])=>url==='https://api.anthropic.com/v1/messages')).toBe(true);
     const reviewBody=JSON.parse(String(fetchFn.mock.calls[0]![1]?.body));
     const compareBody=JSON.parse(String(fetchFn.mock.calls[1]![1]?.body));
-    expect(reviewBody).toMatchObject({model:SONNET,thinking:{type:'between_tools'},output_config:{effort:'low'}});
+    expect(reviewBody).toMatchObject({model:SONNET,thinking:{type:'adaptive'},output_config:{effort:'low'}});
     expect(compareBody).toMatchObject({model:HAIKU,thinking:{type:'adaptive'},max_tokens:1800,output_config:{effort:'low'}});
   });
 });

@@ -47,6 +47,8 @@ question; the ones only the founder can do are at the end.
 ## Only the founder can
 
 - Turn on `WAKA_COHORTS` and `WAKA_SHARED_PRINCIPLES`.
+- Put the sentence about lines shown and opened in the privacy policy, then turn
+  on `WAKA_LINE_LANDING` (`docs/what-lands.md`).
 - Try it on a real iPhone: the keyboard, a recording, the share sheet.
 - A Korean lawyer's reading of the legal pages.
 - The install link of the iPhone shortcut, from their own iCloud.
@@ -69,6 +71,13 @@ question; the ones only the founder can do are at the end.
   the table's check never allowed it, so the press ended in an error. Migration
   0139 allows it; a test presses the question through the real route and
   database.
+
+
+- 2026-12-28, item 1's leftover. A tab left open kept its old line until a
+  reload: coming back checked the line on screen again and never asked for a
+  newer one. Now thirty seconds or more away asks for the newest, and it may
+  take its place in the first three seconds back. After that nothing changes
+  under the reader, as before.
 - 2026-12-28, item 8 (finding people). Thirty made-up students now live the
   whole week through the real routes and database on every change
   (`cohort-rehearsal.db.test.ts`): join, five days of saves in and out of the
@@ -80,14 +89,23 @@ question; the ones only the founder can do are at the end.
   happened to ask again. Now those who stay are written another, once, when one
   of them looks (migration 0140). The switch and what it does are on one page:
   `docs/operations/the-week-runbook.md`. It stays off.
+- 2026-12-28, item 5 (what lands), first slice, in shadow
+  and behind `WAKA_LINE_LANDING`, which is off until the privacy policy says it.
+  Beside each new home line WAKA then records which line the person's own past reactions would have
+  put first (migration 0142). What people see is unchanged, and a test holds
+  it. The map of what is recorded, how the past is weighed, and the rule for
+  turning it on: `docs/what-lands.md`. Two reactions are kept nowhere today
+  and will be: the line was on screen, and it was opened. **Not known:** whether the
+  new order is any better. The weekly report says so when there is enough.
 - 2026-12-28, item 9 (the five-person test). The page for the day:
   `docs/operations/january-10.md`.
-
 - 2026-12-28, item 1's leftover. A tab left open kept its old line until a
   reload: coming back checked the line on screen again and never asked for a
   newer one. Now thirty seconds or more away asks for the newest, and it may
   take its place in the first three seconds back. After that nothing changes
   under the reader, as before.
+
+
 
 - 2026-12-28, item 4 (WAKA leads through the whole talk), first slice. Twelve
   invented talks of five turns were written out under the instruction as it was
@@ -98,6 +116,6 @@ question; the ones only the founder can do are at the end.
   passes. What was wrong: a short "응" was searched as a word, found none of
   their saves, and the writer was told to ask; the fifth turn lost the first
   message; nothing said which saves had been used; a no was argued with; a
-  goodbye had no rule. No model call was added and the rules are no longer
-  on average; a nod now also carries up to three saves it did not have. **Still to do:** the founders' marks on
+  goodbye had no rule. No model call was added and the instruction is about
+  the same length as before; a nod now also carries up to three saves it did not have. **Still to do:** the founders' marks on
   `docs/craft/five-turn-talks.md`, and ten real talks read after it is live.

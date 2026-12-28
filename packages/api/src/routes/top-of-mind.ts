@@ -43,6 +43,7 @@ import { validationDetails } from "../lib/validation.js";
 import { hiddenLineIds } from "../lib/hidden-lines.js";
 import { askForHiddenLineRewrite } from "../lib/hidden-line-rewrite.js";
 import { safeErrorDiagnostic } from "../lib/error-diagnostics.js";
+import { lineLandingAvailable, markHomeLine } from "../lib/line-landing.js";
 import { loadGroundSaves, type GroundSave } from "../lib/ground-saves.js";
 import { loadProfileTarget, resolveProfileScope } from "./signals.js";
 
@@ -95,6 +96,8 @@ const updateEntryBodySchema = z
       .max(MAX_ENTRY_BODY_LENGTH, `body must be <= ${MAX_ENTRY_BODY_LENGTH} characters`),
   })
   .strict();
+
+const metBodySchema = z.object({ act: z.enum(["seen", "opened"]) }).strict();
 
 // ---------------------------------------------------------------------------
 // Response shapes
@@ -520,7 +523,8 @@ export function createTopOfMindRoutes(
        key, an agent, a first visit or another profile, and never at the cost
        of the read. Awaited: the process may freeze once this responds. */
     const session = c.get("session");
-    if (topOfMind && session.profile.type === "human" && !session.keyScoped && !session.guest && scope.profileId === session.profile.id) {
+    const theirOwn = session.profile.type === "human" && !session.keyScoped && !session.guest && scope.profileId === session.profile.id;
+    if (topOfMind && theirOwn) {
       await (deps.askForRewrite ?? askForHiddenLineRewrite)(db, scope.profileId).catch((error: unknown) => {
         console.warn("[top-of-mind] rewrite of a hidden line not asked for", { profileId: scope.profileId, error: safeErrorDiagnostic(error) });
       });
@@ -528,7 +532,9 @@ export function createTopOfMindRoutes(
     // Null rather than an empty artifact: "nothing has been synthesized yet"
     // is a different state from "the synthesis found nothing to say", and a
     // reader deserves to be able to tell them apart.
-    return c.json({ topOfMind }, 200);
+    /* The page reports a line seen or opened only when it is told to: the
+       field is absent while `WAKA_LINE_LANDING` is off (docs/what-lands.md). */
+    return c.json({ topOfMind: topOfMind && theirOwn && lineLandingAvailable() ? { ...topOfMind, lineReports: true } : topOfMind }, 200);
   });
 
   routes.get("/versions", async (c) => {
@@ -690,6 +696,21 @@ export function createTopOfMindRoutes(
       return c.json({ entry }, 200);
     });
   };
+
+  /* THE LINE WAS ON SCREEN, OR WAS OPENED (docs/what-lands.md): the two
+     reactions nothing else keeps. Sent by the page after the line is up, so
+     opening home waits for nothing. The person's own session on their own
+     line only; anyone else is told nothing was kept. While
+     `WAKA_LINE_LANDING` is off the door is not there. */
+  routes.post("/entries/:entryId/met", async (c) => {
+    if (!lineLandingAvailable()) return c.json({ error: "Line reports are not available" }, 404);
+    const params = entryParamsSchema.safeParse(c.req.param());
+    const body = metBodySchema.safeParse(await c.req.json().catch(() => null));
+    if (!params.success || !body.success) return c.json({ error: "Invalid line report" }, 400);
+    const session = c.get("session");
+    if (session.profile.type !== "human" || session.keyScoped || session.guest) return c.json({ kept: false }, 200);
+    return c.json({ kept: await markHomeLine(getDatabase(), { profileId: session.profile.id, entryId: params.data.entryId, act: body.data.act }) }, 200);
+  });
 
   // Pin, dismiss, and restore are entry state rather than feedback: the
   // generator reads them on every pass, and carries them into the version it

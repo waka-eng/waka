@@ -17,6 +17,7 @@ import { GroundSaves, LineSaves, type GroundSaveCard } from '../components/Groun
 import { anyLit } from '../lib/lit-words';
 import { useLineOpen, useClearBelow } from '../lib/use-line-open';
 import { otherWords } from '../lib/other-words';
+import { useLineMet } from '../lib/line-met';
 import { LEAD_AWAY_MS, useHeldLead, useLeadGlow } from '../lib/held-lead';
 /**
  * WAKA — the world. Home, at `/`.
@@ -157,6 +158,8 @@ import { dictationAvailable, useDictation } from "../lib/use-dictation";
 import { useImageWords } from "../lib/use-image-words";
 import { bubbleStayMs, momentSettled, reactionLooks, savedMoment, type SavedMoment } from "../lib/kept-bubble";
 import { SavesMeet } from "../components/SavesMeet";
+import { PairToFind } from "../components/PairToFind";
+import { usePairToFind } from "../lib/pair-to-find";
 import { PrinciplesOverlay, PrinciplesAsterisk } from "../components/PrinciplesOverlay";
 import { useOpenClaimsLink } from "../lib/open-claims-link";
 import { InspirationReviewCard } from "../components/InspirationReviewCard";
@@ -1123,7 +1126,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /** A requested activity line or a short confirmation/error from an action. */
   const [charSay, setCharSayNow] = useState("");
   const charSayRef = useRef(charSay); charSayRef.current = charSay;
-  type CompanionPrompt = 'reading' | 'review' | 'principles';
+  type CompanionPrompt = 'reading' | 'review' | 'principles' | 'pair';
   const promptScope = `${storageScope?.accountId ?? ''}:${spaceKey(atWall)}`;
   const promptScopeRef = useRef(promptScope); promptScopeRef.current = promptScope;
   const [promptChoice, setPromptChoice] = useState<{ scope: string; kind: CompanionPrompt }>(() => ({ scope: promptScope, kind: 'reading' }));
@@ -1794,13 +1797,21 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const todaysPrinciple = otherWords(principles, [lead?.body, heldBody.current, hunch?.body,
     ...askedPrinciples.map(row => row.statement), ...(lead ? [] : claimQueue.map(claim => claim.statement))]);
   const ownPrinciple = todaysPrinciple?.statement ?? '';
+  const atNowView = !viewNavigation.view?.open && !viewNavigation.view?.conversationId &&
+    !viewNavigation.view?.compose && !viewNavigation.view?.sharePrinciple && !viewNavigation.view?.principleId;
   /* A DOT IS SOMETHING IT HAS TO SAY (founder, 2026-12-28: "1번이랑 2번
      똑같은데? 심지어 2로 넘어가려다 1로 돌아와"). The second line said what
      had been saved that day, and with nothing new it fell back to the first,
      which welled up again as if it were another. What was saved today is no
      thought, question or next step (Law 12), so that line is gone. */
+  /* THE LAST OF THEM IS A PAIR TO FIND, WHEN THERE IS ONE (founder,
+     2026-12-28; `components/PairToFind`): one a day, on their own wall, and
+     its dot goes while anything else is being said. */
+  const { game: pairGame, pick: pickPair, gone: pairGone } = usePairToFind(storageScope,
+    phase === 'ready' && atWall.kind === 'self' && !offline && !charSay && !reviewing && atNowView && (inspirations?.length ?? 0) > 2, atNowView || Boolean(viewNavigation.view?.note));
+  const pairAsks = Boolean(pairGame) && atWall.kind === 'self' && !charSay;
   const promptLines = useMemo<CompanionPrompt[]>(() => ['reading',
-    ...(canOfferReview ? ['review' as const] : []), ...(ownPrinciple ? ['principles' as const] : [])], [canOfferReview, ownPrinciple]);
+    ...(canOfferReview ? ['review' as const] : []), ...(ownPrinciple ? ['principles' as const] : []), ...(pairAsks ? ['pair' as const] : [])], [canOfferReview, ownPrinciple, pairAsks]);
   const companionPrompt = promptChoice.scope !== promptScope || !promptLines.includes(promptChoice.kind)
     ? 'reading' : promptChoice.kind;
   promptChoiceRef.current = { scope: promptScope, kind: companionPrompt };
@@ -2131,8 +2142,6 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      screen to walk. */
   /* One page: the list, and the list with one of its cards open. */
   const principlesOpen = viewNavigation.view?.open === 'principles' || pick !== null;
-  const atNowView = !viewNavigation.view?.open && !viewNavigation.view?.conversationId &&
-    !viewNavigation.view?.compose && !viewNavigation.view?.sharePrinciple && !viewNavigation.view?.principleId;
   // One deliberate cycle, with no timer advancing the invitation. Keep the
   // cursor synchronous so rapid taps cannot replay the same choice.
   /* "NOT QUITE" ON A READING (insight goal, phase 4). The answer goes in as
@@ -2336,7 +2345,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      wait starts again instead (a finger neither points nor focuses, so on a
      phone an opened line used to shut itself while it was read). */
   useEffect(() => {
-    if (companionPrompt === 'reading' || !atNowView || reviewing) return;
+    /* A pair to find is being remembered over: it waits as long as they do. */
+    if (companionPrompt === 'reading' || companionPrompt === 'pair' || !atNowView || reviewing) return;
     let timer = 0;
     const arm = () => {
       timer = window.setTimeout(() => {
@@ -7832,6 +7842,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
 
   const inspirationRemovedFromView = useCallback((serverId: string, visualId = serverId) => {
     sourceListMutationRef.current += 1;
+    pairGone(serverId);
     /* ONLY IF IT IS STILL THE ONE OPEN. A delete is a round trip, and a
        person who pressed delete on A and stepped to B before it landed was
        having B's panel closed under them by A's answer. */
@@ -8270,6 +8281,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const own = offline ? undefined : freshPrinciple();
     if (own) { passedOver.current.add(own.id); chatOn({}, own.id); } else openTalk(null); };
   const leadGlows = useLeadGlow(storageScope?.profileId ?? null, shownLead && !standingAsAgent ? shownLead.body : null, !leadAway);
+  const lineOpened = useLineMet(offline || standingAsAgent || !topOfMind?.lineReports ? null : storageScope?.profileId ?? null, shownLead, !leadAway);
   /** An early guess stands alone too; a press on it opens its saves in place (2026-12-27). */
   const openGroundSave = (id: string) => { const nav = viewNavigationRef.current;
     nav.write({ ...(nav.view ?? EMPTY_VIEW), open: 'saves', note: id, compose: false, conversationId: null }); };
@@ -10802,7 +10814,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                words they share lit. Not quite, Edit and
                                Share are rows of the ⋯ at the foot
                                (2026-12-28). */
-                            grounds={openedCards(shownLead.groundSaves)} onOpenGround={openGroundSave}
+                            grounds={openedCards(shownLead.groundSaves)} onOpenGround={openGroundSave} onOpened={lineOpened}
                             details={storageScope && !offline ? { profileId: storageScope.profileId, onMutation: beginReadingMutation,
                               onUpdated: () => verifyReadingRef.current(true) } : undefined}
                             /* `why`: the chat stands on the line AND the saves under it
@@ -10970,6 +10982,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 {principleOpens.open ? <LineSaves saves={ownPrincipleSaves} locale={locale} onOpen={openGroundSave} /> : null}
               </span>
             </div>
+          ) : null}
+          {!(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && companionPrompt === 'pair' && pairGame ? (
+            <PairToFind key={pairGame.pair.own.id} game={pairGame} onPick={pickPair} onAway={() => creatureSpeaks('reading')} locale={locale} makeWay={makeWay} onOpen={openGroundSave} chatDisabled={talking}
+              onChat={offline ? undefined : ask => { const { own, pair } = pairGame.pair;
+                chatOn({ ask: pair.why, turn: true, quote: own.words, inspirationId: own.id, asks: pairGame.pair.asks ?? undefined, say: ask,
+                  selection: { locale, text: own.words, source: { kind: 'inspiration', id: own.id, reaction: true } } }); }} />
           ) : null}
           {offeredShare && !standingAsAgent && memoryScope?.profileId === storageScope?.profileId && !mouthOpen && !turning ? (
             <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
