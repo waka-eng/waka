@@ -9143,8 +9143,11 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    page with neither it was a thin mark on the bare night that did not look
    like something to press. It is home's round door here, the same size on
    the same ground. Replaces "never a pill or a fill" (2026-12-06) where it
-   stands alone; beside a pill it is still the quiet mark. */
-.waka-bar-line > .waka-back:only-child:is(.waka-back, #waka-back) {
+   stands alone; beside a pill it is still the quiet mark. On the past chats
+   and on a line's page too (Law 3); here, not in chat.css, because the week
+   opens a line's page and never loads the chat's sheet. */
+.waka-bar-line > .waka-back:only-child:is(.waka-back, #waka-back),
+.chat-bar.chat-list-bar > .chat-back-now:is(.waka-back, #waka-back) {
   width: var(--bar-height); height: var(--bar-height); border-radius: 50%; background: var(--waka-raised); color: var(--ink);
 }
 }
