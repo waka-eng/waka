@@ -32,20 +32,46 @@ const due=async(f:Fixture)=>((await (await f.app.request('/api/inspiration-relev
 const read=async(f:Fixture)=>((await(await f.app.request(`/api/inspiration-relevance/${f.id}`)).json()) as {item:{sourceRevision:string;reviewVersion:number}}).item;
 const choose=(f:Fixture,input:Record<string,unknown>)=>f.app.request(`/api/inspiration-relevance/${f.id}`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(input)});
 const choice=async(f:Fixture,value='relevant')=>{const item=await read(f);return {requestId:randomUUID(),sourceRevision:item.sourceRevision,reviewVersion:item.reviewVersion,choice:value};};
-it('offers oldest due originals, holds fresh originals for thirty days, and creates no background work on reads',async()=>{
+const today=async(f:Fixture,limit=1)=>((await(await f.app.request(`/api/inspiration-relevance?limit=${limit}&today=${encodeURIComponent(new Date(Date.UTC(at.getUTCFullYear(),at.getUTCMonth(),at.getUTCDate())).toISOString())}`)).json()) as {items:Array<{id:string}>}).items.map(row=>row.id);
+it('offers only due originals of this person, holds fresh ones for thirty days, and creates no background work on reads',async()=>{
   const f=await fixture(),other=await fixture();
   const [older]=await t.sql`INSERT INTO inspirations(profile_id,text,created_at) VALUES (${f.profileId},'Older',${new Date(at.getTime()-60*86400000).toISOString()}) RETURNING id`;
   await t.sql`INSERT INTO inspirations(profile_id,text,created_at) VALUES (${f.profileId},'New',${at.toISOString()})`;
-  expect((await due(f)).map(x=>x.id)).toEqual([older.id,f.id]);expect((await due(f)).map(x=>x.id)).not.toContain(other.id);
+  expect((await due(f)).map(x=>x.id).sort()).toEqual([older.id,f.id].sort());expect((await due(f)).map(x=>x.id)).not.toContain(other.id);
+  expect(await due(other)).toHaveLength(1);
   expect(await t.sql`SELECT id FROM background_jobs`).toHaveLength(0);expect(f.wake).not.toHaveBeenCalled();
+  expect((await f.app.request('/api/inspiration-relevance?today=yesterday')).status).toBe(400);
 });
-it('persists thirty-day confirmation and seven-day later across fresh requests; replays do not move the date',async()=>{
+it('asks about another one each day, the same one all day, and an answer brings up the one behind it',async()=>{
+  const f=await fixture(),other=await fixture();
+  for(let n=0;n<4;n++)await t.sql`INSERT INTO inspirations(profile_id,text,created_at) VALUES (${f.profileId},${`Old ${n}`},${new Date(at.getTime()-(40+n)*86400000).toISOString()})`;
+  /* Due only later today: it is in the day's turn from the morning, so it moves nothing at noon. */
+  await t.sql`INSERT INTO inspirations(profile_id,text,created_at) VALUES (${f.profileId},'Due at three',${new Date(at.getTime()-30*86400000+3*3600000).toISOString()})`;
+  const seen:string[]=[];
+  for(let day=0;day<6;day++){
+    at=new Date(Date.UTC(2026,9,30+day,1));const [morning]=await today(f);
+    at=new Date(Date.UTC(2026,9,30+day,23,30));expect(await today(f),'it changed within the day').toEqual([morning]);
+    expect(morning,'the same one again the next day').not.toBe(seen.at(-1));seen.push(morning!);
+  }
+  expect(new Set(seen).size,'some due one is never asked about').toBe(6);
+  const mine=(await t.sql`SELECT id FROM inspirations WHERE profile_id=${other.profileId}`).map(row=>row.id);
+  for(const id of seen)expect(mine).not.toContain(id);
+  for(const value of ['relevant','later']){
+    const [now,next]=await today(f,2);
+    expect((await choose({...f,id:now!},await choice({...f,id:now!},value))).status).toBe(200);
+    expect((await today(f))[0],'an answer brought up some other one').toBe(next);
+  }
+});
+it('a yes holds for a year, given before this rule or after it, and later for seven days; replays do not move the date',async()=>{
   const f=await fixture(),input=await choice(f);
   expect((await choose(f,input)).status).toBe(200);expect(await due(f)).toHaveLength(0);
   at=new Date(at.getTime()+2*86400000);expect((await choose(f,input)).status).toBe(200);
-  at=new Date(at.getTime()+28*86400000);expect(await due(f)).toHaveLength(1);
+  at=new Date(at.getTime()+28*86400000);expect(await due(f),'asked again a month after a yes').toHaveLength(0);
+  at=new Date(at.getTime()+334*86400000);expect(await due(f)).toHaveLength(0);
+  at=new Date(at.getTime()+86400000);expect(await due(f)).toHaveLength(1);
   expect((await choose(f,await choice(f,'later'))).status).toBe(200);expect(await due(f)).toHaveLength(0);
-  at=new Date(at.getTime()+7*86400000);expect(await due(f)).toHaveLength(1);
+  at=new Date(at.getTime()+6*86400000);expect(await due(f)).toHaveLength(0);
+  at=new Date(at.getTime()+86400000);expect(await due(f)).toHaveLength(1);
   expect(f.wake).not.toHaveBeenCalled();
 });
 it('refuses stale source wording, stale review choices and changed replay payloads',async()=>{
