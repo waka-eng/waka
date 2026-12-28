@@ -6649,10 +6649,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const keptMoment = charSay === say('worldBubbleKept') ? ownReaction?.moment ?? null : null;
   const keptLink = keptMoment?.kind === 'link' ? keptMoment : null;
   /** The one line said in place of "Saved": why the two connect, or that
-      there is nothing like it yet. An earlier save alone leaves "Saved",
-      unless it is the one that was told it would be kept close: then the
-      line says so, in the words that promise used. */
-  const keptReaction = keptLink?.why ?? (keptLink?.kept ? say('worldBubblePromiseKept') : keptMoment?.kind === 'thought' ? keptMoment.line : keptMoment?.kind === 'first' ? say(savedCount === 1 ? 'firstSaveLine' : 'worldBubbleFirstOfKind') : null);
+      there is nothing like it yet. An earlier save with no line
+      why says that it came to mind: "Saved" over another save read as if
+      that one had just been saved (2026-12-28). The one that was told it
+      would be kept close says so, in the words that promise used. */
+  const keptReaction = keptLink?.why ?? (keptLink ? say(keptLink.kept ? 'worldBubblePromiseKept' : 'worldBubbleComesToMind') : keptMoment?.kind === 'thought' ? keptMoment.line : keptMoment?.kind === 'first' ? say(savedCount === 1 ? 'firstSaveLine' : 'worldBubbleFirstOfKind') : null);
   /* ═══ ONE QUESTION, OR NONE (founder, 2026-12-06: "right after saving only
      if it is high quality question (dont ask if not high quality). also no
      penalization for not saving. once saved, that should end experience,

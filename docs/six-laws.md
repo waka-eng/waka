@@ -3029,6 +3029,60 @@ or by none. REPLACES the stock test of a principle and of a line without its
 own questions (earlier the same day). Held by `test/chat-from-line.test.tsx`
 and `test/home-says-once.test.ts`.
 
+2026-12-28, what comes after an answer (law 12). The founder: "그 이후 경험도
+이상함"; and earlier, "모든 곳에서 사용자에게 떠넘기기보단 사용자가 더 좋은 질문과
+생각과 행동 중 뭐 하나라도 할 수 있게 계속 도와줘". WAKA offered questions before the
+first message and none after it: an answer ended in an empty field. Every reply
+now leaves one way on: a question to them, or up to two they could ask next,
+one deeper and one further, written with the answer in the same call. Never
+both. One that breaks a rule is left out in code; they go with the saves they
+were written from and with the chat. REPLACES "the presses are for a new chat
+only" (2026-12-28, earlier). Held by `chat-opening-gates.test.ts`,
+`conversation-thinking-with-saves.db.test.ts` and `test/chat-from-line.test.tsx`.
+
+2026-12-28, from a save to the saves around it, walked by pressing on a phone
+and a laptop (laws 2, 5 and 12). Each ruling, what it replaces, what holds it:
+
+- *A connection opens and stays open.* Pressing a save under an opened save
+  drew it for a moment and fell back to the list: the first save, losing its
+  place, asked for its own close while the address still named it. REPLACES
+  that close; only a press on "<" closes. One press in, one back to the save it
+  was pressed on, one to the list, search and scroll as they were. Held by
+  `test/save-became.test.tsx`.
+- *One shape for a save under a save.* There were four: WAKA's line larger than
+  the person's own words, a card, raw text with a small mark, and WAKA's filed
+  readings ("늦게까지 일하는 사람을 믿는다"), which nobody could press. Each is the one
+  save card; an earlier save with nothing said about it stands under "비슷한 메모"
+  ("Similar", which was "Close to"). REPLACES the raw list and the readings
+  under an opened save (journeys audit, item 7). Held by
+  `test/save-became.test.tsx`.
+- *"Saved" never stands over another save.* It read as if the old one had just
+  been saved. An earlier save with no reason to give says "저장한 것 중에 이게
+  떠올랐어요." / "This one came to mind." REPLACES "an earlier save alone leaves
+  Saved" (2026-12-26). Held by `test/kept-bubble.test.tsx`.
+- *A link is said by its title, everywhere.* A pasted address is stored as the
+  save's words, so the list read the whole address over three lines; a link
+  saved with a word ("나중에 다시 읽기") showed the word and never the link. The row
+  is the link, under the word when there is one. Opened, the address steps back
+  and the title may take two lines: it was cut mid-word with no mark. REPLACES
+  "one line each" for the title (NOTE-06). Held by `test/saves-rows.test.tsx`.
+- *A delete is in Trash when it leaves the list.* Undo went on 2026-11-26 and
+  its six second wait stayed, in which the save was nowhere. REPLACES the wait.
+  Held by `test/home-navigation.test.tsx` and `test/saves-rows.test.tsx`.
+- *Nothing is said about nothing.* An empty list had a month and a search; the
+  Trash whose last save was just restored still said when things are erased.
+  Held by `test/saves-rows.test.tsx`.
+- *An open microphone is lit.* On the save page it was a black screen and one
+  small grey word. The breathing light stands beside the word; the creature
+  still does not listen there (2026-11-30 stands). Held by
+  `test/inspiration-composer.test.tsx`.
+
+Where else: with a long archive, the word Trash is at the end of all of it.
+
+The same day, two small ones: "그 메모는 이제 없어요." has its own space above the
+first row, and a microphone nobody has spoken into shows its light in the middle
+of the page instead of at its top edge (law 5).
+
 2026-12-28, a principle opens where it stands (laws 1, 3 and 8). The founder,
 of a journey like this one: "so messy and long", and of two things alike,
 "1번이랑 2번 똑같은데?". A press on a principle left its page for a second list of

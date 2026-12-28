@@ -152,7 +152,7 @@ export function ListeningView(props: {
   };
 
   return (
-    <div ref={root} className={held ? 'waka-listening waka-listening--held' : 'waka-listening'} role="group" aria-label={say('worldListening')}
+    <div ref={root} className={held ? 'waka-listening waka-listening--held' : 'waka-listening'} role="group" aria-label={say('worldListening')} data-quiet={words.trim() ? undefined : ''}
       /* ESCAPE IS DONE (nav system R3), and it stops here: it must not reach
          the page under the view and close the note mid-dictation. */
       onKeyDown={event => {
@@ -160,10 +160,13 @@ export function ListeningView(props: {
         event.preventDefault(); event.stopPropagation(); props.onDone();
       }}>
       <div className="waka-listening-head">
-        {props.creature === false ? null : <span className="waka-listening-being" aria-hidden="true">
+        {/* THE LIGHT STAYS WHEN THE CREATURE DOES NOT (2026-12-28): without
+            it the save page's microphone was open behind a black screen and
+            one small grey word. */}
+        <span className="waka-listening-being" data-alone={props.creature === false ? "" : undefined} aria-hidden="true">
           <span className="waka-listening-light" />
-          <Companion size={40} label="" pressable={false} />
-        </span>}
+          {props.creature === false ? null : <Companion size={40} label="" pressable={false} />}
+        </span>
         <p className="waka-listening-label" role="status">{say(held ? 'worldListeningPaused' : 'worldListening')}</p>
       </div>
       <div ref={page} className="waka-listening-page" onScroll={onScroll}>

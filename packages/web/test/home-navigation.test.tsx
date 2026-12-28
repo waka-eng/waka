@@ -91,10 +91,10 @@ it.each([0, 60])('keeps Saves reachable through archive deletion and restore, wi
     await openNoteActions(world.container);
     const deleteButton = world.container.querySelector<HTMLButtonElement>('[aria-label="Delete"]')!;
     await act(async () => deleteButton.click());
-    expect(deleteMock).not.toHaveBeenCalled();
-    // Closing the archive commits the pending deletion, even as it unmounts.
+    /* With the press, not six seconds after it: there is no Undo to wait for (2026-12-28). */
+    expect(deleteMock).toHaveBeenCalledTimes(1);
     await navigate('/');
-    expect(deleteMock).toHaveBeenCalledWith('loaded', { profile: VIEWER_ID });
+    expect(deleteMock).toHaveBeenCalledWith('loaded', { profile: VIEWER_ID, keepalive: true });
     expect(count()).toBe('saves');
 
     /* Trash is in Settings now (founder, 2026-11-26: "put trash in profile"). */
