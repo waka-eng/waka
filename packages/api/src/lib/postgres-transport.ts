@@ -61,11 +61,11 @@ export function preparedPostgresClient<T extends object>(client: T): T {
   return wrap(client);
 }
 
-/** This opt-in can never silently change production or an unknown stage. */
-export function developmentPreparedQueries(env: NodeJS.ProcessEnv = process.env): boolean {
+/** Only a stage that names itself may opt in: an unknown one is a mistake, not a default. */
+export function preparedQueriesEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   if (env.WAKA_DB_PREPARED_QUERIES === undefined || env.WAKA_DB_PREPARED_QUERIES === '0') return false;
-  if (env.WAKA_DB_PREPARED_QUERIES !== '1' || !['development', 'dev'].includes(env.WAKA_STAGE ?? '')) {
-    throw new Error('Invalid development database transport configuration');
+  if (env.WAKA_DB_PREPARED_QUERIES !== '1' || !['production', 'development', 'dev'].includes(env.WAKA_STAGE ?? '')) {
+    throw new Error('Invalid database transport configuration');
   }
   return true;
 }

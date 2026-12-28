@@ -4,7 +4,7 @@
  * SQL/protocol/rollback is covered separately. */
 import {expect,it,vi} from 'vitest';
 import postgres from 'postgres';
-import {developmentPreparedQueries,preparedPostgresClient} from './postgres-transport.js';
+import {preparedQueriesEnabled,preparedPostgresClient} from './postgres-transport.js';
 function fixture(){
  const query={values:vi.fn(),raw:vi.fn(),cancel:vi.fn()},calls:unknown[][]=[];
  const make=()=>Object.assign(vi.fn((..._args:unknown[])=>query),{unsafe:vi.fn((...args:unknown[])=>{calls.push(args);return query;}),release:vi.fn()});
@@ -34,12 +34,13 @@ it('propagates begin overloads, savepoints and reserve without replacing callbac
  const failure=new Error('ambiguous');f.root.unsafe.mockImplementationOnce(()=>{throw failure;});expect(()=>db.unsafe('INSERT INTO t VALUES($1)',params)).toThrow(failure);expect(f.root.unsafe).toHaveBeenCalledTimes(1);
 });
 it('keeps production/default/local off and refuses accidental or unknown activation',()=>{
- expect(developmentPreparedQueries({})).toBe(false);expect(developmentPreparedQueries({WAKA_STAGE:'production'})).toBe(false);
- expect(developmentPreparedQueries({WAKA_STAGE:'development',WAKA_DB_PREPARED_QUERIES:'1'})).toBe(true);
- expect(developmentPreparedQueries({WAKA_STAGE:'dev',WAKA_DB_PREPARED_QUERIES:'1'})).toBe(true);
- for(const stage of ['production','local','test','other',''])expect(()=>developmentPreparedQueries({WAKA_STAGE:stage,WAKA_DB_PREPARED_QUERIES:'1'})).toThrow();
- expect(()=>developmentPreparedQueries({WAKA_STAGE:'development',WAKA_DB_PREPARED_QUERIES:'true'})).toThrow();
- expect(developmentPreparedQueries({WAKA_STAGE:'production',WAKA_DB_PREPARED_QUERIES:'0'})).toBe(false);
+ expect(preparedQueriesEnabled({})).toBe(false);expect(preparedQueriesEnabled({WAKA_STAGE:'production'})).toBe(false);
+ expect(preparedQueriesEnabled({WAKA_STAGE:'development',WAKA_DB_PREPARED_QUERIES:'1'})).toBe(true);
+ expect(preparedQueriesEnabled({WAKA_STAGE:'dev',WAKA_DB_PREPARED_QUERIES:'1'})).toBe(true);
+ expect(preparedQueriesEnabled({WAKA_STAGE:'production',WAKA_DB_PREPARED_QUERIES:'1'})).toBe(true);expect(preparedQueriesEnabled({WAKA_STAGE:'production'})).toBe(false);
+ for(const stage of ['local','test','other',''])expect(()=>preparedQueriesEnabled({WAKA_STAGE:stage,WAKA_DB_PREPARED_QUERIES:'1'})).toThrow();
+ expect(()=>preparedQueriesEnabled({WAKA_STAGE:'development',WAKA_DB_PREPARED_QUERIES:'true'})).toThrow();
+ expect(preparedQueriesEnabled({WAKA_STAGE:'production',WAKA_DB_PREPARED_QUERIES:'0'})).toBe(false);
 });
 
 it('forwards explicit or inherited simple options by identity without changing native Query semantics',async()=>{
