@@ -323,3 +323,19 @@ it('does not ask before the first save: the first ask stands, and photos picked 
   world = await mountWorld(FACTS); await settle();
   expect(bubble(), 'asked to bring in after bringing in').not.toContain(ASK);
 });
+
+/* REHEARSED AS THE DAY OF FIVE (2026-12-28): "put today's ten in at once".
+   They opened one note, a note takes six, and Save stood dead without a word. */
+it('brings ten screenshots from the bar in as ten saves, never as one note that cannot be saved', async () => {
+  FACTS.inspirations = [ONE];
+  world = await mountWorld(FACTS); await settle();
+  const input = world.container.querySelector<HTMLInputElement>('.waka-home-bar input[type="file"]')!;
+  const choose = async (files: File[]) => { await act(async () => {
+    Object.defineProperty(input, 'files', { configurable: true, value: files });
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }); await settle(400); };
+  await choose(Array.from({ length: 10 }, (_, i) => photo(`day-${i}.png`)));
+  expect(vi.mocked(createInspiration).mock.calls.filter(([made]) => made.attachments?.length === 1)).toHaveLength(10);
+  expect(world.container.querySelector('.waka-compose-save'), 'a note opened over the ten').toBeNull();
+  expect(notice()).toBe('');
+});

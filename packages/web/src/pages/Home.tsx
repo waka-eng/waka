@@ -5637,6 +5637,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (composerDraft.startFresh()) draftRef.current = '';
   };
   const screenshotIntoNewNote = (files: File[]) => {
+    /* MORE THAN ONE NOTE HOLDS ARE EACH THEIR OWN SAVE (rehearsal, 2026-12-28).
+       Ten screenshots of a day opened one note holding ten, and a note takes
+       six: Save stood dead, and why was only in a title no phone shows. They
+       come in as the first ones do, and as the week page has always split
+       them (`week-outbox`). */
+    if (files.length > KEEP_FILE_LIMIT && storageScope && !importAbort.current) { startImport(files, 'photos'); return; }
     freshNoteFromHome(); startNewInspiration(); void addInspirationFiles(files);
   };
   /** What was dragged or pasted in: a picture goes through the picture
@@ -5919,6 +5925,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
     || (!composerDraft.ready ? say('worldComposerOpening') : '')
     || (uploadingMediaId ? say('worldComposerUploading') : '')
     || (recording.phase === 'idle' && recording.notice ? say(recording.notice) : '')
+    /* A DEAD SAVE SAYS WHY: too many files is no one file's fault, so no tile
+       marks it, and Save's `title` is not on a phone (2026-12-28). */
+    || (whyNotKeeping === 'worldComposerTooManyFiles' ? say(whyNotKeeping) : '')
     /* "Unsaved changes" WENT (2026-11-08). It sat between the tools and
        Save in the note bar, crowding the row on a 375px phone, and said what
        Save's own brightness already says (Law 4): full ink means there is
