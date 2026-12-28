@@ -16,7 +16,7 @@
  * the person speaks first. Nothing here calls a model, a database or a
  * clock: the same words in give the same verdict out.
  */
-import { FORMAL_KO, GENERIC_ASK, hasContentWord, lineIsKorean } from './save-reaction-gates.js';
+import { FORMAL_KO, GENERIC_ASK, hasContentWord, lineIsKorean, wordsFrom } from './save-reaction-gates.js';
 import type { ConversationOpenerInput, ConversationOpenerResult, ConversationReplyInput, ConversationReplyResult } from './model-provider.js';
 
 export const REPLY_LIMITS = {
@@ -30,7 +30,7 @@ export const REPLY_LIMITS = {
 } as const;
 export const OPENER_LIMITS = { words: 22, koreanCharacters: 64, detailMin: 2, detailMax: 60 } as const;
 
-export type ReplyProblem = 'long' | 'quote' | 'citation' | 'ungrounded' | 'two_questions' | 'formal';
+export type ReplyProblem = 'long' | 'quote' | 'citation' | 'ungrounded' | 'two_questions' | 'formal' | EmptySentence;
 export type OpenerProblem = 'not_a_question' | 'long' | 'no_detail' | 'repeats_line' | 'yes_no' | 'generic' | 'about_the_app' | 'language' | 'formal' | 'shape';
 
 const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i;
@@ -102,6 +102,55 @@ export function unsupportedQuotes(text: string, input: ConversationReplyInput): 
 const citationHolds = (citation: { sourceNumber: number; quote: string }, input: ConversationReplyInput) =>
   Number.isInteger(citation.sourceNumber) && Boolean(input.sources[citation.sourceNumber - 1]?.text.includes(citation.quote));
 
+/* ═══ A SENTENCE THAT GIVES THEM NOTHING (founder meeting, 2026-12-28) ═══════
+   "느린게 문제가 아니라 그냥 퀄리티가 너무 안 좋아." The instruction already asked
+   for none of these; nothing looked. Each is judged a sentence at a time, so
+   what is empty is cut and the rest is shown at once; only a reply with too
+   little left is written again.
+
+     praise       it opens by grading or agreeing with them
+     hands_back   it gives them the job of having the thought
+     shrugs       it says the matter is open, or up to them
+     offers       it offers help instead of giving it
+     echo         it says back what they just wrote
+     said_before  WAKA already said it in this chat
+
+   Never applied to a one-line decline. Words in quotation marks are theirs or
+   a save's, so they are not read for the first four. */
+export type EmptySentence = 'praise' | 'hands_back' | 'shrugs' | 'offers' | 'echo' | 'said_before';
+/* The whole sentence is the praise: "좋은 질문이에요, 그런데 …" carries on and is kept. */
+const PRAISE = /^(?:(?:that(?:'|’)?s|that is|what) (?:a |an )?)?(?:really |so |very )?(?:great|good|excellent|wonderful|fantastic|interesting|lovely|beautiful|nice|insightful)(?: (?:question|point|thought|idea|insight|observation|one))?[.!]*$|^(?:that (?:totally |really )?makes (?:total |a lot of )?sense|i (?:totally |completely )?(?:agree|understand|hear you)|absolutely|totally|exactly)[.!]*$|^(?:정말 |참 |아주 |너무 )?(?:좋은|멋진|훌륭한|흥미로운|재미있는|재밌는|깊은) (?:질문|생각|관점|통찰|발견|아이디어|이야기|포인트)(?:이에요|예요|이네요|네요|인 것 같아요)[.!]*$|^(?:정말 |참 |아주 )?(?:멋지|훌륭하|흥미롭|대단하|좋)네요[.!]*$|^(?:충분히 |완전히? |정말 )?(?:이해(?:해요|돼요|가 (?:가요|돼요))|공감(?:해요|돼요|이 가요)|그럴 수 있(?:어요|죠))[.!]*$/iu;
+const HANDS_BACK = /\bwhat do you think\b|\bhow do you feel about (?:that|this|it)\b|\bwhy did you save\b|\btell me more\b|\b(?:can|could|would) you (?:tell|say|share)(?: me)?(?: a (?:bit|little))? more\b|\bdoes (?:that|this) (?:resonate|sound right|make sense)\b|\bwhat comes to mind\b|어떻게 생각(?:하세요|해요|하나요|하시나요)|(?:이|그)것?(?:에 대해|에 대한)? ?생각이 (?:어때요|궁금해요)|왜 저장(?:했|하)|더 (?:말해|얘기해|이야기해|들려) ?(?:줘|주세요|줄래요|볼래요|볼까요)|어떤 (?:느낌|생각)이 (?:드세요|들어요|드나요|들었어요|들었나요)|떠오르는 (?:게|것이|생각이) 있(?:어요|나요|으세요)/iu;
+const SHRUGS = /\b(?:it(?:'|’)?s|that(?:'|’)?s|is) (?:really |entirely |all )?up to you\b|\bonly you can (?:decide|know|answer|say)\b|\bthere(?:'|’)?s no (?:right|single|one) answer\b|\bit (?:really |all )?depends\b(?! on)|\b(?:is|it(?:'|’)?s) still (?:open|undecided)\b|아직 (?:열려 ?있|정해지지 않)|정답은 없|답은 없어요|(?:에게|한테) 달(?:려|렸)|스스로 (?:정|결정|판단)(?:하면|할 (?:일|문제))|상황에 따라 (?:달라|다르)/iu;
+const OFFERS = /\blet me know if\b|\bfeel free to\b|\bi(?:'|’)?m (?:always )?here (?:if|to|for)\b|\b(?:happy|glad) to help\b|\bif you(?:'|’)?d like,? i can\b|\bwant me to\b|언제든(?:지)? (?:말|물어|편하게|이야기)|(?:궁금한|필요한) (?:게|것이|점이) (?:있으면|생기면)|도와 ?(?:줄게요|줄까요|드릴게요|드릴까요)|(?:알려|말해) (?:주시면|주면) (?:제가|도와)/iu;
+/* Enough words of its own to be a restatement, and nearly all of them already said. */
+const ECHO_WORDS = 4, ECHO_SHARE = 0.8;
+const ANSWERS = /^(?:yes|no|yeah|nope|not |maybe|응|네|아니|그럼요|맞아요)/iu;
+const sentenceWords = (text: string) => { const all = wordsFrom(text, text); return [...new Set(all.map(word => word.toLocaleLowerCase()))]; };
+const saysAgain = (sentence: string, ground: string) => {
+  const words = sentenceWords(sentence);
+  return words.length >= ECHO_WORDS && new Set(wordsFrom(sentence, ground).map(word => word.toLocaleLowerCase())).size / words.length >= ECHO_SHARE;
+};
+
+/** What makes this sentence one they lose nothing by not reading, or null. */
+export function emptySentence(sentence: string, input: ConversationReplyInput): EmptySentence | null {
+  const bare = sentence.replace(QUOTED, ' ').replace(/\s+/gu, ' ').trim(), latest = input.history.at(-1);
+  if (PRAISE.test(bare)) return latest?.correction ? null : 'praise';
+  if (HANDS_BACK.test(bare)) return 'hands_back';
+  if (SHRUGS.test(bare)) return 'shrugs';
+  if (OFFERS.test(bare)) return 'offers';
+  /* An answer uses the question's words, and a correction is taken in theirs. */
+  if (latest && !latest.correction && !/[?？]\s*$/u.test(latest.content) && !ANSWERS.test(bare) && saysAgain(sentence, latest.content)) return 'echo';
+  if (input.history.some(row => row.role === 'assistant' && saysAgain(sentence, row.content))) return 'said_before';
+  return null;
+}
+/** The empty sentences out. Null when nothing would be left: then it stands as it was written. */
+function withoutEmpty(reply: ConversationReplyResult, input: ConversationReplyInput): Pick<ConversationReplyResult, 'answer' | 'followUpQuestion'> {
+  if (reply.kind === 'decline') return reply;
+  const parts = replySentences(reply.answer), kept = parts.filter(sentence => !emptySentence(sentence, input));
+  return { answer: kept.length === parts.length ? reply.answer : kept.join(' '), followUpQuestion: reply.followUpQuestion && emptySentence(reply.followUpQuestion, input) ? null : reply.followUpQuestion };
+}
+
 /**
  * The reply with its marks tidied, and every rule it still breaks. An empty
  * list is a reply that may be shown as it stands.
@@ -118,6 +167,10 @@ export function judgeConversationReply(result: ConversationReplyResult, input: C
   if (kind === 'reply' && input.groundingExpected && input.sources.length > 0 && held.length === 0) problems.push('ungrounded');
   if ((text.match(/[?？]/gu)?.length ?? 0) > 1 && !detail) problems.push('two_questions');
   if (FORMAL_KO.test(text.replace(QUOTED, ' '))) problems.push('formal');
+  if (kind === 'reply') for (const sentence of [...replySentences(reply.answer), ...(reply.followUpQuestion ? [reply.followUpQuestion] : [])]) {
+    const empty = emptySentence(sentence, input);
+    if (empty && !problems.includes(empty)) problems.push(empty);
+  }
   return { reply, problems };
 }
 
@@ -131,6 +184,12 @@ export function replyRepairLines(problems: readonly ReplyProblem[], input: Conve
     ungrounded: 'It did not rest on anything they saved. A source below is close to what they said: use one concrete detail from it and cite it, or connect two of them.',
     two_questions: 'It asked more than one question. Ask at most one, in followUpQuestion.',
     formal: 'It used formal 합니다 endings. Use natural polite 해요 endings.',
+    praise: 'It opened by praising or agreeing. Start with the thought itself.',
+    hands_back: 'It asked them to do the thinking. Say what you think, from their saves, as your own idea.',
+    shrugs: 'It said the matter is open or up to them. Take a side, plainly as your own, and give the reason.',
+    offers: 'It offered help instead of giving it. Give the thing itself.',
+    echo: 'It said back what they just wrote. Say something they did not: a connection, a distinction, a first step.',
+    said_before: 'You already said that in this conversation. Bring the next thought, not the same one again.',
   };
   return problems.map(problem => says[problem]);
 }
@@ -144,6 +203,9 @@ export function replyRepairLines(problems: readonly ReplyProblem[], input: Conve
 export function settleConversationReply(result: ConversationReplyResult, input: ConversationReplyInput): ConversationReplyResult | null {
   const judged = judgeConversationReply(result, input), detail = replyAsksForDetail(input.history.at(-1)?.content ?? '');
   let { answer, followUpQuestion } = judged.reply;
+  /* What gives them nothing goes first; a reply that is nothing else stands, over no reply at all. */
+  const full = withoutEmpty(judged.reply, input);
+  if (full.answer.trim()) ({ answer, followUpQuestion } = full);
   const supported = (text: string) => unsupportedQuotes(text, input).length === 0;
   if (!supported(answer)) answer = replySentences(answer).filter(supported).join(' ');
   if (followUpQuestion && !supported(followUpQuestion)) followUpQuestion = null;
@@ -164,7 +226,7 @@ export function settleConversationReply(result: ConversationReplyResult, input: 
 }
 
 /** What cutting in code mends, so nobody waits for the whole reply to be written again. */
-const CUT_IN_CODE: readonly ReplyProblem[] = ['long', 'quote', 'citation', 'two_questions'];
+const CUT_IN_CODE: readonly ReplyProblem[] = ['long', 'quote', 'citation', 'two_questions', 'praise', 'hands_back', 'shrugs', 'offers', 'echo', 'said_before'];
 /**
  * The reply mended at once, or null when only writing it again would help
  * (founder, 2026-12-28: "답변 속도도 너무너무너무 느리고"). Null too when the
