@@ -252,25 +252,60 @@ it('never stands in front of a pattern the bubble is already asking about', asyn
   expect(world.container.querySelector('.waka-home-bar-glyph--lit'), 'the ask stood behind the question').toBeNull();
 });
 
-/* THE LASTING DOOR (goal: principles-as-context, Phase 5). After the ask is
-   answered, Settings' "Bring in inspirations from other apps" has the creature ask
-   again, with the same acts, and a pick still makes one save per photo. */
-it('asks again from Settings after the day-one ask was answered, and brings each pick in as its own save', async () => {
-  FACTS.inspirations = [ONE];
-  world = await mountWorld(FACTS); await settle();
-  await act(async () => act_('Not now')!.click()); await settle();
-  expect(bubble()).not.toContain(ASK);
+/* THE LASTING DOOR (goal: principles-as-context, Phase 5), FINISHED WHERE IT
+   BEGINS (founder, 2026-12-28: "Some of these are dead ends, such as like
+   bring from a different app"). REPLACES "Settings closes and the creature
+   asks again": the bubble says a reading, a first guess and a forming pattern
+   before it says that ask, so for anybody who had one the press did nothing.
+   What the old case held is held here: a pick makes one save per photo. */
+const inSettings = <E extends HTMLElement>(selector: string) => document.querySelector<E>(`.waka-account ${selector}`);
+async function openBringIn() {
   await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Settings"]')!.click()); await settle();
-  const row = [...document.querySelectorAll<HTMLButtonElement>('.waka-settings-row')].find(button => button.textContent?.trim() === 'Bring in inspirations from other apps');
-  expect(row, 'Settings has no door to bring saves in').toBeTruthy();
-  await act(async () => row!.click()); await settle();
-  expect(document.querySelector('.waka-settings-row'), 'Settings stayed open over the ask').toBeNull();
-  expect(bubble()).toContain(ASK);
-  expect(act_('Photos') && act_('Files') && act_('Not now')).toBeTruthy();
+  await act(async () => inSettings<HTMLButtonElement>('[data-settings-target="bring"]')!.click()); await settle();
+}
+it('brings saves in from its own page in Settings, over a bubble with something else to say, and shows them', async () => {
+  FACTS.inspirations = [ONE];
+  vi.mocked(fetchHunch).mockResolvedValue({ id: 'h1', body: 'You keep saving quiet rooms. Am I close?', inspirationIds: [], status: 'pending' as const });
+  world = await mountWorld(FACTS); await settle();
+  expect(bubble()).toContain('Am I close?');
+  await openBringIn();
+  const opened: string[] = [];
+  const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function (this: HTMLInputElement) { opened.push(this.dataset.importDoor ?? ''); });
+  await act(async () => inSettings<HTMLButtonElement>('[data-bring="photos"]')!.click());
+  await act(async () => inSettings<HTMLButtonElement>('[data-bring="files"]')!.click());
+  click.mockRestore();
+  expect(opened, 'a row does not open its picker').toEqual(['photos', 'files']);
   await pick('photos', [photo('d.png'), photo('e.png')]);
   await settle(400);
   expect(vi.mocked(createInspiration).mock.calls, 'not one save per photo').toHaveLength(2);
-  expect(bubble()).not.toContain(ASK);
+  expect(inSettings('.waka-settings-line')?.textContent, 'the page does not say it is done').toBe('Saved. See it');
+  await act(async () => inSettings<HTMLButtonElement>('[data-bring-see]')!.click()); await settle();
+  expect(inSettings('*'), 'Settings stands over the saves').toBeNull();
+  expect(document.querySelector('.waka-days-card'), 'the saves did not open').not.toBeNull();
+});
+
+it('saves a pasted link as one save with the link attached, and keeps the words when it did not land', async () => {
+  FACTS.inspirations = [ONE];
+  world = await mountWorld(FACTS); await settle();
+  await openBringIn();
+  const field = () => inSettings<HTMLTextAreaElement>('textarea')!;
+  const save = () => inSettings<HTMLButtonElement>('[data-settings-commit]')!;
+  expect(save().disabled, 'offers to save nothing').toBe(true);
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field(), 'try this https://example.test/p/abc');
+    field().dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  vi.mocked(createInspiration).mockRejectedValueOnce(new Error('offline'));
+  await act(async () => save().click()); await settle();
+  expect(inSettings('.waka-settings-line [role="alert"]')?.textContent).toBe('Couldn’t save that. What you pasted is still here.');
+  expect(field().value).toBe('try this https://example.test/p/abc');
+  await act(async () => save().click()); await settle();
+  const calls = vi.mocked(createInspiration).mock.calls;
+  expect(calls).toHaveLength(2);
+  expect(calls[1]![0]).toMatchObject({ text: 'try this https://example.test/p/abc', arrivedVia: 'import', attachments: [{ type: 'link', url: 'https://example.test/p/abc' }] });
+  expect(calls[1]![1]!.requestId, 'pressing Save again could save it twice').toBe(calls[0]![1]!.requestId);
+  expect(field().value).toBe('');
+  expect(inSettings('.waka-settings-line')?.textContent).toBe('Saved. See it');
 });
 
 it('does not ask before the first save: the first ask stands, and photos picked then are brought in the same way', async () => {

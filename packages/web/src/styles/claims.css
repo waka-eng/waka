@@ -5385,9 +5385,13 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
   cursor: pointer;
 }
 
-.waka-account button:hover {
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
-  color: var(--ink);
+/* A FINGER HAS NO HOVER (2026-12-28): a phone keeps `:hover` on the last
+   thing pressed, so a row stayed lit after its press was over. */
+@media (hover: hover) {
+  .waka-account button:hover {
+    background: color-mix(in srgb, var(--ink) 8%, transparent);
+    color: var(--ink);
+  }
 }
 
 /* ---- who you are, under the cog ---- */
@@ -5491,28 +5495,45 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
   flex-direction: column;
 }
 
-.waka-settings-content {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-4);
-  margin-top: var(--sp-20);
+/* ═══ THE ONE FRAME (founder, 2026-12-28: "the next page, it's not
+   consistent. Like this one changes size, so it feels weird") ═══ Drawn by
+   `SettingsFrame` and nothing else. MEASURED at 390: the title's line is 20
+   to 44, the quiet line under it 48 to 68 whether or not it says anything,
+   and the first group begins at 84 on every page. A word at the title's end
+   keeps its 44px for a thumb without making its line taller. */
+.waka-account .waka-settings-frame > .waka-surface-head:is(.waka-surface-head, #waka-surface-head) {
+  box-sizing: border-box; height: var(--sp-44); min-height: 0; gap: var(--sp-12);
 }
-
-.waka-settings-who {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--t-ui);
-  overflow-wrap: anywhere;
+.waka-settings-frame > .waka-surface-head .waka-surface-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.waka-account .waka-surface-right > .waka-settings-edit:is(.waka-settings-edit, #waka-surface-head) {
+  justify-content: flex-end; margin-block: calc(-1 * var(--sp-10)); padding: 0; color: var(--muted); font-size: var(--t-ui);
 }
+.waka-account .waka-settings-edit:is(.waka-settings-edit, #waka-surface-head):is(:hover, :focus-visible) { color: var(--ink); }
+/* THE NAME IS CHANGED WHERE IT STANDS: the title's own type, its own place,
+   a hairline under it while it can be typed in. */
+.waka-settings-name {
+  display: block; box-sizing: border-box; width: 100%; height: var(--sp-24); margin: 0; padding: 0; border: 0; border-radius: 0;
+  background: none; box-shadow: 0 1px 0 var(--field-edge); outline: none; color: var(--ink); font: inherit; letter-spacing: inherit;
+}
+.waka-settings-line {
+  height: var(--sp-20); margin-top: var(--sp-4); overflow: visible; white-space: nowrap;
+  color: var(--muted); font-size: var(--t-ui); line-height: var(--sp-20); text-overflow: ellipsis;
+}
+.waka-account .waka-settings-line .waka-over-clear { display: inline-flex; align-items: center; margin-block: calc(-1 * var(--sp-12)); margin-inline-start: var(--sp-4); font-size: var(--t-ui); }
+.waka-settings-content { display: flex; flex-direction: column; gap: var(--sp-16); margin-top: var(--sp-16); }
 
 /* Each full-width row enters a Settings subpage. */
 
+/* ONE HEIGHT FOR EVERY ROW (2026-12-28). MEASURED before at 390: 44, 45, 55,
+   60, 62, 65, 66 and 69px, by page. */
 .waka-settings-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: var(--sp-12);
+  box-sizing: border-box;
   width: 100%;
-  min-height: var(--waka-corner);
+  min-height: var(--sp-56);
   padding: 0;
   border: 0;
   background: none;
@@ -5521,13 +5542,6 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
   font-size: var(--t-ui);
   text-align: left;
   cursor: pointer;
-}
-
-.waka-settings-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-8);
-  padding-bottom: var(--sp-16);
 }
 
 .waka-settings-note {
@@ -5545,12 +5559,9 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
    bare 13px line that was a row, and 15px underlined legal links louder
    than every row. Now one rhythm: 24px between groups, 12px inside one, a
    single small heading style, every word on the card's one left edge. */
-.waka-settings-content:has(> .waka-settings-section) { gap: var(--sp-24); padding-bottom: var(--sp-8); }
 .waka-settings-section { display: flex; flex-direction: column; gap: var(--sp-12); }
 .waka-settings-section > .waka-account-field { margin-top: 0; }
 .waka-settings-section > .waka-account-failed { margin-top: 0; }
-/* The address, read-only: a value under its label, as the fields are. */
-.waka-settings-fact .waka-settings-who { color: var(--ink); font-size: var(--t-body); }
 .waka-settings-section > .waka-bookmarklet { justify-self: start; align-self: flex-start; }
 /* The how-to line is quieter than the rows it sits among. */
 .waka-save-anywhere > .waka-settings-note { font-size: var(--t-ui); }
@@ -5574,8 +5585,8 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 .waka-connect-tools > .waka-connect-tool + .waka-connect-tool { border-top: 1px solid var(--line); }
 .waka-connect-tool { border-radius: var(--list-group-r); background: var(--list-group-fill); overflow: hidden; }
 .waka-connect-tool-head {
-  display: flex; align-items: center; gap: var(--sp-12); width: 100%; min-height: 60px;
-  padding: var(--sp-12) var(--sp-14); border: 0; background: none; color: var(--ink);
+  display: flex; align-items: center; gap: var(--sp-12); width: 100%; min-height: var(--sp-56);
+  padding: var(--sp-6) var(--sp-14); border: 0; background: none; color: var(--ink);
   font: inherit; text-align: start; cursor: pointer;
 }
 /* No hover tint on a card's head (founder, 2026-11-27); keyboard focus still shows. */
@@ -5624,7 +5635,7 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
    corner over, keeps 24. One rhythm, the content's own. */
 /* The connector glyph sits on the corner's optical weight, as the gear does. */
 /* Terms and Privacy as Settings pages: reading type, one column. */
-.waka-legal-inline { display: flex; flex-direction: column; gap: var(--sp-12); color: var(--ink); font-size: var(--t-ui); line-height: 1.6; }
+.waka-legal-inline { padding: var(--sp-16) var(--list-row-pad); display: flex; flex-direction: column; gap: var(--sp-12); color: var(--ink); font-size: var(--t-ui); line-height: 1.6; }
 .waka-legal-inline h2 { margin: var(--sp-12) 0 0; font-size: var(--t-body); font-weight: 500; }
 .waka-legal-inline h3 { margin: var(--sp-8) 0 0; font-size: var(--t-ui); font-weight: 500; }
 .waka-legal-inline p, .waka-legal-inline ul { margin: 0; color: color-mix(in srgb, var(--ink) 82%, transparent); }
@@ -5645,23 +5656,26 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
    the input or the picker with no box of its own, on the rows' edge. The
    row lights while the caret is in it, as a row does under a pointer. */
 .waka-account .waka-settings-block .waka-settings-list > .waka-settings-field {
-  margin: 0; padding: var(--sp-10) var(--list-row-pad); gap: var(--sp-2);
+  box-sizing: border-box; min-height: var(--sp-56);
+  margin: 0; padding: var(--sp-6) var(--list-row-pad); gap: 0; align-content: center;
 }
 .waka-account .waka-settings-block .waka-settings-list > .waka-settings-field :is(input, select) {
-  min-height: var(--sp-28); padding: 0; border: 0; border-radius: 0; background-color: transparent;
+  min-height: 0; height: var(--sp-24); padding: 0; border: 0; border-radius: 0; background-color: transparent;
 }
 .waka-account .waka-settings-block .waka-settings-list > .waka-settings-field select { padding-right: calc(var(--sp-12) + 12px); background-position: right 0 center; }
 .waka-account .waka-settings-block .waka-settings-list > .waka-settings-field:focus-within { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .waka-account .waka-settings-block .waka-settings-list > .waka-settings-field :is(input, select):focus-visible { outline: none; }
-.waka-account .waka-settings-block .waka-settings-list > .waka-settings-field.waka-settings-fact .waka-settings-who { margin: 0; min-height: var(--sp-28); display: flex; align-items: center; }
 /* THE WHOLE ROW ANSWERS A HOVER (founder, 2026-11-27: "only certain parts
    change color upon hover"): rows span the panel edge to edge, their words
    inset, so the tint fills the row, not a box inside it. */
 .waka-account .waka-settings-block .waka-settings-list .waka-settings-row:is(a, button, div, li) {
   box-sizing: border-box; width: 100%; padding-inline: var(--list-row-pad); border-radius: 0;
 }
-.waka-account .waka-settings-block .waka-settings-list .waka-settings-row:is(a, button):is(:hover, :focus-visible):not(:disabled) {
+.waka-account .waka-settings-block .waka-settings-list .waka-settings-row:is(a, button):is(:active, :focus-visible):not(:disabled) {
   background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+@media (hover: hover) {
+  .waka-account .waka-settings-block .waka-settings-list .waka-settings-row:is(a, button):hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 }
 /* NO HEADINGS (founder, 2026-12-26: "Every single text and design component
    must earn its place"). Settings is one list and Connect two cards; a
@@ -5673,10 +5687,34 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 .waka-account .waka-settings-section > :is(.waka-settings-note, .waka-account-failed) { padding-inline: var(--list-row-pad); }
 /* "One quiet word at the very foot" (2026-12-26), the 13px grey door to
    what a developer connects, is a row of the list since 2026-12-27. */
-/* Account: your name over your address. */
-.waka-settings-me-text { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; text-align: left; }
-.waka-settings-me-email { color: var(--muted); font-size: var(--t-ui); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.waka-account .waka-settings-row.waka-settings-me { padding-block: var(--sp-10); }
+/* WHAT A ROW SAYS AT ITS END: the state of what it opens, a step quieter. */
+.waka-settings-state { flex: none; color: var(--muted); font-size: var(--t-ui); }
+.waka-settings-one-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A thing that opens in its place: its hairline is inside its row's height. */
+.waka-account .waka-settings-list > .waka-settings-opens:not(:first-child) { border-top: 0; }
+.waka-account .waka-settings-list > .waka-settings-opens:not(:first-child) > .waka-settings-row:first-child { border-top: 1px solid var(--line); }
+.waka-settings-whole { min-width: 0; padding-block: var(--sp-16); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+/* A row with nothing behind it is not a press. */
+.waka-account .waka-settings-row.waka-settings-still { cursor: default; }
+.waka-account .waka-settings-still[data-settings-empty] { color: var(--muted); }
+/* THE LANGUAGE ROW IS ITS OWN PICKER: the device's list opens from anywhere
+   on the row. The control lies over it unseen; its caret lights the row. */
+.waka-account .waka-settings-picks { position: relative; padding-inline: var(--list-row-pad); font-size: var(--t-body); }
+.waka-account .waka-settings-picks select { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; border: 0; opacity: 0; font-size: var(--t-input); cursor: pointer; }
+.waka-account .waka-settings-picks select option { background: var(--waka-raised); color: var(--ink); }
+.waka-account .waka-settings-picks:is(:hover, :focus-within) { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+/* READ ONCE, OR BY FEW: how it works, the legal text, the developer's page.
+   Quiet words on the rows' inset, each 44px to a thumb, wrapping where a
+   language is long. */
+.waka-settings-foot { display: flex; flex-wrap: wrap; column-gap: var(--sp-20); margin-top: calc(-1 * var(--sp-4)); padding-inline: var(--list-row-pad); }
+.waka-account .waka-settings-foot-word { min-height: var(--sp-44); padding: 0; background: none; color: var(--muted); font-size: var(--t-ui); }
+.waka-account .waka-settings-foot-word:is(:hover, :focus-visible) { background: none; color: var(--ink); }
+/* WORDS PASTED IN: the field is the row, as tall as three lines. */
+.waka-account .waka-settings-block .waka-settings-list > .waka-settings-field textarea {
+  display: block; box-sizing: border-box; width: 100%; margin: 0; padding: 0; border: 0; border-radius: 0; resize: none; outline: none;
+  background: none; color: var(--ink); font-family: var(--waka-face); font-size: var(--t-input); line-height: 1.5;
+}
+.waka-account .waka-settings-frame .waka-over-wait { padding: var(--sp-20) var(--list-row-pad); }
 /* EVERY ROW ONE COLOUR, ONE EDGE (founder, 2026-11-27: "this bottom part
    is so ugly"): links, buttons and the way out read as one list. Only
    Delete account steps back. */
@@ -5684,27 +5722,12 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
   color: var(--ink); text-decoration: none; padding-inline: 0; margin: 0;
 }
 .waka-account .waka-settings-list .waka-settings-row.waka-settings-delete { color: var(--muted); }
-.waka-settings-export { display: flex; flex-direction: column; gap: var(--sp-4); }
-/* A hint or a failure under the row sits inside the panel's own padding. */
-.waka-account .waka-settings-export > p { margin: 0; padding: 0 var(--list-row-pad) var(--sp-12); }
-.waka-settings-export > a.waka-settings-row { color: var(--ink); text-decoration: none; }
-/* THE FOOT'S TWO ACTS AND THE LEGAL LINKS ON THE SAME EDGE. Their own
-   inline padding put Sign out's words 8px and Delete account's 14px in from
-   every other word on the card; the 44px height stays. */
-.waka-settings-section > .waka-account-out {
-  align-self: flex-start;
-  min-height: var(--waka-corner);
-  padding-inline: 0;
-  border-radius: 0;
-  background: none;
-}
-.waka-settings-section > .waka-account-out { color: var(--ink); font-size: var(--t-body); }
-
 /* ═══ SIGNED-IN DEVICES ARE ROWS OF THE LIST (desktop audit, 2026-12-27,
    SET-02 and SET-04) ═══ They were bare rows on hairlines with no group,
    a 12px timestamp under each and a grey "Disconnect"; the `.waka-session-*`
    family that drew them is gone. A device is a `.waka-settings-row` now: its
-   name over the state it is in, its one act a word at the row's end. */
+   name, and the state it is in at the row's end; pressing it asks
+   (2026-12-28; the act was a word at the row's end). */
 
 /* ═══ THE PUBLIC GROUP'S DRESS GOES WITH THE GROUP ════════════════════
    Founder: "everything regarding public and private should also not be a
@@ -5719,17 +5742,6 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
    not walk stylesheets for unworn rules at all. Four dead rules, one of them
    a duplicate, would have stayed indefinitely with every gate green. That is
    the third time tonight a stylesheet outlived its markup in silence. */
-
-.waka-settings-body:has(> .waka-mcp-setup) {
-  flex: 1 1 auto;
-  min-height: 0;
-}
-
-/* Keep connection instructions readable; profile editing returns with the list. */
-.waka-settings-body:has(> .waka-mcp-setup) > :is(.waka-agent-details, .waka-settings-danger) {
-  display: none;
-}
-
 
 .waka-session-command {
   margin: var(--sp-12) 0;
@@ -5784,9 +5796,10 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
    step under full ink, never a press. */
 .waka-account .waka-settings-list > .waka-settings-note,
 .waka-account .waka-settings-confirm > .waka-settings-note {
-  margin: 0; padding: var(--sp-12) var(--list-row-pad); color: var(--ink-soft); font-size: var(--t-body); line-height: 1.5; outline: none;
+  margin: 0; padding: var(--sp-16) var(--list-row-pad); color: var(--ink-soft); font-size: var(--t-body); line-height: 1.5; outline: none;
 }
 .waka-account .waka-settings-confirm > .waka-settings-note { padding-bottom: 0; }
+.waka-account .waka-settings-opens > .waka-settings-note.waka-settings-small { padding: 0 var(--list-row-pad); font-size: var(--t-ui); }
 /* THE PAGE'S ONE ACT, NOT YET READY OR ALREADY GOING: dim where it stands
    (`--act-off`, as an unready ring is), never gone. */
 .waka-account .waka-settings-row[data-settings-commit]:disabled { opacity: var(--act-off); cursor: default; }
@@ -5861,10 +5874,9 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
    settings fields already use — so the eye goes down the four names first
    and reads the loop as a sequence before reading a word of the bodies.
    That ordering IS the content. No rules, no numerals, no bullets. */
-/* FOUR ROWS OF THE ONE LIST (desktop audit, 2026-12-27, SET-02): a step's
-   name in the row's ink and size, its line under it in the small step, as
-   Account's row is a name over an address. They were 15px headings at
-   weight 500 over 13px lines on a card of their own, 20px apart. */
+/* FOUR STEPS TO READ, IN THE PAGE'S ONE CARD (2026-12-28): a step's name in
+   ink, its line under it in the small step, no hairline between them, so
+   nothing here looks like a row with something behind it. */
 
 /* ONE LEFT EDGE, ONE RHYTHM (craft audit, 2026-11-26). The numbers pushed
    the steps' words to x 57 while the header and the foot sat at 29, the
@@ -5873,8 +5885,9 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
    block's own rule above was "no numerals"), every gap is 20px, and the
    body is a step smaller and muted under an ink title. */
 .waka-about-steps {
+  display: flex; flex-direction: column; gap: var(--sp-14);
   margin: 0;
-  padding: 0;
+  padding: var(--sp-16) var(--list-row-pad);
   list-style: none;
 }
 .waka-about-steps h3 {
@@ -5883,7 +5896,7 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
   font-weight: 400;
   color: var(--ink);
 }
-.waka-about-steps .waka-settings-me-email { white-space: normal; line-height: 1.45; }
+.waka-about-steps p { margin: 0; color: var(--muted); font-size: var(--t-ui); line-height: 1.45; }
 
 /* ═══ THE THREE MACHINERY DOORS ARE GONE FROM THE FOOT OF THE CARD ═════
    `.waka-about-doors`, `.waka-about-door`, `.waka-about-door svg` and its
@@ -5941,7 +5954,7 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
    values are unchanged — verified in Chromium, 197x31 at rest with
    `margin-top: 0px`, `padding: 6px 8px`, `border-radius: 10px`, before and
    after. */
-.waka-account-out {
+.waka-account-out:not(.waka-settings-row) {
   margin-top: 0;
   padding: var(--sp-6) var(--sp-8);
   border-radius: var(--waka-r-control);
@@ -6156,7 +6169,7 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
   /* `.waka-account-go` LED THIS PAIR AND IS GONE — see the tombstone at
      `.waka-account-out`'s own block above. Signing out is the only verb
      left in the card, and it still gets the 44. */
-  .waka-account-out {
+  .waka-account-out:not(.waka-settings-row) {
     min-height: var(--waka-corner);
     display: flex;
     align-items: center;
@@ -7599,7 +7612,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 .waka-over-unfocus { min-height: var(--sp-44); }
 .jar-share-hint-line .jar-share-link { min-height: var(--sp-44); }
 .login-link { min-height: var(--sp-44); }
-.waka-account-out:is(.waka-account-out, #waka-surface-head) { min-height: var(--sp-44); }
+.waka-account-out:not(.waka-settings-row):is(.waka-account-out, #waka-surface-head) { min-height: var(--sp-44); }
 .waka-reading-full-body button { min-height: var(--sp-44); }
 /* A LOGIN-SHELL'S HEADER (sign in, the error screen) stands at the top of
    the screen on the 16px gutter, above the centred card. */
@@ -9298,6 +9311,18 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   width: min(var(--bar-width), 100%); height: var(--bar-height); margin: 0 auto; pointer-events: none;
 }
 .waka-bar-line > * { pointer-events: auto; }
+/* The name being changed is the title, not a form's field. */
+.waka-settings-name:is(.waka-settings-name, #waka-surface-head) { font: inherit; }
+/* ═══ ALONE, THE WAY OUT IS THE BAR'S LEFT CIRCLE (founder, 2026-12-28:
+   "이거 뒤로 못 돌아가는거 별로인디? 이것도 약간 못생긴거 같고") ═══ In a chat the
+   "<" lies in the pill and at home a round door stands in this place; on a
+   page with neither it was a thin mark on the bare night that did not look
+   like something to press. It is home's round door here, the same size on
+   the same ground. Replaces "never a pill or a fill" (2026-12-06) where it
+   stands alone; beside a pill it is still the quiet mark. */
+.waka-bar-line > .waka-back:only-child:is(.waka-back, #waka-back) {
+  width: var(--bar-height); height: var(--bar-height); border-radius: 50%; background: var(--waka-raised); color: var(--ink);
+}
 }
 
 @layer chrome {

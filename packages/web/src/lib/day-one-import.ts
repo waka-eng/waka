@@ -27,6 +27,8 @@ import { ApiError, createInspiration, presignAttachment, uploadToPresignedUrl, t
 import { inspectAttachmentFile } from './api/file-accept';
 import { cleanedForUpload } from './clean-upload';
 import { aiChatText } from './ai-chat-share';
+import { inspirationLinks } from './inspiration-input';
+import { KEEP_FILE_LIMIT } from './keep-ready';
 import { inspectInspirationPhoto } from './inspiration-photo';
 import { readProfileText, writeProfileText, type ProfileStorageScope } from './profile-storage';
 
@@ -232,6 +234,20 @@ async function bringWords(item: Words, profileId: string, requestId: string, sig
     }
   }
   return null;
+}
+
+/**
+ * WHAT WAS PASTED IN SETTINGS IS ONE SAVE (founder, 2026-12-28: "Some of
+ * these are dead ends, such as like bring from a different app"). A link in
+ * it is attached as the notepad attaches one, so a copied post is read and
+ * not only its address; a copied AI chat keeps the AI's lines as quotes.
+ * `requestId` is the caller's, one per text, so pressing Save again after a
+ * lost answer is the same save. It rejects when it did not land.
+ */
+export function bringInWords(words: string, options: { profile: string; requestId: string }): Promise<ApiInspiration> {
+  const text = aiChatText(words) ?? words.trim();
+  const attachments = inspirationLinks(text).flatMap(link => link.url ? [{ type: 'link' as const, url: link.url }] : []).slice(0, KEEP_FILE_LIMIT);
+  return createInspiration({ text, kind: attachments.length ? 'mixed' : 'note', source: 'app', arrivedVia: 'import', ...(attachments.length ? { attachments } : {}) }, options);
 }
 
 /** How a run ended. `capacity` is the hourly upload budget running out. */
