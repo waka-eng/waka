@@ -21,7 +21,8 @@
  *    does, though the browser never said it was offline.
  * 4. SIGNED OUT AND IN on the same phone: another person sees and sends
  *    nothing of it, and the first person's saves arrive when they are back.
- * 5. REFUSED: said above the bar, the one behind it arrives, and it opens.
+ * 5. REFUSED: the one behind it arrives, then WAKA says this one did not save,
+ *    and it opens from there.
  * 6. TEN PICTURES AT ONCE with no network: ten saves.
  */
 import assert from "node:assert/strict";

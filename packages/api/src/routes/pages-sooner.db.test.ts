@@ -57,11 +57,12 @@ async function person(){
   return {send,profileId:made.profile.id as string,accountId:made.account.id as string};
 }
 /** What it costs once the connection knows the statements. */
-async function cost(run:()=>Promise<{status:number}>){
+async function cost(limit:number,run:()=>Promise<{status:number}>){
   for(let warm=0;warm<2;warm++)expect((await run()).status).toBeLessThan(300);
-  /* The least of three: a busy machine can split one burst in two, never join two. */
+  /* The least of up to twelve: a busy machine can split one burst in two,
+     never join two, so one read more than the limit is over it every time. */
   const seen:number[]=[];
-  for(let n=0;n<3;n++){trips=0;expect((await run()).status).toBeLessThan(300);seen.push(trips);}
+  do{trips=0;expect((await run()).status).toBeLessThan(300);seen.push(trips);}while(seen.length<12&&trips>limit);
   return Math.min(...seen);
 }
 
@@ -70,13 +71,13 @@ it('every page asks together what does not depend on the answer before',async()=
   for(const text of ['A foghorn answered the lighthouse.','Kelp ropes drying on a rail.'])expect((await p.send('/inspirations','POST',{kind:'note',text})).status).toBe(201);
   const [save]=await t.sql`SELECT id FROM inspirations WHERE profile_id=${p.profileId} ORDER BY created_at DESC LIMIT 1`;
   await t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line) VALUES(${p.profileId},${save.id},'A rope can wait too.') ON CONFLICT DO NOTHING`.catch(()=>undefined);
-  const found:Record<string,number>={};
-  for(const [name,path] of [['who I am','/auth/me'],['home','/top-of-mind?'+of],['the list',`/inspirations?${of}&includeCategories=true&limit=50`],['search',`/inspirations?${of}&q=foghorn&limit=50`],
-    ['one opened',`/inspirations/${save.id}?${of}`],['its reaction',`/inspirations/${save.id}/reaction?${of}`],['what it is close to',`/inspirations/${save.id}/close?${of}`],['principles',`/principles/status`]] as const)found[name]=await cost(()=>p.send(path));
-  found['a save']=await cost(()=>p.send('/inspirations?'+of,'POST',{kind:'note',text:'Crab pots stacked '+randomUUID()}));
   /* Asked one after another, these were 4, 7, 5, 7, 9, 5, 9 and 15 (search was
      and is 6: its meaning is looked up while the words are being turned to a vector). */
   const most={'who I am':3,home:6,'the list':4,search:6,'one opened':5,'its reaction':5,'what it is close to':3,principles:4,'a save':10};
+  const found:Record<string,number>={};
+  for(const [name,path] of [['who I am','/auth/me'],['home','/top-of-mind?'+of],['the list',`/inspirations?${of}&includeCategories=true&limit=50`],['search',`/inspirations?${of}&q=foghorn&limit=50`],
+    ['one opened',`/inspirations/${save.id}?${of}`],['its reaction',`/inspirations/${save.id}/reaction?${of}`],['what it is close to',`/inspirations/${save.id}/close?${of}`],['principles',`/principles/status`]] as const)found[name]=await cost(most[name],()=>p.send(path));
+  found['a save']=await cost(most['a save'],()=>p.send('/inspirations?'+of,'POST',{kind:'note',text:'Crab pots stacked '+randomUUID()}));
   for(const [name,limit] of Object.entries(most))expect(found[name],`${name}, in ${JSON.stringify(found)}`).toBeLessThanOrEqual(limit);
 });
 

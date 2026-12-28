@@ -210,6 +210,8 @@ export function CohortPlace({ scope, said, cohortId, moments, timezone, locale, 
   const [lineInCohort, setLineInCohort] = useState(false);
   /* Made private from this page: the card stays, so what it is now can be read, and undone. */
   const [out, setOut] = useState<readonly string[]>([]);
+  /* And made public from it: the talk's list was read before the press. */
+  const [into, setInto] = useState<readonly string[]>([]);
   const onNow = momentAt(moments, Date.now())?.id ?? null;
 
   useEffect(() => {
@@ -228,7 +230,7 @@ export function CohortPlace({ scope, said, cohortId, moments, timezone, locale, 
   const pressed = useRef(false);
   const top = useRef<HTMLElement>(null);
   const open = async (momentId: string) => {
-    pressed.current = true; setLineInCohort(false); setAll(false); setLit([]); setOut([]);
+    pressed.current = true; setLineInCohort(false); setAll(false); setLit([]); setOut([]); setInto([]);
     /* The press is answered at once: the talk and its note stand, and what
        was put in it follows. The page goes to its title, because it was the
        person who asked for another talk. */
@@ -243,6 +245,7 @@ export function CohortPlace({ scope, said, cohortId, moments, timezone, locale, 
     try { if (to) await placeSaveInCohort(scope, inspirationId, cohortId, momentId); else await takeSaveOutOfCohort(scope, inspirationId, cohortId); } catch { return; }
     const placed = to ? (await listCohortSaves(cohortId, momentId).catch(() => null))?.some((save) => save.inspirationId === inspirationId) ?? true : false;
     setOut((was) => placed ? was.filter((id) => id !== inspirationId) : [...was, inspirationId]);
+    setInto((was) => placed ? [...was, inspirationId] : was.filter((id) => id !== inspirationId));
   };
   const leave = async () => {
     if (!leaving) { setLeaving(true); return; }
@@ -286,7 +289,7 @@ export function CohortPlace({ scope, said, cohortId, moments, timezone, locale, 
     const placed = seen.saves.filter((save) => save.mine);
     const wordless = (kind: ApiCohortSave["kind"]) => say(kind ? KINDS[kind] : "cohortOnlyTheTime");
     const mine: MineHere[] = [
-      ...(seen.after?.mine ?? []).map((mark): MineHere => ({ id: mark.inspirationId, text: mark.text, empty: wordless(placed.find((save) => save.inspirationId === mark.inspirationId)?.kind ?? null), quote: mark.quote, quoteKo: mark.quoteKo, alsoBy: mark.alsoBy, inCohort: !out.includes(mark.inspirationId) && placed.some((save) => save.inspirationId === mark.inspirationId) })),
+      ...(seen.after?.mine ?? []).map((mark): MineHere => ({ id: mark.inspirationId, text: mark.text, empty: wordless(placed.find((save) => save.inspirationId === mark.inspirationId)?.kind ?? null), quote: mark.quote, quoteKo: mark.quoteKo, alsoBy: mark.alsoBy, inCohort: !out.includes(mark.inspirationId) && (into.includes(mark.inspirationId) || placed.some((save) => save.inspirationId === mark.inspirationId)) })),
       ...placed.filter((save) => !seen.after?.mine.some((mark) => mark.inspirationId === save.inspirationId)).map((save): MineHere => ({ id: save.inspirationId, text: save.text, empty: wordless(save.kind), alsoBy: [], inCohort: !out.includes(save.inspirationId) })),
     ].filter((one) => one.inCohort || out.includes(one.id) || one.quote || one.alsoBy.length || !lit.includes(one.id));
     const note = scope && Date.parse(moment.startsAt) <= Date.now() ? (
