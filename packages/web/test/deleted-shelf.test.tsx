@@ -5,8 +5,10 @@
  * Founder, 2026-10-15: "just delete when user clicks on this". Then,
  * 2026-11-26: "lets not have deleted undo. instead lets have a trash place
  * and it is truly gone after 30 days", "i dont like all and deleted as
- * categories", and "put trash in profile": no Undo line, no Deleted tab;
- * Settings opens the archive on Trash, whose "<" returns to the list.
+ * categories", and "put trash in profile": no Undo line, no Deleted tab.
+ * There is one Trash (2026-12-28): Settings' page of it, which the saves
+ * open too, by the word on the month's line. The rows here are that page's;
+ * the thread's cards with a ⋯ each (`TrashRow`, 2026-12-27) are gone.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): `helpers/note-actions` opens the real header menu.. `lib/data` (the archive reader) and
  * `lib/api` (the four inspiration verbs), because the claim is about what the page does with a
@@ -66,8 +68,9 @@ async function mount(profileId?: string, trash = false, onBack: () => void = () 
   document.body.appendChild(host);
   root = createRoot(host);
   await act(async () => { root!.render(createElement(Archive, { profileId, locale: "en-US", title: "Your inspirations", onBack,
-    viewState: { query: '', category: null, onShelf: trash, scrollTop: 0 } })); });
+    viewState: { query: '', category: null, scrollTop: 0 } })); });
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  if (trash) await press(host!.querySelector('.waka-days-trash'));
 }
 const leads = () => [...host!.querySelectorAll(".waka-list-lead")].map((node) => node.textContent);
 const press = async (node: Element | null | undefined) => {
@@ -75,14 +78,12 @@ const press = async (node: Element | null | undefined) => {
   await act(async () => { (node as HTMLElement).click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
 };
 const byText = (selector: string, text: string) => [...document.querySelectorAll(selector)].find((node) => node.textContent?.trim() === text);
-/* TRASH IS THE SAVES' OWN ROWS, ITS TWO ACTS IN THE ROW'S ⋯ (audit TRASH-01,
-   2026-12-27, replacing the two words at the row's far end of 2026-11-26):
-   the row's card, or its ⋯, opens the menu Restore and Delete for good are
-   rows of. */
-const rowAct = async (which: 'restore' | 'forget', at = 0) => {
-  await press(host!.querySelectorAll('.waka-shelf .waka-rail-item .waka-row-more')[at]);
-  await press(host!.querySelector(`.waka-shelf [role="menu"] [data-row-${which}]`));
+/* A row opens in place, and its two acts are under its words. */
+const rowAct = async (which: 'restore' | 'forget') => {
+  if (!host!.querySelector(`[data-trash-${which}]`)) await press(host!.querySelector('[data-trash-row]'));
+  await press(host!.querySelector(`[data-trash-${which}]`));
 };
+const trashRows = () => [...host!.querySelectorAll('[data-trash-row]')].map(node => node.textContent);
 
 it("deletes on one press, with no Undo line and no Deleted tab", async () => {
   await mount();
@@ -110,50 +111,47 @@ it("opens on Trash, says how long it keeps things, and brings a thing back from 
   await mount(undefined, true);
   expect(host!.querySelector(".waka-surface-title")?.textContent).toBe("Trash");
   expect(host!.textContent).toContain("Gone for good after 30 days.");
-  expect(host!.querySelector(".waka-shelf .waka-list-lead")?.textContent).toBe("Something I threw away");
-  expect(host!.textContent).toContain("Attachments can’t be restored");
-  /* The same row a save is: the thread's card under its day, no ruled table. */
-  expect(host!.querySelector(".waka-shelf .waka-days-day .waka-rail-item > .waka-list-row.waka-thread-row"), "a deleted save is not the thread's card").not.toBeNull();
-  expect(host!.querySelector(".waka-shelf-row, .waka-shelf-acts"), "the ruled table came back").toBeNull();
-  expect(host!.querySelector('.waka-days-card input[type="search"]'), "Trash grew a search field").toBeNull();
+  expect(trashRows()).toEqual(["Something I threw away"]);
+  expect(host!.querySelector('[data-settings-frame]'), "Trash is a second design again").not.toBeNull();
+  expect(host!.querySelector('input[type="search"]'), "Trash grew a search field").toBeNull();
   await rowAct('forget');
+  expect(host!.textContent).toContain("Delete for good?");
   expect(calls.forgotten, "one press deleted for good").toEqual([]);
   /* AN UNRECOVERABLE ACT ASKS IN PLACE: the question, Cancel and Delete. */
-  const ask = () => host!.querySelector(".waka-shelf-ask");
-  expect(ask()?.getAttribute("aria-label")).toBe("Delete for good?");
-  expect(ask()?.textContent).toContain("Delete for good?");
-  await press(byText(".waka-shelf-ask button", "Cancel"));
-  expect(ask(), "Cancel left the question up").toBeNull();
+  await press(byText(".waka-settings-confirm button", "Cancel"));
+  expect(host!.textContent, "Cancel left the question up").not.toContain("Delete for good?");
   expect(calls.forgotten, "Cancel deleted for good").toEqual([]);
+  expect(host!.textContent).toContain("Attachments can’t be restored");
   await rowAct('forget');
-  await press(byText(".waka-shelf-ask button", "Delete"));
+  await press(byText(".waka-settings-confirm button", "Delete"));
   expect(calls.forgotten, "the question's Delete did not delete for good").toEqual(["z"]);
-  expect(host!.querySelector(".waka-shelf .waka-rail-item"), "the forgotten save is still listed").toBeNull();
+  expect(trashRows(), "the forgotten save is still listed").toEqual([]);
 });
 
-it("opens a deleted save's menu from its card, and restores from it", async () => {
+it("opens a deleted save in place, with its two acts, and restores it", async () => {
   shelf.rows = [{ id: "z", text: "Something I threw away", kind: null, hadPhoto: false, keptAt: new Date().toISOString(), deletedAt: new Date().toISOString(), goneAt: new Date().toISOString() }];
   await mount(undefined, true);
-  /* A finger has no hover to bring the ⋯ up: the card's press opens the menu. */
-  await press(host!.querySelector(".waka-shelf .waka-rail-item > .waka-list-row"));
-  const menu = host!.querySelector('.waka-shelf [role="menu"]');
-  expect([...menu!.querySelectorAll('[role="menuitem"]')].map(row => row.textContent), "the menu is not the two acts").toEqual(["Restore", "Delete for good"]);
-  await press(menu!.querySelector("[data-row-restore]"));
+  await press(host!.querySelector("[data-trash-row]"));
+  expect([...host!.querySelectorAll('.waka-settings-pair button')].map(row => row.textContent), "the row is not the two acts").toEqual(["Delete for good", "Restore"]);
+  await press(host!.querySelector("[data-trash-restore]"));
   expect(calls.restored).toEqual(["z"]);
 });
 
-/* Trash closes in one press (founder, 2026-11-27: "You need to be able to
-   just close it immediately"), never by way of the list. */
-it("closes Trash in one press, and shows an empty Trash as empty", async () => {
+/* Emptied while it is open, it says so, and its "<" is the list (the way
+   out of the saves altogether is the list's own). */
+it("shows an emptied Trash as empty, and goes back to the list", async () => {
   const left = vi.fn();
+  shelf.rows = [{ id: "z", text: "Something I threw away", kind: null, hadPhoto: false, keptAt: new Date().toISOString(), deletedAt: new Date().toISOString(), goneAt: new Date().toISOString() }];
   await mount(undefined, true, left);
+  await rowAct('restore');
   expect(host!.querySelector(".waka-surface-title")?.textContent, "an empty Trash fell back to the list").toBe("Trash");
-  expect(leads(), "an empty Trash showed the list").toEqual([]);
-  const close = host!.querySelector<HTMLButtonElement>(".waka-surface-back")!;
-  expect(close.textContent, "Trash's way out is Back to Settings").toBe("Back");
-  await press(close);
-  expect(left, "Close on Trash did not leave").toHaveBeenCalledTimes(1);
-  expect(leads(), "Close on Trash went to the list instead").toEqual([]);
+  expect(host!.textContent).toContain("Empty");
+  const back = host!.querySelector<HTMLButtonElement>(".waka-surface-back")!;
+  expect(back.textContent).toBe("Back");
+  await press(back);
+  expect(left, "Trash's < left the saves altogether").not.toHaveBeenCalled();
+  expect(leads()).toEqual(["Second thing", "First thing"]);
+  expect(host!.querySelector('.waka-days-trash'), "the word stands over an empty Trash").toBeNull();
 });
 
 it("offers to share the open note", async () => {
@@ -182,7 +180,7 @@ it('lists and restores an agent’s media-only inspiration in that same profile'
   expect(calls.scopes).toContainEqual({profile:'noah'});
   /* A deleted picture is named as what it is, never by its file name (audit
      TRASH-01, 2026-12-27: "a picture save named by its file name"). */
-  expect(host!.querySelector('.waka-shelf [data-kept="photo"] .waka-list-lead')?.textContent).toBe('Photo');
+  expect(trashRows()).toEqual(['Photo']);
   expect(host!.textContent).not.toContain('Sunset.jpg');
   expect(host!.querySelector('.waka-surface-title')?.textContent).toBe('Trash');
   expect(host!.textContent).not.toContain('Attachments can’t be restored');
@@ -196,6 +194,6 @@ it('confirms restoration and opens that exact old note even outside the loaded a
   await mount('noah', true);
   await rowAct('restore');
   expect(host!.textContent).toContain('Restored.');
-  await press(byText('.waka-restore-notice button', 'Open'));
+  await press(byText('[role="status"] button', 'Open'));
   expect(host!.querySelector<HTMLTextAreaElement>('textarea')?.value).toBe('An older restored thought.');
 });

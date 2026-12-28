@@ -3003,6 +3003,25 @@ believed to be stronger than it is protects nothing:
   matches and reviews. These counts are not a hard dollar cap or proof of
   exact billing. Actual provider usage remains separate operational telemetry.
 
+### A talk's sound or transcript (`packages/api/src/lib/talk-recordings.ts`, `packages/api/src/lib/talk-transcript.ts`)
+
+The words a speaker said around a student's mark (plan F3). They sit beside the
+mark and are never read as the student's own words by any layer above.
+
+| Constant | Value | One line |
+|---|---|---|
+| `TALK_BYTES_PER_SECOND` | 32000 | Plain 16 kHz sound, so a second is a byte range |
+| `TALK_HEADER_BYTES` | 44 | The header before it |
+| `TALK_MAX_SECONDS` | 10800 | The longest talk taken in, as sound or as a transcript (3 hours) |
+| `TALK_KEPT_MS` | 604800000 | How long the sound, or the whole transcript, is held after it is sent (7 days): as long as a phone may hold a mark before it arrives |
+| `TRANSCRIPT_MAX_LINES` | 12000 | Timed lines in one transcript; one a second for three hours is 10,800 |
+| `TRANSCRIPT_LINE_MAX_CHARS` | 5000 | One timed line; a longer one does not say often enough when things were said |
+| `TRANSCRIPT_MAX_CHARS` | 400000 | All of its words |
+| `TRANSCRIPT_MAX_BYTES` | 2097152 | The request that carries it |
+
+From a transcript the words are found by arithmetic, with no model call and no
+job. One short text call a passage gives its Korean when it is not Korean.
+
 ---
 
 ## What the field shows, and why its numbers differ

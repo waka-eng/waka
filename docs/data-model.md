@@ -1808,6 +1808,8 @@ words on arrival.)
    for a mark sit on the mark's origin row (`quote`, `quote_ko`): read only by the
    student who marked it, never by a classmate, the organizer or the layers above,
    and never as the student's own words. The sound is deleted after seven days;
+   a transcript given instead (`talk_transcript_lines`: seconds and words, never
+   who spoke) goes by the daily sweep after the same seven days;
    taking the recording down deletes every quote made from it.
 8. Anything an agent shows to another person (a pod's line, who else kept
    this) carries a `decision_trace` proving every input was visible to that

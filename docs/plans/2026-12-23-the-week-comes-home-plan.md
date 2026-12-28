@@ -376,6 +376,9 @@ the sound, what was heard and every quote. The sound goes by itself after seven
 days. A quote is read only by the student who marked it. A mark now carries the
 time it was pressed, not the time it reached the server. Not run against a live
 model. `recording_attachment_id` stays unused.
+*Added 2026-12-28.* The organizer may give a transcript with times instead
+(`talk-transcript.ts` on both sides, migration 0141): same field, same yes, same
+take down; the words come by arithmetic and no sound is stored.
 
 **F4a. Meetings during the week** (founder, 2026-12-23). The organizer asks
 for a round each evening. Each classmate with cohort saves is suggested at most

@@ -213,7 +213,8 @@ describe("the capture remembers where it last went", () => {
     await worldWithTheMouthOpen(); await press(/^save$/i);
     expect(saveCalls).toHaveLength(1);
     expect(saveCalls[0]?.requestId).toMatch(/^[0-9a-f-]{36}$/);
-    await act(async () => layout!.container.querySelector<HTMLButtonElement>('.jar-source-status button')!.click());
+    /* The button that saved is the one that tries again (2026-12-28). */
+    await act(async () => layout!.container.querySelector<HTMLButtonElement>('.waka-compose-save')!.click());
     expect(saveCalls).toHaveLength(2);
     expect(saveCalls[1]).toEqual(saveCalls[0]);
     expect(Object.keys(localStorage).filter((key) => key.includes(':pendingSave:'))).toHaveLength(0);

@@ -37,7 +37,7 @@ beforeEach(() => {
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.useRealTimers(); });
 async function show(nextProfile = profile, visible = true) {
   profile = nextProfile;
-  if (!memories.has(profile)) memories.set(profile, { query: '', category: null, onShelf: false, scrollTop: 0 });
+  if (!memories.has(profile)) memories.set(profile, { query: '', category: null, scrollTop: 0 });
   await act(async () => root.render(<>{visible ? <Archive key={profile} profileId={profile}
     scope={{ accountId: 'account', profileId: profile }} viewState={memories.get(profile)} locale="en-US" title="Inspirations"
     onBack={() => {}} onNoteOpen={closer => { closeNote = closer; }} /> : null}</>));
@@ -142,7 +142,7 @@ it('never reuses cached results after a source write or a different account view
   vi.mocked(fetchInspirationPage).mockResolvedValueOnce({ inspirations: [summary('updated')], total: 1 });
   await show(); expect(leads()).toEqual([]); await settle(); expect(leads()).toEqual(['Capture updated']);
   await show(profile, false);
-  memories.set(profile, { query: 'needle', category: null, onShelf: false, scrollTop: 0 });
+  memories.set(profile, { query: 'needle', category: null, scrollTop: 0 });
   vi.mocked(fetchInspirationPage).mockResolvedValueOnce({ inspirations: [], total: 0 });
   await show(); expect(leads()).toEqual([]); await settle(); expect(leads()).toEqual([]);
 });

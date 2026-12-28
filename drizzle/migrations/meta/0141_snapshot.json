@@ -1,5 +1,5 @@
 {
-  "id": "1a2a6ab3-eb7e-4bcb-9e57-247a352feb11",
+  "id": "1c588ed8-49cc-48a3-ab3c-4c9f2b39dc17",
   "prevId": "796a70b9-cc09-4b94-9028-a984faf9d1e6",
   "version": "7",
   "dialect": "postgresql",
@@ -7580,16 +7580,7 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "top_of_mind_entries_reading_identity": {
-          "name": "top_of_mind_entries_reading_identity",
-          "nullsNotDistinct": false,
-          "columns": [
-            "top_of_mind_id",
-            "id"
-          ]
-        }
-      },
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -7884,16 +7875,7 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "top_of_minds_owner_identity": {
-          "name": "top_of_minds_owner_identity",
-          "nullsNotDistinct": false,
-          "columns": [
-            "profile_id",
-            "id"
-          ]
-        }
-      },
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
         "top_of_minds_owner_exclusive": {
@@ -13371,6 +13353,13 @@
           "primaryKey": false,
           "notNull": true
         },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'sound'"
+        },
         "key": {
           "name": "key",
           "type": "text",
@@ -13438,6 +13427,76 @@
         }
       },
       "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "talk_recordings_source": {
+          "name": "talk_recordings_source",
+          "value": "\"talk_recordings\".\"source\" IN ('sound', 'transcript')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.talk_transcript_lines": {
+      "name": "talk_transcript_lines",
+      "schema": "",
+      "columns": {
+        "group_moment_id": {
+          "name": "group_moment_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "from_second": {
+          "name": "from_second",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "to_second": {
+          "name": "to_second",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "text": {
+          "name": "text",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "talk_transcript_lines_group_moment_id_talk_recordings_group_moment_id_fk": {
+          "name": "talk_transcript_lines_group_moment_id_talk_recordings_group_moment_id_fk",
+          "tableFrom": "talk_transcript_lines",
+          "tableTo": "talk_recordings",
+          "columnsFrom": [
+            "group_moment_id"
+          ],
+          "columnsTo": [
+            "group_moment_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "talk_transcript_lines_pk": {
+          "name": "talk_transcript_lines_pk",
+          "columns": [
+            "group_moment_id",
+            "position"
+          ]
+        }
+      },
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
@@ -14204,166 +14263,6 @@
         "week_readings_novelty_check": {
           "name": "week_readings_novelty_check",
           "value": "\"week_readings\".\"novelty\" IS NULL OR (\"week_readings\".\"novelty\" IN ('knew', 'new') AND \"week_readings\".\"verdict\" IN ('true', 'partly'))"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.home_line_choices": {
-      "name": "home_line_choices",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "profile_id": {
-          "name": "profile_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "top_of_mind_id": {
-          "name": "top_of_mind_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "entry_id": {
-          "name": "entry_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "candidates": {
-          "name": "candidates",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "shadow_pick": {
-          "name": "shadow_pick",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "rule": {
-          "name": "rule",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reactions_read": {
-          "name": "reactions_read",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "seen_at": {
-          "name": "seen_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "opened_at": {
-          "name": "opened_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "home_line_choices_person_idx": {
-          "name": "home_line_choices_person_idx",
-          "columns": [
-            {
-              "expression": "profile_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": false,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "home_line_choices_profile_id_profiles_id_fk": {
-          "name": "home_line_choices_profile_id_profiles_id_fk",
-          "tableFrom": "home_line_choices",
-          "tableTo": "profiles",
-          "columnsFrom": [
-            "profile_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "home_line_choices_reading_fk": {
-          "name": "home_line_choices_reading_fk",
-          "tableFrom": "home_line_choices",
-          "tableTo": "top_of_minds",
-          "columnsFrom": [
-            "profile_id",
-            "top_of_mind_id"
-          ],
-          "columnsTo": [
-            "profile_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "home_line_choices_entry_fk": {
-          "name": "home_line_choices_entry_fk",
-          "tableFrom": "home_line_choices",
-          "tableTo": "top_of_mind_entries",
-          "columnsFrom": [
-            "top_of_mind_id",
-            "entry_id"
-          ],
-          "columnsTo": [
-            "top_of_mind_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "home_line_choices_entry_unique": {
-          "name": "home_line_choices_entry_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "entry_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "home_line_choices_shape": {
-          "name": "home_line_choices_shape",
-          "value": "CASE WHEN jsonb_typeof(\"home_line_choices\".\"candidates\") = 'array'\n    THEN \"home_line_choices\".\"shadow_pick\" >= 0 AND \"home_line_choices\".\"shadow_pick\" < jsonb_array_length(\"home_line_choices\".\"candidates\") ELSE false END AND \"home_line_choices\".\"reactions_read\" >= 0"
         }
       },
       "isRLSEnabled": false

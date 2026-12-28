@@ -42,8 +42,9 @@
 import { InspirationRelevanceControl } from "./InspirationRelevanceControl";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo } from "react";
 
-import { ArchiveDays, DaysPin, ThreadDay, daysMonths, useHeldGround, useObservedHeight } from "./ArchiveDays";
-import { TrashRow } from "./TrashRow";
+import { ArchiveDays, DaysPin, daysMonths, useHeldGround, useObservedHeight } from "./ArchiveDays";
+import { SettingsFrame } from "./SettingsFrame";
+import { TrashGroups, useTrash } from "./SettingsTrash";
 import { DialogSurface } from "./DialogSurface";
 import { NotePage } from "./NotePage";
 import { SurfaceHeader, useNativeBack } from "./SurfaceHeader";
@@ -58,18 +59,13 @@ import { NoteTools } from "./NoteTools";
 import {
   ApiError,
   deleteInspiration,
-  forgetDeletedInspiration,
-  listDeletedInspirations,
-  restoreInspiration,
-  type ApiDeletedInspiration,
   updateInspiration,
 } from "../lib/api";
 import { attachToNote } from "../lib/attach-to-note";
 import { useArchiveRecorderContext } from "../lib/archive-recorder";
 import { canKeep, type KeepReadiness } from "../lib/keep-ready";
-import { dayWords, monthWords } from "../lib/words";
 import { recentPress } from "../lib/press-origin";
-import { archiveMonths, byTime, dayKey, monthKey } from "../lib/archive-days";
+import { byTime } from "../lib/archive-days";
 import { useMediaQuery } from "../lib/use-media-query";
 import { ShareSheet, inspirationShareTarget, type ShareTarget } from "./ShareSheet";
 /* THE SAME DOOR THE WORLD USES. `loadInspirations` is the archive's own
@@ -341,7 +337,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
   const [archiveMoreBusy, setArchiveMoreBusy] = useState(false), [archiveMoreFailed, setArchiveMoreFailed] = useState(false);
   const archiveRequest = useRef<AbortController | null>(null), archivePaging = useRef(false);
   const [addressError, setAddressError] = useState(false), [addressAttempt, setAddressAttempt] = useState(0);
-  const { query, setQuery, category, setCategory, onShelf, setOnShelf, memory, clearFilters } = useListFilters(viewState);
+  const { query, setQuery, category, setCategory, memory, clearFilters } = useListFilters(viewState);
   const [hiddenSearchIds, setHiddenSearchIds] = useState(() => new Set<string>());
   const showSearchId = (id: string) => setHiddenSearchIds(previous => { const next = new Set(previous); next.delete(id); return next; });
   /* THE FIELD ITSELF, so the clear control can hand focus back to it.
@@ -404,7 +400,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
   const [open, setOpen] = useState<Inspiration | null>(null);
   /* A sheet with no header still answers the system's back (Android's back,
      iOS's edge swipe), as its header did (audit, 2026-11-26). */
-  useNativeBack(backOut, !open && !(onShelf && !focus) ? gesture : null);
+  useNativeBack(backOut, !open ? gesture : null);
   /* ═══ THE WORDS AS STORED, READ IN FULL BEFORE ANY OF THEM CAN BE WRITTEN ══
      P0, 2026-10-17: editing a long save from this list destroyed the rest of
      it. A row here is a LIST row — `textPreview` is cut at 220 characters on
@@ -452,20 +448,14 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
      trash place". The Undo line went then, and its six second wait stayed:
      a save deleted by mistake was in no list and not yet in Trash
      (2026-12-28). The server is told with the press now. */
-  const [restored, setRestored] = useState<string | null>(null);
-  const [restoredOpenFailed, setRestoredOpenFailed] = useState(false);
-  const [openingRestored, setOpeningRestored] = useState(false);
-  const [shelf, setShelf] = useState<ApiDeletedInspiration[]>([]);
-  const [shelfLoaded, setShelfLoaded] = useState(false);
-  const searching = Boolean(query.trim() || category) && !(onShelf && (!shelfLoaded || shelf.length > 0)) && !focus;
+  const trash = useTrash(profileId ?? undefined, true);
+  /* TRASH IS THE ONE PAGE SETTINGS SHOWS (2026-12-28), opened over the list;
+     its "<", Escape and the system's back all return to the list. */
+  const [inTrash, setInTrash] = useState(false);
+  const searching = Boolean(query.trim() || category) && !focus;
   const search = useArchiveSearch(profileId, searching ? query.trim() : null, category, memory);
   const refreshSearch = search.refresh;
-  const listScroll = useListScroll(memory, (searching ? search.phase === 'ready' : phase === 'ready') && !open && !noteAddress && (!onShelf || shelfLoaded), JSON.stringify([query, category, onShelf]), topRequest);
-  const [forgetting, setForgetting] = useState<string | null>(null);
-  const [shelfLoadFailed, setShelfLoadFailed] = useState(false);
-  const [shelfBusy, setShelfBusy] = useState(false);
-  const shelfRequest = useRef(0), shelfAction = useRef(false);
-  const [shelfFailed, setShelfFailed] = useState(false);
+  const listScroll = useListScroll(memory, (searching ? search.phase === 'ready' : phase === 'ready') && !open && !noteAddress && !inTrash, JSON.stringify([query, category]), topRequest);
   /* WHERE FOCUS GOES WHEN A DELETE TAKES THE NOTE AWAY: the press that
      deleted it goes with the note, so the list it returns to takes it. */
   const focusListNext = useRef(false);
@@ -477,9 +467,6 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
      the list without a word. One line now, where the list begins; it goes
      when a save is opened. */
   const [noteGone, setNoteGone] = useState(false);
-  /* Trash entered from the list's own last word goes back to the list;
-     entered from Settings it goes back there, as before. */
-  const [shelfFromList, setShelfFromList] = useState(false);
   const [shareOf, setShareOf] = useState<ShareTarget | null>(null);
   const mounted = useRef(true);
   /**
@@ -551,8 +538,8 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
       setTotal(Math.max(field.total, field.inspirations.length));
       setPhase("ready");
       if (refreshMatches) refreshSearch();
-      // The first shelf read may have raced the same keepalive delete.
-      if (reconciled) void loadShelfAfterDelete.current();
+      // The first read of Trash may have raced the same keepalive delete.
+      if (reconciled) void loadTrashAfterDelete.current();
       /* RETURNED, SO A CALLER CAN RE-POINT AT A ROW IT WAS HOLDING. `open`
          is a snapshot of one row taken when it was pressed; a reload
          replaces `rows` and leaves that snapshot stale, which is how the
@@ -586,20 +573,9 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
     finally { if (archiveRequest.current === controller) { archivePaging.current = false; setArchiveMoreBusy(false); } }
   };
 
-  const loadShelf = useCallback(async () => {
-    const request = ++shelfRequest.current;
-    try {
-      const deleted = await listDeletedInspirations(profileId ? { profile: profileId } : {});
-      if (mounted.current && request === shelfRequest.current) { setShelf(deleted); setShelfLoadFailed(false); }
-    } catch {
-      if (mounted.current && request === shelfRequest.current) setShelfLoadFailed(true);
-    } finally {
-      if (mounted.current && request === shelfRequest.current) setShelfLoaded(true);
-    }
-  }, [profileId]);
-  const loadShelfAfterDelete = useRef(loadShelf);
-  loadShelfAfterDelete.current = loadShelf;
-  useEffect(() => { setShelf([]); void loadShelf(); return () => { shelfRequest.current += 1; }; }, [loadShelf]);
+  const loadTrash = trash.load;
+  const loadTrashAfterDelete = useRef(loadTrash);
+  loadTrashAfterDelete.current = loadTrash;
 
   const forgetNote = recorder.forget, unforgetNote = recorder.unforget, markDeleting = recorder.setDeleting;
   /* A DELETE BEGINS: no clip is sent to the note until it is refused or
@@ -620,7 +596,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
         markDeleting(pending.row.id, profileId ?? null, false);
         onArchiveChanged?.();
         refreshSearch();
-        return loadShelf();
+        return loadTrash();
       })
       .catch(() => {
         finishInspirationDelete(scope, pending.row.id);
@@ -634,7 +610,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
         setTotal((count) => count === null ? count : count + 1);
         setEraseFailed(true);
       });
-  }, [beginDelete, loadShelf, markDeleting, onArchiveChanged, profileId, scope?.accountId, scope?.profileId, unforgetNote]);
+  }, [beginDelete, loadTrash, markDeleting, onArchiveChanged, profileId, scope?.accountId, scope?.profileId, unforgetNote]);
 
   const eraseOpen = useCallback((row: Inspiration) => {
     const at = Math.max(0, rows.findIndex((item) => item.id === row.id));
@@ -647,41 +623,19 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
     commitErase({ row, at });
   }, [commitErase, rows]);
 
-  const bringBack = useCallback(async (item: ApiDeletedInspiration) => {
-    if (shelfAction.current) return;
-    shelfAction.current = true; setShelfBusy(true);
-    setShelfFailed(false);
-    try {
-      await restoreInspiration(item.id, profileId ? { profile: profileId } : {});
-      onArchiveChanged?.();
-      /* back from the shelf under the same id: its clips can land again */
-      unforgetNote(item.id, profileId ?? null);
-      if (!mounted.current) return;
-      setShelf((all) => all.filter((row) => row.id !== item.id));
-      showSearchId(item.id);
-      setRestored(item.id); setRestoredOpenFailed(false);
-      void load();
-    } catch {
-      if (mounted.current) setShelfFailed(true);
-    } finally { shelfAction.current = false; if (mounted.current) setShelfBusy(false); }
-  }, [load, onArchiveChanged, profileId, unforgetNote]);
-
-  const dropNote = recorder.drop;
-  const forget = useCallback(async (item: ApiDeletedInspiration) => {
-    if (forgetting !== item.id) { setForgetting(item.id); return; }
-    if (shelfAction.current) return;
-    shelfAction.current = true; setShelfBusy(true);
-    setForgetting(null);
-    setShelfFailed(false);
-    try {
-      await forgetDeletedInspiration(item.id, profileId ? { profile: profileId } : {});
-      /* gone for good: now, and only now, its clips cannot be kept */
-      dropNote(item.id, profileId ?? null);
-      if (mounted.current) setShelf((all) => all.filter((row) => row.id !== item.id));
-    } catch {
-      if (mounted.current) setShelfFailed(true);
-    } finally { shelfAction.current = false; if (mounted.current) setShelfBusy(false); }
-  }, [dropNote, forgetting, profileId]);
+  /** Something came back from Trash: the list under it has it again. */
+  const cameBack = (id: string) => {
+    onArchiveChanged?.();
+    showSearchId(id);
+    void load();
+  };
+  const openRestored = async (id: string) => {
+    const detail = await loadInspiration(id, profileId ?? undefined);
+    if (!mounted.current) return;
+    setQuery(''); setCategory(null); setInTrash(false);
+    setRows(all => byTime(all, detail));
+    pressNote(detail);
+  };
 
   /**
    * LEAVING THE NOTE IS WHAT SAVES IT.
@@ -1222,7 +1176,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
      than a cost: the bar must hold the CURRENT closer, or pressing
      Inspirations would commit the words as they were when the note opened. */
   useEffect(() => {
-    if (open || !focusListNext.current) return;
+    if (open || inTrash || !focusListNext.current) return;
     focusListNext.current = false;
     (document.querySelector<HTMLElement>(".waka-list-row") ?? field.current)?.focus({ preventScroll: true });
   }, [open, rows]);
@@ -1332,10 +1286,6 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
      is no longer in the row to press again. */
   const active = category && categories.includes(category) ? category : null;
 
-  /* A shelf emptied by bringing everything back is not a tab to stand under. */
-  /* Trash is reached from Settings now, so it shows even when empty: an
-     empty Trash is a page that says so, not a fall back to the list. */
-  const shelfOn = onShelf && !focus;
   /* What the thread shows, read once per change rather than once per render:
      the months, the lights and the pin are all built from it. */
   const tagged = searching && search.phase === 'loading' && !query.trim() && category && phase === 'ready'
@@ -1369,7 +1319,6 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
      new today. A save stamped after it is filed as today (`archiveMonths`). */
   const [now, setNow] = useState(() => Date.now());
   /* By the day each was deleted, newest first: the thread the saves are. */
-  const shelfMonths = useMemo(() => archiveMonths(shelf.map((item) => ({ ...item, capturedMs: Date.parse(item.deletedAt) })).sort((a, b) => b.capturedMs - a.capturedMs), now), [shelf, now]);
   useEffect(() => {
     const tick = () => setNow(Date.now());
     const id = window.setInterval(tick, 60_000);
@@ -1381,13 +1330,13 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
   /* More of the archive is behind the server's cursor: the end of the
      thread reads it as it scrolls near (founder, 2026-11-30, dropping
      "Earlier months": "let the user scroll"). */
-  const earlierArchive = !searching && !shelfOn && !focus && Boolean(archiveCursor) && phase === 'ready';
+  const earlierArchive = !searching && !focus && Boolean(archiveCursor) && phase === 'ready';
   /* THE END OF THE THREAD READS THE NEXT PAGE as it scrolls into view, the
      button beside it staying for a keyboard and for a read that failed. */
   const endOfList = useRef<HTMLDivElement | null>(null);
   const readOn = useRef<() => void>(() => undefined);
   readOn.current = () => {
-    if (open || shelfOn) return;
+    if (open || inTrash) return;
     if (searching) { if (search.phase === 'ready' && search.cursor && !search.moreBusy && !search.moreFailed && !search.refreshing) void search.more(); return; }
     if (earlierArchive && !archiveMoreBusy && !archiveMoreFailed) void moreArchive();
   };
@@ -1401,7 +1350,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
     return () => { watch.disconnect(); if (endWatch.current === watch) endWatch.current = null; };
     /* The end and its scroller are new nodes whenever the card remounts (a
        note opened and closed) or the list gives way to Trash. */
-  }, [open, shelfOn, listScroll.ref]);
+  }, [open, inTrash, listScroll.ref]);
   /* AN END STILL IN VIEW KEEPS READING (code review, 2026-11-30). The
      observer only speaks when the end CROSSES its margin, so a tall window
      over a short page, or a tag that hides most of a page, left the end
@@ -1432,27 +1381,27 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
      2026-11-30): the month the thread is showing, its lights and the tag
      chips stay while the thread scrolls; search is a glyph that opens into
      the field, and closes again when it is left empty. */
-  const pinned = narrow && !shelfOn;
+  const pinned = narrow;
   /* SEARCH IS A GLYPH UNTIL IT IS ASKED FOR, ON A DESK TOO (2026-12-27; the
      past-chats list's rule, written for both). On a desk the field stood
      open over the whole column, the heaviest thing on a sheet of five
      saves; it is the phone's glyph now, at the end of the top's line, and
      opens into the field in that same line, so nothing under it moves.
      Replaces, for the field only, "on a desk it is search and the chips"
-     (2026-11-30). Trash has no search at all (audit TRASH-01, 2026-12-27:
-     "Search field ... is present though the shelf holds three things"). */
-  const findOpen = !shelfOn && (finding || Boolean(query));
+     (2026-11-30). */
+  const findOpen = finding || Boolean(query);
   /* NOTHING SAVED, NOTHING TO SEARCH AND NO MONTH TO NAME (2026-12-28): the
      empty list is its one sentence and its one step. */
-  const nothingYet = !shelfOn && !focus && !searching && phase === "ready" && rows.length === 0;
-  toList.current = shelfOn && shelfFromList ? () => { setShelfFromList(false); setForgetting(null); setOnShelf(false); } : null;
+  const trashHolds = Boolean(trash.items?.length);
+  const nothingYet = !focus && !searching && phase === "ready" && rows.length === 0;
+  toList.current = inTrash && !focus ? () => { focusListNext.current = true; setInTrash(false); } : null;
   const pinMonths = useMemo(() => daysMonths(shown, now), [shown, now]);
   const pinMonth = pinMonths.find(month => month.key === activeMonth) ?? pinMonths[0]!;
   /* Held on a desk too, but never in Trash, whose own head is held. */
-  const held = !narrow && !shelfOn;
+  const held = !narrow;
   const [heldTop, setHeldTop] = useState<HTMLDivElement | null>(null);
   useObservedHeight(pinned || held ? heldTop : null, "--days-top-h", ".waka-days-card");
-  const heldKey = `${shown.length}|${query}|${category ?? ""}|${shelfOn}`;
+  const heldKey = `${shown.length}|${query}|${category ?? ""}|${inTrash}`;
   useHeldGround(pinned || held ? heldTop : null, "top", heldKey);
   const findField = (
               <div className="waka-over-find">
@@ -1508,15 +1457,15 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                   ) : null}
                 </div>
   );
-  const chips = !shelfOn && phase === "ready" && categories.length > 1 ? (
+  const chips = phase === "ready" && categories.length > 1 ? (
 
                 <div className="waka-tabs" role="tablist" aria-label={say("worldInspirationsCategories")}>
                   <button
                     type="button"
                     role="tab"
-                    aria-selected={!shelfOn && active === null}
-                    className={`waka-tab${!shelfOn && active === null ? " waka-tab--on" : ""}`}
-                    onClick={() => { setCategory(null); setOnShelf(false); }}
+                    aria-selected={active === null}
+                    className={`waka-tab${active === null ? " waka-tab--on" : ""}`}
+                    onClick={() => { setCategory(null); }}
                   >
                     {say("worldInspirationsAll")}
                   </button>
@@ -1525,9 +1474,9 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                       key={name}
                       type="button"
                       role="tab"
-                      aria-selected={!shelfOn && active === name}
-                      className={`waka-tab${!shelfOn && active === name ? " waka-tab--on" : ""}`}
-                      onClick={() => { setCategory(name); setOnShelf(false); }}
+                      aria-selected={active === name}
+                      className={`waka-tab${active === name ? " waka-tab--on" : ""}`}
+                      onClick={() => { setCategory(name); }}
                     >
                       {name}
                     </button>
@@ -1749,7 +1698,8 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                what a screen reader hears for this on the other note page. A
                separate "Save changes" here would be the product admitting the
                two pages are two pages. */
-            keepLabel={say("worldSave")}
+            /* the button that did not save is the one that tries again, as on the notepad (2026-12-28) */
+            keepLabel={say(saveFailed && !saving ? "worldRetry" : "worldSave")}
             canKeep={canKeepOpenNote}
             onKeep={() => { void keepOpenNote(); }}
             eraseLabel={say("worldDelete")}
@@ -1781,6 +1731,17 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
             </article>
           </DialogSurface>
         </div>
+      ) : inTrash && !focus ? (
+        /* ═══ ONE TRASH (2026-12-28) ═══ It was drawn twice: here as the
+           saves' thread with a ⋯ on each row, in Settings as rows that open
+           in place. It is Settings' own page in both now. Replaces "TRASH IS
+           THE SAVES' OWN ROWS" (audit TRASH-01, 2026-12-27) and `TrashRow`. */
+        <DialogSurface className="waka-account" aria-label={say("worldDeletedShelf")} escapeLeavesAsModal={false} focusFirst={false} onClose={backOut}>
+          <SettingsFrame locale={locale} title={say("worldDeletedShelf")} back={{ kind: "back", onBack: backOut }}
+            line={trashHolds ? <p className="waka-settings-note">{say("worldDeletedKeptFor")}</p> : null}>
+            <TrashGroups locale={locale} profileId={profileId ?? undefined} trash={trash} onRestored={cameBack} onOpen={openRestored} />
+          </SettingsFrame>
+        </DialogSurface>
       ) : (
         <>
           {/* THE DIM UNDER IT, while it grows out of what opened it and
@@ -1802,7 +1763,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
             <DialogSurface
               {...listScroll}
               className="waka-over waka-over--archive waka-days-card"
-              aria-label={shelfOn ? say("worldDeletedShelf") : focus ? focus.label : title}
+              aria-label={focus ? focus.label : title}
               escapeLeavesAsModal={false}
               onClose={backOut}
             >
@@ -1819,12 +1780,12 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                   "SAVES ON A PHONE IS A SHEET" (2026-12-06).
                   TRASH IS REACHED FROM SETTINGS and its "<" goes back there
                   (founder, 2026-11-27: "always have a place to come back to"). */}
-              <SurfaceHeader locale={locale} gesture={shelfOn ? gesture : null} className={shelfOn ? "waka-days-shelf-head" : "waka-days-head"}
-                back={{ kind: shelfOn ? "back" : "close", onBack: backOut }}
-                {...(shelfOn ? { title: say("worldDeletedShelf") } : { srTitle: focus ? focus.label : title })} />
+              <SurfaceHeader locale={locale} className="waka-days-head"
+                back={{ kind: "close", onBack: backOut }}
+                srTitle={focus ? focus.label : title} />
               {/* A READING'S SAVES: what you are looking at, and the way back
                   to all of them, in one quiet line. */}
-              {focus && !shelfOn ? (
+              {focus ? (
                 <p className="waka-days-focus">
                   <span className="waka-days-focus-what">{focus.label}</span>
                   {onClearFocus ? <button type="button" className="waka-over-unfocus" onClick={onClearFocus}>{say("worldBubbleSeeAll")}</button> : null}
@@ -1835,8 +1796,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                   glyph that opens into the field, the lights and the chips. On a
                   desk ("Just make it fill the whole page. This box makes it very
                   답답해.") it is search and the chips, with each month's name and
-                  lights held just under them (`ArchiveDays`). In Trash nothing
-                  here is held: the shelf's own head, with its "<", is.
+                  lights held just under them (`ArchiveDays`).
                   ONE ELEMENT IN EVERY LAYOUT, its class switched, and the field
                   always its first child, so crossing the phone width while
                   typing never remounts the input (code review, 2026-11-30). */}
@@ -1845,10 +1805,18 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                     single text and design component must earn its place"):
                     they are the few saves one sentence stands on, and the
                     field searched nothing here (`searching` is off in focus). */}
-                {shelfOn || focus || nothingYet ? null : findOpen ? findField : (
+                {focus || nothingYet ? null : findOpen ? findField : (
+                  <span className="waka-days-tools">
+                  {/* WHERE A DELETED SAVE WENT, SAID ON THE LINE A DELETE COMES BACK
+                      TO (2026-12-28). It was the list's last word (audit DEL-01,
+                      2026-12-27): months of saves had to be scrolled past, and
+                      read on, before it was there. A word, not a can: beside a
+                      search glyph a bare can says "delete". Nothing in Trash, no word. */}
+                  {trashHolds ? <button type="button" className="waka-days-trash" onClick={() => setInTrash(true)}>{say("worldDeletedShelf")}</button> : null}
                   <button type="button" className="waka-days-find-open" aria-label={say("worldInspirationsSearch")} onClick={() => setFinding(true)}>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
                   </button>
+                  </span>
                 )}
                 {/* NO ALL / DELETED TABS (founder, 2026-11-26): tabs stand only
                     for real categories, and only while there are two. */}
@@ -1856,20 +1824,6 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                   <DaysPin month={pinMonth} now={now} locale={locale} chips={chips} finding={findOpen} />
                 ) : chips}
               </div>
-              {restored ? <div className="waka-restore-notice">
-                <span role="status">{say('worldInspirationRestored')}</span>
-                <button type="button" disabled={openingRestored} onClick={() => {
-                  setOpeningRestored(true); setRestoredOpenFailed(false);
-                  void loadInspiration(restored, profileId ?? undefined).then(detail => {
-                    if (!mounted.current) return;
-                    setQuery(''); setCategory(null); setOnShelf(false);
-                    setRows(all => byTime(all, detail));
-                    pressNote(detail); setRestored(null);
-                  }).catch(() => { if (mounted.current) setRestoredOpenFailed(true); })
-                    .finally(() => { if (mounted.current) setOpeningRestored(false); });
-                }}>{say('worldOpenRestored')}</button>
-                {restoredOpenFailed ? <span role="alert">{say('worldNoteOpenFailed')}</span> : null}
-              </div> : null}
               {/* ═══ AN ACT THAT DID NOT HAPPEN, AND AN ADDRESS THAT LEADS NOWHERE,
                   EACH SAY SO IN ONE LINE WHERE THE CONTENT BEGINS (audit
                   TRB-02, 2026-12-27) ═══ A refused delete was a small boxed
@@ -1877,46 +1831,10 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                   sheet said somewhere else in another shape; it is the
                   sheet's one trouble line now, at the top of the list the
                   save is back in. */}
-              {noteGone && !shelfOn ? <p className="waka-over-status" role="alert">{say("worldNoteGone")}</p> : null}
-              {eraseFailed && !shelfOn ? <p className="waka-over-status" role="alert">{say("worldDeleteFailed")}</p> : null}
-              {/* only where the person asked for the deleted ones (2026-12-26): it stood on the saves list, over that list's own trouble, as a second sentence with a second Try again */}
-              {shelfLoadFailed && onShelf ? <p className="waka-over-status" role="alert">{say('worldDeletedLoadFailed')} <button type="button" onClick={() => void loadShelf()}>{say('worldRetry')}</button></p> : null}
+              {noteGone ? <p className="waka-over-status" role="alert">{say("worldNoteGone")}</p> : null}
+              {eraseFailed ? <p className="waka-over-status" role="alert">{say("worldDeleteFailed")}</p> : null}
 
-              {shelfOn ? (
-                /* ═══ TRASH IS THE SAVES' OWN ROWS (audit TRASH-01, 2026-12-27) ═══
-                   The thread `ThreadDay` draws, by the day each was deleted,
-                   an earlier month named where it begins; each a `TrashRow`.
-                   One quiet line says how long things stay. No search: it
-                   holds a month of deletes at most, and the field was the
-                   heaviest thing on a page of three rows. Replaces the
-                   ruled table ("HAIRLINES, AND NO SHAPE AROUND THEM" for
-                   Trash), "Trash keeps its field" (2026-12-27) and the two
-                   12px verbs at the row's far end (2026-11-26). */
-                <div className="waka-list waka-shelf">
-                  {/* Said of what is here: over nothing it promised to erase nothing (2026-12-28). */}
-                  {shelf.length ? <p className="waka-over-status waka-shelf-kept">{say("worldDeletedKeptFor")}</p>
-                    : shelfLoaded && !restored && !shelfLoadFailed ? <p className="waka-over-status waka-over-empty">{say("settingsTrashEmpty")}</p> : null}
-                  {shelfFailed ? <p className="waka-over-status" role="alert">{say("worldDeletedBackFailed")}</p> : null}
-                  {shelfMonths.map((month) => {
-                    const name = month.key === monthKey(now) ? null : monthWords(month.ms, now, locale);
-                    return (
-                      <section key={month.key} className="waka-days-month" aria-label={name ?? undefined}>
-                        {name ? <h3 className="waka-days-month-mark">{name}</h3> : null}
-                        <div className="waka-days-thread">
-                          {month.days.map((day) => (
-                            <ThreadDay key={day.key} label={dayWords(day.ms, locale)} count={day.rows.length} today={day.key === dayKey(now)} level={name ? 4 : 3}>
-                              {day.rows.map((item) => (
-                                <TrashRow key={item.id} item={item} locale={locale} busy={shelfBusy} asking={forgetting === item.id}
-                                  onRestore={() => void bringBack(item)} onForget={() => void forget(item)} onCancel={() => setForgetting(null)} />
-                              ))}
-                            </ThreadDay>
-                          ))}
-                        </div>
-                      </section>
-                    );
-                  })}
-                </div>
-              ) : listPhase === "loading" ? (
+              {listPhase === "loading" ? (
                 /* WAITING IS THE APP'S THREE LIGHTS, NOT A SENTENCE (founder,
                    2026-12-26, of "Searching…" alone on this sheet: "off").
                    The words stay for a screen reader. */
@@ -1968,31 +1886,22 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                    quiet line that says so, never passed off as matches. */
                 <>
                   {shown.some(row => !search.meaning.includes(row.id)) ? <ArchiveDays rows={shown.filter(row => !search.meaning.includes(row.id))} now={now} locale={locale} onOpen={pressNote}
-                    pinned={pinned} onActiveMonth={setActiveMonth} /> : null}
+                    pinned={pinned} found={Boolean(query.trim())} onActiveMonth={setActiveMonth} /> : null}
                   <p className="waka-over-status waka-search-meaning">{say('worldSearchCloseInMeaning')}</p>
                   <ArchiveDays rows={shown.filter(row => search.meaning.includes(row.id))} now={now} locale={locale} onOpen={pressNote}
-                    pinned={pinned} onActiveMonth={setActiveMonth} />
+                    pinned={pinned} found={Boolean(query.trim())} onActiveMonth={setActiveMonth} />
                 </>
               ) : (
                 <ArchiveDays rows={shown} now={now} locale={locale} onOpen={pressNote}
-                  pinned={pinned} onActiveMonth={setActiveMonth} />
+                  pinned={pinned} found={Boolean(query.trim())} onActiveMonth={setActiveMonth} />
               )}
-              {shelfOn ? null : <div ref={endOfList} className="waka-days-end" aria-hidden="true" />}
-              {/* ═══ WHERE A DELETED SAVE WENT, SAID WHERE IT WAS DELETED (audit
-                  DEL-01, 2026-12-27) ═══ "nothing on the saves sheet tells
-                  where it went; recovery lives under Settings → Trash." The
-                  Undo line stays gone (2026-11-26). While Trash holds
-                  something, the list ends in the one word Trash, the
-                  sheet's own word-act (`MoreLine`'s look), and its "<"
-                  comes back here. With Trash empty there is no word. */}
-              {!shelfOn && !searching && !focus && shelf.length > 0 && phase === "ready" && !archiveCursor
-                ? <p className="waka-over-status waka-search-more waka-days-trash"><button type="button" onClick={() => { setShelfFromList(true); setOnShelf(true); }}>{say("worldDeletedShelf")}</button></p> : null}
+              <div ref={endOfList} className="waka-days-end" aria-hidden="true" />
               {addressError ? <p className="waka-over-status" role="alert">{say('worldNoteOpenFailed')} <button type="button" onClick={() => setAddressAttempt(value => value + 1)}>{say('worldRetry')}</button></p> : null}
               {searching && search.refreshFailed ? <p className="waka-over-status" role="status">{say('worldSearchRefreshFailed')} <button type="button" onClick={refreshSearch}>{say('worldRetry')}</button></p> : null}
               {/* MORE IS A WORD, AND ITS TROUBLE IS THE ONE LINE (third walk, 2026-12-26):
                   it was the last boxed button on a sheet, with its failure a
                   sentence stacked over the box. Law 5, the fourth look. */}
-              {!searching && !shelfOn && !focus && archiveCursor && phase === 'ready'
+              {!searching && !focus && archiveCursor && phase === 'ready'
                 ? <MoreLine busy={archiveMoreBusy} failed={archiveMoreFailed} onMore={() => void moreArchive()}
                     words={{ more: say('worldMoreInspirations'), failed: say('worldInspirationsFail'), retry: say('worldRetry'), busy: say('worldInspirationsLoad') }} /> : null}
 

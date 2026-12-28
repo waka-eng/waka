@@ -4,13 +4,12 @@ import type { ProfileStorageScope } from './profile-storage';
 export type ListViewState = {
   query: string;
   category: string | null;
-  onShelf: boolean;
   scrollTop: number;
   searchPages?: number;
   archivePages?: number;
 };
 
-const createListViewState = (): ListViewState => ({ query: '', category: null, onShelf: false, scrollTop: 0 });
+const createListViewState = (): ListViewState => ({ query: '', category: null, scrollTop: 0 });
 
 /** Only UI preferences, held for this mounted account. No records or drafts. */
 export function useProfileListViews(scope: ProfileStorageScope | null) {
@@ -26,19 +25,17 @@ export function useProfileListViews(scope: ProfileStorageScope | null) {
 
 export function useListFilters(viewState?: ListViewState) {
   const [memory] = useState(() => viewState ?? createListViewState());
-  const [filters, setFilters] = useState(() => ({ query: memory.query, category: memory.category, onShelf: memory.onShelf }));
+  const [filters, setFilters] = useState(() => ({ query: memory.query, category: memory.category }));
   const change = (patch: Partial<typeof filters>) => {
     if ((patch.query === undefined || patch.query === memory.query) &&
-      (patch.category === undefined || patch.category === memory.category) &&
-      (patch.onShelf === undefined || patch.onShelf === memory.onShelf)) return;
+      (patch.category === undefined || patch.category === memory.category)) return;
     Object.assign(memory, patch, { scrollTop: 0, searchPages: 1 });
     setFilters(previous => ({ ...previous, ...patch }));
   };
   return { ...filters, memory,
     setQuery: (query: string) => change({ query }),
     setCategory: (category: string | null) => change({ category }),
-    setOnShelf: (onShelf: boolean) => change({ onShelf }),
-    clearFilters: () => change({ query: '', category: null, onShelf: false }),
+    clearFilters: () => change({ query: '', category: null }),
   };
 }
 

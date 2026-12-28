@@ -42,6 +42,8 @@ import * as lineLandingReport from './line-landing-report.js';
 import * as quality from "./top-of-mind-quality.js";
 import * as gemini from "../queue/gemini.js";
 import * as saveLink from "./save-link.js";
+import * as talkRecordings from "./talk-recordings.js";
+import * as talkTranscript from "./talk-transcript.js";
 import * as signalRoutes from '../routes/signals.js';
 import { JOURNEY_SPENDS, JOURNEY_STEPS, journeyCalls, journeyRow, journeySpendRow, type JourneySpend } from "../../test/helpers/whole-journey.js";
 
@@ -101,6 +103,9 @@ const MODULES: Record<string, Record<string, unknown>> = {
   // of this file exists to catch.
   "model-budget.ts": modelBudget,
   "openrouter-http.ts": openrouterHttp,
+  // How much of a talk is taken in, and for how long it is held.
+  "talk-recordings.ts": talkRecordings,
+  "talk-transcript.ts": talkTranscript,
 };
 
 /**

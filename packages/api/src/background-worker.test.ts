@@ -9,6 +9,7 @@ import * as jobWakes from './lib/background-job-wake.js';
 import { handler, isScheduledEvent } from "./background-worker.js";
 import { sweepStaleStagedAttachments } from "./lib/conversation-attachments.js";
 import { sweepDeletedShelf } from "./lib/deleted-shelf.js";
+import { sweepTalkTranscripts } from "./lib/talk-transcript.js";
 import { runBackgroundJobWorker,readBackgroundJobRecoveryState,settleAbandonedExhaustedLeases,sweepBackgroundJobRuns,hasNearTermBackgroundJobRetry,hasNearTermRequestedReading,type BackgroundJobRetryWake } from "./lib/queue.js";
 
 /** WHAT THIS MOCKS, AND WHY (gate G6): `runBackgroundJobWorker` supplies completed pass
@@ -17,7 +18,8 @@ import { runBackgroundJobWorker,readBackgroundJobRecoveryState,settleAbandonedEx
  * The job-wake helpers isolate Scheduler transport; their actual state queries
  * and cancellation races are covered in background-job-wake.db.test.ts.
  * Failure recovery and notice transport are mocked here to check cadence and
- * ordering. Their SQL and notice boundaries have separate coverage. */
+ * ordering. Their SQL and notice boundaries have separate coverage. The other
+ * sweeps, `sweepTalkTranscripts` among them, are mocked for the same reason. */
 
 /** A pass over an empty queue: nothing taken, nothing pushed out of the way. */
 const IDLE_PASS = { claimed: 0, held: 0, succeeded: 0, retried: 0, failed: 0, deferred: 0 };
@@ -43,6 +45,10 @@ vi.mock("./lib/queue.js", async original => ({
 vi.mock("./lib/conversation-attachments.js", async original => ({
   ...await original<typeof import('./lib/conversation-attachments.js')>(),
   sweepStaleStagedAttachments: vi.fn(),
+}));
+vi.mock("./lib/talk-transcript.js", async original => ({
+  ...await original<typeof import('./lib/talk-transcript.js')>(),
+  sweepTalkTranscripts: vi.fn(),
 }));
 vi.mock("./lib/deleted-shelf.js", async original => ({
   ...await original<typeof import('./lib/deleted-shelf.js')>(),
@@ -70,6 +76,7 @@ beforeEach(() => {
 
   vi.mocked(sweepStaleStagedAttachments).mockReset().mockResolvedValue(0);
   vi.mocked(sweepDeletedShelf).mockReset().mockResolvedValue(0);
+  vi.mocked(sweepTalkTranscripts).mockReset().mockResolvedValue(0);
   vi.mocked(settleAbandonedExhaustedLeases).mockReset().mockResolvedValue(0);
   vi.mocked(sweepBackgroundJobRuns).mockReset().mockResolvedValue(0);
   // `mockReset` and not `clearAllMocks`, because the tests below queue
@@ -275,10 +282,10 @@ describe("the daily sweeps: the deleted shelf and abandoned staged chat uploads"
     // SST3.19.3 Cron.createTarget uses JSON.stringify(args.event || {}).
     const oldInput=JSON.parse(JSON.stringify({}));
     await handler(oldInput);expect(isScheduledEvent(oldInput)).toBe(false);
-    for(const sweep of [sweepBackgroundJobRuns,settleAbandonedExhaustedLeases,sweepDeletedShelf,sweepStaleStagedAttachments,drainAttachmentObjects])expect(sweep).not.toHaveBeenCalled();
+    for(const sweep of [sweepBackgroundJobRuns,settleAbandonedExhaustedLeases,sweepDeletedShelf,sweepTalkTranscripts,sweepStaleStagedAttachments,drainAttachmentObjects])expect(sweep).not.toHaveBeenCalled();
     const targetInput=JSON.parse(JSON.stringify(configured));
     await handler(targetInput);expect(isScheduledEvent(targetInput)).toBe(true);
-    for(const sweep of [sweepBackgroundJobRuns,settleAbandonedExhaustedLeases,sweepDeletedShelf,sweepStaleStagedAttachments,drainAttachmentObjects])expect(sweep).toHaveBeenCalledTimes(1);
+    for(const sweep of [sweepBackgroundJobRuns,settleAbandonedExhaustedLeases,sweepDeletedShelf,sweepTalkTranscripts,sweepStaleStagedAttachments,drainAttachmentObjects])expect(sweep).toHaveBeenCalledTimes(1);
     // Ordinary drain eligibility/model budgets are unchanged; idle fixtures
     // claim nothing and no storage/provider/Scheduler operation is real.
     expect(runBackgroundJobWorker).toHaveBeenCalledTimes(2);
