@@ -246,10 +246,13 @@ export async function writeReading(options: WriteReadingOptions): Promise<Writte
     const mine = new Set([row.lead, ...row.others].map(entry => entry.body));
     const pool = [...cleared.values()].sort((a, b) => b.score - a.score);
     const own = cleared.get(row.key);
+    const rivals = new Set(viable.map(each => each.lead));
     const stood: Array<{ published: TopOfMindSynthesisResult; lead: (typeof pool)[number] }> = [];
     for (const lead of (own ? [own, ...pool.filter(line => line !== own)] : pool).sort((a, b) => asksLast(a.entry, b.entry))) {
       const lines = [lead.entry];
-      for (const { entry } of pool) if (lines.length <= READING_OTHER_LINES && !lines.some(line => sameThought(line.body, entry.body))) lines.push(entry);
+      /* The questions and claims first: another draft's own top of mind, which
+         may be this one in other words, only fills a place they leave. */
+      for (const { entry } of [...pool].sort((a, b) => Number(rivals.has(a.entry) && !asksOrOffers(a.entry.body)) - Number(rivals.has(b.entry) && !asksOrOffers(b.entry.body)))) if (lines.length <= READING_OTHER_LINES && !lines.some(line => sameThought(line.body, entry.body))) lines.push(entry);
       const published = { ...result, entries: [...result.entries.filter(entry => !mine.has(entry.body)), ...lines] };
       if (check(published).lead?.body === lead.entry.body) stood.push({ published, lead });
     }

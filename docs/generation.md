@@ -1242,7 +1242,7 @@ a failed pending row raises the request version and gets the full harness.
    selection. Among unflagged leads the highest total wins, with cross-context
    first on an exact tie. What is published beside the lead is only a line
    this call read and that cleared the same floor, the losing draft's lead
-   among them, at most `READING_OTHER_LINES` (2; 1 until 2026-12-28) and never two that say the
+   among them only when a question or a claim leaves a place, at most `READING_OTHER_LINES` (2; 1 until 2026-12-28) and never two that say the
    same thing (`sameThought`). An unread line is not published. When the
    judge does not answer, the draft is published as it was written.
 4. The writer can revise a lead once when there is concrete feedback and two
