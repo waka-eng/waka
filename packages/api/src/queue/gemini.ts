@@ -1692,7 +1692,8 @@ between 2 and 3, give 2: staying silent costs less than a line that lands flat.
   begins with "(guessing)", when a clause has to be untangled, when a figure of
   speech or an abstract phrase does the work, when a thing "says", "answers" or
   "holds" something, when they could not tell which person or thing is meant
-  without opening the save, or when a last sentence only offers proof.
+  without opening the save, when it leans on a place, group or image the saves
+  never name ("that room", "그 방"), or when a last sentence only offers proof.
 readsOnce: true only when a friend would say this sentence out loud and the
 person would get it the first time: one idea, common verbs that go with their
 nouns. False for two ideas squeezed together, for wording that reads as
