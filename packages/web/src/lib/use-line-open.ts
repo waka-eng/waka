@@ -77,7 +77,8 @@ export function useClearBelow(line: RefObject<HTMLElement | null>, open: boolean
     slot.setAttribute('data-opened', '');
     const fit = () => {
       const saves = inside.querySelector<HTMLElement>('.waka-line-saves');
-      const tall = Math.ceil(Math.max(inside.offsetHeight, saves ? saves.offsetTop + saves.offsetHeight : 0));
+      /* `data-tall`: on its way to this height, so the creature goes there once. */
+      const tall = Number(inside.dataset.tall) || Math.ceil(Math.max(inside.offsetHeight, saves ? saves.offsetTop + saves.offsetHeight : 0));
       let top = rest, place = makeWay.current?.(Math.ceil(top + tall));
       if (place === 'out' && rest > highest) { top = highest; place = makeWay.current?.(Math.ceil(top + tall)); }
       /* Out of sight either way: then the words need not have moved, if all of it stands over the bar. */
@@ -88,10 +89,13 @@ export function useClearBelow(line: RefObject<HTMLElement | null>, open: boolean
     fit();
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
     observer?.observe(inside);
+    /* What stands under it can change while the bubble keeps its size. */
+    const swapped = typeof MutationObserver === 'undefined' ? null : new MutationObserver(fit);
+    swapped?.observe(inside, { childList: true });
     const resized = () => { rest = highest; fit(); };
     window.addEventListener('resize', resized);
     return () => {
-      observer?.disconnect(); window.removeEventListener('resize', resized);
+      observer?.disconnect(); swapped?.disconnect(); window.removeEventListener('resize', resized);
       /* Back to where it hangs from the creature at once: the slot's own slow
          growth would carry the words down and up again. */
       slot.style.transition = 'none';
