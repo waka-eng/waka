@@ -56,6 +56,9 @@ export interface ApiGroundSave {
   litFrom?: LitSource;
 }
 
+/** The pattern a line that asks rests on, to be said in its place first on home, with its own saves. */
+export interface ApiStates { signalId: string; text: string; groundSaves?: ApiGroundSave[] }
+
 /**
  * One statement inside the artifact. `locked` is the same rule as a signal's:
  * a human edit freezes the words and the server works around them.
@@ -83,6 +86,8 @@ export interface ApiTopOfMindEntry {
   opening?: { id: string; asks: string[] } | null;
   /** The chat that already stands on this line, as of this read (`chat-subjects.ts`). */
   chatId?: string | null;
+  /** Set on a line that asks when one of its patterns can be said (2026-12-29); absent on an older server. */
+  states?: ApiStates | null;
   createdAt: string;
   supportChanged?: boolean;
 }

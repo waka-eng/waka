@@ -88,7 +88,7 @@ function ownQuote(item: SignalEvidenceItem): string | null {
  * `citedSignalIds` gives the order the entry cites them in. The result is in
  * the order chosen, which depends only on its inputs.
  */
-export function chooseGroundSaves(citedSignalIds: readonly string[], bySignal: ReadonlyMap<string, readonly Candidate[]>): Candidate[] {
+export function chooseGroundSaves(citedSignalIds: readonly string[], bySignal: ReadonlyMap<string, readonly Candidate[]>, min = GROUND_SAVES_MIN): Candidate[] {
   const queues = [...new Set(citedSignalIds)].map((id) => [...(bySignal.get(id) ?? [])]);
   const chosen: Candidate[] = [];
   const at = (candidate: Candidate) => Date.parse(candidate.createdAt);
@@ -110,7 +110,7 @@ export function chooseGroundSaves(citedSignalIds: readonly string[], bySignal: R
       took = true;
     }
   }
-  return chosen.length >= GROUND_SAVES_MIN ? chosen : [];
+  return chosen.length >= min ? chosen : [];
 }
 
 /**
@@ -136,7 +136,9 @@ export async function loadGroundSaves(
   profileId: string,
   entries: ReadonlyArray<{ id: string; signalIds: readonly string[];
     /** The pair the entry was written from, when one was stored. */
-    storedSaveIds?: readonly string[] | null }>,
+    storedSaveIds?: readonly string[] | null;
+    /** One is enough for a pattern said by itself: it is not a collision. */
+    min?: number }>,
 ): Promise<Map<string, GroundSave[]>> {
   const result = new Map<string, GroundSave[]>();
   const signalIds = [...new Set(entries.flatMap((entry) => entry.signalIds))];
@@ -146,7 +148,7 @@ export async function loadGroundSaves(
     .map((item) => ({ inspirationId: item.inspirationId, preview: item.preview, quote: ownQuote(item), createdAt: item.createdAt }))]));
   const chosenByEntry = entries.map((entry) => {
     const stored = entry.storedSaveIds?.length ? standingStoredSaves(entry.storedSaveIds, entry.signalIds, standing) : [];
-    return { id: entry.id, chosen: stored.length ? stored : chooseGroundSaves(entry.signalIds, standing) };
+    return { id: entry.id, chosen: stored.length ? stored : chooseGroundSaves(entry.signalIds, standing, entry.min) };
   });
   const attachments = await loadAttachmentSummaries(db, profileId,
     [...new Set(chosenByEntry.flatMap((entry) => entry.chosen.map((save) => save.inspirationId)))]);

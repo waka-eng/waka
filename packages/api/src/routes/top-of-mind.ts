@@ -24,7 +24,10 @@ import { and, asc, desc, eq, inArray, sql, getTableColumns, type SQL } from "dri
 import { Hono, type MiddlewareHandler } from "hono";
 import { z } from "zod";
 
+import { asksOrOffers } from "../../../web/src/lib/line-asks.js";
+import { statedFor } from "../../../web/src/lib/stated-for.js";
 import {
+  feedback,
   topOfMindEntries,
   topOfMinds,
   type TopOfMindEntryType,
@@ -41,6 +44,8 @@ import { readGenerationRevision } from "../lib/generation-revision.js";
 import { acquireTopOfMindArtifactLock } from "../lib/top-of-mind-family-lock.js";
 import { validationDetails } from "../lib/validation.js";
 import { together } from "../lib/together.js";
+import { feedbackWordingCurrent } from "../lib/feedback-revisions.js";
+import { leavesForeignWord, pointsAtNothing } from "../lib/line-bar.js";
 import { hiddenLineIds } from "../lib/hidden-lines.js";
 import { askForHiddenLineRewrite } from "../lib/hidden-line-rewrite.js";
 import { safeErrorDiagnostic } from "../lib/error-diagnostics.js";
@@ -133,6 +138,10 @@ export interface TopOfMindEntryView {
       (`lib/ground-saves.ts`, founder 2026-12-26). Empty when fewer than two
       stand: the sentence is then shown alone. */
   groundSaves: GroundSave[];
+  /** For a line that asks: the pattern it rests on, said as a statement, with that
+      pattern's own saves. Home says it first when no line of the reading states
+      (`web/src/lib/stated-for.ts`, founder 2026-12-29). Null when none can be said. */
+  states?: { signalId: string; text: string; groundSaves: GroundSave[] } | null;
   createdAt: string;
   supportChanged?: boolean;
 }
@@ -167,6 +176,15 @@ export interface TopOfMindVersionView {
 
 function toIso(value: Date | null): string | null {
   return value === null ? null : value.toISOString();
+}
+
+/** The patterns whose words, as they stand, the person last said no or "not quite" to. */
+async function refusedPatterns(db: Pick<WakaDb, "selectDistinctOn">, profileId: string, ids: string[]): Promise<ReadonlySet<string>> {
+  if (!ids.length) return new Set();
+  const rows = await db.selectDistinctOn([feedback.targetId], { id: feedback.targetId, value: feedback.value }).from(feedback)
+    .where(and(eq(feedback.profileId, profileId), eq(feedback.targetType, "signal"), inArray(feedback.targetId, ids), feedbackWordingCurrent()))
+    .orderBy(feedback.targetId, desc(feedback.createdAt), desc(feedback.id));
+  return new Set(rows.filter((row) => row.value !== "true").map((row) => row.id));
 }
 
 async function loadEntries(
@@ -230,9 +248,18 @@ async function loadEntries(
     else citationsByEntry.set(row.entryId, [cited]);
   }
 
-  const groundSaves = await loadGroundSaves(db, profileId, visible.map((row) => ({
+  const asking = visible.filter((row) => asksOrOffers(row.body));
+  const refused = await refusedPatterns(db, profileId, asking.flatMap((row) => (citationsByEntry.get(row.id) ?? []).map((cited) => cited.id)));
+  const states = new Map(asking.flatMap((row) => {
+    const said = statedFor({ body: row.body, belief: row.belief, citedSignals: citationsByEntry.get(row.id) ?? [] },
+      /* Nor the words of a line they took away, or of one that is not said. */
+      entryRows.map((each) => each.body),
+      (cited) => !refused.has(cited.id) && !leavesForeignWord(cited.statement) && !pointsAtNothing(cited.statement));
+    return said ? [[row.id, said] as const] : [];
+  }));
+  const groundSaves = await loadGroundSaves(db, profileId, [...[...states].map(([id, said]) => ({ id: `states:${id}`, signalIds: [said.id], min: 1 })), ...visible.map((row) => ({
     id: row.id, signalIds: (citationsByEntry.get(row.id) ?? []).map((cited) => cited.id),
-    storedSaveIds: Array.isArray(row.groundSaveIds) ? row.groundSaveIds.filter((id): id is string => typeof id === "string") : null })));
+    storedSaveIds: Array.isArray(row.groundSaveIds) ? row.groundSaveIds.filter((id): id is string => typeof id === "string") : null }))]);
 
   /* WHAT A PRESS ON THE LINE OPENS, CARRIED WITH THE LINE (founder,
      2026-12-28: "체팅 경험 너무 느리고", "이거 누르면 대화 이어가는줄
@@ -255,6 +282,7 @@ async function loadEntries(
     sortOrder: row.sortOrder,
     citedSignals: citationsByEntry.get(row.id) ?? [],
     groundSaves: groundSaves.get(row.id) ?? [],
+    ...(asksOrOffers(row.body) ? { states: states.has(row.id) ? { signalId: states.get(row.id)!.id, text: states.get(row.id)!.statement, groundSaves: groundSaves.get(`states:${row.id}`) ?? [] } : null } : {}),
     createdAt: row.createdAt.toISOString(),
     supportChanged: row.supportChanged,
   })) };

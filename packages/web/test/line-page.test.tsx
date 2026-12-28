@@ -153,7 +153,7 @@ describe('what can be done with it is behind the ⋯', () => {
 /* "top of mind는 확실히 질문이 아닌 top of mind가 있어야하고, 그 뒤에는 이런저런 thought
    provoking questions and claims 있으면 좋을 듯." (founder, 2026-12-28) */
 describe('what home says first, and what comes after', () => {
-  const entry = (id: string, body: string, sortOrder: number, pinned = false) => ({ id, body, sortOrder, pinned }) as Entry;
+  const entry = (id: string, body: string, sortOrder: number, pinned = false) => ({ id, body, sortOrder, pinned, belief: null, citedSignals: [] }) as unknown as Entry;
   const ASKS = entry('asks', 'What if the hours were never it?', 0), STATES = entry('states', 'You keep the last hour for yourself.', 1), CLAIMS = entry('claims', 'Maybe the quiet is the work.', 2), MORE = entry('more', 'Who else keeps one?', 3);
   const ids = (rows: Entry[] | null) => { const { first, behind } = homeLines(rows); return [first?.id ?? null, behind.map(row => row.id)]; };
 
@@ -178,9 +178,9 @@ describe('what home says first, and what comes after', () => {
     expect(ids([STATES, { ...STATES, id: 'again', body: 'You keep the last hour for yourself' }])).toEqual(['states', []]);
     expect(ids(null)).toEqual([null, []]);
   });
-  it('with only questions, one still leads, and has no Top of Mind over it', () => {
-    expect(ids([ASKS, MORE])).toEqual(['asks', ['more']]);
-/* that nothing calls it the top of mind is seen in `home-line-held.test.tsx` */
+  /* REPLACES "one still leads, unnamed" (founder, 2026-12-29); what is said instead is held by `top-of-mind-first`. */
+  it('with only questions, none of them leads, and each is a dot behind', () => {
+    expect(ids([ASKS, MORE])).toEqual(['nothing-stated', ['asks', 'more']]);
   });
 });
 
@@ -214,4 +214,12 @@ describe('a row says what pressing it gives', () => {
     expect(page).toMatch(/const beyond = askBeyond\(line, asks\)[\s\S]*?label: beyond \?\? say\('worldLineMore'\)/);
     expect(page.match(/\bask: [^\n]*/g)!.filter(row => !/askUnder\(|ask: (?:said|pair\.why), turn/.test(row))).toEqual([]);
   });
+});
+
+/* Walked at 1000x700 with a finger (2026-12-29): the menu stood wholly under the screen. No engine here lays a page
+   out, so what is held is that a line page moves its menu only under a mouse, and leaves the sheet alone. */
+it('leaves its ⋯ menu the sheet at the foot under a finger', () => {
+  const css = source('styles/claims.css'), rules = [...css.matchAll(/\.waka-line-more\.jar-note-actions > \.waka-add-menu\.jar-draft-menu/g)];
+  expect(rules).toHaveLength(2);
+  for (const rule of rules) expect(css.slice(0, rule.index).split('\n').at(-1)).toMatch(/^@media (?:\(min-width: 900px\) and )?\(pointer: fine\) \{ $/);
 });

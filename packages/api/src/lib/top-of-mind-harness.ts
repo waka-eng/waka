@@ -177,8 +177,8 @@ export const READING_OTHER_LINES = 2;
  * THE FIRST LINE IS THEIR TOP OF MIND, SO IT STATES (founder, 2026-12-28:
  * "확실히 질문이 아닌 top of mind가 있어야하고"). Among lines good enough to show,
  * one that states leads before one that asks or offers. A preference, not a
- * gate: when only a question is good enough it is still said, and home does
- * not call it their top of mind (`asksOrOffers`).
+ * gate: when only a question is good enough it is still said, behind the first
+ * line: home then says the pattern it was written from (`stated-for`, 2026-12-29).
  */
 const asksLast = (a: TopOfMindSynthesisEntry, b: TopOfMindSynthesisEntry) => Number(asksOrOffers(a.body)) - Number(asksOrOffers(b.body));
 const LEAD_STATES = 'The first line is their top of mind and must state it: what their mind is on and what that turns on. Move the question or the offer to an entry of its own after it.';

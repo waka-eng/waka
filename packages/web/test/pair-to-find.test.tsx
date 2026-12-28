@@ -123,7 +123,7 @@ it('is a later dot while a save is being answered, and takes nothing\'s place', 
   await settle(220);
   expect(says(), 'it left by itself').toBe('A thought about it.');
   expect(dots()).toHaveLength(3);
-  await act(async () => dots()[1]!.click()); await settle(8);
+  await act(async () => dots()[0]!.click()); await settle(8);
   expect(says()).toBe('What WAKA says first.');
 });
 

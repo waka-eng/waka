@@ -3870,6 +3870,28 @@ opens on a statement even when a newer thought asks. One list holds it (`kept-li
 by `kept-lines`, `kept-bubble`, `hunch-bubble`, `inspiration-review`, `held-lead`, `api`,
 `save-reactions.db` and `save-close.db`.
 
+**2026-12-29, the first line was a question, or a line about a save, and had no name.**
+*"I feel like the first one should always say top of mind and then show the top of mind."*
+**Law 1, the same place said a different kind of thing each time, and named it only when it
+fitted.** The ruling of the day before ("first speech bubble should be labeled in smaller
+text as Top of Mind") was kept with two exceptions: a reading of only questions led with one,
+unnamed, and what WAKA said of a new save, a thought from yesterday, "is this you?" and an
+introduction each took the first dot. **The class: a rule with an exception for the case it
+was made for.** Now, once there is a reading, the first dot is the name over a statement and
+everything else is a dot behind it. With no statement in the reading it is the pattern one of
+its questions was written from, with that pattern's own saves, page and "Not quite"; with
+none that can be said as they would say it, "It's too soon to say it in one line. I'm still
+reading." Nothing is made up and no model is asked. REPLACES three rulings of 2026-12-28:
+the line about a save is still what is on screen after saving, but its dot is behind the
+first; a later day opens on the first line and not on the thought nobody has seen, which is
+the next dot; a question that is all there is no longer leads. An early guess, before any
+reading, keeps its own name. Also found: "상부터 차려 봐요" passed for a statement, because
+its verb and ending are one syllable; it is an offer now (`line-asks`). And a line page's ⋯
+opened its menu under the bottom of a wide touch screen, so "Not quite" could not be
+reached there (Law 8); it is the sheet at the foot, as every other ⋯ is. Held by
+`top-of-mind-first`, `stated-for.db`, `line-page`, `kept-bubble`, `home-line-held`,
+`pair-to-find` and `line-asks`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
