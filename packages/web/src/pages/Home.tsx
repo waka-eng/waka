@@ -9117,7 +9117,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                 value={pDraft.text}
                                 /* As tall as its words (2026-12-27): two rows cut a three-line principle as it opened. */
                                 ref={node => { if (node) { node.style.height = 'auto'; node.style.height = `${node.scrollHeight}px`; } }}
-                                rows={2}
+                                rows={1}
                                 autoFocus
                                 onChange={(e) =>
                                   setPDraft({ id: pr.id, text: e.target.value, over: pDraft.over })
