@@ -51,7 +51,7 @@ import { gateStance } from './save-stance.js';
 import { gateSaveReactionAsk, judgeSaveReaction, TIME_APART, type GatedSaveReaction, type SaveReactionRefusal } from './save-reaction-gates.js';
 import { lineBarIssue } from './line-bar.js';
 import { askWithheld, ASK } from './save-ask-budget.js';
-import { chooseSaveLink, type SaveLinkCandidate } from './save-link.js';
+import { chooseSaveLink, FIRST_SAVES_TOGETHER, type SaveLinkCandidate } from './save-link.js';
 import { isShown } from './save-thought.js';
 import { gateOpeningAsks } from './chat-opening-gates.js';
 import { openingSubjectHash } from './chat-openings.js';
@@ -80,6 +80,13 @@ const day = (at: Date) => at.toISOString().slice(0, 10);
 /** The save as the model sees it, through the shared renderer. */
 export const SAVE_REACTION_MATERIAL_CHARS = 2_400;
 
+/** Every save made before this one, in memory or not. */
+export async function countEarlierSaves(db: Reader, profileId: string, own: { id: string; createdAt: Date }): Promise<number> {
+  const [row] = await db.select({ count: sql<number>`count(*)::int` }).from(inspirations)
+    .where(and(eq(inspirations.profileId, profileId), or(lt(inspirations.createdAt, own.createdAt), and(eq(inspirations.createdAt, own.createdAt), lt(inspirations.id, own.id)))));
+  return row?.count ?? 0;
+}
+
 /** What a reaction is written from, or null for a save it cannot speak about. */
 export async function loadSaveReactionInput(db: Reader, profileId: string, inspirationId: string, findEchoes?: FindEchoes) {
   const [[profile], [own]] = await Promise.all([
@@ -90,9 +97,7 @@ export async function loadSaveReactionInput(db: Reader, profileId: string, inspi
   if (!profile || !own) return null;
   /* "One of their first saves" is decided from every earlier save, read or
      not, never from the excerpts that happened to be offered. */
-  const earlierThanThis = or(lt(inspirations.createdAt, own.createdAt), and(eq(inspirations.createdAt, own.createdAt), lt(inspirations.id, own.id)));
-  const [{ earlierCount }] = await db.select({ earlierCount: sql<number>`count(*)::int` }).from(inspirations)
-    .where(and(eq(inspirations.profileId, profileId), ne(inspirations.id, inspirationId), earlierThanThis)) as [{ earlierCount: number }];
+  const earlierCount = await countEarlierSaves(db, profileId, own);
   const newest = await db.select({ id: inspirations.id }).from(inspirations)
     .where(and(eq(inspirations.profileId, profileId), ne(inspirations.id, inspirationId), isNull(inspirations.memoryExcludedAt),
       or(lt(inspirations.createdAt, own.createdAt), and(eq(inspirations.createdAt, own.createdAt), lt(inspirations.id, own.id)))))
@@ -219,6 +224,7 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
       return 'failed';
     }
   }
+  const amongFirst = loaded.input.earlierCount < FIRST_SAVES_TOGETHER;
   type Thought = Pick<SaveReactionResult, 'line' | 'anchor' | 'connectsTo'>;
   const judge = (answer: Thought): GatedSaveReaction | { refused: SaveReactionRefusal | 'weak_line' | 'below_bar' | 'not_shown' } => {
     const gated = judgeOwnRules(answer);
@@ -235,7 +241,7 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
   /* THE LINK IS CHOSEN IN CODE (`save-link.ts`): every one offered is held
      to both saves' own words, and the best placed that stands is the one. */
   const choose = (answer: typeof result) => chooseSaveLink(answer.links, { ground: loaded.ground, voice: loaded.voice,
-    preferredLocale: loaded.input.preferredLocale, savedAt: loaded.savedAt, candidates: loaded.candidates });
+    preferredLocale: loaded.input.preferredLocale, savedAt: loaded.savedAt, amongFirst, candidates: loaded.candidates });
   /* THE BEST OF THREE THOUGHTS (2026-12-28): one call writes them, reads each
      back and marks it, and they arrive best first (`parseSaveReaction`). The
      first that passes the checks here, was not marked under the bar, and will
@@ -250,7 +256,7 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
       return { anchor: draft.anchor, asks: draft.next ?? [], gated: !('refused' in passed) && draft.belowBar ? { refused: 'below_bar' as const } : passed };
     });
     const passed = judged.filter(draft => !('refused' in draft.gated));
-    const shown = passed.find(({ gated }) => !('refused' in gated) && isShown(own, gated.connectsTo.map(id => loaded.materials.get(id)!), gated.line));
+    const shown = passed.find(({ gated }) => !('refused' in gated) && isShown(own, gated.connectsTo.map(id => loaded.materials.get(id)!), gated.line, amongFirst));
     if (shown) return { ...shown, link: null };
     const link = choose(answer);
     /* The refusal named is the nearest miss: a draft under the bar passed

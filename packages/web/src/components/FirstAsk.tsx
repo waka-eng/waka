@@ -1,0 +1,49 @@
+/**
+ * ═══ NOTHING SAVED, AND NOTHING IN MIND (2026-12-28) ═══
+ *
+ * The empty home said one sentence ("A screenshot, something someone said:
+ * save just one?") and lit the bar. That is right for someone who has a thing
+ * in mind. Someone who has not is being asked to choose, and choosing is the
+ * hard part. So under the sentence stands one act that chooses for them: the
+ * last screenshot they took. It opens their photos in that press, and picking
+ * one saves it: no page, no second press.
+ *
+ * CLOSED WITH NOTHING PICKED, it does not ask the same again. It asks for the
+ * other thing everyone has: something they heard today, one word of it, and
+ * the act opens the page to write on. Nothing is counted, nothing is owed, and
+ * the bar is there all along.
+ *
+ * REPLACES, in part, 2026-12-27 ("one thing to read: nothing under the
+ * sentence, no acts in the bubble"): there is still one sentence. The act is
+ * the answer to it, not a second thing to read.
+ */
+import { useEffect, useState, type RefObject } from 'react';
+
+import { t, type SupportedLocale } from '../lib/locales';
+import { BreathWords } from './BreathWords';
+
+export function FirstAsk({ locale, photos, onWrite }: {
+  locale: SupportedLocale;
+  /** The page's own photo picker (`ImportPickers`), clicked inside the press. */
+  photos: RefObject<HTMLInputElement>;
+  onWrite: () => void;
+}): JSX.Element {
+  const [closedEmpty, setClosedEmpty] = useState(false);
+  useEffect(() => {
+    const input = photos.current;
+    if (!input) return undefined;
+    /* Said by the browser when the picker is closed with nothing chosen. One
+       that never says it leaves the first sentence standing. */
+    const closed = () => setClosedEmpty(true);
+    input.addEventListener('cancel', closed);
+    return () => input.removeEventListener('cancel', closed);
+  }, [photos]);
+  return <>
+    <span className="jar-char-bubble-reading" role="status"><BreathWords key={closedEmpty ? 'heard' : 'ask'} text={t(locale, closedEmpty ? 'worldFirstHeard' : 'worldEmptyAsk')} /></span>
+    <span className="jar-char-bubble-acts">
+      <button type="button" className="jar-char-bubble-act" onClick={() => closedEmpty ? onWrite() : photos.current?.click()}>
+        {t(locale, closedEmpty ? 'worldFirstHeardWrite' : 'worldFirstLastScreenshot')}
+      </button>
+    </span>
+  </>;
+}

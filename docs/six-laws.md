@@ -3352,6 +3352,22 @@ crossing: the three fading into the pair (the same two texts in new places,
 with nothing saying they are the same ones).
 Held by `pair-to-find.test.tsx` and `inspirations-pair.db.test.ts`.
 
+
+
+2026-12-28, WAKA leads through a whole talk (law 12). The founder: "정말
+적극적으로 다가와야 돼. 좋은 생각을 할 수 있고 좋은 질문을 할 수 있도록"; "대화 수준도 너무
+이상해..ㅋㅋ". The first line was good and by the third turn WAKA was asking
+question after question. A short "응" found none of their saves, so it had
+nothing to bring. Now a nod gets the next thought, from a save the chat has not
+used; a no changes the direction; there are never two questions in a row unless
+they asked; a change of subject is followed; and a goodbye is let go with one
+warm line. REPLACES asking a neutral question of anyone weighing a change
+before saying anything: what their saves put on each side comes first. Held by
+`conversation-five-turn-talks.test.ts` and
+`conversation-thinking-with-saves.db.test.ts`.
+**Where else:** the questions answered ahead under a line may no longer say the
+line, or each other, again. The one opening question is unchanged.
+
 **2026-12-28, of what WAKA does with a saved inspiration:** "Claude does a
 really good job of like using visuals to really like help me think better ...
 visualize that inspiration in a way I can like understand it further." And:
@@ -3398,6 +3414,20 @@ before saying anything: what their saves put on each side comes first. Held by
 `conversation-thinking-with-saves.db.test.ts`.
 **Where else:** the questions answered ahead under a line may no longer say the
 line, or each other, again. The one opening question is unchanged.
+
+**2026-12-28, a first day walked as a new person (no founder words; found by
+walking).** *Law 12 (WAKA brings the thought), and Law 4 (one state, said once).* A bubble said "nothing like this yet" while the thought about that
+very save was still being written, and a guess twenty seconds later said a
+second thing about the same words. The class: **a screen that takes one check's
+"nothing" for the whole answer while another is still running.** Fixed for every
+save, not only the first, in `savedMoment`, which home, the week page and an
+opened save all read.
+REPLACED: "nothing found is said at once, with no lights" (2026-12-26): it is
+said once nothing is still being written. "No acts in the empty home's bubble"
+(2026-12-27): one act, the answer to its one sentence. "One sitting is never
+linked" (2026-12-26), for a person's first three only. "The queue's place for a
+new account ends with onboarding" (2026-12-06). Held by `kept-bubble.test.tsx`,
+`empty-home-asks.test.tsx`, `first-day.db.test.ts` and `queue-fairness.db.test.ts`.
 
 ## How to use this
 

@@ -653,6 +653,9 @@ export interface HunchInput {
   earlier?: Array<{ body: string; answer: 'not_true' | 'knew' | 'new' | null }>;
   /** Earlier hunches the person said Not quite to, with what they said instead. */
   declined: Array<{ body: string; correction: string }>;
+  /** What WAKA already said back about these saves as each was made, newest
+   * first: the guess is the next thought, never one of them again. */
+  said?: string[];
   /** Saves among these that one standing signal already holds together: a
    * known link, offered beside the far pairs a hunch may also join. */
   kin?: Array<{ statement: string; saveIds: string[] }>;
