@@ -47,7 +47,7 @@ import { SettingsFrame } from "./SettingsFrame";
 import { TrashGroups, useTrash } from "./SettingsTrash";
 import { DialogSurface } from "./DialogSurface";
 import { NotePage } from "./NotePage";
-import { SaveInCohort } from "./SaveInCohort";
+import { PublicSave } from "./PublicSave";
 import type { CohortSeat } from "../lib/cohort-membership";
 import { SurfaceHeader, useNativeBack } from "./SurfaceHeader";
 import { DUR, prefersStillness, scriptEasing } from "../lib/motion";
@@ -1608,7 +1608,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
                 gesture={gesture}
                 /* ALREADY KEPT, SO NOT "SAVING TO": the owner and the moment. */
                 owner={ownerName}
-                aside={cohort ? <SaveInCohort key={open.id} id={open.id} savedMs={open.capturedMs} scope={cohort.scope} seat={cohort.seat} locale={locale} onFailed={(said) => setCohortFailed({ id: open.id, said })} /> : undefined}
+                aside={cohort ? <PublicSave key={open.id} id={open.id} savedMs={open.capturedMs} scope={cohort.scope} seat={cohort.seat} locale={locale} onFailed={(said) => setCohortFailed({ id: open.id, said })} /> : undefined}
               >
                 {canReview&&profileId&&loaded?<InspirationRelevanceControl key={open.id} id={open.id} profileId={profileId} locale={locale} onChanged={onRelevanceChanged}/>:null}
                 {/* ═══ THE PICTURE IS THE PAGE (founder, 2026-11-27, approving

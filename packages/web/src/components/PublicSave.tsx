@@ -1,10 +1,9 @@
 /**
- * "IN THE COHORT", FROM AN OPENED INSPIRATION (2026-12-28). The choice stood
- * only where a save is made, so one saved without it could never be put there
- * later. The same quiet word at the same end of the day's line. Off until
- * pressed, for this one inspiration; the placement is the save page's own
- * (`cohort-placement`). Once in, it is lit and names the way out: on something
- * saved long ago, a lit "In the cohort" and an unlit one read alike. Drawn only once the server has said where it stands.
+ * PUBLIC OR PRIVATE, FROM AN OPENED INSPIRATION (2026-12-28). The choice stood
+ * only where a save is made, so one saved private could never be made public
+ * later. The same control at the same end of the day's line; the placement is
+ * the save page's own (`cohort-placement`). Drawn only once the server has
+ * said which it is.
  */
 import { useEffect, useState } from "react";
 
@@ -15,8 +14,9 @@ import { placementWaits, placeSaveInCohort, takeSaveOutOfCohort } from "../lib/c
 import { t, type MessageKey, type SupportedLocale } from "../lib/i18n";
 import type { ProfileStorageScope } from "../lib/profile-storage";
 import { momentAt } from "../lib/week-moment";
+import { PublicChoice } from "./PublicChoice";
 
-export function SaveInCohort({ id, savedMs, scope, seat, locale, onFailed }: {
+export function PublicSave({ id, savedMs, scope, seat, locale, onFailed }: {
   id: string; savedMs: number; scope: ProfileStorageScope; seat: CohortSeat; locale: SupportedLocale;
   /** What the bar says when the press did not do it; empty when it did. */
   onFailed: (said: string) => void;
@@ -54,5 +54,5 @@ export function SaveInCohort({ id, savedMs, scope, seat, locale, onFailed }: {
     }
     setBusy(false);
   };
-  return <button type="button" className="waka-compose-cohort" data-act="in-cohort" data-in={placed || undefined} disabled={busy} onClick={() => void press()}>{t(locale, placed ? "cohortTakeOut" : "weekInCohort")}</button>;
+  return <PublicChoice on={placed} onChange={() => void press()} scope={scope} locale={locale} disabled={busy} />;
 }

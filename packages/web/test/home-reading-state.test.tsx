@@ -48,7 +48,7 @@ const retry=()=>[...world!.container.querySelectorAll<HTMLButtonElement>('.jar-h
 const expectLoading=()=>{
   expect(forming()?.textContent).toContain('Loading your reading…');
   expect(forming()?.getAttribute('role')).toBe('status');
-  expect(world!.container.textContent).not.toContain('Nothing to say yet. I’m still taking these in.');
+  expect(world!.container.textContent).not.toContain('I’m looking at how these connect.');
   expect(world!.container.textContent).not.toContain('Capture your first inspiration');
   expect(world!.container.querySelector('.waka-corners')).not.toBeNull();
 };
@@ -69,10 +69,13 @@ it('shows the real empty state only after the owned response confirms no reading
      about is unchanged — the real empty state appears only once an OWNED
      response has confirmed there is nothing, never while a read is still in
      flight. */
-  expect(settled()?.textContent).toContain('Nothing to say yet');
+  /* 2026-12-28 ("아직은 할 많이 없다는게 좀 이상해"): what it is doing and when it
+     will speak, not that it has nothing. */
+  expect(settled()?.textContent).toContain('I’m looking at how these connect.');
+  expect(settled()?.textContent).not.toMatch(/nothing|yet/i);
   /* Never answers a save with a quota (journeys audit M3, 2026-12-06:
      "I just saved. Why is it telling me to save more?"). */
-  expect(settled()?.textContent).not.toMatch(/save (?:a few )?more/i);
+  expect(settled()?.textContent).not.toMatch(/save (?:a few )?more|one more/i);
   /* AND THE POSTER NO LONGER SAYS IT TOO. The same sentence in two registers
      sixty pixels apart, with the bubble overlapping the words, is exactly
      what the founder reported. */
@@ -91,7 +94,7 @@ it('shows a read failure, preserves a Capture draft, and coalesces explicit read
   await act(async()=>reads.requests[0]!.reject(new Error('Unavailable')));
   expect(forming()?.textContent).toContain('Couldn’t load what’s on your mind');
   expect(forming()?.getAttribute('role')).toBe('alert');
-  expect(world.container.textContent).not.toContain('Nothing to say yet. I’m still taking these in.');
+  expect(world.container.textContent).not.toContain('I’m looking at how these connect.');
   const capture=keepBox(world.container);
   const textarea=capture;
   await act(async()=>{Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(textarea,'Keep my unfinished spark');textarea.dispatchEvent(new Event('input',{bubbles:true}));});
