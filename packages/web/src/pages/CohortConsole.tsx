@@ -27,7 +27,7 @@ import { SurfaceHeader } from "../components/SurfaceHeader";
 import { TalkRecording } from "../components/TalkRecording";
 import { ApiError } from "../lib/api/http";
 import { useAuth } from "../lib/auth-context";
-import { readStoredLocale, t, type SupportedLocale } from "../lib/i18n";
+import { formatMessage, readStoredLocale, t, type SupportedLocale } from "../lib/i18n";
 import { textLang } from "../lib/text-lang";
 import { instantOfWallTime, wallTimeIn } from "../lib/words";
 
@@ -62,6 +62,9 @@ const COUNTS: Record<string, Parameters<typeof t>[1]> = {
   mutual: "consoleCountMutual",
   people: "consoleCountPeople",
 };
+
+/** What is counted only among students who saved `minSaves` or more. */
+const AMONG_KEEPERS = new Set(["minSaves", "keepers", "read", "answered", "true", "partly", "notTrue", "knew", "new"]);
 
 function Counts({ counts, locale, mark }: { counts: object; locale: SupportedLocale; mark?: string }) {
   return (
@@ -279,7 +282,12 @@ export default function CohortConsole() {
       {readings ? (
         <section className="waka-console-part" data-reading-totals>
           <span className="waka-became-what">{say("consoleReadings")}</span>
-          <Counts counts={readings} locale={locale} />
+          {/* A row of zeros read as "nobody answered" when nobody could be
+              counted yet: a five-person day (2026-12-28). */}
+          {readings.keepers > 0 ? <Counts counts={readings} locale={locale} /> : (<>
+            <Counts counts={Object.fromEntries(Object.entries(readings).filter(([name]) => !AMONG_KEEPERS.has(name)))} locale={locale} />
+            <p className="waka-cohort-saver" data-uncounted>{formatMessage(locale, "consoleReadingsUncounted", { count: readings.minSaves })}</p>
+          </>)}
         </section>
       ) : null}
 

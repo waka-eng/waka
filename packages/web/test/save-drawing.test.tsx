@@ -84,8 +84,8 @@ it('opens what a pressed part is, and asks the question as a chat', async () => 
   reads.open.mockResolvedValue(ready()); await show();
   const press = async (words: string) => { await act(async () => [...figure()!.querySelectorAll('button')].find(button => button.textContent === words)!.click()); };
   await press('a kiln cools for days'); expect(doors.onOpen).toHaveBeenCalledWith('kiln');
-  await press('start small, fix it daily'); expect(doors.open).toHaveBeenCalledWith(expect.objectContaining({ kind: 'principle', id: 'p1' }));
-  await press(QUESTION); expect(doors.ask).toHaveBeenCalledWith(SENTENCE, QUESTION);
+  await act(async () => figure()!.querySelector<HTMLButtonElement>('button[data-form="principle"]')!.click()); expect(doors.open).toHaveBeenCalledWith(expect.objectContaining({ kind: 'principle', id: 'p1' }));
+  await press(QUESTION); expect(doors.ask).toHaveBeenCalledWith(SENTENCE, QUESTION, true);
   expect(figure()!.querySelectorAll('button'), 'an idea of this inspiration opens nothing').toHaveLength(3);
 });
 

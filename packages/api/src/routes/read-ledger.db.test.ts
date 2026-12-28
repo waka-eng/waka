@@ -166,6 +166,7 @@ function doors(w: Week) {
     as(jimin!, 'GET /:groupId/week-reading', `${g}/week-reading`),
     as(jimin!, 'GET /:groupId/week-reading/offer', `${g}/week-reading/offer`),
     as(jimin!, 'GET /:groupId/tonight', `${g}/tonight`),
+    as(jimin!, 'GET /:id/groups/:groupId', `/api/inspirations/${w.saves[0]}/groups/${w.cohort.id}`),
     as(jimin!, 'GET /:id/who-else', `/api/inspirations/${w.saves[0]}/who-else`),
     as(w.students[1]!, 'DELETE /:groupId/pod-yes', `${g}/pod-yes`, { method: 'DELETE' }),
   ];

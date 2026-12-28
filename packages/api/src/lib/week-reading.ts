@@ -24,6 +24,7 @@ import type { HunchInput, ModelProvider } from './model-provider.js';
 import { hasSaveMaterial, loadSaveMaterials, renderSaveMaterial } from './save-material.js';
 import { citedSaves, type CitedSave } from './cited-saves.js';
 import { acrossTalks, saveTalks } from './save-talks.js';
+import { eachOnce } from './shared-words.js';
 import { stillKept } from './tonight-line.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -56,7 +57,10 @@ export async function weekSaves(db: Pick<Db, 'select'>, profileId: string, group
     .where(and(eq(inspirations.profileId, profileId), isNull(inspirations.memoryExcludedAt), gte(inspirations.createdAt, since)))
     .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(WEEK_LOOK_BACK);
   const [materials, talks] = await Promise.all([loadSaveMaterials(db, profileId, rows.map((row) => row.id)), saveTalks(db, profileId, groupId, rows)]);
-  return acrossTalks(rows.flatMap((row) => {
+  /* The same words written twice are one thing to read (`eachOnce`): twice,
+     they took two of the places and a line could rest on both. The newest. */
+  const once = eachOnce(rows, (row) => materials.get(row.id)?.attachments.length ? null : row.text);
+  return acrossTalks(once.flatMap((row) => {
     const material = materials.get(row.id);
     return material && hasSaveMaterial(material) ? [{ ...row, talk: talks.get(row.id) ?? null, material: renderSaveMaterial(material, WEEK_SAVE_CHARS) }] : [];
   }), WEEK_READING_SAVES);

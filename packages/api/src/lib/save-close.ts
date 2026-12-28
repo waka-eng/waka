@@ -16,10 +16,10 @@ import type { getDb } from './db.js';
 import { readEmbeddingIndexPolicy } from './embedding-index-coordination.js';
 import { FIRST_SAVES_TOGETHER, linkTier, SAME_SITTING_MINUTES } from './save-link.js';
 import { loadSaveMaterials, type SaveMaterial } from './save-material.js';
-import { saveExcerpt, saveExcerptSource } from './save-reaction-material.js';
+import { saveExcerpt, saveExcerptSource, saysNothing } from './save-reaction-material.js';
 import { lineOverEarlier, linkStands, thoughtHolds } from './save-thought.js';
 import { countEarlierSaves, readSaveReaction } from './save-reactions.js';
-import { letters, litPair, type LitSource, type LitSpan } from './shared-words.js';
+import { eachOnce, litPair, oneWord, type LitSource, type LitSpan } from './shared-words.js';
 import { findRelatedInspirations } from './signal-derivation.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -66,19 +66,22 @@ export async function readCloseSaves(db: Db, profileId: string, inspirationId: s
   if (!own) return { saves: [], own: null };
   const reaction = await readSaveReaction(db, profileId, inspirationId);
   const cited = reaction?.connectsTo ?? [];
-  const ids = [...new Set([...cited, ...await nearest(db, profileId, inspirationId, own.createdAt) ?? []])].slice(0, CLOSE_SAVES_SHOWN);
+  const ids = [...new Set([...cited, ...await nearest(db, profileId, inspirationId, own.createdAt) ?? []])];
   if (!ids.length) return { saves: [], own: null };
   const [materials, photos] = await Promise.all([loadSaveMaterials(db, profileId, [inspirationId, ...ids]), firstPhotos(db, profileId, ids)]);
   const opened = materials.get(inspirationId);
   /* The stored line is the basis only for the one save it is about, and only
      while it still stands as a link between the two (`judgeSaveLink`). */
   const stands = opened && reaction && cited[0] && materials.get(cited[0]) ? linkStands(opened, materials.get(cited[0])!, reaction.line, await amongFirst(db, profileId, opened)) : null;
-  const saves = ids.flatMap((id) => {
+  const saves = eachOnce(ids.flatMap((id) => {
     const save = materials.get(id), shown = save ? asShown(save, photos.get(id) ?? null) : null;
     return shown ? [opened ? lit(opened, save!, shown, id === cited[0] ? stands : null) : shown] : [];
-  });
+  }), wordsAlone).slice(0, CLOSE_SAVES_SHOWN);
   return { saves, own: opened && saves.length ? { words: shownWords(opened) } : null };
 }
+
+/** What makes a shown save another's double: its words, unless it has a picture. */
+const wordsAlone = (save: CloseSave) => save.photoId ? null : save.words;
 
 /** One of their first few, which may meet each other within one sitting. */
 const amongFirst = async (db: Db, profileId: string, save: SaveMaterial) => await countEarlierSaves(db, profileId, save) < FIRST_SAVES_TOGETHER;
@@ -206,21 +209,22 @@ export async function readLooking(db: Db, profileId: string, inspirationId: stri
   const [own] = await db.select({ createdAt: inspirations.createdAt }).from(inspirations)
     .where(and(eq(inspirations.profileId, profileId), eq(inspirations.id, inspirationId), isNull(inspirations.memoryExcludedAt))).limit(1);
   if (!own) return nothing(null);
+  const made = (await loadSaveMaterials(db, profileId, [inspirationId])).get(inspirationId);
+  if (!made || saysNothing(made)) return nothing(null);
   /* Cut in the scan, so a run of saves from this sitting cannot crowd every
      earlier one out of the nearest few. */
   const ids = await nearest(db, profileId, inspirationId, new Date(own.createdAt.getTime() - SAME_SITTING_MINUTES * 60_000 + 1));
   if (!ids) return nothing(null);
   if (!ids.length) return nothing([]);
-  const [materials, photos] = await Promise.all([loadSaveMaterials(db, profileId, [inspirationId, ...ids]), firstPhotos(db, profileId, ids)]);
-  const made = materials.get(inspirationId);
-  const candidates = ids.flatMap((id, at) => {
+  const [materials, photos] = await Promise.all([loadSaveMaterials(db, profileId, ids), firstPhotos(db, profileId, ids)]);
+  const candidates = eachOnce(ids.flatMap((id, at) => {
     const save = materials.get(id), tier = save ? linkTier({ savedAt: save.createdAt, sharesSignal: null }, own.createdAt) : null;
     const shown = save && tier !== null ? asShown(save, photos.get(id) ?? null) : null;
-    return shown ? [{ shown: made ? lit(made, save!, shown, null) : shown, tier: tier!, at }] : [];
-  }).sort((a, b) => a.tier - b.tier || a.at - b.at).slice(0, CLOSE_SAVES_SHOWN).map((row) => row.shown);
+    return shown ? [{ shown: lit(made, save!, shown, null), tier: tier!, at }] : [];
+  }).sort((a, b) => a.tier - b.tier || a.at - b.at), (row) => wordsAlone(row.shown)).slice(0, CLOSE_SAVES_SHOWN).map((row) => row.shown);
   const first = candidates[0];
   if (!first) return nothing(candidates);
-  return { candidates, own: made ? { words: shownWords(made) } : null,
+  return { candidates, own: { words: shownWords(made) },
     link: { save: first, why: null, ...(await promiseKept(db, profileId, inspirationId, first.id) ? { keptPromise: true as const } : {}) } };
 }
 
@@ -237,8 +241,6 @@ export async function readLooking(db: Db, profileId: string, inspirationId: stri
  *   null            its meaning was never read, or it says too little to be
  *                   a kind of anything: nothing can be said.
  */
-/** Fewer letters than this ("ㅋㅋ", "음", "?") is not the first of a kind. */
-const KIND_MIN_LETTERS = 2;
 export type SaveMomentOutcome = 'link_with_why' | 'link_only' | 'first_of_kind';
 /** `keptPromise`: the earlier save was told it was the first of its kind
     ("I'll keep it close"), and this is the save that comes back to it. */
@@ -255,11 +257,10 @@ export async function readSaveMoment(db: Db, profileId: string, inspirationId: s
   const looking = await readLooking(db, profileId, inspirationId);
   if (!looking.candidates) return { outcome: null, link: null };
   if (looking.link) return { outcome: 'link_only', link: looking.link, ...(looking.own ? { own: looking.own } : {}) };
-  /* "ㅋㅋ" was told "Nothing like this yet. I'll tell you when something
-     connects" (2026-12-28): a promise about nothing. A save that says too
-     little to be a kind of anything is only saved. */
+  /* "Nothing like this yet. I'll tell you when something connects" fits any
+     one word (2026-12-28). A bare word is only saved. */
   const own = (await loadSaveMaterials(db, profileId, [inspirationId])).get(inspirationId);
-  return { outcome: own && !own.attachments.length && letters(own.text) < KIND_MIN_LETTERS ? null : 'first_of_kind', link: null };
+  return { outcome: own && !own.attachments.length && oneWord(own.text) ? null : 'first_of_kind', link: null };
 }
 
 /**

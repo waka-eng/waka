@@ -1040,23 +1040,6 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
         {id&&!conversation&&!draft?.pending?<button type="button" disabled={busy} onClick={()=>onChoose(null)}>{say('worldConversationNew')}</button>:null}</div>:null}
       {loading&&!subjectText?<div className="chat-waiting chat-waiting--open" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span><span className="sr-only">{say('worldChatLoading')}</span></div>:null}
       {focusFailed?<p className="chat-notice" role="alert">{say('worldPrincipleUnavailable')} <button type="button" onClick={()=>onChoose(null)}>{say('worldConversationNew')}</button></p>:null}
-      {/* ═══ UNTIL THE PERSON SPEAKS, WAKA IS SAYING IT (2026-12-28) ═══ The
-          line stood alone at the top and the questions at the foot, with the
-          whole page empty between them: something filed, not someone talking.
-          Before the first word it is the creature with the line in its own
-          bubble, as on home, in the empty chat's one place; once the person
-          speaks it is what the chat is about, and takes the top. */}
-      {subjectText&&unsaid?<header className="chat-subject" data-unsaid="1" aria-label={say('worldConversationStartingFrom')}>
-        <div className="chat-creature" data-empty="1">
-          <div className="chat-creature-says">
-            <p className="chat-subject-line" lang={textLang(subjectText)}>{subjectText}</p>
-            {onAnother&&!draft?.content.trim()?<span className="jar-char-bubble-acts"><button type="button" className="jar-char-bubble-act" onClick={onAnother}>{say('worldAnotherThought')}</button></span>:null}
-          </div>
-          <Companion size={CREATURE_MARK} label="WAKA"/>
-        </div>
-      </header>:subjectText?<header className="chat-subject" aria-label={say('worldConversationStartingFrom')}>
-        <p className="chat-subject-line" lang={textLang(subjectText)}>{subjectText}</p>
-      </header>:null}
       <div className="jar-conversation-body chat-scroll" ref={body} onScroll={onScroll}>
         <div className="chat-transcript">
           {/* WHOSE MEMORY THIS CHAT READS is said once, by the creature's line in
@@ -1071,7 +1054,6 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
               no sign of where you came from is its own confusion; the state
               word under it ("Marked as disputed") went, because a principle's
               standing is the principles surface's sentence to say. */}
-          {/* The principle a chat began from stands at the top now (`chat-subject`). */}
           {/* ═══ THE SAVE ON TOP (design E5) ═════════════════════════════
               A chat opened from a save ("Talk about it") carries it as
               `initialInspiration`. It stands on top as what the chat is
@@ -1142,6 +1124,21 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
               corners so a run reads as one person continuing rather than
               as two separate sayings. */}
           <div className="chat-messages" role="log" aria-label={say('worldConversationMessages')} aria-live="polite" aria-relevant="additions">
+            {/* ═══ THE LINE IS WAKA'S FIRST MESSAGE (founder, 2026-12-28, of
+                the bubble over a small creature in a new chat: "이것보단 그냥
+                유저 또는 상대방한테 온 텍스트로 보여주는게 나은 듯") ═══ It comes
+                from WAKA's side: WAKA is who thought it, and what the person
+                might say back already stands on theirs. It is a turn like
+                every other, over the bar where the answer will be, and it
+                stays where it is when they answer; WAKA stands by it, small, so it
+                reads as sent by someone and not as a caption. REPLACES the bubble before
+                the first word and the title over the talk after it. */}
+            {subjectText?<article className="chat-message chat-lead" data-role="assistant" data-provenance="application" data-run="fl" aria-label={say('worldConversationStartingFrom')}>
+              <p className="chat-said">{say('worldConversationWaka')}</p>
+              <span className="chat-lead-who" aria-hidden="true"><Companion size={36} label=""/></span>
+              <div className="chat-bubble"><p className="chat-lead-line" lang={textLang(subjectText)}>{subjectText}</p></div>
+              {onAnother&&unsaid&&!draft?.content.trim()?<button type="button" className="chat-lead-another" onClick={onAnother}>{say('worldAnotherThought')}</button>:null}
+            </article>:null}
             {/* ═══ THE CREATURE SENDS IT, IN FULL (founder, 2026-11-12: "it
                 should be an actual chat that comes from the other side ...
                 because this way it's gonna be cut", then "the inspiration

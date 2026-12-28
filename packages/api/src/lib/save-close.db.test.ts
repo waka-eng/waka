@@ -114,6 +114,18 @@ it('names what its line cited, then the nearest by meaning; three at most, earli
   expect((await other.close(now)).saves, "another person's save names nothing").toEqual([]);
 });
 
+it('the same words on three days take one of the places, never all three', async () => {
+  const p = await person();
+  const other = await p.save('작은 팀이 더 빨리 배운다', '2027-01-20T00:00:00Z', 0);
+  for (let day = 1; day < 4; day += 1) await p.save('첫차 기사님', `2027-01-2${day}T00:00:00Z`, 0);
+  const now = await p.save('Three people shipped this', '2027-01-26T00:00:00Z', 0);
+  const words = (await p.close(now)).saves!.map((row) => row.words);
+  expect([...words].sort()).toEqual(['작은 팀이 더 빨리 배운다', '첫차 기사님']);
+  expect((await p.close(now)).saves!.map((row) => row.id)).toContain(other);
+  await enqueueSaveReaction(p.profileId, now, t.db as never);
+  expect((await p.moment(now)).candidates!.map((row) => row.words).sort()).toEqual([...words].sort());
+});
+
 it('a save whose meaning is not read yet names nothing, and does not fail', async () => {
   const p = await person();
   await p.save('작은 팀', '2027-01-20T00:00:00Z', 0);
@@ -331,8 +343,38 @@ describe('the moment after a save: a cheap check first, and three endings', () =
     const p = await person();
     for (const words of ['ㅋㅋㅋ', '음', '?!'])
       expect(await p.moment(await p.save(words, '2027-01-26T12:00:00Z', 3)), words).toEqual({ phase: 'none' });
-    const other = await person();
-    expect((await other.moment(await other.save('바다', '2027-01-26T12:00:00Z', 3))).outcome, 'one word is enough').toBe('first_of_kind');
+  });
+
+  /* NEW RULING (2026-12-28, the January rehearsal): one bare word used to be
+     enough for the promise. It is not: "Nothing like this yet" fits any word.
+     A word may still meet an earlier save, which is particular to it. */
+  it('one bare word is only saved, unless an earlier save is really near it', async () => {
+    const p = await person();
+    for (const words of ['바다', '커피!', 'coffee', '🌊 바다'])
+      expect(await p.moment(await p.save(words, '2027-01-26T12:00:00Z', 3)), words).toEqual({ phase: 'none' });
+    /* written without spaces, as people do: still a thought */
+    expect((await p.moment(await p.save('오늘은바람이달다', '2027-01-26T12:00:00Z', 4))).outcome).toBe('first_of_kind');
+    const later = await p.save('바다', '2027-01-29T12:00:00Z', 4);
+    expect((await p.moment(later)).link?.save.words).toBe('오늘은바람이달다');
+  });
+
+  it('an emoji, a letter or a picture nothing was read from is only saved: no lights, no promise, and nothing "came to mind"', async () => {
+    const p = await person();
+    await p.save(BAKER, '2026-12-01T12:00:00Z', 0);
+    const picture = async (reading: string | null) => {
+      const id = await p.save('', '2027-01-26T12:00:00Z');
+      await t.sql`INSERT INTO attachments (profile_id, inspiration_id, type, url, content_type, enrichment_status, enrichment_text)
+        VALUES (${p.profileId}, ${id}, 'image', 'https://files.example/p.jpg', 'image/jpeg', ${reading === null ? 'unavailable' : 'ready'}, ${reading})`;
+      await ensureInspirationEmbedding({ db: t.db as never, profileId: p.profileId, inspirationId: id, client: { model: EMBEDDING_2_SPACE.id, embed: async () => axis(0) } });
+      return id;
+    };
+    for (const id of [await p.save('🌊', '2027-01-26T12:00:00Z', 0), await p.save('ㅇ', '2027-01-26T12:00:00Z', 0), await picture(null), await picture('Words: none')]) {
+      expect(await loadSaveReactionInput(t.db as never, p.profileId, id), 'no model is asked about it').toBeNull();
+      expect(await p.moment(id)).toEqual({ phase: 'none' });
+      await waiting(p, id);
+      expect(await p.moment(id)).toEqual({ phase: 'pending' });
+    }
+    expect((await p.moment(await picture('Words: none\nImage: A loaf on a windowsill.'))).link?.save.words, 'a picture that was read is something').toBe(BAKER);
   });
 
   it('says nothing at all when the save itself was never read by meaning', async () => {

@@ -17,9 +17,9 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Archive } from './helpers/archive';
 
-const THOUGHT = 'An oven lit that early wakes the street.', WORDS = 'The baker on our street starts the ovens before anyone is awake.';
+const THOUGHT = 'An oven lit that early wakes the street.', ASKS = 'Who is it lit for?', WORDS = 'The baker on our street starts the ovens before anyone is awake.';
 const row = { id: 'oven', preview: WORDS, capturedMs: Date.UTC(2026, 9, 8), category: null, attachments: [] };
-const reads = vi.hoisted(() => ({ reaction: vi.fn(), close: vi.fn(), open: vi.fn(), words: vi.fn() }));
+const reads = vi.hoisted(() => ({ reaction: vi.fn(), close: vi.fn(), open: vi.fn(), words: vi.fn(), ask: vi.fn() }));
 vi.mock('../src/lib/data', async (importOriginal) => ({ ...await importOriginal<typeof import('../src/lib/data')>(),
   loadInspirations: async () => ({ inspirations: [row], total: 1, short: false }), loadInspiration: (...args: unknown[]) => reads.words(...args) }));
 vi.mock('../src/lib/api', async (importOriginal) => ({ ...await importOriginal<typeof import('../src/lib/api')>(),
@@ -32,11 +32,11 @@ const settle = () => act(async () => { for (let turn = 0; turn < 12; turn += 1) 
 beforeEach(async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   Object.values(reads).forEach(read => read.mockReset());
-  reads.reaction.mockResolvedValue({ phase: 'ready', outcome: 'none', thought: THOUGHT, link: null, ask: null });
+  reads.reaction.mockResolvedValue({ phase: 'ready', outcome: 'none', thought: THOUGHT, asks: [ASKS], link: null, ask: null });
   reads.close.mockResolvedValue([]); reads.open.mockResolvedValue({ phase: 'none' });
   reads.words.mockImplementation(() => new Promise((done, refuse) => { arrive = () => done({ ...row, text: WORDS, reflections: [] }); fail = () => refuse(new Error('gone')); }));
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
-  await act(async () => root.render(<Archive locale="en-US" title="Inspirations" onBack={() => undefined} onDrawn={{ open: () => undefined, ask: () => undefined }} />)); await settle();
+  await act(async () => root.render(<Archive locale="en-US" title="Inspirations" onBack={() => undefined} onDrawn={{ open: () => undefined, ask: reads.ask }} />)); await settle();
   await act(async () => host.querySelector<HTMLButtonElement>('.waka-list-row')!.click()); await settle();
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
@@ -56,4 +56,12 @@ it('asks with the press, once, and shows nothing until the words stand', async (
 it('says nothing about an inspiration whose words did not come', async () => {
   await act(async () => fail()); await settle();
   expect(became()).toBeNull();
+});
+
+it('asks what comes next under a written thought, and begins the chat on that thought, not on a drawing', async () => {
+  await act(async () => arrive()); await settle();
+  const next = became()!.querySelector<HTMLButtonElement>('button.waka-drawing-ask');
+  expect(next?.textContent, 'the thought was the end of the page').toBe(ASKS);
+  await act(async () => next!.click());
+  expect(reads.ask).toHaveBeenCalledWith({ id: 'oven', text: WORDS, sentence: THOUGHT, question: ASKS, drawn: false });
 });

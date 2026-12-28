@@ -47,6 +47,8 @@ import { SettingsFrame } from "./SettingsFrame";
 import { TrashGroups, useTrash } from "./SettingsTrash";
 import { DialogSurface } from "./DialogSurface";
 import { NotePage } from "./NotePage";
+import { SaveInCohort } from "./SaveInCohort";
+import type { CohortSeat } from "../lib/cohort-membership";
 import { SurfaceHeader, useNativeBack } from "./SurfaceHeader";
 import { DUR, prefersStillness, scriptEasing } from "../lib/motion";
 import { AttachmentPreview } from "./AttachmentPreview";
@@ -119,9 +121,11 @@ function towards(card: HTMLElement, from: DOMRect): string {
     background, an engine that skips it). */
 const LEAVE_SLACK_MS = 120;
 
-export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, locale, profileId, scope = null, ownerName, title, focus, onClearFocus, onNoteOpen, onBack, gesture = null, note: noteAddress, onNoteAddress, viewState, topRequest, onNewSave, onDrawn }: {
+export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveChanged, locale, profileId, scope = null, ownerName, title, focus, onClearFocus, onNoteOpen, onBack, gesture = null, note: noteAddress, onNoteAddress, viewState, topRequest, onNewSave, onDrawn }: {
+  /** The person's seat, on their own archive only: an opened inspiration can be put in the cohort or taken out. */
+  cohort?: { seat: CohortSeat; scope: ProfileStorageScope };
   /** What a line or a principle in an inspiration's drawing opens, and the chat its question begins. Only on the person's own. */
-  onDrawn?: { open: (from: DrawnFrom) => void; ask: (of: { id: string; text: string; sentence: string; question: string }) => void };
+  onDrawn?: { open: (from: DrawnFrom) => void; ask: (of: { id: string; text: string; sentence: string; question: string; drawn: boolean }) => void };
   canReview?:boolean; onRelevanceChanged?:()=>void;
   /** The server has confirmed a change to the live archive. */
   onArchiveChanged?: () => void;
@@ -360,6 +364,8 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
      thread on anything narrower, and the founder's phone board pins them. */
   const narrow = useMediaQuery("(max-width: 900px)");
   const [finding, setFinding] = useState(false);
+  /* Left by Escape: focus goes back to the glass the search opened from. */
+  const leftFind = useRef(false);
   const [activeMonth, setActiveMonth] = useState<string | null>(null);
   /* The glyph opened the field: the caret goes into it. */
   useEffect(() => { if (finding) field.current?.focus({ preventScroll: true }); }, [finding]);
@@ -404,6 +410,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const [open, setOpen] = useState<Inspiration | null>(null);
+  const [cohortFailed, setCohortFailed] = useState<{ id: string; said: string } | null>(null);
   /* A sheet with no header still answers the system's back (Android's back,
      iOS's edge swipe), as its header did (audit, 2026-11-26). */
   useNativeBack(backOut, !open ? gesture : null);
@@ -1427,6 +1434,12 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                     aria-label={say("worldInspirationsSearch")}
                     onChange={(event) => setQuery(event.target.value)}
                     onBlur={() => { if (!query.trim()) setFinding(false); }}
+                    /* Escape leaves the search, not the list; a second one leaves the list. */
+                    onKeyDown={(event) => {
+                      if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+                      event.preventDefault(); event.stopPropagation();
+                      leftFind.current = true; setQuery(""); setFinding(false);
+                    }}
                   />
                   {/* ═══ THE WAY OUT OF A SEARCH, AT ONE PRESS ═══════════════════
                       Law 2: "every surface you can enter has a visible way out, and
@@ -1595,6 +1608,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                 gesture={gesture}
                 /* ALREADY KEPT, SO NOT "SAVING TO": the owner and the moment. */
                 owner={ownerName}
+                aside={cohort ? <SaveInCohort key={open.id} id={open.id} savedMs={open.capturedMs} scope={cohort.scope} seat={cohort.seat} locale={locale} onFailed={(said) => setCohortFailed({ id: open.id, said })} /> : undefined}
               >
                 {canReview&&profileId&&loaded?<InspirationRelevanceControl key={open.id} id={open.id} profileId={profileId} locale={locale} onChanged={onRelevanceChanged}/>:null}
                 {/* ═══ THE PICTURE IS THE PAGE (founder, 2026-11-27, approving
@@ -1661,7 +1675,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                     only while no unsaved word could be left behind. Its reads
                     begin with the press; it stands once the words do. */}
                 {!stored?.failed ? <SaveBecame stands={loaded} id={open.id} profileId={profileId ?? null} locale={locale}
-                  pictures={onDrawn ? { open: onDrawn.open, ask: (sentence, question) => onDrawn.ask({ id: open.id, text: (stored?.text ?? "").trim(), sentence, question }) } : undefined}
+                  pictures={onDrawn ? { open: onDrawn.open, ask: (sentence, question, drawn) => onDrawn.ask({ id: open.id, text: (stored?.text ?? "").trim(), sentence, question, drawn }) } : undefined}
                   onOpen={saving || draft.trim() !== (stored?.text ?? "").trim() ? undefined : toConnected} /> : null}
 
                 {/* ═══ AND ITS STATE GOES TO THE BAR WITH EVERYTHING ELSE'S ══
@@ -1681,7 +1695,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
             /* the notepad's recorder is running under this page: one
                microphone at a time */
             recordDisabled={recorder.blocked}
-            failed={attachFailed ? say("worldComposerUploadFailed") : saveFailed ? say("worldClaimCorrectFailed") : recording.error ? say(recording.error) : dictation.error === 'dictation-denied' ? say("worldComposerDictateDenied") : dictation.error === 'dictation-failed' ? say("worldComposerDictateFailed") : editUnavailable ? say("worldNoteDraftUnavailable") : editConflict ? say("worldNoteDraftConflict") : downloadFailed ? say("worldPictureDownloadFailed") : ""}
+            failed={cohortFailed?.id === open.id && cohortFailed.said ? cohortFailed.said : attachFailed ? say("worldComposerUploadFailed") : saveFailed ? say("worldClaimCorrectFailed") : recording.error ? say(recording.error) : dictation.error === 'dictation-denied' ? say("worldComposerDictateDenied") : dictation.error === 'dictation-failed' ? say("worldComposerDictateFailed") : editUnavailable ? say("worldNoteDraftUnavailable") : editConflict ? say("worldNoteDraftConflict") : downloadFailed ? say("worldPictureDownloadFailed") : ""}
             /* STRIPPED: the idle "Saved" status. Founder, 2026-11-12: "strip all unnecessary descriptive text across the experience".
                AND "UNSAVED CHANGES" (2026-12-28): Save in full ink says it.
                It went from the notepad's bar for that on 2026-11-08 and was
@@ -1823,7 +1837,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                       read on, before it was there. A word, not a can: beside a
                       search glyph a bare can says "delete". Nothing in Trash, no word. */}
                   {trashHolds ? <button type="button" className="waka-days-trash" onClick={() => setInTrash(true)}>{say("worldDeletedShelf")}</button> : null}
-                  <button type="button" className="waka-days-find-open" aria-label={say("worldInspirationsSearch")} onClick={() => setFinding(true)}>
+                  <button type="button" ref={(node) => { if (node && leftFind.current) { leftFind.current = false; node.focus({ preventScroll: true }); } }} className="waka-days-find-open" aria-label={say("worldInspirationsSearch")} onClick={() => setFinding(true)}>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
                   </button>
                   </span>
