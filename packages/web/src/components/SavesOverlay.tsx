@@ -1749,7 +1749,8 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                what a screen reader hears for this on the other note page. A
                separate "Save changes" here would be the product admitting the
                two pages are two pages. */
-            keepLabel={say("worldSave")}
+            /* the button that did not save is the one that tries again, as on the notepad (2026-12-28) */
+            keepLabel={say(saveFailed && !saving ? "worldRetry" : "worldSave")}
             canKeep={canKeepOpenNote}
             onKeep={() => { void keepOpenNote(); }}
             eraseLabel={say("worldDelete")}

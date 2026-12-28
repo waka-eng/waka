@@ -918,7 +918,11 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--sp-12);
+  /* centred on the bar it stands over (2026-12-28): in English it wraps on a
+     phone, and Try again fell to the far left under half a sentence */
+  justify-content: center;
+  text-align: center;
+  gap: 0 var(--sp-12);
   margin-top: var(--sp-16);
   color: var(--jar-ink);
   font-size: var(--t-ui);

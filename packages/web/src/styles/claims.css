@@ -9103,11 +9103,15 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    saved right now. Your words are still here." and Try again stood between
    the tools and Save, one word wide and eight lines tall. It is the first
    line of the bar now, across its whole width, and the tools stay on theirs;
-   a one-word state (Saving) still sits on the row. */
-:is(.waka-compose-row, .waka-note-row) > .waka-note-bar.waka-note-bar:not([data-field]):has(.waka-note-bar-state button) { border-radius: var(--r-surface-plump); padding-bottom: var(--sp-6); }
-:is(.waka-compose-row, .waka-note-row) > .waka-note-bar .waka-note-bar-row:has(> .waka-note-bar-state button) { display: flex; flex-wrap: wrap; }
-:is(.waka-compose-row, .waka-note-row) > .waka-note-bar .waka-note-bar-row > .waka-note-bar-state:has(button) { order: -1; flex: 1 0 100%; padding: var(--sp-12) var(--sp-12) 0; }
-:is(.waka-compose-row, .waka-note-row) > .waka-note-bar .waka-note-bar-state:has(button) > .jar-source-status { flex-wrap: wrap; gap: 0 var(--sp-12); text-wrap: balance; font-size: var(--t-ui); }
+   a wait (the three lights) still sits on the row. Later the same day the
+   rule is every sentence, with an act or without (`data-said`): an opened
+   save's "That didn't save. Your words are still here." was still cut to
+   two syllables beside Save. */
+:is(.waka-compose-row, .waka-note-row) > .waka-note-bar.waka-note-bar:not([data-field]):has(.waka-note-bar-state [data-said]) { border-radius: var(--r-surface-plump); padding-bottom: var(--sp-6); }
+:is(.waka-compose-row, .waka-note-row) > .waka-note-bar .waka-note-bar-row:has(> .waka-note-bar-state [data-said]) { display: flex; flex-wrap: wrap; }
+:is(.waka-compose-row, .waka-note-row) > .waka-note-bar .waka-note-bar-row > .waka-note-bar-state:has([data-said]) { order: -1; flex: 1 0 100%; padding: var(--sp-12) var(--sp-12) 0; }
+:is(.waka-compose-row, .waka-note-row) > .waka-note-bar .waka-note-bar-state:has([data-said]) > .jar-source-status { flex-wrap: wrap; gap: 0 var(--sp-12); text-wrap: balance; font-size: var(--t-ui); }
+:is(.waka-compose-row, .waka-note-row) > .waka-note-bar .waka-dock-state[data-said] { display: block; max-width: none; padding: 0; white-space: normal; text-align: center; text-wrap: balance; font-size: var(--t-ui); }
 :is(.waka-compose-row, .waka-note-row) > .waka-note-bar .waka-note-bar-tools::after,
 :is(.waka-compose-row, .waka-note-row) > .waka-note-bar .waka-note-bar-tools:not(:empty)::after { display: none; }
 .jar-seek.jar-inspiration-composer .waka-compose-row > .chat-back-now.waka-compose-back,

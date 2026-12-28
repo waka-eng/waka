@@ -141,7 +141,7 @@ import { inspectInspirationPhoto, PHOTO_ACCEPT, PhotoRefused } from '../lib/insp
 import { cleanedForUpload } from '../lib/clean-upload';
 import { uploadInspirationMedia } from '../lib/inspiration-media-upload';
 import { restoreInspirationDraft, settleInspirationDraft } from '../lib/authored-save-drafts';
-import { AuthoredSaveNotice } from '../components/AuthoredSaveNotice';
+import { AuthoredSaveNotice, saveRetries } from '../components/AuthoredSaveNotice';
 import { LiveWord } from '../components/LiveWord';
 import { acceptsReadingSnapshot } from "../lib/reading-snapshot";
 import { DAY_MS } from "../lib/num";
@@ -5903,6 +5903,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
        Save's own brightness already says (Law 4): full ink means there is
        something to keep. "Saving…" stays — that one is news. */
     || (preparingInspiration || inspirationSave.busy ? say('worldSaving') : '');
+  /* A wait is the three lights; anything else is a sentence, on its own line. */
+  const composerWaits = [say('worldComposerOpening'), say('worldComposerUploading'), say('worldSaving')].includes(composerState);
 
   /** Where this save goes if the choice is on: under the talk on the clock at the press, or under none. */
   const cohortChoiceRef = useRef<() => { groupId: string; momentId: string | null } | null>(() => null);
@@ -8673,11 +8675,20 @@ const RETRY_READ_LIMIT_MS = 20_000;
      outlined pebble with a lit edge, never filled and never the disk.
      "Save as draft" under a chevron went with it: "Later", in the corner on
      a phone and beside Save on the page, keeps the draft. */
-  const noteBarSave = (
+  /* AND IT IS THE ONE BUTTON A SAVE HAS (2026-12-28): under way it gives its
+     place to the three lights, and a save that failed is sent again from
+     here ("Try again"), where a second word stood over a dead Save. */
+  const noteBarSaveLabel = saveRetries(inspirationSave) ? 'worldRetry' : 'worldKeep';
+  const noteBarSave = preparingInspiration || inspirationSave.busy ? null : (
     <button type="button" className="waka-dock-tool waka-dock-tool--keep waka-dock-save waka-note-bar-action waka-compose-save"
-      aria-label={say('worldKeep')} title={whyNotKeeping ? say(whyNotKeeping) : undefined}
-      disabled={!composerCanKeep}
-      onClick={() => { void keepIt(); }}>{say('worldKeep')}</button>
+      aria-label={say(noteBarSaveLabel)} title={whyNotKeeping && noteBarSaveLabel === 'worldKeep' ? say(whyNotKeeping) : undefined}
+      disabled={noteBarSaveLabel === 'worldKeep' && !composerCanKeep}
+      onClick={(event) => {
+        if (noteBarSaveLabel === 'worldKeep') { void keepIt(); return; }
+        /* the button gives way to the lights: the page takes the caret's place */
+        event.currentTarget.closest<HTMLElement>('[data-jar-surface]')?.focus({ preventScroll: true });
+        void inspirationSave.retry();
+      }}>{say(noteBarSaveLabel)}</button>
   );
   const noteBarState = (<>
                 {/* (Dictation has no line here: while it listens the bar is
@@ -8697,8 +8708,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
                     <LiveWord text={composerState || (mouthOpen ? say('worldComposerRecordingNow') : '')} />
                     <span aria-hidden="true">{clockWords(recording.seconds)}</span>
                   </span>
-                ) : inspirationSave.phase !== 'idle' ? <AuthoredSaveNotice save={inspirationSave} locale={locale} /> : composerState ? (
-                  <span className="waka-dock-state" role="status">{composerState === say('worldComposerUploading') ? <WorkingLights words={composerState} /> : composerState}</span>
+                ) : inspirationSave.phase !== 'idle' ? <AuthoredSaveNotice save={inspirationSave} locale={locale} inBar /> : composerState ? (
+                  composerWaits ? <span className="waka-dock-state" role="status"><WorkingLights words={composerState} /></span>
+                    : <span className="waka-dock-state" role="status" data-said="">{composerState}</span>
                 ) : null}
   </>);
   const backgroundHidden = Boolean(viewNavigation.view?.open || viewNavigation.view?.conversationId || viewNavigation.view?.principleId || viewNavigation.view?.compose || walkingHome);

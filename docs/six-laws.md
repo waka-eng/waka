@@ -224,6 +224,21 @@ say their moment in one form; a picture's centred words are evened as the
 page's are. Held by `test/page-trouble.test.ts`, `test/principle-share.test.tsx`
 and `test/principle-artifact.test.ts`.
 
+2026-12-28, the screens looked at again as a first-time person, *"one shape
+for one job"*. A save that did not reach the server had two buttons and one
+of them was dead: "다시 시도" over a dim "저장" in the note's bar; while it was
+on its way, "저장하는 중…" stood beside a dim "저장", broken over two lines on
+a phone (MEASURED at 390x664: 45px between the tools and the button). An
+opened save that failed said "저장하지…" there and nothing else, cut to four
+letters, in both languages. **A save has one button.** Under way it gives its
+place to the three lights; failed, the bar's first line says so whole, and
+the button that did not save is the one that says "다시 시도". The same on the
+note being written and on an opened save (`AuthoredSaveNotice` `inBar`,
+`noteBarSave`, `data-said`), as a chat's Send already becomes "다시 보내기".
+Home, where there is no such button, keeps the words with the sentence,
+centred. Held by `test/note-bar-trouble-line.test.ts` and
+`test/authored-save-notice-ask.test.tsx`.
+
 ## Law 2 — Every surface you can enter has a visible way out, and it costs one press
 
 > *"after I click on it, I feel like I'm lost how to go back to the previous screen"*
