@@ -8958,8 +8958,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
     return { id: told.id, line: told.closer ?? told.sentence, old: told.closer ? told.sentence : undefined,
       asked: { when: formatMessage(locale, 'worldAskedThen', { month: monthName(Date.parse(told.askedAt), locale) }), question: told.question },
       saves: [{ ...told.save, lit: at < 0 ? undefined : [{ start: at, end: at + told.span.length, text: told.span }] }],
-      ask: offline || told.closer ? undefined : chat ? goOn(chat) : told.next ? { label: told.next, run: () => chatOn({ ask: told.sentence, turn: true, quote: told.save.words, inspirationId: told.save.id, asks: [told.next!], say: told.next,
-        selection: { locale, text: told.sentence, source: { kind: 'inspiration', id: told.save.id, asked: true } } }) } : undefined,
+      ask: offline || told.closer ? undefined : chat ? goOn(chat) : askUnder(told.sentence, told.next ? [told.next] : null, next => chatOn({ ask: told.sentence, turn: true, quote: told.save.words, inspirationId: told.save.id, say: next,
+        selection: { locale, text: told.sentence, source: { kind: 'inspiration', id: told.save.id, asked: true } } })),
       acts: offline || told.closer ? [] : [{ icon: 'bubble', label: say('worldReadingNotQuite'), run: backHomeTo(() => { setCharSay('');
         setNotQuite({ entryId: told.id, save: told.save.id, asked: told.id, about, old: told.sentence, phase: 'asking', unsent: readTyped(storageScope, about)?.text }); }) }] };
   };

@@ -212,7 +212,7 @@ describe('which question may come back', () => {
     const put = await person(); await createFeedbackForProfile(t.db as never, { profileId: put.profileId, targetType: 'top_of_mind_entry', targetId: put.lines[0]!, value: 'partly', correctionText: '글씨는 아니에요' } as never);
     const talked = await person(); await talk(talked, true);
     /* Said again in the next version of the reading, and talked about under the earlier one. */
-    const again = await person([{ body: Q, shown: 120 }, { body: Q, shown: 118 }]); await talk(again, true, again.lines[0]!);
+    const again = await person([{ body: Q, shown: 120 }, { body: Q, shown: 118 }]); expect(await oldQuestions(t.db as never, again.profileId)).toHaveLength(1); await talk(again, true, again.lines[0]!);
     expect(await oldQuestions(t.db as never, again.profileId)).toEqual([]);
     const opened = await person(); await talk(opened, false);
     const refused = await person(); await t.sql`INSERT INTO feedback(profile_id,target_type,target_id,value) VALUES (${refused.profileId},'signal',${refused.signal},'not_true')`; await t.sql`UPDATE signals SET statement=${Q} WHERE id=${refused.signal}`;

@@ -116,8 +116,6 @@ export async function oldQuestions(db: Reader, profileId: string, now = new Date
     lockedAt: topOfMindEntries.lockedAt, pinnedAt: topOfMindEntries.pinnedAt, dismissedAt: topOfMindEntries.dismissedAt, shownAt: seen,
     signals: sql<Array<{ id: string; statement: string }>>`coalesce((SELECT jsonb_agg(jsonb_build_object('id', own.id, 'statement', own.statement)) FROM top_of_mind_entry_signals cited
       JOIN signals own ON own.id = cited.signal_id AND own.profile_id = ${profileId}::uuid WHERE cited.entry_id = "top_of_mind_entries"."id"), '[]'::jsonb)`,
-    /* A line has an entry in every version of the reading; a chat may stand on any of them. */
-    versions: sql<string[]>`ARRAY(SELECT said.id::text FROM top_of_mind_entries said JOIN top_of_minds held ON held.id = said.top_of_mind_id WHERE held.profile_id = ${profileId}::uuid AND said.body = "top_of_mind_entries"."body")`,
     tried: sql<string[]>`ARRAY(SELECT DISTINCT unnest(mark.tried)::text FROM asked_before mark JOIN top_of_mind_entries said ON said.id = mark.entry_id WHERE mark.profile_id = ${profileId}::uuid AND said.body = "top_of_mind_entries"."body")` })
     .from(topOfMindEntries).innerJoin(topOfMinds, eq(topOfMinds.id, topOfMindEntries.topOfMindId))
     .where(and(eq(topOfMinds.profileId, profileId), only ? eq(topOfMindEntries.id, only) : undefined,
@@ -130,7 +128,7 @@ export async function oldQuestions(db: Reader, profileId: string, now = new Date
   for (const row of rows) if (!once.has(answerLineKey(row.body)) && reallyAsks(row.body) && !tooTender(row.body)) once.set(answerLineKey(row.body), row);
   const kept = [...once.values()].slice(0, ASKED_QUESTIONS_READ);
   if (!kept.length) return [];
-  const hashes = new Map(kept.flatMap(row => row.versions.map(id => [openingSubjectHash('top_of_mind_entry', id, row.body), row.id] as const)));
+  const hashes = new Map(kept.map(row => [openingSubjectHash('top_of_mind_entry', row.id, row.body), row.id]));
   /* The tests of `hidden-lines.ts` that are about the words. Its date is not asked: what was on screen was on screen. */
   const [takenBack, answers, talked] = [await refusedStatements(db, profileId), await loadPersonAnswers(db, profileId, now, new Date(0)),
     /* They said something to it in a chat, deleted since or not: it was answered there. */

@@ -4022,6 +4022,16 @@ its verb and ending are one syllable; it is an offer now (`line-asks`). Held by
 `top-of-mind-first`, `stated-for.db`, `earlier-statement.db`, `line-page`, `kept-bubble`, `home-line-held`,
 `pair-to-find` and `line-asks`.
 
+**2026-12-29, a question WAKA asked was never heard of again (found by reading seven months of
+one person's lines; no founder words).** **Law 10, before the person: it asked, they answered
+months later without meaning to, and nothing noticed.** The class: a thing WAKA says and then
+forgets saying. A question that was on their screen may come back once, a month or more later,
+when something they saved since really answers it: on a dot behind the first, named by its
+month ("6월에 물어본 것"), over the answer in their own words, with the question and the
+inspiration one press away. Two wordings were looked at; "6월의 질문 보기" said the month twice
+in one bubble, so the row is "그때 물어본 말 보기". Off until `WAKA_ASKED_BEFORE=1`. Held by
+`asked-before.db`, `asked-before-gates` and `asked-before` (`docs/generation.md`).
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
