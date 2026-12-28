@@ -845,6 +845,8 @@ export interface ConversationOpenerResult {question:string;details:Array<{saveNu
 export interface SaveDrawingInput {
   preferredLocale: 'en-US' | 'ko-KR';
   material: string;
+  /** Set when it is drawn of a talk (`conversation-drawings.ts`): what WAKA just said. `material` is then what the person said. */
+  thought?: string;
   known: Array<{ n: number; kind: 'inspiration' | 'line' | 'principle'; words: string }>;
   /** Why a first answer was not used (`DrawingRefusal`). */
   refused?: string;

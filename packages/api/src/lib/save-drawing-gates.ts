@@ -23,13 +23,15 @@
 import { drawable, type DrawingForm } from '../../../web/src/lib/drawing-layout.js';
 import { drawingShapeIssue, type DrawingSource, type DrawingSpec } from '../../../web/src/lib/drawing-spec.js';
 import { gateOneAsk } from './chat-opening-gates.js';
+import { replySentences, saysAgain } from './conversation-reply-gates.js';
 import { lineBarIssue, leavesForeignWord } from './line-bar.js';
 import type { RawDrawing } from './model-provider.js';
 import { AGO, BANNED_WORDS, FORMAL_KO, hangulShare, letters, lineIsKorean, namesUnsaidTrait, plainEnough, saysSomethingOfItsOwn, saysWord, TIME_APART, wordsFrom } from './save-reaction-gates.js';
 
 export interface DrawingKnown { n: number; kind: DrawingSource; id: string; /** Everything it holds, for matching; `words` in the request may be shorter. */ ground: string }
-export interface DrawingGateContext { ground: string; /** The person's own words. */ voice: string; locale: 'en-US' | 'ko-KR'; known: readonly DrawingKnown[] }
-export type DrawingRefusal = 'shape' | 'cannot_be_drawn' | 'unknown_number' | 'not_its_words' | 'own_words' | 'generic' | 'language' | 'numbers' | 'invented' | 'prescribes' | 'absence' | 'sentence' | 'question';
+export interface DrawingGateContext { ground: string; /** The person's own words. */ voice: string; locale: 'en-US' | 'ko-KR'; known: readonly DrawingKnown[];
+  /** Only for a drawing of a talk: what WAKA said, and the numbers that thought itself stood on. `ground` is what the person said in it. */ talk?: { thought: string; stoodOn: ReadonlySet<number> } }
+export type DrawingRefusal = 'shape' | 'cannot_be_drawn' | 'unknown_number' | 'not_its_words' | 'own_words' | 'generic' | 'language' | 'numbers' | 'invented' | 'prescribes' | 'absence' | 'sentence' | 'question' | 'said_already';
 export interface GatedDrawing { spec: DrawingSpec; sentence: string; question: string; from: Array<{ thing: string; kind: DrawingSource; id: string; words: string }> }
 
 /** Lowest mark (of 5) a woven thing may have been given for being seen at once beside this save. */
@@ -83,12 +85,14 @@ export function judgeDrawing(raw: RawDrawing, context: DrawingGateContext): Gate
   const woven = raw.things.filter(thing => thing.n), numbers = woven.map(thing => thing.n!);
   if (numbers.some(n => !known.has(n)) || new Set(numbers).size !== numbers.length || numbers.length > DRAWING_MAX_WOVEN) return no('unknown_number');
   if (drawingShapeIssue(spec, new Map(context.known.map(row => [row.n, row.kind])))) return no('shape');
-  /* A drawing of their other things alone is not about this one. */
-  if (woven.length === spec.things.length) return no('own_words');
+  /* A drawing of their other things alone is not about this one. In a talk, two of their own things standing against each other is. */
+  if (woven.length === spec.things.length && !(context.talk && woven.length > 1)) return no('own_words');
   const kinds = new Map<string, DrawingForm>(woven.map(thing => [thing.id, known.get(thing.n!)!.kind]));
   if (!drawable(spec, kinds)) return no('cannot_be_drawn');
 
   const shown = woven.map(thing => known.get(thing.n!)!), everything = [context.ground, ...shown.map(row => row.ground)].join('\n');
+  /* What a thing of theirs meets: words of this save, or in a talk what they said, or the thought that already stood on that very thing. */
+  const metIn = (n: number) => context.talk?.stoodOn.has(n) ? `${context.ground}\n${context.talk.thought}` : context.ground, meetsAt = (n: number, here: string) => holds(metIn(n), here);
   for (const [at, thing] of spec.things.entries()) {
     const words = thing.words, source = thing.from ? known.get(thing.from)! : null, isSentence = source && source.kind !== 'inspiration';
     if (NUMBERS.test(words)) return no('numbers');
@@ -101,15 +105,15 @@ export function judgeDrawing(raw: RawDrawing, context: DrawingGateContext): Gate
       const { of, from } = said(words, source.ground), sameScript = (hangulShare(source.ground) > 0.3) === (hangulShare(words) > 0.4), because = raw.things[at]!.because;
       /* A line or a principle is said in its own words, so it is that line and no other. */
       if (sameScript && (isSentence ? from < of * 0.75 || of === 0 : from < Math.max(1, of * 0.5))) return no('not_its_words');
-      if (!because || because.fits < DRAWING_FIT_FLOOR || !holds(context.ground, because.here) || !holds(source.ground, because.there)) return no('not_its_words');
+      if (!because || because.fits < DRAWING_FIT_FLOOR || !meetsAt(thing.from!, because.here) || !holds(source.ground, because.there)) return no('not_its_words');
       /* At least one side of what makes them meet is not a word anyone might write. */
-      if (!saysSomethingOfItsOwn(because.here, context.ground) && !saysSomethingOfItsOwn(because.there, source.ground)) return no('not_its_words');
+      if (!saysSomethingOfItsOwn(because.here, metIn(thing.from!)) && !saysSomethingOfItsOwn(because.there, source.ground)) return no('not_its_words');
     }
   }
   for (const word of [...spec.ends ?? [], ...spec.sides ?? []]) if (NUMBERS.test(word) || LABEL_END.test(word) || (hangulShare(word) > 0.4) !== korean || !plainEnough(word, everything)) return no('language');
   /* Their own words are in it. A save in another language is translated, so there is nothing to match. */
   const readable = (hangulShare(context.ground) > 0.1) === korean || !korean && hangulShare(context.ground) < 0.9;
-  if (readable && !spec.things.some(thing => !thing.from && saysSomethingOfItsOwn(thing.words, context.ground))) return no('own_words');
+  if (readable && !(context.talk && woven.some(thing => known.get(thing.n!)!.kind === 'inspiration')) && !spec.things.some(thing => !thing.from && saysSomethingOfItsOwn(thing.words, context.ground))) return no('own_words');
 
   const sentence = tidy(raw.sentence), labels = spec.things.filter(thing => !thing.from).map(thing => thing.words).join(' · ');
   for (const text of [sentence, labels]) for (const found of text.matchAll(FEELS)) if (!everything.toLocaleLowerCase().includes(found[0].toLocaleLowerCase())) return no('invented');
@@ -126,6 +130,9 @@ export function judgeDrawing(raw: RawDrawing, context: DrawingGateContext): Gate
   for (const found of sentence.matchAll(BANNED_WORDS)) if (!saysWord(everything, found[0])) return no('sentence');
   const issue = lineBarIssue(sentence, [{ id: 'save', texts: [context.ground] }, ...shown.map(row => ({ id: row.id, texts: [row.ground] }))]);
   if (issue && !(issue === 'names_no_save' && !readable)) return no('sentence');
+
+  /* The thought has just been read: a picture under it says what it did not. */
+  if (context.talk && replySentences(context.talk.thought).some(one => saysAgain(sentence, one))) return no('said_already');
 
   const question = gateOneAsk(raw.question, sentence);
   if (!question || PRESCRIBES.test(question)) return no('question');

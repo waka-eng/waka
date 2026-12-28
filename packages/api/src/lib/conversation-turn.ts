@@ -61,6 +61,16 @@ const HEAVY = /\b(?:kill(?:ing)? my ?self|suicid\w*|self[- ]?harm\w*|(?:hurt|cut
 export const heavyTalk = (input: Pick<ConversationReplyInput, 'history'>): boolean =>
   input.history.filter(row => row.role === 'user').slice(-4).some(row => HEAVY.test(row.content));
 
+/** Any of these words of theirs, however long ago in the talk: nothing playful is put beside it (`talk-drawing-worth.ts`). */
+export const saidHeavy = (texts: readonly string[]): boolean => texts.some(text => HEAVY.test(text));
+
+/* "그려 줘", "draw it for me": asked of WAKA, about the talk. "강아지 그려 줘" names a thing to
+   draw, which is not that, and is answered as any message is. */
+const DRAW_KO = /^(?:음+|아|오|그럼|혹시|좀)?[\s,]*(?:(?:이거|이걸|그거|그걸|이 ?(?:얘기|이야기|생각|말|대화)|지금 ?(?:얘기|이야기|한 말|까지)|방금 ?(?:얘기|이야기|한 ?말|그거|거)|여기까지|우리 ?(?:얘기|이야기))(?:를|을|은|는)?\s*)?(?:좀\s*|한 ?번\s*)?(?:(?:(?:그림|도식|도표|다이어그램)(?:으로|을|를)?\s*)?(?:좀\s*|한 ?번\s*)?(?:그려|그려서 ?보여)|(?:그림|도식|도표|다이어그램)(?:으로)?\s*(?:좀\s*|한 ?번\s*)?(?:보여|보고 ?싶|볼래|정리해|해)|(?:한눈에)\s*(?:좀\s*)?(?:보여|정리해))\s*(?:줘|주라|줄래|줄 ?수 ?있|주세|봐|어|요|$)[^.!?]{0,8}[.!?~ㅋㅎ\s]*$/u;
+const DRAW_EN = /^(?:ok(?:ay)?|so|hm+|well)?[\s,]*(?:(?:can|could|will|would) you |please )?(?:draw (?:it|this|that|us)(?: (?:out|for me|up))?|(?:show|give) (?:me|us) (?:(?:it|this|that) )?(?:(?:as |in )?an? )?(?:picture|drawing|diagram|sketch)(?: of (?:it|this|that))?|(?:make|put) (?:it|this|that) (?:into |in )?an? (?:picture|drawing|diagram)|(?:sketch|diagram|visuali[sz]e|map) (?:it|this|that)(?: out)?(?: for me)?)(?:,? please)?[\s.!?]*$/iu;
+/** They asked to see what the two of them are talking about as a picture. */
+export const asksForPicture = (text: string): boolean => { const said = text.replace(/\s+/gu, ' ').trim(); return said.length <= 60 && (DRAW_KO.test(said) || DRAW_EN.test(said)); };
+
 type Told = Pick<ConversationReplyInput, 'history' | 'applicationOpening' | 'sources'>;
 /** Everything WAKA has said in this chat, the line it opened on first. */
 export function wakaSaid(input: Told): string[] {
@@ -85,6 +95,7 @@ export function turnLines(input: ConversationReplyInput): string[] {
   if (heavyTalk(input)) return ['THIS TURN: they wrote of dying or of hurting themselves. Set the job aside: no thought to argue with, no save, no lesson, no change of subject. In plain, warm words say you are glad they said it, take it seriously, and ask them to reach someone who can be with them now: a person they trust, or a crisis or emergency line where they live. In Korea that is 109, open day and night, or 119 if they are in danger now; name it when they write in Korean, and name no other number unless they say where they are. Say you are not able to be that. kind "reply", nextAsks [], citations [].'];
   const move = turnMove(latest.content), spoken = wakaSaid(input).length > 0, lines: string[] = [];
   if (move === 'ends') return ['THIS TURN: they are ending the talk. One short, warm sentence, with no new thought, task or question; followUpQuestion null, nextAsks [], citations [].'];
+  if (asksForPicture(latest.content) && spoken) return ['THIS TURN: they asked to see what you two are talking about as a picture. The app draws it under your reply when there is one to draw. In one or two sentences say how the things in this talk stand to each other: what pulls against what, what two of them share, what keeps going round, or what was passed over. Stand on the sources this talk already used. Never mention, promise, describe or refuse a picture. kind "reply", followUpQuestion null.'];
   const unsaid = input.sources.some(source => source.kind !== 'top_of_mind_entry' && !source.used);
   if (move === 'no' && spoken && !latest.correction) lines.push(`THIS TURN: they said no. Drop that idea and what it stood on; never defend it. One different thought, from ${latest.content.length > 12 ? 'what they said instead' : 'somewhere else'}${unsaid ? ' or a source not marked used' : ''}.`);
   else if (move === 'short' && (spoken || input.applicationOpening) && !latest.correction) lines.push(`THIS TURN: their message is brief, so the next thought is yours. Do not acknowledge or repeat it. Take it as given and go one step on${unsaid ? ', best with a source not marked used' : ''}: a thought to argue with, or a small thing to look at or try.`);
