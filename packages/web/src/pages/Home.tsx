@@ -153,6 +153,7 @@ import { candidateSaveRequestId } from '../lib/harvest';
 import { inspirationInputMedia, inspirationWithPendingLink, removeInspirationLink } from '../lib/inspiration-input';
 import { inspectInspirationPhoto, PHOTO_ACCEPT, PhotoRefused } from '../lib/inspiration-photo';
 import { cleanedForUpload } from '../lib/clean-upload';
+import { smallPicture } from '../lib/small-picture';
 import { uploadInspirationMedia } from '../lib/inspiration-media-upload';
 import { restoreInspirationDraft, settleInspirationDraft } from '../lib/authored-save-drafts';
 import { AuthoredSaveNotice, saveRetries } from '../components/AuthoredSaveNotice';
@@ -7802,6 +7803,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         size: checked.size,
       }, undefined, { profile: atWallRef.current.kind === 'agent' ? atWallRef.current.id : storageScope?.profileId });
       await uploadToPresignedUrl(pre.uploadUrl, checked, pre.headers);
+      const small = await smallPicture(checked);
       await finalizeAttachment({
         /* NOT A GUESS ANY MORE. The sniffer only ever returns one of the seven
            image types, so there is no second branch left to take: the old
@@ -7812,6 +7814,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
         key: pre.key,
         name: checked.name,
         contentType: checked.type,
+        size: checked.size,
+        ...(small ? { small } : {}),
       });
       /* the detail is re-read so the OPEN memory shows its new attachment;
          nothing on the field waits for it any more — an orb is a disc */

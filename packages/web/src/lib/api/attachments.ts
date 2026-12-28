@@ -108,9 +108,12 @@ export async function retryImageWords(id: string, signal?: AbortSignal) {
   return checkedImageWords(id, await postJson<ApiImageWords>(apiPath(`/attachments/${encodeURIComponent(id)}/words/retry`), {}, 'Could not read the image again', signal));
 }
 
-export async function fetchAttachmentUrl(id: string, signal?: AbortSignal): Promise<string> {
-  const body = await getJson<{ attachmentId: string; url: string }>(apiPath(`/attachments/${encodeURIComponent(id)}/url`), 'Could not open this attachment', signal);
-  if (body.attachmentId !== id || !/^https?:\/\//i.test(body.url)) throw new ApiError({ status: 200, code: 'invalid_response', message: 'Could not open this attachment' });
+/** The small one made for lists where there is one, else the picture itself. */
+export const fetchSmallPicture = (id: string, signal?: AbortSignal) => attachmentUrl(id, '?size=small', signal);
+export const fetchAttachmentUrl = (id: string, signal?: AbortSignal) => attachmentUrl(id, '', signal);
+async function attachmentUrl(id: string, size: '' | '?size=small', signal?: AbortSignal): Promise<string> {
+  const body = await getJson<{ attachmentId: string; url: string }>(apiPath(`/attachments/${encodeURIComponent(id)}/url${size}`), 'Could not open this attachment', signal);
+  if (body.attachmentId !== id || !(/^https?:\/\//i.test(body.url) || size && body.url.startsWith('data:image/jpeg;base64,'))) throw new ApiError({ status: 200, code: 'invalid_response', message: 'Could not open this attachment' });
   return body.url;
 }
 
@@ -320,6 +323,8 @@ export type FinalizeInspirationAttachmentRequest =
       name?: string;
       contentType?: string;
       size?: number;
+      /** `smallPicture` of an image. */
+      small?: string;
     };
 
 /**

@@ -9,7 +9,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { type ApiAttachmentSummary } from '../lib/api';
-import {useThumbnailStore} from '../lib/thumbnail-reads';
+import {smallOf,useThumbnailStore} from '../lib/thumbnail-reads';
 import { inspirationPreview } from '../lib/inspiration-preview';
 
 /** The first picture of a save, if it has one. */
@@ -34,7 +34,9 @@ export function onlyAttachments(preview: string, attachments: readonly ApiAttach
   return attachments.length > 0 && preview === inspirationPreview('', [...attachments]);
 }
 
-export function SavedPhoto({ id, className }: { id: string; className?: string }): JSX.Element {
+/** `small` where it is drawn small: a list never opens the whole photograph. */
+export function SavedPhoto({ id: picture, className, small }: { id: string; className?: string; small?: boolean }): JSX.Element {
+  const id=small?smallOf(picture):picture;
   const store=useThumbnailStore(),node=useRef<HTMLSpanElement>(null);
   const [shown,setShown]=useState<{store:typeof store;id:string;url:string|null}|null>(null);
   useEffect(() => {

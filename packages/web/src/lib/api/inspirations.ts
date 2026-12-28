@@ -118,7 +118,7 @@ export interface CreateInspirationRequest {
      `./file-accept`) is in the union now that the note composer has "Add
      file". There is no 'file' KIND, so a note whose attachments are files
      and words is sent as 'note' — see `kind` in `Home.tsx`'s `keepIt`. */
-  attachments?: Array<{ type: 'link'; url: string; name?: string } | { type: 'image' | 'audio' | 'file'; key: string; contentType: string; size: number; name?: string }>;
+  attachments?: Array<{ type: 'link'; url: string; name?: string } | { type: 'image' | 'audio' | 'file'; key: string; contentType: string; size: number; name?: string; /** `smallPicture` of an image. */ small?: string }>;
   text: string;
   kind?: ApiInspirationKind;
   source?: ApiInspirationSource;

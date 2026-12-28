@@ -169,7 +169,7 @@ function SaveRow({ row, locale, onOpen }: { row: Inspiration; locale: SupportedL
           <span className="waka-days-pictures" ref={setFrames}>
             {pictures.map((id, at) => (
               <span key={id} className="waka-days-frame" data-picture={id} data-tall={tall.has(id) ? "" : undefined}>
-                <SavedPhoto id={id} className={at === 0 ? "waka-list-photo waka-days-photo" : "waka-days-photo waka-days-photo--more"} />
+                <SavedPhoto small id={id} className={at === 0 ? "waka-list-photo waka-days-photo" : "waka-days-photo waka-days-photo--more"} />
               </span>
             ))}
           </span>
