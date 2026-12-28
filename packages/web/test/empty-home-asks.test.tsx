@@ -40,7 +40,6 @@ vi.mock('../src/lib/data', async original => ({
 vi.mock('../src/lib/api', async original => ({
   ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),
   fetchPrinciples: vi.fn(async () => []),
-  fetchTheWeather: vi.fn(async () => ({ told: null, antechamber: [], days: [] })),
 }));
 vi.mock('../src/lib/auth-context', async original => {
   const session = { status: 'authenticated', account: { id: 'account-1', email: 'you@example.test' },

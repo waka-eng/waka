@@ -56,7 +56,6 @@ vi.mock('../src/lib/api', async original => ({
   fetchUnsaidReaction: vi.fn(async () => null),
   markReactionSaid: vi.fn(async () => {}),
   answerSaveReaction: vi.fn(async () => {}),
-  fetchTheWeather: vi.fn(async () => ({ told: null, antechamber: [], days: [] })),
 }));
 vi.mock('../src/lib/auth-context', async original => {
   const session = { status: 'authenticated', account: { id: 'kept-owner', email: 'kept@example.test' },

@@ -1740,11 +1740,7 @@
 /* HOME'S TILES, ON THE NIGHT: `GroundSaves` draws them (two lines, equal
    widths, a picture filling its tile); here they only take the page's ink
    and sit a step under the line. */
-.chat-page[data-paper] .chat-subject > .waka-ground-saves { margin-top: var(--sp-12); gap: var(--sp-8); color: var(--ink-soft); }
 /* (the fill and corner are said again because `.chat-page button` clears every button's) */
-.chat-page[data-paper] .chat-subject > .waka-ground-saves > .waka-ground-save { border-radius: var(--save-card-r); background: var(--save-card-fill); font-family: var(--waka-face); font-size: var(--t-ui); font-weight: 400; color: inherit; }
-.chat-page[data-paper] .chat-subject > .waka-ground-saves > .waka-ground-save:is(:hover, :focus-visible):not(:disabled) { color: var(--ink); background: var(--save-card-fill-lit); }
-.chat-page[data-paper] .chat-subject > .waka-ground-saves > .waka-ground-save:focus-visible { outline-color: var(--ink-soft); }
 /* THE THREAD BEGINS UNDER ITS SUBJECT (2026-12-27). A chat with nothing over
    it grows up from the bar; one that stands on a line begins where the line
    ends, so the lights wait directly under what was pressed and the question
@@ -1789,7 +1785,6 @@
 .chat-page[data-paper] .chat-keep-words[data-kept] { color: var(--ink); filter: drop-shadow(0 0 var(--sp-8) var(--compose-glow)); }
 .chat-page[data-paper] .chat-keep-words:disabled { opacity: 0.5; }
 @media (prefers-reduced-motion: reduce) { .chat-page[data-paper] .chat-keep-words { transition: none; } }
-.waka-page[data-keyboard] .chat-page[data-paper] .chat-subject > .waka-ground-saves { display: none; }
 .waka-page[data-keyboard] .chat-page[data-paper] .chat-subject-line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 
 /* ═══ WHAT IT WAS ABOUT IS GONE (2026-12-27) ═══════════════════════════════
@@ -1808,13 +1803,10 @@
    words keep two lines at the top, as the subject does. */
 .chat-page[data-paper] .chat-subject[data-unsaid] { display: contents; }
 .chat-page[data-paper] .chat-subject[data-unsaid] .chat-creature-says { --says-width: min(calc(var(--bar-width) - var(--sp-32)), 30ch + var(--sp-56)); width: max-content; max-width: var(--says-width); }
-.chat-page[data-paper] .chat-subject[data-unsaid] .chat-creature-says:has(> .waka-ground-saves) { width: var(--says-width); }
 .chat-page[data-paper] .chat-subject[data-unsaid] .chat-subject-line { color: inherit; line-height: inherit; text-wrap: balance; }
-.chat-page[data-paper] .chat-subject[data-unsaid] .waka-ground-saves { margin-top: var(--sp-12); text-align: start; }
-.chat-page[data-paper] .chat-subject[data-unsaid] .waka-ground-save { border-radius: var(--save-card-r); background: color-mix(in srgb, var(--waka-on-light) 7%, transparent); color: inherit; font-family: var(--waka-face); font-size: var(--t-ui); }
 .waka-page[data-keyboard] .chat-page[data-paper] .chat-subject[data-unsaid] .chat-creature { position: static; transform: none; padding: calc(var(--sp-16) + env(safe-area-inset-top)) 0 0; }
 .waka-page[data-keyboard] .chat-page[data-paper] .chat-subject[data-unsaid] .chat-creature-says { position: relative; bottom: auto; left: auto; translate: none; margin: 0 auto; }
-.waka-page[data-keyboard] .chat-page[data-paper] .chat-subject[data-unsaid] :is(.waka-companion, .waka-ground-saves) { display: none; }
+.waka-page[data-keyboard] .chat-page[data-paper] .chat-subject[data-unsaid] .waka-companion { display: none; }
 
 /* WHAT THE PERSON MIGHT ASK NEXT (2026-12-28). Their own words, so they
    stand on their side of the page and wear the message paper's shape as an
@@ -1828,10 +1820,6 @@
   background: var(--save-card-fill); color: var(--ink); font-family: var(--waka-face); font-size: var(--t-ui); font-weight: 400; line-height: 1.5; text-align: start; text-wrap: pretty; overflow-wrap: anywhere;
 }
 .chat-page[data-paper] .chat-ask:is(:hover, :focus-visible) { background: var(--save-card-fill-lit); }
-.chat-page[data-paper] .chat-another {
-  min-height: var(--sp-44); margin: 0; padding: 0 var(--sp-16); border: 0; background: none; color: var(--ink-soft); font-family: var(--waka-face); font-size: var(--t-ui); font-weight: 400;
-}
-.chat-page[data-paper] .chat-another:is(:hover, :focus-visible) { color: var(--ink); }
 .waka-page[data-keyboard] .chat-page[data-paper] .chat-asks { display: none; }
 
 }

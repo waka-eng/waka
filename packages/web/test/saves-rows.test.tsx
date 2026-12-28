@@ -48,12 +48,13 @@ const state = vi.hoisted(() => ({
 }));
 vi.mock("../src/lib/data", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/lib/data")>();
+  const { ApiError } = await vi.importActual<typeof import("../src/lib/api/http")>("../src/lib/api/http");
   return {
     ...actual,
     loadInspirations: async () => ({ inspirations: state.rows, total: state.rows.length, short: false }),
     loadInspiration: async (id: string) => {
       const row = state.rows.find((item) => item.id === id);
-      if (!row) throw new actual.ApiError("Not found", 404);
+      if (!row) throw new ApiError({ status: 404, message: "Not found" });
       return { ...row, text: row.preview, reflections: [] };
     },
   };

@@ -19,8 +19,7 @@
  * WHAT THIS MOCKS, AND WHY (gate G6): through `helpers/render-home`,
  * `lib/data` (three saves, one signal, one reading carrying its ground saves
  * and their lit spans as the server sends them), `lib/api` (the verbs a
- * mounted world asks for on boot; `fetchTheWeather` so the day's activity
- * line has words; `fetchHunch` for the early guess), `lib/api/principles`
+ * mounted world asks for on boot; `fetchHunch` for the early guess), `lib/api/principles`
  * (no principles, so nothing stands in front of the line), `lib/auth-context` (a
  * signed-in owner), the canvas (`helpers/canvas-stub`), and
  * `components/ConversationPanel`, a stand-in that records what home hands
@@ -34,7 +33,6 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, VIEWER_ID, type MountedWorld } from './helpers/render-home';
-import { fetchTheWeather } from '../src/lib/api';
 
 const A = 'I want evenings where nobody needs me after six', B = 'The founders who gave up their evenings to answer at 2am were the ones I trusted';
 const FACTS = vi.hoisted(() => ({ inspirations: [
@@ -58,7 +56,7 @@ vi.mock('../src/lib/data', async (original) => ({ ...await original<typeof impor
 vi.mock('../src/lib/api/principles', async original => ({ ...await original<typeof import('../src/lib/api/principles')>(),
   fetchPrincipleRead: vi.fn(async () => ({ principles: [], status: { phase: 'ready', eligible: false } })) }));
 vi.mock('../src/lib/api', async (original) => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),
-  fetchPrinciples: vi.fn(async () => []), fetchTheWeather: vi.fn(), fetchHunch: vi.fn(async () => STATE.hunch) }));
+  fetchPrinciples: vi.fn(async () => []), fetchHunch: vi.fn(async () => STATE.hunch) }));
 vi.mock('../src/lib/auth-context', async (original) => {
   const session = { status: 'authenticated', account: { id: 'account-1', email: 'you@example.test' },
     profile: { id: VIEWER_ID, name: 'You', type: 'human' }, profiles: [], refresh: async () => undefined, signOut: async () => undefined };
@@ -71,9 +69,7 @@ const hadAnimate = 'animate' in Element.prototype;
 beforeAll(() => { installCanvasStub(); setViewport(390, 844); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   if (!hadAnimate) (Element.prototype as unknown as { animate: () => void }).animate = () => undefined; });
 afterAll(() => { if (!hadAnimate) delete (Element.prototype as unknown as { animate?: unknown }).animate; });
-beforeEach(() => { localStorage.clear(); STATE.reading = true; STATE.hunch = null; STATE.opener = null; vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-  vi.mocked(fetchTheWeather).mockReset(); vi.mocked(fetchTheWeather).mockResolvedValue({ told: null, antechamber: [],
-    days: [{ daysAgo: 0, label: 'today', sentences: [{ text: 'you kept one memory', backing: 'inspirations' }] }] }); });
+beforeEach(() => { localStorage.clear(); STATE.reading = true; STATE.hunch = null; STATE.opener = null; vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
 afterEach(() => { world?.unmount(); world = undefined; vi.useRealTimers(); });
 async function settle(turns = 10) { for (let turn = 0; turn < turns; turn += 1) { await world!.step(100); await act(async () => { await vi.advanceTimersByTimeAsync(200); }); } }
 
@@ -128,15 +124,18 @@ it('the chat a line opens still stands on the line’s saves, though home does n
   expect(opener?.sources?.map(save => [save.id, save.preview]), 'the chat lost the saves home no longer draws').toEqual([['six', A], ['founders', B]]);
 });
 
-it('the day’s activity line stands alone too', async () => {
+/* FOUNDER, 2026-12-28, of two dots: "1번이랑 2번 똑같은데? 심지어 2로 넘어가려다
+   1로 돌아와". The second line was the day's activity; with none it fell back
+   and the same sentence welled up again. */
+it('one thing to say draws no dots, and a tap answers in light without saying the same sentence again', async () => {
   world = await mountWorld(FACTS); await settle();
-  const dots = [...world.container.querySelectorAll<HTMLButtonElement>('.jar-char-line-go')];
-  expect(dots.length, 'there is no second line to press').toBeGreaterThan(1);
-  await act(async () => { dots[1]!.click(); }); await settle(12);
-  const said = world.container.querySelector('.jar-char-bubble:not(.jar-char-bubble--review) .jar-char-bubble-reading')?.textContent ?? '';
-  expect(said, 'the second line never spoke').not.toBe('');
-  expect(said).not.toBe('You ask for evenings nobody can touch.');
-  expect(tiles(), 'the activity line drew save tiles').toEqual([]);
+  expect(world.container.querySelectorAll('.jar-char-line-go')).toHaveLength(0);
+  const line = sentence(), before = line.textContent;
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click());
+  expect(world.container.querySelector('.jar--dissolving'), 'the line went, to come back the same').toBeNull();
+  expect(world.container.querySelector('.jar-char-bubble .jar-char-bubble-reading'), 'the line was drawn anew').toBe(sentence());
+  await settle(12);
+  expect(sentence().textContent).toBe(before);
 });
 
 it('an early guess stands alone under its label; a press opens the saves it names, and a second puts them away', async () => {

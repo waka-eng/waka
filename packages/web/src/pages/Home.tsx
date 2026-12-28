@@ -98,7 +98,6 @@ import { useDismissAway } from "../lib/dismiss";
 import { isEditableTarget } from "../lib/surface-input";
 import { plainListText } from "../lib/pasted-list";
 import { profileStorageKey, readProfileText, writeProfileText, type ProfileStorageScope } from "../lib/profile-storage";
-import { createCompanionUpdates } from "../lib/companion-updates";
 import { useTopOfMindRefresh } from "../lib/use-top-of-mind-refresh";
 import { useProfileListViews } from '../lib/list-view-state';
 import { useInspirationProcessing } from '../lib/use-inspiration-processing';
@@ -222,7 +221,6 @@ import type { AgentBundle } from "../lib/agent-contract";
 import { offlineHome, type OfflineHome } from "../lib/fixture/offline-home";
 import {
   agoWords,
-  asSentence,
   clockWords,
   dateStamp,
   dateWords,
@@ -260,7 +258,6 @@ import {
   reorderPrinciples,
   updatePrinciple,
   type ApiPrinciple,
-  fetchTheWeather,
   ApiError,
   type ApiInspiration,
 } from "../lib/api";
@@ -322,22 +319,6 @@ const REVIEW_CARD_LIMIT = 5;
  * is the product's output and the offer is an interruption of it, however
  * welcome. An interruption should be the shorter of the two.
  */
-/* WHAT A PRESS ON THE CREATURE RACES AGAINST. `sayTheWeather` fetches, so
-   the sentence for press N arrives after press N+1 has already asked for a
-   different one — and on a fast double-press the two resolutions land out of
-   order and the bubble swaps under the hand. Founder, with a recording:
-   "there are like glitches sometimes in the speech bubble when I click on it
-   too fast."
-
-   Every press takes a number; a resolution that is not the current number is
-   dropped. This is the same guard `ConversationPanel` spells `mine(owner)` —
-   a late answer to a question nobody is asking any more is not an answer. */
-let speechEpoch = 0;
-
-/* How long the creature will wait for the weather before saying its own
-   line. Short enough that a press never feels unanswered, long enough that
-   a healthy request answers first and nothing flickers. */
-const SPEAK_GRACE_MS = 220;
 /* HOW LONG THE CREATURE STAYS BRIGHT AFTER A PRESS. Long enough to cover the
    fetch on a normal connection, so the light and the sentence read as one
    event rather than two. */
@@ -624,9 +605,6 @@ interface PanelData {
    registers a dismissal against it either, so a list naming it here would
    have been a guard for no hook on a class with no wearer. */
 const KEEP_PROV = [".jar-prov-room", ".jar-panel"] as const;
-
-/** The world's lines about there being little or nothing kept yet. */
-const NOTHING_LINES: ReadonlySet<MessageKey> = new Set<MessageKey>(['worldSayEmpty1', 'worldSayEmpty2', 'worldSayQuiet1', 'worldSayQuiet2', 'worldSayQuiet3', 'worldSayYoung1', 'worldSayYoung2']);
 
 
 export default function HomePage(): JSX.Element {
@@ -1156,7 +1134,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const posterSaidRef = useRef(new Map<string, string>());
   /** A requested activity line or a short confirmation/error from an action. */
   const [charSay, setCharSayNow] = useState("");
-  type CompanionPrompt = 'reading' | 'review' | 'activity' | 'principles';
+  const charSayRef = useRef(charSay); charSayRef.current = charSay;
+  type CompanionPrompt = 'reading' | 'review' | 'principles';
   const promptScope = `${storageScope?.accountId ?? ''}:${spaceKey(atWall)}`;
   const promptScopeRef = useRef(promptScope); promptScopeRef.current = promptScope;
   const [promptChoice, setPromptChoice] = useState<{ scope: string; kind: CompanionPrompt }>(() => ({ scope: promptScope, kind: 'reading' }));
@@ -1209,16 +1188,6 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const [barBeckon, setBarBeckon] = useState(0);
   const [beckonLit, setBeckonLit] = useState<{ n: number; at: number; to: 'save' | 'chat' | 'star' }>({ n: 0, at: 0, to: 'save' });
   const litTimer = useRef<number | null>(null);
-  /* BOTH OF THE PRESS'S TIMERS, not just the glow's. A press starts two:
-     `litTimer` for the glow, and the grace timer in `sayTheWeather` that
-     speaks the local line if the weather is slow. Only the first was
-     cleared here, so a press followed by an unmount inside 220ms left one
-     pending — measured: exactly one survivor, writing `setCharSay` into a
-     page that has gone. React says nothing about it and the write is
-     invisible, so this is housekeeping rather than a bug; but this file
-     holds itself to clearing its press timers, and that has to mean all of
-     them or the rule is decoration. */
-  const graceTimer = useRef<number | null>(null);
   /* ═══ THE BUBBLE IS A BREATH (design "WAKA dreamy pass", a) ═══════════
      A tap on the creature lets whatever bubble is showing (the reading, a
      line, the review's, the week's offer) dissolve back into it
@@ -1293,7 +1262,6 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const pressAway = useRef<((event: Event) => void) | null>(null);
   useEffect(() => () => {
     if (litTimer.current !== null) window.clearTimeout(litTimer.current);
-    if (graceTimer.current !== null) window.clearTimeout(graceTimer.current);
     if (dissolveTimer.current !== null) window.clearTimeout(dissolveTimer.current);
     if (breathTimer.current !== null) window.clearTimeout(breathTimer.current);
     if (pressAway.current) {
@@ -1320,15 +1288,9 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     endDissolve();
     setDissolving(false);
   }, [endDissolve]);
-  /** The loop's own fallback line, reachable from a press. Assigned inside
-      the frame effect, where it is written. */
-  const sayLineRef = useRef<(() => string) | null>(null);
-  /** The day's activity, asked for at the press that will say it. */
-  const weatherAhead = useRef<{ at: number; read: Promise<{ lines: string[]; day: string }> } | null>(null);
   /** The loop's own flare, the one a canvas tap on the creature raises.
       Assigned inside the frame effect; the press button calls it. */
   const pressFlareRef = useRef<(() => void) | null>(null);
-  const sayLineKeyRef = useRef<{ line: string; key: MessageKey } | null>(null);
   /* WHETHER THE DOCK'S PLUS IS OPEN. A press on a place is navigation and
      lives in the address; a press on the plus is not going anywhere yet, so
      it stays here — putting it in the URL would make "I was about to make
@@ -1831,25 +1793,20 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      9): "Which principles are guiding you lately?" with none held was a
      question the person could only answer by feeling behind. */
   const holdsPrinciples = principles.length > 0;
+  const holdsPrinciplesRef = useRef(holdsPrinciples); holdsPrinciplesRef.current = holdsPrinciples;
   /* ONE OF THEIRS, NOT A QUESTION ABOUT THEM (founder, 2026-12-28, "사용자에게
      떠넘기기보단"): the line asked "Which principles are you choosing by
      lately?" and left the person to go and look. It says one they hold, in
      their words, a different one each day; the star is where the rest are. */
   const todaysPrinciple = holdsPrinciples ? principles[Math.floor(Date.now() / 86_400_000) % principles.length]! : null;
   const ownPrinciple = todaysPrinciple?.statement ?? '';
-  const holdsPrinciplesRef = useRef(holdsPrinciples); holdsPrinciplesRef.current = holdsPrinciples;
-  /* NOR A SECOND LINE THAT REPEATS THE FIRST (third whole-flow walk,
-     2026-12-26, "Every single text and design component must earn its
-     place"). With nothing saved the first line asks "What's something that
-     recently inspired you?" and the bar under it is where it is answered.
-     The activity line then said "Any moment staying with you? Save your
-     first one." over a word, "Save a thought", that opens what the bar
-     already is: the same ask twice, and two dots to step between them. With
-     nothing saved there is nothing that happened to speak of, so the ask is
-     the one line, and one line draws no dots. */
-  const nothingSaved = inspirations !== null && inspirations.length + fieldBeyond === 0;
-  const promptLines = useMemo<CompanionPrompt[]>(() => ['reading', 
-    ...(canOfferReview ? ['review' as const] : []), ...(nothingSaved ? [] : ['activity' as const]), ...(holdsPrinciples ? ['principles' as const] : [])], [canOfferReview, holdsPrinciples, nothingSaved]);
+  /* A DOT IS SOMETHING IT HAS TO SAY (founder, 2026-12-28: "1번이랑 2번
+     똑같은데? 심지어 2로 넘어가려다 1로 돌아와"). The second line said what
+     had been saved that day, and with nothing new it fell back to the first,
+     which welled up again as if it were another. What was saved today is no
+     thought, question or next step (Law 12), so that line is gone. */
+  const promptLines = useMemo<CompanionPrompt[]>(() => ['reading',
+    ...(canOfferReview ? ['review' as const] : []), ...(holdsPrinciples ? ['principles' as const] : [])], [canOfferReview, holdsPrinciples]);
   const companionPrompt = promptChoice.scope !== promptScope || !promptLines.includes(promptChoice.kind)
     ? 'reading' : promptChoice.kind;
   promptChoiceRef.current = { scope: promptScope, kind: companionPrompt };
@@ -2015,28 +1972,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
    * THIS IS THE SECOND RACE FOUND IN THIS MACHINERY, and the difference from
    * the first one is the whole point of having two guards.
    *
-   *   The first (`speechEpoch`, added for "there are like glitches sometimes
-   *   in the speech bubble when I click on it too fast") is a race between
-   *   TWO PRESSES on the same wall: press N's sentence lands after press
-   *   N+1 asked for a different one, and the bubble swaps under the hand.
-   *   Every press takes a number and a late answer to a superseded question
-   *   is dropped. `creatureSpeaks` was the only thing that bumped it.
-   *
-   *   This one is a race between A PRESS AND A WALL. Nothing about the fetch
-   *   is superseded — nobody pressed again — so the epoch still matched and
-   *   `mine()` said yes. What changed is WHOSE DAY the answer is about:
-   *   `sayTheWeather` reads `atWallRef.current` to decide which profile to
-   *   ask for, so the sentence in flight is about the wall you were standing
-   *   on, and it arrived on the one you had switched to. Proven with the
-   *   weather route held open for 2.5s: press the creature on Me, switch to
-   *   My agent, and the agent's own line ("I haven't formed anything yet")
-   *   is overwritten by a sentence about your day — on the wall where the
-   *   companion is not even allowed to offer a save.
-   *
-   * SO THE WALL BUMPS THE EPOCH TOO. A switch is a change of subject, which
-   * is a stronger invalidation than a second press, and the guard that
-   * already exists for one should answer both rather than growing a second
-   * mechanism beside it.
+   *   What is said is about ONE wall. A sentence written for the wall you
+   *   were on must not be left, or land, over the one you switched to.
    *
    * AND WHAT IS ALREADY UP GOES WITH IT. Founder: "the speech bubble should
    * be gone." The epoch only stops the NEXT write; a sentence that had
@@ -2076,7 +2013,6 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     if (spokenFor.current === null) { spokenFor.current = wallAddress; return; }
     if (spokenFor.current === wallAddress) return;
     spokenFor.current = wallAddress;
-    speechEpoch += 1;
     speechSealed.current = true;
     setCharSay("");
     /* The seal lifts with the turn, for the same reason the turn is how long
@@ -2360,26 +2296,20 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
       const chosen = { scope: promptScope, kind };
       promptChoiceRef.current = chosen;
       setPromptChoice(chosen);
-      speechEpoch += 1;
       speechSealed.current = false;
-      if (graceTimer.current !== null) { window.clearTimeout(graceTimer.current); graceTimer.current = null; }
       setCharSay('');
       if (passImport) setImportSetAside(true);
-      if (kind === 'activity' && sayLineRef.current) sayTheWeatherRef.current(sayLineRef.current);
     };
-    /* ASKED AT THE PRESS, so the answer is usually in hand by the time the
-       old line has dissolved and the new one wells up with no wait at all. */
-    if (next === 'activity' && sayLineRef.current && !offlineRef.current) {
-      const read = readTheWeatherRef.current();
-      read.catch(() => undefined); /* a press that moved on leaves it unread; that is not an error */
-      weatherAhead.current = { at: Date.now(), read };
-    }
     setLit(true);
     setBarBeckon(n => n + 1);
     simApiRef.current?.flourish();
     feel('light');
     if (litTimer.current !== null) window.clearTimeout(litTimer.current);
     litTimer.current = window.setTimeout(() => setLit(false), LIT_MS);
+    /* NOTHING ELSE TO SAY IS LIGHT, NOT THE SAME WORDS AGAIN (2026-12-28):
+       with one line, and that line standing, a tap is answered by the
+       creature and the sentence stays where it is. */
+    if (!passImport && next === current && dissolveTimer.current === null && !charSayRef.current) { pendingLine.current = null; return; }
     /* Already dissolving: the line it lands on is the newest one, on the
        same dissolve, with no pop back. */
     if (dissolveTimer.current !== null) return;
@@ -2409,7 +2339,6 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const cancelDissolveRef = useRef(cancelDissolve); cancelDissolveRef.current = cancelDissolve;
   useEffect(() => {
     if (atNowView && !reviewing && promptChoice.scope === promptScope) return;
-    speechEpoch += 1;
     setCharSay('');
     promptChoiceRef.current = { scope: promptScope, kind: 'reading' };
     setPromptChoice(promptChoiceRef.current);
@@ -2427,7 +2356,6 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
         const held = [...document.querySelectorAll('.jar-char-bubble')]
           .some(bubble => bubble.matches(':hover') || bubble.contains(document.activeElement));
         if (held) { arm(); return; }
-        speechEpoch += 1;
         setCharSay('');
         promptChoiceRef.current = { scope: promptScope, kind: 'reading' };
         setPromptChoice(promptChoiceRef.current);
@@ -2671,15 +2599,6 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      minted before a language change still speaks the language of the moment
      it fires. */
   const locale = normalizeSupportedLocale(auth?.profile?.preferredLocale);
-  /* The creature's lines that are about there being little or nothing kept —
-     see the bubble's "CHAT WHEN THERE IS SOMETHING" note. Decided by the
-     catalogue key the world picked (`sayLineKeyRef`), and only while that
-     line is the one showing; translated words are never compared. */
-  const sayIsAboutNothing = useCallback((line: string) => {
-    const said = sayLineKeyRef.current;
-    return Boolean(said && said.line === line && NOTHING_LINES.has(said.key));
-  }, []);
-
   /* ═══ THE TWO SETTINGS THE CORNER CARD HOLDS ═════════════════════════════
      Founder: "how do I kind of make it more of a drop down when I click on
      this settings icon rather than a new page."
@@ -2856,7 +2775,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
       /* Both are the note leaving its address onto the list: a step back
          when the list is the entry beneath (so a deleted note's repair
          never leaves the list twice in history), a replace otherwise. */
-      nav.closeNote();
+      nav.closeNote(change === 'missing');
     }
   }, []);
   /* The field shows what you typed while you are typing and the account's
@@ -3608,127 +3527,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const loadDetailRef = useRef(loadDetail);
   loadDetailRef.current = loadDetail;
 
-  // Activity is news once per profile and day, not a repeating carousel.
-  const unseenUpdate = useRef(createCompanionUpdates());
-  /** The day's activity as the creature would say it: the lines, most
-      newsworthy first, and the day they are news for. */
-  const readTheWeather = useCallback((): Promise<{ lines: string[]; day: string }> => {
-    /* The wall says whose day this is. `atWallRef` rather than `atWall`
-       because this callback is built once and must read the CURRENT wall,
-       not the one that existed when it was made — the same reason every
-       other seam in this file reaches through a ref. */
-    return fetchTheWeather({ antechamber: false,
-      ...(atWallRef.current.kind === 'agent' ? { profile: atWallRef.current.id } : {}) })
-      .then((weather) => {
-        const day = weather.days[0];
-        /* counts only, and no day label — the founder liked the sentence
-           and struck the preamble ("just drop today and the sky held").
-           The full record keeps both; this is the spoken register. */
-        /* ONE CLAUSE. THE MOST NEWSWORTHY ONE (founder, 2026-08-25: "always
-           show the most relevant statement of the time when clicking on it to
-           show text. never show more than 1 thing"). This joined every clause
-           the day had, so a busy day came out as five statements in one
-           breath — a ticker, not a whisper, and the founder read it back to
-           us at that length twice.
-
-           Newsworthy is what changed ABOUT you before what you did: the poster
-           moving outranks a signal moving outranks being read outranks your
-           own keeping, which is last because you were there for it. Ties go to
-           the order the day already tells them in.
-
-           The same order is written down in `the-weather.ts`, which ranks its
-           own spoken line the same way. It is stated twice because these are
-           two packages with no shared module between them, and a single line
-           of ranking is a smaller thing to keep in step than a new seam. If a
-           third caller ever wants it, that is the moment it becomes one. */
-        const NEWS: Record<string, number> = {
-          top_of_minds: 0,
-          signals: 1,
-          signal_evidence: 2,
-          suppressions: 3,
-          consultations: 4,
-          inspirations: 5,
-        };
-        /* AND NOT A WORD ABOUT SIGNALS (founder, 2026-08-25: "we removed
-           signal concept"). Signals are the machine's working material — they
-           are derived, stored and used to write your top of mind, and there is
-           nowhere in this world a person meets one. A creature reporting that
-           "a signal found another memory behind it" is describing plumbing to
-           somebody who has never seen the pipes. The record keeps every
-           clause; the spoken line is only what a person has a word for. */
-        const spoken = (day?.sentences ?? [])
-          .filter((sentence) => sentence.text !== "the sky held")
-          .filter(
-            (sentence) =>
-              sentence.backing !== "signals" && sentence.backing !== "signal_evidence" &&
-              /* Nor the reading's own versions (audit, 2026-11-26: "your top
-                 of mind was written for the first time" is plumbing too). */
-              sentence.backing !== "top_of_minds",
-          )
-          .map((sentence, i) => ({ sentence, i }))
-          .sort(
-            (a, b) =>
-              (NEWS[a.sentence.backing] ?? 9) - (NEWS[b.sentence.backing] ?? 9) || a.i - b.i,
-          );
-        /* THE DAY LANDS AT THE END (founder: "this should just say x and end
-           with today. today - is weird"). "Today — you kept nine memories" is
-           a headline with a dateline; "you kept nine memories today" is a
-           sentence somebody says. The label was already a phrase that reads
-           as an ending — "today", "two days ago" — so it only ever wanted to
-           be there. */
-        /* SPOKEN ALONE, SO IT TAKES A CAPITAL. The API writes these as
-           CLAUSES, lower case, because the full record joins them; the
-           creature says one on its own, which makes it a sentence. See
-           `asSentence` — and note that `capitalized.test.ts` cannot see
-           these at all, because they are assembled on the server rather
-           than drawn from the catalogue it reads. */
-        /* KOREAN PUTS THE DAY FIRST (audit, 2026-11-26: "기억 3개를 간직했어요
-           오늘." read as broken): "오늘 3개 저장했어요." */
-        const lines = spoken.map((x) => asSentence(localeRef.current === 'ko-KR'
-          ? `${day?.label ?? "오늘"} ${x.sentence.text}.`
-          : `${x.sentence.text} ${day?.label ?? "today"}.`, localeRef.current));
-        return { lines, day: new Date(Date.now() - (day?.daysAgo ?? 0) * 86_400_000).toISOString().slice(0, 10) };
-      });
-  }, []);
-  const readTheWeatherRef = useRef(readTheWeather);
-  readTheWeatherRef.current = readTheWeather;
-  const sayTheWeather = useCallback((fallback: () => string) => {
-    const asked = speechEpoch;
-    const scope = memoryScopeRef.current;
-    const today = new Date().toISOString().slice(0, 10);
-    let answered = false;
-    const mine = () => asked === speechEpoch && !speechSealed.current && !answered;
-    const speak = (lines: string[], day = today) => {
-      if (!mine()) return;
-      answered = true;
-      const line = unseenUpdate.current(scope, day, lines.filter(Boolean));
-      /* NOTHING TO SAY IS NOT FILLED IN (founder, 2026-12-28; law 1). A stock
-         invitation stood here ("Want to chat about what's on your mind?"), and
-         stock guesses about last week; none came from anything saved. The
-         press goes on to the next thing there is to say: a principle of
-         theirs, else the reading. */
-      if (!line) { promptChoiceRef.current = { scope: promptScopeRef.current, kind: holdsPrinciplesRef.current ? 'principles' : 'reading' }; setPromptChoice(promptChoiceRef.current); return; }
-      setCharSay(line);
-    };
-    if (offlineRef.current) { speak([fallback()]); return; }
-    // A slow request still gets a timely local answer. Once spoken, it stays
-    // put; a late response can supply new activity on the next tap.
-    const graced = window.setTimeout(() => { if (mine()) speak([fallback()]); }, SPEAK_GRACE_MS);
-    graceTimer.current = graced;
-    const settle = () => { window.clearTimeout(graced); if (graceTimer.current === graced) graceTimer.current = null; };
-    /* The request made at the press, if this is that press's line; a stale
-       one is not today's news. */
-    const ahead = weatherAhead.current; weatherAhead.current = null;
-    (ahead && Date.now() - ahead.at < 2_000 ? ahead.read : readTheWeather())
-      .then(({ lines, day }) => {
-        settle();
-        if (lines.length) speak(lines, day);
-        else if (mine()) speak([fallback()]);
-      })
-      .catch(() => { settle(); if (mine()) speak([fallback()]); });
-  }, [readTheWeather]);
-  const sayTheWeatherRef = useRef(sayTheWeather);
-  sayTheWeatherRef.current = sayTheWeather;
   /* The loop is built once and must call the CURRENT rotation, the same
      reason every other seam in this file reaches through a ref. */
   /* THE LIGHT GOES WHERE THE LINE POINTS (founder, 2026-11-20: "nothing
@@ -4300,14 +4098,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
         headingRef,
         inspirationsRef,
         lastGoRef,
-        localeRef,
         openSeekRef,
         paletteRef,
         panelArrowRef,
-        parkedRef,
         pushArrivedRef,
-        sayLineRef,
-        sayLineKeyRef,
         pressFlareRef,
         selectedIdRef,
         simApiRef,
@@ -6787,14 +6581,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const lineSince = useRef<{ said: string; at: number }>({ said: '', at: 0 });
   const keptWaiting = Boolean(keptImageId) && (!keptWords || keptWords.status === 'reading');
   useEffect(() => {
-    if (!charSay || companionPrompt === 'activity') return undefined;
+    if (!charSay) return undefined;
     const saying = `${charSay}#${keptSaves}#${replyBeat}`;
     if (lineSince.current.said !== saying) lineSince.current = { said: saying, at: Date.now() };
     const kept = charSay === say('worldBubbleKept');
     const stay = bubbleStayMs({ kept, waitingForWords: kept && keptWaiting, elapsedMs: Date.now() - lineSince.current.at });
     const id = window.setTimeout(() => { lineSince.current = { said: '', at: 0 }; replyLineRef.current = ''; setCharSay(""); }, stay);
     return () => window.clearTimeout(id);
-  }, [charSay, companionPrompt, keptWaiting, keptSaves, replyBeat]);
+  }, [charSay, keptWaiting, keptSaves, replyBeat]);
   /* ═══ IT REACTS TO WHAT YOU SAVED (founder, 2026-11-28: "when I save
      something this is so generic I think it should have like a reaction to
      what I saved and prompt me to chat about it") ═══
@@ -8459,7 +8253,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const leadChat = shownLead && !standingAsAgent ? chatOnEntryNow(shownLead) : null;
   /** What the person might ask next about a line. One written before its questions were
       still has the question that tests any thought; a line that asks is answered instead. */
-  const nextAsks = (entry: Entry): readonly string[] => entry.asks?.length ? entry.asks : /[?？]\s*$/.test(entry.body) ? [] : [say('worldTestPrinciple')];
+  const nextAsks = (entry: Entry): readonly string[] => entry.asks ?? [];
   /** A chat on one line of the reading: the line, its saves, and what the person might ask next. */
   const chatOnEntry = (entry: Entry, saying?: string, another = false) => chatOn({ ask: entry.body, turn: true, another,
     selection: { locale, text: entry.body, source: { kind: 'top_of_mind_entry', id: entry.id, why: true } },
@@ -8483,7 +8277,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     return [...principles.slice(from), ...principles.slice(0, from)].find(row => !passedOver.current.has(row.id)); };
   const openNewChat = () => { const next = offline ? undefined : freshEntries()[0]; if (next) { chatOnEntry(next, undefined, true); return; }
     const own = offline ? undefined : freshPrinciple();
-    if (own) { passedOver.current.add(own.id); chatOn({ asks: [say('worldTestPrinciple')] }, own.id); } else openTalk(null); };
+    if (own) { passedOver.current.add(own.id); chatOn({}, own.id); } else openTalk(null); };
   const leadGlows = useLeadGlow(storageScope?.profileId ?? null, shownLead && !standingAsAgent ? shownLead.body : null, !leadAway);
   /** An early guess stands alone too; a press on it opens its saves in place (2026-12-27). */
   const hunchLine = useRef<HTMLSpanElement>(null);
@@ -9219,7 +9013,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                   {say("worldSharePrinciple")}
                                 </button>
                               ) : null}
-                              {storageScope&&!offline?<button type="button" onClick={()=>chatOn({say:say('worldTestPrinciple')},pr.id)}>{say('worldTestPrinciple')}</button>:null}
+                              {storageScope&&!offline?<button type="button" onClick={()=>chatOn({},pr.id)}>{say('worldBarChat')}</button>:null}
                               {/* THE TOOLS END THE SAME ROW (founder,
                                   2026-12-26: the pencil floated on a line of
                                   its own under a divider). Words on the
@@ -11253,9 +11047,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
             <div className="jar-char-bubble" data-invites="star" data-jar-chrome="1" data-jar-interactive="1">
               <span className="jar-char-bubble-body">
                 <span className="jar-char-bubble-reading" role="status"><BreathWords text={ownPrinciple} /></span>
-                <span className="jar-char-bubble-acts">
-                  <button type="button" className="jar-char-bubble-act" onClick={() => chatOn({ asks: [say('worldTestPrinciple')], say: say('worldTestPrinciple') }, todaysPrinciple!.id)}>{say('worldTestPrinciple')}</button>
-                </span>
               </span>
             </div>
           ) : null}
@@ -11402,15 +11193,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
                      keep it close" would have nothing to be about (code
                      review, 2026-11-19). */
                   null
-                ) : sayIsAboutNothing(charSay) ? (
-                  standingAsAgent ? null : (
-                    <span className="jar-char-bubble-acts">
-                      <button type="button" className="jar-char-bubble-act" data-invites="save"
-                        onClick={startNewInspiration}>
-                        {say('worldBubbleActAdd')}
-                      </button>
-                    </span>
-                  )
                 ) : null}
               </div>
             </div>

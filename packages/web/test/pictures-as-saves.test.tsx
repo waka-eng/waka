@@ -124,13 +124,15 @@ describe('Inspirations rows, led by pictures', () => {
 });
 
 describe('the picture is the page', () => {
-  it('shows the picture, its words quoted under it with Fix, and no "Open original image"', async () => {
+  it('shows the picture, one row under it that opens its words, and no "Open original image"', async () => {
     await renderList();
     await open('The smaller step');
     const picture = host.querySelector('.waka-note-picture')!;
     expect(picture.querySelector('img')?.getAttribute('src')).toBe('https://bucket.test/pic-read');
     const quote = picture.nextElementSibling!;
     expect(quote.classList.contains('waka-note-read'), 'the words sit right under the picture').toBe(true);
+    expect(quote.querySelector('.waka-note-read-text')).toBeNull();
+    await act(async () => quote.querySelector<HTMLButtonElement>('.waka-note-read-label')!.click());
     expect(quote.querySelector('.waka-note-read-text')?.textContent).toContain('Most plans fail on the first morning.');
     expect([...host.querySelectorAll('a')].some(link => /original/i.test(link.textContent ?? ''))).toBe(false);
     expect(host.textContent).not.toMatch(/Open original/);

@@ -173,6 +173,8 @@ export interface ApiAttachmentSummary {
       (`enrichment.words`), so the screen need not ask again; absent on a
       list row, which carries no enrichment. */
   words?: ApiImageWordsSummary | null;
+  /** An image's stored size, from its detail; absent when it was never read. */
+  size?: { width: number; height: number };
   /** A picture's first line of the words read from it, on a list row (the
       owner's fix first); absent when it has none. Never a scene description. */
   readLine?: string;
