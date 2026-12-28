@@ -83,10 +83,20 @@ it("and it keeps every field, check, switch, notice and legal link the older pag
   expect(form.querySelector("input[name=email][type=email][autocomplete=email]")).not.toBeNull();
   expect(form.querySelector("input[name=password][type=password][autocomplete=new-password]")).not.toBeNull();
   expect(form.querySelector("button[type=submit]")?.textContent).toBe(t("en-US", "loginCreateAccount"));
-  /* an empty form is refused in the form's own words, under each field */
+  /* an empty form is refused in the form's own words, one at a time, with the
+     cursor in the field it is about (2026-12-28; it was one under each) */
   await act(async () => { form.requestSubmit(); });
+  expect(form.querySelectorAll(".field-error"), "more than one thing to fix at once").toHaveLength(1);
   expect(form.querySelector("#signup-email-error"), "the email check is gone").not.toBeNull();
+  expect(document.activeElement).toBe(form.querySelector("input[name=email]"));
+  const email = form.querySelector<HTMLInputElement>("input[name=email]")!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(email, "mina@example.test");
+    email.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => { form.requestSubmit(); });
   expect(form.querySelector("#signup-password-error"), "the password check is gone").not.toBeNull();
+  expect(document.activeElement).toBe(form.querySelector("input[name=password]"));
   /* folding never throws away what was typed: the form stays mounted */
   await act(async () => { quiet().click(); });
   expect(host.querySelector("#login-panel form.login-form"), "folding unmounted the form").not.toBeNull();

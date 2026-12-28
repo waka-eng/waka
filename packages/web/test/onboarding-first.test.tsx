@@ -511,7 +511,7 @@ describe("Escape on the sign-in beat", () => {
     expect(page.querySelector<HTMLElement>(".onb-unfold")!.hidden).toBe(true);
     await press("Other ways");
     expect(page.querySelector<HTMLInputElement>('input[name="email"]')!.value).toBe("mina@example.test");
-    await press("Fewer options");
+    await press("Back");
 
     await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
     await flush();

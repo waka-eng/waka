@@ -278,7 +278,7 @@ describe("auth boundary", () => {
     expect(container.querySelector('input[name="email"]')).not.toBeNull();
     expect(container.querySelector('button[type="submit"]')?.textContent).toBe("Sign in");
 
-    await act(async () => { button("Fewer options")?.click(); });
+    await act(async () => { button("Back")?.click(); });
     await flushReactWork();
     /* folded, not thrown away: the fields are hidden and keep what was typed */
     expect(container.querySelector<HTMLElement>(".onb-unfold")?.hidden).toBe(true);

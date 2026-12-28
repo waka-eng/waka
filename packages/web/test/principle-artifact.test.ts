@@ -2,7 +2,7 @@
  * an explicit deterministic width function; real canvas output is checked
  * in the browser. No source or network state is replaced. */
 import {expect,it} from 'vitest';
-import {fitSizes,wrapArtifactText} from '../src/lib/principle-artifact';
+import {balanceArtifactText,fitSizes,wrapArtifactText} from '../src/lib/principle-artifact';
 it('preserves Korean, explicit paragraphs and complete emoji graphemes',()=>{
   const segmenter=new Intl.Segmenter(undefined,{granularity:'grapheme'});
   const measure=(value:string)=>Array.from(segmenter.segment(value)).length;
@@ -27,4 +27,11 @@ it('starts the fits higher and still ends them on the old floors',()=>{
     expect([...sizes].sort((a,b)=>b-a)).toEqual(sizes);
     for(let i=1;i<sizes.length;i++)expect(sizes[i-1]!-sizes[i]!).toBeLessThanOrEqual(2);
   }
+});
+it('evens centred lines without adding one, and never breaks a word to do it',()=>{
+  const measure=(value:string)=>value.length;
+  expect(wrapArtifactText('빠른 길보다 오래 남는 길을 골라요',16,measure)).toEqual(['빠른 길보다 오래 남는 길을','골라요']);
+  expect(balanceArtifactText('빠른 길보다 오래 남는 길을 골라요',16,measure)).toEqual(['빠른 길보다 오래','남는 길을 골라요']);
+  expect(balanceArtifactText('a extraordinarily b',16,measure).join(' ')).toBe('a extraordinarily b');
+  expect(balanceArtifactText('one',16,measure)).toEqual(['one']);
 });

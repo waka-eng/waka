@@ -125,13 +125,13 @@ describe("principle read", () => {
     /* Founder, 2026-11-12: "strip all unnecessary descriptive text across
        the experience". */
     expect(host.textContent).not.toContain("Your principles will form here.");
-    expect(host.textContent).toBe("No principle is clear yet.");
+    expect(host.textContent).toBe("Save a time you picked one thing over another. Principles start to show in choices like that.");
   });
 
   it("shows the completed first reading when two patterns qualify before Top of Mind", async () => {
     vi.mocked(fetchPrincipleRead).mockResolvedValue({ principles: [], status: { ...ready, signalCount: 2, topOfMindCount: 0 } });
     await act(async () => root.render(<PrincipleRead active locale="en-US" />));
-    expect(host.textContent).toBe("No principle is clear yet.");
+    expect(host.textContent).toBe("Save a time you picked one thing over another. Principles start to show in choices like that.");
   });
 
   it("says nothing while too few patterns exist to read", async () => {

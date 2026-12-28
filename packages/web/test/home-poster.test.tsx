@@ -740,7 +740,7 @@ describe("board acts leave receipts", () => {
     await press(".jar-board-act", /^write a new one$/i);
     await layout.step(10);
     expect(layout.container.textContent).not.toContain(FIRST);
-    expect(layout.container.textContent).toContain("Nothing new yet.");
+    expect(layout.container.textContent).toContain("No new thought yet. Save one more and I’ll look again.");
   });
   /**
    * goal: the-legible-loop, Phase 2. A gesture on the board says what it

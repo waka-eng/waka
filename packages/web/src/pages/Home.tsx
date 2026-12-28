@@ -9213,7 +9213,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                a dispute, so the page must not read settled.
                                Rank decides meanwhile; your verbs settle it. */
                             <span className="jar-principle-verdict">
-                              <span className="jar-label">{say(pr.disputeId ? "worldPrincipleDisputed" : "worldValueContested")}</span>
+                              <span className="jar-values-sub">{say(pr.disputeId ? "worldPrincipleDisputed" : "worldValueContested")}</span>
                               {pr.disputeId ? <button type="button" className="jar-principle-restore" disabled={pBusy}
                                 onClick={() => disputeThisPrinciple(pr.id, pr.disputeId!)}>
                                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
@@ -11387,7 +11387,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           {!(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && companionPrompt === 'principles' ? (
             <div className="jar-char-bubble" data-invites="star" data-jar-chrome="1" data-jar-interactive="1">
               <span className="jar-char-bubble-body">
-                <span className="jar-char-bubble-reading" role="status"><BreathWords text={say('worldCompanionPrinciplesPrompt')} /></span>
+                <span className="jar-char-bubble-reading" role="status"><BreathWords text={formatMessage(locale, 'worldCompanionPrinciplesPrompt', { statement: principles[0]!.statement })} /></span>
                 <span className="jar-char-bubble-acts">
                   <button type="button" className="jar-char-bubble-act" onClick={toPrinciples}>{say('worldBubbleSeeAll')}</button>
                 </span>

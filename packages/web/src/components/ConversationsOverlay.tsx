@@ -332,7 +332,7 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
           /* A FAILURE WITH A WAY ON. This sentence used to be the whole
              screen, and the only thing that could ever change it was leaving
              and coming back — which is a retry the person has to invent. */
-          <p className="waka-over-status" role="alert">{say("worldChatHistoryFailed")}{" "}
+          <p className="waka-over-status waka-over-empty" role="alert">{say("worldChatHistoryFailed")}{" "}
             <button type="button" onClick={() => setAttempt((n) => n + 1)}>{say("worldRetry")}</button></p>
         ) : rows.length === 0 && search ? (
           <p className="waka-over-status" role="status">{say("worldChatsNoMatches")}</p>
