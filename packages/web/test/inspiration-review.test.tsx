@@ -29,6 +29,7 @@ const original:InspirationRelevance={id:'66666666-6666-4666-8666-666666666666',t
 let world:MountedWorld;
 beforeAll(()=>{installCanvasStub();setViewport(390,844);(globalThis as {IS_REACT_ACT_ENVIRONMENT?:boolean}).IS_REACT_ACT_ENVIRONMENT=true;});
 beforeEach(()=>{
+  localStorage.clear(); // "Later" holds for the day on this device (`put-off`)
   vi.mocked(fetchPrincipleRead).mockResolvedValue({principles:[],status:{phase:'ready',eligible:false}} as never);
   vi.mocked(prepareConversationOpening).mockResolvedValue({available:true,provenance:'application',quote:original.text,ask:'Does this still matter to you?',sources:[],binding:{version:1,locale:'en-US',kind:'source',source:{kind:'inspiration',id:original.id,hash:'synthetic-current-proof'},why:false,supports:[],question:'worldInspirationReviewQuestion',hash:'1'.repeat(64)}});
   vi.mocked(listHarvest).mockResolvedValue([]);vi.mocked(listClaims).mockResolvedValue({claims:[],more:false});
@@ -231,9 +232,11 @@ it('never shows a file name beside a picture (code review, 2026-11-27)',async()=
    creature, with a picture given the room. What it asks about is said in the
    bubble over the question, in quieter ink and no card (2026-12-28); a press
    reads it whole. Later
-   leaves without an answer, so the card stays due; the creature takes its
-   glasses off. */
+   leaves without an answer, so the card stays due, on another day (2026-12-29,
+   `put-off`); the creature takes its glasses off. */
 it('asks in the creature\'s bubble, and leaves by Later or the creature without answering', async () => {
+  const other={...original,id:'88888888-8888-4888-8888-888888888888',text:'Keep the door of the shop open in winter.'};
+  vi.mocked(listInspirationReviews).mockResolvedValue([original,other]);
   await open();
   expect(world.container.querySelector('.jar-char-bubble')?.textContent, 'the question is not in the creature\'s bubble').toContain('Does this still matter to you?');
   expect(world.container.querySelector('.jar-pick .waka-review-ask'), 'the question is loose above the card again').toBeNull();
@@ -246,12 +249,14 @@ it('asks in the creature\'s bubble, and leaves by Later or the creature without 
   expect(world.container.querySelector('.jar-pick-slip'), 'Later did not leave the sitting').toBeNull();
   expect(reviewInspiration, 'Later answered the card').not.toHaveBeenCalled();
   expect(think, 'the glasses stayed on').toHaveBeenLastCalledWith(false);
-  /* The card is still due: the next sitting asks it again, and the creature,
-     pressed while it asks, leaves the same way. */
+  /* The next sitting that day asks the other one, and the creature, pressed
+     while it asks, leaves the same way. That is no "later": it is asked again. */
   await diveIntoReview(world.container, world.step);
-  expect(world.container.textContent).toContain(original.text);
+  expect(world.container.textContent).toContain(other.text); expect(world.container.textContent).not.toContain(original.text);
   const creature = world.container.querySelector<HTMLButtonElement>('.jar-char-press');
   await act(async () => creature!.click()); await settle();
   expect(world.container.querySelector('.jar-pick-slip'), 'the creature did not leave the sitting').toBeNull();
+  await diveIntoReview(world.container, world.step);
+  expect(world.container.textContent, 'leaving by the creature put it off').toContain(other.text);
   expect(reviewInspiration).not.toHaveBeenCalled();
 });

@@ -117,6 +117,7 @@ the drift lock holds both tables below to that file.
 | the next questions, if any | `askNextQuestions` 0 to 12 |
 | a drawing | `drawSave` 1 to 2 |
 | a reply | `answerConversation` 1 to 2 |
+| a look back, if any | `answerAsked` 0 to 1 |
 
 A reading's ceiling is `TOP_OF_MIND_MAX_MODEL_CALLS` (8); a principle run
 distils at most `PRINCIPLE_MAX_CANDIDATES_PER_RUN` (3) candidates. The second
@@ -130,6 +131,7 @@ one's single repair after a refused first answer.
 | Each later save while a top of mind stands | one save; the next questions, if any | match or mint; `emerging` to `active` at `SIGNAL_PROMOTION_MIN_EVIDENCE` (3) |
 | A save that links back to an earlier one | one save; the next questions, if any | `judgeSaveLink` (never a newer save, itself, or the same sitting); the promise is kept once |
 | Opening an inspiration for the first time | a drawing | `judgeDrawing`, then the layout; `save_drawings` holds what came of it, so it is never asked for again; it goes when anything it shows does |
+| A save really close to a question asked at least a month before | a look back, if any | `nearestQuestion` picks the pair by stored vectors; `judgeAskedAnswer` holds the answer to words in the save; `asked_before` keeps the pair, so it is never read twice; off unless `WAKA_ASKED_BEFORE=1` |
 | A top of mind refresh the person asks for | a reading; the next questions, if any; a principle run, if any | `findLeadCollision` offers a pair; the writer names the saves (`leadSaveIds`), code checks them and stores `ground_save_ids`; `lineBarIssue` and `LINE_FLOOR` (3) |
 | "Not quite", with their own words | a reading; the next questions, if any; a principle run, if any | `loadPersonAnswers`: the pair is shown to the writer as you wrote / they answered |
 | Dismissing the line on the home screen | a reading; the next questions, if any; a principle run, if any | the line is kept and marked, and the next one is asked for now; selection weights lowered; a paraphrase of it is refused in code (`paraphrasesRefusedLine`) |
@@ -2233,6 +2235,61 @@ tokens thinking, a drawing is about $0.0056.
 `SAVE_DRAWINGS_PER_DAY` (20) bounds one person; the account's and the day's
 ceilings hold as for any job. `WAKA_PICTURES=0` stops new ones.
 
+### A question asked months ago, answered since (2026-12-29)
+
+WAKA asked something in June; in July they saved something for its own sake,
+and it answers it. Home says so once, on a dot behind the first, and the page
+behind it shows the question, the inspiration and one sentence
+(`packages/api/src/lib/asked-before.ts`). **OFF unless `WAKA_ASKED_BEFORE=1`.**
+It rests on two things the person can check, so most days it says nothing.
+
+**Which question.** A line of an earlier reading that ends in a real question,
+was on their screen at least `ASKED_MIN_DAYS` (31) and at most `ASKED_MAX_DAYS`
+(330) days ago, and still has everything it was written from. On screen means a
+mark home made: this one's own (`asked_before.shown_at`), `home_line_choices`, or
+a yes they said to it. That a reading was served proves nothing and is not used.
+Never one they took away, answered with anything but a yes, or spoke about in a
+chat; never one on home now; never one about loss, illness, or anything
+`packages/api/src/lib/sensitive-inference.ts` names (`tooTender`).
+
+**Which inspiration.** Theirs, by hand, in memory, saved after the question was
+shown, read to the end. When a new one has its vector, `nearestQuestion` measures
+it against the signals each question cites and the inspirations it was written
+from: a line has no vector of its own. No call. The nearest must be
+`ASKED_CLOSER_THAN_RELATED` (0.05) above the space's floor for "related".
+
+**The one call.** `answer_asked`, on the queue every job waits in, under the
+account's hourly budget and every money ceiling: `ASKED_CALLS_PER_DAY` (1) a
+person, one attempt, no repair, and none while a sentence waits to be seen. The
+pair is written down before the call, so it is never paid for twice. It reads
+the question and up to `ASKED_SAVED_CHARS` (1200) characters, and says whether a
+stranger holding both would call it an answer, the words that answer, one
+sentence, and one next question or none.
+
+**What code holds it to** (`judgeAskedAnswer`,
+`packages/api/src/lib/asked-before-gates.ts`): the words are in the inspiration
+letter for letter, among what the person sees on it (never a page's body or a
+machine's description of a picture); the sentence carries one of them and one of
+the question's; it is in the app's language, one statement, with no number,
+name, address, advice, feeling or habit neither text holds. A question that does
+not pass is left out; a sentence that does not is not asked for again. **What
+code cannot tell:** whether it truly answers, and, when the inspiration is in
+another language, whether the sentence says what the words say.
+
+**It goes with what it rests on.** Triggers empty the answer when the inspiration
+is changed, left out or deleted; the read asks every question's rule again, so a
+refusal takes it at once; the row goes with the question and the account. Said
+once: `ASKED_STANDS_HOURS` (20) after it was first seen it is never said again.
+Only `GET /api/top-of-mind` on the person's own session carries it, added after
+the reading is read, so a key, an agent, a guest, a public page and a cohort have
+no road to it.
+
+**What it costs.** Measured with the o200k tokenizer: 839 tokens of instruction,
+53 of schema, about 80 of two short texts, 5 written for a no and 76 for a yes.
+At the larger tier's price ($1 in, $5 out, per million): $0.0010 for a no, $0.0014 for a
+yes, $0.0022 for the longest inspiration it may read; at one a day, at most $0.07
+a person a month, without reasoning tokens. On the small tier about a tenth.
+
 ### A reply, seen as a picture (founder, 2026-12-28)
 
 > "I feel like Claude does a really good job of using visuals to really help me
@@ -3194,6 +3251,17 @@ are deterministic application rules, not separate LLM calls. Current vector rows
 | `HUNCH_DRAFTS` | 3 | Different thoughts written in one early guess call; at most one is said (2026-12-28) |
 | `SAVE_REACTION_MAX_OUTPUT_TOKENS` | 1500 | Output ceiling of the one call a save gets; raised from 400 so its `links` fit (2026-12-26) and from 520 so three thoughts, each with its `next`, and the checks code picks by fit (2026-12-28). `next` is two questions the person might ask after the line, held by `gateOpeningAsks`, stored in `chat_openings` under the save. A ceiling, not a cost: about 800 are written |
 | `SAVE_DRAWING_MAX_OUTPUT_TOKENS` | 900 | Output ceiling of one drawing's spec (`save-drawing-request.ts`, 2026-12-28); about 140 are written |
+| `ASKED_MIN_DAYS` | 31 | Days since a question was on screen before what answered it may be said (`asked-before.ts`, 2026-12-29) |
+| `ASKED_MAX_DAYS` | 330 | And after which it may not: the month's name would mean two years |
+| `ASKED_CLOSER_THAN_RELATED` | 0.05 | How far above the "related" floor the nearest thing a question stands on must be; a first choice, not measured on real people |
+| `ASKED_CALLS_PER_DAY` | 1 | Calls one person may cause in a day, inside every other ceiling |
+| `ASKED_QUESTIONS_READ` | 120 | Old questions looked at for one new inspiration, newest first; no call |
+| `ASKED_SAVED_CHARS` | 1200 | Most of the inspiration the one call reads |
+| `ASKED_TRIES` | 24 | Inspirations one question is ever checked against |
+| `ASKED_STANDS_HOURS` | 20 | How long it stands on home once it has been seen |
+| `ASKED_SENTENCE_MAX_EN` | 140 | Longest sentence said, in English |
+| `ASKED_SENTENCE_MAX_KO` | 64 | And in Korean |
+| `ASKED_ANSWER_MAX_OUTPUT_TOKENS` | 400 | Output ceiling of the one call; 5 to about 80 are written |
 | `SAVE_DRAWINGS_PER_DAY` | 20 | Drawings one person can have begun in a day, inside every other ceiling |
 | `SAVE_DRAWING_MATERIAL_CHARS` | 1600 | Most of one inspiration the drawing's writer reads |
 | `SAVE_DRAWING_KNOWN_CHARS` | 200 | Most of each earlier inspiration, line or principle it reads |

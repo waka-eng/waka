@@ -128,6 +128,7 @@ A second bucket, "Vault", is retired but still exists.
 | Answers to WAKA's questions | `reflections`, review tables | |
 | **Derived**: signals and their evidence, top of mind and its versions, **principles** and their statements, hunches, week readings, tonight's lines | `signals*`, `top_of_mind*`, `principles*`, `hunches`, `week_readings`, `tonight_lines` | statements about the person |
 | **What WAKA drew of an opened inspiration**: short words, relations, a sentence, a question; ids of the inspirations and principles shown | `save_drawings` | derived; deleted when anything it shows is changed or deleted; in the export; erased with the account |
+| **Which of WAKA's questions were on their screen**, and what answered one later: when, a sentence, the words it rests on, the id of the inspiration, their own correction | `asked_before` | only while `WAKA_ASKED_BEFORE=1` (off today; the policy must say it first); the answer is emptied when its inspiration is changed or deleted; own session only; in the export; erased with the account |
 | **Embeddings** (768 numbers per save or signal) | embedding tables (pgvector) | derived from save text |
 | **Chat** with WAKA, its attachments | `conversations`, `conversation_messages` | |
 | Feedback: true / partly / not true, knew / new | `feedback`, `save_reactions` | |
