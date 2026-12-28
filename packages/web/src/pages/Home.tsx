@@ -1798,7 +1798,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      world: they lift and fade from wherever they are, then a blink). */
   const leaveReview = useCallback(() => { setReviewing(false); }, []);
   /* THE SITTING ENDS WHEN THERE IS NOTHING LEFT TO ASK — after the last
-     card's own goodbye (`worldSittingDone`), not on top of a "why not" the
+     card's own goodbye (`worldSittingOver`), not on top of a "why not" the
      person is still answering. */
   useEffect(() => { if (reviewing && toReview === 0 && !harvestWhy) setReviewing(false); }, [reviewing, toReview, harvestWhy]);
   /* ═══ /?open=claims IS REVIEW NOW ═══════════════════════════════════════
@@ -10940,16 +10940,16 @@ const RETRY_READ_LIMIT_MS = 20_000;
                    Readwise's last card is a bonus highlight, Finch's pet
                    comes back with a story. WAKA's terminal beat is the
                    person's own top of mind coming back — the statement
-                   band un-yields when this queue empties — and the line
-                   says what is happening rather than claiming the
-                   sentence on screen has already changed. */
+                   band un-yields when this queue empties — and the line ends it and thanks them, and promises
+                   nothing (2026-12-28; it said it would think again, and
+                   nothing they could see followed). */
                 /* By id and functionally: a refetch during the card's trip
                    must not be overwritten by the queue as it was before. */
                 const answered = claimQueue[0]?.id;
                 setSittingReply(null);
                 setClaimQueue((queue) => {
                   const left = queue.filter((claim) => claim.id !== answered);
-                  if (!left.length) setCharSay(say('worldSittingDone'));
+                  if (!left.length) setCharSay(say('worldSittingOver'));
                   return left;
                 });
               }}

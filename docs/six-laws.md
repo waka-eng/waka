@@ -3920,6 +3920,12 @@ nothing to go on with, the questions stand there to be pressed. A line pressed i
 drawing sent a hidden question too, and now only opens. Held by `chat-thinking-with-saves`
 on both sides and `kept-bubble`.
 
+**2026-12-28, the last question's goodbye promised something (the same week).** The line
+about a line was already gone (the entry of the same day above). What was left was the end
+of it: "I'll think about what you said", and nothing they could see came of it. **Law 12.**
+It ends and thanks them. A chat already begun on the old words still opens on them. Held by
+`harvest-card`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

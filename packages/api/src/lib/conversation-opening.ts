@@ -41,8 +41,8 @@ export function openingIdentity(value:unknown):string{
    resting on a save fewer, it is the same sentence and the chat still opens on it. */
 const ref=(row:ConversationSource)=>({kind:row.kind,id:row.id,hash:row.wordsHash??row.hash});
 const same=(a:unknown,b:unknown)=>conversationHash(a)===conversationHash(b);
-/* The creature no longer says this (2026-12-28), but a chat already begun on it still opens on the words it was begun with. */
-const RETIRED={'en-US':{'worldCompanionChatPrompt':'Want to chat about what’s on your mind?'},'ko-KR':{'worldCompanionChatPrompt':'요즘 자주 하는 생각, 같이 얘기해 볼까요?'}} as const;
+/* The creature no longer says these (2026-12-28), but a chat already begun on it still opens on the words it was begun with. */
+const RETIRED={'en-US':{'worldCompanionChatPrompt':'Want to chat about what’s on your mind?','worldSittingDone':'That’s all I wanted to ask. I’ll think about what you said.'},'ko-KR':{'worldCompanionChatPrompt':'요즘 자주 하는 생각, 같이 얘기해 볼까요?','worldSittingDone':'궁금한 건 여기까지예요. 답해 준 걸로 다시 생각해 볼게요.'}} as const;
 const catalogue=(lang:'en-US'|'ko-KR')=>({...(lang==='ko-KR'?ko:en),...RETIRED[lang]});
 /* THE CREATURE'S LINE BACK TO A SAVE (founder, 2026-11-28) opens the chat
    about it: the stored line is WAKA's first turn, named in the binding by

@@ -101,6 +101,9 @@ it('offers at most five reviews total, with agent picks before readings',async()
     await act(async()=>button('Yes').click());await leaves();
   }
   expect(world.container.querySelector('.jar-pick-slip')).toBeNull();
+  /* It ends, and promises nothing they could look for and not find (an audit
+     of a student's first week, 2026-12-28; it had said it would think again). */
+  expect(world.container.querySelector('.jar-char-bubble')?.textContent).toBe('That’s all I wanted to ask. Thank you for telling me.');
 });
 
 /* REPLACED 2026-12-27 (founder: "i also think this design can be prettier";
