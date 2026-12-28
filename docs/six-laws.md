@@ -3042,6 +3042,16 @@ were written from and with the chat. REPLACES "the presses are for a new chat
 only" (2026-12-28, earlier). Held by `chat-opening-gates.test.ts`,
 `conversation-thinking-with-saves.db.test.ts` and `test/chat-from-line.test.tsx`.
 
+2026-12-28, an answer that is one, at once (laws 1 and 12). The founder: "답변
+속도도 너무너무너무 느리고.."; "대화 수준도 너무 이상해..ㅋㅋ"; "이것들이 inspiration인것도
+티가 하나도 안 나고". A pressed question waited on a queue and one or two model
+calls, for an answer that said a save described something only WAKA had said,
+called it still open, and asked the question back. An offered question now has
+its answer written with it; a reply answers first and owns its own words; the
+saves under it say whose they are, in home's words. Held by
+`chat-openings.db.test.ts`, `conversation-reply-gates.test.ts` and
+`test/chat-thinking-with-saves.test.tsx`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

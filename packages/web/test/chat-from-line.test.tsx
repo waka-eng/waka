@@ -187,6 +187,17 @@ describe('the chat a line opens',()=>{
     expect(sent[4]).toMatchObject({content:ASKS[1]});expect(JSON.stringify(sent)).toContain(ENTRY);
     expect(choose).toHaveBeenCalledWith(stored.id);expect(chatOnSubject(scope.profileId,LINE)).toBe(stored.id);
   });
+  it('an answer that was ready comes back with the press and is on screen with nothing waited for',async()=>{
+    vi.mocked(prepareConversationOpening).mockResolvedValue(server(lineSelection) as never);
+    vi.mocked(createConversation).mockImplementation(async(_profile,id,_a,_b,first)=>{const said=first as {id:string;content:string};stored={...stored,id,revision:2,messages:[
+      {id:said.id,position:1,role:'user',content:said.content,createdAt:'2026-12-28T00:00:00Z'},
+      {id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',position:2,role:'assistant',content:'Dana, tonight.',createdAt:'2026-12-28T00:00:00Z',citations:[],nextAsks:[ASKS[0]]}]} as unknown as ApiConversation;return structuredClone(stored);});
+    await open(lineSelection,{ask:LINE,asks:ASKS});
+    await act(async()=>host.querySelectorAll<HTMLButtonElement>('.chat-ask')[1]!.click());await tick(0);await tick(0);
+    expect(host.querySelector('.chat-message[data-role="assistant"]')?.textContent).toContain('Dana, tonight.');
+    expect(host.querySelector('.chat-waiting'),'the lights stand under an answer already said').toBeNull();
+    expect(asked()).toEqual([ASKS[0]]);
+  });
   it('the question pressed on home is already said when the page opens',async()=>{
     vi.mocked(prepareConversationOpening).mockReturnValue(new Promise(()=>undefined));
     await open(lineSelection,{ask:LINE,asks:ASKS,say:ASKS[0]});

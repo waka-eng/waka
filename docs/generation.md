@@ -1888,7 +1888,17 @@ opened from a line begins with **one sharp question** from WAKA.
   chat was opened from a line, a principle or a save, or the vector search
   returned a save); one question at most; no 합니다 endings. Lists, headings and
   bold are flattened to prose.
-- **One more asking, then a mend.** A reply that breaks a rule is asked for once
+- **An answer is an answer** (`REPLY_IS_AN_ANSWER`, 2026-12-28, "대화 수준도 너무
+  이상해"). The first sentence answers; the reason or the next concrete thing
+  follows. WAKA's own line is WAKA's words: it is explained or dropped, never
+  laid at a save's door. Never "still open". Someone who asked is not asked
+  back when there are questions of theirs to offer. Honorific verbs about them
+  are made plain in code (`plainAddress`).
+- **A cut at once, or one more asking, then a mend.** What a cut mends (too
+  long, an invented quote, a citation that does not hold, a second question) is
+  cut with no second call (`mendAtOnce`, "답변 속도도 너무너무너무 느리고"), unless
+  that leaves under half of it or nothing of theirs. Any other reply that breaks
+  a rule is asked for once
   more with the reasons (only while the account's hour has room), and what is
   still wrong is mended in code: the sentence carrying an invented quote goes,
   the fourth sentence goes, a citation that does not hold goes. Only when
@@ -1919,6 +1929,16 @@ nothing is stored and nothing stands in. The two or three questions are kept in
 of mind serves each line with them (`opening`) and with `chatId`, the chat that
 already stands on it (`subject_hash`: the line's words, so a new version of the
 reading does not lose it).
+
+**The answers are written with them** (`chat_openings.answers`, 0138): the same
+call returns what WAKA says when each is pressed, held to every rule of a
+written reply (`gateReadyAnswers`). A press on an offered question is then
+answered in its own request, with no job and no model call (`readyAnswerFor`),
+while everything said in the chat so far was an offered question and both saves
+still read the same. Anything else goes to the writer. What is written ahead
+rests on at most two saves, the two its row is deleted with. A line whose
+questions predate this is written once more. A save's own questions
+(`save-reactions.ts`) have no answer yet.
 
 ### The opening question
 
