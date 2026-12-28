@@ -3,8 +3,8 @@
  * the profile it was asked for, and only while it is fresh; anything else is
  * asked for as before.
  *
- * WHAT THIS MOCKS, AND WHY (gate G6). Only `fetchTopOfMind`, the one request,
- * so what is asked, and how often, can be counted. The hand-over is real. */
+ * WHAT THIS MOCKS, AND WHY (gate G6). Only `fetchTopOfMind` in `lib/api/top-of-mind`,
+ * the one request, so what is asked, and how often, can be counted. The hand-over is real. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 vi.mock('../src/lib/api/top-of-mind', () => ({ fetchTopOfMind: vi.fn() }));
 import { fetchTopOfMind } from '../src/lib/api/top-of-mind';
