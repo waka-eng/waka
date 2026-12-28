@@ -2993,6 +2993,8 @@ stay. On a small phone the name's page left its top empty and pushed the way
 out under the foot (law 3); the creature rises there. Held by
 `test/conversation-opening.test.tsx`.
 
+2026-12-28, found by reading every fixed line in both languages against law 12. Four said the wrong thing. (1) The older save box still asked of a photo "What about it stuck with you?" / "어떤 점이 마음에 남았어요?", which is asking why it was saved; the box is gone, and a word beside a photo stays optional where it is written. (2) After a first of its kind WAKA said "I'll keep it close." / "잘 기억해 둘게요.", which gives nothing to expect; it now says what WAKA will do, "I'll tell you when something connects." / "이어지는 게 생기면 알려 줄게요.", and the line that answers it says that something now does. REPLACED: the two lines of 2026-12-26. (3) "Remember with email" is "Continue with email", as Google's button beside it says and as Korean already did. (4) "your three inspirations" / "메모 세 개" at sign-in named a number that is not always true, and a numeral.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

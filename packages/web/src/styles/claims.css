@@ -3917,68 +3917,6 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 }
 
 /* ---------------------------------------------------------------------------
- * The moment
- *
- * Asked while the photo is still in your hands, between the drawer that holds
- * it and the body you are writing in — so the question sits with the thing it
- * is about rather than arriving after it.
- * ------------------------------------------------------------------------- */
-
-.waka-moment {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-8);
-  padding: var(--sp-16);
-  border: 1px solid var(--line);
-  border-radius: var(--waka-r-surface);
-  background: var(--waka-raised);
-}
-
-/* The question is the one warm line in the composer: it is the only thing
-   here that is asking rather than waiting. */
-.waka-moment-ask {
-  font-family: var(--waka-face);
-  font-size: var(--t-body);
-  font-weight: 300;
-  line-height: 1.35;
-  color: var(--ink);
-}
-
-.waka-moment-why {
-  width: 100%;
-  min-height: 48px;
-  padding: var(--sp-8) var(--sp-12);
-  border: 1px solid var(--line);
-  border-radius: var(--waka-r-control);
-  background: var(--bg);
-  color: var(--ink);
-  font-family: var(--waka-face);
-  font-size: var(--t-ui);
-  font-weight: 300;
-  line-height: 1.45;
-  resize: none;
-  field-sizing: content;
-  max-height: 7rem;
-}
-
-.waka-moment-why::placeholder {
-  color: var(--muted);
-}
-
-.waka-moment-why:focus-visible {
-  outline: 2px solid var(--ink);
-  outline-offset: 1px;
-}
-
-/* Quiet on purpose: it is permission, not an instruction. */
-.waka-moment-skip {
-  margin: 0;
-  font-family: var(--waka-face);
-  font-size: var(--t-meta);
-  color: var(--muted);
-}
-
-/* ---------------------------------------------------------------------------
  * The companion's voice
  *
  * Sits at the chin — `--jar-mouth-top`, which the layout pass still writes
@@ -6201,8 +6139,8 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
  * A PHONE ON ITS SIDE, WITH A PHOTO ATTACHED.
  *
  * MEASURED 2026-10-10. The save box at its tallest — the attachment drawer
- * open, a picture attached so the "what made this moment feel like something"
- * question is showing, and an error line under it — is 378px of composer
+ * open, a picture attached, the question that used to be asked of a photo (removed
+ * 2026-12-28, so the numbers below are now the worst case), and an error line under it — is 378px of composer
  * above 22px of the slot's own clearance. The slot is pinned to the bottom
  * and grows UPWARD with nothing stopping it, so on a short window the top of
  * the composer runs off the top of the screen:
@@ -6226,11 +6164,6 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
  * and the honest fix is a scrollable wrapper around the drawer and the
  * question in `Home.tsx` — which belongs to another session today. Written
  * down rather than guessed at.
- *
- * WHAT DOES NOT GIVE: "Keep it without saying". Founder's rule is that saving
- * is never gatekept, so the line that says the question is optional is the
- * one part of that block that cannot be traded for height — a question with
- * no visible way past it is a gate with a friendly face on it.
  */
 @media (max-height: 520px) {
   .waka-composer-drawer {
@@ -6241,16 +6174,6 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
     max-height: var(--sp-40);
     overflow-y: auto;
     overscroll-behavior: contain;
-  }
-
-  .waka-moment {
-    padding: var(--sp-12);
-  }
-
-  /* One row at rest instead of two. `field-sizing: content` still grows it as
-     you type, and its own `max-height: 7rem` still catches it. */
-  .waka-moment-why {
-    min-height: var(--sp-36);
   }
 }
 /* ---------------------------------------------------------------------------
