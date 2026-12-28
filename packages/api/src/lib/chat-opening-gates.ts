@@ -22,8 +22,13 @@ const fold = (text: string) => text.normalize('NFKC').toLocaleLowerCase().replac
 const contentWords = (text: string) => (fold(text).match(/[\p{L}\p{N}]{2,}/gu) ?? []).filter(word => word.length >= 3 || /[가-힣]/u.test(word));
 const questions = (text: string) => (text.match(/[?？]/gu) ?? []).length;
 const ABOUT_THE_APP = /\bwaka\b|\bthe app\b|\bthis (?:app|chat|conversation)\b|와카|이 앱|앱이|앱을|이 대화/iu;
-/* A question put TO the person: theirs to be asked, never theirs to ask. */
-const PUT_TO_THEM = /\bwhy did you\b|\bdid you (?:save|write|mean)\b|\byou(?:r)? (?:saved?|wrote|kept)\b|\bdo you (?:think|feel|want|still)\b|\bwhat do you\b|\bhow do you\b|저장했어요|저장한 이유|적었어요\?|생각해요\?|느껴요\?|원해요\?|하셨|으세요\?|세요\?/iu;
+/* A question put TO the person: theirs to be asked, never theirs to ask. In
+   Korean "~까요?" is WAKA wondering aloud with them, so a press on it read as
+   asking oneself (founder, 2026-12-28: "im starting a convo, but then im
+   asking myself a question by clicking on these options"). */
+const PUT_TO_THEM = /\bwhy did you\b|\bdid you (?:save|write|mean)\b|\byou(?:r)? (?:saved?|wrote|kept)\b|\bdo you (?:think|feel|want|still)\b|\bwhat do you\b|\bhow do you\b|저장했어요|저장한 이유|적었어요\?|생각해요\?|느껴요\?|원해요\?|하셨|으세요\?|세요\?|까요\?/iu;
+/** Whether questions written before this may still be offered. */
+export const asksAreTheirs = (asks: readonly string[]): boolean => !asks.some(ask => PUT_TO_THEM.test(ask));
 
 /** Two or three, theirs, each different, in the language of the line. Null: not usable. */
 export function gateOpeningAsks(raw: readonly string[], line: string): string[] | null {
@@ -42,4 +47,4 @@ export function gateOpeningAsks(raw: readonly string[], line: string): string[] 
   return asks.length >= ASK_LIMITS.min && asks.length <= ASK_LIMITS.max ? asks : null;
 }
 /** What the writer is told when asked once more. */
-export const ASKS_REPAIR = ['Write two or three short questions the PERSON would type to you next, in the language of the line, each ending in one question mark, each different, none put to the person ("why did you…", "do you…"), none that would fit any save, no numerals.'];
+export const ASKS_REPAIR = ['Write two or three short questions the PERSON would type to you next, in the language of the line, each ending in one question mark, each different, none put to the person ("why did you…", "do you…"), none that would fit any save, no numerals. In Korean they are asking you: end like "있어요?" or "돼요?", never "~까요?" or "~세요?".'];

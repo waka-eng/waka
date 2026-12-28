@@ -1,0 +1,19 @@
+/** AT A DESK THE WAY BACK STANDS BESIDE THE TITLE, ON EVERY PAGE (founder,
+ * 2026-12-28: "back button placement 좀 이상하지 않아?").
+ *
+ * WHAT THIS MOCKS, AND WHY (gate G6): nothing. It reads the stylesheet. Where
+ * the button lands was looked at in a browser at 1440x900 and 390x844. */
+import { readFileSync } from "node:fs";
+import { expect, it } from "vitest";
+
+const css = readFileSync(new URL("../src/styles/claims.css", import.meta.url), "utf8");
+
+it("puts one way back at the top, outside each page's own column, only where a window has room", () => {
+  const at = css.indexOf("AT A DESK THE WAY BACK STANDS BESIDE THE TITLE");
+  const desk = css.slice(css.indexOf("@media (min-width: 1200px)", at));
+  expect(at).toBeGreaterThan(0);
+  for (const place of [".waka-surface-foot > .waka-bar-line > .waka-back", "> .chat-back-now", ".waka-home-bar-back"]) expect(desk).toContain(place);
+  expect(desk).toMatch(/position: fixed;[^}]*top: var\(--sp-16\);[^}]*var\(--back-column, var\(--bar-width\)\)/);
+  /* The saves list is wider than the bar, so its own edge is the one used. */
+  expect(desk).toMatch(/\.waka-days-card \{ --back-column: var\(--wide\); \}/);
+});

@@ -40,6 +40,7 @@ import { projectPersonalEntries } from "../lib/personal-output.js";
 import { readGenerationRevision } from "../lib/generation-revision.js";
 import { acquireTopOfMindArtifactLock } from "../lib/top-of-mind-family-lock.js";
 import { validationDetails } from "../lib/validation.js";
+import { leavesForeignWord } from "../lib/line-bar.js";
 import { loadGroundSaves, type GroundSave } from "../lib/ground-saves.js";
 import { loadProfileTarget, resolveProfileScope } from "./signals.js";
 
@@ -179,7 +180,11 @@ async function loadEntries(
     ? entryRows
     : entryRows.filter((row) => row.dismissedAt === null);
   const projected = await projectPersonalEntries(db, profileId, selected, includeWithheld,true);
-  const visible = projected.entries;
+  /* A line WAKA wrote with an English word left in its Korean is not said
+     (`leavesForeignWord`, founder 2026-12-28); the next reading replaces it.
+     Nothing is deleted, and a line the person kept or rewrote is theirs. */
+  const visible = includeWithheld ? projected.entries : projected.entries.filter((row) =>
+    row.lockedAt !== null || row.pinnedAt !== null || row.dismissedAt !== null || !leavesForeignWord(row.body));
   if (visible.length === 0) return { entries: [], supportChanged: projected.supportChanged };
 
   const citationRows=projected.citations;

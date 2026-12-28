@@ -3,7 +3,7 @@
  * WHAT THIS MOCKS, AND WHY (gate G6): nothing. The check is pure. The people
  * are invented; the first two lines are short quotes of what the founder saw. */
 import { describe, expect, it } from 'vitest';
-import { beforeLineBar, LINE_BAR_RULES, LINE_BAR_SINCE, lineBarFeedback, lineBarIssue } from './line-bar.js';
+import { beforeLineBar, leavesForeignWord, LINE_BAR_RULES, LINE_BAR_SINCE, lineBarFeedback, lineBarIssue } from './line-bar.js';
 import { usesDash } from './top-of-mind-quality.js';
 
 const study = { id: 'a', texts: ['선배가 코딩 스터디 같이 하자는데 실력 좀 늘면 간다고 함'] };
@@ -23,6 +23,13 @@ describe('lineBarIssue', () => {
     ['Which rail?', 'bare_question'],
   ])('refuses %s', (line, issue) => { expect(lineBarIssue(line, [rail, dream])).toBe(issue); });
 
+  it('refuses an English word left in a Korean sentence, and keeps a name or a quoted word', () => {
+    expect(lineBarIssue('드럼은 기다려 주는데 실력만은 growing이라고 믿어요.', [study, drums])).toBe('foreign_word');
+    expect(leavesForeignWord('드럼이 기다려 준 자리가 Rust 스터디보다 먼저일지도 몰라요.')).toBe(false);
+    expect(leavesForeignWord('“growing”이라는 말은 드럼 옆에서 더 쉬울지도 몰라요.')).toBe(false);
+    expect(leavesForeignWord("'growing'이라는 말은 드럼 옆에서 더 쉬울지도 몰라요.")).toBe(false);
+    expect(leavesForeignWord('What if the rail is the first drawing?')).toBe(false);
+  });
   it('passes a thought put on the table, in both languages, as a statement, an offer or a question that carries it', () => {
     expect(lineBarIssue('코딩 스터디도 드럼처럼 기다려 줄 사람이 먼저고, 실력은 그다음일지도 몰라요.', [study, drums])).toBeNull();
     expect(lineBarIssue('What if the rail is the first drawing of your own kitchen?', [rail, dream])).toBeNull();
@@ -36,7 +43,7 @@ describe('lineBarIssue', () => {
 });
 
 it('says what each refusal means, without dashes, and gives writers the same bar', () => {
-  for (const issue of ['surface', 'invitation', 'template', 'verdict', 'names_no_save', 'one_save', 'bare_question'] as const) expect(usesDash(lineBarFeedback(issue))).toBe(false);
+  for (const issue of ['surface', 'invitation', 'template', 'verdict', 'names_no_save', 'one_save', 'bare_question', 'foreign_word'] as const) expect(usesDash(lineBarFeedback(issue))).toBe(false);
   expect(LINE_BAR_RULES).toContain('PUT A THOUGHT ON THE TABLE');
   expect(LINE_BAR_RULES).toContain('never about the person');
 });

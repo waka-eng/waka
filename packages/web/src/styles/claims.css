@@ -9483,3 +9483,49 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .waka-ask-edit { max-height: calc(var(--t-input) * 1.5 * 7 + var(--sp-8)); overflow-y: auto; }
 }
 
+
+@layer chrome {
+/* ═══ AT A DESK THE WAY BACK STANDS BESIDE THE TITLE (founder, 2026-12-28:
+   "back button placement 좀 이상하지 않아?") ═══
+   On the wide saves list the "<" stood at the foot, at the left end of a bar
+   that page does not have: over the cards, on nobody's edge. A thumb wants
+   it low; a mouse does not, and at the foot it covers what is read. So on a
+   window with room beside the column it stands at the top, just outside the
+   column's left edge, on every page the same. A phone, and any window
+   without that room, keeps the foot. A pull-down sheet was weighed and not
+   taken: a drag is slower than a press with a mouse, and a hidden gesture is
+   one nobody finds. REPLACES, for a wide window, "the left end of the bar
+   line" (2026-12-06).
+   MEASURED (Playwright, 2026-12-28, at 1440x900 and 390x844): the 560
+   column starts at 440 and the 1040 one at 200, so 60px stands clear of
+   both; under 1200 the wide list has no such gutter. */
+@media (min-width: 1200px) {
+  .waka-surface-foot { bottom: auto; top: var(--sp-16); }
+  .waka-surface-foot::before { content: none; }
+  .waka-surface-foot > .waka-bar-line { height: var(--sp-44); }
+  .waka-surface-foot > .waka-bar-line > .waka-back:only-child:is(.waka-back, #waka-back),
+  .chat-bar.chat-bar:is(.chat-bar, .chat-list-bar) > .chat-back-now:is(.waka-back, #waka-back),
+  .waka-home-bar--page .waka-home-bar-back:is(.waka-home-bar-back, #waka-back) {
+    position: fixed; z-index: 66; top: var(--sp-16); left: calc(50% - var(--back-column, var(--bar-width)) / 2 - var(--sp-44) - var(--sp-16)); margin: 0; padding: 0;
+    width: var(--sp-44); min-width: var(--sp-44); height: var(--sp-44); min-height: var(--sp-44); border-radius: 50%; background: var(--waka-raised); color: var(--ink);
+  }
+  .waka-days-card { --back-column: var(--wide); }
+  .chat-page .chat-bar > .waka-note-bar.chat-pill[data-note-bar] { padding-inline-start: var(--sp-16); }
+  /* With nothing beside it, a writing page's pill is the bar's whole width,
+     and the week's Save stands in its middle. The week's bar gives up its
+     transform so the "<" inside it can stand on the window. */
+  .chat-bar:is(.waka-compose-row, .waka-note-row) { grid-template-columns: minmax(0, 1fr); }
+  .chat-bar:is(.waka-compose-row, .waka-note-row) > .waka-note-bar.waka-note-bar.waka-note-bar { grid-column: 1; width: 100%; }
+  .waka-home-bar.waka-home-bar--page { transform: none; left: calc(50% - var(--bar-width) / 2); }
+  .waka-home-bar--page > .waka-home-bar-row { justify-content: center; }
+}
+}
+
+@layer chrome {
+/* Between the two, the wide list keeps its foot, on its own left edge.
+   MEASURED (Playwright, 2026-12-28, at 1100x800): the "<" stood 230px in
+   from the list's edge, over a card; it stands under the days now. */
+@media (min-width: 900px) and (max-width: 1199px) {
+  .waka-days-card .waka-surface-foot > .waka-bar-line { width: calc(100% - 2 * var(--sp-40)); }
+}
+}

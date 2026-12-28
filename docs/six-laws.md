@@ -2947,10 +2947,43 @@ thought already read. The bubble, the card, its picture and its route are
 gone; the line opened on home still has Share. Replaces "your week, in one
 line" (insight goal, phase 5). The principle's bubble ended in "모두 보기", a
 place rather than a thought, and the star beside it already goes there: its
-act is now "이게 안 맞을 때는 언제일까요?", which opens a chat on that principle
+act is now "이게 안 맞을 때도 있어요?", which opens a chat on that principle
 with the question asked. A re-read that finds nothing new no longer says
 "바뀐 게 없어요." but what brings the next one. Held by
 `test/home-says-once.test.ts`.
+
+2026-12-28, a line nobody can read once (law 5). The founder, of their own
+home's line: "너무 이상한데?" The save was in English, and one English word
+stood in the middle of the Korean, in a sentence squeezed until neither of its
+ideas was clear. A Korean line with a plain English word left in it (a name or
+a quoted word is not one) is refused when written, not shown when it was
+stored before, and written again at the next reading. A line the person kept
+is theirs and stays. Held by `line-bar.test.ts` and
+`top-of-mind-reader.db.test.ts`.
+
+2026-12-28, whose question it is (law 12). The founder, on the presses in a
+new chat: "im starting a convo, but then im asking myself a question by
+clicking on these options? u get what i mean?" A press is said in the
+person's name, so it has to be the person speaking to WAKA. "Why did you save
+this?" had gone the day before; what was left ended in "~까요?", which in
+Korean is WAKA wondering aloud. The stock one is "이게 안 맞을 때도 있어요?", the
+writer is told to end that way, a set ending in "~까요?" is refused, a stored
+one is written again, and WAKA answers a question before it asks one. Held by
+`chat-opening-gates.test.ts`.
+
+2026-12-28, the field under a photo (law 5). The founder: "make clear 사진에
+한마디 is optional". "한마디 덧붙이기 (선택)", and it goes while the photo is
+being saved. Held by `test/compose-page.test.tsx`.
+
+2026-12-28, the way back at a desk (laws 3 and 2). The founder: "back button
+placement 좀 이상하지 않아? pull down and up sheet이 나은거 같기도.. 잘 모르겠당".
+On the wide saves list it stood at the left end of a bar that page does not
+have, over the cards. In a window with room it stands at the top, just outside
+the column, beside the title, on every page the same; a phone keeps it by the
+thumb. The sheet was weighed and not taken: a drag is slower than a press with
+a mouse, and a gesture nobody sees is one nobody finds. REPLACES, for a wide
+window, "the left end of the bar line" (2026-12-06). Held by
+`test/back-at-a-desk.test.ts`.
 
 ## How to use this
 

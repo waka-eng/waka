@@ -23,7 +23,7 @@ import { chatOpenings, conversations, profiles, topOfMindEntries, topOfMinds } f
 import type { getDb } from './db.js';
 import { conversationHash, type ConversationSource } from './conversation-context.js';
 import { prepareConversationOpening, resolveConversationOpening } from './conversation-opening.js';
-import { ASKS_REPAIR, gateOpeningAsks } from './chat-opening-gates.js';
+import { asksAreTheirs, ASKS_REPAIR, gateOpeningAsks } from './chat-opening-gates.js';
 import type { ConversationOpenerInput, ModelProvider } from './model-provider.js';
 import { personalEntryReadable } from './personal-output.js';
 import { listedConversation } from './conversation-stands.js';
@@ -50,8 +50,9 @@ export interface StandingOpening extends ServedOpening { subjectHash: string; li
 export async function readStandingOpenings(db: Reader, profileId: string, hashes?: readonly string[]): Promise<StandingOpening[]> {
   if (hashes && !hashes.length) return [];
   const out = (id: typeof chatOpenings.inspirationId | typeof chatOpenings.otherInspirationId) => sql`NOT EXISTS(SELECT 1 FROM inspirations i WHERE i.profile_id=${chatOpenings.profileId} AND i.id=${id} AND i.memory_excluded_at IS NOT NULL)`;
-  return db.select({ id: chatOpenings.id, asks: chatOpenings.asks, subjectHash: chatOpenings.subjectHash, line: chatOpenings.line })
-    .from(chatOpenings).where(and(eq(chatOpenings.profileId, profileId), hashes ? inArray(chatOpenings.subjectHash, [...hashes]) : undefined, out(chatOpenings.inspirationId), out(chatOpenings.otherInspirationId)));
+  /* Questions that sound like WAKA asking them are written again, not offered. */
+  return (await db.select({ id: chatOpenings.id, asks: chatOpenings.asks, subjectHash: chatOpenings.subjectHash, line: chatOpenings.line })
+    .from(chatOpenings).where(and(eq(chatOpenings.profileId, profileId), hashes ? inArray(chatOpenings.subjectHash, [...hashes]) : undefined, out(chatOpenings.inspirationId), out(chatOpenings.otherInspirationId)))).filter(row => asksAreTheirs(row.asks));
 }
 
 /** The next questions written with a save's reaction, while that same line stands
