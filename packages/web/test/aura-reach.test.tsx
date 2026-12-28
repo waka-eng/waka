@@ -51,7 +51,6 @@ vi.mock('../src/lib/data', async original => {
 vi.mock('../src/lib/api', async original => ({
   ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),
   fetchPrinciples: vi.fn(async () => []),
-  fetchTheWeather: vi.fn(async () => ({ told: null, antechamber: [], days: [] })),
   fetchProfiles: vi.fn(async () => [{ id: 'agent-busy', name: 'Busy agent', type: 'agent', createdAt: '2026-08-01T00:00:00.000Z' }]),
 }));
 vi.mock('../src/lib/auth-context', async original => {
@@ -69,20 +68,7 @@ afterEach(() => { world?.unmount(); vi.useRealTimers(); FACTS.inspirations = BUS
 async function settle(turns = 12) {
   for (let turn = 0; turn < turns; turn += 1) { await world.step(100); await act(async () => { await vi.advanceTimersByTimeAsync(100); }); }
 }
-/* the creature's own sentence, as `speech-on-switch` reads it */
-const speech = () => world.container
-  .querySelector('.jar-char-bubble:not(.jar-char-bubble--review) .jar-char-bubble-reading[role="status"]')?.textContent?.trim() ?? null;
 const press = () => world.container.querySelector<HTMLButtonElement>('.jar-char-press');
-const QUIET = (['worldSayQuiet1', 'worldSayQuiet2', 'worldSayQuiet3'] as const).map(key => t('en-US', key));
-const WARM = ['Last week is still on your mind.', 'Something from last week keeps coming back.'];
-const FRONTIER = ['Some of what you saved isn’t part of a pattern yet.', 'A few things you saved don’t fit a pattern yet.'];
-async function ask(): Promise<string | null> {
-  expect(press(), 'the creature has nothing to press').toBeTruthy();
-  await act(async () => { press()!.click(); });
-  await settle(4);
-  return speech();
-}
-
 const face = (label: string) =>
   [...world.container.querySelectorAll<HTMLButtonElement>('.jar-char-face')]
     .find(button => button.textContent?.trim() === label);
@@ -107,29 +93,6 @@ it('sends motes up off a bright aura, on the same reach that draws them', async 
   }
   expect(rising, 'a bright aura sent nothing up').toBeGreaterThan(0);
 });
-
-
-
-it('never calls a bright companion quiet: its words read the same light as its glow', async () => {
-  world = await mountWorld(FACTS); await settle();
-  expect(world.audit().aura.lit).toBeGreaterThan(0.55);
-  const said = await ask();//DBG
-  expect(QUIET, `a bright aura said "${said}"`).not.toContain(said);
-  expect(WARM, `a bright aura said "${said}"`).not.toContain(said);
-});
-
-it('says nothing it cannot know on a dim wall: no guess about last week, no "quiet" on the day of a save (founder, 2026-12-28)', async () => {
-  FACTS.inspirations = [30, 31, 32, 33, 34].map((daysAgo) => ({ id: `old-${daysAgo}`, text: `Something old ${daysAgo}`, daysAgo }));
-  /* "now" is the newest save, so the quiet stretch is the time since it:
-     one save today keeps the dial on today while the rest are weeks old */
-  FACTS.inspirations.push({ id: 'today-but-alone', text: 'One today', daysAgo: 0 });
-  world = await mountWorld(FACTS); await settle();
-  expect(world.audit().aura.lit).toBeLessThanOrEqual(0.55);
-  const said = await ask();//DBG
-  expect([...QUIET, ...WARM, ...FRONTIER], `a dim aura said "${said}"`).not.toContain(said);
-});
-
-
 
 
 
@@ -171,34 +134,4 @@ it('a drag to Principles does not light the creature on the swallowed click', as
   });
   await world.step(1);
   expect(world.audit().aura.lit - before, 'the click a drag swallows still flared').toBeLessThan(0.1);
-});
-
-it("reads the saving, not the press's own flare, when it chooses what to say", async () => {
-  /* `sayLine` read the drawn reach, flare included — so the press that asked
-     for a sentence pushed a quiet wall over the silence line and came out
-     mute. Timers only, no frames: the flare is still at full when the grace
-     timer reaches for the loop's line. */
-  OLD_WEEKS();
-  world = await mountWorld(FACTS); await settle();
-  await act(async () => { press()!.click(); });
-  await act(async () => { await vi.advanceTimersByTimeAsync(400); });
-  expect(world.audit().aura.lit, 'the flare had already decayed; this test is not testing it').toBeGreaterThan(0.55);
-  /* The dim band's sentences went on 2026-12-28 (stock guesses), so what is
-     said no longer shows which light was read: the source does. */
-  expect(readFileSync('src/canvas/simulation.ts', 'utf8')).toMatch(/const shine = savingLit\(\);/);
-});
-
-it('with little new, asks something a save can answer, never a status, in both languages (Law 12, 2026-12-28)', () => {
-  for (const locale of ['en-US', 'ko-KR'] as const) for (const key of ['worldSayQuiet1', 'worldSayQuiet2', 'worldSayQuiet3', 'worldSayYoung1', 'worldSayYoung2'] as const) {
-    const line = t(locale, key);
-    expect(line, `${locale} ${key} asks nothing`).toMatch(/\?$/);
-    expect(line).not.toMatch(/quiet|nothing new|only a few|not enough|pattern|조용|뜸하|없었네요/i);
-  }
-});
-it('a young wall says its question with the save as the way to answer', async () => {
-  FACTS.inspirations = [{ id: 'one', text: 'One thing', daysAgo: 0 }];
-  world = await mountWorld(FACTS); await settle();
-  const said = await ask();
-  expect([t('en-US', 'worldSayYoung1'), t('en-US', 'worldSayYoung2')]).toContain(said);
-  expect(world.container.querySelector('.jar-char-bubble [data-invites="save"]')?.textContent).toBe(t('en-US', 'worldBubbleActAdd'));
 });

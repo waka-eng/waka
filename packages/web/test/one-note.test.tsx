@@ -319,12 +319,10 @@ it("lends the bar a Save that lights only on an unsaved change, and goes out onc
   try {
     await savedNote();
     const save = () => slot.querySelector<HTMLButtonElement>('.waka-dock-save');
-    /* PRESENT BEFORE IT IS PRESSABLE. Founder, of the notepad's: "when the
-       user didn't make any change, then make it lower opacity, like
-       basically disable it." A control that is absent until it is usable
-       has to be discovered twice. */
-    expect(save()).not.toBeNull();
-    expect(save()!.disabled).toBe(true);
+    /* THERE ONCE THERE IS SOMETHING TO SAVE (founder, 2026-12-28, of a saved
+       page: "so messy design"). REPLACES "present before it is pressable" on
+       a save opened to read; the notepad, which is for writing, keeps it. */
+    expect(save()).toBeNull();
 
     const words = host.querySelector<HTMLTextAreaElement>(".waka-note-page")!;
     const type = (text: string) => act(async () => {
@@ -334,24 +332,21 @@ it("lends the bar a Save that lights only on an unsaved change, and goes out onc
 
     /* Whitespace is not a change. */
     await type(`${ROW.preview}   `);
-    expect(save()!.disabled).toBe(true);
+    expect(save()).toBeNull();
 
     await type("dusk on the hill, and one light still on");
     expect(save()!.disabled).toBe(false);
 
     await act(async () => save()!.click());
     expect(written).toEqual([{ id: ROW.id, text: "dusk on the hill, and one light still on" }]);
-    /* The receipt: it is not lit any more, and nothing had to say "saved". */
-    expect(save()!.disabled).toBe(true);
+    /* The receipt: it is gone, and nothing had to say "saved". */
+    expect(save()).toBeNull();
     /* AND THE NOTE IS STILL OPEN. Saving is a statement about the words,
        not a second way out standing beside the one the bar already has —
        the "Save / Save as draft" pair the founder rejected once already:
        "this is so confusing." */
     expect(host.querySelector(".waka-over-one")).not.toBeNull();
 
-    /* Pressing again writes nothing: there is nothing left to write. */
-    await act(async () => save()!.click());
-    expect(written).toHaveLength(1);
   } finally {
    
   }

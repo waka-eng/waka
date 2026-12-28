@@ -165,3 +165,28 @@ it('a pending note close cannot undo the explicit Close to home', async () => {
   await run(() => { nav.closeToHome(); nav.closeNote(); });
   expect(here).toBe('/');
 });
+
+/* WHERE IT WAS PRESSED IS WHERE BACK GOES (founder, 2026-12-28: "this e2e
+   journey to deep dive into the saved inspiration is so messy and long"). */
+it('a save pressed on home closes onto home in one step', async () => {
+  await mount(['/']);
+  await run(() => nav.write({ ...EMPTY_VIEW, open: 'saves', note: 'kept' }));
+  await run(() => nav.closeNote());
+  expect(here).toBe('/');
+});
+it('a save opened from the save it connects with closes onto that one, then home', async () => {
+  await mount(['/']);
+  await run(() => nav.write({ ...EMPTY_VIEW, open: 'saves', note: 'first' }));
+  await run(() => nav.write({ ...nav.view!, note: 'second' }));
+  expect(here).toBe('/?open=saves&note=second');
+  await run(() => nav.closeNote());
+  expect(here).toBe('/?open=saves&note=first');
+  await run(() => nav.closeNote());
+  expect(here).toBe('/');
+});
+it('a save that turned out to be gone closes onto the list, which says so, wherever it was pressed', async () => {
+  await mount(['/']);
+  await run(() => nav.write({ ...EMPTY_VIEW, open: 'saves', note: 'gone' }));
+  await run(() => nav.closeNote(true));
+  expect(here).toBe('/?open=saves');
+});

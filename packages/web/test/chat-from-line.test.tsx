@@ -98,9 +98,11 @@ describe('a chat act stands only under a thought, in the words of its next move 
   it('no bubble says the bare "Chat about this", and none says a stock invitation or a guess no save said',()=>{
     const bubbles=['../src/components/ReadingBubbleText.tsx','../src/components/PrinciplesGround.tsx','../src/components/InspirationReviewCard.tsx'].map(file=>readFileSync(resolve(here,file),'utf8'));
     for(const source of bubbles)expect(source).not.toContain("'worldTalkAboutThis'");
-    /* A principle's page too (2026-12-28): its act is the question that tests it, already said. */
     expect(home).not.toContain('worldTalkAboutThis');expect(en).not.toHaveProperty('worldTalkAboutThis');
-    expect(home).toContain("chatOn({say:say('worldTestPrinciple')},pr.id)");
+    /* NOR ONE QUESTION UNDER EVERY THOUGHT (founder, 2026-12-28: "이게 안 맞을때도
+       있어요? 도 엄청 이상하고"): asked of any line at all, it belonged to none. */
+    for(const source of [home,panelSource])expect(source).not.toContain('worldTestPrinciple');
+    expect(en).not.toHaveProperty('worldTestPrinciple');expect(ko).not.toHaveProperty('worldTestPrinciple');
     const simulation=readFileSync(resolve(here,'../src/canvas/simulation.ts'),'utf8');
     for(const key of ['worldCompanionChatPrompt','worldCompanionPrinciplesPrompt','worldSayFrontier1','worldSayFrontier2','worldSayWarm1','worldSayWarm2']){
       expect(en,key).not.toHaveProperty(key);expect(ko,key).not.toHaveProperty(key);expect(home).not.toContain(key);expect(simulation).not.toContain(key);}
@@ -153,19 +155,18 @@ describe('the gone state, when it honestly happens',()=>{
 
 describe('the chat a line opens',()=>{
   const saveSelection={locale:'en-US' as const,text:SAVES[1]!.text,source:{kind:'inspiration' as const,id:SAVES[1]!.id}};
-  it('shows the line, home’s own save tiles and the next questions at once, with nothing waited for',async()=>{
+  it('shows the line alone and the next questions at once, with no save cards under it and nothing waited for',async()=>{
     vi.mocked(prepareConversationOpening).mockReturnValue(new Promise(()=>undefined));
     await open(lineSelection,{ask:LINE,sources:[{id:SAVES[0]!.id,preview:'the span home quoted'},{id:SAVES[1]!.id,preview:SAVES[1]!.preview}],asks:ASKS});
     expect(host.querySelector('.chat-subject-line')?.textContent,'the page waited for the server before showing what it is about').toBe(LINE);
-    const tiles=[...host.querySelectorAll<HTMLButtonElement>('.chat-subject .waka-ground-save')];
-    expect(tiles.map(tile=>tile.textContent),'the tiles are not home’s, with the words home showed').toEqual(['the span home quoted',SAVES[1]!.preview]);
+    /* REPLACES home's tiles here (2026-12-27): three cut-off cards nobody asked for (founder, 2026-12-28: "im confused"). */
+    expect(host.querySelector('.chat-subject .waka-ground-save')).toBeNull();
     expect(host.querySelector('.chat-subject .chat-save-card'),'the chat’s second kind of card is back under the line').toBeNull();
     expect(asked(),'the questions waited').toEqual(ASKS);
     expect(host.querySelector('.chat-waiting'),'a chat whose words are already there shows the lights').toBeNull();
     /* 2026-12-28: until the person speaks the creature is saying the line ("its not like ur initiating the convo"); one creature, the line in its bubble. */
     expect(host.querySelectorAll('.chat-creature')).toHaveLength(1);
     expect(host.querySelector('.chat-subject .chat-creature-says .chat-subject-line'),'the line is not the creature’s to say').not.toBeNull();
-    await act(async()=>tiles[1]!.click());expect(openSave).toHaveBeenCalledWith(SAVES[1]!.id);
   });
   it('a line asks no model for an opening: one read of its binding, and no chat made before the person speaks',async()=>{
     askAhead(scope.profileId,lineSelection);await tick(0);await open(lineSelection,{ask:LINE,asks:ASKS});await tick(9000);
@@ -197,10 +198,10 @@ describe('the chat a line opens',()=>{
     await open(lineSelection,{ask:LINE,say:ASKS[0]});await tick(3000);
     expect(host.querySelector('textarea')!.value).toBe(ASKS[0]);
   });
-  it('the questions leave once the person writes, and "Another one" is home’s to answer',async()=>{
+  it('the questions leave once the person writes, and "Another thought" stands in WAKA’s bubble, whose line it changes',async()=>{
     await open(lineSelection,{ask:LINE,asks:ASKS});
-    await act(async()=>host.querySelector<HTMLButtonElement>('.chat-another')!.click());expect(another).toHaveBeenCalledTimes(1);
-    await type('my own words');expect(asked()).toEqual([]);
+    await act(async()=>host.querySelector<HTMLButtonElement>('.chat-creature-says .jar-char-bubble-act')!.click());expect(another).toHaveBeenCalledTimes(1);
+    await type('my own words');expect(asked()).toEqual([]);expect(host.querySelector('.chat-creature-says .jar-char-bubble-act')).toBeNull();
   });
   it('one save with nothing said about it still opens with WAKA’s question',async()=>{
     await open(saveSelection,{quote:SAVES[1]!.text});
@@ -246,10 +247,10 @@ describe('a new chat opens on something WAKA brings',()=>{
     expect(home).toMatch(/standingAsAgent \? \[\] : notes \?\? \[\]/);
     /* A line with its questions first, then one without, then a principle of theirs: never a silent page while WAKA has a thought (2026-12-28). */
     expect(home).toMatch(/Number\(Boolean\(b\.asks\?\.length\)\) - Number\(Boolean\(a\.asks\?\.length\)\)/);
-    expect(home).toContain("chatOn({ asks: [say('worldTestPrinciple')] }, own.id)");
+    expect(home).toContain("chatOn({}, own.id)");
     expect(home).toMatch(/!passedOver\.current\.has\(row\.body\) && !chatOnEntryNow\(row\)/);
     expect(home).toMatch(/if \(next\) \{ chatOnEntry\(next, undefined, true\); return; \}/);expect(home).toMatch(/own\.id\); \} else openTalk\(null\)/);
-    await open(undefined);expect(host.querySelector('.chat-creature[data-empty]')).toBeTruthy();expect(asked()).toEqual([]);expect(host.querySelector('.chat-another')).toBeNull();
+    await open(undefined);expect(host.querySelector('.chat-creature[data-empty]')).toBeTruthy();expect(asked()).toEqual([]);expect(host.querySelector('.chat-creature-says .jar-char-bubble-act')).toBeNull();
   });
   it('the questions stand on the person’s side in the bar’s column, big enough for a thumb',()=>{
     expect(rule('.chat-page[data-paper] .chat-asks')).toMatch(/align-items: flex-end[^}]*width: var\(--bar-width\)/);

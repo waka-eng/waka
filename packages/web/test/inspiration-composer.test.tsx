@@ -442,7 +442,8 @@ it('draws a photo on the page, and the words it read under it only when they are
 
   const fix = vi.fn(async () => 'saved' as const);
   props.readWords = { status: 'ready', text: 'Nobody feels ready.' }; props.onFixReadWords = fix; await mount();
-  expect(host.querySelector('.waka-note-read-text')?.textContent).toBe('“Nobody feels ready.”');
+  await act(async () => host.querySelector<HTMLButtonElement>('.waka-note-read-label')!.click());
+  expect(host.querySelector('.waka-note-read-text')?.textContent).toBe('Nobody feels ready.');
   await act(async () => host.querySelector<HTMLButtonElement>('.waka-note-read-act')!.click());
   await act(async () => host.querySelector<HTMLButtonElement>('.waka-note-read-act')!.click());
   expect(fix).toHaveBeenCalledWith('Nobody feels ready.');

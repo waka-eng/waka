@@ -103,7 +103,6 @@ export * from "./feedback";
 export * from "./hunch";
 export * from "./introductions";
 export * from "./public-profiles";
-export * from "./weather";
 
 export { listInspirationReviews } from './inspiration-relevance';
 

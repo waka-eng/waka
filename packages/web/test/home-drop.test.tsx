@@ -201,5 +201,5 @@ it('draws a picture on the note from the one left edge, in the note being writte
   const saved = body('.waka-note-picture .waka-note-picture-open');
   expect(saved, 'the opened save centres its picture again').toMatch(/margin: 0;/);
   expect(saved).toMatch(/border-radius: var\(--r-row\);/);
-  expect(css, 'the opened save lets a picture stand taller than the note did').toMatch(/\.waka-note-picture \.waka-note-picture-open \{ width: min\(100%, calc\(max\(12rem, 45dvh\) \* var\(--pic-ratio, 1\)\)\); \}/);
+  expect(css, 'the opened save lets a picture stand taller than the note did').toMatch(/\.waka-note-picture \.waka-note-picture-open \{ width: min\(100%, calc\(68dvh \* var\(--pic-ratio, 1\)\)\); \}/);
 });

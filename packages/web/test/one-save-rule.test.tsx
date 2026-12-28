@@ -237,8 +237,7 @@ describe("the saved note's Save asks the one rule", () => {
        mic, which is how this page says so. */
     expect(stopRecording()).not.toBeNull();
 
-    expect(save().disabled).toBe(true);
-    await act(async () => save().click());
+    expect(save(), 'a Save that would refuse the press').toBeNull();
     expect(written).toEqual([]);
   });
 
@@ -252,7 +251,7 @@ describe("the saved note's Save asks the one rule", () => {
     await openTheSavedNote();
     await type("dusk on the hill, and one light still on");
     await act(async () => record()!.click());
-    expect(save().disabled).toBe(true);
+    expect(save()).toBeNull();
 
     await act(async () => stopRecording()!.click());
     for (let turn = 0; turn < 8; turn += 1) await act(async () => { await Promise.resolve(); });
