@@ -13,6 +13,8 @@ import {resolveTargetProfile} from './inspirations-tenancy.js';
 import {profileQuerySchema} from './inspirations-validation.js';
 import {CONVERSATION_LIMITS,conversationCapabilities,conversationMemory,conversationRepliesEnabled,currentConversationReferences,readPerspectiveContext,type ConversationSource} from '../lib/conversation-context.js';
 import {CONVERSATION_STARTERS,conversationPreview} from '../lib/conversation-preview.js';
+import {talkPictures} from '../lib/conversation-drawings.js';
+import {registerConversationDrawingRoutes} from './conversations-drawing.js';
 import {ConversationReplyError,conversationReplyWindow,projectConversationMessages,readConversationReference,readConversationReplyState,requestConversationReply,requestConversationReplyInTransaction,requestConversationOpenerInTransaction,stopConversationReply} from '../lib/conversation-replies.js';
 import {wakeCommittedBackgroundJobs,warmReplyWorker} from '../lib/queue.js';
 import {measurePerformanceStage} from '../lib/performance-stages.js';
@@ -90,7 +92,10 @@ async function readConversation(db:Reader,profileId:string,id:string,window?:Mes
   /* Whose memory it reads, worked out once and handed to the projection, and
      reported as it is now: an agent since removed reads as 'mine'. */
   const memory=await conversationMemory(db,profileId,row);
-  return {...row,opening:await projectConversationOpening(db,profileId,row.opening),perspective:memory.perspective,agentProfileId:memory.agentId,preview:conversationPreview(topic),...(window?{messageWindowStart:start}:{}),initialPrinciple:initialPrinciple??null,initialInspiration:initialInspiration??null,messages:(await projectConversationMessages(db,profileId,id,messages,memory)).map(message=>({...message,savedInspirationIds:saved.filter(item=>item.messageId===message.id).map(item=>item.inspirationId)}))};
+  const told=await projectConversationMessages(db,profileId,id,messages,memory);
+  /* The picture of a reply they asked to see, or the act that asks: read with the chat, so nothing arrives late when it is opened. */
+  const pictures=await talkPictures(db,profileId,{id,perspective:memory.perspective,revision:row.revision},told);
+  return {...row,opening:await projectConversationOpening(db,profileId,row.opening),perspective:memory.perspective,agentProfileId:memory.agentId,preview:conversationPreview(topic),...(window?{messageWindowStart:start}:{}),initialPrinciple:initialPrinciple??null,initialInspiration:initialInspiration??null,messages:told.map(message=>({...message,...(pictures.has(message.id)?{picture:pictures.get(message.id)!}:{}),savedInspirationIds:saved.filter(item=>item.messageId===message.id).map(item=>item.inspirationId)}))};
   });
 }
 /**
@@ -413,5 +418,6 @@ export function createConversationRoutes(deps:{getDatabase?:typeof getDb;authMid
        its round Chat by this with nothing saved, and must not ask again. */
     return c.json({deleted:true,hasChat:await profileHasStandingChat(database(),profileId)});
   });
+  registerConversationDrawingRoutes(routes,database);
   return routes;
 }

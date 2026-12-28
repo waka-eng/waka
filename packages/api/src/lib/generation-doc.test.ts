@@ -49,6 +49,7 @@ import * as savePair from "./save-pair.js";
 import * as saveDrawingGates from "./save-drawing-gates.js";
 import * as saveDrawingRequest from "./save-drawing-request.js";
 import * as saveDrawings from "./save-drawings.js";
+import * as conversationDrawings from "./conversation-drawings.js";
 import * as signalRoutes from '../routes/signals.js';
 import { JOURNEY_SPENDS, JOURNEY_STEPS, journeyCalls, journeyRow, journeySpendRow, type JourneySpend } from "../../test/helpers/whole-journey.js";
 
@@ -106,6 +107,8 @@ const MODULES: Record<string, Record<string, unknown>> = {
   // What an opened inspiration's drawing may read, spend and say.
   "save-drawing-gates.ts": saveDrawingGates,
   "save-drawings.ts": saveDrawings,
+  // And a reply's picture.
+  "conversation-drawings.ts": conversationDrawings,
   "save-drawing-request.ts": { SAVE_DRAWING_MAX_OUTPUT_TOKENS: saveDrawingRequest.SAVE_DRAWING_MAX_OUTPUT_TOKENS },
   "inspiration-embeddings.ts": embeddings,
   // What the pipeline is allowed to spend is tuning like any other: the

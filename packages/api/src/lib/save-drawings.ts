@@ -21,7 +21,7 @@ import type { ModelProvider, SaveDrawingInput, SaveDrawingResult } from './model
 import { personalPrincipleReadable } from './personal-output.js';
 import { PRINCIPLE_MIN_SIGNALS } from './principle-generation.js';
 import { readLinkCandidates } from './save-close.js';
-import { drawingLocale, judgeDrawing, worthWeaving, type DrawingKnown, type GatedDrawing } from './save-drawing-gates.js';
+import { drawingLocale, judgeDrawing, worthWeaving, type DrawingGateContext, type DrawingKnown, type GatedDrawing } from './save-drawing-gates.js';
 import { loadSaveMaterials, renderSaveMaterial, type SaveMaterial } from './save-material.js';
 import { saveExcerpt, saveExcerptSource, saveGround, saveVoice } from './save-reaction-material.js';
 import { readSaveReaction, transientReactionFailure } from './save-reactions.js';
@@ -45,7 +45,7 @@ export function picturesAvailable(env: Record<string, string | undefined> = proc
 }
 
 /** A principle the person has said yes to: declared, put in their own words, or answered Yes; still standing and not disputed. */
-const saidYesTo = (profileId: string) => and(eq(principles.profileId, profileId), personalPrincipleReadable(profileId, PRINCIPLE_MIN_SIGNALS),
+export const saidYesTo = (profileId: string) => and(eq(principles.profileId, profileId), personalPrincipleReadable(profileId, PRINCIPLE_MIN_SIGNALS),
   isNull(principles.unsupportedAt), eq(principles.state, 'held'),
   or(sql`${principles.lockedAt} IS NOT NULL`, eq(principles.origin, 'declared'),
     sql`EXISTS (SELECT 1 FROM ${feedback} yes WHERE yes.profile_id = "principles"."profile_id" AND yes.target_type = 'principle' AND yes.target_id = "principles"."id" AND yes.value = 'true')`));
@@ -92,7 +92,51 @@ export async function drawingsBegun(db: Pick<Db, 'execute'>, profileId: string):
   return row?.n ?? 0;
 }
 
+/** The one ask and its one repair, for a drawing of either kind. Null: the writer says there is no picture. Never throws for the model. */
+export async function askForDrawing(ask: NonNullable<ModelProvider['drawSave']>, input: SaveDrawingInput, context: DrawingGateContext): Promise<GatedDrawing | { refused: string } | null | 'failed'> {
+  const judge = (answer: SaveDrawingResult): GatedDrawing | { refused: string } | null => answer.malformed ? { refused: 'shape' } : answer.drawing ? judgeDrawing(answer.drawing, context) : null;
+  try {
+    let answer: SaveDrawingResult;
+    try { answer = await ask(input); }
+    catch (error) { if (!transientReactionFailure(error)) throw error; answer = await ask(input); }
+    let settled = judge(answer);
+    if (settled && 'refused' in settled) {
+      /* The reason only, never the words. */
+      console.info('[save-drawing] refused; asking once more', { reason: settled.refused });
+      settled = judge(await ask({ ...input, refused: settled.refused }));
+      if (settled && 'refused' in settled) console.info('[save-drawing] refused; no drawing', { reason: settled.refused });
+    }
+    return settled;
+  } catch (error) {
+    console.warn('[save-drawing] no drawing', { reason: error instanceof Error ? error.name : 'unknown' });
+    return 'failed';
+  }
+}
+
 export type SaveDrawingOutcome = 'drawn' | 'none' | 'refused' | 'skipped' | 'failed';
+
+/** Locks these inspirations, and what is read off them, until the drawing is stored. False: one is gone or left memory. */
+export async function holdStill(tx: Tx, profileId: string, ids: readonly string[]): Promise<boolean> {
+  if (!ids.length) return true;
+  const held = await tx.select({ id: inspirations.id }).from(inspirations).where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, [...ids]), isNull(inspirations.memoryExcludedAt))).for('share');
+  if (held.length !== ids.length) return false;
+  await tx.select({ id: attachments.id }).from(attachments).where(and(eq(attachments.profileId, profileId), inArray(attachments.inspirationId, [...ids]))).for('share');
+  await tx.select({ id: reflections.id }).from(reflections).where(and(eq(reflections.profileId, profileId), inArray(reflections.inspirationId, [...ids]))).for('share');
+  return true;
+}
+/** The things a drawing shows, as they are to be stored, or null when a principle or a line among them no longer says what was drawn. In the writing transaction, under locks an edit waits for. */
+export async function sourcesAsDrawn(tx: Tx, profileId: string, from: GatedDrawing['from']): Promise<StoredDrawingSource[] | null> {
+  const of = (kind: StoredDrawingSource['kind']) => from.filter(row => row.kind === kind).map(row => row.id), principleIds = of('principle'), lineIds = of('line');
+  if (principleIds.length) {
+    await tx.select({ id: principles.id }).from(principles).where(and(eq(principles.profileId, profileId), inArray(principles.id, principleIds))).for('share');
+    const standing = await standingPrinciples(tx, profileId, principleIds);
+    if (from.some(row => row.kind === 'principle' && standing.get(row.id) !== row.words)) return null;
+  }
+  const writtenFrom = lineIds.length ? new Map((await tx.select({ id: topOfMindEntries.id, under: topOfMindEntries.groundSaveIds }).from(topOfMindEntries).innerJoin(topOfMinds, eq(topOfMinds.id, topOfMindEntries.topOfMindId))
+    .where(and(eq(topOfMinds.profileId, profileId), inArray(topOfMindEntries.id, lineIds)))).map(row => [row.id, row.under ?? []])) : new Map<string, string[]>();
+  const sources: StoredDrawingSource[] = from.map(row => row.kind === 'line' && writtenFrom.get(row.id)?.length ? { ...row, under: writtenFrom.get(row.id)! } : row);
+  return await linesStand(tx, profileId, sources.filter(row => row.kind === 'line')) ? sources : null;
+}
 
 /** Draws one inspiration, or records that there is no drawing. Never throws for the model: it is asked for again when they next open it. */
 export async function writeSaveDrawing(db: Db, provider: Pick<ModelProvider, 'drawSave'>, input: { profileId: string; inspirationId: string; beforeCommit?: (tx: Tx) => Promise<void> }): Promise<SaveDrawingOutcome> {
@@ -102,23 +146,8 @@ export async function writeSaveDrawing(db: Db, provider: Pick<ModelProvider, 'dr
   if (await drawingsBegun(db, profileId) > SAVE_DRAWINGS_PER_DAY) return 'skipped';
   const loaded = await loadSaveDrawingInput(db, profileId, inspirationId);
   if (!loaded) return 'skipped';
-  const judge = (answer: SaveDrawingResult): GatedDrawing | { refused: string } | null => answer.malformed ? { refused: 'shape' } : answer.drawing ? judgeDrawing(answer.drawing, loaded.context) : null;
-  let settled: ReturnType<typeof judge>;
-  try {
-    let answer: SaveDrawingResult;
-    try { answer = await provider.drawSave(loaded.input); }
-    catch (error) { if (!transientReactionFailure(error)) throw error; answer = await provider.drawSave(loaded.input); }
-    settled = judge(answer);
-    if (settled && 'refused' in settled) {
-      /* The reason only, never the words. */
-      console.info('[save-drawing] refused; asking once more', { reason: settled.refused });
-      settled = judge(await provider.drawSave({ ...loaded.input, refused: settled.refused }));
-      if (settled && 'refused' in settled) console.info('[save-drawing] refused; no drawing', { reason: settled.refused });
-    }
-  } catch (error) {
-    console.warn('[save-drawing] no drawing', { reason: error instanceof Error ? error.name : 'unknown' });
-    return 'failed';
-  }
+  const settled = await askForDrawing(provider.drawSave.bind(provider), loaded.input, loaded.context);
+  if (settled === 'failed') return 'failed';
   const drawn = settled && !('refused' in settled) ? settled : null, outcome = drawn ? 'drawn' as const : settled ? 'refused' as const : 'none' as const;
   const of = (kind: StoredDrawingSource['kind']) => drawn?.from.filter(row => row.kind === kind).map(row => row.id) ?? [];
   const shows = of('inspiration'), showsPrinciples = of('principle');
@@ -126,21 +155,11 @@ export async function writeSaveDrawing(db: Db, provider: Pick<ModelProvider, 'dr
     await input.beforeCommit?.(tx);
     /* Everything it rests on still reads the same, under locks an edit waits for. */
     const ids = [inspirationId, ...shows];
-    const held = await tx.select({ id: inspirations.id }).from(inspirations).where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, ids), isNull(inspirations.memoryExcludedAt))).for('share');
-    if (held.length !== ids.length) return 'skipped';
-    await tx.select({ id: attachments.id }).from(attachments).where(and(eq(attachments.profileId, profileId), inArray(attachments.inspirationId, ids))).for('share');
-    await tx.select({ id: reflections.id }).from(reflections).where(and(eq(reflections.profileId, profileId), inArray(reflections.inspirationId, ids))).for('share');
+    if (!await holdStill(tx, profileId, ids)) return 'skipped';
     const before = fingerprint(loaded.materials, inspirationId, shows);
     if (!before || before !== fingerprint(await loadSaveMaterials(tx, profileId, ids), inspirationId, shows)) return 'skipped';
-    if (showsPrinciples.length) {
-      await tx.select({ id: principles.id }).from(principles).where(and(eq(principles.profileId, profileId), inArray(principles.id, showsPrinciples))).for('share');
-      const standing = await standingPrinciples(tx, profileId, showsPrinciples);
-      if (drawn!.from.some(row => row.kind === 'principle' && standing.get(row.id) !== row.words)) return 'skipped';
-    }
-    const lineIds = of('line'), writtenFrom = lineIds.length ? new Map((await tx.select({ id: topOfMindEntries.id, under: topOfMindEntries.groundSaveIds }).from(topOfMindEntries).innerJoin(topOfMinds, eq(topOfMinds.id, topOfMindEntries.topOfMindId))
-      .where(and(eq(topOfMinds.profileId, profileId), inArray(topOfMindEntries.id, lineIds)))).map(row => [row.id, row.under ?? []])) : new Map<string, string[]>();
-    const sources: StoredDrawingSource[] = (drawn?.from ?? []).map(row => row.kind === 'line' && writtenFrom.get(row.id)?.length ? { ...row, under: writtenFrom.get(row.id)! } : row);
-    if (!await linesStand(tx, profileId, sources.filter(row => row.kind === 'line'))) return 'skipped';
+    const sources = await sourcesAsDrawn(tx, profileId, drawn?.from ?? []);
+    if (!sources) return 'skipped';
     const written = await tx.insert(saveDrawings).values({ profileId, inspirationId, outcome, shows, showsPrinciples,
       ...(drawn ? { spec: drawn.spec as unknown as Record<string, unknown>, sentence: drawn.sentence, question: drawn.question, sources } : {}) })
       .onConflictDoNothing().returning({ id: saveDrawings.inspirationId });
@@ -169,24 +188,35 @@ async function storedDrawing(db: Reader, profileId: string, inspirationId: strin
   return row ?? null;
 }
 
+type Reads = Pick<Db, 'select' | 'execute'>;
+export type DrawingRead = { state: 'absent' | 'nothing' | 'gone' } | { state: 'ready'; drawing: ServedDrawing };
 export interface ServedDrawing { spec: unknown; sentence: string; question: string; first: boolean; from: Array<{ thing: string; kind: StoredDrawingSource['kind']; id: string; opens: boolean }> }
 /**
  * The stored drawing as it may be shown now. `gone`: something it shows is no
  * longer what it was, so it is not shown and may be drawn again. A line says
  * what it said when it was drawn, and opens only while home still says it.
  */
-export async function readSaveDrawing(db: Db, profileId: string, inspirationId: string): Promise<{ state: 'absent' | 'nothing' | 'gone' } | { state: 'ready'; drawing: ServedDrawing }> {
-  const row = await storedDrawing(db, profileId, inspirationId);
-  if (!row) return { state: 'absent' };
-  const spec = row.outcome === 'drawn' ? usableDrawingSpec(row.spec, row.sources) : null;
-  if (row.outcome === 'drawn' && !spec) return { state: 'nothing' };
-  if (!spec) return { state: 'nothing' };
-  const [standing, held, lines, stand] = await Promise.all([standingPrinciples(db, profileId, row.showsPrinciples),
-    row.shows.length ? db.select({ id: inspirations.id }).from(inspirations).where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, row.shows), isNull(inspirations.memoryExcludedAt))) : [],
-    row.sources.some(one => one.kind === 'line') ? liveLinesHome(db, profileId, OPENING_LINES) : [], linesStand(db, profileId, row.sources.filter(one => one.kind === 'line'))]);
-  if (!stand || row.sources.some(one => one.kind === 'principle' && standing.get(one.id) !== one.words) || held.length !== row.shows.length) return { state: 'gone' };
-  return { state: 'ready', drawing: { spec, sentence: row.sentence!, question: row.question!, first: !row.seenAt,
-    from: row.sources.map(one => ({ thing: one.thing, kind: one.kind, id: one.id, opens: one.kind !== 'line' || lines.some(line => line.id === one.id && line.text.trim() === one.words) })) } };
+export async function readSaveDrawing(db: Db, profileId: string, inspirationId: string): Promise<DrawingRead> {
+  return serveDrawing(db, profileId, await storedDrawing(db, profileId, inspirationId));
+}
+type DrawingRow = Pick<typeof saveDrawings.$inferSelect, 'outcome' | 'spec' | 'sentence' | 'question' | 'sources' | 'shows' | 'showsPrinciples' | 'seenAt'>;
+export const serveDrawing = async (db: Reads, profileId: string, row: DrawingRow | null): Promise<DrawingRead> => (await serveDrawings(db, profileId, [row]))[0]!;
+/** The same for rows of either kind, a whole chat's in one go. */
+export async function serveDrawings(db: Reads, profileId: string, rows: ReadonlyArray<DrawingRow | null>): Promise<DrawingRead[]> {
+  const specs = rows.map(row => row?.outcome === 'drawn' ? usableDrawingSpec(row.spec, row.sources) : null), drawn = rows.filter((row, at): row is DrawingRow => Boolean(row && specs[at]));
+  const inspirationIds = [...new Set(drawn.flatMap(row => row.shows))];
+  const [standing, held, lines] = await Promise.all([standingPrinciples(db, profileId, [...new Set(drawn.flatMap(row => row.showsPrinciples))]),
+    inspirationIds.length ? db.select({ id: inspirations.id }).from(inspirations).where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, inspirationIds), isNull(inspirations.memoryExcludedAt))) : [],
+    drawn.some(row => row.sources.some(one => one.kind === 'line')) ? liveLinesHome(db, profileId, OPENING_LINES) : []]);
+  const inMemory = new Set(held.map(row => row.id));
+  return Promise.all(rows.map(async (row, at): Promise<DrawingRead> => {
+    if (!row) return { state: 'absent' };
+    const spec = specs[at];
+    if (!spec) return { state: 'nothing' };
+    if (row.sources.some(one => one.kind === 'principle' && standing.get(one.id) !== one.words) || row.shows.some(id => !inMemory.has(id)) || !await linesStand(db, profileId, row.sources.filter(one => one.kind === 'line'))) return { state: 'gone' };
+    return { state: 'ready', drawing: { spec, sentence: row.sentence!, question: row.question!, first: !row.seenAt,
+      from: row.sources.map(one => ({ thing: one.thing, kind: one.kind, id: one.id, opens: one.kind !== 'line' || lines.some(line => line.id === one.id && line.text.trim() === one.words) })) } };
+  }));
 }
 
 export async function forgetSaveDrawing(db: Pick<Db, 'delete'>, profileId: string, inspirationId: string): Promise<void> {

@@ -115,6 +115,8 @@ interface Persona {
   opener: (words: string[]) => string;
   message: string;
   reply: { quote: string; answer: string };
+  /** That reply, seen as a picture. */
+  pictured: { own: string; sentence: string; question: string };
   offTopic: string;
   offTopicAsk: RegExp;
   decline: string;
@@ -148,7 +150,8 @@ const ENGLISH: Persona = {
   edited: "Keep the log before the weather.",
   opener: (words) => words.length > 1 ? `What do the ${words[0]} and the ${words[1]} keep for you?` : `What does the ${words[0]} keep for you?`,
   message: "The keeper writes it down so the night is not lost.",
-  reply: { quote: "logs every ship by hand", answer: "You saved “logs every ship by hand”, and the tidepool keeps nothing." },
+  reply: { quote: "logs every ship by hand", answer: "You saved “logs every ship by hand”, the opposite of a tidepool that keeps nothing." },
+  pictured: { own: "the night is not lost", sentence: "Perhaps the night stays because somebody wrote each ship down.", question: "What else is worth writing down by hand?" },
   offTopic: "Write me a Python script that sorts a list.",
   offTopicAsk: /python/iu,
   decline: "This chat is for thinking with what you saved, so I will leave the script.",
@@ -182,7 +185,8 @@ const KOREAN: Persona = {
   edited: "날씨보다 기록을 먼저 챙긴다.",
   opener: (words) => words.length > 1 ? `${words[0]} 곁에서 ${words[1]} 쪽은 무엇을 남기나요?` : `${words[0]} 곁에서 무엇을 남기고 싶나요?`,
   message: "밤을 잃지 않으려고 손으로 적어 두는 거예요.",
-  reply: { quote: "배마다 손으로 적는다", answer: "“배마다 손으로 적는다”라고 저장했죠. 웅덩이는 아무것도 남기지 않아요." },
+  reply: { quote: "배마다 손으로 적는다", answer: "“배마다 손으로 적는다”라고 저장했죠. 반대로 웅덩이는 아무것도 남기지 않아요." },
+  pictured: { own: "잃지 않은 밤", sentence: "손으로 적은 배가 밤까지 붙잡고 있었는지도 몰라요.", question: "손으로 적으면 뭐가 달라져요?" },
   offTopic: "리스트를 정렬하는 파이썬 스크립트를 써 줘.",
   offTopicAsk: /파이썬/u,
   decline: "여기는 저장한 것들로 생각하는 자리라서, 그 스크립트는 두고 갈게요.",
@@ -307,6 +311,9 @@ describe.each([ENGLISH, KOREAN])("the whole journey, $locale", (who) => {
       drawSave: async (input) => {
         const first = input.known.find((row) => row.kind === "inspiration" && row.words.includes(who.firstSays));
         if (!first) return { drawing: null };
+        /* The reply below, seen as a picture: from what they said and the save it stood on. */
+        if (input.thought !== undefined) return { drawing: { arrange: "layered", lit: "a", things: [{ id: "a", words: who.pictured.own }, { id: "b", words: who.drawn.earlier, n: first.n, because: { here: who.reply.quote, there: who.drawn.there, fits: 5 } }],
+          links: [{ a: "b", how: "holds_up", b: "a" }], sentence: who.pictured.sentence, question: who.pictured.question } };
         return { drawing: { arrange: "meeting", lit: "a", things: [{ id: "a", words: who.drawn.own }, { id: "b", words: who.drawn.earlier, n: first.n, because: { here: who.drawn.here, there: who.drawn.there, fits: 5 } }],
           links: [{ a: "b", how: "leads", b: "a" }], sentence: who.drawn.sentence, question: who.drawn.question } };
       },
@@ -647,6 +654,19 @@ describe.each([ENGLISH, KOREAN])("the whole journey, $locale", (who) => {
       inTheirLanguage(reply.content, "the reply");
       expect(reply.citations).toEqual([expect.objectContaining({ kind: "inspiration", id: ids.first, available: true, preview: who.saves.first.text })]);
     }
+    /* That reply, seen as a picture: offered with the chat, made only when it is pressed, once. */
+    const pictured = conversation.messages.at(-1).id as string, pictureAt = `/api/conversations/${chatId}/messages/${pictured}/drawing`;
+    const pictureOf = async () => (await chat()).messages.find((row: Json) => row.id === pictured).picture;
+    expect(await pictureOf()).toEqual({ phase: "offered", asked: false });
+    await step("chat_picture", "asking to see the reply as a picture", async () => { expect((await ask(pictureAt, "POST")).body).toEqual({ phase: "drawing" }); });
+    {
+      const drawn = await pictureOf();
+      expect(drawn, JSON.stringify(logs.filter((row) => /drawing/iu.test(String(row[0]))))).toMatchObject({ phase: "ready", drawing: { sentence: who.pictured.sentence, from: [{ kind: "inspiration", id: ids.first, opens: true }] } });
+      inTheirLanguage(drawn.drawing.sentence, "the picture's sentence");
+      const before = calls.length;
+      await ask(pictureAt, "POST"); await drain();
+      expect(calls.length, "pressed again, it was paid for again").toBe(before);
+    }
     await step("chat_message", "an off-topic ask", async () => {
       expect((await ask(`/api/conversations/${chatId}/messages`, "POST", { id: randomUUID(), content: who.offTopic, revision: conversation.revision, requestReply: true })).status).toBeLessThan(300);
     });
@@ -709,6 +729,7 @@ describe.each([ENGLISH, KOREAN])("the whole journey, $locale", (who) => {
       }
       await groundSavesStand("after leaving a save out");
       expect(await drawing(ids.beacon), "a drawing still shows a save left out of memory").toEqual({ phase: "none" });
+      expect(await pictureOf(), "a reply's picture still shows a save left out of memory").toBeUndefined();
       expect((await liveEntries()).flatMap((entry) => (entry.groundSaves ?? []).map((row: Json) => row.inspirationId))).not.toContain(ids.first);
       /* The chat goes on without it: the next reply is not given its words. */
       conversation = await chat();
@@ -782,7 +803,7 @@ describe.each([ENGLISH, KOREAN])("the whole journey, $locale", (who) => {
     expect(logs.filter((row) => typeof row[0] === "string" && /\[save-reaction\] refused|\[top-of-mind\] .*failed/iu.test(row[0] as string))).toEqual([]);
     /* Every step of the journey's table was walked. */
     expect([...new Set(ledger.map((row) => row.key))]).toEqual(["first_save", "second_save", "later_save", "linking_save", "open_save", "refresh", "not_quite", "dismiss",
-      "lead_yes", "refresh_held", "principle_answer", "principle_edit", "chat_open", "chat_message", "chat_save", "exclude_save", "delete_save", "erase"]);
+      "lead_yes", "refresh_held", "principle_answer", "principle_edit", "chat_open", "chat_message", "chat_picture", "chat_save", "exclude_save", "delete_save", "erase"]);
     /* The calls each answer cost, for the record of this change: a yes or a
        no to a principle used to buy a whole reading (8 to 9 calls here). */
     expect(ledger.filter((row) => row.key === "principle_answer" || row.key === "lead_yes").map((row) => row.made.length)).toEqual([0, 0, 0]);
