@@ -88,3 +88,16 @@ question; the ones only the founder can do are at the end.
   newer one. Now thirty seconds or more away asks for the newest, and it may
   take its place in the first three seconds back. After that nothing changes
   under the reader, as before.
+
+- 2026-12-28, item 4 (WAKA leads through the whole talk), first slice. Twelve
+  invented talks of five turns were written out under the instruction as it was
+  and marked; then the causes were fixed and twelve new ones were marked. WAKA
+  turns that pass: 23 of 60, then 55 of 60. Talks where all five pass: 0 of 12,
+  then 7 of 12. **These are a stand-in's words marked by the same hand, not the
+  live model:** they compare instructions and do not say how often a real reply
+  passes. What was wrong: a short "응" was searched as a word, found none of
+  their saves, and the writer was told to ask; the fifth turn lost the first
+  message; nothing said which saves had been used; a no was argued with; a
+  goodbye had no rule. No model call was added and the rules are no longer
+  on average; a nod now also carries up to three saves it did not have. **Still to do:** the founders' marks on
+  `docs/craft/five-turn-talks.md`, and ten real talks read after it is live.

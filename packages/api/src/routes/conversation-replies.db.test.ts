@@ -180,7 +180,7 @@ it('rolls back a newly inserted missing fence when the preparation lease check f
   expect(await t.sql`SELECT profile_id FROM generation_revisions WHERE profile_id=${f.profileId}`).toHaveLength(0);expect(answer).not.toHaveBeenCalled();
   await processBackgroundJob(job);expect((await f.state()).phase).toBe('ready');expect(answer).toHaveBeenCalledOnce();
 });
-it('reads a bounded tail while preserving the exact latest eight complete messages and overflow disclosure',async()=>{
+it('reads a bounded tail while preserving the exact latest complete messages and overflow disclosure',async()=>{
   const f=await fixture(),contents=new Map<number,string>();
   for(let position=2;position<=120;position++){
     const id=randomUUID(),role=position%2?'user':'assistant';
@@ -197,7 +197,10 @@ it('reads a bounded tail while preserving the exact latest eight complete messag
   try{await processConversationReply(t.db as never,job,f.id,state.requestId,async()=>{},{embeddingClient:null});}finally{options.debug=previous;}
   expect(reads).toHaveLength(2);
   // postgres-js debug observes wire-serialized parameters, including LIMIT.
-  for(const read of reads){expect(read.query).toMatch(/order by "conversation_messages"\."position" desc limit/);expect(read.params.map(String)).toEqual([f.profileId,f.id,'9']);}
+  /* REPLACES 9 (goal item 4, 2026-12-28): ten messages and one to see that
+     there were more, so a talk of five turns is read whole. These are a
+     thousand characters each, so the same eight still fit in the bound. */
+  for(const read of reads){expect(read.query).toMatch(/order by "conversation_messages"\."position" desc limit/);expect(read.params.map(String)).toEqual([f.profileId,f.id,'11']);}
   const input=answer.mock.calls[0][0];expect(input.contextChanged).toBe(true);
   expect(input.history.map(row=>row.content)).toEqual(Array.from({length:8},(_,index)=>contents.get(114+index)));
   expect(input.history[0].content).toContain('NOT a permanent choice');expect(input.history.at(-1)?.content).toBe(latest);
@@ -311,6 +314,16 @@ it('looks up semantic context outside locks, records the selected sources and do
     await processConversationReply(t.db as never,job,f.id,state.requestId,async()=>{}, {embeddingClient:{model:EMBEDDING_2_SPACE.id,embed}});
     expect(embed).toHaveBeenCalledOnce();expect(answer).toHaveBeenCalledOnce();
   }finally{await peer.end();}
+});
+/* Goal item 4, 2026-12-28: a chat opened from a save dragged every later subject back to it. */
+it('holds a chat to what it was opened on until they move on to something the search finds nothing near',async()=>{
+  const f=await fixture(),near=await model2(f),far=[0,1,...Array<number>(766).fill(0)];
+  await t.sql`UPDATE conversations SET initial_inspiration_id=${f.sourceId} WHERE id=${f.id}`;
+  const turn=async(vector:number[])=>{const state=await f.state();await processConversationReply(t.db as never,await claim(),f.id,state.requestId,async()=>{},{embeddingClient:{model:EMBEDDING_2_SPACE.id,embed:async()=>vector}});expect((await f.state()).phase).toBe('ready');return answer.mock.calls.at(-1)![0];};
+  await f.request();expect((await turn(far)).groundingExpected).toBe(true);
+  const next=async(content:string,revision:number)=>expect((await f.post(`/${f.id}/messages`,{id:randomUUID(),content,revision,requestReply:true})).status).toBe(200);
+  await next('The bus was late and I still had to find my umbrella.',2);expect((await turn(far)).groundingExpected).toBeUndefined();
+  await next('Back to having a slow start to the day, then.',4);expect((await turn(near)).groundingExpected).toBe(true);
 });
 it('honors Stop during semantic lookup before calling the reply model',async()=>{
   const f=await fixture(),vector=[1,...Array<number>(767).fill(0)];
@@ -676,9 +689,9 @@ it('retains a Why opening beyond the history window within the existing per-kind
   expect((await measure('reply_send_with_input',()=>f.post('/'+id+'/messages',{id:randomUUID(),content:'What about that?',revision:18,requestReply:true}))).status).toBe(200);
   const job=await claim();await processBackgroundJob(job);
   const input=answer.mock.calls[0][0];
-  // The eight-row window excludes fixture assistant rows without publication
+  // The ten-row window excludes fixture assistant rows without publication
   // receipts, preserving the existing stale-evidence policy.
-  expect(input.history.map(row=>row.content)).toEqual(['Synthetic intervening turn 13','Synthetic intervening turn 15','Synthetic intervening turn 17','What about that?']);
+  expect(input.history.map(row=>row.content)).toEqual(['Synthetic intervening turn 11','Synthetic intervening turn 13','Synthetic intervening turn 15','Synthetic intervening turn 17','What about that?']);
   expect(input.contextChanged).toBe(true);
   expect(input.applicationOpening).toMatchObject({available:true,why:true,sourceNumbers:[1,2,3,4]});
   expect(input.sources.filter(row=>row.kind==='inspiration').reduce((sum,row)=>sum+row.text.length,0)).toBe(4000);

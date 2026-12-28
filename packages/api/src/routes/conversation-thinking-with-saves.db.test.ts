@@ -234,3 +234,48 @@ it('takes the next questions away with the save they were written from',async()=
   await t.sql`DELETE FROM inspirations WHERE id=${ship}`;
   expect((await f.get(`/${id}`)).conversation.messages.at(-1).nextAsks).toEqual([]);
 });
+
+/* ═══ THE WHOLE TALK (goal item 4, 2026-12-28) ═══ "정말 적극적으로 다가와야 돼." */
+const CELLO='첼로 석 달째. 연습실 가는 길이 좋다',BREAD='연습실 앞 빵집은 늦게 가면 식빵 끝을 그냥 준다',BIKE='언덕에서 자전거를 끌고 가는 할아버지';
+const standsOn=(text:string,answer:string):((input:ConversationReplyInput)=>Promise<ConversationReplyResult>)=>async input=>{const at=input.sources.findIndex(source=>source.text===text);
+  return {kind:'reply',answer,followUpQuestion:null,citations:at<0?[]:[{sourceNumber:at+1,quote:text.slice(0,8)}]};};
+async function say(f:Awaited<ReturnType<typeof person>>,id:string,content:string,revision:number){
+  expect((await f.post(`/${id}/messages`,{id:randomUUID(),content,revision,requestReply:true})).status).toBe(200);await work();
+  expect((await f.get(`/${id}/reply`)).phase).toBe('ready');return answer.mock.calls.at(-1)![0];
+}
+it('hands a nod the saves this chat has not used yet, and marks the one it has',async()=>{
+  const f=await person();await f.save(CELLO,3);await f.save(BREAD,2);await f.save(BIKE,1);const out=await f.save('메모리에서 뺀 것',0.5),late=await person();await late.save('남의 것',0.2);
+  await t.sql`UPDATE inspirations SET memory_excluded_at=now() WHERE id=${out}`;
+  answer.mockImplementation(standsOn(CELLO,'첼로보다 걷는 시간이 남은 걸지도 몰라요.'));
+  const {id}=await talk(f,'첼로 계속 배우는 게 맞나 모르겠어 요즘');
+  answer.mockImplementation(standsOn(BIKE,'안 급한 사람을 부러워한 걸지도 몰라요.'));
+  const second=await say(f,id,'응',2),texts=second.sources.map(source=>source.text);
+  expect(texts).toEqual(expect.arrayContaining([CELLO,BREAD,BIKE]));expect(texts).not.toContain('메모리에서 뺀 것');expect(texts).not.toContain('남의 것');
+  expect(second.sources.filter(source=>source.used).map(source=>source.text)).toEqual([CELLO]);
+  /* A bare no: what the refused turn stood on steps back for this turn. */
+  const third=await say(f,id,'아니',4);
+  expect(third.sources.map(source=>source.text)).not.toContain(BIKE);expect(third.sources.map(source=>source.text)).toContain(BREAD);
+});
+it('reads all five turns of a talk, the first message included',async()=>{
+  const f=await person();await f.save(SHIP);let revision=2;
+  answer.mockImplementation(async()=>({kind:'reply',answer:`Thought ${answer.mock.calls.length} about something quite different.`,followUpQuestion:null,citations:[]}));
+  const {id}=await talk(f,'The very first thing I said to you today.');
+  for(const content of ['ok','hm','sure','yeah'])  {await say(f,id,content,revision);revision+=2;}
+  const fifth=answer.mock.calls.at(-1)![0];
+  expect(fifth.history).toHaveLength(9);expect(fifth.history[0]!.content).toBe('The very first thing I said to you today.');expect(fifth.contextChanged).toBe(false);
+});
+it('lets a talk end: no question, nothing to press, and one call',async()=>{
+  const f=await person();await f.save(SHIP);await f.save(POLISH);
+  const {id}=await talk(f,'I keep polishing the landing page instead of sending it.');answer.mockClear();
+  answer.mockImplementation(async()=>({kind:'reply',answer:'Good night. What will you send tomorrow?',followUpQuestion:'Which page first?',nextAsks:['Which page can stay rough?','Who sees it first?'],citations:[]}));
+  const input=await say(f,id,'thanks, good night',2);
+  expect(input.groundingExpected).toBeUndefined();expect(answer).toHaveBeenCalledTimes(1);
+  expect((await f.get(`/${id}`)).conversation.messages.at(-1)).toMatchObject({content:'Good night.',followUpQuestion:null,nextAsks:[]});
+});
+it('gives a chat on a line home shows alone the saves that line was seen in',async()=>{
+  const f=await person(),l=await line(f),id=randomUUID();for(let n=0;n<4;n++)await f.save(`Nothing to do with it ${n}`);
+  answer.mockImplementation(async()=>({kind:'reply',answer:'Finishing is private, and releasing never is.',followUpQuestion:null,citations:[]}));
+  expect(l.binding.supports).toEqual([]);
+  expect((await f.post('',{id,opening:l.binding,firstMessage:{id:randomUUID(),content:'true',requestReply:true}})).status).toBe(200);await work();
+  expect(answer.mock.calls[0]![0].sources.map(source=>source.text)).toEqual(expect.arrayContaining([SHIP,POLISH]));
+});
