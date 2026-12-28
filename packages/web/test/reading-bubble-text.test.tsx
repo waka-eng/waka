@@ -101,16 +101,10 @@ const sheet = async () => {
   const { readFileSync } = await import('node:fs'); const { dirname, resolve } = await import('node:path'); const { fileURLToPath } = await import('node:url');
   return readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../src/styles/claims.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 };
-it('clamps a save to two lines where saves stand in a row, the same for every language; one a card is about is whole and never widens it', async () => {
-  const css = await sheet();
-  expect(css).toMatch(/\.waka-ground-save > \.jar-char-bubble-close-to-words \{\s*display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;/);
-  expect(css).toMatch(/\.waka-ground-saves > \.waka-ground-save \{[^}]*height: calc\(var\(--t-ui\) \* var\(--bubble-lh\) \* 2 \+ var\(--sp-8\) \* 2\);/);
-  expect(css, 'a language got its own clamp').not.toMatch(/:lang\([^)]*\)[^{]*waka-ground-save/);
-  /* whole: no clamp, as tall as the words */
-  expect(css).toMatch(/\.waka-ground-saves--whole > \.waka-ground-save > \.jar-char-bubble-close-to-words \{ display: block; -webkit-line-clamp: none; line-clamp: none;/);
-  /* opened in place they take the bubble's width and add none, so the sentence keeps its lines (the world moves only as far as the press asked) */
-  expect(css).toMatch(/\.jar-char-bubble \.waka-ground-saves--whole \{ width: 0; min-width: 100%;/);
-  expect(css).toMatch(/\.waka-ground-saves--whole\.waka-ground-saves \{[^}]*flex-shrink: 9999;/);
+/* REPLACED 2026-12-28 (the founder: "too much going on"): the clamps of the save
+   cards that stood under a sentence. There are none to clamp. */
+it('no stylesheet dresses a save card in a bubble', async () => {
+  expect(await sheet()).not.toMatch(/waka-ground-saves?\b/);
 });
 
 /* ═══ NOTHING IS BEHIND A LONG PRESS, A PULL OR A RIGHT CLICK ALONE (founder,

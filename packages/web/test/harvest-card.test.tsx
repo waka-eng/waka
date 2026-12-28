@@ -74,7 +74,7 @@ const button = (label: string) => {
   return found;
 };
 /* What the bubble is asking about: a pick's words, or a reading. */
-const statement = () => (world.container.querySelector(".jar-pick-slip .jar-pick-words") ?? world.container.querySelector(".jar-pick-slip .jar-pick-statement"))?.textContent ?? "";
+const statement = () => (world.container.querySelector(".jar-pick-slip .waka-ask-words")?.textContent ?? "").replace(/^“|”$/g, "");
 const leaves = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, LEAVE_MS + 30)); });
 
 async function withBasket(candidates: Array<typeof CANDIDATE>, claims: Array<typeof CLAIM> = []) {
@@ -116,8 +116,9 @@ it("asks about a picked sentence before any reading, as the person's own words, 
   /* NOT THE CLAIM CARD. Founder: type two needs "a very clear distinction". */
   expect(world.container.querySelector(".jar-pick--reading"), "a pick must not wear the reading's tone").toBeNull();
   expect(world.container.querySelector(".jar-pick .jar-pick-who"), "a second line saying who noticed is back").toBeNull();
-  expect(world.container.querySelector(".jar-pick-words .waka-ground-save")?.textContent, "the pick is not shown as a save").toContain(CANDIDATE.text);
-  expect(world.container.querySelector(".jar-pick .jar-char-bubble-reading"), "a pick is said as if it were the creature's reading").toBeNull();
+  /* 2026-12-28: no save card in the bubble (founder); what says the words are theirs is that they are quoted. */
+  expect(world.container.querySelector(".jar-pick .waka-ask-words")?.textContent, "a pick is said as if it were the creature's reading").toBe(`“${CANDIDATE.text}”`);
+  expect(world.container.querySelector(".jar-pick [data-ground-save]"), "a card is in the bubble").toBeNull();
   expect(world.container.querySelector(".jar-pick-source")?.textContent).toContain("Noticed while you worked with Claude");
 });
 

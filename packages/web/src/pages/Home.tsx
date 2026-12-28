@@ -2,7 +2,7 @@ import type {OpeningSelection} from '../lib/conversation-opening';
 import {askAhead} from '../lib/opening-ahead';
 import {chatOnSubject} from '../lib/chat-subjects';
 import { startJourney } from '../lib/journey-performance';
-import { ReadingBubbleText, BubbleFoot, type BubbleRow } from '../components/ReadingBubbleText';
+import { AskWords, ReadingBubbleText, BubbleFoot, type BubbleRow } from '../components/ReadingBubbleText';
 import { PrincipleQuestion } from '../components/PrincipleQuestion';
 import { usePrincipleCohort } from '../lib/use-principle-cohort';
 import { takeHandedToHome } from '../lib/bar-handoff';
@@ -18,7 +18,7 @@ import { LinePage, type LineContent } from '../components/LinePage';
 import { asksOrOffers, guessAsks } from '../lib/line-asks';
 import { askBeyond } from '../lib/same-thought';
 import { useNetworkGone } from '../lib/use-network-gone';
-import { GroundSaves, type GroundSaveCard } from '../components/GroundSaves';
+import type { GroundSaveCard } from '../components/GroundSaves';
 import { PublicWord } from '../components/PublicChoice';
 import { anyLit } from '../lib/lit-words';
 import { otherWords } from '../lib/other-words';
@@ -1307,9 +1307,6 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      it stays here — putting it in the URL would make "I was about to make
      something" a page you could link to and come back to. */
   /** The picker the dock's making-slot opens while a note is being written. */
-  /** Which saves the archive is showing, when it was opened by asking a
-      claim where it came from. Cleared by its own control and by leaving. */
-  const [savesFocus, setSavesFocus] = useState<{ label: string; ids: readonly string[] } | null>(null);
   /* The box's own measured height, kept across frames so the layout pass can
      place the box before it has re-measured it this frame. `MOUTH_H` is the
      first-paint fallback and nothing more. */
@@ -5426,7 +5423,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
     }
     /* EVERY OTHER "<" GOES HOME: a chat, Past chats, Inspirations (founder,
        2026-11-12: "regardless how many times you do that the back button
-       should always go back to home"). */
+       should always go back to home"), except a sentence pressed on Principles. */
+    if (viewNavigationRef.current.closeLineToPrinciples()) return;
     closePage();
   };
   backPageRef.current = backPage;
@@ -5913,7 +5911,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         pastedSave.current = null;
         if (!lead) pollHunch(hunchRef.current?.id ?? null);
       },
-      onSaves: () => { setSavesFocus(null); openOverHome('saves'); },
+      onSaves: () => openOverHome('saves'),
     } : undefined,
   };
   /* The reading or the hunch arriving is what the bubble was waiting for. */
@@ -7146,26 +7144,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
       setHarvestWhy({ candidate, busy: false, failed: true });
     }
   }, []);
-
-  /**
-   * DIVE INTO A CLAIM. Founder, 2026-10-15: "user should be able to click on
-   * the card to dive deeper." Deeper is the saves the sentence stands on, and
-   * a list of saves has one home: the saves sheet, here showing only those
-   * (`savesFocus`), each as a save is shown there, a press opening it.
-   *
-   * IT WAS A ROOM OF ITS OWN (`.jar-prov-room`), and the founder's word for
-   * it on 2026-12-27 was "this design is ugly": a panel as wide as the
-   * window over the card, the sentence repeated larger than anywhere else, a
-   * "From" label under a title that had said so, and, where the person's
-   * save should have stood, the working note the reading pass wrote about
-   * it (`signal_evidence.reason`), in the third person. A save is shown as
-   * itself; that note is not the person's and is not shown to them.
-   */
-  const openClaimSaves = useCallback((claim: ApiClaim) => {
-    if (!claim.from?.length) return;
-    setSavesFocus({ label: t(locale, "worldWhereThisCameFrom"), ids: claim.from.map((row) => row.id) });
-    openOverHome('saves');
-  }, [locale]);
 
   /** The verdict's receipt, shown briefly under the answered statement. */
   const [verdictReceipt, setVerdictReceipt] = useState<{ id: string; text: string } | null>(
@@ -8507,25 +8485,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const picture = leadPicture(row.attachments);
     return { photoId: picture?.id ?? null, words: picture?.line ?? (picture ? '' : row.attachments[0]?.label ?? '') };
   };
-  /* ═══ A READING IN A SITTING RESTS ON SAVES THE SAME WAY (2026-12-27) ═══
-     The sentence is asked as "Is this you?" is asked over a principle: in
-     the bubble, with the two or three saves it stands on under it as saves
-     (`GroundSaves`), a press on one opening it. Not a second design, and
-     not a list to go and open. A save with no words is its picture or what
-     a link calls itself, and is left out when neither is known; a save
-     whose words are the sentence adds nothing. When it stands on more than
-     are shown, a press on the bubble opens them all on the saves sheet. */
-  const CLAIM_GROUNDS_SHOWN = 3;
-  const sittingClaim = claimQueue[0] ?? null;
-  const claimGrounds: GroundSaveCard[] = (sittingClaim?.from ?? []).flatMap(row => {
-    const words = row.preview.split('\n')[0]!.trim();
-    const known = words ? null : principleSaveCard(row.id);
-    const card = { id: row.id, words: words || known?.words || '', photoId: known?.photoId ?? null };
-    if (!card.words && !card.photoId) return [];
-    if (card.words && card.words === sittingClaim!.statement.trim()) return [];
-    return [card];
-  }).slice(0, CLAIM_GROUNDS_SHOWN);
-  const claimHasMore = (sittingClaim?.from?.length ?? 0) > claimGrounds.length;
   /* ═══ A HELD PRINCIPLE, OPENED WHERE IT STANDS (2026-12-28) ═══════════
      What the Principles page draws inside a card: the sentence as a field
      while it is being corrected, and what is under an open one. A press on
@@ -8739,6 +8698,18 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const guessLine = (guess: ApiHunch): LineContent => ({ id: guess.id, line: guess.body, saves: inOrder(hunchGrounds),
     ask: offline ? undefined : hunchChat ? goOn(hunchChat) : guessAsks(guess.body) ? { label: say('worldLineAnswer'), run: () => chatOnHunch(guess) } : askUnder(guess.body, guess.asks, next => chatOnHunch(guess, next)),
     acts: offline ? [] : [{ icon: 'bubble', label: say('worldReadingNotQuite'), run: backHomeTo(() => setHunchStep({ phase: 'asking', old: guess.body })) }] });
+  /* ═══ A SENTENCE STILL ASKED, AND WHAT IT CAME FROM (founder, 2026-12-28) ═══
+     "Is this you?" and a reading in a sitting: the bubble asks and is answered,
+     and this is only what it stands on, so it asks nothing and has no acts. A
+     save with no words is its picture or what a link calls itself, and is left
+     out when neither is known; one whose words are the sentence adds nothing. */
+  const askedLine = (pr: ApiPrinciple): LineContent => ({ id: pr.id, line: pr.statement, saves: inOrder(principleSaves(pr, principleSaveCard)) });
+  const claimLine = (claim: ApiClaim): LineContent => ({ id: claim.id, line: claim.statement, saves: inOrder((claim.from ?? []).flatMap(row => {
+    const known = principleSaveCard(row.id), words = row.preview.trim() || known?.words || '', at = inspirations?.find(item => item.id === row.id)?.capturedMs;
+    return (words || known?.photoId) && words !== claim.statement.trim() ? [{ id: row.id, words, photoId: known?.photoId ?? null, savedAt: at ? new Date(at).toISOString() : null }] : [];
+  })) });
+  /** The press on a sentence that is asked; none when nothing it stands on can be shown. */
+  const pageFrom = (page: LineContent) => page.saves.length ? () => openLine(page) : undefined;
   const keptLine = (): LineContent | null => {
     if (!keptLink || !visibleInspiration || !keptReaction) return null;
     const id = visibleInspiration.id, own = visibleInspiration.own.trim(), words = keptLink.own ?? own, said = keptReaction;
@@ -8777,6 +8748,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (entry) { openedEntry.current = entry; return entryLine(entry); }
     const held = principles.find(row => row.id === lineAsked);
     if (held) return principleLine(held);
+    const asked = askedPrinciples.find(row => row.id === lineAsked), claim = claimQueue.find(row => row.id === lineAsked);
+    if (asked) return askedLine(asked);
+    if (claim) return claimLine(claim);
     /* The guess as it stands now: a chat begun on it is gone on with, not begun again. */
     if (hunch?.id === lineAsked) return guessLine(hunch);
     /* No longer what home says: still read, and no longer corrected. */
@@ -8789,7 +8763,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      and are gone with the page they were said on: home at once. So is any
      other once everything that could name it has been read. */
   const lineLost = Boolean(lineAsked) && !linePage && phase === 'ready';
-  const lineGone = lineLost && (inspirations?.some(row => row.id === lineAsked) || notes !== null && Boolean(principlesRead) && (Boolean(lead) || hunchAsked || !hunchProfile));
+  const lineGone = lineLost && (inspirations?.some(row => row.id === lineAsked) || notes !== null && Boolean(principlesRead) && queueLoaded && (Boolean(lead) || hunchAsked || !hunchProfile));
   useEffect(() => {
     if (!lineLost) return;
     if (lineGone) { viewNavigationRef.current.closeToHome(); return; }
@@ -8870,17 +8844,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
      search and Deleted. The sheet's patterns went to Principles. */
   /* ═══ ONE CARD, HOWEVER IT IS OPENED (founder, 2026-11-30) ═══ It was a
      sheet pulled up from the handle; on a desk that "looks a little weird",
-     so the handle, a reading's saves and Trash all open the same days card
+     so the handle and Trash all open the same days card
      over the dimmed home, growing out of whatever was pressed
      (`SavesOverlay`). */
   const savesOpen = viewNavigation.view?.open === 'saves';
-  /* A READING'S SAVES ARE A LOOK, NOT A FILTER THAT STAYS (founder,
-     2026-11-27: opened from "9 inspirations" it still said "From 2
-     inspirations"). Closing the sheet ends the look, however it reopens. */
-  useEffect(() => { if (!savesOpen) setSavesFocus(null); }, [savesOpen]);
   const openSheet = useCallback(() => { raiseSheet(() => openOverHome('saves'), '.waka-days-card'); feel('light'); }, [openOverHome]);
-  /* The bar's count always opens every save, whatever look was left set. */
-  const openAllSaves = useCallback(() => { setSavesFocus(null); openSheet(); }, [openSheet]);
 
   /* ═══ THE NOTE BAR'S PARTS (design E3, Writing, PhotoNote) ═══════════════
      They stood in the dock's middle group; the notepad draws them now, in a
@@ -10678,7 +10646,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
             /* "IS THIS YOU?", in the reading's place (see `principleAsks`). */
             <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
               <span className="jar-char-bubble-body">
-                <PrincipleQuestion key={askedPrinciple.id} row={askedPrinciple} locale={locale} profileId={askingProfileId} variant="bubble" onAnswered={reloadPrinciples} />
+                <PrincipleQuestion key={askedPrinciple.id} row={askedPrinciple} locale={locale} profileId={askingProfileId} variant="bubble" onAnswered={reloadPrinciples} onFrom={pageFrom(askedLine(askedPrinciple))} />
               </span>
             </div>
           ) : null}
@@ -10797,10 +10765,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
                  (The "Say what's true" receipt after a no went too.) */
               later={sittingLater}
               /* A PRESS GOES DEEPER (founder, 2026-10-15: "user should be
-                 able to click on the card to dive deeper") only when the
-                 sentence stands on more saves than stand under it here:
-                 then all of them, on the saves sheet. */
-              onOpen={claimHasMore ? () => openClaimSaves(claimQueue[0]!) : undefined}
+                 able to click on the card to dive deeper"): the page of what
+                 it stands on, all of it. */
+              onOpen={pageFrom(claimLine(claimQueue[0]))}
               onAnswer={(answer) => {
                 const claim = claimQueue[0]!;
                 /* Keep is `true`, not is `not_true`, filed now — a judgement
@@ -10847,11 +10814,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                   {formatMessage(locale, "worldClaimAskedAgain", { month: monthTag(Date.parse(claimQueue[0].askedAgain.lastAnsweredAt), locale) })}
                 </span>
               ) : null}
-              <span className="jar-char-bubble-reading waka-ask-words jar-pick-statement">{claimQueue[0].statement}</span>
-              {/* THE SAVES IT STANDS ON, AS SAVES, as under a principle's
-                  question (`PrincipleQuestion`). STRIPPED (2026-12-27): the
-                  "From what you saved" line and the list it opened. */}
-              <GroundSaves saves={claimGrounds} locale={locale} onOpen={openGroundSave} />
+              <AskWords text={claimQueue[0].statement} locale={locale} from={pageFrom(claimLine(claimQueue[0]))} />
             </ClaimSlip>
           ) : null}
           {/* ═══ LATER: THE WAY OUT OF A SITTING (founder, 2026-11-29,
@@ -12871,8 +12834,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
              inspirations caret clickable if at least 1 exists. dont show it
              if 0"), and none while the count is still unknown, so it never
              flashes in and out. */
-          pull={savesOpen ? undefined : standingAsAgent ? { onOpen: openAllSaves }
-            : !inspirations || inspirations.length + fieldBeyond === 0 ? undefined : { onOpen: openAllSaves }}
+          pull={savesOpen ? undefined : standingAsAgent ? { onOpen: openSheet }
+            : !inspirations || inspirations.length + fieldBeyond === 0 ? undefined : { onOpen: openSheet }}
         />
       ) : null}
       {/* THE DAY ONE ASK'S TWO PICKERS, mounted with the page rather than
@@ -12993,14 +12956,13 @@ const RETRY_READ_LIMIT_MS = 20_000;
         cohort={cohort.seat && storageScope && conversationScope.profileId === storageScope.profileId ? { seat: cohort.seat, scope: storageScope } : undefined}
         note={viewNavigation.view.note}
         onNoteAddress={noteAddressChanged}
-        key={`${conversationScope.accountId}:${conversationScope.profileId}:saves:${savesFocus?.ids.join(',') ?? ''}`}
-        viewState={savesFocus ? undefined : listViews.inspirations}
+        key={`${conversationScope.accountId}:${conversationScope.profileId}:saves`}
+        viewState={listViews.inspirations}
         /* Your own name is not said on your own pages (audit, 2026-11-26:
            "look · Nov 26" read as a status); an agent's pages say whose. */
         scope={conversationScope} ownerName={conversationProfile.type === 'human' ? undefined : conversationProfile.name}
         locale={locale} profileId={conversationScope.profileId}
         title={say('worldMenuField')}
-        focus={savesFocus} onClearFocus={() => setSavesFocus(null)}
         onNewSave={conversationProfile.type === 'human' ? startNewInspiration : undefined}
         /* THINK IN PICTURES (2026-12-28): what an inspiration's drawing shows
            opens (`openDrawn`), and the question under it begins a chat on
@@ -13031,7 +12993,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         /* Always the plain act here (audit, 2026-11-26: "Continue draft" on
            Principles read like a bug); the notepad still opens on the draft. */
         newSaveLabel={say('worldDockSaves')}
-        onAnswered={reloadPrinciples} onOpenSave={openPrincipleSave} saveCard={principleSaveCard}
+        onAnswered={reloadPrinciples} askedFrom={row => pageFrom(askedLine(row))}
         onClose={closePage} gesture={principlesCrossing || openPrinciple ? null : viewNavigation.href}
         /* Its page is over this one: "<" there comes back here. */
         openId={pick} latest={principlesRead ? principleRows : null}

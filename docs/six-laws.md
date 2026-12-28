@@ -3717,6 +3717,24 @@ for: a wait says what is running, or nothing. A phone's own back skipped the lis
 threw away typed words: it is the same "<" everywhere, and typed words are asked about.
 Held by `home-line-held`, `surface-header`, `kept-bubble` and `hunch-bubble`.
 
+**2026-12-28, "Is this you?" asks, and nothing else.** The founder's words are the entry's
+above, "home says one thing": what a thought came from "should open up a page just to show
+it", and "I feel like it's too much going on". **Law 7: that ruling reached the lines home
+says and stopped before the ones it asks.** A question on Principles and a reading in a
+sitting still had up to three save cards under the sentence, a pick and an inspiration
+asked about again were each a card, and the same question on home had no way at all to
+what it came from. The bubble is the sentence and its answers now, everywhere it asks.
+The sentence is the way to its saves: it wears the small "›" the statements on Principles
+wear, says to a screen reader where it goes, and opens the page every line opens
+(`LinePage`), which asks nothing, since the bubble is still waiting under it; "<" is back
+at the same question, on home, on Principles and in the sitting. An inspiration asked
+about again is said over the question in quieter ink, with no box (`OwnSave`, the pair's
+own drawing). While they write their own words the field asks, so the label goes: one
+question at a time. REPLACES `GroundSaves`, the three cards under a sitting's sentence
+(2026-12-27), and the saves list narrowed to one reading, which was a second page for the
+same thing. Held by `principle-question-home`, `claim-correction` and `home-line-alone`,
+which fails on a save drawn in any bubble that asks.
+
 **2026-12-28, a principle was the one line that asked back.** Of what was already said of a
 line and a save, "이걸로 대화하기는 너무 내가 추구하는거랑 왜 다른지 너도 알지?~", and of every
 surface, "모든 곳에서 사용자에게 떠넘기기보단 …". **Law 12, on the surface it had not reached.**

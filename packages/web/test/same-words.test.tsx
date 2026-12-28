@@ -6,7 +6,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { GroundSaves, type GroundSaveCard } from '../src/components/GroundSaves';
+import type { GroundSaveCard } from '../src/components/GroundSaves';
 import { LinePage } from '../src/components/LinePage';
 import type { CloseSave, SaveReaction } from '../src/lib/api';
 import { savedMoment, wroteThen } from '../src/lib/kept-bubble';
@@ -35,8 +35,8 @@ describe('the same words are said once', () => {
     expect(eachOnce([{ id: 1, words: SEA }, { id: 2, words: SEA }, { id: 3, words: SEA, photoId: 'p' }, { id: 4, words: '', photoId: 'q' }, { id: 5, words: '', photoId: 'r' }]).map(row => row.id)).toEqual([1, 3, 4, 5]);
   });
 
-  it.each([['in the bubble', GroundSaves], ['on the line’s page', Page]] as const)('stands once %s', (_, Cards) => {
-    const view = draw(<Cards locale="ko-KR" saves={[{ id: 'a', words: SEA }, { id: 'b', words: SEA }, { id: 'c', words: '다른 말' }]} />);
+  it('stands once on the line’s page', () => {
+    const view = draw(<Page locale="ko-KR" saves={[{ id: 'a', words: SEA }, { id: 'b', words: SEA }, { id: 'c', words: '다른 말' }]} />);
     expect([...view.querySelectorAll('[data-ground-save]')].map(card => card.getAttribute('data-ground-save'))).toEqual(['a', 'c']);
   });
 });

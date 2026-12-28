@@ -60,6 +60,19 @@ export function ReadingBubbleText({ text, locale, row, page, onWhole }: {
   </>;
 }
 
+/**
+ * A sentence about the person that waits for their answer ("Is this you?",
+ * `PrincipleQuestion`; a reading in a sitting, `ClaimSlip`). The answers are the
+ * bubble's foot, so the sentence itself is the way to what it came from, and it
+ * wears the mark a statement on Principles has: pressed, it opens its page.
+ */
+export function AskWords({ text, locale, from }: { text: string; locale: SupportedLocale; from?: () => void }) {
+  const words = 'jar-char-bubble-reading waka-ask-words';
+  return from
+    ? <button type="button" className={`${words} waka-ask-from`} data-opens="" lang={textLang(text)} aria-label={`${text} ${t(locale, 'worldLineOpens')}`} onClick={from}>{text}</button>
+    : <span className={words} lang={textLang(text)}>{text}</span>;
+}
+
 /** The bubble's one row. */
 export const BubbleFoot = ({ row }: { row: BubbleRow }) => <span className="jar-char-bubble-acts">
   <button type="button" className="jar-char-bubble-act" lang={row.chat ? textLang(row.label) : undefined} data-invites={row.chat ? 'chat' : undefined} disabled={row.disabled} onClick={row.run}>{row.label}</button>

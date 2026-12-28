@@ -129,8 +129,9 @@ describe("the first principle, found and not yet answered (the founder's screens
       expect(asked.querySelector(".jar-char-bubble-of")?.textContent).toBe(locale === "ko-KR" ? "맞는 것 같아요?" : "Is this you?");
       expect(times(STATEMENT)).toBe(1);
       expect(order()).toEqual(["bubble", "creature"]);
-      /* What it stands on: the person's save, as the shared save card; never the statement, never the machine's note. */
-      expect([...asked.querySelectorAll(".waka-ground-save")].map(node => node.textContent)).toEqual([SAVE]);
+      /* What it stands on is a press away, on its own page (2026-12-28; it stood here as a card): no save, no statement twice, never the machine's note. */
+      expect(asked.querySelector("[data-ground-save], img")).toBeNull();
+      expect(host.textContent).not.toContain(SAVE);
       expect(host.textContent).not.toContain(MACHINE);
       localStorage.clear(); principleVisitOpened();
       await act(async () => root.unmount()); root = createRoot(host);

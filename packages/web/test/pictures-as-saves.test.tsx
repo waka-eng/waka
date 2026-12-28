@@ -9,7 +9,7 @@
  *      alone and nothing is said about it. The original downloads from ⋯.
  *   3. Inspirations rows lead with the picture and its first read line; a
  *      wordless picture is the picture and the date, never a scene.
- *   4. "From N inspirations" opens these same rows (it is this list, focused).
+ *   (4, a sentence's own inspirations, is its page now: `line-page.test.tsx`.)
  *   (2, the trim, is `picture-trim.test.ts`.)
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): `lib/data` (the list and the detail
@@ -71,8 +71,8 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); document.body.innerHTML = ''; });
 
-async function renderList(focus?: { label: string; ids: string[] }) {
-  await act(async () => root.render(<Archive locale="en-US" title="Inspirations" onBack={vi.fn()} focus={focus} onClearFocus={vi.fn()} />));
+async function renderList() {
+  await act(async () => root.render(<Archive locale="en-US" title="Inspirations" onBack={vi.fn()} />));
   for (let turn = 0; turn < 12 && !host.querySelector('.waka-list-row'); turn += 1) await act(async () => { await Promise.resolve(); });
 }
 const rowOf = (text: string) => [...host.querySelectorAll<HTMLButtonElement>('.waka-list-row')].find(node => (node.textContent ?? '').includes(text))!;
@@ -110,16 +110,6 @@ describe('Inspirations rows, led by pictures', () => {
     expect(button.querySelector('.waka-list-lead')?.textContent).toBe('Changed my desk around and the week felt new');
     expect(host.querySelector('.waka-days-saves')?.tagName).toBe('UL');
     expect(host.querySelector('[class*="grid"]')).toBeNull();
-  });
-
-  it('shows a reading\'s "From N inspirations" sources as these same rows', async () => {
-    await renderList({ label: 'From your inspirations', ids: ['save-read', 'save-bare'] });
-    const rows = [...host.querySelectorAll('.waka-list-row')];
-    expect(rows).toHaveLength(2);
-    expect(rows.every(node => node.querySelector('.waka-list-photo'))).toBe(true);
-    const leads = rows.map(node => node.querySelector('.waka-list-lead')?.textContent ?? null);
-    expect(leads).toContain('The smaller step');
-    expect(leads, 'the wordless one leads with nothing').toContain(null);
   });
 });
 

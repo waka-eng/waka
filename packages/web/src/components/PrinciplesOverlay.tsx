@@ -18,8 +18,6 @@ import { monthTag } from "../lib/words";
 import { useOptionalAuth } from "../lib/auth-context";
 import { BreathWords } from "./BreathWords";
 import { PrincipleQuestion } from "./PrincipleQuestion";
-import { principleSaves } from "./PrincipleEvidence";
-import type { GroundSaveCard } from "./GroundSaves";
 import { heldPrinciples, principleQuestion, principleVisitVersion, subscribePrincipleVisit } from "../lib/principle-question";
 import { CREATURE_PRESENT } from "../character/sizes";
 
@@ -43,11 +41,9 @@ const PULL_HOME = 56;
  */
 const MAX_HELD = 3;
 
-export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own", onClose, onOpen, onShare, onNewSave, newSaveLabel, crossing = null, onCrossed, gesture = null, onAnswered, onOpenSave, saveCard, openId = null, latest = null }: {
-  /** A save the asked sentence stands on was pressed: open that save. */
-  onOpenSave?: (inspirationId: string) => void;
-  /** What a save with no words of its own is drawn as (its picture, a link's title). */
-  saveCard?: (inspirationId: string) => Pick<GroundSaveCard, "words" | "photoId"> | null;
+export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own", onClose, onOpen, onShare, onNewSave, newSaveLabel, crossing = null, onCrossed, gesture = null, onAnswered, askedFrom, openId = null, latest = null }: {
+  /** The press that opens where the asked sentence came from, when that can be shown. */
+  askedFrom?: (asked: ApiPrinciple) => (() => void) | undefined;
   /** "Is this you?" was answered here: home holds the same question and must read again. */
   onAnswered?: () => void | Promise<void>;
   locale: SupportedLocale;
@@ -277,7 +273,6 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
       </div>
     </div>
   );
-  const askedSaves = asked ? principleSaves(asked, saveCard) : [];
   return (
     <div data-under={open ? "" : undefined} className={`waka-page waka-page--timeless${walking && walk ? ` waka-page--crossing waka-page--crossing-${walk.going}` : ""}${lightIn ? " waka-page--crossed" : ""}`}>
       {/* TIME PASSING, ONCE, AS YOU ARRIVE — see `TimelessSky`. While the
@@ -401,7 +396,7 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
               {asked ? (
                 <div className="jar-char-bubble-body waka-ground-bubble waka-held-asks">
                   <PrincipleQuestion key={asked.id} row={asked} locale={locale} profileId={profileId} variant="bubble"
-                    saves={askedSaves} onOpenSave={askedSaves.every(save => !save.id.startsWith("words:")) ? onOpenSave : undefined}
+                    onFrom={askedFrom?.(asked)}
                     onAnswered={async () => { await Promise.all([load(true), onAnswered?.()]); }} />
                 </div>
               ) : arriving && rows.length > 0 ? (
