@@ -66,6 +66,38 @@ says nothing about how good the lines are; January 10 does.
 | The last 5 minutes | Say "keep one thing". This is when everyone saves at once. | Watch Discord. |
 | Each evening | Start one round of meetings in the console. | Read the day's fault codes (below). |
 
+## After each talk: what the speaker was saying
+
+In the console, under the talk, open **이 강연의 녹음이나 받아쓴 글** (*Recording or
+transcript of this talk*). One field takes either. A transcript is quicker, keeps
+no sound, and costs nothing to match.
+
+1. Write down the time the recorder was started, to the second. Everything is
+   placed by it.
+2. Get a file **with times in it**. From Tiro, that is its command line tool:
+   `tiro notes transcript <note> --format md --output talk.md` (or
+   `--format json`), with times left on. **Tiro's app exports PDF and Word, and
+   neither can be read here.** `.srt`, `.vtt`, and a `.txt` whose lines start
+   with a time also work. With none of these, send the sound.
+3. Choose the file. If it says it has no times, nothing was sent.
+4. Check the time. For most files it is when the recorder was started. When the
+   label says *The first words were said at*, the file brought its own clock and
+   filled it in: compare it with the schedule.
+5. Tick that the speaker agreed, only if they did, and send.
+6. **Check one.** Mark a line on your own phone during the talk; afterwards the
+   words beside it should be the ones you heard. If they are early or late, take
+   it down and send it again with the right time.
+
+Send it within a week of the talk: a phone holds a mark for up to seven days,
+and WAKA holds the transcript for seven days after it is sent. **Taking it down**
+removes the transcript and every quote made from it, at once, even with the
+cohort off. Speaker names are removed before anything is sent, but a name *said
+aloud* in a question is part of the words. If a talk's questions were private,
+delete that part of the file first.
+
+Try step 2 with a two-minute test recording before January 10. No real Tiro file
+has been read by WAKA yet.
+
 ## What an alert means
 
 All of these arrive in Discord as *ApplicationFault*. The `code` field in the
