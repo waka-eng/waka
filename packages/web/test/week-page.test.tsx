@@ -108,9 +108,9 @@ it('ONE PAGE, NO TABS: what the creature says, the cohort under it, and home\'s 
   expect(host.querySelector('[data-place], [role="tab"], [role="tablist"]')).toBeNull();
   expect($('[data-week-said]')).not.toBeNull();
   expect($('[data-cohort-place]')).not.toBeNull();
-  /* said first, the cohort after it, the bar last */
+  /* during a talk the talk is first and WAKA stands in it, after the note (2026-12-28); the bar last */
   const order = [...host.querySelectorAll('[data-week-said], [data-cohort-place], .waka-home-bar')].map((el) => (el as HTMLElement).dataset.weekSaid !== undefined ? 'said' : (el as HTMLElement).dataset.cohortPlace !== undefined ? 'cohort' : 'bar');
-  expect(order).toEqual(['said', 'cohort', 'bar']);
+  expect(order).toEqual(['cohort', 'said', 'bar']);
   /* its own composer is gone: no field to save from, no Save, no camera */
   expect(host.querySelector('.waka-phone-week-field, [data-act="save"], input[capture]')).toBeNull();
   /* the one bar: the pill and its doors, and the left circle is the way back */
@@ -165,22 +165,27 @@ it('during a talk that talk is open, with its note and the cohort choice off; be
   await write('작은 팀이 더 빨리 배운다');
   expect($('[data-act="mark"]')?.textContent).toBe('이 줄 저장');
   expect($('[data-act="mark"]')?.nextElementSibling?.getAttribute('data-act')).toBe('in-cohort');
-  expect($('[data-act="in-cohort"]')?.getAttribute('aria-pressed')).toBe('false');
+  expect($('[data-act="in-cohort"]')?.textContent).toBe('비공개');
   await act(async () => root.unmount()); root = createRoot(host);
   (globalThis as { run?: number }).run! += 1;
   vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-01-24T08:00:00+09:00'));
   await open();
   expect($('[data-note]')).toBeNull();
+  /* nothing to write in: what WAKA says is first */
+  expect($('[data-cohort-place]')?.firstElementChild?.hasAttribute('data-week-said')).toBe(true);
 });
 
 it('the cohort choice in a talk\'s note is one line\'s: saving that line puts it back to off', async () => {
   await open();
   await write('small teams learn faster');
-  const pressed = () => $('[data-moment="m-1"] [data-act="in-cohort"]')?.getAttribute('aria-pressed');
+  const pressed = () => $('[data-moment="m-1"] [data-act="in-cohort"]')?.textContent;
   await click('[data-moment="m-1"] [data-act="in-cohort"]');
-  expect(pressed()).toBe('true');
+  /* the first time, it says who public is and asks; nothing changes until the yes */
+  expect([pressed(), $('[data-public-ask] p')?.textContent]).toEqual(['비공개', '공개하면 같은 프로그램 사람들과 운영진이 내 이름과 함께 봐요. 그 밖에는 아무도 못 봐요.']);
+  await click('[data-act="public-yes"]');
+  expect(pressed()).toBe('공개');
   await click('[data-moment="m-1"] [data-act="mark"]'); await settle();
-  expect(pressed()).toBe('false');
+  expect(pressed()).toBe('비공개');
 });
 
 /* 2026-12-28 (Law 4): a saved line was lit in the note and printed again
@@ -197,7 +202,7 @@ it('a line lit in the note is not said again under it, unless there is something
 it('leaving the cohort is on this page: two presses, and the seat is forgotten', async () => {
   await open();
   expect(seatSeen(scope())?.id).toBe('cohort-1');
-  expect($('[data-act="leave"]')?.textContent).toBe('기수 나가기');
+  expect($('[data-act="leave"]')?.textContent).toBe('프로그램 나가기');
   await click('[data-act="leave"]');
   expect(net.left).toEqual([]);
   await click('[data-act="leave"]'); await settle();
@@ -257,10 +262,17 @@ it('a save under a line opens, and its one way back is this page on that line', 
     <MemoryRouter initialEntries={['/week']}><Probe /><Routes><Route path="/week" element={<Week />} /><Route path="/" element={<p>home</p>} /></Routes></MemoryRouter>,
   ));
   await settle();
-  await click('[data-reading-saves] [data-ground-save="save-1"]');
+  await click('.waka-week-says [data-act="from"]');
+  expect(here).toBe('/week');
+  await act(async () => document.querySelector<HTMLButtonElement>('.waka-over--line [data-ground-save="save-1"]')!.click()); await settle();
   expect(here).toBe('/?open=saves&note=save-1');
   expect(over, 'the save forgot where it was pressed').toBe('/week');
   await act(async () => go(-1)); await settle();
+  /* the page it was pressed on, and then the week, on that line */
+  expect(here).toBe('/week');
+  expect(document.querySelector('.waka-over--line .waka-line-said')?.textContent).toBe('오늘은 small teams 쪽에 두 번 멈췄어요');
+  await act(async () => document.querySelector<HTMLButtonElement>('.waka-over--line .waka-back')!.click()); await settle();
+  expect(document.querySelector('.waka-over--line')).toBeNull();
   expect(here).toBe('/week');
   expect($('[data-week-said="tonight"]')).not.toBeNull();
 });

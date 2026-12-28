@@ -84,12 +84,12 @@ export default function Week() {
     navigate("/");
   }, [navigate]);
   /* A SAVE A LINE RESTS ON OPENS, AND ITS ONE WAY BACK IS THIS PAGE, on the
-     line it was pressed on (`noteOver`, `lib/use-view-navigation`). */
-  const here = useLocation();
+     line it was pressed on, its page still open (`noteOver`, `lib/use-view-navigation`). */
+  const week = useLocation().state as { line?: string; from?: boolean } | null;
   const openSave = useCallback((note: string, line: string) => {
     if (!scope) return;
     carryToSave(note, () => {
-      navigate("/week", { replace: true, state: { line } });
+      navigate("/week", { replace: true, state: { line, from: true } });
       navigate(viewHref({ ...EMPTY_VIEW, open: "saves", note }), { state: { wakaView: { scope: `${scope.accountId}:${scope.profileId}`, query: "", noteOver: "/week" } } });
     });
   }, [navigate, scope]);
@@ -111,9 +111,9 @@ export default function Week() {
     <main className="waka-cohort-week" lang={locale === "ko-KR" ? "ko" : "en"} data-week>
       <h1 className="sr-only">{say("weekPlaceCohort")}</h1>
       <div className="waka-week-column">
-        <WeekSaid cohortId={seat.id} profileId={scope.profileId} locale={locale} onOpenSave={openSave}
-          first={(here.state as { line?: string } | null)?.line} />
         <CohortPlace scope={scope} cohortId={seat.id} moments={seat.moments} timezone={seat.timezone} locale={locale}
+          said={<WeekSaid cohortId={seat.id} profileId={scope.profileId} locale={locale} onOpenSave={openSave}
+            first={week?.line} from={Boolean(week?.from)} onFrom={(line) => navigate("/week", { state: { line, from: true } })} onBack={() => navigate(-1)} />}
           onLeft={() => { forgetCohortPlacements(scope, seat.id); forgetCohortMembership(); forgetSeat(scope); setSeat({ kind: "away" }); }} />
       </div>
       <HomeBar locale={locale}

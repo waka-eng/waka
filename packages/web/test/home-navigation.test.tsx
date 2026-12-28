@@ -465,27 +465,28 @@ it('an open principle can be put in the cohort after a yes asked in place, and t
   cohortState.cohorts=[{id:'cohort-1',name:'SNUTI',timezone:'Asia/Seoul',role:'member'}];cohortState.read={mine:[],shared:[{profileId:'someone',name:'Ben 벤',hue:20,statement:'Their sentence.',chosenOver:null}]};
   world=await mountWorld(FACTS,{routerTools:<RouterTools/>});await settle();await navigate('/principles/principle-one');await settle();
   const word=(which:string)=>world.container.querySelector<HTMLButtonElement>(`[data-principle-cohort="${which}"]`);
-  const PUT='Share with your cohort',OUT='Stop sharing';
-  /* it is behind the ⋯ with every other act: the page itself asks one thing */
-  expect(await menuSays()).toEqual(['Edit',PUT,'Not my principle']);
+  /* 2026-12-28: it says what is so, Private or Public, as everywhere (`PublicChoice`) */
+  expect(word('in')?.textContent).toBe('Private');
+  /* the menu and the one ask are unchanged: the word is not one more thing in them */
+  expect(await menuSays()).toEqual(['Edit','Not my principle']);
   expect([...principlePage()!.querySelectorAll('.waka-line-asks button')].map(button=>button.textContent)).toEqual(['Talk about this']);
-  await choose(PUT);
+  await act(async()=>word('in')!.click());
   expect(putPrincipleInCohort,'it went in before the yes').not.toHaveBeenCalled();
   expect(world.container.querySelector('[data-principle-cohort-ask]')?.textContent).toBe('Classmates who shared one too will see this sentence, what it wins over, and your name. Nothing else.');
   /* asked where the question stood, and nothing else is asked with it */
-  expect([...principlePage()!.querySelectorAll('.waka-line-asks button')].map(button=>button.textContent)).toEqual(['Cancel','Share']);
+  expect([...principlePage()!.querySelectorAll('.waka-line-asks button')].map(button=>button.textContent)).toEqual(['Cancel','Make it public']);
   /* Cancel is a no: nothing is sent */
   await act(async()=>inPage('Cancel')!.click());
-  expect(putPrincipleInCohort).not.toHaveBeenCalled();expect(world.container.querySelector('[data-principle-cohort-ask]')).toBeNull();expect(await menuSays()).toContain(PUT);
+  expect(putPrincipleInCohort).not.toHaveBeenCalled();expect(world.container.querySelector('[data-principle-cohort-ask]')).toBeNull();expect(word('in')).not.toBeNull();
   /* the yes: this sentence's revision, in the language it was read in */
-  await choose(PUT);await act(async()=>word('yes')!.click());await settle();
+  await act(async()=>word('in')!.click());await act(async()=>word('yes')!.click());await settle();
   expect(putPrincipleInCohort).toHaveBeenCalledWith('cohort-1','principle-one','4','en-US');
-  expect(await menuSays()).toEqual(['Edit',OUT,'Not my principle']);
+  expect(word('out')?.textContent).toBe('Public');expect(word('in')).toBeNull();
   /* nothing of anyone else's, and no numeral, is drawn here */
   expect(principlePage()!.textContent).not.toMatch(/Their sentence|Ben|\d/);
-  await choose(OUT);
+  await act(async()=>word('out')!.click());await settle();
   expect(takePrincipleOutOfCohort).toHaveBeenCalledWith('cohort-1','principle-one');
-  expect(await menuSays()).toContain(PUT);
+  expect(word('in')).not.toBeNull();
 });
 it('under a principle of mine that is in the cohort, the classmates who chose the same way are named in their hues, with no numeral; nobody draws nothing',async()=>{
   const own={id:'principle-one',statement:'Leave room for thought.',statementRevision:'4',type:'maxim',state:'held',origin:'minted',rank:0,locked:true,heldSince:'2026-10-03T12:00:00Z',conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[]} as ApiPrinciple;
@@ -503,7 +504,7 @@ it('under a principle of mine that is in the cohort, the classmates who chose th
   /* the one with nobody says nothing at all: no "nobody yet" */
   await navigate('/principles/principle-two');await settle();
   expect(same()).toBeNull();
-  expect(await menuSays()).toContain('Stop sharing');
+  expect(world.container.querySelector('[data-principle-cohort="out"]')).not.toBeNull();
 });
 it('with the door not there (either flag off), or in the organizer\'s seat, an open principle offers no cohort word',async()=>{
   const own={id:'principle-one',statement:'Leave room for thought.',statementRevision:'4',type:'maxim',state:'held',origin:'minted',rank:0,locked:true,heldSince:'2026-10-03T12:00:00Z',conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[]} as ApiPrinciple;

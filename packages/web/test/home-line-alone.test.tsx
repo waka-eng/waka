@@ -197,10 +197,10 @@ it('the page says once whose they are, with the mark the bar opens them with', a
   world = await mountWorld(FACTS); await settle();
   await press(sentence()); await settle(2);
   const title = page()!.querySelector<HTMLElement>('.waka-line-title')!;
-  expect(title.textContent).toBe('What you saved');
+  expect(title.textContent).toBe('Your inspirations');
   expect(title.querySelector('[data-home-action-icon="saves"]')).not.toBeNull();
-  expect(page()!.textContent!.match(/What you saved/g), 'a label on each one').toHaveLength(1);
-  expect(page()!.getAttribute('aria-label')).toBe('What you saved');
+  expect(page()!.textContent!.match(/Your inspirations/g), 'a label on each one').toHaveLength(1);
+  expect(page()!.getAttribute('aria-label')).toBe('Your inspirations');
 });
 
 it('what answers a line is behind the page’s ⋯, the menu every row in the product has', async () => {

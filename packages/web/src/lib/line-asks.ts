@@ -16,3 +16,12 @@ export function asksOrOffers(line: string): boolean {
   const bare = last.replace(/[.!…。]+$/u, '');
   return OFFER.test(bare) || OFFER_EN.test(bare);
 }
+
+/** AN EARLY GUESS MAY END IN A CHECK ("…. Am I close?", "…, 맞아요?"). What it
+ * says is still a claim, so its row opens where it came from, where "Not
+ * quite" is; only a guess that really asks is answered in the chat. */
+const CHECK = /(?:[,.]\s*|\s+)(?:am i close|am i right|is that (?:right|close|it)|does that (?:fit|sound right)|right|맞(?:아요|나요|죠|을까요|지)|가까워요|가까운가요|그렇죠)\s*[?？]\s*$/iu;
+export function guessAsks(line: string): boolean {
+  const claim = line.replace(CHECK, '').trim();
+  return !claim || asksOrOffers(claim);
+}

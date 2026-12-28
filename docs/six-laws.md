@@ -3564,6 +3564,16 @@ when they answer. REPLACES the bubble before the first word and the title over
 the talk after it. **The class: in a chat everything said is a message.** Held
 by `chat-from-line`.
 
+**2026-12-28, all of them together are "내 영감" (law 4, one word for one
+thing).** Founder, of the label over what a line came from: "내가 저장한 건 말고
+그냥 내 영감 이렇게 하는 게 나을 것 같아." The same things were "내가 저장한 것"
+there and "저장한 메모" on the bar and over the list. One name now, everywhere it
+stands as a name; inside a sentence one of them is still 메모. REPLACES the ban
+on 영감 for this one name. Held by `i18n`. The gap at the left of the message
+field, reported again the same day ("too much space on the left that is being
+unused"), measured at six sizes: 16 from 900 wide, where the "<" stands outside
+it; under that the "<" is what stands there.
+
 **2026-12-28, the small faults the January 10 rehearsal left (no founder words;
 found by walking the day as five made-up people).** **Law 4, once is enough, on the
 server too:** the same words written twice took two of the places a week's
@@ -3582,6 +3592,32 @@ zeros read as "nobody answered" when nobody could be counted yet; it says so. He
 `week-reading.db`, `save-close.db`, `january-five.db`, `cohorts.db`,
 `save-in-cohort` and `cohort-console`.
 
+**2026-12-28, the founder's notes on the audit page: public or private, one that
+did not save, "nothing to say yet", the week.**
+*"기수라는 단어가 이상해. public vs private으로 가자"* (**Law 1:** a control says
+what is so.) One control wherever someone decides who sees something of theirs:
+비공개 / 공개, the word with its own mark, so it is never told by brightness
+alone. The first press says who public is and asks; it starts private every time.
+기수 is gone from what a student reads except the sentence they consent to when
+they share a principle, which is a stored yes. REPLACES "In the cohort" and "Take
+out of the cohort" (earlier today). Looked at and not taken: both words side by
+side (only brightness told which), and an outlined pill (louder than the words).
+*"저장하지 못한 게 있다는 문구랑 열기 버튼의 위치가 별로야"* (**one thing is
+said, by WAKA.**) It is WAKA's line, with one row that opens it, and stands alone
+until opened. *"아직은 할 많이 없다는게 좀 이상해"* (**Law 12.**) When what waited
+arrives WAKA says that; a home with no reading yet says what WAKA is doing and
+when it will speak. Not taken: "하나만 더 들려줄래요?" (asks for more right after
+a save, ruled out 2026-12-06), "오늘 눈에 들어온 거 있어요?" (fits anyone, any
+day), "천천히 읽고 있어요" (a wait with nothing after it), a line from an old
+inspiration (a second thing to read). *"뭔지 모르겠는데 좀 이상함"* of the week:
+WAKA, a label, a sentence and two cards stood over the talk they had come for.
+During a talk its time, title and field are first, then WAKA with the sentence
+and its answers; what it came from is behind the ⋯. With no talk on, WAKA is
+first. Three were pictured: where it came from as the one row (it put January's
+three answers a press further away), both rows (a stack), and this. Held by
+`public-save`, `cohort-place`, `week-page`, `week-said`, `home-capture-recovery`
+and `home-reading-state`.
+
 **2026-12-28, the desktop at 1000 and 1440 wide, and a phone on its side.**
 Found by walking every screen; the founder's words: "back button placement 좀
 이상하지 않아?", "this e2e journey to deep dive into the saved inspiration is
@@ -3596,6 +3632,15 @@ next only when it had a drawing; a written thought asks too, in the words home u
 **Law 2:** Escape in a search left the whole list; it leaves the search. Waiting for
 Principles is the three lights in the middle, not a word under the "<". Held by
 `back-at-a-desk`, `waka-beside-what-it-says`, `became-beside-words` and `leaving-a-search`.
+
+**2026-12-28, the top of mind states, then asks and claims.** The founder: "top of mind는
+확실히 질문이 아닌 top of mind가 있어야하고, 그 뒤에는 이런저런 thought provoking questions and
+claims 있으면 좋을 듯". **Law 10, written and never read:** the writer was told to put a
+claim second and a question third, and only the second is scored, so no question could reach
+home. One draft now puts its question second, the other its claim. The examples taught one
+sentence ("not this, it turns on that"), and five leads in six copied it; they no longer do.
+Numbers, all from stand-ins: `docs/goals/lines-worth-reading.md`. Held by
+`personal-synthesis-policy`.
 
 **2026-12-28, every page waited for one answer before asking the next question
 (the same complaint as the slow chat; found by counting trips on a slow

@@ -191,6 +191,7 @@ async function main() {
     await page.locator(HOME_FIELD).click();
     await page.locator(NOTE_FIELD).fill(OFFLINE);
     await page.locator('[data-act="in-cohort"]').click();
+    await page.locator('[data-act="public-yes"]').click();
     await page.locator(SAVE).click();
     await page.locator(NOTE_FIELD).waitFor({ state: "detached" });
     await page.locator(WAITING).waitFor();
