@@ -16,9 +16,9 @@ import { ArtifactLayoutError, SHARE_MARK, balanceArtifactText, cardFace, laySign
 /** One of the two: its picture where it has one, as its card on home, else its words. */
 export type PairCardSide = { words: string; photo?: ImageBitmap | null };
 
-const SIDE = 1080, MARGIN = 84, GAP = 24, PAD = 38, CARD_W = (SIDE - MARGIN * 2 - GAP) / 2, CARD_MAX = 430;
-const LEADING = 1.5, SIZES = [42, 40, 38, 36, 34, 32];
-const GLOW = '255,242,220', PAPER = '#d7cdbb', ON_PAPER = '#11131a', CARD = '#25272d', INK = '#efe9dc';
+const SIDE = 1080, MARGIN = 96, WIDE = SIDE - MARGIN * 2;
+const LEADING = 1.5, SIZES = [50, 46, 42, 40, 38, 36, 34, 32], ASK_SIZES = [84, 76, 68];
+const GLOW = '255,242,220', WARM = '#fff0d6', INK = '#d9d3c7';
 
 /** The largest size both fit at, so neither looks more said than the other.
     At the smallest, one that is still too long ends on a whole line, and says
@@ -57,53 +57,49 @@ export async function renderPairCard({ sides, asks }: { sides: readonly [PairCar
   const rand = seeded(7);
   for (let i = 0; i < 46; i++) { const x = rand() * SIDE, y = rand() * SIDE, r = 0.8 + rand() * 1.8; ctx.fillStyle = `rgba(${GLOW},${0.05 + rand() * 0.16})`; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
 
-  /* Measured first, so the whole of it stands in the middle of the card. */
-  const fit = fitPair(sides.map(side => side.photo ? '' : side.words.trim()), CARD_W - PAD * 2, CARD_MAX - PAD * 2, measure);
-  const cardH = sides.some(side => side.photo) ? CARD_MAX : Math.max(250, PAD * 2 + Math.max(...fit.lines.map(rows => rows.length)) * fit.size * LEADING);
-  const askSize = 43, askLine = askSize * 1.4;
-  const askRows = balanceArtifactText(asks, SIDE - MARGIN * 2 - 120, text => measure(text, askSize));
-  const bubbleW = Math.max(...askRows.map(row => measure(row, askSize))) + 104, bubbleH = askRows.length * askLine + 52;
-  const being = 250, tail = 20;
-  const whole = cardH + 60 + bubbleH + tail + 46 + being * 0.63;
-  const top = Math.round(Math.max(MARGIN * 0.75, (SIDE - whole) / 2 - 8)), bubbleTop = top + cardH + 60, bubbleFoot = bubbleTop + bubbleH, beingTop = bubbleFoot + tail + 46 - being * 0.17;
-
-  const light = ctx.createRadialGradient(SIDE / 2, beingTop + being * 0.55, being * 0.2, SIDE / 2, beingTop + being * 0.55, being * 1.35);
-  light.addColorStop(0, `rgba(${GLOW},0.72)`); light.addColorStop(0.45, `rgba(${GLOW},0.22)`); light.addColorStop(1, `rgba(${GLOW},0)`);
+  /* ═══ THE QUESTION FIRST, AND THE SQUARE FILLED (founder, 2026-12-28, of
+     two cards over a bubble: "디자인이 이상해") ═══ The question is what a
+     friend is handed, so it is read first and largest. The two are plain
+     words, or a picture, with the light between them, as on their page
+     (`LinePage`). WAKA is small at the foot, and its light is the floor. What
+     is between the two ends stands in the middle of what they leave. */
+  const being = 200, beingH = being * 0.66;
+  const askSize = ASK_SIZES.find(size => balanceArtifactText(asks, WIDE, text => measure(text, size)).length <= 2) ?? ASK_SIZES.at(-1)!;
+  const askRows = balanceArtifactText(asks, WIDE, text => measure(text, askSize)), askLine = askSize * 1.28, askH = askRows.length * askLine;
+  const photos = sides.filter(side => side.photo).length, photoH = photos === 2 ? 400 : 300, sparkH = 92;
+  /* What the words may take: all that the question, the light, the creature and a picture leave. */
+  const room = SIDE - MARGIN * 2 - askH - 56 - sparkH - beingH - 40 - (photos === 1 ? photoH : 0);
+  const fit = fitPair(sides.map(side => side.photo ? '' : side.words.trim()), WIDE - 40, photos ? room : room / 2, measure);
+  const row = fit.size * LEADING;
+  const sideH = (at: number) => sides[at]!.photo ? photoH : fit.lines[at]!.length * row;
+  const body = photos === 2 ? photoH : sideH(0) + sparkH + sideH(1);
+  const beingTop = SIDE - MARGIN - beingH, bodyTop = MARGIN + askH + (beingTop - MARGIN - askH - body) / 2 - 6;
+  const X = (width: number) => (SIDE - width) / 2;
+  const cy = beingTop + beingH * 0.55, light = ctx.createRadialGradient(SIDE / 2, cy, being * 0.2, SIDE / 2, cy, being * 2.4);
+  light.addColorStop(0, `rgba(${GLOW},0.62)`); light.addColorStop(0.28, `rgba(${GLOW},0.2)`); light.addColorStop(1, `rgba(${GLOW},0)`);
   ctx.fillStyle = light; ctx.fillRect(0, 0, SIDE, SIDE);
-
+  ctx.save(); ctx.translate((SIDE - being) / 2, beingTop - being * 0.17); restPose(ctx, being, rampFromCss(document.documentElement), OWNER_BEING, 1, 1); ctx.restore();
   ctx.textBaseline = 'top';
-  sides.forEach((side, at) => {
-    const x = MARGIN + at * (CARD_W + GAP);
-    ctx.save(); ctx.beginPath(); rounded(ctx, x, top, CARD_W, cardH, 40); ctx.fillStyle = CARD; ctx.fill();
-    if (side.photo) {
-      ctx.clip();
-      const { width, height } = side.photo, scale = Math.max(CARD_W / width, cardH / height), w = CARD_W / scale, h = cardH / scale;
-      ctx.drawImage(side.photo, (width - w) / 2, (height - h) * 0.12, w, h, x, top, CARD_W, cardH);
-    } else {
-      ctx.font = `400 ${fit.size}px ${family}`; ctx.fillStyle = INK;
-      const lead = (fit.size * (LEADING - 1)) / 2;
-      fit.lines[at]!.forEach((row, line) => ctx.fillText(row, x + PAD, top + PAD + lead + line * fit.size * LEADING));
-    }
-    ctx.restore();
+  ctx.font = `500 ${askSize}px ${family}`; ctx.fillStyle = WARM; ctx.shadowColor = `rgba(${GLOW},0.45)`; ctx.shadowBlur = 34;
+  askRows.forEach((text, line) => ctx.fillText(text, X(ctx.measureText(text).width), MARGIN + line * askLine)); ctx.shadowBlur = 0; ctx.shadowColor = 'transparent';
+  let y = bodyTop;
+  const spark = (cx: number, cy: number, r: number) => {
+    const lit = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+    lit.addColorStop(0, '#fffaf0'); lit.addColorStop(0.09, '#fffaf0'); lit.addColorStop(0.16, 'rgba(255,226,184,0.5)'); lit.addColorStop(0.44, 'rgba(255,226,184,0.16)'); lit.addColorStop(1, 'rgba(255,226,184,0)');
+    ctx.fillStyle = lit; ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+  };
+  const picture = (photo: ImageBitmap, x: number, top: number, w: number) => {
+    ctx.save(); ctx.beginPath(); rounded(ctx, x, top, w, photoH, 36); ctx.clip();
+    const scale = Math.max(w / photo.width, photoH / photo.height), sw = w / scale, sh = photoH / scale;
+    ctx.drawImage(photo, (photo.width - sw) / 2, (photo.height - sh) * 0.12, sw, sh, x, top, w, photoH); ctx.restore();
+  };
+  if (photos === 2) { const w = (WIDE - 24) / 2; sides.forEach((side, at) => picture(side.photo!, MARGIN + at * (w + 24), y, w)); spark(SIDE / 2, y + photoH / 2, 80); }
+  else sides.forEach((side, at) => {
+    if (side.photo) { const w = Math.min(WIDE, Math.max(photoH, side.photo.width / side.photo.height * photoH)); picture(side.photo, X(w), y, w); }
+    else { ctx.font = `400 ${fit.size}px ${family}`; ctx.fillStyle = INK; fit.lines[at]!.forEach((text, line) => ctx.fillText(text, X(ctx.measureText(text).width), y + (row - fit.size) / 2 + line * row)); }
+    y += sideH(at);
+    if (!at) { spark(SIDE / 2, y + sparkH / 2, 64); y += sparkH; }
   });
-  /* The light that says they meet. It does not say how. */
-  const meet = { x: SIDE / 2, y: top + cardH / 2, r: 104 }, spark = ctx.createRadialGradient(meet.x, meet.y, 0, meet.x, meet.y, meet.r);
-  spark.addColorStop(0, '#fffaf0'); spark.addColorStop(0.07, '#fffaf0'); spark.addColorStop(0.14, 'rgba(255,226,184,0.62)'); spark.addColorStop(0.42, 'rgba(255,226,184,0.2)'); spark.addColorStop(1, 'rgba(255,226,184,0)');
-  ctx.fillStyle = spark; ctx.fillRect(meet.x - meet.r, meet.y - meet.r, meet.r * 2, meet.r * 2);
-
-  /* And the creature asks. */
-  const left = (SIDE - bubbleW) / 2;
-  const bubble = () => { ctx.beginPath(); rounded(ctx, left, bubbleTop, bubbleW, bubbleH, Math.min(50, bubbleH / 2));
-    ctx.moveTo(SIDE / 2 - 24, bubbleFoot - 1); ctx.quadraticCurveTo(SIDE / 2 - 5, bubbleFoot + tail - 4, SIDE / 2, bubbleFoot + tail); ctx.quadraticCurveTo(SIDE / 2 + 5, bubbleFoot + tail - 4, SIDE / 2 + 24, bubbleFoot - 1); ctx.closePath(); };
-  ctx.save(); ctx.fillStyle = PAPER;
-  for (const [blur, alpha] of [[190, 0.05], [86, 0.1], [30, 0.2]] as const) { ctx.shadowColor = `rgba(${GLOW},${alpha})`; ctx.shadowBlur = blur; bubble(); ctx.fill(); }
-  ctx.restore();
-  ctx.font = `400 ${askSize}px ${family}`; ctx.fillStyle = ON_PAPER; ctx.textAlign = 'center';
-  askRows.forEach((row, line) => ctx.fillText(row, SIDE / 2, bubbleTop + 26 + (askLine - askSize) / 2 + line * askLine));
-  ctx.textAlign = 'left';
-  ctx.save(); ctx.translate((SIDE - being) / 2, beingTop);
-  restPose(ctx, being, rampFromCss(document.documentElement), OWNER_BEING, 1, 1);
-  ctx.restore();
 
   ctx.font = `500 24px ${family}`; ctx.fillStyle = '#8e887d';
   ctx.fillText(SHARE_MARK, SIDE - MARGIN - ctx.measureText(SHARE_MARK).width, SIDE - 60 - 24);

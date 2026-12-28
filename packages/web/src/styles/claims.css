@@ -9262,7 +9262,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 }
 .waka-line-save:hover { background: color-mix(in srgb, var(--ink) 16%, var(--bg)); }
 .waka-line-save:focus-visible { outline: 2px solid var(--ink) !important; outline-offset: 2px; }
-.waka-line-save > .jar-char-bubble-close-to-words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; line-clamp: 5; white-space: normal; line-height: 1.5; overflow-wrap: anywhere; }
+.waka-line-save > .jar-char-bubble-close-to-words.jar-char-bubble-close-to-words { color: inherit; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; line-clamp: 5; white-space: normal; line-height: 1.5; overflow-wrap: anywhere; }
 .waka-saved-photo.waka-line-save-photo { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; background: none; }
 .waka-line-save-photo > img { object-position: 50% 12%; }
 /* Theirs is lit under their finger, a moment longer than the other stays. */
@@ -9317,7 +9317,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .waka-line-from { display: grid; justify-items: center; gap: var(--sp-4); max-width: 100%; min-height: var(--sp-44); margin: 0; padding: var(--sp-6) var(--sp-8); border: 0; border-radius: var(--sp-14); background: none; color: var(--ink-soft); font-family: var(--waka-face); font-size: var(--t-page-body); line-height: 1.55; text-align: center; cursor: pointer; transition: color 160ms var(--ease); }
 .waka-line-from:hover { color: var(--ink); }
 .waka-line-from:focus-visible { outline: 2px solid var(--ink) !important; outline-offset: 2px; }
-.waka-line-from > .jar-char-bubble-close-to-words { color: inherit; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; line-clamp: 6; overflow: hidden; white-space: pre-line; overflow-wrap: anywhere; text-wrap: balance; }
+.waka-line-from > .jar-char-bubble-close-to-words.jar-char-bubble-close-to-words { color: inherit; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; line-clamp: 6; overflow: hidden; white-space: pre-line; overflow-wrap: anywhere; text-wrap: balance; }
 .waka-line-from .waka-lit { color: var(--ink); text-shadow: var(--glow-lit); }
 .waka-line-day { display: inline-flex; align-items: center; color: var(--ink-label); font-size: var(--t-meta); line-height: 1.4; }
 .waka-line-day > svg { width: var(--sp-12); height: var(--sp-12); opacity: 0.7; }

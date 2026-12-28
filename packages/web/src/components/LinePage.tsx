@@ -81,7 +81,7 @@ export function LinePage({ content, arrives, locale, asking, onOpen, onBack }: {
     ...(content.acts ?? []).filter(act => act.icon !== 'bubble'),
   ] : content?.acts ?? [];
   const row = (save: GroundSaveCard, last: boolean) => {
-    const day = save.savedAt ? <span className="waka-line-day">{dateWords(Date.parse(save.savedAt), Date.now(), locale)}{save.id.startsWith('words:') ? null : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="m9.5 6 6 6-6 6" /></svg>}</span> : null;
+    const day = save.savedAt ? <span className="waka-line-day">{new Date(save.savedAt).toDateString() === new Date().toDateString() ? say('worldChatsToday') : dateWords(Date.parse(save.savedAt), Date.now(), locale)}{save.id.startsWith('words:') ? null : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="m9.5 6 6 6-6 6" /></svg>}</span> : null;
     return <li><button type="button" className="waka-line-from" data-ground-save={save.id} disabled={save.id.startsWith('words:')} onClick={() => onOpen(save.id)}>
       {last ? null : day}
       {save.photoId ? <SavedPhoto id={save.photoId} className="waka-line-photo" /> : null}
