@@ -127,3 +127,14 @@ it('asks production’s own database whether it keeps prepared statements before
  expect(check).toBeGreaterThan(0);expect(check).toBeLessThan(deploy);expect(steps[check].if).toBe('${{ !inputs.preview_only }}');expect(steps[check]).not.toHaveProperty('continue-on-error');
  expect(production.jobs.deploy.env.WAKA_PRODUCTION_PREPARED_QUERIES).toBe("${{ vars.WAKA_PRODUCTION_PREPARED_QUERIES || '1' }}");
 });
+
+/* 2026-12-29: the suite runs in parts on machines of its own. A part the
+   matrix does not hold, or one that may fail quietly, would be tests nobody runs. */
+it('runs every part of the database suite, and lets none of them fail quietly',()=>{
+  const job=ci.jobs.database,parts:number[]=job.strategy.matrix.part;
+  const run:string=job.steps.at(-1).run;
+  expect(parts).toEqual(parts.map((_,index)=>index+1));
+  expect(run).toContain(`--shard=\${{ matrix.part }}/${parts.length} `);
+  expect([job,...job.steps].some(row=>row['continue-on-error'])).toBe(false);
+  expect(job.if).toBe(ci.jobs.check.if);
+});
