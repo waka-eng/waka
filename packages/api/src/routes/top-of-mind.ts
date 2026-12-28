@@ -40,7 +40,9 @@ import { projectPersonalEntries } from "../lib/personal-output.js";
 import { readGenerationRevision } from "../lib/generation-revision.js";
 import { acquireTopOfMindArtifactLock } from "../lib/top-of-mind-family-lock.js";
 import { validationDetails } from "../lib/validation.js";
-import { leavesForeignWord } from "../lib/line-bar.js";
+import { hiddenLineIds } from "../lib/hidden-lines.js";
+import { askForHiddenLineRewrite } from "../lib/hidden-line-rewrite.js";
+import { safeErrorDiagnostic } from "../lib/error-diagnostics.js";
 import { loadGroundSaves, type GroundSave } from "../lib/ground-saves.js";
 import { loadProfileTarget, resolveProfileScope } from "./signals.js";
 
@@ -180,11 +182,12 @@ async function loadEntries(
     ? entryRows
     : entryRows.filter((row) => row.dismissedAt === null);
   const projected = await projectPersonalEntries(db, profileId, selected, includeWithheld,true);
-  /* A line WAKA wrote with an English word left in its Korean is not said
-     (`leavesForeignWord`, founder 2026-12-28); the next reading replaces it.
-     Nothing is deleted, and a line the person kept or rewrote is theirs. */
-  const visible = includeWithheld ? projected.entries : projected.entries.filter((row) =>
-    row.lockedAt !== null || row.pinnedAt !== null || row.dismissedAt !== null || !leavesForeignWord(row.body));
+  /* A line WAKA wrote under the old rule, or with an English word left in
+     its Korean, is not said (`hidden-lines.ts`, founder 2026-12-28); the next
+     reading replaces it. Nothing is deleted, and a line the person kept,
+     rewrote or said yes to is theirs. */
+  const hidden = includeWithheld ? new Set<string>() : await hiddenLineIds(db, profileId, projected.entries);
+  const visible = projected.entries.filter((row) => !hidden.has(row.id));
   if (visible.length === 0) return { entries: [], supportChanged: projected.supportChanged };
 
   const citationRows=projected.citations;
@@ -461,6 +464,7 @@ export interface TopOfMindRouteDependencies {
   requestRefresh?: typeof enqueueTopOfMindRefresh;
   loadRefreshStatus?: typeof loadTopOfMindRefreshStatus;
   loadProfile?: typeof loadProfileTarget;
+  askForRewrite?: typeof askForHiddenLineRewrite;
   authMiddleware?: MiddlewareHandler<AuthEnv>;
 }
 
@@ -511,6 +515,16 @@ export function createTopOfMindRoutes(
       surface: "top_of_mind",
       artifactVersion: topOfMind?.version ?? null,
     });
+    /* THE PERSON OPENED THEIR OWN HOME and a line of it is no longer said:
+       ask for the next one, once (`hidden-line-rewrite.ts`). Never for a
+       key, an agent, a first visit or another profile, and never at the cost
+       of the read. Awaited: the process may freeze once this responds. */
+    const session = c.get("session");
+    if (topOfMind && session.profile.type === "human" && !session.keyScoped && !session.guest && scope.profileId === session.profile.id) {
+      await (deps.askForRewrite ?? askForHiddenLineRewrite)(db, scope.profileId).catch((error: unknown) => {
+        console.warn("[top-of-mind] rewrite of a hidden line not asked for", { profileId: scope.profileId, error: safeErrorDiagnostic(error) });
+      });
+    }
     // Null rather than an empty artifact: "nothing has been synthesized yet"
     // is a different state from "the synthesis found nothing to say", and a
     // reader deserves to be able to tell them apart.

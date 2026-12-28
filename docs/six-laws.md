@@ -3040,6 +3040,15 @@ were written from and with the chat. REPLACES "the presses are for a new chat
 only" (2026-12-28, earlier). Held by `chat-opening-gates.test.ts`,
 `conversation-thinking-with-saves.db.test.ts` and `test/chat-from-line.test.tsx`.
 
+2026-12-28, a line that points at nothing (law 12). The founder, of their
+home's line: "이게 뭔뜻이여ㅋㅋㅋ". Three saves had been pressed into one
+sentence about "그 방", a room no save held and the line never named, and the
+question under it asked about the same room. A line may only point at what it
+has already named (`pointsAtNothing`, line-bar.ts): one that does not is
+refused when written and no longer said if it was written before. The writer
+may leave a save out rather than join three. REPLACES nothing; it narrows
+"SAY IT STRAIGHT".
+
 2026-12-28, an answer that is one, at once (laws 1 and 12). The founder: "답변
 속도도 너무너무너무 느리고.."; "대화 수준도 너무 이상해..ㅋㅋ"; "이것들이 inspiration인것도
 티가 하나도 안 나고". A pressed question waited on a queue and one or two model
