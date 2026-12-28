@@ -672,7 +672,10 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
          what to do. The rest are still staged under this message's id, so
          the next Send links them. */
       const current=draftRef.current;
-      if(!id&&reason instanceof ApiError&&reason.status===409&&reason.code==='conversation_opening_unavailable'){cancelReplyTiming(scope.profileId,intent.conversationId!);if(current?.id===intent.id)keep({...current,pending:false,updatedAt:Date.now()});setOpeningFailed(true);setError(null);return;}
+      if(!id&&reason instanceof ApiError&&reason.status===409&&reason.code==='conversation_opening_unavailable'){cancelReplyTiming(scope.profileId,intent.conversationId!);
+        /* A question WAKA offered was about the line that is gone: it goes
+           with it. Words the person wrote stay (2026-12-28). */
+        if(current?.id===intent.id)keep({...current,content:pressedAsks.has(current.content.trim())?'':current.content,pending:false,updatedAt:Date.now()});setOpeningFailed(true);setError(null);return;}
       if(reason instanceof ApiError&&reason.status===409&&reason.code==='attachment_not_ready'&&current?.pending&&current.id===intent.id){
         cancelReplyTiming(scope.profileId, id ?? intent.conversationId!);
         const gone=new Set(reason.missingAttachmentIds?.length?reason.missingAttachmentIds:(current.attachments??[]).map(item=>item.id));
@@ -925,9 +928,12 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   useEffect(()=>{
     if(!saying||loading||openingBusy||working.current)return;
     if(draftRef.current?.content.trim()){setSaying(null);return;}
+    /* The line it was about is gone, so the question is not left behind. A
+       subject that only failed to load can be tried again with it. */
+    if(openingFailed&&!openingReadFailed){setSaying(null);return;}
     edit(saying);setSaying(null);
     if(!openingFailed)void save();
-  },[saying,loading,openingBusy,openingFailed]);
+  },[saying,loading,openingBusy,openingFailed,openingReadFailed]);
   const lastOwnId=[...(conversation?.messages??[])].reverse().find(message=>message.role==='user'&&message.content.trim())?.id;
   const askedOpener=useRef(false);
   useEffect(()=>{
