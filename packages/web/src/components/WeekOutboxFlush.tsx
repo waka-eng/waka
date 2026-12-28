@@ -12,11 +12,15 @@
  * Draws nothing (home says what waits), and sends no request for anyone with
  * nothing waiting. Leaving, or another person signing in, stops it mid-send:
  * nothing of one person's is ever sent as another.
+ *
+ * A chat message that could not leave goes with them once its chat is closed
+ * (`lib/chat-outbox`).
  */
 import { useEffect } from "react";
 
 import { useAuth } from "../lib/auth-context";
 import { cohortPlacementsWaiting, flushCohortPlacements } from "../lib/cohort-placement";
+import { chatMessagesWaiting, flushChatMessages, watchChats } from "../lib/chat-outbox";
 import { flushWeekOutbox, watchOutbox, weekOutboxWaiting } from "../lib/week-outbox";
 
 const PAUSES_MS = [4_000, 10_000, 30_000, 60_000, 120_000, 300_000];
@@ -37,11 +41,12 @@ export function WeekOutboxFlush() {
       /* A save's "in the cohort too" that could not be sent yet
          (`lib/cohort-placement`). */
       if (cohortPlacementsWaiting(scope)) void flushCohortPlacements(scope).catch(() => undefined);
-      else if (!weekOutboxWaiting(scope)) return;
+      else if (!weekOutboxWaiting(scope) && !chatMessagesWaiting(scope)) return;
       running = true; asked = false;
       if (weekOutboxWaiting(scope)) await flushWeekOutbox(scope, leaving.signal).catch(() => undefined);
+      if (!leaving.signal.aborted && chatMessagesWaiting(scope)) await flushChatMessages(scope, leaving.signal).catch(() => undefined);
       running = false;
-      if (leaving.signal.aborted || (!weekOutboxWaiting(scope) && !cohortPlacementsWaiting(scope))) return;
+      if (leaving.signal.aborted || (!weekOutboxWaiting(scope) && !cohortPlacementsWaiting(scope) && !chatMessagesWaiting(scope))) return;
       if (asked) { void send(); return; }
       timer = window.setTimeout(() => { void send(); }, PAUSES_MS[Math.min(pause, PAUSES_MS.length - 1)]);
       pause += 1;
@@ -49,10 +54,11 @@ export function WeekOutboxFlush() {
     const now = () => { pause = 0; void send(); };
     now();
     const stop = watchOutbox((news) => { if (news.kind === "added" && news.scope.accountId === accountId && news.scope.profileId === profileId) now(); });
+    const left = watchChats(now);
     window.addEventListener("online", now);
     document.addEventListener("visibilitychange", now);
     return () => {
-      leaving.abort(new Error("Outbox owner changed")); stop(); window.clearTimeout(timer);
+      leaving.abort(new Error("Outbox owner changed")); stop(); left(); window.clearTimeout(timer);
       window.removeEventListener("online", now); document.removeEventListener("visibilitychange", now);
     };
   }, [accountId, profileId]);

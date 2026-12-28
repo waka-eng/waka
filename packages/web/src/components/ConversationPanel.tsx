@@ -104,6 +104,7 @@ import {ApiError,fetchPrinciples,type ApiPrinciple} from '../lib/api';
 import {createInspiration} from '../lib/api/inspirations';
 import {t,type SupportedLocale} from '../lib/locales';
 import {readConversationDrafts,leftUnsent,storeConversationDraft,clearConversationDraft,type ConversationDraft as Draft,type ConversationDraftAttachment,type StoredConversationDraft} from '../lib/conversation-drafts';
+import {holdChat} from '../lib/chat-outbox';
 import {clearDraftLineage,recordDraftStored} from '../lib/draft-lineage';
 import {NoteBarAttach} from './NoteBar';
 import {ChatBar} from './ChatBar';
@@ -569,6 +570,8 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
     try{const saved=JSON.parse(sessionStorage.getItem(scrollKey)??'null');if(saved&&Number.isFinite(saved.top)&&saved.top>=0&&typeof saved.nearBottom==='boolean'&&(saved.messageWindowStart===undefined||Number.isSafeInteger(saved.messageWindowStart)&&saved.messageWindowStart>=1&&saved.messageWindowStart<=200))restoredScroll.current={...saved,messageWindowStart:saved.messageWindowStart??1};}catch{/* Scrolling is recoverable without a stored position. */}
     void refresh();return()=>lifecycle.current.abort();
   },[scope.accountId,scope.profileId,id,initialPrincipleId,journal]);
+  /* This page sends its own; closed, what it could not send goes from any page. */
+  useEffect(()=>holdChat(scope,journal),[scope.accountId,scope.profileId,journal]);
   useEffect(()=>{
     if(id){setOpeningBusy(false);return;}
     const controller=new AbortController(),held=draftRef.current;
@@ -1283,7 +1286,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                   aria-label={say(keptWords[message.id]==='saved'?'worldChatWordsSaved':'worldChatSaveWords')} aria-pressed={keptWords[message.id]==='saved'} disabled={keptWords[message.id]==='saving'}
                   onClick={()=>void keepWords(message)}>{say(keptWords[message.id]==='saved'?'worldChatWordsSaved':'worldSave')}</button>:null}
                 {/* AND THEY SAY WHOSE THEY ARE (founder, 2026-12-28: "이것들이 inspiration인것도 티가 하나도 안 나고"): home's words and mark for the same thing. */}
-                {usedSaves(message).length?<div className="chat-used"><p className="chat-used-caption"><HomeActionIcon kind="saves"/>{say('worldFromYourSaves')}</p><ul className="chat-used-saves">{usedSaves(message).map(row=><li key={row.id}>
+                {usedSaves(message).length?<div className="chat-used"><p className="chat-used-caption"><HomeActionIcon kind="saves"/>{say('worldInspirationReviewOriginal')}</p><ul className="chat-used-saves">{usedSaves(message).map(row=><li key={row.id}>
                   <button type="button" className="chat-save-card" disabled={!onOpenSave} onClick={()=>onOpenSave?.(row.id)}><span>{shownPreview(locale,row.preview??'')}</span></button></li>)}</ul></div>:null}
                 {message.role==='assistant'&&(message.picture||newestSeen.current.has(message.id))?<ReplyPicture key={message.id} message={message} locale={locale} standing={message===newest&&!sending&&!saying} live={arrivedLive(message.id)}
                   onOpen={onOpenSave?from=>from.kind==='inspiration'?onOpenSave(from.id):onOpenDrawn?.(from):undefined} onStands={pictureStands}/>:null}

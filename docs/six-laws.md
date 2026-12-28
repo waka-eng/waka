@@ -4147,6 +4147,14 @@ line, thought about an inspiration or answer under it may carry one either. One 
 again. And an address on the screen is words: nothing in a reply is ever a link. Held by
 `made-up-address` and `conversation-text`.
 
+**2026-12-28, a message left in a closed chat.** Found by writing on a train and closing the chat. **Law 7,
+a rule kept only where it was first pointed at:** an inspiration that could not leave went by itself
+from any page, and a message only while its own chat was on the screen; closed, it waited there and
+nothing said so. It goes from any page now, once, by the same clock (`chat-outbox`); words never sent
+are never sent for them. **And Law 1, one name for one thing:** one chat page said 내 영감 over the
+inspirations a reply used and 내 메모 over the one it began from. 내 영감 is the name of all of them
+together, and each one in a chat is 내 메모. Held by `chat-outbox` and `chat-thinking-with-saves`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
