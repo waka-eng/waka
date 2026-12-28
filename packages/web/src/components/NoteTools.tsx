@@ -236,7 +236,7 @@ export function NoteTools(props: {
         tools={stopClock}
         state={<>
         {props.readFailed ? (
-          <span className="waka-dock-state" role="alert">{props.readFailed}</span>
+          <span className="waka-dock-state" role="alert" data-said="">{props.readFailed}</span>
         ) : (
           <span className="waka-dock-state" role="status">{props.reading}</span>
         )}
@@ -244,7 +244,7 @@ export function NoteTools(props: {
             that failed before this read began (Try again re-enters this
             state) keeps its line here rather than vanishing with the tools. */}
         {props.failed ? (
-          <span className="waka-dock-state" role="alert">{props.failed}</span>
+          <span className="waka-dock-state" role="alert" data-said="">{props.failed}</span>
         ) : null}
         </>}
         /* a recording started on another note can still be running into
@@ -392,7 +392,7 @@ export function NoteTools(props: {
           `recording.error` is a catalogue key and this has no locale (dev,
           #443). An armed delete is its own branch above. */
       state={<>{props.failed ? (
-        <span className="waka-dock-state" role="alert">{props.failed}</span>
+        <span className="waka-dock-state" role="alert" data-said="">{props.failed}</span>
       ) : props.attaching ? (
         <span className="waka-dock-state" role="status"><WorkingLights words={props.uploading} /></span>
       ) : props.status ? (

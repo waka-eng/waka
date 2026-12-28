@@ -187,7 +187,7 @@ it("stands a reading's saves under it as a principle's question does, from what 
   /* The sitting asks the server for nothing when it is pressed. */
   expect(home, "the sitting opens the page of roots again").not.toMatch(/openClaimRoots/);
   /* And the sheet over a named few draws no search field that searches nothing. */
-  expect(bare(read("components/SavesOverlay.tsx"))).toMatch(/\{shelfOn \|\| focus \|\| nothingYet \? null : findOpen \? findField : \(/); // 2026-12-27: Trash has no field either (TRASH-01), so the condition names both
+  expect(bare(read("components/SavesOverlay.tsx"))).toMatch(/\{focus \|\| nothingYet \? null : findOpen \? findField : \(/); // 2026-12-28: Trash is its own page now, with no field on it either (TRASH-01), so the condition names both
 });
 
 it("prints the working note about a save nowhere", () => {

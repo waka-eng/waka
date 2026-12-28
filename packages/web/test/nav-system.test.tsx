@@ -269,8 +269,9 @@ describe('the source keeps one system', () => {
       const surfaces = (text.match(/<DialogSurface\b/g) ?? []).length;
       if (!surfaces) return [];
       /* A chats list's way out is "Back to now" in its foot bar (`ChatBar`,
-         2026-11-30), which stands in for the header it no longer has. */
-      const heads = (text.match(/<SurfaceHeader\b|<NotePage\b|<ChatBar\b/g) ?? []).length;
+         2026-11-30), which stands in for the header it no longer has.
+         `SettingsFrame` always draws the shared header (Trash, 2026-12-28). */
+      const heads = (text.match(/<SurfaceHeader\b|<NotePage\b|<ChatBar\b|<SettingsFrame\b/g) ?? []).length;
       /* Home's third surface is `jar-panel`, the orb panel on the ground:
          furniture with its own step carets, released by Escape (audit S14).
          And the chat's surface: its "Back to now" is in `ConversationPanel`'s

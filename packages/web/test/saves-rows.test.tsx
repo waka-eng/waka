@@ -28,7 +28,7 @@
  * search, the delete verb and the list of deleted saves, for the same
  * reason; the delete is made to refuse in one case). The dock the note's
  * tools portal into is the bare element `Home` lends. The real
- * `SavesOverlay`, `ArchiveDays`, `TrashRow` and `DialogSurface` run, mounted
+ * `SavesOverlay`, `ArchiveDays`, `SettingsTrash` and `DialogSurface` run, mounted
  * through `helpers/archive` (Home's recorder provider, real). The style
  * sheets are read as text: jsdom lays nothing out.
  */
@@ -63,6 +63,7 @@ vi.mock("../src/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/lib/api")>()),
   fetchInspirationPage: async () => ({ inspirations: [], total: 0 }),
   listDeletedInspirations: async () => state.shelf,
+  restoreInspiration: async (id: string) => { state.shelf = state.shelf.filter((item) => item.id !== id); },
   deleteInspiration: async (id: string) => { state.deleted.push(id); if (state.refuseDelete) throw new Error("refused"); },
 }));
 
@@ -97,7 +98,7 @@ async function mount(props: Record<string, unknown> = {}) {
   host = document.createElement("div"); document.body.appendChild(host);
   root = createRoot(host);
   await act(async () => { root!.render(createElement(Archive, { locale: "ko-KR", title: "저장한 메모", onBack: () => undefined,
-    viewState: { query: "", category: null, onShelf: false, scrollTop: 0 }, ...props } as never)); });
+    viewState: { query: "", category: null, scrollTop: 0 }, ...props } as never)); });
   await settle(); await settle();
 }
 const press = async (node: Element | null | undefined) => {
@@ -227,7 +228,7 @@ it("SAV-06: the save card's corners and padding are the converged ones, set once
 
 it("SAV-05: a search with no result is cleared by the field's x alone, and an empty list is said on the centre line", async () => {
   state.rows = [WORDS];
-  await mount({ viewState: { query: "zzzzqq", category: null, onShelf: false, scrollTop: 0 } });
+  await mount({ viewState: { query: "zzzzqq", category: null, scrollTop: 0 } });
   await vi.waitFor(() => expect(host!.textContent).toContain("검색 결과가 없어요."));
   expect(host!.querySelector(".waka-over-clear"), "a second way to clear the search stands beside the x").toBeNull();
   expect(host!.querySelector(".waka-over-find-clear"), "the field's x is gone").not.toBeNull();
@@ -246,31 +247,40 @@ it("SAV-05: a search with no result is cleared by the field's x alone, and an em
   expect(css("claims")).toMatch(/\.waka-days-card > \.waka-over-status\.waka-over-empty \{[^}]*margin-block: auto;[^}]*text-align: center;/);
 });
 
-it("DEL-01: the list ends in the word Trash while Trash holds something, and its way back is the list", async () => {
+/* 2026-12-28: the word stood at the list's end (DEL-01), under every month
+   and only once the last of them was read. It is on the month's own line,
+   where a delete lands, and what it opens is Settings' own Trash. */
+it("DEL-01: the word Trash is on the month's line while Trash holds something, and its way back is the list", async () => {
   const left = vi.fn();
   state.rows = [WORDS]; state.shelf = [gone("z", "버린 생각")];
   await mount({ onBack: left });
-  const word = host!.querySelector<HTMLButtonElement>(".waka-days-trash > button");
+  const word = host!.querySelector<HTMLButtonElement>(".waka-days-top .waka-days-trash");
   expect(word?.textContent).toBe("휴지통");
-  /* No new look: the sheet's own word-act. */
-  expect(word!.parentElement!.className).toBe("waka-over-status waka-search-more waka-days-trash");
+  expect(word!.nextElementSibling!.className, "it is not beside the search").toBe("waka-days-find-open");
   await press(word);
-  expect(host!.querySelector(".waka-surface-title")?.textContent).toBe("휴지통");
-  expect(host!.querySelector(".waka-shelf .waka-list-lead")?.textContent).toBe("버린 생각");
+  /* ONE TRASH: Settings' frame and its rows, not a second design. */
+  expect(host!.querySelector("[data-settings-frame] .waka-surface-title")?.textContent).toBe("휴지통");
+  expect(host!.querySelector(".waka-settings-line")?.textContent).toBe("30일이 지나면 완전히 지워져요.");
+  expect(host!.querySelector('[data-trash-row="z"]')?.textContent).toBe("버린 생각");
+  expect(host!.querySelector(".waka-days-card"), "the list is still up under it").toBeNull();
   await press(host!.querySelector(".waka-surface-back"));
   expect(left, "Trash's < left the saves altogether").not.toHaveBeenCalled();
   expect(host!.querySelector('[data-save="words"]'), "the list did not come back").not.toBeNull();
-  expect(host!.querySelector(".waka-shelf")).toBeNull();
+  expect(host!.querySelector("[data-settings-frame]")).toBeNull();
 });
 
 it("Trash says how long things stay only while something is in it", async () => {
-  state.rows = [WORDS]; state.shelf = [];
-  await mount({ viewState: { query: "", category: null, onShelf: true, scrollTop: 0 } });
-  expect(host!.querySelector(".waka-shelf .waka-shelf-kept"), "a promise to erase nothing").toBeNull();
-  expect(host!.querySelector(".waka-shelf")?.textContent).toBe("비어 있어요");
+  state.rows = [WORDS]; state.shelf = [gone("z", "버린 생각")];
+  await mount();
+  await press(host!.querySelector(".waka-days-trash"));
+  await press(host!.querySelector("[data-trash-row]"));
+  await press(host!.querySelector("[data-trash-restore]"));
+  expect(host!.querySelector(".waka-settings-line")?.textContent, "a promise to erase nothing").toBe("");
+  expect(host!.querySelector("[data-settings-frame]")?.textContent).toContain("비어 있어요");
+  expect(host!.querySelector("[data-settings-frame] [role=status]")?.textContent).toContain("복원했어요.");
 });
 
-it("DEL-01: with Trash empty the list ends in nothing", async () => {
+it("DEL-01: with Trash empty there is no word", async () => {
   state.rows = [WORDS];
   await mount();
   expect(host!.querySelector(".waka-days-trash")).toBeNull();
