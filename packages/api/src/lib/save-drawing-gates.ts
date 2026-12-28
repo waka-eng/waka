@@ -44,11 +44,13 @@ const ERRAND = /^(?:buy|renew|return|call|email|pay|book|order|pick up|drop off|
  * WHAT IS NOT OFFERED CANNOT BE FORCED (measured 2026-12-28 on invented
  * people: of nine links nobody would have made, code told apart one once it
  * was written). An earlier inspiration that is an errand or a few words is
- * never handed to the writer at all.
+ * never handed to the writer at all. In a talk, what the reply itself stood on
+ * (`stoodOn`) has been found to bear on it already: then only a few bare words
+ * are held back.
  */
-export function worthWeaving(ground: string): boolean {
+export function worthWeaving(ground: string, stoodOn = false): boolean {
   const words = ground.trim().split(/\s+/u), korean = hangulShare(ground) > 0.3;
-  return words.length >= (korean ? 4 : 5) && !(words.length <= 9 && ERRAND.test(ground.trim()));
+  return words.length >= (korean ? 4 : 5) && (stoodOn || !(words.length <= 9 && ERRAND.test(ground.trim())));
 }
 
 export const DRAWING_SENTENCE_MAX_EN = 140;
@@ -131,6 +133,8 @@ export function judgeDrawing(raw: RawDrawing, context: DrawingGateContext): Gate
   const issue = lineBarIssue(sentence, [{ id: 'save', texts: [context.ground] }, ...shown.map(row => ({ id: row.id, texts: [row.ground] }))]);
   if (issue && !(issue === 'names_no_save' && !readable)) return no('sentence');
 
+  /* In a talk nothing but the point where the others meet may be a name nobody said. */
+  if (context.talk && readable && spec.things.filter(thing => !thing.from && !wordsFrom(thing.words, `${everything}\n${context.talk!.thought}`).length).length > 1) return no('invented');
   /* The thought has just been read: a picture under it says what it did not. */
   if (context.talk && replySentences(context.talk.thought).some(one => saysAgain(sentence, one))) return no('said_already');
 

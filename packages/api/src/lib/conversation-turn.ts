@@ -48,6 +48,8 @@ export function turnMove(latest: string): TurnMove {
   const hangul = raw.match(/[가-힣ㄱ-ㅎ]/gu)?.length ?? 0, words = raw.match(/[\p{L}\p{N}'’]+/gu)?.length ?? 0;
   return hangul ? hangul <= SHORT.hangul ? 'short' : 'says' : words <= SHORT.words ? 'short' : 'says';
 }
+/** A nod and nothing else. */
+export const isNod = (text: string): boolean => NOD.test(text.replace(/\s+/gu, ' ').trim());
 /** Too little in it to search with alone: a nod, or a no with nothing after it. */
 export const leansOnEarlier = (text: string): boolean => {
   const move = turnMove(text);
@@ -66,7 +68,7 @@ export const saidHeavy = (texts: readonly string[]): boolean => texts.some(text 
 
 /* "그려 줘", "draw it for me": asked of WAKA, about the talk. "강아지 그려 줘" names a thing to
    draw, which is not that, and is answered as any message is. */
-const DRAW_KO = /^(?:음+|아|오|그럼|혹시|좀)?[\s,]*(?:(?:이거|이걸|그거|그걸|이 ?(?:얘기|이야기|생각|말|대화)|지금 ?(?:얘기|이야기|한 말|까지)|방금 ?(?:얘기|이야기|한 ?말|그거|거)|여기까지|우리 ?(?:얘기|이야기))(?:를|을|은|는)?\s*)?(?:좀\s*|한 ?번\s*)?(?:(?:(?:그림|도식|도표|다이어그램)(?:으로|을|를)?\s*)?(?:좀\s*|한 ?번\s*)?(?:그려|그려서 ?보여)|(?:그림|도식|도표|다이어그램)(?:으로)?\s*(?:좀\s*|한 ?번\s*)?(?:보여|보고 ?싶|볼래|정리해|해)|(?:한눈에)\s*(?:좀\s*)?(?:보여|정리해))\s*(?:줘|주라|줄래|줄 ?수 ?있|주세|봐|어|요|$)[^.!?]{0,8}[.!?~ㅋㅎ\s]*$/u;
+const DRAW_KO = /^(?:음+|아|오|그럼|혹시|좀)?[\s,]*(?:(?:이거|이걸|그거|그걸|이 ?(?:얘기|이야기|생각|말|대화)|지금 ?(?:얘기|이야기|한 말|까지)|방금 ?(?:얘기|이야기|한 ?말|그거|거)|여기까지|우리 ?(?:얘기|이야기))(?:를|을|은|는)?\s*)?(?:좀\s*|한 ?번\s*)?(?:(?:(?:그림|도식|도표|다이어그램)(?:으로|을|를)?\s*)?(?:좀\s*|한 ?번\s*)?(?:그려|그려서 ?보여)|(?:그림|도식|도표|다이어그램)(?:으로)?\s*(?:좀\s*|한 ?번\s*)?(?:보여|보고 ?싶|볼래|봐|정리해|해)|(?:한눈에)\s*(?:좀\s*)?(?:보여|정리해))\s*(?:줘|주라|줄래|줄 ?수 ?있|주세|봐|어|요|$)[^.!?]{0,8}[.!?~ㅋㅎ\s]*$/u;
 const DRAW_EN = /^(?:ok(?:ay)?|so|hm+|well)?[\s,]*(?:(?:can|could|will|would) you |please )?(?:draw (?:it|this|that|us)(?: (?:out|for me|up))?|(?:show|give) (?:me|us) (?:(?:it|this|that) )?(?:(?:as |in )?an? )?(?:picture|drawing|diagram|sketch)(?: of (?:it|this|that))?|(?:make|put) (?:it|this|that) (?:into |in )?an? (?:picture|drawing|diagram)|(?:sketch|diagram|visuali[sz]e|map) (?:it|this|that)(?: out)?(?: for me)?)(?:,? please)?[\s.!?]*$/iu;
 /** They asked to see what the two of them are talking about as a picture. */
 export const asksForPicture = (text: string): boolean => { const said = text.replace(/\s+/gu, ' ').trim(); return said.length <= 60 && (DRAW_KO.test(said) || DRAW_EN.test(said)); };

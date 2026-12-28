@@ -55,7 +55,7 @@ export const TALK_DRAWING_LINES = 2;
 /** Principles they said yes to that it is offered. */
 export const TALK_DRAWING_PRINCIPLES = 3;
 /** How far back in a chat a picture reads. */
-export const TALK_DRAWING_MESSAGES = 12;
+export const TALK_DRAWING_MESSAGES = 24;
 
 /** What stands under one message: the picture; one on its way; or the act that asks for one, `asked` when they typed it. */
 export type TalkPicture = { phase: 'ready'; drawing: ServedDrawing } | { phase: 'drawing' } | { phase: 'offered'; asked: boolean };
@@ -125,7 +125,7 @@ export async function loadTalkDrawingInput(db: Reader, profileId: string, conver
     db.select({ id: principles.id, statement: principles.statement }).from(principles).where(saidYesTo(profileId)).orderBy(asc(principles.rank), asc(principles.id)).limit(TALK_DRAWING_PRINCIPLES)]);
   if (ids.some(id => !materials.has(id))) return null;
   const offered: Array<Omit<DrawingKnown, 'n'>> = [
-    ...ids.flatMap(id => { const row = materials.get(id)!, words = saveExcerptSource(row) !== 'scene' ? saveExcerpt(row, SAVE_DRAWING_KNOWN_CHARS) : ''; return words && worthWeaving(words) ? [{ kind: 'inspiration' as const, id, ground: words }] : []; }),
+    ...ids.flatMap(id => { const row = materials.get(id)!, words = saveExcerptSource(row) !== 'scene' ? saveExcerpt(row, SAVE_DRAWING_KNOWN_CHARS) : ''; return words && worthWeaving(words, now.includes(id)) ? [{ kind: 'inspiration' as const, id, ground: words }] : []; }),
     ...lines.filter(line => line.text.trim()).map(line => ({ kind: 'line' as const, id: line.id, ground: line.text.trim() })),
     ...held.map(row => ({ kind: 'principle' as const, id: row.id, ground: row.statement.trim() })),
   ];
