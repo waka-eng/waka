@@ -5365,7 +5365,7 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
    The id-strength `:is` is the header's own, so this is read after it. */
 .waka-account .waka-surface-head:is(.waka-surface-head, #waka-surface-head) {
   display: flex; align-items: center; height: auto; min-height: var(--sp-44);
-  margin: 0; padding-top: var(--sp-20);
+  margin: 0; padding-top: var(--page-top);
 }
 .waka-account .waka-surface-title:is(.waka-surface-title, #waka-surface-head) {
   flex: 1; min-width: 0; margin: 0; outline: none; text-align: start;
@@ -7632,8 +7632,9 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
    it is stands 48px under the top and the words 16px under that. */
 .waka-page.waka-page--note { background: var(--page-veil); }
 .waka-over--note .waka-over-one > .waka-note-day {
-  /* 48px under the top, as the save page: the page already pads 12 */
-  width: 100%; max-width: var(--bar-width); margin: calc(var(--sp-48) - var(--sp-12)) auto var(--sp-16);
+  /* the page's first line (`--page-top`), as the save page: the page
+     already pads 12. It was 48 on a desk and 20 on a phone. */
+  width: 100%; max-width: var(--bar-width); margin: calc(var(--page-top) - var(--sp-12)) auto var(--sp-16);
   color: var(--compose-quiet); font-family: var(--waka-face); font-size: var(--t-ui); font-weight: 400; line-height: normal;
 }
 .waka-over--note .waka-over-one > .waka-note-row > .waka-note-bar--saved {
@@ -7688,7 +7689,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
      under it. The page keeps the 16px gutter, so the bar is home's row. */
   .waka-page.waka-page--note:is(.waka-page--note, #waka-note) { padding-inline: max(var(--sp-16), env(safe-area-inset-left)) max(var(--sp-16), env(safe-area-inset-right)); }
   .waka-page--note > .waka-over.waka-over--note:is(.waka-over--note, #waka-note) { width: 100%; margin-inline: 0; padding-inline: 0; }
-  .waka-over--note .waka-over-one > .waka-note-day { max-width: none; margin: calc(var(--sp-20) - var(--sp-12)) var(--sp-6) var(--sp-14); width: auto; }
+  .waka-over--note .waka-over-one > .waka-note-day { max-width: none; margin: calc(var(--page-top) - var(--sp-12)) var(--sp-6) var(--sp-14); width: auto; }
   .waka-over--note :is(.waka-note-page, .waka-note-loading, .waka-sheet-picture, .jar-saved-attachments, .jar-attachment-preview, .waka-note-picture, .waka-note-read, .waka-became) { max-width: none; width: calc(100% - var(--sp-12)); margin-inline: var(--sp-6); }
 }
 /* ROOM FOR THE ENDS THAT LEAN OUT (audit, 2026-11-26): the header's ⋯ and
@@ -7901,7 +7902,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 /* In Trash the shelf's own head, with its "<", is what stays. */
 .waka-days-card > .waka-days-shelf-head {
   position: sticky; top: env(safe-area-inset-top); z-index: 4;
-  padding: var(--sp-20) var(--days-gutter) var(--sp-8); background: var(--days-ground);
+  padding: var(--page-top) var(--days-gutter) var(--sp-8); background: var(--days-ground);
 }
 /* Its box is the whole of it, padding and "<" together, so what scrolls
    under it is covered (the head's own 44px height left the "<" hanging
@@ -7945,7 +7946,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 .waka-days-card > .waka-over-wait { display: flex; }
 .waka-days-month-head {
   display: flex; align-items: baseline; gap: var(--sp-16);
-  padding: var(--sp-22) var(--days-gutter) var(--sp-8);
+  padding: var(--page-top) var(--days-gutter) var(--sp-8);
 }
 .waka-days-month-name {
   flex: 1; margin: 0; outline: none;
@@ -8176,12 +8177,21 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   padding: 0; border: 0; border-radius: var(--r-pill); background: none; cursor: pointer;
   color: color-mix(in srgb, var(--ink) 60%, transparent);
 }
-/* On a desk it stands where the field will open: the same line, the same
-   height (the field's 40px under 28px of air), at the column's end. */
+/* On a desk it stands at the column's end on the month's own line
+   (`--page-top`, 2026-12-28), as on a phone, and the field opens there. The
+   two take no height of their own, so the month is the page's first line
+   and does not move when the field opens; with tabs under them they do.
+   MEASURED at 1440x900: search held a row of its own and the month began
+   94px under the top. */
 .waka-days-top--held > .waka-days-find-open {
   align-self: flex-end;
-  margin: calc(var(--sp-28) - var(--sp-2)) calc(var(--days-gutter) - var(--sp-12)) calc(-1 * var(--sp-2)) 0;
+  margin: calc(var(--page-top) - var(--sp-10)) calc(var(--days-gutter) - var(--sp-12)) 0 0;
 }
+.waka-days-top--held:not(.waka-days-pin) > .waka-over-find {
+  align-self: flex-end; width: min(320px, 50%); margin: calc(var(--page-top) - var(--sp-8)) var(--days-gutter) 0 0;
+}
+.waka-days-top--held > .waka-days-find-open:last-child { margin-bottom: calc(var(--sp-10) - var(--page-top) - var(--sp-44)); }
+.waka-days-top--held:not(.waka-days-pin) > .waka-over-find:last-child { margin-bottom: calc(var(--sp-8) - var(--page-top) - var(--sp-40)); }
 .waka-days-focus + .waka-days-top--held > .waka-days-find-open { margin-top: var(--sp-10); }
 .waka-days-find-open > svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 .waka-days-find-open:is(:hover, :focus-visible) { color: var(--ink); outline: none; filter: var(--glow-glyph); }
@@ -8205,7 +8215,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
     position: sticky; top: env(safe-area-inset-top); z-index: 3;
     display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
     gap: var(--sp-14) var(--sp-12);
-    padding: var(--sp-20) var(--days-gutter) var(--sp-14);
+    padding: calc(var(--page-top) - var(--sp-10)) var(--days-gutter) var(--sp-14);
     --veil-fade: linear-gradient(180deg, black 82%, transparent);
   }
   .waka-days-pin > .waka-days-month-name { grid-area: 1 / 1; display: flex; align-items: center; min-height: 44px; }
@@ -8256,12 +8266,10 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   .waka-list-lead.waka-thread-words { font-size: var(--t-body); }
   .waka-days-card .waka-list-lead.waka-days-words,
   .waka-days-card .waka-days-save--picture .waka-days-words { flex: none; max-width: none; -webkit-line-clamp: 3; line-clamp: 3; }
-  /* The chats' thread stands where the saves' does: 22px in from the window
-     (the page's own 16 and this). */
-  .waka-over--chats .waka-days-thread { --days-gutter: var(--sp-6); }
-  .waka-over--chats .waka-days-month-mark { padding-inline: var(--sp-6); }
-  /* the title's line stands on the thread's gutter */
-  .waka-over--chats > .chat-list-head { padding-inline: var(--sp-6); }
+  /* The chats' thread, its months and its title stand where the saves' do,
+     on the bar's edges (2026-12-28): the page's own 16 and nothing more.
+     They were 22 in, the gutter the saves had. */
+  .waka-over--chats .waka-days-month-mark { padding-inline: 0; }
 
 }
 @media (prefers-reduced-motion: reduce) {
@@ -8991,7 +8999,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
      bar, so the page had two pairs of edges. The column is `--bar-width`:
      the day, the words and the row under them begin and end together. */
   width: var(--bar-width); flex: 1 1 auto; min-height: 0;
-  margin: 0; padding: calc(var(--sp-48) + env(safe-area-inset-top)) 0 0; background: none; box-shadow: none; border-radius: 0;
+  margin: 0; padding: calc(var(--page-top) + env(safe-area-inset-top)) 0 0; background: none; box-shadow: none; border-radius: 0;
 }
 .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-compose-page {
   flex: 1 1 auto; max-width: none; width: 100%; margin: 0; padding: 0 0 var(--sp-24); gap: var(--sp-18);

@@ -326,6 +326,25 @@ on the first screen every new person sees. A rule made for the full bar was
 judged only in the full bar. At none the circle now gives up its place.
 Where else: any control kept `visibility: hidden` to hold a layout.
 
+2026-12-28, the second look (SEAM-02), *"Placement should also optimize for
+simplicity and beauty and consistent across entire experience"*. Measured on
+dev, the top of the first line of a page: at 390x844 the note, an opened
+save, Settings and Trash 20 to 26, the past chats 56 (46 with none), the
+saves' month 80; at 1440x900 Settings and Trash 21, the note and an opened
+save 48, the past chats 54, the saves' month 94. Every step from one page to
+the next moved the first thing read. **A page's first line stands in one
+place** (`--page-top`, 20px under the safe edge, `system.css`), and a page
+takes the token rather than a number of its own. On a desk the saves' search
+glyph stands on the month's line and its field opens there, as on a phone;
+it held a row of its own over the month. Heights of 21, 36 and 54 were drawn
+(`scratchpad/look/board2/board-first-line.png`); the lowest number of moves
+won: the phone, which most people hold, already stood at 20 on four pages of
+six. The past chats also stand on the bar's 16px gutter on a phone now, as
+the saves do (they were 22 in). REPLACED: "when it is stands 48px under the top" on a desk
+(2026-11-30); "it stands where the field will open … 28px of air"
+(2026-11-30). Where else: the share sheets' centred title (26) and a chat's
+"Past chats" (22) are within a line of it and were left.
+
 ---
 
 ## Law 4 — Don't print what the person can already see or already knows

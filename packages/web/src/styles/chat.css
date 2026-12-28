@@ -1557,7 +1557,11 @@
    the same line, opening into the field, which takes the line. */
 .waka-over--chats > .chat-list-head {
   display: flex; align-items: center; gap: var(--sp-12); min-height: var(--sp-44);
-  margin: 0; padding-top: calc(var(--sp-20) + env(safe-area-inset-top));
+  /* the row is 44 for the glyph and the words are centred in it, so the
+     row begins 10px above where the words do; the page adds nothing over it
+     (MEASURED 2026-12-28 at 390x844: the title's top 56 before, 46 with no
+     chats, against 20 on every other page: `--page-top`) */
+  box-sizing: content-box; margin: 0; padding-top: calc(var(--page-top) - var(--sp-10) + env(safe-area-inset-top));
 }
 .waka-over--chats .chat-list-title:not(.sr-only) {
   flex: 1; min-width: 0; margin: 0; color: var(--ink);
@@ -1612,7 +1616,7 @@
 /* THE LIST WEARS THE SAME ENDS: its title alone at the top, and the same row
    at its foot with "Back" and New chat. */
 .waka-page.waka-page:has(> .waka-over--chats) { padding-top: 0; padding-bottom: 0; }
-.waka-page > .waka-over.waka-over--chats { padding-bottom: 0; }
+.waka-page > .waka-over.waka-over--chats { padding-top: 0; padding-bottom: 0; }
 .waka-over--chats > .chat-list-title {
   margin: 0; padding-top: calc(var(--sp-16) + env(safe-area-inset-top)); color: var(--compose-quiet);
   font-family: var(--waka-face); font-size: var(--t-ui); font-weight: 400; text-align: center;
