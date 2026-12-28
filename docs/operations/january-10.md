@@ -92,8 +92,9 @@ trying again.
 7. **Save one screenshot there.** Within about ten seconds the creature says
    something about it. If it only says "저장했어요", wait a minute and open WAKA
    again. If it is still silent, the model is not answering: call the operator.
-8. **Airplane mode, one more save, then off.** It arrives with nobody pressing
-   anything.
+8. **Airplane mode, with WAKA open: two saves one after the other, one of them a
+   screenshot. Then off.** A small light stands over the bar while they wait.
+   Both arrive with nobody pressing anything.
 9. **Press the line under what it said, and write one sentence.** A reply comes.
 10. **Delete that second account**: 설정 → 계정 → 계정 삭제. In the console its
     name is gone from 참여한 사람.
@@ -122,7 +123,7 @@ have been stuck for a full minute; then help, and write "stuck" with the place.
 | --- | --- | --- | --- |
 | 1. First look | "편하게 써 보세요." | What they press first. What they ask out loud. | |
 | 2. Save | "요즘 마음에 남은 스크린샷 하나를 저장해 보세요." | Seconds from the picture to saved. | "저장했어요", then a line about it. |
-| 3. No network | Airplane mode on, **with WAKA open**. "하나 더 저장해 보세요." Then off. | Whether it arrives with nobody doing anything. | "저장됐는지 확인하지 못했어요. 쓴 내용은 그대로예요." while it is off. Then "저장했어요". |
+| 3. No network | Airplane mode on, **with WAKA open**. "하나 더 저장해 보세요." Then off. | Whether it arrives with nobody doing anything. | "인터넷 연결을 기다리는 중이에요. 연결되면 알아서 보낼게요." and a small light over the bar while it is off. They can go on saving. Then the light rises and it says "저장했어요". |
 | 4. Ten at once | "오늘 찍은 것 열 개를 한 번에 넣어 보세요." | Whether all ten are there. | Three moving dots. Then the list (bottom left) has ten more. |
 | 5. The answer | Nothing. Wait two minutes. | Whether they press WAKA's line, and what they do next. | One line about several saves together, not ten. |
 | 6. A talk | "이걸로 이야기해 보세요." Three minutes. | Who brings the next thought, them or WAKA. | |
@@ -141,8 +142,10 @@ own, write it down.
 | The link says "지금은 쓸 수 없는 링크예요." | Copy it again from the console. Still closed: the switch is off. Call the operator. |
 | "지금은 가입 요청이 많아요." | The hour's limit on new accounts. Call the operator; do not retry with another address. |
 | They cannot sign in | Google, in Safari or Chrome. Do not make a password account to save time. |
-| "저장됐는지 확인하지 못했어요." stays with the network on | Press 다시 시도 once. **While one save waits, the next cannot be written.** If it stays, write it down as a possible lost save, take a photo of the screen with their yes, and call the operator. |
-| A few of the ten did not come in | It says so above the bar. Choose only the missing ones again. An hour takes twenty pictures a person. |
+| The light over the bar stays, with the network on | Leave WAKA open and go on: **a save that waits never stops the next one.** It tries again by itself, at most five minutes apart; leaving WAKA and coming back makes it try at once. Do not sign out, clear the browser or delete the app: it is only on this phone. Still there after ten minutes: write it down as a possible lost save, take a photo of the screen with their yes, and call the operator. |
+| "저장하지 못한 게 있어요." | WAKA's server refused that one. Press **열기**: what they wrote is there. Write it down. The others still arrive. |
+| WAKA was closed with no network and will not open | It needs the network to open in a browser. What waited is still on the phone, and is sent when WAKA opens again in the same browser. |
+| A few of the ten did not come in | If the light is there, they are waiting and will come. If it says so above the bar, choose only the missing ones again. An hour takes twenty pictures a person. |
 | A chat reply does not come after the ten pictures | Their hour is spent (section 1, item 9). Nothing is lost. Go on, and write "waited". |
 | WAKA says nothing for two minutes | Write "no line" and go on. The save is kept. Two people in a row: call the operator. |
 | Anything of one person's is on another's phone | **Stop the day. All phones down.** Call the person named in section 1, and the operator, who turns the cohort off and deploys. Touch nothing else. |

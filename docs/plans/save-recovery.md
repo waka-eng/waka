@@ -1,5 +1,14 @@
 # Save recovery — design note
 
+**Since 2026-12-28 a save that does not go straight through does not stay in the
+composer.** After 3 seconds, or at once with no network or behind others that
+wait, it moves to the outbox (`packages/web/src/lib/week-outbox.ts`) under the
+same request id and body, and the note is free for the next one. The outbox asks
+by that id before it sends anything again, sends oldest first, steps past one
+that is stuck, and keeps a refused one to be opened. What is written below is
+the first three seconds, and the id rules both rely on. Checked in a real
+browser by `pnpm e2e:saves-wait`.
+
 Follow-up to "Save recovery redesign" in `docs/known-issues.md`. Design first, then the minimum.
 
 ## What a person sees on dev

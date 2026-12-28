@@ -6,7 +6,9 @@ import { ReadingBubbleText } from '../components/ReadingBubbleText';
 import { PrincipleQuestion } from '../components/PrincipleQuestion';
 import { usePrincipleCohort } from '../lib/use-principle-cohort';
 import { takeHandedToHome } from '../lib/bar-handoff';
-import { chooseCohortForSave, placeChosenSave } from '../lib/cohort-placement';
+import { chooseCohortForSave, placeChosenSave, takeCohortChoice } from '../lib/cohort-placement';
+import { enqueueWeekSaves, forgetWaitingSaves, inspirationBody, mayStillArrive, reopenRefused, watchOutbox, weekOutboxWaiting, type OutboxNews } from '../lib/week-outbox';
+import { useSaveOutbox } from '../lib/use-save-outbox';
 import { useCohortSeat } from '../lib/use-cohort-seat';
 import { momentAt } from '../lib/week-moment';
 import { PRINCIPLE_OVER_MAX, heldPrinciples, principleQuestion, principleVisitDone, principleVisitOpened, principleVisitVersion, subscribePrincipleVisit } from '../lib/principle-question';
@@ -126,8 +128,7 @@ import { toolName } from '../lib/tool-name';
 import { ReviewEvidence } from '../components/ReviewEvidence';
 import type { ApiSignalReviewEvidence } from '../lib/api/signals';
 import { InspirationAttachments } from '../components/InspirationAttachments';
-import type { InspirationDraftMedia } from '../lib/inspiration-draft-store';
-import type { CreateInspirationRequest } from '../lib/api';
+import { loadInspirationDraft, type InspirationDraftMedia } from '../lib/inspiration-draft-store';
 import { answerSaveReaction, fetchSaveReaction, fetchUnsaidReaction, markLinkOpened, markReactionSaid, type SaveReaction } from '../lib/api';
 import { IntroductionBubble, IntroductionChat, IntroductionPreview, IntroductionScene, introOnHome } from '../components/IntroductionVisit';
 import { useIntroductions } from '../lib/introductions';
@@ -138,7 +139,7 @@ import { wordsCanStand } from '../lib/note-words';
 import { WorkingLights } from '../components/WorkingLights';
 import { inspirationPreview, shownPreview } from '../lib/inspiration-preview';
 import { candidateSaveRequestId } from '../lib/harvest';
-import { inspirationInputMedia, inspirationLinks, inspirationWithPendingLink, removeInspirationLink } from '../lib/inspiration-input';
+import { inspirationInputMedia, inspirationWithPendingLink, removeInspirationLink } from '../lib/inspiration-input';
 import { inspectInspirationPhoto, PHOTO_ACCEPT, PhotoRefused } from '../lib/inspiration-photo';
 import { cleanedForUpload } from '../lib/clean-upload';
 import { uploadInspirationMedia } from '../lib/inspiration-media-upload';
@@ -340,6 +341,9 @@ const CREATURE_PULL = 56;
 /** How long a brought-in save's light takes to rise from the bar into the
     creature; `.waka-import-light`'s animation is the same length. */
 const IMPORT_FLIGHT_MS = 1100;
+/** How long a save may hold the note before it goes on by itself in the
+    outbox (`week-outbox`) and the next one can be written. */
+const DIRECT_SAVE_MS = 3_000;
 /** How long "Reading them now…" waits for the hunch or the reading before the
     bubble goes back to its own line (the hunch poll asks for 30 seconds). */
 const IMPORT_READING_MS = 45_000;
@@ -2841,6 +2845,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
          again, and it does not catch — a failed delete must surface (the
          panel says it) rather than look like a quiet success. */
       await deleteAccount(currentPassword);
+      if (storageScope) await forgetWaitingSaves(storageScope).catch(() => undefined);
       await auth.logout().catch(() => undefined);
       forgetSignedInHere();
       navigate('/login', { replace: true });
@@ -5409,26 +5414,27 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (serverId) bornIdsRef.current.add(serverId);
     setClockMs(atMs);
   };
-  const settleSubmittedInspiration = async (intent: AuthoredSaveIntent, inspirationId: string, assertCurrent: () => void) => {
+  const settleSubmittedInspiration = async (intent: { accountId: string; profileId: string; draft?: { id: string; revision: number }; text: string; keys: string[] }, inspirationId: string, assertCurrent: () => void) => {
     assertCurrent();
     const ownsDraft = () => intent.profileId === memoryScopeRef.current?.profileId && intent.accountId === memoryScopeRef.current?.accountId;
     if (!ownsDraft()) throw new Error('Save owner changed');
     const currentDraft = composerDraft.current.current;
-    const submittedKeys = intent.input.attachments?.flatMap(item => item.type === 'link' ? [] : [item.key]) ?? [];
-    const settledCurrentDraft = await composerDraft.settle(intent.draft, inspirationId, assertCurrent, submittedKeys);
+    const settledCurrentDraft = await composerDraft.settle(intent.draft, inspirationId, assertCurrent, intent.keys);
     assertCurrent();
     if (!ownsDraft()) throw new Error('Save owner changed');
     const latestDraft = composerDraft.current.current;
     const preserveNewer = intent.draft ? !settledCurrentDraft
       : latestDraft.id !== currentDraft.id || latestDraft.revision !== currentDraft.revision || latestDraft.media.length > 0;
-    const remaining = preserveNewer ? latestDraft.text : settleInspirationDraft(profileStorageKey(memoryScope, 'draft'), intent.input.text, draftRef.current);
+    const remaining = preserveNewer ? latestDraft.text : settleInspirationDraft(profileStorageKey(memoryScope, 'draft'), intent.text, draftRef.current);
     draftRef.current = remaining; setDraft(remaining);
     return {remaining,preserveNewer};
   };
+  const submittedOf = (intent: AuthoredSaveIntent) => ({ accountId: intent.accountId, profileId: intent.profileId, draft: intent.draft, text: intent.input.text,
+    keys: intent.input.attachments?.flatMap(item => item.type === 'link' ? [] : [item.key]) ?? [] });
   inspirationSaveHandlers.current = {
     onResolved: async (intent, result, initiated, assertCurrent) => {
       if (intent.operation !== 'inspiration' || intent.profileId !== memoryScopeRef.current?.profileId) return;
-      const {remaining,preserveNewer} = await settleSubmittedInspiration(intent, result.inspiration.id, assertCurrent);
+      const {remaining,preserveNewer} = await settleSubmittedInspiration(submittedOf(intent), result.inspiration.id, assertCurrent);
       setMouthNote('');
       const made = result.inspiration, detail = toInspirationDetail(made);
       const displayText = detail.preview;
@@ -5500,7 +5506,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     },
     onRemoved: async (intent, assertCurrent) => {
       if (intent.operation !== 'inspiration') return;
-      await settleSubmittedInspiration(intent, intent.acknowledged?.inspirationId ?? 'removed', assertCurrent);
+      await settleSubmittedInspiration(submittedOf(intent), intent.acknowledged?.inspirationId ?? 'removed', assertCurrent);
     },
     onEditRejected: (intent) => {
       if (intent.operation !== 'inspiration') return;
@@ -5688,7 +5694,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const importPhotosRef = useRef<HTMLInputElement>(null);
   const importFilesRef = useRef<HTMLInputElement>(null);
   useEffect(() => () => { importAbort.current?.abort(); importTimers.current.forEach(id => window.clearTimeout(id)); }, []);
-  const askToImport = importSetAside ? false : !importAnsweredHere && !importRun && !firstReadComing && phase === 'ready' && atWall.kind === 'self' && !standingAsAgent &&
+  /* NOR WHILE A SAVE WAITS OR ARRIVES: both asks need the network, and "save just one"
+     under a save just made says it was not heard. */
+  const outbox = useSaveOutbox(storageScope);
+  const saveUnderway = outbox.waiting || importLights.length > 0;
+  const askToImport = importSetAside || saveUnderway ? false : !importAnsweredHere && !importRun && !firstReadComing && phase === 'ready' && atWall.kind === 'self' && !standingAsAgent &&
     !offline && Boolean(storageScope) && savedCount !== null && savedCount < FEW_SAVES &&
     /* A READING OR A HUNCH IS ALREADY WHAT THE BUBBLE IS FOR: the ask waits
        behind them, since the reading is the product and the ask only hurries
@@ -5716,7 +5726,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      glasses the onboarding question wore. The bar is where it is answered
      (`data-invites="save"` lights it). Glasses otherwise stay the review's
      alone (2026-11-09). */
-  const asksForFirst = !standingAsAgent && atWall.kind === 'self' && phase === 'ready' && savedCount === 0 &&
+  const asksForFirst = !saveUnderway && !standingAsAgent && atWall.kind === 'self' && phase === 'ready' && savedCount === 0 &&
     !askToImport && !importRun && !lead && !hunch && !firstReadComing && !canOfferReview && companionPrompt === 'reading';
   useEffect(() => {
     if (reviewing) return;
@@ -5734,6 +5744,59 @@ const RETRY_READ_LIMIT_MS = 20_000;
     setInspirations(previous => previous?.some(item => item.id === made.id) ? previous : [...(previous ?? []), detail]);
     if (made.processing) sourceProcessing.track(made.id, made.processing);
   };
+  /* THE LIGHT EXPLAINS THE SAVE: it rises from the bar, where saving
+     happens, into the creature, and the save is born as it arrives. With
+     less motion asked for there is no flight, only the arrival. */
+  const riseAndLand = (made: ApiInspiration, gone: () => boolean): Promise<void> => {
+    if (prefersStillness()) { landImported(made); return Promise.resolve(); }
+    setImportLights(lights => [...lights, { id: made.id, x: Math.round((Math.random() - 0.5) * 160) }]);
+    return new Promise(done => {
+      importTimers.current.push(window.setTimeout(() => {
+        if (gone()) return done();
+        landImported(made); setImportLights(lights => lights.filter(item => item.id !== made.id)); done();
+      }, IMPORT_FLIGHT_MS));
+    });
+  };
+  /* ═══ WHAT WAITED ARRIVES (2026-12-28, `lib/week-outbox`) ═══ While saves
+     wait, one still light stands over the bar (`HomeBar`'s notice), with the
+     reason beside it unless the creature is saying it. As each lands, the same light a picture brought in
+     has rises from there into the creature; when the last has, the creature
+     says Saved about the newest, as it does after any save. It says it only
+     where nobody is reading or writing something else. */
+  const [refusedAway, setRefusedAway] = useState<string | null>(null);
+  const arrived = useRef<(news: OutboxNews) => void>(() => {});
+  arrived.current = news => {
+    if (news.scope.accountId !== storageScope?.accountId || news.scope.profileId !== storageScope.profileId) return;
+    if (news.kind === 'landed') { void riseAndLand(news.made, () => !readingMountedRef.current); return; }
+    if (mouthOpen || reviewing || (charSay && charSay !== say('worldBubbleKept') && charSay !== say('weekWaiting'))) return;
+    if (news.kind === 'added') { setCharSay(say('weekWaiting')); return; }
+    if (news.kind !== 'rested') return;
+    const made = news.newest, detail = toInspirationDetail(made);
+    importTimers.current.push(window.setTimeout(() => {
+      setRecentInspiration({ owner: `${news.scope.accountId}:${news.scope.profileId}`, id: made.id, text: detail.preview, own: made.text, attachments: detail.attachments });
+      setKeptSaves(n => n + 1); setCharSay(say('worldBubbleKept'));
+    }, prefersStillness() ? 0 : IMPORT_FLIGHT_MS));
+  };
+  useEffect(() => watchOutbox(news => arrived.current(news)), []);
+  /* Nothing waits any more and nothing landed to say (it was refused): the
+     line goes. Not before a landing's light has had its flight. */
+  const saysWaiting = charSay === say('weekWaiting');
+  useEffect(() => {
+    if (!saysWaiting || outbox.waiting) return;
+    const timer = window.setTimeout(() => setCharSayNow(now => now === say('weekWaiting') ? '' : now), IMPORT_FLIGHT_MS + 300);
+    return () => window.clearTimeout(timer);
+  }, [saysWaiting, outbox.waiting, say]);
+  /** What was refused opens as a note of its own; a draft already begun is set aside, not lost. */
+  const openRefused = async (requestId: string) => {
+    if (!storageScope) return;
+    try {
+      freshNoteFromHome();
+      const words = await reopenRefused(storageScope, requestId);
+      if (!await composerDraft.resumeLatest() && words && !composerDraft.current.current.text.trim()) setDraft(words);
+      draftRef.current = composerDraft.current.current.text;
+      startNewInspiration();
+    } catch { setMouthNote(say('worldDraftKeepFailed')); }
+  };
   /* ANSWERED ON NOT NOW, OR WHEN AN IMPORT ACTUALLY STARTS: opening the
      picker and closing it empty is not an answer, so the ask stays. */
   const answerImport = (answer: ImportDoor | 'not_now') => { rememberImportAnswer(storageScope, answer); setImportAnsweredHere(true); };
@@ -5744,20 +5807,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
     setImportRun('bringing'); setImportNotice(null); setImportLanded(false);
     const flights: Promise<void>[] = [], first = noneSavedRef.current;
     let newest: ApiInspiration | null = null;
-    void bringInImports({ files, door, profileId: storageScope.profileId, signal: controller.signal, onLanded: made => {
+    void bringInImports({ files, door, profileId: storageScope.profileId, signal: controller.signal,
+      /* A picture the network would not take waits as any save does. */
+      onUnsent: save => enqueueWeekSaves(storageScope, [save], null), onLanded: made => {
       newest = made;
-      /* THE LIGHT EXPLAINS THE SAVE: it rises from the bar, where saving
-         happens, into the creature, and the save is born as it arrives. With
-         less motion asked for there is no flight, only the arrival. */
-      if (prefersStillness()) { landImported(made); return; }
-      const light = { id: made.id, x: Math.round((Math.random() - 0.5) * 160) };
-      setImportLights(lights => [...lights, light]);
-      flights.push(new Promise(done => {
-        importTimers.current.push(window.setTimeout(() => {
-          if (controller.signal.aborted) return done();
-          landImported(made); setImportLights(lights => lights.filter(item => item.id !== light.id)); done();
-        }, IMPORT_FLIGHT_MS));
-      }));
+      flights.push(riseAndLand(made, () => controller.signal.aborted));
     } }).then(async ({ landed, leftOut, capacity }) => {
       await Promise.all(flights);
       if (controller.signal.aborted) return;
@@ -5940,6 +5994,60 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /** Where this save goes if the choice is on: under the talk on the clock at the press, or under none. */
   const cohortChoiceRef = useRef<() => { groupId: string; momentId: string | null } | null>(() => null);
   cohortChoiceRef.current = () => (noteInCohort && cohort.seat ? { groupId: cohort.seat.id, momentId: momentAt(cohort.seat.moments, Date.now())?.id ?? null } : null);
+  /** The save is safe in the line on this device, so the note lets go of it as
+      it would of one that landed. Words written since stay on the page. */
+  const pressedAt = useRef(0);
+  const leaveForTheLine = async (pressed: { id: string; revision: number } | undefined, text: string, keys: string[]) => {
+    if (!memoryScope) return;
+    const { remaining, preserveNewer } = await settleSubmittedInspiration({ accountId: memoryScope.accountId, profileId: memoryScope.profileId, draft: pressed, text, keys }, 'waiting', () => {});
+    setMouthNote(''); setChatPasted(false); setCharSay('');
+    if (remaining || preserveNewer || composerDraft.current.current.media.length) return;
+    /* The press is answered, and with the truth: not "Saved" yet. */
+    if (weekOutboxWaiting(memoryScope)) setCharSay(say('weekWaiting'));
+    /* The window a share opened stays: the save has not arrived yet. */
+    setMouthOpen(false); setShareArrived(false); closeAfterSave.current = false;
+    viewNavigationRef.current.closeComposer();
+  };
+  /** A save that set out and got no answer goes on in the line under its own
+      id. It may have arrived: the line asks before it sends anything again. */
+  const handingOver = useRef('');
+  const goOnWaiting = async (intent: AuthoredSaveIntent, refused = false) => {
+    if (!memoryScope || handingOver.current === intent.requestId) return;
+    handingOver.current = intent.requestId;
+    const owner = memoryScope;
+    try {
+      const keys = intent.input.attachments?.flatMap(item => item.type === 'link' ? [] : [item.key]) ?? [];
+      const row = keys.length && intent.draft ? await loadInspirationDraft(owner, intent.draft.id).catch(() => null) : null;
+      const media = row?.media.filter(item => item.uploaded && keys.includes(item.uploaded.key)) ?? [];
+      await enqueueWeekSaves(owner, [{ text: intent.input.text, media, sent: { requestId: intent.requestId, input: intent.input }, ...(refused ? { refused: true as const } : {}) }],
+        takeCohortChoice(owner, intent.draft));
+      if (memoryScopeRef.current?.profileId !== owner.profileId || !inspirationSave.release(intent.requestId)) return;
+      await leaveForTheLine(intent.draft, intent.input.text, keys);
+    } catch { /* this device cannot keep it in the line: it stays in the note, which says so and offers to try again */ }
+    finally { handingOver.current = ''; }
+  };
+  const goOnWaitingRef = useRef(goOnWaiting); goOnWaitingRef.current = goOnWaiting;
+  useEffect(() => {
+    const intent = inspirationSave.pending;
+    if (!intent || intent.acknowledged) return;
+    if (inspirationSave.phase === 'rejected') {
+      /* REFUSED: said on the page its words are still on, which can save
+         again at once. Away from that page it is kept in the line's refused
+         place, said above the bar, and stops nothing. */
+      const live = composerDraft.current.current.text.trim();
+      if (mouthOpen && (!live || live === intent.input.text.trim())) {
+        const why = intent.validationMessage || say('worldSaveRejected');
+        inspirationSave.editRejected(); setMouthNote(why);
+      } else void goOnWaitingRef.current(intent, true);
+      return;
+    }
+    if (inspirationSave.phase === 'uncertain' && !inspirationSave.busy) { void goOnWaitingRef.current(intent); return; }
+    if (!inspirationSave.busy) return;
+    const timer = window.setTimeout(() => { void goOnWaitingRef.current(intent); }, Math.max(0, pressedAt.current + DIRECT_SAVE_MS - Date.now()));
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inspirationSave.pending, inspirationSave.phase, inspirationSave.busy]);
+
   const keepIt = useCallback(async () => {
     let text = draftRef.current.trim();
     const initialMedia = composerDraft.current.current.media;
@@ -5992,41 +6100,49 @@ const RETRY_READ_LIMIT_MS = 20_000;
     preparingInspirationRef.current = true; setPreparingInspiration(true); setMouthNote('');
     const epoch = ++composerEpoch.current, controller = new AbortController(); uploadController.current = controller;
     const current = () => { if (controller.signal.aborted || composerEpoch.current !== epoch) throw new Error('Save owner changed'); };
+    pressedAt.current = Date.now();
+    const arrivedVia = shareArrived ? 'share' as const : chatPasted ? 'chat' as const : undefined;
+    /* A picture still going up after this long goes on by itself. */
+    let late = false;
+    const patience = window.setTimeout(() => { late = true; controller.abort(); }, DIRECT_SAVE_MS);
     try {
       const flushing = composerDraft.flush();
       // Words and files are the snapshot taken by the press. Only our own
       // upload receipts advance its revision; human edits belong to the next draft.
       const pressedDraft = composerDraft.current.current;
       const submittedReference = { id: pressedDraft.id, revision: pressedDraft.revision };
-      await flushing; current();
-      const submittedMedia = initialMedia.some(item => item.blob && !item.uploaded)
-        ? await uploadDraftFiles(initialMedia, controller, current, submittedReference) : initialMedia;
-      const attachments: NonNullable<CreateInspirationRequest['attachments']> = submittedMedia.map(item => {
-        // An unnamed upload is sent unnamed; its label is the reader's to say.
-        const name = item.name ? { name: item.name } : {};
-        if (item.type === 'link' && item.url) return { type: 'link', url: item.url, ...name };
-        if (!item.uploaded || item.type === 'link') throw new DraftProblem('worldComposerNotUploaded');
-        return { type: item.type, ...item.uploaded, ...name };
-      });
-      for (const { url } of inspirationLinks(text)) {
-        if (!url) continue;
-        if (!attachments.some(item => item.type === 'link' && item.url === url)) attachments.push({ type: 'link', url });
+      await flushing;
+      if (!late) current();
+      /* ═══ ONE SAVE WAITING NEVER STOPS THE NEXT (2026-12-28) ═══ With no
+         network, or behind saves already waiting, this one joins the line on
+         this device and the note is free at once. It is the same line for a
+         save that set out and got no answer (`goOnWaiting`, below). */
+      const wait = async () => {
+        if (!memoryScope || composerEpoch.current !== epoch) return;
+        await composerDraft.flush().catch(() => undefined);
+        const receipts = new Map(composerDraft.current.current.media.map(item => [item.id, item.uploaded]));
+        const files = initialMedia.map(item => ({ ...item, uploaded: item.uploaded ?? receipts.get(item.id) }));
+        await enqueueWeekSaves(memoryScope, [{ text, media: files, ...(arrivedVia ? { arrivedVia } : {}) }], inCohort);
+        if (composerEpoch.current !== epoch) return;
+        await leaveForTheLine(submittedReference, text, files.flatMap(item => item.uploaded ? [item.uploaded.key] : []));
+      };
+      if (late || (memoryScope && (navigator.onLine === false || weekOutboxWaiting(memoryScope)))) { await wait(); return; }
+      let submittedMedia = initialMedia;
+      if (initialMedia.some(item => item.blob && !item.uploaded)) {
+        try { submittedMedia = await uploadDraftFiles(initialMedia, controller, current, submittedReference); }
+        catch (reason) {
+          if (composerEpoch.current !== epoch || !(late || mayStillArrive(reason))) throw reason;
+          await wait(); return;
+        }
       }
-      if (attachments.length > KEEP_FILE_LIMIT) throw new DraftProblem('worldComposerTooManyFiles');
-      await composerDraft.flush(); current();
-      /* A FILE DOES NOT NAME A KIND. There is no 'file' kind on the server, and
-         a PDF kept with words is still a note — so files are left out of the
-         count, and a note of files alone is 'note'. A file beside a photo is
-         'mixed', the nearest true thing the list has. */
-      const kinded = attachments.filter(item => item.type !== 'file');
-      const only = attachments.length === 1 && !text ? attachments[0]!.type : null;
-      const kind = only && only !== 'file' ? only : kinded.length ? 'mixed' : 'note';
+      const input = inspirationBody(text, submittedMedia, arrivedVia);
+      if ((input.attachments?.length ?? 0) > KEEP_FILE_LIMIT) throw new DraftProblem('worldComposerTooManyFiles');
+      await composerDraft.flush();
+      if (late) { await wait(); return; }
+      current();
       /* The door, counted weekly and never shown: a note that began as a share. */
       if (storageScope) chooseCohortForSave(storageScope, submittedReference, inCohort);
-      inspirationSave.start({ operation: 'inspiration', input: { text, kind, source: 'app', ...(shareArrived ? { arrivedVia: 'share' as const } : chatPasted ? { arrivedVia: 'chat' as const } : {}),
-        ...(attachments.length ? { attachments } : {}),
-      },
-        draft: submittedReference });
+      inspirationSave.start({ operation: 'inspiration', input, draft: submittedReference });
       setChatPasted(false);
       setCharSay('');
     } catch (reason) {
@@ -6035,7 +6151,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
          a failed save, not an upload. */
       if (composerEpoch.current === epoch) sayMouthProblem(draftProblem(reason, 'worldComposerSaveFailed'));
     }
-    finally { if (composerEpoch.current === epoch) { preparingInspirationRef.current = false; setPreparingInspiration(false); setUploadingMediaId(null); } }
+    finally { window.clearTimeout(patience); if (composerEpoch.current === epoch) { preparingInspirationRef.current = false; setPreparingInspiration(false); setUploadingMediaId(null); } }
   }, [inspirationSave.pending, inspirationSave.busy, inspirationSave.start, composerDraft, recording.phase, say, shareArrived, chatPasted]);
 
   /* ═══ A SHARE KEPT IN ONE PRESS (journeys audit, item 5, 2026-12-06) ═══
@@ -12629,7 +12745,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
             : hunchStep?.phase === 'asking' ? { placeholder: say('worldReadingCloser'), onSend: sendHunchCorrection, onCancel: () => setHunchStep(null) }
             : undefined}
           saved={barSaved}
-          notice={importNotice ? { text: importNotice.map(key => say(key)).join(' '), onDismiss: () => setImportNotice(null) } : undefined}
+          notice={importNotice ? { text: importNotice.map(key => say(key)).join(' '), onDismiss: () => setImportNotice(null) }
+            : standingAsAgent ? undefined
+            : outbox.refused && outbox.refused !== refusedAway ? { text: say('worldSaveRefused'), onDismiss: () => setRefusedAway(outbox.refused),
+              act: { label: say('worldOpenRestored'), onPress: () => { if (outbox.refused) void openRefused(outbox.refused); } } }
+            : outbox.waiting ? { text: say('worldSaveWaits'), waiting: saysWaiting ? 'light' : 'said' } : undefined}
           /* ON AN AGENT'S WALL THE PULL OPENS ITS ARCHIVE. The sheet reads
              your own field, so it is yours alone; the agent's saves are its
              archive's, which leads with the same search. With the Actions

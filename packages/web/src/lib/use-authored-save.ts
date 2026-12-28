@@ -262,6 +262,18 @@ export function useAuthoredSave(options: {
       intentRef.current = null; setPending(null); setPhase('idle');
     } catch { setPhase('storage_error'); }
   };
+  /** This save goes on in the outbox under the same request id (`week-outbox`,
+      which already holds it): the answer is no longer waited for here, and the
+      note is free. Never a new id, so an answer that was on its way still counts. */
+  const release = useCallback((requestId: string): boolean => {
+    const at = live.current;
+    if (!at.prefix || intentRef.current?.requestId !== requestId) return false;
+    localStorage.removeItem(at.prefix + requestId);
+    epoch.current += 1; abort.current?.abort(); working.current = false; resendOwed.current = false;
+    intentRef.current = null; setPending(null); setBusy(false); setPhase('idle');
+    scan(); /* another left behind by a closed tab, if there is one */
+    return true;
+  }, [scan]);
   const resetInvalid = () => {
     const at = live.current;
     if (working.current || intentRef.current || !at.scope || !at.prefix) return;
@@ -279,5 +291,5 @@ export function useAuthoredSave(options: {
   };
 
   return { pending, phase, busy, start, retry: () => intentRef.current ? run(intentRef.current, true) : Promise.resolve(scan()),
-    check: scan, editRejected, resetInvalid, dismiss: () => { if (!intentRef.current) setPhase('idle'); } };
+    check: scan, release, editRejected, resetInvalid, dismiss: () => { if (!intentRef.current) setPhase('idle'); } };
 }

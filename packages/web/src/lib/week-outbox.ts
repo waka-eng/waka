@@ -1,38 +1,64 @@
 /**
- * A SAVE MADE OFFLINE ARRIVES BY ITSELF (goal `the-week-comes-home`, E1).
+ * SAVES THAT WAIT ARRIVE BY THEMSELVES, IN ORDER, ONCE EACH.
  *
- * In a lecture hall the network comes and goes. A save is written to the
- * durable draft store FIRST (`inspiration-draft-store`, the same rows a
- * signed-out machine's logout clears), with a small index entry beside it:
- * the save's own request id, so sending it twice keeps it once, and where it
- * goes in the cohort. `flushWeekOutbox` sends what is waiting, oldest first,
- * whenever it is called: on opening, when the network returns, when the page
- * is shown again, and from the app's shell on any page (`WeekOutboxFlush`),
- * so a student who has left `/week` still has their saves arrive. It stops
- * at the first failure the network may yet change and keeps the rest, so
- * nothing is lost and nothing is reordered. The student never acts.
+ * Built for the cohort's week (goal `the-week-comes-home`, E1); since
+ * 2026-12-28 it is where every save from home's note waits when it cannot go
+ * straight through, so one save waiting never stops the next being written.
+ * (The storage key keeps its first name, so what an older build left waiting
+ * still arrives.)
  *
- * A refusal the network will not change does not block the queue:
- *   - the cohort refuses the placement (they left; the flag went off): the
- *     save stays, private, and the placement is dropped;
- *   - the server refuses the save itself: it leaves the queue and its draft
- *     goes back to being an ordinary draft, which the home composer opens,
- *     so the words are still theirs to send.
- * Queued drafts are marked `queued`, so no composer adopts one while it waits;
- * a picture already uploaded is recorded on its draft and not sent again.
+ * A save is written on the device FIRST and only then leaves the note:
+ *   - its words, its request id and where it goes in the cohort are one entry
+ *     of an index in `localStorage`, scoped to the account and profile;
+ *   - its pictures, recordings and files are a row of the draft store
+ *     (`inspiration-draft-store`), marked `queued` so no composer adopts it
+ *     and signing out does not clear it: it is work the person DID submit,
+ *     the same rule `pendingSave:` has always had (`draft-eviction`).
+ * Words alone need no draft row, so they wait where IndexedDB is blocked too.
+ *
+ * `flushWeekOutbox` sends oldest first. What each answer means (`verdictOf`):
+ *   - THE NETWORK, a busy server, a session that ran out: it waits, and
+ *     everything behind it waits too, so the order holds. One save that keeps
+ *     failing while others could go (a picture too heavy for this wifi, a
+ *     server error on this one) is stepped past after `STEP_PAST` tries, or at
+ *     once when the hour's uploads are spent: it still waits, and it blocks
+ *     nothing.
+ *   - MAY HAVE REACHED THE SERVER (`sent`): asked by its request id before
+ *     anything is sent again. The body is frozen with it, and the server keeps
+ *     one save per id, so a lost answer can never make two.
+ *   - REFUSED for good (too large, not allowed): it leaves the line and is
+ *     kept, marked, until the person opens it (`reopenRefused`).
+ *   - the cohort refuses the placement: the save stays, private.
  */
-import { createInspiration, type ApiInspiration, type CreateInspirationRequest } from "./api";
+import { createInspiration, fetchInspiration, fetchInspirationSaveRequest, type ApiInspiration, type CreateInspirationRequest } from "./api";
 import { ApiError } from "./api/http";
 import { placeInCohort } from "./api/cohorts";
+import { DraftProblem } from "./draft-problem";
 import { uploadInspirationMedia } from "./inspiration-media-upload";
-import { loadInspirationDraft, newInspirationDraft, settleInspirationMediaDraft, writeInspirationDraft,
+import { clearInspirationDrafts, loadInspirationDraft, newInspirationDraft, settleInspirationMediaDraft, writeInspirationDraft,
   type InspirationDraftMedia } from "./inspiration-draft-store";
-import { inspirationLinks } from "./inspiration-input";
+import { inspirationInputMedia } from "./inspiration-input";
 import { KEEP_FILE_LIMIT } from "./keep-ready";
 import { profileStorageKey, type ProfileStorageScope } from "./profile-storage";
 
 export interface WeekPlacement { groupId: string; momentId: string | null }
-interface OutboxEntry { draftId: string; revision: number; requestId: string; placement: WeekPlacement | null; createdAt: number; inspirationId?: string }
+type Door = CreateInspirationRequest["arrivedVia"];
+export interface WaitingSave {
+  text: string; media: InspirationDraftMedia[]; arrivedVia?: Door;
+  /** A save that was already being sent goes on under its own id, with the
+      exact words it was sent with: it may have reached the server. */
+  sent?: { requestId: string; input: CreateInspirationRequest };
+  /** Already refused by the server: kept to be opened, never sent. */
+  refused?: true;
+}
+interface OutboxEntry {
+  requestId: string; placement: WeekPlacement | null; createdAt: number;
+  /** The draft row holding its files (and its words, from an older build). */
+  draftId?: string;
+  /** The exact body, once it is known; never changed after it was sent. */
+  input?: CreateInspirationRequest; arrivedVia?: Door;
+  sent?: true; tries?: number; refused?: true; inspirationId?: string;
+}
 
 function key(scope: ProfileStorageScope): string {
   const name = profileStorageKey(scope, "weekOutbox");
@@ -42,17 +68,44 @@ function key(scope: ProfileStorageScope): string {
 function read(scope: ProfileStorageScope): OutboxEntry[] {
   try {
     const rows = JSON.parse(localStorage.getItem(key(scope)) ?? "[]") as OutboxEntry[];
-    return Array.isArray(rows) ? rows.filter((row) => typeof row?.draftId === "string" && typeof row.requestId === "string") : [];
+    return Array.isArray(rows) ? rows.filter((row) => typeof row?.requestId === "string" && (typeof row.draftId === "string" || typeof row.input?.text === "string")) : [];
   } catch { return []; }
 }
-function write(scope: ProfileStorageScope, rows: OutboxEntry[]): void {
-  if (rows.length) localStorage.setItem(key(scope), JSON.stringify(rows));
-  else localStorage.removeItem(key(scope));
+/** One change to the index at a time, across tabs too where the browser has
+    locks, and read back: a save the device did not keep must not be told it was. */
+async function change(scope: ProfileStorageScope, next: (rows: OutboxEntry[]) => OutboxEntry[]): Promise<void> {
+  const name = key(scope);
+  const apply = () => {
+    const rows = next(read(scope));
+    if (!rows.length) localStorage.removeItem(name);
+    else {
+      const raw = JSON.stringify(rows);
+      localStorage.setItem(name, raw);
+      if (localStorage.getItem(name) !== raw) throw new Error("The device did not keep this save");
+    }
+  };
+  const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
+  if (locks) await locks.request(`waka-outbox:${name}`, apply); else apply();
+  tell({ scope, kind: "changed" });
 }
 
-/** How many saves are still waiting to be sent. */
+/* ═══ WHO IS WATCHING ═══ Home draws the waiting light and lands what
+   arrives; the app's shell sends (`WeekOutboxFlush`). */
+export type OutboxNews = { scope: ProfileStorageScope } & ({ kind: "changed" | "added" } | { kind: "landed"; made: ApiInspiration } | { kind: "rested"; newest: ApiInspiration });
+const watching = new Set<(news: OutboxNews) => void>();
+export function watchOutbox(watcher: (news: OutboxNews) => void): () => void {
+  watching.add(watcher);
+  return () => { watching.delete(watcher); };
+}
+function tell(news: OutboxNews): void { for (const watcher of [...watching]) watcher(news); }
+
+/** How many saves are still waiting to be sent (never shown as a number). */
 export function weekOutboxWaiting(scope: ProfileStorageScope): number {
-  return read(scope).length;
+  return read(scope).filter((row) => !row.refused).length;
+}
+/** The oldest save the server refused, until it is opened. */
+export function refusedSave(scope: ProfileStorageScope): string | null {
+  return read(scope).find((row) => row.refused)?.requestId ?? null;
 }
 
 /**
@@ -68,97 +121,220 @@ export function splitWeekPress(text: string, media: InspirationDraftMedia[]): Ar
 }
 
 /**
- * Keep one press on the device first; it is sent by `flushWeekOutbox`. Every
- * piece's draft is written before any joins the queue, so a press that fails
- * half way queues nothing and pressing again queues each piece once.
+ * WHAT A NOTE IS SENT AS, said once for the note's own Save and for one that
+ * waited. A link typed in the words goes up as a link, so its page is read
+ * (audit 2026-12-23 finding 8). A FILE DOES NOT NAME A KIND: there is no
+ * 'file' kind on the server, and a PDF with words is still a note, so files
+ * are left out of the count and a file beside a photo is 'mixed'.
  */
-export async function enqueueWeekSaves(scope: ProfileStorageScope, pieces: Array<{ text: string; media: InspirationDraftMedia[] }>, placement: WeekPlacement | null): Promise<void> {
+export function inspirationBody(text: string, media: InspirationDraftMedia[], arrivedVia?: Door): CreateInspirationRequest {
+  const words = text.trim();
+  const attachments = inspirationInputMedia(words, media).map((item): NonNullable<CreateInspirationRequest["attachments"]>[number] => {
+    // An unnamed upload is sent unnamed; its label is the reader's to say.
+    const name = item.name && !item.id.startsWith("text-link:") ? { name: item.name } : {};
+    if (item.type === "link" && item.url) return { type: "link", url: item.url, ...name };
+    if (!item.uploaded || item.type === "link") throw new DraftProblem("worldComposerNotUploaded");
+    return { type: item.type, ...item.uploaded, ...name };
+  });
+  const kinded = attachments.filter((item) => item.type !== "file");
+  const only = attachments.length === 1 && !words ? attachments[0]!.type : null;
+  return { text: words, kind: only && only !== "file" ? only : kinded.length ? "mixed" : "note", source: "app",
+    ...(arrivedVia ? { arrivedVia } : {}), ...(attachments.length ? { attachments } : {}) };
+}
+
+/**
+ * Keep one press on the device; it is sent by `flushWeekOutbox`. Every
+ * piece's files are written before any joins the line, so a press that fails
+ * half way queues nothing, throws, and the note keeps its words.
+ */
+export async function enqueueWeekSaves(scope: ProfileStorageScope, pieces: WaitingSave[], placement: WeekPlacement | null): Promise<void> {
   const entries: OutboxEntry[] = [];
   for (const piece of pieces) {
-    const draft = { ...newInspirationDraft(piece.text), media: piece.media, revision: 1, queued: true as const };
-    await writeInspirationDraft(scope, draft, 0);
-    entries.push({ draftId: draft.id, revision: 1, requestId: crypto.randomUUID(), placement, createdAt: Date.now() });
+    const entry: OutboxEntry = { requestId: piece.sent?.requestId ?? crypto.randomUUID(), placement, createdAt: Date.now(),
+      ...(piece.arrivedVia ? { arrivedVia: piece.arrivedVia } : {}), ...(piece.sent ? { input: piece.sent.input, sent: true as const } : {}), ...(piece.refused ? { refused: true as const } : {}) };
+    if (piece.media.some((item) => item.blob)) {
+      const draft = { ...newInspirationDraft(piece.text), media: piece.media.map(({ uploadError: _, ...item }) => item), revision: 1, queued: true as const };
+      try { await writeInspirationDraft(scope, draft, 0); entry.draftId = draft.id; }
+      /* Its files are already with the server and the device has no space for
+         a second copy: the save can still go. */
+      catch (error) { if (!entry.input) throw error; }
+    } else entry.input ??= inspirationBody(piece.text, piece.media, piece.arrivedVia);
+    entries.push(entry);
   }
-  write(scope, [...read(scope), ...entries]);
+  await change(scope, (rows) => [...rows.filter((row) => !entries.some((one) => one.requestId === row.requestId)), ...entries]);
+  tell({ scope, kind: "added" });
 }
 
-/** A refusal that sending again will not change (not the network, not busy). */
-function refused(error: unknown): boolean {
-  return error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429;
+/* ═══ WHAT AN ANSWER MEANS ═══ `line`: true of everything waiting (no
+   network, signed out, too many requests), so the line stops here. `this`:
+   true of this one, so the rest may pass it. `again`: the bucket no longer has
+   this upload; its bytes are here and go up again. */
+type Verdict = "line" | "this" | "spent" | "again" | "refused" | "gone";
+function verdictOf(error: unknown): Verdict {
+  const upload = error instanceof DraftProblem;
+  const cause = upload ? (error as { cause?: unknown }).cause : error;
+  if (upload && !cause) return "refused"; /* a file the note itself marked as impossible */
+  if (!(cause instanceof ApiError)) return upload ? "this" : "line";
+  const { status, code } = cause;
+  if (status === 401) return "line";
+  if (code === "attachment_upload_capacity") return "spent";
+  if (code === "attachment_upload_missing" || code === "attachment_erased" || code === "attachment_already_attached" || code === "attachment_owner_mismatch" || code === "attachment_upload_mismatch") return "again";
+  if (code === "saved_item_removed") return "gone";
+  if (upload && (status === 0 || status === 408)) return "this"; /* words may get through where a picture cannot */
+  if (status === 0 || status === 408 || status === 429) return "line";
+  if (code === "object_store" || code === "save_in_progress" || status >= 500 || status === 200) return "this";
+  /* A profile this session cannot see is answered as one that does not exist:
+     the person signed in changed under this tab. Theirs waits for them. */
+  if (status === 404) return "line";
+  return "refused";
 }
+/** True when a save that failed so may still arrive: it waits, it is not lost. */
+export const mayStillArrive = (error: unknown): boolean => !["refused", "gone"].includes(verdictOf(error));
 
-function kindOf(text: string, media: InspirationDraftMedia[], attachments: NonNullable<CreateInspirationRequest["attachments"]> = []): CreateInspirationRequest["kind"] {
-  /* a typed link is an attachment beside its words: 'mixed', as Home says */
-  if (!media.length) return attachments.length ? "mixed" : "note";
-  if (!text.trim() && media.every((item) => item.type === "image")) return "image";
-  if (!text.trim() && media.every((item) => item.type === "audio")) return "audio";
-  return "mixed";
+const STEP_PAST = 3;
+/** One request's longest wait. A hall's wifi can accept a request and never
+    answer; without this one such request would hold the line for good. */
+const ANSWER_MS = 10_000;
+async function within<T>(signal: AbortSignal, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const own = new AbortController();
+  const stop = () => own.abort(signal.reason);
+  if (signal.aborted) stop(); else signal.addEventListener("abort", stop, { once: true });
+  const timer = setTimeout(() => own.abort(new DOMException("No answer", "TimeoutError")), ANSWER_MS);
+  try { return await work(own.signal); }
+  finally { clearTimeout(timer); signal.removeEventListener("abort", stop); }
 }
 
 /* One send at a time per profile: a second call waits for the first, then
-   sends only what is still waiting. */
+   sends only what is still waiting. Across tabs, the browser's lock. */
 const sending = new Map<string, Promise<unknown>>();
 
-/** Send what is waiting, oldest first; stop at the first failure. Returns what landed. */
+/** Send what is waiting, oldest first. Returns what landed; throws while something still waits. */
 export function flushWeekOutbox(scope: ProfileStorageScope, signal: AbortSignal = new AbortController().signal): Promise<ApiInspiration[]> {
   const name = key(scope);
-  const run = (sending.get(name) ?? Promise.resolve()).catch(() => undefined).then(() => sendWaiting(scope, signal));
+  const send = () => sendWaiting(scope, signal);
+  const run = (sending.get(name) ?? Promise.resolve()).catch(() => undefined)
+    .then(async (): Promise<ApiInspiration[]> => (typeof navigator !== "undefined" && navigator.locks ? await navigator.locks.request(`waka-outbox-send:${name}`, { signal }, send) : send()));
   sending.set(name, run);
   return run;
 }
 
 async function sendWaiting(scope: ProfileStorageScope, signal: AbortSignal): Promise<ApiInspiration[]> {
   const landed: ApiInspiration[] = [];
-  const entryOf = (draftId: string) => read(scope).find((row) => row.draftId === draftId);
-  const update = (draftId: string, change: Partial<OutboxEntry>) => write(scope, read(scope).map((row) => row.draftId === draftId ? { ...row, ...change } : row));
-  const forget = (draftId: string) => write(scope, read(scope).filter((row) => row.draftId !== draftId));
-  for (const entry of read(scope)) {
-    const draft = await loadInspirationDraft(scope, entry.draftId);
-    let inspiration: ApiInspiration | null = null;
-    if (draft && !entry.inspirationId) {
+  let passed: unknown = null;
+  const update = (requestId: string, now: Partial<OutboxEntry>) => change(scope, (rows) => rows.map((row) => (row.requestId === requestId ? { ...row, ...now } : row)));
+  const forget = (requestId: string) => change(scope, (rows) => rows.filter((row) => row.requestId !== requestId));
+  try {
+    /* What has been stepped past goes last from then on: a picture that takes
+       two minutes to fail must not stand in front of each new sentence. */
+    const line = read(scope), stuck = (row: OutboxEntry) => (row.tries ?? 0) >= STEP_PAST;
+    for (const { requestId } of [...line.filter((row) => !stuck(row)), ...line.filter(stuck)]) {
+      if (signal.aborted) throw signal.reason;
+      const entry = read(scope).find((row) => row.requestId === requestId);
+      if (!entry || entry.refused) continue;
       try {
-        const sent = await uploadInspirationMedia({
-          media: draft.media, profileId: scope.profileId, signal, assertCurrent: () => {}, uploading: () => {},
-          /* A picture that went up is written on its draft, so a retry does not send it again. */
-          persist: async (id, change) => {
-            if (!change.uploaded) return;
-            const now = await loadInspirationDraft(scope, entry.draftId);
-            if (!now) return;
-            const next = { ...now, media: now.media.map((item) => item.id === id ? { ...item, ...change } : item), revision: now.revision + 1, queued: true as const };
-            await writeInspirationDraft(scope, next, now.revision);
-            update(entry.draftId, { revision: next.revision });
-          },
-        });
-        const attachments: NonNullable<CreateInspirationRequest["attachments"]> = sent.flatMap((item) => item.uploaded && (item.type === "image" || item.type === "audio")
-          ? [{ type: item.type, ...item.uploaded, ...(item.name ? { name: item.name } : {}) }] : []);
-        /* A LINK TYPED ON THE WEEK IS FETCHED, as on Home (audit 2026-12-23
-           finding 8): sent bare, the reader saw only a URL and two students
-           who kept the same page never matched. */
-        for (const { url } of inspirationLinks(draft.text)) {
-          if (url && !attachments.some((item) => item.type === "link" && item.url === url)) attachments.push({ type: "link", url });
-        }
-        inspiration = await createInspiration({ text: draft.text.trim(), kind: kindOf(draft.text, draft.media, attachments), source: "app",
-          ...(attachments.length ? { attachments } : {}) }, { profile: scope.profileId, requestId: entry.requestId, signal });
+        await sendOne(scope, entry, signal, (now) => update(requestId, now), (made) => { landed.push(made); tell({ scope, kind: "landed", made }); });
+        await forget(requestId);
       } catch (error) {
-        if (!refused(error)) throw error;
-        /* Refused for good: out of the queue, back to an ordinary draft. */
-        const now = await loadInspirationDraft(scope, entry.draftId);
-        if (now) await writeInspirationDraft(scope, { ...now, queued: undefined, revision: now.revision + 1 }, now.revision).catch(() => undefined);
-        forget(entry.draftId);
-        continue;
+        /* The person left, or the app is closing: nothing was learned. */
+        if (signal.aborted) throw error;
+        const verdict = verdictOf(error);
+        if (verdict === "line") throw error;
+        if (verdict === "refused") { await update(requestId, { refused: true }); continue; }
+        if (verdict === "gone") { await settleFiles(scope, entry, "removed"); await forget(requestId); continue; }
+        if (verdict === "again" && !(await forgetReceipts(scope, entry))) { await update(requestId, { refused: true }); continue; }
+        const tries = verdict === "spent" ? STEP_PAST : (entry.tries ?? 0) + 1;
+        await update(requestId, { tries, ...(verdict === "again" ? { input: undefined } : {}) });
+        if (tries >= STEP_PAST) { passed ??= error; continue; }
+        throw error;
       }
-      /* Recorded before the placement, so a placement that fails is retried
-         against this save and never makes a second one. */
-      update(entry.draftId, { inspirationId: inspiration.id });
-      await settleInspirationMediaDraft(scope, entry.draftId, entryOf(entry.draftId)?.revision ?? entry.revision, inspiration.id);
     }
-    const inspirationId = inspiration?.id ?? entry.inspirationId;
-    if (inspirationId && entry.placement) {
-      try { await placeInCohort(inspirationId, entry.placement.groupId, entry.placement.momentId, signal); }
-      catch (error) { if (!refused(error)) throw error; /* the save stays, private */ }
-    }
-    forget(entry.draftId);
-    if (inspiration) landed.push(inspiration);
+    if (passed) throw passed;
+    return landed;
+  } finally {
+    if (landed.length) tell({ scope, kind: "rested", newest: landed.at(-1)! });
   }
-  return landed;
+}
+
+/** Its bytes are not needed any more: the row is emptied. */
+async function settleFiles(scope: ProfileStorageScope, entry: OutboxEntry, inspirationId: string): Promise<void> {
+  const draft = entry.draftId ? await loadInspirationDraft(scope, entry.draftId).catch(() => null) : null;
+  if (draft) await settleInspirationMediaDraft(scope, draft.id, draft.revision, inspirationId);
+}
+/** The bucket lost these uploads: they go up again from the bytes here. False when there are none. */
+async function forgetReceipts(scope: ProfileStorageScope, entry: OutboxEntry): Promise<boolean> {
+  const draft = entry.draftId ? await loadInspirationDraft(scope, entry.draftId) : null;
+  if (!draft?.media.some((item) => item.blob && item.uploaded)) return false;
+  await writeInspirationDraft(scope, { ...draft, queued: true, revision: draft.revision + 1,
+    media: draft.media.map((item) => (item.blob ? { ...item, uploaded: undefined } : item)) }, draft.revision);
+  return true;
+}
+
+async function sendOne(scope: ProfileStorageScope, entry: OutboxEntry, signal: AbortSignal, update: (now: Partial<OutboxEntry>) => Promise<void>, landed: (made: ApiInspiration) => void): Promise<void> {
+  const owner = { profile: scope.profileId };
+  /* A mark that a full device will not take is not a reason to stop: the
+     same id and the same body are sent again, and the server keeps one. */
+  const mark = (now: Partial<OutboxEntry>) => update(now).catch(() => undefined);
+  let made: ApiInspiration | null = null, id = entry.inspirationId;
+  if (!id && entry.sent) {
+    try { id = (await within(signal, (own) => fetchInspirationSaveRequest(entry.requestId, owner, own))).inspirationId; }
+    catch (error) { if (!(error instanceof ApiError && error.status === 404 && error.code === "save_not_found")) throw error; }
+    if (id) {
+      try { made = await within(signal, (own) => fetchInspiration(id!, owner, own)); }
+      catch (error) { throw error instanceof ApiError && error.status === 404 ? new ApiError({ status: 410, code: "saved_item_removed", message: "That saved item was removed.", unsaid: true }) : error; }
+    }
+  }
+  if (!id) {
+    let input = entry.input;
+    if (!input) {
+      const draft = entry.draftId ? await loadInspirationDraft(scope, entry.draftId) : null;
+      if (!draft) return; /* emptied by an older build's own landing */
+      const media = await uploadInspirationMedia({
+        media: draft.media, profileId: scope.profileId, signal, assertCurrent: () => { if (signal.aborted) throw signal.reason; }, uploading: () => {},
+        /* A picture that went up is written on its row, so a retry does not send it again. */
+        persist: async (mediaId, now) => {
+          if (!now.uploaded) return;
+          const row = await loadInspirationDraft(scope, draft.id);
+          if (row) await writeInspirationDraft(scope, { ...row, media: row.media.map((item) => (item.id === mediaId ? { ...item, ...now } : item)), revision: row.revision + 1, queued: true }, row.revision);
+        },
+      });
+      input = inspirationBody(draft.text, media, entry.arrivedVia);
+    }
+    const body = input;
+    await mark({ input: body, sent: true });
+    made = await within(signal, (own) => createInspiration(body, { ...owner, requestId: entry.requestId, signal: own }));
+    id = made.id;
+  }
+  /* Recorded before the placement, so a placement that fails is retried
+     against this save and never makes a second one. */
+  if (!entry.inspirationId) { await mark({ inspirationId: id }); await settleFiles(scope, entry, id); }
+  if (made) landed(made);
+  if (entry.placement) {
+    const place = entry.placement;
+    try { await within(signal, (own) => placeInCohort(id!, place.groupId, place.momentId, own)); }
+    catch (error) { if (!(error instanceof ApiError && error.status >= 400 && error.status < 500 && ![401, 408, 429].includes(error.status))) throw error; /* the save stays, private */ }
+  }
+}
+
+/**
+ * OPEN WHAT WAS REFUSED: it becomes the newest ordinary draft, so the note
+ * opens on it with its words and files, theirs to change and save again.
+ * Returns its words for a device that can keep no draft row.
+ */
+export async function reopenRefused(scope: ProfileStorageScope, requestId: string): Promise<string | null> {
+  const entry = read(scope).find((row) => row.requestId === requestId);
+  if (!entry) return null;
+  const row = entry.draftId ? await loadInspirationDraft(scope, entry.draftId) : null;
+  const text = row?.text || entry.input?.text || "";
+  try {
+    if (row) await writeInspirationDraft(scope, { ...row, queued: undefined, revision: row.revision + 1, updatedAt: Date.now() }, row.revision);
+    else await writeInspirationDraft(scope, { ...newInspirationDraft(text), revision: 1 }, 0);
+  } catch (error) { if (row) throw error; }
+  await change(scope, (rows) => rows.filter((one) => one.requestId !== requestId));
+  return text;
+}
+
+/** The account is gone: so is everything of it that was waiting here. */
+export async function forgetWaitingSaves(scope: ProfileStorageScope): Promise<void> {
+  await change(scope, () => []);
+  await clearInspirationDrafts(scope, { waitingToo: true });
 }
