@@ -1380,14 +1380,21 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
   const shelfOn = onShelf && !focus;
   /* What the thread shows, read once per change rather than once per render:
      the months, the lights and the pin are all built from it. */
+  const tagged = searching && search.phase === 'loading' && !query.trim() && category && phase === 'ready'
+    ? rows.some(row => row.category === category) : false;
+  /* A TAG SHOWS WHAT IS ALREADY HERE AT ONCE (founder, 2026-12-28, of a
+     pressed tag over an empty sheet and three lights): the saves this list
+     holds under the tag stand while the server is asked for the rest. The
+     lights are left for a tag with none of its saves here yet. */
+  const listPhase = tagged ? 'ready' : searching ? search.phase : phase;
   const shown = useMemo(() => {
-    if (searching) return search.rows.filter(row => !hiddenSearchIds.has(row.id));
+    if (searching && !tagged) return search.rows.filter(row => !hiddenSearchIds.has(row.id));
     const focused = focus ? new Set(focus.ids) : null;
     return rows.filter((row) =>
       (!needle || row.preview.toLowerCase().includes(needle)) &&
       (!active || row.category === active) &&
       (!focused || focused.has(row.id)));
-  }, [searching, search.rows, hiddenSearchIds, rows, needle, active, focus]);
+  }, [searching, tagged, search.rows, hiddenSearchIds, rows, needle, active, focus]);
   /* The field stays, with the caret, once its words are cleared: it is the
      glyph again only when left empty (2026-12-27). */
   const resetFilters = () => { clearFilters(); onClearFocus?.(); setFinding(true); field.current?.focus({ preventScroll: true }); };
@@ -1924,7 +1931,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                     );
                   })}
                 </div>
-              ) : (searching ? search.phase : phase) === "loading" ? (
+              ) : listPhase === "loading" ? (
                 /* WAITING IS THE APP'S THREE LIGHTS, NOT A SENTENCE (founder,
                    2026-12-26, of "Searching…" alone on this sheet: "off").
                    The words stay for a screen reader. */
@@ -1932,7 +1939,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                   <span className="chat-thinking-dots" aria-hidden="true"><i /><i /><i /></span>
                   <span className="sr-only">{say(searching ? 'worldSearchingInspirations' : "worldInspirationsLoad")}</span>
                 </p>
-              ) : (searching ? search.phase : phase) === "failed" ? (
+              ) : listPhase === "failed" ? (
                 /* ONE WAY TO SAY "TRY AGAIN" ON A SHEET (2026-12-26): the sentence
                    and its quiet word on one line, as every other trouble on
                    this sheet and in the chat already says it. The boxed
