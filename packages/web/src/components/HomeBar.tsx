@@ -98,6 +98,10 @@ export function HomeBar(props: {
   /** A page (save, a chat) is up and its own bar stands on this line: the
       contents fade out where they are, the pill holds until the page is in. */
   away?: boolean;
+  /** ON A PAGE THAT IS NOT HOME (the cohort's week, 2026-12-28): the left
+      circle is the way back, where home's is the saves. The pill is the same
+      pill on the same line, so there is one bar and not a page's own. */
+  back?: { label: string; onBack: () => void };
   /** A file or words are held over home (a desk's drag): the pill, where
       the notepad will open, lights its edge. Light only, and only then. */
   dropping?: boolean;
@@ -106,7 +110,7 @@ export function HomeBar(props: {
   const photos = useRef<HTMLInputElement>(null);
   const save = props.save;
   return (
-    <div className={`waka-home-bar${props.away ? ' waka-home-bar--away' : ''}`} data-jar-chrome="1" data-jar-interactive="1"
+    <div className={`waka-home-bar${props.away ? ' waka-home-bar--away' : ''}${props.back ? ' waka-home-bar--page' : ''}`} data-jar-chrome="1" data-jar-interactive="1"
       {...(props.dropping && !props.away ? { 'data-dropping': '' } : {})}
       {...(props.away ? { inert: '', 'aria-hidden': true } : {})}>
       {/* Stepped back under a page, nothing stands over it: no count, no
@@ -132,11 +136,19 @@ export function HomeBar(props: {
             Chat does too (the pill alone), and holds it unseen while Chat
             is drawn (`data-held`). Either way the pill is on the centre
             line. */}
+        {props.back ? (
+          <button type="button" className="waka-home-bar-round waka-home-bar-saves waka-home-bar-back" data-back="close"
+            aria-label={props.back.label} title={props.back.label} onClick={props.back.onBack}>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+              strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="m14.5 5.5-6.5 6.5 6.5 6.5" /></svg>
+          </button>
+        ) : (
         <button type="button" className="waka-home-bar-round waka-home-bar-saves" aria-haspopup="dialog"
           aria-label={say('worldBarSaves')} title={say('worldBarSaves')}
           {...(props.pull ? { onClick: props.pull.onOpen } : { disabled: true, 'aria-hidden': true, 'data-none': '', ...(props.onChat ? { 'data-held': '' } : {}) })}>
           <HomeActionIcon kind="saves" />
         </button>
+        )}
         {props.answer ? <AnswerPill locale={props.locale} {...props.answer} /> : save ? (
           <nav className="waka-home-bar-pill" aria-label={say('worldBarLabel')}>
             {/* THE BAR ANSWERS THE CREATURE. Founder meeting, 2026-11-20:

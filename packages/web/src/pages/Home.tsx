@@ -6,6 +6,10 @@ import { startJourney } from '../lib/journey-performance';
 import { ReadingBubbleText } from '../components/ReadingBubbleText';
 import { PrincipleQuestion } from '../components/PrincipleQuestion';
 import { usePrincipleCohort } from '../lib/use-principle-cohort';
+import { takeHandedToHome } from '../lib/bar-handoff';
+import { chooseCohortForSave, placeChosenSave } from '../lib/cohort-placement';
+import { useCohortSeat } from '../lib/use-cohort-seat';
+import { momentAt } from '../lib/week-moment';
 import { PRINCIPLE_OVER_MAX, heldPrinciples, principleQuestion, principleVisitDone, principleVisitOpened, principleVisitVersion, subscribePrincipleVisit } from '../lib/principle-question';
 import { textLang } from '../lib/text-lang';
 import { firstPhoto, leadPicture, onlyAttachments } from '../components/SavedPhoto';
@@ -85,7 +89,7 @@ import { DialogSurface } from "../components/DialogSurface";
 import { SurfaceHeader, useNativeBack } from "../components/SurfaceHeader";
 import { useHeldGround } from "../components/ArchiveDays";
 import { PrincipleEvidence } from "../components/PrincipleEvidence";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useViewNavigation } from '../lib/use-view-navigation';
 import { EMPTY_VIEW, readViewLocation, resolveViewWall, viewHref, type ViewLocation, type ViewOpen } from '../lib/view-location';
 import { InspirationSearch } from '../components/InspirationSearch';
@@ -5546,6 +5550,17 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* THE "<" ASKS BEFORE IT LEAVES A NOTE WITH SOMETHING IN IT (founder,
      2026-11-09): Keep as draft or Discard, in the creature's bubble on the
      notepad (`LeaveAsk` in `InspirationComposer`). An empty note just leaves. */
+  /* ═══ A COHORT MEMBER'S HOME (2026-12-28; docs/six-laws.md, Laws 2 and 5) ═══
+     Home is home for a member too. Two things, and only for a member; for
+     anyone else `cohort.seat` is null and neither is drawn:
+       · one word in home's corner, the door to the week (`Menu`'s left);
+       · on the note screen, where a save is made, "In the cohort", off for
+         every save until pressed ("never default a save to visible",
+         founder, 2026-12-26). The week's own composer held this choice; the
+         composer is gone and the choice stands on the one note screen. */
+  const cohort = useCohortSeat(storageScope);
+  const [noteInCohort, setNoteInCohort] = useState(false);
+  useEffect(() => { if (!mouthOpen) setNoteInCohort(false); }, [mouthOpen]);
   const [leaveAsking, setLeaveAsking] = useState(false);
   const leaveAskingRef = useRef(leaveAsking); leaveAskingRef.current = leaveAsking;
   useEffect(() => { if (!mouthOpen) setLeaveAsking(false); }, [mouthOpen]);
@@ -5688,6 +5703,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
           setInspirations(field.inspirations); setFieldBeyond(beyondOf(field));
         }).catch(() => undefined);
       }
+      /* IN THE COHORT TOO, when this save's own press chose it. The choice was
+         written against its draft at that press, so a save resent later, or
+         found after a reload, still goes, and no other save picks it up. */
+      if (storageScope && intent.profileId === storageScope.profileId) void placeChosenSave(storageScope, intent.draft, made.id).catch(() => undefined);
       if (result.processing) sourceProcessing.track(made.id, result.processing);
       // Legacy text-only intents may still be in the journal. New bundle
       // intents have already committed all requested attachment rows.
@@ -6056,6 +6075,23 @@ const RETRY_READ_LIMIT_MS = 20_000;
     else if (supportedRecordingType()) startNotepadRecording();
   };
 
+  /* THE BAR WAS PRESSED ON THE COHORT'S WEEK (2026-12-28, `lib/bar-handoff`):
+     that page wears this bar, and its three doors open this note screen.
+     Taken once, when home can write. A voice press arrives after the press
+     that made it, so where the browser wants the microphone started inside a
+     gesture it stands ready in the note's bar instead, as it does after a
+     wind back (`sayIntoNewNote`). */
+  const handedRef = useRef({ screenshotIntoNewNote, sayIntoNewNote, startNewInspiration });
+  handedRef.current = { screenshotIntoNewNote, sayIntoNewNote, startNewInspiration };
+  useEffect(() => {
+    if (phase !== 'ready' || !composerDraft.ready) return;
+    const press = takeHandedToHome();
+    if (!press) return;
+    if (press.kind === 'photos') handedRef.current.screenshotIntoNewNote(press.files);
+    else if (press.kind === 'say') handedRef.current.sayIntoNewNote();
+    else handedRef.current.startNewInspiration();
+  }, [phase, composerDraft.ready]);
+
   /* ═══ THE SAVE RULE, SAID ONCE, AND NOW ACTUALLY ONCE ═════════════════
      `lib/keep-ready.ts` was written so this condition exists in one place,
      and its header spends thirty lines on the two copies that preceded it.
@@ -6134,6 +6170,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
        something to keep. "Saving…" stays — that one is news. */
     || (preparingInspiration || inspirationSave.busy ? say('worldSaving') : '');
 
+  /** Where this save goes if the choice is on: under the talk on the clock at the press, or under none. */
+  const cohortChoiceRef = useRef<() => { groupId: string; momentId: string | null } | null>(() => null);
+  cohortChoiceRef.current = () => (noteInCohort && cohort.seat ? { groupId: cohort.seat.id, momentId: momentAt(cohort.seat.moments, Date.now())?.id ?? null } : null);
   const keepIt = useCallback(async () => {
     let text = draftRef.current.trim();
     const initialMedia = composerDraft.current.current.media;
@@ -6182,6 +6221,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       birthInspiration(`kept-${Date.now().toString(36)}`, text, Date.now());
       draftRef.current = ''; writeProfileText(memoryScope, 'draft', ''); setDraft(''); setMouthOpen(false); return;
     }
+    const inCohort = cohortChoiceRef.current();
     preparingInspirationRef.current = true; setPreparingInspiration(true); setMouthNote('');
     const epoch = ++composerEpoch.current, controller = new AbortController(); uploadController.current = controller;
     const current = () => { if (controller.signal.aborted || composerEpoch.current !== epoch) throw new Error('Save owner changed'); };
@@ -6223,6 +6263,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         ? [{ question: say('worldMomentAsk'), answer: why }]
         : undefined;
       /* The door, counted weekly and never shown: a note that began as a share. */
+      if (storageScope) chooseCohortForSave(storageScope, submittedReference, inCohort);
       inspirationSave.start({ operation: 'inspiration', input: { text, kind, source: 'app', ...(shareArrived ? { arrivedVia: 'share' as const } : chatPasted ? { arrivedVia: 'chat' as const } : {}),
         ...(attachments.length ? { attachments } : {}), ...(reflections ? { reflections } : {}),
       },
@@ -11692,6 +11733,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           onDropped={addArrivedFiles}
           onDocuments={files => { void addInspirationFiles(files, 'file'); }}
           noteBar={{ mic: noteBarMic, save: noteBarSave, state: noteBarState }}
+          cohort={cohort.seat && atWall.kind === 'self' ? { on: noteInCohort, onToggle: () => setNoteInCohort(on => !on) } : undefined}
           /* SEAM (design E3): what the server read off the large photo. The
              reading API is being built separately; until it lands nothing
              answers, so the quote is not drawn. Wire it here — keyed by the
@@ -13003,6 +13045,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
           the bubble (see `importPhotosRef`). */}
       {storageScope ? <ImportPickers photos={importPhotosRef} files={importFilesRef} onPick={startImport} /> : null}
       {phase==='ready'?<Menu locale={locale} items={[]} current={menu.current}
+        /* THE DOOR TO THE COHORT'S WEEK (2026-12-28): one word in the corner
+           home keeps empty, across from the cog, and only for a member. A
+           word and never a count; for anyone else the corner stays empty. */
+        left={cohort.seat && atWall.kind === 'self' ? <Link to="/week" className="waka-corner waka-corner-word" data-door="week">{say('weekPlaceCohort')}</Link> : undefined}
         /* NO ACTIONS MENU (2026-11-08). Founder: "i hate this. better
            position these 4 actions in current experience." Search is the
            field at the top of Inspirations; past chats are the chat page's
@@ -13160,7 +13206,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
            creature's line as YOUR first message, and on an agent's ground that
            line is about the agent — the defect the agent wall fixed by
            removing its own act. */
-        onChat={atWall.kind==='agent'?undefined:said => chatOn({ ask: said, turn: true })}
         crossing={principlesCrossing}
         /* Home, the world takes the creature back in the rest pose the walk
            ended on and lets its idle come back (`SimApi.settleIn`), rather

@@ -323,6 +323,37 @@ draws and on Principles; beside a pill it stays the quiet mark. **A way out
 has to look like one, not only be one.** Replaced: "never a pill or a fill"
 (2026-12-06), for the "<" that stands alone.
 
+2026-12-28, founder, of the cohort's week (decide without asking): home is
+home for everyone, and the week is reached from it by one quiet door, with
+the same way back every page has. REPLACED, both in full. (1) The redirect,
+ruled 2026-12-23 in `docs/goals/the-week-comes-home.md` (phase 9, iteration
+5, audit finding 6) and written in `RequireAuth` as "A COHORT MEMBER OPENING
+WAKA LANDS ON THE WEEK": *"a plain open of `/` with nothing asked for goes
+to /week when this device has seen the student's seat. A student who joined
+by link and never did onboarding is asked about on the server: a cohort
+member goes to /week, anyone else to onboarding as before."* A member's `/`
+is home now; the member who never did onboarding is let into home and not
+walked through it; anyone else who never did it goes to onboarding as
+before. (2) This document's 2026-12-27 entry under Law 5: *"the page has no
+'<', because a member's plain open of `/` comes straight back here
+(`RequireAuth`), so a way back would loop."* With the redirect gone the loop
+is gone: the week has the way back on the bar's line, the left circle of
+home's own bar (`HomeBar` `back`), and Escape. The door: three places were
+drawn (a word in the corner; a second answer in what the creature says; an
+entry at the head of the saves list). Built: one word, "기수" / "Cohort", in
+the top-left corner home keeps empty, across from the cog (`Menu` `left`),
+because it adds nothing to the sentence home is at rest for, it is where a
+place's name stands on every other page, and it is one press. In the bubble
+it was a second thing to press under every line the creature says ("now two
+things to read", 2026-12-27); in the saves list it was two presses and read
+as a save. Only a member sees it, it is a word and never a count, and for
+anyone else, and for everyone while `WAKA_COHORTS` is off, the corner stays
+the empty one. Where else: `/week` is still its own address, so the week is
+a page and not a sheet over home; a press on the bar there goes to home's
+note screen and Save leaves the person on home. Held by
+`test/member-home-is-home.test.tsx`, `test/home-cohort-door.test.tsx`,
+`test/week-page.test.tsx`.
+
 ## Law 3 — A change to the system lands on every surface, not the one being looked at
 
 > *"why this screen so different? it should get the full changes from [the other screen]"*
@@ -1750,6 +1781,84 @@ here (`RequireAuth`), so a way back would loop. COH-04 (the Shortcut's
 install page cannot be reached) is not changed: it waits on the founder's
 own iCloud link (decision 9). Held by `test/cohort-save-words.test.tsx`.
 
+2026-12-28, the same pass finished (audit COH-01, COH-02), ONE BAR. The
+three things the 2026-12-27 entry above left "NOT done" are done in this
+and the next two entries. The week's own composer is gone: the page wears
+home's bar (`HomeBar`), and each of its doors hands the press to home
+(`lib/bar-handoff`), which opens the one note screen. "In the cohort" is
+chosen there, where the save is made: a quiet word at the end of the note's
+day line, "기수에 함께 두기" / "In the cohort", lit when on, off for every
+save until chosen, and drawn only for a member. The save is made as any
+save; the placement is the request it always was, sent after the save
+exists and kept on the device until it lands (`lib/cohort-placement`), so
+no API changed. The choice is written against that save's own draft at the
+press, so a save resent later still goes and no other save picks it up; in
+a talk's note it goes back to off after each line. A placement the server refuses is dropped and the save
+stays private. REPLACED: "ONE PAGE, ONE COMPOSER" (`pages/Week.tsx`,
+2026-12-25, and the goal's table row "words, photo, camera, voice and Save
+are one composer at the foot"); "open it during a talk and be typing at
+once" (the caret landing in the talk's note; the page takes no caret now);
+the talk changed with one tap (a save goes under the talk on the clock, as
+`momentAt` says); the week's own camera door (home's note screen has the
+phone's); the week's own offline outbox for new saves (`lib/week-outbox`
+only sends what an older build left waiting; a new save is home's, and
+the placement waits in its own queue); and what the last save became drawn on the
+week, with who else and the offer of a first reading after a save (home
+answers every save in the creature's bubble). Its words went with
+it (eleven messages, `weekReadingOffered`); `SavedMoment` in
+`SaveBecame.tsx` is left with its test and nothing draws it. Not changed: the consent
+words, the notice version, erasure, leaving, and what the server returns.
+Where else: the voice door pressed on the week reaches home's note screen
+after the page has changed, so a browser that wants the press itself for
+the microphone may ask for one more. Held by `test/week-page.test.tsx`,
+`test/cohort-placement.test.ts`, `test/home-cohort-door.test.tsx`.
+
+2026-12-28, the same pass, NO TABS. Three arrangements of the week's three
+places were drawn (one scrolling page with quiet section words; the cohort
+as the page with the other two folded into home; a row of three words in
+the bar's column). Built: the cohort is the page. "My saves this week" are
+saves, and home's saves list already holds them by day; "back to you" is
+what the creature says, so it is the creature's bubble at the head of the
+page; what is left is the cohort itself (talks by day, classmates' saves,
+people, pod, leaving), one column under the creature, and the bar at the
+foot. That is the skeleton every page has, and it needs no words to move
+between places because there is one place. The scrolling page put three
+labels and a second list of the person's own saves on one screen; the word
+row was the tabs again, lower down. A talk's note ("save this line") stands
+inside its talk, with the same quiet "In the cohort" word beside it.
+REPLACED: "Three places and nothing else: Save, Back to you, Cohort"
+(`pages/Week.tsx` and `docs/goals/the-week-comes-home.md`, 2026-12-23 and
+2026-12-25); the light on the "Back to you" tab for an evening line not yet
+looked at (the line is what the creature says first on arrival, so there is
+nothing to point at); and, in the cohort place, "a talk only just begun,
+with nothing kept yet, gives way to the last one that has something": the
+talk on the clock is the one opened, because it holds the student's note,
+and it is never called empty (a talk that ended empty still gives way).
+"Leave the cohort" is where it was, apart at the foot of this page. Held by
+`test/week-page.test.tsx`, `test/cohort-place.test.tsx`,
+`test/cohort-save-words.test.tsx`.
+
+2026-12-28, the same pass, THE READING IS ONE LINE AT A TIME (and Law 11:
+under a statement about the person, the controls answer it). Tonight's line
+and the week's reading stood one under the other, each a large sentence
+with its answers as loose grey words. They are said the way every question
+the creature asks is said (the review sitting's `ClaimSlip`, home's
+`PrincipleQuestion`): one bubble over the creature; a quiet line saying
+which this is; the sentence at the bubble's reading size; the saves it
+rests on as the save cards a sitting shows; the answers in the bubble's
+foot, the yes in ink and the others quiet; after a Yes or a Partly, known
+or new stands where the three stood. Two lines are stepped between with
+the dots under the creature, as home's lines are; the press that asks for a
+reading ("Read my week") is a line of its own. Waiting is the three lights
+and the glasses, never a sentence. REPLACED: `BackToYou`'s "The line is the
+largest thing here; the saves under it are quiet" (2025-12-25), for the
+bubble's one reading size and its save cards; the talk a save was made in,
+printed over each save under a reading (the cohort's own list says it); and
+"reopening shows what was pressed" for the second answer only: the first
+answer is redrawn in ink, known-or-new is kept on the server and not drawn
+again. `components/BackToYou.tsx` is gone; `components/WeekSaid.tsx` is
+what says it. Held by `test/week-said.test.tsx`.
+
 2026-12-27, audit ADDR-02: old addresses still drew old screens. A link to
 `/?inspiration=<id>` opened a fourth design of a save, `/?view=field` a
 home with no creature and no sentence, `/?find=1` a third search surface.
@@ -2563,6 +2672,41 @@ answers with chevrons, no on the left and yes on the right (2026-10-15);
 "Later stays under the answers" and "Later is a line of its own". Nothing
 here administers: no pencil, no rank, no chat door on a reading. Held by
 `test/walk-four.test.tsx` and `test/later-stands-apart.test.ts`.
+
+## Law 12 — WAKA brings the thought; it never hands the person the job of finding one
+
+> "make humans smarter is my ultimate goal of waka" and "make humans have
+> bigger ambitions i guess is my goal as well" — 2026-12-28
+
+> "모든 곳에서 사용자에게 떠넘기기보단 사용자가 더 좋은 질문과 생각과 행동 중 뭐
+> 하나라도 할 수 있게 계속 도와줘" — 2026-12-28
+
+> "이걸로 대화하기는 너무 내가 추구하는거랑 왜 다른지 너도 알지?~" — 2026-12-28,
+> of the bubble after a save that said "저장했어요" and offered only a chat
+
+**The test.** Read every line and act on a surface and ask what the person can
+do after it that they could not do before: ask a better question, think a new
+thought, or take a next step. One of the three, or the line goes.
+
+- A chat act stands only under a thought WAKA has said, and its words are the
+  move that thought opens. A bare "Chat about this" is the job handed back.
+- "Why did you save this?" and "What stuck with you?" are the same job in the
+  form of a question. WAKA says what it sees first.
+- An empty or waiting place offers the one step that fills it.
+- With nothing worth saying, WAKA is silent. Filler is not help.
+
+**Bigger ambition, inside the boundary that already stands.** WAKA reveals, it
+never prescribes. A larger want is shown only where the person's own saves
+already point at it; WAKA never invents one, and never tells them to want it.
+
+**Fixed here first.** Principles, before the first one: with its seats full the
+creature said it was still looking and offered "Chat about this"; when no
+principle was clear it offered nothing. Both now offer the next save
+(replaces "make this also have the chat about it thing", 2026-10-15). Held by
+`test/principles-ground.test.tsx`.
+**Where else:** the bubble after a save, home's fixed invitations, the lines
+about saves that connect to nothing, the question under a new photo, the
+arriving share, the review card's reader, the empty chats and saves lists.
 
 ## How to use this
 
