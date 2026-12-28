@@ -61,7 +61,7 @@ beforeEach(async () => {
   await current();
 });
 
-const scores = (n: number) => ({ specific: n, surprising: n, connective: n, tension: n, evidenced: n, confident: n });
+const scores = (n: number) => ({ next: n, stance: n, new: n, matters: n, evidenced: n, clear: n });
 const lead = 'Show, never say. The rule you mark on every essay is the one your family already lives by at dinner.';
 function recordedProvider() {
   const synthesizeTopOfMind = vi.fn(async (input: TopOfMindSynthesisInput): Promise<TopOfMindSynthesisResult> => ({ entries: [{ type: 'pattern' as const, body: lead,

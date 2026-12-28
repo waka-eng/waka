@@ -115,12 +115,18 @@ if (args[0] === 'write') {
       const early = person.saves.slice(0, Math.min(person.saves.length, 4)).map((save, k) => ({ id: refOf(k), text: 'text' in save ? save.text ?? '' : '', prompt: null, material: renderSaveMaterial(materialOf(save, refOf(k)), 500) })).reverse();
       ask(`${person.id}/hunch`, 'HUNCH', buildHunchRequest({ preferredLocale: person.locale, saves: early, declined: [] }));
       const pair = pairOf(person, own);
-      if (pair) ask(`${person.id}/opener`, 'OPENER', buildConversationOpenerRequest({ preferredLocale: person.locale, subject: { kind: 'top_of_mind_entry', text: `{{the body of the first entry you wrote for ${person.id}/lead1}}` },
+      const openingFile = flag('opening');
+      if (pair && openingFile) {
+        /* The chat's first words are another branch's request; its instruction is read from a file. */
+        const numbered = pair.ids.map((id, k) => `<<<save ${k + 1}>>>\n${JSON.stringify({ text: saveSourceTexts(materialOf(person.saves[Number(id.slice(1)) - 1]!, id)).join('\n').slice(0, 1200) })}\n<<<end save ${k + 1}>>>`);
+        ask(`${person.id}/opener`, 'OPENING', { systemInstruction: { parts: [{ text: readFileSync(resolve(openingFile), 'utf8') }] }, contents: [{ role: 'user', parts: [{ text: [`Preferred locale: ${person.locale}`,
+          `<<<the opening line they have just read>>>\n{{the body of the first entry you wrote for ${person.id}/lead1}}\n<<<end the opening line they have just read>>>`, ...numbered].join('\n\n') }] }], generationConfig: { responseSchema: { type: 'OBJECT', required: ['job', 'line', 'more', 'details', 'asks'] } } } as never);
+      } else if (pair) ask(`${person.id}/opener`, 'OPENER', buildConversationOpenerRequest({ preferredLocale: person.locale, subject: { kind: 'top_of_mind_entry', text: `{{the body of the first entry you wrote for ${person.id}/lead1}}` },
         saves: pair.ids.map(id => ({ text: saveSourceTexts(materialOf(person.saves[Number(id.slice(1)) - 1]!, id)).join('\n').slice(0, 1200) })) }));
       const recent = person.saves.slice(Math.max(0, last - 8), last).map((save, k) => ({ id: refOf(Math.max(0, last - 8) + k), savedOn: save.at.slice(0, 10), excerpt: saveWords(save).slice(0, 200) })).reverse();
       ask(`${person.id}/reaction`, 'REACTION', buildSaveReactionRequest({ preferredLocale: person.locale, save: { savedOn: person.saves[last]!.at.slice(0, 10), material: renderSaveMaterial(materialOf(person.saves[last]!, refOf(last)), 2400) },
         recent, earlierCount: last } as never));
-      ask(`${person.id}/tonight`, 'TONIGHT', buildTonightLineRequest({ preferredLocale: person.locale, saves: person.saves.slice(-3).map((save, k) => ({ id: refOf(person.saves.length - 3 + k), material: renderSaveMaterial(materialOf(save, refOf(person.saves.length - 3 + k)), 600), talk: null })).reverse() }));
+      if (version === 'today') ask(`${person.id}/tonight`, 'TONIGHT', buildTonightLineRequest({ preferredLocale: person.locale, saves: person.saves.slice(-3).map((save, k) => ({ id: refOf(person.saves.length - 3 + k), material: renderSaveMaterial(materialOf(save, refOf(person.saves.length - 3 + k)), 600), talk: null })).reverse() }));
     }
     const out = resolve(ANSWERS, `${round}-write-${set}-${version}-${n + 1}.json`);
     packet(`${round}-write-${set}-${version}-${n + 1}.md`, `You are standing in for a language model. Below are instructions, then requests. Answer each request on its own, following only the instruction it names and the material inside it, exactly as if that were all you had been sent. Never carry anything from one request to another, except where a request says {{...}}. Follow the instruction as written, even where you would have written it differently. Do not explain. Do not mention this frame.
@@ -164,14 +170,17 @@ const hash = (text: string) => [...text].reduce((sum, char) => (Math.imul(sum, 3
 export function itemsOf(set: string, round: string): Item[] {
   const items: Item[] = [];
   const add = (person: string, type: string, source: string, line?: string | null) => { if (line?.trim()) items.push({ id: '', person, type, source, line: line.trim() }); };
-  for (let n = 1; existsSync(resolve(ANSWERS, `${round}-write-${set}-today-${n}.json`)); n += 1) {
-    const replies = readAnswer<Record<string, any>>(`${round}-write-${set}-today-${n}.json`);
+  for (const version of (flag('versions') ?? 'today').split(',')) for (let n = 1; existsSync(resolve(ANSWERS, `${round}-write-${set}-${version}-${n}.json`)); n += 1) {
+    const replies = readAnswer<Record<string, any>>(`${round}-write-${set}-${version}-${n}.json`);
     for (const [key, reply] of Object.entries(replies)) {
       const [person, type] = key.split('/') as [string, string];
-      if (type.startsWith('lead')) { add(person, 'home lead', 'today', reply.entries?.[0]?.body); if (type === 'lead1') add(person, 'other entry', 'today', reply.entries?.[1]?.body); }
-      else add(person, type, 'today', reply.hunch ?? reply.question ?? reply.line);
+      if (type.startsWith('lead')) { add(person, 'home lead', version, reply.entries?.[0]?.body); if (type === 'lead1') add(person, 'other entry', version, reply.entries?.[1]?.body); }
+      else add(person, type, version, reply.hunch ?? reply.question ?? (reply.more ? `${reply.line} ${reply.more}` : reply.line));
     }
   }
+  const beside = flag('beside');
+  if (beside) for (let n = 1; existsSync(resolve(ANSWERS, `${beside}-write-${set}-today-${n}.json`)); n += 1)
+    for (const [key, reply] of Object.entries(readAnswer<Record<string, any>>(`${beside}-write-${set}-today-${n}.json`))) if (key.includes('/lead')) add(key.split('/')[0]!, 'home lead', 'today', reply.entries?.[0]?.body);
   const arms = flag('arms')?.split(',') ?? [];
   for (const arm of arms) for (const [person, reply] of Object.entries(readAnswer<Record<string, any>>(`${round}-arm-${set}-${arm}.json`))) {
     if (typeof reply.line === 'string') add(person, flag('type') ?? 'home lead', arm, reply.line);
@@ -194,7 +203,7 @@ For each line, in this order:
 
 next: the exact words this person would now say to themselves, starting with "So I should ask", "So maybe" or "So I will". Write what THIS line causes, not what a coach could make of the saves. If all it gets is "true", "huh", "nice" or "so what?", write "none".
 kind: "question", "thought", "act" or "none".
-move: true only if next is not none AND belongs to this line, so that it would be a wrong answer for the other lines about the same person or for lines about anyone.
+move: true only if next is not none AND belongs to this line, so that it would be a wrong answer for a line about somebody else, or for any line at all. Two lines here may make the same point about one person; that is no fault in either.
 new: true if it says something no single save already says. False for one save said again or two saves laid side by side.
 matters: true if it touches a choice, a belief, a relationship or a direction. False if it notices a surface feature: the language, format, length, date, time or number of saves, or a shared word.
 true: true if every fact in it is in the saves and it reads them fairly. False for an invented fact, feeling or motive, or a contradiction the saves do not hold.
@@ -238,4 +247,22 @@ if (args[0] === 'score') {
   const pa = rows.filter(item => passed(a[item.id]!)).length / rows.length, pb = rows.filter(item => passed(b[item.id]!)).length / rows.length, chance = pa * pb + (1 - pa) * (1 - pb);
   console.log(`agreement ${Math.round(same * 100)}% of ${rows.length} lines, kappa ${((same - chance) / (1 - chance)).toFixed(2)}; judge a passes ${Math.round(pa * 100)}%, judge b ${Math.round(pb * 100)}%`);
   if (args.includes('--lines')) for (const item of rows) console.log(`\n${item.id} ${item.person} [${item.type} | ${item.source}] ${passed(a[item.id]!) ? 'P' : 'f'}${passed(b[item.id]!) ? 'P' : 'f'}\n  ${item.line}\n  a: ${a[item.id]!.next} (${a[item.id]!.why})\n  b: ${b[item.id]!.next} (${b[item.id]!.why})`);
+}
+
+// ---------------------------------------------------------------------------
+// scorer: does the product's own candidate judge tell the good lines from the
+// bad ones? The lines of an earlier judged round, through its real instruction.
+// ---------------------------------------------------------------------------
+
+if (args[0] === 'scorer') {
+  const { TOP_OF_MIND_JUDGE_SYSTEM_INSTRUCTION } = await import('../../packages/api/src/queue/gemini.js');
+  const set = args[1]!, name = flag('name')!, items = JSON.parse(readFileSync(resolve(DIR, `${name}-items-${set}.json`), 'utf8')) as Item[];
+  const out = resolve(ANSWERS, `${name}-scorer-${set}.json`);
+  packet(`${name}-scorer-${set}.md`, `You are standing in for a language model. Follow the instruction for every candidate below, as if each person's candidates were all you had been sent. Read no other file. Write ONLY one JSON object to ${out}: {"L1":{"next":1,"stance":1,"new":1,"matters":1,"evidenced":1,"clear":1,"inventsFacts":false,"reasons":["..."]}, ...} with every candidate id exactly once.
+
+########## INSTRUCTION
+${TOP_OF_MIND_JUDGE_SYSTEM_INSTRUCTION}
+########## END INSTRUCTION
+
+` + peopleOf(set).map(person => `# person ${person.id}\n\n## saves\n\n${savesBlock(person, 400)}\n\n## candidates\n\n${items.filter(item => item.person === person.id).map(item => `${item.id}: ${item.line}`).join('\n')}`).join('\n\n\n'));
 }

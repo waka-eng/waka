@@ -42,7 +42,7 @@ beforeEach(async () => {
 const current = () => t.sql`UPDATE signal_evidence e SET material_revision=v.personal_revision FROM inspiration_revisions v
   WHERE v.profile_id=e.owner_profile_id AND v.inspiration_id=e.inspiration_id AND e.profile_id=${profileId}`;
 
-const scores = (n: number) => ({ specific: n, surprising: n, connective: n, tension: n, evidenced: n, confident: n });
+const scores = (n: number) => ({ next: n, stance: n, new: n, matters: n, evidenced: n, clear: n });
 
 function recordedProvider(options: {
   reply?: (input: TopOfMindSynthesisInput) => TopOfMindSynthesisResult;

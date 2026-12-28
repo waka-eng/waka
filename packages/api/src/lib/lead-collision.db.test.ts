@@ -74,7 +74,7 @@ const vectorsAt = (angles: Record<string, number>) => vi.fn(async (_db: unknown,
   new Map(Object.entries(angles).flatMap(([key, degrees]) => ids.includes(saves[key]!) ? [[saves[key]!, at(degrees)] as const] : [])));
 const RUBRIC_MEETS_HOME = { ...FAR, rubric: 0, home: 43 };
 
-const scores = (n: number) => ({ specific: n, surprising: n, connective: n, tension: n, evidenced: n, confident: n });
+const scores = (n: number) => ({ next: n, stance: n, new: n, matters: n, evidenced: n, clear: n });
 const GOOD = 'The rubric asks every essay for what dad already does with a glass.';
 const THEME = 'You care about how people express what matters to them.';
 function recordedProvider(lead: (input: TopOfMindSynthesisInput) => string = () => GOOD) {
