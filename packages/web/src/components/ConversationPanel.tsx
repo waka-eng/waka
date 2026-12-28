@@ -97,6 +97,7 @@ import {SavedPhoto} from './SavedPhoto';
 import {shownPreview} from '../lib/inspiration-preview';
 import {timeOf} from '../lib/words';
 import {ReplyPicture} from './ReplyPicture';
+import {sameWords} from '../lib/same-words';
 import type {DrawnFrom} from './ThoughtDrawing';
 import {dictationAvailable,useDictation} from '../lib/use-dictation';
 import {ApiError,fetchPrinciples,type ApiPrinciple} from '../lib/api';
@@ -921,7 +922,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   const subjectText=aboutLine?opener?.ask?.trim():first?.statement;
   /* The saves a reply used, under it: at most two. */
   const usedSaves=(message:ApiConversation['messages'][number])=>message.role!=='assistant'?[]:(message.citations??[])
-    .filter((row,at,all)=>row.kind==='inspiration'&&row.available&&Boolean(row.preview?.trim())&&all.findIndex(other=>other.id===row.id)===at).slice(0,2);
+    .filter((row,at,all)=>row.kind==='inspiration'&&row.available&&Boolean(row.preview?.trim())&&all.findIndex(other=>other.id===row.id||sameWords(other.preview??'',row.preview!))===at).slice(0,2);
   /* ASKED FOR ONCE, WHEN THE CHAT OPENS ON SOMETHING: a line, a principle,
      or a save with nothing said about it yet. The chat is made now so the
      question has somewhere to arrive; refused (nothing to ask from, replies

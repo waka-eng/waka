@@ -5,15 +5,17 @@ import { inACohort } from '../lib/cohort-membership';
 import { momentSettled, reactionLooks, savedMoment } from '../lib/kept-bubble';
 import { t, type SupportedLocale } from '../lib/locales';
 import { drawable } from '../lib/drawing-layout';
+import { eachOnce, wroteBefore } from '../lib/same-words';
 import { textLang } from '../lib/text-lang';
 import { useSaveDrawing } from '../lib/use-save-drawing';
+import { wroteThen } from './SavesMeet';
 import { LinkedSave, LookingSaves } from './LinkedSave';
 import { ThoughtDrawing, type DrawnFrom } from './ThoughtDrawing';
 import { WhoElse } from './WhoElse';
 
 /** `link`: the ONE earlier save this one connects with, and the line why
     when one stood. `first`: nothing like it had been saved before. */
-type Became = { link: SaveLink | null; thought: string | null; first: boolean; close: CloseSave[] };
+type Became = { link: SaveLink | null; thought: string | null; first: boolean; close: CloseSave[]; /** The new save's own words, to tell the same thing written again. */ own: string };
 
 /** What a save became, read from the server. `fresh`: just made, so what it
     comes to is looked for as it is written, and `looking` holds the earlier
@@ -43,7 +45,7 @@ function useBecame(id: string, profileId: string | null, fresh: boolean): { read
         : !fresh && answer?.link ? answer.link : null;
       const close = fresh ? [] : await fetchCloseSaves(id, scope, controller.signal).catch(() => [] as CloseSave[]);
       /* Said once, whole: nothing is added under what they are reading. */
-      if (!controller.signal.aborted) setBecame({ id, looking: null, read: { link, thought: moment?.kind === 'thought' ? moment.line : null, first: moment?.kind === 'first',
+      if (!controller.signal.aborted) setBecame({ id, looking: null, read: { link, thought: moment?.kind === 'thought' ? moment.line : null, first: moment?.kind === 'first', own: answer?.own?.words ?? '',
         close: close.filter(row => row.id !== link?.save.id) } });
     })();
     return () => controller.abort();
@@ -53,11 +55,11 @@ function useBecame(id: string, profileId: string | null, fresh: boolean): { read
 
 /** The earlier save itself, with the one line why over it when one stood
     (`LinkedSave`): no label, and a press opens that save. */
-function Linked({ of, link, profileId, locale, onOpen, still, here = false, kept = false }: { of: string; link: SaveLink; profileId: string | null; locale: SupportedLocale; onOpen?: (id: string) => void; still?: boolean; /** Opened where it stands. */ here?: boolean; /** The promise kept, in the moment only. */ kept?: boolean }) {
+function Linked({ of, link, profileId, locale, onOpen, still, here = false, kept = false, own = '' }: { /** What was just saved, in words: the moment only. */ own?: string; of: string; link: SaveLink; profileId: string | null; locale: SupportedLocale; onOpen?: (id: string) => void; still?: boolean; /** Opened where it stands. */ here?: boolean; /** The promise kept, in the moment only. */ kept?: boolean }) {
   const [whole, setWhole] = useState(false);
   /* One line: why the two connect, else (the promise kept) that this is the
      one. */
-  const line = link.why ?? (kept ? t(locale, 'worldBubblePromiseKept') : null);
+  const line = link.why ?? (wroteBefore(own, link.save) ? wroteThen(link.save, locale) : kept ? t(locale, 'worldBubblePromiseKept') : null);
   return (
     <>
       {line ? <p className="waka-back-reading-line" data-line lang={textLang(line)}>{line}</p> : null}
@@ -107,7 +109,7 @@ export function SavedMoment({ id, profileId, locale, people, onStands }: {
         <span className="waka-saved-looking" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span><span className="sr-only">{t(locale, 'worldBubbleLooking')}</span></span>
         <LookingSaves saves={goingThrough} locale={locale} />
       </> : under === 'who' ? <WhoElse people={people} locale={locale} />
-          : under === 'link' && read?.link ? <Linked of={id} link={read.link} profileId={profileId} locale={locale} here kept={read.link.keptPromise === true} />
+          : under === 'link' && read?.link ? <Linked of={id} link={read.link} profileId={profileId} locale={locale} here kept={read.link.keptPromise === true} own={read.own} />
             : under === 'thought' && read?.thought ? <p className="waka-back-reading-line" data-line lang={textLang(read.thought)}>{read.thought}</p>
             : under === 'first' ? <p className="waka-back-reading-line" data-first>{t(locale, 'worldBubbleFirstOfKind')}</p> : null}
     </div>
@@ -176,7 +178,7 @@ export function SaveBecame({ id, profileId, locale, onOpen, stands = true, pictu
   const alone = link && (!link.why || drawing) ? link : null;
   const inIt = new Set(drawing?.from.map(row => row.id));
   /* Under the drawing, and only once it is settled whether there is one: nothing moves. */
-  const close = drawn.coming ? [] : (alone ? [alone.save, ...read.close] : read.close).filter(row => !inIt.has(row.id));
+  const close = drawn.coming ? [] : eachOnce(alone ? [alone.save, ...read.close] : read.close).filter(row => !inIt.has(row.id));
   return (
     <section className="waka-became" aria-label={say('worldNoteBecame')}>
       {drawing ? <ThoughtDrawing key={id} spec={drawing.spec} from={drawing.from} sentence={drawing.sentence} question={drawing.question} first={drawing.first}

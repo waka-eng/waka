@@ -3478,6 +3478,25 @@ week to read, and the invitation says what the next page does. The other reasons
 a Save can be off already stand where they are (a marked file, a running
 recording). Held by `day-one-import`, `week-said` and `join-cohort`.
 
+**2026-12-28, a fresh look as a stranger and as someone with a year in it.**
+Found by walking every screen in both languages, upright and on its side.
+**Law 1, a control says what it will do:** "Delete for good?" stood where the
+words it would delete had been; it is asked under them now. **Law 4, once is enough:**
+the same thing written twice was two identical cards wherever WAKA showed what
+a line rests on; it is one card (`eachOnce`). Right after a save, when WAKA has
+no thought of its own, it says the day: "You wrote this on Oct 14, too." A picture's file
+name ("shot9.png") stood in the size of the person's words; it is gone, even a
+tidy one (REPLACES 2026-12-27, "the name the person gave the file"). **Law 12,
+do the work:** a search that found nothing opened an empty page; the words come
+along. "ㅋㅋ" was told that nothing like it was here yet and that WAKA would say
+when something connects; it is only saved. **Law 6, measured in one window only:** on a
+phone on its side WAKA stood over what it says and pushed it off the screen;
+wherever a page stands on that skeleton (Principles, its waiting, the week) it stands
+beside. A chat's picture lost its lit word under the question, a share sheet's
+words broke letter by letter, and sign-in's second line was cut. Upright and short, the week
+page's field to write in is on its first screen. Held by `same-words`,
+`saves-rows`, `settings-one-frame` and `save-close.db`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
