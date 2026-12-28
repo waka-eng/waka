@@ -198,4 +198,37 @@ describe("the pebble", () => {
     expect(reduced).toMatch(/\[data-pebble\]:is\(\[data-pressed\], \[data-sprung\]\)[^{]*\{ scale: none; \}/);
     expect(reduced).toContain("animation: waka-pebble-glow");
   });
+
+  /* 2026-12-28: held at 390x664, a save, a past chat, the star, the cog and
+     every ⋯ changed nothing at all. */
+  it("answers for every kind of thing that is pressed, and a wide one gives less", () => {
+    const wide = ["waka-list-row", "waka-line-save", "waka-ground-save", "chat-save-card", "waka-settings-row"];
+    const bare = ["waka-principles-spark", "waka-corner", "jar-note-actions-trigger", "chat-past", "waka-held-open", "waka-dock-tool"];
+    document.body.innerHTML = [...wide, ...bare].map(name => `<button class="${name}">x</button>`).join("");
+    for (const button of document.querySelectorAll("button")) {
+      pointer("pointerdown", button);
+      vi.advanceTimersByTime(60);
+      expect("pressed" in button.dataset, button.className).toBe(true);
+      expect("wide" in button.dataset, button.className).toBe(wide.includes(button.className));
+      /* a glyph with nothing round it lights; no shape is drawn behind it */
+      expect(button.dataset.pebble, button.className).toBe(wide.includes(button.className) ? "night" : "bar");
+      pointer("pointerup", button);
+    }
+  });
+
+  it("a line's save lies on the night though it hangs from the bubble; a card in the bubble is ink", () => {
+    document.body.innerHTML = `<span class="jar-char-bubble-body"><button class="waka-line-save">x</button><button class="waka-ground-save">y</button></span>`;
+    expect([...document.querySelectorAll("button")].map(groundOf)).toEqual(["night", "ink"]);
+  });
+
+  it("a sentence that opens gives under the finger with no light cut at its words; one that does not stays put", () => {
+    document.body.innerHTML = `<span class="jar-char-bubble-body"><span class="jar-char-bubble-reading" data-opens="">opens</span><span class="jar-char-bubble-reading">says</span></span>`;
+    const [opens, says] = [...document.querySelectorAll<HTMLElement>(".jar-char-bubble-reading")];
+    for (const words of [opens!, says!]) { pointer("pointerdown", words); vi.advanceTimersByTime(60); }
+    expect(says!.dataset.pebble).toBeUndefined();
+    pointer("pointerup", says!);
+    pointer("pointerdown", opens!); vi.advanceTimersByTime(60);
+    expect("pressed" in opens!.dataset).toBe(true);
+    expect(opens!.dataset.bloom).toBeUndefined();
+  });
 });

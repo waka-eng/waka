@@ -119,6 +119,7 @@ import { PrincipleShare } from '../components/PrincipleShare';
 import { SHARED_KEY, SHARED_MAX_AGE_MS, sharedText, type SharedPayload } from '../components/ShareArrival';
 import { ShareSheet, inspirationShareTarget, type ShareTarget } from '../components/ShareSheet';
 import { type CreatureSpot } from '../components/CrossingCompanion';
+import { carryFromSave, carryToSave, raiseSheet } from '../lib/carry';
 import { DUR, prefersStillness } from '../lib/motion';
 import { BreathWords } from '../components/BreathWords';
 import { toolName } from '../lib/tool-name';
@@ -5351,7 +5352,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
    * everything else home.
    */
   const backPageRef = useRef<() => void>(() => undefined);
+  /* An open save goes back onto the card it was opened from (`lib/carry`). */
   const backPage = () => {
+    const note = viewNavigationRef.current.view?.note;
+    if (note && closeSavedNote.current) carryFromSave(note, stepBack); else stepBack();
+  };
+  const stepBack = () => {
     const close = closeSavedNote.current;
     if (close) { close(); return; }
     if (making === 'inspiration') {
@@ -6696,7 +6702,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const openLinked = (id: string) => {
     if (keptLink && visibleInspiration) void markLinkOpened(visibleInspiration.id, memoryScope?.profileId ? { profile: memoryScope.profileId } : {}).catch(() => { /* a count, never in the way */ });
     const nav = viewNavigationRef.current;
-    nav.write({ ...(nav.view ?? EMPTY_VIEW), open: 'saves', note: id, compose: false, conversationId: null });
+    carryToSave(id, () => nav.write({ ...(nav.view ?? EMPTY_VIEW), open: 'saves', note: id, compose: false, conversationId: null }));
   };
   /* ONCE SAID, NEVER AGAIN. What the bubble came to (an earlier save, or
      nothing like it yet) is marked on the server, so it is not said a second
@@ -8284,7 +8290,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const lineOpened = useLineMet(offline || standingAsAgent || !topOfMind?.lineReports ? null : storageScope?.profileId ?? null, shownLead, !leadAway);
   /** An early guess stands alone too; a press on it opens its saves in place (2026-12-27). */
   const openGroundSave = (id: string) => { const nav = viewNavigationRef.current;
-    nav.write({ ...(nav.view ?? EMPTY_VIEW), open: 'saves', note: id, compose: false, conversationId: null }); };
+    carryToSave(id, () => nav.write({ ...(nav.view ?? EMPTY_VIEW), open: 'saves', note: id, compose: false, conversationId: null })); };
   /* AN EARLY GUESS RESTS ON SAVES TOO: the one or two the hunch names, from
      the saves already on this page. */
   const hunchGrounds: GroundSaveCard[] = (hunch?.inspirationIds ?? []).flatMap(id => {
@@ -8537,7 +8543,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* A principle's address holds nothing else (`view-location`), so its save
      opens as its own place, and its one way back is the principle, open as it was. */
   const openPrincipleSave = (id: string) => { const nav = viewNavigationRef.current;
-    nav.write({ ...EMPTY_VIEW, wallId: nav.view?.wallId ?? null, open: 'saves', note: id }); };
+    carryToSave(id, () => nav.write({ ...EMPTY_VIEW, wallId: nav.view?.wallId ?? null, open: 'saves', note: id })); };
   /* ═══ A PATTERN STILL FORMING, ASKED IN THE BUBBLE (design F3) ════════
      Only before there is a read — with one, the read is what the bubble is
      for — and never on an agent's wall, whose patterns are the agent's. */
@@ -8596,7 +8602,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      2026-11-27: opened from "9 inspirations" it still said "From 2
      inspirations"). Closing the sheet ends the look, however it reopens. */
   useEffect(() => { if (!savesOpen) setSavesFocus(null); }, [savesOpen]);
-  const openSheet = useCallback(() => { openOverHome('saves'); feel('light'); }, [openOverHome]);
+  const openSheet = useCallback(() => { raiseSheet(() => openOverHome('saves'), '.waka-days-card'); feel('light'); }, [openOverHome]);
   /* The bar's count always opens every save, whatever look was left set. */
   const openAllSaves = useCallback(() => { setSavesFocus(null); openSheet(); }, [openSheet]);
 
@@ -12842,7 +12848,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
               onClose={backPage} gesture={viewNavigation.href}
               /* A save under a reply opens at its own address, as the
                  "close to" card on home does; Back returns to the chat. */
-              onOpenSave={id => { const nav = viewNavigationRef.current; nav.write({ ...(nav.view ?? EMPTY_VIEW), open: 'saves', note: id, compose: false, conversationId: null }); }}
+              onOpenSave={id => { const nav = viewNavigationRef.current; carryToSave(id, () => nav.write({ ...(nav.view ?? EMPTY_VIEW), open: 'saves', note: id, compose: false, conversationId: null })); }}
               onAnother={(() => { const now = chatOpener.current; if (talkId || !now?.another || !now.ask || freshEntries().filter(row => row.body !== now.ask).length === 0) return undefined;
                 return () => { passedOver.current.add(now.ask!); openNewChat(); }; })()}
               onPastChats={viewNavigation.view?.sharePrinciple || !hasOtherChats(talkId) ? undefined : () => { chatSwap.current = true; openOverHome('conversations'); }}
