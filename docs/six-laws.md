@@ -275,6 +275,31 @@ that is not a handle). The public page's way on was a 13px word in the
 corner that pushed the title aside on a phone: it is the pebble at the foot.
 Where else: old addresses that still draw old screens (audit ADDR-02).
 
+2026-12-28, the second look (SEAM-01), *"이거 뒤로 못 돌아가는거 별로인디"*
+and *"Placement should also optimize for simplicity and beauty and
+consistent across entire experience"*. Measured on dev at 1440x900 and
+390x844: the "<" stood at x 440, y 808 on fifty-odd pictures (a chat, the
+past chats, an opened save, Principles, Settings and its pages, Trash), and
+on **one** place there was none: the saves list left by a 44px bar of light
+at the very top of a sheet of its own grey, with home blurred under it, so an
+empty, waiting or failed list showed the creature, its bubble and a button as
+ghosts. Three treatments were drawn before building
+(`scratchpad/look/board1/board-saves-way-out.png`): the "<" where every page
+has it; at the wide board's own left edge; at the top beside the month. The
+first: a second position for the same control is the seam this pass exists
+to remove. **A page that is not home has one way out, in one place, on one
+ground.** The saves list is a page on the night on every width, with the
+"<" at the left end of the bar's line; on a phone its gutters are the bar's
+16px (they were 22). REPLACED, under the standing permission of 2026-12-26:
+"THE GRABBER, the place's way out … it goes back down the same way"
+(2026-12-06) for the saves, and the `Grabber` component with it; "SAVES ON A
+PHONE IS A SHEET" (2026-12-06); "HOME STAYS BEHIND IT, DIMMED … a veil over
+the world" (2026-11-30); the phone board's 22px gutter (2026-11-30). Held
+by `archive-days.test.tsx`, `nav-system.test.tsx`, `material.test.ts`. Where
+else: the share sheets' "<" is 28px inside (their column is narrower so a
+square card fits the window; left, with its reason); the week's card still
+has a grabber (behind `WAKA_COHORTS`, not touched).
+
 ## Law 3 — A change to the system lands on every surface, not the one being looked at
 
 > *"why this screen so different? it should get the full changes from [the other screen]"*

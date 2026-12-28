@@ -7841,8 +7841,15 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
      foot) is painted in the night itself, so nothing that scrolls under it
      shows through; measured by eye at 1280-2000px, the home world behind is
      dark enough at the top and foot that no band shows where they meet. */
-  --days-ground: color-mix(in srgb, var(--mat-night) 97%, var(--mat-warm));
-  --days-veil: color-mix(in srgb, var(--days-ground) 74%, transparent);
+  /* ONE GROUND (the second look, 2026-12-28): the list stood on a veil of
+     its own warmed grey with home blurred under it, so an empty, waiting or
+     failed list showed the creature, its bubble and a button as ghosts, and
+     the saves were the one page of another colour. It is the night every
+     other page stands on, and home is not drawn under it. REPLACES "HOME
+     STAYS BEHIND IT, DIMMED" (2026-11-30), as Settings' was replaced
+     (SET-01, 2026-12-27). */
+  --days-ground: var(--bg);
+  --days-veil: var(--days-ground);
   position: relative; isolation: isolate;
   flex: none; gap: 0; box-sizing: border-box;
   width: 100%; height: 100%; max-width: none; max-height: none;
@@ -8186,7 +8193,11 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
    the thread takes the board's 52px date column, and a day's pictures are a
    row of their own over the words, scrolling sideways when there are many. */
 @media (max-width: 900px) {
-  .waka-over.waka-days-card { --days-gutter: var(--sp-22); }
+  /* THE BAR'S EDGES (the second look, 2026-12-28): 22px here put the month,
+     the rows and the search glyph 6px inside the edges every other phone
+     page keeps (Settings, a chat, the bar itself: `--bar-width`, 16px).
+     MEASURED at 390x844: month x 22 before, 16 after. */
+  .waka-over.waka-days-card { --days-gutter: var(--sp-16); }
   .waka-days-month-mark { display: block; }
   /* The month and the search glyph share the first row; the field, once
      open, takes the whole of it. */
@@ -9297,56 +9308,12 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 }
 
 @layer chrome {
-/* ═══ THE GRABBER (navigation redesign, 2026-12-06) ═══
-   A place over home leaves the way it came: the grabber at its top, pressed
-   or swiped down, or Escape. 44px tall to press, a 36 by 5 bar of light to
-   see (light is the meaning channel, so it glows a little); full ink under
-   a pointer or focus. Held at the top while what is under it scrolls. */
-.waka-grabber {
-  appearance: none; position: sticky; top: 0; z-index: 4;
-  display: flex; align-items: flex-start; justify-content: center;
-  width: 100%; height: var(--sp-28); padding: var(--sp-10) 0 0; margin: 0;
-  border: 0; background: none; cursor: pointer; touch-action: none;
-}
-.waka-grabber-bar {
-  display: block; width: 36px; height: 5px; border-radius: 3px;
-  background: color-mix(in srgb, var(--ink) 34%, transparent);
-  transition: background 200ms var(--ease-settle), box-shadow 200ms var(--ease-settle);
-}
-.waka-grabber:is(:hover, :focus-visible) { outline: none; }
-.waka-grabber:is(:hover, :focus-visible) > .waka-grabber-bar {
-  background: color-mix(in srgb, var(--ink) 88%, transparent);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--mat-warm) 45%, transparent);
-}
-/* MEASURED 2026-12-06 at 1440x900: on a desk the grabber is the one way
-   out a mouse can see, so it is lit brighter and wider than on a phone,
-   where the swipe carries it. */
-@media (min-width: 901px) {
-  .waka-grabber { height: var(--sp-32); padding-top: var(--sp-12); }
-  .waka-grabber-bar { width: 44px; background: color-mix(in srgb, var(--ink) 58%, transparent); }
-}
-/* The held top of Saves stands under the grabber, not under the notch. */
-.waka-over.waka-days-card > .waka-grabber { margin-bottom: calc(-1 * var(--sp-28)); }
-.waka-over.waka-days-card { --days-grab-h: var(--sp-28); }
-/* SAVES ON A PHONE IS A SHEET (navigation redesign, 2026-12-06): it rises
-   from the Saves circle and stops under the creature's sky, so the dimmed
-   world above says where it came from and where it goes. On a desk it fills
-   the window (founder, 2026-11-30: "Just make it fill the whole page").
-   MEASURED 2026-12-06 at 390x664 and 1440x900: 900px is where the days
-   card's own phone layout (the pin, `narrow` in SavesOverlay) starts, so
-   the sheet and the pin arrive together. */
-@media (max-width: 900px) {
-  .waka-page.waka-page--days { justify-content: flex-end; }
-  .waka-over.waka-days-card {
-    height: calc(100% - env(safe-area-inset-top) - var(--sp-44));
-    border-radius: var(--sp-24) var(--sp-24) 0 0;
-    background: var(--days-ground);
-    box-shadow: 0 -12px 40px color-mix(in srgb, black 45%, transparent);
-    overflow-x: hidden;
-  }
-  .waka-over.waka-days-card::before { height: 0; }
-}
-
+/* ═══ THE SAVES' WAY OUT IS THE ONE "<" (the second look, 2026-12-28) ═══
+   The grabber and the phone's sheet are gone (see `SavesOverlay`): the list
+   is a page on the night, on every width, and its header draws only the
+   foot's "<". The header keeps no room of its own at the top; the month is
+   the page's first line. */
+.waka-days-card > .waka-days-head:is(.waka-surface-head, #waka-surface-head) { display: block; height: 0; min-height: 0; }
 /* ═══ "IS THIS YOU?" (founder, 2026-12-26; `PrincipleQuestion`) ═══════════
    A sentence the system wrote, asked rather than stated: a quiet label, the
    sentence, and three answers. Yes is the one in full light; Not quite and
