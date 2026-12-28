@@ -150,6 +150,9 @@ it("Trash gives a thing back, and deletes for good only after asking", async () 
   const writes = () => calls.filter(call => call.method !== "GET").length;
   expect(writes(), "deleted for good on one press").toBe(0);
   expect(host.querySelector(".waka-settings-confirm")!.textContent).toBe("완전히 삭제할까요?취소삭제");
+  const asked = host.querySelector("[data-trash-row]")!;
+  expect(asked.textContent!.trim(), "what it would delete stays over the question").not.toBe("");
+  expect(asked.compareDocumentPosition(host.querySelector(".waka-settings-confirm")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   await press(".waka-settings-confirm .waka-settings-cancel");
   await press("[data-trash-restore]");
   expect(writes()).toBe(1);

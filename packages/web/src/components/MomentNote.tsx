@@ -166,7 +166,9 @@ export function MomentNote({ scope, momentId, locale, focus = false, inCohort = 
             {lines.map((line, at) => <span key={at} className={lit.has(at) ? "waka-moment-note-lit" : undefined}>{line}{"\n"}</span>)}
           </div>
           <textarea ref={field} className="waka-moment-note-field" value={text} rows={1} lang={textLang(text)}
-            aria-label={say("weekNoteLabel")} placeholder={say("weekNoteLabel")} onChange={(event) => change(event.target.value)} />
+            aria-label={say("weekNoteLabel")} placeholder={say("weekNoteLabel")} onChange={(event) => change(event.target.value)}
+            /* Pressed near the foot, what saves it comes up with it (2026-12-28). */
+            onFocus={(event) => event.currentTarget.closest(".waka-moment-note-sheet")?.nextElementSibling?.scrollIntoView?.({ block: "nearest" })} />
         </div>
       <div className="waka-moment-note-row">
         <button type="button" className="waka-moment-note-act" data-act="mark" onMouseDown={(event) => event.preventDefault()} onClick={() => void mark()}>{say(text.trim() ? "weekMark" : "weekMarkMoment")}</button>

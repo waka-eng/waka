@@ -827,6 +827,7 @@
   "worldBubbleKept": "저장했어요",
   "worldBubbleFirstOfKind": "이런 건 처음이네요. 이어지는 게 생기면 알려 줄게요.",
   "worldBubblePromiseKept": "전에 저장한 이것과 이어져요.",
+  "worldBubbleWroteThen": "{when}에도 이렇게 적었어요.",
   "worldBubbleComesToMind": "저장한 것 중에 이게 떠올랐어요.",
   "worldBubbleLooking": "저장한 것들을 살펴보는 중",
   "worldBubbleSeeAll": "모두 보기",
