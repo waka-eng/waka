@@ -114,14 +114,19 @@ it('is asked and shown on the person\'s own wall only', () => {
   expect(home).toMatch(/const pairAsks = Boolean\(pairGame\) && atWall\.kind === 'self' && !charSay;/);
 });
 
-it('waits while a save is being answered, and stands down when one is', async () => {
+/* 2026-12-28, REPLACES "stands down when one is": the line about a save is a dot
+   that stands until they press on, so the pair is a later dot and is never said over it. */
+it('is a later dot while a save is being answered, and takes nothing\'s place', async () => {
   vi.mocked(fetchUnsaidReaction).mockResolvedValueOnce({ inspirationId: 'late', text: 'A saved thing', thought: 'A thought about it.' });
   world = await mountWorld(FACTS); await settle(4);
+  expect(says(), 'home opened on something other than its first line').toBe('What WAKA says first.');
+  await act(async () => dots()[1]!.click()); await settle(8);
   expect(says()).toBe('A thought about it.');
-  expect(dots(), 'a pair was offered over what was being said').toHaveLength(0);
   await settle(220);
+  expect(says(), 'it left by itself').toBe('A thought about it.');
+  expect(dots()).toHaveLength(3);
+  await act(async () => dots()[0]!.click()); await settle(8);
   expect(says()).toBe('What WAKA says first.');
-  expect(dots()).toHaveLength(2);
 });
 
 it('is gone with a save that is deleted', () => {

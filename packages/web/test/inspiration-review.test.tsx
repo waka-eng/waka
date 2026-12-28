@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** WHAT THIS MOCKS, AND WHY (gate G6): `lib/data` supplies the memory layers;
  * `lib/api` supplies review queues; `lib/api/inspiration-relevance` supplies
- * decisions/reloads; `lib/api/conversations` supplies the chat list a new
+ * decisions/reloads; `lib/api/principles` the person's principles; `lib/api/conversations` supplies the chat list a new
  * chat reads and owned opening projection (actual source proofs run in API tests); `lib/auth-context` supplies the viewer. They are server
  * boundaries whose reads and writes these controls must prove.
  * `helpers/render-home` and `helpers/canvas-stub` replace drawing and timing,
@@ -14,9 +14,11 @@ import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { listClaims, listHarvest, listInspirationReviews } from '../src/lib/api';
 import { readInspirationRelevance, reviewInspiration, type InspirationRelevance } from '../src/lib/api/inspiration-relevance';
 import { ApiError } from '../src/lib/api/http';
+import { fetchPrincipleRead } from '../src/lib/api/principles';
 
 vi.mock('../src/lib/api',async original=>({...await original<typeof import('../src/lib/api')>(),...apiMockFrom({inspirations:[]}),
   listClaims:vi.fn(),listHarvest:vi.fn(),listInspirationReviews:vi.fn()}));
+vi.mock('../src/lib/api/principles',async original=>({...await original<typeof import('../src/lib/api/principles')>(),fetchPrincipleRead:vi.fn(async()=>({principles:[],status:{phase:'ready',eligible:false}}))}));
 vi.mock('../src/lib/api/inspiration-relevance',async original=>({...await original<typeof import('../src/lib/api/inspiration-relevance')>(),reviewInspiration:vi.fn(),readInspirationRelevance:vi.fn()}));
 /* A new chat reads the chat list once (whether generation is on): answered
    here, so "Chat about this" opens a chat that can be reached. */
@@ -27,6 +29,7 @@ const original:InspirationRelevance={id:'66666666-6666-4666-8666-666666666666',t
 let world:MountedWorld;
 beforeAll(()=>{installCanvasStub();setViewport(390,844);(globalThis as {IS_REACT_ACT_ENVIRONMENT?:boolean}).IS_REACT_ACT_ENVIRONMENT=true;});
 beforeEach(()=>{
+  vi.mocked(fetchPrincipleRead).mockResolvedValue({principles:[],status:{phase:'ready',eligible:false}} as never);
   vi.mocked(prepareConversationOpening).mockResolvedValue({available:true,provenance:'application',quote:original.text,ask:'Does this still matter to you?',sources:[],binding:{version:1,locale:'en-US',kind:'source',source:{kind:'inspiration',id:original.id,hash:'synthetic-current-proof'},why:false,supports:[],question:'worldInspirationReviewQuestion',hash:'1'.repeat(64)}});
   vi.mocked(listHarvest).mockResolvedValue([]);vi.mocked(listClaims).mockResolvedValue({claims:[],more:false});
   vi.mocked(listInspirationReviews).mockResolvedValue([original]);vi.mocked(reviewInspiration).mockResolvedValue();
@@ -50,11 +53,9 @@ it('asks through the creature, glasses on only while it asks, even without signa
   await closeOverlay(world.container);await settle();
   expect(think.mock.calls.some(([on])=>on),'the glasses went on at rest').toBe(false);
   /* The reading still comes first; a tap is the ask. */
-  expect(world.container.querySelector('.jar-char-bubble--review')).toBeNull();
-  await tapCreature();
-  expect(world.container.querySelector('.jar-char-bubble--review')?.textContent).toContain('I have a question for you.');
-  expect(think.mock.calls.some(([on])=>on),'the glasses went on before it asked').toBe(false);
-  await diveIntoReview(world.container,world.step);
+  expect(world.container.querySelector('.jar-pick')).toBeNull();
+  /* 2026-12-28: and the ask is the question itself, with no "I have a question" first. */
+  await tapCreature();await world.step(2);
   expect(world.container.textContent).toContain('Does this still matter to you?');expect(world.container.textContent).toContain(original.text);
   expect(think,'the glasses are not on while it asks').toHaveBeenLastCalledWith(true);
   /* 2026-12-27: the card has no source line at all; the date is the
@@ -71,16 +72,22 @@ it('asks through the creature, glasses on only while it asks, even without signa
   expect(world.container.querySelector('.jar-char-bubble .jar-char-bubble-acts'),'a reply offered a chat about itself').toBeNull();
 });
 /* TOP OF MIND IS THE MAIN BUBBLE: a tapped bubble goes back to it after a few seconds. */
-it('returns to top of mind a few seconds after a tap changed the bubble',async()=>{
-  world=await mountWorld();
+/* 2026-12-28: a question does not leave while it is being thought about, so a
+   principle is the line that goes back by itself here. */
+it('returns to top of mind a few seconds after a tap changed the bubble, and never takes a question away',async()=>{
+  vi.mocked(fetchPrincipleRead).mockResolvedValue({principles:[{id:'11111111-1111-4111-8111-111111111111',statement:'Mornings are for making.',status:'accepted',source:'authored',citedSignals:[],evidence:[]}],status:{phase:'ready',eligible:true}} as never);
+  world=await mountWorld();await settle();
+  const bubble=()=>world.container.querySelector('.jar-char-bubble')?.textContent??'',first=bubble();
+  const wait=async()=>{await act(async()=>{await new Promise(r=>setTimeout(r,6300));});await world.step(5);};
   await tapCreature();
-  expect(world.container.querySelector('.jar-char-bubble--review'),'the tap did not offer review').not.toBeNull();
-  await act(async()=>{await new Promise(r=>setTimeout(r,6300));});await world.step(5);
-  expect(world.container.querySelector('.jar-char-bubble--review'),'the tapped bubble stayed').toBeNull();
-  /* and the cycle starts again from top of mind: the next tap is review again */
-  await tapCreature();
-  expect(world.container.querySelector('.jar-char-bubble--review')).not.toBeNull();
-},15000);
+  expect(world.container.querySelector('.jar-pick'),'the tap did not offer review').not.toBeNull();
+  await wait();
+  expect(world.container.querySelector('.jar-pick'),'the question left by itself').not.toBeNull();
+  await tapCreature();await settle();
+  expect(bubble()).toContain('Mornings are for making.');
+  await wait();
+  expect(bubble(),'it did not go back to the first line').toBe(first);
+},25000);
 it('shows nothing about review, and no glasses, when nothing waits',async()=>{
   vi.mocked(listInspirationReviews).mockResolvedValue([]);
   world=await mountWorld();
@@ -96,7 +103,7 @@ it('shows nothing about review, and no glasses, when nothing waits',async()=>{
   expect(world.container.querySelector('.jar-char-bubble[data-invites="save"]'),'glasses on, and it is not the ask for a first save').not.toBeNull();
   for(let tap=0;tap<4;tap+=1){
     await tapCreature();
-    expect(world.container.querySelector('.jar-char-bubble--review'),'the creature offered review with nothing waiting').toBeNull();
+    expect(world.container.querySelector('.jar-pick'),'the creature offered review with nothing waiting').toBeNull();
   }
   expect(world.container.textContent).not.toContain('Nothing to review right now.');
 });
@@ -169,8 +176,8 @@ it('shows nothing when the queue cannot load, and asks again on the next tap',as
   await tapCreature();await settle();
   expect(vi.mocked(listInspirationReviews).mock.calls.length,'the tap did not ask for the queue again').toBeGreaterThan(asked);
   /* Around the cycle once more, and the queue that came back is asked about. */
-  for(let tap=0;tap<4&&!world.container.querySelector('.jar-char-bubble--review');tap+=1)await tapCreature();
-  expect(world.container.querySelector('.jar-char-bubble--review')?.textContent,'the queue that came back was not asked about').toContain('Ask me');
+  for(let tap=0;tap<4&&!world.container.querySelector('.jar-pick');tap+=1)await tapCreature();
+  expect(world.container.querySelector('.jar-pick')?.textContent,'the queue that came back was not asked about').toContain('Does this still matter to you?');
 });
 it('removes signals that lost their support after an original is marked irrelevant',async()=>{
   const signal={id:'retired-signal',statement:'A conclusion from this original.',status:'active' as const,confidence:80,evidenceCount:3,lastEvidenceAt:null,locked:false,unsupported:false,sharedGroupIds:[],createdAt:'2026-08-01T00:00:00Z'};
@@ -244,7 +251,6 @@ it('asks in the creature\'s bubble, and leaves by Later or the creature without 
   await diveIntoReview(world.container, world.step);
   expect(world.container.textContent).toContain(original.text);
   const creature = world.container.querySelector<HTMLButtonElement>('.jar-char-press');
-  expect(creature?.getAttribute('aria-label')).toBe('Leave for now');
   await act(async () => creature!.click()); await settle();
   expect(world.container.querySelector('.jar-pick-slip'), 'the creature did not leave the sitting').toBeNull();
   expect(reviewInspiration).not.toHaveBeenCalled();

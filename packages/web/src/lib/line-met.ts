@@ -1,7 +1,7 @@
 import { useCallback, useEffect } from 'react';
 
 import { reportLineMet } from './api/top-of-mind';
-import { lineMark } from './held-lead';
+import { lineMark } from './line-mark';
 
 /**
  * ═══ THE LINE WAS SEEN, AND THE LINE WAS OPENED (docs/what-lands.md) ══════
@@ -23,6 +23,19 @@ import { lineMark } from './held-lead';
 /** In front of them this long, with the window showing, before it was seen. */
 export const LINE_MET_MS = 2_000;
 
+/** Runs once this has been on a showing window for `ms`: a window put away starts the wait again when it is back. Returns the undoing. */
+export function whenInFront(ms: number, run: () => void): () => void {
+  let timer: number | undefined;
+  const wait = () => {
+    window.clearTimeout(timer);
+    if (document.visibilityState === 'hidden') return;
+    if (ms) timer = window.setTimeout(run, ms); else run();
+  };
+  wait();
+  document.addEventListener('visibilitychange', wait);
+  return () => { window.clearTimeout(timer); document.removeEventListener('visibilitychange', wait); };
+}
+
 const key = (scope: string, act: 'seen' | 'opened') => `waka:line-met:${act}:${scope}`;
 
 function report(scope: string, line: { id: string; body: string }, act: 'seen' | 'opened'): void {
@@ -42,14 +55,7 @@ export function useLineMet(scope: string | null, line: { id: string; body: strin
   const id = line?.id ?? null, body = line?.body ?? null;
   useEffect(() => {
     if (!scope || !id || !body || !looking) return;
-    let timer: number | undefined;
-    const wait = () => {
-      window.clearTimeout(timer);
-      if (document.visibilityState !== 'hidden') timer = window.setTimeout(() => report(scope, { id, body }, 'seen'), LINE_MET_MS);
-    };
-    wait();
-    document.addEventListener('visibilitychange', wait);
-    return () => { window.clearTimeout(timer); document.removeEventListener('visibilitychange', wait); };
+    return whenInFront(LINE_MET_MS, () => report(scope, { id, body }, 'seen'));
   }, [scope, id, body, looking]);
   return useCallback(() => { if (scope && id && body) report(scope, { id, body }, 'opened'); }, [scope, id, body]);
 }

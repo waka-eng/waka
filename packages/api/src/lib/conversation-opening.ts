@@ -14,6 +14,7 @@ import {buildTextPreview} from './inspiration-serialization.js';
 import {imageWordsState} from './image-words.js';
 import {assembleTheWeather} from './the-weather.js';
 import en from '../../../web/src/lib/i18n/messages/en-US.json';
+import {linkTitle,quotedText} from './quoted-save.js';
 import ko from '../../../web/src/lib/i18n/messages/ko-KR.json';
 
 const uuid=z.string().uuid().transform(value=>value.toLowerCase());
@@ -87,6 +88,11 @@ async function sourceText(db:Reader,profileId:string,source:ConversationSource,i
     return question?row.text:row.text.trim();
   }
   return source.text;
+}
+/** What a save that is only a link is quoted by, when a screen sends that back as its words. */
+async function quotedAs(db:Reader,profileId:string,id:string){
+  const [row]=await db.select({text:inspirations.text,title:linkTitle()}).from(inspirations).where(and(eq(inspirations.profileId,profileId),eq(inspirations.id,id)));
+  const said=row?quotedText(row.text,row.title):null;return said===row?.text?null:said;
 }
 /** The saves home shows under this line, in home's order; none when home shows none. */
 async function homeGrounds(db:Reader,profileId:string,entryId:string,signalIds?:string[]){
@@ -175,7 +181,8 @@ export async function prepareConversationOpening(db:Reader,profileId:string,sele
     }
     const context=await readConversationContext(db,profileId,'',[{...selection.source,hash:'prepare'}]);
     const primary=[...context.principles,...context.reading,...context.inspirations].find(row=>row.kind===selection.source!.kind&&row.id===selection.source!.id);
-    if(!primary||await sourceText(db,profileId,primary,selection.source.imageId,selection.source.question)!==selection.text)return null;
+    const titled=primary?.kind==='inspiration'?await quotedAs(db,profileId,primary.id):null;
+    if(!primary||(titled===null||titled!==selection.text)&&await sourceText(db,profileId,primary,selection.source.imageId,selection.source.question)!==selection.text)return null;
     const why=selection.source.why===true;
     if(why&&primary.kind!=='top_of_mind_entry'||(selection.source.question||selection.source.imageId)&&primary.kind!=='inspiration'||selection.source.supportIds&&!why)return null;
     const witnesses=why?await whyReferences(db,profileId,primary.id,selection.source.supportIds):[];if(!witnesses)return null;
@@ -217,18 +224,18 @@ export async function resolveConversationOpening(db:Reader,profileId:string,valu
     /* Under a guess, every save it rests on stands as one of its saves. */
     const supportIds=[...(guess?[binding.source]:[]),...binding.supports].map(row=>row.id),aSave=binding.source.kind==='inspiration';
     const [text,supportRows,[photo],[raw]]=await together(()=>sourceText(db,profileId,sources[0]!,binding.imageId,binding.question),
-      ()=>supportIds.length?db.select({id:inspirations.id,text:inspirations.text,photoId:sql<string|null>`(SELECT a.id FROM attachments a WHERE a.profile_id=${profileId}::uuid AND a.inspiration_id=${sql.raw('"inspirations"."id"')} AND a.type='image' ORDER BY a.created_at,a.id LIMIT 1)`}).from(inspirations).where(and(eq(inspirations.profileId,profileId),inArray(inspirations.id,supportIds))):[],
+      ()=>supportIds.length?db.select({id:inspirations.id,text:inspirations.text,title:linkTitle(),photoId:sql<string|null>`(SELECT a.id FROM attachments a WHERE a.profile_id=${profileId}::uuid AND a.inspiration_id=${sql.raw('"inspirations"."id"')} AND a.type='image' ORDER BY a.created_at,a.id LIMIT 1)`}).from(inspirations).where(and(eq(inspirations.profileId,profileId),inArray(inspirations.id,supportIds))):[],
       ()=>aSave&&!guess?db.select({id:attachments.id}).from(attachments).where(and(eq(attachments.profileId,profileId),eq(attachments.inspirationId,binding.source.id),eq(attachments.type,'image'))).orderBy(asc(attachments.createdAt),asc(attachments.id)).limit(1):[],
-      ()=>aSave?db.select({text:inspirations.text}).from(inspirations).where(and(eq(inspirations.profileId,profileId),eq(inspirations.id,binding.source.id))):[]);
+      ()=>aSave?db.select({text:inspirations.text,title:linkTitle()}).from(inspirations).where(and(eq(inspirations.profileId,profileId),eq(inspirations.id,binding.source.id))):[]);
     if(text===undefined)return missing;
-    const supports=supportIds.flatMap(id=>{const row=supportRows.find(row=>row.id===id);return row?[{id,preview:buildTextPreview(row.text.slice(0,400),row.text.length),...(row.photoId?{photoId:row.photoId}:{}),wordless:!row.text.trim()}]:[];});
+    const supports=supportIds.flatMap(id=>{const row=supportRows.find(row=>row.id===id);return row?[{id,preview:quotedText(row.text,row.title)===row.text?buildTextPreview(row.text.slice(0,400),row.text.length):quotedText(row.text,row.title),...(row.photoId?{photoId:row.photoId}:{}),wordless:!row.text.trim()}]:[];});
     if(supports.length!==supportIds.length)return missing;
     // Full display prose/media were read after the first proof. Re-prove all
     // identities after those reads so READ COMMITTED cannot pair new words
     // with an old hash when an editor interleaves the statements.
     // A repeatable-read caller read all of it from one snapshot: nothing can.
     if(!options.oneSnapshot&&!stands(...await prove()))return missing;
-    return {binding,available:true as const,provenance:'application' as const,...(photo?{photoId:photo.id}:{}),wordless:binding.source.kind==='inspiration'&&!guess&&!binding.imageId&&!raw?.text.trim(),...(guess?{ask:guess.body}:binding.source.kind==='inspiration'?{quote:text,...(ask!==undefined?{ask}:{})}:{ask:text}),sources:supports,context:sources as ConversationSource[]};
+    return {binding,available:true as const,provenance:'application' as const,...(photo?{photoId:photo.id}:{}),wordless:binding.source.kind==='inspiration'&&!guess&&!binding.imageId&&!raw?.text.trim(),...(guess?{ask:guess.body}:binding.source.kind==='inspiration'?{quote:quotedText(text,raw?.title),...(ask!==undefined?{ask}:{})}:{ask:text}),sources:supports,context:sources as ConversationSource[]};
   }
   const text=binding.kind==='prompt'?catalogue(binding.locale)[binding.key]:(await activity(db,profileId,binding.locale,binding.asOf)).find(row=>row.day===binding.day&&row.backing===binding.backing)?.text;
   if(typeof text!=='string'||conversationHash(text)!==binding.hash)return missing;

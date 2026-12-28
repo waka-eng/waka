@@ -1,13 +1,17 @@
 /**
- * ═══ HOW LONG "KEPT" STAYS (design E4) ═══════════════════════════════════
+ * ═══ WHAT STAYS, AND WHAT PASSES (founder law: the world never moves unless
+ * the person moved it; 2026-12-28) ═══════════════════════════════════════
  *
- * The creature's other lines are a whisper and go after four seconds. "Kept"
- * carries two acts worth reaching for (Talk about it, See all) and, for a
- * screenshot, the words the server reads AFTER the save — a read that takes
- * a few seconds to land. So it stays twenty seconds, and while the words are
- * still being read it waits for them, up to half a minute; once they land
- * it still gives them four seconds to be read. Past the cap the words are
- * not lost: they are on the saved note.
+ * A whisper goes after four seconds: a link was copied, an answer was kept.
+ * "Saved" alone is one too, and passes in its own time. It says nothing to
+ * read twice, and what stood before the save comes back.
+ *
+ * WHAT WAKA SAYS OF THE SAVE IS NOT A WHISPER. It had twenty seconds, and then
+ * went by itself in the middle of being read. Once it has been said it is a
+ * line like the others (`promptLines`, pages/Home) and has no clock.
+ *
+ * While it is still being written "Saved" waits for it, so nothing older
+ * comes back in between.
  */
 import type { CloseSave, SaveReaction, SaveReactionAsk } from './api';
 import { formatMessage, type SupportedLocale } from './locales';
@@ -18,7 +22,6 @@ export const LINE_STAY_MS = 4_000;
 /* Twenty seconds since the save became a question (founder meeting,
    2026-11-20): an invitation to talk has to stay long enough to be taken. */
 export const KEPT_STAY_MS = 20_000;
-export const KEPT_WORDS_CAP_MS = 30_000;
 
 /* ═══ HOW LONG "SAVED" WAITS FOR ITS REACTION (founder, 2026-11-28;
    lengthened 2026-12-06) ═══════════════════════════════════════════════
@@ -35,21 +38,31 @@ export const KEPT_WORDS_CAP_MS = 30_000;
    says "none" once no line will come, and the looking stops at once. */
 const REACTION_POLL_MS = 400;
 const REACTION_FAST_MS = 3_000;
-const REACTION_WAIT_MS = KEPT_STAY_MS;
+/* AND FOR AS LONG AS THE SERVER SAYS IT IS BEING WRITTEN (2026-12-28): at
+   twenty seconds it gave up on lines that were seconds away. A minute is the
+   most it waits; one later still is said the next time they are home. */
+export const REACTION_WAIT_MS = 60_000;
 
 /** The pauses between looks for a save's reaction, in order. */
 export function reactionLooks(media: boolean): number[] {
   const waits: number[] = [];
   let total = 0;
   if (!media) for (; total + REACTION_POLL_MS <= REACTION_FAST_MS; total += REACTION_POLL_MS) waits.push(REACTION_POLL_MS);
-  for (let wait = 600; total + wait <= REACTION_WAIT_MS; total += wait, wait = Math.min(2_500, Math.round(wait * 1.35))) waits.push(wait);
+  for (let wait = 600; total + wait <= REACTION_WAIT_MS; total += wait, wait = Math.min(total < KEPT_STAY_MS ? 2_500 : 5_000, Math.round(wait * 1.35))) waits.push(wait);
   return waits;
 }
 
-/** Milliseconds left for the bubble, from when it began saying what it says. */
-export function bubbleStayMs(input: { kept: boolean; waitingForWords: boolean; elapsedMs: number }): number {
+/** With an earlier save in hand, twenty seconds of comparing is enough: it
+    ends in that one, and a line written later is still said (`fetchUnsaidReaction`). */
+export const lookedEnough = (answer: SaveReaction, waitedMs: number) =>
+  answer.phase === 'pending' && waitedMs >= KEPT_STAY_MS && Boolean(answer.candidates?.length);
+
+/** Milliseconds left for a whisper, from when it began. `looking`: "Saved" is
+    waiting for its line. */
+export function bubbleStayMs(input: { kept: boolean; looking: boolean; elapsedMs: number }): number {
   if (!input.kept) return LINE_STAY_MS;
-  if (input.waitingForWords) return Math.max(0, KEPT_WORDS_CAP_MS - input.elapsedMs);
+  /* The look ends by itself; this is only for a read that never comes back. */
+  if (input.looking) return Math.max(0, REACTION_WAIT_MS + KEPT_STAY_MS - input.elapsedMs);
   return Math.max(LINE_STAY_MS, KEPT_STAY_MS - input.elapsedMs);
 }
 
@@ -73,8 +86,12 @@ export function bubbleStayMs(input: { kept: boolean; waitingForWords: boolean; e
  *   looking   what it is doing, said, and the lights: `comparing` while it has
  *             earlier inspirations to look through, `reading` while a picture,
  *             a link or a recording is still being read (founder, 2026-12-28:
- *             "이 과정이 대체 뭘 위한 과정인지가 너무 뭐가 없어서"). Neither: null, so it
- *             never says it is looking when it is not
+ *             "이 과정이 대체 뭘 위한 과정인지가 너무 뭐가 없어서"), `thinking` while
+ *             the thought about their words is being written: a first save
+ *             stood under "Saved" alone for up to twenty seconds (2026-12-28).
+ *             It says what WAKA is doing and promises nothing, so a save it
+ *             has nothing to say of ends at "Saved" and not at a refusal.
+ *             Only while the server says it is being written
  *   link      the earlier save, with its one line why or without. `kept`:
  *             that save had been the first of its kind, told it would be
  *             kept close, and this is the promise kept: the save arrives
@@ -95,19 +112,22 @@ export function bubbleStayMs(input: { kept: boolean; waitingForWords: boolean; e
  * before it can look: it says so, because it is the longest wait there is.
  */
 export type SavedMoment =
-  | { kind: 'looking'; at: 'comparing' | 'reading' }
+  | { kind: 'looking'; at: 'comparing' | 'reading' | 'thinking' }
   /** `own`: the new save's words as the server shows them, the string its lit words are read in. */
   | { kind: 'link'; save: CloseSave; own?: string; why: string | null; kept: boolean; /** These very words, on another day (`wroteBefore`). */ again?: true; asks?: readonly string[] }
   | { kind: 'thought'; line: string; /** The person's next questions after it, when it opens any. */ asks?: readonly string[] }
   | { kind: 'first' }
   | { kind: 'ask'; ask: SaveReactionAsk };
 
-export function savedMoment(answer: SaveReaction | null, gaveUp = false, reading = false): SavedMoment | null {
+/* Whether there is something to compare is known in a moment. Until then only
+   "Saved" is said, so the sentence does not change twice; and not for longer. */
+const CHECK_MS = REACTION_FAST_MS;
+export function savedMoment(answer: SaveReaction | null, gaveUp = false, reading = false, waitedMs = 0): SavedMoment | null {
   if (!answer) return null;
   const own = answer.own ? { own: answer.own.words } : {};
   if (answer.phase === 'pending') {
     const [nearest] = answer.candidates ?? [];
-    if (!nearest) return !gaveUp && reading ? { kind: 'looking', at: 'reading' } : null;
+    if (!nearest) return gaveUp || !reading && !answer.candidates && waitedMs < CHECK_MS ? null : { kind: 'looking', at: reading ? 'reading' : 'thinking' };
     return gaveUp ? { kind: 'link', save: nearest, ...own, why: null, kept: false } : { kind: 'looking', at: 'comparing' };
   }
   const thought = answer.phase === 'ready' && !answer.link?.why && !answer.link?.keptPromise ? answer.thought : undefined;
@@ -124,3 +144,24 @@ export const momentSettled = (answer: SaveReaction) => answer.phase !== 'pending
 
 /** WAKA's line when an earlier day's words are these very words: a fact, and the day it was. */
 export const wroteThen = (save: CloseSave, locale: SupportedLocale) => formatMessage(locale, 'worldBubbleWroteThen', { when: dateWords(Date.parse(save.savedAt), Date.now(), locale) });
+
+/** An earlier save with no line why, said by its own words: "this one" pointed
+    at something that was not on the screen (2026-12-28). A picture with none
+    keeps the plain line, and so does the page, where the save is shown. */
+export function comesToMind(save: CloseSave, kept: boolean, locale: SupportedLocale): string {
+  const words = save.wordsAre === 'scene' ? '' : save.words.replace(/\s+/g, ' ').trim();
+  if (!words) return formatMessage(locale, kept ? 'worldBubblePromiseKept' : 'worldBubbleComesToMind', {});
+  const short = [...words].length > EXCERPT ? `${[...words].slice(0, EXCERPT - 1).join('').trimEnd()}…` : words;
+  return formatMessage(locale, kept ? 'savedMeetsWords' : 'savedRecallsWords', { words: short });
+}
+const EXCERPT = 60;
+
+/** The stored words that were on the screen, for the server to compare with what
+    it holds: null for an earlier save alone, or that there is nothing like it. */
+export const momentShown = (moment: SavedMoment) => moment.kind === 'thought' ? moment.line : moment.kind === 'link' ? moment.why
+  : moment.kind === 'ask' ? moment.ask.question : null;
+
+/** The words WAKA said, for the one place that must know them again: what was
+    said once is not said twice, here or by the line after it. */
+export const momentSays = (moment: SavedMoment) => moment.kind === 'thought' ? moment.line : moment.kind === 'link' ? moment.why ?? moment.save.id
+  : moment.kind === 'ask' ? moment.ask.question : moment.kind;

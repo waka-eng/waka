@@ -8,7 +8,9 @@
  * and home, choosing which line is called their top of mind, ask this one
  * function. It reads how the line ends: "maybe" states, "what if" does not.
  */
-const OFFER = /(?:면|건|게|는 거|는 것) ?(?:어때|어떨까)요?$|(?:을|ㄹ|할|볼|일|될|갈|줄)까요?$|(?:해|가|어|아|여|와|봐) ?(?:봐요|보세요|볼래요)$|래요$|세요$/u;
+const OFFER = /(?:면|건|게|는 거|는 것) ?(?:어때|어떨까)요?$|(?:을|ㄹ|할|볼|일|될|갈|줄)까요?$|(?:해|가|어|아|여|와|봐|[려켜겨쳐져펴춰둬줘꿔눠워써꺼떠러놔]|[골올발잘]라|[꺼보]내) ?(?:봐요|보세요|볼래요)$|래요$|세요$/u;
+/* "차려 봐요", "골라 보세요": the verb and its ending in one syllable, which passed as a statement (2026-12-29).
+   "영화 봐요" and "거기에서 봐요" say what someone does. */
 /* "…을 (먼저) 보세요" says what someone looks at; "해 보세요" offers. "Try as you might" tries nothing. */
 const LOOKS = /[을를] (?:(?:먼저|늘|항상|자주|오래|더|꼭) )*보세요$/u;
 const OFFER_EN = /^(?:what if|how about|why not|try(?! as (?:i|you|we|he|she|they)\b)|could you|want to|let'?s)\b/iu;

@@ -134,6 +134,16 @@ describe('the saves a top-of-mind entry rests on', () => {
     expect(JSON.stringify(left)).not.toMatch(/비 오는|이야기|혼자가/u);
   });
 
+  /* 2026-12-28: a pasted address stood there as the person's words. */
+  it('says a save that is only a link by its title, and never quotes the address', async () => {
+    const at = 'https://example.test/a/b', p = await person('link', [[{ text: at, hoursAgo: 3, quote: at }], [{ text: 'A cabin with no signal.', hoursAgo: 50 }]]);
+    await t.sql`INSERT INTO attachments(profile_id,inspiration_id,type,url,title,hostname) VALUES (${p.profileId},${p.ids[0][0]},'link',${at},'A page about cabins','example.test')`;
+    await t.sql`UPDATE signal_evidence e SET material_revision=r.personal_revision FROM inspiration_revisions r
+      WHERE e.inspiration_id=${p.ids[0][0]} AND r.inspiration_id=e.inspiration_id AND r.profile_id=e.owner_profile_id`;
+    const [link] = (await direct(p))!.filter((save) => save.inspirationId === p.ids[0][0]);
+    expect([link!.preview, link!.quote]).toEqual(['A page about cabins', null]);
+  });
+
   it('drops a deleted save', async () => {
     const p = await person('gone', [
       [{ text: 'Deleted later.', hoursAgo: 2, quote: 'Deleted later' }, { text: 'Stays, one.', hoursAgo: 20 }],

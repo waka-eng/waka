@@ -514,9 +514,21 @@ export async function deriveSignalsForInspiration(
  * already exist. Ordered strongest first, floored, and capped to context
  * size, so the current capture stays the loudest thing in the prompt.
  */
-export async function findRelatedInspirations(
-  db: WakaDb,
-  input: {
+export async function findRelatedInspirations(db: WakaDb, input: RelatedSearch): Promise<RelatedInspirationContext[]> {
+  const { ranked, topK } = await scanRelated(db, input);
+  return stillCurrent(db, input, ranked.slice(0, topK));
+}
+
+/** The nearest saves on each side of a moment, from ONE scan: those made before
+    `at`, and those made since. The newest vectors only, as any search here. */
+export async function findRelatedEachSide(db: WakaDb, input: Omit<RelatedSearch, 'savedBefore'>, at: Date): Promise<{ before: RelatedInspirationContext[]; since: RelatedInspirationContext[] }> {
+  const { ranked, topK } = await scanRelated(db, input);
+  const isBefore = (row: { createdAt: Date }) => row.createdAt < at;
+  const found = await stillCurrent(db, input, [...ranked.filter(item => isBefore(item.row)).slice(0, topK), ...ranked.filter(item => !isBefore(item.row)).slice(0, topK)]);
+  return { before: found.filter(isBefore), since: found.filter(row => !isBefore(row)) };
+}
+
+type RelatedSearch = {
     profileId: string;
     inspirationId: string;
     embedding: number[];
@@ -529,8 +541,9 @@ export async function findRelatedInspirations(
     /** How many stored vectors to read, newest first, when the policy's own
         scan is too short for the question (the echoes read further back). */
     scanRows?: number;
-  },
-): Promise<RelatedInspirationContext[]> {
+};
+
+async function scanRelated(db: WakaDb, input: RelatedSearch) {
   const rules=embeddingCandidateRules(input.policy)?.related,space=embeddingSpaceForClient({model:input.model,dimensions:input.embedding.length});
   if(!embeddingInSpace(input.embedding,space.dimensions,space))throw new Error('Related capture embedding space is invalid');
   const rows = await db
@@ -564,8 +577,11 @@ export async function findRelatedInspirations(
       similarity: cosineSimilarity(input.embedding, row.embedding) ?? -1,
     }))
     .filter((scored) => scored.similarity >= embeddingRetrievalMinimum(input.policy,'related',RELATED_INSPIRATION_MIN_COSINE))
-    .sort((a, b) => b.similarity - a.similarity)
-    .slice(0,rules?.topK??RELATED_INSPIRATION_CONTEXT_LIMIT);
+    .sort((a, b) => b.similarity - a.similarity);
+  return { ranked, topK: rules?.topK??RELATED_INSPIRATION_CONTEXT_LIMIT };
+}
+
+async function stillCurrent(db: WakaDb, input: RelatedSearch, ranked: Awaited<ReturnType<typeof scanRelated>>['ranked']): Promise<RelatedInspirationContext[]> {
   if(!ranked.length)return [];
   // One bounded current-material statement for at most the existing five
   // selected sources, rather than two extra child reads for every scan row.

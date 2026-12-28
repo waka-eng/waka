@@ -24,7 +24,9 @@
  * two stand together on the page it opens (`LinePage`). Same words written
  * before: the row opens that earlier one itself.
  *
- * WHAT THIS MOCKS, AND WHY (gate G6): `lib/data` (the three layers, the seam
+ * WHAT THIS MOCKS, AND WHY (gate G6): `lib/week-outbox`'s `watchOutbox` alone (the news that a
+ * waiting save landed, which a network coming back would send), `lib/api/inspiration-relevance`'s
+ * one write (an answer to a review); `lib/data` (the three layers, the seam
  * `helpers/render-home` names), `lib/api`'s save, the question asked about it
  * and the verbs a mounted world asks for on boot, `lib/api/principles` and `lib/api/conversations` (the
  * reads a mounted world makes), `lib/auth-context` (a signed-in owner, so the
@@ -36,9 +38,9 @@ import { act } from 'react';
 import { useLocation } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
-import { mountWorld, dataMockFrom, apiMockFrom, pressHomeBar, type MountedWorld } from './helpers/render-home';
-import { bubbleStayMs, KEPT_STAY_MS, KEPT_WORDS_CAP_MS, LINE_STAY_MS, momentSettled, savedMoment } from '../src/lib/kept-bubble';
-import { answerSaveReaction, ApiError, fetchCloseSaves, fetchHunch, fetchSaveReaction, listClaims, fetchUnsaidReaction, markLinkOpened, markReactionSaid, type SaveReaction } from '../src/lib/api';
+import { mountWorld, dataMockFrom, apiMockFrom, closeOverlay, pressHomeBar, type MountedWorld } from './helpers/render-home';
+import { comesToMind, bubbleStayMs, KEPT_STAY_MS, LINE_STAY_MS, lookedEnough, momentSettled, REACTION_WAIT_MS, reactionLooks, savedMoment } from '../src/lib/kept-bubble';
+import { answerSaveReaction, ApiError, deleteInspiration, fetchCloseSaves, fetchHunch, fetchSaveReaction, listClaims, listInspirationReviews, fetchUnsaidReaction, markLinkOpened, markReactionSaid, updateInspiration, type SaveReaction } from '../src/lib/api';
 import { prepareConversationOpening } from '../src/lib/api/conversations';
 import { IDBFactory } from 'fake-indexeddb';
 
@@ -56,6 +58,7 @@ vi.mock('../src/lib/api', async original => ({
     reflections: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() })),
   fetchInspirationSaveRequest: vi.fn(async () => { const { ApiError: E } = await import('../src/lib/api/http'); throw new E({ status: 404, code: 'save_not_found', message: 'Not saved yet' }); }),
   fetchPrinciples: vi.fn(async () => []),
+  listInspirationReviews: vi.fn(async () => []), deleteInspiration: vi.fn(async () => {}), updateInspiration: vi.fn(async () => ({})),
   /* What the moment after this save comes to: still being written, then ready. */
   fetchSaveReaction: vi.fn(),
   /* The opened note's list of near saves: never asked for by the bubble. */
@@ -68,6 +71,9 @@ vi.mock('../src/lib/api', async original => ({
   listClaims: vi.fn(async () => ({ claims: [], more: false })),
   fetchHunch: vi.fn(async () => null),
 }));
+const OUTBOX = vi.hoisted(() => ({ tell: null as null | ((news: unknown) => void) }));
+vi.mock('../src/lib/week-outbox', async original => ({ ...await original<typeof import('../src/lib/week-outbox')>(), watchOutbox: (tell: (news: unknown) => void) => { OUTBOX.tell = tell; return () => {}; } }));
+vi.mock('../src/lib/api/inspiration-relevance', async original => ({ ...await original<typeof import('../src/lib/api/inspiration-relevance')>(), reviewInspiration: vi.fn(async () => undefined) }));
 vi.mock('../src/lib/auth-context', async original => {
   const session = { status: 'authenticated', account: { id: 'kept-owner', email: 'kept@example.test' },
     profile: { id: 'profile-viewer', name: 'Owner', type: 'human' }, profiles: [], refresh: async () => {}, signOut: async () => {} };
@@ -104,7 +110,7 @@ beforeEach(() => {
   vi.mocked(fetchUnsaidReaction).mockReset().mockResolvedValue(null);
   vi.mocked(markReactionSaid).mockReset().mockResolvedValue();
   vi.mocked(markLinkOpened).mockReset().mockResolvedValue();
-  vi.mocked(fetchCloseSaves).mockClear();
+  vi.mocked(fetchCloseSaves).mockClear(); vi.mocked(deleteInspiration).mockClear();
   vi.mocked(fetchSaveReaction).mockResolvedValueOnce({ phase: 'pending' }).mockResolvedValue(linked());
 });
 beforeEach(() => { vi.stubGlobal('indexedDB', new IDBFactory()); localStorage.clear(); sessionStorage.clear(); vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
@@ -116,13 +122,23 @@ const said = () => [...world!.container.querySelectorAll('.jar-char-bubble .jar-
 
 describe('how long the bubble stays', () => {
   it('gives a whisper four seconds and "Saved" eight', () => {
-    expect(bubbleStayMs({ kept: false, waitingForWords: false, elapsedMs: 0 })).toBe(LINE_STAY_MS);
-    expect(bubbleStayMs({ kept: true, waitingForWords: false, elapsedMs: 0 })).toBe(KEPT_STAY_MS);
+    expect(bubbleStayMs({ kept: false, looking: false, elapsedMs: 0 })).toBe(LINE_STAY_MS);
+    expect(bubbleStayMs({ kept: true, looking: false, elapsedMs: 0 })).toBe(KEPT_STAY_MS);
   });
-  it('waits for a screenshot\'s words up to the cap, then gives them four seconds', () => {
-    expect(bubbleStayMs({ kept: true, waitingForWords: true, elapsedMs: 5_000 })).toBe(KEPT_WORDS_CAP_MS - 5_000);
-    expect(bubbleStayMs({ kept: true, waitingForWords: true, elapsedMs: KEPT_WORDS_CAP_MS + 1 })).toBe(0);
-    expect(bubbleStayMs({ kept: true, waitingForWords: false, elapsedMs: 20_000 })).toBe(LINE_STAY_MS);
+  /* REPLACES "waits for a screenshot's words up to the cap": those words are
+     not said in the bubble any more; what it waits for is the line. */
+  it('never passes while the line is still being written, and passes in its own time once nothing came', () => {
+    expect(bubbleStayMs({ kept: true, looking: true, elapsedMs: 20_000 })).toBeGreaterThan(REACTION_WAIT_MS - 20_000);
+    expect(bubbleStayMs({ kept: true, looking: false, elapsedMs: 20_000 })).toBe(LINE_STAY_MS);
+  });
+  it('looks for a minute and no longer, and with an earlier save in hand for twenty seconds', () => {
+    for (const media of [true, false]) {
+      const total = reactionLooks(media).reduce((sum, wait) => sum + wait, 0);
+      expect(total).toBeGreaterThan(REACTION_WAIT_MS - 6_000); expect(total).toBeLessThanOrEqual(REACTION_WAIT_MS);
+    }
+    expect(lookedEnough({ phase: 'pending', candidates: [EARLIER] }, KEPT_STAY_MS)).toBe(true);
+    expect(lookedEnough({ phase: 'pending', candidates: [EARLIER] }, KEPT_STAY_MS - 1)).toBe(false);
+    expect(lookedEnough({ phase: 'pending', candidates: [] }, REACTION_WAIT_MS)).toBe(false);
   });
 });
 
@@ -134,11 +150,16 @@ describe('what follows "Saved"', () => {
      so on a first day the thought was never heard. The same day (founder: "이
      과정이 대체 뭘 위한 과정인지가 너무 뭐가 없어서"): it says what it is doing, so it
      has lights only while there is something to compare or to read. */
-  it('waits aloud only while it compares or reads, and says "first" only when nothing is still being written', () => {
+  /* 2026-12-28, later: a first save's words stood under a bare "Saved" for up
+     to twenty seconds while its thought was written, so that wait is said too,
+     and only while the server says it is being written. */
+  it('says what it is doing only while the server says something is being written, and says "first" only when nothing is still being written', () => {
     expect(savedMoment(null)).toBeNull();
     expect(savedMoment({ phase: 'pending' }), 'lights before the check came back').toBeNull();
     expect(savedMoment({ phase: 'pending' }, false, true), 'a picture being read shows nothing').toEqual({ kind: 'looking', at: 'reading' });
-    expect(savedMoment({ phase: 'pending', candidates: [] }), 'it said it was looking with nothing to look through').toBeNull();
+    expect(savedMoment({ phase: 'pending', candidates: [] }), 'it said it was comparing with nothing to compare').toEqual({ kind: 'looking', at: 'thinking' });
+    expect(savedMoment({ phase: 'pending' }, false, false, 5_000), 'silent while the check never came back').toEqual({ kind: 'looking', at: 'thinking' });
+    expect(savedMoment({ phase: 'none' }, false, false, 5_000), 'nothing is being written').toBeNull();
     expect(savedMoment({ phase: 'pending', candidates: [] }, true), 'given up on, it was marked as said and the late thought lost').toBeNull();
     expect(savedMoment({ phase: 'pending', candidates: [EARLIER, OTHER] })).toEqual({ kind: 'looking', at: 'comparing' });
     expect(savedMoment({ phase: 'pending', candidates: [EARLIER] }, false, true), 'read already, and still said to be read').toEqual({ kind: 'looking', at: 'comparing' });
@@ -166,6 +187,13 @@ describe('what follows "Saved"', () => {
   });
 });
 
+it('says an earlier save by its own words, short, and a picture with none plainly', () => {
+  expect(comesToMind({ ...EARLIER, words: '의자를 고치던 할아버지' }, false, 'ko-KR')).toBe('“의자를 고치던 할아버지”\n이게 떠올랐어요.');
+  expect(comesToMind({ ...EARLIER, words: '의자를 고치던 할아버지' }, true, 'ko-KR')).toBe('“의자를 고치던 할아버지”\n전에 저장한 이것과 이어져요.');
+  expect(comesToMind({ ...EARLIER, words: 'a b '.repeat(60) }, false, 'en-US').length).toBeLessThan(90);
+  for (const words of ['', 'A dim room.']) expect(comesToMind({ ...EARLIER, words, wordsAre: 'scene' }, false, 'en-US')).toBe('This one came to mind.');
+});
+
 async function saveWords(words: string) {
   await pressHomeBar(world!.container, 'Save an inspiration'); await settle();
   const field = world!.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text')!;
@@ -180,7 +208,7 @@ async function saveWords(words: string) {
 /* THE EARLIER SAVE (founder, 2026-12-26): "Saved" at once, then the one line
    why in its place, and one row to the two of them. No label says they are
    related. */
-it('answers a save with its one line and the way to the two of them, which stay long enough to be taken, then go', async () => {
+it('answers a save with its one line and the way to the two of them, which stay until they press on', async () => {
   world = await mountWorld(FACTS); await settle();
   await saveWords('Glued the chair myself.');
   await settle(50, 6);
@@ -196,8 +224,91 @@ it('answers a save with its one line and the way to the two of them, which stay 
   expect(vi.mocked(fetchCloseSaves), 'the bubble asked for a list of near saves').not.toHaveBeenCalled();
   await settle(500, 4); // five seconds on
   expect(bubble(), 'it went with the whispers, at four seconds').toBe(REACTION);
-  await settle(500, 34); // twenty one seconds on
-  expect(bubble(), 'it never left').not.toBe(REACTION);
+  /* REPLACES "then go" (twenty seconds), 2026-12-28: it went in the middle of being read. */
+  await settle(500, 120); // a minute on, untouched
+  expect(bubble(), 'it left by itself').toBe(REACTION);
+  expect(dots().map(one => one.getAttribute('aria-current')), 'its dot is not the one behind the first').toEqual([null, 'true']);
+  await act(async () => dots()[0]!.click()); await settle();
+  expect(bubble(), 'pressing on did not move it').not.toBe(REACTION);
+  await act(async () => dots()[1]!.click()); await settle();
+  expect(bubble(), 'its dot does not bring it back').toBe(REACTION);
+  expect(vi.mocked(markReactionSaid), 'read twice, it was reported twice').toHaveBeenCalledTimes(1);
+});
+
+const dots = () => [...world!.container.querySelectorAll<HTMLButtonElement>('.jar-char-line-go')];
+
+it('comes back from the page it leads to, and is gone once they leave home another way', async () => {
+  world = await mountWorld(FACTS, { routerTools: <Address /> }); await settle();
+  await saveWords('Sat by the water.');
+  await settle(400, 6);
+  await openPage(); await settle(500, 60);
+  await act(async () => page()!.querySelector<HTMLButtonElement>('.chat-back-now')!.click()); await settle();
+  expect(page()).toBeNull(); expect(bubble(), 'the page it opened lost it').toBe(REACTION);
+  await pressHomeBar(world.container, 'Inspirations'); await settle();
+  expect(new URLSearchParams(address).get('open')).toBe('saves');
+  await closeOverlay(world.container); await settle();
+  expect(new URLSearchParams(address).get('open')).toBeNull();
+  expect(bubble()).not.toBe(REACTION);
+});
+
+/* From its own page either of the two can be opened and deleted: a line about a save that is gone is not said. */
+it.each(['new-save', 'kept'])('goes with a save it is about: %s deleted from its page', async gone => {
+  world = await mountWorld(FACTS, { routerTools: <Address /> }); await settle();
+  await saveWords('Sat by the water.');
+  await settle(400, 6);
+  await openPage();
+  if (gone === 'new-save') FACTS.inspirations.push({ id: gone, text: 'Sat by the water.', daysAgo: 0 });
+  await act(async () => page()!.querySelector<HTMLButtonElement>(`[data-ground-save="${gone}"]`)!.click()); await settle();
+  const named = (name: string) => [...document.querySelectorAll<HTMLElement>('button, [role="menuitem"]')].filter(one => (one.getAttribute('aria-label') || one.textContent) === name).at(-1);
+  await act(async () => named('More')!.click()); await settle();
+  await act(async () => named('Delete')!.click()); await settle();
+  expect(vi.mocked(deleteInspiration).mock.calls.map(call => call[0])).toEqual([gone]);
+  for (let tries = 0; tries < 4 && new URLSearchParams(address).get('open'); tries += 1) { await closeOverlay(world.container); await settle(); }
+  expect(new URLSearchParams(address).get('open')).toBeNull();
+  expect(bubble()).toBeTruthy(); expect(bubble()).not.toBe(REACTION);
+  FACTS.inspirations.splice(1);
+});
+
+it('comes back from the chat it opened', async () => {
+  const thought = 'A mended chair says someone stayed.';
+  vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'ready', outcome: null, link: null, thought, asks: ['What would I mend next?'], ask: null });
+  vi.mocked(prepareConversationOpening).mockReturnValue(new Promise(() => {}));
+  world = await mountWorld(FACTS); await settle();
+  await saveWords('Glued the chair myself.'); await settle(50, 6);
+  await act(async () => row()!.click()); await settle(50, 4);
+  expect(document.querySelector('.chat-back-now'), 'the chat did not open').not.toBeNull();
+  await closeOverlay(world.container); await settle(50, 6);
+  expect(bubble()).toBe(thought);
+});
+
+it('is one more dot, and takes nothing\'s place, when they pressed on before it landed', async () => {
+  vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'pending', candidates: [] });
+  world = await mountWorld(FACTS); await settle();
+  const before = bubble();
+  await saveWords('Glued the chair myself.'); await settle(50, 6);
+  expect(bubble()).toBe('Saved.\nLet me think about it.');
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click()); await settle(100, 10);
+  expect(bubble(), 'a press on "Saved" went past the first line').toBe(before);
+  vi.mocked(fetchSaveReaction).mockResolvedValue({ phase: 'ready', outcome: null, link: null, thought: 'A thought of its own.', ask: null });
+  await settle(400, 12);
+  expect(bubble(), 'it took the place of what was being read').toBe(before);
+  expect(dots().map(one => one.getAttribute('aria-current'))).toEqual(['true', null]);
+  expect(vi.mocked(markReactionSaid), 'counted as said before it was read').not.toHaveBeenCalled();
+  await act(async () => dots()[1]!.click()); await settle();
+  expect(bubble()).toBe('A thought of its own.');
+  expect(vi.mocked(markReactionSaid)).toHaveBeenCalledTimes(1);
+});
+
+it('a line whose words the first line now says too is one dot, not two', async () => {
+  const thought = 'A mended chair says someone stayed.';
+  vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'ready', outcome: null, link: null, thought, ask: null });
+  vi.mocked(fetchHunch).mockResolvedValue({ id: 'h1', body: thought, inspirationIds: ['new-save'], status: 'pending' } as never);
+  try {
+    world = await mountWorld(FACTS); await settle();
+    await saveWords('Glued the chair myself.'); await settle(400, 8);
+    expect(bubble()).toBe(thought);
+    expect(dots()).toHaveLength(0);
+  } finally { vi.mocked(fetchHunch).mockResolvedValue(null); }
 });
 
 /* ONE QUESTION, OR NONE (founder, 2026-12-06): when the server asked one,
@@ -237,7 +348,6 @@ it('asks nothing when the server asked nothing: the link keeps its chat', async 
 it.each([
   ['none is coming', () => vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'none' })],
   ['the read fails', () => vi.mocked(fetchSaveReaction).mockReset().mockRejectedValue(new Error('offline'))],
-  ['it is still being written after twenty seconds', () => vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'pending' })],
 ])('stays "Saved", with no lights, when %s', async (_name, arrange) => {
   arrange();
   world = await mountWorld(FACTS); await settle();
@@ -255,6 +365,26 @@ it.each([
   expect(looked).toBeLessThanOrEqual(21);
   await settle(500, 8);
   expect(vi.mocked(fetchSaveReaction).mock.calls.length).toBe(looked);
+});
+
+/* REPLACES the case that stood "Saved", silent, for twenty seconds and then
+   stopped asking (2026-12-28): the wait is said for as long as the server says
+   something is being written, a minute at most, and then "Saved" passes. */
+it('says it is thinking while a thought is still being written, for a minute at most, and never after', async () => {
+  vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'pending', candidates: [] });
+  world = await mountWorld(FACTS); await settle();
+  await saveWords('Glued the chair myself.');
+  await settle(50, 6);
+  expect(bubble()).toBe('Saved.\nLet me think about it.');
+  await settle(500, 60);
+  expect(bubble(), 'it gave up at half a minute').toBe('Saved.\nLet me think about it.');
+  bare(); expect(acts()).toEqual([]);
+  await settle(500, 68);
+  expect(world.container.querySelector('.jar-char-bubble-thinking')).toBeNull();
+  const looked = vi.mocked(fetchSaveReaction).mock.calls.length; expect(looked).toBeLessThanOrEqual(33);
+  await settle(500, 50);
+  expect(vi.mocked(fetchSaveReaction).mock.calls.length).toBe(looked);
+  expect(bubble()).not.toContain('Saved');
 });
 
 /* NOTHING LIKE IT YET (founder, 2026-12-26: "if it found nothing, make clear
@@ -277,15 +407,14 @@ it('says plainly that nothing is like this yet, once nothing is still being writ
 /* WAKA'S THOUGHT IS HEARD (2026-12-28). The check comes back in two seconds
    with no earlier save; the thought is still being written. It used to say
    "Nothing like this yet" then and stop asking. */
-it('keeps asking while the thought is written, says no more than "Saved" meanwhile, and then says the thought', async () => {
+it('keeps asking while the thought is written, says that it is thinking meanwhile, and then says the thought', async () => {
   vi.mocked(fetchSaveReaction).mockReset().mockResolvedValueOnce({ phase: 'pending', candidates: [] }).mockResolvedValueOnce({ phase: 'pending', candidates: [] })
     .mockResolvedValue({ phase: 'ready', outcome: 'first_of_kind', link: null, thought: 'Maybe the glue taught you more than the chair.', ask: null });
   world = await mountWorld(FACTS); await settle();
   await saveWords('Glued the chair myself.');
   await settle(50, 6);
-  expect(bubble()).toBe('Saved');
-  /* 2026-12-28: there is nothing to compare it with, so it does not say it is looking */
-  expect(world.container.querySelector('.jar-char-bubble-thinking'), 'lights over nothing').toBeNull();
+  /* there is nothing to compare it with, so it does not say it is comparing */
+  expect(bubble()).toBe('Saved.\nLet me think about it.');
   bare();
   await settle(400, 6);
   expect(bubble()).toBe('Maybe the glue taught you more than the chair.');
@@ -320,7 +449,8 @@ it('says of the first-of-its-kind save come back to one line in the promise\'s w
   world = await mountWorld(FACTS); await settle();
   await saveWords('Glued the chair myself.');
   await settle(50, 6);
-  expect(bubble()).toBe('Something connects to this one now.');
+  /* 2026-12-28: "this one" was nowhere on the screen; its own words say which. */
+  expect(bubble()).toBe(`“${EARLIER.words}”\nSomething connects to this one now.`);
   bare(); expect(acts()).toEqual(['See the one it connects to']);
   expect(vi.mocked(markReactionSaid).mock.calls.map(call => call[0])).toEqual(['new-save']);
   await openPage();
@@ -339,7 +469,7 @@ it('keeps the why as the one line when the promise kept has one, and says an ord
   await saveWords('Glued the chair myself.');
   await settle(50, 6);
   /* "Saved" over another save read as if that one had just been saved (2026-12-28). */
-  expect(bubble()).toBe('This one came to mind.');
+  expect(bubble()).toBe(`“${EARLIER.words}”\nThis one came to mind.`);
   bare(); expect(acts()).toEqual(['See the one it connects to']);
 });
 
@@ -460,7 +590,7 @@ it('says what it is looking for over three lights while it goes through earlier 
   expect(acts()).toEqual([]);
   await settle(400, 6);
   expect(world.container.querySelector('.jar-char-bubble-thinking'), 'the lights stayed on').toBeNull();
-  expect(bubble(), 'an earlier save stood under "Saved"').toBe('This one came to mind.');
+  expect(bubble(), 'an earlier save stood under "Saved"').toBe(`“${EARLIER.words}”\nThis one came to mind.`);
   bare(); await openPage();
   /* its own words are one half of the two, on the page, never read back in the sentence */
   expect([...page()!.querySelectorAll('.jar-char-bubble-close-to-words')].map(n => n.textContent)).toEqual([EARLIER.words, 'Glued the chair myself.']);
@@ -546,19 +676,21 @@ it('stops thinking as soon as the server says no line is coming, without reading
   expect(vi.mocked(fetchSaveReaction)).toHaveBeenCalledTimes(2);
 });
 
-it('stops looking after twenty seconds and stays "Saved", without the screenshot\'s words', async () => {
+it('says it is reading a screenshot for as long as it is, a minute at most, without the screenshot\'s words', async () => {
   vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'pending' });
   world = await mountWorld(FACTS); await settle();
   await saveWords('SCREENSHOT');
   await settle(500, 12); // six seconds on: still looking
   expect(bubble()).toBe('Saved.\nLet me read it first.');
-  await settle(500, 32); // twenty-two seconds on: it gave up
+  await settle(500, 34); // twenty-three seconds on: it used to give up here (until 2026-12-28)
+  expect(bubble()).toBe('Saved.\nLet me read it first.');
+  await settle(500, 84); // past a minute: it gave up
   expect(world.container.querySelector('.jar-char-bubble-thinking')).toBeNull();
   expect(bubble()).not.toContain('read it first');
   expect(world.container.querySelector('.jar-char-bubble')?.textContent ?? '').not.toContain('Rent a studio');
   const looked = vi.mocked(fetchSaveReaction).mock.calls.length;
   await settle(500, 6);
-  expect(vi.mocked(fetchSaveReaction).mock.calls.length, 'it kept looking past twenty seconds').toBe(looked);
+  expect(vi.mocked(fetchSaveReaction).mock.calls.length, 'it kept looking past a minute').toBe(looked);
 });
 
 /* A CAPTIONED screenshot is answered after the read too, so the bubble
@@ -574,18 +706,24 @@ it('waits for a captioned screenshot\'s line as long as for a bare one', async (
 });
 
 /* A LINE THAT LANDED AFTER THEY MOVED ON (founder, 2026-11-28): said once,
-   the next time they are home, as the same bubble. */
+   the next time they are home, as the same bubble. 2026-12-29, REPLACES "home opens on it": home always
+   opens on its first line, the same day too, and this is the dot after it. */
 const LATE_LINE = 'Herbs on a fire escape and the quiet lake, both small and tended.';
 const LATE = { inspirationId: '55555555-5555-4555-8555-555555555555', text: 'A garden of herbs on a fire escape.', link: { save: EARLIER, why: LATE_LINE }, ask: null };
 it('shows a link that landed after they left, once, on the next visit home, as the same save, and marks it said', async () => {
   vi.mocked(fetchUnsaidReaction).mockResolvedValueOnce(LATE).mockResolvedValue(null);
   world = await mountWorld(FACTS); await settle();
-  expect(bubble(), 'the late line was not said on the visit home').toBe(LATE_LINE);
+  expect(bubble(), 'home opened on it').not.toBe(LATE_LINE);
+  await settle(500, 20);
+  expect(dots().map(one => one.getAttribute('aria-current')), 'it is not the next dot').toEqual(['true', null]);
+  expect(vi.mocked(markReactionSaid), 'said before it was seen').not.toHaveBeenCalled();
+  await act(async () => dots()[1]!.click()); await settle();
+  expect(bubble(), 'the late line was not said when it was pressed').toBe(LATE_LINE);
   bare(); expect(acts(), 'there is no way to the earlier one').toEqual(['See the one it connects to']);
   expect(vi.mocked(markReactionSaid).mock.calls.map(call => call[0]), 'it was not marked said').toEqual([LATE.inspirationId]);
   expect(vi.mocked(fetchSaveReaction), 'it asked again for a line it already had').not.toHaveBeenCalled();
-  await settle(500, 44); // twenty two seconds on: it passed, like every line said over the bubble
-  expect(bubble()).not.toBe(LATE_LINE);
+  await settle(500, 120); // a minute on: nothing takes it away (it passed after twenty seconds until 2026-12-28)
+  expect(bubble()).toBe(LATE_LINE);
   expect(vi.mocked(fetchUnsaidReaction), 'it asked more than once in one visit').toHaveBeenCalledTimes(1);
 });
 
@@ -605,25 +743,80 @@ it('opens the page of the two on a press, counts it, and each opens from there a
   expect(together(), 'it closed somewhere it was not pressed').toEqual(['kept', 'new-save']);
 });
 
-/* A line that lands after the bubble stopped looking is said once the
-   bubble is free again, in the same visit (code review round 4). */
-it('offers a line that landed after the bubble gave up, later in the same visit', async () => {
+/* REPLACES "opens a later day on a thought nobody has seen" (founder, 2026-12-29: "the first one should always
+   say top of mind"): the day opens on the first line, and the thought, stated or asked, is the dot after it. */
+it('has a thought nobody has seen as the dot after the first on a later day, and does not open on it', async () => {
+  vi.mocked(fetchUnsaidReaction).mockResolvedValueOnce({ inspirationId: 'kept', text: 'Something I kept', link: null, thought: 'A mended chair says someone stayed.', ask: null, before: true });
+  world = await mountWorld(FACTS); await settle();
+  expect(vi.mocked(fetchUnsaidReaction).mock.calls[0]![0], 'their day was not sent').toMatchObject({ today: new Date(new Date().setHours(0, 0, 0, 0)).toISOString() });
+  expect(bubble()).not.toContain('A mended chair');
+  expect(dots().map(one => one.getAttribute('aria-current'))).toEqual(['true', null]);
+  expect(vi.mocked(markReactionSaid), 'said before it was seen').not.toHaveBeenCalled();
+  await act(async () => dots()[1]!.click()); await settle();
+  expect(said(), 'another line wore the first one\'s name').toBe('A mended chair says someone stayed.');
+  expect(vi.mocked(markReactionSaid)).toHaveBeenCalledTimes(1);
+  world.unmount();
+  vi.mocked(fetchUnsaidReaction).mockResolvedValueOnce({ inspirationId: 'kept', text: 'Something I kept', link: null, thought: 'What if the chair was never broken?', ask: null, before: true });
+  world = await mountWorld(FACTS); await settle();
+  expect(bubble()).not.toContain('What if');
+  await act(async () => dots()[1]!.click()); await settle();
+  expect(said()).toBe('What if the chair was never broken?');
+});
+
+/* A phone leaves home open overnight: no reload, and still a new day. */
+it('asks again when home, left open, is come back to on a later day', async () => {
+  world = await mountWorld(FACTS); await settle();
+  const before = vi.mocked(fetchUnsaidReaction).mock.calls.length, today = Date.now();
+  const back = () => act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+  await back(); await settle();
+  expect(vi.mocked(fetchUnsaidReaction).mock.calls, 'asked again within the day').toHaveLength(before);
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(today + 86_400_000);
+  vi.mocked(fetchUnsaidReaction).mockResolvedValueOnce({ inspirationId: 'kept', text: 'Something I kept', link: null, thought: 'A mended chair says someone stayed.', ask: null, before: true });
+  await back(); await settle();
+  await act(async () => dots()[1]!.click()); await settle();
+  expect(said()).toBe('A mended chair says someone stayed.');
+  clock.mockRestore();
+});
+
+/* A line that lands after the bubble stopped looking is offered once the bubble
+   is free again, in the same visit (code review round 4): as one more dot
+   (2026-12-28), because by then something else is being read. */
+it('offers a line that landed after the bubble gave up, later in the same visit, as one more dot', async () => {
   vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'pending' });
   vi.mocked(fetchUnsaidReaction).mockReset().mockResolvedValue(null);
   world = await mountWorld(FACTS); await settle();
   expect(vi.mocked(fetchUnsaidReaction), 'home did not ask on arrival').toHaveBeenCalledTimes(1);
+  const before = bubble();
   await saveWords('Glued the chair myself.');
-  await settle(400, 10); // four seconds on: the bubble stopped looking, still "Saved"
-  expect(bubble()).toBe('Saved');
+  await settle(500, 20);
   vi.mocked(fetchUnsaidReaction).mockResolvedValueOnce({ inspirationId: 'new-save', text: 'Glued the chair myself.', link: { save: EARLIER, why: REACTION }, ask: null });
-  await settle(500, 40); // past the bubble's stay: free again, home asks once more
+  await settle(500, 170); // past the look and past "Saved"
   expect(vi.mocked(fetchUnsaidReaction)).toHaveBeenCalledTimes(2);
-  expect(bubble(), 'the late line was not offered in this visit').toBe(REACTION);
+  expect(bubble(), 'it took the place of what was being read').toBe(before);
+  await act(async () => dots()[1]!.click()); await settle();
+  expect(bubble()).toBe(REACTION);
+});
+
+/* REPLACES "says nothing until it knows whether a line landed" (2026-12-29): what lands takes no place, so home
+   waits for nothing, and nothing moves when it comes. */
+it('speaks at once, whether or not a line landed while they were away, and does not move when one did', async () => {
+  let answer: (late: typeof LATE) => void = () => {};
+  vi.mocked(fetchUnsaidReaction).mockReturnValueOnce(new Promise(done => { answer = done as never; }));
+  world = await mountWorld(FACTS); await settle();
+  const first = bubble();
+  expect(first, 'it waited to speak').toBeTruthy();
+  await act(async () => answer(LATE)); await settle();
+  expect(bubble(), 'it was spoken over').toBe(first); expect(dots()).toHaveLength(2);
+  world.unmount();
+  vi.mocked(fetchUnsaidReaction).mockReturnValueOnce(new Promise(() => {}));
+  world = await mountWorld(FACTS); await settle(500, 8);
+  expect(world.container.querySelector('.jar-char-bubble'), 'a read that never came back silenced home').not.toBeNull();
 });
 
 it('does not say it again on a later visit, once it has been said', async () => {
   vi.mocked(fetchUnsaidReaction).mockResolvedValueOnce(LATE).mockResolvedValue(null);
   world = await mountWorld(FACTS); await settle();
+  await act(async () => dots()[1]!.click()); await settle();
   expect(bubble()).toBe(LATE_LINE);
   world.unmount();
   world = await mountWorld(FACTS); await settle();
@@ -671,4 +864,131 @@ it('saves a U+FFFC somebody wrote as part of their words', async () => {
   await settle(100, 4);
   const { createInspiration } = await import('../src/lib/api');
   expect(vi.mocked(createInspiration).mock.calls.at(-1)?.[0]).toMatchObject({ text: 'a ￼ in the middle of a thought' });
+});
+
+/* ═══ THE WAYS A LINE WAS LOST (review, 2026-12-28) ═══ */
+const LANDED = { id: 'was-waiting', profileId: 'profile-viewer', text: 'A waiting thing.', kind: 'note', source: 'app', visibility: 'private', attachments: [], reflections: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+const lands = async () => { for (const news of [{ kind: 'landed', made: LANDED }, { kind: 'rested', newest: LANDED }]) { await act(async () => OUTBOX.tell!({ scope: { accountId: 'kept-owner', profileId: 'profile-viewer' }, ...news })); await settle(); } };
+const reported = () => vi.mocked(markReactionSaid).mock.calls.map(call => call.slice(0, 2));
+const thinks = (thought: string): SaveReaction => ({ phase: 'ready', outcome: null, link: null, thought, ask: null });
+const visible = async (state: 'hidden' | 'visible') => { seen.mockReturnValue(state); await act(async () => { document.dispatchEvent(new Event('visibilitychange')); }); };
+let seen: { mockReturnValue: (state: 'hidden' | 'visible') => unknown };
+beforeEach(() => { seen = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible'); });
+
+it('a save that arrives by itself is one more dot behind the line being read, and is said when it is pressed', async () => {
+  vi.mocked(fetchUnsaidReaction).mockResolvedValueOnce(LATE).mockResolvedValue(null);
+  vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue(thinks('What waited was a chair by the door.'));
+  world = await mountWorld(FACTS); await settle();
+  await act(async () => dots()[1]!.click()); await settle();
+  expect(bubble()).toBe(LATE_LINE); expect(dots()).toHaveLength(2);
+  await lands();
+  expect(bubble(), 'it was said over a line nobody pressed away').toBe(LATE_LINE);
+  await settle(500, 80);
+  expect(bubble()).toBe(LATE_LINE);
+  expect(dots().map(one => one.getAttribute('aria-current'))).toEqual([null, 'true', null]);
+  expect(reported()).toEqual([[LATE.inspirationId, LATE_LINE]]);
+  await act(async () => dots()[2]!.click()); await settle();
+  expect(bubble()).toBe('What waited was a chair by the door.');
+  expect(reported().at(-1)).toEqual(['was-waiting', 'What waited was a chair by the door.']);
+  await act(async () => dots()[1]!.click()); await settle();
+  expect(bubble(), 'the line that stood was lost').toBe(LATE_LINE);
+});
+
+it('a save that arrives while their own is thought about waits for it, and is said of itself when nothing stands', async () => {
+  vi.mocked(fetchSaveReaction).mockReset().mockImplementation(async id => id === 'was-waiting' ? thinks('Of the one that waited.') : { phase: 'pending', candidates: [] });
+  world = await mountWorld(FACTS); await settle();
+  await saveWords('Glued the chair myself.'); await settle(50, 6);
+  await lands();
+  expect(bubble()).toBe('Saved.\nLet me think about it.');
+  vi.mocked(fetchSaveReaction).mockImplementation(async id => thinks(id === 'was-waiting' ? 'Of the one that waited.' : 'Of their own.'));
+  await settle(500, 12);
+  expect(bubble()).toBe('Of their own.'); expect(dots()).toHaveLength(3);
+  world.unmount();
+  world = await mountWorld(FACTS); await settle(); await lands(); await settle(500, 8);
+  expect(bubble(), 'with nothing standing it is said').toBe('Of the one that waited.');
+});
+
+it('a line that lands on a hidden page is not said, waits as the dot after the first the next morning, and is over the morning after', async () => {
+  vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'pending', candidates: [] });
+  world = await mountWorld(FACTS); await settle();
+  await saveWords('Glued the chair myself.'); await settle(50, 6);
+  await visible('hidden');
+  vi.mocked(fetchSaveReaction).mockResolvedValue(thinks('A thought never seen.'));
+  await settle(500, 8);
+  expect(reported(), 'said to nobody').toEqual([]);
+  const start = Date.now(), clock = vi.spyOn(Date, 'now');
+  clock.mockReturnValue(start + 86_400_000); await visible('visible'); await settle();
+  expect(bubble(), 'the morning did not open on the first line').not.toBe('A thought never seen.');
+  expect(reported(), 'said before it was seen').toEqual([]);
+  await act(async () => dots()[1]!.click()); await settle();
+  expect(bubble(), 'it was cleared unseen').toBe('A thought never seen.');
+  expect(reported()).toEqual([['new-save', 'A thought never seen.']]);
+  await visible('hidden'); clock.mockReturnValue(start + 2 * 86_400_000); await visible('visible'); await settle();
+  expect(bubble(), 'said yesterday, and still the first thing said').not.toBe('A thought never seen.');
+});
+
+it('a line that lands after the chosen one is gone does not come up without a press', async () => {
+  world = await mountWorld(FACTS, { routerTools: <Address /> }); await settle();
+  await saveWords('Sat by the water.'); await settle(400, 6);
+  await openPage();
+  FACTS.inspirations.push({ id: 'new-save', text: 'Sat by the water.', daysAgo: 0 });
+  try {
+    await act(async () => page()!.querySelector<HTMLButtonElement>('[data-ground-save="new-save"]')!.click()); await settle();
+    const named = (name: string) => [...document.querySelectorAll<HTMLElement>('button, [role="menuitem"]')].filter(one => (one.getAttribute('aria-label') || one.textContent) === name).at(-1);
+    await act(async () => named('More')!.click()); await settle();
+    await act(async () => named('Delete')!.click()); await settle();
+    let answer: (late: unknown) => void = () => {};
+    vi.mocked(fetchUnsaidReaction).mockReturnValueOnce(new Promise(done => { answer = done as never; }));
+    for (let tries = 0; tries < 4 && new URLSearchParams(address).get('open'); tries += 1) { await closeOverlay(world.container); await settle(); }
+    const before = bubble();
+    await settle(500, 8);
+    /* the same save's name on purpose: a dot of the kind that was chosen */
+    await act(async () => answer({ ...LATE, inspirationId: 'new-save' })); await settle();
+    expect(bubble(), 'it came up with no press').toBe(before);
+    expect(dots()).toHaveLength(2);
+  } finally { FACTS.inspirations.splice(1); }
+});
+
+it('a look that fails once or twice goes on, and a report says which words were on the screen', async () => {
+  vi.mocked(fetchSaveReaction).mockReset().mockResolvedValueOnce({ phase: 'pending', candidates: [EARLIER] })
+    .mockRejectedValueOnce(new Error('blip')).mockRejectedValueOnce(new Error('blip')).mockResolvedValue(linked());
+  world = await mountWorld(FACTS); await settle();
+  await saveWords('Glued the chair myself.'); await settle(500, 12);
+  expect(bubble(), 'one bad moment ended the looking').toBe(REACTION);
+  expect(reported()).toEqual([['new-save', REACTION]]);
+  world.unmount(); vi.mocked(markReactionSaid).mockClear();
+  /* no answer again and again: the earlier save alone, and the report claims no line */
+  vi.mocked(fetchSaveReaction).mockReset().mockResolvedValueOnce({ phase: 'pending', candidates: [EARLIER] }).mockRejectedValue(new Error('gone'));
+  world = await mountWorld(FACTS); await settle();
+  await saveWords('Glued the chair myself.'); await settle(500, 12);
+  expect(bubble()).toContain('This one came to mind.');
+  expect(reported()).toEqual([['new-save', null]]);
+});
+
+it('goes when one of the two is edited and the server no longer says it', async () => {
+  world = await mountWorld(FACTS, { routerTools: <Address /> }); await settle();
+  await saveWords('Sat by the water.'); await settle(400, 6);
+  await openPage();
+  await act(async () => page()!.querySelector<HTMLButtonElement>('[data-ground-save="kept"]')!.click()); await settle();
+  const field = document.querySelector<HTMLTextAreaElement>('.waka-saves textarea, .waka-over textarea')!;
+  vi.mocked(fetchSaveReaction).mockResolvedValue({ phase: 'none' });
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, 'Something else altogether'); field.dispatchEvent(new Event('input', { bubbles: true })); }); await settle();
+  for (let tries = 0; tries < 4 && new URLSearchParams(address).get('open'); tries += 1) { await closeOverlay(world.container); await settle(); }
+  expect(vi.mocked(updateInspiration).mock.calls.map(call => call[0])).toEqual(['kept']);
+  expect(bubble()).toBeTruthy(); expect(bubble(), 'a line about words that are gone').not.toBe(REACTION);
+});
+
+it('goes when the save it rests on is left out from the question behind it', async () => {
+  vi.mocked(listInspirationReviews).mockResolvedValue([{ id: 'kept', text: 'Something I kept', kind: 'note', createdAt: '2026-08-01T12:00:00Z', sourceRevision: '3', reviewVersion: 0, memoryExcludedAt: null, reviewAfter: null, attachmentLabel: null, photoId: null, labelType: null }] as never);
+  try {
+    world = await mountWorld(FACTS); await settle();
+    await saveWords('Glued the chair myself.'); await settle(400, 6);
+    expect(bubble()).toBe(REACTION);
+    await act(async () => dots().at(-1)!.click()); await settle();
+    vi.mocked(fetchSaveReaction).mockResolvedValue({ phase: 'none' });
+    const before = dots().length;
+    await act(async () => [...world!.container.querySelectorAll<HTMLButtonElement>('.jar-pick button')].find(one => one.textContent?.trim() === 'Not really')!.click()); await settle(300, 24);
+    expect(dots(), 'both the question and the line are over').toHaveLength(before - 2 > 1 ? before - 2 : 0);
+    expect(bubble()).not.toBe(REACTION);
+  } finally { vi.mocked(listInspirationReviews).mockResolvedValue([]); }
 });

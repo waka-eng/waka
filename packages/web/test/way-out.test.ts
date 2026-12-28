@@ -484,8 +484,9 @@ describe("every surface has a way out you can see", () => {
     expect(code(home), "the sitting's way out lost its handler").toMatch(/const leaveReview = useCallback\(\(\) => \{ setReviewing\(false\); \}, \[\]\);/);
     /* 2026-12-27: "Later" is the quiet last answer in the bubble's foot of
        every card (replaces its own line under the slip, 2026-11-29), still
-       on the one handler. */
-    expect(code(home), "the questions lost \"Later\"").toMatch(/const sittingLater = useMemo\(\(\) => \(\{ label: t\(locale, 'worldReviewLater'\), onLater: leaveReview \}\), \[locale, leaveReview\]\);/);
+       on the one handler. 2026-12-28: the sentence asks from its dot with no
+       sitting open, and there "Later" goes back to the first line. */
+    expect(code(home), "the questions lost \"Later\"").toMatch(/const sittingLater = useMemo\(\(\) => \(\{ label: t\(locale, 'worldReviewLater'\), onLater: \(\) => \{ if \(reviewing\) leaveReview\(\); else creatureSpeaks\('reading'\); \} \}\), \[locale, leaveReview, reviewing, creatureSpeaks\]\);/);
     expect(code(home).match(/later=\{sittingLater\}/g) ?? [], "a card of the sitting has no \"Later\"").toHaveLength(3);
     expect(code(home), "the creature is not the way out while it asks").toMatch(/reviewing && !harvestWhy \? \(\s*<button type="button" className="jar-char-press" aria-label=\{say\('worldReviewLeave'\)\}[\s\S]{0,160}onClick=\{leaveReview\}/);
     expect(code(home), "the platform's back does not leave the sitting").toMatch(/useNativeBack\(leaveReview, phase === 'ready' && sittingOnTop \?/);

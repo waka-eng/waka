@@ -128,8 +128,9 @@ it('a reading that lands leaves the first line and the dots as they stood, and t
 });
 
 it('a line that asks is answered by its row, and its words open the page it can be corrected on', async () => {
+  /* 2026-12-29: a question is never first, so it is the dot after what is. */
   STATE.lines = [SECOND];
-  await mount();
+  await mount(); await click(dots()[1]); await settle(10);
   expect([label(), sentence()!.textContent, row()!.textContent]).toEqual([null, SECOND.body, 'Answer']);
   expect([sentence()!.getAttribute('role'), sentence()!.getAttribute('aria-label'), sentence()!.tabIndex]).toEqual(['button', `${SECOND.body} See where this came from`, 0]);
   await act(async () => { sentence()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); }); await settle(3);
@@ -178,7 +179,7 @@ it('says a line was opened when its page is', async () => {
 
 it('a chat already begun on a line is gone on with, from its row and from its page', async () => {
   STATE.lines = [SECOND];
-  await mount(); noteChatOn(VIEWER_ID, SECOND.body, 'begun-chat'); await go('/?open=saves'); await go('/');
+  await mount(); noteChatOn(VIEWER_ID, SECOND.body, 'begun-chat'); await go('/?open=saves'); await go('/'); await click(dots()[1]); await settle(10);
   const going = row()!.textContent;
   expect(going).toBe('Keep talking');
   await click(sentence()); expect(page()!.querySelector('.waka-line-ask')?.textContent).toBe(going);

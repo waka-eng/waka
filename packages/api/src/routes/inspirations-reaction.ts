@@ -32,8 +32,8 @@
  * options, while it is open; never beside a link (one thing). POST
  * /:id/reaction/answer {pick} answers it.
  *
- * POST /:id/reaction/said — what the moment came to was shown. Marks the
- * stored line said, and counts the outcome (`save_moment`, no ids).
+ * POST /:id/reaction/said {shown?} — what the moment came to was shown. Marks
+ * the stored line said when that is what `shown` holds (or it is not sent), and counts the outcome (`save_moment`, no ids).
  * POST /:id/reaction/opened — the person pressed the earlier save. Counted
  * the same way, with the outcome it was shown under. Both are also kept for
  * the save (`save_moments`, `lib/save-moment.ts`): the outcome, the earlier
@@ -58,10 +58,10 @@ import { requestSignalDerivation } from "../lib/inspiration-derivation-requests.
 import { saveReactionJobKey, wakeCommittedBackgroundJobs } from "../lib/queue.js";
 import type { getDb } from "../lib/db.js";
 import type { AuthEnv } from "../lib/middleware.js";
-import { markReactionAnswered, markReactionSaid, pickedAnswer, readSaveReaction, readUnsaidReaction } from "../lib/save-reactions.js";
+import { markReactionAnswered, markReactionSaid, pickedAnswer, readSaveReaction, readUnsaidReactions } from "../lib/save-reactions.js";
 import { readReactionAsks } from "../lib/chat-openings.js";
 import { recordSaveMoment } from "../lib/save-moment.js";
-import { readCloseSaves, readLooking, readSaveLink, readSaveMoment, standingThought, type SaveMomentOutcome } from "../lib/save-close.js";
+import { readCloseSaves, readLooking, readSaveLink, readSaveMoment, saysNow, standingThought, type SaveMomentOutcome } from "../lib/save-close.js";
 import { together } from "../lib/together.js";
 import { emitOperationalMetric } from "../lib/operational-metrics.js";
 import { reflectionSelection, serializeReflection } from "./inspirations-serialization.js";
@@ -73,19 +73,22 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
      asks for the newest one not yet said, says it once, and marks it. */
   routes.get("/reactions/unsaid", async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    const query = profileQuerySchema.safeParse(c.req.query());
+    const query = profileQuerySchema.extend({ today: z.string().datetime().optional() }).safeParse(c.req.query());
     if (!query.success) return c.json({ error: "Invalid query" }, 400);
     const db = getDatabase();
     const target = await resolveTargetProfile(db, c.get("session"), query.data.profile, "write");
     if (!target.ok) return c.json(target.body, target.status);
-    const row = await readUnsaidReaction(db, target.profileId);
-    const held = row ? await readSaveLink(db, target.profileId, row.inspirationId, row) : null;
-    const link = held ? { save: held.save, why: held.why } : null;
-    const ask = link ? null : row?.ask ?? null;
-    const thought = row && !link ? await standingThought(db, target.profileId, row.inspirationId, row) : null;
-    /* Nothing to show for it (no link, no thought, no open question): nothing is said. */
-    const asks = row && (thought ?? link?.why) === row.line ? await readReactionAsks(db, target.profileId, row.inspirationId, row.line) : null;
-    return c.json({ reaction: row && (link || ask || thought) ? { inspirationId: row.inspirationId, text: row.text, link, ask, ...(thought ? { thought } : {}), ...(asks ? { asks } : {}), ...(held ? { own: held.own } : {}) } : null }, 200);
+    for (const row of await readUnsaidReactions(db, target.profileId, new Date(), query.data.today ? new Date(query.data.today) : undefined)) {
+      const held = await readSaveLink(db, target.profileId, row.inspirationId, row);
+      const link = held ? { save: held.save, why: held.why } : null;
+      const ask = link ? null : row.ask;
+      const thought = link ? null : await standingThought(db, target.profileId, row.inspirationId, row);
+      /* Nothing to show for it (no link, no thought, no open question): nothing is said. */
+      if (!link && !ask && !thought) continue;
+      const asks = (thought ?? link?.why) === row.line ? await readReactionAsks(db, target.profileId, row.inspirationId, row.line) : null;
+      return c.json({ reaction: { inspirationId: row.inspirationId, text: row.text, link, ask, ...(thought ? { thought } : {}), ...(asks ? { asks } : {}), ...(held ? { own: held.own } : {}), ...(row.before ? { before: true } : {}) } }, 200);
+    }
+    return c.json({ reaction: null }, 200);
   });
 
   routes.post("/:id/reaction/said", async (c) => {
@@ -97,10 +100,19 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
     const db = getDatabase();
     const target = await resolveTargetProfile(db, c.get("session"), query.data.profile, "write");
     if (!target.ok) return c.json(target.body, target.status);
+    const body = z.object({ shown: z.string().max(2_000).nullable().optional() }).safeParse(await c.req.json().catch(() => ({})) ?? {});
+    if (!body.success) return c.json({ error: "Invalid request" }, 400);
     const id = idCheck.data.toLowerCase();
     const [own] = await db.select({ id: inspirations.id }).from(inspirations).where(and(eq(inspirations.profileId, target.profileId), eq(inspirations.id, id))).limit(1);
     if (!own) return c.json({ said: false }, 200);
-    const said = await markReactionSaid(db, target.profileId, id);
+    /* ONLY WHAT WAS ON THE SCREEN IS SAID (review, 2026-12-28): a page that gave
+       up looking shows the earlier save alone, and its report marked a line
+       written since, which nobody had seen. `shown` is absent from a page of
+       before this, whose report is taken as it was. */
+    const { shown } = body.data, stored = shown === undefined ? null : await readSaveReaction(db, target.profileId, id);
+    const now = stored ? await saysNow(db, target.profileId, id, stored) : null;
+    if (now !== null && now !== shown) return c.json({ said: false }, 200);
+    const said = await markReactionSaid(db, target.profileId, id, stored?.line);
     const moment = await recordSaveMoment(db, target.profileId, id, 'shown');
     if (moment.outcome) countSaveMoment('shown', moment.outcome);
     return c.json({ said }, 200);
