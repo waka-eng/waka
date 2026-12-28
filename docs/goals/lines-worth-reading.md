@@ -6,7 +6,7 @@
 >
 > The founder, 2026-12-28
 
-Status: the bar, the target and the revert rule were written before any line was
+Status: In progress (2026-12-28). The bar, the target and the revert rule were written before any line was
 produced or any prompt changed (2026-12-28). The held-out round is done: four line types
 cleared the rule and ship, the chat opening did not and stays as it was.
 
