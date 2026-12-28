@@ -3534,6 +3534,21 @@ words broke letter by letter, and sign-in's second line was cut. Upright and sho
 page's field to write in is on its first screen. Held by `same-words`,
 `saves-rows`, `settings-one-frame` and `save-close.db`.
 
+**2026-12-28, the desktop at 1000 and 1440 wide, and a phone on its side.**
+Found by walking every screen; the founder's words: "back button placement 좀
+이상하지 않아?", "this e2e journey to deep dive into the saved inspiration is
+so messy and long". **Law 6, measured in one window only:** Back stood at the
+top beside the title from 1200 wide, so at about 1000, where the founder looks, it was
+still at the foot in three places; it is at the top from 900 (REPLACES the 1200 of
+the same day), and the list gives up the room for it. On its side, home drew WAKA under what
+it says and pushed the words off the top; it stands beside them now, as on Principles, and so does
+sign-in while there is something to type. A share card left its last choice in the
+fade; the card gives way. **Law 12, do the work:** an opened inspiration asked what comes
+next only when it had a drawing; a written thought asks too, in the words home uses.
+**Law 2:** Escape in a search left the whole list; it leaves the search. Waiting for
+Principles is the three lights in the middle, not a word under the "<". Held by
+`back-at-a-desk`, `waka-beside-what-it-says`, `became-beside-words` and `leaving-a-search`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
