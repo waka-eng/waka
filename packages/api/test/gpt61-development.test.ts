@@ -55,7 +55,7 @@ it('executes the actual environment initializer for production and dev without l
  for(const task of Object.keys(TEXT_TASK_ENV) as Array<keyof typeof TEXT_TASK_ENV>){
   const gpt=nativeGptTask(task),claude=nativeAnthropicTask(task);
   expect(gpt.model).toBe(task==='synthesize'||task==='review'||task==='principles'?'gpt-6.1-sol':'gpt-6.1-terra');expect(gpt.effort).toBe(task==='synthesize'?'medium':'low');
-  expect(claude.model).toBe(task==='synthesize'?'claude-opus-5-5':task==='review'||task==='principles'?'claude-sonnet-5-5':'claude-haiku-5-5');expect(claude.effort).toBe(task==='synthesize'?'medium':'low');}
+  expect(claude.model).toBe(task==='synthesize'?'claude-opus-5-6':task==='review'||task==='principles'?'claude-sonnet-5-6':'claude-haiku-5-5');expect(claude.effort).toBe(task==='synthesize'?'medium':'low');}
 });
 it('sends the same secret through stdin for exact supported stages and keeps child diagnostics private',async()=>{
  const {setOpenAiSecret,setAnthropicSecret}=await import(/* @vite-ignore */resolve(root,'scripts/set-generation-secret.mjs'));
@@ -191,9 +191,9 @@ it('verifies Claude bindings and task pins for every development model consumer'
  const report=auditDevelopmentGpt(f);
  expect(report.passed).toBe(true);
  for(const role of ['api','worker','principleRefresh']) expect(report.checks[role+'AnthropicKey']).toBe(true);
- f.env.WAKA_MODEL_SYNTHESIZE='claude-sonnet-5-5';
+ f.env.WAKA_MODEL_SYNTHESIZE='claude-sonnet-5-6';
  expect(auditDevelopmentGpt(f).passed).toBe(false);
- f.env.WAKA_MODEL_SYNTHESIZE='claude-opus-5-5';
+ f.env.WAKA_MODEL_SYNTHESIZE='claude-opus-5-6';
  f.env.WAKA_MODEL_CHAT='wrong';
  expect(auditDevelopmentGpt(f).passed).toBe(false);
 });
