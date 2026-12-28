@@ -255,6 +255,12 @@ in December. While there are words in the field the first month is named in
 the thread, as the later ones always were; a desk kept its month and needed
 nothing. Held by `test/archive-days.test.tsx`.
 
+2026-12-28, the same walk, a failing save at 1000x760. The sentence shared its
+line with four of the tools and the fifth fell under it; a wait's three lights
+stood among the tools rather than where Save had been, their tops cut off as
+they rose. The sentence has its line at every width now, and the lights stand
+at the bar's end, whole. Held by `test/note-bar-trouble-line.test.ts`.
+
 ## Law 2 — Every surface you can enter has a visible way out, and it costs one press
 
 > *"after I click on it, I feel like I'm lost how to go back to the previous screen"*

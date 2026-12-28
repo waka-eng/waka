@@ -26,3 +26,13 @@ it('marks every trouble as a sentence, and leaves the trying again to the bar\'s
   expect(read('components/NoteTools.tsx').match(/waka-dock-state" role="alert"(?! data-said="")/g)).toBeNull();
   expect(read('pages/Home.tsx')).toMatch(/const noteBarSave = preparingInspiration \|\| inspirationSave\.busy \? null/);
 });
+
+/* 2026-12-28, at 1000x760: an older, stronger rule gave the sentence's line
+   back to the tools, and a wait sat among them. Both rules carry the row's
+   class twice so they win at every width. */
+it("holds the sentence's own line and the wait's place at every width", () => {
+  const css = readFileSync(join(__dirname, '../src/styles/claims.css'), 'utf8');
+  const row = String.raw`\.waka-note-bar-row\.waka-note-bar-row > \.waka-note-bar-state`;
+  expect(css).toMatch(new RegExp(row + String.raw`:has\(\[data-said\]\) \{ order: -1; flex: 1 0 100%`));
+  expect(css).toMatch(new RegExp(row + String.raw`:has\(\.chat-thinking-dots\) \{ order: 1; flex: 0 0 auto; margin-inline: auto`));
+});

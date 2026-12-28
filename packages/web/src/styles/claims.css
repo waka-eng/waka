@@ -9054,7 +9054,11 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    two syllables beside Save. */
 :is(.waka-compose-row, .waka-note-row) > .waka-note-bar.waka-note-bar:not([data-field]):has(.waka-note-bar-state [data-said]) { border-radius: var(--r-surface-plump); padding-bottom: var(--sp-6); }
 :is(.waka-compose-row, .waka-note-row) > .waka-note-bar .waka-note-bar-row:has(> .waka-note-bar-state [data-said]) { display: flex; flex-wrap: wrap; }
-:is(.waka-compose-row, .waka-note-row) > .waka-note-bar .waka-note-bar-row > .waka-note-bar-state:has([data-said]) { order: -1; flex: 1 0 100%; padding: var(--sp-12) var(--sp-12) 0; }
+/* a wait stands where the button it takes the place of stood: at the end */
+:is(.waka-compose-row, .waka-note-row) > .waka-note-bar .waka-note-bar-row.waka-note-bar-row > .waka-note-bar-state:has(.chat-thinking-dots) { order: 1; flex: 0 0 auto; margin-inline: auto var(--sp-28); overflow: visible; }
+/* the lights rise 2px; a cut-off box took their tops */
+:is(.waka-compose-row, .waka-note-row) > .waka-note-bar .waka-note-bar-row > .waka-note-bar-state > :has(> .chat-thinking-dots) { overflow: visible; }
+:is(.waka-compose-row, .waka-note-row) > .waka-note-bar .waka-note-bar-row.waka-note-bar-row > .waka-note-bar-state:has([data-said]) { order: -1; flex: 1 0 100%; padding: var(--sp-12) var(--sp-12) 0; }
 :is(.waka-compose-row, .waka-note-row) > .waka-note-bar .waka-note-bar-state:has([data-said]) > .jar-source-status { flex-wrap: wrap; gap: 0 var(--sp-12); text-wrap: balance; font-size: var(--t-ui); }
 :is(.waka-compose-row, .waka-note-row) > .waka-note-bar .waka-dock-state[data-said] { display: block; max-width: none; padding: 0; white-space: normal; text-align: center; text-wrap: balance; font-size: var(--t-ui); }
 :is(.waka-compose-row, .waka-note-row) > .waka-note-bar .waka-note-bar-tools::after,
