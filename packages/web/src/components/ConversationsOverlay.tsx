@@ -401,7 +401,10 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
             edge, where every page keeps it. Its name is its label and its
             tooltip. */}
         <ChatBar locale={locale} onBack={onBack} className="chat-list-bar"
-          action={<button ref={foot} type="button" className="chat-list-new waka-home-bar-round" aria-label={say("worldConversationNew")} title={say("worldConversationNew")}
+          /* ONE NEW CHAT ON A PAGE (2026-12-28): with nothing listed the
+             page's own word is it, and the round door beside it was the
+             same press twice. */
+          action={phase === "ready" && rows.length === 0 ? undefined : <button ref={foot} type="button" className="chat-list-new waka-home-bar-round" aria-label={say("worldConversationNew")} title={say("worldConversationNew")}
             onClick={() => onOpen(null)}><HomeActionIcon kind="bubble" /></button>} />
       </DialogSurface>
     </div>

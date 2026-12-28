@@ -224,6 +224,43 @@ say their moment in one form; a picture's centred words are evened as the
 page's are. Held by `test/page-trouble.test.ts`, `test/principle-share.test.tsx`
 and `test/principle-artifact.test.ts`.
 
+2026-12-28, the screens looked at again as a first-time person, *"one shape
+for one job"*. A save that did not reach the server had two buttons and one
+of them was dead: "다시 시도" over a dim "저장" in the note's bar; while it was
+on its way, "저장하는 중…" stood beside a dim "저장", broken over two lines on
+a phone (MEASURED at 390x664: 45px between the tools and the button). An
+opened save that failed said "저장하지…" there and nothing else, cut to four
+letters, in both languages. **A save has one button.** Under way it gives its
+place to the three lights; failed, the bar's first line says so whole, and
+the button that did not save is the one that says "다시 시도". The same on the
+note being written and on an opened save (`AuthoredSaveNotice` `inBar`,
+`noteBarSave`, `data-said`), as a chat's Send already becomes "다시 보내기".
+Home, where there is no such button, keeps the words with the sentence,
+centred. Held by `test/note-bar-trouble-line.test.ts` and
+`test/authored-save-notice-ask.test.tsx`.
+
+2026-12-28, the same walk, an open principle's row was a word, a pencil and
+one or two bare arrows; "↓" beside a sentence reads as download, and it means
+"matters less to me". Three were pictured at 390x664: the marks, a ⋯, words. A
+⋯'s menu is cut by the list the card stands in and hides what fits; so every
+act is **a word in one row**: Chat in full light, then Edit, Matters more,
+Matters less, standing back. A step that goes nowhere is still not drawn.
+**REPLACED:** the pencil and arrows of 2026-12-26 ("words on the left, marks
+on the right"). Where else: none left; a save's and a line's other acts are a
+⋯ whose rows are words. Held by `test/home-navigation.test.tsx`.
+
+2026-12-28, the same walk, a search on a phone. The field stands where the
+month's name was, so a save found in October said "14일 (수)" and nothing else,
+in December. While there are words in the field the first month is named in
+the thread, as the later ones always were; a desk kept its month and needed
+nothing. Held by `test/archive-days.test.tsx`.
+
+2026-12-28, the same walk, a failing save at 1000x760. The sentence shared its
+line with four of the tools and the fifth fell under it; a wait's three lights
+stood among the tools rather than where Save had been, their tops cut off as
+they rose. The sentence has its line at every width now, and the lights stand
+at the bar's end, whole. Held by `test/note-bar-trouble-line.test.ts`.
+
 ## Law 2 — Every surface you can enter has a visible way out, and it costs one press
 
 > *"after I click on it, I feel like I'm lost how to go back to the previous screen"*
@@ -1112,6 +1149,28 @@ can be pressed, unchanged. REPLACED: "email and password: one card of two
 rows" (2026-12-25), "접기" (2026-12-26). **A page asks for one thing. Making a
 crowded page fit is not fixing it.** Held by `test/walk-three.test.tsx` and
 `test/page-trouble.test.ts`.
+
+2026-12-28, the same walk, the first minutes. The first page offers the other
+language as a quiet word; four presses later the name page asked it again,
+as two chips in the middle of the page. It is **the same quiet word at the
+foot** there, and only for whoever did not come by the first page. And with
+the email fields open, the bubble still gave its reason ("어디서든 다시 볼 수
+있어요") over them, which pressed it against the top edge (MEASURED at 390x664:
+8px above it); the reason is read before the way in is chosen, and is put away
+once it is. News (a refused email, a closed window) always stays. The join
+page's words begin at the page's own top line, so whom to ask is on a 390x664
+screen in Korean even when joining failed; not one word of the notice changed.
+**REPLACED:** the radio group of 2026-11-29. Held by
+`test/onboarding-flow.test.tsx`.
+
+2026-12-28, the same walk: an empty list of past chats said "새 대화" in the
+middle and drew the round door that does the same at the end of the bar's
+line. One new chat on a page: with nothing listed, the word is it. Held by
+`test/no-dead-ends.test.tsx`. And on a phone on its side a line of two lines
+faded its second at rest with 260px of night on either side (MEASURED at
+844x390): the bubble is wider there and its own margins smaller, so the line
+is whole. On the shortest phones (667x375) a second line still fades until it
+is pressed.
 
 ## Law 5 — The product is one material, and every surface wears it
 
@@ -2069,6 +2128,25 @@ the organizer's talk title is still cut in a one-line field on a phone; "소모�
 넣어 주세요" does not say what a pod is or who is put in one, and was left
 because that press is a yes; any page on `.waka-page` with no scroller inside.
 Not verified: on a phone, with a real keyboard, or against a live stack.
+
+2026-12-28, the screens looked at again as a first-time person, one Trash.
+It was drawn twice: from Settings a page of rows that open in place, from the
+saves a thread of dated cards with a ⋯ on each, on its own ground. The saves
+open **Settings' own page** now (`SettingsFrame`, `TrashGroups`), over the
+list, and its "<" is the list, where it was. And its door had been the list's
+last word: at the foot of ten months of saves, and not there at all until the
+last page was read, so a person who had just deleted something was told
+nothing where they stood. Three were pictured at 390x664: the foot word, a can
+beside the search, the word beside the search. The word: a bare can beside a
+search glyph says "delete" (Law 1). It stands only while Trash holds something.
+**REPLACED:** "Trash is the saves' own rows" (TRASH-01, 2026-12-27) and its
+`TrashRow`; the list's last word (DEL-01, 2026-12-27). Held by
+`test/deleted-shelf.test.tsx` and `test/saves-rows.test.tsx`.
+
+2026-12-28, the same walk: where a device has no share sheet, a principle's
+share page lost its word Share and a save's kept it (it copies the picture).
+The two words are on both, always, and do the same. Held by
+`test/principle-share.test.tsx`.
 
 ## Law 6 — Nothing moves unless the user moved it, and nothing is measured once
 

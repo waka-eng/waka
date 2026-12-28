@@ -167,24 +167,32 @@ describe("the onboarding gate", () => {
 
 describe("the name step wears onboarding's own material", () => {
   /* Founder, 2026-11-29: the set-up step still had the old form (hard boxes,
-     a native select). It is the door's own shell now, and the language is
-     two pebbles, a radio group: the chosen one checked, and the page speaks
-     the choice at once. */
-  it("asks the language with two pebbles, not a select, and speaks the choice", async () => {
+     a native select). 2026-12-28: the language was two pebbles in the middle
+     of the page, asked again right after the first page's quiet word for it.
+     It is that same quiet word here, and only for whoever skipped that page. */
+  it("offers the other language as the foot's quiet word, not a select, and speaks the choice", async () => {
     vi.mocked(fetchCurrentViewer).mockResolvedValue(viewer({ name: "" }));
     const page = await render();
     /* the onboarding-first board (2026-11-30): the creature asks in its bubble */
     expect(page.querySelector("main.onb.onb-entry"), "the name step is not onboarding's own scene").not.toBeNull();
     expect(page.querySelector("#onboarding-title")?.textContent).toBe("What should I call you?");
     expect(page.querySelector('select[name="preferredLocale"]'), "the native select came back").toBeNull();
-    const radios = [...page.querySelectorAll<HTMLButtonElement>('[role="radiogroup"] [role="radio"]')];
-    expect(radios.map((radio) => radio.textContent)).toEqual(["English", "한국어"]);
-    expect(radios.map((radio) => radio.getAttribute("aria-checked"))).toEqual(["true", "false"]);
-    await act(async () => { radios[1]!.click(); });
-    expect(radios[1]!.getAttribute("aria-checked")).toBe("true");
+    expect(page.querySelector('[role="radiogroup"]'), "the page asks the language again").toBeNull();
+    const words = () => [...page.querySelectorAll<HTMLButtonElement>(".onb-foot-line button")];
+    expect(words().map((word) => word.textContent)).toEqual(["Sign out", "한국어"]);
+    await act(async () => { words()[1]!.click(); });
     expect(page.querySelector("#onboarding-title")?.textContent, "the page did not speak the choice").toBe("뭐라고 부르면 될까요?");
-    await act(async () => { radios[1]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })); });
-    expect(radios[0]!.getAttribute("aria-checked"), "the arrows do not move the choice").toBe("true");
+    expect(words().map((word) => word.textContent)).toEqual(["로그아웃", "English"]);
+  });
+
+  it("does not ask the language again of somebody the first page just offered it", async () => {
+    window.sessionStorage.setItem("waka.onboarding.intro-before-account", "1");
+    try {
+      vi.mocked(fetchCurrentViewer).mockResolvedValue(viewer({ name: "" }));
+      const page = await render();
+      expect(page.querySelector('input[name="name"]')).not.toBeNull();
+      expect([...page.querySelectorAll(".onb-foot-line button")].map((word) => word.textContent)).toEqual(["Sign out"]);
+    } finally { window.sessionStorage.removeItem("waka.onboarding.intro-before-account"); }
   });
 });
 

@@ -126,7 +126,7 @@ export function PrincipleShare({scope,id,name,locale,onClose,onChoose}:{scope:Pr
   useEffect(()=>()=>{if(preview)URL.revokeObjectURL(preview.url);},[preview?.url]);
   const ready=Boolean(contentKey&&preview?.key===contentKey&&!renderError);
   const filenames=useMemo(()=>({download:`waka-principles-${draft?.value.format??'square'}.png`,share:'waka-principles.png'}),[draft?.value.format]);
-  const {busy,notice,setNotice,canShare,download,share}=useShareImage(ready?preview?.blob??null:null,filenames);
+  const {busy,notice,setNotice,download,share}=useShareImage(ready?preview?.blob??null:null,filenames,{fallback:'copy'});
   /* DISCARDING IS ASKED IN PLACE (the question, Cancel, Discard), never in
      a browser dialog: the one pattern for an act that cannot be undone. */
   /* THE QUESTION BELONGS TO ONE DRAFT (code review, 2026-11-09): it holds
@@ -204,9 +204,10 @@ export function PrincipleShare({scope,id,name,locale,onClose,onChoose}:{scope:Pr
       </>:null}
       </div>
       {/* THE ACT IS THE WORD "SHARE", as on a save and the week (audit SHARE-02,
-          2026-12-27); it was a white square button. Where the device cannot
-          share, "Download image" is the one act and wears the ink. */}
-      {source&&draft&&rows?<footer><span className="jar-share-actions">{canShare?<button type="button" className="jar-share-word" aria-label={say('worldShareSheet')} disabled={!ready||busy} onClick={()=>void share()}>{say('worldShare')}</button>:null}<button type="button" className={canShare?'jar-share-word jar-share-word--quiet':'jar-share-word'} disabled={!ready||busy} onClick={download}>{say('worldShareDownload')}</button></span>
+          2026-12-27); it was a white square button. The same two words on every
+          device (2026-12-28): where there is no share sheet, Share copies the
+          picture, as a save's does. It used to vanish here and not there. */}
+      {source&&draft&&rows?<footer><span className="jar-share-actions"><button type="button" className="jar-share-word" aria-label={say('worldShareSheet')} disabled={!ready||busy} onClick={()=>void share()}>{say('worldShare')}</button><button type="button" className="jar-share-word jar-share-word--quiet" disabled={!ready||busy} onClick={download}>{say('worldShareDownload')}</button></span>
         {notice?<p role="status">{say(SHARE_NOTICE_KEY[notice])}</p>:null}</footer>:null}
     </DialogSurface>
   </>;

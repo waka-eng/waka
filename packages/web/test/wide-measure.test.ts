@@ -20,11 +20,11 @@ it("names the wide measure once, at 1040", () => {
   expect([...system.matchAll(/--wide:\s*([^;]+);/g)].map((hit) => hit[1]!.trim())).toEqual(["1040px"]);
 });
 
-it("gives the saves list the wide measure at every desk width, and Trash the bar's column", () => {
+it("gives the saves list the wide measure at every desk width", () => {
   const set = [...claims.matchAll(/([^{}]*)\{[^{}]*--days-column:\s*([^;]+);/g)].map((hit) => [hit[1]!.trim().split("\n").pop()!.trim(), hit[2]!.trim()]);
   expect(set).toEqual([
     [".waka-over.waka-days-card", "var(--wide)"],
-    [".waka-over.waka-days-card:has(> .waka-days-shelf-head)", "var(--bar-width)"],
+    /* Trash took the bar's column here; it is Settings' page now, which has it (2026-12-28). */
   ]);
 });
 

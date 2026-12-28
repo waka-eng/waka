@@ -246,6 +246,7 @@ describe("what a principle stands on (the opened card, and under the question)",
     expect(field).toContain("font-weight: var(--w-read)");
     expect(home, "the second list came back").not.toMatch(/\.jar-principles-list > li/);
     expect(rule(home, ".jar-principle-actions")).toContain("justify-content: center");
-    expect(rule(home, ".jar-principle-tools")).not.toContain("margin-left: auto");
+    /* its marks are words of that row since 2026-12-28: no second group to push to an edge */
+    expect(home, "the marks' own group came back").not.toContain(".jar-principle-tools");
   });
 });

@@ -35,6 +35,9 @@
  * its own scrim closes it on a press away, as "Back to now" and Escape do,
  * without this hook. It holds nothing unsaved; a note opened from it is a
  * page again (`modal={false}`) and is not counted.
+ * Trash opened over that list (2026-12-28) makes 10 modal call sites. It is
+ * the whole window, with nothing beside it to press; its "<" and Escape go
+ * back to the list.
  *
  * That is worse than an uncovered sheet, because the file holding the rule
  * was the one place anybody auditing dismissal would look, and it reported
