@@ -1379,7 +1379,7 @@ and its trigger are left in place.
 
 ### An opened inspiration, drawn (2026-12-28)
 
-`save_drawings` (migration 0141, `lib/save-drawings.ts`), one row per
+`save_drawings` (migration 0143, `lib/save-drawings.ts`), one row per
 inspiration, written the first time the person opens it.
 
 | Column | |
