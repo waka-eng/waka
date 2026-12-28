@@ -18,7 +18,7 @@
  *     imply publishing what is on your mind.
  */
 
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull, notInArray } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -29,6 +29,7 @@ import {
   type TopOfMindEntryType,
 } from "../db/index.js";
 import { getDb } from "../lib/db.js";
+import { hiddenLiveLines } from "../lib/hidden-lines.js";
 import { personalEntryReadable, projectPersonalEntries } from "../lib/personal-output.js";
 import { normalizeSupportedLocale, type SupportedLocale } from "../lib/locales.js";
 import {
@@ -153,6 +154,8 @@ async function getPublicTopOfMind(
   db: WakaDb,
   input: { profileId: string; limit: number },
 ): Promise<PublicTopOfMind | null> {
+  /* A line home no longer says is not said here either. */
+  const hidden = (await hiddenLiveLines(db, input.profileId)).map((line) => line.id);
   const rows = await db
     .select({
       version: topOfMinds.version,
@@ -174,6 +177,7 @@ async function getPublicTopOfMind(
         eq(topOfMinds.profileId, input.profileId),
         eq(topOfMinds.status, "live"),
         isNull(topOfMindEntries.dismissedAt),
+        hidden.length ? notInArray(topOfMindEntries.id, hidden) : undefined,
         eq(profiles.type, "human"), eq(profiles.publicProfileEnabled, true), eq(profiles.publicTopOfMindEnabled, true),
         personalEntryReadable(input.profileId),
       ),

@@ -61,9 +61,15 @@ export const LINE_BAR_RULES = [
  * the old rule (code picked two saves, the writer named a pull between
  * them). Such a lead is replaced once, by the ordinary refresh: it is never
  * kept because nothing new arrived. A line the person kept, pinned or said
- * yes to is theirs and is not touched. Set to the day this shipped.
+ * yes to is theirs and is not touched.
+ *
+ * THIS MUST BE AFTER THE CODE IS LIVE IN PRODUCTION, not when it was merged:
+ * whatever the old code writes between this moment and the release would
+ * count as new and never be replaced (it was 02:30Z, production had the bar
+ * at about 03:45Z). Until this moment nothing is hidden and nothing is asked
+ * for (`hidden-lines.ts`). If the release slips past it, move it later.
  */
-export const LINE_BAR_SINCE = new Date('2026-12-28T02:30:00Z');
+export const LINE_BAR_SINCE = new Date('2026-12-28T06:00:00Z');
 /** Whether a reading last written at `writtenAt` predates the bar. */
 export const beforeLineBar = (writtenAt: Date | null, now: Date): boolean =>
   writtenAt !== null && now.getTime() >= LINE_BAR_SINCE.getTime() && writtenAt.getTime() < LINE_BAR_SINCE.getTime();

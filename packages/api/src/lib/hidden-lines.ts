@@ -1,0 +1,59 @@
+/**
+ * ═══ LINES THAT ARE STORED AND NO LONGER SAID (founder, 2026-12-28) ═══
+ *
+ * A line WAKA wrote under the old rule was still on the home screen hours
+ * after the new bar shipped, because a rewrite waited for the next ordinary
+ * refresh. Once the bar has begun (`LINE_BAR_SINCE`) such a line is not
+ * said anywhere: home, the public page, a new chat, the next questions.
+ *
+ * ONE RULE FOR EVERY READER, so none of them can disagree. A line is hidden
+ * when nobody has touched it and either
+ *   it left another language's word in its sentence (`leavesForeignWord`), or
+ *   the same words already stood in a version written before the bar, unless
+ *   the person's latest answer to those words is a yes.
+ * By its words and not by its version's date: a run that writes nothing new
+ * carries the old line into a newer version, and the line is still old.
+ *
+ * NOTHING IS DELETED. The row stays, and a line the person kept, pinned,
+ * rewrote or dismissed is theirs and is never judged here.
+ */
+import { and, eq, inArray, isNull, lt } from 'drizzle-orm';
+
+import { topOfMindEntries, topOfMinds } from '../db/index.js';
+import type { getDb } from './db.js';
+import { LINE_BAR_SINCE, leavesForeignWord } from './line-bar.js';
+import { answerLineKey, loadPersonAnswers } from './person-answers.js';
+
+type Db = Pick<ReturnType<typeof getDb>, 'select'>;
+
+export interface LineForHiding { id: string; body: string; lockedAt: Date | null; pinnedAt: Date | null; dismissedAt: Date | null }
+
+/** Every yes counts here, however long ago: a line they agreed with stays. */
+const EVER = new Date(0);
+
+/** The ids, of these lines of this profile's own reading, that are not said. */
+export async function hiddenLineIds(db: Db, profileId: string, rows: readonly LineForHiding[], now = new Date()): Promise<ReadonlySet<string>> {
+  const open = rows.filter(row => row.lockedAt === null && row.pinnedAt === null && row.dismissedAt === null);
+  const hidden = new Set(open.filter(row => leavesForeignWord(row.body)).map(row => row.id));
+  if (now.getTime() < LINE_BAR_SINCE.getTime()) return hidden;
+  const unjudged = open.filter(row => !hidden.has(row.id));
+  if (!unjudged.length) return hidden;
+  const old = new Set((await db.select({ body: topOfMindEntries.body }).from(topOfMindEntries)
+    .innerJoin(topOfMinds, eq(topOfMinds.id, topOfMindEntries.topOfMindId))
+    .where(and(eq(topOfMinds.profileId, profileId), lt(topOfMinds.createdAt, LINE_BAR_SINCE),
+      inArray(topOfMindEntries.body, unjudged.map(row => row.body))))).map(row => row.body));
+  if (!old.size) return hidden;
+  const agreed = new Set((await loadPersonAnswers(db, profileId, now, EVER)).affirmed.map(line => answerLineKey(line.body)));
+  for (const row of unjudged) if (old.has(row.body) && !agreed.has(answerLineKey(row.body))) hidden.add(row.id);
+  return hidden;
+}
+
+/** The hidden lines of the live reading, for readers that limit in SQL. */
+export async function hiddenLiveLines(db: Db, profileId: string, now = new Date()): Promise<Array<{ id: string; body: string }>> {
+  const rows = await db.select({ id: topOfMindEntries.id, body: topOfMindEntries.body, lockedAt: topOfMindEntries.lockedAt,
+    pinnedAt: topOfMindEntries.pinnedAt, dismissedAt: topOfMindEntries.dismissedAt }).from(topOfMindEntries)
+    .innerJoin(topOfMinds, eq(topOfMinds.id, topOfMindEntries.topOfMindId))
+    .where(and(eq(topOfMinds.profileId, profileId), eq(topOfMinds.status, 'live'), isNull(topOfMindEntries.dismissedAt)));
+  const hidden = await hiddenLineIds(db, profileId, rows, now);
+  return rows.filter(row => hidden.has(row.id)).map(({ id, body }) => ({ id, body }));
+}
