@@ -1400,9 +1400,9 @@
 .chat-page[data-paper] .chat-bubble .chat-attachment-photos[data-cols="1"] { width: min(100%, 320px); }
 .chat-page[data-paper] .chat-bubble .chat-attachment-photos[data-cols="1"] .chat-attachment-photo { aspect-ratio: 4 / 3; }
 .chat-page[data-paper] .chat-bubble .chat-attachment-photos[data-cols="1"] .chat-attachment-image { width: 100%; height: 100%; object-fit: contain; }
-/* The three lights stand where the answer will land; the sentence for a long
-   wait comes beside them. */
-.chat-page[data-paper] .chat-waiting { min-height: 0; margin-top: var(--sp-28); }
+/* The three lights stand where the answer will land, beside a quiet writing
+   cue so the wait reads as WAKA actively composing rather than stalled. */
+.chat-page[data-paper] .chat-waiting { min-height: 0; margin-top: var(--sp-28); animation: chat-waiting-in var(--dur) var(--ease-settle) both; }
 .chat-page[data-paper] .chat-thinking-dots { min-height: var(--sp-24); color: var(--ink); }
 .chat-page[data-paper] .chat-waiting .chat-said { display: none; }
 /* A chat still being read waits the same way: the lights, low on the page
@@ -1411,7 +1411,33 @@
   position: absolute; inset-inline: 0; bottom: calc(var(--bar-bottom) + var(--bar-height) + var(--sp-24)); box-sizing: border-box; width: 100%; max-width: calc(var(--chat-measure) + var(--sp-32));
   margin: 0 auto; padding: 0 var(--sp-16); color: var(--ink);
 }
-.chat-page[data-paper] .chat-waiting .chat-thinking { min-height: 0; margin: 0; color: var(--compose-quiet); font-size: var(--t-ui); }
+.chat-page[data-paper] .chat-waiting .chat-thinking { min-height: 0; margin: 0; gap: var(--sp-10); color: var(--compose-quiet); font-size: var(--t-ui); }
+.chat-writing-label {
+  display: inline-block;
+  font-weight: 400;
+  line-height: 1.4;
+  animation: chat-writing-in var(--dur) var(--ease-settle) both, chat-writing-breathe 2.2s var(--ease-settle) var(--dur) infinite;
+}
+@keyframes chat-waiting-in {
+  from { opacity: 0; transform: translateY(var(--sp-4)); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes chat-writing-in {
+  from { opacity: 0; transform: translateY(var(--sp-2)); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes chat-writing-breathe {
+  0%, 100% { opacity: 0.96; }
+  50% { opacity: 0.62; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-page[data-paper] .chat-waiting { animation: chat-waiting-fade var(--dur-fast) var(--ease-settle) both; }
+  .chat-writing-label { animation: chat-waiting-fade var(--dur-fast) var(--ease-settle) both; }
+}
+@keyframes chat-waiting-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
 
 /* THE FOOT: the status lines, then the one bar row on home's line. */
 .chat-page[data-paper] .chat-composer {

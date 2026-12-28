@@ -1071,3 +1071,27 @@ it('puts the mic in the send arrow\'s place on a phone until there are words, an
     delete (window as unknown as {SpeechRecognition?:unknown}).SpeechRecognition;
   }
 });
+
+it('shows a visible writing cue beside the three lights that progresses from thinking to writing to still writing',async()=>{
+  stored.generationEnabled=true;vi.mocked(listConversations).mockResolvedValue({profileId:scope.profileId,conversations:[],generationEnabled:true});
+  replyState={...replyState,phase:'pending',revision:1,requestId:replyId,messageId:'msg-write-1'};
+  await mount();
+  await type('What stands out here?');await click('Send');
+  expect(host.querySelector('.chat-waiting')?.getAttribute('data-stage')).toBe('thinking');
+  expect(host.querySelector('.chat-writing-label')?.textContent).toBe('WAKA is thinking');
+  // Switching to server phase `running` immediately shows "WAKA is writing".
+  replyState={...replyState,phase:'running',revision:1,requestId:replyId,messageId:'msg-write-1'};
+  await tick(1000);
+  expect(host.querySelector('.chat-waiting')?.getAttribute('data-stage')).toBe('writing');
+  expect(host.querySelector('.chat-writing-label')?.textContent).toBe('WAKA is writing');
+  // After the long-wait threshold it softens to "WAKA is still writing".
+  await tick(7500);
+  expect(host.querySelector('.chat-waiting')?.getAttribute('data-stage')).toBe('still_writing');
+  expect(host.querySelector('.chat-writing-label')?.textContent).toBe('WAKA is still writing');
+  // Once the reply arrives, the waiting indicator clears completely.
+  stored.messages.push({id:'reply-write-1',position:2,role:'assistant',content:'One clear thread keeps coming back.',createdAt:'2026-08-22T01:00:05.000Z',followUpQuestion:null,memoryChanged:false,replyRequestId:replyId,citations:[]});
+  stored.revision=2;replyState={...replyState,phase:'ready',revision:2,requestId:replyId};
+  await tick(2000);
+  expect(host.querySelector('.chat-waiting')).toBeNull();
+  expect(host.querySelector('.chat-writing-label')).toBeNull();
+});
