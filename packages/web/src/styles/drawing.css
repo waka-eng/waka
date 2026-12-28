@@ -42,8 +42,9 @@ button.waka-drawing-thing:focus-visible, .waka-drawing-ask:focus-visible { outli
 .waka-drawing-end { position: absolute; color: var(--ink-label); font-size: 12.5px; line-height: 17px; text-align: center; white-space: nowrap; }
 
 .waka-drawing-says { max-width: 34ch; color: var(--moon-ink); font-size: var(--t-page-body); line-height: 1.5; text-align: center; text-wrap: balance; }
-.waka-drawing-ask { max-width: 36ch; min-height: var(--sp-44); margin: calc(-1 * var(--sp-8)) 0 0; padding: var(--sp-8) var(--sp-12); border: 0; border-radius: var(--r-pill); background: none; color: color-mix(in srgb, var(--moon-ink) 82%, transparent); font: inherit; font-size: var(--t-ui); line-height: 1.45; text-align: center; text-wrap: balance; }
-button.waka-drawing-ask { cursor: pointer; }
+.waka-drawing-ask { max-width: 36ch; margin: 0; color: var(--ink-soft); font-size: var(--t-ui); line-height: 1.5; text-align: center; text-wrap: balance; }
+/* Pressable, it is the outline every next question stands in (`--ask-ring`). */
+button.waka-drawing-ask { box-sizing: border-box; min-height: var(--sp-44); padding: var(--ask-pad); border: 0; border-radius: var(--save-card-r); background: none; box-shadow: var(--ask-ring); color: var(--ink); font-family: inherit; cursor: pointer; }
 
 /* IT DRAWS ITSELF ONCE, in the order it should be thought: about a second and
    a half in all, one easing, then it stands. */

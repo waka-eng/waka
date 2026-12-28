@@ -22,14 +22,14 @@ export interface DrawingRead { /** Something may still come: nothing is put unde
  * drawing, which is often; waiting for the next opening every time kept it
  * from the one moment it is for.
  */
-export function useSaveDrawing(id: string, on: boolean): DrawingRead {
+export function useSaveDrawing(id: string, on: boolean, stands = true): DrawingRead {
   const [read, setRead] = useState<{ id: string } & DrawingRead>({ id, coming: on, drawing: null });
-  const begun = useRef(false);
+  const begun = useRef(false), page = useRef(stands); page.current = stands;
   useEffect(() => {
     if (!on) return;
     begun.current = false;
     let shown = false;
-    const controller = new AbortController(), { signal } = controller, begin = () => { begun.current = true; };
+    const controller = new AbortController(), { signal } = controller, /* A touch while the page is still coming is on nothing yet. */ begin = () => { if (page.current) begun.current = true; };
     for (const kind of ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const) window.addEventListener(kind, begin, { capture: true, passive: true, signal });
     void (async () => {
       let look = await openSaveDrawing(id, signal).catch(() => null);
