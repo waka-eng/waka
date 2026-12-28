@@ -38,7 +38,14 @@ the five-person test" rows of `privacy-security-compliance.md`.
        week line**, and steps 7 and 10 below cannot happen.
 8. [ ] On `waka.im`, new accounts must be open (`WAKA_SIGNUP_ADMISSION_PRODUCTION`
        is `off`; anything else, or nothing, refuses every new person).
-9. [ ] Make the five paper sheets on the morning of the 11th
+9. [ ] **Decide the hourly limit before the day.** One person's hour of WAKA's work
+       is spent by about ten saves (60 jobs; a save now starts six or seven), so
+       after step 4 below the last pictures may go unread and the talk in step 6
+       may wait up to an hour. 160 would cover twenty saves and twenty messages.
+       It allows more model spending by every account, and an account in no
+       cohort has no dollar ceiling, so it is yours to allow. If it stays at 60,
+       the runner does step 6 before step 4.
+10. [ ] Make the five paper sheets on the morning of the 11th
        (`pick-of-three.md`): it needs the database, so the runner cannot.
 
 ## 2. The week before (runner)
@@ -136,6 +143,7 @@ own, write it down.
 | They cannot sign in | Google, in Safari or Chrome. Do not make a password account to save time. |
 | "저장됐는지 확인하지 못했어요." stays with the network on | Press 다시 시도 once. **While one save waits, the next cannot be written.** If it stays, write it down as a possible lost save, take a photo of the screen with their yes, and call the operator. |
 | A few of the ten did not come in | It says so above the bar. Choose only the missing ones again. An hour takes twenty pictures a person. |
+| A chat reply does not come after the ten pictures | Their hour is spent (section 1, item 9). Nothing is lost. Go on, and write "waited". |
 | WAKA says nothing for two minutes | Write "no line" and go on. The save is kept. Two people in a row: call the operator. |
 | Anything of one person's is on another's phone | **Stop the day. All phones down.** Call the person named in section 1, and the operator, who turns the cohort off and deploys. Touch nothing else. |
 | Someone wants to stop | "네, 그만하셔도 돼요." 설정 → 계정 → 계정 삭제 takes everything. Do not ask why. Cross out their row. |

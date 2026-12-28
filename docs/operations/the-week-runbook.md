@@ -131,8 +131,8 @@ per finished request, so a worker that dies midway is not counted. The ceilings
 cover members of a cohort while `WAKA_COHORTS` is on; an account in no cohort
 has no dollar ceiling, only the hourly limits.
 
-**One person's hour.** About twenty saves and twenty chat messages an hour are
-answered as they come (`MODEL_BUDGET_JOBS_PER_ACCOUNT`). Past that everything is
+**One person's hour.** About ten saves an hour are answered as they come
+(`MODEL_BUDGET_JOBS_PER_ACCOUNT`, 60 jobs; a save starts six or seven). Past that everything is
 kept, and what WAKA says about it, chat replies too, waits until the hour frees.
 Nothing on the phone says so.
 
