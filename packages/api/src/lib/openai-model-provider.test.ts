@@ -144,13 +144,13 @@ it('provides the reading candidate judge and review on both OpenAI and Anthropic
 });
 
 const claudeTier = (name: string) =>
-  ['synthesis', 'hunch'].includes(name) ? 'claude-opus-5-5' :
-  ['publication review', 'reading judge', 'principles', 'grounding'].includes(name) ? 'claude-sonnet-5-5' :
+  ['synthesis', 'hunch'].includes(name) ? 'claude-opus-5-6' :
+  ['publication review', 'reading judge', 'principles', 'grounding'].includes(name) ? 'claude-sonnet-5-6' :
   'claude-haiku-5-5';
 
 it.each(cases)('uses the same %s prompt, parser, and 3-tier Opus/Sonnet/Haiku split in the direct Claude transport',async(name,invoke,payload,nativeModel='gpt-6.1-terra',cap=8192)=>{
   const claudeModel = claudeTier(name);
-  const claudeThinking = claudeModel === 'claude-sonnet-5-5' ? {type:'between_tools'} : {type:'adaptive'};
+  const claudeThinking = {type:'adaptive'};
   fetchMock.mockResolvedValueOnce(response(payload,nativeModel));
   const baseline = await invoke(createOpenAiModelProvider());
   fetchMock.mockResolvedValueOnce(Response.json({
