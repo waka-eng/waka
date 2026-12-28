@@ -69,6 +69,20 @@ function boundsFor(kind: ConversationReplyResult['kind'], detail: boolean): Boun
     : { sentences: REPLY_LIMITS.sentences, words: REPLY_LIMITS.words, hangul: REPLY_LIMITS.hangul };
 }
 const over = (text: string, bounds: Bounds) => { const size = replyLength(text); return size.sentences > bounds.sentences || size.words > bounds.words || size.hangul > bounds.hangul; };
+/* RAISING THEM (founder, 2026-12-28): a friend says "저장한", not "저장하신".
+   Mended in code: asking again would double the wait for one ending. */
+const RAISED: ReadonlyArray<[RegExp, string]> = [[/하고 계(?:세요|셔요|시네요|신가 봐요)/gu, '하고 있어요'], [/고 계(?:세요|셔요|시네요)/gu, '고 있어요'], [/고 계신/gu, '고 있는'],
+  [/하셨/gu, '했'], [/(저장|기록|생각|말|메모)하신/gu, '$1한'], [/적으신/gu, '적은'], [/남기신/gu, '남긴'], [/쓰신/gu, '쓴'], [/하시는/gu, '하는'], [/하시네요/gu, '하네요']];
+/* Someone else may be raised, and quoted words are left as they are. */
+const OTHERS = /님|부모|어머니|아버지|할머니|할아버지/u;
+export function plainAddress(text: string): string {
+  if (OTHERS.test(text)) return text;
+  const plain = (part: string) => RAISED.reduce((said, [raised, to]) => said.replace(raised, to), part)
+    .replace(/([가-힣])으셨/gu, (_, before: string) => before + ([0, 8].includes(Math.floor((before.charCodeAt(0) - 0xac00) % 588 / 28)) ? '았' : '었'));
+  let out = '', at = 0;
+  for (const quote of text.matchAll(QUOTED)) { out += plain(text.slice(at, quote.index)) + quote[0]; at = quote.index + quote[0].length; }
+  return out + plain(text.slice(at));
+}
 const whole = (reply: Pick<ConversationReplyResult, 'answer' | 'followUpQuestion'>) => reply.followUpQuestion ? `${reply.answer} ${reply.followUpQuestion}` : reply.answer;
 
 /** What a reply may quote: every source it was shown, and what the person wrote in this chat. */
@@ -94,7 +108,7 @@ const citationHolds = (citation: { sourceNumber: number; quote: string }, input:
  */
 export function judgeConversationReply(result: ConversationReplyResult, input: ConversationReplyInput): { reply: ConversationReplyResult; problems: ReplyProblem[] } {
   const detail = replyAsksForDetail(input.history.at(-1)?.content ?? ''), kind = result.kind === 'decline' ? 'decline' as const : 'reply' as const;
-  const reply: ConversationReplyResult = { kind, answer: tidyReplyText(result.answer, detail), followUpQuestion: result.followUpQuestion ? tidyReplyText(result.followUpQuestion) : null,
+  const reply: ConversationReplyResult = { kind, answer: plainAddress(tidyReplyText(result.answer, detail)), followUpQuestion: result.followUpQuestion ? plainAddress(tidyReplyText(result.followUpQuestion)) : null,
     citations: kind === 'decline' ? [] : result.citations, ...(result.nextAsks?.length ? { nextAsks: result.nextAsks } : {}) };
   const problems: ReplyProblem[] = [], text = whole(reply);
   if (over(text, boundsFor(kind, detail))) problems.push('long');
@@ -147,6 +161,20 @@ export function settleConversationReply(result: ConversationReplyResult, input: 
   const seen = new Set<number>();
   const citations = judged.reply.citations.filter(citation => citationHolds(citation, input) && !seen.has(citation.sourceNumber) && Boolean(seen.add(citation.sourceNumber))).slice(0, REPLY_LIMITS.citations);
   return { kind: judged.reply.kind, answer: answer.trim(), followUpQuestion, citations };
+}
+
+/** What cutting in code mends, so nobody waits for the whole reply to be written again. */
+const CUT_IN_CODE: readonly ReplyProblem[] = ['long', 'quote', 'citation', 'two_questions'];
+/**
+ * The reply mended at once, or null when only writing it again would help
+ * (founder, 2026-12-28: "답변 속도도 너무너무너무 느리고"). Null too when the
+ * cut would leave under half of it, or nothing of theirs under it.
+ */
+export function mendAtOnce(result: ConversationReplyResult, problems: readonly ReplyProblem[], input: ConversationReplyInput): ConversationReplyResult | null {
+  if (!problems.length || problems.some(problem => !CUT_IN_CODE.includes(problem))) return null;
+  const settled = settleConversationReply(result, input);
+  if (!settled || settled.answer.length * 2 < tidyReplyText(result.answer).length || judgeConversationReply(settled, input).problems.length) return null;
+  return settled;
 }
 
 /* ═══ THE OPENING QUESTION ═══════════════════════════════════════════════ */

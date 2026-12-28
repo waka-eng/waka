@@ -87,9 +87,9 @@ it('keeps queue kind fairness and existing 60-start accounting with a model2 bac
  const [chat]=await t.sql`INSERT INTO background_jobs(profile_id,type,payload) VALUES(${f.profileId},'generate_conversation_reply','{}'::jsonb) RETURNING id`;
  const seen:string[]=[];let delayMs=0;
  const run=await drainBackgroundJobs({limit:2,processor:async job=>{seen.push(job.type);if(job.type==='index_embedding'){const started=performance.now();await new Promise(r=>setTimeout(r,40));delayMs+=performance.now()-started;}}});
- expect(run.claimed).toBe(2);expect(seen).toEqual(['index_embedding','generate_conversation_reply']);expect(await t.sql`SELECT id FROM background_jobs WHERE id=${chat.id} AND status='succeeded'`).toHaveLength(1);expect(delayMs).toBeGreaterThanOrEqual(35);
+ expect(run.claimed).toBe(2);/* A waiting reply is first since 2026-12-28; the backlog still gets its turn. */expect(seen).toEqual(['generate_conversation_reply','index_embedding']);expect(await t.sql`SELECT id FROM background_jobs WHERE id=${chat.id} AND status='succeeded'`).toHaveLength(1);expect(delayMs).toBeGreaterThanOrEqual(35);
  // Controlled delay is a per-job sensitivity sample, not a cloud forecast.
- console.info('[embedding-fairness-fixture]',JSON.stringify({indexBacklog:100,chatClaimPosition:2,precedingIndexSlots:1,controlledDelayMs:Math.round(delayMs)}));
+ console.info('[embedding-fairness-fixture]',JSON.stringify({indexBacklog:100,chatClaimPosition:1,precedingIndexSlots:0,controlledDelayMs:Math.round(delayMs)}));
  // Conversation/review jobs meter actual dispatch in their own durable
  // reservation, not this cheap synthetic processor. The source claim is1.
  expect((await postgresBackgroundJobStore.usageForAccount(f.accountId,new Date(Date.now()-3600000))).startedInWindow).toBe(1);

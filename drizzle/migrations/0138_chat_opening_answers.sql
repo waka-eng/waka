@@ -1,0 +1,1 @@
+ALTER TABLE "chat_openings" ADD COLUMN "answers" jsonb;

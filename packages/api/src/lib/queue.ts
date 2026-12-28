@@ -2082,9 +2082,10 @@ function rankedRunnableJobs(nowIso: string,overdueBeforeIso?:string) {
       candidate.id,
       candidate.profile_id,
       (candidate.status = 'running'::background_job_status) AS reclaimed,
-      -- 2: a save's reaction someone is watching for; 1: a new account's
-      -- first read; 0: everything else. A reaction still comes first.
-      (CASE WHEN candidate.type = 'react_to_save'::background_job_type
+      -- 3: a chat reply someone is waiting on; 2: a save's reaction someone
+      -- is watching for; 1: a new account's first read; 0: everything else.
+      (CASE WHEN ${waitedReply(sql`candidate`, nowIso)} THEN 3
+      WHEN candidate.type = 'react_to_save'::background_job_type
         AND GREATEST(candidate.created_at, candidate.run_after) > ${nowIso}::timestamptz - (${SAVE_REACTION_FRESH_SECONDS} || ' seconds')::interval THEN 2
       WHEN (candidate.type IN ('enrich_attachment'::background_job_type, 'derive_signals'::background_job_type, 'refresh_top_of_mind'::background_job_type)
         AND GREATEST(candidate.created_at, candidate.run_after) > ${nowIso}::timestamptz - (${FIRST_READ_FRESH_SECONDS} || ' seconds')::interval
@@ -2111,6 +2112,17 @@ function rankedRunnableJobs(nowIso: string,overdueBeforeIso?:string) {
   `;
 }
 
+/** A PERSON WAITING ON A REPLY WAITS BEHIND NOTHING (founder, 2026-12-28: "답변
+    속도도 너무너무너무 느리고"). It took its turn behind every derivation and
+    refresh a save sets off. Twenty replies an hour per account (chat's own
+    limit), so it starves nothing. Past this many seconds it is any other job. */
+const WAITED_REPLY_FRESH_SECONDS = 120;
+/** Beyond HOSTED_LIVE_CLAIM_LIMIT, for replies alone: four slow reads of
+    saves never hold every seat while someone looks at the lights. */
+const WAITED_REPLY_CLAIMS = 2;
+const waitedReply = (job: SQL, nowIso: string) => sql`(${job}.type = 'generate_conversation_reply'::background_job_type
+  AND GREATEST(${job}.created_at, ${job}.run_after) > ${nowIso}::timestamptz - (${WAITED_REPLY_FRESH_SECONDS} || ' seconds')::interval)`;
+
 /** A save's reaction jumps the queue only while someone may be watching for
     it; after that it takes its turn like any other job. */
 const SAVE_REACTION_FRESH_SECONDS = 60;
@@ -2134,7 +2146,7 @@ const FIRST_READ_MAX_SAVES = 6;
 export const SAVE_REACTION_STALE_MS = 10 * 60 * 1000;
 
 /** The same order the claim takes rows in: a fresh job someone is watching for
-    first (a save's reaction, or a new account's first read), then longest-unserved kind (never-served first of all), then
+    first (a chat's reply, a save's reaction, or a new account's first read), then longest-unserved kind (never-served first of all), then
     oldest due, then oldest made.
 
     WATCHED FOR: a save's reaction (founder, 2026-11-28). The bubble looks
@@ -2330,12 +2342,11 @@ async function claimNextBackgroundJob(now = new Date(), overdueBefore?: Date, ca
       FOR UPDATE OF locked SKIP LOCKED
     )
     AND ${runnableBackgroundJobPredicate(nowIso,overdueBefore?.toISOString(),'job')}
-    ${hosted ? sql`AND NOT EXISTS (
-      SELECT 1 FROM background_jobs live
+    ${hosted ? sql`AND (
+      SELECT count(*) FROM background_jobs live
       WHERE live.status = 'running'::background_job_status
         AND live.locked_at >= ${nowIso}::timestamptz - (${STALE_LOCK_SECONDS} || ' seconds')::interval
-      OFFSET ${HOSTED_LIVE_CLAIM_LIMIT - 1} LIMIT 1
-    )` : sql``}
+    ) < ${HOSTED_LIVE_CLAIM_LIMIT}::int + CASE WHEN ${waitedReply(sql`job`, nowIso)} THEN ${WAITED_REPLY_CLAIMS}::int ELSE 0 END` : sql``}
     RETURNING
       job.id,
       job.profile_id AS "profileId",

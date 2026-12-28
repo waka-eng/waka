@@ -334,7 +334,7 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
         question: ask?.question ?? null, options: ask?.options ?? [], readings, askWithheld: withheld, why, stance })
       .onConflictDoNothing().returning({ id: saveReactions.inspirationId });
     if (written.length && next) await tx.insert(chatOpenings).values({ profileId: input.profileId, subjectHash: openingSubjectHash('inspiration', input.inspirationId, ''), line, asks: next, inspirationId: input.inspirationId, otherInspirationId: cites[0] ?? null })
-      .onConflictDoUpdate({ target: [chatOpenings.profileId, chatOpenings.subjectHash], set: { line, asks: next, otherInspirationId: cites[0] ?? null } });
+      .onConflictDoUpdate({ target: [chatOpenings.profileId, chatOpenings.subjectHash], set: { line, asks: next, answers: null, otherInspirationId: cites[0] ?? null } });
     return written.length ? 'written' : 'skipped';
   });
 }

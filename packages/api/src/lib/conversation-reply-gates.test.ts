@@ -8,7 +8,7 @@
  * sentences; from a line, WAKA opens with ONE sharp question.
  */
 import {describe,expect,it} from 'vitest';
-import {REPLY_LIMITS,gateConversationOpener,judgeConversationReply,openerRepairLines,replyAsksForDetail,replyLength,replyRepairLines,settleConversationReply,tidyReplyText,unsupportedQuotes} from './conversation-reply-gates.js';
+import {REPLY_LIMITS,gateConversationOpener,judgeConversationReply,mendAtOnce,openerRepairLines,plainAddress,replyAsksForDetail,replyLength,replyRepairLines,settleConversationReply,tidyReplyText,unsupportedQuotes} from './conversation-reply-gates.js';
 import type {ConversationOpenerInput,ConversationReplyInput} from './model-provider.js';
 
 const input:ConversationReplyInput={preferredLocale:'en-US',groundingExpected:true,
@@ -143,5 +143,23 @@ describe('the opening question gate',()=>{
   });
   it('says each broken rule in a sentence when asking again',()=>{
     expect(openerRepairLines(['yes_no','no_detail'])).toHaveLength(2);
+  });
+});
+
+/* Founder, 2026-12-28: "대화 수준도 너무 이상해..ㅋㅋ"; "답변 속도도 너무너무너무 느리고". */
+describe('what code mends so nobody waits for it',()=>{
+  it('speaks to them as a friend: never raised, and nobody else lowered',()=>{
+    expect(plainAddress('지난주에 저장하신 글이 있어요. 매일 읽고 계세요.')).toBe('지난주에 저장한 글이 있어요. 매일 읽고 있어요.');
+    expect(plainAddress('적으신 말을 고르셨고, 찾으셨어요.')).toBe('적은 말을 고르셨고, 찾았어요.');
+    expect(plainAddress('“어디 계세요”라고 저장하셨어요.')).toBe('“어디 계세요”라고 저장했어요.');
+    expect(plainAddress('선생님이 하신 말이에요. 할머니가 계세요.')).toBe('선생님이 하신 말이에요. 할머니가 계세요.');
+  });
+  it('cuts a long reply at once, and asks again when a cut would leave too little or nothing of theirs',()=>{
+    const long={...good,followUpQuestion:null,answer:'You saved “Ship before it feels ready”. Send it today. Dana can read it tonight. Then fix one thing.'};
+    const judged=judgeConversationReply(long,input);expect(judged.problems).toEqual(['long']);
+    expect(mendAtOnce(judged.reply,judged.problems,input)!.answer).toBe('You saved “Ship before it feels ready”. Send it today. Dana can read it tonight.');
+    expect(mendAtOnce({...good,citations:[]},['ungrounded'],input)).toBeNull();
+    const invented={...good,answer:'Yes. You saved “done is better than perfect”, and you are polishing it all over again today.'};
+    expect(mendAtOnce(invented,['quote'],input)).toBeNull();
   });
 });
