@@ -2251,6 +2251,16 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 }
 :is(.waka-over-status, .chat-notice) > button + button { margin-inline-start: var(--sp-12); }
 .waka-over-status[role="alert"] { text-align: start; }
+/* A PAGE THAT COULD NOT LOAD HAS NOTHING ELSE ON IT (2026-12-28): its one
+   sentence was a small grey line in the top corner, while an empty page
+   spoke from the middle. Both speak from the middle now, the step under the
+   sentence; a trouble beside a list keeps its line at the edge. */
+.waka-over-status.waka-over-empty[role="alert"] { text-align: center; color: var(--ink-soft); font-size: var(--t-body); }
+/* Principles' column is as tall as what it holds, so its line takes the
+   page's own height to stand on the same middle. */
+.waka-over--principles > .waka-over-status.waka-over-empty[role="alert"] {
+  display: grid; align-content: center; min-height: calc(100dvh - var(--bar-bottom) - var(--bar-height) - var(--sp-56));
+}
 /* "Close in meaning": the line between the saves the words found and the
    ones near the query in meaning, set apart from both by air. */
 .waka-search-meaning { margin: var(--sp-24) 0 var(--sp-8); }
@@ -2769,12 +2779,12 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 /* The statement button fills the available space inside the card. */
 .waka-held-open {
   flex: 1 1 auto;
-  display: block;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-10);
   width: 100%;
   padding: 0;
   border: 0;
   background: transparent;
-  text-align: left;
+  text-align: center;
   cursor: pointer;
 }
 
@@ -8232,11 +8242,12 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   /* A pressed day lands just under the pin (the scroller's padding); its
      date is held under the pin while its day is on screen, as on a desk. */
   /* A DAY IS ONE LINE (2026-12-26): MEASURED at 390, "25일 (금)" is 55px and
-     broke in two in the 52px column while "17일 (목)" beside it did not. */
-  .waka-days-day { grid-template-columns: var(--sp-56) 18px minmax(0, 1fr); padding-bottom: var(--sp-26); scroll-margin-top: var(--sp-8); }
+     broke in two in the 52px column while "17일 (목)" beside it did not. "Yesterday" is 57px and ran into its
+     dot (2026-12-28), so the column is one step wider. */
+  .waka-days-day { grid-template-columns: 62px 18px minmax(0, 1fr); padding-bottom: var(--sp-26); scroll-margin-top: var(--sp-8); }
   .waka-days-date { padding-top: var(--sp-2); font-size: var(--t-ui); white-space: nowrap; }
   .waka-days-knot { top: calc(env(safe-area-inset-top) + var(--days-top-h, 0px) + var(--sp-6)); margin-top: var(--sp-6); }
-  .waka-days-day:not(:last-child)::before { left: 65px; --thread-light: var(--sp-10); }
+  .waka-days-day:not(:last-child)::before { left: 71px; --thread-light: var(--sp-10); }
   .waka-days-saves { gap: var(--sp-18); padding-left: var(--sp-14); }
   .waka-days-card .waka-list-row.waka-days-save, .waka-days-saves > li > .waka-list-row.waka-days-save--picture { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: var(--sp-10); width: auto; }
   /* a phone's row of pictures scrolls sideways, so it holds them all */
@@ -8472,6 +8483,13 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   /* 2026-12-27: never taller than 45% of the window, the height it had on
      the page it was written on (it was 100dvh less 20rem: 580px of 900). */
   .waka-note-picture .waka-note-picture-open { width: min(100%, calc(max(12rem, 45dvh) * var(--pic-ratio, 1))); }
+}
+/* and on a phone, where the picture is what was saved, as tall as the page
+   being written lets it stand. MEASURED (Playwright, 2026-12-28, 390x844):
+   a tall screenshot stood 176x380 under the 45% above, too small to read,
+   and stands 265x574 at 68%, clear of the bar. */
+@media (max-width: 899px) and (min-height: 560px) {
+  .waka-note-picture .waka-note-picture-open { width: min(100%, calc(68dvh * var(--pic-ratio, 1))); }
 }
 
 /* "THE WORDS I READ" in the words' column, at body size (see `.waka-note-read`). */
@@ -9187,7 +9205,10 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .jar-seek.jar-inspiration-composer .waka-compose-page .jar-tile .jar-tile-x { opacity: 0.8; }
   .jar-seek.jar-inspiration-composer .waka-compose-pictures[data-count="3"] .jar-tile,
   .jar-seek.jar-inspiration-composer .waka-compose-pictures[data-count="2"] .jar-tile { height: calc(var(--sp-96) + var(--sp-56) - var(--sp-2)); }
-  .jar-seek.jar-inspiration-composer .waka-compose-lead .jar-tile img { max-height: 45vh; }
+  /* ON A PHONE THE PICTURE IS WHAT WAS SAVED (2026-12-28): 45% of the window
+     left a screenshot at 176px of a 346px column, too small to read. */
+  .jar-seek.jar-inspiration-composer .waka-compose-lead .jar-tile img,
+  .jar-seek.jar-inspiration-composer .waka-compose-pictures[data-count="1"] .jar-tile img { max-height: 68dvh; }
   .jar-seek.jar-inspiration-composer .waka-compose-pictures.waka-compose-pictures--lead[data-count="2"] .jar-tile { height: min(32vh, 16rem); }
 }
 /* MEASURED (Playwright, touch, 2026-11-30, at 360x780 and 390x844): Photos,
@@ -9466,7 +9487,14 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    WAY IN: the statement's button reaches the card's edge (its `::after`),
    so the hand the pointer shows and the light the card takes say the same
    thing, and a press on the card's air is not lost (Law 1). */
-.waka-held-open { position: static; text-align: center; }
+.waka-held-open { position: static; }
+/* THE CARD SAYS IT OPENS (2026-12-28, Law 1): the same small mark every row
+   that leads on wears, under the statement because the statement is centred.
+   Nothing on the card said a press did anything. (`::after` is the press.) */
+.waka-held-open::before {
+  content: ""; order: 1; flex: none; width: 6px; height: 6px; transform: rotate(45deg);
+  border: solid color-mix(in srgb, var(--ink) 45%, transparent); border-width: 0 1.5px 1.5px 0;
+}
 .waka-held-open::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 .waka-held-card { border-radius: var(--r-surface-plump); }
 .waka-held-open:focus-visible::after { box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 55%, transparent); border-radius: var(--r-surface-plump); }

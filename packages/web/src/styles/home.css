@@ -1230,6 +1230,7 @@
 .jar-principle-verdict {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: var(--sp-16);
   margin-top: var(--sp-6);
   color: var(--jar-faint);

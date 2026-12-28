@@ -193,6 +193,15 @@ other engines here drew it dim, so why is not known, only that the page no
 longer depends on it. Replaced: that wording, and the browser placeholder.
 Held by `test/compose-page.test.tsx`.
 
+2026-12-28, the third look, of a principle's card: the whole card opens and
+nothing on it said so. It wears the small mark every row that leads on wears.
+Same day, of home's bubble: *"speech bubble 누르면 이게 보이고 길게 누르면 이게
+보인다는건 전혀 유저가 모를 듯ㅋㅋ"*. In the same round: the principle share's
+"수정" and "꾸미기" are one fold, its words first; a new note and an opened one
+say their moment in one form; a picture's centred words are evened as the
+page's are. Held by `test/page-trouble.test.ts`, `test/principle-share.test.tsx`
+and `test/principle-artifact.test.ts`.
+
 ## Law 2 — Every surface you can enter has a visible way out, and it costs one press
 
 > *"after I click on it, I feel like I'm lost how to go back to the previous screen"*
@@ -405,6 +414,19 @@ the saves do (they were 22 in). REPLACED: "when it is stands 48px under the top"
 the past chats kept a bare mark, across from the round new-chat door on the
 same line. It is the round door there too. Held by
 `test/past-chats-desktop.test.tsx`.
+
+2026-12-28, the same walk: one page, two places for its one sentence. An
+empty page spoke from the middle; a page that could not load put a small grey
+line in its top corner. REPLACED, under the standing permission of
+2026-12-26: "a trouble stands where the list would have begun" (2026-12-26)
+now holds only beside a list; with nothing else on the page, the trouble
+stands in the middle with Try again under it (saves, past chats, Principles).
+And one picture, two sizes: a screenshot opened at 45% of a phone's height,
+176px wide in a 346px column. On a phone it may take 68% of the height, in
+the page being written and in the opened save alike; a desk is unchanged.
+The words under a contested principle wear the voice of every other line
+under a principle. Held by `test/page-trouble.test.ts`. Where else to look:
+two date forms for one save; the principle share's two folds.
 
 ## Law 4 — Don't print what the person can already see or already knows
 
@@ -1020,6 +1042,24 @@ four quiet words at the foot. Six layouts were drawn at both widths first.
 "Settings is one list of rows" (2026-12-26); "Developer is a row of the
 list" (SET-08, 2026-12-27); the name, address and language as fields of
 Account (2026-12-26).
+
+2026-12-28, the same walk: with two field errors showing, sign-up's own
+button ran off a 390x844 screen under 290px of empty sky. Opening the form is
+the person's move, so on a phone the creature rises and the form fits, the
+legal words untouched. Held by `test/page-trouble.test.ts`.
+
+2026-12-28, of sign-up with its errors showing: *"조잡하고 못생겼는데?"*. The
+fix above only made it fit. The page held two ways in at once (Google and its
+explanation over an email form), and a sentence under each field cut the one
+card in half. Now one way in at a time: choosing email puts the others away
+and the quiet line's "뒤로" brings them back; one thing to fix at a time, in
+air already kept for it, the cursor in the field it is about; the fields are
+two pebbles like the button. Sign-in and "Want me to remember this?" are the
+same page and changed with it. What Google hands over is said wherever Google
+can be pressed, unchanged. REPLACED: "email and password: one card of two
+rows" (2026-12-25), "접기" (2026-12-26). **A page asks for one thing. Making a
+crowded page fit is not fixing it.** Held by `test/walk-three.test.tsx` and
+`test/page-trouble.test.ts`.
 
 ## Law 5 — The product is one material, and every surface wears it
 
@@ -2715,6 +2755,14 @@ arriving share, the review card's reader.
 
 The empty saves list and the empty chats list said only that nothing was
 there. Each now has its one step (2026-12-28): save one, start a chat.
+
+2026-12-28, four more lines held to it. After a share landed, WAKA asked why
+it stuck; it now says what saving it will do. "Which principles are guiding
+you lately?" asked the person to remember their own list; it says one of
+theirs and asks if they are choosing that way. "No principle is clear yet"
+and "Nothing new yet" ended there; each now names the one thing that helps.
+Held by `test/claim-correction.test.tsx`, `test/share-lands-in-notepad.test.tsx`
+and `test/principle-read.test.tsx`.
 
 ## How to use this
 

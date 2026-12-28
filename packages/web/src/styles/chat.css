@@ -1650,8 +1650,8 @@
    caption tucked under the title. */
 .waka-over--chats > .chat-bar.chat-list-bar { margin-top: auto; }
 .waka-over--chats > .waka-over-status { margin: auto 0 0; padding: 0 var(--sp-16); text-align: center; color: var(--ink-soft); font-size: var(--t-body); }
-/* A trouble is not an empty list: it stands where the list would have begun (`.waka-over-status` in claims.css). */
-.waka-over--chats > .waka-over-status[role="alert"] { margin: var(--sp-24) 0 0; padding: 0; text-align: start; color: var(--muted); font-size: var(--t-ui); }
+/* A trouble beside a list stands where the list begins (`.waka-over-status` in claims.css); one with nothing else on the page stands as the empty list does. */
+.waka-over--chats > .waka-over-status[role="alert"]:not(.waka-over-empty) { margin: var(--sp-24) 0 0; padding: 0; text-align: start; color: var(--muted); font-size: var(--t-ui); }
 /* ═══ THE PILL IS CENTRED, NOT THE ROW (design audit, 2026-12-06, P0-2) ═══
    Measured: with Back in the row's flow, the pill's centre stood 22px right
    of the creature's on a phone, and the right gutter was empty while the

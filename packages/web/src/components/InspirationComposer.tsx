@@ -38,7 +38,7 @@ import { useNativeBack } from './SurfaceHeader';
 import { BackChevron } from './BackChevron';
 import { ComposeBlocks, type ComposeActions, type SlashChoice } from './ComposeBlocks';
 import { linkLineUrl, type Placement } from '../lib/compose-blocks';
-import { pageDay } from '../lib/words';
+import { noteStamp } from '../lib/words';
 import { NoteBar, NoteBarAttach } from './NoteBar';
 import { ListeningView } from './ListeningView';
 import type { Dictation } from '../lib/use-dictation';
@@ -659,9 +659,9 @@ export function InspirationComposer(props: {
       event.preventDefault(); last.focus(); last.setSelectionRange(last.value.length, last.value.length);
     }}>
     {props.cohort ? <div className="waka-compose-top">
-      <p className="waka-compose-day">{owner(pageDay(when.current, props.locale))}</p>
+      <p className="waka-compose-day">{owner(noteStamp(when.current, Date.now(), props.locale))}</p>
       <button type="button" className="waka-compose-cohort" data-act="in-cohort" aria-pressed={props.cohort.on} disabled={blocked} onClick={props.cohort.onToggle}>{say('weekInCohort')}</button>
-    </div> : <p className="waka-compose-day">{owner(pageDay(when.current, props.locale))}</p>}
+    </div> : <p className="waka-compose-day">{owner(noteStamp(when.current, Date.now(), props.locale))}</p>}
     {/* A share from another app (F5) still offers its two acts. */}
     {props.arrival && !props.media.some(item => item.type === 'image') ? <div className="waka-note-arrival">
       <button type="button" className="waka-note-arrival-act" onClick={() => [...(bodyRef.current?.querySelectorAll<HTMLTextAreaElement>('.waka-compose-field') ?? [])].pop()?.focus()}>{say('worldShareAddNote')}</button>

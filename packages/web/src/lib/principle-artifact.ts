@@ -96,6 +96,24 @@ export function wrapArtifactText(text:string,maxWidth:number,measure:(value:stri
   return lines;
 }
 
+/** THE SAME LINES, EVENED (2026-12-28). A card's words are centred, and a
+ * full first line over one leftover word ("…남는 길을 / 골라요") looks like a
+ * mistake; the page evens its centred lines (`text-wrap: balance`) and the
+ * picture did not. The narrowest width that needs no more lines. */
+export function balanceArtifactText(text:string,maxWidth:number,measure:(value:string)=>number):string[]{
+  const widest=wrapArtifactText(text,maxWidth,measure);
+  if(widest.length<2)return widest;
+  let low=maxWidth/2,high=maxWidth,best=widest;
+  for(let step=0;step<8;step+=1){
+    const middle=(low+high)/2;
+    /* never evened by breaking a word that stood whole */
+    const fits=text.split(/\s+/).every(word=>measure(word)<=middle||measure(word)>maxWidth);
+    const lines=fits?wrapArtifactText(text,middle,measure):null;
+    if(lines&&lines.length<=widest.length){best=lines;high=middle;}else low=middle;
+  }
+  return best;
+}
+
 /** THE MARK, and the only brand on the card.
  *
  * Founder, 2026-10-15, on sharing: "look at how Strava and other products
@@ -305,7 +323,7 @@ export async function renderShareCard(content:PrincipleArtifactContent):Promise<
        screen's size beside a bubble of the same width. */
     const H={bubbleMax:352,wrap:320,size:HOME_WORD_SIZE,line:HOME_WORD_LINE,frame:12,frameLine:18,padTop:12,padX:16,padBottom:10,gap:6,tail:6,toBody:26,body:107};
     ctx.font=`400 ${H.size}px ${family}`;
-    const homeItems=content.items.map(item=>({...item,lines:wrapArtifactText(item.text,H.wrap,value=>ctx.measureText(value).width)}));
+    const homeItems=content.items.map(item=>({...item,lines:balanceArtifactText(item.text,H.wrap,value=>ctx.measureText(value).width)}));
     const homeWidest=Math.max(...homeItems.flatMap(item=>item.lines.map(line=>ctx.measureText(line).width)));
     ctx.font=`400 ${H.frame}px ${family}`;
     const homeFrameW=frame?ctx.measureText(frame).width:0;
@@ -328,7 +346,7 @@ export async function renderShareCard(content:PrincipleArtifactContent):Promise<
   }else{
     for(const size of fitSizes(held?'held':'principle')){
       ctx.font=`${wordWeight} ${size}px ${family}`;
-      const items=content.items.map(item=>({...item,lines:wrapArtifactText(item.text,textW,value=>ctx.measureText(value).width)}));
+      const items=content.items.map(item=>({...item,lines:(held?wrapArtifactText:balanceArtifactText)(item.text,textW,value=>ctx.measureText(value).width)}));
       const total=items.reduce((sum,item)=>sum+item.lines.length*size*leading+(item.label||item.date?50:0),0)+(items.length-1)*44;
       if(total<=available){selected={size,height:total,items};break;}
     }

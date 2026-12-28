@@ -1,0 +1,35 @@
+/**
+ * A PAGE THAT COULD NOT LOAD SPEAKS FROM THE MIDDLE, as an empty one does
+ * (docs/six-laws.md, Law 3, 2026-12-28), and a screenshot opens large enough
+ * to read on a phone.
+ *
+ * WHAT THIS MOCKS, AND WHY (gate G6): nothing. It reads the source.
+ */
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { expect, it } from "vitest";
+const read = (path: string) => readFileSync(resolve(__dirname, "../src", path), "utf8");
+
+it("says a whole page's trouble in the empty page's place", () => {
+  for (const [file, key] of [["ConversationsOverlay", "worldChatHistoryFailed"], ["PrinciplesGround", "worldGroundFailed"], ["PrinciplesOverlay", "worldPrinciplesFailed"]] as const) {
+    const source = read(`components/${file}.tsx`), at = source.lastIndexOf(`"${key}"`);
+    expect(source.slice(source.lastIndexOf("<p ", at), at), file).toContain('className="waka-over-status waka-over-empty" role="alert"');
+  }
+  expect(read("components/SavesOverlay.tsx")).toContain('`waka-over-status${searching ? "" : " waka-over-empty"}`');
+  expect(read("styles/chat.css")).toContain('.waka-over-status[role="alert"]:not(.waka-over-empty)');
+});
+
+it("opens a saved picture large on a phone, and lifts the creature for the open form", () => {
+  expect(read("styles/claims.css")).toMatch(/\.waka-compose-lead \.jar-tile img,[^}]*data-count="1"[^}]*max-height: 68dvh;/);
+  expect(read("styles/claims.css")).toContain(".waka-note-picture .waka-note-picture-open { width: min(100%, calc(68dvh * var(--pic-ratio, 1))); }");
+  expect(read("styles/onboarding.css")).toMatch(/\.onb-entry:has\(\.onb-unfold:not\(\[hidden\]\)\) \{ --onb-say-floor:/);
+});
+
+it("shows one way in at a time: email open puts Google, Apple and Google's line away, unless the words say to use them", () => {
+  const css = read("styles/onboarding.css");
+  expect(css).toContain(".onb .onb-ways:has(> .onb-unfold:not([hidden])):not(:has(.login-recover)) > :is(.onb-peb--lit, .onb-peb--apple, .onb-ways-hint:not([data-kakao-hint])) { display: none; }");
+});
+
+it("an openable principle says so before it is pressed", () => {
+  expect(read("styles/claims.css")).toMatch(/\.waka-held-open::before \{[^}]*content: ""/);
+});

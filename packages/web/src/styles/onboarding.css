@@ -333,6 +333,11 @@
   --onb-say-floor: max(96px, calc(50dvh - 130px - env(safe-area-inset-top)));
 }
 .onb-entry .onb-stage { padding: calc(var(--sp-56) + env(safe-area-inset-top)) var(--sp-28) calc(var(--sp-20) + env(safe-area-inset-bottom)); }
+/* THE FORM OPEN ON A PHONE (2026-12-28): opening it is the person's move, so
+   the creature rises a step and the two fields have air above them. */
+@media (max-width: 700px) {
+  .onb-entry:has(.onb-unfold:not([hidden])) { --onb-say-floor: max(96px, calc(50dvh - 200px - env(safe-area-inset-top))); }
+}
 .onb-entry-top { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; padding-bottom: var(--sp-24); }
 .onb-entry-say { position: relative; align-self: stretch; flex: none; height: var(--onb-say-floor); }
 .onb .onb-entry-bubble { position: absolute; bottom: 0; left: 50%; translate: -50% 0; width: max-content; max-width: min(300px, 100%); }
@@ -375,7 +380,6 @@
 .onb-unfold .login-form { display: flex; flex-direction: column; gap: var(--sp-12); margin: 0; }
 .onb-unfold .field { display: flex; flex-direction: column; gap: var(--sp-8); margin: 0; }
 .onb .onb-unfold .login-form > .field, .onb .onb-unfold .login-form > .btn-primary { margin: 0; }
-.onb .onb-unfold .login-form > .btn-primary { margin-top: var(--sp-6); }
 .onb .onb-unfold .field-label { margin: 0 0 0 var(--sp-6); color: var(--onb-quiet-ink); font-size: var(--t-ui); font-weight: 400; letter-spacing: 0; }
 .onb .onb-unfold .field-input,
 .onb .onb-well {
@@ -385,17 +389,27 @@
 }
 .onb .onb-well::placeholder { color: rgba(239, 233, 222, 0.45); }
 .onb .onb-unfold .field-input:focus-visible, .onb .onb-well:focus-visible { background: rgba(255, 242, 220, 0.1); box-shadow: inset 0 0 0 1.5px rgba(255, 242, 220, 0.6); }
-/* email and password: one card of two rows, as on the door */
+/* EMAIL AND PASSWORD: TWO PEBBLES, the shape of the button they lead to
+   (2026-12-28; chosen from three drawn side by side: one card of two rows,
+   two pebbles, two ruled lines). The card's corners were square where its
+   rows met, so the row being typed in wore a lopsided ring. */
 .onb .onb-unfold .login-form > .field { position: relative; gap: 0; }
 .onb .onb-unfold .login-form > .field > .field-label {
-  position: absolute; z-index: 1; top: 0; left: var(--sp-18); display: flex; align-items: center; height: 54px; margin: 0;
+  position: absolute; z-index: 1; top: 0; left: var(--sp-24); display: flex; align-items: center; height: 56px; margin: 0;
   font-size: var(--t-input); pointer-events: none;
 }
-.onb .onb-unfold .login-form > .field > .field-input { padding-left: 116px; }
-.onb .onb-unfold .login-form > .field:has(+ .field) > .field-input { border-radius: 16px 16px 0 0; }
-.onb .onb-unfold .login-form > .field + .field { margin-top: calc(1px - var(--sp-12)); }
-.onb .onb-unfold .login-form > .field + .field > .field-input { border-radius: 0 0 16px 16px; }
-.onb .onb-unfold .field-error { color: var(--onb-ink); font-size: var(--t-ui); margin-left: var(--sp-6); padding: var(--sp-6) 0 var(--sp-8); }
+.onb .onb-unfold .login-form > .field > .field-input { height: 56px; padding: 0 var(--sp-24) 0 108px; border-radius: 999px; }
+/* what is wrong stands in air already kept for it, so nothing moves */
+.onb .onb-unfold .login-form > .btn-primary { margin-top: 22px; }
+.onb .onb-unfold .login-form:has(> .field-error) > .btn-primary { margin-top: 0; }
+.onb .onb-unfold .field-error { color: var(--onb-ink); font-family: var(--waka-face); font-size: var(--t-ui); letter-spacing: 0; line-height: 18px; margin: calc(-1 * var(--sp-4)) 0; padding: 0; text-align: center; }
+/* ONE WAY IN AT A TIME (founder, 2026-12-28: "조잡하고 못생겼는데?"). Email
+   opened UNDER Google and its line of explanation, so the page held two ways
+   in at once. Choosing email puts the other ways away; the quiet line's first
+   word brings them back. They stay where the words say to use them: under
+   "WAKA can't reset passwords yet". What Google hands over is said wherever
+   Google can be pressed. */
+.onb .onb-ways:has(> .onb-unfold:not([hidden])):not(:has(.login-recover)) > :is(.onb-peb--lit, .onb-peb--apple, .onb-ways-hint:not([data-kakao-hint])) { display: none; }
 .onb .onb-unfold .login-recover { display: block; margin-top: var(--sp-4); color: var(--onb-ink-soft); }
 .onb-well-label { display: block; width: 100%; }
 

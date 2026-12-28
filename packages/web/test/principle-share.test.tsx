@@ -45,10 +45,11 @@ it('starts with an exportable preview and keeps editing and customization option
   await mount();await settle();
   expect(host.querySelector('img')?.alt).toBe(source.statement);
   expect(button('Download image').disabled).toBe(false);
-  const words=host.querySelector<HTMLDetailsElement>('.jar-share-word-editor')!,customize=host.querySelector<HTMLDetailsElement>('.jar-share-customize')!;
-  expect(words.open).toBe(false);expect(customize.open).toBe(false);
-  expect(words.querySelector('summary')?.textContent).toBe('Edit');
-  await act(async()=>words.querySelector('summary')!.click());expect(words.open).toBe(true);
+  /* one fold for everything that changes the card, its words first (2026-12-28) */
+  const folds=[...host.querySelectorAll('details')],customize=folds[0]!;
+  expect(folds.map(fold=>fold.querySelector('summary')?.textContent)).toEqual(['Customize']);expect(customize.open).toBe(false);
+  await act(async()=>customize.querySelector('summary')!.click());expect(customize.open).toBe(true);
+  expect(customize.querySelector('label')?.textContent).toContain('Card wording');
   /* 2026-12-28, the second look: "Changes the card only." stood under the
      name for good, wrapping the sheet in fine print. The field that edits
      the words is itself named "Card wording"; that is where it is said. */
@@ -124,7 +125,7 @@ it.each(['empty','too_long'] as const)('keeps unrenderable %s wording editable a
   const words=code==='empty'?'   ':'Long wording '.repeat(100);await type(words);await settle();
   expect(host.querySelector('textarea')!.value).toBe(words);expect(button('Download image').disabled).toBe(true);expect(host.querySelector('img')).toBeNull();
   await type('Fits again');await settle();expect(button('Download image').disabled).toBe(false);
-  expect(host.querySelector<HTMLDetailsElement>('.jar-share-word-editor')!.open).toBe(true);
+  expect(host.querySelector<HTMLDetailsElement>('.jar-share-customize')!.open).toBe(true);
 });
 it('keeps visible words after storage failure and saves them on explicit retry',async()=>{
   await mount();vi.spyOn(Storage.prototype,'setItem').mockImplementationOnce(()=>{throw new DOMException('Full','QuotaExceededError');});

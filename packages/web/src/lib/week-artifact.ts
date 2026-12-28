@@ -17,7 +17,7 @@
 import { OWNER_BEING } from '../character/body';
 import { restPose } from '../character/raster';
 import { rampFromCss } from '../canvas/palette';
-import { ArtifactLayoutError, wrapArtifactText } from './principle-artifact';
+import { ArtifactLayoutError, balanceArtifactText } from './principle-artifact';
 import { CREATURE_PRESENT } from '../character/sizes';
 import { DEVICE_FACE, FACE, FACE_NAME } from './face';
 
@@ -87,7 +87,7 @@ export async function renderWeekCard(words: { label: string; statement: string; 
     y = WEEK_PICTURE.wordsTop * K;
     const say = (text: string, size: number, weight: number, ink: string, leading = 1.35) => {
       ctx.font = `${weight} ${size * K}px ${family}`; ctx.fillStyle = ink;
-      for (const one of wrapArtifactText(text, textW, value => ctx.measureText(value).width)) { if (draw) ctx.fillText(one, cx, y); y += size * K * leading; }
+      for (const one of balanceArtifactText(text, textW, value => ctx.measureText(value).width)) { if (draw) ctx.fillText(one, cx, y); y += size * K * leading; }
     };
     say(words.label, SIZE.label, 400, muted); y += SIZE.gap * K;
     say(line, lineSize.px, 300, '#fff6e6', lineSize.leading); y += SIZE.gap * 2 * K;
