@@ -2141,12 +2141,11 @@ function rankedRunnableJobs(nowIso: string,overdueBeforeIso?:string) {
       (CASE WHEN ${waitedReply(sql`candidate`, nowIso)} THEN 3
       WHEN candidate.type IN ('react_to_save'::background_job_type, 'draw_save'::background_job_type)
         AND GREATEST(candidate.created_at, candidate.run_after) > ${nowIso}::timestamptz - (${SAVE_REACTION_FRESH_SECONDS} || ' seconds')::interval THEN 2
-      WHEN (candidate.type IN ('enrich_attachment'::background_job_type, 'derive_signals'::background_job_type, 'refresh_top_of_mind'::background_job_type)
+      WHEN (candidate.type IN ('enrich_attachment'::background_job_type, 'derive_signals'::background_job_type, 'generate_hunch'::background_job_type, 'refresh_top_of_mind'::background_job_type)
         AND GREATEST(candidate.created_at, candidate.run_after) > ${nowIso}::timestamptz - (${FIRST_READ_FRESH_SECONDS} || ' seconds')::interval
         AND EXISTS (
           SELECT 1 FROM profiles AS owner JOIN accounts AS account ON account.id = owner.account_id
           WHERE owner.id = candidate.profile_id
-            AND account.onboarding_completed_at IS NULL
             AND account.created_at <= ${nowIso}::timestamptz
             AND account.created_at > ${nowIso}::timestamptz - (${FIRST_READ_NEW_ACCOUNT_MINUTES} || ' minutes')::interval
             AND NOT EXISTS (SELECT 1 FROM inspirations AS kept WHERE kept.profile_id = owner.id
@@ -2185,15 +2184,17 @@ const SAVE_REACTION_FRESH_SECONDS = 60;
     seconds for its first read, and that read waits on each answer's
     enrichment and derivation and then a reading refresh. Those jobs jump the
     queue like a watched reaction, but only for an account made within the
-    last FIRST_READ_NEW_ACCOUNT_MINUTES that has not finished onboarding, and
-    only while each job is fresh: three answers' worth of work, never a bulk
-    import's (the August starvation this queue's fairness exists to stop). */
+    last FIRST_READ_NEW_ACCOUNT_MINUTES, and only while each job is fresh:
+    three answers' worth of work, never a bulk import's (the August starvation this queue's fairness exists to stop).
+    FINISHED ONBOARDING OR NOT (2026-12-28): it asked for an account still in
+    onboarding, and since onboarding asks nothing (2026-12-15) every first
+    save is made after it, so no new person ever had this place. The guess
+    from their first few is the same first read, so it has it too. */
 const FIRST_READ_FRESH_SECONDS = 180;
 const FIRST_READ_NEW_ACCOUNT_MINUTES = 30;
 /** Security audit (2026-12-10): "three answers' worth, never a bulk import's"
-    was a comment, not a rule. An account that never finished onboarding
-    could post saves for half an hour and keep every one of their jobs ahead
-    of everyone else's. Onboarding makes about three saves and the day-one
+    was a comment, not a rule. A new account could post saves for half an
+    hour and keep every one of their jobs ahead of everyone else's. Onboarding makes about three saves and the day-one
     import waits for the first read, so past this many saves nothing jumps. */
 const FIRST_READ_MAX_SAVES = 6;
 /** Past this, a reaction job is settled without a call: nobody is waiting. */

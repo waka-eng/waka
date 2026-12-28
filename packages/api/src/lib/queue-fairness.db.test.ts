@@ -185,11 +185,22 @@ describe("a new account's first read is watched for", () => {
     expect(first?.id, "a new account's bulk saves jumped everyone's queue").toBe(oldest);
   });
 
-  it("gives no jump once onboarding is done, to an older account, or to a stale job", async () => {
+  /* 2026-12-28. REPLACES "gives no jump once onboarding is done" (2026-12-06):
+     onboarding asks nothing since 2026-12-15, so every first save is made
+     after it is done and nobody new ever had the place this gives. */
+  it.each(["derive_signals", "generate_hunch"])("serves a new account's first %s before an older backlog, onboarding done", async (kind) => {
+    const busy = await seedProfile();
+    for (let i = 0; i < 5; i += 1) await seedJob(busy, "derive_signals", 600 - i);
+    const done = await seedProfile({ createdSecondsAgo: 120, onboarded: true });
+    const first = await seedJob(done, kind, 5);
+    expect((await postgresBackgroundJobStore.claimNext(NOW))?.id).toBe(first);
+  });
+
+  it("gives no jump to an older account or to a stale job, onboarding done or not", async () => {
     const busy = await seedProfile();
     const oldest = await seedJob(busy, "derive_signals", 600);
-    const done = await seedProfile({ createdSecondsAgo: 120, onboarded: true });
-    await seedJob(done, "derive_signals", 5);
+    const settled = await seedProfile({ createdSecondsAgo: 3 * 60 * 60, onboarded: true });
+    await seedJob(settled, "derive_signals", 5);
     const old = await seedProfile({ createdSecondsAgo: 3 * 60 * 60, onboarded: false });
     await seedJob(old, "derive_signals", 5);
     const stale = await seedProfile({ createdSecondsAgo: 20 * 60, onboarded: false });

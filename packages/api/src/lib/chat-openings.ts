@@ -213,7 +213,7 @@ export async function draftHunchOpening(db: Db, profileId: string, guess: { body
   } catch { return null; }
 }
 /** With the guess, in its own transaction: the last guess's questions go, this one's stand. */
-export async function writeHunchOpening(tx: Pick<Db, 'select' | 'delete' | 'insert'>, profileId: string, row: NonNullable<Awaited<ReturnType<typeof draftHunchOpening>>> | null): Promise<void> {
+export async function writeHunchOpening(tx: Pick<Db, 'select' | 'delete' | 'insert'>, profileId: string, row: { line: string; asks: string[]; answers: ReadyAnswers | null; inspirationId: string; otherInspirationId: string | null } | null): Promise<void> {
   const stored = await tx.select({ id: chatOpenings.id, subjectHash: chatOpenings.subjectHash, line: chatOpenings.line }).from(chatOpenings).where(eq(chatOpenings.profileId, profileId));
   const old = stored.filter(found => found.subjectHash === openingSubjectHash('hunch', '', found.line)).map(found => found.id);
   if (old.length) await tx.delete(chatOpenings).where(and(eq(chatOpenings.profileId, profileId), inArray(chatOpenings.id, old)));
