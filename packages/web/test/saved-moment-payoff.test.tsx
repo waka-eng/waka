@@ -82,12 +82,13 @@ it("its next question is never its line said again", async () => {
   const thought = "Leaving the party before the last song, again.";
   for (const [asks, label] of [[["Why leave the party before the last song?", "Who would I stay for?"], "Who would I stay for?"], [["Leaving a party before the last song again?"], "Tell me more"]] as const) {
     vi.mocked(fetchSaveReaction).mockResolvedValue({ phase: "ready", thought, asks: [...asks], ask: null });
-    const pressed: string[] = [];
+    const pressed: (string | null)[] = [];
     await act(async () => root.render(<SaveBecame key={label} id={label} profileId="p1" locale="en-US" onOpen={() => {}} pictures={{ ask: (_, question) => pressed.push(question) }} />));
     await settle();
     const next = host.querySelector<HTMLButtonElement>(".waka-drawing-ask")!;
     expect(next.textContent).toBe(label);
     act(() => next.click());
-    expect(pressed).toEqual([asks.find(ask => ask === label) ?? asks[0]]);
+    /* a question they see is theirs; "Tell me more" says nothing for them (2026-12-28) */
+    expect(pressed).toEqual([asks.find(ask => ask === label) ?? null]);
   }
 });

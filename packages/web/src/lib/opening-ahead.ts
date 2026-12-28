@@ -33,12 +33,13 @@ const keyOf=(profileId:string,selection:OpeningSelection)=>{const journal=openin
     next questions come with it, so nothing is asked for and nothing is waited for. */
 export const opensWithQuestion=(view:ConversationOpeningView)=>Boolean(view.available&&view.binding?.kind==='source'&&!view.binding.question&&!view.binding.reaction&&!view.binding.hunch&&view.binding.source.kind==='inspiration');
 
-/** Called by the press itself. Safe to call twice: the second press joins the first. */
-export function askAhead(profileId:string,selection:OpeningSelection){
+/** `goesOn`: they pressed for more of what WAKA said ("Tell me more"), so WAKA speaks
+    first whatever it stands on. Called by the press itself. Safe to call twice: the second press joins the first. */
+export function askAhead(profileId:string,selection:OpeningSelection,goesOn=false){
   const key=keyOf(profileId,selection);if(!key)return;
   const standing=held.get(key);if(standing&&Date.now()-standing.at<FRESH_MS)return;
   const view=prepareConversationOpening(profileId,selection);
-  const chat=view.then(found=>{if(!opensWithQuestion(found))throw new Error('No question opens this');return openConversationWithQuestion(profileId,crypto.randomUUID(),{opening:found.binding});});
+  const chat=view.then(found=>{if(!goesOn&&!opensWithQuestion(found))throw new Error('No question opens this');return openConversationWithQuestion(profileId,crypto.randomUUID(),{opening:found.binding});});
   /* Nobody may be listening yet; the page reads the refusal when it takes them. */
   view.catch(()=>undefined);chat.catch(()=>undefined);
   held.set(key,{at:Date.now(),view,chat});

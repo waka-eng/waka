@@ -188,7 +188,10 @@ type ConversationPanelProps={scope:ProfileStorageScope;id:string|null;initialPri
     /** What the person might ask next about the line, to press (2026-12-28). */
     asks?:readonly string[];
     /** The one already pressed under the line on home: said at once. */
-    say?:string};
+    say?:string;
+    /** They asked for more of what WAKA said, and no question was in sight: WAKA
+        speaks first, and nothing is said for them (2026-12-28). */
+    goesOn?:boolean};
 };
 const selectionFor=(props:ConversationPanelProps)=>props.opener?.selection??(props.opener?.inspirationId?{locale:props.locale,text:props.opener.quote??'',source:{kind:'inspiration' as const,id:props.opener.inspirationId}}:props.opener?.ask?{locale:props.locale,text:props.opener.ask}:undefined);
 const noBack=()=>undefined;
@@ -407,7 +410,8 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   const [openerOff,setOpenerOff]=useState<'quiet'|'trouble'|null>(null);
   const openerFailed=!conversation?.messages.length&&reply.state?.messageId===null&&reply.state.phase==='failed';
   const openerTrouble=openerOff==='trouble'||openerFailed;
-  const lineExpectsQuestion=Boolean((id?conversation?conversation.opening?.available&&opensWithQuestion(conversation.opening):Boolean(requestedOpener&&selection?.source?.kind==='inspiration'&&!selection.source.question&&!selection.source.reaction&&!selection.source.drawing&&!selection.source.hunch):selection?.source&&selection.source.kind==='inspiration'&&!selection.source.question&&!selection.source.reaction&&!selection.source.drawing&&!selection.source.hunch&&requestedOpener&&!draft)
+  const goesOn=requestedOpener?.goesOn===true;
+  const lineExpectsQuestion=Boolean((goesOn&&!draft?.content.trim()||(id?conversation?conversation.opening?.available&&opensWithQuestion(conversation.opening):Boolean(requestedOpener&&selection?.source?.kind==='inspiration'&&!selection.source.question&&!selection.source.reaction&&!selection.source.drawing&&!selection.source.hunch):selection?.source&&selection.source.kind==='inspiration'&&!selection.source.question&&!selection.source.reaction&&!selection.source.drawing&&!selection.source.hunch&&requestedOpener&&!draft))
     &&!detached&&!openingFailed&&!conversation?.messages.length&&!sending&&!draft?.pending&&!openerOff&&!openerFailed&&generationEnabled!==false&&!error&&!reply.terminal&&!reply.stopped
     &&(!reply.state||replyPending));
   /* ═══ A PRESSED QUESTION IS SAID AT ONCE (founder, 2026-12-28: "체팅 경험
@@ -937,6 +941,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
      person's side. They leave once anything is typed or said.
      REPLACES the quoted-save starters of 2026-12-27 ("이건 왜 저장했어요?")
      and 2026-10's "a press never sends". */
+  const wakaFirst=goesOn&&!openerOff&&!openerFailed&&!detached&&!openingFailed&&generationEnabled!==false;
   const unsaid=!id&&!conversation&&!saying&&!sending&&!draft?.pending&&!openerAsking&&!error&&!hasOpeningQuote;
   /* A PICTURE UNDER THE REPLY ASKS ONE THING, AND IT IS ASKED WHERE EVERY NEXT
      QUESTION IS (2026-12-28): the chips step down to the picture's own. */
@@ -945,7 +950,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   /* AND UNDER EACH REPLY THAT ASKS NOTHING BACK (founder, 2026-12-28: "그 이후
      경험도 이상함"): an answer used to end in an empty field. The newest reply's
      own next questions stand where the first ones stood. */
-  const newest=conversation?.messages.at(-1),asksOffered=!id&&!conversation?(requestedOpener?.asks??[]).slice(0,3):newest?.role==='assistant'&&!awaitingReply&&!busy?pictureAsk?[pictureAsk]:newest.nextAsks??[]:[];
+  const newest=conversation?.messages.at(-1),asksOffered=wakaFirst&&!conversation?.messages.length?[]:!id&&!conversation||goesOn&&openerFailed?(requestedOpener?.asks??[]).slice(0,3):newest?.role==='assistant'&&!awaitingReply&&!busy?pictureAsk?[pictureAsk]:newest.nextAsks??[]:[];
   const asksShown=!saying&&!sending&&!openingUnavailable&&!error&&!dictation.active&&!draft?.content.trim()&&!draft?.attachments?.length&&!uploads.length?asksOffered:[];
   /* WHAT WAS HERE WHEN THE CHAT OPENED DID NOT ARRIVE JUST NOW: a picture asked
      for in words begins by itself only under a reply that landed while they
@@ -1015,7 +1020,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
     }
     if(generationEnabled!==true||openingBusy)return;
     const binding=!detached&&openingView?.available?openingView.binding:undefined;
-    const from=binding?.kind==='source'&&!binding.question&&!binding.reaction&&!binding.hunch&&binding.source.kind==='inspiration'?{opening:binding}
+    const from=binding?.kind==='source'&&(goesOn||!binding.question&&!binding.reaction&&!binding.hunch&&binding.source.kind==='inspiration')?{opening:binding}
       :!selection&&initialPrincipleId&&focusPrinciple?{principleId:initialPrincipleId}:null;
     if(!from){setOpenerOff('quiet');return;}
     askedOpener.current=true;setOpenerAsking(true);const owner=lifecycle.current;

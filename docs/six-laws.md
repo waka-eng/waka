@@ -3909,6 +3909,17 @@ untitled link is its site. A word written beside a link always wins, and nothing
 shared view changed. Held by `inspiration-preview`, `conversation-panel` and
 `conversations.db`.
 
+**2026-12-28, "더 들어보기" spoke for them (the same week).** The founder had said it of the
+starters: "this is weird because im starting a convo, but then im asking myself a question
+by clicking on these options". **Law 1.** The row that says "Tell me more" sent their next
+question as their message, and they had never seen it. **The class: words put in their
+mouth.** A question on the screen that they press is theirs, and stays so. Where no
+question is shown, WAKA goes on: the chat opens on its thought and it speaks first, told
+the thought so it does not say it again (`say: null`, `goesOn`, `requestOpener`). If it has
+nothing to go on with, the questions stand there to be pressed. A line pressed inside a
+drawing sent a hidden question too, and now only opens. Held by `chat-thinking-with-saves`
+on both sides and `kept-bubble`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

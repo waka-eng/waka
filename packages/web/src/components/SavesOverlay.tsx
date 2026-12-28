@@ -125,7 +125,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
   /** The person's seat, on their own archive only: an opened inspiration can be put in the cohort or taken out. */
   cohort?: { seat: CohortSeat; scope: ProfileStorageScope };
   /** What a line or a principle in an inspiration's drawing opens, and the chat its question begins. Only on the person's own. */
-  onDrawn?: { open: (from: DrawnFrom) => void; ask: (of: { id: string; text: string; sentence: string; question: string; drawn: boolean }) => void };
+  onDrawn?: { open: (from: DrawnFrom) => void; ask: (of: { id: string; text: string; sentence: string; question: string | null; drawn: boolean }) => void };
   canReview?:boolean; onRelevanceChanged?:()=>void;
   /** The server has confirmed a change to the live archive. */
   /** The saves changed on the server; `erased` is the one a delete just took. */

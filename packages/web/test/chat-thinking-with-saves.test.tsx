@@ -164,3 +164,26 @@ it('puts the mark back, unlit, when the save did not go through',async()=>{
   await act(async()=>mark().click());await tick(0);
   expect(mark().hasAttribute('data-kept')).toBe(false);expect(mark().disabled).toBe(false);
 });
+
+/* Founder: "this is weird because im starting a convo, but then im asking myself a
+   question by clicking on these options" (found again 2026-12-28): "Tell me more" sent a question they had never seen as theirs. */
+it('goes on by itself when they asked for more: WAKA speaks, nothing is said for them, and its questions stand only if it cannot',async()=>{
+  const ASK='Which page was it?',more=(chat:string|null)=><ConversationPanel scope={scope} id={chat} locale="en-US" initialConversation={chat?stored:undefined} onChoose={choose} onCreated={created} onClose={vi.fn()} opener={{selection,ask:LINE,turn:true,asks:[ASK],goesOn:true}}/>;
+  await act(async()=>root.render(more(null)));
+  expect(host.querySelector('.chat-lead-line')?.textContent).toBe(LINE);
+  expect(host.querySelector('.chat-waiting'),'the first frame does not say WAKA is going on').toBeTruthy();
+  expect(host.querySelector('.chat-asks')).toBeNull();
+  await tick(0);await tick(0);
+  expect(openConversationWithQuestion).toHaveBeenCalledTimes(1);expect(vi.mocked(openConversationWithQuestion).mock.calls[0]![2]).toEqual({opening:binding});
+  expect(createConversation,'words were sent as theirs').not.toHaveBeenCalled();expect(choose).toHaveBeenCalledWith(id);
+  await act(async()=>root.render(more(id)));await tick(0);
+  answered();await tick(1100);await tick(0);
+  expect(host.querySelector('.chat-message[data-role="user"]')).toBeNull();
+  expect([...host.querySelectorAll('.chat-message[data-role="assistant"] .chat-bubble')].map(turn=>turn.textContent)).toEqual([LINE,QUESTION]);
+});
+it('offers its questions to press when WAKA has nothing to go on with',async()=>{
+  vi.mocked(openConversationWithQuestion).mockRejectedValue(new ApiError({status:409,code:'conversation_opener_unavailable',message:'none'}));
+  await act(async()=>root.render(<ConversationPanel scope={scope} id={null} locale="en-US" onChoose={choose} onClose={vi.fn()} opener={{selection,ask:LINE,turn:true,asks:['Which page was it?'],goesOn:true}}/>));await tick(0);await tick(0);
+  expect(host.querySelector('.chat-waiting')).toBeNull();
+  expect([...host.querySelectorAll('.chat-ask')].map(node=>node.textContent)).toEqual(['Which page was it?']);
+});

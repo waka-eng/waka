@@ -94,7 +94,7 @@ function Linked({ of, link, profileId, locale, onOpen, still }: { of: string; li
  * 너무 뭐가 없어서").
  */
 export function SaveBecame({ id, profileId, locale, onOpen, stands = true, pictures }: { id: string; profileId: string | null; locale: SupportedLocale; onOpen?: (id: string) => void; /** False while the page's own words are not there yet. */ stands?: boolean;
-  /** Their own page of it: what a line or a principle in the drawing opens, and the chat its question begins. */ pictures?: { open?: (from: DrawnFrom) => void; ask?: (sentence: string, question: string, /** The sentence is the drawing's, not what WAKA wrote of it. */ drawn: boolean) => void } }) {
+  /** Their own page of it: what a line or a principle in the drawing opens, and the chat its question begins. */ pictures?: { open?: (from: DrawnFrom) => void; ask?: (sentence: string, /** Null: they asked for more, and WAKA goes on. */ question: string | null, /** The sentence is the drawing's, not what WAKA wrote of it. */ drawn: boolean) => void } }) {
   const read = useBecame(id, profileId);
   const drawn = useSaveDrawing(id, Boolean(pictures), stands);
   const drawing = useMemo(() => drawn.drawing && drawable(drawn.drawing.spec, new Map(drawn.drawing.from.map(row => [row.thing, row.kind]))) ? drawn.drawing : null, [drawn.drawing]);
@@ -122,8 +122,9 @@ export function SaveBecame({ id, profileId, locale, onOpen, stands = true, pictu
      and the same chat as home's bubble. */
   const said = read.thought ?? (alone ? null : link?.why ?? null);
   /* Never the line over it said again (`askBeyond`). */
-  const beyond = said ? askBeyond(said, read.asks) : null, first = beyond ?? read.asks[0];
-  const next = !drawing && !drawn.coming && said && first && onOpen && pictures?.ask ? { said, asks: first, label: beyond ?? say('worldLineMore'), ask: pictures.ask } : null;
+  const beyond = said ? askBeyond(said, read.asks) : null;
+  /* "Tell me more" says nothing for them: WAKA goes on (2026-12-28). */
+  const next = !drawing && !drawn.coming && said && read.asks.length && onOpen && pictures?.ask ? { said, asks: beyond, label: beyond ?? say('worldLineMore'), ask: pictures.ask } : null;
   const close = drawn.coming ? [] : eachOnce(alone ? [alone.save, ...read.close] : read.close).filter(row => !inIt.has(row.id));
   return (
     <section className="waka-became" aria-label={say('worldNoteBecame')}>
