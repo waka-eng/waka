@@ -1209,7 +1209,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
               <div className="chat-bubble"><p>{say('worldReadingWhyLabel')}:</p></div>
               {opener.sources.map(row=><figure key={row.id} className="chat-shared">
                 {row.photoId?<SavedPhoto id={row.photoId}/>:null}
-                {row.wordless?<span className="sr-only">{shownPreview(locale,row.preview)}</span>:<ConversationText text={row.preview}/>}
+                {row.wordless&&row.photoId?<span className="sr-only">{shownPreview(locale,row.preview)}</span>:<ConversationText text={shownPreview(locale,row.preview)}/>}
               </figure>)}
             </article>:null}
             {(conversation?.messages??[]).map((message,at,all)=>{

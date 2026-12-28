@@ -153,7 +153,7 @@ describe('what can be done with it is behind the ⋯', () => {
 /* "top of mind는 확실히 질문이 아닌 top of mind가 있어야하고, 그 뒤에는 이런저런 thought
    provoking questions and claims 있으면 좋을 듯." (founder, 2026-12-28) */
 describe('what home says first, and what comes after', () => {
-  const entry = (id: string, body: string, sortOrder: number, pinned = false) => ({ id, body, sortOrder, pinned }) as Entry;
+  const entry = (id: string, body: string, sortOrder: number, pinned = false) => ({ id, body, sortOrder, pinned, belief: null, citedSignals: [] }) as unknown as Entry;
   const ASKS = entry('asks', 'What if the hours were never it?', 0), STATES = entry('states', 'You keep the last hour for yourself.', 1), CLAIMS = entry('claims', 'Maybe the quiet is the work.', 2), MORE = entry('more', 'Who else keeps one?', 3);
   const ids = (rows: Entry[] | null) => { const { first, behind } = homeLines(rows); return [first?.id ?? null, behind.map(row => row.id)]; };
 
@@ -165,13 +165,22 @@ describe('what home says first, and what comes after', () => {
     expect(ids([STATES, { ...CLAIMS, pinned: true }])[0]).toBe('claims');
     expect(ids([STATES, { ...ASKS, pinned: true }])).toEqual(['states', ['asks']]);
   });
+  /* 2026-12-28: home opened the next morning on the line it had closed on. */
+  it('one read on an earlier day gives its place to a statement not read yet; a pinned one, a question and a reading all read change nothing', () => {
+    const read = (...rows: Entry[]) => (body: string) => rows.some(row => row.body === body), NEXT = entry('next', 'You left the party for the walk home.', 4);
+    const first = (rows: Entry[], seen: (body: string) => boolean) => { const { first: one, behind } = homeLines(rows, seen); return [one?.id, behind.map(row => row.id)]; };
+    expect(first([STATES, NEXT, ASKS], read(STATES))).toEqual(['next', ['asks', 'states']]);
+    expect(first([{ ...STATES, pinned: true }, NEXT], read(STATES))[0]).toBe('states');
+    expect(first([STATES, ASKS], read(STATES))).toEqual(['states', ['asks']]);
+    expect(first([STATES, NEXT], read(STATES, NEXT))[0]).toBe('states');
+  });
   it('never says the same words twice, and has nothing to say of nothing', () => {
     expect(ids([STATES, { ...STATES, id: 'again', body: 'You keep the last hour for yourself' }])).toEqual(['states', []]);
     expect(ids(null)).toEqual([null, []]);
   });
-  it('with only questions, one still leads, and has no Top of Mind over it', () => {
-    expect(ids([ASKS, MORE])).toEqual(['asks', ['more']]);
-/* that nothing calls it the top of mind is seen in `home-line-held.test.tsx` */
+  /* REPLACES "one still leads, unnamed" (founder, 2026-12-29); what is said instead is held by `top-of-mind-first`. */
+  it('with only questions, none of them leads, and each is a dot behind', () => {
+    expect(ids([ASKS, MORE])).toEqual(['nothing-stated', ['asks', 'more']]);
   });
 });
 

@@ -394,9 +394,14 @@ export async function fetchCloseSaves(id: string, options: ProfileScoped = {}, s
 }
 /** A line that landed after the person moved on: the newest not yet said
     (founder, 2026-11-28). `text` is the save's own words, maybe empty. */
-export type UnsaidReaction = { inspirationId: string; text: string; link?: SaveLink | null; thought?: string; asks?: string[]; ask?: SaveReactionAsk | null; own?: OwnShown };
-export async function fetchUnsaidReaction(options: ProfileScoped = {}, signal?: AbortSignal): Promise<UnsaidReaction | null> {
-  return (await getJson<{ reaction: UnsaidReaction | null }>(apiPath(`/inspirations/reactions/unsaid${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), "Failed to read the reaction", signal)).reaction;
+export type UnsaidReaction = { inspirationId: string; text: string; link?: SaveLink | null; thought?: string; asks?: string[]; ask?: SaveReactionAsk | null; own?: OwnShown;
+  /** One written before today that nobody saw: what a later day may open on. */ before?: true };
+/** `today`: the start of their own day. */
+export async function fetchUnsaidReaction(options: ProfileScoped & { today?: string } = {}, signal?: AbortSignal): Promise<UnsaidReaction | null> {
+  const read = async (today?: string) => (await getJson<{ reaction: UnsaidReaction | null }>(apiPath(`/inspirations/reactions/unsaid?${new URLSearchParams({ ...(options.profile ? { profile: options.profile } : {}), ...(today ? { today } : {}) })}`), "Failed to read the reaction", signal)).reaction;
+  /* A server from before `today` refuses what it does not know: asked once more without it. */
+  try { return await read(options.today); }
+  catch (error) { if (options.today && error instanceof ApiError && error.status === 400) return read(); throw error; }
 }
 /** A PAIR TO FIND (founder, 2026-12-28): one of the person's own saves, the
     earlier one its stored line joins it to (what they share lit, and the
@@ -412,9 +417,11 @@ export async function fetchPairToFind(day: string, played: readonly string[], op
 export async function answerSaveReaction(id: string, pick: number, options: ProfileScoped = {}): Promise<void> {
   await postJson(apiPath(`/inspirations/${encodeURIComponent(id)}/reaction/answer${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), { pick }, "Failed to keep the answer");
 }
-/** The creature has said this line (and so never says it, or an older one, again). */
-export async function markReactionSaid(id: string, options: ProfileScoped = {}): Promise<void> {
-  await postJson(apiPath(`/inspirations/${encodeURIComponent(id)}/reaction/said${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), {}, "Failed to mark the reaction said");
+/** The creature has said this line, and so never says it again. `shown`: the
+    stored words that were on the screen, null when it was none of them; a line
+    written since is then not marked as said. */
+export async function markReactionSaid(id: string, shown: string | null, options: ProfileScoped = {}): Promise<void> {
+  await postJson(apiPath(`/inspirations/${encodeURIComponent(id)}/reaction/said${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), { shown }, "Failed to mark the reaction said");
 }
 /** WHAT WAKA DREW OF IT (founder, 2026-12-28): a spec in words our own layout
     turns into a drawing. `drawing`: being made now. `none`: there is none.

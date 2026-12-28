@@ -43,6 +43,7 @@ import {
   loadProfileTarget,
   resolveProfileScope,
 } from "./signals.js";
+import { linkTitle, quotedText } from "../lib/quoted-save.js";
 
 /**
  * How many unanswered claims one serve returns.
@@ -175,7 +176,7 @@ export function createClaimsRoutes(deps: ClaimsRouteDependencies = {}): Hono<Aut
     const wanted = [...new Set(page.flatMap((row) => (row.inspirationIds ?? []).slice(0, EVIDENCE_LOOKUP_PER_CLAIM)))];
     const previews = wanted.length
       ? await db
-          .select({ id: inspirations.id, text: inspirations.text })
+          .select({ id: inspirations.id, text: inspirations.text, title: linkTitle() })
           .from(inspirations)
           .where(
             and(
@@ -192,7 +193,7 @@ export function createClaimsRoutes(deps: ClaimsRouteDependencies = {}): Hono<Aut
             ),
           )
       : [];
-    const said = new Map(previews.map((row) => [row.id, row.text]));
+    const said = new Map(previews.map((row) => [row.id, quotedText(row.text, row.title)]));
     const claims = page.map((row) => ({
       ...row,
       from: (row.inspirationIds ?? [])

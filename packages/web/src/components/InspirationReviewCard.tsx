@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '../lib/api/http';
 import { readInspirationRelevance, reviewInspiration, type InspirationRelevance, type RelevanceChoice } from '../lib/api/inspiration-relevance';
+import { onlyLinkTitle } from '../lib/inspiration-preview';
 import { t, type SupportedLocale } from '../lib/locales';
 import { dateStamp } from '../lib/words';
 import { createPortal } from 'react-dom';
@@ -45,10 +46,12 @@ export function InspirationReviewCard({item:initial,profileId,locale,later,befor
      so it is only spoken to a screen reader. A chat still quotes what the
      server binds the opening to. */
   const photo=item.photoId??null;
+  /* An address is not words of theirs either: its title says it (2026-12-28). */
+  const title=item.attachmentLabel&&item.labelType==='link'?onlyLinkTitle(item.text,[{type:'link',label:item.attachmentLabel}]):null;
   const quoted=item.text||item.attachmentLabel||say('worldSavedWord');
-  const words=photo?item.text:quoted;
+  const words=title??(photo?item.text:quoted);
   /* Beside a picture only a link's title is shown; a file's name never is. */
-  const label=item.attachmentLabel&&(photo?item.labelType==='link':!!item.text)?item.attachmentLabel:null;
+  const label=!title&&item.attachmentLabel&&(photo?item.labelType==='link':!!item.text)?item.attachmentLabel:null;
   const spoken=photo?<span className="sr-only">{say('worldPhotoSpoken')}</span>:null;
   const when=dateStamp(new Date(item.createdAt).getTime(),locale);
   async function answer(choice:RelevanceChoice){

@@ -41,7 +41,7 @@
  * question with its options, and at most two links).
  */
 import { databaseSqlState } from './error-diagnostics.js';
-import { and, desc, eq, gt, inArray, isNull, lt, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm';
 import { attachments, inspirations, profiles, reflections, chatOpenings, saveReactions, signalEvidence } from '../db/index.js';
 import type { getDb } from './db.js';
 import { isSupportedLocale } from './locales.js';
@@ -51,6 +51,7 @@ import { loadSaveMaterials, renderSaveMaterial, type SaveMaterial } from './save
 import { saveExcerpt, saveGround, saveVoice, saysNothing } from './save-reaction-material.js';
 import { gateStance } from './save-stance.js';
 import { gateSaveReactionAsk, judgeSaveReaction, TIME_APART, type GatedSaveReaction, type SaveReactionRefusal } from './save-reaction-gates.js';
+import { asksOrOffers } from '../../../web/src/lib/line-asks.js';
 import { lineBarIssue } from './line-bar.js';
 import { askWithheld, ASK } from './save-ask-budget.js';
 import { chooseSaveLink, FIRST_SAVES_TOGETHER, type SaveLinkCandidate } from './save-link.js';
@@ -419,17 +420,43 @@ const heldOf = (profileId: string) => sql<string[]>`coalesce((SELECT jsonb_agg(k
     on, "said back to what you just saved" is no longer what it would be. */
 export const LATE_LINE_WINDOW_MS = 24 * 60 * 60 * 1000;
 
-export async function readUnsaidReaction(db: Reader, profileId: string, now = new Date()) {
-  const [row] = await db.select({ inspirationId: saveReactions.inspirationId, line: saveReactions.line, connectsTo: saveReactions.connectsTo, held: heldOf(profileId), text: inspirations.text,
+/**
+ * ═══ THE NEXT DAY IS NOT YESTERDAY (2026-12-28, walking a new student's first
+ * days) ═══ A thought is written for every save, and with several saves in a
+ * row only the last is ever said; the others were marked as said and lost,
+ * while home opened the next morning on the line it had closed on. They wait
+ * now, and on the first return of a later day home may open on the newest one
+ * nobody has seen: one a day, a week at most, a thought and never a question
+ * (`before`). `today` is the start of the person's own day, from their clock;
+ * without it, only the newest save's own line is offered, as before.
+ */
+export const EARLIER_LINE_WINDOW_MS = 7 * LATE_LINE_WINDOW_MS;
+const EARLIER_LINES_TRIED = 5;
+/** Read to find those: a week of someone who saves all day. */
+const EARLIER_LINES_READ = 200;
+
+export async function readUnsaidReactions(db: Reader, profileId: string, now = new Date(), today?: Date) {
+  const mine = eq(saveReactions.profileId, profileId);
+  const [said] = await db.select({ newest: sql<string | null>`max(${saveReactions.createdAt})::text`, last: sql<string | null>`max(${saveReactions.shownAt})::text` })
+    .from(saveReactions).where(and(mine, isNotNull(saveReactions.shownAt)));
+  const later = Boolean(today && (!said?.last || new Date(said.last) < today));
+  const rows = await db.select({ savedAt: inspirations.createdAt, inspirationId: saveReactions.inspirationId, line: saveReactions.line, connectsTo: saveReactions.connectsTo, held: heldOf(profileId), text: inspirations.text,
     question: saveReactions.question, options: saveReactions.options, answeredAt: saveReactions.answeredAt })
     .from(saveReactions)
     .innerJoin(inspirations, and(eq(inspirations.profileId, saveReactions.profileId), eq(inspirations.id, saveReactions.inspirationId)))
     .where(and(eq(saveReactions.profileId, profileId), isNull(saveReactions.shownAt), isNull(inspirations.memoryExcludedAt),
-      gt(inspirations.createdAt, new Date(now.getTime() - LATE_LINE_WINDOW_MS))))
-    .orderBy(desc(saveReactions.createdAt), desc(saveReactions.inspirationId)).limit(1);
-  if (!row) return null;
-  const { question, options, answeredAt, held, ...rest } = row;
-  return { ...rest, connectsTo: row.connectsTo.filter(id => held.includes(id)), ask: openAsk({ question, options, answeredAt }) };
+      gt(inspirations.createdAt, new Date(now.getTime() - (later ? EARLIER_LINE_WINDOW_MS : LATE_LINE_WINDOW_MS))),
+      /* What was passed over for a newer line stays passed over for the day. */
+      later || !said?.newest ? undefined : sql`${saveReactions.createdAt} > ${said.newest}::timestamptz`))
+    .orderBy(desc(saveReactions.createdAt), desc(saveReactions.inspirationId)).limit(later ? EARLIER_LINES_READ : 1);
+  /* A DAY OPENS ON WHAT IS STATED (review, 2026-12-28): a newest thought that
+     asks stood in front of every older statement for up to a week. It keeps its
+     place only when there is no statement to open on. Today's own go first. */
+  const asks = (row: { line: string; savedAt: Date }) => Number(later && row.savedAt < today! && asksOrOffers(row.line));
+  return rows.sort((a, b) => asks(a) - asks(b)).slice(0, EARLIER_LINES_TRIED).map(({ question, options, answeredAt, held, savedAt, ...rest }) => {
+    const before = later && savedAt < today!;
+    return { ...rest, connectsTo: rest.connectsTo.filter(id => held.includes(id)), ask: before ? null : openAsk({ question, options, answeredAt }), before };
+  });
 }
 
 /** The question still open on a reaction: asked, and not yet answered. */
@@ -460,15 +487,11 @@ export async function markReactionAnswered(db: Pick<Db, 'update'> | Tx, profileI
   return rows.length > 0;
 }
 
-/** It has been said: this line, and every older one not yet said, which is
-    never said now that a newer one stood in its place. */
-export async function markReactionSaid(db: Pick<Db, 'execute'>, profileId: string, inspirationId: string): Promise<boolean> {
-  const rows = await db.execute(sql`
-    UPDATE save_reactions AS r SET shown_at = now()
-    FROM save_reactions AS said
-    WHERE said.profile_id = ${profileId}::uuid AND said.inspiration_id = ${inspirationId}::uuid
-      AND r.profile_id = said.profile_id AND r.shown_at IS NULL
-      AND (r.inspiration_id = said.inspiration_id OR r.created_at <= said.created_at)
-    RETURNING r.inspiration_id`);
-  return (rows as unknown as unknown[]).length > 0;
+/** It has been said: this line, and only this one (2026-12-28). It used to
+    mark every older one too, which nobody had seen (`readUnsaidReactions`). */
+export async function markReactionSaid(db: Pick<Db, 'update'>, profileId: string, inspirationId: string, /** The line as it was read: one rewritten since was not on the screen. */ line?: string): Promise<boolean> {
+  const rows = await db.update(saveReactions).set({ shownAt: sql`now()` })
+    .where(and(eq(saveReactions.profileId, profileId), eq(saveReactions.inspirationId, inspirationId), isNull(saveReactions.shownAt), line === undefined ? undefined : eq(saveReactions.line, line)))
+    .returning({ id: saveReactions.inspirationId });
+  return rows.length > 0;
 }

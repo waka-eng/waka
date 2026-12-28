@@ -34,6 +34,7 @@ import {
   fetchInspirationSaveRequest,
   fetchInspirationPage,
   fetchAttachmentUrl,
+  fetchUnsaidReaction,
   presignAttachment,
   fetchPublicProfile,
   fetchSignal,
@@ -830,5 +831,24 @@ describe("the principles status", () => {
     const [first, second] = await Promise.all([fetchPrincipleStatus(), fetchPrincipleStatus()]);
     expect(fetch, "two readers shared one request").toHaveBeenCalledTimes(2);
     expect([first.signalCount, second.signalCount]).toEqual([1, 2]);
+  });
+});
+
+/* A page newer than the server it talks to (review, 2026-12-28). */
+describe("fetchUnsaidReaction", () => {
+  const answers = (...statuses: number[]) => { const urls: string[] = []; vi.stubGlobal("fetch", vi.fn(async (url: string) => { urls.push(String(url)); const status = statuses[urls.length - 1] ?? 200;
+    return new Response(JSON.stringify(status === 200 ? { reaction: null } : { error: "Invalid query" }), { status, headers: { "content-type": "application/json" } }); })); return urls; };
+  it("asks once more without the day when a server refuses it, and never for anything else", async () => {
+    const today = "2026-12-28T00:00:00.000Z";
+    let urls = answers(400);
+    expect(await fetchUnsaidReaction({ profile: "p", today })).toBeNull();
+    expect(urls.map(url => url.includes("today="))).toEqual([true, false]);
+    expect(urls[1]).toContain("profile=p");
+    urls = answers(500);
+    await expect(fetchUnsaidReaction({ today })).rejects.toMatchObject({ status: 500 });
+    expect(urls).toHaveLength(1);
+    urls = answers(400, 400);
+    await expect(fetchUnsaidReaction({ today })).rejects.toMatchObject({ status: 400 });
+    expect(urls).toHaveLength(2);
   });
 });

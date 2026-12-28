@@ -38,7 +38,7 @@ import { EMBEDDING_2_SPACE } from './embedding-2-space.js';
 import { ensureInspirationEmbedding } from './inspiration-embeddings.js';
 import type { AuthEnv } from './middleware.js';
 import { enqueueSaveReaction } from './queue.js';
-import { CLOSE_SAVES_SHOWN } from './save-close.js';
+import { CLOSE_SAVES_SHOWN, readSaveMoment } from './save-close.js';
 import { loadSaveReactionInput, SAVE_REACTION_RECENT } from './save-reactions.js';
 
 type Span = { start: number; end: number; text: string };
@@ -323,7 +323,9 @@ describe('the moment after a save: a cheap check first, and three endings', () =
     expect(await p.moment(failed)).toMatchObject({ phase: 'none', outcome: 'link_only', link: { why: null, save: { id: baker } } });
   });
 
-  it('says it is the first of its kind when nothing is near, and when the one candidate is gone or from this sitting', async () => {
+  /* NEW RULING (2026-12-28, a new student's first minutes): "when the one
+     candidate is from this sitting" was `first_of_kind`, which was not true. */
+  it('says it is the first of its kind only when nothing is near, this sitting included, or the one candidate is gone', async () => {
     const p = await person();
     const first = await p.save(POTTER, '2027-01-26T12:00:00Z', 3);
     expect(await p.moment(first)).toEqual({ phase: 'none', outcome: 'first_of_kind', link: null });
@@ -332,11 +334,34 @@ describe('the moment after a save: a cheap check first, and three endings', () =
     expect(await p.moment(first), 'with no earlier save, the question may stand').toEqual({ phase: 'ready', outcome: 'first_of_kind', link: null, thought: 'A potter firing her kiln at night.', ask }); // the thought too, 2026-12-28
 
     const sitting = await p.save('도예가의 가마', '2027-01-26T12:10:00Z', 3);
-    expect((await p.moment(sitting)).outcome, 'only this sitting is near').toBe('first_of_kind');
+    const beside = await p.moment(sitting);
+    expect(beside.outcome ?? null, 'one from this sitting is near, so it is not the first').toBeNull();
+    expect(beside.link ?? null, 'and this sitting is never linked').toBeNull();
+    expect((await p.moment(await p.save('빗물 저금통', '2027-01-26T12:12:00Z', 6))).outcome, 'really new, in the same sitting').toBe('first_of_kind');
+    /* One look through the vectors answers both (review, 2026-12-28). */
+    let scans = 0;
+    const counted = new Proxy(t.db as object, { get: (db, name) => { const held = Reflect.get(db, name) as unknown;
+      return name === 'select' ? (fields?: object) => { if (fields && 'inputHash' in fields) scans += 1; return (held as (f?: object) => unknown).call(db, fields); } : typeof held === 'function' ? held.bind(db) : held; } });
+    expect((await readSaveMoment(counted as never, p.profileId, sitting, null)).outcome).toBeNull();
+    expect(scans, 'the vectors were read twice for one answer').toBe(1);
+    /* Somebody else's near save makes nobody's save less new. */
+    const other = await person();
+    expect((await other.moment(await other.save(POTTER, '2027-01-26T12:11:00Z', 3))).outcome).toBe('first_of_kind');
     const later = await p.save('도예가 이야기 하나 더', '2027-01-28T12:00:00Z', 3);
     expect([first, sitting], 'two days on, either is an earlier save').toContain((await p.moment(later)).link?.save.id);
     await t.sql`UPDATE inspirations SET memory_excluded_at=now() WHERE id IN (${first},${sitting})`;
     expect(await p.moment(later), 'the candidates left memory meanwhile').toEqual({ phase: 'none', outcome: 'first_of_kind', link: null });
+  });
+
+  /* 2026-12-28: the page of what a line came from showed the pasted address as their words. */
+  it('shows a save that is only a link by its title, and words written beside a link as written', async () => {
+    const p = await person(), address = 'https://example.test/a/long/path';
+    const linkOf = (id: string) => t.sql`INSERT INTO attachments(profile_id,inspiration_id,type,url,title,hostname) VALUES (${p.profileId},${id},'link',${address},'가마를 지키는 밤','example.test')`;
+    const only = await p.save(address, '2027-01-20T12:00:00Z', 3); await linkOf(only);
+    const now = await p.save(POTTER, '2027-01-26T12:00:00Z', 3);
+    expect((await p.moment(now)).link?.save).toMatchObject({ id: only, words: '가마를 지키는 밤', wordsAre: 'read', kind: 'link' });
+    const beside = await p.save(`${address} 다시 읽기`, '2027-01-21T12:00:00Z', 5); await linkOf(beside);
+    expect((await p.moment(await p.save('밤에 읽는 사람', '2027-01-27T12:00:00Z', 5))).link?.save).toMatchObject({ id: beside, words: `${address} 다시 읽기`, wordsAre: 'own', kind: 'note' });
   });
 
   it('promises nothing about a save that says nothing', async () => {

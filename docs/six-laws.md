@@ -3776,6 +3776,61 @@ or reading. Held by `principle-openings` (who it is written for, when it goes, a
 that no reader but its owner is served it), `home-navigation`, `home-line-held` and
 `chat-from-line`.
 
+**2026-12-28, the best moment removed itself (found by walking a new student's first ten
+minutes).** **Law 6.** The first line WAKA says about a save, and the way to the page of the
+two, went after twenty seconds with nobody touching anything, and opening the page it leads
+to lost it for good. **The class: a timer that takes away what is being read.** A whisper
+may pass; a line about the person's own save is not one. It stays until they press on, save
+again or leave home, it is a dot that can be come back to, and it is there after its page or
+its chat is closed. What lands while something else is being read joins behind it as one
+more dot, an early guess is not swapped for a newer one, and a line that landed while they
+were away is what home opens on rather than what it changes to. A save that is deleted takes
+its line with it, wherever it was deleted. "Saved" with nothing to say after it is still a
+whisper. REPLACES the twenty seconds (2026-12-26) and the twenty-second give-up. Held by
+`kept-bubble`, `pair-to-find` and `hunch-bubble`.
+
+**2026-12-28, the first save waited in silence (the same walk).** "이 과정이 대체 뭘 위한 과정인지가
+너무 뭐가 없어서", said of pictures, was fixed for pictures. **Law 7.** Words stood under a bare
+"Saved" for up to twenty seconds while their thought was written. It says it is thinking
+now, only while the server says something is being written, and promises nothing, so ending
+with nothing is not "nothing found". Held by `kept-bubble`.
+
+**2026-12-28, "이런 건 처음이네요" about the second of two (the same walk).** **Law 4.** The looking
+leaves out what was saved in the same half hour, so two thoughts on one thing ten minutes
+apart were each the first of their kind. **The class: a claim wider than what was read for
+it.** Every save in memory is asked before that sentence is said, and with one near it says
+nothing. Same-sitting saves are still not linked. Held by `save-close.db`.
+
+**2026-12-28, "메모를 보다가 궁금한 게 생겼어요 / 질문 보기" (the same walk).** **Law 1 and Law 12.** The
+line hid what it wanted to ask, the row promised a question, and the press opened a
+statement. **The class: a line about a line.** WAKA's bubble says the thing itself: a dot
+that has something to ask is the sentence, "Is this you?" over it and its answers under it,
+at the first press, with home as it was. "Later" goes on to the first line. The same fault
+stood in "이게 떠올랐어요" and "이것과 이어져요", which pointed at something not on the screen: they
+say the earlier save's own words. REPLACES the invitation (2026-10-15); a sitting is only
+what an old claims link opens. Held by `claim-correction`, `inspiration-review` and
+`kept-bubble`.
+
+**2026-12-28, an address stood as their words (the same walk).** **Law 7.** The page of
+where a line came from, a claim, a principle and a chat all quoted a pasted link as
+`https://…` though its title was known, and the saves list said both. **The class: a fact
+about how a thing was kept, shown as the thing.** A save that is only a link is quoted by
+what the link calls itself, in one place on the server (`quoted-save`) and one on the web
+(`inspiration-preview`); anything they wrote beside it, one emoji included, and it is quoted
+as written. The address is on the save's own page. A cohort's shared list still shows the
+address: a page's title is not among what a person chose to share. Held by `quoted-save`,
+`save-close.db`, `ground-saves.db` and `inspiration-preview`.
+
+**2026-12-28, the next day was yesterday (the same walk).** **Law 12.** Home opened the next
+morning on the line it had closed on, while thoughts written for the saves in between had
+been marked as said and never seen. **The class: what was written is spent without being
+said.** Only a line that was in front of them is marked now. On the first return of a later
+day home opens on the newest thought nobody has seen, one a day and a week at most, or on a
+statement of the reading not read yet, under the same name as the first line; what asks or
+suggests stays behind it. No model is called for it, and with nothing unseen the day opens
+as it did. REPLACES "never the older ones after it" (2026-11-28) for a later day only. Held
+by `save-reactions.db`, `held-lead`, `line-page` and `kept-bubble`.
+
 **2026-12-28, home asked for a screenshot and the phone could not send one (no founder words;
 found by reading what WAKA tells Android it takes).** **Law 1, it asked for what it could not be given:**
 WAKA stood in Android's share menu for a link and was missing for a picture, the thing it
@@ -3808,6 +3863,44 @@ over its own button. One rule placed it for every screen and outweighed the phon
 page a line, a guess or a principle opens has that menu. A page now places its menu only for
 a mouse, and in a narrow window it opens upward, where it used to hang off the foot. Held by
 `line-menu-sheet`.
+
+**2026-12-28, a line lost, wrong or unpressed (found by a review of the stays above).**
+**Law 6.** The line that stays could still go: a waiting save that landed took its place for
+good, one that landed on a phone in a pocket was marked as said and cleared by morning, and
+one bad request ended the looking on a lesser line and spent the real one. It could stand
+wrongly, about a save since edited or left out. And a choice outlived its dot, so the next
+line of that kind came up with no press. **The class: a fact about the request, the clock or
+the arrival, taken for a fact about the person.** What came by itself is always a later dot;
+said means it was on a screen they had in front of them, in those words; a line whose save
+changed is asked about again and stays only if it still holds; what is chosen ends with its
+dot. A guess is held while its page is open and while they say what is closer. A later day
+opens on a statement even when a newer thought asks. One list holds it (`kept-lines`). Held
+by `kept-lines`, `kept-bubble`, `hunch-bubble`, `inspiration-review`, `held-lead`, `api`,
+`save-reactions.db` and `save-close.db`.
+
+**2026-12-29, the first line was a question, or a line about a save, and had no name.**
+*"I feel like the first one should always say top of mind and then show the top of mind."*
+**Law 1, the same place said a different kind of thing each time, and named it only when it
+fitted.** The ruling of the day before ("first speech bubble should be labeled in smaller
+text as Top of Mind") was kept with two exceptions: a reading of only questions led with one,
+unnamed, and what WAKA said of a new save, a thought from yesterday, "is this you?" and an
+introduction each took the first dot. **The class: a rule with an exception for the case it
+was made for.** Now, once there is a reading, the first dot is the name over a statement and
+everything else is a dot behind it. With no statement in the reading it is the pattern one of
+its questions was written from, with that pattern's own saves, page and "Not quite"; with
+none that can be said as they would say it, the newest line of an earlier reading that still
+holds, said last within a month; then a principle they said yes to. Only with none of these
+does it say "It's too soon to say it in one line. I'm still reading.", which would be false
+of someone who has saved for months. Nothing is made up and no model is asked. REPLACES
+four rulings of 2026-12-28: the line about a save is on screen when they save in front of it,
+but its dot is behind the first; opening home is always the first line, a later day or the
+same one, and what they have not seen is the next dot, unmarked until it is shown; so home
+no longer waits in silence to learn whether something landed; a question that is all there
+is no longer leads. An early guess, before any
+reading, keeps its own name. Also found: "상부터 차려 봐요" passed for a statement, because
+its verb and ending are one syllable; it is an offer now (`line-asks`). Held by
+`top-of-mind-first`, `stated-for.db`, `earlier-statement.db`, `line-page`, `kept-bubble`, `home-line-held`,
+`pair-to-find` and `line-asks`.
 
 ## How to use this
 

@@ -820,7 +820,9 @@ export async function closeOverlay(container: HTMLElement): Promise<void> {
 }
 
 /**
- * STEP INTO REVIEW, the way a person now reaches a claim card or a pick.
+ * COME TO WHAT WAKA ASKS, the way a person reaches a claim card or a pick.
+ * Since 2026-12-28 the card is what the creature's dot says: a tap comes to it,
+ * with no invitation in between (REPLACES the paragraph below).
  *
  * Founder, 2026-10-15: "the entry point into the card swipe left and right
  * should be the agent should say 'there are x things to review!' and the CTA
@@ -829,10 +831,10 @@ export async function closeOverlay(container: HTMLElement): Promise<void> {
  * world's `step` to run the frame that hands the first card focus.
  */
 export async function diveIntoReview(container: HTMLElement, step?: (frames?: number) => Promise<void>): Promise<void> {
-  if (!container.querySelector('.jar-char-bubble--review')) {
-    await pressWhenItAppears(container, '.jar-char-press', 'the avatar that offers review');
+  for (let tap = 0; tap < 4 && !container.querySelector('.jar-pick'); tap += 1) {
+    await pressWhenItAppears(container, '.jar-char-press', 'the avatar that asks');
   }
-  await pressWhenItAppears(container, ".jar-char-bubble--review button.jar-char-bubble-act", "the review invitation's Dive into review");
+  if (!container.querySelector('.jar-pick')) throw new Error('the creature asked nothing');
   if (step) await step(2);
 }
 

@@ -15,6 +15,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Entry } from '../src/lib/data';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { useLineRead } from '../src/lib/lines-read';
 import { LEAD_AWAY_MS, LEAD_GLOW_MS, LEAD_OWN_MOVE_MS, LEAD_RETURN_MS, lineMark, useHeldReading, useLeadGlow } from '../src/lib/held-lead';
 
 type Line = { id: string; body: string };
@@ -148,4 +149,34 @@ it('takes what is newer about the same lines at once', async () => {
   await show({ lead: OLD, more: [{ id: 'e3', body: 'What would staying cost?' }] });
   await show({ lead: { ...OLD, id: 'e9' }, more: [{ id: 'e3', body: 'What would staying cost you?' }] });
   expect(line().dataset.behind, 'an edit in place waited').toBe('What would staying cost you?');
+});
+
+/* A LATER DAY OPENS ON WHAT THEY HAVE NOT READ (2026-12-28), and the day it is read it stays. */
+function Reader({ entries }: { entries: Entry[] }) {
+  const { first } = useHeldReading(entries, { away: false, moving: false, scope: 'profile-1' });
+  useLineRead('profile-1', first?.body ?? null);
+  return <p>{first?.body}</p>;
+}
+it('opens a later day on the statement not read yet, and keeps it for that day', async () => {
+  const both = [OLD, NEW].map((row, sortOrder) => ({ ...row, pinned: false, sortOrder } as unknown as Entry));
+  const open = async () => { await act(async () => root.render(null)); await act(async () => root.render(<Reader entries={both} />)); await act(async () => { await vi.advanceTimersByTimeAsync(3_000); }); return line().textContent; };
+  vi.setSystemTime(new Date(2026, 5, 1, 21)); expect(await open()).toBe(OLD.body);
+  vi.setSystemTime(new Date(2026, 5, 1, 23)); expect(await open(), 'it moved within the day').toBe(OLD.body);
+  vi.setSystemTime(new Date(2026, 5, 2, 8)); expect(await open(), 'the next day was yesterday').toBe(NEW.body);
+  vi.setSystemTime(new Date(2026, 5, 2, 20)); expect(await open()).toBe(NEW.body);
+  vi.setSystemTime(new Date(2026, 5, 3, 8)); expect(await open(), 'with nothing unread, the reading as it is written').toBe(OLD.body);
+  expect(localStorage.getItem('waka:lines-read:profile-1')).not.toContain('places');
+});
+
+it('counts a line as read once the window is back for a moment, when it was put away before that', async () => {
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+  const see = (state: 'hidden' | 'visible') => act(async () => { visibility.mockReturnValue(state); document.dispatchEvent(new Event('visibilitychange')); });
+  const read = () => localStorage.getItem('waka:lines-read:profile-1');
+  try {
+    await act(async () => root.render(<Reader entries={[{ ...OLD, pinned: false, sortOrder: 0 } as unknown as Entry]} />));
+    await see('hidden'); await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+    expect(read(), 'read by nobody').toBeNull();
+    await see('visible'); await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
+    expect(read(), 'the wait never began again').toContain(lineMark(OLD.body));
+  } finally { visibility.mockRestore(); }
 });
