@@ -99,14 +99,6 @@ question; the ones only the founder can do are at the end.
   new order is any better. The weekly report says so when there is enough.
 - 2026-12-28, item 9 (the five-person test). The page for the day:
   `docs/operations/january-10.md`.
-- 2026-12-28, item 1's leftover. A tab left open kept its old line until a
-  reload: coming back checked the line on screen again and never asked for a
-  newer one. Now thirty seconds or more away asks for the newest, and it may
-  take its place in the first three seconds back. After that nothing changes
-  under the reader, as before.
-
-
-
 - 2026-12-28, item 4 (WAKA leads through the whole talk), first slice. Twelve
   invented talks of five turns were written out under the instruction as it was
   and marked; then the causes were fixed and twelve new ones were marked. WAKA
