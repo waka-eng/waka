@@ -45,6 +45,15 @@ describe('a refused line says which check refused it', () => {
     expect(judgeSaveReaction({ line: '가마에 불을 때는 날이 쉬는 날일지도 몰라요.', anchor: '도예가', connectsTo: [] }, korean)).not.toHaveProperty('refused');
   });
 
+  /* First days written by hand, 2026-12-28: "전과할까" answered with "전과할지". */
+  it('hears a Korean word of the save through a changed ending, and not through a word that only starts like it', () => {
+    const asked = { ground: '전과할까 진짜', recent: [], preferredLocale: 'ko-KR' as const };
+    expect(judgeSaveReaction({ line: '전과할지는 그 과 수업에 하루 앉아 보고 정해도 될지 몰라요.', anchor: '전과할까', connectsTo: [] }, asked)).not.toHaveProperty('refused');
+    expect(judgeSaveReaction({ line: '전기 요금부터 보는 게 나을지도 몰라요.', anchor: '전과할까', connectsTo: [] }, asked)).toEqual({ refused: 'anchor_unused' });
+    const met = { ...asked, ground: '사람들한테 진짜 고마웠던 도예가' };
+    expect(judgeSaveReaction({ line: '사람을 더 만나 보면 어때요?', anchor: '도예가', connectsTo: [] }, met)).toEqual({ refused: 'anchor_unused' });
+  });
+
   it('refuses in gateSaveReaction exactly when it names a reason', () => {
     for (const line of ['', 'One chair — yes.', 'By the hour.', 'One chair, by the hour.']) {
       const judged = judgeSaveReaction({ line, anchor: 'chair', connectsTo: [] }, context);

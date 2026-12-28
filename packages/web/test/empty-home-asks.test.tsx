@@ -71,8 +71,11 @@ it('asks for the first save first, glasses on, in one sentence, with the bar and
   world = await mountWorld(FACTS);
   await arrive();
   expect(said(), 'the first thing said is not the ask for a first save').toBe('A screenshot, something someone said: save just one?');
-  /* one thing to read: nothing under the sentence, no acts in the bubble */
-  expect(jar().querySelector('.jar-char-bubble .jar-char-bubble-acts button, .jar-char-bubble .jar-char-bubble-of'), 'something stands under the one sentence').toBeNull();
+  /* one thing to read, and one act that answers it. REPLACES, in part,
+     2026-12-27 "no acts in the bubble" (2026-12-28, `FirstAsk`): someone with
+     nothing in mind was asked to choose, so the act chooses for them. */
+  expect(jar().querySelector('.jar-char-bubble .jar-char-bubble-of'), 'a second thing to read under the one sentence').toBeNull();
+  expect([...jar().querySelectorAll('.jar-char-bubble .jar-char-bubble-acts button')].map(act => act.textContent)).toEqual(['Pick my last screenshot']);
   expect(jar().querySelector('.jar-char-bubble[data-invites="save"]'), 'the ask does not point at the bar').not.toBeNull();
   expect(world.container.querySelector('.waka-home-bar-glyph--lit'), 'the sentence names a screenshot and the photo button is not lit').not.toBeNull();
   const think = vi.spyOn(sim(), 'think');
@@ -82,6 +85,23 @@ it('asks for the first save first, glasses on, in one sentence, with the bar and
   if (think.mock.calls.length) expect(think, 'the glasses came off the ask').toHaveBeenLastCalledWith(true);
   /* the bring-in ask was neither shown nor answered */
   expect(Object.keys(localStorage).some(key => /import/i.test(key)), 'the import ask was answered').toBe(false);
+});
+
+it('opens their photos in the press, asks for one heard word when the picker is closed empty, and then opens the page to write on', async () => {
+  world = await mountWorld(FACTS);
+  await arrive();
+  const picker = document.querySelector<HTMLInputElement>('input[data-import-door="photos"]')!;
+  const opened = vi.spyOn(picker, 'click').mockImplementation(() => undefined);
+  const theAct = () => jar().querySelector<HTMLButtonElement>('.jar-char-bubble .jar-char-bubble-acts button')!;
+  await act(async () => theAct().click());
+  expect(opened, 'the act led to a page instead of their photos').toHaveBeenCalledTimes(1);
+  await act(async () => { picker.dispatchEvent(new Event('cancel')); });
+  await wait(DUR.dissolve + 400);
+  expect(said()).toBe('Then something you heard today.\nOne word is enough.');
+  expect(Object.keys(localStorage).some(key => /import/i.test(key)), 'a closed picker was taken for an answer').toBe(false);
+  await act(async () => theAct().click()); await wait(400);
+  expect(opened).toHaveBeenCalledTimes(1);
+  expect(world.container.querySelector('textarea.jar-composer-text'), 'the act did not open the page to write on').not.toBeNull();
 });
 
 it('has one thing to say at none, so no dots: the second line asked for the first save again (third walk, 2026-12-26)', async () => {

@@ -57,12 +57,17 @@ export function bubbleStayMs(input: { kept: boolean; waitingForWords: boolean; e
  * user has anticipations. But i dont want to kill those expectations and
  * anticipation with nothing found every time."
  *
- * So the lights come on ONLY when the server's cheap check found earlier
- * saves to look through, and a looking that began always ends in one of
- * them: with the line why, or alone. Read from one answer of the server:
+ * REPLACED IN PART, 2026-12-28 (WAKA brings the thought): a check that found
+ * no earlier save used to be the answer, said at once. But the check lands
+ * seconds before the thought written about THIS save, so on a first day, when
+ * every save is one sitting and none is "earlier", each of the first three was
+ * told "Nothing like this yet" and the looking stopped with the real thought
+ * unsaid. The lights now also stand while that thought is written, and the
+ * plain line waits until there is truly nothing. Read from one answer of the
+ * server:
  *
  *   null      nothing yet, or nothing known: "Saved" stands alone, no lights
- *   looking   the lights, and the earlier saves passing under them
+ *   looking   the lights, and the earlier saves passing under them, if any
  *   link      the earlier save, with its one line why or without. `kept`:
  *             that save had been the first of its kind, told it would be
  *             kept close, and this is the promise kept: the save arrives
@@ -70,11 +75,18 @@ export function bubbleStayMs(input: { kept: boolean; waitingForWords: boolean; e
  *   thought   WAKA's own thought about what they just saved, alone (founder,
  *             2026-12-28: WAKA brings the thought). It goes before an earlier
  *             save with no line of its own, and before the question
- *   first     nothing like it: one plain line, a beginning and not a failure
+ *   first     nothing like it, and no thought came: one plain line, a
+ *             beginning and not a failure
  *   ask       no earlier save, and the one question
  *
  * `gaveUp`: the looking outlasted the bubble's patience. It still ends in
- * the first of the saves it was looking through.
+ * the first of the saves it was looking through; with none, "Saved" stands
+ * and the thought is said once the bubble is free (`fetchUnsaidReaction`),
+ * so nothing is marked as said that was not.
+ *
+ * `reading`: a picture, a link or a recording, which the server has to read
+ * before it can look: the lights stand for that too, because it is the
+ * longest wait there is.
  */
 export type SavedMoment =
   /** `own`: the new save's words as the server shows them, the string its lit words are read in. */
@@ -84,14 +96,13 @@ export type SavedMoment =
   | { kind: 'first' }
   | { kind: 'ask'; ask: SaveReactionAsk };
 
-export function savedMoment(answer: SaveReaction | null, gaveUp = false): SavedMoment | null {
+export function savedMoment(answer: SaveReaction | null, gaveUp = false, reading = false): SavedMoment | null {
   if (!answer) return null;
   const own = answer.own ? { own: answer.own.words } : {};
   if (answer.phase === 'pending') {
-    if (!answer.candidates) return null;
-    const [nearest] = answer.candidates;
-    if (!nearest) return { kind: 'first' };
-    return gaveUp ? { kind: 'link', save: nearest, ...own, why: null, kept: false } : { kind: 'looking', saves: answer.candidates, ...own };
+    const [nearest] = answer.candidates ?? [];
+    if (!nearest) return !gaveUp && (answer.candidates || reading) ? { kind: 'looking', saves: [] } : null;
+    return gaveUp ? { kind: 'link', save: nearest, ...own, why: null, kept: false } : { kind: 'looking', saves: answer.candidates!, ...own };
   }
   const thought = answer.phase === 'ready' && !answer.link?.why && !answer.link?.keptPromise ? answer.thought : undefined;
   const asks = answer.phase === 'ready' && answer.asks?.length ? { asks: answer.asks } : {};
@@ -103,4 +114,4 @@ export function savedMoment(answer: SaveReaction | null, gaveUp = false): SavedM
 }
 
 /** Whether what is shown is final: nothing more is looked for. */
-export const momentSettled = (answer: SaveReaction, moment: SavedMoment | null) => answer.phase !== 'pending' || moment?.kind === 'first';
+export const momentSettled = (answer: SaveReaction) => answer.phase !== 'pending';

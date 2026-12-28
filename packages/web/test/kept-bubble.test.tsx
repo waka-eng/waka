@@ -110,10 +110,16 @@ describe('how long the bubble stays', () => {
 
 /* One answer of the server, read one way by the bubble and the week page. */
 describe('what follows "Saved"', () => {
-  it('has lights only when there are earlier saves to go through', () => {
+  /* 2026-12-28. REPLACES "lights only when there are earlier saves to go
+     through; none found is said at once" (2026-12-26): the check lands before
+     the thought about this save is written, and saying it stopped the looking,
+     so on a first day the thought was never heard. */
+  it('has lights once the check came back, or while a picture is read, and says "first" only when nothing is still being written', () => {
     expect(savedMoment(null)).toBeNull();
     expect(savedMoment({ phase: 'pending' }), 'lights before the check came back').toBeNull();
-    expect(savedMoment({ phase: 'pending', candidates: [] }), 'lights though the check found nothing').toEqual({ kind: 'first' });
+    expect(savedMoment({ phase: 'pending' }, false, true), 'a picture being read shows nothing').toEqual({ kind: 'looking', saves: [] });
+    expect(savedMoment({ phase: 'pending', candidates: [] })).toEqual({ kind: 'looking', saves: [] });
+    expect(savedMoment({ phase: 'pending', candidates: [] }, true), 'given up on, it was marked as said and the late thought lost').toBeNull();
     expect(savedMoment({ phase: 'pending', candidates: [EARLIER, OTHER] })).toEqual({ kind: 'looking', saves: [EARLIER, OTHER] });
   });
   it('ends a looking in a save: with its line, alone, or (given up on) the first one it went through', () => {
@@ -133,8 +139,9 @@ describe('what follows "Saved"', () => {
     expect(savedMoment({ phase: 'ready', outcome: 'link_only', link: { save: EARLIER, why: null, keptPromise: true }, thought: 'A thought.' })?.kind).toBe('link');
     expect(savedMoment({ phase: 'none', outcome: 'first_of_kind', link: null })).toEqual({ kind: 'first' });
     expect(savedMoment({ phase: 'none' })).toBeNull();
-    expect(momentSettled({ phase: 'pending', candidates: [] }, { kind: 'first' })).toBe(true);
-    expect(momentSettled({ phase: 'pending', candidates: [EARLIER] }, { kind: 'looking', saves: [EARLIER] })).toBe(false);
+    expect(momentSettled({ phase: 'pending', candidates: [] })).toBe(false);
+    expect(momentSettled({ phase: 'pending', candidates: [EARLIER] })).toBe(false);
+    expect(momentSettled({ phase: 'none' })).toBe(true);
   });
 });
 
@@ -235,10 +242,10 @@ it.each([
 });
 
 /* NOTHING LIKE IT YET (founder, 2026-12-26: "if it found nothing, make clear
-   what happened"): the cheap check found no earlier save, so there are no
-   lights and one plain line, at once, as a beginning. Nothing more is asked. */
-it('says plainly that nothing is like this yet, at once, with no lights and no more looking', async () => {
-  vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'pending', candidates: [] });
+   what happened"): the check found no earlier save and no thought came, so
+   one plain line, as a beginning. Nothing more is asked. */
+it('says plainly that nothing is like this yet, once nothing is still being written', async () => {
+  vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'none', outcome: 'first_of_kind', link: null });
   world = await mountWorld(FACTS); await settle();
   await saveWords('Glued the chair myself.');
   await settle(50, 6);
@@ -251,6 +258,22 @@ it('says plainly that nothing is like this yet, at once, with no lights and no m
   expect(vi.mocked(markReactionSaid).mock.calls.map(call => call[0]), 'the outcome was not counted').toEqual(['new-save']);
 });
 
+/* WAKA'S THOUGHT IS HEARD (2026-12-28). The check comes back in two seconds
+   with no earlier save; the thought is still being written. It used to say
+   "Nothing like this yet" then and stop asking. */
+it('keeps its lights while the thought is written, with no pair drawn, and then says the thought', async () => {
+  vi.mocked(fetchSaveReaction).mockReset().mockResolvedValueOnce({ phase: 'pending', candidates: [] }).mockResolvedValueOnce({ phase: 'pending', candidates: [] })
+    .mockResolvedValue({ phase: 'ready', outcome: 'first_of_kind', link: null, thought: 'Maybe the glue taught you more than the chair.', ask: null });
+  world = await mountWorld(FACTS); await settle();
+  await saveWords('Glued the chair myself.');
+  await settle(50, 6);
+  expect(bubble()).toBe('Saved');
+  expect(world.container.querySelector('.jar-char-bubble-thinking'), 'nothing says a thought is coming').not.toBeNull();
+  expect(world.container.querySelector('.jar-char-bubble .waka-saves-meet'), 'their own words read back alone').toBeNull();
+  await settle(400, 6);
+  expect(bubble()).toBe('Maybe the glue taught you more than the chair.');
+});
+
 /* THE VERY FIRST SAVE (2026-12-27, "onboarding도 더 공감되고 이쁘고 좋게 만들 수
    있으면 고쳐봐"; "post saving experiences are wow-inducing"). "Nothing like
    this yet" is true of a first save and says nothing: there is nothing for it
@@ -261,7 +284,7 @@ it('says of the very first save what another one would do', async () => {
   const had = FACTS.inspirations;
   FACTS.inspirations = [];
   try {
-    vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'pending', candidates: [] });
+    vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'none', outcome: 'first_of_kind', link: null });
     world = await mountWorld(FACTS); await settle();
     await saveWords('Glued the chair myself.');
     await settle(50, 6);

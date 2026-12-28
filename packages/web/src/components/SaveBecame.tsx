@@ -29,7 +29,7 @@ function useBecame(id: string, profileId: string | null, fresh: boolean): { read
       const look = () => fetchSaveReaction(id, scope, controller.signal).catch(() => null);
       let answer: SaveReaction | null = await look();
       for (const wait of fresh ? reactionLooks(true) : []) {
-        if (controller.signal.aborted || !answer || momentSettled(answer, savedMoment(answer))) break;
+        if (controller.signal.aborted || !answer || momentSettled(answer)) break;
         const now = savedMoment(answer);
         if (now?.kind === 'looking') setBecame({ id, read: null, looking: now.saves });
         await pause(wait);

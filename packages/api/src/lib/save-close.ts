@@ -14,11 +14,11 @@ import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm';
 import { attachments, inspirationEmbeddings, inspirations, saveMoments, saveReactions } from '../db/index.js';
 import type { getDb } from './db.js';
 import { readEmbeddingIndexPolicy } from './embedding-index-coordination.js';
-import { linkTier, SAME_SITTING_MINUTES } from './save-link.js';
+import { FIRST_SAVES_TOGETHER, linkTier, SAME_SITTING_MINUTES } from './save-link.js';
 import { loadSaveMaterials, type SaveMaterial } from './save-material.js';
 import { saveExcerpt, saveExcerptSource } from './save-reaction-material.js';
 import { lineOverEarlier, linkStands, thoughtHolds } from './save-thought.js';
-import { readSaveReaction } from './save-reactions.js';
+import { countEarlierSaves, readSaveReaction } from './save-reactions.js';
 import { litPair, type LitSource, type LitSpan } from './shared-words.js';
 import { findRelatedInspirations } from './signal-derivation.js';
 
@@ -72,13 +72,16 @@ export async function readCloseSaves(db: Db, profileId: string, inspirationId: s
   const opened = materials.get(inspirationId);
   /* The stored line is the basis only for the one save it is about, and only
      while it still stands as a link between the two (`judgeSaveLink`). */
-  const stands = opened && reaction && cited[0] && materials.get(cited[0]) ? linkStands(opened, materials.get(cited[0])!, reaction.line) : null;
+  const stands = opened && reaction && cited[0] && materials.get(cited[0]) ? linkStands(opened, materials.get(cited[0])!, reaction.line, await amongFirst(db, profileId, opened)) : null;
   const saves = ids.flatMap((id) => {
     const save = materials.get(id), shown = save ? asShown(save, photos.get(id) ?? null) : null;
     return shown ? [opened ? lit(opened, save!, shown, id === cited[0] ? stands : null) : shown] : [];
   });
   return { saves, own: opened && saves.length ? { words: shownWords(opened) } : null };
 }
+
+/** One of their first few, which may meet each other within one sitting. */
+const amongFirst = async (db: Db, profileId: string, save: SaveMaterial) => await countEarlierSaves(db, profileId, save) < FIRST_SAVES_TOGETHER;
 
 /** The first picture of each save that has one. */
 export async function firstPhotos(db: Db, profileId: string, ids: string[]): Promise<Map<string, string>> {
@@ -151,7 +154,7 @@ export async function readSaveLink(db: Db, profileId: string, inspirationId: str
   const [materials, photos] = await Promise.all([loadSaveMaterials(db, profileId, [inspirationId, to]), firstPhotos(db, profileId, [to])]);
   const own = materials.get(inspirationId), earlier = materials.get(to);
   if (!own || !earlier) return null;
-  const why = lineOverEarlier(own, earlier, reaction.line);
+  const why = lineOverEarlier(own, earlier, reaction.line, await amongFirst(db, profileId, own));
   const save = why ? asShown(earlier, photos.get(to) ?? null) : null;
   return save && why ? { save: lit(own, earlier, save, why), why, own: { words: shownWords(own) } } : null;
 }

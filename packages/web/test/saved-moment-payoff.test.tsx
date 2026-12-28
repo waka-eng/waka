@@ -81,7 +81,8 @@ it("an ordinary earlier save is not lit and gets no line, and a first of its kin
   expect(row()?.classList.contains("waka-linked-save--lit")).toBe(false);
   await act(async () => root.render(<></>));
   vi.mocked(markReactionSaid).mockClear();
-  await moment("ko-KR", { phase: "pending", candidates: [] });
+  /* 2026-12-28: said once nothing is still being written, not the moment the check comes back. */
+  await moment("ko-KR", { phase: "none", outcome: "first_of_kind", link: null });
   expect(host.querySelector("[data-first]")?.textContent).toBe("이런 건 처음이네요. 이어지는 게 생기면 알려 줄게요.");
   expect(vi.mocked(markReactionSaid).mock.calls).toEqual([["now", { profile: "p1" }]]);
 });

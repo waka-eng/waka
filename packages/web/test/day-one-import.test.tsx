@@ -238,6 +238,8 @@ it('keeps asking for the hunch after an empty account brings its first saves in'
   await pick('photos', [photo('one.png')]);
   await settle(400);
   await settle(2000);
+  /* 2026-12-28: one photo is answered as a save written here is, so "Saved" stands its time first. */
+  await settle(1000);
   expect(bubble(), 'the hunch written after the import never showed').toContain('You keep saving quiet rooms. Am I close?');
 });
 
