@@ -4,8 +4,8 @@
  * asked for, and only while they are fresh; anything else is asked for as
  * before. So home opens on three requests in one trip and never on three more.
  *
- * WHAT THIS MOCKS, AND WHY (gate G6). Only the three requests in `lib/api`, so
- * what is asked, and how often, can be counted. The hand-over and `lib/data`,
+ * WHAT THIS MOCKS, AND WHY (gate G6). Only the three requests (`lib/api/top-of-mind`,
+ * `lib/api/inspirations`, `lib/api/signals`), so what is asked, and how often, can be counted. The hand-over and `lib/data`,
  * which home reads through, are real. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 vi.mock('../src/lib/api/top-of-mind', async (real) => ({ ...await real<object>(), fetchTopOfMind: vi.fn() }));

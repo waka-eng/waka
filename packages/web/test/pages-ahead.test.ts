@@ -5,8 +5,8 @@
  *
  * WHAT THIS MOCKS, AND WHY (gate G6). The bundle is a hand-made one, because a
  * real build takes ten seconds; the address, the device's storage and the
- * document's head are stand-ins the script writes to. The plugin and the
- * script it puts in the page are the real ones, and the script is run. */
+ * document's head are stand-ins the script writes to. The plugin
+ * (`pages-ahead`) and the script it puts in the page are the real ones, and the script is run. */
 import { runInNewContext } from 'node:vm';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
