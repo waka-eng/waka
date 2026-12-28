@@ -6,6 +6,9 @@
  * the best scored. This module asks a second question of the same lines:
  * which KIND of line has this person done something with before?
  *
+ * OFF UNLESS `WAKA_LINE_LANDING=1` (`lineLandingAvailable`). Unset, no line is
+ * scored here, nothing is read or written, and the page is told nothing.
+ *
  * IN SHADOW. `recordHomeLineChoice` writes down what this order would have
  * said beside what was said. No screen and no choice reads the answer. The
  * rule for turning it on is in `line-landing-report.ts`.
@@ -33,6 +36,15 @@ import { DISTANT_MIN_DAYS } from './distant-pairs.js';
 
 type Db = ReturnType<typeof getDb>;
 type Reader = Pick<Db, 'select' | 'selectDistinctOn'>;
+
+/**
+ * The feature flag, read exactly as `cohortsAvailable` reads its own. Off:
+ * the privacy policy must say WAKA keeps which lines a person was shown and
+ * opened before the founder turns this on (docs/what-lands.md).
+ */
+export function lineLandingAvailable(env: Record<string, string | undefined> = process.env): boolean {
+  return env.WAKA_LINE_LANDING === '1';
+}
 
 /** The rule a stored `shadow_pick` was made by. Change it with any number below. */
 export const LANDING_RULE = 'landing-1';

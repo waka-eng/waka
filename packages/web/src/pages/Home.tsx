@@ -8269,7 +8269,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const own = offline ? undefined : freshPrinciple();
     if (own) { passedOver.current.add(own.id); chatOn({}, own.id); } else openTalk(null); };
   const leadGlows = useLeadGlow(storageScope?.profileId ?? null, shownLead && !standingAsAgent ? shownLead.body : null, !leadAway);
-  const lineOpened = useLineMet(offline || standingAsAgent ? null : storageScope?.profileId ?? null, shownLead, !leadAway);
+  const lineOpened = useLineMet(offline || standingAsAgent || !topOfMind?.lineReports ? null : storageScope?.profileId ?? null, shownLead, !leadAway);
   /** An early guess stands alone too; a press on it opens its saves in place (2026-12-27). */
   const openGroundSave = (id: string) => { const nav = viewNavigationRef.current;
     nav.write({ ...(nav.view ?? EMPTY_VIEW), open: 'saves', note: id, compose: false, conversationId: null }); };

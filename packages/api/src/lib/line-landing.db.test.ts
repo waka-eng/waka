@@ -10,7 +10,7 @@
  * is invented. No live model is called.
  */
 import { Hono } from 'hono';
-import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 import { approveReadingReview } from '../../test/helpers/top-of-mind-review.js';
@@ -19,7 +19,7 @@ import { createTopOfMindRoutes, getLiveTopOfMind, updateLiveEntry } from '../rou
 import { eraseAccount } from './account-erasure.js';
 import { openingSubjectHash } from './chat-openings.js';
 import { getDb } from './db.js';
-import { LANDING_RULE, LANDING_SETTLE_DAYS, loadPastHomeLines, markHomeLine } from './line-landing.js';
+import { LANDING_RULE, LANDING_SETTLE_DAYS, lineLandingAvailable, loadPastHomeLines, markHomeLine, shadowChoice } from './line-landing.js';
 import { readLandingReport } from './line-landing-report.js';
 import type { AuthEnv } from './middleware.js';
 import type { ModelProvider, TopOfMindJudgeInput, TopOfMindJudgeResult, TopOfMindSynthesisInput, TopOfMindSynthesisResult } from './model-provider.js';
@@ -38,7 +38,9 @@ beforeAll(async () => {
   process.env.WAKA_BACKGROUND_JOB_AUTODRAIN = '0';
 });
 afterAll(async () => { await getDb().$client.end(); await t?.cleanup(); });
-beforeEach(async () => { await t.truncateAll(); });
+/* On for every test but the ones about off, which say so. */
+beforeEach(async () => { await t.truncateAll(); vi.stubEnv('WAKA_LINE_LANDING', '1'); });
+afterEach(() => { vi.unstubAllEnvs(); });
 
 interface Person { accountId: string; profileId: string; signals: Record<string, string> }
 let sequence = 0;
@@ -96,6 +98,12 @@ async function past(who: Person, type: 'hypothesis' | 'question', value: 'true' 
     const [entry] = await t.sql`INSERT INTO top_of_mind_entries(top_of_mind_id,type,body,sort_order) VALUES (${reading!.id},${type},${`Earlier ${type} ${at} about a violin.`},0) RETURNING id`;
     await t.sql`INSERT INTO feedback(profile_id,target_type,target_id,value,created_at) VALUES (${who.profileId},'top_of_mind_entry',${entry!.id},${value},${ago(9)})`;
   }
+}
+function door(who: Person, extra: Partial<AuthenticatedSession> = {}, type: 'human' | 'agent' = 'human') {
+  const app = new Hono<AuthEnv>();
+  const session = { sessionId: crypto.randomUUID(), account: { id: who.accountId, email: null }, profile: { id: who.profileId, accountId: who.accountId, type, name: 'T', preferredLocale: 'en-US' }, ...extra } as AuthenticatedSession;
+  app.route('/', createTopOfMindRoutes({ getDatabase: () => t.db as never, authMiddleware: async (c, next) => { c.set('session', session); await next(); } }));
+  return app;
 }
 const choices = (who: Person) => t.sql`SELECT * FROM home_line_choices WHERE profile_id=${who.profileId} ORDER BY created_at`;
 const served = async (who: Person) => (await getLiveTopOfMind(t.db as never, { profileId: who.profileId }))!.entries;
@@ -175,14 +183,44 @@ it('reads one person\'s own reactions: an answer, a chat, a dismissal taken back
   expect((await choices(other))[0]).toMatchObject({ seen_at: null, opened_at: null });
 });
 
+it('is off unless the flag is exactly 1: no choice is scored or kept, and neither seen nor opened is stored', async () => {
+  expect(lineLandingAvailable({})).toBe(false);
+  expect(lineLandingAvailable({ WAKA_LINE_LANDING: 'true' })).toBe(false);
+  expect(lineLandingAvailable({ WAKA_LINE_LANDING: '1' })).toBe(true);
+
+  vi.stubEnv('WAKA_LINE_LANDING', undefined);
+  const who = await teacher();
+  await past(who, 'question', 'true', 8); await past(who, 'hypothesis', 'not_true', 8);
+  const scored = vi.fn(shadowChoice);
+  expect((await refresh(who, provider(who), { shadowChoice: scored })).result.status).toBe('versioned');
+  expect((await served(who))[0]!.body).toBe(THOUGHT);
+  expect(scored, 'it was worked out while off').not.toHaveBeenCalled();
+  expect(await choices(who)).toHaveLength(0);
+
+  /* A row from while it was on: turned off again, nothing more is added to it. */
+  vi.stubEnv('WAKA_LINE_LANDING', '1');
+  await refresh(who, provider(who, THOUGHT_AGAIN));
+  expect(await choices(who)).toHaveLength(1);
+  /* Reading home leaves a receipt, and a receipt needs a session that exists. */
+  const [session] = await t.sql`INSERT INTO sessions(profile_id,token_hash,expires_at) VALUES (${who.profileId},${'a'.repeat(64)},now()+interval '1 day') RETURNING id`;
+  const app = door(who, { sessionId: session!.id as string }), entry = (await served(who))[0]!;
+  expect(((await (await app.request('/')).json()) as { topOfMind: object }).topOfMind).toHaveProperty('lineReports', true);
+  vi.stubEnv('WAKA_LINE_LANDING', undefined);
+  expect(((await (await app.request('/')).json()) as { topOfMind: object }).topOfMind, 'the page would send').not.toHaveProperty('lineReports');
+  for (const act of ['seen', 'opened']) {
+    const response = await app.request(`/entries/${entry.id}/met`, { method: 'POST', body: JSON.stringify({ act }), headers: { 'content-type': 'application/json' } });
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: 'Line reports are not available' });
+  }
+  expect((await choices(who))[0]).toMatchObject({ seen_at: null, opened_at: null });
+});
+
 it('the door takes the person\'s own report and nobody else\'s, and moves no reading', async () => {
   const [me, other] = [await teacher(), await teacher()];
   await refresh(me);
   const entry = (await served(me))[0]!;
   const as = (who: Person, extra: Partial<AuthenticatedSession> = {}, type: 'human' | 'agent' = 'human') => {
-    const app = new Hono<AuthEnv>();
-    const session = { sessionId: crypto.randomUUID(), account: { id: who.accountId, email: null }, profile: { id: who.profileId, accountId: who.accountId, type, name: 'T', preferredLocale: 'en-US' }, ...extra } as AuthenticatedSession;
-    app.route('/', createTopOfMindRoutes({ getDatabase: () => t.db as never, authMiddleware: async (c, next) => { c.set('session', session); await next(); } }));
+    const app = door(who, extra, type);
     return (body: unknown, id = entry.id) => app.request(`/entries/${id}/met`, { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' } });
   };
   const revision = async () => (await getLiveTopOfMind(t.db as never, { profileId: me.profileId }))!.generationRevision;

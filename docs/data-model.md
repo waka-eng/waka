@@ -1332,7 +1332,8 @@ agent's relayed excerpt, an agent's own observation.
 
 `home_line_choices` (migration 0141, `packages/api/src/lib/line-landing.ts`,
 `docs/what-lands.md`), one row each time a newly written line took the lead of
-a person's own reading. In shadow: nothing shown reads it.
+a person's own reading. Written only while `WAKA_LINE_LANDING=1`; off today. In
+shadow: nothing shown reads it.
 
 | Column | |
 | --- | --- |

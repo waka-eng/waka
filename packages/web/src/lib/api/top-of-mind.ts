@@ -104,6 +104,8 @@ export interface ApiTopOfMind {
   supportChanged?: boolean;
   generationRevision?: string;
   profileId?: string;
+  /** Present only while the server keeps which lines were seen and opened. */
+  lineReports?: boolean;
 }
 
 export type ApiTopOfMindStatus = "live" | "superseded";

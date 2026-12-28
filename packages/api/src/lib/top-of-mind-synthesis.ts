@@ -64,7 +64,7 @@ import { getDb } from "./db.js";
 import { computeSignalConfidence, selectIndependentEvidence, type ConfidenceEvidence } from "./signal-lifecycle.js";
 import {loadSignalEvidence} from './review-evidence.js';
 import { heatShare, personalHalfLifeDays, readTrajectory } from './signal-trajectory.js';
-import { lineShape, recordHomeLineChoice, shadowChoice } from './line-landing.js';
+import { lineLandingAvailable, lineShape, recordHomeLineChoice, shadowChoice } from './line-landing.js';
 import { normalizeSupportedLocale } from "./locales.js";
 import {
   getDefaultModelProvider,
@@ -2137,8 +2137,8 @@ export async function refreshTopOfMindForProfile(
   /* WHAT LANDS WITH THEM, IN SHADOW (docs/what-lands.md): the line their own
      past reactions would have put first, worked out beside the one chosen
      above and never read by it. Before the write lock, so nobody waits for
-     it, and a failure costs the record alone. */
-  const newLead = generated.find(entry => !keptWording(entry));
+     it, and a failure costs the record alone. Off unless WAKA_LINE_LANDING=1. */
+  const newLead = lineLandingAvailable() ? generated.find(entry => !keptWording(entry)) : undefined;
   const homeLine = newLead && generationFailure === null ? await (async () => {
     const shapeOf = (entry: TopOfMindSynthesisEntry) => lineShape({ type: entry.type, body: entry.body,
       savedAt: savesFor(entry).flatMap(id => quality.materials?.get(id)?.createdAt ?? []) });

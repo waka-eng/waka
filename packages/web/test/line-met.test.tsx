@@ -7,11 +7,15 @@
  * on a real database). The hook and home's bubble are the real ones, the
  * clock is vitest's, and the storage is jsdom's own.
  */
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { ReadingBubbleText } from '../src/components/ReadingBubbleText';
+import { loadTopOfMind } from '../src/lib/data';
 import { LINE_MET_MS, useLineMet } from '../src/lib/line-met';
 
 const LINE = { id: 'e1', body: 'You save rooms after everyone has left.' };
@@ -73,4 +77,17 @@ it('says a line was opened when it is, and a failure is dropped and tried again 
   await act(async () => words().click()); await act(async () => words().click());
   expect(acts()).toHaveLength(2);
   expect(localStorage.length).toBe(0);
+});
+
+it('sends nothing unless the reading itself says the server keeps it', async () => {
+  const reading = { id: 'r1', version: 1, reason: 'initial', createdAt: '2026-12-28T00:00:00Z', entries: [] };
+  const read = async (extra: object) => {
+    sent.mockResolvedValueOnce(new Response(JSON.stringify({ topOfMind: { ...reading, ...extra } }), { status: 200, headers: { 'content-type': 'application/json' } }));
+    return (await loadTopOfMind())!.lineReports;
+  };
+  expect(await read({})).toBe(false);
+  expect(await read({ lineReports: true })).toBe(true);
+  /* home hands the hook no scope without it, and no scope sends nothing (above) */
+  const home = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../src/pages/Home.tsx'), 'utf8');
+  expect(home).toMatch(/useLineMet\(offline \|\| standingAsAgent \|\| !topOfMind\?\.lineReports \? null :/);
 });

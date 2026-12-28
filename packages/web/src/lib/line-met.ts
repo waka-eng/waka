@@ -11,6 +11,10 @@ import { lineMark } from './held-lead';
  * of them at all, and that they opened it to what it stands on. Without the
  * first, a line nobody saw looks like one they passed over.
  *
+ * ONLY WHEN THE SERVER SAYS SO. The reading carries `lineReports` while
+ * `WAKA_LINE_LANDING` is on; without it home passes no scope and nothing is
+ * sent or stored.
+ *
  * NOTHING ON SCREEN DEPENDS ON THIS. It is sent after the line is up, once
  * for each wording on this device, and a failure is dropped: the next visit
  * tries again. The words are not sent and not stored, only the line's id.

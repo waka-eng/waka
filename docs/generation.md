@@ -1688,7 +1688,8 @@ when a save of its stored pair is gone or excluded, or when a cited signal
 stops standing; a typed correction about a line whose signals all still
 stand is still sent. That last case is as it was before this change.
 
-**Which kind of line lands, in shadow (2026-12-28).** Beside each new home
+**Which kind of line lands, in shadow (2026-12-28).** Off unless
+`WAKA_LINE_LANDING=1`. When on, beside each new home
 line the refresh records the line the person's own past reactions would have
 put first. It changes nothing shown, is read by no writer and no choice, and
 costs no model call: `docs/what-lands.md`.
