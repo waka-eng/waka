@@ -3031,6 +3031,17 @@ or by none. REPLACES the stock test of a principle and of a line without its
 own questions (earlier the same day). Held by `test/chat-from-line.test.tsx`
 and `test/home-says-once.test.ts`.
 
+2026-12-28, what comes after an answer (law 12). The founder: "그 이후 경험도
+이상함"; and earlier, "모든 곳에서 사용자에게 떠넘기기보단 사용자가 더 좋은 질문과
+생각과 행동 중 뭐 하나라도 할 수 있게 계속 도와줘". WAKA offered questions before the
+first message and none after it: an answer ended in an empty field. Every reply
+now leaves one way on: a question to them, or up to two they could ask next,
+one deeper and one further, written with the answer in the same call. Never
+both. One that breaks a rule is left out in code; they go with the saves they
+were written from and with the chat. REPLACES "the presses are for a new chat
+only" (2026-12-28, earlier). Held by `chat-opening-gates.test.ts`,
+`conversation-thinking-with-saves.db.test.ts` and `test/chat-from-line.test.tsx`.
+
 2026-12-28, from a save to the saves around it, walked by pressing on a phone
 and a laptop (laws 2, 5 and 12). Each ruling, what it replaces, what holds it:
 

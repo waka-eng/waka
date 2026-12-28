@@ -886,8 +886,12 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
      REPLACES the quoted-save starters of 2026-12-27 ("이건 왜 저장했어요?")
      and 2026-10's "a press never sends". */
   const unsaid=!id&&!conversation&&!saying&&!sending&&!draft?.pending&&!openerAsking&&!error&&!hasOpeningQuote;
-  const pressedAsks=new Set([requestedOpener?.say,...(requestedOpener?.asks??[])].flatMap(ask=>ask?.trim()?[ask.trim()]:[]));
-  const asksShown=!id&&!conversation&&!saying&&!sending&&!openingUnavailable&&!error&&!dictation.active&&!draft?.content.trim()&&!draft?.attachments?.length&&!uploads.length?(requestedOpener?.asks??[]).slice(0,3):[];
+  const pressedAsks=new Set([requestedOpener?.say,...(requestedOpener?.asks??[]),...(conversation?.messages??[]).flatMap(message=>message.nextAsks??[])].flatMap(ask=>ask?.trim()?[ask.trim()]:[]));
+  /* AND UNDER EACH REPLY THAT ASKS NOTHING BACK (founder, 2026-12-28: "그 이후
+     경험도 이상함"): an answer used to end in an empty field. The newest reply's
+     own next questions stand where the first ones stood. */
+  const newest=conversation?.messages.at(-1),asksOffered=!id&&!conversation?(requestedOpener?.asks??[]).slice(0,3):newest?.role==='assistant'&&!awaitingReply&&!busy?newest.nextAsks??[]:[];
+  const asksShown=!saying&&!sending&&!openingUnavailable&&!error&&!dictation.active&&!draft?.content.trim()&&!draft?.attachments?.length&&!uploads.length?asksOffered:[];
   const gone=openingUnavailable&&!id&&!draft?.pending;
   const chatWithoutIt=()=>{const held=draftRef.current;const next:Draft=held?{...held,opening:null,updatedAt:Date.now()}:{id:crypto.randomUUID(),writer:writer.current,content:'',revision:0,pending:false,updatedAt:Date.now(),opening:null};if(keep(next)){setOpeningView(null);setOpeningFailed(false);setOpeningReadFailed(false);setOpeningBusy(false);}};
   const lineBinding=resolvedOpening?.binding??(conversation?.opening||detached?undefined:openingView?.binding);

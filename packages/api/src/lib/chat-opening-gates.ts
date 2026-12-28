@@ -30,11 +30,9 @@ const PUT_TO_THEM = /\bwhy did you\b|\bdid you (?:save|write|mean)\b|\byou(?:r)?
 /** Whether questions written before this may still be offered. */
 export const asksAreTheirs = (asks: readonly string[]): boolean => !asks.some(ask => PUT_TO_THEM.test(ask));
 
-/** Two or three, theirs, each different, in the language of the line. Null: not usable. */
-export function gateOpeningAsks(raw: readonly string[], line: string): string[] | null {
-  const korean = lineIsKorean(line), asks: string[] = [];
-  for (const value of raw) {
-    const ask = tidyReplyText(value ?? '').replace(/^["“](.*)["”]$/u, '$1').trim();
+/** One question as it may be offered beside `asks`, or null. */
+function usableAsk(value: string, line: string, asks: readonly string[]): string | null {
+    const korean = lineIsKorean(line), ask = tidyReplyText(value ?? '').replace(/^["“](.*)["”]$/u, '$1').trim();
     if (!ask || !/[?？]$/u.test(ask) || questions(ask) !== 1 || replySentences(ask).length !== 1) return null;
     if (korean ? ask.length > ASK_LIMITS.korean : replyLength(ask).words > ASK_LIMITS.words) return null;
     if (lineIsKorean(ask) !== korean || FORMAL_KO.test(ask) || ABOUT_THE_APP.test(ask) || UUID.test(ask) || /\p{Nd}/u.test(ask)) return null;
@@ -42,6 +40,31 @@ export function gateOpeningAsks(raw: readonly string[], line: string): string[] 
     /* Not one already there, and not the line's own question again. */
     const mine = contentWords(ask), same = (other: string) => { const theirs = new Set(contentWords(other)); return mine.length > 0 && mine.filter(word => theirs.has(word)).length / mine.length >= 0.8; };
     if (asks.some(same) || replySentences(line).filter(sentence => /[?？]/u.test(sentence)).some(same)) return null;
+    return ask;
+}
+/**
+ * UNDER A REPLY, THE WAY ON (founder, 2026-12-28: "사용자가 더 좋은 질문과 생각과
+ * 행동 중 뭐 하나라도 할 수 있게 계속 도와줘"). A reply that asks the person nothing
+ * left them an empty field. It carries up to two questions they could ask
+ * next, held to the same rules; one that breaks a rule is left out, never a
+ * reason to write the reply again. Never beside a question to them (one way
+ * on, not two), and never one they have already asked.
+ */
+export function gateNextAsks(raw: readonly string[] | undefined, reply: { answer: string; followUpQuestion: string | null }, said: readonly string[]): string[] {
+  if (reply.followUpQuestion || /[?？]/u.test(reply.answer)) return [];
+  const asks: string[] = [];
+  for (const value of raw ?? []) {
+    const ask = asks.length < 2 ? usableAsk(value, reply.answer, [...said, ...asks]) : null;
+    if (ask) asks.push(ask);
+  }
+  return asks;
+}
+/** Two or three, theirs, each different, in the language of the line. Null: not usable. */
+export function gateOpeningAsks(raw: readonly string[], line: string): string[] | null {
+  const asks: string[] = [];
+  for (const value of raw) {
+    const ask = usableAsk(value, line, asks);
+    if (!ask) return null;
     asks.push(ask);
   }
   return asks.length >= ASK_LIMITS.min && asks.length <= ASK_LIMITS.max ? asks : null;
