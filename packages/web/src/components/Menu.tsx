@@ -31,7 +31,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import { ConnectPanel, SettingsPanel, type SettingsPanelProps } from "./SettingsPanel";
+import { SettingsPanel, type SettingsPanelProps } from "./SettingsPanel";
 import { t, type MessageKey, type SupportedLocale } from "../lib/locales";
 import { SurfaceHeader } from "./SurfaceHeader";
 
@@ -133,10 +133,6 @@ export interface MenuProps {
   settings?: Omit<SettingsPanelProps, "locale" | "email" | "onSignOut" | "onClose"> | null;
   /** Leaving. Absent on a surface that cannot sign out. */
   onSignOut?: () => void;
-  /** Bumped to open Settings again: a page reached from Settings (Trash)
-      comes back to it when closed (founder, 2026-11-27: "always have a place
-      to come back to the previous experience"). */
-  reopenSettings?: number;
   /**
    * WHOSE GROUND YOU ARE STANDING ON — the top-left corner's whole job.
    *
@@ -157,14 +153,17 @@ export interface MenuProps {
   hidden?: boolean;
 }
 
-export function Menu({ locale, items, current, left, actions, account, settings, onSignOut, hidden, reopenSettings = 0 }: MenuProps): JSX.Element | null {
+export function Menu({ locale, items, current, left, actions, account, settings, onSignOut, hidden }: MenuProps): JSX.Element | null {
   /* THE SWITCHER'S OWN OPEN STATE IS GONE WITH THE SHEET IT OPENED. The
      three rungs are laid out rather than listed (see `.waka-rungs`), so there
      is nothing to expand, nothing to focus into, nothing to close on Escape
      and nothing to close when the bar hides. Four pieces of state and
      lifecycle went with one piece of chrome. */
   /**
-   * WHICH CARD IS HANGING OFF THE CORNER — one value, not two booleans.
+   * WHETHER SETTINGS IS OPEN. Its Developer page was a second value here
+   * (`connect`) until 2026-12-28; it is a page of Settings' own frame now.
+   *
+   * ONE VALUE, NOT TWO BOOLEANS, when there were two cards:
    *
    * The corner holds two triggers now (the "i" and the cog) and each opens
    * a card the width of the corner. Two independent `open` flags would let
@@ -176,8 +175,7 @@ export function Menu({ locale, items, current, left, actions, account, settings,
    * card away, which is also what a person expects from two buttons 44px
    * apart.
    */
-  const [corner, setCorner] = useState<null | "settings" | "connect">(null);
-  useEffect(() => { if (reopenSettings) setCorner("settings"); }, [reopenSettings]);
+  const [corner, setCorner] = useState<null | "settings">(null);
   const account_open = corner === "settings";
   useEffect(() => {
     if (hidden) setCorner(null);
@@ -267,7 +265,6 @@ export function Menu({ locale, items, current, left, actions, account, settings,
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       if (corner === "settings" && settingsBack.current) settingsBack.current();
-      else if (corner === "connect") void changeCorner("settings");
       else close();
     };
     window.addEventListener("keydown", onKey);
@@ -444,11 +441,7 @@ export function Menu({ locale, items, current, left, actions, account, settings,
               group named by its heading, so the content supplies the
               semantics and the surface supplies the paint. The bare
               name-and-address check really IS a note, and keeps it. */}
-          {corner === "connect" ? (
-            <span className="waka-account" data-held-scroller="">
-              <ConnectPanel locale={locale} back="back" onClose={() => void changeCorner("settings")} />
-            </span>
-          ) : settings ? (
+          {settings ? (
             <span className="waka-account" data-held-scroller="">
               {/* THE PANEL OWNS ITS ONE HEADER: Close at its root, Back on a
                   sub-page (one level up). Escape calls the same handler. */}
@@ -457,7 +450,6 @@ export function Menu({ locale, items, current, left, actions, account, settings,
                 onBackHandler={handler => { settingsBack.current = handler; }}
                 email={account?.email ?? null}
                 onSignOut={onSignOut ?? (() => undefined)}
-                onDeveloper={() => void changeCorner("connect")}
                 onClose={close} />
             </span>
           ) : (

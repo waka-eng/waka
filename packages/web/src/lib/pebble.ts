@@ -14,7 +14,7 @@
  * ONE SOURCE OF TRUTH: `material.css` keys on these attributes only, never
  * on a copy of this list. What the light is depends on the ground:
  *
- *   bar    the home bar's buttons. Founder: the bar's buttons never fill.
+ *   bar    the home bar's buttons, and the tags over the saves. Founder: the bar's buttons never fill.
  *          The glyph and the words come up in light; nothing is drawn
  *          behind them.
  *   ink    the speech bubble's acts, on its light ground.
@@ -60,6 +60,9 @@ const lastSpring = new WeakMap<HTMLElement, string>();
 /** What ground a pebble sits on, which decides what its light is. */
 export function groundOf(pebble: Element): PebbleGround {
   if (pebble.closest(".waka-home-bar")) return "bar";
+  /* A tab's press is 44px and its ring 30, so a bloom stood past the ring
+     and was cut flat (founder, 2026-12-28). Its word lights, as a bar's does. */
+  if (pebble.matches(".waka-tab")) return "bar";
   if (pebble.closest(".jar-char-bubble-body")) return "ink";
   return "night";
 }

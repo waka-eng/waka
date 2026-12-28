@@ -186,8 +186,8 @@ describe("one left edge inside a card", () => {
   });
 
   it("the first shelf tab's word starts on the column's edge without its press shrinking", () => {
-    expect(declared(".waka-tabs", "margin-inline-start")).toContain("calc(-1 * var(--sp-8))");
-    expect(declared(".waka-tab", "padding")).toContain("0 var(--sp-8)");
+    expect(declared(".waka-tabs", "margin-inline-start")).toContain("calc(-1 * var(--sp-14))");
+    expect(declared(".waka-tab", "padding")).toContain("0 var(--sp-14)");
     const shrunk = RULES.filter((r) => r.selectors.some((s) => /^\.waka-tab(:first-child|:first-of-type)?$/.test(s) && s !== ".waka-tab") &&
       /^0/.test(value(r, "padding-inline-start") ?? ""));
     expect(shrunk.map(where), "the first tab's padding was taken away again").toEqual([]);

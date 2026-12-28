@@ -588,6 +588,10 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
         : kind === 'tail' && editableIndexes.length === 1 ? say('worldComposeBodyPlaceholder') : undefined;
       byIndex.current.set(index, key);
       return <div key={key} className="waka-compose-block">
+        {/* THE HINT IS THE PAGE'S OWN WORDS, NOT THE BROWSER'S PLACEHOLDER
+            (founder, 2026-12-28): an iPhone drew the placeholder in pure
+            white, brighter than writing, whatever colour it was given. */}
+        {placeholder && !block.value ? <span className="waka-compose-hint" aria-hidden="true">{placeholder}</span> : null}
         <textarea
           ref={refFor(key)}
           /* THE FIRST FIELD IS STILL THE NOTEPAD'S FIELD to everything that
@@ -598,7 +602,7 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
           className={`waka-compose-field ${FIELD_CLASS[kind]}${index === editableIndexes[0] ? ' jar-mouth-field jar-composer-text' : ''}`}
           rows={1} value={block.value} readOnly={props.readOnly} spellCheck
           aria-label={say('worldCaptureInspiration')}
-          placeholder={placeholder}
+          aria-placeholder={placeholder}
           data-tail={kind === 'tail' ? '' : undefined}
           onFocus={event => { assignRef(props.inputRef, event.currentTarget); }}
           onSelect={event => { caret.current = editBlock(props.text, block, event.currentTarget.value, event.currentTarget.selectionStart).caret - (kind === 'tail' ? 1 : 0); }}

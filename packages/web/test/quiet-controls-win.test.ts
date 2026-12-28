@@ -56,7 +56,8 @@ describe("a quiet control's own rule wins over its container's", () => {
     [".waka-composer-mic--on", ".waka-composer-mic:hover:not(:disabled)"],
   ])("draws %s differently from its hover, by more than colour, and never fills it", (on, hover) => {
     const rules = selectors();
-    const onBody = rules.filter((row) => row.selector === on).map((row) => row.body).join(";");
+    /* 2026-12-28: a mark may be drawn on the control's own `::after` (the tag's ring). */
+    const onBody = rules.filter((row) => row.selector === on || row.selector === `${on}::after`).map((row) => row.body).join(";");
     const hoverBody = rules.filter((row) => row.selector === hover).map((row) => row.body).join(";");
     expect(onBody, `no rule for ${on}`).not.toBe("");
     expect(onBody, `${on} has no mark beyond colour`).toMatch(/text-decoration|box-shadow|filter|border-bottom/);
@@ -86,8 +87,9 @@ describe("a quiet control's own rule wins over its container's", () => {
   /* AND ONE COMPONENT DRAWS IT (nav system): the settings card's header is
      the shared `SurfaceHeader`, never a hand copy of its markup. */
   it("draws the settings card's \"<\" with SurfaceHeader, not a copy of it", () => {
+    /* The one frame every settings page is drawn in since 2026-12-28. */
+    expect(readFileSync(resolve(STYLES, "../components/SettingsFrame.tsx"), "utf8")).toMatch(/<SurfaceHeader\b/);
     const settings = readFileSync(resolve(STYLES, "../components/SettingsPanel.tsx"), "utf8");
-    expect(settings).toMatch(/<SurfaceHeader\b/);
     expect(settings, "a hand-drawn chevron came back").not.toMatch(/m14 5-7 7 7 7/);
   });
 });
