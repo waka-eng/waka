@@ -2,6 +2,7 @@
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): nothing; the request builders and
  * parsers are pure. */
+import { LINE_BAR_RULES } from "../lib/line-bar.js";
 import { describe, expect, it } from "vitest";
 import { ModelDidNotAnswerError, type HunchInput } from "../lib/model-provider.js";
 import { buildHunchRequest, HUNCH_SYSTEM_INSTRUCTION, buildSignalExtractionRequest, parseHunch, buildReflectionQuestionRequest } from "./gemini.js";
@@ -27,9 +28,12 @@ describe("the hunch request", () => {
     expect(system).not.toMatch(/ends with exactly/);
     expect(system).toMatch(/No question/);
     expect(system).toMatch(/Never describe a single save/);
+    expect(system).toContain(LINE_BAR_RULES);
     expect(system).toMatch(/must be SEEN in both saves/);
     expect(system).toMatch(/Time is never a reason/);
-    expect(system).toMatch(/Name what is unusual about choosing to keep a save/);
+    /* 2026-12-28: a guess puts a thought on the table (`lib/line-bar.ts`);
+       it used to name what was unusual about keeping one save. */
+    expect(system).toMatch(/what becomes possible, doubtful or worth trying/);
     expect(system).toMatch(/Never a trait that would fit anyone/);
     expect(system).toMatch(/must honour what they said instead/);
     expect(system).toMatch(/Not this \(it restates one save\)/);

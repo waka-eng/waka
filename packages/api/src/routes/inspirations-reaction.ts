@@ -60,7 +60,7 @@ import type { getDb } from "../lib/db.js";
 import type { AuthEnv } from "../lib/middleware.js";
 import { markReactionAnswered, markReactionSaid, pickedAnswer, readSaveReaction, readUnsaidReaction } from "../lib/save-reactions.js";
 import { recordSaveMoment } from "../lib/save-moment.js";
-import { readCloseSaves, readLooking, readSaveLink, readSaveMoment, type SaveMomentOutcome } from "../lib/save-close.js";
+import { readCloseSaves, readLooking, readSaveLink, readSaveMoment, standingThought, type SaveMomentOutcome } from "../lib/save-close.js";
 import { emitOperationalMetric } from "../lib/operational-metrics.js";
 import { reflectionSelection, serializeReflection } from "./inspirations-serialization.js";
 import { resolveTargetProfile } from "./inspirations-tenancy.js";
@@ -80,8 +80,9 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
     const held = row ? await readSaveLink(db, target.profileId, row.inspirationId, row) : null;
     const link = held ? { save: held.save, why: held.why } : null;
     const ask = link ? null : row?.ask ?? null;
-    /* Nothing to show for it (no link, no open question): nothing is said. */
-    return c.json({ reaction: row && (link || ask) ? { inspirationId: row.inspirationId, text: row.text, link, ask, ...(held ? { own: held.own } : {}) } : null }, 200);
+    const thought = row && !link ? await standingThought(db, target.profileId, row.inspirationId, row) : null;
+    /* Nothing to show for it (no link, no thought, no open question): nothing is said. */
+    return c.json({ reaction: row && (link || ask || thought) ? { inspirationId: row.inspirationId, text: row.text, link, ask, ...(thought ? { thought } : {}), ...(held ? { own: held.own } : {}) } : null }, 200);
   });
 
   routes.post("/:id/reaction/said", async (c) => {
@@ -174,7 +175,10 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
     if (reaction) {
       const moment = await readSaveMoment(db, target.profileId, id, reaction);
       /* ONE THING: a question never stands beside an earlier save. */
-      return c.json({ phase: "ready" as const, outcome: moment.outcome, link: moment.link, ask: moment.link ? null : reaction.ask, ...(moment.own ? { own: moment.own } : {}) }, 200);
+      /* A thought about this save alone (founder, 2026-12-28): said when no
+         earlier save carries a line of its own. */
+      const thought = moment.link?.why ? null : await standingThought(db, target.profileId, id, reaction);
+      return c.json({ phase: "ready" as const, outcome: moment.outcome, link: moment.link, ...(thought ? { thought } : {}), ask: moment.link ? null : reaction.ask, ...(moment.own ? { own: moment.own } : {}) }, 200);
     }
     const [job] = await db.select({ status: backgroundJobs.status }).from(backgroundJobs)
       .where(and(eq(backgroundJobs.profileId, target.profileId), eq(backgroundJobs.idempotencyKey, saveReactionJobKey(target.profileId, id)))).limit(1);

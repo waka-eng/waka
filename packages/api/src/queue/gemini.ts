@@ -2531,7 +2531,8 @@ export function parseHunch(payload: unknown, input: HunchInput): HunchResult {
   // The same deterministic voice gates as a reading; a failure is retried by the queue.
   /* The bar every line WAKA says is held to (founder, 2026-12-28; line-bar.ts). */
   const barred = lineBarIssue(hunch, ids.map(id => { const save = offered.get(id)!; return { id, texts: [save.material ?? save.text] }; }));
-  if (barred) throw new ModelDidNotAnswerError(`hunch below the bar: ${barred}`);
+  /* Each joined save was already pointed at in its own words above. */
+  if (barred && barred !== 'names_no_save') throw new ModelDidNotAnswerError(`hunch below the bar: ${barred}`);
   if (!ids.length || usesDash(hunch) || usesStockPhrase(hunch) ||
     (input.preferredLocale === 'ko-KR' && breaksKoreanStyle(hunch))) throw new ModelDidNotAnswerError("hunch");
   const again = input.declined.some(row => row.body.trim().toLocaleLowerCase() === hunch.toLocaleLowerCase());
@@ -2646,6 +2647,7 @@ const SAVE_REACTION_RETRY_NOTES: Record<string, string> = {
   uncited_save: "it cited a save that was not listed. Cite only the ids listed above, or none.",
   too_long: "it was too long. One short sentence.",
   wrong_language: "it was in the wrong language. Write in the preferred language.",
+  weak_line: "it said how something was saved, offered a chat, judged them, or would fit any save. Say one thought about what this save makes possible or puts in doubt.",
   other: "it did not pass the checks. Say one plain, specific thing about this save.",
 };
 

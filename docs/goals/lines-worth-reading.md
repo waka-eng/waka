@@ -1,7 +1,14 @@
 # Goal: lines worth reading
 
+> "make humans smarter is my ultimate goal of waka"
+>
+> "make humans have bigger ambitions i guess is my goal as well"
+>
+> The founder, 2026-12-28
+
 Status: the bar, the target and the revert rule were written before any line was
-produced or any prompt changed (2026-12-28). Results are added below as they are taken.
+produced or any prompt changed (2026-12-28). The held-out round is done: four line types
+cleared the rule and ship, the chat opening did not and stays as it was.
 
 The founder, 2026-12-28, looking at the line on their own home: "this doesn't feel too
 impressive because what am I supposed to think or ask or do after I see this, right? It
@@ -119,3 +126,68 @@ without it, since they were set before it existed.
   at least **25 points** above today's, with no more gate 4 (true) failures than today's.
 - **Otherwise revert** that line type and say so here.
 - The held-out people are written for and judged once. No prompt changes after that.
+
+## Results
+
+Every number: a stand-in writer, first drafts, invented people. A line passes when both
+judges pass it on every gate. "With stance" adds gate 8.
+
+### Held out (eight people, 96 lines, today's and new mixed and unlabelled)
+
+Two different judge models. They rule 85% of lines alike (kappa 0.71).
+
+| Line type | Today | New | Gain | "True" failures by either judge, today / new | Ruling |
+| --- | --- | --- | --- | --- | --- |
+| Home lead | 0/16 | **13/16 (81%)** | 81 | 4 / 0 | ships (target was 60%) |
+| Other home entries | 2/8 | **7/8 (88%)** | 63 | 0 / 0 | ships |
+| Early guess | 1/8 | **8/8** | 88 | 3 / 0 | ships |
+| Save reaction | 0/8 | **5/8 (63%)** | 63 | 0 / 0 | ships |
+| Chat opening | 1/8 | 2/8 | 13 | 0 / 1 | **fails; stays as it was** |
+
+With stance the new column does not change; today's other entries and chat opening fall to 0.
+One judge only passed: home lead 3 new and 2 today; early guess 0 and 1; reaction 2 and 0;
+opening 3 and 2; other entries 0 and 1. Kinds of next move among the 32 judgements of the new
+home leads: act 20, thought 8, question 2, none 2. Today's: none 26, thought 4, act 2.
+
+The day's line (behind a cohort flag) was not changed or measured on held-out.
+
+### Development
+
+- **Round 1, today's prompts**: home lead 3/16, other entries 4/8, early guess 0/8, chat
+  opening 1/8, save reaction 1/8, day's line 3/8. One judge model twice: 96% alike, kappa 0.90.
+- **Round 2, nine ways to find a line, side by side** (88 lines, two judge models, 82% alike,
+  kappa 0.61). Pass, then with stance: an unstated assumption 8/8, 7/8; a bold thought 7/8,
+  7/8; the question they are circling 6/8, 3/8; a critic's reading 5/8, 3/8; write the next
+  move first 5/8, 3/8; what is missing 5/8, 4/8; one act within reach 4/8, 4/8; what changed
+  4/8, 1/8; a pull between two saves 3/8, 1/8; today's 0/16.
+- **Round 3, the leading two built into the real prompts** (48 lines, 69% alike, kappa 0.32,
+  so read only the home rows): home lead 15/16, other entries 7/8, reaction 2/8, early guess
+  0/8, chat opening 0/8. Before freezing: varied endings, no comfort, a shorter opening, and
+  the early guess reads the newest saves as the product does (it had been given the oldest
+  while the judges saw all of them).
+- **The product's own candidate judge**, with the new criteria and a floor of 3, on the 88
+  lines: passed 46 of the 47 both judges passed, none of today's 16, and 14 of the 25 weak or
+  split ones. The code check (`lineBarIssue`) refused none of the lines both judges passed and
+  none of the merely weak ones: it stops only what is wrong on its face.
+
+### Why the old lead said what it said
+
+Code picked two saves by closeness and time apart, and the writer was ordered to find the pull
+between them with one literal detail from each. With no real pull, the visible contrast was
+the language a save was written in. The judge scored tension and specificity, had no floor,
+and the best of two was always published.
+
+## Next round
+
+Each with its own baseline and fresh held-out people, since these are spent.
+
+1. **A larger want.** Add a criterion: the line shows a bigger version of something the
+   person's own saves already want. WAKA reveals, never prescribes, never invents a want. No
+   line here was judged on it, and most new leads end in a small act, so expect a low baseline.
+2. **Save reaction, the 3 of 8 that failed**: all for clarity, by compressing two saves into a
+   phrase ("the longer answer to 'because' is 밥 먹었어?"). Try: say the thing first, the
+   thought second, and one short next question in the person's own voice (`next`), judged with it.
+3. **Chat opening.** Five of eight were unclear: exact quotes wedged into the sentence as
+   proof. Try the home lead's shape, with the saves listed apart from the words.
+4. **"Maybe" everywhere.** Most new lines still open or end on it.
+5. **One paid check** of the production writer, since a stand-in wrote every line above.

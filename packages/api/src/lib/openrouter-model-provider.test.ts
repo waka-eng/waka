@@ -126,7 +126,7 @@ describe("the translation", () => {
       const format = request.response_format.json_schema;
       expect(format.strict).toBe(true);
       // No noChange on a personal reading: it is always written (2026-11-28).
-      expect(format.schema.required).toEqual(['entries']);
+      expect(format.schema.required).toEqual(['leadSaveIds', 'leadNext', 'entries']); // the lead's saves and its next move first (2026-12-28)
       expect(format.schema.properties.entries.minItems).toBe(1);
       const item = format.schema.properties.entries.items;
       expect(item.required.sort()).toEqual(Object.keys(item.properties).sort());

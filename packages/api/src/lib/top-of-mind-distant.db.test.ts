@@ -4,6 +4,7 @@
  * so what the writer and the judge are shown is deterministic. Selection,
  * the distant pool, citations, the save budget, the gates and the versioned
  * write all run on real disposable SQL. No live model is called. */
+import { LINE_BAR_SINCE } from './line-bar.js';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { approveReadingReview } from '../../test/helpers/top-of-mind-review.js';
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
@@ -130,6 +131,7 @@ it('asks the change lead what moved once a reading stands, and sends neither gro
     // The live reading, built on a group, is carried into the next refresh like any reading.
     expect(change.currentEntries.some(entry => entry.citedSignalIds.includes(signals.family!))).toBe(true);
     expect(buildTopOfMindSynthesisRequest(change).contents[0]!.parts[0]!.text!).toContain('look first for what moved');
+    await t.sql`UPDATE top_of_minds SET created_at=GREATEST(created_at, ${LINE_BAR_SINCE.toISOString()}::timestamptz) WHERE profile_id=${profileId}`;
     expect(change.signals.find(row => row.id === signals.teach)!.span!.early).toEqual({ saveId: saves.rubric });
     // Nothing new, not manual: maintained in one write, without groups or spans.
     const maintained = recordedProvider();

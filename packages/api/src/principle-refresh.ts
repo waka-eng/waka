@@ -13,21 +13,49 @@
  * mean they wait a day.
  */
 
-import { and, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, ne, sql } from "drizzle-orm";
 
-import { profilePrincipleHistory, profiles, signals } from "./db/index.js";
+import { profilePrincipleHistory, profiles, signals, topOfMinds } from "./db/index.js";
 import { getDb } from "./lib/db.js";
 import { safeErrorDiagnostic } from "./lib/error-diagnostics.js";
 import { FIRST_PRINCIPLE_SIGNAL_COUNT, deedPrincipleOpen } from "./lib/first-principle-evidence.js";
+import { LINE_BAR_SINCE } from "./lib/line-bar.js";
 import { PRINCIPLE_MIN_SIGNALS } from "./lib/principle-generation.js";
 import {
   enqueueTendSignalGarden,
+  enqueueTopOfMindRefresh,
   runBackgroundJobWorker,
 } from "./lib/queue.js";
 import { requestPrincipleRefresh } from "./lib/principle-status.js";
 
 const MAX_DRAIN_PASSES = 12;
 const DRAIN_LIMIT = 25;
+/** Standing leads written before the line bar, rewritten a night, and for how
+    long after the bar began. */
+export const OLD_LEADS_PER_NIGHT = 25;
+export const OLD_LEAD_SWEEP_DAYS = 14;
+
+/**
+ * THE LINE ALREADY ON SOMEONE'S HOME (founder, 2026-12-28). A person who
+ * saves nothing keeps the lead written by the old rule for good: nothing new
+ * arrives, so nothing refreshes. For two weeks the nightly run asks for an
+ * ordinary refresh for a few of them, newest first. The same job, queue,
+ * per-account limits and spending ceilings as any other; no mass run. Asked
+ * once: a refresh that has already succeeded since the bar began, whatever
+ * it wrote, is not asked for again. What the person kept is never changed
+ * (the refresh reproduces it).
+ */
+export async function requestOldLeadRefreshes(now = new Date(), since = LINE_BAR_SINCE): Promise<number> {
+  if (now < since || now.getTime() >= since.getTime() + OLD_LEAD_SWEEP_DAYS * 86_400_000) return 0;
+  const rows = await getDb().select({ profileId: profiles.id }).from(topOfMinds)
+    .innerJoin(profiles, eq(profiles.id, topOfMinds.profileId))
+    .where(and(eq(topOfMinds.status, "live"), eq(profiles.type, "human"), lt(topOfMinds.createdAt, since),
+      sql`NOT EXISTS (SELECT 1 FROM background_jobs j WHERE j.profile_id = ${profiles.id} AND j.type = 'refresh_top_of_mind'
+        AND (j.status IN ('pending', 'running') OR j.status = 'succeeded' AND j.updated_at >= ${since.toISOString()}::timestamptz))`))
+    .orderBy(desc(topOfMinds.createdAt)).limit(OLD_LEADS_PER_NIGHT);
+  for (const row of rows) await enqueueTopOfMindRefresh(row.profileId, "signals_changed");
+  return rows.length;
+}
 
 export async function handler() {
   try {
@@ -75,6 +103,8 @@ async function runNightlyRefresh() {
     enqueued += 1;
   }
 
+  const oldLeads = await requestOldLeadRefreshes();
+
   const total = { claimed: 0, succeeded: 0, retried: 0, failed: 0 };
   let passes = 0;
   while (passes < MAX_DRAIN_PASSES) {
@@ -87,7 +117,7 @@ async function runNightlyRefresh() {
     if (result.claimed === 0) break;
   }
 
-  const summary = { dayKey, profiles: eligible.length, enqueued, ...total, passes };
+  const summary = { dayKey, profiles: eligible.length, enqueued, oldLeads, ...total, passes };
   console.log("[principle-refresh] nightly run", summary);
   return summary;
 }

@@ -4,6 +4,7 @@
  * so the harness's calls and what each one is shown are deterministic. The
  * selection, the save material, ownership, the gates and the versioned write
  * all run on real disposable SQL. No live model is called. */
+import { LINE_BAR_SINCE } from './line-bar.js';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { approveReadingReview } from '../../test/helpers/top-of-mind-review.js';
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
@@ -62,7 +63,7 @@ const refresh = (provider: ReturnType<typeof recordedProvider>, options: {
   refreshTopOfMindForProfile({ profileId, reason: options.reason ?? 'manual' },
     { db: t.db as never, modelProvider: provider as unknown as ModelProvider, now: options.now, harness: options.harness,
       experimentalNoveltyReview: options.comparison });
-const dayLater = () => new Date(Date.now() + 25 * 60 * 60 * 1000);
+const dayLater = () => new Date(Math.max(Date.now(), LINE_BAR_SINCE.getTime()) + 25 * 60 * 60 * 1000);
 const liveBodies = () => t.sql`SELECT e.body FROM top_of_mind_entries e JOIN top_of_minds a ON a.id=e.top_of_mind_id
   WHERE a.profile_id=${profileId} AND a.status='live' ORDER BY e.sort_order`;
 const reading = (body: string, type: 'pattern' | 'tension' = 'pattern') => ({ type, body, citedSignalIds: signalIds });
@@ -245,8 +246,39 @@ it('reaches a second save when three signals rest on one', async () => {
 
 /* Code review, 2026-11-28: the harness rewrote a standing reading on every
    refresh. Without new material it is only maintained, in one write. */
+/* A reading written before the line bar is rewritten once instead
+   (`line-bar.ts`, 2026-12-28), so these date theirs after it. */
+const afterTheBar = () => t.sql`UPDATE top_of_minds SET created_at=GREATEST(created_at, ${LINE_BAR_SINCE.toISOString()}::timestamptz) WHERE profile_id=${profileId}`;
+
+it('writes a lead from before the line bar again, though nothing new arrived', async () => {
+  await refresh(recordedProvider());
+  await t.sql`UPDATE top_of_minds SET created_at=${new Date(LINE_BAR_SINCE.getTime() - 60_000).toISOString()} WHERE profile_id=${profileId}`;
+  const again = recordedProvider();
+  await refresh(again, { reason: 'signals_changed', now: dayLater() });
+  expect(again.synthesizeTopOfMind.mock.calls.every(([call]) => !call.maintain)).toBe(true);
+  expect(again.judgeTopOfMindCandidates).toHaveBeenCalled();
+});
+
+it('keeps what stands, and asks for nothing more, when no draft clears the bar (2026-12-28)', async () => {
+  await refresh(recordedProvider());
+  const weak = recordedProvider({ reply: () => ({ entries: [reading('Her cooking by smell and the gold in the bowl are both slow.')] }),
+    judge: input => ({ candidates: input.candidates.map((_, index) => ({ index, scores: { ...scores(5), next: 2 }, inventsFacts: false, reasons: [] })) }) });
+  expect((await refresh(weak)).reason).toBe('no_change');
+  expect((await liveBodies()).map(row => row.body)).toEqual([lead]);
+  expect(weak.synthesizeTopOfMind.mock.calls.every(([call]) => !call.revision)).toBe(true);
+});
+
+it('stores the saves the writer chose, and drops a lead that rests on fewer than two real ones (2026-12-28)', async () => {
+  await refresh(recordedProvider({ reply: () => ({ leadSaveIds: [...saveIds, 'made-up'], entries: [reading(lead)] }) }));
+  const [row] = await t.sql`SELECT e.ground_save_ids FROM top_of_mind_entries e JOIN top_of_minds a ON a.id=e.top_of_mind_id WHERE a.profile_id=${profileId} AND a.status='live'`;
+  expect([...row.ground_save_ids].sort()).toEqual([...saveIds].sort());
+  await expect(refresh(recordedProvider({ reply: () => ({ leadSaveIds: [saveIds[0]!], entries: [reading('One bowl, one lead.')] }) }))).rejects.toThrow();
+  expect((await liveBodies()).map(each => each.body)).toEqual([lead]);
+});
+
 it('maintains a standing reading in one write when nothing new arrived, and may keep it as is', async () => {
   await refresh(recordedProvider());
+  await afterTheBar();
   const quiet = recordedProvider({ reply: input => input.maintain ? { noChange: true, entries: [] } : { entries: [] } });
   const result = await refresh(quiet, { reason: 'signals_changed', now: dayLater() });
   expect(result.reason).toBe('no_change');
@@ -319,10 +351,12 @@ it('keeps a maintained Korean reading that predates the voice gates', async () =
   await t.sql`UPDATE top_of_mind_entries SET body=CASE WHEN type='pattern' THEN ${formal} ELSE ${dashed} END
     WHERE top_of_mind_id IN (SELECT id FROM top_of_minds WHERE profile_id=${profileId} AND status='live')`;
   await t.sql`UPDATE top_of_mind_entry_signals c SET entry_body_revision=e.body_revision FROM top_of_mind_entries e WHERE e.id=c.entry_id`;
+  await afterTheBar();
   for (const reply of [
     () => ({ entries: [{ type: 'pattern' as const, body: formal, citedSignalIds: signalIds }, { type: 'tension' as const, body: dashed, citedSignalIds: signalIds }] }),
     () => ({ noChange: true, entries: [] }),
   ]) {
+    await afterTheBar();
     const maintained = recordedProvider({ judge: false, reply });
     const result = await refresh(maintained, { reason: 'signals_changed', now: dayLater() });
     expect(result.reason).toBe('no_change');

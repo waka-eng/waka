@@ -81,8 +81,9 @@ export function readingMatchesLocale(text: string, locale: SupportedLocale): boo
 
 /* ONE SENTENCE OVER THE SAVES (founder, 2026-12-26: "this current top of
    mind feels so complex and not wow"). The lead no longer carries the saves
-   in words: they are shown under it. So it is one sentence of about this
-   many words in English, or about this many characters in Korean. Asked of
+   in words: they are shown under it. One sentence, or two short ones since
+   2026-12-28 (a thought often needs its reason beside it), of about this
+   many words in English, or this many characters in Korean. Asked of
    the writer and flagged by the judge; not a hard gate, so a reading
    written before this still stands until its next rewrite. */
 export const READING_LEAD_MAX_WORDS = 20;
