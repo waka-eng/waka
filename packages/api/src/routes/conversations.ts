@@ -404,7 +404,7 @@ export function createConversationRoutes(deps:{getDatabase?:typeof getDb;authMid
          both are swept after commit. */
       keys=await conversationAttachmentKeys(tx,profileId,id.data);
       await tx.delete(attachments).where(and(eq(attachments.profileId,profileId),eq(attachments.conversationId,id.data),isNotNull(attachments.stagedMessageId)));
-      await tx.update(conversationReplyRequests).set({status:'stopped',userMessageId:null,assistantMessageId:null,references:[],contextSources:[],followUpQuestion:null,contextHash:'',failureCode:null,finishedAt:new Date()})
+      await tx.update(conversationReplyRequests).set({status:'stopped',userMessageId:null,assistantMessageId:null,references:[],contextSources:[],followUpQuestion:null,nextAsks:null,contextHash:'',failureCode:null,finishedAt:new Date()})
         .where(and(eq(conversationReplyRequests.profileId,profileId),eq(conversationReplyRequests.conversationId,id.data)));
       await tx.delete(conversationMessages).where(and(eq(conversationMessages.profileId,profileId),eq(conversationMessages.conversationId,id.data)));
       await tx.update(conversations).set({opening:null,deletedAt:row.deletedAt??new Date(),updatedAt:new Date()}).where(and(eq(conversations.profileId,profileId),eq(conversations.id,id.data)));

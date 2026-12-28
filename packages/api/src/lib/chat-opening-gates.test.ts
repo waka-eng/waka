@@ -8,9 +8,9 @@
  * WHAT THIS MOCKS, AND WHY (gate G6): nothing. The gate is pure.
  */
 import { describe, expect, it } from 'vitest';
-import { gateOpeningAsks } from './chat-opening-gates.js';
+import { gateNextAsks, gateOpeningAsks } from './chat-opening-gates.js';
 import { BAD_ASKS, GOOD_ASKS } from '../../test/fixtures/chat-openings.js';
-import { buildNextQuestionsRequest, CHAT_NEXT_INSTRUCTION, CONVERSATION_REPLY_INSTRUCTION, parseNextQuestions } from '../queue/gemini.js';
+import { buildNextQuestionsRequest, CHAT_NEXT_INSTRUCTION, CONVERSATION_REPLY_INSTRUCTION, parseConversationReply, parseNextQuestions } from '../queue/gemini.js';
 
 const LINE = { ko: '한국어가 들리는 자리는 어쩌면 직접 만드는 게 빠를지도 몰라요.', en: 'Maybe the place you want to stay in is one you could start.' };
 const lineFor = (korean: boolean) => korean ? LINE.ko : LINE.en;
@@ -35,5 +35,33 @@ describe('a reply gives before it asks', () => {
     expect(CONVERSATION_REPLY_INSTRUCTION).toMatch(/GIVE BEFORE YOU ASK/);
     expect(CONVERSATION_REPLY_INSTRUCTION).toMatch(/do not ask them to say more: bring the next thought/);
     expect(CONVERSATION_REPLY_INSTRUCTION).toMatch(/Never invent a tradeoff, a want or a principle/);
+  });
+});
+
+/* FOUNDER, 2026-12-28, of what comes after a pressed question: "그 이후 경험도
+   이상함". An answer ended in an empty field. */
+describe('the way on under a reply', () => {
+  const answer = { answer: 'You called the small show the good one, though the big one is the one you planned for.', followUpQuestion: null };
+  const deeper = 'What was different about the small show?', further = 'Could a small show be the plan next time?';
+  it('offers the questions that hold and leaves out the ones that do not, two at most', () => {
+    expect(gateNextAsks([deeper, further], answer, [])).toEqual([deeper, further]);
+    expect(gateNextAsks(['Why did you save the show?', deeper, 'Tell me more?', further, 'Which song carried the small show?'], answer, [])).toEqual([deeper, further]);
+    expect(gateNextAsks(['Do you want a small show?'], answer, [])).toEqual([]);
+    expect(gateNextAsks(undefined, answer, [])).toEqual([]);
+  });
+  it('is one way on, never two: nothing beside a question to them', () => {
+    expect(gateNextAsks([deeper], { ...answer, followUpQuestion: 'Which one would you play again?' }, [])).toEqual([]);
+    expect(gateNextAsks([deeper], { ...answer, answer: 'Which one would you play again?' }, [])).toEqual([]);
+  });
+  it('never offers what they have already asked', () => { expect(gateNextAsks([deeper, further], answer, [deeper])).toEqual([further]); });
+  it('in Korean they ask WAKA, and WAKA does not wonder aloud', () => {
+    const reply = { answer: '작은 공연을 좋았던 쪽으로 적어 뒀어요. 준비는 큰 공연에 했는데도요.', followUpQuestion: null };
+    expect(gateNextAsks(['작은 공연은 뭐가 달랐어요?', '다음에도 작게 해볼까요?'], reply, [])).toEqual(['작은 공연은 뭐가 달랐어요?']);
+  });
+  it('the writer is told the same, and a set of the wrong shape never costs the reply', () => {
+    expect(CONVERSATION_REPLY_INSTRUCTION).toMatch(/THE WAY ON: every reply leaves exactly one/);
+    const input = { preferredLocale: 'en-US' as const, history: [{ role: 'user' as const, content: 'Which show was better?' }], sources: [] };
+    expect(parseConversationReply({ answer: 'The small one.', followUpQuestion: null, nextAsks: 'no', citations: [] }, input)).toMatchObject({ answer: 'The small one.' });
+    expect(parseConversationReply({ answer: 'The small one.', followUpQuestion: null, nextAsks: [deeper], citations: [] }, input).nextAsks).toEqual([deeper]);
   });
 });
