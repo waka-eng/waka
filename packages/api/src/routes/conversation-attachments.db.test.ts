@@ -428,13 +428,13 @@ it('the reply and the context endpoint search a photo-only turn with the same wo
   const p=await person(),conversationId=randomUUID();
   await t.sql`INSERT INTO inspirations(profile_id,text) VALUES(${p.profileId},'Kitchen remodel: open shelves, warm oak, one long counter.')`;
   await t.sql`INSERT INTO inspirations(profile_id,text) VALUES(${p.profileId},'Garden pond: lilies, koi and a flat stone to sit on.')`;
-  // Words first, then eight photo-only turns: the words are nine messages back.
+  // Words first, then ten photo-only turns: the words are one message past what a reply reads (ten since 2026-12-28; eight before).
   const first=randomUUID();
   expect((await p.post('/conversations',{id:conversationId,firstMessage:{id:first,content:'Planning the kitchen remodel with open shelves'}})).status).toBe(200);
   let last='';
-  for(let at=1;at<=8;at+=1){
+  for(let at=1;at<=10;at+=1){
     last=randomUUID();
-    const photo=(await json(await p.stage(conversationId,last,{name:at===8?'garden_pond.png':`IMG_${1000+at}.png`}))).attachment;
+    const photo=(await json(await p.stage(conversationId,last,{name:at===10?'garden_pond.png':`IMG_${1000+at}.png`}))).attachment;
     expect((await p.post(`/conversations/${conversationId}/messages`,{id:last,content:'',revision:at,attachmentIds:[photo.id]})).status).toBe(200);
   }
   const context=await json(await p.human.request(`/conversations/${conversationId}/context`));

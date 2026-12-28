@@ -28,7 +28,7 @@ import type { getDb } from './db.js';
 import { conversationHash, readConversationContext, type ConversationSource } from './conversation-context.js';
 import { prepareConversationOpening, resolveConversationOpening } from './conversation-opening.js';
 import { asksAreTheirs, ASKS_REPAIR, gateOpeningAsks } from './chat-opening-gates.js';
-import { judgeConversationReply, settleConversationReply } from './conversation-reply-gates.js';
+import { hardProblems, judgeConversationReply, settleConversationReply } from './conversation-reply-gates.js';
 import { lineIsKorean } from './save-reaction-gates.js';
 import type { ConversationReference } from '../db/index.js';
 import type { ReadyAnswers } from '../db/schema-chat-openings.js';
@@ -78,13 +78,16 @@ export async function readReactionAsks(db: Reader, profileId: string, inspiratio
  * is left out, and pressing its question asks the writer as before.
  */
 export function gateReadyAnswers(asks: readonly string[], written: NextQuestionsResult, line: string, saves: ReadonlyArray<Pick<ConversationSource, 'id' | 'hash' | 'text'>>, locale: ConversationReplyInput['preferredLocale']): ReadyAnswers {
+  /* Two can be pressed one after the other, under the line: none says the line, or another answer, again. */
+  const said = [line];
   const rows = asks.flatMap((ask, index) => {
     /* The gate keeps every question and its place, or refuses the set. */
     const found = written.answers?.[index];
     if (!found?.answer) return [];
-    const input: ConversationReplyInput = { preferredLocale: locale, history: [{ role: 'user', content: ask }], groundingExpected: true, sources: saves.map(save => ({ kind: 'inspiration', text: save.text, truncated: false })) };
+    const input: ConversationReplyInput = { preferredLocale: locale, history: [...said.map(content => ({ role: 'assistant' as const, content })), { role: 'user', content: ask }], groundingExpected: true, sources: saves.map(save => ({ kind: 'inspiration', text: save.text, truncated: false })) };
     const reply = settleConversationReply({ kind: 'reply', answer: found.answer, followUpQuestion: null, citations: found.citations.map(row => ({ sourceNumber: row.saveNumber, quote: row.quote })) }, input);
-    if (!reply || /[?？]/u.test(reply.answer) || lineIsKorean(reply.answer) !== lineIsKorean(line) || reply.answer.length * 2 < found.answer.length || judgeConversationReply(reply, input).problems.length) return [];
+    if (!reply || /[?？]/u.test(reply.answer) || lineIsKorean(reply.answer) !== lineIsKorean(line) || reply.answer.length * 2 < found.answer.length || hardProblems(judgeConversationReply(reply, input).problems).length) return [];
+    said.push(reply.answer);
     return [{ ask, answer: reply.answer, citations: reply.citations.map(row => ({ inspirationId: saves[row.sourceNumber - 1]!.id, quote: row.quote })) }];
   });
   return { grounds: saves.map(({ id, hash }) => ({ id, hash })), rows };

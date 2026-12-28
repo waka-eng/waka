@@ -1,6 +1,6 @@
 import {embeddingPolicySql,parseEmbeddingPolicy,type EmbeddingIndexPolicy} from './embedding-policy.js';
 import {createHash} from 'node:crypto';
-import {and,asc,desc,eq,inArray,isNull,lte,sql} from 'drizzle-orm';
+import {and,asc,desc,eq,inArray,isNull,lte,notInArray,sql} from 'drizzle-orm';
 import {alias} from 'drizzle-orm/pg-core';
 import {inspirations,principles,profiles,type ConversationPerspective,type ConversationReference} from '../db/index.js';
 import type {getDb} from './db.js';
@@ -117,6 +117,13 @@ export async function readConversationContext(db:Reader,profileId:string,questio
   });
   return {profileId,close,principles:bound('principle',p,referenceIds?16000:8000),reading:bound('top_of_mind_entry',r,referenceIds?8000:4000),inspirations:bound('inspiration',i,referenceIds?9600:4000),...conversationCapabilities()};
   });
+}
+/** The newest saves this chat has not stood on yet, for a turn whose words find
+ * too few. Theirs only, in memory only, and none newer than the message. */
+export async function readUnsaidInspirations(db:Reader,profileId:string,options:{before:Date;not:string[];limit:number}):Promise<ConversationSource[]>{
+  const rows=await db.select({id:inspirations.id}).from(inspirations).where(and(eq(inspirations.profileId,profileId),isNull(inspirations.memoryExcludedAt),lte(inspirations.createdAt,options.before),options.not.length?notInArray(inspirations.id,options.not):undefined))
+    .orderBy(desc(inspirations.createdAt),asc(inspirations.id)).limit(options.limit);
+  return (await readConversationMaterial(db,profileId,[],rows.map(row=>row.id),{inMemoryOnly:true})).filter(row=>row.text.trim()).map(row=>({...row,kind:'inspiration' as const}));
 }
 async function readConversationReferenceSources(db:Reader,profileId:string,references:ConversationReference[]):Promise<ConversationSource[]>{
   if(!references.length)return [];

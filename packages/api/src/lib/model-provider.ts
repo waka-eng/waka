@@ -807,7 +807,9 @@ export interface ConversationReplyInput {
   history:Array<{role:'user'|'assistant';content:string;correction?:boolean}>;
   /** `savedAgo` ("months ago"): an inspiration saved three weeks or more
       before the latest message, so the reply can bring it back as an echo. */
-  sources:Array<{kind:'principle'|'top_of_mind_entry'|'inspiration';text:string;owner?:'person'|'agent';recordedAt?:string;savedAgo?:string;artifactVersion?:number;historical?:boolean;state?:string;rank?:number;locked?:boolean;supportCurrent?:boolean;truncated:boolean}>;
+  sources:Array<{kind:'principle'|'top_of_mind_entry'|'inspiration';text:string;owner?:'person'|'agent';recordedAt?:string;savedAgo?:string;artifactVersion?:number;historical?:boolean;state?:string;rank?:number;locked?:boolean;supportCurrent?:boolean;truncated:boolean;
+    /** An earlier reply in this chat already stood on it. */
+    used?:true}>;
   /** The chat was opened from a line, a principle or a save, or a saved
       inspiration came back close to the latest message: the reply is held
       to resting on at least one source (`conversation-reply-gates.ts`). */
