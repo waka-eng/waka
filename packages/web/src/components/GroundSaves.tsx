@@ -90,14 +90,27 @@ export function LineSaves({ saves, locale, onOpen }: { saves: readonly GroundSav
   const caption = useId();
   if (!saves.length) return null;
   return <span className="waka-line-saves" role="group" aria-labelledby={caption}>
-    <span id={caption} className="waka-line-saves-caption"><HomeActionIcon kind="saves" />{t(locale, 'worldFromYourSaves')}</span>
+    <LineSavesCaption id={caption} locale={locale} />
     <span className="waka-line-saves-row">
-      {saves.map(save => <button key={save.id} type="button" className="waka-line-save" data-ground-save={save.id} disabled={!onOpen} onClick={() => onOpen?.(save.id)}>
-        {save.photoId ? <SavedPhoto id={save.photoId} className="waka-line-save-photo" /> : null}
-        {save.words && !save.photoId ? <Words text={save.words} lit={save.lit} /> : <span className="sr-only">{save.words || t(locale, 'cohortPhoto')}</span>}
-      </button>)}
+      {saves.map(save => <LineSave key={save.id} save={save} locale={locale} onOpen={onOpen} />)}
     </span>
   </span>;
+}
+
+/** Whose they are, once for all the cards under it. */
+export const LineSavesCaption = ({ id, locale }: { id: string; locale: SupportedLocale }) =>
+  <span id={id} className="waka-line-saves-caption"><HomeActionIcon kind="saves" />{t(locale, 'worldFromYourSaves')}</span>;
+
+/** One save as a card on the night: its words, or its picture. `day`: when it
+    was saved, where that is what tells two apart. */
+export function LineSave({ save, locale, day, onOpen, still, className = '' }: { save: GroundSaveCard; locale: SupportedLocale; day?: string; /** Shown, not a control. */ still?: boolean; onOpen?: (id: string) => void; className?: string }) {
+  const inside = <>
+    {save.photoId ? <SavedPhoto id={save.photoId} className="waka-line-save-photo" /> : null}
+    {save.words && !save.photoId ? <Words text={save.words} lit={save.lit} /> : <span className="sr-only">{save.words || t(locale, 'cohortPhoto')}</span>}
+    {day ? <span className={save.photoId ? 'sr-only' : 'waka-line-save-day'}>{day}</span> : null}
+  </>;
+  if (still) return <span className={`waka-line-save${className}`}>{inside}</span>;
+  return <button type="button" className={`waka-line-save${className}`} data-ground-save={save.id} disabled={!onOpen} onClick={() => onOpen?.(save.id)}>{inside}</button>;
 }
 
 function Words({ text, lit }: { text: string; lit?: readonly LitSpan[] }) {

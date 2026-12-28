@@ -28,6 +28,7 @@
 import { useInRouterContext, useNavigate } from 'react-router-dom';
 
 import type { CloseSave } from '../lib/api';
+import { litParts } from '../lib/lit-words';
 import { linkWords } from '../lib/link-words';
 import { t, type SupportedLocale } from '../lib/locales';
 import { textLang } from '../lib/text-lang';
@@ -50,7 +51,7 @@ function Row({ save, locale, whole }: { save: CloseSave; locale: SupportedLocale
       {save.photoId ? <SavedPhoto id={save.photoId} className="waka-list-photo" /> : null}
       <span className="waka-list-words">
         {/* A picture with no words is its picture; it is named for a screen reader only, as in home's bubble. */}
-        <span className={save.photoId && !save.words.trim() ? "sr-only" : "waka-list-lead"} lang={textLang(words)}>{words}</span>
+        <span className={save.photoId && !save.words.trim() ? "sr-only" : "waka-list-lead"} lang={textLang(words)}>{litParts(words, save.lit).map((part, at) => part.lit ? <mark key={at} className="waka-lit">{part.text}</mark> : part.text)}</span>
         <span className="waka-list-meta">{dateWords(Date.parse(save.savedAt), Date.now(), locale)}</span>
       </span>
     </>

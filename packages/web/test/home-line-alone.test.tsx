@@ -10,7 +10,7 @@
  * top of mind, not an early guess, not the day's activity, the frontier line
  * or "still on your mind". A press on a sentence that stands on saves opens
  * them in place, with the words they share lit; the pair is shown without a
- * press only right after a save (`LinkedSave`, `LookingSaves`), which this
+ * press only right after a save (`SavesMeet`), which this
  * leaves as it was. The chat a line opens still stands on the line's saves,
  * though home no longer draws them at rest.
  * REPLACES 2026-12-26 "directly under it stand the two or three of the
@@ -186,9 +186,9 @@ it('nowhere on home are save tiles drawn under a line without a press, except ri
   /* the early guess is drawn by the same component as the reading (2026-12-28) */
   expect(home).toMatch(/<ReadingBubbleText key="hunch"[^>]*grounds=\{hunchGrounds\}/);
   /* the pair after a save: only while that save's reaction stands */
-  expect(uses(home, 'LinkedSave')).toEqual(['{keptLink ?']);
-  expect(uses(home, 'LookingSaves').length).toBe(1);
-  expect(home).toMatch(/\{keptLooking \? <>[\s\S]*?<LookingSaves saves=\{keptLooking\}/);
+  expect(uses(home, 'SavesMeet')).toEqual(['{keptPair ?']);
+  expect(home).toMatch(/const keptPair = Boolean\(keptLink \|\| keptLooking\);/);
+  expect(uses(home, 'LinkedSave')).toEqual([]);
   /* and no line is handed saves to draw by any other name */
   expect(home, 'a tile class is drawn by home directly').not.toMatch(/className="[^"]*(waka-ground-save|waka-line-save|jar-char-bubble-close-to)/);
 });
