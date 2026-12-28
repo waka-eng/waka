@@ -9550,10 +9550,11 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    taken: a drag is slower than a press with a mouse, and a hidden gesture is
    one nobody finds. REPLACES, for a wide window, "the left end of the bar
    line" (2026-12-06).
-   MEASURED (Playwright, 2026-12-28, at 1440x900 and 390x844): the 560
-   column starts at 440 and the 1040 one at 200, so 60px stands clear of
-   both; under 1200 the wide list has no such gutter. */
-@media (min-width: 1200px) {
+   MEASURED (Playwright, 2026-12-28, at 1000x700, 1440x900 and 390x844): the
+   560 column starts at 220 and 440, so 60px stands clear of both; the wide
+   list gives up the 60 itself. It began at 1200, so in the window about 1000
+   wide the founder looks at, none of it had happened. */
+@media (min-width: 900px) {
   .waka-surface-foot { bottom: auto; top: var(--sp-16); }
   .waka-surface-foot::before { content: none; }
   .waka-surface-foot > .waka-bar-line { height: var(--sp-44); }
@@ -9563,7 +9564,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
     position: fixed; z-index: 66; top: var(--sp-16); left: calc(50% - var(--back-column, var(--bar-width)) / 2 - var(--sp-44) - var(--sp-16)); margin: 0; padding: 0;
     width: var(--sp-44); min-width: var(--sp-44); height: var(--sp-44); min-height: var(--sp-44); border-radius: 50%; background: var(--waka-raised); color: var(--ink);
   }
-  .waka-days-card { --back-column: var(--wide); }
+  .waka-over.waka-days-card { --back-gutter: calc(var(--sp-44) + var(--sp-56)); --back-column: min(var(--wide), 100vw - 2 * var(--back-gutter)); --days-gutter: max(var(--back-gutter), calc((100% - var(--days-column)) / 2)); }
   .chat-page .chat-bar > .waka-note-bar.chat-pill[data-note-bar] { padding-inline-start: var(--sp-16); }
   /* With nothing beside it, a writing page's pill is the bar's whole width,
      and the week's Save stands in its middle. The week's bar gives up its
@@ -9576,13 +9577,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 }
 
 @layer chrome {
-/* Between the two, the wide list keeps its foot, on its own left edge.
-   MEASURED (Playwright, 2026-12-28, at 1100x800): the "<" stood 230px in
-   from the list's edge, over a card; it stands under the days now. */
-@media (min-width: 900px) and (max-width: 1199px) {
-  .waka-days-card .waka-surface-foot > .waka-bar-line { width: calc(100% - 2 * var(--sp-40)); }
-}
-/* And a phone on its side. MEASURED (Playwright, 2026-12-28, at 844x390): it
+/* A phone on its side keeps the foot, on the list's own left edge. MEASURED (Playwright, 2026-12-28, at 844x390): it
    stood 142px in, over a card; upright, at 390, nothing moves. */
 @media (max-width: 899px) {
   .waka-days-card .waka-surface-foot > .waka-bar-line { width: calc(100% - 2 * var(--sp-16)); }
