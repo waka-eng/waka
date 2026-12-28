@@ -998,6 +998,8 @@
   "cohortClassmatesKept": "What classmates saved",
   "cohortTalkEmpty": "Nothing from this talk in the cohort yet. Save one thing you remember.",
   "cohortTakeOut": "Take out of the cohort",
+  "cohortPutFailed": "Couldn’t put it in the cohort. Press again.",
+  "cohortTakeOutFailed": "Couldn’t take it out. Press again.",
   "cohortPhoto": "A photo",
   "cohortLink": "A link",
   "cohortVoice": "A recording",

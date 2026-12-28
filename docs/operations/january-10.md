@@ -113,6 +113,8 @@ trying again.
    do not mention it to the others.
 4. If they ask what "함께 보기" in the notice is: "저장할 때 오른쪽 위에 있는
    '기수에 함께 두기'예요. 누르지 않으면 나만 봐요."
+   It is in the same corner when they open something already saved, and there it
+   can be taken out again. Mention that only if they ask.
 
 ### Then
 

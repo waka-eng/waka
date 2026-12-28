@@ -47,6 +47,8 @@ import { SettingsFrame } from "./SettingsFrame";
 import { TrashGroups, useTrash } from "./SettingsTrash";
 import { DialogSurface } from "./DialogSurface";
 import { NotePage } from "./NotePage";
+import { SaveInCohort } from "./SaveInCohort";
+import type { CohortSeat } from "../lib/cohort-membership";
 import { SurfaceHeader, useNativeBack } from "./SurfaceHeader";
 import { DUR, prefersStillness, scriptEasing } from "../lib/motion";
 import { AttachmentPreview } from "./AttachmentPreview";
@@ -119,7 +121,9 @@ function towards(card: HTMLElement, from: DOMRect): string {
     background, an engine that skips it). */
 const LEAVE_SLACK_MS = 120;
 
-export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, locale, profileId, scope = null, ownerName, title, focus, onClearFocus, onNoteOpen, onBack, gesture = null, note: noteAddress, onNoteAddress, viewState, topRequest, onNewSave, onDrawn }: {
+export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveChanged, locale, profileId, scope = null, ownerName, title, focus, onClearFocus, onNoteOpen, onBack, gesture = null, note: noteAddress, onNoteAddress, viewState, topRequest, onNewSave, onDrawn }: {
+  /** The person's seat, on their own archive only: an opened inspiration can be put in the cohort or taken out. */
+  cohort?: { seat: CohortSeat; scope: ProfileStorageScope };
   /** What a line or a principle in an inspiration's drawing opens, and the chat its question begins. Only on the person's own. */
   onDrawn?: { open: (from: DrawnFrom) => void; ask: (of: { id: string; text: string; sentence: string; question: string }) => void };
   canReview?:boolean; onRelevanceChanged?:()=>void;
@@ -404,6 +408,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const [open, setOpen] = useState<Inspiration | null>(null);
+  const [cohortFailed, setCohortFailed] = useState<{ id: string; said: string } | null>(null);
   /* A sheet with no header still answers the system's back (Android's back,
      iOS's edge swipe), as its header did (audit, 2026-11-26). */
   useNativeBack(backOut, !open ? gesture : null);
@@ -1595,6 +1600,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                 gesture={gesture}
                 /* ALREADY KEPT, SO NOT "SAVING TO": the owner and the moment. */
                 owner={ownerName}
+                aside={cohort ? <SaveInCohort key={open.id} id={open.id} savedMs={open.capturedMs} scope={cohort.scope} seat={cohort.seat} locale={locale} onFailed={(said) => setCohortFailed({ id: open.id, said })} /> : undefined}
               >
                 {canReview&&profileId&&loaded?<InspirationRelevanceControl key={open.id} id={open.id} profileId={profileId} locale={locale} onChanged={onRelevanceChanged}/>:null}
                 {/* ═══ THE PICTURE IS THE PAGE (founder, 2026-11-27, approving
@@ -1681,7 +1687,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
             /* the notepad's recorder is running under this page: one
                microphone at a time */
             recordDisabled={recorder.blocked}
-            failed={attachFailed ? say("worldComposerUploadFailed") : saveFailed ? say("worldClaimCorrectFailed") : recording.error ? say(recording.error) : dictation.error === 'dictation-denied' ? say("worldComposerDictateDenied") : dictation.error === 'dictation-failed' ? say("worldComposerDictateFailed") : editUnavailable ? say("worldNoteDraftUnavailable") : editConflict ? say("worldNoteDraftConflict") : downloadFailed ? say("worldPictureDownloadFailed") : ""}
+            failed={cohortFailed?.id === open.id && cohortFailed.said ? cohortFailed.said : attachFailed ? say("worldComposerUploadFailed") : saveFailed ? say("worldClaimCorrectFailed") : recording.error ? say(recording.error) : dictation.error === 'dictation-denied' ? say("worldComposerDictateDenied") : dictation.error === 'dictation-failed' ? say("worldComposerDictateFailed") : editUnavailable ? say("worldNoteDraftUnavailable") : editConflict ? say("worldNoteDraftConflict") : downloadFailed ? say("worldPictureDownloadFailed") : ""}
             /* STRIPPED: the idle "Saved" status. Founder, 2026-11-12: "strip all unnecessary descriptive text across the experience".
                AND "UNSAVED CHANGES" (2026-12-28): Save in full ink says it.
                It went from the notepad's bar for that on 2026-11-08 and was

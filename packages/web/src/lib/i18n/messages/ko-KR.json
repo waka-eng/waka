@@ -998,6 +998,8 @@
   "cohortClassmatesKept": "같은 기수 사람들이 저장한 것",
   "cohortTalkEmpty": "이 강연에서 함께 둔 게 아직 없어요. 기억나는 한마디를 저장해 보세요.",
   "cohortTakeOut": "기수에서 빼기",
+  "cohortPutFailed": "기수에 두지 못했어요. 다시 눌러 주세요.",
+  "cohortTakeOutFailed": "기수에서 빼지 못했어요. 다시 눌러 주세요.",
   "cohortPhoto": "사진",
   "cohortLink": "링크",
   "cohortVoice": "음성",

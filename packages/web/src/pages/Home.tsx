@@ -12878,6 +12878,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         canReview={conversationProfile.type==='human'} onRelevanceChanged={()=>verifyReadingRef.current(true)}
         onArchiveChanged={conversationScope.profileId === storageScope?.profileId ? refreshPersonalArchive : undefined}
         onNoteOpen={savedNoteChanged}
+        cohort={cohort.seat && storageScope && conversationScope.profileId === storageScope.profileId ? { seat: cohort.seat, scope: storageScope } : undefined}
         note={viewNavigation.view.note}
         onNoteAddress={noteAddressChanged}
         key={`${conversationScope.accountId}:${conversationScope.profileId}:saves:${savesFocus?.ids.join(',') ?? ''}`}

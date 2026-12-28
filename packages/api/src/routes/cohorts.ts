@@ -56,7 +56,7 @@ import {
   readCohortRoster,
   readJoinPreview,
   replaceMoments,
-  takeOutOfCohort,
+  readOwnPlacement, takeOutOfCohort,
 } from '../lib/cohorts.js';
 import { getDb } from '../lib/db.js';
 import { normalizeSupportedLocale } from '../lib/locales.js';
@@ -602,6 +602,15 @@ export function createCohortPlacementRoutes(deps: CohortRouteDependencies = {}):
     const groupId = uuid.safeParse(c.req.param('groupId'));
     return inspirationId.success && groupId.success ? { inspirationId: inspirationId.data, groupId: groupId.data } : null;
   };
+
+  /* An opened inspiration asks where it stands before it offers the choice. */
+  routes.get('/:id/groups/:groupId', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const target = ids(c), profileId = c.get('session').profile.id;
+    if (!target || !await loadCohortMembership(getDatabase(), target.groupId, profileId)) return c.json(NOT_FOUND, 404);
+    const placement = await readOwnPlacement(getDatabase(), { ...target, profileId });
+    return placement ? c.json(placement) : c.json(NOT_FOUND, 404);
+  });
 
   routes.put('/:id/groups/:groupId', async (c) => {
     if (!available()) return c.json(NOT_AVAILABLE, 404);

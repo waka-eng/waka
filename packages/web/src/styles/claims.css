@@ -2349,9 +2349,10 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
    day's line on the note screen (and beside "save this line" in a talk's
    note). Off, it is the day line's own grey; on, full ink and lit. Light
    is the state; nothing fills and nothing is ticked. */
+.waka-note-day > h2 { margin: 0; font: inherit; color: inherit; }
 .waka-compose-top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-12); }
 .waka-compose-cohort, .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-compose-cohort { all: unset; box-sizing: border-box; flex: none; min-height: var(--sp-44); margin-block: calc(-1 * var(--sp-14)); display: inline-flex; align-items: center; cursor: pointer; color: var(--muted); font-size: var(--t-ui); }
-.waka-compose-cohort[aria-pressed="true"], .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-compose-cohort[aria-pressed="true"] { color: var(--ink); text-shadow: var(--glow-lit); }
+.waka-compose-cohort[data-in], .waka-compose-cohort[aria-pressed="true"], .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-compose-cohort[aria-pressed="true"] { color: var(--ink); text-shadow: var(--glow-lit); }
 .waka-compose-cohort:focus-visible, .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-compose-cohort:focus-visible { color: var(--ink); text-shadow: var(--glow-quiet); }
 .waka-compose-cohort:disabled, .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-compose-cohort:disabled { opacity: 0.38; cursor: default; }
 .waka-moment-note-row > .waka-compose-cohort { margin-block: 0; font-size: var(--t-body); }
