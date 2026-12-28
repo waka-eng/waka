@@ -580,6 +580,8 @@
   "worldSaveInvalid": "Couldn’t finish saving this. Your words are still here.",
   "worldSaveKeptCheckFailed": "Saved, but couldn’t open it. Try again.",
   "worldSaveRejected": "Couldn’t save this. You can edit the words.",
+  "worldSaveWaits": "It sends itself once you’re connected.",
+  "worldSaveRefused": "Something didn’t save. It’s all still here.",
   "worldSaveRemoved": "That inspiration was deleted.",
   "worldSaveResetConfirm": "Your draft stays. Check what you saved first, because starting again could make a second copy.",
   "worldSaveStartAgain": "Start again",

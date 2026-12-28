@@ -32,7 +32,7 @@
  * talk and be typing at once", the caret landing in the talk's note; the
  * talk changed with one tap (a save goes under the talk on the clock); the
  * composer's own camera door; and the week's own offline outbox for new
- * saves (`lib/week-outbox` still sends what an older build left waiting).
+ * saves (`lib/week-outbox` is now the one line every save from home waits in).
  */
 import { carryToSave } from "../lib/carry";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";

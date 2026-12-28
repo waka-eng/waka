@@ -13,6 +13,10 @@ Two files:
 - `organic.ts` — the harness. A **library** (Phases 4–6 import its helpers) and
   a **CLI** (the Phase 3 gate scenario).
 
+`saves-wait.ts` stands apart: it needs only a built `packages/web`, brings its
+own stand-in for the API on a real port, and cuts the browser off from it
+(`pnpm e2e:saves-wait -- --dist <built dir>`).
+
 ## Running it
 
 ```bash

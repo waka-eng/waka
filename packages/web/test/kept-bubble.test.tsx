@@ -30,7 +30,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, pressHomeBar, type MountedWorld } from './helpers/render-home';
 import { bubbleStayMs, KEPT_STAY_MS, KEPT_WORDS_CAP_MS, LINE_STAY_MS, momentSettled, savedMoment } from '../src/lib/kept-bubble';
-import { answerSaveReaction, ApiError, fetchCloseSaves, fetchSaveReaction, fetchUnsaidReaction, markLinkOpened, markReactionSaid, type SaveReaction } from '../src/lib/api';
+import { answerSaveReaction, ApiError, fetchCloseSaves, fetchHunch, fetchSaveReaction, listClaims, fetchUnsaidReaction, markLinkOpened, markReactionSaid, type SaveReaction } from '../src/lib/api';
 import { prepareConversationOpening } from '../src/lib/api/conversations';
 import { IDBFactory } from 'fake-indexeddb';
 
@@ -56,6 +56,9 @@ vi.mock('../src/lib/api', async original => ({
   fetchUnsaidReaction: vi.fn(async () => null),
   markReactionSaid: vi.fn(async () => {}),
   answerSaveReaction: vi.fn(async () => {}),
+  /* A pattern still forming and an early guess: none, unless a case has them. */
+  listClaims: vi.fn(async () => ({ claims: [], more: false })),
+  fetchHunch: vi.fn(async () => null),
 }));
 vi.mock('../src/lib/auth-context', async original => {
   const session = { status: 'authenticated', account: { id: 'kept-owner', email: 'kept@example.test' },
@@ -339,6 +342,25 @@ it('says its own thought about the save alone, once, with nothing under it', asy
   expect(card()).toBeNull();
   expect(world.container.querySelector('.jar-char-bubble-act')).toBeNull();
   expect(vi.mocked(markReactionSaid).mock.calls.map(call => call[0])).toEqual(['new-save']);
+});
+
+/* REHEARSED AS FIVE PEOPLE (2026-12-28). A first save leaves a pattern forming
+   AND an early guess. Opened again, the guess stands and the pattern is not
+   asked, yet the save was answered as if a question were up: "Saved" by the
+   bar, and its thought never said that visit. */
+it('says the thought about a save made while an early guess stands, with a pattern forming behind it', async () => {
+  const thought = 'A mended chair says someone stayed.';
+  vi.mocked(listClaims).mockResolvedValue({ claims: [{ id: 'c1', statement: 'Keeps returning to repair.', statementRevision: '1', status: 'emerging', evidenceCount: 1, contested: false, examples: [] }], more: false } as never);
+  vi.mocked(fetchHunch).mockResolvedValue({ id: 'h1', body: 'Two of your saves are about leaving.', inspirationIds: ['kept'], status: 'pending' } as never);
+  vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'ready', outcome: null, link: null, thought, ask: null });
+  try {
+    world = await mountWorld(FACTS); await settle();
+    expect(bubble(), 'the guess is not what stands').toContain('Two of your saves are about leaving.');
+    await saveWords('Glued the chair myself.');
+    await settle(50, 6);
+    expect(bubble()).toBe(thought);
+    expect(vi.mocked(markReactionSaid).mock.calls.map(call => call[0])).toEqual(['new-save']);
+  } finally { vi.mocked(listClaims).mockResolvedValue({ claims: [], more: false }); vi.mocked(fetchHunch).mockResolvedValue(null); }
 });
 
 it('a thought with a next question of its own offers that question, never a bare chat', async () => {

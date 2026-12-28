@@ -24,6 +24,16 @@ person can be both, except during a talk.
 - [ ] The week's schedule is in the console, in Seoul time.
 - [ ] Each speaker has said yes or no to being recorded.
 - [ ] One phone has joined with the real link, saved a screenshot, and seen it in the cohort.
+- [ ] The organizer has signed in **with Google or Apple** at the listed address. A
+      password account with the same address is refused: its address is not proven.
+- [ ] **Decide how 150 people make an account.** On `waka.im` only **50 new
+      accounts an hour** are let in, for everyone together (`createHour` in
+      `packages/api/src/lib/signup-admission.ts`, which allows no more). With the
+      link on a screen, a hundred would be told "지금은 가입 요청이 많아요". Send
+      the link in groups of 40, an hour apart, before the first day, or have the
+      founder decide to raise it. Signing in to an existing account is not limited.
+- [ ] Students are told to open the link **outside KakaoTalk** (다른 브라우저로 열기) and
+      to use Google: a forgotten password cannot be reset.
 
 ## The one switch, and what it does
 
@@ -51,7 +61,9 @@ and introductions between strangers need their own switch.
 **Off again** is the same change taken back. Every door closes; leaving,
 saying no to a pod and taking a save out still work; nobody loses a save.
 
-**Rehearsed** by thirty made-up students, whole week, on every change:
+**Rehearsed** by five made-up people through the whole app, January 10 from the
+link to the next morning (`packages/api/src/lib/january-five.db.test.ts`), and
+by thirty made-up students, whole week, on every change:
 `packages/api/src/routes/cohort-rehearsal.db.test.ts`. After each stage every
 one of them opens every page, and it stops if anyone is sent a word, an address
 or a yes that was not theirs to see. It runs on a stand-in for the model, so it
@@ -62,7 +74,7 @@ says nothing about how good the lines are; January 10 does.
 | When | Organizer | Operator |
 | --- | --- | --- |
 | 10 minutes before | Save something on their own phone. If it is not kept in 5 seconds, use the fallback now. | Production alarms are all OK. |
-| The first talk | Put the join link on the screen. Watch the roster, not the room's phones. | |
+| The first talk | The join link on the screen is for the few who have not joined yet (50 new accounts an hour). Watch the roster, not the room's phones. | |
 | The last 5 minutes | Say "keep one thing". This is when everyone saves at once. | Watch Discord. |
 | Each evening | Start one round of meetings in the console. | Read the day's fault codes (below). |
 
@@ -119,6 +131,11 @@ per finished request, so a worker that dies midway is not counted. The ceilings
 cover members of a cohort while `WAKA_COHORTS` is on; an account in no cohort
 has no dollar ceiling, only the hourly limits.
 
+**One person's hour.** About ten saves an hour are answered as they come
+(`MODEL_BUDGET_JOBS_PER_ACCOUNT`, 60 jobs; a save starts six or seven). Past that everything is
+kept, and what WAKA says about it, chat replies too, waits until the hour frees.
+Nothing on the phone says so.
+
 **What no alert will tell you.** A phone that never reaches the server (venue
 wifi) is invisible to us, and so is a queue no worker is looking at. That is
 why the organizer saves on their own phone before every moment.
@@ -132,8 +149,11 @@ Say this, in Korean, as soon as saving is in doubt:
 *Use your phone's camera for now instead of WAKA. You can move it all across this evening.*
 
 1. Students screenshot and photograph as they normally would.
-2. In the evening each opens `/week`, presses 사진, chooses the day's pictures,
-   and saves: one press, one save per picture.
+2. In the evening each opens WAKA, presses the picture button in the bottom bar
+   and chooses the day's pictures. **More than six at once** come in by
+   themselves, one save a picture. Six or fewer open as one page, saved as one.
+   **Twenty pictures an hour** is the most one person can send: the rest are said
+   not to have come in, and can be chosen again an hour later.
 3. A save already marked as waiting on a phone needs nothing. It is sent when
    the phone is back online and WAKA is open.
 

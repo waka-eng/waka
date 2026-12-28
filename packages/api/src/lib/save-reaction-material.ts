@@ -39,6 +39,12 @@ export function saveGround(save: Parts): string {
     .filter(value => value.trim()).join('\n');
 }
 
+/** A link's address is nobody's words. Its letters are Latin, so a Korean
+ * student who saved a bare link was read as writing English, and the Korean
+ * line about the page was refused both times: no link of theirs was ever
+ * answered (rehearsal, 2026-12-28). */
+const ADDRESS = /\b(?:https?:\/\/|www\.)[^\s<>"'）)가-힣]+/giu;
+
 /** A line quoted with `>` is someone else's: a pasted AI reply (a shared
  * chat arrives that way, `aiChatShare` on the web), a passage from a book.
  * It is ground the line may name, never the person's voice. */
@@ -50,7 +56,7 @@ export function saveVoice(save: Parts): string {
   /* A voice note is the person speaking (`gemini.ts`, signal extraction): the
      reaction is only ever made for their own saves, and no door takes an
      audio file, so its transcript is their voice too. */
-  return [unquoted(save.text), ...save.reflections.map(row => row.answer),
+  return [unquoted(save.text).replace(ADDRESS, ''), ...save.reflections.map(row => row.answer),
     ...save.attachments.flatMap(row => row.type === 'audio' ? [row.text ?? ''] : [])].filter(value => value.trim()).join('\n');
 }
 
