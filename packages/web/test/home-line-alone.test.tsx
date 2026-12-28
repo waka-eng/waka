@@ -225,9 +225,9 @@ it('what a line came from is under the bubble, all of it in view, under one capt
   world = await mountWorld(FACTS); await settle();
   await press(sentence()); await settle(2);
   const group = world.container.querySelector<HTMLElement>('.waka-line-saves')!;
-  expect(document.getElementById(group.getAttribute('aria-labelledby')!)?.textContent).toBe('What you saved');
+  expect(document.getElementById(group.getAttribute('aria-labelledby')!)?.textContent).toBe('Your inspirations');
   expect(group.querySelector('.waka-line-saves-caption [data-home-action-icon="saves"]'), 'the mark the bar opens the saves with').not.toBeNull();
-  expect(group.textContent!.match(/What you saved/g), 'a label on each card').toHaveLength(1);
+  expect(group.textContent!.match(/Your inspirations/g), 'a label on each card').toHaveLength(1);
   const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../src/styles/claims.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   expect(css.match(/\.waka-line-saves(?:-row)? \{[^}]*\}/g)!.join(' '), 'the cards scroll').not.toMatch(/overflow/);
   /* outside the bubble's own flow: opened, the bubble keeps its shape */
@@ -239,7 +239,7 @@ it('the ⋯ is the menu every row in the product has: what it came from, then th
   expect([more().getAttribute('aria-haspopup'), more().getAttribute('aria-label')]).toEqual(['menu', 'More']);
   await act(async () => more().click());
   const rows = [...world.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble [role="menuitem"]')];
-  expect(rows.map(row => row.textContent)).toEqual(['What you saved', 'Not quite', 'Edit', 'Share']);
+  expect(rows.map(row => row.textContent)).toEqual(['Your inspirations', 'Not quite', 'Edit', 'Share']);
   expect(document.activeElement).toBe(rows[0]);
   await act(async () => rows[0]!.click()); await settle(2);
   expect(tiles().length).toBeGreaterThan(0);

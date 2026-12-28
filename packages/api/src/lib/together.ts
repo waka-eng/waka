@@ -18,14 +18,26 @@ import {setImmediate} from 'node:timers';
  *
  * It waits for all of them even when one fails, so nothing is still asking
  * after its transaction has ended, and then throws the failure that came first.
+ *
+ * THE FIRST TO HAPPEN IS NOT ALWAYS THE FIRST TO BE HEARD. When one question
+ * fails, the database refuses the ones already behind it with "this
+ * transaction is aborted" (25P02), and a shorter piece can report that before
+ * the piece that truly failed has come back. It says nothing of why, and what
+ * retries a busy row looks for the busy row (55P03): so it never stands in for
+ * another failure (security review, 2026-12-28: a save read while its row was
+ * held was given up on for good).
  */
+const onlyFollowed = (error: unknown): boolean => {
+  const { code, cause } = (error ?? {}) as { code?: unknown; cause?: { code?: unknown } | null };
+  return code === '25P02' || cause?.code === '25P02';
+};
 export async function together<T extends readonly (() => unknown)[]>(...work: T): Promise<{ -readonly [K in keyof T]: Awaited<ReturnType<T[K]>> }> {
   let failed = false, reason: unknown;
   const running: Array<Promise<unknown>> = [];
   for (const start of work) {
     /* Everything between a question asked and the connection is microtasks, so one turn of the loop puts it there. */
     if (running.length) await new Promise<void>(resolve => { setImmediate(resolve); });
-    running.push((async () => await start())().catch(error => { if (!failed) { failed = true; reason = error; } }));
+    running.push((async () => await start())().catch(error => { if (!failed || onlyFollowed(reason) && !onlyFollowed(error)) { failed = true; reason = error; } }));
   }
   const values = await Promise.all(running);
   if (failed) throw reason;

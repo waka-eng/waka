@@ -27,14 +27,14 @@ the five-person test" rows of `privacy-security-compliance.md`.
 3. [ ] The model providers' privacy settings are confirmed for the stage used (G5, G6).
 4. [ ] Rule on sensitive things a line might say about a person (G7), and on the
        cohort notice (G8). The Korean notice names a choice, "함께 보기", that is
-       on no screen: the switch says **기수에 함께 두기**. Changing the notice is
+       on no screen: the control says **비공개** or **공개**. Changing the notice is
        changing what people consent to, so it is yours.
 5. [ ] Name the person to reach, and who is told, and by when, if something
        private is seen (G9).
 6. [ ] Choose the site the five will use, and write its address here: `__________`.
 7. [ ] Turn the cohort on there, and list the runner's Google address as the
        organizer: two lines in `sst.config.ts` and a deploy (`the-week-runbook.md`,
-       "The one switch"). **Without it there is no 기수, no evening line and no
+       "The one switch"). **Without it there is no 강연 page, no evening line and no
        week line**, and steps 7 and 10 below cannot happen.
 8. [ ] On `waka.im`, new accounts must be open (`WAKA_SIGNUP_ADMISSION_PRODUCTION`
        is `off`; anything else, or nothing, refuses every new person).
@@ -112,7 +112,9 @@ trying again.
    answer.** Someone who says no still does the day, alone: skip 10 for them, and
    do not mention it to the others.
 4. If they ask what "함께 보기" in the notice is: "저장할 때 오른쪽 위에 있는
-   '기수에 함께 두기'예요. 누르지 않으면 나만 봐요."
+   '비공개'를 '공개'로 바꾸는 거예요. 바꾸지 않으면 나만 봐요."
+   The first press says who public is, and asks. It is in the same corner when
+   they open something already saved, and there it can be made private again. Mention that only if they ask.
 
 ### Then
 
@@ -123,14 +125,14 @@ have been stuck for a full minute; then help, and write "stuck" with the place.
 | --- | --- | --- | --- |
 | 1. First look | "편하게 써 보세요." | What they press first. What they ask out loud. | |
 | 2. Save | "요즘 마음에 남은 스크린샷 하나를 저장해 보세요." | Seconds from the picture to saved. | "저장했어요", then a line about it. |
-| 3. No network | Airplane mode on, **with WAKA open**. "하나 더 저장해 보세요." Then off. | Whether it arrives with nobody doing anything. | "인터넷 연결을 기다리는 중이에요. 연결되면 알아서 보낼게요." and a small light over the bar while it is off. They can go on saving. Then the light rises and it says "저장했어요". |
+| 3. No network | Airplane mode on, **with WAKA open**. "하나 더 저장해 보세요." Then off. | Whether it arrives with nobody doing anything. | "인터넷 연결을 기다리는 중이에요. 연결되면 알아서 보낼게요." and a small light over the bar while it is off. They can go on saving. Then the light rises and it says "기다리던 걸 저장했어요." |
 | 4. Ten at once | "오늘 찍은 것 열 개를 한 번에 넣어 보세요." | Whether all ten are there. | Three moving dots. Then the list (bottom left) has ten more. |
 | 5. The answer | Nothing. Wait two minutes. | Whether they press WAKA's line, and what they do next. | One line about several saves together, not ten. |
 | 6. A talk | "이걸로 이야기해 보세요." Three minutes. | Who brings the next thought, them or WAKA. | |
-| 7. Overnight | "내일 이 시간까지 저장하고 싶은 게 있으면 저장해 주세요." | Nothing. No reminder. | At nine a line about the day waits under **기수**. Do not mention it. |
+| 7. Overnight | "내일 이 시간까지 저장하고 싶은 게 있으면 저장해 주세요." | Nothing. No reminder. | At nine a line about the day waits under **강연**. Do not mention it. |
 | 8. Next morning, first | `pick-of-three.md`, **before** they open WAKA. | Which of the three they pick. | |
 | 9. Then | "오늘도 저장할 것 같아요?" | Yes or no, their first answer. | |
-| 10. Last | "왼쪽 위 '기수'를 열고, 하고 싶은 대로 해 보세요." | Whether they ask for their week in one sentence, and which answer they press. | 이번 주를 한 문장으로 정리하기, then a line with 맞아요 / 어느 정도는요 / 나랑은 달라요. |
+| 10. Last | "왼쪽 위 '강연'을 열고, 하고 싶은 대로 해 보세요." | Whether they ask for their week in one sentence, and which answer they press. | 이번 주를 한 문장으로 정리하기, then a line with 맞아요 / 어느 정도는요 / 나랑은 달라요. |
 
 Never ask "왜요?", and never ask whether they liked it. If they explain on their
 own, write it down.
@@ -157,9 +159,24 @@ One row a student, by number. **No save, no line of WAKA's, no name.**
 
 `number, seconds to saved, arrived by itself (y/n), ten of ten (y/n), pressed the line (y/n), who led the talk (them/waka/nobody), picked (1–3), knew/new/not true, would save again (y/n), week line (true/partly/not true/not asked), stuck at`
 
-Write the week line's answer from the table, by watching. The console counts it
-too, but **only for people with eight saves or more**, so with five people its
-numbers can be lower than yours.
+Write the week line's answer from the table, by watching. Under **이번 주 정리** the
+console counts answers only from people who saved **eight or more inspirations
+each** (it is not about how many people there are). Before the ten pictures
+nobody has, and it says so instead of a number; after them each of the five
+should. The eight is how January's result was defined before anyone used it, so
+do not ask for it to be lowered. It does not hide anyone either: when one person
+of five has reached eight, that answer is that person's. Do not read it out.
+
+What the console does show with five, and what to hold against your sheet:
+
+- **참여한 사람**: you, and a name for each one who said yes in the notice.
+- Under **지표**, **기수에 둔 메모** and **기수에 둔 학생**: only what they put there
+  themselves. Zero is normal until step 10.
+- Under **이번 주 정리**, **메모**: everything saved. After the ten pictures it is
+  up by about ten a person. **읽을 수 있었던 메모** follows within minutes; far
+  behind an hour later means pictures are not being read: call the operator.
+- The next morning, **읽은 저녁** and **한 줄이 있던 저녁**: how many got a line at
+  nine. Fewer lines than evenings is normal; none at all is not.
 
 The sheet with numbers and names is kept apart and destroyed when the results
 are written up.

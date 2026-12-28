@@ -16,7 +16,7 @@
  * A refusal the network will not change (they left; the flag went off) drops
  * the placement and the save stays private. Leaving drops all that waits.
  */
-import { placeInCohort } from "./api/cohorts";
+import { placeInCohort, takeOutOfCohort } from "./api/cohorts";
 import { ApiError } from "./api/http";
 import { profileStorageKey, type ProfileStorageScope } from "./profile-storage";
 
@@ -77,6 +77,18 @@ export async function placeSaveInCohort(scope: ProfileStorageScope, inspirationI
   if (kept) return flushCohortPlacements(scope);
   /* A device too full to keep it: sent now or not at all. */
   await placeInCohort(inspirationId, groupId, momentId);
+}
+
+/** Chosen, and not yet sent. */
+export const placementWaits = (scope: ProfileStorageScope, inspirationId: string, groupId: string): boolean =>
+  waiting(scope).some((row) => row.inspirationId === inspirationId && row.groupId === groupId);
+
+/** Out of the cohort. One still waiting must not go in after it: it is dropped
+    first, and one already on its way is let land before it is taken out. */
+export async function takeSaveOutOfCohort(scope: ProfileStorageScope, inspirationId: string, groupId: string): Promise<void> {
+  write(scope, "cohortPlacements", waiting(scope).filter((row) => row.inspirationId !== inspirationId || row.groupId !== groupId));
+  await sending.get(`${scope.accountId}:${scope.profileId}`);
+  await takeOutOfCohort(inspirationId, groupId);
 }
 
 /** At the press: the choice for the save of this draft, or (null) that it is private. */

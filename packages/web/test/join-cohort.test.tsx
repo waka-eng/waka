@@ -120,7 +120,7 @@ it('signed in with no name: the name classmates will see comes first, and the pr
   const join = act$('join') as HTMLButtonElement;
   expect(join.disabled).toBe(true);
   const field = host.querySelector<HTMLInputElement>('[data-field="name"]')!;
-  expect(field.closest('label')?.textContent).toContain('같은 기수 사람들에게 보일 이름');
+  expect(field.closest('label')?.textContent).toContain('같은 프로그램 사람들에게 보일 이름');
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, ' 하린 Harin ');
     field.dispatchEvent(new Event('input', { bubbles: true }));

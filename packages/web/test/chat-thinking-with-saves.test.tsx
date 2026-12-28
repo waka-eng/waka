@@ -49,18 +49,18 @@ const answered=()=>{stored={...stored,revision:1,messages:[{id:'66666666-6666-46
    one sharp question" no longer runs over a line. The line is what WAKA said. */
 it('asks no model for an opening when a chat opens from a line, and makes no chat before the person speaks',async()=>{
   await mount(null);await tick(9000);
-  expect(host.querySelector('.chat-subject-line')?.textContent).toBe(LINE);
+  expect(host.querySelector('.chat-lead-line')?.textContent).toBe(LINE);
   expect(openConversationWithQuestion).not.toHaveBeenCalled();expect(createConversation).not.toHaveBeenCalled();expect(choose).not.toHaveBeenCalled();
   expect(host.querySelector('.chat-waiting')).toBeNull();
 });
 
-it('stands the line alone at the top as the subject, not as a WAKA turn, with no save cards under it',async()=>{
+it('says the line once, as WAKA’s first turn, with no save cards under it',async()=>{
   await mount(id);
-  expect(host.querySelector('.chat-subject .chat-subject-line')?.textContent).toBe(LINE);
+  expect(host.querySelector('.chat-lead .chat-lead-line')?.textContent).toBe(LINE);
   /* The saves are what a reply brings, under it (founder, 2026-12-28: "그 이후
      경험도 이상함"); three cut-off cards stood here before anyone had asked. */
-  expect(host.querySelector('.chat-subject .waka-ground-save')).toBeNull();
-  expect(host.querySelector('.chat-message[data-provenance="application"]'),'the line is said again as a turn').toBeNull();
+  expect(host.querySelector('.chat-lead .waka-ground-save')).toBeNull();
+  expect(host.querySelectorAll('.chat-message[data-provenance="application"]'),'the line is said again as a turn').toHaveLength(1);
   expect(host.textContent,'a label names what the eye already sees').not.toContain('behind this');
   expect(host.querySelector('.chat-creature'),'a creature stands over the conversation').toBeNull();
 });
@@ -72,7 +72,7 @@ it('shows the lights while the question comes, lets the person write meanwhile, 
   expect([...host.querySelectorAll('button')].some(button=>button.getAttribute('aria-label')==='Stop'),'the opening question offers a Stop').toBe(false);
   answered();await tick(1100);await tick(0);
   const turns=[...host.querySelectorAll('.chat-message[data-role="assistant"] .chat-bubble')];
-  expect(turns.map(turn=>turn.textContent)).toEqual([QUESTION]);
+  expect(turns.map(turn=>turn.textContent)).toEqual([LINE,QUESTION]);
   expect(host.querySelector('.chat-waiting')).toBeNull();
   /* The save it speaks of is under it, once, and nowhere else. */
   expect([...host.querySelectorAll('.chat-save-card')].map(card=>card.textContent)).toEqual(['Ship before it feels ready.']);
@@ -92,7 +92,7 @@ it('stays an ordinary new chat, saying nothing, when there is nothing to ask fro
   await mount(null);
   expect(choose).not.toHaveBeenCalled();
   expect(host.querySelector('[role="alert"]')).toBeNull();
-  expect(host.querySelector('.chat-subject-line')?.textContent).toBe(LINE);
+  expect(host.querySelector('.chat-lead-line')?.textContent).toBe(LINE);
   expect(host.querySelector('textarea')!.disabled).toBe(false);
 });
 
@@ -108,7 +108,7 @@ it('puts at most two of the saves a reply used under it, and each opens its save
   const cards=[...host.querySelectorAll<HTMLButtonElement>('.chat-used-saves .chat-save-card')];
   expect(cards.map(card=>card.textContent)).toEqual(['Ship before it feels ready.']);
   /* Founder, 2026-12-28: "이것들이 inspiration인것도 티가 하나도 안 나고". */
-  expect(host.querySelector('.chat-used-caption')?.textContent).toBe('What you saved');
+  expect(host.querySelector('.chat-used-caption')?.textContent).toBe('Your inspirations');
   await act(async()=>cards[0]!.click());expect(openSave).toHaveBeenCalledWith(other);
   expect(host.querySelector('.chat-meta--time'),'a time is printed under the reply').toBeTruthy();
 });

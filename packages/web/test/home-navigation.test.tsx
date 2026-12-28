@@ -451,21 +451,21 @@ it('an open principle can be put in the cohort after a yes asked in place, and t
   cohortState.cohorts=[{id:'cohort-1',name:'SNUTI',timezone:'Asia/Seoul',role:'member'}];cohortState.read={mine:[],shared:[{profileId:'someone',name:'Ben 벤',hue:20,statement:'Their sentence.',chosenOver:null}]};
   world=await mountWorld(FACTS,{routerTools:<RouterTools/>});await settle();await navigate('/principles/principle-one');await settle();
   const word=(which:string)=>world.container.querySelector<HTMLButtonElement>(`[data-principle-cohort="${which}"]`);
-  expect(word('in')?.textContent).toBe('Share with your cohort');
-  expect(/jar-values-sub/.test(word('in')!.className),'the word was not the quiet line').toBe(true);
+  /* 2026-12-28: it says what is so, Private or Public, as everywhere (`PublicChoice`) */
+  expect(word('in')?.textContent).toBe('Private');
   /* the row of verbs under it is unchanged: the word is not one more thing in it */
   expect([...world.container.querySelectorAll<HTMLButtonElement>('.jar-principles-list .jar-principle-actions > button')].map(button=>button.textContent)).toEqual(['Chat','Edit']);
   await act(async()=>word('in')!.click());
   expect(putPrincipleInCohort,'it went in before the yes').not.toHaveBeenCalled();
   expect(world.container.querySelector('[data-principle-cohort-ask]')?.textContent).toBe('Classmates who shared one too will see this sentence, what it wins over, and your name. Nothing else.');
-  expect([...world.container.querySelectorAll<HTMLButtonElement>('.jar-principles-list .jar-principle-actions > button')].map(button=>button.textContent)).toEqual(['Cancel','Share']);
+  expect([...world.container.querySelectorAll<HTMLButtonElement>('.jar-principles-list .jar-principle-actions > button')].map(button=>button.textContent)).toEqual(['Cancel','Make it public']);
   /* Cancel is a no: nothing is sent */
   await act(async()=>[...world.container.querySelectorAll<HTMLButtonElement>('.jar-principle-actions > button')].find(button=>button.textContent==='Cancel')!.click());
   expect(putPrincipleInCohort).not.toHaveBeenCalled();expect(word('in')).not.toBeNull();
   /* the yes: this sentence's revision, in the language it was read in */
   await act(async()=>word('in')!.click());await act(async()=>word('yes')!.click());await settle();
   expect(putPrincipleInCohort).toHaveBeenCalledWith('cohort-1','principle-one','4','en-US');
-  expect(word('out')?.textContent).toBe('Stop sharing');expect(word('in')).toBeNull();
+  expect(word('out')?.textContent).toBe('Public');expect(word('in')).toBeNull();
   /* nothing of anyone else's, and no numeral, is drawn here */
   expect(world.container.querySelector('.jar-principles-list')!.textContent).not.toMatch(/Their sentence|Ben|\d/);
   await act(async()=>word('out')!.click());await settle();

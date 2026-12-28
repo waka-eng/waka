@@ -99,7 +99,7 @@ it('opens a read\'s chat on WAKA saying it, not on you sending it', async () => 
      leads to this which feels like extremely ugly and poor ux"; "WAKA asks
      one sharp question"). The read is what the chat is ABOUT, so it stands
      whole at the top as the subject, and WAKA's turn is its question. */
-  expect(world.container.querySelector('.chat-subject .chat-subject-line')?.textContent, 'the read does not stand at the top').toContain('You guard your quiet hours.');
+  expect(world.container.querySelector('.chat-lead .chat-lead-line')?.textContent, 'the read does not stand at the top').toContain('You guard your quiet hours.');
   /* REPLACED, founder, 2026-12-28: the act under the read is the person's next
      question, so pressing it says that question, once, from your side; the
      read itself is still WAKA's. */

@@ -101,7 +101,7 @@ it('a photo is stored without where and with what it was taken (G12)', async () 
 it('says cohort, and only that share is put there, under the talk on now', async () => {
   const kim = await student(); const { groupId, talkId } = await cohort(kim);
   const answer = await share(kim.key, '당도계는 결국 신뢰 문제다 https://example.com/farm.', '?to=cohort');
-  expect([answer.status, await answer.text()]).toEqual([201, '저장했고, 기수에도 넣었어요.']);
+  expect([answer.status, await answer.text()]).toEqual([201, '공개로 저장했어요. 같은 프로그램 사람들과 운영진이 봐요.']);
   await share(kim.key, 'just for me');
   const [first] = await saves();
   expect(await placed()).toEqual([{ inspiration_id: first!.id, group_id: groupId, group_moment_id: talkId }]);
@@ -120,6 +120,9 @@ it('pressed twice is one save; the second press can still put it in the cohort; 
   expect((await share(kim.key, JPEG())).status).toBe(201);
   expect((await share(kim.key, JPEG(), '?to=cohort')).status).toBe(200);
   expect(await saves()).toHaveLength(1); expect(await placed()).toHaveLength(1); expect(stored.size).toBe(1);
+  /* Sent again without asking for it: it is still public, and the answer says so. */
+  expect(await (await share(kim.key, JPEG())).text()).not.toMatch(/나만|Only you/);
+  expect(await placed()).toHaveLength(1);
   expect((await share(kim.key, '같은 말')).status).toBe(201);
   expect((await share(kim.key, '같은 말')).status).toBe(200);
   expect((await share(lee.key, JPEG())).status).toBe(201);

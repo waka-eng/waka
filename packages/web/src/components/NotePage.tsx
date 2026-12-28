@@ -66,6 +66,9 @@ export interface NotePageProps {
   gesture?: string | null;
   /** Whose note: the name on a saved one. */
   owner?: string;
+  /** A quiet choice about the note at the end of the day's line, where the
+      save page has it. Null keeps its place while it is not known yet. */
+  aside?: ReactNode;
   children: ReactNode;
 }
 
@@ -73,13 +76,13 @@ export interface NotePageProps {
     match" the save page). Nothing in the corners: when it is stands quiet
     above the words in their column, as on a new save, and Back and the ⋯
     are in the bar at the foot with the tools and Save. */
-export function NotePage({ locale, whenMs, owner, back, gesture = null, children }: NotePageProps): JSX.Element {
+export function NotePage({ locale, whenMs, owner, aside, back, gesture = null, children }: NotePageProps): JSX.Element {
   const when = noteStamp(whenMs, Date.now(), locale);
   const distance = useNativeBack(back.onBack, gesture);
   const title = owner ? `${owner} · ${when}` : when;
   return (
     <>
-      <h2 className="waka-note-day">{title}</h2>
+      {aside === undefined ? <h2 className="waka-note-day">{title}</h2> : <div className="waka-note-day waka-compose-top"><h2>{title}</h2>{aside}</div>}
       {distance > 0 ? <span className="waka-back-swipe" aria-hidden="true" style={{ opacity: distance / 100, transform: `translateX(${distance / 3}px)` }}>‹</span> : null}
       {children}
     </>

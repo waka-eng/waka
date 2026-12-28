@@ -19,6 +19,8 @@ import {currentInspirationTextSearchVector} from '../lib/inspiration-search.js';
 import { findByMeaning, MEANING_FALLBACK } from '../lib/meaning-search.js';
 import type { GeminiEmbeddingClient } from '../lib/inspiration-embeddings.js';
 import { getDb } from "../lib/db.js";
+import { together } from '../lib/together.js';
+import { readEmbeddingIndexPolicy } from '../lib/embedding-index-coordination.js';
 import type { AuthEnv } from "../lib/middleware.js";
 import { validationDetails } from "../lib/validation.js";
 import { effectiveAttachmentStatus, effectiveAttachmentText } from '../lib/attachment-material.js';
@@ -208,7 +210,9 @@ export function registerRecallRoutes(
     const firstSearch=search&&!query.data.cursor?db.select({id:inspirations.id,
       total:sql<number>`cast(count(*) over() as int)`.as('total')}).from(inspirations)
       .where(and(...contentFilters)).orderBy(desc(inspirations.createdAt),desc(inspirations.id)).limit(limit).as('matched_inspirations'):null;
-    const rows=firstSearch?await db.select({...selection,total:firstSearch.total}).from(firstSearch)
+    /* A first page asks for everything it needs that is not about its own rows in one trip. */
+    const first=!query.data.cursor,mayAskMeaning=Boolean(firstSearch)&&!query.data.category&&query.data.experience===undefined;
+    const readRows=async()=>firstSearch?await db.select({...selection,total:firstSearch.total}).from(firstSearch)
       .innerJoin(inspirations,and(eq(inspirations.profileId,target.profileId),eq(inspirations.id,firstSearch.id)))
       .leftJoin(inspirationRevisions,and(eq(inspirationRevisions.profileId,inspirations.profileId),eq(inspirationRevisions.inspirationId,inspirations.id)))
       .orderBy(desc(inspirations.createdAt),desc(inspirations.id))
@@ -220,6 +224,14 @@ export function registerRecallRoutes(
       // share a timestamp.
       .orderBy(desc(inspirations.createdAt), desc(inspirations.id))
       .limit(limit);
+    // Category choices describe the whole owned archive, even when only its
+    // first page is rendered. Opt-in avoids this work for later pages/search.
+    const [rows,totals,policy,categoryRows]=await together(readRows,
+      ()=>first&&!firstSearch?db.select({total:sql<number>`cast(count(*) as int)`}).from(inspirations).where(and(...contentFilters)):null,
+      ()=>mayAskMeaning?readEmbeddingIndexPolicy(db,target.profileId).catch(()=>undefined):undefined,
+      ()=>query.data.includeCategories?db.select({category:inspirations.category})
+        .from(inspirations).where(and(eq(inspirations.profileId,target.profileId),isNotNull(inspirations.category)))
+        .groupBy(inspirations.category).orderBy(desc(sql`count(*)`),asc(inspirations.category)):undefined);
 
     /**
      * HOW MANY THERE ARE, WHICH IS NOT HOW MANY WERE SENT.
@@ -247,7 +259,7 @@ export function registerRecallRoutes(
        page one; a page asked for with a cursor is by definition not the first.
        This matters because the route was fast before the total existed, and
        an addition has no business taxing a walk that predates it. */
-    let total: number | undefined=firstSearch?Number(rows[0]?.total??0):undefined;
+    const total: number | undefined=firstSearch?Number(rows[0]?.total??0):totals?Number(totals[0]?.total??rows.length):undefined;
     /* WHEN WORDS FAIL, MEANING (journeys audit, item 8): a first page of a
        plain search with too few word matches adds the saves nearest the
        query in meaning, after the word matches and marked as such
@@ -255,35 +267,20 @@ export function registerRecallRoutes(
        count; the cursor stays the words' own. */
     const last = rows.length === limit ? rows[rows.length - 1] : undefined;
     let meaning: string[] = [];
-    if (firstSearch && !query.data.category && query.data.experience === undefined && rows.length < MEANING_FALLBACK.belowWordMatches) {
+    if (mayAskMeaning && rows.length < MEANING_FALLBACK.belowWordMatches) {
       meaning = await findByMeaning(db, { profileId: target.profileId, accountId: session.account.id, query: search!,
-        exclude: rows.map(row => row.id), client: meaningClient });
-      if (meaning.length) {
-        const found = await db.select({ ...selection, total: sql<number | null>`NULL` }).from(inspirations)
-          .leftJoin(inspirationRevisions, and(eq(inspirationRevisions.profileId, inspirations.profileId), eq(inspirationRevisions.inspirationId, inspirations.id)))
-          .where(and(eq(inspirations.profileId, target.profileId), inArray(inspirations.id, meaning)));
-        const byId = new Map(found.map(row => [row.id, row]));
-        meaning = meaning.filter(id => byId.has(id));
-        rows.push(...meaning.map(id => byId.get(id)!) as typeof rows);
-      }
+        exclude: rows.map(row => row.id), client: meaningClient, policy });
     }
-    if (!query.data.cursor&&!firstSearch) {
-      const [totals] = await db
-        .select({ total: sql<number>`cast(count(*) as int)` })
-        .from(inspirations)
-        .where(and(...contentFilters));
-      total = Number(totals?.total ?? rows.length);
-    }
-
-    const ids = rows.map((row) => row.id);
-
     /* The pictures and links a row leads with: one read shared with the saves
-       a top-of-mind entry rests on (`loadAttachmentSummaries`). */
-    const [summaryByInspiration, reflectionCountRows] =
-      ids.length > 0
-        ? await Promise.all([
-            loadAttachmentSummaries(db, target.profileId, ids),
-            db
+       a top-of-mind entry rests on (`loadAttachmentSummaries`). Read beside
+       the rows meaning found, which name the same ids. */
+    const ids = [...rows.map((row) => row.id), ...meaning];
+    const [found, summaryByInspiration, reflectionCountRows] = await together(
+      () => meaning.length ? db.select({ ...selection, total: sql<number | null>`NULL` }).from(inspirations)
+          .leftJoin(inspirationRevisions, and(eq(inspirationRevisions.profileId, inspirations.profileId), eq(inspirationRevisions.inspirationId, inspirations.id)))
+          .where(and(eq(inspirations.profileId, target.profileId), inArray(inspirations.id, meaning))) : [],
+      () => ids.length ? loadAttachmentSummaries(db, target.profileId, ids) : new Map<string, AttachmentSummaryEntry[]>(),
+      () => ids.length ? db
               .select({
                 inspirationId: reflections.inspirationId,
                 count: sql<number>`cast(count(*) as int)`,
@@ -297,19 +294,14 @@ export function registerRecallRoutes(
                   isNotNull(reflections.answer),
                 ),
               )
-              .groupBy(reflections.inspirationId),
-          ])
-        : [new Map<string, AttachmentSummaryEntry[]>(), []];
+              .groupBy(reflections.inspirationId) : []);
+    const byId = new Map(found.map(row => [row.id, row]));
+    meaning = meaning.filter(id => byId.has(id));
+    rows.push(...meaning.map(id => byId.get(id)!) as typeof rows);
 
     const reflectionCounts = new Map(
       reflectionCountRows.map((row) => [row.inspirationId, Number(row.count)]),
     );
-
-    // Category choices describe the whole owned archive, even when only its
-    // first page is rendered. Opt-in avoids this work for later pages/search.
-    const categoryRows = query.data.includeCategories ? await db.select({ category: inspirations.category })
-      .from(inspirations).where(and(eq(inspirations.profileId, target.profileId), isNotNull(inspirations.category)))
-      .groupBy(inspirations.category).orderBy(desc(sql`count(*)`), asc(inspirations.category)) : undefined;
 
     return c.json(
       {
@@ -354,53 +346,54 @@ export function registerRecallRoutes(
     if (!target.ok) return c.json(target.body, target.status);
 
     return db.transaction(async tx => {
-    const db=tx;
-    const [row] = await db
+    const db=tx,id=idCheck.data;
+    /* One snapshot in one trip. Each read names the owner itself; nothing is
+       returned unless the first says this person holds it. */
+    const [,[row],attachmentRows,reflectionRows,conversationOrigin]=await together(
+      ()=>db.setTransaction({isolationLevel:'repeatable read',accessMode:'read only'}),
+      ()=>db
       .select({...inspirationSelection,materialRevision:inspirationRevisions.personalRevision})
       .from(inspirations)
       .leftJoin(inspirationRevisions,and(eq(inspirationRevisions.inspirationId,inspirations.id),eq(inspirationRevisions.profileId,inspirations.profileId)))
       .where(
         and(
-          eq(inspirations.id, idCheck.data),
+          eq(inspirations.id, id),
           eq(inspirations.profileId, target.profileId),
         ),
       )
-      .limit(1);
-
-    if (!row) return c.json({ error: "Inspiration not found" }, 404);
-
-    const [attachmentRows, reflectionRows] = await Promise.all([
-      db
+      .limit(1),
+      ()=>db
         .select(attachmentSelection)
         .from(attachments)
         .where(
           and(
-            eq(attachments.inspirationId, row.id),
+            eq(attachments.inspirationId, id),
             eq(attachments.profileId, target.profileId),
           ),
         )
         .orderBy(asc(attachments.createdAt), asc(attachments.id)),
-      db
+      ()=>db
         .select(reflectionSelection)
         .from(reflections)
         .where(
           and(
-            eq(reflections.inspirationId, row.id),
+            eq(reflections.inspirationId, id),
             eq(reflections.profileId, target.profileId),
           ),
         )
         .orderBy(asc(reflections.createdAt), asc(reflections.id)),
-    ]);
+      ()=>readConversationOrigin(db,target.profileId,id));
+    if (!row) return c.json({ error: "Inspiration not found" }, 404);
 
     return c.json(
       {
         inspiration: {materialRevision:row.materialRevision?.toString()??null,...serializeInspirationDetail(row, {
           attachments: attachmentRows.map(serializeAttachment),
           reflections: reflectionRows,
-        }),conversationOrigin:await readConversationOrigin(db,target.profileId,row.id)},
+        }),conversationOrigin},
       },
       200,
     );
-    }, {isolationLevel:'repeatable read',accessMode:'read only'});
+    });
   });
 }

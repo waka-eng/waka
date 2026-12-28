@@ -108,6 +108,24 @@ async function runReactions() {
 }
 
 describe('a save gets one line back', () => {
+  /* Found by a measurement across a slow wire (2026-12-28): the save's other
+     work held the person's memory for a moment as the line was written, and
+     the line came fifteen seconds or more later, paid for twice. */
+  it('a finished line waits a moment for the memory to be free, and is not asked for again', async () => {
+    const p = await person(); let held: Promise<unknown> | null = null;
+    react.mockImplementation(async () => {
+      await new Promise<void>((locked, failed) => { held = t.sql.begin(async (tx) => {
+        await tx`SELECT profile_id FROM generation_revisions WHERE profile_id=${p.profileId} FOR UPDATE`; locked();
+        await new Promise((done) => setTimeout(done, 450));
+      }); held.catch(failed); });
+      return { line: 'A one-chair studio. Small on purpose?', connectsTo: [] };
+    });
+    const id = await p.saveWords('A studio with one chair in it, rented by the hour.');
+    await runReactions(); await held;
+    expect(react).toHaveBeenCalledTimes(1);
+    expect(await p.reaction(id)).toMatchObject({ phase: 'ready', line: 'A one-chair studio. Small on purpose?' });
+  });
+
   it('enqueues one single-attempt job with the save, writes the line, and the route serves it', async () => {
     const p = await person();
     react.mockResolvedValue({ line: 'A one-chair studio. Small on purpose?', connectsTo: [] });

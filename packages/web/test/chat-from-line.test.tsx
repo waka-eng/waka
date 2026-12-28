@@ -158,15 +158,15 @@ describe('the chat a line opens',()=>{
   it('shows the line alone and the next questions at once, with no save cards under it and nothing waited for',async()=>{
     vi.mocked(prepareConversationOpening).mockReturnValue(new Promise(()=>undefined));
     await open(lineSelection,{ask:LINE,sources:[{id:SAVES[0]!.id,preview:'the span home quoted'},{id:SAVES[1]!.id,preview:SAVES[1]!.preview}],asks:ASKS});
-    expect(host.querySelector('.chat-subject-line')?.textContent,'the page waited for the server before showing what it is about').toBe(LINE);
+    expect(host.querySelector('.chat-lead-line')?.textContent,'the page waited for the server before showing what it is about').toBe(LINE);
     /* REPLACES home's tiles here (2026-12-27): three cut-off cards nobody asked for (founder, 2026-12-28: "im confused"). */
-    expect(host.querySelector('.chat-subject .waka-ground-save')).toBeNull();
-    expect(host.querySelector('.chat-subject .chat-save-card'),'the chat’s second kind of card is back under the line').toBeNull();
+    expect(host.querySelector('.chat-lead .waka-ground-save')).toBeNull();
+    expect(host.querySelector('.chat-lead .chat-save-card'),'the chat’s second kind of card is back under the line').toBeNull();
     expect(asked(),'the questions waited').toEqual(ASKS);
     expect(host.querySelector('.chat-waiting'),'a chat whose words are already there shows the lights').toBeNull();
-    /* 2026-12-28: until the person speaks the creature is saying the line ("its not like ur initiating the convo"); one creature, the line in its bubble. */
-    expect(host.querySelectorAll('.chat-creature')).toHaveLength(1);
-    expect(host.querySelector('.chat-subject .chat-creature-says .chat-subject-line'),'the line is not the creature’s to say').not.toBeNull();
+    /* 2026-12-28: "이것보단 그냥 … 상대방한테 온 텍스트로": a turn from WAKA's side, with no bubble over a creature. */
+    expect(host.querySelector('.chat-creature')).toBeNull();
+    expect(host.querySelector('.chat-lead[data-role="assistant"] .chat-lead-line'),'the line is not WAKA’s to say').not.toBeNull();
   });
   it('a line asks no model for an opening: one read of its binding, and no chat made before the person speaks',async()=>{
     askAhead(scope.profileId,lineSelection);await tick(0);await open(lineSelection,{ask:LINE,asks:ASKS});await tick(9000);
@@ -194,7 +194,7 @@ describe('the chat a line opens',()=>{
       {id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',position:2,role:'assistant',content:'Dana, tonight.',createdAt:'2026-12-28T00:00:00Z',citations:[],nextAsks:[ASKS[0]]}]} as unknown as ApiConversation;return structuredClone(stored);});
     await open(lineSelection,{ask:LINE,asks:ASKS});
     await act(async()=>host.querySelectorAll<HTMLButtonElement>('.chat-ask')[1]!.click());await tick(0);await tick(0);
-    expect(host.querySelector('.chat-message[data-role="assistant"]')?.textContent).toContain('Dana, tonight.');
+    expect([...host.querySelectorAll('.chat-message[data-role="assistant"]')].at(-1)?.textContent).toContain('Dana, tonight.');
     expect(host.querySelector('.chat-waiting'),'the lights stand under an answer already said').toBeNull();
     expect(asked()).toEqual([ASKS[0]]);
   });
@@ -211,8 +211,8 @@ describe('the chat a line opens',()=>{
   });
   it('the questions leave once the person writes, and "Another thought" stands in WAKA’s bubble, whose line it changes',async()=>{
     await open(lineSelection,{ask:LINE,asks:ASKS});
-    await act(async()=>host.querySelector<HTMLButtonElement>('.chat-creature-says .jar-char-bubble-act')!.click());expect(another).toHaveBeenCalledTimes(1);
-    await type('my own words');expect(asked()).toEqual([]);expect(host.querySelector('.chat-creature-says .jar-char-bubble-act')).toBeNull();
+    await act(async()=>host.querySelector<HTMLButtonElement>('.chat-lead-another')!.click());expect(another).toHaveBeenCalledTimes(1);
+    await type('my own words');expect(asked()).toEqual([]);expect(host.querySelector('.chat-lead-another')).toBeNull();
   });
   it('one save with nothing said about it still opens with WAKA’s question',async()=>{
     await open(saveSelection,{quote:SAVES[1]!.text});
@@ -243,7 +243,7 @@ describe('the chat a line opens',()=>{
   });
   it('is one column with the bar: the thread’s measure is the bar’s width, and the subject reads at reading size in full ink',()=>{
     expect(css).toMatch(/\.waka-over--talk\s*\{[^}]*--chat-measure:\s*var\(--bar-width\)/);
-    const line=rule('.chat-page[data-paper] .chat-subject-line');
+    const line=rule('.chat-page[data-paper] .chat-lead-line');
     expect(line).toContain('font-size: var(--t-read)');expect(line).toMatch(/color: var\(--ink\)/);
     expect(css,'the subject’s own card style is back').not.toContain('.chat-subject-saves');
   });
@@ -261,7 +261,7 @@ describe('a new chat opens on something WAKA brings',()=>{
     expect(home).toContain("chatOn({}, own.id)");
     expect(home).toMatch(/!passedOver\.current\.has\(row\.body\) && !chatOnEntryNow\(row\)/);
     expect(home).toMatch(/if \(next\) \{ chatOnEntry\(next, undefined, true\); return; \}/);expect(home).toMatch(/own\.id\); \} else openTalk\(null\)/);
-    await open(undefined);expect(host.querySelector('.chat-creature[data-empty]')).toBeTruthy();expect(asked()).toEqual([]);expect(host.querySelector('.chat-creature-says .jar-char-bubble-act')).toBeNull();
+    await open(undefined);expect(host.querySelector('.chat-creature[data-empty]')).toBeTruthy();expect(asked()).toEqual([]);expect(host.querySelector('.chat-lead-another')).toBeNull();
   });
   it('the questions stand on the person’s side in the bar’s column, big enough for a thumb',()=>{
     expect(rule('.chat-page[data-paper] .chat-asks')).toMatch(/align-items: flex-end[^}]*width: var\(--bar-width\)/);
@@ -280,7 +280,7 @@ it('names the way to past chats with its word, never with the bubble glyph that 
 describe('until the person speaks, WAKA is saying the line (2026-12-28)',()=>{
   it('the creature says it in its bubble before the first word, and it takes the top after',()=>{
     expect(panelSource).toMatch(/const unsaid=!id&&!conversation&&!saying&&!sending/);
-    expect(panelSource).toMatch(/subjectText&&unsaid\?<header className="chat-subject" data-unsaid="1"[\s\S]{0,260}chat-creature-says/);
+    expect(panelSource,'the line is a title or a bubble again, not a turn of WAKA’s').toMatch(/subjectText\?<article className="chat-message chat-lead" data-role="assistant"/);
   });
 });
 

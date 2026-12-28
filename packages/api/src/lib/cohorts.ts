@@ -243,6 +243,15 @@ export async function placeInCohort(db: Db, input: { profileId: string; inspirat
   return 'ok';
 }
 
+/** Whether one of the person's own saves is in this cohort, and under which
+    talk. Their row or nothing: it says nothing about anyone else's save. */
+export async function readOwnPlacement(db: Pick<Db, 'select'>, input: { profileId: string; inspirationId: string; groupId: string }): Promise<{ inCohort: boolean; momentId: string | null } | null> {
+  const [own] = await db.select({ placed: groupInspirations.inspirationId, momentId: groupInspirations.groupMomentId }).from(inspirations)
+    .leftJoin(groupInspirations, and(eq(groupInspirations.inspirationId, inspirations.id), eq(groupInspirations.profileId, inspirations.profileId), eq(groupInspirations.groupId, input.groupId)))
+    .where(and(eq(inspirations.id, input.inspirationId), eq(inspirations.profileId, input.profileId))).limit(1);
+  return own ? { inCohort: own.placed !== null, momentId: own.momentId } : null;
+}
+
 export async function takeOutOfCohort(db: Db, input: { profileId: string; inspirationId: string; groupId: string }): Promise<void> {
   await db.transaction(async (tx) => {
     const out = await tx.delete(groupInspirations).where(and(eq(groupInspirations.groupId, input.groupId),

@@ -118,9 +118,13 @@ describe("i18n catalog", () => {
       "ko-KR": [/탑 오브|톱 오브/, /영감/, /시그널|신호/, /보물상자/, /니다[.!?]?$/m, /당신/, /메모리/, /노트(?!북)/, /간직/, /리뷰/, /남기기|남겼어요|남기지|남길|남긴/, /초안/, /드릴게요|드려요|드리고|드릴 /, /작성한/, /바탕이 된/],
     } as const;
     /* THE FOUNDER'S EXCEPTION (2026-12-28: "그냥 영감 저장 이렇게만 해"): the
-       hint in an empty save field, those words exactly and nowhere else. */
-    const FOUNDER_SAID: Record<string, string> = Object.fromEntries(
-      ["worldKeepPlaceholderMine", "worldKeepPlaceholderTouch", "worldComposeBodyPlaceholder"].map((key) => [key, "영감 저장"]));
+       hint in an empty save field, those words exactly. And, the same day, of
+       "내가 저장한 것": "그냥 내 영감 이렇게 하는 게 나을 것 같아": the name of all
+       of them together, wherever it stands as a name. Nowhere else. */
+    const FOUNDER_SAID: Record<string, string> = {
+      ...Object.fromEntries(["worldKeepPlaceholderMine", "worldKeepPlaceholderTouch", "worldComposeBodyPlaceholder"].map((key) => [key, "영감 저장"])),
+      ...Object.fromEntries(["worldFromYourSaves", "worldMenuField", "worldBarSaves", "backWeekFrom"].map((key) => [key, "내 영감"])),
+    };
     const offenders: string[] = [];
     for (const locale of supportedLocaleValues) {
       for (const [key, value] of Object.entries(messageCatalogs[locale])) {

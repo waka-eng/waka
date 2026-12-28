@@ -132,6 +132,49 @@ describe('two students, one cohort', () => {
     }
   });
 
+  it('a save made without the choice is nobody else\'s until its owner places it later, and nobody else\'s again once it is taken out', async () => {
+    const { organizer, cohort, momentId } = await setUp();
+    const a = await seedPerson('지원 Jiwon'), b = await seedPerson('Sam 샘'), stranger = await seedPerson('밖 Outside');
+    for (const one of [a, b]) expect((await join(one, cohort.joinCode)).status).toBe(200);
+    const mine = await save(a, MIXED), bens = await save(b, 'Sam: 오늘 들은 것');
+    const at = `/api/inspirations/${mine}/groups/${cohort.id}`, g = `/api/groups/${cohort.id}`;
+    const placement = async (who: Person, path = at) => { const res = await appFor(who).request(path); return [res.status, res.status === 200 ? await res.json() : null]; };
+    /** Everything the server will hand anyone else in the cohort, as text. */
+    const othersRead = async () => {
+      const said: string[] = [];
+      for (const who of [b, organizer]) for (const path of [`${g}/field`, `${g}/field?moment=${momentId}`, `${g}/moments`, `${g}/moments/${momentId}/after`, `${g}/people`, `${g}/pod`, `${g}/meetings`,
+        `/api/inspirations/${bens}/who-else`, `/api/inspirations/${mine}/who-else`, at, '/api/groups', `${g}/roster`, `${g}/reading-totals`, `${g}/outcomes`]) said.push(await (await appFor(who).request(path)).text());
+      return said.join('\n');
+    };
+
+    /* saved without the choice: off, and asking changes nothing */
+    expect(await placement(a)).toEqual([200, { inCohort: false, momentId: null }]);
+    expect(await othersRead()).not.toContain(mine);
+    expect(await othersRead()).not.toContain('big company');
+    /* whether it is placed is its owner's to know, and nobody can place or ask for another's */
+    for (const who of [b, organizer, stranger]) expect((await placement(who))[0]).toBe(404);
+    expect((await appFor(b).request(at, put({ momentId }))).status).toBe(404);
+    /* the database refuses it too, whatever the code says */
+    await expect(t.sql`INSERT INTO group_inspirations (group_id, inspiration_id, profile_id) VALUES (${cohort.id}, ${mine}, ${b.profileId})`).rejects.toThrow(/foreign key/);
+    expect(await othersRead()).not.toContain('big company');
+
+    /* later, from the opened inspiration */
+    expect((await appFor(a).request(at, put({ momentId }))).status).toBe(200);
+    expect(await placement(a)).toEqual([200, { inCohort: true, momentId }]);
+    expect(await othersRead()).toContain(MIXED);
+    expect((await placement(b))[0], 'a classmate reads it in the field, never through the owner\'s door').toBe(404);
+
+    /* and out again */
+    expect((await appFor(a).request(at, { method: 'DELETE' })).status).toBe(200);
+    expect(await placement(a)).toEqual([200, { inCohort: false, momentId: null }]);
+    expect(await othersRead()).not.toContain(mine);
+    expect(await othersRead()).not.toContain('big company');
+    expect((await t.sql`SELECT count(*)::int AS n FROM inspirations WHERE id = ${mine}`)[0]!.n, 'still theirs').toBe(1);
+
+    flagOn = false;
+    expect((await placement(a))[0]).toBe(404);
+  });
+
   it('a room-era public save does not appear in a cohort its owner joins', async () => {
     const { cohort } = await setUp();
     const a = await seedPerson('A');

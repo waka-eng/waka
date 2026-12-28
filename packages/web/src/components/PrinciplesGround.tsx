@@ -99,7 +99,7 @@ export function PrinciplesGround({ creature, locale, profileId, whose = "own", h
   }, [phase, lit, profileId]);
 
   if (phase === "loading") {
-    return <p className="waka-over-status" role="status">{say("worldGroundLoading")}</p>;
+    return <p className="waka-over-status waka-over-empty" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i /><i /><i /></span><span className="sr-only">{say("worldGroundLoading")}</span></p>;
   }
   if (phase === "failed") {
     /* A FAILED READ SAYS IT FAILED. This used to fall back to "no principles

@@ -50,6 +50,8 @@ import {inspirationWithPendingLink} from '../lib/inspiration-input';
 import { fileSizeWords } from '../lib/api/file-accept';
 import { formatMessage, isMessageKey, t, type SupportedLocale } from '../lib/locales';
 import { attachmentLabel } from '../lib/attachment-label';
+import type { ProfileStorageScope } from '../lib/profile-storage';
+import { PublicChoice } from './PublicChoice';
 import type { InspirationDraftMedia } from '../lib/inspiration-draft-store';
 import type { useAuthoredSave } from '../lib/use-authored-save';
 import type { useAudioRecording } from '../lib/use-audio-recording';
@@ -368,10 +370,10 @@ export function InspirationComposer(props: {
      slim row under them. `Home` owns the microphone and the save rule, so it
      hands the three pieces in; this page lays them out. */
   noteBar?: { mic: ReactNode; save: ReactNode; state: ReactNode };
-  /** A COHORT MEMBER'S CHOICE, WHERE THE SAVE IS MADE (2026-12-28): "In the
-      cohort", one quiet word at the end of the day's line. Off for every
-      save until pressed; lit while on. Absent for anyone outside a cohort. */
-  cohort?: { on: boolean; onToggle: () => void };
+  /** A COHORT MEMBER'S CHOICE, WHERE THE SAVE IS MADE (2026-12-28): private
+      or public (`PublicChoice`), at the end of the day's line. Private for
+      every save until changed. Absent for anyone outside a cohort. */
+  cohort?: { on: boolean; onChange: (on: boolean) => void; scope: ProfileStorageScope | null };
   /** A file through the file door (a PDF, a document), beside the photo. */
   onDocuments?: (files: File[]) => void;
   /** Files were dropped while the page could not take them (a save in
@@ -660,7 +662,7 @@ export function InspirationComposer(props: {
     }}>
     {props.cohort ? <div className="waka-compose-top">
       <p className="waka-compose-day">{owner(noteStamp(when.current, Date.now(), props.locale))}</p>
-      <button type="button" className="waka-compose-cohort" data-act="in-cohort" aria-pressed={props.cohort.on} disabled={blocked} onClick={props.cohort.onToggle}>{say('weekInCohort')}</button>
+      <PublicChoice on={props.cohort.on} onChange={props.cohort.onChange} scope={props.cohort.scope} locale={props.locale} disabled={blocked} />
     </div> : <p className="waka-compose-day">{owner(noteStamp(when.current, Date.now(), props.locale))}</p>}
     {/* A share from another app (F5) still offers its two acts. */}
     {props.arrival && !props.media.some(item => item.type === 'image') ? <div className="waka-note-arrival">

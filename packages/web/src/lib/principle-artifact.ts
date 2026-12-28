@@ -123,7 +123,7 @@ export function balanceArtifactText(text:string,maxWidth:number,measure:(value:s
  * made the thing they are looking at. One word, in the muted ink, where a
  * signature would go.
  */
-const SHARE_MARK='WAKA';
+export const SHARE_MARK='WAKA';
 
 /** The share card's words are this much larger than first measured
  * (founder, 2026-10-18: "make the font very slightly bigger"). */
@@ -136,7 +136,7 @@ const HOME_WORD_SIZE=13*WORD_SCALE,HOME_WORD_LINE=18.85*WORD_SCALE;
 const NOTE_TILT=-0.026;
 
 /** A seeded Park–Miller stream, so the same card always draws the same sky. */
-function seeded(seed:number):()=>number{
+export function seeded(seed:number):()=>number{
   return()=>{seed=(seed*16807)%2147483647;return seed/2147483647;};
 }
 
@@ -175,7 +175,7 @@ export function grainTileCanvas():HTMLCanvasElement|null{
   }catch{grainTile=null;}
   return grainTile;
 }
-function laySignedGrain(ctx:CanvasRenderingContext2D,width:number,height:number){
+export function laySignedGrain(ctx:CanvasRenderingContext2D,width:number,height:number){
   const tile=grainTileCanvas();
   const grainFill=tile?ctx.createPattern(tile,'repeat'):null;
   if(!grainFill)return;/* no tile: the card keeps its clean surface */
@@ -185,14 +185,9 @@ function laySignedGrain(ctx:CanvasRenderingContext2D,width:number,height:number)
   ctx.restore();
 }
 
-/** The preview and exported file use these same pixels. No evidence, ids or
- * private metadata are accepted by the renderer. Principles, saves and the
- * top of mind all draw here, so the three cards are one family. */
-export async function renderShareCard(content:PrincipleArtifactContent):Promise<{blob:Blob;width:number;height:number;fallbackFont:boolean;layout:ShareCardLayout}>{
-  if(!content.items.length||content.items.length>3||content.items.some(item=>!item.text.trim()))throw new ArtifactLayoutError('empty');
-  if(content.items.some(item=>item.text.length>2000)||content.name.length>100)throw new ArtifactLayoutError('too_long');
-  if(content.proof&&content.proof.length>160)throw new ArtifactLayoutError('too_long');
-  const words=content.items.map(item=>item.text).join('\n');
+/** The face a card is set in: the app's own once it has come, else the
+ * device's. Every card asks here. */
+export async function cardFace(words:string):Promise<{family:string;fallbackFont:boolean}>{
   let fallbackFont=true,timer:ReturnType<typeof setTimeout>|undefined;
   try{
     /* THE APP'S OWN FACE (founder, 2026-10-15, approved, then Jost over
@@ -207,7 +202,18 @@ export async function renderShareCard(content:PrincipleArtifactContent):Promise<
     }
   }catch{/* A device font still renders the same complete preview/export. */}
   finally{clearTimeout(timer);}
-  const family=fallbackFont?DEVICE_FACE:FACE;
+  return {family:fallbackFont?DEVICE_FACE:FACE,fallbackFont};
+}
+
+/** The preview and exported file use these same pixels. No evidence, ids or
+ * private metadata are accepted by the renderer. Principles, saves and the
+ * top of mind all draw here, so the three cards are one family. */
+export async function renderShareCard(content:PrincipleArtifactContent):Promise<{blob:Blob;width:number;height:number;fallbackFont:boolean;layout:ShareCardLayout}>{
+  if(!content.items.length||content.items.length>3||content.items.some(item=>!item.text.trim()))throw new ArtifactLayoutError('empty');
+  if(content.items.some(item=>item.text.length>2000)||content.name.length>100)throw new ArtifactLayoutError('too_long');
+  if(content.proof&&content.proof.length>160)throw new ArtifactLayoutError('too_long');
+  const words=content.items.map(item=>item.text).join('\n');
+  const {family,fallbackFont}=await cardFace(words);
   /* A principle stands alone in the sky, in the light weight; everything
      held in the creature's hands is the regular one. */
   const kind=content.kind??'principle';
