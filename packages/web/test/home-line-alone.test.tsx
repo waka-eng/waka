@@ -165,13 +165,8 @@ it('nowhere on home are save tiles drawn under a line without a press, except ri
      ("Is this you?", `ClaimSlip`, ruled the same day, 2026-12-27), which the
      person entered by a press and answers by its saves. It is named here
      so a third use has to be argued for. */
-<<<<<<< HEAD
   const drawn = [...home.matchAll(/(\{[^{}<]*\? )?<(?:Ground|Line)Saves saves=\{(\w+)\}/g)].map(match => [match[2], (match[1] ?? '').trim()]);
-  expect(drawn).toEqual([['claimGrounds', ''], ['hunchGrounds', '{hunchSaves.open ?']]);
-=======
-  const drawn = [...home.matchAll(/(\{[^{}<]*\? )?<GroundSaves saves=\{(\w+)\}/g)].map(match => [match[2], (match[1] ?? '').trim()]);
   expect(drawn).toEqual([['claimGrounds', ''], ['hunchGrounds', '{hunchSaves.open ?'], ['ownPrincipleSaves', '{principleOpens.open ?']]);
->>>>>>> claude/journeys-people
   expect(home).toMatch(/<ClaimSlip[\s\S]*?<GroundSaves saves=\{claimGrounds\}[\s\S]*?<\/ClaimSlip>/);
   expect(uses(reading, 'GroundSaves')).toEqual([]);
   expect(uses(reading, 'LineSaves')).toEqual(['{hasSaves && open ?']);

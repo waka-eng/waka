@@ -8299,7 +8299,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     return { photoId: picture?.id ?? null, words: picture?.line ?? (picture ? '' : row.attachments[0]?.label ?? '') };
   };
   const principleLine = useRef<HTMLSpanElement>(null);
-  const ownPrincipleSaves = todaysPrinciple && companionPrompt === 'principles' ? principleSaves(todaysPrinciple, principleSaveCard) : [];
+  const ownPrincipleSaves = todaysPrinciple && companionPrompt === 'principles' ? principleSaves(todaysPrinciple, principleSaveCard).slice(0, 3) : [];
   const principleOpens = useLineOpen(principleLine, ownPrinciple, ownPrincipleSaves.length > 0, makeWay);
   /* ═══ A READING IN A SITTING RESTS ON SAVES THE SAME WAY (2026-12-27) ═══
      The sentence is asked as "Is this you?" is asked over a principle: in
@@ -10976,12 +10976,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
             <div className="jar-char-bubble" data-invites="star" data-jar-chrome="1" data-jar-interactive="1">
               <span className="jar-char-bubble-body">
                 <span ref={principleLine} className="jar-char-bubble-reading" role="status" data-opens={ownPrincipleSaves.length ? '' : undefined}><BreathWords text={ownPrinciple} /></span>
-                {/* IT OPENS AS EVERY LINE DOES (2026-12-28): the small mark,
+                {/* IT OPENS AS EVERY LINE DOES (2026-12-28): its ⋯,
                     and the saves it rests on under it. The sentence alone,
                     with only the star across the screen to go to, said
                     nothing about itself being pressable, because it was not. */}
-                {ownPrincipleSaves.length ? <BubbleMore open={principleOpens.open} onToggle={principleOpens.toggle} locale={locale} /> : null}
-                {principleOpens.open ? <GroundSaves saves={ownPrincipleSaves} locale={locale} onOpen={openGroundSave} whole /> : null}
+                {ownPrincipleSaves.length ? <span className="jar-char-bubble-acts"><BubbleMore open={principleOpens.open} onToggle={principleOpens.toggle} locale={locale} saves /></span> : null}
+                {principleOpens.open ? <LineSaves saves={ownPrincipleSaves} locale={locale} onOpen={openGroundSave} /> : null}
               </span>
             </div>
           ) : null}

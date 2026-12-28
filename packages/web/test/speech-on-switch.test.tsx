@@ -69,7 +69,6 @@ it('goes from the first line to the principle and back, a different sentence beh
   expect(speech()).toBe(first);
 });
 
-<<<<<<< HEAD
 /* FOUNDER, 2026-12-28, after the day's activity had gone: "아직도 밑에 .. 두개임
    두번째로 가다가 1번으로 돌아가 둘이 같은거라서". A principle can be the very
    sentence the reading says. Two dots never stand for the same words. */
@@ -101,7 +100,8 @@ it('never picks words already standing, on any day', () => {
   for (let day = 0; day < 12; day += 1) expect(otherWords(rows, ['A Quiet Start', null, 'ask twice'], day)?.statement).toBe('Walk home.');
   expect(otherWords(rows.slice(0, 2), ['A quiet start…'], 3)).toBeNull();
   expect(otherWords([{ statement: '  ' }], [], 0)).toBeNull();
-=======
+});
+
 /* IT SHOWS THAT IT OPENS, STAYS WHILE IT IS READ, AND IS WHERE ITS SAVE COMES
    BACK TO (2026-12-28). It was a sentence with nothing to press; opened by a
    finger it was taken away after six seconds; a save closed onto the first line. */
@@ -125,5 +125,4 @@ it('the principle line opens on its saves, is not taken away while open, and a s
     await press('.waka-compose-back');
     expect(speech(), 'the save closed onto another line').toBe('Choose what you can undo.');
   } finally { held.citedSignals = []; }
->>>>>>> claude/journeys-people
 });

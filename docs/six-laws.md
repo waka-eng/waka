@@ -3109,7 +3109,7 @@ Held by `test/note-address-history.test.tsx`, `test/week-page.test.tsx` and
 
 2026-12-28, the principle home says shows that it opens (laws 2 and 8). It
 stood as a sentence with nothing to press; the only way on was a star across
-the screen that nothing tied to it. It has the small mark every line has, and
+the screen that nothing tied to it. It has the ⋯ every line has, and
 opens on the saves it rests on; the star is still where the rest are. A
 bubble holding one short press, or two short halves of a sentence, is as wide
 as its words. REPLACES the star as that line's only way in (earlier the same
