@@ -1638,11 +1638,11 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
   border-radius: var(--save-card-r);
   background: var(--save-card-fill);
 }
-/* One line each, cut with an ellipsis: a title or a path is never a
-   paragraph (NOTE-06). What the page says about itself is the quiet size. */
+/* A title is two lines at most and its site one, each cut with an ellipsis
+   (NOTE-06). The title was held to one, and on a phone it ended mid-word at
+   the card's edge with no mark (2026-12-28). What the page says about itself is the quiet size. */
 .waka-over--note .jar-attachment-preview h3 { font-size: var(--t-read); font-weight: var(--w-read); }
-.waka-over--note .jar-attachment-preview h3 a { display: flex; align-items: center; gap: var(--sp-6); min-height: var(--sp-44); color: var(--ink); text-decoration: none; }
-.waka-over--note .jar-attachment-preview h3,
+.waka-over--note .jar-attachment-preview h3 a { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; min-height: 0; padding-block: var(--sp-10) var(--sp-4); color: var(--ink); text-decoration: none; }
 .waka-over--note .jar-attachment-preview .jar-link-site { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .waka-over--note .jar-attachment-preview .jar-link-site { margin: 0; font-size: var(--t-ui); }
 .waka-over--note .jar-attachment-preview .jar-link-description { margin: var(--sp-8) 0 0; font-size: var(--t-meta); color: var(--muted); -webkit-line-clamp: 2; }
@@ -1727,6 +1727,9 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
   font-weight: var(--w-read);
   line-height: 1.6;
 }
+/* Nothing but a link's address: the card under it says what it is, so the
+   address steps back (2026-12-28). It is still theirs to edit. */
+.waka-over--note .waka-note-page[data-only-link] { color: var(--muted); font-size: var(--t-ui); }
 
 /**
  * IT NAMES ITSELF, which as a page it deliberately did not.
@@ -2254,6 +2257,8 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 }
 :is(.waka-over-status, .chat-notice) > button + button { margin-inline-start: var(--sp-12); }
 .waka-over-status[role="alert"] { text-align: start; }
+/* A trouble said over the list is not one of its rows (2026-12-28). */
+.waka-over-status[role="alert"]:has(+ .waka-days-months) { margin-bottom: var(--sp-16); }
 /* A PAGE THAT COULD NOT LOAD HAS NOTHING ELSE ON IT (2026-12-28): its one
    sentence was a small grey line in the top corner, while an empty page
    spoke from the middle. Both speak from the middle now, the step under the
@@ -2269,18 +2274,14 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 .waka-search-meaning { margin: var(--sp-24) 0 var(--sp-8); }
 
 /* WHAT A SAVE BECAME, under its words (`SaveBecame`): the note's column,
-   quiet. A reading's state is light alone: an active one lit, an emerging
-   one dim. */
+   quiet. Every save here is the one save card; WAKA's line over it is the
+   size of the words it is about, in its own light (2026-12-28). */
 .waka-became { box-sizing: border-box; width: 100%; max-width: 680px; margin: var(--sp-24) auto 0; display: grid; gap: var(--sp-16); }
 .waka-became-line { margin: 0; color: var(--ink-soft); font-style: italic; }
+.waka-became > .waka-back-reading-line { font-size: var(--t-page-body); }
 .waka-became-part { display: grid; gap: var(--sp-6); }
 .waka-became-what { color: var(--muted); font-size: var(--t-ui); }
 .waka-became-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-6); }
-.waka-became-save { all: unset; color: var(--ink-soft); cursor: default; }
-button.waka-became-save { cursor: pointer; }
-button.waka-became-save:is(:hover, :focus-visible) { color: var(--ink); text-shadow: var(--glow-quiet); }
-/* A close save opens: the app's own way-in mark, quiet, after its words. */
-button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 /* THE WORDS, THEN WHAT THEY BECAME (audit, 2026-12-06): an empty saved page
    keeps its 40vh to write on, but under a save that became something the
    blank space pushed the line and its readings down against the bar. Only
@@ -2289,8 +2290,6 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 @supports (field-sizing: content) {
   .waka-over--note:has(.waka-became) .waka-note-page { min-height: 0; }
 }
-.waka-became-theme { color: var(--muted); }
-.waka-became-theme--active { color: var(--ink); text-shadow: var(--glow-quiet); }
 /* Who else kept this (task D3): each classmate's name in their own light. */
 .waka-who-else { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-6) var(--sp-16); }
 .waka-who-else-name { color: var(--ink-soft); text-shadow: 0 0 12px hsl(var(--who-hue) 70% 60% / 0.55); }
@@ -2458,7 +2457,6 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
 .waka-console-counts dd { margin: 0; color: var(--ink); }
 .waka-console-why { display: grid; gap: var(--sp-6); }
 .waka-console-why [data-why-words] { display: flex; flex-wrap: wrap; gap: var(--sp-6) var(--sp-12); margin: 0; color: var(--ink); }
-.waka-became-theme--emerging { opacity: 0.72; }
 
 .waka-over-clear {
   min-height: 44px; padding: 0 var(--sp-4); border: 0; background: none;
@@ -7154,6 +7152,12 @@ body .jar-seek.jar-inspiration-composer, body .jar-seek.jar-inspiration-composer
   background: radial-gradient(circle, color-mix(in srgb, var(--jar-live, var(--moon-warm)) 26%, transparent) 0%, transparent 68%);
   animation: waka-listening-breathe 2.4s var(--ease-settle) infinite;
 }
+/* On the save page there is no creature: the light alone says the microphone
+   is open, small and bright beside its word. */
+.waka-listening-being[data-alone] { width: var(--sp-32); height: var(--sp-32); }
+.waka-listening-being[data-alone] > .waka-listening-light { background: radial-gradient(circle, var(--moon-warm) 0 14%, color-mix(in srgb, var(--moon-warm) 30%, transparent) 22%, transparent 68%); }
+.waka-listening-head:has([data-alone])::after { width: var(--sp-32); }
+.waka-listening-head:has([data-alone]) .waka-listening-label { color: var(--ink); font-size: var(--t-body); }
 @keyframes waka-listening-breathe {
   0%, 100% { opacity: 0.55; transform: scale(0.92); }
   50% { opacity: 1; transform: scale(1.06); }

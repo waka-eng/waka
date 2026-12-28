@@ -263,10 +263,37 @@ it("DEL-01: the list ends in the word Trash while Trash holds something, and its
   expect(host!.querySelector(".waka-shelf")).toBeNull();
 });
 
+it("Trash says how long things stay only while something is in it", async () => {
+  state.rows = [WORDS]; state.shelf = [];
+  await mount({ viewState: { query: "", category: null, onShelf: true, scrollTop: 0 } });
+  expect(host!.querySelector(".waka-shelf .waka-shelf-kept"), "a promise to erase nothing").toBeNull();
+  expect(host!.querySelector(".waka-shelf")?.textContent).toBe("비어 있어요");
+});
+
 it("DEL-01: with Trash empty the list ends in nothing", async () => {
   state.rows = [WORDS];
   await mount();
   expect(host!.querySelector(".waka-days-trash")).toBeNull();
+});
+
+it("says a link by its card's words: alone when the words are only its address, under them when a word was added", async () => {
+  const link = (id: string, label: string, url: string) => ({ id, type: "link", label, url });
+  const url = "https://www.paulgraham.com/greatwork.html";
+  state.rows = [
+    { ...WORDS, id: "address", preview: url, attachments: [link("l1", "How to Do Great Work", url)] },
+    { ...WORDS, id: "later", preview: "나중에 다시 읽기", attachments: [link("l2", "How to Do Great Work", url)] },
+  ];
+  await mount();
+  const words = (id: string) => [...host!.querySelectorAll(`[data-save="${id}"] :is(.waka-list-lead, .waka-list-meta)`)].map((node) => node.textContent);
+  expect(words("address"), "the whole address was read out").toEqual(["How to Do Great Work", "paulgraham.com"]);
+  expect(words("later"), "a save to read again did not say what").toEqual(["나중에 다시 읽기", "How to Do Great Work", "paulgraham.com"]);
+});
+
+it("an empty list is its one sentence: no search over nothing and no month", async () => {
+  state.rows = [];
+  await mount();
+  expect(host!.querySelector(".waka-over-empty")?.textContent).toContain("아직 저장한 메모가 없어요.");
+  expect(host!.querySelector(".waka-days-find-open, .waka-over-search, .waka-days-month-name")).toBeNull();
 });
 
 it("TRB-02: an address to a save that is not here says so, once, where the list begins", async () => {
@@ -288,9 +315,7 @@ it("TRB-02: a delete the server refuses says so where the list begins, with the 
   await press(host!.querySelector('[data-save="words"]'));
   await openNoteActions();
   await press(document.querySelector('[aria-label="삭제"]'));
-  expect(host!.querySelector('[data-save="words"]'), "the row did not leave on the press").toBeNull();
-  /* The server is told when the moment to take it back has passed, or the page goes. */
-  await act(async () => { window.dispatchEvent(new Event("pagehide")); await new Promise((resolve) => setTimeout(resolve, 0)); });
+  /* The server is told with the press (2026-12-28), so a refusal is known at once. */
   await settle();
   expect(state.deleted).toEqual(["words"]);
   const line = host!.querySelector('.waka-over-status[role="alert"]');

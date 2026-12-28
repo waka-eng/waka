@@ -299,7 +299,8 @@ it('keeps the why as the one line when the promise kept has one, and never light
   world = await mountWorld(FACTS); await settle();
   await saveWords('Glued the chair myself.');
   await settle(50, 6);
-  expect(bubble()).toBe('Saved');
+  /* "Saved" over another save read as if that one had just been saved (2026-12-28). */
+  expect(bubble()).toBe('This one came to mind.');
   expect(card()?.classList.contains('waka-linked-save--lit')).toBe(false);
 });
 
@@ -356,7 +357,7 @@ it('shows the earlier saves it is going through under its lights, and ends in th
   await settle(400, 6);
   expect(world.container.querySelector('.jar-char-bubble-thinking'), 'the lights stayed on').toBeNull();
   expect(world.container.querySelector('.jar-char-bubble .waka-looking-saves')).toBeNull();
-  expect(bubble(), 'a line was said with no line to say').toBe('Saved');
+  expect(bubble(), 'an earlier save stood under "Saved"').toBe('This one came to mind.');
   expect(card()?.getAttribute('data-linked-save')).toBe('kept');
   expect(world.container.querySelector('.jar-char-bubble')?.textContent ?? '', 'its own words were read back').not.toContain('Glued the chair');
 });

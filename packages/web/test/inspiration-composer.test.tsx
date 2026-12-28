@@ -474,7 +474,9 @@ it('shows no creature anywhere on the save page, listening included', async () =
   expect(host.querySelector('.waka-note-creature, .waka-note-says, .waka-listening-being')).toBeNull();
   props.listening = { onDone: vi.fn() }; await mount();
   expect(host.querySelector('.waka-listening'), 'the listening view did not open').not.toBeNull();
-  expect(host.querySelector('.waka-listening-being'), 'the creature listens on the save page').toBeNull();
+  expect(host.querySelector('.waka-listening .waka-companion'), 'the creature listens on the save page').toBeNull();
+  /* The light alone says the microphone is open (2026-12-28: it was a black screen and one grey word). */
+  expect(host.querySelector('.waka-listening-being[data-alone] > .waka-listening-light')).not.toBeNull();
 });
 
 /* A RESTORED PHOTO THE BROWSER CANNOT DRAW IS NOT A BLANK FRAME (founder,

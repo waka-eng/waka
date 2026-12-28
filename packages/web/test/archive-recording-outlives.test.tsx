@@ -65,6 +65,7 @@ const S = vi.hoisted(() => ({
   /* every held finalize, oldest first */
   heldFinalizes: [] as Array<() => void>,
   holding: false,
+  holdDelete: false, answerDelete: null as (() => void) | null,
   deleted: [] as string[],
 }));
 
@@ -73,7 +74,7 @@ vi.mock("../src/lib/api", async (original) => {
   return {
   ...actual,
   ...apiMockFrom(FACTS),
-  deleteInspiration: async (id: string) => { S.deleted.push(id); },
+  deleteInspiration: async (id: string) => { S.deleted.push(id); if (S.holdDelete) await new Promise<void>((answer) => { S.answerDelete = answer; }); },
   listDeletedInspirations: async () => [],
   fetchProfiles: vi.fn(async () => [{ id: "agent-1", name: "My helper", type: "agent", createdAt: "2026-08-01T00:00:00.000Z" }]),
   presignAttachment: async (input: { filename: string }, _signal?: AbortSignal, options?: { profile?: string }) => {
@@ -146,7 +147,7 @@ beforeEach(() => {
   window.localStorage.clear();
   /* the notepad's draft store, so its Record can be pressed */
   (globalThis as { indexedDB?: IDBFactory }).indexedDB = new IDBFactory();
-  Object.assign(S, { presigned: [], finalized: [], failFinalize: 0, undelivered: [], recorders: 0, emptyClip: false, attachedOnRead: null, noteGone: false, objectMissing: 0, holdFinalize: null, heldFinalizes: [], holding: false, deleted: [] });
+  Object.assign(S, { presigned: [], finalized: [], failFinalize: 0, undelivered: [], recorders: 0, emptyClip: false, attachedOnRead: null, noteGone: false, objectMissing: 0, holdFinalize: null, heldFinalizes: [], holding: false, holdDelete: false, deleted: [] });
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   vi.stubGlobal("MediaRecorder", Recorder);
   Object.defineProperty(window.navigator, "mediaDevices", {
@@ -483,8 +484,6 @@ it("says a clip's note was deleted here, and keeps the clip for its restore", as
   expect(tryAgainOn(q(".waka-clip-failed")), "the failed clip offered no Try again").toBe(true);
   await openNoteActions();
   await act(async () => q<HTMLButtonElement>('[aria-label="Delete"]')!.click());
-  /* past Undo's moment, the delete is sent */
-  await act(async () => { await vi.advanceTimersByTimeAsync(7000); });
   await settle(4);
   expect(S.deleted).toEqual(["own-1"]);
   const line = q(".waka-clip-failed");
@@ -508,6 +507,7 @@ it("does not send a clip to a note whose delete is pending", async () => {
   await act(async () => q<HTMLButtonElement>('.waka-dock-tool--live[aria-label="Done"]')!.click());
   await deliverStops();
   const presignedBefore = S.presigned.length;
+  S.holdDelete = true; // the request is out and not answered
   await openNoteActions();
   await act(async () => q<HTMLButtonElement>('[aria-label="Delete"]')!.click());
   await settle(2);
@@ -519,6 +519,7 @@ it("does not send a clip to a note whose delete is pending", async () => {
   expect(S.presigned.length, "Try again sent the clip to a note whose delete is pending").toBe(presignedBefore);
   expect(line()?.textContent).toContain("The inspiration was deleted. Restore it to attach the recording.");
   expect(document.querySelector(".waka-dock-undo"), "an Undo came back").toBeNull();
+  await act(async () => { S.answerDelete?.(); }); // later reads wait on a delete that is still out
 });
 
 /* Deleting a note cancels a recording made ON IT. It used to cancel the one

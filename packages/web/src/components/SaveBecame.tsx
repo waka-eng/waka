@@ -1,21 +1,21 @@
 import { useEffect, useState } from 'react';
-import { answerInWords, answerSaveReaction, fetchCloseSaves, fetchSaveReaction, fetchSaveThemes, markLinkOpened, markReactionSaid, type CloseSave, type SaveLink, type SaveReaction, type SaveReactionAsk, type SaveTheme } from '../lib/api';
+import { answerInWords, answerSaveReaction, fetchCloseSaves, fetchSaveReaction, markLinkOpened, markReactionSaid, type CloseSave, type SaveLink, type SaveReaction, type SaveReactionAsk } from '../lib/api';
 import { getWhoElse, type ApiWhoElsePerson } from '../lib/api/cohorts';
 import { inACohort } from '../lib/cohort-membership';
 import { momentSettled, reactionLooks, savedMoment } from '../lib/kept-bubble';
 import { t, type SupportedLocale } from '../lib/locales';
 import { textLang } from '../lib/text-lang';
-import { LinkedSave, LookingSaves, saveLead } from './LinkedSave';
+import { LinkedSave, LookingSaves } from './LinkedSave';
 import { WhoElse } from './WhoElse';
 
 /** `link`: the ONE earlier save this one connects with, and the line why
     when one stood. `first`: nothing like it had been saved before. */
-type Became = { link: SaveLink | null; thought: string | null; first: boolean; ask: SaveReactionAsk | null; close: CloseSave[]; themes: SaveTheme[] };
+type Became = { link: SaveLink | null; thought: string | null; first: boolean; ask: SaveReactionAsk | null; close: CloseSave[] };
 
 /** What a save became, read from the server. `fresh`: just made, so what it
     comes to is looked for as it is written, and `looking` holds the earlier
     saves the server is going through meanwhile. Otherwise read once, with
-    the other saves near it and the readings it feeds. */
+    the other saves near it. */
 function useBecame(id: string, profileId: string | null, fresh: boolean): { read: Became | null; looking: CloseSave[] | null } {
   const [became, setBecame] = useState<{ id: string; read: Became | null; looking: CloseSave[] | null } | null>(null);
   useEffect(() => {
@@ -38,13 +38,10 @@ function useBecame(id: string, profileId: string | null, fresh: boolean): { read
       const link = moment?.kind === 'link' ? { save: moment.save, why: moment.why, ...(moment.kept ? { keptPromise: true as const } : {}) }
         /* On its own page the earlier save stands under the thought; in the moment, one thing. */
         : !fresh && answer?.link ? answer.link : null;
-      const [close, themes] = fresh ? [[], []] : await Promise.all([
-        fetchCloseSaves(id, scope, controller.signal).catch(() => [] as CloseSave[]),
-        fetchSaveThemes(id, scope, controller.signal).catch(() => [] as SaveTheme[]),
-      ]);
+      const close = fresh ? [] : await fetchCloseSaves(id, scope, controller.signal).catch(() => [] as CloseSave[]);
       /* Said once, whole: nothing is added under what they are reading. */
       if (!controller.signal.aborted) setBecame({ id, looking: null, read: { link, thought: moment?.kind === 'thought' ? moment.line : null, first: moment?.kind === 'first', ask: moment?.kind === 'ask' ? moment.ask : null,
-        close: close.filter(row => row.id !== link?.save.id), themes } });
+        close: close.filter(row => row.id !== link?.save.id) } });
     })();
     return () => controller.abort();
   }, [id, profileId, fresh]);
@@ -55,7 +52,8 @@ function useBecame(id: string, profileId: string | null, fresh: boolean): { read
     (`LinkedSave`): no label, and a press opens that save. */
 function Linked({ of, link, profileId, locale, onOpen, still, here = false, kept = false }: { of: string; link: SaveLink; profileId: string | null; locale: SupportedLocale; onOpen?: (id: string) => void; still?: boolean; /** Opened where it stands. */ here?: boolean; /** The promise kept, in the moment only. */ kept?: boolean }) {
   const [whole, setWhole] = useState(false);
-  /* One line: why the two connect, else (the promise kept) that this is the one. */
+  /* One line: why the two connect, else (the promise kept) that this is the
+     one. */
   const line = link.why ?? (kept ? t(locale, 'worldBubblePromiseKept') : null);
   return (
     <>
@@ -121,9 +119,15 @@ export function SavedMoment({ id, profileId, locale, people, onStands }: {
  * readings it now feeds were gone the moment the bubble faded. Under the
  * words, in the note's own column: the earlier save it connects with, as
  * that save, with the one line why (`LinkedSave`, 2026-12-26), or WAKA's own
- * thought about it when no line why stands (2026-12-28), the other saves it is close to
- * (each opens that save), and the readings it is part of, an active one lit
- * and an emerging one dim — light, never a word for the state.
+ * thought about it when no line why stands (2026-12-28), and the other saves it is close to.
+ *
+ * ONE SHAPE FOR EVERY SAVE HERE (2026-12-28). It was four: a line larger than
+ * the person's own words, a card, a list of raw text with a small mark, and
+ * WAKA's filed readings as words nobody could press. Each save is the same
+ * card and opens the same way; an earlier save with no line why stands with
+ * the other close ones, under the one word that says what they are. The
+ * readings are gone: they gave nothing to do (law 12), and home says a
+ * thought when it has one.
  *
  * In a cohort, the classmates who kept the same thing (`WhoElse`, task D3);
  * outside one nothing is asked.
@@ -152,21 +156,24 @@ export function SaveBecame({ id, profileId, locale, onOpen, follow = false, asks
     return () => controller.abort();
   }, [id, profileId]);
   const who = whoElse?.id === id ? whoElse.people : [];
-  if (!read || (!read.link && !read.thought && !read.close.length && !read.themes.length && !who.length && !(follow && asks && read.ask))) return null;
+  if (!read || (!read.link && !read.thought && !read.close.length && !who.length && !(follow && asks && read.ask))) return null;
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
+  const { link } = read;
+  /* On an opened save an earlier one with nothing said about it is one of the close ones. */
+  const alone = !follow && link && !link.why ? link : null;
+  const close = follow ? [] : alone ? [alone.save, ...read.close] : read.close;
   return (
     <section className="waka-became" aria-label={say('worldNoteBecame')}>
       {read.thought ? <p className="waka-back-reading-line" data-line lang={textLang(read.thought)}>{read.thought}</p> : null}
-      {read.link ? <Linked of={id} link={read.link} profileId={profileId} locale={locale} onOpen={onOpen} still={!follow && !onOpen} /> : null}
-      {follow ? null : read.close.length ? (
+      {link && !alone ? <Linked of={id} link={link} profileId={profileId} locale={locale} onOpen={onOpen} still={!follow && !onOpen} /> : null}
+      {close.length ? (
         <div className="waka-became-part">
           <span className="waka-became-what">{say('worldNoteBecameClose')}</span>
           <ul className="waka-became-list">
-            {read.close.map(row => (
+            {close.map(row => (
               <li key={row.id}>
-                {onOpen
-                  ? <button type="button" className="waka-became-save" lang={textLang(row.words)} onClick={() => onOpen(row.id)}>{saveLead(row, locale)}</button>
-                  : <span className="waka-became-save" lang={textLang(row.words)}>{saveLead(row, locale)}</span>}
+                <LinkedSave save={row} locale={locale} onOpen={onOpen} still={!onOpen}
+                  onOpened={alone?.save.id === row.id ? () => { void markLinkOpened(id, profileId ? { profile: profileId } : {}).catch(() => { /* a count, never in the way */ }); } : undefined} />
               </li>
             ))}
           </ul>
@@ -174,16 +181,6 @@ export function SaveBecame({ id, profileId, locale, onOpen, follow = false, asks
       ) : null}
       <WhoElse people={who} locale={locale} />
       {follow && asks && read.ask ? <Question key={id} id={id} profileId={profileId} locale={locale} ask={read.ask} /> : null}
-      {read.themes.length && !follow ? (
-        <div className="waka-became-part">
-          <span className="waka-became-what">{say('worldNoteBecameFeeds')}</span>
-          <ul className="waka-became-list">
-            {read.themes.map(theme => (
-              <li key={theme.id} className={`waka-became-theme waka-became-theme--${theme.state}`} lang={textLang(theme.statement)}>{theme.statement}</li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
     </section>
   );
 }

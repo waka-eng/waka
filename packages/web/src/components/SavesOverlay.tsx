@@ -83,6 +83,7 @@ import { dictationAvailable, useDictation } from "../lib/use-dictation";
 import { ListeningView } from "./ListeningView";
 import { inspectInspirationPhoto } from "../lib/inspiration-photo";
 import { inspectAttachmentFile } from "../lib/api/file-accept";
+import { onlyLinks } from "../lib/inspiration-input";
 import { inspirationPreview, shownPreview } from "../lib/inspiration-preview";
 import { readNoteEdit, writeNoteEdit, clearNoteEdit } from "../lib/note-edit-drafts";
 import type { ProfileStorageScope } from "../lib/profile-storage";
@@ -96,10 +97,6 @@ type Phase = "loading" | "ready" | "failed";
 /** How long a note's full-text read may take before it is a failed read. */
 const NOTE_READ_LIMIT_MS = 20_000;
 
-/* How long a delete waits for Undo before the server hears about it. Long
-   enough to read "Deleted." and reach the word beside it; short enough that
-   it is the moment just after the press and not a pending state. */
-const UNDO_MS = 6000;
 /** How long "Couldn't download the picture." stays in the bar. */
 const DOWNLOAD_SAID_MS = 5000;
 
@@ -450,20 +447,11 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
   useEffect(() => () => abortDictation(), [open?.id, abortDictation]);
   const reading = useRef<AbortController | null>(null);
   const [phase, setPhase] = useState<Phase>("loading");
-  /* ═══ DELETE AT ONCE, UNDO FOR A MOMENT, THE SHELF FOR A MONTH ═══════════
-     Founder: "just delete when user clicks on this, but give option to undo
-     it. also create option to see all deleted inspirations in the
-     inspirations list."
-
-     ONE PRESS DELETES FROM THE PAGE. The note leaves the list at once and
-     the server is told only after `UNDO_MS`, so Undo is a local act that
-     cannot race a write — no reading is unlearned and relearned for a
-     press that was taken back. Leaving the page commits early: a pending
-     delete never outlives the surface that can still undo it.
-
-     AFTER THAT, THE SHELF. What the server deleted stays on
-     `/inspirations/deleted` for a month (`db/schema-deleted.ts`), which is
-     the "Deleted" tab below the search — the same list, the same rows. */
+  /* ═══ DELETE AT ONCE, TRASH FOR A MONTH ═══════════════════════════════
+     Founder, 2026-11-26: "lets not have deleted undo. instead lets have a
+     trash place". The Undo line went then, and its six second wait stayed:
+     a save deleted by mistake was in no list and not yet in Trash
+     (2026-12-28). The server is told with the press now. */
   const [restored, setRestored] = useState<string | null>(null);
   const [restoredOpenFailed, setRestoredOpenFailed] = useState(false);
   const [openingRestored, setOpeningRestored] = useState(false);
@@ -478,15 +466,8 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
   const [shelfBusy, setShelfBusy] = useState(false);
   const shelfRequest = useRef(0), shelfAction = useRef(false);
   const [shelfFailed, setShelfFailed] = useState(false);
-  const [undoable, setUndoable] = useState<Inspiration | null>(null);
-  /* WHERE FOCUS GOES WHEN A DELETE TAKES THE NOTE AWAY. The press that
-     deleted it (the bar's trash, or the ⋯ menu's row) unmounts with the
-     note, and focus fell to the page; the Undo line is the next thing a
-     keyboard user needs, so a delete made on the note hands it focus — once,
-     on that delete, and not on any other way the line appears. */
-  const focusUndoNext = useRef(false);
-  /* An immediate delete (an agent's archive, which has no Undo) hands focus
-     to the list it returns to — its first row, or the search field. */
+  /* WHERE FOCUS GOES WHEN A DELETE TAKES THE NOTE AWAY: the press that
+     deleted it goes with the note, so the list it returns to takes it. */
   const focusListNext = useRef(false);
   /* Armed delete on an archive with no shelf — see `onErase` below. */
   const [eraseFailed, setEraseFailed] = useState(false);
@@ -499,7 +480,6 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
   /* Trash entered from the list's own last word goes back to the list;
      entered from Settings it goes back there, as before. */
   const [shelfFromList, setShelfFromList] = useState(false);
-  const pendingErase = useRef<{ row: Inspiration; at: number; timer: number } | null>(null);
   const [shareOf, setShareOf] = useState<ShareTarget | null>(null);
   const mounted = useRef(true);
   /**
@@ -562,16 +542,13 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
       setArchiveCursor(field.nextCursor); setArchiveCategories(field.categories ?? []);
       /* Newest first here: a grid is read from the top left, and the archive's
          own order is oldest first because the ground lays them down that way. */
-      /* A delete still waiting on Undo is not back just because the list
-         was read again: the server has not heard of it yet. */
-      const waiting = pendingErase.current?.row.id;
-      setRows([...field.inspirations].reverse().filter((row) => row.id !== waiting));
+      setRows([...field.inspirations].reverse());
       /* NEVER A NUMBER SMALLER THAN WHAT IS ON SCREEN. A stale or wrong total
          coming back below the count of cards would print "4 of 2" — the page
          contradicting itself in one line, which is worse than saying nothing.
          `loadInspirations` already holds this; holding it here too means the
          page cannot be made to lie by a reader that stops holding it. */
-      setTotal(Math.max(field.total, field.inspirations.length) - (waiting && field.inspirations.some((row) => row.id === waiting) ? 1 : 0));
+      setTotal(Math.max(field.total, field.inspirations.length));
       setPhase("ready");
       if (refreshMatches) refreshSearch();
       // The first shelf read may have raced the same keepalive delete.
@@ -602,7 +579,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
         () => loadInspirations(profileId ?? undefined, { signal: controller?.signal, page: { limit: 50, cursor: archiveCursor } }),
         () => mounted.current && !controller?.signal.aborted, true);
       if (!mounted.current || controller?.signal.aborted) return;
-      setRows(all => [...new Map([...all, ...[...field.inspirations].reverse()].filter(row => row.id !== pendingErase.current?.row.id).map(row => [row.id, row])).values()]);
+      setRows(all => [...new Map([...all, ...[...field.inspirations].reverse()].map(row => [row.id, row])).values()]);
       setArchiveCursor(field.nextCursor === archiveCursor ? undefined : field.nextCursor);
       memory.archivePages = (memory.archivePages ?? 1) + 1;
     } catch { if (mounted.current && !controller?.signal.aborted) setArchiveMoreFailed(true); }
@@ -625,18 +602,18 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
   useEffect(() => { setShelf([]); void loadShelf(); return () => { shelfRequest.current += 1; }; }, [loadShelf]);
 
   const forgetNote = recorder.forget, unforgetNote = recorder.unforget, markDeleting = recorder.setDeleting;
-  /* A DELETE BEGINS: no clip is sent to the note until it is undone,
-     refused or sent, and its lines say it was deleted (review, 2026-10-22). */
+  /* A DELETE BEGINS: no clip is sent to the note until it is refused or
+     sent, and its lines say it was deleted (review, 2026-10-22). */
   const beginDelete = useCallback((id: string) => {
     markDeleting(id, profileId ?? null, true);
     forgetNote(id, profileId ?? null);
   }, [forgetNote, markDeleting, profileId]);
-  const commitErase = useCallback((pending: { row: Inspiration; at: number }, leaving = false) => {
+  const commitErase = useCallback((pending: { row: Inspiration; at: number }) => {
     beginDelete(pending.row.id);
     trackInspirationDelete(scope, pending.row.id);
     /* On an agent's archive the delete names the agent's profile; the
-       request outlives the tab when it is sent as the page goes. */
-    void deleteInspiration(pending.row.id, { ...(profileId ? { profile: profileId } : {}), ...(leaving ? { keepalive: true } : {}) })
+       request outlives the tab, so a close right after the press loses nothing. */
+    void deleteInspiration(pending.row.id, { ...(profileId ? { profile: profileId } : {}), keepalive: true })
       // The clip can land again once this profile restores its inspiration.
       .then(() => {
         finishInspirationDelete(scope, pending.row.id);
@@ -659,46 +636,16 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
       });
   }, [beginDelete, loadShelf, markDeleting, onArchiveChanged, profileId, scope?.accountId, scope?.profileId, unforgetNote]);
 
-  const flushErase = useCallback((leaving = false) => {
-    const pending = pendingErase.current;
-    if (!pending) return;
-    window.clearTimeout(pending.timer);
-    pendingErase.current = null;
-    /* The moment for Undo is over once the delete is sent. */
-    if (mounted.current) setUndoable(null);
-    commitErase(pending, leaving);
-  }, [commitErase]);
-  /* Leaving the page is leaving the undo: commit what was pending — when the
-     surface closes, and when the tab itself goes (a refresh inside the six
-     seconds used to bring the note back). */
-  /* Flushed on the archive's REAL unmount only — the latest `flushErase`,
-     through a ref, from an effect that never re-runs. */
-  const flushNow = useRef(flushErase);
-  flushNow.current = flushErase;
-  useEffect(() => () => flushNow.current(), []);
-  useEffect(() => {
-    const leave = () => flushErase(true);
-    window.addEventListener("pagehide", leave);
-    return () => window.removeEventListener("pagehide", leave);
-  }, [flushErase]);
-
   const eraseOpen = useCallback((row: Inspiration) => {
-    flushErase();
     const at = Math.max(0, rows.findIndex((item) => item.id === row.id));
     setRows((all) => all.filter((item) => item.id !== row.id));
     setHiddenSearchIds(previous => new Set(previous).add(row.id));
     setTotal((count) => count === null ? count : Math.max(0, count - 1));
     setOpen(null);
     setEraseFailed(false);
-    const timer = window.setTimeout(() => {
-      if (mounted.current) setUndoable(null);
-      flushErase();
-    }, UNDO_MS);
-    beginDelete(row.id);
-    pendingErase.current = { row, at, timer };
-    focusUndoNext.current = true;
-    setUndoable(row);
-  }, [beginDelete, flushErase, rows]);
+    focusListNext.current = true;
+    commitErase({ row, at });
+  }, [commitErase, rows]);
 
   const bringBack = useCallback(async (item: ApiDeletedInspiration) => {
     if (shelfAction.current) return;
@@ -1279,14 +1226,6 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
     focusListNext.current = false;
     (document.querySelector<HTMLElement>(".waka-list-row") ?? field.current)?.focus({ preventScroll: true });
   }, [open, rows]);
-  useEffect(() => {
-    if (!undoable || open || !focusUndoNext.current) return;
-    focusUndoNext.current = false;
-    /* The Undo line is gone (2026-11-26): after a delete, focus goes back
-       to the list, not to the page body. */
-    (document.querySelector<HTMLElement>(".waka-list-row") ?? field.current)?.focus({ preventScroll: true });
-  }, [undoable, open]);
-
   const openId = open?.id ?? null;
   useEffect(() => {
     onNoteOpen?.(openId === null ? null : () => void leaveNote());
@@ -1318,10 +1257,14 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
     const was = wasOpen.current;
     wasOpen.current = openId;
     if (!addressed || !was || openId === was) return;
+    /* ANOTHER SAVE TOOK ITS PLACE (a connection pressed): that press pushes
+       its own address, and a close of the first here stepped straight back
+       out of it, onto the list (2026-12-28, seen in a browser). */
+    if (openId) return;
     const left = addressFor.current?.id === was && addressFor.current.left;
     /* The note has let go: its departure record ends with it, so a later
        opening of the same note starts clean (and can be closed on screen). */
-    if (!openId) addressFor.current = null;
+    addressFor.current = null;
     if (noteAddress === was && !left) { letGo.current = was; tellAddress.current?.("close", was); }
   }, [openId, addressed, noteAddress]);
   useEffect(() => {
@@ -1499,6 +1442,9 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
      (2026-11-30). Trash has no search at all (audit TRASH-01, 2026-12-27:
      "Search field ... is present though the shelf holds three things"). */
   const findOpen = !shelfOn && (finding || Boolean(query));
+  /* NOTHING SAVED, NOTHING TO SEARCH AND NO MONTH TO NAME (2026-12-28): the
+     empty list is its one sentence and its one step. */
+  const nothingYet = !shelfOn && !focus && !searching && phase === "ready" && rows.length === 0;
   toList.current = shelfOn && shelfFromList ? () => { setShelfFromList(false); setForgetting(null); setOnShelf(false); } : null;
   const pinMonths = useMemo(() => daysMonths(shown, now), [shown, now]);
   const pinMonth = pinMonths.find(month => month.key === activeMonth) ?? pinMonths[0]!;
@@ -1651,9 +1597,8 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                name. If the write fails the surface says so and keeps you on
                the note with your words — see `saveFailed`.
 
-               DELETE IS ONE PRESS WITH AN UNDO (2026-10-15), and a month on
-               the deleted shelf after that — see `eraseOpen`. It used to ask
-               first, because it could not be taken back; it can now. */}
+               DELETE IS ONE PRESS, and a month in Trash (`eraseOpen`). It used
+               to ask first, because it could not be taken back; it can now. */}
             <article className="waka-over-one">
               {/* ═══ THE SAME PAGE A NEW NOTE IS ═════════════════════════════
                   Founder: "when clicking on a saved inspiration, it should go
@@ -1684,8 +1629,8 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                     for one object is how that happens; there is one now.
 
                   DELETE IS THE TRAILING VERB, which is the slot `NotePage`
-                  reserves for a verb ABOUT the note. One press, with Undo
-                  after — see `eraseOpen`. */}
+                  reserves for a verb ABOUT the note. One press, then Trash
+                  — see `eraseOpen`. */}
               <NotePage
                 locale={locale}
                 whenMs={open.capturedMs}
@@ -1734,6 +1679,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                      typed can land in it, because there is no draft yet. */
                   value={loaded ? draft : shownPreview(locale, open.preview, open.attachments)}
                   readOnly={saving || !loaded}
+                  {...(onlyLinks(loaded ? draft : open.preview, open.attachments) ? { "data-only-link": "" } : {})}
                   /* THE EMPTY INSPIRATION SAYS WHAT IT NEEDS: with nothing
                      attached and no words it cannot be saved, so Save stays dim
                      and this line says words or a photo will do. */
@@ -1807,14 +1753,14 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
             canKeep={canKeepOpenNote}
             onKeep={() => { void keepOpenNote(); }}
             eraseLabel={say("worldDelete")}
-            /* Every owned profile gets Undo, then thirty-day recovery. */
+            /* Every owned profile gets thirty-day recovery. */
             /* NOT WHILE ITS CLIP IS ON ITS WAY (review, 2026-10-22): deleting
                the note mid-upload leaves the clip nowhere to land */
             eraseDisabled={recorder.isSending(open.id, profileId ?? null)}
             onErase={() => {
               /* NEVER A LIVE MICROPHONE WITH NO STOP: the recording belongs to
                  the note being deleted, so it is cancelled with it (review,
-                 2026-10-17). Every owned profile uses the same Undo and recovery. */
+                 2026-10-17). Every owned profile uses the same recovery. */
               /* ONLY A RECORDING MADE ON THIS NOTE (review, 2026-10-22): the
                  recorder is shared, and another note's clip still being handed
                  over is that note's, not this delete's. */
@@ -1899,14 +1845,14 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                     single text and design component must earn its place"):
                     they are the few saves one sentence stands on, and the
                     field searched nothing here (`searching` is off in focus). */}
-                {shelfOn || focus ? null : findOpen ? findField : (
+                {shelfOn || focus || nothingYet ? null : findOpen ? findField : (
                   <button type="button" className="waka-days-find-open" aria-label={say("worldInspirationsSearch")} onClick={() => setFinding(true)}>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
                   </button>
                 )}
                 {/* NO ALL / DELETED TABS (founder, 2026-11-26): tabs stand only
                     for real categories, and only while there are two. */}
-                {pinned ? (
+                {nothingYet ? null : pinned ? (
                   <DaysPin month={pinMonth} now={now} locale={locale} chips={chips} finding={findOpen} />
                 ) : chips}
               </div>
@@ -1947,7 +1893,9 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                    Trash), "Trash keeps its field" (2026-12-27) and the two
                    12px verbs at the row's far end (2026-11-26). */
                 <div className="waka-list waka-shelf">
-                  <p className="waka-over-status waka-shelf-kept">{say("worldDeletedKeptFor")}</p>
+                  {/* Said of what is here: over nothing it promised to erase nothing (2026-12-28). */}
+                  {shelf.length ? <p className="waka-over-status waka-shelf-kept">{say("worldDeletedKeptFor")}</p>
+                    : shelfLoaded && !restored && !shelfLoadFailed ? <p className="waka-over-status waka-over-empty">{say("settingsTrashEmpty")}</p> : null}
                   {shelfFailed ? <p className="waka-over-status" role="alert">{say("worldDeletedBackFailed")}</p> : null}
                   {shelfMonths.map((month) => {
                     const name = month.key === monthKey(now) ? null : monthWords(month.ms, now, locale);
