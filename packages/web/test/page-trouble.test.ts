@@ -54,3 +54,10 @@ it("the chat: a picture alone wears no paper, a second save takes its own line, 
   expect(css).toMatch(/\.chat-used-saves \{[^}]*flex-wrap: wrap/);
   expect(css).toMatch(/\.chat-scroll \{\s*scrollbar-gutter: auto;[^}]*mask-image: linear-gradient\(to top/);
 });
+
+it("no stock line asks why something was saved", () => {
+  for (const [name, why] of [["ko-KR", /왜 저장했/], ["en-US", /(why|what made) (did )?you saved?/i]] as const) {
+    const said = JSON.parse(read(`lib/i18n/messages/${name}.json`)) as Record<string, string>;
+    expect(Object.entries(said).filter(([, words]) => why.test(words)).map(([key]) => key)).toEqual([]);
+  }
+});
