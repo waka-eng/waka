@@ -3059,7 +3059,7 @@ export function replyLanguageLine(latest:string):string[]{
 /** WHAT MAKES A REPLY AN ANSWER (founder, 2026-12-28, of a reply that said a
     save described something only WAKA had mentioned, called the choice still
     open, and asked them the next question: "대화 수준도 너무 이상해..ㅋㅋ"). */
-export const REPLY_IS_AN_ANSWER=['The first sentence answers the question outright, in plain words, as a sharp friend who has thought about it would say it aloud.',
+const REPLY_IS_AN_ANSWER=['The first sentence answers the question outright, in plain words, as a sharp friend who has thought about it would say it aloud.',
   'Then give the reason or the next concrete thing it opens (whom to ask, what to try first, what to look at), from their saves, so they know something they did not a moment ago.',
   'The line you said and your earlier turns are YOUR words. When they ask what you meant, own it and say it more plainly; never say a save describes, means or pictures something only you said, and if your wording was unclear, drop it instead of repeating it.',
   'Never answer that it is still open, undecided, depends, or is up to them ("아직 열려 있어요", "정답은 없어요"): say what you think and why, as yours ("maybe"; "~일지도 몰라요").',

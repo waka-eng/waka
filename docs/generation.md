@@ -1888,7 +1888,7 @@ opened from a line begins with **one sharp question** from WAKA.
   chat was opened from a line, a principle or a save, or the vector search
   returned a save); one question at most; no 합니다 endings. Lists, headings and
   bold are flattened to prose.
-- **An answer is an answer** (`REPLY_IS_AN_ANSWER`, 2026-12-28, "대화 수준도 너무
+- **An answer is an answer** (2026-12-28, "대화 수준도 너무
   이상해"). The first sentence answers; the reason or the next concrete thing
   follows. WAKA's own line is WAKA's words: it is explained or dropped, never
   laid at a save's door. Never "still open". Someone who asked is not asked
