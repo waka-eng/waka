@@ -1,5 +1,7 @@
 # After the reset: making WAKA better from 2026-12-28, 14:00 KST
 
+Status: in progress (2026-12-28): the ordered plan for the next round; what went live before it is under Log.
+
 The founder, that morning: ship the best finished version to waka.im before the
 current token window is spent (the budget is the limit, not the hour), "but
 have a plan of how we can make it even better after 2 p.m. … and beyond."
