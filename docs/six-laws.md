@@ -2706,7 +2706,10 @@ principle was clear it offered nothing. Both now offer the next save
 `test/principles-ground.test.tsx`.
 **Where else:** the bubble after a save, home's fixed invitations, the lines
 about saves that connect to nothing, the question under a new photo, the
-arriving share, the review card's reader, the empty chats and saves lists.
+arriving share, the review card's reader.
+
+The empty saves list and the empty chats list said only that nothing was
+there. Each now has its one step (2026-12-28): save one, start a chat.
 
 ## How to use this
 
