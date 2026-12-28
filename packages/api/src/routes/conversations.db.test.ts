@@ -211,13 +211,14 @@ it('carries a picked inspiration from create, switches it mid-thread, clears it 
   expect((await f.send('',{id:f.id,inspirationId:first})).status).toBe(200);
   expect((await read()).initialInspiration).toEqual({id:first,text:'A ferry timetable I keep meaning to use.'});
   // An address is nobody's words: a save that is only a link is called what the
-  // link calls itself (2026-12-28), and one with a word beside it is as written.
+  // link calls itself (2026-12-28), and one with words beside it is called those
+  // words; what they wrote is sent as it is stored.
   const film=await keep(f.profileId,'https://page.example/film'),beside=await keep(f.profileId,'https://page.example/film for Mina');
   for(const id of [film,beside])await t.sql`INSERT INTO attachments(profile_id,inspiration_id,type,url,title) VALUES(${f.profileId},${id},'link','https://page.example/film','The scene a director cut')`;
   await patch(f.id,{inspirationId:film});
   expect((await read()).initialInspiration).toEqual({id:film,text:'https://page.example/film',called:'The scene a director cut'});
   await patch(f.id,{inspirationId:beside});
-  expect((await read()).initialInspiration).toEqual({id:beside,text:'https://page.example/film for Mina'});
+  expect((await read()).initialInspiration).toEqual({id:beside,text:'https://page.example/film for Mina',called:'for Mina'});
   expect((await patch(f.id,{inspirationId:second})).status).toBe(200);
   expect((await read()).initialInspiration.text).toBe('x'.repeat(120));
   // The rail moving is not a message. Every concurrent writer compares against
