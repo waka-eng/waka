@@ -4,9 +4,11 @@
  * board "A hunch").
  *
  * Before a reading exists the creature's main bubble guesses and asks "Am I
- * close?". Not quite asks "What's closer?", the answer is typed in the home
+ * close?". REPLACED 2026-12-28: it asked for a "Yes" and gave nothing back. At
+ * its foot is the person's next question, as under a line of the reading; Not
+ * quite is a row of the ⋯. Not quite asks "What's closer?", the answer is typed in the home
  * bar, the old line stands struck through while it rethinks, and the new
- * hunch takes its place. Yes thanks the person and asks for the reading.
+ * hunch takes its place.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): through `helpers/render-home`,
  * `lib/data` (two saves and no reading yet), `lib/api` (the verbs a mounted
@@ -25,7 +27,7 @@ const FACTS = vi.hoisted(() => ({ inspirations: [
   { id: 'river', text: 'Walked home the long way to hear the river.', daysAgo: 1 },
   { id: 'quit', text: 'I want to quit my job and build something of my own.', daysAgo: 2 },
 ] }));
-const HUNCH = vi.hoisted(() => ({ now: { id: 'h1', body: 'Two of your saves are about leaving somewhere. Am I close?', inspirationIds: ['river', 'quit'], status: 'pending' as const } as { id: string; body: string; inspirationIds: string[]; status: 'pending' } | null }));
+const HUNCH = vi.hoisted(() => ({ now: { id: 'h1', body: 'Two of your saves are about leaving somewhere. Am I close?', inspirationIds: ['river', 'quit'], status: 'pending' as const } as { id: string; body: string; inspirationIds: string[]; status: 'pending'; asks?: string[] } | null }));
 vi.mock('../src/lib/data', async (original) => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS) }));
 vi.mock('../src/lib/api', async (original) => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),
   fetchHunch: vi.fn(async () => HUNCH.now),
@@ -50,13 +52,15 @@ beforeEach(() => {
 afterEach(() => { world?.unmount(); world = undefined; vi.useRealTimers(); });
 async function settle(ms = 100) { for (let turn = 0; turn < 8; turn += 1) { await world!.step(100); await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); } }
 const bubble = () => world!.container.querySelector('.jar-char-bubble')?.textContent ?? '';
+const row_ = (label: string) => [...world!.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble .waka-add-row')].find(b => b.textContent === label);
+const more = async () => { await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble-more')!.click()); await settle(); };
 const act_ = (label: string) => [...world!.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble-act')].find(b => b.textContent === label);
 
 it('says the hunch before any reading, and Not quite takes the answer in the bar, then shows the new hunch', async () => {
   world = await mountWorld(FACTS); await settle();
   expect(bubble()).toContain('Two of your saves are about leaving somewhere. Am I close?');
-  expect(act_('Yes') && act_('Not quite'), 'the hunch has no Yes and Not quite').toBeTruthy();
-  await act(async () => act_('Not quite')!.click()); await settle();
+  expect(act_('Yes') ?? act_('Not quite'), 'the guess still asks to be marked').toBeUndefined();
+  await more(); await act(async () => row_('Not quite')!.click()); await settle();
   expect(bubble()).toContain('What’s closer?');
   const field = world.container.querySelector<HTMLInputElement>('.waka-home-bar-answer-field');
   expect(field, 'the bar did not become the answer box').not.toBeNull();
@@ -82,30 +86,25 @@ it('says the hunch before any reading, and Not quite takes the answer in the bar
    decide this is too noisy"): this pinned the one or two saves standing
    under the guess at rest. The guess stands alone, as the top of mind does
    (Law 7), and a press on it opens the saves it rests on in place. */
-it('marks the hunch as an early guess that stands alone, and a press on it opens the saves it rests on', async () => {
+it('marks the hunch as an early guess that stands alone, and the ⋯ opens the saves it rests on', async () => {
   world = await mountWorld(FACTS, { routerTools: <Where /> }); await settle();
   const said = world.container.querySelector('.jar-char-bubble .jar-char-bubble-body')!;
   expect(said.querySelector('.jar-char-bubble-of')?.textContent).toBe('An early guess');
-  /* label, sentence, answers: in that order, and nothing else */
-  expect([...said.children].map(child => child.className.split(' ')[0])).toEqual(['jar-char-bubble-of', 'jar-char-bubble-reading', 'jar-char-bubble-acts']);
-  const guess = said.querySelector<HTMLElement>('.jar-char-bubble-reading')!;
-  expect(said.querySelector('.jar-char-bubble-more')?.getAttribute('aria-expanded')).toBe('false'); /* the ⋯ at the foot is the control (2026-12-28) */
-  await act(async () => guess.click());
-  const cards = [...said.querySelectorAll<HTMLButtonElement>('.waka-line-save')];
+  expect(said.querySelectorAll('.waka-line-save')).toHaveLength(0);
+  await more(); await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble .waka-add-row')!.click()); await settle();
+  const cards = [...world.container.querySelectorAll<HTMLButtonElement>('.waka-line-save')];
   expect(cards.map(card => [card.dataset.groundSave, card.textContent])).toEqual([
     ['river', 'Walked home the long way to hear the river.'], ['quit', 'I want to quit my job and build something of my own.']]);
-  expect([...said.children].map(child => child.className.split(' ')[0])).toEqual(
-    ['jar-char-bubble-of', 'jar-char-bubble-reading', 'jar-char-bubble-acts', 'waka-line-saves']);
   await act(async () => cards[0]!.click()); await settle();
   const address = new URLSearchParams(location.search);
   expect([address.get('open'), address.get('note')]).toEqual(['saves', 'river']);
 });
 
-it('Yes thanks the person and answers the hunch', async () => {
-  world = await mountWorld(FACTS); await settle();
-  await act(async () => act_('Yes')!.click()); await settle();
-  expect(vi.mocked(answerHunch)).toHaveBeenCalledWith('h1', { answer: 'yes' }, { profile: VIEWER_ID });
-  expect(bubble()).toContain('Thanks. That helps.');
+it('leads on with their next question, and a press opens the chat on the guess with it said', async () => {
+  HUNCH.now = { ...HUNCH.now!, asks: ['Where was I trying to go?', 'What would staying look like?'] };
+  world = await mountWorld(FACTS, { routerTools: <Where /> }); await settle();
+  await act(async () => act_('Where was I trying to go?')!.click()); await settle();
+  expect(new URLSearchParams(location.search).get('chat') ?? location.pathname).toMatch(/new|conversations/);
 });
 
 /* CODE REVIEW, 2026-11-26: the first save asked once, before the job had

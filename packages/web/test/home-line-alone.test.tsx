@@ -145,11 +145,24 @@ it('an early guess stands alone under its label; a press opens the saves it name
   const body = world.container.querySelector('.jar-char-bubble .jar-char-bubble-body')!;
   expect(body.querySelector('.jar-char-bubble-reading')?.textContent).toBe('You seem to guard your evenings.');
   expect(tiles(), 'the early guess drew save tiles with no press').toEqual([]);
-  expect([...body.children].map(child => child.className.split(' ')[0])).toEqual(['jar-char-bubble-of', 'jar-char-bubble-reading', 'jar-char-bubble-acts']);
+  expect([...body.children].map(child => child.className.split(' ')[0])).toEqual(['jar-char-bubble-of', 'waka-reading-preview', 'jar-char-bubble-acts']);
   await act(async () => body.querySelector<HTMLElement>('.jar-char-bubble-reading')!.click());
   expect([...body.querySelectorAll<HTMLElement>('.waka-line-save')].map(card => card.dataset.groundSave)).toEqual(['six', 'founders']);
   await act(async () => body.querySelector<HTMLElement>('.jar-char-bubble-reading')!.click());
   expect(tiles()).toEqual([]);
+});
+
+/* THE EARLY GUESS LEADS ON (2026-12-28): its question opens the chat on the
+   guess and both its saves, already asked; a chat that stands is gone on with. */
+it('an early guess offers their next question, and the chat opens on the guess with its saves', async () => {
+  STATE.reading = false;
+  STATE.hunch = { id: 'h1', body: 'You seem to guard your evenings.', inspirationIds: ['six', 'founders'], status: 'pending', asks: ['What are the evenings for?', 'Who gets the mornings?'], chatId: null };
+  world = await mountWorld(FACTS); await settle();
+  const act_ = [...world.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble .jar-char-bubble-act')];
+  expect(act_.map(button => button.textContent)).toEqual(['What are the evenings for?']);
+  await act(async () => act_[0]!.click()); await settle(3);
+  expect(STATE.opener).toMatchObject({ ask: 'You seem to guard your evenings.', say: 'What are the evenings for?', asks: ['What are the evenings for?', 'Who gets the mornings?'],
+    selection: { text: 'You seem to guard your evenings.', source: { kind: 'inspiration', id: 'six', hunch: 'h1' } }, sources: [{ id: 'six' }, { id: 'founders' }] });
 });
 
 /* Every line home can say goes through one of these places in the page.
@@ -166,10 +179,12 @@ it('nowhere on home are save tiles drawn under a line without a press, except ri
      person entered by a press and answers by its saves. It is named here
      so a third use has to be argued for. */
   const drawn = [...home.matchAll(/(\{[^{}<]*\? )?<(?:Ground|Line)Saves saves=\{(\w+)\}/g)].map(match => [match[2], (match[1] ?? '').trim()]);
-  expect(drawn).toEqual([['claimGrounds', ''], ['hunchGrounds', '{hunchSaves.open ?'], ['ownPrincipleSaves', '{principleOpens.open ?']]);
+  expect(drawn).toEqual([['claimGrounds', ''], ['ownPrincipleSaves', '{principleOpens.open ?']]);
   expect(home).toMatch(/<ClaimSlip[\s\S]*?<GroundSaves saves=\{claimGrounds\}[\s\S]*?<\/ClaimSlip>/);
   expect(uses(reading, 'GroundSaves')).toEqual([]);
   expect(uses(reading, 'LineSaves')).toEqual(['{hasSaves && open ?']);
+  /* the early guess is drawn by the same component as the reading (2026-12-28) */
+  expect(home).toMatch(/<ReadingBubbleText key="hunch"[^>]*grounds=\{hunchGrounds\}/);
   /* the pair after a save: only while that save's reaction stands */
   expect(uses(home, 'LinkedSave')).toEqual(['{keptLink ?']);
   expect(uses(home, 'LookingSaves').length).toBe(1);
