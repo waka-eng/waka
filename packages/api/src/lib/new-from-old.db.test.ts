@@ -17,6 +17,7 @@ import { getDb } from './db.js';
 import type { AuthEnv } from './middleware.js';
 import type { ModelProvider, TopOfMindJudgeInput, TopOfMindSynthesisInput } from './model-provider.js';
 import { askForNewFromOld, newFromOldAvailable } from './new-from-old.js';
+import { createFeedbackForProfile } from '../routes/feedback.js';
 import { enqueueTopOfMindRefresh, processBackgroundJob } from './queue.js';
 import { refreshTopOfMindForProfile } from './top-of-mind-synthesis.js';
 
@@ -114,6 +115,25 @@ it('asks no model within a day of the last one, when closeness is unknown, or ov
   expect(await write(who, 'all_read', new Date(start.getTime() + 2 * DAY), new Map())).toMatchObject({ status: 'kept', calls: 0 });
   await t.sql`UPDATE top_of_mind_entries SET pinned_at=now() WHERE top_of_mind_id=${await readingId(who)}`;
   expect(await write(who, 'all_read', new Date(start.getTime() + 2 * DAY))).toMatchObject({ status: 'kept', calls: 0 });
+});
+
+/* A no and a new thought from old ones meet here: a writer with nothing but the refused line is an answer, not a
+   fault. Thrown, it was tried twice more and left a failed job. */
+it('ends as no change when all the writer has is a line they said no to', async () => {
+  const who = await person(), other = await person();
+  await write(who, 'manual', start); await write(other, 'manual', start);
+  const said = await lead(who), [row] = await t.sql`SELECT e.id FROM top_of_mind_entries e JOIN top_of_minds a ON a.id=e.top_of_mind_id WHERE a.profile_id=${who.profileId} AND e.body=${said}`;
+  await createFeedbackForProfile(t.db as never, { profileId: who.profileId, targetType: 'top_of_mind_entry', targetId: row!.id as string, value: 'not_true' });
+  const provider = writer(who), quiet = vi.spyOn(console, 'info').mockImplementation(() => {}), warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  provider.synthesizeTopOfMind.mockImplementation(async (input: TopOfMindSynthesisInput) => ({ entries: [{ type: 'pattern' as const, body: said, citedSignalIds: [input.signals[0]!.id] }] }));
+  const now = new Date(start.getTime() + 2 * DAY);
+  const done = await refreshTopOfMindForProfile({ profileId: who.profileId, reason: 'all_read' }, { db: t.db as never, modelProvider: provider as unknown as ModelProvider, now, distantGroups: false,
+    collisionVectors: (async (_db: unknown, _id: string, _policy: unknown, ids: readonly string[]) => new Map(ids.flatMap(id => who.vectors.has(id) ? [[id, who.vectors.get(id)!] as const] : []))) as never });
+  quiet.mockRestore(); warn.mockRestore();
+  expect(done.status).not.toBe('failed');
+  expect(provider.synthesizeTopOfMind.mock.calls.length, 'the refused line was not what it was given').toBeGreaterThan(0);
+  expect((await t.sql`SELECT reason FROM top_of_minds WHERE profile_id=${who.profileId} ORDER BY version DESC LIMIT 1`)[0]!.reason).toBe('no_change');
+  expect(await lead(other)).toBeTruthy();
 });
 
 it('is off unless the setting is exactly 1: no flag on the reading, no way to ask, no work', async () => {

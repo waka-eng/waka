@@ -283,8 +283,8 @@ it.each(['partial', 'all'] as const)('excludes dismissed proposals before compar
     .map(body => ({ type: 'pattern', body, citedSignalIds: signalIds })) });
   const reviewed = vi.fn((input: TopOfMindReviewInput) => approveReadingReview(input, false));
   review = reviewed;
-  if (mode === 'partial') expect((await refresh()).reason).toBe('no_change');
-  else await expect(refresh()).rejects.toThrow(/publication checks/);
+  /* A writer with only the dismissed line to offer has nothing better: the run ends, it does not fail (2026-12-28). */
+  expect((await refresh()).reason).toBe('no_change');
   expect(reviewed.mock.calls[0]![0].entries.map(row => row.body)).toEqual(mode === 'partial' ? [paraphrase, fresh] : [fresh]);
   expect((await stored()).map(row => row.body)).toEqual([fresh]);
 });

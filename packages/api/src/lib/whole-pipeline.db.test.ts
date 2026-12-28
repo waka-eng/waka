@@ -16,7 +16,9 @@
  *   c  a save that links back         the link served; the promise kept once
  *   d  a top of mind refresh          a lead from a chosen pair; its saves
  *                                     stored and served; each save's word
- *   e  "not quite", and a dismissal   the weights move; the writer reads the
+ *   e  "not quite", and a dismissal   nothing better came: their words stand
+ *                                     over the old line; then something closer
+ *                                     from the same saves; the weights move; the writer reads the
  *                                     before/after and the never-again; the
  *                                     dismissal asks for the next line now,
  *                                     and a paraphrase of it is refused
@@ -107,6 +109,8 @@ interface Persona {
   /** The beacon save drawn with the first one in it. */
   drawn: { own: string; earlier: string; here: string; there: string; sentence: string; question: string };
   correction: string;
+  /** What a writer that listened says from the same two saves. */
+  closerLine: string;
   /** The dismissed line, said again in other words. */
   paraphrase: (line: string) => string;
   principle: (a: string, b: string) => string;
@@ -144,7 +148,8 @@ const ENGLISH: Persona = {
   drawn: { own: "a beacon turning all night", earlier: "every ship logged by hand", here: "turned all night", there: "logs every ship by hand",
     sentence: "While the beacon turned, someone was writing the ships down.", question: "Who writes the ships down now?" },
   correction: "It is less the driftwood than who keeps the log.",
-  paraphrase: (line) => line.replace("turn up in", "show up in").replace("pulls one way", "tugs one way").replace("First it was", "At first it was").replace("belong to", "are part of"),
+  closerLine: "Waves stack the driftwood without counting, while a lighthouse keeper writes down every single ship.",
+  paraphrase: (line) => line.replace("turn up in", "show up in").replace("pulls one way", "tugs one way").replace("First it was", "At first it was").replace("belong to", "are part of").replace("writes down every single ship", "writes every single ship down").replace("turn up", "show up"),
   principle: (a, b) => `Keep the ${a} before the ${b}.`,
   signalWord: /^Keeps returning to (.+)\.$/u,
   edited: "Keep the log before the weather.",
@@ -179,7 +184,8 @@ const KOREAN: Persona = {
   drawn: { own: "밤새 도는 불빛", earlier: "배마다 손으로 적기", here: "밤새 돌았다", there: "배마다 손으로 적는다",
     sentence: "불빛이 도는 동안 누군가는 손으로 적고 있었네요.", question: "요즘 등대는 누가 지켜요?" },
   correction: "유목보다는 누가 기록을 남기느냐에 가까워요.",
-  paraphrase: (line) => line.replace("함께 나와요", "같이 나와요").replace("서로 당기는데", "서로 끌어당기는데").replace("처음엔", "처음에는").replace("한 줄로 이어져요", "한 줄로 묶여요"),
+  closerLine: "유목더미는 방파제 옆에 세지 않아도 쌓이는데, 등대지기는 지나가는 배마다 손으로 적어요.",
+  paraphrase: (line) => line.replace("함께 나와요", "같이 나와요").replace("서로 당기는데", "서로 끌어당기는데").replace("처음엔", "처음에는").replace("한 줄로 이어져요", "한 줄로 묶여요").replace("손으로 적어요", "손으로 적고 있어요"),
   principle: (a, b) => `${a}보다 ${b} 먼저 살핀다.`,
   signalWord: /^(.+) 쪽으로 자꾸 마음이 간다\.$/u,
   edited: "날씨보다 기록을 먼저 챙긴다.",
@@ -283,7 +289,7 @@ describe.each([ENGLISH, KOREAN])("the whole journey, $locale", (who) => {
 
     /* ── the model: the repo's fake, scripted where the journey needs it ── */
     const fake = createFakeModelProvider();
-    const script: { paraphrase: string | null } = { paraphrase: null };
+    const script: { paraphrase: string | null; only: string | null } = { paraphrase: null, only: null };
     const wordOf = (statement: string) => who.signalWord.exec(statement)?.[1] ?? statement;
     setDefaultModelProviderForTests(counted({ ...fake,
       /* A link back to the first save, offered when the new save is one of the two close ones. */
@@ -333,7 +339,10 @@ describe.each([ENGLISH, KOREAN])("the whole journey, $locale", (who) => {
         return { kind: "reply" as const, answer: who.reply.answer, followUpQuestion: null, citations: at >= 0 ? [{ sourceNumber: at + 1, quote: who.reply.quote }] : [] };
       },
       /* While a paraphrase is scripted, the writer's first tries say the refused line again. */
-      synthesizeTopOfMind: async (input) => script.paraphrase && !input.revision
+      synthesizeTopOfMind: async (input) => script.only
+        /* A writer with one thing to say, told why or not, from the saves it was given. */
+        ? { entries: [{ type: "pattern" as const, body: script.only, citedSignalIds: input.collision!.signalIds }] }
+        : script.paraphrase && !input.revision
         ? { entries: [{ type: "pattern" as const, body: script.paraphrase, citedSignalIds: input.signals.slice(0, 2).map((row) => row.id) }] }
         : fake.synthesizeTopOfMind(input),
     } as ModelProvider));
@@ -495,11 +504,36 @@ describe.each([ENGLISH, KOREAN])("the whole journey, $locale", (who) => {
     const asked = await leadFromItsPair("the lead they asked for");
 
     /* ═══ e. "NOT QUITE", THEN A LINE DISMISSED ═══════════════════════ */
-    await step("not_quite", "not quite, in their own words", async () => {
-      expect((await ask("/api/feedback", "POST", { targetType: "top_of_mind_entry", targetId: asked.id, value: "partly", correctionText: who.correction })).status).toBe(201);
-    });
+    const notQuite = (entry: Json) => ask("/api/feedback", "POST", { targetType: "top_of_mind_entry", targetId: entry.id, value: "partly", correctionText: who.correction });
+    /* THE FIRST ENDING: NOTHING BETTER CAME. The writer goes back to the same
+       two saves and can only say the line again, as it was and then nearly so.
+       Both are refused, no job fails, and home says their words over it. */
+    const liveBodies = async () => (await liveEntries()).map((entry) => entry.body as string);
+    const saidNow = await liveBodies();
+    for (const said of [asked.body as string, who.paraphrase(asked.body)]) {
+      expect(paraphrasesRefusedLine(said, [asked.body])).toBe(true);
+      const standing = (await lead())!;
+      script.only = said;
+      await step("not_quite", "not quite, with a writer that has nothing better", async () => { expect((await notQuite(standing)).status).toBe(201); });
+      script.only = null;
+      expect(assessment()).toMatchObject({ acceptedEntries: 0, canPublish: true, leadPair: { status: "chosen", back: true, saveIds: asked.groundSaves.map((row: Json) => row.inspirationId) } });
+      expect(assessment().rejected.checks_refused_line).toBeGreaterThan(0);
+      readingWithinItsLimit("the reading with nothing better");
+      const over = (await lead())!;
+      expect(over, "their words do not stand over the line they put right").toMatchObject({ body: asked.body, closer: who.correction });
+      /* Nothing new is said, in its place or under it. */
+      expect(await liveBodies(), "a line was written that home was not saying before").toEqual(saidNow);
+    }
+    /* THE SECOND ENDING: SOMETHING CLOSER. They say it again, and the writer listens. */
+    script.only = who.closerLine;
+    const putRight = (await lead())!;
+    await step("not_quite", "not quite, in their own words", async () => { expect((await notQuite(putRight)).status).toBe(201); });
+    script.only = null;
     const corrected = await leadFromItsPair("the lead after not quite");
+    expect(corrected.body).toBe(who.closerLine);
     expect(corrected.body).not.toBe(asked.body);
+    expect(corrected.closer, "their words stand over a line they have not answered").toBeUndefined();
+    expect([...corrected.groundSaves.map((row: Json) => row.inspirationId)].sort()).toEqual([...asked.groundSaves.map((row: Json) => row.inspirationId)].sort());
     expect(assessment().answers).toMatchObject({ corrections: 1, refused: 0 });
     {
       /* The writer was shown the pair: what it wrote, and what they answered. */

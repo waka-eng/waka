@@ -40,3 +40,14 @@ it('does not attach actions to newer wording and ignores a late response after u
   await act(async()=>root.render(<ReadingDetails text="A reading" locale="en-US" actions={actions} onClose={()=>{}}/>));
   expect(host.textContent).toContain('changed');expect(host.querySelector('textarea')).toBeNull();expect(button('Edit')).toBeUndefined();
 });
+/* THE LINE THEY PUT RIGHT (2026-12-29): home says their words, the reading still holds
+   its own, and Edit on it said the reading had changed. */
+it('opens a line they put right on their own words, and rewrites that line',async()=>{
+  api.read.mockResolvedValue({entries:[{id:'other',body:'Another line',dismissed:false,citedSignals:[]},{id:'entry',body:'A reading',closer:'What I said is closer',dismissed:false,citedSignals:[]}]});
+  await act(async()=>root.render(<ReadingDetails text="What I said is closer" locale="en-US" actions={actions} onClose={()=>{}}/>));
+  const area=host.querySelector('textarea');
+  expect(area?.value,host.textContent??'').toBe('What I said is closer');
+  await act(async()=>{Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(area,'Closer still');area!.dispatchEvent(new Event('input',{bubbles:true}));});
+  await act(async()=>button('Save').click());
+  expect(api.edit).toHaveBeenCalledWith('entry',{body:'Closer still'},{profile:'agent'});
+});

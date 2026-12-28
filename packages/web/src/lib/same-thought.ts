@@ -96,3 +96,32 @@ function rewords(line: string, ask: string): boolean {
 
 /** The first of their next questions that is not the line over it said again. */
 export const askBeyond = (line: string, asks: readonly string[] | null | undefined): string | null => asks?.find(ask => !rewords(line, ask)) ?? null;
+
+/** One wording, however it was spaced, cased or closed. */
+export const answerLineKey = (body: string) => body.normalize('NFKC').toLowerCase().trim().replace(/\s+/gu, ' ').replace(/[.!?。！？]+$/u, '');
+
+/* A pattern is written "찾고 있다" and home says "찾고 있어요". `hangulVerbForm` knows only the spoken
+   one, so the plain one counted as a thing the other line did not have. */
+const PLAIN_VERB = /^(?:있|했|하|해|한|되|됐|된|같|좋|많|없|싶|찾|봤|본|갔|간|왔|온)(?:는|었|았|였)?다$/u;
+const things = (text: string) => [...new Set(readingWords(text))].filter(word => !PLAIN_VERB.test(word));
+
+/** Fewer concrete words than this are too few to compare two sentences by. */
+export const SAME_SENTENCE_MIN_WORDS = 3;
+
+const DENIES = /\b(?:not|never|no|nor|cannot)\b|n['’]t\b|않|못|안 /u;
+/**
+ * THE SAME SENTENCE, pure: the same wording, or every concrete word of each
+ * in the other. A pattern is written "가까워진다" and home says "가까워져요":
+ * that is one sentence and not a resemblance. A line that adds a word of its
+ * own, or denies what the other says, is another one. Strict on purpose: it
+ * takes a standing line off home, where the answer gate only refuses a new one.
+ */
+export function isTheSameSentence(text: string, lines: readonly string[]): boolean {
+  const key = answerLineKey(text), words = things(text);
+  return lines.some(line => {
+    if (answerLineKey(line) === key) return true;
+    const own = things(line), within = (a: string[], b: string[]) => a.every(word => b.some(other => sameStem(word, other)));
+    return Math.min(words.length, own.length) >= SAME_SENTENCE_MIN_WORDS && within(words, own) && within(own, words)
+      && DENIES.test(text.toLowerCase()) === DENIES.test(line.toLowerCase());
+  });
+}

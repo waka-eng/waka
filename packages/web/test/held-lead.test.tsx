@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import type { Entry } from '../src/lib/data';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { homeLines } from '../src/lib/home-lines';
-import { readBefore, useLineRead } from '../src/lib/lines-read';
+import { keepRead, readBefore, useLineRead } from '../src/lib/lines-read';
 import { LEAD_AWAY_MS, LEAD_GLOW_MS, LEAD_OWN_MOVE_MS, LEAD_RETURN_MS, lineMark, useHeldReading, useLeadGlow } from '../src/lib/held-lead';
 
 type Line = { id: string; body: string };
@@ -207,6 +207,24 @@ it('an unread line of the reading comes before anything from beyond it, and a pa
   expect(behind.map(row => row.body), 'the line it took the place of is gone').toEqual([OLD.body, asks.body]);
   /* the same thing in the words of the pattern is not another thing to say */
   expect(homeLines(reading([{ ...OLD, also: [{ entryId: 'x3', text: OLD.body }] }]), of).first?.id).toBe(OLD.id);
+});
+/* WHAT THEY PUT RIGHT AND A LINE NOT READ YET, ON ONE DAY (2026-12-29): their words stand that day, over a pattern
+   and an earlier line nobody has said anything of. They wrote them, so the next day is not the day to read them. */
+it('their own words stand on the day they were said, and the unread line has the next one', async () => {
+  const words = 'I mind who is there more than the room.', right = { entryId: 'x0', text: words, old: 'You want a small room.' };
+  const asks = { id: 'q', body: 'What if you sang to four people first?', states: { signalId: 's', text: 'I feel most at home in a room with few people.' } };
+  const open = async (entries: Entry[]) => { await act(async () => root.render(null)); await act(async () => root.render(<Reader entries={entries} />)); return line().textContent; };
+  for (const entries of [reading([{ ...OLD, also: [right, ...ALSO] }, asks]), reading([{ ...asks, states: right, also: ALSO }])]) {
+    localStorage.clear();
+    /* the first line was read the day before; they put another right, and leave at once */
+    vi.setSystemTime(new Date(2026, 5, 1, 8)); keepRead('profile-1', OLD.body);
+    vi.setSystemTime(new Date(2026, 5, 2, 8)); keepRead('profile-1', words);
+    expect(await open(entries), 'another line took the place of their words').toBe(words);
+    expect(homeLines(entries, readBefore('profile-1', '2026-06-02')).first?.old).toBe(right.old);
+    vi.setSystemTime(new Date(2026, 5, 3, 8));
+    expect([ALSO[0]!.text, asks.states.text], 'their own words were news to them').toContain(await open(entries));
+  }
+  expect(homeLines(reading([{ ...asks, states: right, also: ALSO }]), readBefore('profile-1', '2026-06-03')).allRead, 'their own words kept the reading unread').toBe(true);
 });
 it('reads the days kept by the version before this one', async () => {
   localStorage.setItem('waka:lines-read:profile-1', JSON.stringify([[lineMark(OLD.body), '2026-05-20']]));

@@ -1434,9 +1434,10 @@ async function findLeadCollision(db: WakaTx, profileId: string, selection: Selec
   try {
     return await db.transaction(async savepoint => {
       const tx = savepoint as unknown as WakaTx;
-      /* A line that kept no saves of its own goes back to the ones home showed under it. */
+      /* A line that kept no saves of its own, and a pattern said in its place, goes back to the ones home
+         showed under it, those of them this reading can be written from. */
       const goBackTo = !goBack || goBack.saveIds.length >= 2 ? goBack?.saveIds ?? []
-        : ((await loadGroundSaves(tx, profileId, [{ id: 'corrected', signalIds: [...goBack.signalIds], storedSaveIds: null }])).get('corrected') ?? []).map(row => row.inspirationId);
+        : ((await loadGroundSaves(tx, profileId, [{ id: 'corrected', signalIds: [...goBack.signalIds], storedSaveIds: null }])).get('corrected') ?? []).map(row => row.inspirationId).filter(id => covered.has(id));
       const [vectors, recent] = await Promise.all([readVectors(tx, profileId, policy, [...covered.keys()]), loadRecentLeads(tx, profileId, leads)]);
       const choice = chooseCollision([...covered].map(([id, signalIds]) => ({ id, signalIds, savedAt: quality.materials!.get(id)!.createdAt,
         vector: vectors.get(id) ?? null, texts: quality.sourceTexts.get(id) ?? [],
@@ -1993,7 +1994,8 @@ export async function refreshTopOfMindForProfile(
     /* One block carries what was said and what they answered: the lines
        shown there are not repeated among the general verdicts. */
     ...(answers.corrections.length || answers.refused.length ? { answers: { corrections: answers.corrections, refused: answers.refused.slice(0, ANSWER_PROMPT_LINES) } } : {}),
-    recentFeedback: (await loadRecentFeedback(db, input.profileId)).filter(item => item.target !== 'entry' || !answeredKeys.has(answerLineKey(item.about)))
+    recentFeedback: (await loadRecentFeedback(db, input.profileId))
+      .filter(item => item.target !== 'entry' && !item.correction || !answeredKeys.has(answerLineKey(item.about)))
       .map(item => item.correction && item.correction.length > ANSWER_LINE_CHARS ? { ...item, correction: `${item.correction.slice(0, ANSWER_LINE_CHARS - 1)}…` } : item),
     provisional,
     profileId: input.profileId,
@@ -2132,8 +2134,12 @@ export async function refreshTopOfMindForProfile(
   }
   /* Nothing good enough came of the saves under a line they put right. That is
      an answer and not a fault, so it is not run again: a version is written,
-     and home crosses the line out and says their words (`theirWordsFor`). */
-  if (chosenPair?.back && generationFailure instanceof TopOfMindPublicationError) { generationFailure = null; generated = generated.filter(keptWording); modelSaidNoChange = true; }
+     and home crosses the line out and says their words (`theirWordsFor`).
+     So it is whenever this run's writer said again what they refused or put
+     right, and its one retry did no better (2026-12-28): thrown, it ran twice
+     more on the same rows and left a failed job behind a dismissed line. */
+  const saidAnswered = Boolean(rejected.checks_refused_line || rejected.checks_their_words || rejected.checks_human_choice);
+  if ((chosenPair?.back || saidAnswered) && generationFailure instanceof TopOfMindPublicationError) { generationFailure = null; generated = generated.filter(keptWording); modelSaidNoChange = true; }
   // Still nothing after the retry: the current reading stands unchanged.
   if (generationFailure === null && emptyReply) modelSaidNoChange = true;
   // A held lead the reviewer no longer finds supported is let go, like any standing line.

@@ -41,6 +41,9 @@ export function readBefore(scope: string, day: string): (body: string) => string
   return body => { const mark = lineMark(body), on = read!.get(mark); return on ? `${on} ${led!.get(mark) ?? ''}` : null; };
 }
 
+/** What they wrote themselves is read as they write it (`Not quite`): it stands today, and is no news tomorrow. */
+export function keepRead(scope: string, body: string): void { keep(key(scope), lineMark(body), dayKey(Date.now())); }
+
 /** Keeps that this line was in front of them, once it has been for a moment; `first`: as the first line. */
 export function useLineRead(scope: string | null, body: string | null, first = false): void {
   useEffect(() => {

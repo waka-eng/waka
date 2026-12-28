@@ -904,7 +904,12 @@ carries instead (`earlier-statement.ts`) the newest line of an earlier reading t
 holds: it states, in the same language; what it cites is current and each save it was
 written from is there, in memory and unedited since; it was not taken away or answered no or
 "not quite"; it is not a hidden line, nor a repeat of one standing; and it was last said
-within `EARLIER_DAYS` (30). Failing that, the first principle they said yes to. No call is made for it, and `nothing-stated`'s one-day wait before asking
+within `EARLIER_DAYS` (30). Failing that, the first principle they said yes to. Before all
+of these comes what they put right there (`putRight`): when they answered such a pattern or
+earlier line "Not quite" with their own words, `states` carries those words, with the
+sentence they answered in `old`, and home says one over the other crossed out. They stand
+until a line that states was written, since, from one of the same saves; or a later answer
+to the same sentence; or 30 days (`ANSWER_WINDOW_DAYS`). No call is made for it, and `nothing-stated`'s one-day wait before asking
 the writer again is unchanged.
 
 **And when what it states was read on an earlier day (2026-12-29).** A reading with nothing
@@ -912,10 +917,14 @@ new under it stands for weeks, and home said its one sentence on every day of th
 read now always carries, on its first line, `also`: up to eight such lines of earlier
 readings (newest first, each with its own saves) and up to three principles they said yes
 to, no two saying the same thing, by the same rules as above; none beside a line they
-pinned. Which lines were read, on which day, is kept on the device alone
+pinned. Before those, when the reading states, comes what they put right (`putRight` above, with
+its `old`): their words are not lost because the line they answered stood there on its turn. None
+of the others is a sentence they refused, crossed out or said is closer, whatever its ending
+(`isTheSameSentence`). Which lines were read, on which day, is kept on the device alone
 (`web/src/lib/lines-read.ts`), and home chooses there (`home-lines.ts`): a pinned line; else
-a line not read before today, in the order reading, pattern under a question, earlier line,
-principle; else the one read longest ago, and of those the one that stood first longest ago.
+a line not read before today, in the order reading, what they put right, pattern under a question,
+earlier line, principle (their own words count as read on the day they wrote them, so they stand
+that day and are not what the next one opens on); else the one read longest ago, and of those the one that stood first longest ago.
 What is read today changes nothing until tomorrow, so the first line is one line all day.
 
 **A new thought from old inspirations (2026-12-29). OFF unless `WAKA_NEW_FROM_OLD=1`.**
@@ -1669,9 +1678,9 @@ the steering for that run, never the reading (savepoint; only the error's
 name is logged).
 
 1. **Selection (code, no model).** A signal cited by a refused line, and by
-   no accepted or corrected line, scores `SELECTION_REFUSED_LINE_MULTIPLIER`
+   no accepted line and none put right since that no, scores `SELECTION_REFUSED_LINE_MULTIPLIER`
    (0.7) of itself. A save in the stored pair of a refused line
-   (`ground_save_ids`), and of no accepted or corrected one, costs its pair
+   (`ground_save_ids`), and of no accepted one or one put right since, costs its pair
    `COLLISION_REFUSED_SAVE_WEIGHT` (0.5) each. Nothing is excluded: the
    person refused a sentence, and the save may still be the one that
    matters. A line written before pairs were stored has no stored saves, so
@@ -1694,7 +1703,9 @@ name is logged).
    wording, or at least `REFUSED_PARAPHRASE_MIN_SHARED` (3) shared concrete
    words covering `REFUSED_PARAPHRASE_MIN_OVERLAP` (0.7) of the shorter of
    the two. A match is refused with the code `refused_line`, and the one
-   existing retry is told why. A line in another script than the refused
+   existing retry is told why. When that retry does no better the run ends
+   as "nothing better came": nothing is published, what stands (or the
+   dismissed line's silence) stays, and no job fails or runs again. A line in another script than the refused
    one shares no words and passes: that case is left to the instruction.
    Words already published are refused only when they are the refused line
    itself, so the gate never empties a standing reading over a resemblance.
@@ -1755,7 +1766,11 @@ name is logged).
    job is not run again. `GET /api/top-of-mind` sends `closer` beside such
    a line (`theirWordsFor`), and home says those words with the old line
    crossed out. The public page, chat, stored questions and drawings leave
-   the old line out.
+   the old line out. **A pattern said in the first line's place is a line
+   here too** (2026-12-29): `loadPersonAnswers` reads its "Not quite" with
+   the others, so it is one of the corrections the writer is shown and is
+   gone back to once, to the saves home showed under it. It was one verdict
+   among up to 20, and nothing went back.
 7. **What a yes to a principle leads to** (first-week audit, 2026-12-28).
    After the second answer the same bubble says one more thing, with no
    model call. First, one of their own inspirations that went another way

@@ -17,6 +17,7 @@
  * `components/ConversationPanel`, a stand-in that records what home hands the
  * chat. The page, the bar and the bubble are the shipped ones.
  */
+import { lineMark } from '../src/lib/line-mark';
 import { act } from 'react';
 import { useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
@@ -33,11 +34,11 @@ const FACTS = vi.hoisted(() => ({ inspirations: [
   { id: 'other', text: 'Something unrelated.', daysAgo: 30 },
 ] }));
 const SAVE = vi.hoisted(() => (id: string, preview: string) => ({ inspirationId: id, preview, quote: null, attachments: [], savedAt: '2026-12-20T10:00:00.000Z', lit: [], litFrom: null }));
-const STATE = vi.hoisted(() => ({ version: 1, lines: [] as Array<{ id: string; body: string; asks?: string[] }>, opener: null as unknown,
+const STATE = vi.hoisted(() => ({ version: 1, lines: [] as Array<{ id: string; body: string; asks?: string[]; old?: string }>, opener: null as unknown,
   device: { native: false, back: null as null | (() => void) } }));
 const reading = vi.hoisted(() => () => ({ id: 'reading', version: STATE.version, reason: 'initial', createdMs: Date.now(), lineReports: true,
   entries: STATE.lines.map((row, sortOrder) => ({ id: row.id, type: 'pattern', body: row.body, belief: null, prompt: null, locked: false, pinned: false, dismissed: false, sortOrder,
-    citedSignals: [], createdMs: Date.now(), asks: row.asks ?? [], groundSaves: [SAVE('six', 'I want evenings where nobody needs me after six'), SAVE('founders', 'The founders answered at 2am and I trusted them')] })) }));
+    citedSignals: [], createdMs: Date.now(), asks: row.asks ?? [], ...(row.old ? { old: row.old } : {}), groundSaves: [SAVE('six', 'I want evenings where nobody needs me after six'), SAVE('founders', 'The founders answered at 2am and I trusted them')] })) }));
 vi.mock('../src/lib/data', async (original) => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS),
   loadTopOfMindVersion: async () => reading(),
   loadTopOfMind: async () => reading() }));
@@ -106,6 +107,8 @@ it('keeps the page a line was opened on when another reading lands, and Not quit
   await type(field()!, 'It is the mornings.');
   await act(async () => world!.container.querySelector<HTMLFormElement>('.waka-home-bar-answer')!.requestSubmit());
   expect(vi.mocked(createFeedback)).toHaveBeenCalledWith({ targetType: 'top_of_mind_entry', targetId: 'a1', value: 'partly', correctionText: 'It is the mornings.' });
+  /* what they wrote themselves is not a line for tomorrow to open on as unread */
+  await settle(2); expect(localStorage.getItem(`waka:lines-read:${VIEWER_ID}`)).toContain(lineMark('It is the mornings.'));
 });
 
 it('a reading that lands leaves the first line and the dots as they stood, and the one being read', async () => {
@@ -153,6 +156,7 @@ it('an answer that does not go is given back in the field, and nothing says it i
   await act(async () => world!.container.querySelector<HTMLFormElement>('.waka-home-bar-answer')!.requestSubmit()); await settle(3);
   expect(field()?.value).toBe('It is the mornings.');
   expect(world!.container.querySelector('.waka-home-bar-notice')?.textContent).toContain('Couldn’t send');
+  expect(localStorage.getItem(`waka:lines-read:${VIEWER_ID}`) ?? '').not.toContain(lineMark('It is the mornings.'));
   expect(world!.container.querySelector('.jar-char-bubble')!.textContent).not.toContain('Rethinking');
   await act(async () => world!.container.querySelector<HTMLFormElement>('.waka-home-bar-answer')!.requestSubmit()); await settle(2);
   expect(vi.mocked(createFeedback)).toHaveBeenCalledTimes(2);
@@ -280,4 +284,15 @@ it('and on a chat already begun, once WAKA has gone on and the words are under i
   const chat = () => click([...world!.container.querySelectorAll('.waka-home-bar-round')].at(-1));
   await mount(); await chat(); expect(location.pathname).toBe(`/chat/${begun}`);
   world!.unmount(); dropConversationDrafts(scope, begun); await mount(); await go('/'); await chat(); expect(location.pathname).toBe('/chat/new');
+});
+/* The server opens no new chat on a line they put right (`conversation-readings`), and is sent words it does not hold. */
+it('home\'s chat does not open on a line they put right, nor on words left under it before', async () => {
+  const scope = { accountId: 'account-1', profileId: VIEWER_ID }, id = '55555555-5555-4555-8555-555555555555', RIGHT = { id, body: 'My evenings are for my sister.', old: 'You guard your evenings.', asks: ['Who gets the mornings?'] };
+  STATE.lines = [RIGHT, { ...SECOND, id: 'a2' }];
+  const chat = () => click([...world!.container.querySelectorAll('.waka-home-bar-round')].at(-1));
+  await mount(); await chat(); expect((STATE.opener as { ask: string }).ask).toBe(SECOND.body);
+  storeConversationDraft(scope, `new:opening:en-US:top_of_mind_entry:${id}:true::`, { id: crypto.randomUUID(), writer: crypto.randomUUID(), updatedAt: Date.now(), revision: 0, pending: false, content: 'Only once',
+    opening: { version: 1, locale: 'en-US', hash: 'a'.repeat(64), kind: 'source', source: { kind: 'top_of_mind_entry', id, hash: 'h' }, why: true, supports: [] } });
+  world!.unmount(); STATE.opener = null; await mount(); await chat();
+  expect((STATE.opener as { ask?: string } | null)?.ask).not.toBe(RIGHT.body);
 });

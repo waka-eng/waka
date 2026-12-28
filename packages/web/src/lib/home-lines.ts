@@ -10,6 +10,7 @@
  * of mind and then show the top of mind"). With only questions in the reading, a
  * question led, unnamed. Now the first line is, in this order:
  *   a line of the reading that states;
+ *   what they put right in this place, in their words (`earlier-statement`);
  *   the pattern one of its questions was written from (`stated-for`);
  *   the newest line of an earlier reading that still holds, then a principle they
  *   said yes to (both chosen by the server, `earlier-statement`);
@@ -44,7 +45,7 @@ function insteadOf(entry: Entry, bodies: readonly string[]): Entry | null {
 function said(entry: Entry, chosen: ApiStates): Entry | null {
   const id = chosen.signalId ?? chosen.entryId ?? chosen.principleId;
   if (!id || asksOrOffers(chosen.text)) return null;
-  return { ...entry, id, from: chosen.signalId ? 'signal' : chosen.entryId ? 'earlier' : 'principle', body: chosen.text, old: undefined, type: 'pattern', belief: null, prompt: null, states: null, also: undefined, locked: false, pinned: false,
+  return { ...entry, id, from: chosen.signalId ? 'signal' : chosen.entryId ? 'earlier' : 'principle', body: chosen.text, old: chosen.old, type: 'pattern', belief: null, prompt: null, states: null, also: undefined, locked: false, pinned: false,
     citedSignals: entry.citedSignals.filter(row => row.id === id), groundSaves: chosen.groundSaves, asks: [], chatId: null };
 }
 
@@ -59,7 +60,9 @@ export function homeLines(entries: readonly Entry[] | null, read?: (body: string
   if (!order.length) return { first: null, behind: [] };
   const bodies = order.map(row => row.body), stated = order.filter(row => !asksOrOffers(row.body)), says = stated.map(row => row.body);
   const instead = order.flatMap(row => insteadOf(row, bodies) ?? []).filter(row => !says.length || standsFirstOver(row.body, says));
-  const can = [...stated, ...instead, ...order.flatMap(row => (row.also ?? []).flatMap(one => said(row, one) ?? []))]
+  /* What they put right stands before a pattern and before an earlier line, which they have said nothing of. */
+  const also = order.flatMap(row => (row.also ?? []).flatMap(one => said(row, one) ?? [])), right = [...instead, ...also].filter(row => row.old);
+  const can = [...stated, ...right, ...instead, ...also]
     .filter((row, at, all) => all.findIndex(one => sameWords(one.body, row.body)) === at);
   const when = new Map(can.map(row => [row, read?.(row.body) ?? '']));
   const first: Entry = (stated[0]?.pinned ? stated[0] : [...can].sort((a, b) => when.get(a)! < when.get(b)! ? -1 : when.get(a)! > when.get(b)! ? 1 : 0)[0])
