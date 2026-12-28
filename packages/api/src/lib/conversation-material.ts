@@ -3,6 +3,7 @@ import {and,asc,desc,eq,inArray,isNull,sql} from 'drizzle-orm';
 import {attachments,inspirations,inspirationRevisions,reflections} from '../db/index.js';
 import type {getDb} from './db.js';
 import {correctedAttachment,effectiveAttachmentStatus,effectiveAttachmentText} from './attachment-material.js';
+import {leansOnEarlier} from './conversation-turn.js';
 import {attachmentSearchText} from './conversation-attachments.js';
 
 type Reader=Pick<ReturnType<typeof getDb>,'select'>;
@@ -23,7 +24,9 @@ export function conversationSearchQuery(history:ReadonlyArray<{role:string;conte
   const human=history.filter(row=>row.role==='user'&&row.content.trim().length>0),latest=human.at(-1)?.content??'';
   if(!latest)return attachmentSearchText(history.filter(row=>row.role==='user').at(-1)?.attachments??[]).trim().slice(0,1000);
   const isContinuation=(text:string)=>text.length<=120&&(/\b(that|it|those|this idea)\b/i.test(text)||/^(why|how so)[?!.\s]*$/i.test(text)||/(그거|그것|이거|그건|그럼|이것|그 생각|그 얘기)|^왜[?\s]*$/.test(text));
-  const prior=isContinuation(latest)?human.slice(0,-1).reverse().find(row=>!isContinuation(row.content)):undefined;
+  /* A nod or a bare no is about what came before it ("응" on its own finds nothing: goal item 4, 2026-12-28). */
+  const leans=(text:string)=>isContinuation(text)||leansOnEarlier(text);
+  const prior=leans(latest)?human.slice(0,-1).reverse().find(row=>!leans(row.content)):undefined;
   return (prior?`${latest}\n${prior.content.slice(0,600)}`:latest).slice(0,1000);
 }
 const STOP_WORDS=new Set(['the','and','for','this','that','what','which','about','with','have','does','how','can','could','would','should','please','your','you','mine','from','http','https','이','그','저','나','내','너','왜','뭐','좀','요즘','지금','그것','이것','은','는','을','를','의','에','도','과','와','더']);

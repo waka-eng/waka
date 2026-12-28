@@ -10,11 +10,12 @@ import type {getDb} from './db.js';
 import {CONVERSATION_LIMITS,conversationHash,conversationMemory,conversationRepliesEnabled,currentConversationReferences,currentConversationReferenceGroups,memoryProfiles,readPerspectiveContext,conversationPromptSources,type ConversationMemory} from './conversation-context.js';
 import {getDefaultModelProvider,type ConversationReplyInput} from './model-provider.js';
 import {conversationInputForReply,parseConversationReply,parseConversationOpener} from '../queue/gemini.js';
-import {REPLY_LIMITS,gateConversationOpener,judgeConversationReply,mendAtOnce,openerRepairLines,replyRepairLines,settleConversationReply} from './conversation-reply-gates.js';
+import {REPLY_LIMITS,gateConversationOpener,hardProblems,type ReplyProblem,judgeConversationReply,mendAtOnce,openerRepairLines,replyRepairLines,settleConversationReply} from './conversation-reply-gates.js';
+import {heavyTalk,leansOnEarlier,turnMove} from './conversation-turn.js';
 import {gateNextAsks} from './chat-opening-gates.js';
 import {readyAnswerFor} from './chat-openings.js';
 import {ECHO_MIN_AGE_DAYS,agoWords,echoCutoff} from './save-echoes.js';
-import {readConversationContext,type ConversationSource} from './conversation-context.js';
+import {readConversationContext,readUnsaidInspirations,type ConversationSource} from './conversation-context.js';
 import {ModelDidNotAnswerError,type ConversationOpenerInput,type ConversationReplyResult} from './model-provider.js';
 import {conversationSearchQuery} from './conversation-material.js';
 import {conversationUsesSavedSources} from './conversation-corrections.js';
@@ -30,7 +31,11 @@ type Tx=Parameters<Parameters<Db['transaction']>[0]>[0];
 type Reader=Pick<Db,'select'|'execute'>;
 type Request=typeof conversationReplyRequests.$inferSelect;
 const HOUR=3600000;
-const REPLY_HISTORY_MESSAGES=8;
+/** How many saves a chat has not used yet stand in when the latest words find too few. */
+const UNSAID_SAVES=3;
+/* FIVE TURNS WHOLE (goal item 4, 2026-12-28): nine messages by the fifth. At
+   eight the first thing they said was dropped just then. Replaces 8. */
+const REPLY_HISTORY_MESSAGES=10;
 export class ConversationReplyError extends Error{constructor(readonly status:404|409|410|429|503,message:string){super(message);}}
 async function owned(db:Reader,profileId:string,id:string){
   const [row]=await db.select().from(conversations).where(and(eq(conversations.profileId,profileId),eq(conversations.id,id)));
@@ -93,7 +98,7 @@ export async function projectConversationMessages(db:Reader,profileId:string,id:
 /**
  * WHAT A REPLY READS, AND THE WORDS IT SEARCHES WITH — one selection of the
  * transcript, so the reply and `GET /:id/context` cannot disagree about what
- * a chat is about. The newest eight messages, newest first, until 8,000
+ * a chat is about. The newest ten messages, newest first, until 8,000
  * characters; an assistant turn whose memory changed is left out.
  *
  * Retrieval searches with the person's words only: an attachment note
@@ -141,6 +146,29 @@ async function inputFor(db:Reader,profileId:string,id:string,userMessageId:strin
   // memory; when it is an agent, its work must not become the human's biography.
   const opening=memory.perspective==='mine'&&(useSavedSources||conversation.opening?.kind==='prompt')?await resolveConversationOpening(db,profileId,conversation.opening,{display:false}):null;
   const openingSources=opening?.available?opening.context:[];
+  /* WHAT HAS ALREADY BEEN SAID, AND WHAT HAS NOT (goal item 4, 2026-12-28).
+     A source an earlier reply stood on is marked `used`. A nod, a no or words
+     that find nothing leave the writer empty-handed, and empty-handed it
+     asked. So saves this chat has not used yet stand in: first the ones the
+     line it opened on was seen in, when home shows that line alone, then the
+     newest. Bounded by the message's own time, so the check before a reply is
+     shown reads the same ones. */
+  const move=turnMove(history.at(-1)?.content??''),used=new Set(projected.flatMap(row=>row.citations.map(citation=>citation.kind+':'+citation.id)));
+  const alone=opening?.available&&opening.binding.kind==='source'&&opening.binding.why&&!opening.binding.supports.length?opening.binding.source.id:null;
+  if(useSavedSources&&memory.perspective==='mine'&&move!=='ends'&&(move==='short'||move==='no'||!context.inspirations.length||alone)){
+    const here=new Set([...openingSources,...context.inspirations].filter(row=>row.kind==='inspiration').map(row=>row.id)),known=(id:string)=>here.has(id)||used.has('inspiration:'+id);
+    let places=Math.min(UNSAID_SAVES-[...here].filter(id=>!used.has('inspiration:'+id)).length,6-here.size),characters=4000-context.inspirations.reduce((sum,row)=>sum+row.text.length,0);
+    const add=(rows:ConversationSource[])=>{for(const row of rows){if(places<=0||characters<=0||known(row.id))continue;const text=row.text.slice(0,Math.min(600,characters));
+      context.inspirations=[...context.inspirations,{...row,text,truncated:row.truncated||text.length<row.text.length}];here.add(row.id);places--;characters-=text.length;}};
+    if(places>0&&alone)add(await lineWitnesses(db,profileId,alone));
+    if(places>0)add(await readUnsaidInspirations(db,profileId,{before:anchor.createdAt,not:[...new Set([...here,...projected.flatMap(row=>row.citations.map(citation=>citation.id))])],limit:places}));
+  }
+  /* A BARE NO CHANGES THE DIRECTION: the saves the refused turn stood on step
+     back for this one turn, while another is there to go to. What the chat was
+     opened on stays. */
+  const refused=move==='no'&&leansOnEarlier(history.at(-1)!.content)?projected.filter(row=>row.role==='assistant').at(-1)?.citations.map(citation=>citation.id)??[]:[];
+  const elsewhere=refused.length?context.inspirations.filter(row=>!refused.includes(row.id)||row.id===conversation.initialInspirationId):[];
+  if(elsewhere.length)context.inspirations=elsewhere;
   // Same total/per-source/per-kind budgets, with the bound opening first.
   const seen=new Set<string>(),kindCounts={principle:0,top_of_mind_entry:0,inspiration:0},kindRemaining={principle:8000,top_of_mind_entry:4000,inspiration:4000};let remaining=CONVERSATION_LIMITS.contextCharacters;
   const selected=opening?.available?[...openingSources,...context.principles,...context.reading,...context.inspirations].flatMap(source=>{
@@ -175,11 +203,13 @@ async function inputFor(db:Reader,profileId:string,id:string,userMessageId:strin
     sources.findIndex(source=>source.kind==='inspiration'&&source.id===conversation.initialInspirationId),
   ].find(index=>index>=0)??-1;
   const applicationOpening=opening?{provenance:'application' as const,available:opening.available,...(opening.available?opening.binding.kind==='source'?{why:opening.binding.why,...((opening.binding.question||opening.binding.reaction||opening.binding.hunch)&&opening.ask?{text:opening.ask}:{}),sourceNumbers:openingSources.map(row=>sources.findIndex(source=>source.kind===row.kind&&source.id===row.id)+1).filter(number=>number>0)}:{text:opening.ask,...(opening.binding.kind==='activity'?{observedAt:opening.binding.asOf}:{})}:{})}:undefined;
-  const input:ConversationReplyInput={...(applicationOpening?{applicationOpening}:{}),...(perspective!=='mine'?{perspective}:{}),preferredLocale:owner.locale==='ko-KR'?'ko-KR':'en-US',messageDate:anchor.createdAt.toISOString().slice(0,10),contextChanged:contextChanged||Boolean(opening&&!opening.available),...(focusIndex>=0?{focusSourceNumber:focusIndex+1}:{}),history,sources:conversationPromptSources(sources,anchor.createdAt),
+  const input:ConversationReplyInput={...(applicationOpening?{applicationOpening}:{}),...(perspective!=='mine'?{perspective}:{}),preferredLocale:owner.locale==='ko-KR'?'ko-KR':'en-US',messageDate:anchor.createdAt.toISOString().slice(0,10),contextChanged:contextChanged||Boolean(opening&&!opening.available),...(focusIndex>=0?{focusSourceNumber:focusIndex+1}:{}),history,sources:conversationPromptSources(sources,anchor.createdAt).map((source,index)=>used.has(sources[index]!.kind+':'+sources[index]!.id)?{...source,used:true as const}:source),
     /* HELD TO ITS SAVES when code knows they are close: the chat was opened
        from a line, a principle or a save, or the search found a save near
-       the message. Otherwise a reply may stand on the message alone. */
-    ...(sources.length&&(openingSources.length||focusIndex>=0||context.close===true)?{groundingExpected:true}:{})};
+       the message. Otherwise a reply may stand on the message alone. Once
+       they are past their first message and the search ran and found nothing
+       near a full one, they have moved on, and the opening no longer holds it. */
+    ...(sources.length&&move!=='ends'&&!heavyTalk({history})&&((openingSources.length||focusIndex>=0)&&!(queryVector&&!context.close&&move==='says'&&history.filter(row=>row.role==='user').length>1)||context.close===true)?{groundingExpected:true}:{})};
   return {input,searchQuery,sources,memory,retrievalTrace,revision:conversation.revision,hash:conversationHash({input,...(embeddingPolicyContextIdentity((memory.embeddingPolicies??[]).filter(p=>memoryProfiles(memory).includes(p.profileId)))?{embeddingPolicies:embeddingPolicyContextIdentity((memory.embeddingPolicies??[]).filter(p=>memoryProfiles(memory).includes(p.profileId)))}:{}),identities:sources.map(({kind,id,hash})=>({kind,id,hash})),revision:conversation.revision})};
 }
 async function replyState(db:Reader,profileId:string,id:string){
@@ -332,7 +362,7 @@ export async function processConversationReply(db:Db,job:BackgroundJob,id:string
       // Every owner must have a compatible policy before sharing one query vector.
       for(const owner of owners)if(await hasCurrentConversationIndex(tx,owner,selected.find(p=>p.profileId===owner))){indexed=true;break;}
     }
-    const semantic=Boolean(indexed);
+    const semantic=Boolean(indexed)&&turnMove(next.input.history.at(-1)?.content??'')!=='ends';
     await tx.update(conversationReplyRequests).set({status:'running',dispatchedAt:sql`clock_timestamp()`,retrievalDispatchedAt:semantic?sql`clock_timestamp()`:null,failureCode:null}).where(eq(conversationReplyRequests.id,requestId));
     return {...next,userMessageId:request.userMessageId!,semantic,embeddingState,repairAllowed:usage.count+(semantic?2:1)<CONVERSATION_LIMITS.modelCalls};
   }));
@@ -418,8 +448,10 @@ async function writeGatedReply(input:ConversationReplyInput,repairAllowed:boolea
   let offered:string[]|undefined;
   const reply=await writeHeldReply(input,repairAllowed,requestId,asks=>{offered=asks??offered;});
   const said=input.history.filter(row=>row.role==='user').map(row=>row.content);
+  /* They said goodbye: nothing is put in front of them. */
+  if(turnMove(said.at(-1)??'')==='ends'||heavyTalk(input))return {...reply,nextAsks:[]};
   /* A QUESTION IS NOT HANDED BACK: they asked, so the way on is theirs too. */
-  const theirs=/[?？]\s*$/u.test(said.at(-1)??'')&&reply.followUpQuestion?gateNextAsks(offered,{...reply,followUpQuestion:null},said):[];
+  const theirs=turnMove(said.at(-1)??'')==='asks'&&reply.followUpQuestion?gateNextAsks(offered,{...reply,followUpQuestion:null},said):[];
   if(theirs.length)return {...reply,followUpQuestion:null,nextAsks:theirs};
   return {...reply,nextAsks:gateNextAsks(offered,reply,said)};
 }
@@ -427,18 +459,19 @@ async function writeHeldReply(input:ConversationReplyInput,repairAllowed:boolean
   const provider=await getDefaultModelProvider(),shown=conversationInputForReply(input);
   const first=judgeConversationReply(parseConversationReply(await provider.answerConversation(input),input),shown);
   offer(first.reply.nextAsks);
-  if(!first.problems.length)return first.reply;
+  if(!hardProblems(first.problems).length)return first.reply;
   const mended=mendAtOnce(first.reply,first.problems,shown);
   if(mended){console.info('[conversation-gate]',JSON.stringify({requestId,first:first.problems,second:null,repaired:true}));return mended;}
-  let last=first.reply,again:string[]|null=null;
+  let last=first.reply,again:Array<ReplyProblem|'unanswered'>|null=null;
+  const hard=(problems:NonNullable<typeof again>)=>problems.includes('unanswered')?problems:hardProblems(problems as ReplyProblem[]);
   if(repairAllowed){
     try{
       const second=judgeConversationReply(parseConversationReply(await provider.answerConversation({...input,repair:{answer:first.reply.answer,followUpQuestion:first.reply.followUpQuestion,problems:replyRepairLines(first.problems,shown)}}),input),shown);
       again=second.problems;last=second.reply;offer(second.reply.nextAsks);
     }catch{again=['unanswered'];}
   }
-  console.info('[conversation-gate]',JSON.stringify({requestId,first:first.problems,second:again,repaired:Boolean(again&&!again.length)}));
-  if(again&&!again.length)return last;
+  console.info('[conversation-gate]',JSON.stringify({requestId,first:first.problems,second:again,repaired:Boolean(again&&!hard(again).length)}));
+  if(again&&!hard(again).length)return last;
   const settled=settleConversationReply(last,shown)??(last!==first.reply?settleConversationReply(first.reply,shown):null);
   if(!settled)throw new ModelDidNotAnswerError('conversation grounding');
   return settled;
