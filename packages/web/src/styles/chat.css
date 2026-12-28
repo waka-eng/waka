@@ -1742,9 +1742,9 @@
    and sit a step under the line. */
 .chat-page[data-paper] .chat-subject > .waka-ground-saves { margin-top: var(--sp-12); gap: var(--sp-8); color: var(--ink-soft); }
 /* (the fill and corner are said again because `.chat-page button` clears every button's) */
-.chat-page[data-paper] .chat-subject .waka-ground-save { border-radius: var(--save-card-r); background: var(--save-card-fill); font-family: var(--waka-face); font-size: var(--t-ui); font-weight: 400; color: inherit; }
-.chat-page[data-paper] .chat-subject .waka-ground-save:is(:hover, :focus-visible):not(:disabled) { color: var(--ink); background: var(--save-card-fill-lit); }
-.chat-page[data-paper] .chat-subject .waka-ground-save:focus-visible { outline-color: var(--ink-soft); }
+.chat-page[data-paper] .chat-subject > .waka-ground-saves > .waka-ground-save { border-radius: var(--save-card-r); background: var(--save-card-fill); font-family: var(--waka-face); font-size: var(--t-ui); font-weight: 400; color: inherit; }
+.chat-page[data-paper] .chat-subject > .waka-ground-saves > .waka-ground-save:is(:hover, :focus-visible):not(:disabled) { color: var(--ink); background: var(--save-card-fill-lit); }
+.chat-page[data-paper] .chat-subject > .waka-ground-saves > .waka-ground-save:focus-visible { outline-color: var(--ink-soft); }
 /* THE THREAD BEGINS UNDER ITS SUBJECT (2026-12-27). A chat with nothing over
    it grows up from the bar; one that stands on a line begins where the line
    ends, so the lights wait directly under what was pressed and the question
@@ -1774,20 +1774,18 @@
 .waka-page[data-keyboard] .chat-page[data-paper] .chat-past { display: none; }
 .waka-page[data-keyboard] .chat-page[data-paper] .chat-main:has(> .chat-past):not(:has(> .chat-subject)) > .chat-scroll { margin-top: 0; }
 .waka-page[data-keyboard] .chat-page[data-paper] .chat-subject { padding-top: calc(var(--sp-16) + env(safe-area-inset-top)); }
-/* THE PERSON'S LATEST WORDS, SAVED IN ONE PRESS: one quiet mark beside
-   their newest bubble. It lights when the words are a save, and that light
-   is the whole confirmation. */
+/* THE PERSON'S LATEST WORDS, SAVED IN ONE PRESS: one quiet word beside
+   their newest bubble. It says so and lights when the words are a save. */
 /* BESIDE THE BUBBLE, WHATEVER ITS LENGTH (MEASURED at 390, 2026-12-26: the
    turn's box is as wide as the longest turn may be, so under a three-word
    message the mark stood 135px from the bubble it belongs to). The turn
    hugs its bubble, and the mark stands at its edge. */
 .chat-page[data-paper] .chat-message[data-role="user"]:has(> .chat-keep-words) { position: relative; width: fit-content; }
 .chat-page[data-paper] .chat-keep-words {
-  position: absolute; inset-inline-end: 100%; bottom: 0; display: grid; place-items: center; width: var(--sp-44); height: var(--sp-44);
-  margin: 0; padding: 0; border: 0; border-radius: 22px; background: none; color: var(--compose-quiet);
+  position: absolute; inset-inline-end: 100%; bottom: 0; display: grid; place-items: center; min-width: var(--sp-44); height: var(--sp-44);
+  margin: 0; padding: 0 var(--sp-12) 0 0; font: inherit; font-size: var(--t-meta); white-space: nowrap; border: 0; border-radius: 22px; background: none; color: var(--compose-quiet);
   transition: color var(--dur-fade) var(--ease-settle), filter var(--dur-fade) var(--ease-settle);
 }
-.chat-page[data-paper] .chat-keep-words svg { width: var(--sp-20); height: var(--sp-20); }
 .chat-page[data-paper] .chat-keep-words[data-kept] { color: var(--ink); filter: drop-shadow(0 0 var(--sp-8) var(--compose-glow)); }
 .chat-page[data-paper] .chat-keep-words:disabled { opacity: 0.5; }
 @media (prefers-reduced-motion: reduce) { .chat-page[data-paper] .chat-keep-words { transition: none; } }
@@ -1803,6 +1801,20 @@
 .chat-page[data-paper] .chat-gone > .jar-char-bubble-acts { margin: 0; }
 .chat-page[data-paper] .chat-gone .jar-char-bubble-act { color: var(--waka-on-light); font-family: var(--waka-face); }
 .waka-page[data-keyboard] .chat-page[data-paper] .chat-creature[data-gone] { display: none; }
+
+/* WAKA SAYING THE LINE, BEFORE ANYONE HAS SPOKEN (2026-12-28). The empty
+   chat's creature in its one place, the line and its saves in the bubble's
+   own ink and tiles. With the keyboard up the creature steps out and the
+   words keep two lines at the top, as the subject does. */
+.chat-page[data-paper] .chat-subject[data-unsaid] { display: contents; }
+.chat-page[data-paper] .chat-subject[data-unsaid] .chat-creature-says { --says-width: min(calc(var(--bar-width) - var(--sp-32)), 30ch + var(--sp-56)); width: max-content; max-width: var(--says-width); }
+.chat-page[data-paper] .chat-subject[data-unsaid] .chat-creature-says:has(> .waka-ground-saves) { width: var(--says-width); }
+.chat-page[data-paper] .chat-subject[data-unsaid] .chat-subject-line { color: inherit; line-height: inherit; text-wrap: balance; }
+.chat-page[data-paper] .chat-subject[data-unsaid] .waka-ground-saves { margin-top: var(--sp-12); text-align: start; }
+.chat-page[data-paper] .chat-subject[data-unsaid] .waka-ground-save { border-radius: var(--save-card-r); background: color-mix(in srgb, var(--waka-on-light) 7%, transparent); color: inherit; font-family: var(--waka-face); font-size: var(--t-ui); }
+.waka-page[data-keyboard] .chat-page[data-paper] .chat-subject[data-unsaid] .chat-creature { position: static; transform: none; padding: calc(var(--sp-16) + env(safe-area-inset-top)) 0 0; }
+.waka-page[data-keyboard] .chat-page[data-paper] .chat-subject[data-unsaid] .chat-creature-says { position: relative; bottom: auto; left: auto; translate: none; margin: 0 auto; }
+.waka-page[data-keyboard] .chat-page[data-paper] .chat-subject[data-unsaid] :is(.waka-companion, .waka-ground-saves) { display: none; }
 
 /* WHAT THE PERSON MIGHT ASK NEXT (2026-12-28). Their own words, so they
    stand on their side of the page and wear the message paper's shape as an

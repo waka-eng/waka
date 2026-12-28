@@ -136,17 +136,25 @@ it('saves the person’s latest words as a save in one press, lights the mark, a
   expect(marks(),'one mark, on the latest own message only').toHaveLength(1);
   expect(marks()[0]!.closest('.chat-message')?.textContent).toContain('Ship before it feels ready.');
   expect(marks()[0]!.getAttribute('aria-label')).toBe('Save these words');
+  expect(marks()[0]!.textContent).toBe('Save');
   await act(async()=>marks()[0]!.click());await act(async()=>marks()[0]!.click());
   expect(createInspiration).toHaveBeenCalledTimes(1);
   expect(createInspiration).toHaveBeenCalledWith({text:'Ship before it feels ready.',source:'app',arrivedVia:'chat'},{profile:scope.profileId,requestId:last});
   await act(async()=>settle());
   expect(marks()[0]!.hasAttribute('data-kept')).toBe(true);expect(marks()[0]!.getAttribute('aria-label')).toBe('Saved');
-  /* Light, not a sentence; and the message is still there. */
-  expect(host.querySelector('[role="alert"]')).toBeNull();expect(host.textContent).not.toContain('Saved');
+  /* The word itself says it (2026-12-28; it was a disk that only lit), and the message is still there. */
+  expect(host.querySelector('[role="alert"]')).toBeNull();expect(marks()[0]!.textContent).toBe('Saved');expect(marks()[0]!.querySelector('svg')).toBeNull();
   expect(host.querySelectorAll('.chat-message[data-role="user"]')).toHaveLength(2);
   await act(async()=>marks()[0]!.click());expect(createInspiration).toHaveBeenCalledTimes(1);
 });
 
+it('offers no save on a question WAKA wrote and the person only pressed',async()=>{
+  const last='99999999-9999-4999-8999-999999999993';
+  stored={...stored,opening:undefined,revision:1,messages:[{id:last,profileId:scope.profileId,conversationId:id,position:1,role:'user',content:'When would this be wrong?',createdAt:'2026-12-26T00:00:09Z'}]} as ApiConversation;
+  replyState={...replyState,phase:'idle',revision:1,messageId:last,requestId:null};
+  await act(async()=>root.render(<ConversationPanel scope={scope} id={id} locale="en-US" initialConversation={stored} onChoose={choose}/>));await tick(0);
+  expect(host.textContent).toContain('When would this be wrong?');expect(host.querySelector('.chat-keep-words')).toBeNull();
+});
 it('puts the mark back, unlit, when the save did not go through',async()=>{
   const last='99999999-9999-4999-8999-999999999993';
   stored={...stored,opening:undefined,revision:1,messages:[{id:last,profileId:scope.profileId,conversationId:id,position:1,role:'user',content:'A thought.',createdAt:'2026-12-26T00:00:09Z'}]} as ApiConversation;
