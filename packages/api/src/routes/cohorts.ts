@@ -170,7 +170,7 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
 
   routes.get('/', async (c) => {
     if (!available()) return c.json(NOT_AVAILABLE, 404);
-    return c.json({ cohorts: await listCohortsFor(getDatabase(), me(c)) });
+    return c.json({ cohorts: await listCohortsFor(getDatabase(), me(c), c.req.query('code')) });
   });
 
   routes.post('/', async (c) => {

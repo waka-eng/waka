@@ -71,6 +71,14 @@
  * Anything that is not a module-load failure — a render error in the world's
  * own code — shows the screen immediately, since reloading would be a guess
  * about a bug that is going to happen again.
+ *
+ * ── NEVER WITH NO NETWORK (rehearsal, 2026-12-28) ─────────────────────────
+ *
+ * A reload asks the server for the document. With no network there is none, so
+ * in a hall whose wifi went, the reload replaced WAKA with the browser's own
+ * "no internet" page, and nothing brought it back. While the phone says it is
+ * offline this shows its screen and stays; when the network returns it reloads
+ * by itself, once, because that is the thing it was waiting for.
  */
 
 import { Component } from "react";
@@ -123,6 +131,10 @@ function reloadedRecently(): boolean {
 export class SurfaceBoundary extends Component<SurfaceBoundaryProps, SurfaceBoundaryState> {
   state: SurfaceBoundaryState = { failed: false };
 
+  private readonly networkBack = (): void => { window.location.reload(); };
+
+  componentWillUnmount(): void { window.removeEventListener('online', this.networkBack); }
+
   componentDidMount(): void {
     /**
      * ONLY A GUARD THAT HAS OUTLIVED ITS RELOAD.
@@ -164,6 +176,10 @@ export class SurfaceBoundary extends Component<SurfaceBoundaryProps, SurfaceBoun
        reload so the attempt is recorded even though nothing after this line
        survives. */
     if (looksLikeAStaleModule(error instanceof Error ? error.message : String(error))) {
+      if (navigator.onLine === false) {
+        window.addEventListener('online', this.networkBack, { once: true });
+        return;
+      }
       let already = true;
       try {
         already = reloadedRecently();

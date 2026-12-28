@@ -213,12 +213,28 @@ export function CohortPlace({ scope, said, cohortId, moments, timezone, locale, 
   /* And made public from it: the talk's list was read before the press. */
   const [into, setInto] = useState<readonly string[]>([]);
   const onNow = momentAt(moments, Date.now())?.id ?? null;
+  /* OPENED WITH NO NETWORK (rehearsal, 2026-12-28): what others made public, the
+     people and Leave were not there, and stayed away after the network came
+     back, until the page was opened again. Only what never arrived is asked for. */
+  const [back, setBack] = useState(0);
+  const missing = !people.length;
+  useEffect(() => {
+    if (!missing) return undefined;
+    const again = () => {
+      setBack((n) => n + 1);
+      const momentId = shown.current; if (momentId) void look(momentId).then((seen) => setOpened((now) => (now?.momentId === momentId ? seen : now)));
+    };
+    window.addEventListener("online", again);
+    return () => window.removeEventListener("online", again);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `look` reads only the cohort
+  }, [missing, cohortId]);
+  const shown = useRef<string | null>(null); shown.current = opened?.momentId ?? null;
 
   useEffect(() => {
     const controller = new AbortController();
     void listCohortPeople(cohortId, controller.signal).then(setPeople).catch(() => setPeople([]));
     return () => controller.abort();
-  }, [cohortId]);
+  }, [cohortId, back]);
 
   const look = async (momentId: string): Promise<Opened> => {
     const [saves, after] = await Promise.all([
@@ -293,7 +309,11 @@ export function CohortPlace({ scope, said, cohortId, moments, timezone, locale, 
       ...placed.filter((save) => !seen.after?.mine.some((mark) => mark.inspirationId === save.inspirationId)).map((save): MineHere => ({ id: save.inspirationId, text: save.text, empty: wordless(save.kind), alsoBy: [], inCohort: !out.includes(save.inspirationId) })),
     ].filter((one) => one.inCohort || out.includes(one.id) || one.quote || one.alsoBy.length || !lit.includes(one.id));
     const note = scope && Date.parse(moment.startsAt) <= Date.now() ? (
-      <MomentNote key={moment.id} scope={scope} momentId={moment.id} locale={locale} inCohort={lineInCohort} onlyWritten={moment.id !== onNow} onMarked={() => setLineInCohort(false)} onLit={setLit}
+      <MomentNote key={moment.id} scope={scope} momentId={moment.id} locale={locale} inCohort={lineInCohort} onlyWritten={moment.id !== onNow} onMarked={() => setLineInCohort(false)}
+        /* A LINE MADE PUBLIC SAYS SO (rehearsal, 2026-12-28): the choice goes back to Private for the next line,
+           and nothing on the page said this one was public until the page was opened again. The talk is looked at
+           again, and it stands under the note with its word. */
+        onLanded={(inCohort) => { if (inCohort) void look(moment.id).then((seen) => setOpened((now) => (now?.momentId === moment.id ? seen : now))); }} onLit={setLit}
         beside={<PublicChoice on={lineInCohort} onChange={setLineInCohort} scope={scope} locale={locale} />} />
     ) : null;
     return (

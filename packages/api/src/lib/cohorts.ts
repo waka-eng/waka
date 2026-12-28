@@ -302,10 +302,12 @@ export async function readCohortField(db: Db, input: { groupId: string; viewerPr
   }));
 }
 
-/** The cohorts the caller belongs to, for the client to find its own. */
-export async function listCohortsFor(db: Db, profileId: string) {
+/** The cohorts the caller belongs to, for the client to find its own. With a
+    join code, only the one that link opens, and only if the caller is in it:
+    a link opened again says "already in", not the notice a second time. */
+export async function listCohortsFor(db: Db, profileId: string, code?: string) {
   return db.select({ id: groups.id, name: groups.name, timezone: groups.timezone, role: groupMembers.role })
     .from(groupMembers).innerJoin(groups, eq(groups.id, groupMembers.groupId))
-    .where(and(eq(groupMembers.profileId, profileId), eq(groups.kind, 'cohort')))
+    .where(and(eq(groupMembers.profileId, profileId), eq(groups.kind, 'cohort'), code === undefined ? undefined : eq(groups.joinCode, code.trim().toUpperCase())))
     .orderBy(asc(groups.createdAt));
 }

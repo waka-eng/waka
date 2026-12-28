@@ -124,7 +124,7 @@ export function WeekSaid({ cohortId, profileId, locale, first = null, from = fal
         if (found && found.id !== before) { setReading(found); setArrived((was) => ({ id: found.id, nth: (was?.nth ?? 0) + 1 })); setAsk("idle"); setChosen("week"); return; }
       }
       setAsk("unavailable");
-    } catch { if (live.current) setAsk("idle"); /* pressing again is the retry */ }
+    } catch { if (live.current) setAsk("unavailable"); /* it was pressed, so it answers (2026-12-28): with no network the press did nothing at all */ }
   };
   const answerWeek = async (verdict: ApiWeekVerdict, novelty: "knew" | "new" | null) => {
     if (!reading) return;
