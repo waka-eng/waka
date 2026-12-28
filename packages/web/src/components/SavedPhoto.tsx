@@ -10,6 +10,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { type ApiAttachmentSummary } from '../lib/api';
 import {smallOf,useThumbnailStore} from '../lib/thumbnail-reads';
+import { WANTS_SMALL } from '../lib/api/attachments';
 import { inspirationPreview } from '../lib/inspiration-preview';
 
 /** The first picture of a save, if it has one. */
@@ -44,7 +45,9 @@ export function SavedPhoto({ id: picture, className, small }: { id: string; clas
     return store.observe(node.current,id,url=>setShown({store,id,url}));
   }, [id,store]);
   const url=shown?.store===store&&shown.id===id?shown.url:null;
+  /* Opened so that it may be read, and only then: the same one download draws the tile and makes its small one. */
+  const readable=url?.endsWith(WANTS_SMALL)?'anonymous' as const:undefined;
   return <span ref={node} className={`waka-saved-photo${className ? ` ${className}` : ''}`} aria-hidden="true">
-    {url ? <img src={url} alt="" loading="lazy" decoding="async" onError={()=>store?.invalidate(id)} /> : null}
+    {url ? <img key={readable} crossOrigin={readable} src={readable?url.slice(0,-WANTS_SMALL.length):url} alt="" loading="lazy" decoding="async" onLoad={small?event=>store?.loaded(id,event.currentTarget):undefined} onError={()=>store?.invalidate(id)} /> : null}
   </span>;
 }
