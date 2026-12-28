@@ -6723,7 +6723,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
        has opened (`lib/opening-ahead.ts`, 2026-12-27). */
     const scope = chatScopeRef.current;
     const from = opener.selection?.source;
-    if (from && from.kind !== 'principle' && !from.question && !from.reaction && !from.drawing && !from.hunch && scope && navigator.onLine !== false) askAhead(scope.profileId, opener.selection!);
+    if (from && !from.question && !from.reaction && !from.drawing && !from.hunch && scope && navigator.onLine !== false) askAhead(scope.profileId, opener.selection!);
     setRecentInspiration(null);
     setOpenerTurn(turn => turn + 1);
     viewNavigationRef.current.write({ ...EMPTY_VIEW, wallId: atWallRef.current.kind === 'agent' ? atWallRef.current.id : null, conversationId: 'new', ...(principleId ? { principleId } : {}) });
@@ -7423,7 +7423,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
       order.splice(to, 0, ...order.splice(at, 1));
       setPBusy(true);
       reorderPrinciples(order, memoryScopeRef.current?.profileId)
-        .then(acceptPrinciples)
+        /* The order's answer is the plain list: what a page leads on with is the person's own read's, and stays. */
+        .then(rows => acceptPrinciples(rows.map(row => { const was = principles.find(one => one.id === row.id && one.statement === row.statement); return { ...row, asks: was?.asks, chatId: was?.chatId }; })))
         .catch((err) => setCharSay(whyFailed(err, say("worldOrderNotSaved"))))
         .finally(() => setPBusy(false));
     },
@@ -8453,6 +8454,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const openDrawn = (from: DrawnFrom) => { const entry = from.kind === 'line' ? notes?.find(row => row.id === from.id) : undefined;
     if (entry) { const chat = chatOnEntryNow(entry); if (chat) openTalk(chat); else chatOnEntry(entry, nextAsks(entry)[0]); }
     else if (from.kind === 'principle') viewNavigation.write({ ...EMPTY_VIEW, principleId: from.id }); };
+  /** A chat on a principle they hold: its sentence, and what they might ask next. */
+  const chatOnPrinciple = (pr: ApiPrinciple, saying?: string) => chatOn({ ask: pr.statement, turn: true,
+    selection: { locale, text: pr.statement, source: { kind: 'principle', id: pr.id } }, asks: pr.asks, say: saying });
   /* ═══ A NEW CHAT OPENS ON SOMETHING WAKA BRINGS (founder, 2026-12-28: "우리
      측에서 먼저 야 이런 생각은 안 해봤지 … 정말 적극적으로 다가와야 돼") ═══ The first
      line of the reading that has its next questions and no chat yet, in
@@ -8471,7 +8475,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     /* Before there is a reading, the early guess is what WAKA brings. */
     if (!offline && !standingAsAgent && !lead && hunch?.asks?.length && !hunchChat && !passedOver.current.has(hunch.body)) { chatOnHunch(hunch, undefined, true); return; }
     const own = offline ? undefined : freshPrinciple();
-    if (own) { passedOver.current.add(own.id); chatOn({}, own.id); } else openTalk(null); };
+    if (own) { passedOver.current.add(own.id); if (own.asks?.length) chatOnPrinciple(own); else chatOn({}, own.id); } else openTalk(null); };
   const leadGlows = useLeadGlow(storageScope?.profileId ?? null, lead && !standingAsAgent ? lead.body : null, !leadAway);
   const lineOpened = useLineMet(offline || standingAsAgent || !topOfMind?.lineReports ? null : storageScope?.profileId ?? null, lead, !leadAway);
   /** An early guess stands alone too; a press on it opens its saves in place (2026-12-27). */
@@ -8652,13 +8656,21 @@ const RETRY_READ_LIMIT_MS = 20_000;
      Its statement first, lit; what it stands on under it; one ask; and every
      act behind the ⋯. `beside`: the ones above and below it in the list, when
      it was opened from there. */
+  /** Its one way on: the chat that stands on it, else their next question about
+      it, which a press answers at once. None written yet: WAKA asks, as before. */
+  const principleAsk = (pr: ApiPrinciple): LineContent["ask"] => {
+    const chat = chatOnSubject(storageScope?.profileId, pr.id, pr.chatId), said = askBeyond(pr.statement, pr.asks);
+    if (chat) return goOn(chat);
+    if (said) return { said, label: say("worldAskHear"), run: () => chatOnPrinciple(pr, said) };
+    return askUnder(pr.statement, pr.asks, next => chatOnPrinciple(pr, next)) ?? { label: say("worldPrincipleTalk"), run: () => chatOn({}, pr.id) };
+  };
   const principleLine = (pr: ApiPrinciple, beside?: { above?: string; below?: string }): LineContent => {
     const move = (past: string) => { movePrinciple(pr.id, past); viewNavigation.closePrinciple(); };
     const answers = principleAnswers(pr);
     return { id: pr.id, line: pr.statement, first: true, saves: inOrder(principleSaves(pr, principleSaveCard)),
       facts: principleFacts(pr), field: editPrinciple(pr) ?? undefined,
       after: answers.length ? <ReviewEvidence rows={answers} locale={locale} /> : undefined,
-      ask: storageScope && !offline ? { label: say("worldPrincipleTalk"), run: () => chatOn({}, pr.id) } : undefined,
+      ask: storageScope && !offline ? principleAsk(pr) : undefined,
       confirm: pGoing === pr.id ? <>
         {/* ASKED IN PLACE: the question, Cancel, then the verb (the one
             destructive pattern for what cannot be undone). */}
