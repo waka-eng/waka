@@ -302,8 +302,10 @@ describe('the moment after a save: a cheap check first, and three endings', () =
     const sent = await p.moment(refused);
     /* No line stands and the two share no content word: the pair is shown,
        and nothing in it is lit. */
-    expect(sent).toEqual({ phase: 'ready', outcome: 'link_only', ask: null, own: { words: POTTER }, link: { why: null, save: { id: baker, words: BAKER, photoId: null, savedAt: '2026-12-01T12:00:00.000Z', kind: 'note', wordsAre: 'own' } } });
-    expect(JSON.stringify(sent), 'the unheld line is never sent').not.toContain('firing');
+    /* NEW RULING (founder, 2026-12-28): WAKA brings the thought, so the
+       reaction's own line is sent as `thought` when no line why stands. */
+    expect(sent).toEqual({ phase: 'ready', outcome: 'link_only', thought: 'A potter firing her kiln at night.', ask: null, own: { words: POTTER }, link: { why: null, save: { id: baker, words: BAKER, photoId: null, savedAt: '2026-12-01T12:00:00.000Z', kind: 'note', wordsAre: 'own' } } });
+    expect(JSON.stringify(sent.link), 'the unheld line is never the why').not.toContain('firing');
     /* The model failed or timed out: no row at all, and the job is over. */
     const failed = await p.save(POTTER, '2027-01-27T12:00:00Z', 0);
     expect(await p.moment(failed)).toMatchObject({ phase: 'none', outcome: 'link_only', link: { why: null, save: { id: baker } } });
@@ -315,7 +317,7 @@ describe('the moment after a save: a cheap check first, and three endings', () =
     expect(await p.moment(first)).toEqual({ phase: 'none', outcome: 'first_of_kind', link: null });
     const ask = { question: 'The potter alone, or the kiln at night?', options: ['Working alone', 'The night hours'] };
     await t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,question,options) VALUES (${p.profileId},${first},'A potter firing her kiln at night.',${ask.question},${ask.options})`;
-    expect(await p.moment(first), 'with no earlier save, the question may stand').toEqual({ phase: 'ready', outcome: 'first_of_kind', link: null, ask });
+    expect(await p.moment(first), 'with no earlier save, the question may stand').toEqual({ phase: 'ready', outcome: 'first_of_kind', link: null, thought: 'A potter firing her kiln at night.', ask }); // the thought too, 2026-12-28
 
     const sitting = await p.save('도예가의 가마', '2027-01-26T12:10:00Z', 3);
     expect((await p.moment(sitting)).outcome, 'only this sitting is near').toBe('first_of_kind');

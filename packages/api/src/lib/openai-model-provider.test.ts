@@ -41,7 +41,7 @@ const cases:Array<[string,(p:ModelProvider)=>Promise<unknown>,unknown,string?,nu
   // The reviewer and the reading judge run on the strong model, at low effort (2026-11-28).
   ['publication review',p=>p.reviewTopOfMind({...locale,entries:[],inspirations:[]}),{entries:[]},'gpt-6.1-sol',2400],
   ['reading judge',p=>p.judgeTopOfMindCandidates!({...locale,candidates:[{body:'A reading.',saveIds:['a']}],saves:[{id:'a',material:'saved 2026-11-01 · note'}]}),
-    {candidates:[{index:0,specific:4,surprising:3,connective:3,tension:2,evidenced:4,confident:4,inventsFacts:false,reasons:[]}]},'gpt-6.1-sol',1600],
+    {candidates:[{index:0,next:4,stance:3,new:3,matters:2,evidenced:4,clear:4,inventsFacts:false,reasons:[]}]},'gpt-6.1-sol',1600],
   // Principles and their grounding run on the strong model (2026-12-09): on the
   // same saves the everyday model proposed one principle in nine tries, Sol nine.
   ['principles',p=>p.distillPrinciples({...profile,signals:[],currentPrinciples:[],currentEntries:[]}),{candidates:[]},'gpt-6.1-sol'],

@@ -44,10 +44,10 @@ export interface SaveReactionGateContext {
   voice?: string;
   preferredLocale?: 'en-US' | 'ko-KR';
   /** The recent saves offered to the model, with the day each was saved. */
-  recent: Array<{ id: string; savedOn: string; ago?: { en: string; ko: string }; season?: { en: string; ko: string } }>;
+  recent: Array<{ id: string; savedOn: string; excerpt?: string; ago?: { en: string; ko: string }; season?: { en: string; ko: string } }>;
   /** Older saves offered as echoes (`save-echoes.ts`), with how long ago
       each was saved, in the only words the line may use to say so. */
-  echoes?: Array<{ id: string; ago: { en: string; ko: string }; season?: { en: string; ko: string }; cameBack?: boolean }>;
+  echoes?: Array<{ id: string; excerpt?: string; ago: { en: string; ko: string }; season?: { en: string; ko: string }; cameBack?: boolean }>;
   /** Saves this profile made before this one; defaults to `recent.length`. */
   earlierCount?: number;
 }
@@ -179,6 +179,10 @@ const RECURS = /\banother\b|\bagain\b|\bonce more\b|\bkeeps? (?:coming|showing) 
    a model's own "a year ago" is a date it does not have. */
 export const AGO = /\b(?:(?:days?|weeks?|months?|years?|a while|ages)\s+ago|last\s+(?:week|month|year|spring|summer|autumn|fall|winter)|back in|long ago)\b|(?:주|달|개월|년|해)\s*(?:쯤|도\s*더)?\s*전|지난\s*(?:주|달|해|봄|여름|가을|겨울)|오래\s*전/iu;
 
+/* A distance between two saves ("a few weeks after the baker"): when they
+   were saved is not what they are about, and is not the line's to say. */
+export const TIME_APART = /\b(?:a|an|one|two|three|few|several|couple of) (?:days?|weeks?|months?|years?) (?:after|before|later|earlier)\b|(?:하루|이틀|사흘|며칠|몇 ?주|몇 ?달) ?(?:만에|뒤|후)/iu;
+
 /* "It came back" claims a return: a forgetting, then the subject again
    (`cameBack` in save-echoes.ts). Said only of a cited echo that did. */
 const RETURN_CLAIM = /\b(?:came|comes|is|it's|its) back\b|\bback again\b|\breturn(?:s|ed|ing)?\b|돌아왔|돌아온|돌아와/iu;
@@ -261,9 +265,13 @@ export function judgeSaveReaction(result: { line: string; anchor?: string; conne
   line = kept.join(' ');
   if (line.length < 4) return no('nothing_left');
   /* What it cites stays cited only while a kept sentence still says so (a
-     recurrence, a count, or when an echo was saved); a dropped "the third"
-     takes its citations too. */
+     recurrence, a count, when an echo was saved, or a word of that save's
+     own: the thought joins the two, 2026-12-28); a dropped "the third" takes
+     its citations too. */
   const connected = cited.length > 0 && kept.some(sentence => RECURS.test(sentence) || countsIn(sentence).length > 0 || saysCitedAgo(sentence));
+
+  const said = [...context.recent, ...context.echoes ?? []];
+  const named = cited.filter(id => { const row = said.find(each => each.id.toLowerCase() === id); return Boolean(row?.excerpt && wordsFrom(line, row.excerpt).length); });
 
   const korean = lineIsKorean(line, anchor);
   if (line.length > (korean ? SAVE_REACTION_MAX_KO : SAVE_REACTION_MAX_EN)) return no('too_long');
@@ -279,7 +287,7 @@ export function judgeSaveReaction(result: { line: string; anchor?: string; conne
   /* The anchor is in the line (a plural or a compound will do: "chairs",
      "one-chair"), or the line translates it into the person's language. */
   if (!lineUsesAnchor(line, anchor) && korean === (hangulShare(anchor) > 0.5)) return no('anchor_unused');
-  return { line, connectsTo: connected ? cited : [] };
+  return { line, connectsTo: connected ? cited : named };
 }
 
 /* ═══ ONE QUESTION, OR NONE (founder, 2026-12-06) ════════════════════════

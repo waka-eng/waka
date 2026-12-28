@@ -55,6 +55,7 @@ import {
 import {embeddingCandidateRules,type EmbeddingIndexPolicy} from "./embedding-policy.js";
 import { readableEmbeddingSpace } from './embedding-provider.js';
 import { loadSignalVectors } from './signal-vectors.js';
+import { beforeLineBar, lineBarFeedback, lineBarIssue } from './line-bar.js';
 import { chooseCollision, leadCarriesEachSave, loadCollisionVectors, loadRecentLeads, COLLISION_HOLD_MAX_DAYS, COLLISION_RECENT_LEADS, COLLISION_SAVE_CHARS,
   type CollisionChoice, type RecentLead } from './lead-collision.js';
 import { centerOnPoolMean, rerankForDistinctness, type PreparedVectors } from './meaning-distinctness.js';
@@ -1583,7 +1584,11 @@ export async function refreshTopOfMindForProfile(
     // The live state, once: whether a reading is visible and whether this
     // refresh only maintains it (a fact about the material, never a retry).
     const liveVisible = (liveBefore?.entries ?? []).some(entry => entry.dismissedAt === null);
-    const maintain = liveVisible && input.reason !== 'manual' && !newMaterial;
+    /* A lead written before the bar (line-bar.ts) is rewritten once even when
+       nothing new arrived: keeping it would keep a line that leaves the
+       person nowhere to go. After that run the version is newer than the bar. */
+    const oldRule = liveVisible && beforeLineBar(live?.createdAt ?? null, now);
+    const maintain = liveVisible && input.reason !== 'manual' && !newMaterial && !oldRule;
     /* DISTANT SAVES THAT MEET (phase 4), only when a reading will actually be
        written from the material: never on the maintain path, and only when
        the selection already reaches two different saves. */
@@ -1602,13 +1607,13 @@ export async function refreshTopOfMindForProfile(
     const leadGrounds = leadBefore?.groundSaveIds ?? [];
     const leadSavesStanding = new Set(leadGrounds.length ? (await tx.select({ id: inspirations.id }).from(inspirations)
       .where(and(eq(inspirations.profileId, input.profileId), inArray(inspirations.id, leadGrounds), isNull(inspirations.memoryExcludedAt)))).map(row => row.id) : []);
-    return { revision, preferredLocale, selection, liveBefore, quality, materialAsOf, liveVisible, maintain, distant, collision, answers, leadSavesStanding,
+    return { revision, preferredLocale, selection, liveBefore, quality, materialAsOf, liveVisible, maintain, oldRule, distant, collision, answers, leadSavesStanding,
       // When the standing reading was last written or rewritten (never a no-change pass).
       readingSince: boundary?.createdAt ?? null };
   }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
   if (!snapshot) return { status: 'nothing_to_synthesize', topOfMindId: null, version: 0,
     reason: null, entryCount: 0, droppedCitations: 0, lockViolations: 0 };
-  const { revision, preferredLocale, selection, liveBefore, quality, materialAsOf, liveVisible, maintain, distant, collision, answers, leadSavesStanding, readingSince } = snapshot;
+  const { revision, preferredLocale, selection, liveBefore, quality, materialAsOf, liveVisible, maintain, oldRule, distant, collision, answers, leadSavesStanding, readingSince } = snapshot;
   const lockedBefore = (liveBefore?.entries ?? []).filter(
     (entry) => (entry.lockedAt !== null || entry.pinnedAt !== null) && entry.dismissedAt === null,
   );
@@ -1672,7 +1677,8 @@ export async function refreshTopOfMindForProfile(
   /* Nor is a lead held when a save it was written from has been deleted or
      left out of memory: the sentence is about something the person took
      away, and that act is what asked for this run (live-lead.ts). */
-  const holdLead = gateNone && standingFresh && !leadAnswered && !leadGroundGone;
+  /* Nor is a lead written before the bar: it is due its one rewrite. */
+  const holdLead = gateNone && standingFresh && !leadAnswered && !leadGroundGone && !oldRule;
   const chosenPair = selected.length > 0 && collision?.choice.status === 'chosen' ? collision.choice : null;
   // For the trace: ids, numbers and labels only, never wording or source text.
   const leadPair = !collision ? null : { ...collision.choice, held: holdLead,
@@ -1759,7 +1765,14 @@ export async function refreshTopOfMindForProfile(
   /* The leads written from the chosen pair, by their words: what the code
      check, the judge's reading and the stored grounds all key on. */
   const collisionLeads = new Set<string>();
-  const savesFor = (entry: TopOfMindSynthesisEntry) => chosenPair && collisionLeads.has(entry.body) ? [...chosenPair.saveIds] :
+  /* THE WRITER CHOOSES THE SAVES (2026-12-28), code checks the choice: the
+     saves each lead was written from, by the lead's words. Null when the
+     saves it named cannot carry it. */
+  const chosenGrounds = new Map<string, { saveIds: string[]; signalIds: string[] } | null>();
+  /** Entries from a reply that named its lead's saves: held to the bar. */
+  const barred = new Set<string>();
+  const groundsOf = (body: string) => chosenGrounds.get(body)?.saveIds ?? (chosenPair && collisionLeads.has(body) ? chosenPair.saveIds : null);
+  const savesFor = (entry: TopOfMindSynthesisEntry) => groundsOf(entry.body) ? [...groundsOf(entry.body)!] :
     [...new Set(entry.citedSignalIds.flatMap(id => quality.signalOrigins.get(id) ?? []))].filter(id => readerSaveIds.has(id));
 
   /* The deterministic gates, as one function: what the refresh reports and
@@ -1797,6 +1810,16 @@ export async function refreshTopOfMindForProfile(
       if (!publishedWording.has(publishedKey(entry)) && saidBefore.has(answerLineKey(entry.body))) {
         note('already_said'); report?.('checks', 'already_said', { entryIndex }); return false;
       }
+      /* THE BAR (founder, 2026-12-28; line-bar.ts), for newly written text. */
+      if (barred.has(entry.body) && !publishedWording.has(publishedKey(entry))) {
+        if (chosenGrounds.get(entry.body) === null) { note('lead_saves'); report?.('checks', 'lead_saves', { entryIndex }); return false; }
+        const issue = lineBarIssue(entry.body, savesFor(entry).map(id => ({ id, texts: quality.sourceTexts.get(id) ?? [] })));
+        if (issue) {
+          const line = lineBarFeedback(issue); if (!reasons.includes(line)) reasons.push(line);
+          report?.('checks', `bar_${issue}`, { entryIndex });
+          return false;
+        }
+      }
       // Words already published (returned unchanged, as a maintained reading
       // does) are judged by the rules they were written under.
       return readingQualityIssue(entry, quality, detail => {
@@ -1804,6 +1827,11 @@ export async function refreshTopOfMindForProfile(
         report?.('checks', detail.reason, { entryIndex, fields: detail.fields, distinctOrigins: detail.distinctOrigins });
       }, { style: !publishedWording.has(publishedKey(entry)) }) === null;
     });
+    /* A reply that chose its own saves: if its lead fell, no machine entry
+       stands in for it, exactly as with the pair below. */
+    const own = entries.find(entry => !keptWording(entry));
+    if (own && chosenGrounds.has(own.body)) return { validated, reasons,
+      kept: kept.some(entry => entry.body === own.body && !keptWording(entry)) ? kept : kept.filter(keptWording) };
     if (!chosenPair) return { validated, kept, reasons };
     /* THE CODE CHECK (founder, 2026-12-26): the lead written from the chosen
        pair carries a concrete word from EACH save. A draft whose lead fails,
@@ -1821,6 +1849,19 @@ export async function refreshTopOfMindForProfile(
   /* Code chose the saves, so code sets the lead's citations: the signals
      the chosen pair stands under. The model only words the sentence. */
   const pinLead = (result: TopOfMindSynthesisResult): TopOfMindSynthesisResult => {
+    if (result.leadSaveIds) {
+      const at = result.entries.findIndex(entry => !keptWording(entry));
+      if (at < 0) return result;
+      const lead = result.entries[at]!;
+      /* Only saves it was shown, each standing under a chosen signal with no
+         open dispute; the signals become the lead's citations. */
+      const covering = (id: string) => selected.find(signal => !signal.contestedWithIds?.length && (quality.signalOrigins.get(signal.id) ?? []).includes(id))?.id;
+      const saveIds = [...new Set(result.leadSaveIds)].filter(id => (readerSaveIds.has(id) || chosenPair?.saveIds.includes(id)) && covering(id));
+      const signalIds = [...new Set(saveIds.map(id => covering(id)!))];
+      for (const entry of result.entries) if (!keptWording(entry)) barred.add(entry.body);
+      chosenGrounds.set(lead.body, saveIds.length >= 2 ? { saveIds, signalIds } : null);
+      return saveIds.length < 2 ? result : { ...result, entries: result.entries.map((entry, index) => index === at ? { ...entry, citedSignalIds: signalIds } : entry) };
+    }
     if (!chosenPair) return result;
     const at = result.entries.findIndex(entry => !keptWording(entry));
     if (at < 0) return result;
@@ -1936,9 +1977,7 @@ export async function refreshTopOfMindForProfile(
 
   if (synthesisInput) {
     try {
-      const written = await writeReading({ provider: !chosenPair ? (fullHarness ? provider
-        : { synthesizeTopOfMind: request => provider.synthesizeTopOfMind(request) })
-        : { synthesizeTopOfMind: write, ...(fullHarness && provider.judgeTopOfMindCandidates
+      const written = await writeReading({ provider: { synthesizeTopOfMind: write, ...(fullHarness && provider.judgeTopOfMindCandidates
           ? { judgeTopOfMindCandidates: (request: Parameters<NonNullable<ModelProvider['judgeTopOfMindCandidates']>>[0]) => provider.judgeTopOfMindCandidates!(request) } : {}) },
         input: synthesisInput, budget, savesFor, publicationReserve,
         priorReadingVisible: liveVisible,
@@ -1954,6 +1993,13 @@ export async function refreshTopOfMindForProfile(
         feedbackReasons = [readingFeedback('grounding', preferredLocale)];
         lastDraft = result.entries.filter(entry => !keptWording(entry));
         generationFailure = new TopOfMindPublicationError('Top of mind candidate leads failed factual checks');
+      } else if (summary.chosen === 'below_bar') {
+        /* NOTHING GOOD ENOUGH, SO NOTHING IS SAID (founder, 2026-12-28).
+           Drafts were read against the bar and none cleared it, a revision
+           included. Not a failure to retry: what stands is kept, and with
+           nothing standing nothing is written. */
+        reportRejection('checks', 'below_bar');
+        generated = []; modelSaidNoChange = true;
       } else {
         applyWritten(result);
       }
@@ -2089,9 +2135,9 @@ export async function refreshTopOfMindForProfile(
     /* STORE THE CHOICE: an accepted lead written from the chosen pair keeps
        that pair; any other entry keeps what its words were stored with. */
     const groundsBefore = new Map((previous?.storedEntries ?? []).flatMap(entry => entry.groundSaveIds?.length ? [[entry.body, entry.groundSaveIds] as const] : []));
-    const pairAccepted = new Set(chosenPair ? generated.filter(entry => collisionLeads.has(entry.body) && !keptWording(entry)).map(entry => entry.body) : []);
+    const pairAccepted = new Set(generated.filter(entry => groundsOf(entry.body) && !keptWording(entry)).map(entry => entry.body));
     for (const entry of entries) {
-      entry.groundSaveIds = pairAccepted.has(entry.body) && entry.lockedAt === null ? [...chosenPair!.saveIds] : groundsBefore.get(entry.body) ?? null;
+      entry.groundSaveIds = pairAccepted.has(entry.body) && entry.lockedAt === null ? [...groundsOf(entry.body)!] : groundsBefore.get(entry.body) ?? null;
     }
 
     const unchanged =
