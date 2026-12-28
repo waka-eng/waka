@@ -327,6 +327,14 @@ describe('the moment after a save: a cheap check first, and three endings', () =
     expect(await p.moment(later), 'the candidates left memory meanwhile').toEqual({ phase: 'none', outcome: 'first_of_kind', link: null });
   });
 
+  it('promises nothing about a save that says nothing', async () => {
+    const p = await person();
+    for (const words of ['ㅋㅋㅋ', '음', '?!'])
+      expect(await p.moment(await p.save(words, '2027-01-26T12:00:00Z', 3)), words).toEqual({ phase: 'none' });
+    const other = await person();
+    expect((await other.moment(await other.save('바다', '2027-01-26T12:00:00Z', 3))).outcome, 'one word is enough').toBe('first_of_kind');
+  });
+
   it('says nothing at all when the save itself was never read by meaning', async () => {
     const p = await person();
     await p.save(BAKER, '2026-12-01T12:00:00Z', 0);

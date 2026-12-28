@@ -329,3 +329,6 @@ export function litGroup(saves: ReadonlyArray<LitSide & { quote?: string | null 
   }
   return out;
 }
+
+/** How many letters say something: not an address, not "ㅋㅋㅋ". */
+export const letters = (words: string) => words.replace(/https?:\/\/\S+/giu, ' ').match(/[\p{L}\p{N}]/gu)?.filter(one => !/[ㄱ-ㆎ]/u.test(one)).length ?? 0;
