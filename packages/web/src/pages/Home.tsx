@@ -160,7 +160,7 @@ import { canKeep, KEEP_FILE_LIMIT, whyNotKept, type KeepReadiness } from "../lib
 import { dictationAvailable, useDictation } from "../lib/use-dictation";
 import { useImageWords } from "../lib/use-image-words";
 import { bubbleStayMs, momentSettled, reactionLooks, savedMoment, type SavedMoment } from "../lib/kept-bubble";
-import { SavesMeet } from "../components/SavesMeet";
+import { SavesMeet, wroteThen } from "../components/SavesMeet";
 import { PairToFind } from "../components/PairToFind";
 import { usePairToFind } from "../lib/pair-to-find";
 import { PrinciplesOverlay, PrinciplesAsterisk } from "../components/PrinciplesOverlay";
@@ -5187,7 +5187,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
   }, []);
 
   /** The shortcut returns to the present wall before putting the pen in hand. */
-  const startNewInspiration = useCallback(() => {
+  const startNewInspiration = useCallback((/** Written in for them, when nothing is written yet. */ words?: unknown) => {
+    if (typeof words === 'string' && words.trim() && !draftRef.current.trim()) { draftRef.current = words.trim(); setDraft(words.trim()); }
     if (!atNow && dial) windTo(dial.end);
     simApiRef.current?.toTop();
     setNewInspirationRequested(true);
@@ -6808,7 +6809,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       why says that it came to mind: "Saved" over another save read as if
       that one had just been saved (2026-12-28). The one that was told it
       would be kept close says so, in the words that promise used. */
-  const keptReaction = keptLink?.why ?? (keptLink ? say(keptLink.kept ? 'worldBubblePromiseKept' : 'worldBubbleComesToMind') : keptMoment?.kind === 'thought' ? keptMoment.line : keptMoment?.kind === 'first' ? say(savedCount === 1 ? 'firstSaveLine' : 'worldBubbleFirstOfKind') : null);
+  const keptReaction = keptLink?.why ?? (keptLink ? keptLink.again ? wroteThen(keptLink.save, locale) : say(keptLink.kept ? 'worldBubblePromiseKept' : 'worldBubbleComesToMind') : keptMoment?.kind === 'thought' ? keptMoment.line : keptMoment?.kind === 'first' ? say(savedCount === 1 ? 'firstSaveLine' : 'worldBubbleFirstOfKind') : null);
   /* ═══ ONE QUESTION, OR NONE (founder, 2026-12-06: "right after saving only
      if it is high quality question (dont ask if not high quality). also no
      penalization for not saving. once saved, that should end experience,
@@ -11283,7 +11284,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 {/* BOTH SAVES, UNDER THE SENTENCE, AND WHERE THEY MEET
                     (`SavesMeet`, 2026-12-28): what they just saved and the
                     earlier one, or the ones being gone through. */}
-                {keptPair ? <SavesMeet own={keptOwnCard} link={keptLink?.save ?? null} looking={keptLooking} kept={keptLink?.kept} locale={locale} onOpen={openLinked} onOpenOwn={openGroundSave} /> : null}
+                {keptPair ? <SavesMeet own={keptOwnCard} link={keptLink?.save ?? null} looking={keptLooking} kept={keptLink?.kept} dayTold={keptLink?.again} locale={locale} onOpen={openLinked} onOpenOwn={openGroundSave} /> : null}
               </div>
             </div>
           ) : null}

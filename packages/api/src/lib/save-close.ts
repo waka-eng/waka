@@ -19,7 +19,7 @@ import { loadSaveMaterials, type SaveMaterial } from './save-material.js';
 import { saveExcerpt, saveExcerptSource } from './save-reaction-material.js';
 import { lineOverEarlier, linkStands, thoughtHolds } from './save-thought.js';
 import { countEarlierSaves, readSaveReaction } from './save-reactions.js';
-import { litPair, type LitSource, type LitSpan } from './shared-words.js';
+import { letters, litPair, type LitSource, type LitSpan } from './shared-words.js';
 import { findRelatedInspirations } from './signal-derivation.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -234,8 +234,11 @@ export async function readLooking(db: Db, profileId: string, inspirationId: stri
  *                   really the nearest, and the person judges with their
  *                   own eyes;
  *   first_of_kind   nothing like it before: said plainly, as a beginning;
- *   null            its meaning was never read, so nothing can be said.
+ *   null            its meaning was never read, or it says too little to be
+ *                   a kind of anything: nothing can be said.
  */
+/** Fewer letters than this ("ㅋㅋ", "음", "?") is not the first of a kind. */
+const KIND_MIN_LETTERS = 2;
 export type SaveMomentOutcome = 'link_with_why' | 'link_only' | 'first_of_kind';
 /** `keptPromise`: the earlier save was told it was the first of its kind
     ("I'll keep it close"), and this is the save that comes back to it. */
@@ -251,7 +254,12 @@ export async function readSaveMoment(db: Db, profileId: string, inspirationId: s
   }
   const looking = await readLooking(db, profileId, inspirationId);
   if (!looking.candidates) return { outcome: null, link: null };
-  return looking.link ? { outcome: 'link_only', link: looking.link, ...(looking.own ? { own: looking.own } : {}) } : { outcome: 'first_of_kind', link: null };
+  if (looking.link) return { outcome: 'link_only', link: looking.link, ...(looking.own ? { own: looking.own } : {}) };
+  /* "ㅋㅋ" was told "Nothing like this yet. I'll tell you when something
+     connects" (2026-12-28): a promise about nothing. A save that says too
+     little to be a kind of anything is only saved. */
+  const own = (await loadSaveMaterials(db, profileId, [inspirationId])).get(inspirationId);
+  return { outcome: own && !own.attachments.length && letters(own.text) < KIND_MIN_LETTERS ? null : 'first_of_kind', link: null };
 }
 
 /**

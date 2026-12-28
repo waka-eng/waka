@@ -27,31 +27,39 @@
 import { useId } from 'react';
 
 import type { CloseSave } from '../lib/api';
-import type { SupportedLocale } from '../lib/locales';
+import { formatMessage, type SupportedLocale } from '../lib/locales';
+import { sameWords } from '../lib/same-words';
 import { dateWords } from '../lib/words';
 import { LineSave, LineSavesCaption, type GroundSaveCard } from './GroundSaves';
 
-export function SavesMeet({ own, link, looking, kept = false, found, locale, onOpen, onOpenOwn }: {
+/** WAKA's line when an earlier day's words are these very words: a fact, and the day it was. */
+export const wroteThen = (save: CloseSave, locale: SupportedLocale) => formatMessage(locale, 'worldBubbleWroteThen', { when: dateWords(Date.parse(save.savedAt), Date.now(), locale) });
+
+export function SavesMeet({ own, link, looking, kept = false, dayTold = false, found, locale, onOpen, onOpenOwn }: {
   /** What was just saved; null when it has neither words nor a picture to show (a recording not yet heard). */
   own: GroundSaveCard | null; link: CloseSave | null; looking?: readonly CloseSave[] | null;
   /** The earlier save was told it would be kept close, and this is that promise kept. */
   kept?: boolean;
+  /** The sentence over them already says the day. */
+  dayTold?: boolean;
   /** The person found the pair themselves (`PairToFind`): `now`, the two have just come together, so the light waits until they stand; `before`, they stand as they were left. */
   found?: 'now' | 'before'; locale: SupportedLocale; onOpen: (id: string) => void; onOpenOwn: (id: string) => void;
 }): JSX.Element {
   const caption = useId();
   const day = (save: CloseSave) => dateWords(Date.parse(save.savedAt), Date.now(), locale);
+  /* The same words twice are one thing: the earlier one stands, with its day. */
+  const beside = own && !(link && !own.photoId && !link.photoId && sameWords(own.words, link.words)) ? own : null;
   const passing = link ? [] : (looking ?? []).slice(0, 3);
   return <span className="waka-line-saves waka-saves-meet" role="group" aria-labelledby={caption} data-meets={link ? link.id : undefined} data-kept={kept ? '' : undefined} data-found={found}>
     <LineSavesCaption id={caption} locale={locale} />
     <span className="waka-line-saves-row">
-      {own ? <LineSave save={{ ...own, lit: link?.ownLit }} locale={locale} onOpen={onOpenOwn} /> : null}
-      {link ? <LineSave key={link.id} save={link} locale={locale} day={day(link)} onOpen={onOpen} className=" waka-line-save--earlier" />
+      {beside ? <LineSave save={{ ...beside, lit: link?.ownLit }} locale={locale} onOpen={onOpenOwn} /> : null}
+      {link ? <LineSave key={link.id} save={link} locale={locale} day={dayTold ? undefined : day(link)} onOpen={onOpen} className=" waka-line-save--earlier" />
         : <span className="waka-meet-passing" aria-hidden="true">
           {passing.map((save, at) => <span key={save.id} className="waka-meet-pass" style={{ animationDelay: `${(at ? passing.length - 1 - at : passing.length - 1) * 1.1}s` }}>
             <LineSave save={{ id: save.id, words: save.words, photoId: save.photoId }} locale={locale} day={day(save)} still /></span>)}
         </span>}
-      {link && own ? <i className="waka-meet-light" aria-hidden="true" /> : null}
+      {link && beside ? <i className="waka-meet-light" aria-hidden="true" /> : null}
     </span>
   </span>;
 }

@@ -133,8 +133,15 @@ describe("the saves put away", () => {
 });
 
 describe("a phone on its side (844x390)", () => {
-  it("stands WAKA beside the question it asks on Principles, whole", () => {
-    const rule = /@media \(max-height: 500px\) and \(min-width: 600px\) \{\s*\.waka-held-hero:has\(> \.waka-ground-bubble\) \{ flex-direction: row;/;
-    expect(CLAIMS).toMatch(rule);
+  /* 2026-12-28: beside what it holds as well as what it asks, and on every
+     page that stands on this skeleton, not on Principles' question alone. */
+  it("stands WAKA beside what it says and holds, whole, on Principles, its waiting and the week", () => {
+    const at = CLAIMS.indexOf(".waka-principles:has(> .waka-held-hero), .waka-ground:has(> .waka-ground-hero), .waka-week-hero {");
+    expect(at).toBeGreaterThan(0);
+    const block = CLAIMS.slice(CLAIMS.lastIndexOf("@media", at), CLAIMS.indexOf("\n}\n", at));
+    expect(block).toMatch(/^@media \(max-height: 500px\) and \(min-width: 600px\) \{/);
+    expect(block).toMatch(/display: grid; grid-template-columns: auto minmax\(0, 1fr\)/);
+    expect(block).toMatch(/> \.waka-ground-being\.waka-ground-being \{ grid-column: 1; grid-row: 1;/);
+    expect(block).toMatch(/> \.waka-ground-bubble\.waka-ground-bubble \{ grid-column: 2; grid-row: 1;/);
   });
 });

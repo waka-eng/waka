@@ -827,6 +827,7 @@
   "worldBubbleKept": "Saved",
   "worldBubbleFirstOfKind": "Nothing like this yet. I’ll tell you when something connects.",
   "worldBubblePromiseKept": "Something connects to this one now.",
+  "worldBubbleWroteThen": "You wrote this on {when}, too.",
   "worldBubbleComesToMind": "This one came to mind.",
   "worldBubbleLooking": "Looking through what you saved",
   "worldBubbleSeeAll": "See all",

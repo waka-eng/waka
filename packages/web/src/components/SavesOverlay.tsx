@@ -128,7 +128,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
   topRequest?: number;
   /** The one step an empty list offers: the notepad, ready to write in.
       Absent for a list that is not the reader's own to add to. */
-  onNewSave?: () => void;
+  onNewSave?: (/** What they searched for and did not find: written in, so it is not typed twice. */ words?: string) => void;
   viewState?: ListViewState;
   /**
    * WHICH NOTE THE ADDRESS SAYS IS OPEN (`?open=saves&note=<id>`), when the
@@ -1868,7 +1868,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                    a better question, a thought or an act), as the empty day
                    page does. */
                 <p className="waka-over-status waka-over-empty">{say("worldInspirationsEmpty")}
-                  {onNewSave ? <button type="button" onClick={onNewSave}>{say("worldCaptureInspiration")}</button> : null}</p>
+                  {onNewSave ? <button type="button" onClick={() => onNewSave()}>{say("worldCaptureInspiration")}</button> : null}</p>
               ) : shown.length === 0 ? (
                 /* A FILTER MUST NOT BE A TRAP — this file's own standing rule, one
                    block up: "a chosen category that no longer exists shows
@@ -1888,7 +1888,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                       only for what the x does not clear, a tag or a
                       reading's saves. */}
                   {(category || focus) ? <> <button type="button" className="waka-over-clear" onClick={resetFilters}>{say('worldClearFilters')}</button></>
-                    : onNewSave ? <button type="button" onClick={onNewSave}>{say("worldCaptureInspiration")}</button> : null}
+                    : onNewSave ? <button type="button" onClick={() => onNewSave(query)}>{say("worldCaptureInspiration")}</button> : null}
                 </p>
               ) : searching && search.meaning.length ? (
                 /* WHEN WORDS FAIL, MEANING (journeys audit, item 8): the saves
