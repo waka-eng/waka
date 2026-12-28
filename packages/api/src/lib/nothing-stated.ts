@@ -11,7 +11,7 @@
  * waits. A run that failed writes none, so the next ordinary refresh, itself
  * asked for by something and under the spending ceilings, tries again.
  */
-import { asksOrOffers } from './line-asks.js';
+import { asksOrOffers } from '../../../web/src/lib/line-asks.js';
 
 interface StandingLine { body: string; dismissedAt: Date | null; lockedAt: Date | null; pinnedAt: Date | null }
 

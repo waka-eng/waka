@@ -16,7 +16,8 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ConversationsOverlay } from "../src/components/ConversationsOverlay";
-import { PrincipleEvidence } from "../src/components/PrincipleEvidence";
+import { LinePage } from "../src/components/LinePage";
+import { principleSaves } from "../src/components/PrincipleEvidence";
 import { PrinciplesOverlay } from "../src/components/PrinciplesOverlay";
 import { ReviewEvidence } from "../src/components/ReviewEvidence";
 import { agoWords, dateWords, momentTag, monthTag, timeOf } from "../src/lib/words";
@@ -190,7 +191,7 @@ describe("every surface that prints a date says it in the world's words", () => 
     ));
     await settle();
 
-    const card = host.querySelector(".waka-held-card")!;
+    const card = host.querySelector(".waka-held-one")!;
     expect(card.textContent).toBe(PRINCIPLE.statement);
     const buttons = card.querySelectorAll("button");
     expect(buttons).toHaveLength(1);
@@ -213,26 +214,28 @@ describe("every surface that prints a date says it in the world's words", () => 
     }
   });
 
-  /* 2026-12-27 (founder, of the opened principle: "이것도 진짜 못생겼고"):
-     a save under a principle is the shared save card, which carries no date
-     of its own (its day is on the save, a press away). This used to check
-     that the save's footer and the answer's footer printed one date word;
-     the answer's quote still does, and the save prints none. REPLACES "dates
-     both evidence footers under a principle alike". */
-  it("dates the answer under a principle in the world's words, and prints no second date on the save", async () => {
+  /* 2026-12-28 (founder, of the opened principle: "this is also too ugly"): it
+     is the page every line opens, where each inspiration says its quiet day.
+     REPLACES "prints no second date on the save" (2026-12-27, when it was a
+     card with none). The day it says and the day the answer's quote says are
+     one word, from the module. */
+  it("dates what a principle stands on, and the answer under it, in the world's words", async () => {
+    const DAY = 86_400_000;
     for (const locale of ["en-US", "ko-KR"] as const) {
+      const earlier = new Date(HELD - 3 * DAY).toISOString();
+      const row = { ...PRINCIPLE, citedSignals: [{ ...PRINCIPLE.citedSignals[0]!, examples: [{ text: "put it out tonight", createdAt: earlier }] }] };
       await act(async () => root.render(
-        <>
-          <PrincipleEvidence locale={locale} row={PRINCIPLE} />
-          <ReviewEvidence locale={locale} rows={[
-            { answerId: "a1", preview: "what I actually wrote", createdAt: ISO,
+        <LinePage locale={locale} onOpen={() => undefined} onBack={() => undefined} content={{ id: row.id, line: row.statement, first: true, saves: principleSaves(row),
+          after: <ReviewEvidence locale={locale} rows={[
+            { answerId: "a1", preview: "what I actually wrote", createdAt: earlier,
               sessionId: "r1", questionId: "q1" } as never,
-          ]} />
-        </>,
+          ]} /> }} />,
       ));
       expect(said()).toContain("put it out tonight");
-      const wanted = dateWords(HELD, HELD, locale);
-      expect(said().split(wanted)).toHaveLength(2);
+      const wanted = dateWords(HELD - 3 * DAY, HELD, locale);
+      expect(host.querySelector(".waka-line-day")?.textContent).toBe(wanted);
+      expect(said().split(wanted)).toHaveLength(3);
+      if (locale === "en-US") expect(said()).not.toMatch(ENGLISH_MONTH_WITH_DIGIT_YEAR);
     }
   });
 

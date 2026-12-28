@@ -1,9 +1,11 @@
+// @vitest-environment jsdom
 /** WHAT THIS MOCKS, AND WHY (gate G6): nothing. Real components render
  * synthetic owned API rows; persistence and ownership have SQL coverage. */
 import {renderToStaticMarkup} from 'react-dom/server';
 import {expect,it} from 'vitest';
 import {ReviewEvidence} from '../src/components/ReviewEvidence';
-import {PrincipleEvidence} from '../src/components/PrincipleEvidence';
+import {LinePage} from '../src/components/LinePage';
+import {principleAnswers,principleSaves} from '../src/components/PrincipleEvidence';
 const row={answerId:'answer-1',sessionId:'session-1',preview:'I do not agree. (I also see a reason to reconsider.)',createdAt:'2026-10-03T00:00:00Z'};
 /* THE LINK ASSERTION BECAME ITS OPPOSITE (2026-10-10), deliberately. Each
    quote used to carry `Read your thought ↗`, addressed at
@@ -21,7 +23,12 @@ it('labels human review words, preserves negation and quotes one saved thought o
   expect(html).not.toContain('/review/');expect(html).not.toContain('<a ');
 });
 it('shows review-only principle support without pretending it was an inspiration',()=>{
-  const html=renderToStaticMarkup(<PrincipleEvidence row={{statement:'A principle.',citedSignals:[{id:'signal-1',statement:'A pattern',examples:[],reviewExamples:[row]},{id:'signal-2',statement:'Another pattern',reviewExamples:[row]}]}} locale="en-US"/>);
+  /* 2026-12-28: an opened principle is the page every line opens (`LinePage`). */
+  const held={statement:'A principle.',citedSignals:[{id:'signal-1',statement:'A pattern',examples:[],reviewExamples:[row]},{id:'signal-2',statement:'Another pattern',reviewExamples:[row]}]} as never;
+  expect(principleSaves(held),'an answer was counted as an inspiration').toEqual([]);
+  const html=renderToStaticMarkup(<LinePage locale="en-US" onOpen={()=>undefined} onBack={()=>undefined}
+    content={{id:'p',line:'A principle.',first:true,saves:principleSaves(held),after:<ReviewEvidence rows={principleAnswers(held)} locale="en-US"/>}}/>);
+  expect(html).not.toContain('Your inspirations');expect(html).not.toContain('data-ground-save');
   expect(html.match(/From your answers/g)).toHaveLength(1);expect(html).not.toContain('An inspiration you saved');expect(html).toContain(row.preview);
   /* 2026-12-27: the pattern's own sentence is the system's working note and is never printed under a principle. */
   expect(html).not.toContain('A pattern');expect(html).not.toContain('Another pattern');

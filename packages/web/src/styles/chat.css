@@ -1290,7 +1290,7 @@
    Scoped by `[data-paper]` so the chat's older rules above keep their
    meaning for anything that still renders without it. */
 @layer chrome {
-.waka-page:has(> .waka-over--talk), .waka-page:has(> .waka-over--chats) {
+.waka-page:has(> .waka-over--talk), .waka-page:has(> .waka-over--chats), .waka-page:has(> .waka-over--line) {
   background: var(--page-veil);
   /* the veil comes in over `--veil-ms`; the world sets its creature aside
      after it (lib/veil.ts), and goes with the page when it leaves */
@@ -1304,7 +1304,7 @@
 .waka-page:has(> [data-leaving]) .chat-page .chat-creature { opacity: 0; }
 @keyframes waka-veil-in { from { background-color: transparent; } }
 @media (prefers-reduced-motion: reduce) {
-  .waka-page:has(> .waka-over--talk), .waka-page:has(> .waka-over--chats) { animation: none; transition: none; }
+  .waka-page:has(> .waka-over--talk), .waka-page:has(> .waka-over--chats), .waka-page:has(> .waka-over--line) { animation: none; transition: none; }
   .chat-page[data-paper] .chat-creature { transition: none; }
 }
 .waka-page.waka-page:has(> .waka-over--talk) { padding: 0; }
@@ -1526,7 +1526,7 @@
 }
 .chat-bar.chat-list-bar > .waka-note-bar.chat-pill[data-note-bar]::before { content: none; }
 .chat-list-bar > .chat-pill[data-note-bar] > .waka-note-bar-row { flex: none; width: var(--bar-height); height: var(--bar-height); gap: 0; }
-.chat-list-bar > .chat-pill[data-note-bar] > .waka-note-bar-row > :not(.chat-list-new) { display: none; }
+.chat-list-bar > .chat-pill[data-note-bar] > .waka-note-bar-row > :not(.chat-list-new, .waka-line-more) { display: none; }
 /* WHAT SCROLLS UNDER THE FOOT GOES INTO THE NIGHT (MEASURED at 1440x900 with
    ten chats: a row's words stood between the "<" and the door, and under
    both). The foot stands on a ground that fades in above it, the width of
@@ -1546,7 +1546,7 @@
    page's own `[data-motion="modal"]` fade, and with reduced motion it is
    simply there. Nothing in it moves of its own. */
 @media (prefers-reduced-motion: reduce) {
-  .waka-page > .waka-over--talk[data-motion="modal"], .waka-page > .waka-over--chats[data-motion="modal"] { animation: none; }
+  .waka-page > .waka-over--talk[data-motion="modal"], .waka-page > .waka-over--chats[data-motion="modal"], .waka-page > .waka-over--line[data-motion="modal"] { animation: none; }
 }
 
 /* THE LIST WEARS THE SAME ENDS: its title alone at the top, and the same row
@@ -1665,12 +1665,6 @@
    an empty 44px column, mirrored. The pill's centre is the creature's. */
 .chat-bar > .chat-back-now { grid-column: 1; justify-self: start; }
 .chat-bar > .waka-note-bar { grid-column: 2; }
-/* TWO ROUND DOORS ON ONE LINE (2026-12-28, Law 3): on the past chats the "<"
-   was a bare mark across from the round new-chat door, on the one page left
-   where it stands alone. It is the round door every such page has. */
-.chat-bar.chat-list-bar > .chat-back-now:is(.waka-back, #waka-back) {
-  width: var(--bar-height); height: var(--bar-height); padding: 0; border-radius: 50%; background: var(--waka-raised); color: var(--ink);
-}
 /* The chats list fills its page, so its row stands on the bar line
    (it was capped 48px short of the window). */
 .waka-page > .waka-over.waka-over--chats { max-height: none; height: 100%; }

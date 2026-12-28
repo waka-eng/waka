@@ -8,19 +8,22 @@
  * small stand-in for home's bubble and driven with plain props; the clock is
  * vitest's fake timer and the storage is jsdom's own `localStorage`.
  */
-import { act } from 'react';
+import { act, useMemo } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { Entry } from '../src/lib/data';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { LEAD_AWAY_MS, LEAD_GLOW_MS, LEAD_OWN_MOVE_MS, LEAD_RETURN_MS, lineMark, useHeldLead, useLeadGlow } from '../src/lib/held-lead';
+import { LEAD_AWAY_MS, LEAD_GLOW_MS, LEAD_OWN_MOVE_MS, LEAD_RETURN_MS, lineMark, useHeldReading, useLeadGlow } from '../src/lib/held-lead';
 
 type Line = { id: string; body: string };
-function Bubble({ lead, away = false, moving = false }: { lead: Line | null; away?: boolean; moving?: boolean }) {
-  const shown = useHeldLead(lead, { away, moving });
+const NONE: Line[] = [];
+function Bubble({ lead, more = NONE, away = false, moving = false }: { lead: Line | null; /** The lines behind it. */ more?: Line[]; away?: boolean; moving?: boolean }) {
+  const entries = useMemo(() => lead && [lead, ...more].map((row, sortOrder) => ({ ...row, pinned: false, sortOrder } as unknown as Entry)), [lead, more]);
+  const { first: shown, behind } = useHeldReading(entries, { away, moving });
   const glows = useLeadGlow('profile-1', shown?.body ?? null, !away);
-  return <p data-new-line={glows ? '' : undefined}>{shown?.body ?? ''}</p>;
+  return <p data-new-line={glows ? '' : undefined} data-behind={behind.map(row => row.body).join(' | ')}>{shown?.body ?? ''}</p>;
 }
 
 let host: HTMLDivElement, root: Root;
@@ -127,4 +130,22 @@ it('is said in light alone, and plays nothing under reduced motion', () => {
   const frames = css.slice(css.indexOf('@keyframes waka-lead-glow'), css.indexOf('@media', css.indexOf('@keyframes waka-lead-glow')));
   expect(frames, 'the glow moves or resizes the bubble').not.toMatch(/transform|translate|scale|width|height|content/);
   expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.jar-char-bubble\[data-new-line\]\s*\{\s*animation:\s*none;\s*\}\s*\}/);
+});
+
+/* THE FIRST LINE AND THE DOTS ARE OF ONE READING (2026-12-28; the third time
+   two dots said the same thing). Only the first line was held, so the reading
+   that landed put the held line's own words behind it as a second one. */
+it('holds the lines behind it with it, so a second one never says the first again and none goes while it is read', async () => {
+  const rows = () => [line().textContent, line().dataset.behind];
+  await show({ lead: OLD, more: [{ id: 'e3', body: 'What would staying cost?' }] });
+  const before = rows();
+  await show({ lead: NEW, more: [{ id: 'e4', body: OLD.body }, { id: 'e5', body: 'Who would you ask first?' }] });
+  expect(rows(), 'a reading that landed changed what stood').toEqual(before);
+  await show({ lead: NEW, more: [{ id: 'e4', body: OLD.body }], away: true });
+  expect(rows()).toEqual([NEW.body, OLD.body]);
+});
+it('takes what is newer about the same lines at once', async () => {
+  await show({ lead: OLD, more: [{ id: 'e3', body: 'What would staying cost?' }] });
+  await show({ lead: { ...OLD, id: 'e9' }, more: [{ id: 'e3', body: 'What would staying cost you?' }] });
+  expect(line().dataset.behind, 'an edit in place waited').toBe('What would staying cost you?');
 });

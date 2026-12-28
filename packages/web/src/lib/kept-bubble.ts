@@ -10,7 +10,9 @@
  * not lost: they are on the saved note.
  */
 import type { CloseSave, SaveReaction, SaveReactionAsk } from './api';
+import { formatMessage, type SupportedLocale } from './locales';
 import { wroteBefore } from './same-words';
+import { dateWords } from './words';
 
 export const LINE_STAY_MS = 4_000;
 /* Twenty seconds since the save became a question (founder meeting,
@@ -63,12 +65,16 @@ export function bubbleStayMs(input: { kept: boolean; waitingForWords: boolean; e
  * seconds before the thought written about THIS save, so on a first day, when
  * every save is one sitting and none is "earlier", each of the first three was
  * told "Nothing like this yet" and the looking stopped with the real thought
- * unsaid. The lights now also stand while that thought is written, and the
- * plain line waits until there is truly nothing. Read from one answer of the
+ * unsaid. The plain line waits until there is truly nothing, and "Saved"
+ * stands meanwhile. Read from one answer of the
  * server:
  *
  *   null      nothing yet, or nothing known: "Saved" stands alone, no lights
- *   looking   the lights, and the earlier saves passing under them, if any
+ *   looking   what it is doing, said, and the lights: `comparing` while it has
+ *             earlier inspirations to look through, `reading` while a picture,
+ *             a link or a recording is still being read (founder, 2026-12-28:
+ *             "이 과정이 대체 뭘 위한 과정인지가 너무 뭐가 없어서"). Neither: null, so it
+ *             never says it is looking when it is not
  *   link      the earlier save, with its one line why or without. `kept`:
  *             that save had been the first of its kind, told it would be
  *             kept close, and this is the promise kept: the save arrives
@@ -86,12 +92,11 @@ export function bubbleStayMs(input: { kept: boolean; waitingForWords: boolean; e
  * so nothing is marked as said that was not.
  *
  * `reading`: a picture, a link or a recording, which the server has to read
- * before it can look: the lights stand for that too, because it is the
- * longest wait there is.
+ * before it can look: it says so, because it is the longest wait there is.
  */
 export type SavedMoment =
+  | { kind: 'looking'; at: 'comparing' | 'reading' }
   /** `own`: the new save's words as the server shows them, the string its lit words are read in. */
-  | { kind: 'looking'; saves: CloseSave[]; own?: string }
   | { kind: 'link'; save: CloseSave; own?: string; why: string | null; kept: boolean; /** These very words, on another day (`wroteBefore`). */ again?: true; asks?: readonly string[] }
   | { kind: 'thought'; line: string; /** The person's next questions after it, when it opens any. */ asks?: readonly string[] }
   | { kind: 'first' }
@@ -102,8 +107,8 @@ export function savedMoment(answer: SaveReaction | null, gaveUp = false, reading
   const own = answer.own ? { own: answer.own.words } : {};
   if (answer.phase === 'pending') {
     const [nearest] = answer.candidates ?? [];
-    if (!nearest) return !gaveUp && (answer.candidates || reading) ? { kind: 'looking', saves: [] } : null;
-    return gaveUp ? { kind: 'link', save: nearest, ...own, why: null, kept: false } : { kind: 'looking', saves: answer.candidates!, ...own };
+    if (!nearest) return !gaveUp && reading ? { kind: 'looking', at: 'reading' } : null;
+    return gaveUp ? { kind: 'link', save: nearest, ...own, why: null, kept: false } : { kind: 'looking', at: 'comparing' };
   }
   const thought = answer.phase === 'ready' && !answer.link?.why && !answer.link?.keptPromise ? answer.thought : undefined;
   const asks = answer.phase === 'ready' && answer.asks?.length ? { asks: answer.asks } : {};
@@ -116,3 +121,6 @@ export function savedMoment(answer: SaveReaction | null, gaveUp = false, reading
 
 /** Whether what is shown is final: nothing more is looked for. */
 export const momentSettled = (answer: SaveReaction) => answer.phase !== 'pending';
+
+/** WAKA's line when an earlier day's words are these very words: a fact, and the day it was. */
+export const wroteThen = (save: CloseSave, locale: SupportedLocale) => formatMessage(locale, 'worldBubbleWroteThen', { when: dateWords(Date.parse(save.savedAt), Date.now(), locale) });

@@ -262,11 +262,19 @@ it('a save under a line opens, and its one way back is this page on that line', 
     <MemoryRouter initialEntries={['/week']}><Probe /><Routes><Route path="/week" element={<Week />} /><Route path="/" element={<p>home</p>} /></Routes></MemoryRouter>,
   ));
   await settle();
-  await click('.waka-week-says .jar-char-bubble-more');
-  await click('[data-reading-saves] [data-ground-save="save-1"]');
+  await click('.waka-week-says [data-act="from"]');
+  expect(here).toBe('/week');
+  /* the page has no ground of its own, so the week under it is not drawn (it showed through, 2026-12-28) */
+  expect(document.querySelector('body > .waka-page > .waka-over--line'), 'not where the sheet hides the week for it').not.toBeNull();
+  await act(async () => document.querySelector<HTMLButtonElement>('.waka-over--line [data-ground-save="save-1"]')!.click()); await settle();
   expect(here).toBe('/?open=saves&note=save-1');
   expect(over, 'the save forgot where it was pressed').toBe('/week');
   await act(async () => go(-1)); await settle();
+  /* the page it was pressed on, and then the week, on that line */
+  expect(here).toBe('/week');
+  expect(document.querySelector('.waka-over--line .waka-line-said')?.textContent).toBe('오늘은 small teams 쪽에 두 번 멈췄어요');
+  await act(async () => document.querySelector<HTMLButtonElement>('.waka-over--line .waka-back')!.click()); await settle();
+  expect(document.querySelector('.waka-over--line')).toBeNull();
   expect(here).toBe('/week');
   expect($('[data-week-said="tonight"]')).not.toBeNull();
 });

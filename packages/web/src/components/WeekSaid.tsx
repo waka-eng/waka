@@ -15,8 +15,9 @@
  *
  * THE SENTENCE AND ITS ANSWERS, NOTHING ELSE (founder, 2026-12-28, of this
  * bubble with a label over it and two cards in it: "뭔지 모르겠는데 좀 이상함").
- * What it came from is behind the ⋯ at the foot. The three answers stay out,
- * one press away, because January reads them. REPLACES the quiet line naming
+ * What it came from is a page, the one home's line opens too (`LinePage`), from
+ * one quiet row under the answers. The three answers stay out, one press away,
+ * because January reads them. REPLACES the quiet line naming
  * which line this is (a screen reader still hears it) and "the saves it rests
  * on as the save cards a sitting shows".
  *
@@ -40,14 +41,14 @@
  * screen reader.
  */
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 import { answerTonightLine, answerWeekReading, askWeekReading, readTonightLine, readWeekOffer, readWeekReading, type ApiTonightLine, type ApiWeekReading, type ApiWeekVerdict } from "../lib/api/cohorts";
 import { formatMessage, t, type SupportedLocale } from "../lib/i18n";
 import { textLang } from "../lib/text-lang";
 import { BreathWords } from "./BreathWords";
-import { BubbleMore } from "./BubbleMore";
 import { Companion } from "./Companion";
-import { GroundSaves } from "./GroundSaves";
+import { LinePage } from "./LinePage";
 import { CREATURE_PRESENT } from "../character/sizes";
 
 type Ask = "idle" | "reading" | "too_few" | "unavailable";
@@ -58,9 +59,11 @@ const WEEK_READING_LOOKS = 20;
 /** The page waits this long to know what it has to say; a dead hall answers nothing. */
 const FIRST_LINE_WAIT_MS = 2_000;
 
-export function WeekSaid({ cohortId, profileId, locale, first = null, onOpenSave }: { cohortId: string; profileId: string; locale: SupportedLocale;
+export function WeekSaid({ cohortId, profileId, locale, first = null, from = false, onFrom, onBack, onOpenSave }: { cohortId: string; profileId: string; locale: SupportedLocale;
   /** The line that stood when a save was opened from it: Back shows that one again. */
   first?: string | null;
+  /** The page of what that line came from is open; opened by `onFrom`, left by `onBack`. */
+  from?: boolean; onFrom?: (line: string) => void; onBack?: () => void;
   /** A press on a save a line rests on opens it, as that card does everywhere else. */
   onOpenSave?: (inspirationId: string, line: string) => void }) {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
@@ -141,8 +144,10 @@ export function WeekSaid({ cohortId, profileId, locale, first = null, onOpenSave
   const line: Line = chosen && lines.includes(chosen) ? chosen : lines[0]!;
   const waiting = ask === "reading";
   const act = "jar-char-bubble-act";
+  const opened = from && onBack ? line === "tonight" ? tonight : line === "week" ? reading : null : null;
 
   return (
+    <>
     <div className="waka-ground-hero waka-ground-hero--ready waka-week-hero" data-week-said={line} style={{ ["--charge" as string]: 1, ["--being" as string]: `${CREATURE_PRESENT + 2}px` }}>
       {known ? <div className="jar-char-bubble-body waka-ground-bubble waka-week-says" aria-busy={waiting}>
         {waiting ? (
@@ -157,9 +162,9 @@ export function WeekSaid({ cohortId, profileId, locale, first = null, onOpenSave
             )}
           </span>
         ) : line === "tonight" && tonight ? (
-          <Said key={tonight.id} kind="tonight" said={tonight} locale={locale} onOpenSave={onOpenSave && ((id) => onOpenSave(id, "tonight"))} onAnswer={(verdict, novelty) => void answerTonight(verdict, novelty)} />
+          <Said key={tonight.id} kind="tonight" said={tonight} locale={locale} onFrom={onFrom && (() => onFrom("tonight"))} onAnswer={(verdict, novelty) => void answerTonight(verdict, novelty)} />
         ) : reading ? (
-          <Said key={reading.id} kind="week" said={reading} arriving={arrived?.id === reading.id} locale={locale} onOpenSave={onOpenSave && ((id) => onOpenSave(id, "week"))} onAnswer={(verdict, novelty) => void answerWeek(verdict, novelty)} />
+          <Said key={reading.id} kind="week" said={reading} arriving={arrived?.id === reading.id} locale={locale} onFrom={onFrom && (() => onFrom("week"))} onAnswer={(verdict, novelty) => void answerWeek(verdict, novelty)} />
         ) : null}
       </div> : null}
       <span className="waka-ground-being"><Companion size={CREATURE_PRESENT} glasses={waiting} thinking={waiting} flareKey={arrived?.nth ?? 0} /></span>
@@ -174,43 +179,39 @@ export function WeekSaid({ cohortId, profileId, locale, first = null, onOpenSave
         </span>
       ) : null}
     </div>
+    {/* Null while the line is still being asked for; a page with nothing left to be of is gone. */}
+    {from && onBack && (opened || !known) ? createPortal(<LinePage key={line} arrives content={opened && { id: opened.id, line: opened.body, saves: opened.saves.map((save) => ({ id: save.id, words: save.text })) }}
+      locale={locale} onOpen={(id) => onOpenSave?.(id, line)} gesture={line} onBack={onBack} />, document.body) : null}
+    </>
   );
 }
 
 /** One line about the student, the saves it rests on, and their answer to it, in the bubble's form. */
-function Said({ kind, said, arriving = false, locale, onAnswer, onOpenSave }: { onOpenSave?: (inspirationId: string) => void; kind: "tonight" | "week"; arriving?: boolean; said: Pick<ApiWeekReading, "body" | "saves" | "verdict" | "novelty">; locale: SupportedLocale; onAnswer: (verdict: ApiWeekVerdict, novelty: "knew" | "new" | null) => void }) {
+function Said({ kind, said, arriving = false, locale, onAnswer, onFrom }: { onFrom?: () => void; kind: "tonight" | "week"; arriving?: boolean; said: Pick<ApiWeekReading, "body" | "saves" | "verdict" | "novelty">; locale: SupportedLocale; onAnswer: (verdict: ApiWeekVerdict, novelty: "knew" | "new" | null) => void }) {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const { verdict, novelty } = said;
   const act = "jar-char-bubble-act", quiet = `${act} ${act}--quiet`;
   /* Nothing answered: the yes leads. Answered: the one they gave is in ink. */
   const ink = (mine: ApiWeekVerdict) => (verdict ? verdict === mine : mine === "true") ? act : quiet;
   const second = (verdict === "true" || verdict === "partly") && !novelty;
-  /* THE SEAM: where a line came from is to be the page home's line opens too
-     (branch `claude/one-thing-on-home`). Until it lands, the save cards that
-     stood in the bubble wait behind this one press; then `more` opens that
-     page with `said.saves`, and `from` and the cards below go. */
-  const [from, setFrom] = useState(false);
-  const more = said.saves.length ? <BubbleMore open={from} onToggle={() => setFrom(!from)} locale={locale} saves /> : null;
   const answers = second ? (
     <span className="jar-char-bubble-acts">
       <button type="button" className={quiet} data-act="knew" aria-pressed={false} onClick={() => onAnswer(verdict!, "knew")}>{say("backKnew")}</button>
       <button type="button" className={quiet} data-act="new" aria-pressed={false} onClick={() => onAnswer(verdict!, "new")}>{say("backNew")}</button>
-      {more}
     </span>
   ) : (
     <span className="jar-char-bubble-acts">
       <button type="button" className={ink("true")} data-act="yes" aria-pressed={verdict === "true"} onClick={() => onAnswer("true", null)}>{say("worldClaimTrue")}</button>
       <button type="button" className={ink("partly")} data-act="partly" aria-pressed={verdict === "partly"} onClick={() => onAnswer("partly", null)}>{say("backPartly")}</button>
       <button type="button" className={ink("not_true")} data-act="not-me" aria-pressed={verdict === "not_true"} onClick={() => onAnswer("not_true", null)}>{say("backNotMe")}</button>
-      {more}
     </span>
   );
   return (
     <span className="waka-ask waka-ask--bubble" {...(kind === "tonight" ? { "data-tonight": "" } : { "data-reading": "" })}>
       <span className="sr-only">{say(kind === "tonight" ? "backTonightLabel" : "backWeekLabel")}</span>
       <span className={`jar-char-bubble-reading waka-ask-words${arriving ? " waka-week-arriving" : ""}`} data-said-line lang={textLang(said.body)}><BreathWords text={said.body} /></span>
-      {from ? <span data-reading-saves aria-label={say("backWeekFrom")}><GroundSaves saves={said.saves.map((save) => ({ id: save.id, words: save.text }))} locale={locale} onOpen={onOpenSave} /></span> : null}
       {answers}
+      {said.saves.length && onFrom ? <span className="waka-week-from"><button type="button" className={quiet} data-act="from" onClick={onFrom}>{say("worldLineOpens")}</button></span> : null}
     </span>
   );
 }

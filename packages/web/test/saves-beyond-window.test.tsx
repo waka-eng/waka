@@ -60,7 +60,7 @@ async function settle() { for (let turn = 0; turn < 6; turn += 1) { await world!
    guards is unchanged: a save the field had not loaded is not dropped.
    REWRITTEN 2026-12-27 (founder: "showing these preview of the inspirations
    make it more confusing… now two things to read"): the saves no longer
-   stand under the sentence at rest; a press on the sentence opens them. */
+   stand under the sentence at rest; a press on the sentence opens the page they are on (2026-12-28). */
 const press = async (node: Element) => act(async () => {
   node.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 5, clientY: 5 }));
   node.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 5, clientY: 5 }));
@@ -71,11 +71,11 @@ it('keeps a save the field had not loaded among the saves a press on the read op
   function Where() { const at = useLocation(); here = at.pathname; query = at.search; return null; }
   world = await mountWorld(FACTS, { routerTools: <Where /> }); await settle();
   expect([...world.container.querySelectorAll('.jar-char-bubble-act')].some(b => b.textContent === 'From your inspirations'), 'the cards and an act both say it').toBe(false);
-  expect(world.container.querySelector('.jar-char-bubble .waka-line-save'), 'the saves stood under the read at rest').toBeNull();
+  expect(world.container.querySelector('.jar-char-bubble [data-ground-save]'), 'the saves stood under the read at rest').toBeNull();
   await press(world.container.querySelector('.jar-char-bubble .jar-char-bubble-reading')!); await settle();
-  const cards = [...world.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble .waka-line-save')];
-  expect(cards.map(card => card.textContent), 'a save outside the window was dropped').toEqual(['A save in the window', 'An older save, outside the window']);
-  await act(async () => cards[1]!.click());
+  const cards = [...world.container.querySelectorAll<HTMLButtonElement>('.waka-over--line [data-ground-save]')];
+  expect(cards.map(card => card.querySelector('.jar-char-bubble-close-to-words')?.textContent), 'a save outside the window was dropped').toEqual(['An older save, outside the window', 'A save in the window']);
+  await act(async () => cards[0]!.click());
   for (let turn = 0; turn < 6; turn += 1) { await settle(); await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)); }); }
   expect(here, 'it opened a chat').not.toBe('/chat/new');
   expect([new URLSearchParams(query).get('open'), new URLSearchParams(query).get('note')], 'the save did not open').toEqual(['saves', 'far']);

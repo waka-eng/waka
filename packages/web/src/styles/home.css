@@ -1101,23 +1101,11 @@
   pointer-events: auto;
 }
 
-/* A HELD PRINCIPLE, OPENED WHERE IT STANDS (2026-12-28). The list and its
-   cards are the Principles page's own (`.waka-held`, claims.css and
-   material.css); what follows is only what an open card holds. */
-/* Edited, it keeps the card's type, so the words do not move as the caret arrives. */
-.jar-principles-list textarea.jar-ground-edit { font-size: var(--t-read); font-weight: var(--w-read); line-height: 1.45; letter-spacing: -0.005em; text-wrap: balance; }
-:lang(ko) .jar-principles-list textarea.jar-ground-edit { line-height: 1.6; letter-spacing: -0.01em; }
-.jar-principles-list button:focus-visible,
-.jar-principles-list summary:focus-visible {
-  outline: 1px solid var(--jar-ink);
-  outline-offset: 5px;
-  border-radius: 3px;
-}
-.jar-principles-list .jar-values-sub,
-.jar-principles-list .jar-ask,
-.jar-principles-list .jar-ground-edit { text-align: center; }
-.jar-principles-list .jar-values-sub { margin-top: 0; }
-.jar-principles-list summary { cursor: pointer; padding: var(--sp-6) 0; }
+/* A HELD PRINCIPLE'S PAGE (`LinePage`; its own layout is in claims.css).
+   What follows is what stands on it and nowhere else. */
+.waka-line-field > .jar-ground-edit { text-align: center; }
+.waka-line-field > textarea.jar-ground-edit { font-size: var(--t-read); font-weight: 400; line-height: 1.55; text-wrap: balance; }
+.waka-line-column .jar-values-sub { margin-top: var(--sp-12); text-align: center; }
 .jar-principle-actions {
   display: flex;
   align-items: center;
@@ -1137,9 +1125,6 @@
 /* a phone keeps :hover where the finger last was, on whatever stands there now */
 @media (hover: hover) { .jar-principle-actions > button.jar-principle-quiet:hover:not(:disabled) { color: var(--jar-ink); } }
 
-/* The way out of the sentence stands a step apart from Save and Leave it
-   in the one centred row (it had been pushed to the row's far end). */
-.jar-principle-actions > button.jar-principle-disagree { margin-inline-start: var(--sp-8); }
 
 .jar-board-acts button.jar-board-act { font-size:var(--t-ui); letter-spacing:normal; text-transform:none; }
 .jar-principle-verdict {
@@ -1172,19 +1157,10 @@
   opacity: 0.5;
   cursor: default;
 }
-/* What it stands on: the person's saves, as the shared save card
-   (`GroundSaves`), two across, each two lines and a press from the save. */
-.jar-principle-evidence { margin-top: var(--sp-12); text-align: start; color: var(--jar-ink); }
-/* Their arrangement is beside the save card's own rules (`claims.css`, PRINCIPLES, ONE FORM). */
 .jar-review-evidence { margin:var(--sp-12) 0; padding-left:var(--sp-12); border-left:1px solid var(--jar-faint); color:var(--jar-ink); overflow-wrap:anywhere; }
 .jar-review-evidence p,.jar-principle-reference .jar-review-evidence p { margin:0; font-size:var(--t-body); line-height:1.6; white-space:pre-wrap; }
 .jar-review-evidence footer { margin-top:var(--sp-6); color:var(--jar-muted); font-size:var(--t-label); }
 .jar-review-evidence a { display:inline-flex; align-items:center; min-height:var(--sp-44); color:var(--jar-ink); font-size:var(--t-ui); text-underline-offset:var(--sp-4); }.jar-review-evidence a:focus-visible { outline:2px solid var(--jar-ink); outline-offset:var(--sp-4); }
-.jar-principles-list details[open] p {
-  padding: var(--sp-8) 0 var(--sp-8) var(--sp-12);
-  border-left: 1px solid var(--jar-faint);
-  line-height: 1.5;
-}
 @media (max-width: 600px) {
   .jar-values-room { width: calc(100vw - var(--sp-32)); }
 }

@@ -8,22 +8,9 @@
  * So the moment after a save shows one of the person's own earlier saves AS
  * THAT SAVE: the row the saves list draws (`waka-list-row`: its picture, its
  * own first words, its day), not a new card and not a label. A press opens
- * it on its own page (`?open=saves&note=`), the path every save opens by;
- * on the week page, where leaving would drop the talk they are in, the press
- * opens it where it stands (`whole`), as a close save always has there.
+ * it on its own page (`?open=saves&note=`), the path every save opens by.
  * Nothing says "related": the person reads both and judges with their own
  * eyes, which is why this is the one thing shown.
- *
- * `kept` (the same day: "i dont want to kill those expectations and
- * anticipation with nothing found every time"): this earlier save was the
- * first of its kind, the one told "I'll keep it close", and a later save has
- * come back to it. The same row, lit: light is the only thing that differs.
- *
- * `LookingSaves` is the same rows while WAKA is still looking: the earlier
- * saves it is going through, dim, one at a time and once (no loop), so the three lights say
- * what they are doing without a sentence (founder, the same day: "the light
- * should make clear what its trying to do"). Motion explains: with reduced
- * motion there are the lights only. It ends in one of those saves, lit.
  */
 import { useInRouterContext, useNavigate } from 'react-router-dom';
 
@@ -44,8 +31,8 @@ const saveLead = (save: CloseSave, locale: SupportedLocale) => {
   return first || t(locale, 'cohortPhoto');
 };
 
-function Row({ save, locale, whole }: { save: CloseSave; locale: SupportedLocale; whole?: boolean }) {
-  const words = whole ? save.words.trim() || saveLead(save, locale) : saveLead(save, locale);
+function Row({ save, locale }: { save: CloseSave; locale: SupportedLocale }) {
+  const words = saveLead(save, locale);
   return (
     <>
       {save.photoId ? <SavedPhoto id={save.photoId} className="waka-list-photo" /> : null}
@@ -66,20 +53,15 @@ type Card = {
   onOpened?: () => void;
   /** Shown, not pressable: while unsaved words could be left behind. */
   still?: boolean;
-  /** Opened where it stands: all of its words. Given (true or false), the
-      press is this surface's own and says which it is. */
-  whole?: boolean;
-  /** The promise kept: drawn lit. */
-  kept?: boolean;
 };
 
-const rowClass = (kept?: boolean) => `waka-list-row waka-linked-save${kept ? ' waka-linked-save--lit' : ''}`;
+const ROW = 'waka-list-row waka-linked-save';
 
-function Pressed({ save, locale, onOpened, open, whole, kept }: Card & { open: (id: string) => void }): JSX.Element {
+function Pressed({ save, locale, onOpened, open }: Card & { open: (id: string) => void }): JSX.Element {
   return (
-    <button type="button" className={rowClass(kept)} data-linked-save={save.id} aria-expanded={whole}
-      onClick={() => { if (!whole) onOpened?.(); open(save.id); }}>
-      <Row save={save} locale={locale} whole={whole} />
+    <button type="button" className={ROW} data-linked-save={save.id}
+      onClick={() => { onOpened?.(); open(save.id); }}>
+      <Row save={save} locale={locale} />
     </button>
   );
 }
@@ -93,19 +75,7 @@ function Routed(props: Card): JSX.Element {
 
 export function LinkedSave(props: Card): JSX.Element {
   const routed = useInRouterContext();
-  if (props.still) return <span className={rowClass(props.kept)} data-linked-save={props.save.id}><Row save={props.save} locale={props.locale} /></span>;
+  if (props.still) return <span className={ROW} data-linked-save={props.save.id}><Row save={props.save} locale={props.locale} /></span>;
   if (props.onOpen) return <Pressed {...props} open={props.onOpen} />;
   return routed ? <Routed {...props} /> : <Pressed {...props} open={(id) => window.location.assign(page(id))} />;
-}
-
-export function LookingSaves({ saves, locale }: { saves: readonly CloseSave[]; locale: SupportedLocale }): JSX.Element {
-  /* Each passes once, the farthest first; the nearest comes last and stays. */
-  const shown = Math.min(saves.length, 3);
-  return (
-    <span className="waka-looking-saves" aria-hidden="true">
-      {saves.slice(0, shown).map((save, at) => (
-        <span key={save.id} className="waka-list-row waka-linked-save waka-looking-save" style={{ animationDelay: `${(at ? shown - 1 - at : shown - 1) * 1.1}s` }}><Row save={save} locale={locale} /></span>
-      ))}
-    </span>
-  );
 }
