@@ -59,8 +59,26 @@ question; the ones only the founder can do are at the end.
   asked; the chat looks for its reply twice a second for the first ten
   seconds. **Not measured in production:** the median is still to be read from
   `[conversation-timing]` once this is live.
+- 2026-12-28, item 7 (a first day that shows the point). The early guess home
+  says before there is a reading asked only for a Yes. It now leads on with the
+  person's next question, answered ahead, and opens a chat on itself with the
+  saves it rests on. One more small model call for each new guess. **Not
+  checked:** what the live model writes there.
 - 2026-12-28, found on the way. The question WAKA asks after a save could not
   open its chat: the opening had carried a `reaction` key since 2026-11-28 and
   the table's check never allowed it, so the press ended in an error. Migration
   0139 allows it; a test presses the question through the real route and
   database.
+- 2026-12-28, item 8 (finding people). Thirty made-up students now live the
+  whole week through the real routes and database on every change
+  (`cohort-rehearsal.db.test.ts`): join, five days of saves in and out of the
+  cohort, two rounds of meetings, the week read back, pods, one no, one leaving,
+  one erasure. Nobody was sent anything that was not theirs, and nobody was left
+  without a meeting or, having said yes, a pod: also the five whose interest
+  nobody shared. **What it showed:** when one member left, or a save it quoted
+  was changed or taken out, a pod lost its one shared step until the organizer
+  happened to ask again. Now those who stay are written another, once, when one
+  of them looks (migration 0140). The switch and what it does are on one page:
+  `docs/operations/the-week-runbook.md`. It stays off.
+- 2026-12-28, item 9 (the five-person test). The page for the day:
+  `docs/operations/january-10.md`.

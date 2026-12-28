@@ -66,10 +66,11 @@ it('the writer reads no answer: it is handed both-sided pairs, and names no tabl
   expect(pairs.slice(pairs.indexOf('export async function readMutualPairs'), pairs.indexOf('export async function readMeetingTotals'))).toMatch(/a\.answer = 'keep_talking'\) = 2/);
 });
 
-it('only the listed files name the record, no route file does, and it is written in two places', () => {
+it('only the listed files name the record, no route file does, and it is written in three places', () => {
   const found = naming(/pod_lasting|podLasting/).filter((file) => file !== 'db/index.ts');
   /* the table, the two counts-only readers (each with the floor), and the one writer */
   expect(found).toEqual(['db/schema-pods.ts', 'lib/cohort-assumptions.ts', 'lib/outcomes-report.ts', 'lib/pod-lasting.ts']);
   expect(naming(/\brecordPodFormed\s*\(/)).toEqual(['lib/pod-lasting.ts', 'lib/pods.ts']);
   expect(naming(/\brecordPodStepAnswer\s*\(/)).toEqual(['lib/pod-lasting.ts', 'lib/pod-steps.ts']);
+  expect(naming(/\brecordPodStepWritten\s*\(/)).toEqual(['lib/pod-lasting.ts', 'lib/pod-steps.ts']);
 });

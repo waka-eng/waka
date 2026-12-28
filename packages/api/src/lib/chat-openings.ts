@@ -43,8 +43,8 @@ type Reader = Pick<Db, 'select' | 'execute'>;
 /** How many lines of the reading get their next questions: the ones home may say. */
 export const OPENING_LINES = 3;
 
-/** What a chat, and a line's stored questions, are filed under: the line's words, or the save's id. */
-export const openingSubjectHash = (kind: 'top_of_mind_entry' | 'inspiration', id: string, text: string) =>
+/** What a chat, and a line's stored questions, are filed under: the line's words (or the early guess's), or the save's id. */
+export const openingSubjectHash = (kind: 'top_of_mind_entry' | 'inspiration' | 'hunch', id: string, text: string) =>
   conversationHash(['chat_opening', kind, kind === 'inspiration' ? id : text.trim()]);
 
 /** The live lines home says, in home's order: pinned, else first. */
@@ -114,7 +114,7 @@ export async function readyAnswerFor(db: Reader, profileId: string, subjectHash:
 }
 
 type OpenerSaves = (db: Reader, profileId: string, pinned: ConversationSource, bound: ConversationSource[]) => Promise<ConversationSource[]>;
-type OpenerWork = (pinned: ConversationSource, found: ConversationSource[], at: number, locale: string | null | undefined, asks?: true) =>
+export type OpenerWork = (pinned: ConversationSource, found: ConversationSource[], at: number, locale: string | null | undefined, asks?: true) =>
   { input: ConversationOpenerInput; saves: ConversationSource[] } | null;
 
 /**
@@ -132,9 +132,10 @@ export async function writeChatOpenings(db: Db, profileId: string, deps: { provi
   const said = lines.map(hashOf), rows = await readStandingOpenings(db, profileId, said), standing = new Set(rows.map(row => row.subjectHash));
   /* Questions from before answers were written with them are written once more. */
   const complete = new Set(rows.filter(row => row.answers).map(row => row.subjectHash));
-  const stored = await db.select({ id: chatOpenings.id, subjectHash: chatOpenings.subjectHash, saveId: chatOpenings.inspirationId }).from(chatOpenings).where(eq(chatOpenings.profileId, profileId));
+  const stored = await db.select({ id: chatOpenings.id, subjectHash: chatOpenings.subjectHash, line: chatOpenings.line, saveId: chatOpenings.inspirationId }).from(chatOpenings).where(eq(chatOpenings.profileId, profileId));
   /* A save's own (`readReactionAsks`) goes with the save, not with the reading. */
-  const gone = stored.filter(row => !standing.has(row.subjectHash) && row.subjectHash !== openingSubjectHash('inspiration', row.saveId, '')).map(row => row.id);
+  /* An early guess's go when the next guess is written (`writeHunchOpening`). */
+  const gone = stored.filter(row => !standing.has(row.subjectHash) && row.subjectHash !== openingSubjectHash('inspiration', row.saveId, '') && row.subjectHash !== openingSubjectHash('hunch', '', row.line)).map(row => row.id);
   if (gone.length) await db.delete(chatOpenings).where(and(eq(chatOpenings.profileId, profileId), inArray(chatOpenings.id, gone)));
   let written = 0;
   for (const line of lines) {
@@ -185,6 +186,38 @@ export async function answerReactionAsks(db: Db, profileId: string, inspirationI
 }
 
 /**
+ * THE FIRST THING WAKA SAYS TO SOMEONE NEW LEADS SOMEWHERE TOO (2026-12-28).
+ * Until there is a reading, home says one early guess, and all it offered was
+ * "Yes" and "Not quite": a task, in the week that decides whether they stay.
+ * Its next questions and their answers are written before the guess is shown,
+ * in one call and without a second try, so the bubble arrives whole. Null, or a
+ * model that does not answer, leaves the guess to stand alone.
+ */
+export async function draftHunchOpening(db: Db, profileId: string, guess: { body: string; inspirationIds: string[] }, deps: { provider: Pick<ModelProvider, 'askNextQuestions'>; openerWork: OpenerWork; now?: Date }) {
+  const ask = deps.provider.askNextQuestions?.bind(deps.provider);
+  if (!ask || !guess.inspirationIds.length || guess.inspirationIds.length > 2) return null;
+  const [owner] = await db.select({ locale: profiles.preferredLocale }).from(profiles).where(eq(profiles.id, profileId));
+  const read = (await readConversationContext(db, profileId, '', guess.inspirationIds.map(id => ({ kind: 'inspiration' as const, id, hash: 'answers' })))).inspirations;
+  const saves = guess.inspirationIds.flatMap(id => read.find(source => source.id === id) ?? []);
+  if (!owner || saves.length !== guess.inspirationIds.length) return null;
+  const locale = owner.locale === 'ko-KR' ? 'ko-KR' as const : 'en-US' as const;
+  const work = deps.openerWork({ ...saves[0]!, text: guess.body }, saves, (deps.now ?? new Date()).getTime(), locale, true);
+  if (!work) return null;
+  try {
+    const reply = await ask(work.input), asks = gateOpeningAsks(reply.asks, guess.body);
+    if (!asks) { console.info('[chat-opening-gate]', JSON.stringify({ refused: 'hunch_asks' })); return null; }
+    return { line: guess.body.trim(), asks, answers: gateReadyAnswers(asks, reply, guess.body, work.saves, locale), inspirationId: work.saves[0]!.id, otherInspirationId: work.saves[1]?.id ?? null };
+  } catch { return null; }
+}
+/** With the guess, in its own transaction: the last guess's questions go, this one's stand. */
+export async function writeHunchOpening(tx: Pick<Db, 'select' | 'delete' | 'insert'>, profileId: string, row: NonNullable<Awaited<ReturnType<typeof draftHunchOpening>>> | null): Promise<void> {
+  const stored = await tx.select({ id: chatOpenings.id, subjectHash: chatOpenings.subjectHash, line: chatOpenings.line }).from(chatOpenings).where(eq(chatOpenings.profileId, profileId));
+  const old = stored.filter(found => found.subjectHash === openingSubjectHash('hunch', '', found.line)).map(found => found.id);
+  if (old.length) await tx.delete(chatOpenings).where(and(eq(chatOpenings.profileId, profileId), inArray(chatOpenings.id, old)));
+  if (row) await tx.insert(chatOpenings).values({ profileId, subjectHash: openingSubjectHash('hunch', '', row.line), ...row });
+}
+
+/**
  * ═══ THE CHAT THAT ALREADY STANDS ON A LINE OR A SAVE (founder, 2026-12-28) ═
  * "이거 누르면 대화 이어가는줄 알았는데 아니라 좀 놀랐도": pressing "Chat
  * about this" on a sentence already talked about opened a new, empty chat.
@@ -193,15 +226,17 @@ export async function answerReactionAsks(db: Db, profileId: string, inspirationI
  * reading), or, for chats made before that column, by the id the opening
  * named. Keyed by the id asked for. Only chats "Past chats" lists.
  */
-export async function standingChatFor(db: Pick<Db, 'select'>, profileId: string, subjects: ReadonlyArray<{ kind: 'top_of_mind_entry' | 'inspiration'; id: string; text?: string }>): Promise<Map<string, string>> {
+export async function standingChatFor(db: Pick<Db, 'select'>, profileId: string, subjects: ReadonlyArray<{ kind: 'top_of_mind_entry' | 'inspiration' | 'hunch'; id: string; text?: string }>): Promise<Map<string, string>> {
   const found = new Map<string, string>();
   if (!subjects.length) return found;
   const hashes = subjects.map(subject => openingSubjectHash(subject.kind, subject.id, subject.text ?? ''));
   const ids = subjects.map(subject => subject.id);
-  const rows = await db.select({ id: conversations.id, subjectHash: conversations.subjectHash, source: sql<string | null>`${conversations.opening}->'source'->>'id'`, inspirationId: conversations.initialInspirationId })
+  /* A chat on an early guess names the guess's first save as its source: it is not the chat about that save. */
+  const ownSubject = sql`CASE WHEN ${conversations.opening}->'hunch' IS NULL THEN ${conversations.opening}->'source'->>'id' END`;
+  const rows = await db.select({ id: conversations.id, subjectHash: conversations.subjectHash, source: sql<string | null>`${ownSubject}`, inspirationId: conversations.initialInspirationId })
     .from(conversations).where(and(listedConversation(profileId),
       sql`EXISTS(SELECT 1 FROM conversation_messages m WHERE m.profile_id=${profileId}::uuid AND m.conversation_id=${conversations.id} AND m.role='user')`,
-      or(inArray(conversations.subjectHash, hashes), inArray(sql`${conversations.opening}->'source'->>'id'`, ids), inArray(conversations.initialInspirationId, ids))))
+      or(inArray(conversations.subjectHash, hashes), inArray(ownSubject, ids), inArray(conversations.initialInspirationId, ids))))
     .orderBy(desc(conversations.updatedAt), asc(conversations.id)).limit(50);
   for (const [index, subject] of subjects.entries()) {
     const row = rows.find(row => row.subjectHash === hashes[index] || row.source === subject.id || subject.kind === 'inspiration' && row.inspirationId === subject.id);
