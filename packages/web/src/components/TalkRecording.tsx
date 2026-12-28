@@ -60,22 +60,22 @@ export function TalkRecording({ cohortId, momentId, there, starts, timezone, loc
 
   return (
     <details className="waka-console-recording" data-recording={state}>
-      <summary className="waka-became-what">{say("consoleRecording")}</summary>
+      <summary className="waka-console-button">{say("consoleRecording")}</summary>
       {state === "in" ? (
         <div className="waka-console-row">
           <span className="waka-cohort-saver" role="status">{say("consoleRecordingIn")}</span>
-          <button type="button" className="waka-back-act" data-act="recording-down" onClick={() => void down()}>{say("consoleRecordingDown")}</button>
+          <button type="button" className="waka-console-button" data-act="recording-down" onClick={() => void down()}>{say("consoleRecordingDown")}</button>
         </div>
       ) : state === "working" ? <p className="waka-cohort-saver" role="status">{say("consoleRecordingWorking")}</p> : (
         <>
-          <label className="waka-back-act">{file ? file.name : say("consoleRecordingFile")}
+          <label className="waka-console-button">{file ? file.name : say("consoleRecordingFile")}
             <input type="file" hidden accept={`${TALK_ACCEPT},${TRANSCRIPT_ACCEPT}`} onChange={(event) => { const chosen = event.target.files?.[0] ?? null; event.target.value = ""; void choose(chosen); }} />
           </label>
           <label className="waka-cohort-saver">{say(transcript?.firstSaidAt != null ? "consoleRecordingFirst" : "consoleRecordingFrom")}
             <input className="field-input" type="datetime-local" step={1} value={from} onChange={(event) => setFrom(event.target.value)} />
           </label>
           <label className="waka-console-yes"><input type="checkbox" data-act="speaker-yes" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} /> {say("consoleRecordingYes")}</label>
-          <button type="button" className="waka-back-act" data-act="recording-send" disabled={!file || !agreed || !Number.isFinite(began)} onClick={() => void send()}>{say("consoleRecordingSend")}</button>
+          <button type="button" className="waka-console-button" data-act="recording-send" disabled={!file || !agreed || !Number.isFinite(began)} onClick={() => void send()}>{say("consoleRecordingSend")}</button>
         </>
       )}
       {failed !== "no" ? <p className="waka-cohort-saver" role="alert">{say(failed === "times" ? "consoleRecordingNoTimes" : "consoleRecordingFailed")}</p> : null}

@@ -17,7 +17,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import { Door } from "../components/Door";
-import { declineCohort, getCohortJoinPreview, joinCohort, type ApiCohortJoinPreview } from "../lib/api/cohorts";
+import { alreadyIn, declineCohort, getCohortJoinPreview, joinCohort, type ApiCohortJoinPreview } from "../lib/api/cohorts";
 import { forgetCohortMembership } from "../lib/cohort-membership";
 import { ApiError } from "../lib/api/http";
 import { useAuth } from "../lib/auth-context";
@@ -30,7 +30,7 @@ type State =
   | { kind: "closed" }
   | { kind: "ready"; preview: ApiCohortJoinPreview }
   | { kind: "joining"; preview: ApiCohortJoinPreview }
-  | { kind: "joined"; name: string }
+  | { kind: "joined"; name: string; already?: boolean }
   | { kind: "failed"; preview: ApiCohortJoinPreview; reason: "notice" | "other" };
 
 export default function JoinCohort() {
@@ -46,10 +46,17 @@ export default function JoinCohort() {
   useEffect(() => {
     const controller = new AbortController();
     getCohortJoinPreview(code, locale, controller.signal)
-      .then((preview) => setState({ kind: "ready", preview }))
+      .then(async (preview) => {
+        /* THE LINK OPENED A SECOND TIME (rehearsal, 2026-12-28): it stays in the
+           chat they got it in, and it read the notice to them again, with a
+           "Later" that was counted as a no from someone who was in. */
+        const already = isAuthenticated && await alreadyIn(code, controller.signal);
+        if (controller.signal.aborted) return;
+        setState(already ? { kind: "joined", name: preview.name, already } : { kind: "ready", preview });
+      })
       .catch(() => { if (!controller.signal.aborted) setState({ kind: "closed" }); });
     return () => controller.abort();
-  }, [code, locale]);
+  }, [code, locale, isAuthenticated]);
 
   const join = async (preview: ApiCohortJoinPreview) => {
     setState({ kind: "joining", preview });
@@ -71,7 +78,7 @@ export default function JoinCohort() {
       act={<Link to="/" className="onb-peb onb-peb--lit">{t(locale, "cohortJoinContinue")}</Link>} />
   );
   if (state.kind === "joined") return (
-    <Door lang={lang} say={{ key: "joined", line: state.name, lineLang: textLang(state.name), note: t(locale, "cohortJoinJoined"), titleId: "join-title" }}
+    <Door lang={lang} say={{ key: "joined", line: state.name, lineLang: textLang(state.name), note: t(locale, state.already ? "cohortJoinAlready" : "cohortJoinJoined"), titleId: "join-title" }}
       act={<Link to="/week" className="onb-peb onb-peb--lit" data-act="continue">{t(locale, "cohortJoinContinue")}</Link>} />
   );
   const { preview } = state;

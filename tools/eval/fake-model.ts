@@ -238,6 +238,8 @@ export function createFakeModelProvider(): ModelProvider {
     },
     /* A drawing is judged by eye, never here: it says none, the commonest honest answer. */
     drawSave: async () => ({ drawing: null }),
+    /* Whether something answers an old question is for a reader, never for a rule: it says no, the usual answer. */
+    answerAsked: async () => ({ answer: null }),
     answerConversation: unused('answerConversation'),
     askReflectionQuestion: unused('askReflectionQuestion'),
     askReviewQuestion: unused('askReviewQuestion'),

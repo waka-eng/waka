@@ -27,6 +27,8 @@ const net = vi.hoisted(() => ({
   proposed: 0,
   rounds: 0,
   keepers: 3,
+  empty: false,
+  offline: false,
 }));
 const person = (id: string, name: string) => ({ profileId: id, name, hue: 10, city: null });
 const proposal = (status: string) => ({ id: 'pp-1', status, line: status === 'approved' ? '작게 start small' : null, proposedAt: '', decidedAt: null,
@@ -40,14 +42,14 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   listMyCohorts: async () => [{ id: 'c-1', name: 'SNUTI 2027', timezone: 'Asia/Seoul', role: net.role }],
   readCohortRoster: async () => ({ joinCode: 'ABCD2345', name: 'SNUTI 2027 서울', timezone: 'Asia/Seoul',
     people: [{ profileId: 'o', name: 'Organizer', organizer: true, joinedAt: null, consent: null, podYes: false, inPod: false },
-      { profileId: 'a', name: '지원 Jiwon', organizer: false, joinedAt: null, consent: { version: 'cohort-notice/1', locale: 'ko-KR', acceptedAt: null }, podYes: true, inPod: false }],
+      { profileId: 'a', name: '지원 Jiwon', organizer: false, joinedAt: null, consent: { version: 'cohort-notice/1', locale: 'ko-KR', acceptedAt: null }, podYes: true, inPod: false }].filter((one) => one.organizer || !net.empty),
     counts: { students: 1, consented: 1, podYes: 1, inPods: 0, cohortSaves: 2, studentsWhoPlaced: 1 } }),
   listCohortMoments: async () => [{ id: 'm-1', title: '첫 talk: Founders', speaker: 'Host', startsAt: '2027-01-24T01:00:00.000Z', endsAt: '2027-01-24T02:00:00.000Z' }],
   readPodReview: async () => ({ proposals: [], waiting: [person('a', '지원 Jiwon')] }),
   readMeetingTotals: async () => ({ suggested: net.rounds * 2, answered: 0, mutual: 0, people: net.rounds * 4 }),
   readReadingTotals: async () => ({ eveningsRead: 0, eveningsSaid: 0, eveningsTrue: 0, eveningsPartly: 0, eveningsNotTrue: 0, minSaves: 8, students: 5, saves: 21, keepers: net.keepers, read: 2, answered: 2, true: 1, partly: 1, notTrue: 0, knew: 0, new: 1 }),
   writePodSteps: async () => { net.stepRuns += 1; return { asked: net.stepRuns === 1 ? 2 : 0 }; },
-  suggestMeetings: async () => { net.rounds += 1; return { suggested: net.rounds === 1 ? 2 : 0, totals: { suggested: 2, answered: 0, mutual: 0, people: 4 } }; },
+  suggestMeetings: async () => { if (net.offline) throw new Error('offline'); net.rounds += 1; return { suggested: net.rounds === 1 ? 2 : 0, totals: { suggested: 2, answered: 0, mutual: 0, people: 4 } }; },
   proposePods: async () => { net.proposed += 1; return { proposals: [proposal('proposed')], waiting: [person('e', 'Kim 김')] }; },
   decidePodProposal: async (_c: string, id: string, decision: { approve: boolean; members?: string[] }) => { if (decision.members?.length === 1) throw new Error('409'); net.decisions.push({ id, ...decision }); return { proposals: [proposal(decision.approve ? 'approved' : 'rejected')], waiting: [] }; },
   replaceCohortMoments: async (_c: string, moments: Array<{ title: string; startsAt: string; endsAt: string }>) => { net.schedules.push(moments); return []; },
@@ -58,7 +60,7 @@ import CohortConsole from '../src/pages/CohortConsole';
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  Object.assign(net, { role: 'owner', schedules: [], decisions: [], proposed: 0, rounds: 0, keepers: 3, stepRuns: 0 });
+  Object.assign(net, { role: 'owner', schedules: [], decisions: [], proposed: 0, rounds: 0, keepers: 3, stepRuns: 0, empty: false, offline: false });
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
@@ -95,7 +97,7 @@ it('the link, the schedule on Seoul time, who said yes, and the counts', async (
   await press('[data-act="remove-talk"]');
   expect(host.querySelectorAll('[data-talk]')).toHaveLength(0);
 
-  expect([...host.querySelectorAll('[data-person]')].map((li) => li.textContent)).toEqual(['지원 Jiwon안내에 동의함 · cohort-notice/1소모임 희망']);
+  expect([...host.querySelectorAll('[data-person]')].map((li) => li.textContent)).toEqual(['지원 Jiwon안내에 동의함소모임 희망']);
   expect($('[data-counts]')?.textContent).toContain('소모임 희망1');
 });
 
@@ -104,7 +106,7 @@ it('pods: propose, take one out, write the line, approve; a reject is a press', 
   expect($('[data-waiting]')?.textContent).toBe('지원 Jiwon');
   await press('[data-act="propose"]');
   expect(net.proposed).toBe(1);
-  expect([...host.querySelectorAll('[data-read]')].map((n) => n.textContent)).toEqual(Array(4).fill('읽은 기수 메모 2'));
+  expect([...host.querySelectorAll('[data-read]')].map((n) => n.textContent)).toEqual(Array(4).fill('공개한 메모 2'));
   /* why these people: the words they share and the saves holding them, by name */
   expect($('[data-why] .waka-became-what')?.textContent).toBe('같이 쓴 말');
   expect([...host.querySelectorAll('[data-why-words] span')].map((n) => n.textContent)).toEqual(['당도계', 'brix']);
@@ -169,7 +171,37 @@ it('meetings: a round is one press; the totals show, never a person; a round wit
   expect([...host.querySelectorAll('[data-meeting-totals] dd')].map((el) => el.textContent)).toEqual(['2', '0', '0', '4']);
   expect($('[data-meet-said]')).toBeNull();
   await press('[data-act="suggest-meetings"]');
+  /* nobody new is not a failure, and is not told to try again now (rehearsal, 2026-12-28) */
+  expect($('[data-meet-said]')?.textContent).toBe('지금은 새로 만날 사람이 없어요. 공개한 메모가 더 모이면 다시 눌러 보세요.');
+  net.offline = true;
+  await press('[data-act="suggest-meetings"]');
   expect($('[data-meet-said]')?.textContent).toBe('만남을 제안하지 못했어요. 다시 해 보세요.');
+});
+
+it('before anyone joins it says so, and the link is one press to copy, which says whether it was', async () => {
+  net.empty = true;
+  const copied: string[] = [];
+  let refuse = false;
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => { if (refuse) throw new Error('denied'); copied.push(text); } } });
+  await open();
+  expect($('[data-nobody]')?.textContent).toBe('아직 아무도 참여하지 않았어요. 위의 링크를 보내 주세요.');
+  await press('[data-act="copy-link"]');
+  expect(copied).toEqual([`${window.location.origin}/join/ABCD2345`]);
+  expect($('[data-copied]')?.textContent).toBe('링크를 복사했어요');
+  refuse = true;
+  await press('[data-act="copy-link"]');
+  expect($('[data-copied]')?.textContent).toContain('복사하지 못했어요');
+  delete (navigator as { clipboard?: unknown }).clipboard;
+});
+
+it('every act on the page is drawn as one, never as a grey word (rehearsal, 2026-12-28)', async () => {
+  await open();
+  await press('[data-act="propose"]');
+  const acts = [...host.querySelectorAll('main button')].filter((button) => !button.closest('header, .waka-surface-head'));
+  expect(acts.length).toBeGreaterThan(8);
+  expect(acts.filter((button) => button.className !== 'waka-console-button').map((button) => button.textContent)).toEqual([]);
+  /* and no word for the group that nobody in it uses */
+  expect(host.textContent).not.toContain('기수');
 });
 
 it('while nobody has saved enough to be counted, it says so in words and keeps the counts that are real', async () => {

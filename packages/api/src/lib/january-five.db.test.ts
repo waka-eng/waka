@@ -13,7 +13,8 @@
  *   유나   saves once, and marks one line in the talk
  *   민재   reads the notice, says not now, and uses WAKA alone
  *   하린   puts two in the cohort, says yes to a meeting, and erases the
- *          account halfway through the day
+ *          account halfway through the day; before that, deletes one of the two
+ *   지우   opens the link after the first talk is over
  *
  * AFTER EVERY STAGE each of them, and the organizer, opens every door that
  * reads. Each keeps words nobody else may be sent. An answer carrying another
@@ -194,6 +195,11 @@ describe('January 10, by five people at once', () => {
     /* pressed twice, or opened again the next day: still one seat */
     expect((await join(yuna)).alreadyMember).toBe(true);
     expect((await ask(yuna, 'GET', at('/people'))).people.map((one: Json) => one.name)).toEqual(['도윤', '서아', '유나', '진행자', '하린']);
+    /* the link opened again: each is told only of the seat they hold themselves */
+    const through = async (who: Person, code: string) => (await ask(who, 'GET', `/api/groups?code=${code}`)).cohorts.map((one: Json) => [one.id, one.role]);
+    for (const [who, seat] of [[yuna, [[cohort.id, 'member']]], [organizer, [[cohort.id, 'owner']]], [minjae, []]] as const) expect(await through(who, cohort.joinCode.toLowerCase()), who.name).toEqual(seat);
+    expect(await through(yuna, 'NOTACODE')).toEqual([]);
+    expect((await send(null, 'GET', `/api/groups?code=${cohort.joinCode}`)).status, 'a stranger was answered').toBe(401);
     await everyoneLooks('joined');
 
     /* ═══ THEY SAVE, EACH IN THEIR OWN WAY ═══════════════════════════════ */
@@ -250,6 +256,37 @@ describe('January 10, by five people at once', () => {
     await ask(organizer, 'POST', at('/pod-proposals'), undefined, 201);
     expect((await ask(organizer, 'GET', at('/pod-proposals'))).proposals, 'three are too few for a small group').toEqual([]);
     await everyoneLooks('introduced');
+
+    /* ═══ WHAT WAS PUBLIC, AND IS NOT ANY MORE ═══════════════════════════ */
+    /* a public save is read in the cohort's field and through no other door: not itself, not what WAKA said of it */
+    const field = async (who: Person) => ((await ask(who, 'GET', at('/field'))).saves as Json[]).map((one) => one.text as string);
+    const nowhere = async (id: string, stage: string) => { for (const who of [seoa, doyun, yuna, minjae, organizer]) for (const path of [`/api/inspirations/${id}`, `/api/inspirations/${id}/reaction`])
+      expect((await send(who, 'GET', path)).status, `${stage}: ${path} opened to ${who.name}`).toBe(404); };
+    const late = '손끝으로 막차 시간표를 읽는 사람', [touched, timetable] = harin.saves as [string, string];
+    await nowhere(touched, 'still public');
+    const goesPrivate = (who: Person, words: string) => { who.shared.splice(who.shared.indexOf(words), 1); who.hidden.push(words); };
+    /* 하린 deletes one: gone from everyone; brought back, it is theirs alone */
+    await ask(harin, 'DELETE', `/api/inspirations/${timetable}`); goesPrivate(harin, late); harin.saves.splice(1, 1); await drain();
+    expect(await field(seoa)).not.toContain(late);
+    await nowhere(timetable, 'deleted');
+    await everyoneLooks('one deleted');
+    await ask(harin, 'POST', `/api/inspirations/deleted/${timetable}/restore`); harin.saves.push(timetable); await drain();
+    expect(await field(seoa), 'brought back, it was public again without being asked').not.toContain(late);
+    /* 하린 makes the other private: the same, without deleting it */
+    await ask(harin, 'DELETE', `/api/inspirations/${touched}/groups/${cohort.id}`); goesPrivate(harin, '점자를 읽는 손끝은 느린데 더 오래 간다'); await drain();
+    expect((await field(yuna)).some((words) => words.includes('점자'))).toBe(false);
+    await everyoneLooks('one made private');
+
+    /* ═══ 지우 COMES LATE ════════════════════════════════════════════════ */
+    const jiu = await signUp('지우', 'jiu@example.test', 'in');
+    expect(await through(jiu, cohort.joinCode), 'told they were in before they were').toEqual([]);
+    expect((await send(jiu, 'GET', at('/field'))).status).toBe(404);
+    await join(jiu);
+    expect(await through(jiu, cohort.joinCode)).toEqual([[cohort.id, 'member']]);
+    /* what is public now, and nothing that was public before they came */
+    expect((await field(jiu)).sort()).toEqual([...seoa.shared, ...doyun.shared].sort());
+    expect((await after(jiu)).mine).toEqual([]);
+    await everyoneLooks('one came late');
 
     /* ═══ 하린 LEAVES, WITH EVERYTHING ═══════════════════════════════════ */
     expect((await send(harin, 'DELETE', '/api/auth/me', { confirmation: 'DELETE', currentPassword: PASSWORD })).status).toBe(200);

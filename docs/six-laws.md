@@ -4173,6 +4173,37 @@ line in it was deleted elsewhere: home goes back to words left unsent, the chat 
 press of 대화 opened "couldn't open". **Law 2, and Law 7:** "a deleted chat takes its unsent words with
 it" held only where the deleting was done. It holds wherever the chat is found gone. Held by `chat-outbox`.
 
+**2026-12-29, a question WAKA asked was never heard of again (found by reading seven months of
+one person's lines; no founder words).** **Law 10, before the person: it asked, they answered
+months later without meaning to, and nothing noticed.** The class: a thing WAKA says and then
+forgets saying. A question that was on their screen may come back once, a month or more later,
+when something they saved since really answers it: on a dot behind the first, named by its
+month ("6월에 물어본 것"), over the answer in their own words, with the question and the
+inspiration one press away. Two wordings were looked at; "6월의 질문 보기" said the month twice
+in one bubble, so the row is "그때 물어본 말 보기". Off until `WAKA_ASKED_BEFORE=1`. Held by
+`asked-before.db`, `asked-before-gates` and `asked-before` (`docs/generation.md`).
+It is not there while one of today's lines says the same, nor once they said no to it, and a
+question about the same sentence waits for another day.
+
+**2026-12-29, "나중에" lasted until a reload (found while joining the above; no founder words).**
+**Law 10: it was told not now, and asked again a minute later.** The class: an answer a screen
+forgets. Under a question on home it now means not today, on this device and for this person;
+another question may be asked in its place, and the next day it may come back (`put-off.ts`).
+Leaving a question any other way still means nothing. Held by `put-off`.
+
+### Law 12, again: what is pressed must look pressed, and must answer (2026-12-28)
+
+Found by playing January 10 with five phones and an organizer's desk. The class:
+an act that does not look like one, or that answers with something untrue or
+with nothing. The console's acts were grey words beside grey labels. A link
+opened twice read its notice again. "Could not suggest, try again" stood where
+nobody was new to meet. The week's press did nothing with no network, and 강연
+with no network gave the browser's error page. A save made while a pattern was
+asked got one word and lost its thought. **Held by** `cohort-console`,
+`join-cohort`, `surface-boundary`, `week-said`, `cohort-place`, `moment-note`,
+`kept-bubble`, and the five-person walk in `january-five.db.test.ts`.
+**Look next** at any `catch` that sets a page back to rest without a word.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

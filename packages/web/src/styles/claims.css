@@ -2365,6 +2365,7 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 /* WHO PUBLIC IS, said the first time, on a line of its own under the word. */
 .waka-public-ask { scroll-margin-bottom: calc(var(--bar-bottom) + var(--bar-height) + var(--sp-24)); flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8) var(--sp-20); padding-block: var(--sp-12) var(--sp-4); }
 .waka-public-ask > p { flex: 1 0 100%; margin: 0; color: var(--ink); font-size: var(--t-body); line-height: 1.55; text-wrap: pretty; }
+/* its two answers are one shape: on the save page the no was a smaller square box (2026-12-28) */
 .waka-public-button, .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-public-button { all: unset; box-sizing: border-box; min-height: var(--sp-44); padding-inline: var(--sp-20); display: inline-flex; align-items: center; border-radius: var(--r-pill); box-shadow: var(--ask-ring); cursor: pointer; color: var(--ink); font-size: var(--t-body); }
 .waka-public-button:focus-visible, .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-public-button:focus-visible { text-shadow: var(--glow-lit); }
 .waka-moment-note-field { box-sizing: border-box; width: 100%; margin: 0; padding: 0; border: 0; background: none; resize: none; outline: none; color: var(--ink); font: inherit; font-size: var(--t-input); line-height: 1.6; }
@@ -2458,14 +2459,24 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 .waka-console-part > .field-input, .waka-console-pod > .field-input, .waka-console > .field-input { min-height: var(--sp-48); padding: 0 var(--sp-16); border: 0; border-radius: var(--list-group-r); background: var(--list-group-fill); }
 .waka-console-talk { display: grid; gap: 0 var(--sp-12); grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); align-items: center; padding: var(--sp-4) var(--sp-16) var(--sp-8); border-radius: var(--list-group-r); background: var(--list-group-fill); }
 .waka-console-talk > .field-input { min-height: var(--sp-48); padding: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }
-.waka-console-talk > .field-input:not([type="datetime-local"]), .waka-console-talk > .waka-back-act { grid-column: 1 / -1; }
-.waka-console-talk > .waka-back-act { justify-self: start; }
+.waka-console-talk > .field-input:not([type="datetime-local"]), .waka-console-talk > .waka-console-button { grid-column: 1 / -1; }
+.waka-console-talk > .waka-console-button { margin-top: var(--sp-12); }
 /* a talk's recording: closed until asked for, under the talk it belongs to */
 .waka-console-recording { grid-column: 1 / -1; }
 .waka-console-recording[open] { padding-bottom: var(--sp-8); }
 .waka-console-recording > * { display: block; width: fit-content; max-width: 100%; margin: 0 0 var(--sp-12); overflow-wrap: anywhere; }
-.waka-console-recording > summary { cursor: pointer; min-height: var(--sp-44); display: flex; align-items: center; margin: 0; }
+.waka-console-recording > summary { margin: var(--sp-8) 0 0; list-style: none; }
+.waka-console-recording[open] > summary { margin-bottom: var(--sp-12); }
+.waka-console-recording > summary::-webkit-details-marker { display: none; }
+.waka-console-recording .waka-console-button { display: inline-flex; }
 .waka-console-recording > .waka-console-yes { display: flex; gap: var(--sp-6); align-items: center; color: var(--ink-soft); font-size: var(--t-ui); }
+/* WHAT IS PRESSED LOOKS PRESSED (rehearsal, 2026-12-28): every act here was a
+   grey word at the size of the labels beside it, so on the day the organizer
+   read the page to find what to do. On the dark ground an act is an outline. */
+.waka-console-button { all: unset; box-sizing: border-box; justify-self: start; width: fit-content; max-width: 100%; min-height: var(--sp-44); padding: var(--ask-pad); display: inline-flex; align-items: center; border-radius: var(--r-pill); box-shadow: var(--ask-ring); cursor: pointer; color: var(--ink); font-size: var(--t-ui); line-height: 1.4; overflow-wrap: anywhere; }
+.waka-console-button:disabled { opacity: .38; cursor: default; }
+.waka-console-button:focus-visible, .waka-console-button:focus-within { text-shadow: var(--glow-lit); }
+@media (hover: hover) { .waka-console-button:not(:disabled):hover { text-shadow: var(--glow-quiet); } }
 .waka-console-list { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-12); }
 .waka-console-part > .waka-console-list:not(:empty), .waka-console-counts { gap: 0; padding: 0 var(--sp-16); border-radius: var(--list-group-r); background: var(--list-group-fill); }
 .waka-console-part > .waka-console-list > li, .waka-console-counts > div { min-height: var(--sp-48); padding: var(--sp-12) 0; box-sizing: border-box; }
@@ -6613,6 +6624,14 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
   .waka-home-bar .waka-home-bar-field { padding-inline: var(--sp-12) var(--sp-4); }
   .waka-home-bar .waka-home-bar-glyph { width: var(--sp-40); }
 }
+/* MEASURED 2026-12-28, Korean, all three standing: at 360 the pill was 184px
+   and "저장하기", 55px, was given 46, so it read "저장…"; at 375 and wider it
+   fits as it is. Two of five people at the rehearsal held a 360 phone. The
+   words' pads and the glyphs give the room; the circles and heights stay. */
+@media (min-width: 360px) and (max-width: 374px) {
+  .waka-home-bar .waka-home-bar-field { padding-inline: var(--sp-12) var(--sp-4); }
+  .waka-home-bar .waka-home-bar-glyph { width: var(--sp-44); }
+}
 /* WHILE A PAGE IS UP (save, a chat, the days): the page's own bar stands
    on this line, and it is a different shape (founder, 2026-11-30, on the two
    bars seen crossing). So the bar is handed off, never crossfaded: this one
@@ -6715,21 +6734,9 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 .jar[data-dropping] .jar-creature { filter: brightness(1.35); }
 .jar .jar-creature { transition: filter var(--bar-handoff) var(--ease-settle); }
 @media (prefers-reduced-motion: reduce) { .waka-home-bar-pill, .jar .jar-creature { transition: none; } }
-/* Above the bar, one thing at a time: "Saved", or a notice. */
-.waka-home-bar-saved {
-  position: absolute; left: 0; right: 0; bottom: calc(100% + var(--sp-12));
-  margin: 0; text-align: center; color: var(--ink); font-family: var(--waka-face); font-size: var(--t-ui);
-  animation: waka-home-bar-rise 1.8s var(--ease-settle) both;
-}
-@keyframes waka-home-bar-rise {
-  0% { opacity: 0; transform: translateY(6px); }
-  20%, 70% { opacity: 1; transform: none; }
-  100% { opacity: 0; transform: translateY(-6px); }
-}
-@media (prefers-reduced-motion: reduce) { .waka-home-bar-saved { animation: none; } }
 
 /* ═══ WHAT DID NOT COME IN (day one import; code review, 2026-11-27) ═══════
-   In the pull's place, like "Saved", but it stays: a hunch or a reading may
+   In the pull's place, and it stays: a hunch or a reading may
    take the bubble while this is still true. Plain text in the bar's own ink,
    never filled; a press puts it away. */
 .waka-home-bar-notice {
@@ -9256,6 +9263,8 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .waka-line-from:hover { color: var(--ink); }
 .waka-line-from:focus-visible { outline: 2px solid var(--ink) !important; outline-offset: 2px; }
 .waka-line-from > .jar-char-bubble-close-to-words.jar-char-bubble-close-to-words { color: inherit; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; line-clamp: 6; overflow: hidden; white-space: pre-line; overflow-wrap: anywhere; text-wrap: balance; }
+.waka-line-asked { display: flex; flex-direction: column; align-items: center; gap: var(--sp-4); max-width: 100%; text-align: center; }
+.waka-line-asked > q { quotes: none; color: var(--ink-soft); font-size: var(--t-page-body); line-height: 1.55; text-wrap: balance; overflow-wrap: anywhere; }
 .waka-line-day { display: inline-flex; align-items: center; color: var(--ink-label); font-size: var(--t-meta); line-height: 1.4; }
 .waka-line-day > svg { width: var(--sp-12); height: var(--sp-12); opacity: 0.7; }
 .waka-saved-photo.waka-line-photo { position: relative; display: block; width: auto; height: auto; min-width: var(--sp-72); min-height: var(--sp-72); border-radius: var(--save-card-r); overflow: hidden; background: none; }

@@ -135,6 +135,8 @@ const REGISTER: Record<string, string> = {
   markDrawingSeen: "RULED: records that a drawing has drawn itself once, so it stands from then on (founder, 2026-12-28); it goes with the drawing, and there is nothing to undo",
   askTalkDrawing: "RULED: asks WAKA to draw one of its own replies, once (founder, 2026-12-28); nothing the person wrote changes, and the picture goes when the chat, or anything it was made from, is changed or deleted",
   markTalkDrawingSeen: "RULED: records that a reply's picture has drawn itself once, so it stands from then on (founder, 2026-12-28); it goes with the picture, and there is nothing to undo",
+  markAskedSaid: "RULED: records that home said what answered an old question, so it is said once (2026-12-29); nothing the person wrote changes, and it goes with the question or the account",
+  correctAsked: "RULED: what they say is closer about what answered an old question stands in its place (2026-12-29); the way back is the inspiration itself: changing its words or deleting it takes both",
   correctSaveReaction: "RULED: what they say is closer about WAKA's thought on one inspiration stands in its place (first-week audit, 2026-12-28); the way back is the inspiration itself: changing its words or deleting it takes both",
   answerHunch: "RULED: answers the creature's guess from the first saves; Yes is the same 'true' a person files on a signal (retracted on the signal's own card), and Not quite writes the person's words, which the next hunch honours and the next reading replaces",
   setPodMet: "RULED: its own way back: pressing again takes it back (`met: false`); leaving the pod or erasing the account takes the presser's with them",

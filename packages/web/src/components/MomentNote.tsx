@@ -45,7 +45,7 @@ interface QueuedMark { clientMarkId: string; text: string; lineStart: number; li
 const refused = (error: unknown) => error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429;
 const newId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}`);
 
-export function MomentNote({ scope, momentId, locale, focus = false, inCohort = false, beside, onlyWritten = false, onMarked, onLit }: { /** The saves whose lines are lit here now. */ onLit?: (ids: readonly string[]) => void; /** A line was saved: whatever was chosen for it was that line's. */ onMarked?: () => void; scope: ProfileStorageScope; momentId: string; locale: SupportedLocale; focus?: boolean; inCohort?: boolean; /** stands at the end of the note's own row */ beside?: ReactNode;
+export function MomentNote({ scope, momentId, locale, focus = false, inCohort = false, beside, onlyWritten = false, onMarked, onLanded, onLit }: { /** A saved line reached the server: whether it was made public. */ onLanded?: (inCohort: boolean) => void; /** The saves whose lines are lit here now. */ onLit?: (ids: readonly string[]) => void; /** A line was saved: whatever was chosen for it was that line's. */ onMarked?: () => void; scope: ProfileStorageScope; momentId: string; locale: SupportedLocale; focus?: boolean; inCohort?: boolean; /** stands at the end of the note's own row */ beside?: ReactNode;
   /** A talk that is over (2026-12-28): its note stands only if something was
       written in it. An empty field under every past talk is a control with
       nothing to do; the talk on now always has its note. */ onlyWritten?: boolean }) {
@@ -62,6 +62,8 @@ export function MomentNote({ scope, momentId, locale, focus = false, inCohort = 
   const field = useRef<HTMLTextAreaElement>(null);
   const timer = useRef<number | null>(null);
   const latest = useRef("");
+  /* Read when a mark lands, which can be long after the press. */
+  const landed = useRef(onLanded); landed.current = onLanded;
   const chain = useRef<Promise<unknown>>(Promise.resolve());
   const marksName = `weekNoteMarks:${momentId}`;
 
@@ -95,6 +97,7 @@ export function MomentNote({ scope, momentId, locale, focus = false, inCohort = 
         const saved = await markNoteLines(current.id, { lineStart: mark.lineStart, lineEnd: mark.lineEnd, inCohort: mark.inCohort, expected: mark.expected, clientMarkId: mark.clientMarkId, ...(mark.at ? { markedAt: mark.at } : {}) });
         setNote((was) => (was ? { ...was, marks: [...was.marks.filter((m) => m.inspirationId !== saved.inspirationId), { inspirationId: saved.inspirationId, lineStart: mark.lineStart, lineEnd: mark.lineEnd, markedAt: new Date().toISOString() }] } : was));
         setKept(mark.expected ? "lit" : "said");
+        landed.current?.(mark.inCohort);
       } catch (error) {
         if (!refused(error)) { setWaiting(true); return; }
         setNotKept(true);

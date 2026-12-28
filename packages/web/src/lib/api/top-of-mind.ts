@@ -119,6 +119,19 @@ export interface ApiTopOfMind {
   lineReports?: boolean;
   /** Set while home may say that all of it was read (`all-read`). */
   allReadReports?: boolean;
+  /** Present only while the server keeps which questions were on screen (`WAKA_ASKED_BEFORE`). */
+  questionReports?: boolean;
+  asked?: ApiAsked | null;
+}
+/** A question WAKA asked months ago, and what they saved since that answers it (`asked-before.ts`). */
+export interface ApiAsked {
+  id: string; askedAt: string; question: string; sentence: string;
+  save: { id: string; words: string; photoId: string | null; savedAt: string };
+  /** The words of the inspiration that answer. */
+  span: string;
+  next: string | null;
+  /** What they said is closer; it stands over the sentence. */
+  closer?: string;
 }
 
 export type ApiTopOfMindStatus = "live" | "superseded";
@@ -288,6 +301,15 @@ export async function releaseTopOfMindEntry(
  */
 export async function reportLineMet(entryId: string, act: "seen" | "opened"): Promise<void> {
   await postJson(apiPath(`/top-of-mind/entries/${encodeURIComponent(entryId)}/met`), { act }, "Failed to note this line");
+}
+
+/** Home said what answered an old question: it is not said again after today. */
+export async function markAskedSaid(entryId: string): Promise<void> {
+  await postJson(apiPath(`/top-of-mind/asked/${encodeURIComponent(entryId)}/said`), {}, "Failed to note this line");
+}
+/** What is closer than the sentence that was said. */
+export async function correctAsked(entryId: string, line: string, closer: string): Promise<void> {
+  await postJson(apiPath(`/top-of-mind/asked/${encodeURIComponent(entryId)}/closer`), { line, closer }, "Failed to keep what is closer");
 }
 
 /** POST /top-of-mind/all-read: they had read all of this reading before today. Asked only while the

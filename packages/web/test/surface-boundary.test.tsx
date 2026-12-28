@@ -206,3 +206,29 @@ it("shows Korean recovery copy while keeping crash details in local diagnostics"
   expect(host.textContent).not.toContain("SYNTHETIC_CRASH_DETAIL");
   expect(console.error).toHaveBeenCalledWith("[waka] the door failed to render", expect.any(Error), expect.any(String));
 });
+
+/* REHEARSED IN A HALL WITH NO NETWORK (2026-12-28): a page whose code had not
+   been fetched reloaded the document, and the browser's own "no internet"
+   page took WAKA's place until someone reloaded it by hand. */
+it("with no network it stays on its screen, and reloads by itself once the network is back", async () => {
+  vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  await mount(
+    <SurfaceBoundary surface="the week">
+      <Boom message="Failed to fetch dynamically imported module: https://waka.example/assets/Week-abc.js" />
+    </SurfaceBoundary>,
+  );
+  expect(reload, "it reloaded with nothing to load from").not.toHaveBeenCalled();
+  expect(host.querySelector('[role="alert"]')?.textContent).toBeTruthy();
+  /* the one attempt for a stale chunk was not spent on it */
+  expect(sessionStorage.getItem("waka:surface-reloaded")).toBeNull();
+  await act(async () => { window.dispatchEvent(new Event("online")); });
+  expect(reload).toHaveBeenCalledOnce();
+});
+
+it("gone from the page before the network is back, it reloads nothing", async () => {
+  vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  await mount(<SurfaceBoundary surface="the week"><Boom message="Failed to fetch dynamically imported module: x" /></SurfaceBoundary>);
+  await mount(<p>another page</p>);
+  await act(async () => { window.dispatchEvent(new Event("online")); });
+  expect(reload).not.toHaveBeenCalled();
+});

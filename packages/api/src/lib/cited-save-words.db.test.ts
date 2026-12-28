@@ -23,7 +23,7 @@ async function save(text:string,media:Media[]=[],answer?:string){
 }
 const LABELS=/Saved text|Link content|Reflection|Image|Words:|transcript|https?:/;
 const cases:Array<[string,string,Media[],string|undefined,string]>=[
-  ['words beside a link are theirs','감독이 뺀 장면 https://films.example.test/a',[{type:'link',title:'제일 아끼는 장면',read:'편집 마지막 날'}],undefined,'감독이 뺀 장면 https://films.example.test/a'],
+  ['words beside a link are theirs, without its address (2026-12-28)','감독이 뺀 장면 https://films.example.test/a',[{type:'link',title:'제일 아끼는 장면',read:'편집 마지막 날'}],undefined,'감독이 뺀 장면'],
   ['only a link is its title','https://films.example.test/a',[{type:'link',title:'제일 아끼는 장면',read:'편집 마지막 날'}],undefined,'제일 아끼는 장면'],
   ['a link with no title is its site','https://films.example.test/a',[{type:'link',read:'편집 마지막 날'}],undefined,'films.example.test'],
   ['words with a picture are the words','벽에 붙어 있던 말',[{type:'image',read:'Words: 작은 방\nImage: Paper on a wall.'}],undefined,'벽에 붙어 있던 말'],

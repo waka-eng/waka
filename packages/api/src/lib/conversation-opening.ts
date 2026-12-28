@@ -1,3 +1,4 @@
+import { storedAskedLine } from './asked-before.js';
 import {and,asc,eq,inArray,isNull,sql} from 'drizzle-orm';
 import {z} from 'zod';
 import {attachments,hunches,inspirations,principles,principleSignals,saveDrawings,saveReactions,signals,topOfMindEntries,topOfMindEntrySignals,topOfMinds} from '../db/index.js';
@@ -29,7 +30,7 @@ export const conversationOpeningSchema=z.discriminatedUnion('kind',[
   z.object({...base,kind:z.literal('activity'),asOf:z.string().datetime(),day:z.number().int().min(0).max(13),backing:z.enum(['inspirations','suppressions','top_of_minds','consultations'])}).strict(),
 ]);
 export type ConversationOpening=z.infer<typeof conversationOpeningSchema>;
-export const openingSelectionSchema=z.object({locale,text:z.string().max(16000),source:z.object({kind:reference.shape.kind,id:uuid,why:z.boolean().optional(),question:z.literal('worldInspirationReviewQuestion').optional(),imageId:uuid.optional(),reaction:z.literal(true).optional(),drawing:z.literal(true).optional(),hunch:uuid.optional(),supportIds:z.array(uuid).max(3).optional()}).strict().optional()}).strict();
+export const openingSelectionSchema=z.object({locale,text:z.string().max(16000),source:z.object({kind:reference.shape.kind,id:uuid,why:z.boolean().optional(),question:z.literal('worldInspirationReviewQuestion').optional(),imageId:uuid.optional(),reaction:z.literal(true).optional(),drawing:z.literal(true).optional(),asked:z.literal(true).optional(),hunch:uuid.optional(),supportIds:z.array(uuid).max(3).optional()}).strict().optional()}).strict();
 type Reader=Pick<ReturnType<typeof getDb>,'select'|'execute'>;
 const identity=(row:{kind:string;id:string;hash:string})=>[row.kind,row.id,row.hash];
 /** JSONB key order is not an idempotency token. Compare a canonical tuple. */
@@ -169,8 +170,8 @@ export async function prepareConversationOpening(db:Reader,profileId:string,sele
       if((await hiddenLineIds(db,profileId,rows)).size)return null;
     }
     if(selection.source.hunch){
-      const {kind,id,hunch:hunchId,why,question,imageId,reaction,drawing,supportIds}=selection.source;
-      if(kind!=='inspiration'||why||question||imageId||reaction||drawing||supportIds)return null;
+      const {kind,id,hunch:hunchId,why,question,imageId,reaction,drawing,asked,supportIds}=selection.source;
+      if(kind!=='inspiration'||why||question||imageId||reaction||drawing||asked||supportIds)return null;
       const guess=await storedHunch(db,profileId,hunchId);
       if(!guess||guess.body!==selection.text||guess.inspirationIds[0]!==id)return null;
       const read=(await readConversationContext(db,profileId,'',guess.inspirationIds.map(id=>({kind:'inspiration' as const,id,hash:'prepare'})))).inspirations;
@@ -182,8 +183,10 @@ export async function prepareConversationOpening(db:Reader,profileId:string,sele
     const context=await readConversationContext(db,profileId,'',[{...selection.source,hash:'prepare'}]);
     const primary=[...context.principles,...context.reading,...context.inspirations].find(row=>row.kind===selection.source!.kind&&row.id===selection.source!.id);
     const titled=primary?.kind==='inspiration'?await quotedAs(db,profileId,primary.id):null;
+    /* The sentence that says what answered an old question (`asked-before.ts`) is what the chat opens on, so it is what is proved. */
+    const answered=selection.source.asked?(await storedAskedLine(db,profileId,selection.source.id)).find(line=>line===selection.text):undefined;
     if(!primary)return null;
-    if(titled===null||titled!==selection.text){
+    if(answered===undefined&&(titled===null||titled!==selection.text)){
       const said=await sourceText(db,profileId,primary,selection.source.imageId,selection.source.question);
       /* A picture's words after theirs: a screen quotes the two without the address between. */
       if(said!==selection.text&&(said===undefined||titled===null||besideAddress(said)!==selection.text))return null;
@@ -192,11 +195,11 @@ export async function prepareConversationOpening(db:Reader,profileId:string,sele
     if(why&&primary.kind!=='top_of_mind_entry'||(selection.source.question||selection.source.imageId)&&primary.kind!=='inspiration'||selection.source.supportIds&&!why)return null;
     const witnesses=why?await whyReferences(db,profileId,primary.id,selection.source.supportIds):[];if(!witnesses)return null;
     const supports=witnesses.map(ref);
-    const question=selection.source.question,imageId=selection.source.imageId,wantsDrawing=selection.source.drawing===true,wantsReaction=selection.source.reaction===true||wantsDrawing;
+    const question=selection.source.question,imageId=selection.source.imageId,wantsDrawing=selection.source.drawing===true,wantsReaction=selection.source.reaction===true||wantsDrawing||selection.source.asked===true;
     if(wantsReaction&&(primary.kind!=='inspiration'||question||imageId))return null;
     /* A line gone since the bubble said it (its cited save deleted) opens
        the chat on the save alone, never a refusal (code review round 4). */
-    const line=wantsReaction?await (wantsDrawing?storedDrawingLine:storedReaction)(db,profileId,primary.id):undefined;
+    const line=answered??(wantsReaction&&!selection.source.asked?await (wantsDrawing?storedDrawingLine:storedReaction)(db,profileId,primary.id):undefined);
     return {version:1,locale:lang,kind:'source',source:ref(primary),why,supports,...(question?{question}:{}),...(imageId?{imageId}:{}),...(line?{reaction:reactionDigest(line)}:{}),hash:sourceHash(ref(primary),why,supports,question??null,imageId??null)};
   }
   const key=promptKeys.find(key=>catalogue(lang)[key]===selection.text);
@@ -217,9 +220,9 @@ export async function resolveConversationOpening(db:Reader,profileId:string,valu
     const references=[binding.source,...binding.supports];
     /* The whole proof, asked for at once: what was said, that each source reads as it did, and that the line still rests on them. */
     const prove=()=>together(()=>currentConversationReferences(db,profileId,references),()=>binding.why?whyReferences(db,profileId,binding.source.id,binding.supports.map(row=>row.id)):null);
-    const [[sources,witnesses],reactionLine,drawingLine,guess]=await together(()=>prove(),()=>binding.reaction?storedReaction(db,profileId,binding.source.id):undefined,
-      ()=>binding.reaction?storedDrawingLine(db,profileId,binding.source.id):undefined,()=>binding.hunch?storedHunch(db,profileId,binding.hunch.id):undefined);
-    const line=[reactionLine,drawingLine].find(line=>line!==undefined&&reactionDigest(line)===binding.reaction);
+    const [[sources,witnesses],reactionLine,drawingLine,guess,askedLines]=await together(()=>prove(),()=>binding.reaction?storedReaction(db,profileId,binding.source.id):undefined,
+      ()=>binding.reaction?storedDrawingLine(db,profileId,binding.source.id):undefined,()=>binding.hunch?storedHunch(db,profileId,binding.hunch.id):undefined,()=>binding.reaction?storedAskedLine(db,profileId,binding.source.id):[]);
+    const line=[reactionLine,drawingLine,...askedLines].find(line=>line!==undefined&&reactionDigest(line)===binding.reaction);
     if(binding.hunch&&(!guess||hunchDigest(guess.body)!==binding.hunch.hash||!same(guess.inspirationIds,[binding.source,...binding.supports].map(row=>row.id))))return missing;
     const ask=guess?.body??line??(binding.question?catalogue(binding.locale)[binding.question]:undefined);
     const stands=(sources:Array<ConversationSource|null>,witnesses:ConversationSource[]|null)=>sources.every(Boolean)&&(!binding.why||witnesses!==null&&same(witnesses.map(ref),binding.supports));

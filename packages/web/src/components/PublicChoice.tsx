@@ -67,7 +67,7 @@ export function PublicChoice({ on, onChange, scope, locale, disabled, children }
         <div className="waka-public-ask" ref={intoView} role="group" aria-labelledby={words} data-public-ask>
           <p id={words} role="status">{say("publicAsk")}</p>
           <button type="button" className="waka-public-button" data-act="public-yes" disabled={disabled} onClick={() => { writeProfileText(scope, "publicExplained", "1"); setAsking(false); onChange(true); }}>{say("publicYes")}</button>
-          <button type="button" className="waka-back-act" data-act="public-no" onClick={() => setAsking(false)}>{say("publicNo")}</button>
+          <button type="button" className="waka-public-button" data-act="public-no" onClick={() => setAsking(false)}>{say("publicNo")}</button>
         </div>
       ) : null}
     </>
