@@ -350,8 +350,8 @@ function NameStep({ onNamed, kept = false }: { onNamed: () => void; kept?: boole
     /* IN ONBOARDING'S OWN MATERIAL (founder, 2026-11-30, the onboarding
        first board): the creature asks, in its bubble, right after it said
        it will remember. The same creature that hopped through every step
-       stands here (`CreatureSlot`); the field is a soft well, the language
-       two quiet words, Continue the one lit pebble. The name is required:
+       stands here (`CreatureSlot`); the field is a soft well, Continue the
+       one lit pebble, the language a quiet word at the foot. The name is required:
        finishing onboarding sends it, and the server refuses an empty one. */
     <main className="onb onb--lift onb-entry">
       <div className="onb-stage">
@@ -363,30 +363,6 @@ function NameStep({ onNamed, kept = false }: { onNamed: () => void; kept?: boole
             <input className="onb-well" type="text" name="name" autoComplete="name" value={name} disabled={submitting} required
               placeholder={t(locale, "profileNickname")} onChange={(event) => setName(event.currentTarget.value)} />
           </label>
-          {/* The language the memory itself gets written in, chosen here
-              (the only door a Google or Apple account passes); it relabels
-              this screen the moment it is pressed. A radio group, so the
-              keyboard and a screen reader hear one choice of two. */}
-          <div className="onb-lang onb-lang--inline" role="radiogroup" aria-label={t(locale, "profileLanguageLabel")}
-            onKeyDown={(event) => {
-              if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" && event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
-              event.preventDefault();
-              const codes = supportedLocales.map((option) => option.code);
-              const step = event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 1;
-              const next = codes[(codes.indexOf(preferredLocale) + step + codes.length) % codes.length] as SupportedLocale;
-              setPreferredLocale(next);
-              event.currentTarget.querySelector<HTMLButtonElement>(`[lang="${next}"]`)?.focus();
-            }}>
-            {supportedLocales.map((option) => (
-              <button key={option.code} type="button" role="radio" lang={option.code}
-                className={`onb-lang-choice${preferredLocale === option.code ? " onb-lang-choice--on" : ""}`}
-                aria-checked={preferredLocale === option.code} disabled={submitting}
-                tabIndex={preferredLocale === option.code ? 0 : -1}
-                onClick={() => setPreferredLocale(option.code as SupportedLocale)}>
-                {option.nativeLabel}
-              </button>
-            ))}
-          </div>
           <button className="onb-peb onb-peb--lit" type="submit" disabled={submitting}>
             {submitting ? t(locale, "profileSaving") : t(locale, "onboardingContinue")}
           </button>
@@ -399,6 +375,15 @@ function NameStep({ onNamed, kept = false }: { onNamed: () => void; kept?: boole
                 {t(locale, "signOut")}
               </button>
             )}
+            {/* THE LANGUAGE IS THE FIRST PAGE'S OWN QUIET WORD (2026-12-28), for
+                whoever did not come by that page; whoever did has just been
+                offered it, so it is not asked twice. It relabels this page at
+                once, and is the language WAKA writes in. */}
+            {introSeenBeforeAccount() ? null : supportedLocales.filter((option) => option.code !== locale).map((option) => (
+              <button key={option.code} type="button" className="onb-quiet" lang={option.code} disabled={submitting}
+                aria-label={`${t(locale, "profileLanguageLabel")}: ${option.nativeLabel}`}
+                onClick={() => setPreferredLocale(option.code)}>{option.nativeLabel}</button>
+            ))}
           </QuietLine>
           <Fine />
         </form>

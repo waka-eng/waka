@@ -8501,43 +8501,18 @@ const RETRY_READ_LIMIT_MS = 20_000;
             </button>
           ) : null}
           {storageScope&&!offline?<button type="button" onClick={()=>chatOn({},pr.id)}>{say('worldBarChat')}</button>:null}
-          {/* THE TOOLS END THE SAME ROW (founder,
-              2026-12-26: the pencil floated on a line of
-              its own under a divider). Words on the
-              left, what the person says about the
-              sentence; marks on the right, what they do
-              to it. One row, two registers (Law 11). */}
-          <span className="jar-principle-tools">
-          <button
-            type="button"
-            className="jar-principle-edit"
-            aria-label={say("worldPrincipleEdit")}
-            title={say("worldPrincipleEdit")}
-            onClick={() => { setPGoing(null); setPDraft({ id: pr.id, text: pr.statement, over: pr.chosenOverByOwner ? pr.chosenOver ?? "" : "" }); }}
-          >
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-              <path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15v5Z" />
-            </svg>
+          {/* EVERY ACT IS A WORD (2026-12-28; three were pictured at 390x664:
+              marks, a ⋯, words). They were a pencil and bare arrows, and "↓"
+              beside a sentence reads as download, not "matters less"; a ⋯'s
+              menu is cut by the list it stands in. Chat stands in full light,
+              the rest back. ONLY A STEP THAT GOES SOMEWHERE (Law 4): the
+              first has no way up, the last no way down. */}
+          <button type="button" className="jar-principle-quiet jar-principle-edit"
+            onClick={() => { setPGoing(null); setPDraft({ id: pr.id, text: pr.statement, over: pr.chosenOverByOwner ? pr.chosenOver ?? "" : "" }); }}>
+            {say("worldPrincipleEdit")}
           </button>
-          {/* ONLY AN ARROW THAT GOES SOMEWHERE (design audit, 2026-12-06,
-              Law 4; finished 2026-12-28): one principle has neither, the
-              first has no way up, the last no way down. A greyed arrow is a
-              control that can never do anything. */}
-          {above ? <button type="button" className="jar-principle-move"
-            aria-label={say("worldMattersMore")} title={say("worldMattersMore")}
-            disabled={pBusy} onClick={() => movePrinciple(pr.id, above)}>
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-              <path d="M12 19V5m-6 6 6-6 6 6" />
-            </svg>
-          </button> : null}
-          {below ? <button type="button" className="jar-principle-move"
-            aria-label={say("worldMattersLess")} title={say("worldMattersLess")}
-            disabled={pBusy} onClick={() => movePrinciple(pr.id, below)}>
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-              <path d="M12 5v14m-6-6 6 6 6-6" />
-            </svg>
-          </button> : null}
-          </span>
+          {above ? <button type="button" className="jar-principle-quiet jar-principle-move" disabled={pBusy} onClick={() => movePrinciple(pr.id, above)}>{say("worldMattersMore")}</button> : null}
+          {below ? <button type="button" className="jar-principle-quiet jar-principle-move" disabled={pBusy} onClick={() => movePrinciple(pr.id, below)}>{say("worldMattersLess")}</button> : null}
           </>}
         </div>
     </>

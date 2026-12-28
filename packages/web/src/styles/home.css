@@ -1129,42 +1129,19 @@
 /* ONE ROW, TWO REGISTERS (founder, 2026-12-26, of this card: "very very
    ugly"; three grey links, a ruled-off fourth, and the pencil on a line of
    its own). The first words are the one thing to do, in full light; the
-   rest of the words stand back; the marks (fix, matters more, matters less)
-   end the row at its far side. Nothing sits under the row. */
+   rest of the words stand back. Nothing sits under the row. The marks that
+   ended it are words too since 2026-12-28. */
 .jar-principle-actions > button { min-height: 44px; font-size:var(--t-ui); color:var(--jar-ink); white-space: nowrap; }
 .jar-principle-actions > button.jar-principle-quiet { color: var(--jar-muted); }
-.jar-principle-actions > button.jar-principle-quiet:hover:not(:disabled),
 .jar-principle-actions > button.jar-principle-quiet:focus-visible { color: var(--jar-ink); }
+/* a phone keeps :hover where the finger last was, on whatever stands there now */
+@media (hover: hover) { .jar-principle-actions > button.jar-principle-quiet:hover:not(:disabled) { color: var(--jar-ink); } }
 
 /* The way out of the sentence stands a step apart from Save and Leave it
    in the one centred row (it had been pushed to the row's far end). */
 .jar-principle-actions > button.jar-principle-disagree { margin-inline-start: var(--sp-8); }
 
 .jar-board-acts button.jar-board-act { font-size:var(--t-ui); letter-spacing:normal; text-transform:none; }
-.jar-principle-tools {
-  display: flex;
-  align-items: center;
-  /* The marks follow the words in the one centred row (2026-12-27); they
-     ended the row at the card's far side, a third alignment. */
-}
-.jar-principle-tools button {
-  appearance: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--jar-muted);
-  cursor: pointer;
-}
-.jar-principle-tools button:hover:not(:disabled),
-.jar-principle-tools button:focus-visible { color: var(--jar-ink); }
-.jar-principle-tools button:disabled { opacity: 0.3; cursor: default; }
-.jar-principle-tools button:not(:disabled) { color:var(--w-muted); }
-.jar-principle-tools svg { width:var(--sp-16); height:var(--sp-16); }
 .jar-principle-verdict {
   display: flex;
   align-items: center;

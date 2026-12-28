@@ -193,7 +193,9 @@ export function RememberScreen({ locale, onNotNow }: {
   return (
     <main className="onb onb--lift onb-entry">
       <div className="onb-stage">
-        <Said sayKey={`remember-${taken ? "taken" : code ?? ""}`} line={line} note={t(locale, noteKey)} />
+        {/* The reason is read before the way in is chosen; over the fields it is
+            only words in their room (2026-12-28). News always stays. */}
+        <Said sayKey={`remember-${taken ? "taken" : code ?? ""}`} line={line} note={open && noteKey === "onboardingRememberNote" ? null : t(locale, noteKey)} />
         <div className="onb-ways">
           {taken ? (
             <>

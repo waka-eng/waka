@@ -239,6 +239,16 @@ Home, where there is no such button, keeps the words with the sentence,
 centred. Held by `test/note-bar-trouble-line.test.ts` and
 `test/authored-save-notice-ask.test.tsx`.
 
+2026-12-28, the same walk, an open principle's row was a word, a pencil and
+one or two bare arrows; "↓" beside a sentence reads as download, and it means
+"matters less to me". Three were pictured at 390x664: the marks, a ⋯, words. A
+⋯'s menu is cut by the list the card stands in and hides what fits; so every
+act is **a word in one row**: Chat in full light, then Edit, Matters more,
+Matters less, standing back. A step that goes nowhere is still not drawn.
+**REPLACED:** the pencil and arrows of 2026-12-26 ("words on the left, marks
+on the right"). Where else: none left; a save's and a line's other acts are a
+⋯ whose rows are words. Held by `test/home-navigation.test.tsx`.
+
 ## Law 2 — Every surface you can enter has a visible way out, and it costs one press
 
 > *"after I click on it, I feel like I'm lost how to go back to the previous screen"*
@@ -1127,6 +1137,19 @@ can be pressed, unchanged. REPLACED: "email and password: one card of two
 rows" (2026-12-25), "접기" (2026-12-26). **A page asks for one thing. Making a
 crowded page fit is not fixing it.** Held by `test/walk-three.test.tsx` and
 `test/page-trouble.test.ts`.
+
+2026-12-28, the same walk, the first minutes. The first page offers the other
+language as a quiet word; four presses later the name page asked it again,
+as two chips in the middle of the page. It is **the same quiet word at the
+foot** there, and only for whoever did not come by the first page. And with
+the email fields open, the bubble still gave its reason ("어디서든 다시 볼 수
+있어요") over them, which pressed it against the top edge (MEASURED at 390x664:
+8px above it); the reason is read before the way in is chosen, and is put away
+once it is. News (a refused email, a closed window) always stays. The join
+page's words begin at the page's own top line, so whom to ask is on a 390x664
+screen in Korean even when joining failed; not one word of the notice changed.
+**REPLACED:** the radio group of 2026-11-29. Held by
+`test/onboarding-flow.test.tsx`.
 
 ## Law 5 — The product is one material, and every surface wears it
 
