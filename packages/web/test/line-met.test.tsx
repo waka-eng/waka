@@ -91,3 +91,13 @@ it('sends nothing unless the reading itself says the server keeps it', async () 
   const home = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../src/pages/Home.tsx'), 'utf8');
   expect(home).toMatch(/useLineMet\(offline \|\| standingAsAgent \|\| !topOfMind\?\.lineReports \? null :/);
 });
+
+it('reads a line they put right as their words, with the line crossed out beside them', async () => {
+  const entry = { id: 'e1', type: 'pattern', body: 'You keep saving ways out.', createdAt: '2026-12-28T00:00:00Z' };
+  const read = async (extra: object) => {
+    sent.mockResolvedValueOnce(new Response(JSON.stringify({ topOfMind: { id: 'r1', version: 1, reason: 'initial', createdAt: '2026-12-28T00:00:00Z', entries: [{ ...entry, ...extra }] } }), { status: 200, headers: { 'content-type': 'application/json' } }));
+    return (await loadTopOfMind())!.entries[0]!;
+  };
+  expect(await read({ closer: ' Room to grow. ' })).toMatchObject({ body: 'Room to grow.', old: entry.body });
+  expect(await read({})).not.toHaveProperty('old');
+});
