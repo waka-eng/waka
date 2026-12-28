@@ -346,9 +346,12 @@ export function NoteTools(props: {
           `saving`", which was a statement about a contract that did not
           exist: the prop was a hand-written dirty check and the claim was
           true of it only by luck. It is a contract now. */
-      action={<><button type="button" className="waka-dock-tool waka-dock-tool--keep waka-dock-save waka-note-bar-action"
-        aria-label={props.keepLabel} disabled={!props.canKeep}
-        onClick={props.onKeep}>{props.saveLabel ?? props.keepLabel}</button></>}
+      /* SAVE IS THERE WHEN THERE IS SOMETHING TO SAVE (founder, 2026-12-28,
+         of a saved page: "so messy design"). It stood dim on every save
+         anyone opened to read; it comes with the first change. */
+      action={props.canKeep ? <button type="button" className="waka-dock-tool waka-dock-tool--keep waka-dock-save waka-note-bar-action"
+        aria-label={props.keepLabel}
+        onClick={props.onKeep}>{props.saveLabel ?? props.keepLabel}</button> : null}
       /* ═══ AND THE WAY TO UNDO KEEPING IT, IN THE SAME BAR ══════════════
           Founder: "let's just add delete icon next to the save icon."
 

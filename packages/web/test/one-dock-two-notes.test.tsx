@@ -389,13 +389,13 @@ it("gives a new note and a saved one the same row of presses, bar what is writte
  * saved note nobody has typed into are the same situation — there is nothing
  * to write — so Save says so in the same way.
  */
-it("dims Save on both pages when there is nothing to keep", async () => {
+it("offers no pressable Save on either page when there is nothing to keep: dim where one writes, absent where one reads", async () => {
   const { fresh, kept } = await bothDoors("");
 
   /* BY NAME, for the reason given at `saveIn`: Delete now sits after Save
      on the saved note, so `at(-1)` reads the trash and asserts "Save". */
   expect(saveIn(fresh), "the blank notepad offers a pressable Save").toMatchObject({ label: "Save", disabled: true });
-  expect(saveIn(kept), "an unedited saved note offers a pressable Save").toMatchObject({ label: "Save", disabled: true });
+  expect(kept.some((press) => press.label === "Save"), "an unedited saved note offers a Save").toBe(false);
   /* AND DELETE IS NOT DIMMED BY THE SAME STATE. Nothing to keep is not
      nothing to delete — a saved note nobody has typed into is exactly the
      one you might want gone, and a trash that greys out with Save would be
@@ -405,6 +405,8 @@ it("dims Save on both pages when there is nothing to keep", async () => {
   /* THE REST OF THE ROW COMPARES WITH DELETE SET ASIDE, same as the case
      above and for the same reason — it is a press one page does not have,
      not a press the two pages disagree about. */
-  expect(comparable(kept).map((press) => press.disabled)).toEqual(comparable(fresh).map((press) => press.disabled));
-  expect(differences(comparable(fresh), comparable(kept))).toEqual(KNOWN_DIFFERENCES);
+  /* Save set aside too: with nothing to keep it stands, dim, on one page only. */
+  const rest = comparable(fresh).filter((press) => press.label !== "Save");
+  expect(comparable(kept).map((press) => press.disabled)).toEqual(rest.map((press) => press.disabled));
+  expect(differences(rest, comparable(kept))).toEqual(KNOWN_DIFFERENCES);
 });

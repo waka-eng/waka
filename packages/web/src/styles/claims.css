@@ -1661,6 +1661,9 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
    under the bar. One gap between them (`--sp-8`); the page's foot keeps
    the bar's height and its offset clear, so the last one ends above it. */
 .waka-over--note .waka-note-picture { width: 100%; max-width: var(--bar-width); margin: 0 auto var(--sp-8); }
+/* What was read off it, in the same column (declared here, before the
+   phone's column rule, for the same reason as the picture). */
+.waka-over--note .waka-note-read { width: 100%; max-width: var(--bar-width); margin-inline: auto; box-sizing: border-box; scroll-margin-bottom: calc(var(--sp-72) + var(--sp-40) + env(safe-area-inset-bottom)); }
 /* And while the page scrolls under the bar, the ground closes over what
    passes behind it, so the bar never stands on a picture: light going out,
    not a new surface. */
@@ -6993,19 +6996,19 @@ button.waka-became-save::after { content: " \203A"; color: var(--muted); }
   border-radius: 18px; overflow: hidden; background: var(--waka-raised);
 }
 .waka-note-hero img { display: block; width: 100%; height: 100%; object-fit: contain; }
-/* UNDER THE PICTURE AS ITS QUOTE (founder, 2026-11-27, the picture-saves
-   board): a small label, the words, Fix in dim text at the right. The bar
-   that stood beside it went: light is the only meaning channel, and the
-   board draws none. */
-.waka-note-read {
-  display: flex; align-items: flex-start; gap: var(--sp-16); margin: var(--sp-20) 0 var(--sp-16); padding: 0;
+/* UNDER THE PICTURE, FOLDED (founder, 2026-12-28: "so messy design"): one
+   quiet row; opened, the words and then Fix, one under the other. */
+.waka-note-read { display: flex; flex-direction: column; align-items: flex-start; margin: var(--sp-8) 0; padding: 0; }
+.jar-inspiration-composer .waka-note-read-label, .waka-note-read .waka-note-read-label {
+  display: inline-flex; align-items: center; gap: var(--sp-8); min-height: var(--sp-44); margin: 0; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--t-ui); cursor: pointer;
 }
-.waka-note-read-body { flex: 1; min-width: 0; }
-.waka-note-read-label { margin: 0 0 var(--sp-4); color: var(--muted); font-size: var(--t-meta); }
-.waka-note-read-text { margin: 0; font-size: var(--t-input); line-height: 1.45; overflow-wrap: anywhere; }
+.waka-note-read .waka-note-read-label:is(:hover, :focus-visible) { color: var(--ink); }
+.waka-note-read-label > svg { transition: transform 200ms var(--ease-settle); }
+.waka-note-read-label[aria-expanded="true"] > svg { transform: rotate(180deg); }
+.waka-note-read-text { margin: 0; white-space: pre-line; font-size: var(--t-input); line-height: 1.45; overflow-wrap: anywhere; }
 .waka-note-read .waka-note-read-quiet { margin: 0; color: var(--muted); font-size: var(--t-ui); }
 .waka-note-read-fix { width: 100%; min-height: var(--sp-64); box-sizing: border-box; padding: var(--sp-8); border: 1px solid var(--line); border-radius: var(--sp-12); background: none; color: var(--ink); font: inherit; font-size: var(--t-input); }
-.jar-inspiration-composer .waka-note-read-act { flex: none; min-height: var(--sp-44); padding: 0 var(--sp-10); border: 0; background: none; color: var(--muted); font-size: var(--t-ui); }
+:is(.jar-inspiration-composer, .waka-note-read) .waka-note-read-act { flex: none; min-height: var(--sp-44); padding: 0; border: 0; background: none; color: var(--muted); font-size: var(--t-ui); }
 }
 
 @layer chrome {
@@ -8283,8 +8286,11 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 .waka-note-picture .waka-note-picture-open > img {
   display: block; width: 100%; height: auto; max-width: none; max-height: none; border-radius: 0; image-orientation: from-image;
 }
-/* Until it lands, a quiet tile of a screenshot's shape holds the place. */
-.waka-note-picture--loading .waka-note-picture-open { aspect-ratio: 3 / 4; }
+/* Until it lands its own shape holds the place, empty: a grey box of the
+   wrong size stood there and the page jumped (founder, 2026-12-28: "so messy
+   and long"). It comes up as light. */
+.waka-note-picture .waka-note-picture-open > img { transition: opacity var(--dur-fade) var(--ease-settle); }
+.waka-note-picture--loading .waka-note-picture-open { background: none; box-shadow: none; }
 .waka-note-picture--loading .waka-note-picture-open > img { opacity: 0; }
 .waka-note-picture-failed { margin: var(--sp-12) 0; color: var(--muted); font-size: var(--t-ui); }
 /* Try again is a quiet word by the polish pass's standard (2026-11-27): 44
@@ -8316,20 +8322,12 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
    exception above stays. This replaces "on a phone the picture keeps the
    column" of the 2026-11-27 board. */
 @media (min-height: 560px) {
-  /* 2026-12-27: never taller than 45% of the window, the height it had on
-     the page it was written on (it was 100dvh less 20rem: 580px of 900). */
-  .waka-note-picture .waka-note-picture-open { width: min(100%, calc(max(12rem, 45dvh) * var(--pic-ratio, 1))); }
-}
-/* and on a phone, where the picture is what was saved, as tall as the page
-   being written lets it stand. MEASURED (Playwright, 2026-12-28, 390x844):
-   a tall screenshot stood 176x380 under the 45% above, too small to read,
-   and stands 265x574 at 68%, clear of the bar. */
-@media (max-width: 899px) and (min-height: 560px) {
+  /* 2026-12-28: as tall as the page being written lets it stand, on every
+     width. It was held to 45% so the words under it showed; those are folded
+     now. MEASURED (Playwright) at 1440x900: 187x405 at 45%, 283x612 here. */
   .waka-note-picture .waka-note-picture-open { width: min(100%, calc(68dvh * var(--pic-ratio, 1))); }
 }
 
-/* "THE WORDS I READ" in the words' column, at body size (see `.waka-note-read`). */
-.waka-over--note .waka-note-read { width: 100%; max-width: var(--bar-width); margin-inline: auto; box-sizing: border-box; }
 /* ONE COLUMN ON A SAVED NOTE TOO (2026-12-27): what a save became stands
    in the words' column, which is the bar's. */
 .waka-over--note .waka-became { max-width: var(--bar-width); }
@@ -8714,6 +8712,9 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   display: flex; align-items: center; gap: var(--sp-10); max-width: 100%; margin-top: var(--sp-8); padding: var(--sp-6) var(--sp-12) var(--sp-6) var(--sp-6);
   border: 0; border-radius: var(--save-card-r); background: var(--save-card-fill); color: inherit; font-size: var(--t-ui); text-align: start; cursor: pointer;
 }
+/* On its way it is the bubble's own light, never the dark lists' tile: a
+   black box stood in the bubble until the picture came (2026-12-28). */
+.waka-saved-photo.jar-char-bubble-close-to-photo:empty { background: color-mix(in srgb, var(--waka-on-light) 6%, transparent); }
 .jar-char-bubble-close-to-photo { flex: none; width: 34px; height: 44px; overflow: hidden; border-radius: 7px; }
 .jar-char-bubble-close-to-photo img { width: 100%; height: 100%; object-fit: cover; }
 .jar-char-bubble-close-to-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -9316,14 +9317,15 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 /* The saves give way first, down to two lines; the line only on a screen it
    could not fit alone, where it scrolls rather than lose its end. */
 .jar-char-bubble--reading .waka-reading-preview .jar-char-bubble-reading[data-whole] { max-height: none; }
-/* THE SAVES ARE LINES, NOT BOXES, HERE (three treatments drawn 2026-12-28):
-   a hairline between them, in the bubble's own light. */
-.jar-char-bubble .waka-ground-saves--whole.waka-ground-saves { gap: 0; flex-shrink: 9999; grid-auto-rows: max-content; }
+/* EACH SAVE IS A SOFT PLACE TO PRESS (founder, 2026-12-28, of ruled lines
+   with every word of each save: "so uglyyyy"). Two lines at most, inset in
+   the bubble's own light, no rules between; a press has the rest. */
+.jar-char-bubble .waka-ground-saves--whole.waka-ground-saves { gap: var(--sp-6); flex-shrink: 9999; grid-auto-rows: max-content; }
 .jar-char-bubble .waka-ground-saves--whole > .waka-ground-save.waka-ground-save {
-  min-height: var(--sp-44); padding: var(--sp-10) 2px; border-top: 1px solid color-mix(in srgb, var(--waka-on-light) 11%, transparent); border-radius: 0; background: none; box-shadow: none; text-align: start;
+  min-height: var(--sp-44); padding: var(--sp-10) var(--sp-14); border: 0; border-radius: var(--sp-16); background: color-mix(in srgb, var(--waka-on-light) 6%, transparent); box-shadow: none; text-align: start;
 }
-.jar-char-bubble .waka-ground-saves--whole > .waka-ground-save.waka-ground-save:hover:not(:disabled) { background: color-mix(in srgb, var(--waka-on-light) 5%, transparent); }
-.jar-char-bubble .waka-ground-saves--whole + .waka-line-acts { border-top: 1px solid color-mix(in srgb, var(--waka-on-light) 11%, transparent); align-self: stretch; margin-top: calc(var(--sp-6) * -1); }
+.jar-char-bubble .waka-ground-saves--whole > .waka-ground-save.waka-ground-save:hover:not(:disabled) { background: color-mix(in srgb, var(--waka-on-light) 10%, transparent); }
+.jar-char-bubble .waka-ground-saves--whole > .waka-ground-save > .jar-char-bubble-close-to-words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .waka-line-acts:has(+ .jar-char-bubble-acts) { margin-bottom: calc(var(--sp-6) * -1); }
 /* The next question can run to a second line. */
 .jar-char-bubble-act[data-invites="chat"] { white-space: normal; text-wrap: balance; padding-block: var(--sp-10); line-height: 1.4; overflow-wrap: anywhere; }
@@ -9337,7 +9339,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 }
 .jar-char-bubble .waka-ground-saves--whole[data-above] { --above: var(--sp-28); }
 .jar-char-bubble .waka-ground-saves--whole[data-below] { --below: var(--sp-28); }
-.jar-char-bubble-close-to-words[data-lit] { color: color-mix(in srgb, var(--waka-on-light) 58%, transparent); }
+.jar-char-bubble-close-to-words[data-lit] { color: color-mix(in srgb, var(--waka-on-light) 72%, transparent); }
 .waka-lit { background: none; color: var(--waka-on-light); font: inherit; }
 /* ═══ A NEW LINE GLOWS ONCE (founder, 2026-12-26: "a soft glow, once") ═════
    The first time a new wording of the top of mind is met, its bubble

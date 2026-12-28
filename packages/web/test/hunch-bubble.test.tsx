@@ -149,7 +149,7 @@ it('does not say "nothing to say yet" and then swap to the guess: the line waits
     expect(world.container.querySelectorAll('.jar-char-line-go'), 'the dots came before the line').toHaveLength(0);
     await act(async () => { answer(HUNCH.now); }); await settle();
     expect(bubble()).toContain('Two of your saves are about leaving somewhere. Am I close?');
-    expect(world.container.querySelectorAll('.jar-char-line-go').length).toBeGreaterThan(1);
+    expect(world.container.querySelectorAll('.jar-char-line-go'), 'a dot with nothing behind it').toHaveLength(0);
     expect(seen, 'the first line changed its words with no press').toEqual(['Two of your saves are about leaving somewhere. Am I close?']);
   } finally { watcher.disconnect(); }
 });

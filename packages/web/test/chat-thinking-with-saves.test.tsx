@@ -54,18 +54,15 @@ it('asks no model for an opening when a chat opens from a line, and makes no cha
   expect(host.querySelector('.chat-waiting')).toBeNull();
 });
 
-it('stands the line and its saves at the top as the subject, not as WAKA turns, and a save there opens that save',async()=>{
+it('stands the line alone at the top as the subject, not as a WAKA turn, with no save cards under it',async()=>{
   await mount(id);
   expect(host.querySelector('.chat-subject .chat-subject-line')?.textContent).toBe(LINE);
-  /* The saves under the line are home's own tiles (`GroundSaves`), not a
-     second kind of card (founder ruling, 2026-12-27: the two surfaces agree;
-     was `.chat-subject-saves .chat-save-card`). */
-  const cards=[...host.querySelectorAll<HTMLButtonElement>('.chat-subject .waka-ground-save')];
-  expect(cards.map(card=>card.textContent)).toEqual(['Ship before it feels ready.','A week spent polishing one page.']);
+  /* The saves are what a reply brings, under it (founder, 2026-12-28: "그 이후
+     경험도 이상함"); three cut-off cards stood here before anyone had asked. */
+  expect(host.querySelector('.chat-subject .waka-ground-save')).toBeNull();
   expect(host.querySelector('.chat-message[data-provenance="application"]'),'the line is said again as a turn').toBeNull();
   expect(host.textContent,'a label names what the eye already sees').not.toContain('behind this');
   expect(host.querySelector('.chat-creature'),'a creature stands over the conversation').toBeNull();
-  await act(async()=>cards[1]!.click());expect(openSave).toHaveBeenCalledWith(polish);
 });
 
 it('shows the lights while the question comes, lets the person write meanwhile, then shows the question as WAKA’s first turn',async()=>{
@@ -77,8 +74,8 @@ it('shows the lights while the question comes, lets the person write meanwhile, 
   const turns=[...host.querySelectorAll('.chat-message[data-role="assistant"] .chat-bubble')];
   expect(turns.map(turn=>turn.textContent)).toEqual([QUESTION]);
   expect(host.querySelector('.chat-waiting')).toBeNull();
-  /* Its saves already stand at the top, so none is repeated under it. */
-  expect(host.querySelector('.chat-used-saves')).toBeNull();
+  /* The save it speaks of is under it, once, and nowhere else. */
+  expect([...host.querySelectorAll('.chat-save-card')].map(card=>card.textContent)).toEqual(['Ship before it feels ready.']);
 });
 
 it('lets the person speak before the question arrives',async()=>{
@@ -150,10 +147,10 @@ it('saves the person’s latest words as a save in one press, lights the mark, a
 
 it('offers no save on a question WAKA wrote and the person only pressed',async()=>{
   const last='99999999-9999-4999-8999-999999999993';
-  stored={...stored,opening:undefined,revision:1,messages:[{id:last,profileId:scope.profileId,conversationId:id,position:1,role:'user',content:'When would this be wrong?',createdAt:'2026-12-26T00:00:09Z'}]} as ApiConversation;
+  stored={...stored,opening:undefined,revision:1,messages:[{id:last,profileId:scope.profileId,conversationId:id,position:1,role:'user',content:'Which one is this month?',createdAt:'2026-12-26T00:00:09Z'}]} as ApiConversation;
   replyState={...replyState,phase:'idle',revision:1,messageId:last,requestId:null};
-  await act(async()=>root.render(<ConversationPanel scope={scope} id={id} locale="en-US" initialConversation={stored} onChoose={choose}/>));await tick(0);
-  expect(host.textContent).toContain('When would this be wrong?');expect(host.querySelector('.chat-keep-words')).toBeNull();
+  await act(async()=>root.render(<ConversationPanel scope={scope} id={id} locale="en-US" initialConversation={stored} onChoose={choose} opener={{selection,ask:LINE,asks:['Which one is this month?']}}/>));await tick(0);
+  expect(host.textContent).toContain('Which one is this month?');expect(host.querySelector('.chat-keep-words')).toBeNull();
 });
 it('puts the mark back, unlit, when the save did not go through',async()=>{
   const last='99999999-9999-4999-8999-999999999993';

@@ -534,6 +534,7 @@ export function toInspirationDetail(row: Awaited<ReturnType<typeof fetchInspirat
       ...(!a.name && (a.type === 'audio' || a.type === 'image') ? { unnamed: true } : {}),
       ...(a.type === 'link' ? { url: a.url } : {}),
       ...(a.type === 'image' && a.enrichment?.words ? { words: a.enrichment.words } : {}),
+      ...(a.enrichment?.image?.width && a.enrichment.image.height ? { size: { width: a.enrichment.image.width, height: a.enrichment.image.height } } : {}),
     })),
     reflectionCount: (row.reflections ?? []).filter((r) => !r.skipped && r.answer).length,
     conversationOrigin:row.conversationOrigin??null,

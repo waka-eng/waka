@@ -27,6 +27,7 @@
  * `mountWorld` also refuses to hand back a world the dev fixture produced; see
  * `withFixtureAlarm` below for why that is a hard failure and not a warning.
  */
+import { ApiError } from "../../src/lib/api/http";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
@@ -117,7 +118,8 @@ export function dataMockFrom(facts: WorldFacts) {
        too, with the same words the list carried. */
     loadInspiration: async (id: string) => {
       const c = facts.inspirations.find((item) => item.id === id);
-      if (!c) throw new Error(`no fixture inspiration ${id}`);
+      /* as the server says it: a save read by its address may be gone */
+      if (!c) throw new ApiError({ status: 404, message: `no fixture inspiration ${id}` });
       return {
         id: c.id, preview: c.text, text: c.text, isPublic: c.isPublic ?? false,
         kind: "note" as const, source: "app" as const, category: null,

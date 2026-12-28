@@ -266,6 +266,12 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
   /* Mounted straight onto a note (a deep link, a reload), the overlay has
      already arrived: closing the note shows the card where it is. */
   const arrived = useRef(Boolean(noteAddress));
+  /* THE SAVE THIS PLACE WAS OPENED FOR (a press on home's bubble, a link):
+     while the address names it, it is the page, and the list is never drawn
+     under it, coming or going. */
+  const cameFor = useRef<string | null>(noteAddress ?? null);
+  if (cameFor.current !== null && cameFor.current !== noteAddress) cameFor.current = null;
+  const onItsWay = useRef<string | null>(null);
   const closing = useRef(false);
   useLayoutEffect(() => {
     const card = cardNode();
@@ -896,7 +902,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
   /* READ ONE NOTE IN FULL. A newer read (another note, or Try again) aborts
      the older, and a reply for a note no longer open is dropped by id — so a
      slow answer can never seed the wrong page. */
-  const readNote = useCallback((id: string) => {
+  const readNote = useCallback((id: string, held?: Inspiration & { text: string }) => {
     reading.current?.abort();
     const controller = new AbortController();
     reading.current = controller;
@@ -908,7 +914,8 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
       setStored((held) => (held && held.id === id && held.text === null ? { id, text: null, failed: true } : held));
       controller.abort();
     }, NOTE_READ_LIMIT_MS);
-    loadInspiration(id, profileId ?? undefined, controller.signal)
+    /* already read whole on its way here: not asked for twice */
+    (held ? Promise.resolve(held) : loadInspiration(id, profileId ?? undefined, controller.signal))
       .finally(() => window.clearTimeout(limit))
       .then((detail) => {
         if (!mounted.current || controller.signal.aborted) return;
@@ -924,13 +931,13 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
         setStored((held) => (held && held.id === id ? { id, text: null, failed: true } : held));
       });
   }, [profileId, scope]);
-  const openNote = useCallback((row: Inspiration) => {
+  const openNote = useCallback((row: Inspiration, whole?: Inspiration & { text: string }) => {
     /* Opened fresh, by a press or by its address: no departure yet. */
     addressFor.current = { id: row.id, named: false, left: false };
     setOpen(row);
     setDraft("");
     setSaveFailed(false);
-    readNote(row.id);
+    readNote(row.id, whole);
   }, [readNote]);
   /* Closed, by any route: the read in flight has no page to land on. */
   useEffect(() => {
@@ -1321,18 +1328,24 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
     if (!addressed) return;
     if (letGo.current !== null && letGo.current !== noteAddress) letGo.current = null;
     if (!noteAddress || open || letGo.current === noteAddress) return;
+    /* THE SAVE THIS PLACE WAS OPENED FOR IS READ BY ITS ID, ONCE, and the
+       list landing meanwhile neither restarts nor replaces that read. */
+    const straight = cameFor.current === noteAddress;
+    if (straight && onItsWay.current === noteAddress) return;
     const row = rows.find((item) => item.id === noteAddress) ?? (searching ? search.rows.find(item => item.id === noteAddress) : undefined);
     if (row) { openNote(row); return; }
     /* Not in this archive (deleted, another owner's, a stale link): the
        address stops naming it rather than promising a page it cannot open. */
-    if (phase !== 'ready' || searching && search.phase !== 'ready') return;
-    if (!archiveCursor && (total ?? rows.length) <= rows.length) { setNoteGone(true); tellAddress.current?.('missing', noteAddress); return; }
+    if (!straight && (phase !== 'ready' || searching && search.phase !== 'ready')) return;
+    if (!straight && !archiveCursor && (total ?? rows.length) <= rows.length) { setNoteGone(true); tellAddress.current?.('missing', noteAddress); return; }
     let active = true;
+    const wanted = () => straight ? mounted.current && cameFor.current === noteAddress : active;
+    if (straight) onItsWay.current = noteAddress;
     setAddressError(false);
-    void loadInspiration(noteAddress, profileId ?? undefined).then(detail => {
-      if (active) openNote(detail);
+    void loadInspiration(noteAddress, profileId ?? undefined).finally(() => { if (onItsWay.current === noteAddress) onItsWay.current = null; }).then(detail => {
+      if (wanted()) openNote(detail, detail);
     }).catch(error => {
-      if (!active) return;
+      if (!wanted()) return;
       if (error instanceof ApiError && [403, 404].includes(error.status)) { setNoteGone(true); tellAddress.current?.('missing', noteAddress); }
       else setAddressError(true);
     });
@@ -1577,6 +1590,19 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
   ) : null;
 
 
+  /* ON ITS WAY, IT IS ALREADY ITS OWN PAGE (founder, 2026-12-28): the lights
+     in the words' column with the bar's place kept, not an empty list. */
+  const opening = !open && noteAddress && cameFor.current === noteAddress && !noteGone && !addressError;
+  if (opening) return (
+    <div className="waka-page waka-page--note">
+      <DialogSurface className="waka-over waka-over--note" aria-label={title} motion="modal" modal={false} escapeLeavesAsModal={false} onClose={onBack}>
+        <article className="waka-over-one">
+          <p className="waka-note-loading" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i /><i /><i /></span><span className="sr-only">{say("worldInspirationsLoad")}</span></p>
+        </article>
+        <SurfaceHeader locale={locale} back={{ kind: "back", onBack }} srTitle={title} />
+      </DialogSurface>
+    </div>
+  );
   return (
     <>
       {open ? (
@@ -1679,7 +1705,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                     said about it. */}
                 {open.attachments.filter(item => item.type === "image").map(item => (
                   <Fragment key={item.id}>
-                    <NotePicture id={item.id} label={shownAttachmentLabel(locale, item)} locale={locale} />
+                    <NotePicture id={item.id} label={shownAttachmentLabel(locale, item)} locale={locale} size={item.size} />
                     <SavedImageWords attachmentId={item.id} locale={locale} inline={item.words} />
                   </Fragment>
                 ))}

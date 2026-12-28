@@ -237,3 +237,26 @@ it('Forward into a deleted note steps back onto the list, and one Back leaves th
   await back();
   expect(params().get('open'), 'a second list entry was left behind').toBeNull();
 });
+
+/* ONE PRESS IN, ONE PRESS BACK (founder, 2026-12-28: "this e2e journey to deep
+   dive into the saved inspiration is so messy and long"). A save pressed on
+   home closes onto home; the list is never drawn on the way in or out. */
+const fromHome = (note: string) => [
+  '/', { pathname: '/', search: `?open=saves&note=${note}`, state: { wakaView: { scope: `account-1:${VIEWER_ID}`, query: '', openFrom: '/', noteOver: '/' } } } as never,
+];
+it('a save opened from home closes onto home, with no list between', async () => {
+  world = await mountWorld(FACTS, { initialEntries: fromHome('kept'), routerTools: <RouterTools/> });
+  expect(listRow(), 'the list was drawn before the save').toBeFalsy();
+  await settle();
+  expect(page(), 'the save did not open').toBeTruthy();
+  await pressDockRow(world.container, 'Back'); await settle();
+  expect(params().get('open'), 'Back landed on a list nobody opened').toBeNull();
+  expect(params().get('note')).toBeNull();
+  expect(page()).toBeNull();
+});
+it('a save pressed on home that is gone lands on the list, which says so', async () => {
+  world = await mountWorld(FACTS, { initialEntries: fromHome('gone'), routerTools: <RouterTools/> }); await settle();
+  expect(params().get('open')).toBe('saves');
+  expect(params().get('note')).toBeNull();
+  expect(listRow()).toBeTruthy();
+});

@@ -598,31 +598,27 @@ it('shows Top of Mind before pending reviews and cycles only on avatar presses',
   expect(bubbleText()).toContain(body);
   expect(invite()).toBeNull();
   await tap(); expect(inviteSays()).toBe('I have a question for you.');
-  await tap(); expect(invite()).toBeNull(); expect(bubbleText()).not.toContain(body);
-  await tap(); expect(bubbleText()).toContain(HELD.statement);
+  await tap(); expect(invite()).toBeNull(); expect(bubbleText()).toContain(HELD.statement);
   await tap(); expect(bubbleText()).toContain(body);
   expect(world.container.querySelectorAll('.jar-char-bubble')).toHaveLength(1);
   // A complete cycle in one event turn must still end on the reading.
-  await act(async () => { for (let i = 0; i < 4; i++) world.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click(); });
+  await act(async () => { for (let i = 0; i < 3; i++) world.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click(); });
   expect(bubbleText()).toContain(body);
   await diveIntoReview(world.container, world.step);
   await press(document.body, 'Escape');
   expect(bubbleText()).toContain(body);
 });
 
-it('skips review when nothing waits and the principle’s act asks what would make it wrong', async () => {
+it('skips review when nothing waits and goes to the principle, with no stock question under it', async () => {
   vi.mocked(fetchPrinciples).mockResolvedValue([HELD]);
   await mountQueue();
   await act(async () => world.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click());
   expect(invite()).toBeNull();
-  /* With no news the press has already gone on to the principle (2026-12-28). */
-  if (!world.container.querySelector('.jar-char-bubble')?.textContent?.includes(HELD.statement))
-    await act(async () => world.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click());
   expect(world.container.querySelector('.jar-char-bubble')?.textContent).toContain(HELD.statement);
-  await act(async () => world.container.querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click());
-  await world.step(16); /* a tap's move lands (FLOURISH_SETTLE_MS at most) */
-  /* 2026-12-28: its act is the thought's next question, asked in a chat on it; the star beside it is the way to all of them. */
-  expect(world.container.ownerDocument.location.search + world.container.innerHTML).toContain(HELD.id);
+  /* The star beside it is the way in; "when would this be wrong?" was the same
+     under every principle (founder, 2026-12-28: "엄청 이상하고"). */
+  expect(world.container.querySelector('.jar-char-bubble[data-invites="star"]')).not.toBeNull();
+  expect(world.container.querySelector('.jar-char-bubble .jar-char-bubble-act')).toBeNull();
 });
 
 it('never offers the principles line to a person who holds none', async () => {

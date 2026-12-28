@@ -81,10 +81,8 @@
  * tangled with the wall effect and with three races that were being repaired
  * while this cut was made, and the review's own instruction was to leave it:
  * "pulling it out while three races are being fixed in it is how a fourth one
- * arrives." The loop reaches the speech it needs through two refs —
- * `creatureSpeaksRef` to ask for a sentence and `sayLineRef` to publish its own
- * fallback line — and those two are now declared members here, which is more
- * than could be said for them before.
+ * arrives." The loop reaches the speech it needs through one ref,
+ * `creatureSpeaksRef`, to ask for the next line.
  */
 
 import type { MutableRefObject, RefObject } from "react";
@@ -117,8 +115,6 @@ import type { Provenance } from "../space/top-of-mind/board";
 import { homeActivityLayout } from "../lib/home-activity-layout";
 import { clamp, clamp01, easeOut, hashStr, kd, lerp, mix32, TAU } from "../lib/num";
 import { isEditableTarget, isNativeSurface } from "../lib/surface-input";
-import { formatMessage, t, type MessageKey, type SupportedLocale } from "../lib/locales";
-import { monthTag } from "../lib/words";
 import { savingLight } from "../lib/aliveness";
 import type { AgentBundle } from "../lib/agent-contract";
 import type { Evidence, Inspiration, Signal } from "../lib/data";
@@ -1137,10 +1133,7 @@ export interface SimulationOptions {
      keeping them alive. The surface is the thing that goes. */
   /** The whole archive, live — this is what the pour is actually built from. Read 1x, at setup. See `inspirations`. */
   inspirationsRef: MutableRefObject<Inspiration[] | null>;
-  /** Which language the loop's own sentences are in. Read 3x. */
-  localeRef: MutableRefObject<SupportedLocale>;
   /** Where in time the wall is parked, or null for now. Read 1x. */
-  parkedRef: MutableRefObject<number | null>;
   /**
    * The sky, as of the frame that asks. Read 1x, at setup, into `pouredSky`.
    * This is the one capture whose staleness the file already argued — see the
@@ -1234,15 +1227,10 @@ export interface SimulationOptions {
   lastGoRef: MutableRefObject<string>;
   /** The baked sprites for this skin and DPR. Written 1x, read 3x. */
   paletteRef: MutableRefObject<Palette | null>;
-  /** The loop's own fallback sentence, published for a press to read. Written 1x, at setup. */
-  sayLineRef: MutableRefObject<(() => string) | null>;
   /** Light the companion the way a tap on it does, for a press that landed
       on the DOM button over it instead of the canvas. Written 1x, at setup;
       nulled in the teardown. */
   pressFlareRef: MutableRefObject<(() => void) | null>;
-  /** Which catalogue line `sayLine` said last, and its words, so a caller
-      can ask what KIND of line is showing without matching translations. */
-  sayLineKeyRef: MutableRefObject<{ line: string; key: MessageKey } | null>;
   /** Which orb is focused. Written 2x here — and see `setSelectedId` above, which is the same two moments. */
   selectedIdRef: MutableRefObject<string | null>;
   /** The control surface itself. Written 2x: installed at setup, nulled in the teardown. */
@@ -1298,15 +1286,11 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
     inspirationsRef,
     lastGoRef,
     loadWallRef,
-    localeRef,
     openSeekRef,
     paletteRef,
     panelArrowRef,
-    parkedRef,
     pushArrivedRef,
     pushRestedRef,
-    sayLineRef,
-    sayLineKeyRef,
     pressFlareRef,
     selectedIdRef,
     simApiRef,
@@ -1976,7 +1960,6 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       /** The memory it looked at last, so the idle glance never repeats it. */
       lastGaze: "",
       /** The last thing it said, so it never says the same thing twice running. */
-      lastSaid: "",
       /** the pairable set as a string, so React only hears about real changes */
       pairSig: "",
       /* The companion is the messenger: while something is forming above, it
@@ -2663,10 +2646,6 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
     const wallSaving = new Map<string, number>();
     /** The aura's reach right now: the eased saving reading, plus the flare. */
     const auraLit = () => clamp01(companion.savingNow + companion.flare * FLARE_REACH);
-    /** The same reach without the flare: what the saving says, not the
-        beat of light an event just added to it. See `sayLine`. */
-    const savingLit = () => clamp01(companion.savingNow);
-
     /**
      * When each loaded memory on a wall was saved. NOT filtered on `active`:
      * only the wall you are standing on has its memories switched on, so that
@@ -3962,26 +3941,6 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       for (const res of residents.values()) residentInsp(res);
     }
 
-    /** In words, never as a score. When it is glowing, the glow IS the answer
-        — no sentence restates it (founder ruling). */
-    /**
-     * WHAT IT SAYS, AND WHY IT IS NOT ONE SENTENCE.
-     *
-     * Perceived repetition is trigger rate divided by pool size, and a fixed
-     * line has a pool of one. Splinter Cell shipped over 130 distinct lines
-     * containing the player's name and was still called repetitive, because
-     * the trigger fired constantly. Journey's chirp survives thousands of
-     * presses on a single asset because it is PARAMETERISED — the same sound
-     * means something different depending on how you pressed it.
-     *
-     * So this answers about what is actually true right now — the frontier,
-     * the sky, the dial, the season of the archive — and each answer has more
-     * than one wording. Two things it will never do: say the same thing twice
-     * in a row, and restate a state the light has already rendered.
-     */
-    /* EXPOSED TO THE COMPONENT, because the creature is pressed from the
-       DOM and spoken from the loop. See `creatureSpeaks`. */
-    sayLineRef.current = sayLine;
     /* A PRESS SHINES. Founder: "clicking on the character should just make
        it shine and bright." `tap()` below raises this flare when the canvas
        takes the press — but `.jar-char-press` sits over the creature on your
@@ -4003,68 +3962,6 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       wake();
     }
     pressFlareRef.current = pressFlare;
-    function sayLine(): string {
-      /* PARKED, NOT SCRUBBING. This read `scrubbingRef` — true only while a
-         finger was on the rail — so the line existed for the duration of a
-         gesture and never once after it. The rail is gone; being wound back
-         is a STATE you sit in, and it is the state in which this sentence is
-         the only true thing the companion has to say. The sentence itself is
-         the message catalogue's, in whichever hand the wall is written in. */
-      if (parkedRef.current !== null)
-        return formatMessage(localeRef.current, "worldAsItWasIn", {
-          month: monthTag(TRef.current, localeRef.current),
-        });
-      const pick = (keys: MessageKey[]): string => {
-        const opts = keys.map((key) => ({ key, line: t(localeRef.current, key) }));
-        const fresh = opts.filter((o) => o.line !== companion.lastSaid);
-        const said = (fresh.length ? fresh : opts)[Math.floor(Math.random() * (fresh.length || opts.length))];
-        companion.lastSaid = said.line;
-        sayLineKeyRef.current = said;
-        return said.line;
-      };
-      /* An empty archive is the one state every single person passes through,
-         and the layout's own vocabulary pointed at the dark beats any
-         instruction: it asks for one thing, once, and then goes quiet. */
-      const saved = list.filter((b) => b.active && !b.leaving).length;
-      if (saved === 0)
-        return pick(["worldSayEmpty1", "worldSayEmpty2"]);
-      /* WHEN IT IS GLOWING, THE GLOW IS THE ANSWER. A bright companion tapped
-         for a sentence used to get "Plenty is still alight", which is the
-         readout said twice — the founder's standing ruling against restating
-         a state that is already rendered, and it went out on their word.
-         Silence here is not an oversight: the light already answered. */
-      /* A YOUNG ARCHIVE IS BRIGHT AND EMPTY AT THE SAME TIME. Everything just
-         kept is fully alive, so the glow says "thriving" while there is
-         genuinely nothing above it yet — and the silence that normally means
-         "the light already answered" reads as the product having nothing to
-         say on the day somebody starts. Under a handful of memories, it says
-         what is actually true instead. */
-      /* A QUESTION THEY CAN ANSWER WITH A SAVE, NOT A STATUS (2026-12-28,
-         Law 12): "only a few so far" and "quiet lately" told the person what
-         they knew and left them there. These ask them, so an agent's page
-         has none. */
-      if (curWall().kind === "agent") return "";
-      /* Counted off the saves on this wall: it read a field nothing had set
-         for months, so no young home had ever been spoken to. */
-      if (saved < 4)
-        return pick(["worldSayYoung1", "worldSayYoung2"]);
-      /* THE WORDS READ THE LIGHT THEY STAND BESIDE. These keyed on the
-         field's aliveness while the glow reads saving, so a bright companion
-         after a busy week could say it had been quiet. The same saving reading
-         the aura is drawn from — WITHOUT THE FLARE, because the flare is the
-         press that asked for this sentence. A press lights the creature
-         (`pressFlareRef`), and reading that light back here pushed a dim
-         wall over the silence line: every press on a quiet archive came out
-         mute. The flare is an event and decays in 0.7s; the sentence is
-         about the disposition under it. */
-      const shine = savingLit();
-      /* NO GUESS ABOUT WHAT IS ON THEIR MIND (founder, 2026-12-28; law 1):
-         "last week is still on your mind" and "some of what you saved isn't
-         connected yet" were stock sentences no save had said. Removed. */
-      if (shine > 0.22) return "";
-      return pick(["worldSayQuiet1", "worldSayQuiet2", "worldSayQuiet3"]);
-    }
-
     /**
      * AN ORB DROPS IN AND EASES INTO ITS HOME — THE DIAL'S OWN ANIMATION.
      *

@@ -1,7 +1,6 @@
 import {openingJournal,openingJournalNow,type ConversationOpeningView,type OpeningSelection} from '../lib/conversation-opening';
 import {opensWithQuestion,takeAhead} from '../lib/opening-ahead';
 import {noteChatOn} from '../lib/chat-subjects';
-import {GroundSaves} from './GroundSaves';
 import {textLang} from '../lib/text-lang';
 import { startJourney, startReplyTiming, observeReplyTiming, cancelReplyTiming } from '../lib/journey-performance';
 /**
@@ -887,24 +886,16 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
      REPLACES the quoted-save starters of 2026-12-27 ("이건 왜 저장했어요?")
      and 2026-10's "a press never sends". */
   const unsaid=!id&&!conversation&&!saying&&!sending&&!draft?.pending&&!openerAsking&&!error&&!hasOpeningQuote;
-  const pressedAsks=new Set([requestedOpener?.say,...(requestedOpener?.asks??[]),...(['ko-KR','en-US'] as const).map(language=>t(language,'worldTestPrinciple'))].flatMap(ask=>ask?.trim()?[ask.trim()]:[]));
+  const pressedAsks=new Set([requestedOpener?.say,...(requestedOpener?.asks??[])].flatMap(ask=>ask?.trim()?[ask.trim()]:[]));
   const asksShown=!id&&!conversation&&!saying&&!sending&&!openingUnavailable&&!error&&!dictation.active&&!draft?.content.trim()&&!draft?.attachments?.length&&!uploads.length?(requestedOpener?.asks??[]).slice(0,3):[];
   const gone=openingUnavailable&&!id&&!draft?.pending;
   const chatWithoutIt=()=>{const held=draftRef.current;const next:Draft=held?{...held,opening:null,updatedAt:Date.now()}:{id:crypto.randomUUID(),writer:writer.current,content:'',revision:0,pending:false,updatedAt:Date.now(),opening:null};if(keep(next)){setOpeningView(null);setOpeningFailed(false);setOpeningReadFailed(false);setOpeningBusy(false);}};
   const lineBinding=resolvedOpening?.binding??(conversation?.opening||detached?undefined:openingView?.binding);
   const aboutLine=lineBinding?lineBinding.kind==='source'&&lineBinding.source.kind==='top_of_mind_entry':(!id||!conversation)&&!detached&&selection?.source?.kind==='top_of_mind_entry'&&Boolean(opener);
   const subjectText=aboutLine?opener?.ask?.trim():first?.statement;
-  const subjectSaves=aboutLine?(opener?.sources??[]).filter(row=>row.preview.trim()||row.photoId).slice(0,3):[];
-  /* The words home showed on a tile stay the words here (the person's
-     quoted span, when home had one), so nothing changes under the eye
-     between the press and the page; a chat come back to later shows the
-     save's first line, as home does when nothing was quoted. */
-  const shownWords=useRef(new Map((requestedOpener?.sources??[]).map(row=>[row.id,row.preview])));
-  const subjectTiles=subjectSaves.map(row=>({id:row.id,photoId:row.photoId??null,words:row.wordless?'':(shownWords.current.get(row.id)??row.preview).split('\n')[0]!.trim()}));
-  /* The saves a reply used, under it: at most two, and never one already
-     standing at the top. */
+  /* The saves a reply used, under it: at most two. */
   const usedSaves=(message:ApiConversation['messages'][number])=>message.role!=='assistant'?[]:(message.citations??[])
-    .filter((row,at,all)=>row.kind==='inspiration'&&row.available&&Boolean(row.preview?.trim())&&all.findIndex(other=>other.id===row.id)===at&&!subjectSaves.some(save=>save.id===row.id)).slice(0,2);
+    .filter((row,at,all)=>row.kind==='inspiration'&&row.available&&Boolean(row.preview?.trim())&&all.findIndex(other=>other.id===row.id)===at).slice(0,2);
   /* ASKED FOR ONCE, WHEN THE CHAT OPENS ON SOMETHING: a line, a principle,
      or a save with nothing said about it yet. The chat is made now so the
      question has somewhere to arrive; refused (nothing to ask from, replies
@@ -1033,16 +1024,12 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
         <div className="chat-creature" data-empty="1">
           <div className="chat-creature-says">
             <p className="chat-subject-line" lang={textLang(subjectText)}>{subjectText}</p>
-            <GroundSaves saves={subjectTiles} locale={locale} onOpen={onOpenSave}/>
+            {onAnother&&!draft?.content.trim()?<span className="jar-char-bubble-acts"><button type="button" className="jar-char-bubble-act" onClick={onAnother}>{say('worldAnotherThought')}</button></span>:null}
           </div>
           <Companion size={CREATURE_MARK} label="WAKA"/>
         </div>
       </header>:subjectText?<header className="chat-subject" aria-label={say('worldConversationStartingFrom')}>
         <p className="chat-subject-line" lang={textLang(subjectText)}>{subjectText}</p>
-        {/* THE SAME TILES HOME SHOWS UNDER THE LINE (2026-12-27): `GroundSaves`
-            itself, two lines each, a picture filling its tile, a press opening
-            the save. They were a second card here, one line, cut mid-word. */}
-        <GroundSaves saves={subjectTiles} locale={locale} onOpen={onOpenSave}/>
       </header>:null}
       <div className="jar-conversation-body chat-scroll" ref={body} onScroll={onScroll}>
         <div className="chat-transcript">
@@ -1275,7 +1262,6 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
       {canCompose||onClose?<footer className="chat-composer">
         {asksShown.length?<div className="chat-asks" role="group" aria-label={say('worldAsksLabel')}>
           {asksShown.map(ask=><button key={ask} type="button" className="chat-ask" lang={textLang(ask)} onClick={()=>{nearBottom.current=true;setSaying(ask);}}>{ask}</button>)}
-          {onAnother?<button type="button" className="chat-another" onClick={onAnother}>{say('worldAnotherThought')}</button>:null}
         </div>:null}
         {/* ═══ THE COMPOSER, ON THE ANATOMY THE REFERENCE SPELLS OUT ══════
             Founder, with a screenshot of the old one: "this is really ugly.
