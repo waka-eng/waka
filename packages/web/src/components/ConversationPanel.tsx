@@ -97,7 +97,7 @@ import {SavedPhoto} from './SavedPhoto';
 import {shownPreview} from '../lib/inspiration-preview';
 import {timeOf} from '../lib/words';
 import {ReplyPicture} from './ReplyPicture';
-import {sameWords} from '../lib/same-words';
+import {citedOnce} from '../lib/same-words';
 import type {DrawnFrom} from './ThoughtDrawing';
 import {dictationAvailable,useDictation} from '../lib/use-dictation';
 import {ApiError,fetchPrinciples,type ApiPrinciple} from '../lib/api';
@@ -921,8 +921,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   const aboutLine=lineBinding?lineBinding.kind==='source'&&(lineBinding.source.kind==='top_of_mind_entry'||lineBinding.hunch!==undefined):(!id||!conversation)&&!detached&&(selection?.source?.kind==='top_of_mind_entry'||selection?.source?.hunch!==undefined)&&Boolean(opener);
   const subjectText=aboutLine?opener?.ask?.trim():first?.statement;
   /* The saves a reply used, under it: at most two. */
-  const usedSaves=(message:ApiConversation['messages'][number])=>message.role!=='assistant'?[]:(message.citations??[])
-    .filter((row,at,all)=>row.kind==='inspiration'&&row.available&&Boolean(row.preview?.trim())&&all.findIndex(other=>other.id===row.id||sameWords(other.preview??'',row.preview!))===at).slice(0,2);
+  const usedSaves=(message:ApiConversation['messages'][number])=>message.role!=='assistant'?[]:citedOnce(message.citations??[]).slice(0,2);
   /* ASKED FOR ONCE, WHEN THE CHAT OPENS ON SOMETHING: a line, a principle,
      or a save with nothing said about it yet. The chat is made now so the
      question has somewhere to arrive; refused (nothing to ask from, replies
