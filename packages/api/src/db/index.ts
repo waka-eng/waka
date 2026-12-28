@@ -68,6 +68,7 @@ export * from './schema-signup-admissions.js';
 export * from './schema-account-attachment-upload-limits.js';
 export * from './schema-hunches.js';
 export * from './schema-save-reactions.js';
+export * from './schema-save-drawings.js';
 export * from './schema-chat-openings.js';
 export * from './schema-introductions.js';
 export * from './schema-cohorts';

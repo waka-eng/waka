@@ -387,7 +387,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   const [openerOff,setOpenerOff]=useState<'quiet'|'trouble'|null>(null);
   const openerFailed=!conversation?.messages.length&&reply.state?.messageId===null&&reply.state.phase==='failed';
   const openerTrouble=openerOff==='trouble'||openerFailed;
-  const lineExpectsQuestion=Boolean((id?conversation?conversation.opening?.available&&opensWithQuestion(conversation.opening):Boolean(requestedOpener&&selection?.source?.kind==='inspiration'&&!selection.source.question&&!selection.source.reaction&&!selection.source.hunch):selection?.source&&selection.source.kind==='inspiration'&&!selection.source.question&&!selection.source.reaction&&!selection.source.hunch&&requestedOpener&&!draft)
+  const lineExpectsQuestion=Boolean((id?conversation?conversation.opening?.available&&opensWithQuestion(conversation.opening):Boolean(requestedOpener&&selection?.source?.kind==='inspiration'&&!selection.source.question&&!selection.source.reaction&&!selection.source.drawing&&!selection.source.hunch):selection?.source&&selection.source.kind==='inspiration'&&!selection.source.question&&!selection.source.reaction&&!selection.source.drawing&&!selection.source.hunch&&requestedOpener&&!draft)
     &&!detached&&!openingFailed&&!conversation?.messages.length&&!sending&&!draft?.pending&&!openerOff&&!openerFailed&&generationEnabled!==false&&!error&&!reply.terminal&&!reply.stopped
     &&(!reply.state||replyPending));
   /* ═══ A PRESSED QUESTION IS SAID AT ONCE (founder, 2026-12-28: "체팅 경험

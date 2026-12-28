@@ -127,6 +127,7 @@ A second bucket, "Vault", is retired but still exists.
 | Deleted saves for 30 days | `deleted_inspirations` | swept daily (`lib/deleted-shelf.ts`) |
 | Answers to WAKA's questions | `reflections`, review tables | |
 | **Derived**: signals and their evidence, top of mind and its versions, **principles** and their statements, hunches, week readings, tonight's lines | `signals*`, `top_of_mind*`, `principles*`, `hunches`, `week_readings`, `tonight_lines` | statements about the person |
+| **What WAKA drew of an opened inspiration**: short words, relations, a sentence, a question; ids of the inspirations and principles shown | `save_drawings` | derived; deleted when anything it shows is changed or deleted; in the export; erased with the account |
 | **Embeddings** (768 numbers per save or signal) | embedding tables (pgvector) | derived from save text |
 | **Chat** with WAKA, its attachments | `conversations`, `conversation_messages` | |
 | Feedback: true / partly / not true, knew / new | `feedback`, `save_reactions` | |

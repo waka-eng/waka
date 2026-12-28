@@ -151,7 +151,7 @@ const COMMON_KO = new Set(('시간 오늘 내일 어제 이번 다음 지난 이
 /* One syllable is a real word often enough (국, 빵, 차), and these are not. */
 const COMMON_KO_ONE = new Set([...'것거게수때말일날집나너저그이더안못좀잘다또왜곳분번년월시줄데뿐등앞뒤속중전후뭐내제한두세네그온몇양']);
 /** Whether `text` uses a word of the save that would not fit any save. */
-function saysSomethingOfItsOwn(text: string, ground: string): boolean {
+export function saysSomethingOfItsOwn(text: string, ground: string): boolean {
   const stems = new Set((ground.match(/[가-힣]+/gu) ?? []).map(koStem));
   return (text.match(/[\p{L}\p{N}'’]+/gu) ?? []).some(token => {
     if (/[가-힣]/u.test(token)) {
