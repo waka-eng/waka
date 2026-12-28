@@ -27,7 +27,7 @@ function directCost(provider:string,model:string|undefined,usage:Record<string,u
 /** Numeric usage only. Unknown billing is never silently counted as free.
  * Stage/provider dimensions remain low-cardinality; no IDs, model output,
  * prompt, arbitrary label, error body or credential is accepted into logs. */
-export function recordModelUsage(provider:'openrouter'|'gemini'|'openai'|'anthropic',label:string,body:unknown,durationMs:number,outcome:'received'|'http_error'|'unknown',details?:{model:string;reasoning:'low'|'medium';result:string}){
+export function recordModelUsage(provider:'openrouter'|'gemini'|'openai'|'anthropic',label:string,body:unknown,durationMs:number,outcome:'received'|'http_error'|'unknown',details?:{model:string;reasoning:'none'|'low'|'medium';result:string}){
   /* Refused at the account's or cohort's ceiling before it left: no provider
      was asked, so there is no failure of theirs and no usage to report. */
   if (refusedAtModelCeiling()) return;
@@ -50,7 +50,7 @@ export function recordModelUsage(provider:'openrouter'|'gemini'|'openai'|'anthro
     // Emit log-only, as for OpenAI. Tokens do not establish billed cost.
     emitOperationalMetric({event:'model_usage',Stage:stage,Provider:'anthropic',operation:operations[label]??'other',outcome,
       model:details&&[anthropicProfile.haiku,anthropicProfile.sonnet,anthropicProfile.opus].includes(details.model) ? details.model : 'other',
-      reasoning:details&&['low','medium'].includes(details.reasoning) ? details.reasoning : 'unknown',
+      reasoning:details&&['none','low','medium'].includes(details.reasoning) ? details.reasoning : 'unknown',
       result:details&&directResults.includes(details.result) ? details.result : 'unknown',
       ModelRequests:1,UnpricedRequests:1,costStatus:'unknown',
       inputTokens:totalInput,
