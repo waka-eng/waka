@@ -1153,6 +1153,7 @@
    (`.waka-held-words`: `--t-read`, in the middle), the saves it stands on
    as the shared save card, and one centred row to act on it. */
 .jar-principles-list .jar-values-value,
+.jar-principles-list textarea.jar-ground-edit,
 .jar-principles-list .jar-values-held--first .jar-values-value {
   display: block;
   width: 100%;
@@ -1164,7 +1165,7 @@
   text-shadow: var(--glow-ink);
   text-wrap: balance;
 }
-:lang(ko) .jar-principles-list .jar-values-value { line-height: 1.6; letter-spacing: -0.01em; }
+:lang(ko) .jar-principles-list :is(.jar-values-value, textarea.jar-ground-edit) { line-height: 1.6; letter-spacing: -0.01em; }
 .jar-principles-list button.jar-values-value { min-height: 44px; }
 .jar-principles-list button:focus-visible,
 .jar-principles-list summary:focus-visible {
@@ -3575,10 +3576,7 @@
   display: block; margin-top: var(--sp-8); text-align: center;
   font-family: var(--waka-face); font-size: var(--t-ui); line-height: 1.5; letter-spacing: 0; color: var(--jar-muted);
 }
-input.jar-principle-over {
-  font-size: var(--t-input); padding-bottom: var(--sp-4); color: var(--jar-ink);
-  border-bottom: 1px solid color-mix(in srgb, currentColor 22%, transparent);
-}
+input.jar-principle-over { font-size: var(--t-input); color: var(--jar-ink); }
 input.jar-principle-over::placeholder { color: var(--jar-muted); opacity: 1; }
 .jar-ground--answered {
   color: var(--jar-ink);

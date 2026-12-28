@@ -2764,6 +2764,12 @@ and "Nothing new yet" ended there; each now names the one thing that helps.
 Held by `test/claim-correction.test.tsx`, `test/share-lands-in-notepad.test.tsx`
 and `test/principle-read.test.tsx`.
 
+2026-12-28, the same day, editing a principle. Two ruled fields made the open
+card a form, and "Not really" beside "Cancel" did not say what it would do.
+The sentence is now edited in its own type, one hairline sets the second field
+apart, and the act says "Not my principle". REPLACES "Not really" there only;
+where WAKA asks a question it is still the answer.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

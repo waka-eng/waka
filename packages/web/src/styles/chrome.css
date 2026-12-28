@@ -318,6 +318,15 @@ textarea:focus,
 select:focus {
   border-bottom-color: var(--w-muted);
 }
+/* A PRINCIPLE IS EDITED AS IT STANDS (2026-12-28). The rule above drew a line
+   under both of its fields, so the card read as a form. The caret says where
+   the writing is; one hairline sets the second field apart. Here and not in
+   home.css, because this layer wins. */
+.jar-principles-list :is(textarea, input).jar-ground-edit { padding: 9px 0 0; border-bottom: 0; }
+.jar-principles-list input.jar-principle-over {
+  margin-top: var(--sp-12); padding: var(--sp-12) 0 0;
+  border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+}
 
 
 /* ═══ THE KEYBOARD GETS THE SAME LIGHT AS THE HAND ═════════════════════════
