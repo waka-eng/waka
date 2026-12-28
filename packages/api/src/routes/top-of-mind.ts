@@ -48,6 +48,7 @@ import { feedbackWordingCurrent } from "../lib/feedback-revisions.js";
 import { leavesForeignWord, pointsAtNothing } from "../lib/line-bar.js";
 import { confirmedPrinciples, earlierStatements } from "../lib/earlier-statement.js";
 import { hiddenLineIds } from "../lib/hidden-lines.js";
+import { askForNewFromOld, newFromOldAvailable } from "../lib/new-from-old.js";
 import { theirWordsFor } from "../lib/person-answers.js";
 import { askForHiddenLineRewrite } from "../lib/hidden-line-rewrite.js";
 import { safeErrorDiagnostic } from "../lib/error-diagnostics.js";
@@ -106,6 +107,7 @@ const updateEntryBodySchema = z
   .strict();
 
 const metBodySchema = z.object({ act: z.enum(["seen", "opened"]) }).strict();
+const allReadBodySchema = z.object({ readingId: z.string().uuid(), tomorrow: z.string().datetime() }).strict();
 
 // ---------------------------------------------------------------------------
 // Response shapes
@@ -603,7 +605,9 @@ export function createTopOfMindRoutes(
     // reader deserves to be able to tell them apart.
     /* The page reports a line seen or opened only when it is told to: the
        field is absent while `WAKA_LINE_LANDING` is off (docs/what-lands.md). */
-    return c.json({ topOfMind: topOfMind && theirOwn && lineLandingAvailable() ? { ...topOfMind, lineReports: true } : topOfMind }, 200);
+    /* So is `allReadReports`, while `WAKA_NEW_FROM_OLD` is off (lib/new-from-old.ts). */
+    return c.json({ topOfMind: topOfMind && theirOwn ? { ...topOfMind, ...(lineLandingAvailable() ? { lineReports: true } : {}),
+      ...(newFromOldAvailable() ? { allReadReports: true } : {}) } : topOfMind }, 200);
   });
 
   routes.get("/versions", async (c) => {
@@ -779,6 +783,17 @@ export function createTopOfMindRoutes(
     const session = c.get("session");
     if (session.profile.type !== "human" || session.keyScoped || session.guest) return c.json({ kept: false }, 200);
     return c.json({ kept: await markHomeLine(getDatabase(), { profileId: session.profile.id, entryId: params.data.entryId, act: body.data.act }) }, 200);
+  });
+
+  /* They have read all of this reading before today: another may be written for tomorrow
+     (lib/new-from-old.ts). Nothing of what they read is said or kept. */
+  routes.post("/all-read", async (c) => {
+    if (!newFromOldAvailable()) return c.json({ error: "Not available" }, 404);
+    const body = allReadBodySchema.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: "Invalid reading report" }, 400);
+    const session = c.get("session");
+    if (session.profile.type !== "human" || session.keyScoped || session.guest) return c.json({ asked: false }, 200);
+    return c.json({ asked: await askForNewFromOld(getDatabase(), session.profile.id, { readingId: body.data.readingId, tomorrow: new Date(body.data.tomorrow) }) === "asked" }, 200);
   });
 
   // Pin, dismiss, and restore are entry state rather than feedback: the

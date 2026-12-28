@@ -25,6 +25,7 @@ import { anyLit } from '../lib/lit-words';
 import { otherWords } from '../lib/other-words';
 import { useLineMet, whenInFront } from '../lib/line-met';
 import { dayKey } from '../lib/archive-days';
+import { useAllRead } from '../lib/all-read';
 import { useLineRead } from '../lib/lines-read';
 import { LEAD_AWAY_MS, useHeldReading, useLeadGlow } from '../lib/held-lead';
 /**
@@ -1472,7 +1473,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     || viewNavigation.view.compose || viewNavigation.view.inspirationId || viewNavigation.view.find || viewNavigation.view.principleId
     || viewNavigation.view.section !== 'top'));
   /* A question or a suggestion is never the first thing it says (`lib/home-lines`). */
-  const { first: heldFirst, behind: linesBehind } = useHeldReading(notes, { away: leadAway, scope: atWall.kind === 'self' ? storageScope?.profileId ?? null : null,
+  const { first: heldFirst, behind: linesBehind, allRead } = useHeldReading(notes, { away: leadAway, scope: atWall.kind === 'self' ? storageScope?.profileId ?? null : null,
     moving: notQuite !== null || readingRefresh.phase !== 'idle' || readingActionsPendingRef.current > 0 || Date.now() - readingOwnMoveAtRef.current < 20_000 });
 
   const auth = useOptionalAuth();
@@ -8667,6 +8668,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const lineOpened = useLineMet(offline || standingAsAgent || !topOfMind?.lineReports ? null : storageScope?.profileId ?? null,
     /* The server keeps this of a line of the reading; a pattern's id is not one. */
     lead?.from ? null : lead, !leadAway);
+  useAllRead(offline || standingAsAgent || leadAway || !topOfMind?.allReadReports ? null : storageScope?.profileId ?? null, topOfMind?.id ?? null, allRead === true, dayKey(Date.now()));
   /** An early guess stands alone too; a press on it opens its saves in place (2026-12-27). */
   const openGroundSave = (id: string) => { const nav = viewNavigationRef.current;
     carryToSave(id, () => nav.write({ ...(nav.view ?? EMPTY_VIEW), open: 'saves', line: null, note: id, compose: false, conversationId: null })); };

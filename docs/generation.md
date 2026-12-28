@@ -918,6 +918,49 @@ a line not read before today, in the order reading, pattern under a question, ea
 principle; else the one read longest ago, and of those the one that stood first longest ago.
 What is read today changes nothing until tomorrow, so the first line is one line all day.
 
+**A new thought from old inspirations (2026-12-29). OFF unless `WAKA_NEW_FROM_OLD=1`.**
+A reading is written only when something changes, and one asked for with nothing new is only
+kept up (`maintain`): the choice of a pair is never made. That choice would find one: it
+looks at every inspiration under the twelve strongest signals and leaves out the pairs of
+the last three readings. So home, the first time in a day it stands in front of the person
+with every line of the live reading that can stand first read before that day and none
+pinned, says so (`POST /api/top-of-mind/all-read`: the reading's id and when their next day
+begins, no line and no reading day). `lib/new-from-old.ts` then queues one
+`refresh_top_of_mind` with reason `all_read`, due when that next day begins. Nothing waits
+for it and today's first line stays.
+
+- One a day, and one for each reading: one that wrote nothing is not tried over the same
+  reading again. Never for a guest, a key or an agent. More than four hours late, or with
+  the setting off since, it is dropped.
+- Anything new of theirs takes its place in the queue at once; it never takes the place of
+  one that is waiting.
+- No model is asked when no fresh pair is near enough, closeness is unknown, the last
+  reading is under a day old, or the first line is theirs or held by their yes. For this
+  reason the pairs of the last 30 readings are left out, not three: with three, the first
+  pair came back at the fifth.
+- The hourly count, the cohort's ceiling and the bound of 8 calls a reading hold as for any
+  other.
+
+**Calls.** Usually 4: two drafts, one critique, one review. A second draft, a choice
+between two or a comparison with the standing line can make it 8, never more. Then the
+questions under each new line of home, one small call each (three lines at most, a second
+try each at most). Principles are not distilled again: their material is the same.
+
+**Cost, from `model-prices.ts` and the real requests built over 18 Korean inspirations
+(no call was made; tokens estimated from characters).** A draft reads about 8,000 tokens, a
+critique 1,700, a review 2,100. On the hosted profile ($2 in, $10 out per million; the
+questions $1 and $5):
+
+| One writing | Without thinking | With thinking (assumed: 1,500 tokens a draft, 500 a check) |
+|---|---|---|
+| Usual, 4 calls and the questions under one or two lines | about $0.06 | about $0.10 |
+| The most, 8 calls and questions under three | about $0.13 | about $0.21 |
+
+On the other hosted profile the drafts are twice the price and the usual one is about $0.18
+with thinking. A person who opens home daily and makes no new inspiration gets one about every other day
+(written for one morning, read that day, asked for the next), so about 15 a month: about
+$1.50, until their pairs run out. Someone who does not open home costs nothing.
+
 ### 3. Synthesis: the reader sees the saves, and a bounded harness writes
 
 **What the writer reads.** `synthesizeTopOfMind` receives the selected
@@ -2916,6 +2959,7 @@ The authoritative values. Machine-checked against code — see
 | `COLLISION_HOLD_MAX_DAYS` | 7 | Longest the gate may hold a standing reading; past it a run with no pair writes as before |
 | `GROUND_SAVES_SITTING_MS` | 1800000 | Two saves closer in time than this (30 minutes) are one sitting: never both under one line, never a lead pair |
 | `COLLISION_RECENT_LEADS` | 3 | The person's last leads that count as already said |
+| `COLLISION_RECENT_LEADS_NOTHING_NEW` | 30 | The same, for a reading written with nothing new (`WAKA_NEW_FROM_OLD`): with three, the first pair came back at the fifth |
 | `COLLISION_SAVE_CHARS` | 800 | Characters of each chosen save the lead writer reads |
 | `COLLISION_SAME_SIGNAL_WEIGHT` | 0.6 | Score share of a pair behind one signal, against a pair behind two |
 | `COLLISION_USED_SAVE_WEIGHT` | 0.5 | Score factor for each save of the pair that stood under a recent lead |

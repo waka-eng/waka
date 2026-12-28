@@ -4062,6 +4062,15 @@ time they are home, as one that lands while they are away already was. The limit
 are unchanged; the thought is only taken before a drawing now when both want the last start.
 Held by `save-reactions.db`, `kept-lines` and `queue-fairness.db`.
 
+### 2026-12-29, four hundred inspirations and nothing new to say (found by using it for months)
+
+**Law 1.** With no new inspiration no reading is ever written again, though code would find
+another pair of theirs to write from. **The class: what WAKA can say must not depend on the
+person feeding it today.** Built and OFF (`WAKA_NEW_FROM_OLD`), because nobody's act pays
+for it: only for someone who opens home and has read all of it, one a day at most, for the
+next day, never over a line in front of them. Cost and calls are in `docs/generation.md`.
+Held by `new-from-old.db` and `all-read`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

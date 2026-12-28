@@ -81,7 +81,8 @@ export function useHeldReading(entries: readonly Entry[] | null, state: { away: 
     shown.current = latest;
   }
   leftWindow.current = false;
-  return shown.current;
+  /* Whether all of it was read is said of the newest one, never of the one held. */
+  return { ...shown.current, allRead: latest.allRead };
 }
 
 export { lineMark } from './line-mark';

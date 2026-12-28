@@ -68,6 +68,9 @@ export const COLLISION_MIN_COSINE = RELATED_INSPIRATION_MIN_COSINE;
 export const COLLISION_MAX_COSINE = SIGNAL_MATCH_MIN_COSINE;
 /** How many of the person's last leads are "already said". */
 export const COLLISION_RECENT_LEADS = 3;
+/** And for a reading written with nothing new (`new-from-old.ts`): three would bring
+ * the first pair back at the fifth, since nothing else about the choice has changed. */
+export const COLLISION_RECENT_LEADS_NOTHING_NEW = 30;
 /** The gate may hold a standing reading for at most this many days. Past
  * it, a refresh with no qualifying pair writes as it did before the gate:
  * the band is uncalibrated, and no number may freeze a reading for good. */

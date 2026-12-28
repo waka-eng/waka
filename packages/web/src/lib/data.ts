@@ -274,6 +274,8 @@ export interface TopOfMind {
   profileId?: string;
   /** The server keeps which lines were seen and opened (`lib/line-met.ts`). */
   lineReports: boolean;
+  /** Home says so when all of it was read on an earlier day (`all-read`). */
+  allReadReports?: boolean;
 }
 
 /* ------------------------------------------------------------- conversion */
@@ -516,6 +518,7 @@ function toTopOfMind(row: ApiTopOfMind): TopOfMind {
     generationRevision: row.generationRevision,
     profileId: row.profileId,
     lineReports: row.lineReports === true,
+    ...(row.allReadReports === true ? { allReadReports: true } : {}),
   };
 }
 

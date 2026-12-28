@@ -52,8 +52,9 @@ function said(entry: Entry, chosen: ApiStates): Entry | null {
     `read`: when each was last read on an earlier day (`lines-read`). One that was gives
     its place to one that was not, or was longer ago, and stands behind it; one they
     pinned gives its place to nothing. A question they pinned is the first of those behind.
-    `behind`: the others, in the reading's own order. */
-export function homeLines(entries: readonly Entry[] | null, read?: (body: string) => string | null): { first: Entry | null; behind: Entry[] } {
+    `behind`: the others, in the reading's own order.
+    `allRead`: whatever of this reading can stand first was read on an earlier day. */
+export function homeLines(entries: readonly Entry[] | null, read?: (body: string) => string | null): { first: Entry | null; behind: Entry[]; allRead?: boolean } {
   const order = [...(entries ?? [])].sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.sortOrder - b.sortOrder);
   if (!order.length) return { first: null, behind: [] };
   const bodies = order.map(row => row.body), stated = order.filter(row => !asksOrOffers(row.body)), says = stated.map(row => row.body);
@@ -65,5 +66,6 @@ export function homeLines(entries: readonly Entry[] | null, read?: (body: string
     ?? { ...order[0]!, id: NOTHING_STATED, from: 'nothing', body: '', belief: null, prompt: null, locked: false, pinned: false, citedSignals: [], groundSaves: [], asks: [], chatId: null };
   const behind: Entry[] = [], most = first.from ? BEHIND + 1 : BEHIND;
   for (const row of order) if (row !== first && behind.length < most && ![first, ...behind].some(one => sameWords(one.body, row.body))) behind.push(row);
-  return { first, behind };
+  const own = [...stated, ...instead];
+  return { first, behind, allRead: Boolean(read) && own.length > 0 && !stated[0]?.pinned && own.every(row => read!(row.body) !== null) };
 }
