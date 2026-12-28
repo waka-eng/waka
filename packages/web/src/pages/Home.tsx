@@ -12880,6 +12880,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         canReview={conversationProfile.type==='human'} onRelevanceChanged={()=>verifyReadingRef.current(true)}
         onArchiveChanged={conversationScope.profileId === storageScope?.profileId ? refreshPersonalArchive : undefined}
         onNoteOpen={savedNoteChanged}
+        cohort={cohort.seat && storageScope && conversationScope.profileId === storageScope.profileId ? { seat: cohort.seat, scope: storageScope } : undefined}
         note={viewNavigation.view.note}
         onNoteAddress={noteAddressChanged}
         key={`${conversationScope.accountId}:${conversationScope.profileId}:saves:${savesFocus?.ids.join(',') ?? ''}`}
@@ -12896,8 +12897,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
            the inspiration. */
         onDrawn={conversationProfile.type === 'human' && conversationScope.profileId === storageScope?.profileId ? {
           open: openDrawn,
-          ask: ({ id, text, sentence, question }) => { if (!offline) chatOn({ ask: sentence, turn: true, quote: text, inspirationId: id, asks: [question], say: question,
-            selection: { locale, text, source: { kind: 'inspiration', id, drawing: true } } }); },
+          ask: ({ id, text, sentence, question, drawn }) => { if (!offline) chatOn({ ask: sentence, turn: true, quote: text, inspirationId: id, asks: [question], say: question,
+            selection: { locale, text, source: { kind: 'inspiration', id, ...(drawn ? { drawing: true as const } : { reaction: true as const }) } } }); },
         } : undefined}
         /* THE SWITCH IS IN THE CORNER, AND IT ALWAYS WAS. Founder: "if the
            user changes it in the modal, then the page behind it should also

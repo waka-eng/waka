@@ -46,7 +46,7 @@ import type { getDb } from './db.js';
 import { isSupportedLocale } from './locales.js';
 import type { ModelProvider, SaveReactionInput, SaveReactionResult } from './model-provider.js';
 import { loadSaveMaterials, renderSaveMaterial, type SaveMaterial } from './save-material.js';
-import { saveExcerpt, saveGround, saveVoice } from './save-reaction-material.js';
+import { saveExcerpt, saveGround, saveVoice, saysNothing } from './save-reaction-material.js';
 import { gateStance } from './save-stance.js';
 import { gateSaveReactionAsk, judgeSaveReaction, TIME_APART, type GatedSaveReaction, type SaveReactionRefusal } from './save-reaction-gates.js';
 import { lineBarIssue } from './line-bar.js';
@@ -133,9 +133,10 @@ export async function loadSaveReactionInput(db: Reader, profileId: string, inspi
   const save = materials.get(own.id);
   if (!save) return null;
   /* A screenshot or a link with nothing read off it yet has nothing to
-     react to; its line is asked for again once the read lands. */
+     react to; its line is asked for again once the read lands. An emoji or
+     a lone letter never will have. */
+  if (saysNothing(save)) return null;
   const ground = saveGround(save);
-  if (!ground.trim()) return null;
   const input: SaveReactionInput = {
     preferredLocale: isSupportedLocale(profile.preferredLocale) ? profile.preferredLocale : 'en-US',
     save: { id: save.id, savedOn: day(save.createdAt), material: renderSaveMaterial(save, SAVE_REACTION_MATERIAL_CHARS) },

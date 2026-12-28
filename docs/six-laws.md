@@ -3564,6 +3564,39 @@ when they answer. REPLACES the bubble before the first word and the title over
 the talk after it. **The class: in a chat everything said is a message.** Held
 by `chat-from-line`.
 
+**2026-12-28, the small faults the January 10 rehearsal left (no founder words;
+found by walking the day as five made-up people).** **Law 4, once is enough, on the
+server too:** the same words written twice took two of the places a week's
+reading, an evening's line and the close list have, and a line could rest on one
+thought as if it were two. They take one. **Law 12, do the work or say
+less:** one bare word was still told that nothing like it was here yet, which
+fits any word (REPLACES "one word is enough", earlier today); an emoji, a letter
+or a picture nothing was read from stood over an earlier inspiration that "came
+to mind" by chance, and was sent to the writer. They are only saved. **Law 1, a
+control that is somewhere is where the thing is:** "In the cohort" stood only
+where a save is made, so one saved without it could never go there; it stands at
+the same end of the day's line on the opened inspiration. Once in, it is lit and
+reads "Take out of the cohort": a lit and an unlit "In the cohort" on something
+saved days ago looked alike. **Law 1, a zero is not an answer:** the console's row of
+zeros read as "nobody answered" when nobody could be counted yet; it says so. Held by
+`week-reading.db`, `save-close.db`, `january-five.db`, `cohorts.db`,
+`save-in-cohort` and `cohort-console`.
+
+**2026-12-28, the desktop at 1000 and 1440 wide, and a phone on its side.**
+Found by walking every screen; the founder's words: "back button placement 좀
+이상하지 않아?", "this e2e journey to deep dive into the saved inspiration is
+so messy and long". **Law 6, measured in one window only:** Back stood at the
+top beside the title from 1200 wide, so at about 1000, where the founder looks, it was
+still at the foot in three places; it is at the top from 900 (REPLACES the 1200 of
+the same day), and the list gives up the room for it. On its side, home drew WAKA under what
+it says and pushed the words off the top; it stands beside them now, as on Principles, and so does
+sign-in while there is something to type. A share card left its last choice in the
+fade; the card gives way. **Law 12, do the work:** an opened inspiration asked what comes
+next only when it had a drawing; a written thought asks too, in the words home uses.
+**Law 2:** Escape in a search left the whole list; it leaves the search. Waiting for
+Principles is the three lights in the middle, not a word under the "<". Held by
+`back-at-a-desk`, `waka-beside-what-it-says`, `became-beside-words` and `leaving-a-search`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

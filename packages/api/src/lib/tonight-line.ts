@@ -27,6 +27,7 @@ import { MAX_TONIGHT_LINE_SAVES } from '../queue/gemini.js';
 import { saveGround, saveVoice } from './save-reaction-material.js';
 import { hasSaveMaterial, loadSaveMaterials, renderSaveMaterial, type SaveMaterial } from './save-material.js';
 import { saveTalks } from './save-talks.js';
+import { eachOnce } from './shared-words.js';
 import { citedSaves, type CitedSave } from './cited-saves.js';
 import { inventedSpecifics, restatesOneSave, saveShares } from './wow-judge.js';
 
@@ -102,7 +103,8 @@ export async function writeTonightLine(db: Db, provider: Pick<ModelProvider, 'na
       gte(inspirations.createdAt, new Date(input.due.getTime() - 24 * 3_600_000)), lt(inspirations.createdAt, input.due)))
     .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(MAX_TONIGHT_LINE_SAVES);
   const materials = await loadSaveMaterials(db, input.profileId, rows.map((row) => row.id));
-  const saves = rows.flatMap((row) => { const save = materials.get(row.id); return save && hasSaveMaterial(save) ? [save] : []; });
+  const saves = eachOnce(rows.flatMap((row) => { const save = materials.get(row.id); return save && hasSaveMaterial(save) ? [save] : []; }),
+    (save) => save.attachments.length ? null : save.text);
   if (!saves.length) return 'skipped';
 
   const [profile] = await db.select({ locale: profiles.preferredLocale }).from(profiles).where(eq(profiles.id, input.profileId)).limit(1);

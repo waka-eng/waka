@@ -26,6 +26,7 @@ const net = vi.hoisted(() => ({
   decisions: [] as Array<{ id: string; approve: boolean; line?: string | null; members?: string[] }>,
   proposed: 0,
   rounds: 0,
+  keepers: 3,
 }));
 const person = (id: string, name: string) => ({ profileId: id, name, hue: 10, city: null });
 const proposal = (status: string) => ({ id: 'pp-1', status, line: status === 'approved' ? '작게 start small' : null, proposedAt: '', decidedAt: null,
@@ -44,7 +45,7 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   listCohortMoments: async () => [{ id: 'm-1', title: '첫 talk: Founders', speaker: 'Host', startsAt: '2027-01-24T01:00:00.000Z', endsAt: '2027-01-24T02:00:00.000Z' }],
   readPodReview: async () => ({ proposals: [], waiting: [person('a', '지원 Jiwon')] }),
   readMeetingTotals: async () => ({ suggested: net.rounds * 2, answered: 0, mutual: 0, people: net.rounds * 4 }),
-  readReadingTotals: async () => ({ eveningsRead: 0, eveningsSaid: 0, eveningsTrue: 0, eveningsPartly: 0, eveningsNotTrue: 0, minSaves: 8, keepers: 3, read: 2, answered: 2, true: 1, partly: 1, notTrue: 0, knew: 0, new: 1 }),
+  readReadingTotals: async () => ({ eveningsRead: 0, eveningsSaid: 0, eveningsTrue: 0, eveningsPartly: 0, eveningsNotTrue: 0, minSaves: 8, students: 5, saves: 21, keepers: net.keepers, read: 2, answered: 2, true: 1, partly: 1, notTrue: 0, knew: 0, new: 1 }),
   writePodSteps: async () => { net.stepRuns += 1; return { asked: net.stepRuns === 1 ? 2 : 0 }; },
   suggestMeetings: async () => { net.rounds += 1; return { suggested: net.rounds === 1 ? 2 : 0, totals: { suggested: 2, answered: 0, mutual: 0, people: 4 } }; },
   proposePods: async () => { net.proposed += 1; return { proposals: [proposal('proposed')], waiting: [person('e', 'Kim 김')] }; },
@@ -57,7 +58,7 @@ import CohortConsole from '../src/pages/CohortConsole';
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  Object.assign(net, { role: 'owner', schedules: [], decisions: [], proposed: 0, rounds: 0, stepRuns: 0 });
+  Object.assign(net, { role: 'owner', schedules: [], decisions: [], proposed: 0, rounds: 0, keepers: 3, stepRuns: 0 });
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
@@ -171,9 +172,18 @@ it('meetings: a round is one press; the totals show, never a person; a round wit
   expect($('[data-meet-said]')?.textContent).toBe('만남을 제안하지 못했어요. 다시 해 보세요.');
 });
 
+it('while nobody has saved enough to be counted, it says so in words and keeps the counts that are real', async () => {
+  net.keepers = 0;
+  await open();
+  const part = $('[data-reading-totals]')!;
+  expect(part.querySelector('[data-uncounted]')?.textContent).toBe('정리에 한 답은 8개 이상 저장한 사람 것만 세요. 아직 그만큼 저장한 사람이 없어요.');
+  /* no row of zeros that reads as "nobody answered" */
+  expect([...part.querySelectorAll('dt')].map((el) => el.textContent)).toEqual(['읽은 저녁', '한 줄이 있던 저녁', '저녁 한 줄: 맞음', '저녁 한 줄: 어느 정도', '저녁 한 줄: 아님', '학생', '메모']);
+});
+
 it('the pods\' steps: one press writes them; a press with none new says so; the week\'s readings show as counts', async () => {
   await open();
-  expect([...host.querySelectorAll('[data-reading-totals] dd')].map((el) => el.textContent)).toEqual(['0', '0', '0', '0', '0', '8', '3', '2', '2', '1', '1', '0', '0', '1']);
+  expect([...host.querySelectorAll('[data-reading-totals] dd')].map((el) => el.textContent)).toEqual(['0', '0', '0', '0', '0', '8', '5', '21', '3', '2', '2', '1', '1', '0', '0', '1']);
   await press('[data-act="write-steps"]');
   expect($('[data-steps-said]')?.textContent).toBe('새 소모임마다 같이 만들 것을 쓰고 있어요. 다 되면 소모임 화면에 보여요.');
   await press('[data-act="write-steps"]');
