@@ -65,6 +65,9 @@ export function replySentences(text: string): string[] {
 export function replyLength(text: string): { sentences: number; words: number; hangul: number } {
   return { sentences: replySentences(text).length, words: (text.match(/[A-Za-z0-9][A-Za-z0-9'’-]*/g) ?? []).length, hangul: (text.match(HANGUL) ?? []).length };
 }
+/* The longer length: they asked for detail, or they are in distress and what
+   they need may be the last sentence, where the length rule would cut it. */
+const needsMore = (input: ConversationReplyInput) => heavyTalk(input) || replyAsksForDetail(input.history.at(-1)?.content ?? '');
 type Bounds = { sentences: number; words: number; hangul: number };
 function boundsFor(kind: ConversationReplyResult['kind'], detail: boolean): Bounds {
   if (kind === 'decline') return { sentences: REPLY_LIMITS.declineSentences, words: REPLY_LIMITS.declineWords, hangul: REPLY_LIMITS.declineHangul };
@@ -200,7 +203,7 @@ function withoutEmpty(reply: ConversationReplyResult, input: ConversationReplyIn
  * list is a reply that may be shown as it stands.
  */
 export function judgeConversationReply(result: ConversationReplyResult, input: ConversationReplyInput): { reply: ConversationReplyResult; problems: ReplyProblem[] } {
-  const detail = replyAsksForDetail(input.history.at(-1)?.content ?? ''), kind = result.kind === 'decline' ? 'decline' as const : 'reply' as const;
+  const detail = needsMore(input), kind = result.kind === 'decline' ? 'decline' as const : 'reply' as const;
   const reply: ConversationReplyResult = { kind, answer: plainAddress(tidyReplyText(result.answer, detail)), followUpQuestion: result.followUpQuestion ? plainAddress(tidyReplyText(result.followUpQuestion)) : null,
     citations: kind === 'decline' ? [] : result.citations, ...(result.nextAsks?.length ? { nextAsks: result.nextAsks } : {}) };
   const problems: ReplyProblem[] = [], text = whole(reply);
@@ -251,7 +254,7 @@ export function replyRepairLines(problems: readonly ReplyProblem[], input: Conve
  * say, and the reply fails as a reply that never came.
  */
 export function settleConversationReply(result: ConversationReplyResult, input: ConversationReplyInput): ConversationReplyResult | null {
-  const judged = judgeConversationReply(result, input), detail = replyAsksForDetail(input.history.at(-1)?.content ?? '');
+  const judged = judgeConversationReply(result, input), detail = needsMore(input);
   let { answer, followUpQuestion } = judged.reply;
   /* What gives them nothing goes first; a reply that is nothing else stands, over no reply at all. */
   const full = withoutEmpty(judged.reply, input);
