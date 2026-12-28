@@ -400,8 +400,12 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
      moment the page may send. Refused, the words are in the field, never lost. */
   const [saying,setSaying]=useState<string|null>(()=>!id?requestedOpener?.say?.trim()||null:null);
   const waitingVisible=Boolean(saying||busy&&sending||(awaitingReply||openerPending||openerAsking||lineExpectsQuestion)&&!reply.error);
+  const [writingBeat,setWritingBeat]=useState(false);
+  useEffect(()=>{setWritingBeat(false);if(!waitingVisible)return;const timer=window.setTimeout(()=>setWritingBeat(true),1200);return()=>window.clearTimeout(timer);},[waitingVisible]);
   const [longWait,setLongWait]=useState(false);
   useEffect(()=>{setLongWait(false);if(!waitingVisible)return;const timer=window.setTimeout(()=>setLongWait(true),8000);return()=>window.clearTimeout(timer);},[waitingVisible]);
+  const sendInFlight=Boolean(saying||busy&&sending);
+  const writingStage=longWait||reply.waiting?(sendInFlight?'thinking':'still_writing'):!sendInFlight&&(reply.state?.phase==='running'||writingBeat)?'writing':'thinking';
   // The send guards as they stand now, for code that resumes after an await.
   const guards=useRef({loading,awaitingReply,storageFailed,focusFailed,conversation,focusPrinciple});guards.current={loading,awaitingReply,storageFailed,focusFailed,conversation,focusPrinciple};
   useLayoutEffect(()=>{const node=body.current;if(!node||!conversation&&!sending&&!waitingVisible)return;const saved=restoredScroll.current;
@@ -1256,9 +1260,10 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
             {/* THE QUESTION DID NOT COME: one line where it would have stood
                 (law 5, "Trouble has one place"), and the field is free. */}
             {openerTrouble&&!conversation?.messages.length&&!sending?<p className="chat-notice" role="status">{say('worldConversationOpenerFailed')}</p>:null}
-            {waitingVisible?<div className="chat-waiting" data-phase={saying||busy&&sending?'sending':'waiting'} role="status" aria-live="polite">
+            {waitingVisible?<div className="chat-waiting" data-phase={sendInFlight?'sending':'waiting'} data-stage={writingStage} role="status" aria-live="polite">
               <span className="chat-said" aria-hidden="true">WAKA</span>
               <div className="chat-thinking"><span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span>
+                <span key={writingStage} className="chat-writing-label" aria-hidden="true">{say(writingStage==='still_writing'?'worldConversationWaitLong':writingStage==='writing'?'worldConversationWaitWriting':'worldConversationWaitThinking')}</span>
                 {/* SAID ONCE (founder's iPhone, 2026-12-10: "sending showing in
                     2 places"). While your message is on its way, its own line
                     says so under the bubble; this row says it only to a screen
