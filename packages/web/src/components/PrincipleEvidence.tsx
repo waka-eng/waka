@@ -1,4 +1,5 @@
 import type { ApiPrinciple } from "../lib/api/principles";
+import { linkCalls } from "../lib/inspiration-preview";
 import { readingWords, sameStem } from "../lib/same-thought";
 import type { GroundSaveCard } from "./GroundSaves";
 
@@ -49,7 +50,7 @@ const bare = (value: string) => value.normalize("NFKC").toLowerCase().replace(/[
  * quote, the ruled quote, and its "An inspiration you saved · date" footer.
  */
 export function principleSaves(row: Pick<ApiPrinciple, "statement" | "citedSignals">,
-  cardFor?: (inspirationId: string) => Pick<GroundSaveCard, "words" | "photoId"> | null): GroundSaveCard[] {
+  cardFor?: (inspirationId: string) => (Pick<GroundSaveCard, "words" | "photoId"> & { attachments?: Parameters<typeof linkCalls>[1] }) | null): GroundSaveCard[] {
   const said = bare(row.statement);
   const seen = new Set<string>();
   const cards: GroundSaveCard[] = [];
@@ -57,8 +58,9 @@ export function principleSaves(row: Pick<ApiPrinciple, "statement" | "citedSigna
     const id = example.inspirationId ?? `words:${example.text}`;
     if (seen.has(id)) continue;
     seen.add(id);
-    const own = principleEvidenceExcerpt(example.text, 180);
     const known = example.inspirationId ? cardFor?.(example.inspirationId) ?? null : null;
+    /* An address is nobody's words: its title, else its site. */
+    const own = principleEvidenceExcerpt(linkCalls(example.text, known?.attachments), 180);
     const words = own || known?.words || "";
     const photoId = known?.photoId ?? null;
     if (!words && !photoId) continue;

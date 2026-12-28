@@ -73,5 +73,5 @@ it('lets them call the thought wrong from the \u22ef, naming the very sentence t
   const wrong = [...host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(row => row.textContent === en.worldReadingNotQuite);
   expect(wrong, 'an inspiration\'s own thought could not be called wrong').toBeTruthy();
   await act(async () => wrong!.click());
-  expect(reads.notQuite).toHaveBeenCalledWith({ id: 'oven', line: THOUGHT });
+  expect(reads.notQuite).toHaveBeenCalledWith({ id: 'oven', line: THOUGHT, drawn: false });
 });

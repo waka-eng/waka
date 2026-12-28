@@ -18,7 +18,7 @@ import { act } from "react";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { installCanvasStub, setViewport } from "./helpers/canvas-stub";
 import { apiMockFrom, dataMockFrom, diveIntoReview, mountWorld, VIEWER_ID, type MountedWorld } from "./helpers/render-home";
-import { createFeedback, createInspiration, declineHarvest, keepHarvest, listClaims, listHarvest, updateInspiration } from "../src/lib/api";
+import { createFeedback, createInspiration, declineHarvest, keepHarvest, listClaims, listHarvest, updateInspiration, fetchPrinciples } from "../src/lib/api";
 import { SLIP_LEAVE_MS as LEAVE_MS } from "../src/components/ClaimSlip";
 
 const FACTS = { inspirations: [{ id: "kept-1", text: "An original capture", daysAgo: 3 }], groups: [] };
@@ -44,6 +44,7 @@ vi.mock("../src/lib/api", async (original) => ({
   keepHarvest: vi.fn(),
   declineHarvest: vi.fn(),
   updateInspiration: vi.fn(),
+  fetchPrinciples: vi.fn(async () => []),
 }));
 vi.mock("../src/lib/auth-context", async (original) => ({
   ...await original<typeof import("../src/lib/auth-context")>(),
@@ -101,7 +102,32 @@ it('offers at most five reviews total, with agent picks before readings',async()
     await act(async()=>button('Yes').click());await leaves();
   }
   expect(world.container.querySelector('.jar-pick-slip')).toBeNull();
+  /* It ends, and promises nothing they could look for and not find (an audit
+     of a student's first week, 2026-12-28; it had said it would think again). */
+  expect(world.container.querySelector('.jar-char-bubble')?.textContent).toBe('That’s all I wanted to ask. Thank you for telling me.');
 });
+
+/* THE END IS SAID ONCE AND IS TRUE (2026-12-28): a principle that waits, or what
+   a yes to one leads on to, does not speak after "that's all I wanted to ask". */
+it('asks nothing after it has said that was all, with a principle still waiting', async () => {
+  const waiting = { id: 'p', statement: 'Small doors, often.', statementRevision: '1', type: 'maxim', state: 'held', origin: 'minted', rank: 1, locked: false, heldSince: null,
+    conflictsWithId: null, citedSignals: [], createdAt: '2026-12-26T00:00:00Z', proposed: true };
+  const asks = () => world.container.querySelector('.jar-char-bubble [data-principle-question]');
+  vi.mocked(fetchPrinciples).mockResolvedValue([waiting] as never);
+  try {
+    vi.mocked(listHarvest).mockResolvedValue([] as never); vi.mocked(listClaims).mockResolvedValue({ claims: [], more: false } as never);
+    world = await mountWorld(FACTS); await world.step(6);
+    expect(asks(), 'nothing was waiting to begin with').not.toBeNull();
+    world.unmount();
+    await withBasket([], [CLAIM]);
+    await act(async () => button('Yes').click()); await leaves();
+    expect(world.container.querySelector('.jar-char-bubble')?.textContent).toBe('That’s all I wanted to ask. Thank you for telling me.');
+    await act(async () => { document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })); }); await world.step(6);
+    await act(async () => { await new Promise(done => setTimeout(done, 9000)); }); await world.step(6);
+    expect(world.container.querySelector('.jar-char-bubble')?.textContent ?? '').not.toContain('That’s all');
+    expect(asks(), 'it asked again right after saying it had asked everything').toBeNull();
+  } finally { vi.mocked(fetchPrinciples).mockResolvedValue([]); }
+}, 20_000);
 
 /* REPLACED 2026-12-27 (founder: "i also think this design can be prettier";
    "every single text and design component must earn its place"): the

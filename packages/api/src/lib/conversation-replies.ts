@@ -503,15 +503,17 @@ async function writeHeldReply(input:ConversationReplyInput,repairAllowed:boolean
    thing and not yet answered is opened again instead of asked for twice. */
 const OPENER_SAVES=3,OPENER_SAVE_CHARACTERS=600;
 const reference=({kind,id,hash}:ConversationSource)=>({kind,id,hash});
-/** What an opener is written from: the subject, the saves under it, and the
+/** `thought`: what WAKA has just said about the save (its own line or an early
+ * guess), so the question goes on from it and never says it again (2026-12-28).
+ * What an opener is written from: the subject, the saves under it, and the
  * hash that says neither has changed. Shared by the press (below) and by the
  * next questions written ahead (`chat-openings.ts`, `asks`). */
-export function openerWork(pinned:ConversationSource,found:ConversationSource[],at:number,locale:string|null|undefined,asks?:true){
+export function openerWork(pinned:ConversationSource,found:ConversationSource[],at:number,locale:string|null|undefined,asks?:true,thought?:string){
   const saves=found.filter((row,index,all)=>row.text.trim()&&all.findIndex(other=>other.id===row.id)===index)
     /* What is WRITTEN AHEAD rests on the two saves its row goes with, so deleting either takes every word with it. */
     .slice(0,asks?2:OPENER_SAVES);
   if(!saves.length)return null;
-  const input:ConversationOpenerInput={preferredLocale:locale==='ko-KR'?'ko-KR':'en-US',subject:{kind:pinned.kind,text:pinned.text.slice(0,1200)},
+  const input:ConversationOpenerInput={preferredLocale:locale==='ko-KR'?'ko-KR':'en-US',subject:thought?{kind:'top_of_mind_entry',text:thought.slice(0,1200)}:{kind:pinned.kind,text:pinned.text.slice(0,1200)},
     saves:saves.map(row=>{const days=row.recordedAt?Math.floor((at-Date.parse(row.recordedAt.replace(' ','T').replace(/([+-]\d\d)$/,'$1:00')))/86400000):NaN;
       return {text:row.text.slice(0,OPENER_SAVE_CHARACTERS),...(days>=ECHO_MIN_AGE_DAYS?{savedAgo:agoWords(days).en}:{})};}),...(asks?{asks}:{})};
   return {input,saves,hash:conversationHash({opener:1,input,identities:[pinned,...saves].map(reference)})};
@@ -538,7 +540,8 @@ async function openerInputFor(db:Reader,profileId:string,conversation:typeof con
   const pinned=bound[0]??(conversation.initialPrincipleId?(await readConversationContext(db,profileId,'',[{kind:'principle',id:conversation.initialPrincipleId,hash:'opener'}])).principles[0]
     :conversation.initialInspirationId?(await readConversationContext(db,profileId,'',[{kind:'inspiration',id:conversation.initialInspirationId,hash:'opener'}])).inspirations[0]:undefined);
   if(!pinned)return null;
-  return openerWork(pinned,await openerSavesFor(db,profileId,pinned,bound),conversation.createdAt.getTime(),owner?.locale);
+  return openerWork(pinned,await openerSavesFor(db,profileId,pinned,bound),conversation.createdAt.getTime(),owner?.locale,undefined,
+    opening?.available&&pinned.kind==='inspiration'&&opening.binding.kind==='source'&&(opening.binding.reaction||opening.binding.hunch)?opening.ask:undefined);
 }
 /** Asked for inside the transaction that opens the chat. False: nothing to ask from. */
 export async function requestConversationOpenerInTransaction(tx:Tx,profileId:string,conversation:typeof conversations.$inferSelect){

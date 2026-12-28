@@ -1,4 +1,4 @@
-import type {OpeningSelection} from '../lib/conversation-opening';
+import {openingJournalNow,type OpeningSelection} from '../lib/conversation-opening';
 import {askAhead} from '../lib/opening-ahead';
 import { sameWords } from '../lib/same-words';
 import {chatOnSubject} from '../lib/chat-subjects';
@@ -107,6 +107,8 @@ import { useDismissAway } from "../lib/dismiss";
 import { isEditableTarget } from "../lib/surface-input";
 import { plainListText } from "../lib/pasted-list";
 import { profileStorageKey, readProfileText, writeProfileText, type ProfileStorageScope } from "../lib/profile-storage";
+import { dropOldTyped, keepTyped, readTyped, typedOfSave } from "../lib/typed-answers";
+import { dropConversationDrafts, leftUnsent } from "../lib/conversation-drafts";
 import { useTopOfMindRefresh } from "../lib/use-top-of-mind-refresh";
 import { useProfileListViews } from '../lib/list-view-state';
 import { useInspirationProcessing } from '../lib/use-inspiration-processing';
@@ -137,7 +139,7 @@ import { ReviewEvidence } from '../components/ReviewEvidence';
 import type { ApiSignalReviewEvidence } from '../lib/api/signals';
 import { InspirationAttachments } from '../components/InspirationAttachments';
 import { loadInspirationDraft, type InspirationDraftMedia } from '../lib/inspiration-draft-store';
-import { answerSaveReaction, correctSaveReaction, fetchUnsaidReaction, markLinkOpened, markReactionSaid, type CloseSave } from '../lib/api';
+import { answerSaveReaction, correctSaveReaction, fetchSaveDrawing, fetchSaveReaction, fetchUnsaidReaction, markLinkOpened, markReactionSaid, type CloseSave } from '../lib/api';
 import { IntroductionBubble, IntroductionChat, IntroductionPreview, IntroductionScene, introOnHome } from '../components/IntroductionVisit';
 import { useIntroductions } from '../lib/introductions';
 import { answerHunch, fetchHunch, type ApiHunch } from '../lib/api';
@@ -145,7 +147,7 @@ import { feel } from '../lib/haptics';
 import { createInspiration, declineHarvest, keepHarvest, listClaims, listHarvest, updateInspiration, type ApiClaim, type ApiHarvestCandidate, type HarvestReason } from '../lib/api';
 import { wordsCanStand } from '../lib/note-words';
 import { WorkingLights } from '../components/WorkingLights';
-import { inspirationPreview, shownPreview } from '../lib/inspiration-preview';
+import { inspirationPreview, linkCalls, shownPreview } from '../lib/inspiration-preview';
 import { candidateSaveRequestId } from '../lib/harvest';
 import { inspirationInputMedia, inspirationWithPendingLink, removeInspirationLink } from '../lib/inspiration-input';
 import { inspectInspirationPhoto, PHOTO_ACCEPT, PhotoRefused } from '../lib/inspiration-photo';
@@ -1454,9 +1456,9 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      "partly" with the person's words, which the server already turns into an
      immediate re-read that must honour them; home asks for the reading again
      until it changes, and says so if it takes long. */
-  const [notQuite, setNotQuite] = useState<null | { entryId: string; old: string; phase: 'asking' | 'thinking' | 'slow' | 'heard'; /** What WAKA said of this inspiration, not a line of the reading. */ save?: string; /** Heard: their words, where the line was. */ closer?: string; /** It did not go: the words, given back. */ unsent?: string }>(null);
+  const [notQuite, setNotQuite] = useState<null | { entryId: string; old: string; phase: 'asking' | 'thinking' | 'slow' | 'heard'; /** What WAKA said of this inspiration, not a line of the reading. */ save?: string; /** Heard: their words, where the line was. */ closer?: string; /** It did not go: the words, given back. */ unsent?: string; /** Left half typed when the app was closed. */ typed?: string; /** What `typed-answers` keeps its words under, when it is not the line. */ about?: string }>(null);
   /** The same, of an early guess (`pollHunch`). */
-  const [hunchStep, setHunchStep] = useState<null | { phase: 'asking' | 'thinking'; old: string; unsent?: string; /** What they said is closer. */ closer?: string }>(null);
+  const [hunchStep, setHunchStep] = useState<null | { phase: 'asking' | 'thinking'; old: string; unsent?: string; /** What they said is closer. */ closer?: string; typed?: string }>(null);
   /* THE LINES NEVER CHANGE UNDER YOUR EYES, AND A NEW ONE GLOWS ONCE (founder,
      2026-12-26, "a soft glow, once"; see `lib/held-lead.ts`). The whole
      reading is held, not its first line alone: the first line and the dots
@@ -1796,7 +1798,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      world: they lift and fade from wherever they are, then a blink). */
   const leaveReview = useCallback(() => { setReviewing(false); }, []);
   /* THE SITTING ENDS WHEN THERE IS NOTHING LEFT TO ASK — after the last
-     card's own goodbye (`worldSittingDone`), not on top of a "why not" the
+     card's own goodbye (`worldSittingOver`), not on top of a "why not" the
      person is still answering. */
   useEffect(() => { if (reviewing && toReview === 0 && !harvestWhy) setReviewing(false); }, [reviewing, toReview, harvestWhy]);
   /* ═══ /?open=claims IS REVIEW NOW ═══════════════════════════════════════
@@ -2243,14 +2245,19 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   // cursor synchronous so rapid taps cannot replay the same choice.
   const notQuiteTimers = useRef<number[]>([]);
   useEffect(() => () => notQuiteTimers.current.forEach(id => window.clearTimeout(id)), []);
+  /* WORDS HALF TYPED UNDER A LINE COME BACK WITH IT (2026-12-28; `typed-answers`):
+     the phone closed the app on them. Once a visit, on the line or guess they
+     answer if it still stands; sent or put away, they go. */
+  const typedBack = useRef(false);
+  const answerPutAway = (about: string) => keepTyped(storageScope, about, null);
   const sendNotQuite = useCallback((text: string) => {
     const asked = notQuiteRef.current;
     if (!asked) return;
     if (asked.save) {
       const save = asked.save;
       /* Nothing is written again for one inspiration: heard is all there is to say, and it stands until they go on. */
-      setNotQuite({ ...asked, phase: 'heard', closer: text, unsent: undefined });
-      void orStalled(correctSaveReaction(save, asked.old, text, { profile: storageScope?.profileId })).then(() => { keptRef.current.changed(save); pairGone(save);
+      setNotQuite({ ...asked, phase: 'heard', closer: text, unsent: undefined, typed: undefined });
+      void orStalled(correctSaveReaction(save, asked.old, text, { profile: storageScope?.profileId })).then(() => { if (asked.about) keepTyped(storageScope, asked.about, null); keptRef.current.changed(save); pairGone(save);
         /* An early guess can be that very thought. */
         setHunch(was => was?.body === asked.old ? { ...was, body: text, old: asked.old } : was); })
         .catch(() => setNotQuite(was => was && { ...asked, unsent: text }));
@@ -2258,6 +2265,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     }
     setNotQuite({ entryId: asked.entryId, old: asked.old, phase: 'thinking' });
     void orStalled(createFeedback({ targetType: 'top_of_mind_entry', targetId: asked.entryId, value: 'partly', correctionText: text })).then(() => {
+      keepTyped(storageScope, `line:${asked.entryId}`, null);
       if (!notQuiteRef.current) return;
       /* Ask for the latest reading, not the version on screen. */
       for (let at = 4_000; at <= 88_000; at += 4_000) notQuiteTimers.current.push(window.setTimeout(() => {
@@ -2267,7 +2275,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
       notQuiteTimers.current.push(window.setTimeout(() => setNotQuite(null), 96_000));
     /* It did not go, so nothing is being rethought: the words are back in the field. */
     }).catch(() => setNotQuite(was => was && { ...asked, unsent: text }));
-  }, [storageScope?.profileId, pairGone]);
+  }, [storageScope, pairGone]);
   /* Going on to anything else is going on from it. */
   const heardStands = notQuite?.phase === 'heard';
   useEffect(() => { if (heardStands && !atNowView) setNotQuite(null); }, [heardStands, atNowView]);
@@ -2381,9 +2389,32 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     if (!current || !hunchProfile) return;
     setHunchStep({ phase: 'thinking', old: current.body, closer: text });
     void orStalled(answerHunch(current.id, { answer: 'not_quite', correction: text }, { profile: hunchProfile }))
-      .then(() => pollHunch(current.id, 24))
+      .then(() => { keepTyped(storageScope, `guess:${current.id}`, null); pollHunch(current.id, 24); })
       .catch(() => setHunchStep(was => was && { phase: 'asking', old: current.body, unsent: text }));
-  }, [hunchProfile, pollHunch]);
+  }, [hunchProfile, pollHunch, storageScope]);
+  useEffect(() => {
+    const ofSave = notes && !standingAsAgent && !offline ? typedOfSave(storageScope) : null;
+    if (typedBack.current || standingAsAgent || offline || !lead && !hunch && !ofSave) return;
+    typedBack.current = true; dropOldTyped(storageScope);
+    const row = lead ? notes?.find(row => readTyped(storageScope, `line:${row.id}`)) : undefined;
+    const left = row ? readTyped(storageScope, `line:${row.id}`) : !lead && hunch ? readTyped(storageScope, `guess:${hunch.id}`) : null;
+    if (!left && ofSave) {
+      /* WHAT WAKA SAID OF AN INSPIRATION, the same: the device keeps no sentence,
+         so the one they were answering is read again. Gone, or put right since,
+         the words have nothing to answer. */
+      const { about, of, id, text } = ofSave;
+      const says = of === 'drawn' ? fetchSaveDrawing(id).then(look => look.phase === 'ready' ? look.drawing.sentence : null)
+        : fetchSaveReaction(id, { profile: storageScope?.profileId }).then(read => read.phase !== 'ready' || read.old ? null : (of === 'pair' ? null : read.thought) ?? read.link?.why ?? null);
+      void says.then(line => {
+        if (!line) keepTyped(storageScope, about, null);
+        else setNotQuite(was => was ?? { entryId: id, save: id, about, old: line, phase: 'asking', typed: text });
+      }).catch(() => { /* not read this time: the act on its page still gives them back */ });
+      return;
+    }
+    if (!left) return;
+    if (row) setNotQuite(was => was ?? { entryId: row.id, old: row.body, phase: 'asking', typed: left.text });
+    else if (hunch) setHunchStep(was => was ?? { phase: 'asking', old: hunch.body, typed: left.text });
+  }, [notes, lead, hunch, standingAsAgent, offline, storageScope]);
   /* ═══ INTRODUCTIONS (design "Introductions: visit, preview, shared line,
      chat, ended", 2026-11-29) ═══
      Two consenting people close in meaning, introduced by light alone: no
@@ -2526,7 +2557,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /** The question a chat was opened to answer, and which chat that is: `null`
       while it is still new, its id once it is saved. Any other chat (one
       opened from Past chats) never shows it. See `ConversationPanel.opener`. */
-  const chatOpener = useRef<{ selection?:OpeningSelection;ask?: string; quote?: string; turn?: boolean; inspirationId?: string; sources?: ReadonlyArray<{ id: string; preview: string; photoId?: string | null; wordless?: boolean }>; whyOf?: Entry; asks?: readonly string[]; say?: string; another?: boolean; id: string | null } | null>(null);
+  const chatOpener = useRef<{ selection?:OpeningSelection;ask?: string; quote?: string; turn?: boolean; inspirationId?: string; sources?: ReadonlyArray<{ id: string; preview: string; photoId?: string | null; wordless?: boolean }>; whyOf?: Entry; asks?: readonly string[]; say?: string | null; another?: boolean; id: string | null } | null>(null);
   const chatOrList = Boolean(viewNavigation.view?.conversationId) || viewNavigation.view?.open === 'conversations';
   useEffect(() => { if (!chatOrList) { chatSwap.current = false; chatOpener.current = null; } }, [chatOrList]);
   const [crossSeen, setCrossSeen] = useState({ open: principlesOpen, now: atNowView });
@@ -5389,7 +5420,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
   useSyncExternalStore(subscribePrincipleVisit, principleVisitVersion);
   const askingProfileId = atWall.kind === 'self' ? storageScope?.profileId : undefined;
   const savedNow = charSay === say('worldBubbleKept') || companionPrompt.startsWith('kept:') && !keptStands.find(row => keptKey(row) === companionPrompt)?.after;
-  useEffect(() => { if (savedNow) principleVisitDone(askingProfileId); }, [savedNow, askingProfileId]);
+  /* "THAT'S ALL I WANTED TO ASK" IS TRUE: after it this visit asks nothing, and does not go on from a yes either. */
+  const sittingOver = charSay === say('worldSittingOver');
+  useEffect(() => { if (savedNow || sittingOver) principleVisitDone(askingProfileId); }, [savedNow, sittingOver, askingProfileId]);
   const askedPrinciple = phase === 'ready' && askingProfileId && askingProfileId === memoryProfileId && !offline && !savedNow
     ? principleQuestion(askedPrinciples, askingProfileId) : null;
   const principleAsks = readingPlaceOpen && askedPrinciple !== null && notQuite === null;
@@ -6847,7 +6880,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const [openerTurn, setOpenerTurn] = useState(0);
   /** The lines a new chat was asked to pass over, this visit (`openNewChat`). */
   const passedOver = useRef(new Set<string>());
-  const chatOn = useCallback((opener: { selection?:OpeningSelection;ask?: string; quote?: string; turn?: boolean; inspirationId?: string; sources?: ReadonlyArray<{ id: string; preview: string; photoId?: string | null; wordless?: boolean }>; whyOf?: Entry; asks?: readonly string[]; say?: string; another?: boolean }, principleId?: string) => {
+  const chatOn = useCallback((opener: { selection?:OpeningSelection;ask?: string; quote?: string; turn?: boolean; inspirationId?: string; sources?: ReadonlyArray<{ id: string; preview: string; photoId?: string | null; wordless?: boolean }>; whyOf?: Entry; asks?: readonly string[]; say?: string | null; another?: boolean }, principleId?: string) => {
     /* A save that is only a link is quoted by its title; what it is bound to is unchanged. */
     const about = opener.inspirationId ? inspirationsRef.current?.find(row => row.id === opener.inspirationId) : undefined;
     chatOpener.current = { ...opener, ...(about && opener.quote ? { quote: inspirationPreview(opener.quote, about.attachments) } : {}), selection:opener.selection??(opener.ask?{locale:localeRef.current,text:opener.ask}:undefined), id: null }; chatSwap.current = true;
@@ -6856,6 +6889,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const scope = chatScopeRef.current;
     const from = opener.selection?.source;
     if (from && !from.question && !from.reaction && !from.drawing && !from.hunch && scope && navigator.onLine !== false) askAhead(scope.profileId, opener.selection!);
+    /* `say: null`: they pressed for more, and WAKA goes on. */
+    else if (from && opener.say === null && scope && navigator.onLine !== false) askAhead(scope.profileId, opener.selection!, true);
     if (!fromKept.current) keptRef.current.clear();
     setOpenerTurn(turn => turn + 1);
     viewNavigationRef.current.write({ ...EMPTY_VIEW, wallId: atWallRef.current.kind === 'agent' ? atWallRef.current.id : null, conversationId: 'new', ...(principleId ? { principleId } : {}) });
@@ -7494,13 +7529,13 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const theirs = over ? { chosenOver: over } : before?.chosenOverByOwner ? { chosenOver: null } : {};
     void updatePrinciple(draft.id, text, memoryScope ? { profile: memoryScope.profileId, expectedStatementRevision: before?.statementRevision, ...theirs }
       : 'chosenOver' in theirs ? theirs : undefined)
-      .then(() => reloadPrinciples())
+      .then(() => { keepTyped(storageScope, `principle:${draft.id}`, null); return reloadPrinciples(); })
       .then(() => {
         setPDraft(null);
       })
       .catch((err) => setCharSay(whyFailed(err, say("worldNotSaved"))))
       .finally(() => setPBusy(false));
-  }, [pDraft, pBusy, reloadPrinciples, whyFailed, memoryScope, principles]);
+  }, [pDraft, pBusy, reloadPrinciples, whyFailed, memoryScope, principles, storageScope]);
 
   const disputeThisPrinciple = useCallback(
     (id: string, disputeId?: string, targetRevision?: string) => {
@@ -8557,7 +8592,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      picture says of itself; a picture with no words is its picture. */
   const groundCards = (saves: Entry['groundSaves']): GroundSaveCard[] => (saves ?? []).map(save => {
     const picture = leadPicture(save.attachments);
-    const own = (save.quote || save.preview).split('\n')[0]!.trim();
+    const own = (save.quote || (save.preview.trim() ? inspirationPreview(save.preview, save.attachments) : '')).split('\n')[0]!.trim();
     return { id: save.inspirationId, photoId: picture?.id ?? null,
       words: own || picture?.line || (picture ? '' : save.attachments[0]?.label ?? '') };
   });
@@ -8566,7 +8601,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      is shown by its preview and the spans go with it. */
   const pageSaves = (saves: Entry['groundSaves']): GroundSaveCard[] => groundCards(saves).map((card, at) => {
     const save = saves![at]!, lit = anyLit(save.preview, save.lit);
-    return { ...card, words: lit ? save.preview : card.photoId ? card.words : (save.quote || save.preview).trim() || card.words, savedAt: save.savedAt, ...(lit ? { lit: save.lit } : {}) };
+    return { ...card, words: lit ? save.preview : card.photoId ? card.words : (save.quote || (save.preview.trim() && inspirationPreview(save.preview, save.attachments))).trim() || card.words, savedAt: save.savedAt, ...(lit ? { lit: save.lit } : {}) };
   });
   /* The held line may be older than what was last read: the chat on it is asked of the newest read. */
   const chatOnEntryNow = (entry: Entry) => chatOnSubject(storageScope?.profileId, entry.body, notes?.find(row => row.body === entry.body)?.chatId ?? entry.chatId);
@@ -8574,7 +8609,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       still has the question that tests any thought; a line that asks is answered instead. */
   const nextAsks = (entry: Entry): readonly string[] => entry.asks ?? [];
   /** A chat on one line of the reading: the line, its saves, and what the person might ask next. */
-  const chatOnEntry = (entry: Entry, saying?: string, another = false) => chatOn({ ask: entry.body, turn: true, another,
+  const chatOnEntry = (entry: Entry, saying?: string | null, another = false) => chatOn({ ask: entry.body, turn: true, another,
     selection: { locale, text: entry.body, source: { kind: 'top_of_mind_entry', id: entry.id, why: true } },
     /* The line's saves go with it, words and all, whether or not they are open here:
        home no longer draws them at rest, and the chat still stands on them (2026-12-27). */
@@ -8582,10 +8617,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
     asks: nextAsks(entry), say: saying });
   /* What a drawing shows opens, wherever it stands: a line the chat home opens on it, a principle its own page. */
   const openDrawn = (from: DrawnFrom) => { const entry = from.kind === 'line' ? notes?.find(row => row.id === from.id) : undefined;
-    if (entry) { const chat = chatOnEntryNow(entry); if (chat) openTalk(chat); else chatOnEntry(entry, nextAsks(entry)[0]); }
+    if (entry) { const chat = chatOnEntryNow(entry); if (chat) openTalk(chat); else chatOnEntry(entry); }
     else if (from.kind === 'principle') viewNavigation.write({ ...EMPTY_VIEW, principleId: from.id }); };
   /** A chat on a principle they hold: its sentence, and what they might ask next. */
-  const chatOnPrinciple = (pr: ApiPrinciple, saying?: string) => chatOn({ ask: pr.statement, turn: true,
+  const chatOnPrinciple = (pr: ApiPrinciple, saying?: string | null) => chatOn({ ask: pr.statement, turn: true,
     selection: { locale, text: pr.statement, source: { kind: 'principle', id: pr.id } }, asks: pr.asks, say: saying });
   /* ═══ A NEW CHAT OPENS ON SOMETHING WAKA BRINGS (founder, 2026-12-28: "우리
      측에서 먼저 야 이런 생각은 안 해봤지 … 정말 적극적으로 다가와야 돼") ═══ The first
@@ -8601,7 +8636,20 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const freshPrinciple = () => { if (standingAsAgent || !principles.length) return undefined;
     const from = Math.floor(Date.now() / 86_400_000) % principles.length;
     return [...principles.slice(from), ...principles.slice(0, from)].find(row => !passedOver.current.has(row.id)); };
-  const openNewChat = () => { const next = offline ? undefined : freshEntries()[0]; if (next) { chatOnEntry(next, undefined, true); return; }
+  const openNewChat = (another = false) => {
+    /* WORDS LEFT UNSENT COME FIRST (2026-12-28): the phone closed the app and home
+       is where it opens again. The chat they were in, on the thought they answer. */
+    const left = another || !conversationScope ? null : leftUnsent(conversationScope, undefined, undefined, true);
+    if (left && !left.journal.startsWith('new:')) { openTalk(left.journal); return; }
+    /* a line or a principle still standing opens as its own press opens it, so a
+       reading proved again since does not turn it away */
+    const from = left?.value.opening?.kind === 'source' ? left.value.opening.source : null;
+    const line = from?.kind === 'top_of_mind_entry' ? notes?.find(row => row.id === from.id) : undefined;
+    if (line && left!.journal === openingJournalNow({ locale, text: '', source: { kind: 'top_of_mind_entry', id: line.id, why: true } })) { chatOnEntry(line); return; }
+    const held = from?.kind === 'principle' ? principles.find(row => row.id === from.id) : undefined;
+    if (held && left!.journal === openingJournalNow({ locale, text: '', source: { kind: 'principle', id: held.id } })) { chatOnPrinciple(held); return; }
+    if (left) { const about = /^new:([0-9a-f-]{36})$/i.exec(left.journal)?.[1]; openTalk(null, about ?? null); return; }
+    const next = offline ? undefined : freshEntries()[0]; if (next) { chatOnEntry(next, undefined, true); return; }
     /* Before there is a reading, the early guess is what WAKA brings. */
     if (!offline && !standingAsAgent && !lead && hunch?.asks?.length && !hunchChat && !passedOver.current.has(hunch.body)) { chatOnHunch(hunch, undefined, true); return; }
     const own = offline ? undefined : freshPrinciple();
@@ -8625,7 +8673,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* THE EARLY GUESS LEADS ON AS A LINE OF THE READING DOES (2026-12-28): it had
      asked for a "Yes" and gave nothing back. */
   const hunchChat = hunch ? chatOnSubject(storageScope?.profileId, hunch.body, hunch.chatId) : null;
-  const chatOnHunch = (guess: ApiHunch, saying?: string, another = false) => chatOn({ ask: guess.body, turn: true, another,
+  const chatOnHunch = (guess: ApiHunch, saying?: string | null, another = false) => chatOn({ ask: guess.body, turn: true, another,
     ...(guess.inspirationIds[0] ? { selection: { locale, text: guess.body, source: { kind: 'inspiration' as const, id: guess.inspirationIds[0], hunch: guess.id } } } : {}),
     sources: hunchGrounds.map(card => ({ id: card.id, preview: card.words, photoId: card.photoId, wordless: !card.words })), asks: guess.asks, say: saying });
   /* A SAVE UNDER A PRINCIPLE THAT HAS NO WORDS OF ITS OWN (2026-12-27): its
@@ -8635,7 +8683,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const row = inspirations?.find(item => item.id === id);
     if (!row) return null;
     const picture = leadPicture(row.attachments);
-    return { photoId: picture?.id ?? null, words: picture?.line ?? (picture ? '' : row.attachments[0]?.label ?? '') };
+    return { photoId: picture?.id ?? null, words: picture?.line ?? (picture ? '' : row.attachments[0]?.label ?? ''), attachments: row.attachments };
   };
   /* ═══ A HELD PRINCIPLE, OPENED WHERE IT STANDS (2026-12-28) ═══════════
      What the Principles page draws inside a card: the sentence as a field
@@ -8643,7 +8691,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
      a card used to leave the page for a second list of the same sentences
      on another ground (docs/six-laws.md). `above` and `below` are the cards
      beside it on the page, which is what the arrows move it past. */
-  const dropPDraft = () => { setPDraft(null); setPLeaving(false); };
+  const dropPDraft = () => { if (pDraft) keepTyped(storageScope, `principle:${pDraft.id}`, null); setPDraft(null); setPLeaving(false); };
+  const writePDraft = (next: { id: string; text: string; over: string }) => { setPDraft(next); keepTyped(storageScope, `principle:${next.id}`, next); };
   /** "<" and Escape while one is being edited: out of the edit, and with words typed it asks. */
   const leavePDraft = () => {
     if (pBusy) return;
@@ -8661,7 +8710,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         rows={1}
         autoFocus
         onChange={(e) =>
-          setPDraft({ id: pr.id, text: e.target.value, over: pDraft.over })
+          writePDraft({ id: pr.id, text: e.target.value, over: pDraft.over })
         }
         onKeyDown={(e) => {
           if (e.key === "Escape") {
@@ -8675,7 +8724,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           never checked, never filled by WAKA. */}
       <input type="text" className="jar-ground-edit jar-principle-over" data-principle-over="1" maxLength={PRINCIPLE_OVER_MAX}
         aria-label={say("principleOverAsk")} placeholder={say("principleOverAsk")} value={pDraft.over} autoComplete="off"
-        onChange={(e) => setPDraft({ id: pr.id, text: pDraft.text, over: e.target.value })}
+        onChange={(e) => writePDraft({ id: pr.id, text: pDraft.text, over: e.target.value })}
         onKeyDown={(e) => {
           if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); leavePDraft(); }
           else if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); savePrinciple(); }
@@ -8814,7 +8863,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         </span>
       </> : undefined,
       acts: [
-        { label: say("worldPrincipleEdit"), run: () => { setPGoing(null); setPPutting(null); setPDraft({ id: pr.id, text: pr.statement, over: pr.chosenOverByOwner ? pr.chosenOver ?? "" : "" }); } },
+        { label: say("worldPrincipleEdit"), run: () => { setPGoing(null); setPPutting(null); const left = readTyped(storageScope, `principle:${pr.id}`); setPDraft({ id: pr.id, text: left?.text ?? pr.statement, over: left?.over ?? (pr.chosenOverByOwner ? pr.chosenOver ?? "" : "") }); } },
         /* ONLY A STEP THAT GOES SOMEWHERE (Law 4): the first has no way up,
            the last no way down. Moved, the list is where it shows. */
         ...(beside?.above ? [{ label: say("worldMattersMore"), disabled: pBusy, run: () => move(beside.above!) }] : []),
@@ -8836,15 +8885,17 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const backHomeTo = (then: () => void) => () => { closePage(); then(); };
   const goOn = (chat: string) => ({ label: say('worldKeepTalking'), run: () => { chatSwap.current = false; openTalk(chat); } });
   /** The page's one question: the first of theirs that is not the line said
-      again (`askBeyond`), else the plain offer. Either way it opens the chat. */
-  const askUnder = (line: string, asks: readonly string[] | null | undefined, run: (say: string) => void) => {
-    const beyond = askBeyond(line, asks), said = beyond ?? asks?.[0];
-    return said ? { label: beyond ?? say('worldLineMore'), run: () => run(said) } : undefined;
+      again (`askBeyond`), else the plain offer, which says nothing for them: they
+      never saw a question, so WAKA goes on from its line (2026-12-28; it had
+      sent the hidden one as theirs). Either way it opens the chat. */
+  const askUnder = (line: string, asks: readonly string[] | null | undefined, run: (say: string | null) => void) => {
+    const beyond = askBeyond(line, asks);
+    return asks?.length ? { label: beyond ?? say('worldLineMore'), run: () => run(beyond) } : undefined;
   };
   /** "Not quite" about what WAKA said of an inspiration: asked on home, as it is for a line. */
-  const notQuiteOf = (save: string, line: string) => backHomeTo(() => { setCharSay(''); setNotQuite({ entryId: save, save, old: line, phase: 'asking' }); });
+  const notQuiteOf = (of: 'save' | 'drawn' | 'pair', save: string, line: string) => backHomeTo(() => { const about = `${of}:${save}`; setCharSay(''); setNotQuite({ entryId: save, save, about, old: line, phase: 'asking', unsent: readTyped(storageScope, about)?.text }); });
   const wrong = (save: string, line: string | null): LineContent['acts'] => line && storageScope && !offline && !standingAsAgent
-    ? [{ icon: 'bubble', label: say('worldReadingNotQuite'), run: notQuiteOf(save, line) }] : undefined;
+    ? [{ icon: 'bubble', label: say('worldReadingNotQuite'), run: notQuiteOf('pair', save, line) }] : undefined;
   /** What a press on a line's row GIVES (founder, 2026-12-28: "저걸 왜 눌러야
       되는지 사실 감이 안 잡히거든"): never a sentence that could be another line. */
   const pageRow = (page: LineContent): BubbleRow | undefined => page.saves.length || page.ask || page.acts?.length
@@ -8860,7 +8911,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         edit: { profileId: storageScope.profileId, onMutation: beginReadingMutation, onUpdated: () => verifyReadingRef.current(true) },
         acts: [
           ...(entry.old ? [] : [{ icon: 'bubble' as const, label: say('worldReadingNotQuite'), run: backHomeTo(() => setNotQuite({ entryId: entry.id, old: entry.body, phase: 'asking' })) }]),
-          { icon: 'share' as const, label: say('worldShare'), run: () => setThingShare({ kind: 'topOfMind', text: entry.body, proof: formatMessage(locale, 'worldShareOnMyMind', { date: dateStamp(Date.now(), locale) }) }) },
+          { icon: 'share' as const, label: say('worldShare'), run: () => setThingShare({ kind: 'topOfMind', text: entry.body, proof: dateStamp(Date.now(), locale) }) },
         ] } : {}) };
   };
   const guessLine = (guess: ApiHunch): LineContent => ({ id: guess.id, line: guess.body, old: guess.old, saves: inOrder(hunchGrounds),
@@ -8873,7 +8924,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      out when neither is known; one whose words are the sentence adds nothing. */
   const askedLine = (pr: ApiPrinciple): LineContent => ({ id: pr.id, line: pr.statement, saves: inOrder(principleSaves(pr, principleSaveCard)) });
   const claimLine = (claim: ApiClaim): LineContent => ({ id: claim.id, line: claim.statement, saves: inOrder((claim.from ?? []).flatMap(row => {
-    const known = principleSaveCard(row.id), words = row.preview.trim() || known?.words || '', at = inspirations?.find(item => item.id === row.id)?.capturedMs;
+    const known = principleSaveCard(row.id), words = linkCalls(row.preview.trim(), known?.attachments) || known?.words || '', at = inspirations?.find(item => item.id === row.id)?.capturedMs;
     return (words || known?.photoId) && words !== claim.statement.trim() ? [{ id: row.id, words, photoId: known?.photoId ?? null, savedAt: at ? new Date(at).toISOString() : null }] : [];
   })) });
   /** The press on a sentence that is asked; none when nothing it stands on can be shown. */
@@ -10137,7 +10188,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                 onClick={() => setThingShare({
                                   kind: "topOfMind",
                                   text: lead.body,
-                                  proof: formatMessage(locale, "worldShareOnMyMind", { date: dateStamp(Date.now(), locale) }),
+                                  proof: dateStamp(Date.now(), locale),
                                 })}
                               >
                                 {say("worldShare")}
@@ -10948,16 +10999,16 @@ const RETRY_READ_LIMIT_MS = 20_000;
                    Readwise's last card is a bonus highlight, Finch's pet
                    comes back with a story. WAKA's terminal beat is the
                    person's own top of mind coming back — the statement
-                   band un-yields when this queue empties — and the line
-                   says what is happening rather than claiming the
-                   sentence on screen has already changed. */
+                   band un-yields when this queue empties — and the line ends it and thanks them, and promises
+                   nothing (2026-12-28; it said it would think again, and
+                   nothing they could see followed). */
                 /* By id and functionally: a refetch during the card's trip
                    must not be overwritten by the queue as it was before. */
                 const answered = claimQueue[0]?.id;
                 setSittingReply(null);
                 setClaimQueue((queue) => {
                   const left = queue.filter((claim) => claim.id !== answered);
-                  if (!left.length) setCharSay(say('worldSittingDone'));
+                  if (!left.length) setCharSay(say('worldSittingOver'));
                   return left;
                 });
               }}
@@ -11528,12 +11579,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
                      about this". */
                   keptLink ? <BubbleFoot row={keptLink.again ? { label: say('worldLineThen'), run: () => openLinked(keptLink.save.id) } : { label: say('worldLineTogether'), run: () => openLine(keptLine()) }} />
                     : keptReaction && keptAsks?.length && visibleInspiration && !offline ? (() => {
-                      /* No other inspiration to go and see: the chat, which goes on from their next question (it was that
-                         question itself, one more line to read), or, where the thought asks, the answer to that. */
+                      /* No other inspiration to go and see: the chat, where WAKA goes on from it (it sent their next
+                         question as theirs, which they had never seen), or, where the thought asks, the answer to that. */
                       const own = visibleInspiration.own.trim(), id = visibleInspiration.id, asks = asksOrOffers(keptReaction);
                       const begun = chatOnSubject(storageScope?.profileId, id);
                       if (begun) return <BubbleFoot row={{ label: say('worldKeepTalking'), run: () => { fromKept.current = true; goOn(begun).run(); } }} />;
-                      return <BubbleFoot row={{ chat: true, disabled: talking, label: say(asks ? 'worldLineAnswer' : 'worldLineMore'), run: () => { fromKept.current = true; chatOn({ ask: keptReaction, turn: true, quote: own, inspirationId: id, asks: keptAsks, ...(asks ? {} : { say: keptAsks[0] }),
+                      return <BubbleFoot row={{ chat: true, disabled: talking, label: say(asks ? 'worldLineAnswer' : 'worldLineMore'), run: () => { fromKept.current = true; chatOn({ ask: keptReaction, turn: true, quote: own, inspirationId: id, asks: keptAsks, ...(asks ? {} : { say: null }),
                         selection: { locale, text: own, source: { kind: 'inspiration', id, reaction: true } } }); } }} />;
                     })() : null
                 ) : charSay !== '' && charSay === replyLineRef.current ? (
@@ -12995,12 +13046,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
              UNLESS AN EARLIER CHAT STANDS: the circle is the one way from
              home back to it, so it is drawn with nothing saved too. Known
              without a request of home's own (`chat-stands`). */
-          onChat={!standingAsAgent && (!inspirations || (inspirations.length + fieldBeyond === 0 && !earlierChat)) ? undefined : openNewChat}
+          onChat={!standingAsAgent && (!inspirations || (inspirations.length + fieldBeyond === 0 && !earlierChat)) ? undefined : () => openNewChat()}
           /* Fresh only: a bar mounted again later (back from Principles)
              does not replay an old answer. */
           beckon={beckonLit.n && Date.now() - beckonLit.at < 1700 && beckonLit.to !== 'star' ? { n: beckonLit.n, to: beckonLit.to } : undefined}
-          answer={notQuite?.phase === 'asking' ? { text: notQuite.unsent, placeholder: say('worldReadingCloser'), onSend: sendNotQuite, onCancel: () => setNotQuite(null) }
-            : hunchStep?.phase === 'asking' ? { text: hunchStep.unsent, placeholder: say('worldReadingCloser'), onSend: sendHunchCorrection, onCancel: () => setHunchStep(null) }
+          answer={notQuite?.phase === 'asking' ? { text: notQuite.unsent ?? notQuite.typed, resumed: notQuite.typed !== undefined, onText: text => keepTyped(storageScope, notQuite.about ?? `line:${notQuite.entryId}`, { text }), placeholder: say('worldReadingCloser'), onSend: sendNotQuite, onCancel: () => { answerPutAway(notQuite.about ?? `line:${notQuite.entryId}`); setNotQuite(null); } }
+            : hunchStep?.phase === 'asking' ? { text: hunchStep.unsent ?? hunchStep.typed, resumed: hunchStep.typed !== undefined, onText: text => { if (hunch) keepTyped(storageScope, `guess:${hunch.id}`, { text }); }, placeholder: say('worldReadingCloser'), onSend: sendHunchCorrection, onCancel: () => { if (hunch) answerPutAway(`guess:${hunch.id}`); setHunchStep(null); } }
             : undefined}
           saved={barSaved}
           notice={notQuite?.unsent || hunchStep?.unsent ? { text: say('worldConversationNotSent') }
@@ -13150,8 +13201,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
            the inspiration. */
         onDrawn={conversationProfile.type === 'human' && conversationScope.profileId === storageScope?.profileId ? {
           open: openDrawn,
-          notQuite: ({ id, line }) => { if (!offline) notQuiteOf(id, line)(); },
-          ask: ({ id, text, sentence, question, drawn }) => { if (!offline) chatOn({ ask: sentence, turn: true, quote: text, inspirationId: id, asks: [question], say: question,
+          notQuite: ({ id, line, drawn }) => { if (!offline) notQuiteOf(drawn ? 'drawn' : 'save', id, line)(); },
+          ask: ({ id, text, sentence, question, drawn }) => { if (!offline) chatOn({ ask: sentence, turn: true, quote: text, inspirationId: id, asks: question ? [question] : [], say: question,
             selection: { locale, text, source: { kind: 'inspiration', id, ...(drawn ? { drawing: true as const } : { reaction: true as const }) } } }); },
         } : undefined}
         /* THE SWITCH IS IN THE CORNER, AND IT ALWAYS WAS. Founder: "if the
@@ -13200,6 +13251,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         title={say('worldPastChats')}
         onBack={backPage} gesture={viewNavigation.href}
         still={chatSwap.current}
+        onGone={id => dropConversationDrafts(conversationScope, id)}
         onOpen={id=>{ chatSwap.current = true; chatOpener.current = null; openTalk(id); }}/>:null}
 
       {/* THE CONVERSATION ITSELF, ALSO OVER THE WORLD.
@@ -13251,7 +13303,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
               scope={conversationScope} id={talkId}
               initialPrincipleId={!talkId&&viewNavigation.view.principleId?viewNavigation.view.principleId:undefined}
               initialConversation={committedTalk.current?.row} locale={locale}
-              opener={chatOpener.current && chatOpener.current.id === talkId ? { selection:chatOpener.current.selection,asks: chatOpener.current.asks, say: chatOpener.current.say, ask: chatOpener.current.ask, quote: chatOpener.current.quote, turn: chatOpener.current.turn, inspirationId: chatOpener.current.inspirationId,
+              opener={chatOpener.current && chatOpener.current.id === talkId ? { selection:chatOpener.current.selection,asks: chatOpener.current.asks, say: chatOpener.current.say ?? undefined, goesOn: chatOpener.current.say === null, ask: chatOpener.current.ask, quote: chatOpener.current.quote, turn: chatOpener.current.turn, inspirationId: chatOpener.current.inspirationId,
                 /* Why?'s saves are read as the chat draws, not when Why? was pressed,
                    so one fetched from outside the loaded window still arrives (code
                    review, 2026-11-12). */
@@ -13263,7 +13315,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
               onOpenSave={id => { const nav = viewNavigationRef.current; carryToSave(id, () => nav.write({ ...(nav.view ?? EMPTY_VIEW), open: 'saves', note: id, compose: false, conversationId: null })); }}
               onOpenDrawn={openDrawn}
               onAnother={(() => { const now = chatOpener.current; if (talkId || !now?.another || !now.ask || freshEntries().filter(row => row.body !== now.ask).length === 0) return undefined;
-                return () => { passedOver.current.add(now.ask!); openNewChat(); }; })()}
+                return () => { passedOver.current.add(now.ask!); openNewChat(true); }; })()}
               onPastChats={viewNavigation.view?.sharePrinciple || !hasOtherChats(talkId) ? undefined : () => { chatSwap.current = true; openOverHome('conversations'); }}
               /* The bar's middle group, lent for the mic and the ＋. */
               onCreated={row=>{if(row.profileId===conversationScope.profileId)committedTalk.current={owner,row};if(chatOpener.current&&chatOpener.current.id===null&&talkId===null)chatOpener.current={...chatOpener.current,id:row.id};}}

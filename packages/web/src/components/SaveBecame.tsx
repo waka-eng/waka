@@ -93,8 +93,8 @@ function Linked({ of, link, profileId, locale, onOpen, still }: { of: string; li
  * one: no search runs then (founder, 2026-12-28: "이 과정이 대체 뭘 위한 과정인지가
  * 너무 뭐가 없어서").
  */
-export function SaveBecame({ id, profileId, locale, onOpen, stands = true, pictures, onSaid }: { /** The sentence of WAKA's on the page now, which "Not quite" answers; null with none, or once they have. */ onSaid?: (line: string | null) => void; id: string; profileId: string | null; locale: SupportedLocale; onOpen?: (id: string) => void; /** False while the page's own words are not there yet. */ stands?: boolean;
-  /** Their own page of it: what a line or a principle in the drawing opens, and the chat its question begins. */ pictures?: { open?: (from: DrawnFrom) => void; ask?: (sentence: string, question: string, /** The sentence is the drawing's, not what WAKA wrote of it. */ drawn: boolean) => void } }) {
+export function SaveBecame({ id, profileId, locale, onOpen, stands = true, pictures, onSaid }: { /** The sentence of WAKA's on the page now, which "Not quite" answers, and whether it is the drawing's; null with none, or once they have. */ onSaid?: (line: string | null, drawn: boolean) => void; id: string; profileId: string | null; locale: SupportedLocale; onOpen?: (id: string) => void; /** False while the page's own words are not there yet. */ stands?: boolean;
+  /** Their own page of it: what a line or a principle in the drawing opens, and the chat its question begins. */ pictures?: { open?: (from: DrawnFrom) => void; ask?: (sentence: string, /** Null: they asked for more, and WAKA goes on. */ question: string | null, /** The sentence is the drawing's, not what WAKA wrote of it. */ drawn: boolean) => void } }) {
   const read = useBecame(id, profileId);
   const drawn = useSaveDrawing(id, Boolean(pictures), stands);
   const drawing = useMemo(() => drawn.drawing && !read?.old && drawable(drawn.drawing.spec, new Map(drawn.drawing.from.map(row => [row.thing, row.kind]))) ? drawn.drawing : null, [drawn.drawing, read?.old]);
@@ -111,7 +111,8 @@ export function SaveBecame({ id, profileId, locale, onOpen, stands = true, pictu
   }, [id, profileId]);
   const who = whoElse?.id === id ? whoElse.people : [];
   const answers = !stands || !read || read.old || drawn.coming ? null : drawing ? drawing.sentence : read.thought ?? read.link?.why ?? null;
-  useEffect(() => { onSaid?.(answers); }, [answers, onSaid]);
+  const ofDrawing = Boolean(answers && drawing);
+  useEffect(() => { onSaid?.(answers, ofDrawing); }, [answers, ofDrawing, onSaid]);
   if (!stands || !read || (!drawing && !drawn.making && !read.link && !read.thought && !read.close.length && !who.length)) return null;
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const { link } = read;
@@ -124,8 +125,9 @@ export function SaveBecame({ id, profileId, locale, onOpen, stands = true, pictu
      and the same chat as home's bubble. */
   const said = read.thought ?? (alone ? null : link?.why ?? null);
   /* Never the line over it said again (`askBeyond`). */
-  const beyond = said ? askBeyond(said, read.asks) : null, first = beyond ?? read.asks[0];
-  const next = !drawing && !drawn.coming && said && first && onOpen && pictures?.ask ? { said, asks: first, label: beyond ?? say('worldLineMore'), ask: pictures.ask } : null;
+  const beyond = said ? askBeyond(said, read.asks) : null;
+  /* "Tell me more" says nothing for them: WAKA goes on (2026-12-28). */
+  const next = !drawing && !drawn.coming && said && read.asks.length && onOpen && pictures?.ask ? { said, asks: beyond, label: beyond ?? say('worldLineMore'), ask: pictures.ask } : null;
   const close = drawn.coming ? [] : eachOnce(alone ? [alone.save, ...read.close] : read.close).filter(row => !inIt.has(row.id));
   return (
     <section className="waka-became" aria-label={say('worldNoteBecame')}>

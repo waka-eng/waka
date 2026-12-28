@@ -14,7 +14,7 @@ import {buildTextPreview} from './inspiration-serialization.js';
 import {imageWordsState} from './image-words.js';
 import {assembleTheWeather} from './the-weather.js';
 import en from '../../../web/src/lib/i18n/messages/en-US.json';
-import {linkTitle,quotedText} from './quoted-save.js';
+import {linkTitle,quotedText,saveKinds,savedAs} from './quoted-save.js';
 import ko from '../../../web/src/lib/i18n/messages/ko-KR.json';
 
 const uuid=z.string().uuid().transform(value=>value.toLowerCase());
@@ -41,8 +41,8 @@ export function openingIdentity(value:unknown):string{
    resting on a save fewer, it is the same sentence and the chat still opens on it. */
 const ref=(row:ConversationSource)=>({kind:row.kind,id:row.id,hash:row.wordsHash??row.hash});
 const same=(a:unknown,b:unknown)=>conversationHash(a)===conversationHash(b);
-/* The creature no longer says this (2026-12-28), but a chat already begun on it still opens on the words it was begun with. */
-const RETIRED={'en-US':{'worldCompanionChatPrompt':'Want to chat about what’s on your mind?'},'ko-KR':{'worldCompanionChatPrompt':'요즘 자주 하는 생각, 같이 얘기해 볼까요?'}} as const;
+/* The creature no longer says these (2026-12-28), but a chat already begun on it still opens on the words it was begun with. */
+const RETIRED={'en-US':{'worldCompanionChatPrompt':'Want to chat about what’s on your mind?','worldSittingDone':'That’s all I wanted to ask. I’ll think about what you said.'},'ko-KR':{'worldCompanionChatPrompt':'요즘 자주 하는 생각, 같이 얘기해 볼까요?','worldSittingDone':'궁금한 건 여기까지예요. 답해 준 걸로 다시 생각해 볼게요.'}} as const;
 const catalogue=(lang:'en-US'|'ko-KR')=>({...(lang==='ko-KR'?ko:en),...RETIRED[lang]});
 /* THE CREATURE'S LINE BACK TO A SAVE (founder, 2026-11-28) opens the chat
    about it: the stored line is WAKA's first turn, named in the binding by
@@ -224,18 +224,18 @@ export async function resolveConversationOpening(db:Reader,profileId:string,valu
     /* Under a guess, every save it rests on stands as one of its saves. */
     const supportIds=[...(guess?[binding.source]:[]),...binding.supports].map(row=>row.id),aSave=binding.source.kind==='inspiration';
     const [text,supportRows,[photo],[raw]]=await together(()=>sourceText(db,profileId,sources[0]!,binding.imageId,binding.question),
-      ()=>supportIds.length?db.select({id:inspirations.id,text:inspirations.text,title:linkTitle(),photoId:sql<string|null>`(SELECT a.id FROM attachments a WHERE a.profile_id=${profileId}::uuid AND a.inspiration_id=${sql.raw('"inspirations"."id"')} AND a.type='image' ORDER BY a.created_at,a.id LIMIT 1)`}).from(inspirations).where(and(eq(inspirations.profileId,profileId),inArray(inspirations.id,supportIds))):[],
+      ()=>supportIds.length?db.select({id:inspirations.id,text:inspirations.text,title:linkTitle(),kinds:saveKinds(),photoId:sql<string|null>`(SELECT a.id FROM attachments a WHERE a.profile_id=${profileId}::uuid AND a.inspiration_id=${sql.raw('"inspirations"."id"')} AND a.type='image' ORDER BY a.created_at,a.id LIMIT 1)`}).from(inspirations).where(and(eq(inspirations.profileId,profileId),inArray(inspirations.id,supportIds))):[],
       ()=>aSave&&!guess?db.select({id:attachments.id}).from(attachments).where(and(eq(attachments.profileId,profileId),eq(attachments.inspirationId,binding.source.id),eq(attachments.type,'image'))).orderBy(asc(attachments.createdAt),asc(attachments.id)).limit(1):[],
-      ()=>aSave?db.select({text:inspirations.text,title:linkTitle()}).from(inspirations).where(and(eq(inspirations.profileId,profileId),eq(inspirations.id,binding.source.id))):[]);
+      ()=>aSave?db.select({text:inspirations.text,title:linkTitle(),kinds:saveKinds()}).from(inspirations).where(and(eq(inspirations.profileId,profileId),eq(inspirations.id,binding.source.id))):[]);
     if(text===undefined)return missing;
-    const supports=supportIds.flatMap(id=>{const row=supportRows.find(row=>row.id===id);return row?[{id,preview:quotedText(row.text,row.title)===row.text?buildTextPreview(row.text.slice(0,400),row.text.length):quotedText(row.text,row.title),...(row.photoId?{photoId:row.photoId}:{}),wordless:!row.text.trim()}]:[];});
+    const supports=supportIds.flatMap(id=>{const row=supportRows.find(row=>row.id===id);return row?[{id,preview:buildTextPreview(savedAs(row).slice(0,400),savedAs(row).length),...(row.photoId?{photoId:row.photoId}:{}),wordless:!row.text.trim()}]:[];});
     if(supports.length!==supportIds.length)return missing;
     // Full display prose/media were read after the first proof. Re-prove all
     // identities after those reads so READ COMMITTED cannot pair new words
     // with an old hash when an editor interleaves the statements.
     // A repeatable-read caller read all of it from one snapshot: nothing can.
     if(!options.oneSnapshot&&!stands(...await prove()))return missing;
-    return {binding,available:true as const,provenance:'application' as const,...(photo?{photoId:photo.id}:{}),wordless:binding.source.kind==='inspiration'&&!guess&&!binding.imageId&&!raw?.text.trim(),...(guess?{ask:guess.body}:binding.source.kind==='inspiration'?{quote:quotedText(text,raw?.title),...(ask!==undefined?{ask}:{})}:{ask:text}),sources:supports,context:sources as ConversationSource[]};
+    return {binding,available:true as const,provenance:'application' as const,...(photo?{photoId:photo.id}:{}),wordless:binding.source.kind==='inspiration'&&!guess&&!binding.imageId&&!raw?.text.trim(),...(guess?{ask:guess.body}:binding.source.kind==='inspiration'?{quote:raw&&binding.question&&!raw.text.trim()?savedAs(raw):quotedText(text,raw?.title),...(ask!==undefined?{ask}:{})}:{ask:text}),sources:supports,context:sources as ConversationSource[]};
   }
   const text=binding.kind==='prompt'?catalogue(binding.locale)[binding.key]:(await activity(db,profileId,binding.locale,binding.asOf)).find(row=>row.day===binding.day&&row.backing===binding.backing)?.text;
   if(typeof text!=='string'||conversationHash(text)!==binding.hash)return missing;

@@ -3916,6 +3916,80 @@ opens on a statement even when a newer thought asks. One list holds it (`kept-li
 by `kept-lines`, `kept-bubble`, `hunch-bubble`, `inspiration-review`, `held-lead`, `api`,
 `save-reactions.db` and `save-close.db`.
 
+**2026-12-28, the word that joins two saves was a gap (found by walking a student's first
+week).** **Light is the only meaning channel, and it was off.** Under an opened inspiration the
+earlier one lit the word they share in the dark ink made for WAKA's pale bubble, on a dark
+card: 1.07 to 1. **The class: an ink named for one ground, used on another.** A lit word is
+light wherever it stands now, and dark only inside the pale bubble; the words beside it step
+back a little. Held by `lit-contrast`, which works out the real contrast in each place a lit
+word is drawn and fails when a new place draws one unmeasured.
+
+**2026-12-28, "Saved text: http://… Link content: …" in a Korean chat (the same week).** **Law 7,
+the second time: how a thing was kept, shown as the thing.** The card under a reply was cut
+from the text prepared for the model, labels and all. **The class: one string with two
+readers.** What a save is called on a card is its own answer now, and the model's text never
+reaches one: their own words, else the link's title, else its site, else what they answered
+about it, else what kind of thing it is in their language. The same leak stood in the reading
+of a picture ("Words: … Image: …"), in the name a screen reader was given for a save with no
+words, and as an empty card for a voice note a line rests on. Held by `cited-save-words` and
+`attachment-preview`.
+
+**2026-12-28, words half typed went with the app (the same week).** **Law 10, before the
+answer is even sent.** A phone closes an app whenever it likes. A new chat has no address of
+its own, so it came back empty, and the words were found only by pressing the same line
+again; what was typed under "Not quite" was gone. **The class: kept on the device and not
+given back, or not kept at all.** A new chat with words left unsent opens on them and on
+the thought they answer, from an address or from home's chat button, before any new thought.
+A correction to a line, a guess or a principle comes back in its field with the line it
+answers. What is written down is the words and an id, never the thought's own sentence; it
+goes when it is sent, put away or a week old, and signing out takes it, as every draft. A
+thought deleted meanwhile leaves the words and WAKA says it is gone. Held by `left-unsent`,
+`home-line-held` and `principle-question-home`.
+"조금 달라요" about what WAKA said of an inspiration keeps its words the same way, each page's
+its own (`save:`, `drawn:` for the line of its drawing, `pair:`); the sentence they answer is
+never put on the device, so it is read again, and if it is gone or put right the words go.
+
+**2026-12-28, the last places an address stood as a name (the same week).** The entry above
+("an address stood as their words") reached what is quoted. **Law 1.** Two places were
+left: an older chat opened from a save stood under the raw address, and a link that never
+said its title was its whole address in the list, in search and on a line's page, with its
+site said again beneath. A chat's save is now `called` what its link calls itself, and an
+untitled link is its site. A word written beside a link always wins, and nothing sent to a
+shared view changed. Held by `inspiration-preview`, `conversation-panel` and
+`conversations.db`.
+
+**2026-12-28, "더 들어보기" spoke for them (the same week).** The founder had said it of the
+starters: "this is weird because im starting a convo, but then im asking myself a question
+by clicking on these options". **Law 1.** The row that says "Tell me more" sent their next
+question as their message, and they had never seen it. **The class: words put in their
+mouth.** A question on the screen that they press is theirs, and stays so. Where no
+question is shown, WAKA goes on: the chat opens on its thought and it speaks first, told
+the thought so it does not say it again (`say: null`, `goesOn`, `requestOpener`). If it has
+nothing to go on with, the questions stand there to be pressed. A line pressed inside a
+drawing sent a hidden question too, and now only opens. Held by `chat-thinking-with-saves`
+on both sides and `kept-bubble`.
+
+**2026-12-28, the last question's goodbye promised something (the same week).** The line
+about a line was already gone (the entry of the same day above). What was left was the end
+of it: "I'll think about what you said", and nothing they could see came of it. **Law 12.**
+It ends and thanks them. A chat already begun on the old words still opens on them. Held by
+`harvest-card`.
+
+**2026-12-28, the same thing said again, and a search that did not help the search (the same
+week).** A chat about an inspiration showed it whole at the top and again under every reply;
+the picture of a thought said "On my mind" in its date, over its bubble and in the sheet's
+title; a search that found nothing offered only to save something, and was gone after a
+reload. **Law 4, and Law 10 for the search.** A reply points only at other inspirations. The
+picture says what it is once, in the bubble; its line is the date. A search that finds
+nothing offers other words first, in the field, then the save. A search is kept in its own
+tab, for its own account, and leaves on signing out. Held by `chat-thinking-with-saves`,
+`share-sheet`, `saves-rows` and `list-view-state`.
+
+**2026-12-28, the answer row had no seen way out.** It takes home's whole bar, and since the
+words left in it come back, home could open on it with nowhere to save. **Law 2.** It has the
+one "<", in the pill as in a chat, and a press puts the correction away. Held by
+`home-line-held`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

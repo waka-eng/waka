@@ -25,12 +25,38 @@ const attached=(item:ConversationDraftAttachment)=>Boolean(item)&&uuid(item.id)&
 export function readConversationDrafts(scope:ProfileStorageScope,id:string){
   const start=prefix(scope,id);return Object.keys(localStorage).filter(key=>key.startsWith(start)).map(key=>{const raw=localStorage.getItem(key)!,value=JSON.parse(raw) as ConversationDraft;if(!valid(value,id.startsWith('thought:')?Number.MAX_SAFE_INTEGER:200)||key!==start+value.id)throw new Error('Unreadable conversation draft');return {key,raw,value};}).sort((a,b)=>b.value.updatedAt-a.value.updatedAt||a.key.localeCompare(b.key));
 }
+/**
+ * WHAT WAS LEFT UNSENT IN A NEW CHAT (2026-12-28). A new chat has no address of
+ * its own, so once the phone closed the app its words came back only by pressing
+ * the same line again. The newest of them, with the journal they are under; the
+ * draft names what they answer (`opening`), never its words. `principleId`: only
+ * those about that principle. After a week they wait under their line alone, as
+ * long as a photo staged with them lives. `begun`: a chat already begun counts
+ * too (its journal is its id): once WAKA has gone on, the words are under it.
+ */
+export function leftUnsent(scope:ProfileStorageScope,principleId?:string,now=Date.now(),begun=false):{journal:string;value:ConversationDraft}|null{
+  const base=profileStorageKey(scope,'conversation:');if(!base)return null;
+  let newest:{journal:string;value:ConversationDraft}|null=null;
+  try{for(const key of Object.keys(localStorage)){
+    const at=key.lastIndexOf(':draft:'),journal=key.slice(base.length,at);
+    if(at<0||!(journal.startsWith('new:')||begun&&uuid(journal))||key.slice(at+7).includes(':'))continue;
+    let value:ConversationDraft;try{value=JSON.parse(localStorage.getItem(key)!) as ConversationDraft;if(!valid(value))continue;}catch{continue;}
+    const about=uuid(journal.slice(4))?journal.slice(4):value.opening?.kind==='source'&&value.opening.source.kind==='principle'?value.opening.source.id:undefined;
+    if(principleId&&about!==principleId||!value.content.trim()&&!value.attachments?.length||now-value.updatedAt>7*86_400_000||newest&&newest.value.updatedAt>=value.updatedAt)continue;
+    newest={journal,value};
+  }}catch{return null;}
+  return newest;
+}
 export function storeConversationDraft(scope:ProfileStorageScope,id:string,value:ConversationDraft,previous?:StoredConversationDraft){
   if(!valid(value,id.startsWith('thought:')?Number.MAX_SAFE_INTEGER:200))throw new Error('Invalid conversation draft');const key=prefix(scope,id)+value.id,raw=JSON.stringify(value),existing=localStorage.getItem(key);
   if(existing!==null&&existing!==raw&&(previous?.key!==key||previous.raw!==existing))throw new Error('Draft changed in another tab');
   localStorage.setItem(key,raw);if(localStorage.getItem(key)!==raw)throw new Error('Draft was not saved');return {key,raw,value};
 }
 export function clearConversationDraft(row:StoredConversationDraft){if(localStorage.getItem(row.key)===row.raw)localStorage.removeItem(row.key);}
+/** A deleted chat takes its unsent words with it. */
+export function dropConversationDrafts(scope:ProfileStorageScope,id:string){
+  const start=prefix(scope,id);if(!start)return;for(const key of Object.keys(localStorage))if(key.startsWith(start))localStorage.removeItem(key);
+}
 /** EVERY COMPOSER THIS PROFILE LEFT HALF-TYPED, IN ONE SWEEP.
  * A per-conversation sweep would need the conversation id, and logout does
  * not know which conversations the person had open — the ids live in the keys,
