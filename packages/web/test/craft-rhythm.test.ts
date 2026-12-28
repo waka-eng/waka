@@ -145,10 +145,10 @@ describe("Korean keeps its words whole, and only Korean", () => {
   });
 
   it("saved sentences in the lists say when they are Korean", () => {
-    /* The saves' rows are drawn in `ArchiveDays` and Trash's in `TrashRow`
-       (audit TRASH-01, 2026-12-27: Trash is the saves' own rows, no longer
-       spans written in `SavesOverlay`). */
-    for (const file of ["components/ArchiveDays.tsx", "components/TrashRow.tsx", "components/ConversationsOverlay.tsx"]) {
+    /* Trash's rows are Settings' (2026-12-28, one Trash; `TrashRow` is gone),
+       and theirs says it too. */
+    expect(readFileSync(resolve(SRC, "components/SettingsTrash.tsx"), "utf8")).toMatch(/lang=\{textLang\(words\)\}>\{words\}/);
+    for (const file of ["components/ArchiveDays.tsx", "components/ConversationsOverlay.tsx"]) {
       const source = readFileSync(resolve(SRC, file), "utf8");
       const leads = source.match(/<span className="waka-list-lead(?: [\w -]+)?"[^>]*>/g) ?? [];
       expect(leads.length, file).toBeGreaterThan(0);

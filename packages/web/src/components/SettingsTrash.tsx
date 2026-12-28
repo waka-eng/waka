@@ -3,9 +3,8 @@
  *
  * Trash was the one row that left Settings: it closed the page and raised
  * the saves sheet, on another ground, its title 33px lower and its rows a
- * thread of cards. It is a page of the same frame now. The saves list keeps
- * its own word Trash at its end, where a thing just deleted is looked for
- * (2026-12-27), and that one is still the sheet's.
+ * thread of cards. It is a page of the same frame now, and the saves list
+ * opens this same page: there is one Trash (2026-12-28).
  *
  * A ROW IS THE SAVE. Pressing it opens it in its own place: the whole of
  * what was written, Restore as the act and Delete for good as the quiet
@@ -21,39 +20,47 @@ import { attachmentLabel } from "../lib/attachment-label";
 import { SettingsAsk, SettingsGroup, SettingsWait } from "./SettingsFrame";
 
 /** Read when Settings opens, so the row can say it is empty and the page is drawn whole. */
-export function useTrash(profileId: string | undefined) {
+export function useTrash(profileId: string | undefined, /** The person's own archive needs no profile named. */ own = false) {
+  const asked = useRef(0);
   const [items, setItems] = useState<ApiDeletedInspiration[] | null>(null);
   const [failed, setFailed] = useState(false);
   const load = useCallback(async (signal?: AbortSignal) => {
-    if (!profileId) return;
+    if (!profileId && !own) return;
+    /* A delete reads it again: the newest answer stands, whichever lands last. */
+    const mine = ++asked.current;
+    const stands = () => !signal?.aborted && mine === asked.current;
     setFailed(false);
-    try { const rows = await listDeletedInspirations({ profile: profileId }, signal); if (!signal?.aborted) setItems(rows); }
-    catch { if (!signal?.aborted) setFailed(true); }
-  }, [profileId]);
+    try { const rows = await listDeletedInspirations(profileId ? { profile: profileId } : {}, signal); if (stands()) setItems(rows); }
+    catch { if (stands()) setFailed(true); }
+  }, [profileId, own]);
   useEffect(() => {
     setItems(null);
     const controller = new AbortController();
     void load(controller.signal);
-    return () => controller.abort();
+    return () => { controller.abort(); asked.current += 1; };
   }, [load]);
   return { items, failed, load, drop: (id: string) => setItems(rows => rows?.filter(row => row.id !== id) ?? null) };
 }
 
-export function TrashGroups({ locale, profileId, trash, onRestored }: {
-  locale: SupportedLocale; profileId: string; trash: ReturnType<typeof useTrash>; onRestored?: () => void;
+export function TrashGroups({ locale, profileId, trash, onRestored, onOpen }: {
+  locale: SupportedLocale; profileId: string | undefined; trash: ReturnType<typeof useTrash>; onRestored?: (id: string) => void;
+  /** Open what just came back, where there is a list under this page to open it from. */
+  onOpen?: (id: string) => Promise<void>;
 }): JSX.Element {
   const say = (key: MessageKey) => t(locale, key);
+  const where = profileId ? { profile: profileId } : {};
   const clips = useRestoredClips();
   const [asked, setAsked] = useState<string | null>(null);
   const [forGood, setForGood] = useState(false);
   const [busy, setBusy] = useState(false);
   const [trouble, setTrouble] = useState<MessageKey | null>(null);
+  const [back, setBack] = useState<string | null>(null);
   const question = useRef<HTMLParagraphElement>(null);
   useEffect(() => { if (forGood) question.current?.focus({ preventScroll: true }); }, [forGood]);
 
   const act = async (id: string, work: () => Promise<void>, failed: MessageKey) => {
     if (busy) return;
-    setBusy(true); setTrouble(null);
+    setBusy(true); setTrouble(null); setBack(null);
     try { await work(); setAsked(null); setForGood(false); trash.drop(id); }
     catch { setTrouble(failed); }
     finally { setBusy(false); }
@@ -64,7 +71,13 @@ export function TrashGroups({ locale, profileId, trash, onRestored }: {
     : <SettingsWait words={say("worldInspirationsLoad")} />;
   return (
     <SettingsGroup label={say("worldDeletedShelf")} busy={busy}
-      after={trouble ? <p className="waka-account-failed" role="alert">{say(trouble)}</p> : null}>
+      after={trouble ? <p className="waka-account-failed" role="alert">{say(trouble)}</p>
+        /* The row is gone from here: said, with the one step that follows. */
+        : back ? <p className="waka-settings-note" role="status">{say("worldInspirationRestored")}{onOpen ? <>{" "}
+          <button type="button" className="waka-over-clear" disabled={busy} onClick={() => {
+            setBusy(true);
+            void onOpen(back).catch(() => setTrouble("worldNoteOpenFailed")).finally(() => setBusy(false));
+          }}>{say("worldOpenRestored")}</button></> : null}</p> : null}>
       {trash.items.length ? null : <div className="waka-settings-row waka-settings-still"><span className="waka-settings-state">{say("settingsTrashEmpty")}</span></div>}
       {trash.items.map((item) => {
         /* A picture is named as what it is, never by its file's name (TRASH-01, 2026-12-27). */
@@ -74,8 +87,8 @@ export function TrashGroups({ locale, profileId, trash, onRestored }: {
           <SettingsAsk key={item.id} refQuestion={question} busy={busy} question={say("worldDeletedForgetSure")}
             quiet={say("worldCancel")} onQuiet={() => setForGood(false)}
             act={say("worldDelete")} onAct={() => void act(item.id, async () => {
-              await forgetDeletedInspiration(item.id, { profile: profileId });
-              clips.drop(item.id, profileId);
+              await forgetDeletedInspiration(item.id, where);
+              clips.drop(item.id, profileId ?? null);
             }, "worldDeleteFailed")} />
         );
         return (
@@ -91,9 +104,10 @@ export function TrashGroups({ locale, profileId, trash, onRestored }: {
               <div className="waka-settings-row waka-settings-pair">
                 <button type="button" className="waka-over-clear waka-settings-cancel" data-trash-forget disabled={busy} onClick={() => setForGood(true)}>{say("worldDeletedForget")}</button>
                 <button type="button" className="waka-over-clear" data-trash-restore disabled={busy} onClick={() => void act(item.id, async () => {
-                  await restoreInspiration(item.id, { profile: profileId });
-                  clips.unforget(item.id, profileId);
-                  onRestored?.();
+                  await restoreInspiration(item.id, where);
+                  clips.unforget(item.id, profileId ?? null);
+                  onRestored?.(item.id);
+                  setBack(item.id);
                 }, "worldDeletedBackFailed")}>{say("worldDeletedBringBack")}</button>
               </div>
             </> : null}

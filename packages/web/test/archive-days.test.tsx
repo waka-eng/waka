@@ -364,19 +364,6 @@ describe('what is held at the top, in every layout (code review, 2026-11-30)', (
     } finally { width.restore(); }
   });
 
-  it('holds nothing of its own in Trash, on a phone or a desk: the shelf\'s head is held', async () => {
-    for (const phone of [true, false]) {
-      const width = widths(phone);
-      try {
-        await show({ viewState: { query: '', category: null, onShelf: true, scrollTop: 0 } });
-        const top = host.querySelector<HTMLElement>('.waka-days-top')!;
-        expect(top.className, `a held top in Trash (${phone ? 'phone' : 'desk'})`).toBe('waka-days-top');
-        expect(host.querySelector('.waka-days-card > .waka-days-shelf-head')).not.toBeNull();
-        await act(async () => root.render(<></>));
-      } finally { width.restore(); }
-    }
-  });
-
   it('gives a row back its focus after its note, brought into view only as far as it needs', async () => {
     let closeNote: (() => void) | null = null;
     await show({ onNoteOpen: close => { closeNote = close; } });
@@ -475,7 +462,9 @@ describe('on a phone (≤900px), the top is pinned', () => {
       const pin = host.querySelector<HTMLElement>('.waka-days-pin')!;
       expect(pin, 'no pinned top on a phone').not.toBeNull();
       expect(pin.querySelector('.waka-days-month-name')?.textContent).toBe('November');
-      expect([...pin.children].map(node => node.className.split(' ')[0]), 'the pin holds more than the month, search and chips').toEqual(['waka-days-find-open', 'waka-days-month-name', 'waka-tabs']);
+      expect([...pin.children].map(node => node.className.split(' ')[0]), 'the pin holds more than the month, search and chips').toEqual(['waka-days-tools', 'waka-days-month-name', 'waka-tabs']);
+      /* the glyph stands with the word Trash, while Trash holds something (2026-12-28) */
+      expect([...pin.querySelector('.waka-days-tools')!.children].map(node => node.className)).toEqual(['waka-days-find-open']);
       expect(host.querySelectorAll('.waka-tabs'), 'the chips are said once, in the pin').toHaveLength(1);
       expect(pin.querySelector('.waka-tabs')).not.toBeNull();
       expect(host.querySelectorAll('.waka-days-month-head'), 'a month\'s own head stood under the pin').toHaveLength(0);
@@ -487,6 +476,19 @@ describe('on a phone (≤900px), the top is pinned', () => {
       await act(async () => input.blur());
       expect(host.querySelector('.waka-days-find-open'), 'an empty field did not close back to its glyph').not.toBeNull();
     } finally { window.matchMedia = before; }
+  });
+
+  /* 2026-12-28: on a phone the field takes the month's place, so a result
+     from October read "14일" and nothing else, in December. */
+  it('names the first month in the thread while a search stands where its name was', async () => {
+    const { ArchiveDays } = await import('../src/components/ArchiveDays');
+    const marks = () => [...host.querySelectorAll('.waka-days-month-mark')].map(node => node.textContent);
+    const at = Date.parse('2026-12-28T12:00:00');
+    const rows = [{ ...state.rows[0], id: 'found', capturedMs: Date.parse('2026-10-14T12:00:00') }] as never;
+    await act(async () => root.render(<ArchiveDays rows={rows} now={at} locale="en-US" onOpen={() => undefined} pinned found />));
+    expect(marks()).toEqual(['October']);
+    await act(async () => root.render(<ArchiveDays rows={rows} now={at} locale="en-US" onOpen={() => undefined} pinned />));
+    expect(marks(), 'the month is said twice: in the pin and under it').toEqual([]);
   });
 });
 

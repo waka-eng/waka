@@ -169,8 +169,8 @@ it("search is a glyph at the end of the title's line until it is asked for, and 
   /* The title is still the page's heading for a reader while the field has its line. */
   expect(host.querySelector("h2.chat-list-title")?.textContent).toBe("Past chats");
   /* THE SAVES SHEET FOLLOWS THE SAME RULE ON A DESK (it already did on a phone). */
-  /* Trash no longer holds a field at all (audit TRASH-01, 2026-12-27, replacing "Trash keeps its field"). */
-  expect(read("components/SavesOverlay.tsx")).toMatch(/const findOpen = !shelfOn && \(finding \|\| Boolean\(query\)\);/);
+  /* Trash is Settings' own page (2026-12-28), so the list's rule names no Trash. */
+  expect(read("components/SavesOverlay.tsx")).toMatch(/const findOpen = finding \|\| Boolean\(query\);/);
 });
 
 it("the thread's line runs from one day's light to the next, so it ends at the last light", () => {

@@ -309,7 +309,7 @@ function HeldMonth({ children, refresh }: { children: ReactNode; refresh: string
   return <div className="waka-days-month-top" ref={setNode}>{children}</div>;
 }
 
-export function ArchiveDays({ rows, now, locale, onOpen, pinned = false, onActiveMonth }: {
+export function ArchiveDays({ rows, now, locale, onOpen, pinned = false, found = false, onActiveMonth }: {
   /** Newest first, already filtered by whatever search or tag is on. */
   rows: readonly Inspiration[];
   now: number;
@@ -318,6 +318,9 @@ export function ArchiveDays({ rows, now, locale, onOpen, pinned = false, onActiv
   /** A phone: each month's own name and lights give way to the pinned top
       (`DaysPin`), which is told which month the thread is showing. */
   pinned?: boolean;
+  /** Search results on a phone: the field is where the month's name was, so
+      the first month is named in the thread too, or "14일" is nobody's. */
+  found?: boolean;
   onActiveMonth?: (key: string) => void;
 }): JSX.Element {
   const months = useMemo<ArchiveMonth<Inspiration>[]>(() => archiveMonths(rows, now), [rows, now]);
@@ -352,7 +355,7 @@ export function ArchiveDays({ rows, now, locale, onOpen, pinned = false, onActiv
           <section key={month.key} className="waka-days-month" data-month={month.key} aria-label={name}>
             {/* On a phone the pin names the month the thread is in; where a new
                 month begins under it, a quiet word says so in the thread. */}
-            {pinned && index > 0 ? <h3 className="waka-days-month-mark">{name}</h3> : null}
+            {pinned && (index > 0 || (found && rows.length > 0)) ? <h3 className="waka-days-month-mark">{name}</h3> : null}
             {/* On a desk the month's name and its lights are held together
                 under the pinned search and chips while the month's days
                 scroll under them; scrolling on brings the next month up to

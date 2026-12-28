@@ -117,5 +117,7 @@ it('offers a new chat from a populated list and deletes one from its ⋯ with no
   await press('More');
   await press('Delete');
   expect(host.textContent).not.toContain('A question worth keeping');
-  expect(host.querySelectorAll('.chat-list-new')).toHaveLength(1);
+  /* One new chat on a page (2026-12-28): the emptied list's own word is it,
+     and the round door that said the same beside it is put away. */
+  expect([...host.querySelectorAll('button')].filter((node) => (node.getAttribute('aria-label') ?? node.textContent) === 'New chat').map((node) => node.className)).toEqual(['']);
 });
