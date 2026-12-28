@@ -8511,21 +8511,33 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* The held line may be older than what was last read: the chat on it is asked of the newest read. */
   const chatOnEntryNow = (entry: Entry) => chatOnSubject(storageScope?.profileId, entry.body, notes?.find(row => row.body === entry.body)?.chatId ?? entry.chatId);
   const leadChat = shownLead && !standingAsAgent ? chatOnEntryNow(shownLead) : null;
+  /** What the person might ask next about a line. One written before its questions were
+      still has the question that tests any thought; a line that asks is answered instead. */
+  const nextAsks = (entry: Entry): readonly string[] => entry.asks?.length ? entry.asks : /[?？]\s*$/.test(entry.body) ? [] : [say('worldTestPrinciple')];
   /** A chat on one line of the reading: the line, its saves, and what the person might ask next. */
   const chatOnEntry = (entry: Entry, saying?: string, another = false) => chatOn({ ask: entry.body, turn: true, another,
     selection: { locale, text: entry.body, source: { kind: 'top_of_mind_entry', id: entry.id, why: true } },
     /* The line's saves go with it, words and all, whether or not they are open here:
        home no longer draws them at rest, and the chat still stands on them (2026-12-27). */
     sources: groundCards(entry.groundSaves).map(card => ({ id: card.id, preview: card.words, photoId: card.photoId, wordless: !card.words })),
-    asks: entry.asks, say: saying });
+    asks: nextAsks(entry), say: saying });
   /* ═══ A NEW CHAT OPENS ON SOMETHING WAKA BRINGS (founder, 2026-12-28: "우리
      측에서 먼저 야 이런 생각은 안 해봤지 … 정말 적극적으로 다가와야 돼") ═══ The first
      line of the reading that has its next questions and no chat yet, in
-     home's order. "Another one" passes it over for this visit. With none,
-     the page is the creature and the field, and nothing stands in. */
+     home's order. "Another one" passes it over for this visit. A line
+     whose questions are not written yet comes after those, and once every line
+     has its chat, one of the person's own principles does (a different one
+     each day, and each time this visit). Only with none of these is the page
+     the creature and the field. */
   const freshEntries = () => [...(standingAsAgent ? [] : notes ?? [])].sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.sortOrder - b.sortOrder)
-    .filter(row => row.asks?.length && !passedOver.current.has(row.body) && !chatOnEntryNow(row));
-  const openNewChat = () => { const next = offline ? undefined : freshEntries()[0]; if (next) chatOnEntry(next, undefined, true); else openTalk(null); };
+    .sort((a, b) => Number(Boolean(b.asks?.length)) - Number(Boolean(a.asks?.length)))
+    .filter(row => !passedOver.current.has(row.body) && !chatOnEntryNow(row));
+  const freshPrinciple = () => { if (standingAsAgent || !principles.length) return undefined;
+    const from = Math.floor(Date.now() / 86_400_000) % principles.length;
+    return [...principles.slice(from), ...principles.slice(0, from)].find(row => !passedOver.current.has(row.id)); };
+  const openNewChat = () => { const next = offline ? undefined : freshEntries()[0]; if (next) { chatOnEntry(next, undefined, true); return; }
+    const own = offline ? undefined : freshPrinciple();
+    if (own) { passedOver.current.add(own.id); chatOn({ asks: [say('worldTestPrinciple')] }, own.id); } else openTalk(null); };
   const leadGlows = useLeadGlow(storageScope?.profileId ?? null, shownLead && !standingAsAgent ? shownLead.body : null, !leadAway);
   /** An early guess stands alone too; a press on it opens its saves in place (2026-12-27). */
   const hunchLine = useRef<HTMLSpanElement>(null);
@@ -11214,8 +11226,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
                             /* PRESSED AGAIN, IT GOES ON WHERE IT LEFT OFF; pressed first,
                                it says the person's next question (2026-12-28). A line with
                                neither offers no chat. */
-                            chatLabel={offline ? undefined : leadChat ? say('worldKeepTalking') : shownLead.asks?.[0]}
-                            onChat={() => { if (leadChat) { chatSwap.current = false; openTalk(leadChat); } else chatOnEntry(shownLead, shownLead.asks?.[0]); }} chatDisabled={talking}
+                            chatLabel={offline ? undefined : leadChat ? say('worldKeepTalking') : nextAsks(shownLead)[0]}
+                            onChat={() => { if (leadChat) { chatSwap.current = false; openTalk(leadChat); } else chatOnEntry(shownLead, nextAsks(shownLead)[0]); }} chatDisabled={talking}
                             onNotQuite={storageScope && !offline ? () => setNotQuite({ entryId: shownLead.id, old: shownLead.body, phase: 'asking' }) : undefined}
                             onShare={storageScope && !offline ? () => setThingShare({
                               kind: "topOfMind", text: shownLead.body,

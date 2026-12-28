@@ -290,6 +290,15 @@ it('a principle\'s own question is said at once, to that principle, as the first
   const call=vi.mocked(createConversation).mock.calls[0]!;
   expect(call[3]).toBe('principle-1');expect(call[4]?.content).toBe('When would this be wrong?');
 });
+it('a new chat on a principle stands under it with the question to press, and nothing is asked or made until it is pressed',async()=>{
+  stored.generationEnabled=true;
+  vi.mocked(fetchPrinciples).mockResolvedValue([{id:'principle-1',statement:'Leave room.',state:'held'} as never]);
+  await act(async()=>root.render(<ConversationPanel scope={scope} id={null} initialPrincipleId="principle-1" locale="en-US" onChoose={choose} opener={{asks:['When would this be wrong?']}}/>));await tick();
+  expect(host.querySelector('.chat-subject')?.textContent).toContain('Leave room.');
+  expect(createConversation).not.toHaveBeenCalled();
+  await act(async()=>host.querySelector<HTMLButtonElement>('.chat-ask')!.click());await tick();
+  expect(vi.mocked(createConversation).mock.calls[0]?.[3]).toBe('principle-1');
+});
 /* Review: the "Not sent" notice and its Retry stay until a send actually
    begins; a pre-flight whose guards bail must not wipe them. */
 it('keeps "Not sent" and Retry when the re-checked guards stop the send',async()=>{

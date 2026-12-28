@@ -883,6 +883,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
      person's side. They leave once anything is typed or said.
      REPLACES the quoted-save starters of 2026-12-27 ("이건 왜 저장했어요?")
      and 2026-10's "a press never sends". */
+  const unsaid=!id&&!conversation&&!saying&&!sending&&!draft?.pending&&!openerAsking&&!error&&!hasOpeningQuote;
   const pressedAsks=new Set([requestedOpener?.say,...(requestedOpener?.asks??[]),...(['ko-KR','en-US'] as const).map(language=>t(language,'worldTestPrinciple'))].flatMap(ask=>ask?.trim()?[ask.trim()]:[]));
   const asksShown=!id&&!conversation&&!saying&&!sending&&!openingUnavailable&&!error&&!dictation.active&&!draft?.content.trim()&&!draft?.attachments?.length&&!uploads.length?(requestedOpener?.asks??[]).slice(0,3):[];
   const gone=openingUnavailable&&!id&&!draft?.pending;
@@ -930,9 +931,9 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   const lastOwnId=[...(conversation?.messages??[])].reverse().find(message=>message.role==='user'&&message.content.trim())?.id;
   const askedOpener=useRef(false);
   useEffect(()=>{
-    /* A question already said (a principle's own act) is the first turn: WAKA
-       answers it rather than asking one of its own. */
-    if(id||askedOpener.current||loading||draftRef.current||requestedOpener?.say?.trim())return;
+    /* A question already said, or offered to press, under a principle is the
+       first turn: WAKA answers it rather than asking one of its own. */
+    if(id||askedOpener.current||loading||draftRef.current||initialPrincipleId&&(requestedOpener?.say?.trim()||requestedOpener?.asks?.length))return;
     /* Asked at the press: its answer is taken as it stands, with no wait for
        the list of chats to say replies are on (the server refuses when they
        are not, and no chat is made). */
@@ -1016,7 +1017,21 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
         {id&&!conversation&&!draft?.pending?<button type="button" disabled={busy} onClick={()=>onChoose(null)}>{say('worldConversationNew')}</button>:null}</div>:null}
       {loading&&!subjectText?<div className="chat-waiting chat-waiting--open" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span><span className="sr-only">{say('worldChatLoading')}</span></div>:null}
       {focusFailed?<p className="chat-notice" role="alert">{say('worldPrincipleUnavailable')} <button type="button" onClick={()=>onChoose(null)}>{say('worldConversationNew')}</button></p>:null}
-      {subjectText?<header className="chat-subject" aria-label={say('worldConversationStartingFrom')}>
+      {/* ═══ UNTIL THE PERSON SPEAKS, WAKA IS SAYING IT (2026-12-28) ═══ The
+          line stood alone at the top and the questions at the foot, with the
+          whole page empty between them: something filed, not someone talking.
+          Before the first word it is the creature with the line in its own
+          bubble, as on home, in the empty chat's one place; once the person
+          speaks it is what the chat is about, and takes the top. */}
+      {subjectText&&unsaid?<header className="chat-subject" data-unsaid="1" aria-label={say('worldConversationStartingFrom')}>
+        <div className="chat-creature" data-empty="1">
+          <div className="chat-creature-says">
+            <p className="chat-subject-line" lang={textLang(subjectText)}>{subjectText}</p>
+            <GroundSaves saves={subjectTiles} locale={locale} onOpen={onOpenSave}/>
+          </div>
+          <Companion size={CREATURE_MARK} label="WAKA"/>
+        </div>
+      </header>:subjectText?<header className="chat-subject" aria-label={say('worldConversationStartingFrom')}>
         <p className="chat-subject-line" lang={textLang(subjectText)}>{subjectText}</p>
         {/* THE SAME TILES HOME SHOWS UNDER THE LINE (2026-12-27): `GroundSaves`
             itself, two lines each, a picture filling its tile, a press opening
