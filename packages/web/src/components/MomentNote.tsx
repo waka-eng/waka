@@ -42,10 +42,14 @@ interface QueuedMark { clientMarkId: string; text: string; lineStart: number; li
 const refused = (error: unknown) => error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429;
 const newId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}`);
 
-export function MomentNote({ scope, momentId, locale, focus = false, inCohort = false, beside }: { scope: ProfileStorageScope; momentId: string; locale: SupportedLocale; focus?: boolean; inCohort?: boolean; /** stands at the end of the note's own row */ beside?: ReactNode }) {
+export function MomentNote({ scope, momentId, locale, focus = false, inCohort = false, beside, onlyWritten = false, onMarked }: { /** A line was saved: whatever was chosen for it was that line's. */ onMarked?: () => void; scope: ProfileStorageScope; momentId: string; locale: SupportedLocale; focus?: boolean; inCohort?: boolean; /** stands at the end of the note's own row */ beside?: ReactNode;
+  /** A talk that is over (2026-12-28): its note stands only if something was
+      written in it. An empty field under every past talk is a control with
+      nothing to do; the talk on now always has its note. */ onlyWritten?: boolean }) {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const name = `weekNote:${momentId}`;
   const [text, setText] = useState("");
+  const [read, setRead] = useState(false);
   const [note, setNote] = useState<ApiMomentNote | null>(null);
   const [waiting, setWaiting] = useState(false);
   /** A saved line says so by lighting; one with no words to light says it in words. */
@@ -103,11 +107,11 @@ export function MomentNote({ scope, momentId, locale, focus = false, inCohort = 
     void readMomentNote(momentId).then((server) => {
       if (!alive) return;
       const value = local?.unsent ? local.text : server?.text ?? local?.text ?? "";
-      latest.current = value; setText(value); setNote(server);
+      latest.current = value; setText(value); setNote(server); setRead(true);
       if (local?.unsent) void send(local.text);
       if (queued().length) void sendMarks();
       if (focus) field.current?.focus();
-    }).catch(() => { if (alive && local) { latest.current = local.text; setText(local.text); setWaiting(local.unsent || queued().length > 0); } });
+    }).catch(() => { if (!alive) return; setRead(true); if (local) { latest.current = local.text; setText(local.text); setWaiting(local.unsent || queued().length > 0); } });
     const online = () => {
       let stored: Unsent | null = null;
       try { stored = JSON.parse(readProfileText(scope, name) ?? "null") as Unsent | null; } catch { stored = null; }
@@ -138,11 +142,17 @@ export function MomentNote({ scope, momentId, locale, focus = false, inCohort = 
     setKept(false); setNotKept(false);
     /* On the phone first: a mark made with no network is sent when it returns. */
     setQueued([...queued(), { clientMarkId: newId(), text: words, ...lines, expected, inCohort, at: new Date().toISOString() }]);
+    onMarked?.();
     await sendMarks();
   };
 
+  const started = useRef(false);
+  if (text) started.current = true;
   const lines = text.split("\n");
   const lit = note ? litLines(note.text, note.marks, text) : new Set<number>();
+
+  /* Once there are words the field stays, even if they are all deleted again. */
+  if (onlyWritten && (!read || !started.current)) return null;
 
   return (
     <section className="waka-moment-note" data-note>
