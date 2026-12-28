@@ -74,6 +74,7 @@ import { clearAllConversationDrafts } from './conversation-drafts';
 import { clearDraftLineageRecords } from './draft-lineage';
 import { discardHeldAnswers } from './onboarding-answers';
 import { clearInspirationDrafts } from './inspiration-draft-store';
+import { dropSharedPictures } from './shared-pictures';
 import { profileStorageKey, writeProfileText, type ProfileStorageScope } from './profile-storage';
 
 /**
@@ -144,7 +145,8 @@ export function clearUnsentDrafts(scope: ProfileStorageScope | null): Promise<vo
   let evicting: Promise<unknown>;
   /* and onboarding's answers held in memory before an account existed */
   discardHeldAnswers();
-  try { evicting = clearInspirationDrafts(scope); }
+  /* and a picture shared from the phone that home has not shown yet */
+  try { evicting = Promise.all([clearInspirationDrafts(scope), dropSharedPictures()]); }
   catch { return Promise.resolve(); }
 
   return new Promise<void>(resolve => {

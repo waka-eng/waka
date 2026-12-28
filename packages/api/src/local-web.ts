@@ -80,6 +80,10 @@ export function createLocalWebApp<E extends Env>(apiApp: Hono<E>, distDir: strin
     }
   });
 
+  /* A picture shared with no share worker on the phone: answered as the edge
+     answers it when deployed (`infra/share-in.mjs`). */
+  app.post("/share/in", (c) => c.redirect("/share?missed=1", 303));
+
   app.use("*", serveStatic({ root: staticRoot }));
 
   app.get("*", async (c) => {

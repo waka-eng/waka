@@ -4,8 +4,11 @@
  * "Mindless means capturing from where the user already is." Two doors open
  * onto this address, and both say the same three things in its query:
  *
- *   - the phone's share sheet, through the web manifest's `share_target`
- *     (`/share?title=…&text=…&url=…`);
+ *   - the phone's share sheet, through the web manifest's `share_target`:
+ *     words, a link or pictures go to `/share/in`, where the share worker
+ *     (`public/share-worker.js`) puts pictures down on the device and comes
+ *     here with the words after the `#` (`/share#text=…&in=…`). An app
+ *     installed before that still opens `/share?title=…&text=…&url=…`;
  *   - the bookmarklet in Settings, from any page on a desktop
  *     (`/share?…&via=bookmarklet`, opened as a small window).
  *
@@ -22,18 +25,33 @@
  * down here first, and the visitor goes to `/`, which signs them in and
  * onboards them as usual. Writing to this tab's storage is all it does, so
  * there is nothing here a signed-out visitor could not already do.
+ *
+ * A PICTURE DOES NOT WAIT THROUGH THE DOOR. Words wait in this tab's own
+ * storage; a picture would have to be kept on the device before anyone is
+ * known here, which nothing in WAKA does. So signed out, it is deleted and the
+ * sign-in page asks for it once more; the words that came with it stay.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 
 import { aiChatText } from '../lib/ai-chat-share';
+import { useOptionalAuth } from '../lib/auth-context';
+import { dropSharedPictures, SHARED_MAX_AGE_MS } from '../lib/shared-pictures';
+
+export { SHARED_MAX_AGE_MS };
 
 /** Where a share waits for the home to pick it up. One tab, one share. */
 export const SHARED_KEY = 'waka:shared';
-/** A share older than this is not acted on: it was not this arrival's. */
-export const SHARED_MAX_AGE_MS = 10 * 60 * 1000;
 
-export interface SharedPayload { title: string; text: string; url: string; via: 'share' | 'bookmarklet'; at: number }
+export interface SharedPayload {
+  title: string; text: string; url: string; via: 'share' | 'bookmarklet'; at: number;
+  /** Where its pictures wait (`lib/shared-pictures`), and whose they are. */
+  pictures?: string; account?: string;
+  /** Some were not taken: over the size one may have, or more than one save holds. */
+  left?: 'large' | 'many';
+  /** What was shared did not come: no worker, or no space on the device. */
+  missed?: 'full' | 'unknown';
+}
 
 /** What is kept: the words, then the address — said once each. */
 export function sharedText(payload: Pick<SharedPayload, 'title' | 'text' | 'url'>): { text: string; url: string | null } {
@@ -50,22 +68,37 @@ export function sharedText(payload: Pick<SharedPayload, 'title' | 'text' | 'url'
 
 export function ShareArrival(): JSX.Element | null {
   const location = useLocation();
-  const [handed, setHanded] = useState(false);
+  const auth = useOptionalAuth();
+  const [next, setNext] = useState<{ to: string; state?: unknown } | null>(null);
+  const params = useMemo(() => new URLSearchParams([...new URLSearchParams(location.search), ...new URLSearchParams(location.hash.slice(1))]), [location.search, location.hash]);
+  const pictures = params.get('in'), left = params.get('left'), missed = params.get('missed');
+  const needsOwner = Boolean(pictures || left || missed);
+  const undecided = needsOwner && auth?.isLoading === true;
+  const account = auth?.account && !auth.account.guest ? auth.account.id : null;
   useEffect(() => {
-    const params = new URLSearchParams(location.search);
+    if (undecided) return;
     const payload: SharedPayload = {
       title: (params.get('title') ?? '').slice(0, 2000),
       text: (params.get('text') ?? '').slice(0, 20000),
       url: (params.get('url') ?? '').slice(0, 4000),
       via: params.get('via') === 'bookmarklet' ? 'bookmarklet' : 'share',
       at: Date.now(),
+      ...(needsOwner && account ? {
+        account,
+        ...(pictures ? { pictures } : {}),
+        ...(left === 'large' || left === 'many' ? { left } : {}),
+        ...(missed ? { missed: missed === 'full' ? 'full' as const : 'unknown' as const } : {}),
+      } : {}),
     };
-    if (sharedText(payload).text) {
+    if (sharedText(payload).text || payload.account) {
       try { sessionStorage.setItem(SHARED_KEY, JSON.stringify(payload)); } catch { /* nothing to hand over */ }
     }
-    setHanded(true);
-  }, [location.search]);
-  return handed ? <Navigate to="/" replace /> : null;
+    if (needsOwner && !account) {
+      void dropSharedPictures();
+      setNext({ to: '/login', state: { from: '/', shareAgain: true } });
+    } else setNext({ to: '/' });
+  }, [params, undecided, account, needsOwner, pictures, left, missed]);
+  return next ? <Navigate to={next.to} state={next.state} replace /> : null;
 }
 
 /**

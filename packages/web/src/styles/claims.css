@@ -5119,6 +5119,16 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
   overflow-wrap: anywhere;
 }
 
+/* WHAT A SHARE BROUGHT, so the person sees what Save will keep: one picture
+   (a tall screenshot by its middle, or it is a sliver nobody can read), or
+   several as one row of equal squares. The height is what is left under the
+   gear: MEASURED at 390x844, 390x664 and 844x390, with words and without. */
+.waka-share-pictures { --share-h: clamp(76px, 45dvh - 222px, 160px); display: flex; justify-content: center; gap: var(--sp-6); width: 0; min-width: 100%; margin-block: var(--sp-8) var(--sp-4); }
+.waka-share-pictures > img { display: block; flex: 0 1 76px; min-width: 0; aspect-ratio: 1; border-radius: var(--sp-12); object-fit: cover; }
+.waka-share-pictures[data-one] > img { flex: none; aspect-ratio: auto; height: var(--share-h); min-width: calc(var(--share-h) * 0.8); max-width: 100%; }
+.waka-share-pictures:has(+ .jar-char-bubble-of) { --share-h: clamp(56px, 45dvh - 270px, 112px); }
+.waka-share-pictures + .waka-share-said { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 /* ═══ `.jar-char-bubble-go` IS GONE, AND ITS JOB IS `-act`'s NOW ═════════
    The base rule and its `:hover:not(:disabled)`, `:disabled` and
    `:focus-visible` went on 2026-10-12, along with the coarse-pointer rule
