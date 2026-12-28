@@ -179,6 +179,20 @@ right). Where else to look: the Trash shelf's rows; a chat row's menu.
 
 ---
 
+2026-12-28, the empty note's hint (founder, on a phone: *"the placeholder
+text feels like it's a already written text, and then the current
+placeholder text is also kind of the meaning is just kind of weird"*).
+"마음에 남은 것" ("What stayed with you?") is a noun that reads as a title
+already written, and says nothing about what the page takes. It is now
+"영감 저장" ("Save an inspiration") on every save field, in the founder's own
+words the same day (*"그냥 영감 저장 이렇게만 해"*, over "적거나 붙여 넣어
+보세요", which read oddly), and the note's is drawn by the page itself, well under the words' ink. MEASURED
+in the founder's own screenshot: the iPhone drew the browser's placeholder
+in pure white, brighter than writing, though it was given 0.62 ink; two
+other engines here drew it dim, so why is not known, only that the page no
+longer depends on it. Replaced: that wording, and the browser placeholder.
+Held by `test/compose-page.test.tsx`.
+
 ## Law 2 — Every surface you can enter has a visible way out, and it costs one press
 
 > *"after I click on it, I feel like I'm lost how to go back to the previous screen"*
@@ -1752,6 +1766,17 @@ still reaches them from its own states; `/?view=sky` is left because a
 deploy check opens it (`tools/e2e/dev-generation.ts`); `/days` is left
 because a ruling set it aside and says it still answers
 (`lib/page-menu.ts`). Held by `test/old-addresses.test.ts`.
+
+2026-12-28, the saves list's tags (founder, on a phone: *"this selection of
+the tab is kind of ugly. The design."*). The chosen tag was an underline on
+a desk and a ring on a phone, and a press filled its 44px box with a bloom
+behind a 30px ring, so the light stood out past the ring and was cut flat.
+Drawn at 390: the ring with no press light, the word alone in full ink, a
+soft filled pill, a dot under the word. The founder picked the ring
+(*"이거"*), and it is built on every width. The same press left the sheet empty behind three lights while
+the server was asked; the saves already held under the tag now stand at
+once. Replaced: "a soft lit line under it" (the desk's
+underline). Held by `test/archive-days.test.tsx`.
 
 ## Law 6 — Nothing moves unless the user moved it, and nothing is measured once
 
