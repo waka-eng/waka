@@ -89,6 +89,7 @@ import { wordsCanStand } from "../lib/note-words";
 import { useListFilters, useListScroll, type ListViewState } from '../lib/list-view-state';
 import { useArchiveSearch } from '../lib/use-archive-search';
 import { SaveBecame } from "./SaveBecame";
+import type { DrawnFrom } from "./ThoughtDrawing";
 
 type Phase = "loading" | "ready" | "failed";
 /** How long a note's full-text read may take before it is a failed read. */
@@ -118,7 +119,9 @@ function towards(card: HTMLElement, from: DOMRect): string {
     background, an engine that skips it). */
 const LEAVE_SLACK_MS = 120;
 
-export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, locale, profileId, scope = null, ownerName, title, focus, onClearFocus, onNoteOpen, onBack, gesture = null, note: noteAddress, onNoteAddress, viewState, topRequest, onNewSave }: {
+export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, locale, profileId, scope = null, ownerName, title, focus, onClearFocus, onNoteOpen, onBack, gesture = null, note: noteAddress, onNoteAddress, viewState, topRequest, onNewSave, onDrawn }: {
+  /** What a line or a principle in an inspiration's drawing opens, and the chat its question begins. Only on the person's own. */
+  onDrawn?: { open: (from: DrawnFrom) => void; ask: (of: { id: string; text: string; sentence: string; question: string }) => void };
   canReview?:boolean; onRelevanceChanged?:()=>void;
   /** The server has confirmed a change to the live archive. */
   onArchiveChanged?: () => void;
@@ -1657,6 +1660,7 @@ export function SavesOverlay({ canReview, onRelevanceChanged, onArchiveChanged, 
                     readings it feeds (`SaveBecame`). Its saves open in place
                     only while no unsaved word could be left behind. */}
                 {loaded ? <SaveBecame id={open.id} profileId={profileId ?? null} locale={locale}
+                  pictures={onDrawn ? { open: onDrawn.open, ask: (sentence, question) => onDrawn.ask({ id: open.id, text: (stored?.text ?? "").trim(), sentence, question }) } : undefined}
                   onOpen={saving || draft.trim() !== (stored?.text ?? "").trim() ? undefined : toConnected} /> : null}
 
                 {/* ═══ AND ITS STATE GOES TO THE BAR WITH EVERYTHING ELSE'S ══

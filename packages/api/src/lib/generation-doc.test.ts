@@ -46,6 +46,9 @@ import * as talkRecordings from "./talk-recordings.js";
 import * as talkTranscript from "./talk-transcript.js";
 
 import * as savePair from "./save-pair.js";
+import * as saveDrawingGates from "./save-drawing-gates.js";
+import * as saveDrawingRequest from "./save-drawing-request.js";
+import * as saveDrawings from "./save-drawings.js";
 import * as signalRoutes from '../routes/signals.js';
 import { JOURNEY_SPENDS, JOURNEY_STEPS, journeyCalls, journeyRow, journeySpendRow, type JourneySpend } from "../../test/helpers/whole-journey.js";
 
@@ -100,6 +103,10 @@ const MODULES: Record<string, Record<string, unknown>> = {
   "save-link.ts": saveLink,
   // Which of those links is asked back as a pair to find, and from how many.
   "save-pair.ts": savePair,
+  // What an opened inspiration's drawing may read, spend and say.
+  "save-drawing-gates.ts": saveDrawingGates,
+  "save-drawings.ts": saveDrawings,
+  "save-drawing-request.ts": { SAVE_DRAWING_MAX_OUTPUT_TOKENS: saveDrawingRequest.SAVE_DRAWING_MAX_OUTPUT_TOKENS },
   "inspiration-embeddings.ts": embeddings,
   // What the pipeline is allowed to spend is tuning like any other: the
   // budget decides whether an account's derivation runs now or in an hour,

@@ -1,0 +1,58 @@
+/* ═══ THINK IN PICTURES (founder, 2026-12-28; `ThoughtDrawing`) ═══════════
+   Light is the only colour, and the lit part is the point. Where each thing
+   stands is decided in `lib/drawing-layout.ts`, never here: a size or a
+   padding set in this file would undo its check that nothing overlaps. */
+@layer chrome {
+.waka-drawing { margin: 0; display: grid; justify-items: center; gap: var(--sp-12); color: var(--moon-ink); container-type: inline-size; }
+.waka-drawing-space { width: 100%; }
+.waka-drawing-field { position: relative; margin-inline: auto; }
+.waka-drawing-field > svg { position: absolute; inset: 0; overflow: visible; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+
+/* A line: what is, solid; what is not yet or was not taken, dotted. */
+.waka-drawing-line > path { stroke: color-mix(in srgb, var(--moon-warm) 46%, transparent); stroke-width: 1.5; }
+.waka-drawing-line[data-lit] > path { stroke: color-mix(in srgb, var(--moon-warm) 82%, transparent); stroke-width: 1.75; }
+.waka-drawing-line[data-quiet] > path { stroke: color-mix(in srgb, var(--moon-warm) 24%, transparent); stroke-width: 1; }
+.waka-drawing-line[data-dotted] > path:not(.waka-drawing-head) { stroke-dasharray: 0.5 6; stroke-width: 2; }
+.waka-drawing-shape { stroke: color-mix(in srgb, var(--moon-warm) 26%, transparent); stroke-width: 1.25; fill: color-mix(in srgb, var(--moon-warm) 2.5%, transparent); }
+.waka-drawing-shape[data-lit] { stroke: color-mix(in srgb, var(--moon-warm) 70%, transparent); fill: color-mix(in srgb, var(--moon-warm) 7%, transparent); }
+.waka-drawing-shape[data-dotted] { stroke-dasharray: 0.5 6; stroke-width: 2; }
+.waka-drawing-lens { fill: color-mix(in srgb, var(--moon-warm) 17%, transparent); filter: drop-shadow(0 0 14px color-mix(in srgb, var(--moon-warm) 45%, transparent)); }
+
+/* A thing of this inspiration: its words in the night, a point of light over them. */
+.waka-drawing-thing { position: absolute; box-sizing: border-box; margin: 0; padding: 0; border: 0; background: none; color: color-mix(in srgb, var(--moon-ink) 88%, transparent); font-family: inherit; text-align: center; letter-spacing: 0; }
+.waka-drawing-thing > span { display: block; white-space: nowrap; }
+.waka-drawing-thing[data-lit] { color: var(--moon-warm); font-weight: 500; text-shadow: var(--glow-lit); }
+.waka-drawing-thing[data-state] { color: var(--ink-label); }
+.waka-drawing-thing[data-state][data-lit] { color: var(--moon-warm); font-weight: 500; }
+.waka-drawing-dot { position: absolute; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: color-mix(in srgb, var(--moon-warm) 74%, transparent); }
+.waka-drawing-dot[data-lit] { width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; background: var(--moon-warm); box-shadow: 0 0 12px 4px color-mix(in srgb, var(--moon-warm) 52%, transparent), 0 0 60px 28px color-mix(in srgb, var(--moon-warm) 18%, transparent); }
+.waka-drawing-dot[data-state] { background: none; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--moon-warm) 50%, transparent); }
+
+/* ONE OF THEIR INSPIRATIONS: the card it is everywhere. */
+.waka-drawing-thing[data-form='inspiration'] { padding: 9px 0; border-radius: 14px; background: color-mix(in srgb, var(--moon-warm) 9%, transparent); color: var(--moon-ink); }
+/* A LINE OF WAKA'S: the pale light WAKA speaks in, never a fact about them. */
+.waka-drawing-thing[data-form='line'] { padding: 9px 0; border-radius: 18px; background: color-mix(in srgb, var(--moon-warm) 84%, var(--moon-ground)); color: var(--moon-ground); text-shadow: none; }
+/* A PRINCIPLE THEY SAID YES TO: set down between two rules. */
+.waka-drawing-thing[data-form='principle'] { padding: 9px 0; border-radius: 0; color: var(--moon-ink); font-weight: 500; background: linear-gradient(color-mix(in srgb, var(--moon-warm) 62%, transparent), color-mix(in srgb, var(--moon-warm) 62%, transparent)) top / 100% 1px no-repeat, linear-gradient(color-mix(in srgb, var(--moon-warm) 62%, transparent), color-mix(in srgb, var(--moon-warm) 62%, transparent)) bottom / 100% 1px no-repeat; }
+.waka-drawing-thing[data-form]:not([data-form='idea'])[data-lit] { box-shadow: 0 0 26px color-mix(in srgb, var(--moon-warm) 26%, transparent); }
+button.waka-drawing-thing { cursor: pointer; }
+/* Its press reaches a finger's width, though it is drawn smaller. */
+button.waka-drawing-thing::after { content: ''; position: absolute; inset: -5px; }
+button.waka-drawing-thing:focus-visible, .waka-drawing-ask:focus-visible { outline: 2px solid var(--moon-warm); outline-offset: 3px; }
+.waka-drawing-end { position: absolute; color: var(--ink-label); font-size: 12.5px; line-height: 17px; text-align: center; white-space: nowrap; }
+
+.waka-drawing-says { max-width: 34ch; color: var(--moon-ink); font-size: var(--t-page-body); line-height: 1.5; text-align: center; text-wrap: balance; }
+.waka-drawing-ask { max-width: 36ch; min-height: var(--sp-44); margin: calc(-1 * var(--sp-8)) 0 0; padding: var(--sp-8) var(--sp-12); border: 0; border-radius: var(--r-pill); background: none; color: color-mix(in srgb, var(--moon-ink) 82%, transparent); font: inherit; font-size: var(--t-ui); line-height: 1.45; text-align: center; text-wrap: balance; }
+button.waka-drawing-ask { cursor: pointer; }
+
+/* IT DRAWS ITSELF ONCE, in the order it should be thought: about a second and
+   a half in all, one easing, then it stands. */
+@media (prefers-reduced-motion: no-preference) {
+  .waka-drawing[data-draws] :is(.waka-drawing-thing, .waka-drawing-dot, .waka-drawing-shape, .waka-drawing-lens, .waka-drawing-line[data-dotted], .waka-drawing-head) { animation: waka-drawing-comes 420ms var(--ease-settle) calc(var(--at, 0) * 900ms) both; }
+  .waka-drawing[data-draws] .waka-drawing-line:not([data-dotted]) > path:not(.waka-drawing-head) { stroke-dasharray: 1; animation: waka-drawing-runs 420ms var(--ease-settle) calc(var(--at, 0) * 900ms) both; }
+  .waka-drawing[data-draws='waits'], .waka-drawing[data-draws='waits'] * { animation-play-state: paused !important; }
+  .waka-drawing[data-draws] :is(.waka-drawing-says, .waka-drawing-ask) { animation: waka-drawing-comes 420ms var(--ease-settle) 1080ms both; }
+}
+@keyframes waka-drawing-comes { from { opacity: 0; } }
+@keyframes waka-drawing-runs { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+}

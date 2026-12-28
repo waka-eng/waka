@@ -25,10 +25,11 @@
  * model.
  */
 
+import type { DrawingArrangement, DrawingPlace, DrawingRelation, DrawingState, DrawingWay } from '../../../web/src/lib/drawing-spec.js';
 import type { ConversationPerspective, PrincipleType, TopOfMindEntryType } from "../db/index.js";
 import type { SupportedLocale } from "./locales.js";
 import {timeModelProvider} from './performance-stages.js';
-import {configuredGenerationProvider} from './model-routing.js';
+import {configuredGenerationProvider,configuredPictureProvider,type GenerationProvider} from './model-routing.js';
 
 // ---------------------------------------------------------------------------
 // Layer 2 — signal candidate extraction
@@ -835,6 +836,23 @@ export interface ConversationOpenerInput {
 export interface NextQuestionsResult {asks:string[];answers?:Array<{answer:string;citations:Array<{saveNumber:number;quote:string}>}>}
 export interface ConversationOpenerResult {question:string;details:Array<{saveNumber:number;detail:string}>}
 
+/** What one drawing is written from (`save-drawings.ts`): the save, and the few things of theirs it may be woven with. */
+export interface SaveDrawingInput {
+  preferredLocale: 'en-US' | 'ko-KR';
+  material: string;
+  known: Array<{ n: number; kind: 'inspiration' | 'line' | 'principle'; words: string }>;
+  /** Why a first answer was not used (`DrawingRefusal`). */
+  refused?: string;
+}
+/** A drawing as the model says it: parts and relations in words. `n` is a supplied number, `because` what makes the two meet. */
+export interface RawDrawing {
+  arrange: DrawingArrangement;
+  things: Array<{ id: string; words: string; n?: number; because?: { here: string; there: string; fits: number }; state?: DrawingState; at?: DrawingPlace; way?: DrawingWay }>;
+  links: Array<{ a: string; how: DrawingRelation; b: string }>;
+  lit: string; ends?: [string, string]; sides?: [string, string]; sentence: string; question: string;
+}
+export interface SaveDrawingResult { drawing: RawDrawing | null; /** It answered, in no shape that can be read. */ malformed?: true }
+
 export interface ModelProvider {
   readonly name: string;
   readonly pinnedModel?: string;
@@ -855,6 +873,8 @@ export interface ModelProvider {
   writePodStep?(input: PodStepInput): Promise<PodStepResult>;
   /** Optional so a provider without it leaves the bubble at "Saved". */
   reactToSave?(input: SaveReactionInput): Promise<SaveReactionResult>;
+  /** One opened save as a small drawing, in words only, or none (founder, 2026-12-28). Optional: without it there is no drawing. */
+  drawSave?(input: SaveDrawingInput): Promise<SaveDrawingResult>;
   /** Optional so a provider without it leaves a twin unchecked (shadow only). */
   relateTwin?(input: TwinRelationInput): Promise<TwinRelationResult>;
   askReviewQuestion(input:ReviewQuestionInput):Promise<ReviewQuestionResult>;
@@ -877,6 +897,7 @@ export interface ModelProvider {
 }
 
 let defaultProvider: ModelProvider | null = null;
+let pictureProvider: ModelProvider | null = null;
 
 /**
  * Resolved lazily and through a dynamic import so nothing that merely wants
@@ -884,35 +905,41 @@ let defaultProvider: ModelProvider | null = null;
  * into a cold start.
  */
 export async function getDefaultModelProvider(): Promise<ModelProvider> {
-  if (!defaultProvider) {
-    /* An explicit closed provider choice wins, and its key is mandatory.
-       Unset prefers OpenRouter when its key is present.
-       Adding an OpenAI key alone cannot hijack an existing route; retained OR
-       media credentials cannot hijack the selected native text provider.
-       Stored embeddings remain on their separate calibrated route. */
-    const selected=configuredGenerationProvider();
-    if(selected==='openai'){
-      if(!process.env.OPENAI_API_KEY?.trim())throw new Error('Selected OpenAI provider requires OPENAI_API_KEY');
-      const {createOpenAiModelProvider}=await import('./openai-model-provider.js');
-      defaultProvider=timeModelProvider(createOpenAiModelProvider());
-    } else if (selected==='anthropic') {
-      const { createAnthropicModelProvider } = await import('./anthropic-model-provider.js');
-      defaultProvider = timeModelProvider(createAnthropicModelProvider());
-    } else if (selected==='openrouter') {
-      if(!process.env.OPENROUTER_API_KEY?.trim())throw new Error('Selected OpenRouter provider requires OPENROUTER_API_KEY');
-      const { createOpenRouterModelProvider } = await import(
-        "./openrouter-model-provider.js"
-      );
-      defaultProvider = timeModelProvider(createOpenRouterModelProvider());
-    } else {
-      if(!process.env.OPENROUTER_API_KEY?.trim())throw new Error('Selected Gemini model requires OPENROUTER_API_KEY');
-      const { createGeminiModelProvider } = await import("./gemini-model-provider.js");
-      defaultProvider = timeModelProvider(createGeminiModelProvider());
-    }
+  return defaultProvider ??= await createModelProvider(configuredGenerationProvider());
+}
+/** The provider an opened save is drawn by: the default one, unless `WAKA_PICTURE_PROVIDER` names another. */
+export async function getPictureModelProvider(): Promise<ModelProvider> {
+  const selected = configuredPictureProvider();
+  if (defaultProvider && (selected === configuredGenerationProvider() || !process.env.WAKA_PICTURE_PROVIDER?.trim())) return defaultProvider;
+  return selected === configuredGenerationProvider() ? getDefaultModelProvider() : pictureProvider ??= await createModelProvider(selected);
+}
+
+/* An explicit closed provider choice wins, and its key is mandatory.
+   Unset prefers OpenRouter when its key is present.
+   Adding an OpenAI key alone cannot hijack an existing route; retained OR
+   media credentials cannot hijack the selected native text provider.
+   Stored embeddings remain on their separate calibrated route. */
+async function createModelProvider(selected: GenerationProvider): Promise<ModelProvider> {
+  if(selected==='openai'){
+    if(!process.env.OPENAI_API_KEY?.trim())throw new Error('Selected OpenAI provider requires OPENAI_API_KEY');
+    const {createOpenAiModelProvider}=await import('./openai-model-provider.js');
+    return timeModelProvider(createOpenAiModelProvider());
   }
-  return defaultProvider;
+  if (selected==='anthropic') {
+    const { createAnthropicModelProvider } = await import('./anthropic-model-provider.js');
+    return timeModelProvider(createAnthropicModelProvider());
+  }
+  if (selected==='openrouter') {
+    if(!process.env.OPENROUTER_API_KEY?.trim())throw new Error('Selected OpenRouter provider requires OPENROUTER_API_KEY');
+    const { createOpenRouterModelProvider } = await import("./openrouter-model-provider.js");
+    return timeModelProvider(createOpenRouterModelProvider());
+  }
+  if(!process.env.OPENROUTER_API_KEY?.trim())throw new Error('Selected Gemini model requires OPENROUTER_API_KEY');
+  const { createGeminiModelProvider } = await import("./gemini-model-provider.js");
+  return timeModelProvider(createGeminiModelProvider());
 }
 
 export function setDefaultModelProviderForTests(provider: ModelProvider | null): void {
   defaultProvider = provider;
+  pictureProvider = null;
 }

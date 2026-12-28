@@ -6534,7 +6534,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
        has opened (`lib/opening-ahead.ts`, 2026-12-27). */
     const scope = chatScopeRef.current;
     const from = opener.selection?.source;
-    if (from && from.kind !== 'principle' && !from.question && !from.reaction && !from.hunch && scope && navigator.onLine !== false) askAhead(scope.profileId, opener.selection!);
+    if (from && from.kind !== 'principle' && !from.question && !from.reaction && !from.drawing && !from.hunch && scope && navigator.onLine !== false) askAhead(scope.profileId, opener.selection!);
     setRecentInspiration(null);
     setOpenerTurn(turn => turn + 1);
     viewNavigationRef.current.write({ ...EMPTY_VIEW, wallId: atWallRef.current.kind === 'agent' ? atWallRef.current.id : null, conversationId: 'new', ...(principleId ? { principleId } : {}) });
@@ -12735,6 +12735,16 @@ const RETRY_READ_LIMIT_MS = 20_000;
         title={say('worldMenuField')}
         focus={savesFocus} onClearFocus={() => setSavesFocus(null)}
         onNewSave={conversationProfile.type === 'human' ? startNewInspiration : undefined}
+        /* THINK IN PICTURES (2026-12-28): a line in an inspiration's drawing
+           opens the chat home opens on it, a principle its own page, and the
+           question under it a chat on the inspiration. */
+        onDrawn={conversationProfile.type === 'human' && conversationScope.profileId === storageScope?.profileId ? {
+          open: from => { const entry = from.kind === 'line' ? notes?.find(row => row.id === from.id) : undefined;
+            if (entry) { const chat = chatOnEntryNow(entry); if (chat) openTalk(chat); else chatOnEntry(entry, nextAsks(entry)[0]); }
+            else if (from.kind === 'principle') viewNavigation.write({ ...EMPTY_VIEW, principleId: from.id }); },
+          ask: ({ id, text, sentence, question }) => { if (!offline) chatOn({ ask: sentence, turn: true, quote: text, inspirationId: id, asks: [question], say: question,
+            selection: { locale, text, source: { kind: 'inspiration', id, drawing: true } } }); },
+        } : undefined}
         /* THE SWITCH IS IN THE CORNER, AND IT ALWAYS WAS. Founder: "if the
            user changes it in the modal, then the page behind it should also
            change." Still exactly what happens — `ME / MY AGENT` in the

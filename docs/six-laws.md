@@ -2174,6 +2174,11 @@ share page lost its word Share and a save's kept it (it copies the picture).
 The two words are on both, always, and do the same. Held by
 `test/principle-share.test.tsx`.
 
+2026-12-28, an opened inspiration is drawn (Law 12's section has the ruling): the
+drawing is made of forms this product already has, and one lit point is its only
+emphasis. Its thing-in-the-night, card, pale line and ruled principle are the
+four; a fifth kind of thing needs a ruling, not a new shape.
+
 ## Law 6 — Nothing moves unless the user moved it, and nothing is measured once
 
 > *"the page just feels unbalanced to my eyes"*
@@ -3346,6 +3351,39 @@ which one was being asked about), and the one asked about centred over the two
 crossing: the three fading into the pair (the same two texts in new places,
 with nothing saying they are the same ones).
 Held by `pair-to-find.test.tsx` and `inspirations-pair.db.test.ts`.
+
+**2026-12-28, of what WAKA does with a saved inspiration:** "Claude does a
+really good job of like using visuals to really like help me think better ...
+visualize that inspiration in a way I can like understand it further." And:
+"that same visual should also like bring in things they saved before, their
+current top of mind principle, etc." *Law 12 (and Law 5: one material).* The
+first time an inspiration is opened WAKA draws it: a few of its own words, how
+they stand to each other, one of them lit, with an earlier inspiration, a line
+home says or a principle they said yes to woven in only when its words bear on
+it. Under it one sentence and one question that opens a chat. The model says
+what the things are and how they relate; the app decides every place, so no
+word ever meets a line (`drawing-layout.ts`). It draws itself once, in the order it
+is thought, then stands. "None" is a common and proper answer.
+REPLACES the written thought (or the line why and its card) on the opened
+inspiration, when there is a drawing: never both.
+**Not the connection lines and previews removed before because "It's
+confusing" and "too noisy"** (Law 4, 2026-12-27; that ruling on home stands):
+those showed THAT two things connect, across a night full of them, with no
+words. This says HOW, in words, about the one thing they opened.
+Where a thing comes from is its form, with no legend: an inspiration is the
+card it is everywhere, WAKA's line is the pale light WAKA speaks in, a
+principle stands between two rules. Compared: three treatments of line and
+type; and at 390x664 three ways to have it in the moment after a save. In
+place of the two cards it is taller than the night over WAKA and covers its
+face; on a press of the pair it is a second layer over home; so home keeps the
+pair, and pressing the new one opens the page where it is drawn.
+Also found: under anything taller than the screen the opened inspiration's own
+words were squeezed to half a line. They no longer give way.
+**Left different on purpose:** Back to you and the talk's page keep the written
+thought; they are one line in passing, not a page to think on. Not verified
+against a live model. Held by `drawing-layout.test.ts`,
+`save-drawing.test.tsx`, `save-drawing-gates.test.ts` and
+`save-drawings.db.test.ts`.
 
 ## How to use this
 

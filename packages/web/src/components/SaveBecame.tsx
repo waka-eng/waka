@@ -1,11 +1,14 @@
-import { useEffect, useState } from 'react';
-import { answerInWords, answerSaveReaction, fetchCloseSaves, fetchSaveReaction, markLinkOpened, markReactionSaid, type CloseSave, type SaveLink, type SaveReaction, type SaveReactionAsk } from '../lib/api';
+import { useEffect, useMemo, useState } from 'react';
+import { answerInWords, answerSaveReaction, fetchCloseSaves, fetchSaveReaction, markDrawingSeen, markLinkOpened, markReactionSaid, type CloseSave, type SaveLink, type SaveReaction, type SaveReactionAsk } from '../lib/api';
 import { getWhoElse, type ApiWhoElsePerson } from '../lib/api/cohorts';
 import { inACohort } from '../lib/cohort-membership';
 import { momentSettled, reactionLooks, savedMoment } from '../lib/kept-bubble';
 import { t, type SupportedLocale } from '../lib/locales';
+import { drawable } from '../lib/drawing-layout';
 import { textLang } from '../lib/text-lang';
+import { useSaveDrawing } from '../lib/use-save-drawing';
 import { LinkedSave, LookingSaves } from './LinkedSave';
+import { ThoughtDrawing, type DrawnFrom } from './ThoughtDrawing';
 import { WhoElse } from './WhoElse';
 
 /** `link`: the ONE earlier save this one connects with, and the line why
@@ -132,6 +135,12 @@ export function SavedMoment({ id, profileId, locale, people, onStands }: {
  * In a cohort, the classmates who kept the same thing (`WhoElse`, task D3);
  * outside one nothing is asked.
  *
+ * ═══ DRAWN, WHEN IT CAN BE (founder, 2026-12-28: "really leverage what
+ * Claude does best to visualize saved inspirations, how they connect") ═══
+ * With `pictures`, the drawing of it (`ThoughtDrawing`) stands in place of
+ * WAKA's written thought, or of the line why and its card, never on top of
+ * them; an inspiration the drawing shows is not listed again under it.
+ *
  * Nothing at all when there is nothing: no heading over an empty space, no
  * "not yet". Every read is best effort; a failed one leaves its part out.
  * `onOpen` is absent while the open note has unsaved words, so a press can
@@ -142,8 +151,11 @@ export function SavedMoment({ id, profileId, locale, people, onStands }: {
  * words (never beside an earlier save: one thing). An unanswered question costs nothing. What a save says the moment it
  * is made is `SavedMoment`, below.
  */
-export function SaveBecame({ id, profileId, locale, onOpen, follow = false, asks = true }: { id: string; profileId: string | null; locale: SupportedLocale; onOpen?: (id: string) => void; follow?: boolean; /** False while something else on the page asks. */ asks?: boolean }) {
+export function SaveBecame({ id, profileId, locale, onOpen, follow = false, asks = true, pictures }: { id: string; profileId: string | null; locale: SupportedLocale; onOpen?: (id: string) => void; follow?: boolean; /** False while something else on the page asks. */ asks?: boolean;
+  /** Their own page of it: what a line or a principle in the drawing opens, and the chat its question begins. */ pictures?: { open?: (from: DrawnFrom) => void; ask?: (sentence: string, question: string) => void } }) {
   const { read } = useBecame(id, profileId, false);
+  const drawn = useSaveDrawing(id, Boolean(pictures) && !follow);
+  const drawing = useMemo(() => drawn.drawing && drawable(drawn.drawing.spec, new Map(drawn.drawing.from.map(row => [row.thing, row.kind]))) ? drawn.drawing : null, [drawn.drawing]);
   /* Who else is read on its own, so the line and the readings never wait on it. */
   const [whoElse, setWhoElse] = useState<{ id: string; people: ApiWhoElsePerson[] } | null>(null);
   useEffect(() => {
@@ -156,15 +168,23 @@ export function SaveBecame({ id, profileId, locale, onOpen, follow = false, asks
     return () => controller.abort();
   }, [id, profileId]);
   const who = whoElse?.id === id ? whoElse.people : [];
-  if (!read || (!read.link && !read.thought && !read.close.length && !who.length && !(follow && asks && read.ask))) return null;
+  if (!read || (!drawing && !drawn.making && !read.link && !read.thought && !read.close.length && !who.length && !(follow && asks && read.ask))) return null;
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const { link } = read;
   /* On an opened save an earlier one with nothing said about it is one of the close ones. */
-  const alone = !follow && link && !link.why ? link : null;
-  const close = follow ? [] : alone ? [alone.save, ...read.close] : read.close;
+  const alone = !follow && link && (!link.why || drawing) ? link : null;
+  const inIt = new Set(drawing?.from.map(row => row.id));
+  /* Under the drawing, and only once it is settled whether there is one: nothing moves. */
+  const close = follow || drawn.coming ? [] : (alone ? [alone.save, ...read.close] : read.close).filter(row => !inIt.has(row.id));
   return (
     <section className="waka-became" aria-label={say('worldNoteBecame')}>
-      {read.thought ? <p className="waka-back-reading-line" data-line lang={textLang(read.thought)}>{read.thought}</p> : null}
+      {drawing ? <ThoughtDrawing key={id} spec={drawing.spec} from={drawing.from} sentence={drawing.sentence} question={drawing.question} first={drawing.first}
+        onSeen={() => { void markDrawingSeen(id).catch(() => { /* it draws itself once more, nothing worse */ }); }}
+        onOpen={onOpen ? from => (from.kind === 'inspiration' ? onOpen(from.id) : pictures?.open?.(from)) : undefined}
+        onAsk={onOpen && pictures?.ask ? () => pictures.ask!(drawing.sentence, drawing.question) : undefined} />
+        : read.thought ? <p className="waka-back-reading-line" data-line lang={textLang(read.thought)}>{read.thought}</p> : null}
+      {/* Nothing of WAKA's to stand in its place meanwhile: its lights, as wherever it is looking. */}
+      {drawn.making && !read.thought && !(link && !alone) ? <span className="waka-saved-looking" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span><span className="sr-only">{say('worldBubbleLooking')}</span></span> : null}
       {link && !alone ? <Linked of={id} link={link} profileId={profileId} locale={locale} onOpen={onOpen} still={!follow && !onOpen} /> : null}
       {close.length ? (
         <div className="waka-became-part">
@@ -179,7 +199,7 @@ export function SaveBecame({ id, profileId, locale, onOpen, follow = false, asks
           </ul>
         </div>
       ) : null}
-      <WhoElse people={who} locale={locale} />
+      {drawn.coming ? null : <WhoElse people={who} locale={locale} />}
       {follow && asks && read.ask ? <Question key={id} id={id} profileId={profileId} locale={locale} ask={read.ask} /> : null}
     </section>
   );
