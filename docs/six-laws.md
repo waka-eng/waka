@@ -952,6 +952,17 @@ failure is still words. **A bar never holds a sentence it has to cut.**
 Where else: a trouble said in the bar can still be longer than a phone's
 slot; the bar's tools do not yet give way to it.
 
+2026-12-28, the second look (SHARE-01), *"simple design is best design…
+apple style"*. A principle's share sheet offered four long words ("어둡게 ·
+정사각형", …) that broke over two lines at 390, over a checkbox, over the
+line "카드에만 적용돼요." The ground and the shape are two choices now, two
+short words each, all on one line, the chosen ones in full ink; the fine
+print is gone, because the field that edits the words is named "Card
+wording". **A word names one choice, not a combination of two.** REPLACED:
+the four combined words (2026-12-27) and the four swatches (2026-10-15).
+Held by `principle-share.test.tsx`. Where else: Edit and Customize on that
+sheet are still two folds for one act.
+
 ## Law 5 — The product is one material, and every surface wears it
 
 > *"Speech bubble doesn't match the grainy texture of the character and the product"*

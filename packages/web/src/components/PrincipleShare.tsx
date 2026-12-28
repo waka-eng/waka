@@ -161,7 +161,6 @@ export function PrincipleShare({scope,id,name,locale,onClose,onChoose}:{scope:Pr
           <ShareLooks appearance={draft.value.appearance} format={draft.value.format} disabled={busy} locale={locale}
             onChange={look=>update({...draft.value,...look})}/>
           <label className="jar-share-name"><input type="checkbox" checked={draft.value.showName} disabled={busy||!name} onChange={event=>update({...draft.value,showName:event.target.checked})}/>{say('worldShareName')}{name?` · ${name}`:''}</label>
-          <p className="jar-review-context">{say('worldShareSeparate')}</p>
           {!change?<details className="jar-share-word-editor" open={editingWords} onToggle={event=>setEditingWords(event.currentTarget.open)}>
             <summary>{say('worldPrincipleEdit')}</summary>
             {draft.value.entries.map((entry,index)=><div className="jar-share-wording" key={entry.principleId}>

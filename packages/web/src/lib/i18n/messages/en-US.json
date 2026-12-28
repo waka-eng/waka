@@ -652,7 +652,6 @@
   "worldShareProof": "{principles, plural, one {This is what stayed.} other {These are what stayed.}}",
   "worldShareRemove": "Remove from card",
   "worldShareRenderFailed": "Couldn’t make the image.",
-  "worldShareSeparate": "Changes the card only.",
   "worldShareRendering": "Updating the preview…",
   "worldShareSheet": "Share image",
   "worldShareSheetClosed": "Share sheet closed.",
