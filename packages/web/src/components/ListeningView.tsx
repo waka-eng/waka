@@ -152,7 +152,7 @@ export function ListeningView(props: {
   };
 
   return (
-    <div ref={root} className={held ? 'waka-listening waka-listening--held' : 'waka-listening'} role="group" aria-label={say('worldListening')}
+    <div ref={root} className={held ? 'waka-listening waka-listening--held' : 'waka-listening'} role="group" aria-label={say('worldListening')} data-quiet={words.trim() ? undefined : ''}
       /* ESCAPE IS DONE (nav system R3), and it stops here: it must not reach
          the page under the view and close the note mid-dictation. */
       onKeyDown={event => {

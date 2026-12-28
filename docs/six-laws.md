@@ -3070,6 +3070,10 @@ and a laptop (laws 2, 5 and 12). Each ruling, what it replaces, what holds it:
 
 Where else: with a long archive, the word Trash is at the end of all of it.
 
+The same day, two small ones: "그 메모는 이제 없어요." has its own space above the
+first row, and a microphone nobody has spoken into shows its light in the middle
+of the page instead of at its top edge (law 5).
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

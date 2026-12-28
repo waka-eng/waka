@@ -7162,6 +7162,9 @@ body .jar-seek.jar-inspiration-composer, body .jar-seek.jar-inspiration-composer
   0%, 100% { opacity: 0.55; transform: scale(0.92); }
   50% { opacity: 1; transform: scale(1.06); }
 }
+/* Nothing said yet: the light is the page, in its middle, and steps up when words come. */
+.waka-listening[data-quiet] { grid-template-rows: minmax(0, 1fr) 0 auto; }
+.waka-listening[data-quiet] > .waka-listening-page { padding: 0; }
 .waka-listening-label { margin: 0; color: var(--muted); font-size: var(--t-ui); letter-spacing: 0.02em; }
 /* THE PAGE. The product's reading measure (640px) centred on a desktop, the
    16px gutter on a phone; 20px at 1.5 on a phone, a touch larger on a wide
