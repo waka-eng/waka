@@ -37,10 +37,10 @@ it('can deliver a quick current reply at the optional half-second check',async()
   arrives=350;await mount();await tick(550);
   expect(watch.state?.phase).toBe('ready');expect(starts).toEqual([0,500]);expect(fetchConversation).toHaveBeenCalledOnce();
 });
-it('keeps regular check times and the old pending watch length, with one bounded read between each of the first ten',async()=>{
+it('watches as long and reads as often in all as before, twice a second for the first ten seconds and slowly in the last half minute',async()=>{
   await mount();await tick(60_000);
-  expect(starts).toEqual([0,...Array.from({length:20},(_,n)=>(n+1)*500),...Array.from({length:24},(_,n)=>12_000+n*2000)]);
-  expect(starts).toHaveLength(45);expect(starts.at(-1)).toBe(58_000);expect(watch.waiting).toBe(true);
+  expect(starts).toEqual([0,...Array.from({length:20},(_,n)=>(n+1)*500),...Array.from({length:10},(_,n)=>12_000+n*2000),...Array.from({length:5},(_,n)=>36_000+n*6000)]);
+  expect(starts).toHaveLength(36);expect(starts.at(-1)).toBe(60_000);expect(watch.waiting).toBe(true);
 });
 it('subtracts time used by the optional check instead of delaying the regular one',async()=>{
   rtt=[20,125,20];await mount();await tick(1100);
@@ -55,7 +55,7 @@ it('cancels a stalled optional probe at the original regular check, without trea
 });
 it('stops an alternating failure/pending watch at the total read bound',async()=>{
   let n=0;vi.mocked(fetchConversationReply).mockImplementation(async()=>{starts.push(performance.now());if(++n%2===0)throw new Error('Synthetic network failure');return {...pending};});
-  await mount();await tick(120_000);expect(starts).toHaveLength(45);expect(watch.waiting||watch.stopped).toBe(true);
+  await mount();await tick(120_000);expect(starts).toHaveLength(36);expect(watch.waiting||watch.stopped).toBe(true);
 });
 it('does not wait for an optional status transport that ignores abort, or deliver its late result',async()=>{
   let resolveLate!:(value:ConversationReplyState)=>void;let optionalSignal:AbortSignal|undefined;

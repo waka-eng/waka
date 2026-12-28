@@ -11,9 +11,13 @@ const MAX_OLDER_MS=60_000;
 const MAX_FAILED_READS=2;
 /** While a person is most likely watching: a check halfway through each second. */
 const EARLY_READS=10;
-/** The 35 regular pending observations plus the optional early reads.
-    Failed/older observations also consume this finite per-watch budget. */
-const MAX_STATUS_READS=35+EARLY_READS;
+/** Every read of one watch, early ones included. The same number as before the
+    early reads (2026-12-28): they are paid for by the last half minute, when
+    few are still looking. Failed/older observations also consume it. */
+const MAX_STATUS_READS=36;
+const REGULAR_READS=MAX_STATUS_READS-EARLY_READS;
+/** To the next regular read: each second for ten, every other second to half a minute, then every six. */
+const nextRead=(polls:number)=>polls<=10?1000:polls<=20?2000:6000;
 /** A status read slower than this leaves no room for one more before the next. */
 const QUICK_READ_MS=450;
 
@@ -79,15 +83,15 @@ export function useConversationReply(profileId:string,id:string|null,enabled:boo
         setStored(next);setError(false);failures=0;clientErrors=0;
         older=0;olderSince.current=null;setBehind(false);
         if(['pending','running'].includes(next.phase)){
-          /* Keep every regular 1s/2s check and the old pending watch length.
+          /* The pending watch is a minute long, as it was, in as many reads.
              A half-second check between the first ten shows a written reply
              up to half a second sooner. It was one check, and only when a read
              took under 250ms, which a read from Korea seldom does. Still
              skipped when the last read was slow: no contention is added to an
              already slow read path. */
           if(early){regular();}
-          else if(++polls<35&&reads<MAX_STATUS_READS){
-            const delay=polls<=10?1000:2000;regularAt=performance.now()+delay;
+          else if(++polls<REGULAR_READS&&reads<MAX_STATUS_READS){
+            const delay=nextRead(polls);regularAt=performance.now()+delay;
             const earlyCheck=polls<=EARLY_READS&&performance.now()-started<=QUICK_READ_MS;
             timer=window.setTimeout(()=>void read(earlyCheck),earlyCheck?500:delay);
           }else setWaiting(true);
