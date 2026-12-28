@@ -255,6 +255,9 @@ it('the report sets the two orders side by side from what came later, without a 
   await past(me, 'question', 'true', 8); await past(me, 'hypothesis', 'not_true', 8);
   await refresh(me); await refresh(other);
   await createFeedbackForProfile(t.db as never, { profileId: me.profileId, targetType: 'top_of_mind_entry', targetId: (await served(me))[0]!.id, value: 'not_true' });
+  /* The reading just written is numbered 1 like the first of the past: both are read. */
+  expect((await t.sql`SELECT count(*)::int AS n FROM top_of_minds WHERE profile_id=${me.profileId} AND version=1`)[0]!.n).toBe(2);
+  expect(await loadPastHomeLines(t.db as never, me.profileId, new Date(Date.now() + 1000))).toHaveLength(17);
   const report = await readLandingReport(t.db as never, new Date(Date.now() + 1000));
   expect(report).toMatchObject({ choices: 2, oneLine: 0, noOutcome: 1, comparison: { agreed: { lines: 0 }, differed: { lines: 1, landed: 0, nos: 1 }, mayTurnOn: false } });
 });

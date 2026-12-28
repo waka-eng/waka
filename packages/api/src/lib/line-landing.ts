@@ -161,14 +161,15 @@ export interface PastHomeLine extends PastLine {
 export async function loadPastHomeLines(db: Reader, profileId: string, now: Date, windowDays = LANDING_WINDOW_DAYS): Promise<PastHomeLine[]> {
   const since = new Date(now.getTime() - windowDays * MS_PER_DAY);
   /* The line each reading led with. A line dismissed later still led; one
-     carried along already dismissed never did. */
-  const leads = await db.selectDistinctOn([topOfMinds.version], { version: topOfMinds.version, at: topOfMinds.createdAt, entryId: topOfMindEntries.id,
+     carried along already dismissed never did. By the reading and not its
+     number: the numbers begin again when no reading stood before. */
+  const leads = await db.selectDistinctOn([topOfMinds.createdAt, topOfMinds.id], { at: topOfMinds.createdAt, entryId: topOfMindEntries.id,
     type: topOfMindEntries.type, body: topOfMindEntries.body, dismissedAt: topOfMindEntries.dismissedAt,
     lockedAt: topOfMindEntries.lockedAt, pinnedAt: topOfMindEntries.pinnedAt })
     .from(topOfMindEntries).innerJoin(topOfMinds, eq(topOfMinds.id, topOfMindEntries.topOfMindId))
     .where(and(eq(topOfMinds.profileId, profileId), gte(topOfMinds.createdAt, since),
       or(isNull(topOfMindEntries.dismissedAt), sql`${topOfMindEntries.dismissedAt} > ${topOfMinds.createdAt}`)))
-    .orderBy(desc(topOfMinds.version), sql`${topOfMindEntries.pinnedAt} IS NULL`, asc(topOfMindEntries.sortOrder), asc(topOfMindEntries.id))
+    .orderBy(desc(topOfMinds.createdAt), desc(topOfMinds.id), sql`${topOfMindEntries.pinnedAt} IS NULL`, asc(topOfMindEntries.sortOrder), asc(topOfMindEntries.id))
     .limit(LANDING_HISTORY_READINGS);
   if (!leads.length) return [];
   const bodies = [...new Set(leads.map(row => row.body))];
