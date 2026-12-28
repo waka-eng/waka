@@ -14,7 +14,8 @@ import { approveReadingReview } from '../../test/helpers/top-of-mind-review.js';
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 import { buildTopOfMindSynthesisRequest } from '../queue/gemini.js';
 import { createFeedbackForProfile } from '../routes/feedback.js';
-import { updateLiveEntry } from '../routes/top-of-mind.js';
+import { getLiveTopOfMind, updateLiveEntry } from '../routes/top-of-mind.js';
+import { readConversationReadings } from './conversation-readings.js';
 import { getDb } from './db.js';
 import type { ModelProvider, TopOfMindJudgeInput, TopOfMindJudgeResult, TopOfMindSynthesisInput, TopOfMindSynthesisResult } from './model-provider.js';
 import { loadPersonAnswers, ANSWER_WINDOW_DAYS } from './person-answers.js';
@@ -263,6 +264,85 @@ it('2c. a lead they answered is never held as it is: with no new pair the writer
     expect(promptOf(answered.synthesizeTopOfMind.mock.calls[0]![0])).toContain('they answered: closer: it is what nobody says, not the grading');
     expect(assessment(info).leadPair).toMatchObject({ status: 'none_answered_wrote_as_before', held: false });
     expect((await liveLead(me))!.body).toBe('Nobody says it out loud at dinner, and the rubric says it twenty-eight times.');
+  });
+});
+
+const CLOSER = 'closer: it is what nobody says, not the grading';
+const FROM_BOTH = 'Nobody says it out loud at dinner, and the rubric says it twenty-eight times.';
+/** They read the line and said what is closer, after it was written. */
+const corrected = async (me: Person) => {
+  await refresh(me, recordedProvider(me, fitting(me)));
+  // The version keeps when it read its material by the database's clock; the story's clock is `now`.
+  await t.sql`UPDATE top_of_minds SET material_as_of=${now.toISOString()} WHERE profile_id=${me.profileId}`;
+  const lead = (await liveLead(me))!;
+  await verdict(me, lead.id as string, 'partly', CLOSER, new Date(now.getTime() + 60_000));
+  return lead;
+};
+const naming = (me: Person, lead: (input: TopOfMindSynthesisInput) => string) => {
+  const provider = recordedProvider(me, lead), write = provider.synthesizeTopOfMind.getMockImplementation()!;
+  provider.synthesizeTopOfMind.mockImplementation(async input => ({ ...await write(input), leadSaveIds: [me.saves.rubric!, me.saves.home!] }));
+  return provider;
+};
+
+it('6. what they put right is written again from the same saves, once, in the same number of calls', async () => {
+  const me = await teacher();
+  await quiet(async info => {
+    await corrected(me);
+    const calls = assessment(info).modelCalls;
+    const again = naming(me, () => FROM_BOTH);
+    await refresh(me, again, new Date(now.getTime() + 120_000));
+    expect(assessment(info).leadPair).toMatchObject({ status: 'chosen', back: true, saveIds: [me.saves.rubric, me.saves.home] });
+    const text = promptOf(again.synthesizeTopOfMind.mock.calls[0]![0]);
+    expect(text).toContain('THE SAVES TO GO BACK TO');
+    expect(text).not.toContain('ONE PAIR TO TRY');
+    expect(text).toContain(`they answered: ${CLOSER}`);
+    expect(assessment(info).modelCalls).toEqual(calls);
+    expect(await liveLead(me)).toMatchObject({ body: FROM_BOTH, ground_save_ids: [me.saves.rubric, me.saves.home] });
+    // ONCE: the next writing is about whatever is next.
+    const next = recordedProvider(me, fitting(me));
+    await refresh(me, next, new Date(now.getTime() + 2 * DAY));
+    expect(promptOf(lastWrite(next))).not.toContain('THE SAVES TO GO BACK TO');
+  });
+});
+
+it('7. a line about other saves, their own words handed back, and the line they put right are each refused, and none of it is run again', async () => {
+  for (const [bad, why] of [[HOME_AGAIN, 'checks_refused_line'], [HOME_LEAD, 'checks_refused_line'], ['It is what nobody says, not the grading.', 'checks_their_words']] as const) {
+    const me = await teacher();
+    await quiet(async info => {
+      await corrected(me);
+      const provider = naming(me, () => bad);
+      expect(await refresh(me, provider, new Date(now.getTime() + 120_000)), bad).toMatchObject({ reason: 'no_change' });
+      expect(assessment(info).rejected[why], bad).toBeGreaterThan(0);
+      expect(assessment(info).modelCalls.total).toBeLessThanOrEqual(TOP_OF_MIND_MAX_MODEL_CALLS);
+      // Heard: home is given their words for the line, and nobody else is shown the line.
+      const read = await getLiveTopOfMind(t.db as never, { profileId: me.profileId });
+      expect(read!.entries[0]).toMatchObject({ body: HOME_LEAD, closer: CLOSER });
+      expect((await readConversationReadings(t.db as never, me.profileId, 'what is on my mind')).map(row => row.text)).not.toContain(HOME_LEAD);
+      // And the turn was spent: the next writing goes on to something else.
+      const next = recordedProvider(me, fitting(me));
+      await refresh(me, next, new Date(now.getTime() + 2 * DAY));
+      expect(promptOf(lastWrite(next))).not.toContain('THE SAVES TO GO BACK TO');
+    });
+  }
+  const me = await teacher();
+  await quiet(async () => {
+    await corrected(me);
+    const elsewhere = recordedProvider(me, () => RUN_LEAD), write = elsewhere.synthesizeTopOfMind.getMockImplementation()!;
+    elsewhere.synthesizeTopOfMind.mockImplementation(async input => ({ ...await write(input), leadSaveIds: [me.saves.rubric!, me.saves.run1!] }));
+    expect(await refresh(me, elsewhere, new Date(now.getTime() + 120_000))).toMatchObject({ reason: 'no_change' });
+  });
+});
+
+it('8. their words stand only while the correction is their last answer, and only on their own reading', async () => {
+  const me = await teacher(), other = await teacher();
+  await quiet(async () => {
+    const lead = await corrected(me);
+    await refresh(other, recordedProvider(other, fitting(other)));
+    const closer = async (who: Person) => (await getLiveTopOfMind(t.db as never, { profileId: who.profileId }))!.entries[0]!.closer;
+    expect(await closer(me)).toBe(CLOSER);
+    expect(await closer(other), 'the same sentence on another reading').toBeUndefined();
+    await verdict(me, lead.id as string, 'true', undefined, new Date(now.getTime() + 90_000));
+    expect(await closer(me)).toBeUndefined();
   });
 });
 

@@ -105,6 +105,18 @@ it('says the old line until the bar begins and nowhere after, and keeps it store
   expect((await readConversationReadings(t.db as never, who.profileId, '', [id]))[0]?.text).toBe(OLD);
 });
 
+it('says a line they put right to nobody else, and gives home their words for it', async () => {
+  bar.since = new Date(Date.now() + HOUR);
+  const who = await person(), id = await reading(who, NEW, ago(2));
+  const elsewhere = async () => ({ page: (await publicPage(who)).includes(NEW), chat: (await readConversationReadings(t.db as never, who.profileId, 'A choice.')).some(row => row.text === NEW),
+    ahead: (await liveLinesHome(t.db as never, who.profileId, 3)).some(row => row.text === NEW) });
+  expect(await elsewhere()).toEqual({ page: true, chat: true, ahead: true });
+  await createFeedbackForProfile(t.db as never, { profileId: who.profileId, targetType: 'top_of_mind_entry', targetId: id, value: 'partly', correctionText: 'The garden is the part I choose.' } as never);
+  expect(await elsewhere()).toEqual({ page: false, chat: false, ahead: false });
+  const sent = await (await app(who.session()).request('/top-of-mind')).json() as any;
+  expect(sent.topOfMind.entries).toMatchObject([{ body: NEW, closer: 'The garden is the part I choose.' }]);
+});
+
 it('does not say a line that points at what it never named, whenever it was written', async () => {
   const who = await person(); await reading(who, '코딩 스터디보다 여기 그 방을 여는 게 먼저일지도 몰라요.', new Date());
   expect((await home(who.session())).lines).toEqual([]);

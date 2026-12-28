@@ -2,6 +2,7 @@ import {and,asc,desc,eq,inArray,isNull,ne,sql} from 'drizzle-orm';
 import {topOfMindEntries,topOfMinds} from '../db/index.js';
 import type {getDb} from './db.js';
 import {hiddenLiveLines} from './hidden-lines.js';
+import {theirWordsFor} from './person-answers.js';
 import {together} from './together.js';
 import {personalEntryReadable,personalEntrySupportCurrent} from './personal-output.js';
 
@@ -29,7 +30,9 @@ export async function readConversationReadings(db:Reader,profileId:string,questi
      still read above: a chat already begun on it keeps the words it began with. */
   const [hiddenLines,standing]=await together(()=>hiddenLiveLines(db,profileId),()=>selection().where(and(visible,eq(topOfMinds.status,'live'))).orderBy(asc(topOfMindEntries.sortOrder),asc(topOfMindEntries.id)));
   const hidden=new Set(hiddenLines.map(line=>line.id));
-  const live=standing.filter(row=>!hidden.has(row.id)).slice(0,comparing?CONVERSATION_READING_LIMITS.comparisonLive:CONVERSATION_READING_LIMITS.live);
+  /* Nor a line they put right: chat does not begin from a sentence they corrected. */
+  const theirs=await theirWordsFor(db,profileId,standing.filter(row=>!row.locked).map(row=>({body:row.text})));
+  const live=standing.filter(row=>!hidden.has(row.id)&&(row.locked||!theirs.has(row.text))).slice(0,comparing?CONVERSATION_READING_LIMITS.comparisonLive:CONVERSATION_READING_LIMITS.live);
   if(!comparing)return map(live);
   const prior=db.select({id:topOfMinds.id}).from(topOfMinds)
     .where(and(eq(topOfMinds.profileId,profileId),eq(topOfMinds.status,'superseded'),ne(topOfMinds.reason,'no_change')))

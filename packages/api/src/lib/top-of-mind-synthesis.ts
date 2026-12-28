@@ -36,7 +36,7 @@ import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { readGenerationRevision, assertGenerationRevision } from "./generation-revision.js";
 import { personalEntryReadable, personalSignalReadable, projectPersonalEntries } from "./personal-output.js";
 import { feedbackWordingCurrent } from './feedback-revisions.js';
-import { acceptedLeadHold, answerLineKey, loadPersonAnswers, paraphrasesRefusedLine, ANSWER_LINE_CHARS, ANSWER_PROMPT_LINES, NO_ANSWERS, SELECTION_REFUSED_LINE_MULTIPLIER, type AcceptedLeadHold, type PersonAnswers } from './person-answers.js';
+import { acceptedLeadHold, answerLineKey, loadPersonAnswers, onlySaysTheirWords, paraphrasesRefusedLine, ANSWER_LINE_CHARS, ANSWER_PROMPT_LINES, NO_ANSWERS, SELECTION_REFUSED_LINE_MULTIPLIER, type AcceptedLeadHold, type PersonAnswers } from './person-answers.js';
 import { assertSignalSupportSettled, loadSignalStatementRevisions } from './signal-support-state.js';
 import { BackgroundJobHeldError } from './background-job-hold.js';
 
@@ -58,6 +58,7 @@ import { readableEmbeddingSpace } from './embedding-provider.js';
 import { loadSignalVectors } from './signal-vectors.js';
 import { hiddenLiveLines } from './hidden-lines.js';
 import { beforeLineBar, leavesForeignWord, lineBarFeedback, lineBarIssue, pointsAtNothing } from './line-bar.js';
+import { loadGroundSaves } from './ground-saves.js';
 import { chooseCollision, leadCarriesEachSave, loadCollisionVectors, loadRecentLeads, COLLISION_HOLD_MAX_DAYS, COLLISION_RECENT_LEADS, COLLISION_SAVE_CHARS,
   type CollisionChoice, type RecentLead } from './lead-collision.js';
 import { centerOnPoolMean, rerankForDistinctness, type PreparedVectors } from './meaning-distinctness.js';
@@ -1417,7 +1418,7 @@ async function writeVersion(
  */
 async function findLeadCollision(db: WakaTx, profileId: string, selection: SelectionOutcome, quality: TopOfMindQualityContext,
   policy: EmbeddingIndexPolicy | undefined, readVectors: typeof loadCollisionVectors,
-  refusedSaveIds: ReadonlySet<string> = new Set()): Promise<{ choice: CollisionChoice; recent: RecentLead[] }> {
+  refusedSaveIds: ReadonlySet<string> = new Set(), goBack: PersonAnswers['goBack'] = null): Promise<{ choice: CollisionChoice; recent: RecentLead[] }> {
   const covered = new Map<string, string[]>();
   for (const row of selection.signals) {
     if (selection.contested.get(row.id)?.length) continue;
@@ -1430,10 +1431,13 @@ async function findLeadCollision(db: WakaTx, profileId: string, selection: Selec
   try {
     return await db.transaction(async savepoint => {
       const tx = savepoint as unknown as WakaTx;
+      /* A line that kept no saves of its own goes back to the ones home showed under it. */
+      const goBackTo = !goBack || goBack.saveIds.length >= 2 ? goBack?.saveIds ?? []
+        : ((await loadGroundSaves(tx, profileId, [{ id: 'corrected', signalIds: [...goBack.signalIds], storedSaveIds: null }])).get('corrected') ?? []).map(row => row.inspirationId);
       const [vectors, recent] = await Promise.all([readVectors(tx, profileId, policy, [...covered.keys()]), loadRecentLeads(tx, profileId)]);
       const choice = chooseCollision([...covered].map(([id, signalIds]) => ({ id, signalIds, savedAt: quality.materials!.get(id)!.createdAt,
         vector: vectors.get(id) ?? null, texts: quality.sourceTexts.get(id) ?? [],
-        fingerprint: readingSourceFingerprint(quality.sourceTexts.get(id) ?? []) })), recent.map(lead => lead.groundSaveIds), refusedSaveIds);
+        fingerprint: readingSourceFingerprint(quality.sourceTexts.get(id) ?? []) })), recent.map(lead => lead.groundSaveIds), refusedSaveIds, goBackTo);
       return { choice, recent };
     });
   } catch (error) {
@@ -1615,7 +1619,9 @@ export async function refreshTopOfMindForProfile(
        material. Never on the maintain path: nothing new arrived, so there
        is no new lead to choose for. */
     const collision = deps.collision !== false && !maintain
-      ? await findLeadCollision(tx, input.profileId, selection, quality, revision.embeddingPolicy, deps.collisionVectors ?? loadCollisionVectors, answers.refusedSaveIds) : null;
+      ? await findLeadCollision(tx, input.profileId, selection, quality, revision.embeddingPolicy, deps.collisionVectors ?? loadCollisionVectors, answers.refusedSaveIds,
+        /* ONCE: a correction newer than the last version. That version is written even when nothing good came of it. */
+        answers.goBack && since !== null && answers.goBack.at > since ? answers.goBack : null) : null;
     /* SAYING YES TO THE LEAD HOLDS IT (person-answers.ts). Which of the
        saves the standing lead was written from still stand: read here, in
        the snapshot, so the hold and the pair see one moment. */
@@ -1745,7 +1751,10 @@ export async function refreshTopOfMindForProfile(
   const publishedKey = (entry: { type: string; body: string; belief?: string | null; prompt?: string | null }) =>
     JSON.stringify([entry.type, entry.body, entry.belief ?? null, entry.prompt ?? null]);
   const publishedWording = new Set((liveBefore?.entries ?? []).filter(entry => !isHumanTouched(entry)).map(publishedKey));
-  const refusedKeys = new Set(answers.refused.map(answerLineKey));
+  /* A line they put right is not said again either, as it was or nearly so. */
+  const answeredNo = [...answers.refused, ...answers.corrections.map(pair => pair.before)];
+  const theirWords = answers.corrections.map(pair => pair.after);
+  const refusedKeys = new Set(answeredNo.map(answerLineKey));
   /** The person's last leads (`COLLISION_RECENT_LEADS`), as wordings. */
   const saidBefore = new Set((collision?.recent ?? []).map(lead => answerLineKey(lead.body)));
   const contested = new Map(selected.map(signal=>[signal.id,signal.contestedWithIds??[]]));
@@ -1816,8 +1825,11 @@ export async function refreshTopOfMindForProfile(
          refused for a near-paraphrase; a line already published is refused
          only when it IS the refused line, so this gate, like the voice
          gates, never empties a standing reading over a resemblance. */
-      if (publishedWording.has(publishedKey(entry)) ? refusedKeys.has(answerLineKey(entry.body)) : paraphrasesRefusedLine(entry.body, answers.refused)) {
+      if (publishedWording.has(publishedKey(entry)) ? refusedKeys.has(answerLineKey(entry.body)) : paraphrasesRefusedLine(entry.body, answeredNo)) {
         note('refused_line'); report?.('checks', 'refused_line', { entryIndex }); return false;
+      }
+      if (!publishedWording.has(publishedKey(entry)) && onlySaysTheirWords(entry.body, theirWords)) {
+        note('their_words'); report?.('checks', 'their_words', { entryIndex }); return false;
       }
       /* ALREADY SAID (the whole journey's walk, 2026-12-26). One of the
          person's last leads, word for word: not refused, just said before.
@@ -1883,8 +1895,10 @@ export async function refreshTopOfMindForProfile(
       const saveIds = [...new Set(result.leadSaveIds)].filter(id => (readerSaveIds.has(id) || chosenPair?.saveIds.includes(id)) && covering(id));
       const signalIds = [...new Set(saveIds.map(id => covering(id)!))];
       for (const entry of result.entries) if (!keptWording(entry)) barred.add(entry.body);
-      chosenGrounds.set(lead.body, saveIds.length >= 2 ? { saveIds, signalIds } : null);
-      return saveIds.length < 2 ? result : { ...result, entries: result.entries.map((entry, index) => index === at ? { ...entry, citedSignalIds: signalIds } : entry) };
+      /* Going back to the saves of a line they put right, the lead is written from those and no others. */
+      const fits = saveIds.length >= 2 && (!chosenPair?.back || (saveIds.length === chosenPair.saveIds.length && chosenPair.saveIds.every(id => saveIds.includes(id))));
+      chosenGrounds.set(lead.body, fits ? { saveIds, signalIds } : null);
+      return !fits ? result : { ...result, entries: result.entries.map((entry, index) => index === at ? { ...entry, citedSignalIds: signalIds } : entry) };
     }
     if (!chosenPair) return result;
     const at = result.entries.findIndex(entry => !keptWording(entry));
@@ -1958,6 +1972,7 @@ export async function refreshTopOfMindForProfile(
       // One cited statement, as a label only.
       hint: selectedStatements.get(chosenPair.signalIds[0]!),
       alreadySaid,
+      ...(chosenPair.back ? { back: true as const } : {}),
     } } : {}),
     /* One block carries what was said and what they answered: the lines
        shown there are not repeated among the general verdicts. */
@@ -2099,6 +2114,10 @@ export async function refreshTopOfMindForProfile(
       generated = [];
     }
   }
+  /* Nothing good enough came of the saves under a line they put right. That is
+     an answer and not a fault, so it is not run again: a version is written,
+     and home crosses the line out and says their words (`theirWordsFor`). */
+  if (chosenPair?.back && generationFailure instanceof TopOfMindPublicationError) { generationFailure = null; generated = generated.filter(keptWording); modelSaidNoChange = true; }
   // Still nothing after the retry: the current reading stands unchanged.
   if (generationFailure === null && emptyReply) modelSaidNoChange = true;
   // A held lead the reviewer no longer finds supported is let go, like any standing line.

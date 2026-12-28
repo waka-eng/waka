@@ -286,7 +286,9 @@ export interface TopOfMindSynthesisInput {
    * are the person's last leads, never to be said again. Absent: the lead is
    * written as before.
    */
-  collision?: { saves: Array<{ id: string; material: string }>; signalIds: string[]; hint?: string; alreadySaid: string[] };
+  collision?: { saves: Array<{ id: string; material: string }>; signalIds: string[]; hint?: string; alreadySaid: string[];
+    /** They put right a line written from these: written from them again, once. */
+    back?: true };
   /** Harness only: the angle one candidate looks from first. */
   angle?: TopOfMindCandidateAngle;
   /**

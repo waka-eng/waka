@@ -64,6 +64,8 @@ export interface ApiTopOfMindEntry {
   id: string;
   type: ApiTopOfMindEntryType;
   body: string;
+  /** What the person last said is closer, about this line; absent from an older server. */
+  closer?: string;
   belief: string | null;
   prompt: string | null;
   locked: boolean;

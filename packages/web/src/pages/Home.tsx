@@ -1456,7 +1456,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      until it changes, and says so if it takes long. */
   const [notQuite, setNotQuite] = useState<null | { entryId: string; old: string; phase: 'asking' | 'thinking' | 'slow'; /** It did not go: the words, given back. */ unsent?: string }>(null);
   /** The same, of an early guess (`pollHunch`). */
-  const [hunchStep, setHunchStep] = useState<null | { phase: 'asking' | 'thinking'; old: string; unsent?: string }>(null);
+  const [hunchStep, setHunchStep] = useState<null | { phase: 'asking' | 'thinking'; old: string; unsent?: string; /** What they said is closer. */ closer?: string }>(null);
   /* THE LINES NEVER CHANGE UNDER YOUR EYES, AND A NEW ONE GLOWS ONCE (founder,
      2026-12-26, "a soft glow, once"; see `lib/held-lead.ts`). The whole
      reading is held, not its first line alone: the first line and the dots
@@ -2263,9 +2263,11 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const readingNow = topOfMind ? `${topOfMind.id}:${topOfMind.version}` : '';
   const answeredOn = useRef<{ reading: string; said: boolean } | null>(null);
   useEffect(() => {
-    const says = notQuite && notes?.some(row => row.body === notQuite.old);
+    const says = notQuite && notes?.some(row => (row.old ?? row.body) === notQuite.old);
     if (!notQuite || notQuite.phase === 'asking') { answeredOn.current = notQuite ? { reading: readingNow, said: Boolean(says) } : null; return; }
-    if (says || !notes?.length || answeredOn.current && !answeredOn.current.said && answeredOn.current.reading === readingNow) return;
+    /* Another version that still has the line: nothing closer came of it, so it stands crossed out over their words. */
+    const heard = says && answeredOn.current?.reading !== readingNow && notes?.some(row => row.old === notQuite.old);
+    if (says && !heard || !notes?.length || answeredOn.current && !answeredOn.current.said && answeredOn.current.reading === readingNow) return;
     notQuiteTimers.current.forEach(id => window.clearTimeout(id)); notQuiteTimers.current = []; setNotQuite(null);
   }, [notes, notQuite, readingNow]);
   /* ═══ A HUNCH FROM THE FIRST SAVES (insight goal, phase 3; canvas "A
@@ -2297,6 +2299,13 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     nextGuess.current = null;
     setHunch(was => was ? next : was);
   }, [guessBeingRead, hunchStep]);
+  /* No closer guess came: theirs stands where it was, and the guess stays crossed out. */
+  const heardGuess = useRef(() => {});
+  heardGuess.current = () => {
+    if (hunchStep?.phase !== 'thinking') return;
+    if (hunchStep.closer) setHunch(was => was && { ...was, body: hunchStep.closer!, old: hunchStep.old });
+    setHunchStep(null);
+  };
   const pollHunch = useCallback((notId: string | null, tries = 12) => {
     if (!hunchProfile) return;
     const run = ++hunchPolls.current;
@@ -2304,7 +2313,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
       if (run !== hunchPolls.current) return;
       /* No other guess came: it is not being rethought any more, and what
          stood behind it can be reached again. */
-      const again = () => { if (left > 1) window.setTimeout(() => ask(left - 1), 2_500); else if (run === hunchPolls.current) setHunchStep(was => was?.phase === 'thinking' ? null : was); };
+      const again = () => { if (left > 1) window.setTimeout(() => ask(left - 1), 2_500); else if (run === hunchPolls.current) heardGuess.current(); };
       /* "ASKED" IS SAID WITH THE ANSWER, NOT BEFORE IT (2026-12-26): said a
          tick earlier, the day one ask stood in the bubble for that tick and
          the guess then took its place. */
@@ -2356,7 +2365,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const sendHunchCorrection = useCallback((text: string) => {
     const current = hunchRef.current;
     if (!current || !hunchProfile) return;
-    setHunchStep({ phase: 'thinking', old: current.body });
+    setHunchStep({ phase: 'thinking', old: current.body, closer: text });
     void orStalled(answerHunch(current.id, { answer: 'not_quite', correction: text }, { profile: hunchProfile }))
       .then(() => pollHunch(current.id, 24))
       .catch(() => setHunchStep(was => was && { phase: 'asking', old: current.body, unsent: text }));
@@ -8814,18 +8823,21 @@ const RETRY_READ_LIMIT_MS = 20_000;
     ? { label: say(page.saves.length ? 'worldLineOpens' : page.ask ? 'worldLineMore' : 'worldLineWhole'), run: () => openLine(page) } : undefined;
   const entryLine = (entry: Entry): LineContent => {
     const chat = chatOnEntryNow(entry);
-    return { id: entry.id, line: entry.body, saves: inOrder(pageSaves(entry.groundSaves)),
-      ask: offline ? undefined : chat ? goOn(chat) : asksOrOffers(entry.body) ? { label: say('worldLineAnswer'), run: () => chatOnEntry(entry) } : askUnder(entry.body, nextAsks(entry), next => chatOnEntry(entry, next)),
+    /* THEIR WORDS WHERE THEY PUT IT RIGHT (first-week audit, 2026-12-28): the
+       next questions were written for the line they crossed out, so none is
+       offered, and their own words are changed by Edit, not by Not quite. */
+    return { id: entry.id, line: entry.body, old: entry.old, saves: inOrder(pageSaves(entry.groundSaves)),
+      ask: offline ? undefined : chat ? goOn(chat) : entry.old ? undefined : asksOrOffers(entry.body) ? { label: say('worldLineAnswer'), run: () => chatOnEntry(entry) } : askUnder(entry.body, nextAsks(entry), next => chatOnEntry(entry, next)),
       ...(storageScope && !offline ? {
         edit: { profileId: storageScope.profileId, onMutation: beginReadingMutation, onUpdated: () => verifyReadingRef.current(true) },
         acts: [
-          { icon: 'bubble' as const, label: say('worldReadingNotQuite'), run: backHomeTo(() => setNotQuite({ entryId: entry.id, old: entry.body, phase: 'asking' })) },
+          ...(entry.old ? [] : [{ icon: 'bubble' as const, label: say('worldReadingNotQuite'), run: backHomeTo(() => setNotQuite({ entryId: entry.id, old: entry.body, phase: 'asking' })) }]),
           { icon: 'share' as const, label: say('worldShare'), run: () => setThingShare({ kind: 'topOfMind', text: entry.body, proof: formatMessage(locale, 'worldShareOnMyMind', { date: dateStamp(Date.now(), locale) }) }) },
         ] } : {}) };
   };
-  const guessLine = (guess: ApiHunch): LineContent => ({ id: guess.id, line: guess.body, saves: inOrder(hunchGrounds),
-    ask: offline ? undefined : hunchChat ? goOn(hunchChat) : guessAsks(guess.body) ? { label: say('worldLineAnswer'), run: () => chatOnHunch(guess) } : askUnder(guess.body, guess.asks, next => chatOnHunch(guess, next)),
-    acts: offline ? [] : [{ icon: 'bubble', label: say('worldReadingNotQuite'), run: backHomeTo(() => setHunchStep({ phase: 'asking', old: guess.body })) }] });
+  const guessLine = (guess: ApiHunch): LineContent => ({ id: guess.id, line: guess.body, old: guess.old, saves: inOrder(hunchGrounds),
+    ask: offline || guess.old ? undefined : hunchChat ? goOn(hunchChat) : guessAsks(guess.body) ? { label: say('worldLineAnswer'), run: () => chatOnHunch(guess) } : askUnder(guess.body, guess.asks, next => chatOnHunch(guess, next)),
+    acts: offline || guess.old ? [] : [{ icon: 'bubble', label: say('worldReadingNotQuite'), run: backHomeTo(() => setHunchStep({ phase: 'asking', old: guess.body })) }] });
   /* ═══ A SENTENCE STILL ASKED, AND WHAT IT CAME FROM (founder, 2026-12-28) ═══
      "Is this you?" and a reading in a sitting: the bubble asks and is answered,
      and this is only what it stands on, so it asks nothing and has no acts. A
@@ -11174,7 +11186,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                               written from, the next question, Not quite, Edit and
                               Share are its page's (`entryLine`). */}
                           {asksOrOffers(lead.body) ? null : <span className="jar-char-bubble-of">{say('worldTopOfMind')}</span>}
-                          <ReadingBubbleText key={atWall.kind === 'agent' ? atWall.id : 'human'} text={lead.body} locale={locale}
+                          <ReadingBubbleText key={atWall.kind === 'agent' ? atWall.id : 'human'} text={lead.body} old={lead.old} locale={locale}
                             row={entryRow(lead)} page={pageRow(entryLine(lead))} onWhole={() => openLine(entryLine(lead))} />
                         </>
                       ) : agentSays ? (
@@ -11259,8 +11271,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                     (founder, 2026-12-27: "now two things to
                                     read"); the ⋯ at the foot shows them
                                     (2026-12-28). */}
-                                <ReadingBubbleText key="hunch" text={hunch.body} locale={locale}
-                                  row={guessAsks(hunch.body) && !offline ? { chat: true, disabled: talking, ...guessLine(hunch).ask! } : pageRow(guessLine(hunch))}
+                                <ReadingBubbleText key="hunch" text={hunch.body} old={hunch.old} locale={locale}
+                                  row={guessAsks(hunch.body) && !hunch.old && !offline ? { chat: true, disabled: talking, ...guessLine(hunch).ask! } : pageRow(guessLine(hunch))}
                                   page={pageRow(guessLine(hunch))} />
                               </>
                         ) : tentativeClaim ? (
@@ -11338,7 +11350,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           ) : null}
           {!(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && lineBehind ? (
             <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
-              <span className="jar-char-bubble-body"><ReadingBubbleText key={lineBehind.id} text={lineBehind.body} locale={locale} row={entryRow(lineBehind)} page={pageRow(entryLine(lineBehind))} /></span>
+              <span className="jar-char-bubble-body"><ReadingBubbleText key={lineBehind.id} text={lineBehind.body} old={lineBehind.old} locale={locale} row={entryRow(lineBehind)} page={pageRow(entryLine(lineBehind))} /></span>
             </div>
           ) : null}
           {!(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && companionPrompt === 'pair' && pairGame ? (

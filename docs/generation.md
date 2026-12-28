@@ -1572,7 +1572,7 @@ what it does now.
 
 | The answer | Where it is stored | What read it before | What reads it now |
 |---|---|---|---|
-| Top of mind, **Not quite** with what is closer (home sends `POST /api/feedback`, `value: partly`, `correctionText`) | `feedback` (`target_type = top_of_mind_entry`, `correction_text`, `target_revision`) | The writer only: one line among up to 20 mixed verdicts ("entry judged partly: … \| their words: …"), unlabelled as a correction, its text unbounded (up to 2,000 characters a row), and silently dropped once a signal the old line cited was reworded or retired. Selection and the lead pair: nothing. No gate. | The writer, as a before and after pair in the answers block (at most 3, each side 240 characters); selection and the pair, where a corrected line protects its signals and saves from a penalty; still dropped when the line's support is gone (a privacy rule, below). |
+| Top of mind, **Not quite** with what is closer (home sends `POST /api/feedback`, `value: partly`, `correctionText`) | `feedback` (`target_type = top_of_mind_entry`, `correction_text`, `target_revision`) | The writer only: one line among up to 20 mixed verdicts ("entry judged partly: … \| their words: …"), unlabelled as a correction, its text unbounded (up to 2,000 characters a row), and silently dropped once a signal the old line cited was reworded or retired. Selection and the lead pair: nothing. No gate. | The writer, as a before and after pair in the answers block (at most 3, each side 240 characters); selection and the pair, where a corrected line protects its signals and saves from a penalty; still dropped when the line's support is gone (a privacy rule, below). **The next writing goes back to the same saves, once** (item 6, below), and the line is never said again as it was: where nothing closer came, home shows it crossed out over their words. |
 | Top of mind, **judged not true** (`value: not_true`) | `feedback`, as above | The writer only, in the same general block, held to "must not come back in the same form" by instruction alone. | The writer ("said no" list); selection (×0.7 on the cited signals); the lead pair (×0.5 per save it was written from); the paraphrase gate. The line is rewritten at once. |
 | Top of mind, **dismiss** (`POST /api/top-of-mind/entries/:id/dismiss`) | `top_of_mind_entries.dismissed_at`, carried into every later version | Code only: the same words, character for character, could not be published again. The writer was never shown a dismissed line, so a paraphrase could return. Selection and the pair: nothing. | All four, as for not true. Dismissing the lead also asks for the next line at once; the dismissed line is kept on its row. Restoring the entry lifts all of it at the next refresh. |
 | Top of mind, **edit** (`PATCH /api/top-of-mind/entries/:id`) | The entry's `body` is replaced in place and locked; the earlier wording is not kept | The writer reproduces a locked entry verbatim. | Unchanged. It counts as accepted (its signals and saves are never penalised). There is no "before" to show, because none is stored. |
@@ -1669,6 +1669,23 @@ name is logged).
    `paraphrasesRefusedLine` calls a paraphrase of a refused row to that row
    before any judge call. The person's wording was, and stays, the one
    statement every reader uses.
+6. **A correction is written from again, once** (first-week audit,
+   2026-12-28). `chooseCollision` skipped every pair already used, so what
+   the person put right could not come back: the next line was about
+   something else. Now, when a correction is newer than the live version,
+   the saves under the corrected line (`goBack`: the stored pair, else the
+   ones home showed) are what the lead is written from, whatever the band,
+   the sitting rule or "already said" say. The writer is told they are the
+   saves to go back to and must name exactly those. Same calls, same
+   ceiling. The version that follows uses the turn up, whatever came of it.
+   Two gates hold it: a new line may not paraphrase a corrected one, as it
+   may not a refused one, and may not only hand back their own correction
+   (`onlySaysTheirWords`: at least 0.7 of the new line's concrete words are
+   in it). When nothing passes, a `no_change` version is written and the
+   job is not run again. `GET /api/top-of-mind` sends `closer` beside such
+   a line (`theirWordsFor`), and home says those words with the old line
+   crossed out. The public page, chat, stored questions and drawings leave
+   the old line out.
 
 **Spend.** No model call is added anywhere; the lead's calls are what they
 were (two drafts, one critique, one review, the one retry and its review,

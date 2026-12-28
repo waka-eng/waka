@@ -42,6 +42,7 @@ import { acquireTopOfMindArtifactLock } from "../lib/top-of-mind-family-lock.js"
 import { validationDetails } from "../lib/validation.js";
 import { together } from "../lib/together.js";
 import { hiddenLineIds } from "../lib/hidden-lines.js";
+import { theirWordsFor } from "../lib/person-answers.js";
 import { askForHiddenLineRewrite } from "../lib/hidden-line-rewrite.js";
 import { safeErrorDiagnostic } from "../lib/error-diagnostics.js";
 import { lineLandingAvailable, markHomeLine } from "../lib/line-landing.js";
@@ -108,6 +109,9 @@ export interface TopOfMindEntryView {
   id: string;
   type: TopOfMindEntryType;
   body: string;
+  /** What the person last said is closer, about this line. It is the truth
+      about them and the line above is not: say these words, not that one. */
+  closer?: string;
   belief: string | null;
   prompt: string | null;
   /** What the person might ask next under this line, written ahead (`chat_openings`). */
@@ -186,11 +190,12 @@ async function loadEntries(
   /* Asked of every line here at once, whether or not it ends up said: which
      still stand, which are hidden, and what a press on each opens. */
   const subjects = selected.map((row) => ({ kind: "top_of_mind_entry" as const, id: row.id, text: row.body }));
-  const [projected, hidden, openings, chats] = await together(
+  const [projected, hidden, openings, chats, theirs] = await together(
     () => projectPersonalEntries(db, profileId, selected, includeWithheld, true),
     () => includeWithheld ? new Set<string>() : hiddenLineIds(db, profileId, selected),
     () => readStandingOpenings(db, profileId, subjects.map((row) => openingSubjectHash(row.kind, row.id, row.text))),
-    () => standingChatFor(db, profileId, subjects));
+    () => standingChatFor(db, profileId, subjects),
+    () => theirWordsFor(db, profileId, selected));
   /* A line WAKA wrote under the old rule, or with an English word left in
      its Korean, is not said (`hidden-lines.ts`, founder 2026-12-28); the next
      reading replaces it. Nothing is deleted, and a line the person kept,
@@ -247,6 +252,7 @@ async function loadEntries(
     id: row.id,
     type: row.type,
     body: row.body,
+    ...(theirs.has(row.body) && !row.lockedAt && !row.pinnedAt ? { closer: theirs.get(row.body)! } : {}),
     belief: row.belief,
     prompt: row.prompt,
     locked: row.lockedAt !== null,

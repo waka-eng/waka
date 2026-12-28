@@ -229,7 +229,10 @@ export interface SignalDetail extends Signal {
 export interface Entry {
   id: string;
   type: ApiTopOfMindEntryType;
+  /** What home says: the line, or the person's own words where they put it right. */
   body: string;
+  /** The line WAKA wrote, crossed out, when `body` is what they said is closer. */
+  old?: string;
   belief: string | null;
   prompt: string | null;
   locked: boolean;
@@ -327,7 +330,8 @@ function toEntry(row: ApiTopOfMindEntry): Entry {
     supportChanged: row.supportChanged === true,
     id: row.id,
     type: row.type,
-    body: row.body,
+    body: row.closer?.trim() || row.body,
+    ...(row.closer?.trim() ? { old: row.body } : {}),
     belief: row.belief ?? null,
     prompt: row.prompt ?? null,
     locked: Boolean(row.locked),

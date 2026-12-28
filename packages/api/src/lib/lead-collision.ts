@@ -96,7 +96,9 @@ export interface CollisionSave {
 
 /** Ids, numbers and labels only: safe for the job trace. */
 export type CollisionChoice =
-  | { status: 'chosen'; saveIds: [string, string]; signalIds: string[]; similarity: number; daysApart: number; score: number; qualifying: number }
+  | { status: 'chosen'; saveIds: string[]; signalIds: string[]; similarity: number; daysApart: number; score: number; qualifying: number;
+    /** The saves under the line they just put right, not a pair code picked. */
+    back?: true }
   | { status: 'none'; reason: 'no_pair_in_band' | 'already_said'; measured: number; tooClose: number; tooFar: number; oneSitting: number; alreadySaid: number }
   | { status: 'unmeasured'; reason: 'no_vectors'; measured: number };
 
@@ -134,8 +136,20 @@ export function scoreCollision(input: { similarity: number; daysApart: number; s
  * from. The result depends only on its inputs.
  */
 export function chooseCollision(saves: readonly CollisionSave[], recentGrounds: ReadonlyArray<readonly string[]> = [],
-  refusedSaveIds: ReadonlySet<string> = new Set()): CollisionChoice {
+  refusedSaveIds: ReadonlySet<string> = new Set(), goBackTo: readonly string[] = []): CollisionChoice {
   const eligible = saves.filter(save => save.signalIds.length > 0 && save.texts.flatMap(readingWords).length > 0);
+  /* THEY PUT A LINE RIGHT, SO THE NEXT ONE IS WRITTEN FROM ITS SAVES
+     (first-week audit, 2026-12-28: they said what was closer, and seventeen
+     seconds later the line was about something else). "Already said" kept
+     the corrected pair out, though nothing true had been said of it yet. The
+     band and the sitting rule choose between unknown pairs; this one the
+     person has answered. All of its saves must still stand here. */
+  const back = [...new Set(goBackTo)].map(id => eligible.find(save => save.id === id));
+  if (back.length >= 2 && back.every(save => save !== undefined)) {
+    const [first, ...rest] = [...back].sort((a, b) => a.savedAt.getTime() - b.savedAt.getTime());
+    return { status: 'chosen', back: true, saveIds: back.map(save => save.id), signalIds: [...new Set(back.map(save => save.signalIds[0]!))],
+      similarity: 0, daysApart: Math.round((rest.at(-1)!.savedAt.getTime() - first!.savedAt.getTime()) / MS_PER_DAY), score: 1, qualifying: 1 };
+  }
   const measured = eligible.filter(save => save.vector !== null);
   if (measured.length < 2) return { status: 'unmeasured', reason: 'no_vectors', measured: measured.length };
   const used = new Set(recentGrounds.flat());

@@ -40,6 +40,8 @@ export interface LineContent {
   id: string;
   /** What WAKA said. */
   line: string;
+  /** What it said before they put it right. `line` is then their own words. */
+  old?: string;
   /** The inspirations it was said of, the earliest first. */
   saves: readonly GroundSaveCard[];
   /** The person's own next question, or going on with the chat that stands. */
@@ -104,7 +106,7 @@ export function LinePage({ content, arrives, locale, asking, gesture = null, onO
     </Fragment>)}
   </ul> : null;
   const stem = <i className="waka-line-stem" aria-hidden="true" />;
-  const said = content ? <p className="waka-line-said" lang={textLang(content.line)}>{content.line}</p> : null;
+  const said = content ? <>{content.old ? <del className="waka-line-old" lang={textLang(content.old)}>{content.old}</del> : null}<p className="waka-line-said" lang={textLang(content.line)}>{content.line}</p></> : null;
   return <div className="waka-page">
     <DialogSurface className="waka-over waka-over--line" motion="modal" modal={false} focusFirst={false} escapeLeavesAsModal={false}
       aria-label={content?.first ? content.line : say(saves.length ? 'worldFromYourSaves' : 'worldNowTitle')} data-way-out="line" data-first={content?.first ? '' : undefined} data-arrives={once ? '' : undefined} onClose={onBack}>

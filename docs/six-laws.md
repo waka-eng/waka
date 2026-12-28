@@ -2875,6 +2875,18 @@ its saves, a refused one included; it no longer can. What stood on it is not del
 own words stay and are marked, WAKA's sentence leaves view and comes back with a yes. Home's
 reading still only lowers it, on purpose. Held by `signal-refusal.db`.
 
+The same audit: **a correction was never answered.** They typed what was closer, and about
+seventeen seconds later the line was about something else; where no new line came, the one
+they had just put right was said again after a minute and a half. The writer had read their
+words since 2026-12-26, but the pair under the line was "already said", so the subject was
+closed at the moment they opened it. **The class: an answer that is read, and changes
+something other than what was answered.** The next writing now goes back to the same saves,
+once, in the same calls; it may not repeat the line, nor only hand their words back. When
+nothing better comes, nothing is said about it: their words stand where the line was, and
+the line stays crossed out, on home, on its page, and for an early guess. The public page
+and chat stop using the crossed line too. Held by `person-answers.db` and
+`reading-not-quite`.
+
 ---
 
 ## Law 11 — Under a statement about the person, the controls answer it; they never administer it

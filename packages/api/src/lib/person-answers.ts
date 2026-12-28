@@ -40,7 +40,9 @@
  * who says "yes, that's me" and then watches the line get replaced has been
  * punished for the best answer they can give):
  *   no          the line is rewritten: it is never held, and never said again.
- *   corrected   the line is rewritten using their words.
+ *   corrected   the line is rewritten using their words, once from the same
+ *               saves (`goBack`); when no line good enough comes of it,
+ *               home crosses it out and says their words (`theirWordsFor`).
  *   yes         THE LINE HOLDS. A plain `true` on the live lead keeps that
  *               sentence where it is for up to `ACCEPTED_LEAD_HOLD_MAX_DAYS`
  *               from the yes; later refreshes may write the entries under
@@ -115,9 +117,12 @@ export interface PersonAnswers {
    * newest first, with when they said it. Compared in code only (the hold);
    * never sent to a model. */
   affirmed: ReadonlyArray<{ body: string; at: Date }>;
+  /** The newest correction, with what its line was written from: the next
+   * writing goes back there once (`findLeadCollision`). */
+  goBack: { before: string; at: Date; saveIds: readonly string[]; signalIds: readonly string[] } | null;
 }
 
-export const NO_ANSWERS: PersonAnswers = { corrections: [], refused: [], refusedSignalIds: new Set(), refusedSaveIds: new Set(), affirmed: [] };
+export const NO_ANSWERS: PersonAnswers = { corrections: [], refused: [], refusedSignalIds: new Set(), refusedSaveIds: new Set(), affirmed: [], goBack: null };
 
 /** One wording, however it was spaced, cased or closed. */
 export const answerLineKey = (body: string) => body.normalize('NFKC').toLowerCase().trim().replace(/\s+/gu, ' ').replace(/[.!?。！？]+$/u, '');
@@ -142,6 +147,21 @@ export function paraphrasesRefusedLine(text: string, refused: readonly string[])
     if (shorter.length < REFUSED_PARAPHRASE_MIN_SHARED) return false;
     const shared = shorter.filter(word => longer.some(other => sameStem(word, other))).length;
     return shared >= REFUSED_PARAPHRASE_MIN_SHARED && shared / shorter.length >= REFUSED_PARAPHRASE_MIN_OVERLAP;
+  });
+}
+
+/**
+ * TRUE WHEN `text` ONLY SAYS THEIR OWN CORRECTION BACK (first-week audit,
+ * 2026-12-28). Measured on the new line's own concrete words, so a line that
+ * uses what they said and brings something of the saves to it is not one.
+ */
+export function onlySaysTheirWords(text: string, theirs: readonly string[]): boolean {
+  const key = answerLineKey(text), words = [...new Set(readingWords(text))];
+  return theirs.some(line => {
+    if (answerLineKey(line) === key) return true;
+    const own = [...new Set(readingWords(line))];
+    const shared = words.filter(word => own.some(other => sameStem(word, other))).length;
+    return shared >= 2 && shared / words.length >= REFUSED_PARAPHRASE_MIN_OVERLAP;
   });
 }
 
@@ -240,7 +260,9 @@ export async function loadPersonAnswers(db: Db, profileId: string, now: Date,
     .where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, groundIds), isNull(inspirations.memoryExcludedAt)))).map(row => row.id)) : new Set<string>();
   const sayable = worded.filter(line => readable.has(line.entryId) && line.saveIds.every(id => standingSaves.has(id)));
 
+  const back = sayable.find(line => line.standing === 'corrected');
   return {
+    goBack: back ? { before: back.body, at: back.at, saveIds: back.saveIds, signalIds: signalsOf.get(back.entryId) ?? [] } : null,
     corrections: sayable.filter(line => line.after).slice(0, ANSWER_PROMPT_LINES).map(line => ({ before: line.body, after: line.after! })),
     refused: sayable.filter(line => line.standing === 'refused').slice(0, ANSWER_GATE_LINES).map(line => line.body),
     refusedSignalIds, refusedSaveIds,
@@ -311,4 +333,23 @@ export function renderPersonAnswers(input: { alreadySaid?: readonly string[]; an
       fence('they corrected', corrections.map(pair => `${label.before}: ${clip(pair.before)}\n${label.after}: ${clip(pair.after)}`).join('\n\n')));
   }
   return parts.join('\n');
+}
+
+/**
+ * THE LINES THEY PUT RIGHT, AND THE WORDS THEY PUT THERE. For these wordings
+ * of their own reading: what they last said was closer, when that is still
+ * their latest answer. One read, by wording, because every version of a
+ * reading writes its lines on new rows.
+ */
+export async function theirWordsFor(db: Db, profileId: string, rows: ReadonlyArray<{ body: string; lockedAt?: Date | null; pinnedAt?: Date | null }>): Promise<ReadonlyMap<string, string>> {
+  const bodies = [...new Set(rows.filter(row => !row.lockedAt && !row.pinnedAt).map(row => row.body))];
+  if (!bodies.length) return new Map();
+  const said = await db.select({ body: topOfMindEntries.body, value: feedback.value, words: feedback.correctionText })
+    .from(feedback).innerJoin(topOfMindEntries, eq(topOfMindEntries.id, feedback.targetId)).innerJoin(topOfMinds, eq(topOfMinds.id, topOfMindEntries.topOfMindId))
+    .where(and(eq(feedback.profileId, profileId), eq(topOfMinds.profileId, profileId), eq(feedback.targetType, 'top_of_mind_entry'),
+      inArray(topOfMindEntries.body, bodies), sql`coalesce(${feedback.targetRevision}, 1) = ${topOfMindEntries.bodyRevision}`))
+    .orderBy(desc(feedback.createdAt), desc(feedback.id));
+  const latest = new Map<string, (typeof said)[number]>();
+  for (const row of said) if (!latest.has(row.body)) latest.set(row.body, row);
+  return new Map([...latest].flatMap(([body, row]) => row.value === 'partly' && row.words?.trim() ? [[body, row.words.trim()] as const] : []));
 }

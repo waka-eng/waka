@@ -97,6 +97,9 @@ it('stops saying it is rethinking when no other guess comes', async () => {
   expect(bubble()).toContain('Rethinking');
   await settle(10_000);
   expect(bubble()).not.toContain('Rethinking');
+  /* The guess they put right does not come back: their words stand where it was. */
+  expect(world.container.querySelector('.jar-char-bubble .jar-char-bubble-reading')?.textContent).toBe('Room to grow.');
+  expect(world.container.querySelector('.jar-char-bubble del')).not.toBeNull();
 });
 
 it('gives the words back when the correction of a guess does not go', async () => {
