@@ -21,6 +21,7 @@
  * Appearance is not claimed — `aura` is read off the audit as the numbers the
  * loop drew with, never as pixels.
  */
+import { t } from '../src/lib/locales';
 import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
@@ -72,7 +73,7 @@ async function settle(turns = 12) {
 const speech = () => world.container
   .querySelector('.jar-char-bubble:not(.jar-char-bubble--review) .jar-char-bubble-reading[role="status"]')?.textContent?.trim() ?? null;
 const press = () => world.container.querySelector<HTMLButtonElement>('.jar-char-press');
-const QUIET = ['Quiet lately', 'It has been quiet', 'Nothing new in a while'];
+const QUIET = (['worldSayQuiet1', 'worldSayQuiet2', 'worldSayQuiet3'] as const).map(key => t('en-US', key));
 const WARM = ['Last week is still on your mind.', 'Something from last week keeps coming back.'];
 const FRONTIER = ['Some of what you saved isn’t part of a pattern yet.', 'A few things you saved don’t fit a pattern yet.'];
 async function ask(): Promise<string | null> {
@@ -112,7 +113,7 @@ it('sends motes up off a bright aura, on the same reach that draws them', async 
 it('never calls a bright companion quiet: its words read the same light as its glow', async () => {
   world = await mountWorld(FACTS); await settle();
   expect(world.audit().aura.lit).toBeGreaterThan(0.55);
-  const said = await ask();
+  const said = await ask();//DBG
   expect(QUIET, `a bright aura said "${said}"`).not.toContain(said);
   expect(WARM, `a bright aura said "${said}"`).not.toContain(said);
 });
@@ -124,7 +125,7 @@ it('says nothing it cannot know on a dim wall: no guess about last week, no "qui
   FACTS.inspirations.push({ id: 'today-but-alone', text: 'One today', daysAgo: 0 });
   world = await mountWorld(FACTS); await settle();
   expect(world.audit().aura.lit).toBeLessThanOrEqual(0.55);
-  const said = await ask();
+  const said = await ask();//DBG
   expect([...QUIET, ...WARM, ...FRONTIER], `a dim aura said "${said}"`).not.toContain(said);
 });
 
@@ -185,4 +186,19 @@ it("reads the saving, not the press's own flare, when it chooses what to say", a
   /* The dim band's sentences went on 2026-12-28 (stock guesses), so what is
      said no longer shows which light was read: the source does. */
   expect(readFileSync('src/canvas/simulation.ts', 'utf8')).toMatch(/const shine = savingLit\(\);/);
+});
+
+it('with little new, asks something a save can answer, never a status, in both languages (Law 12, 2026-12-28)', () => {
+  for (const locale of ['en-US', 'ko-KR'] as const) for (const key of ['worldSayQuiet1', 'worldSayQuiet2', 'worldSayQuiet3', 'worldSayYoung1', 'worldSayYoung2'] as const) {
+    const line = t(locale, key);
+    expect(line, `${locale} ${key} asks nothing`).toMatch(/\?$/);
+    expect(line).not.toMatch(/quiet|nothing new|only a few|not enough|pattern|조용|뜸하|없었네요/i);
+  }
+});
+it('a young wall says its question with the save as the way to answer', async () => {
+  FACTS.inspirations = [{ id: 'one', text: 'One thing', daysAgo: 0 }];
+  world = await mountWorld(FACTS); await settle();
+  const said = await ask();
+  expect([t('en-US', 'worldSayYoung1'), t('en-US', 'worldSayYoung2')]).toContain(said);
+  expect(world.container.querySelector('.jar-char-bubble [data-invites="save"]')?.textContent).toBe(t('en-US', 'worldBubbleActAdd'));
 });

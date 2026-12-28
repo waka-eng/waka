@@ -98,8 +98,9 @@ describe('a chat act stands only under a thought, in the words of its next move 
   it('no bubble says the bare "Chat about this", and none says a stock invitation or a guess no save said',()=>{
     const bubbles=['../src/components/ReadingBubbleText.tsx','../src/components/PrinciplesGround.tsx','../src/components/InspirationReviewCard.tsx'].map(file=>readFileSync(resolve(here,file),'utf8'));
     for(const source of bubbles)expect(source).not.toContain("'worldTalkAboutThis'");
-    /* The one place left is a principle's own page, opened on purpose; its chat opens on the principle. */
-    expect(home.match(/worldTalkAboutThis/g)?.length).toBe(1);expect(home).toMatch(/conversationId:'new',principleId:pr\.id\}\)\}>\{say\('worldTalkAboutThis'\)/);
+    /* A principle's page too (2026-12-28): its act is the question that tests it, already said. */
+    expect(home).not.toContain('worldTalkAboutThis');expect(en).not.toHaveProperty('worldTalkAboutThis');
+    expect(home).toContain("chatOn({say:say('worldTestPrinciple')},pr.id)");
     const simulation=readFileSync(resolve(here,'../src/canvas/simulation.ts'),'utf8');
     for(const key of ['worldCompanionChatPrompt','worldCompanionPrinciplesPrompt','worldSayFrontier1','worldSayFrontier2','worldSayWarm1','worldSayWarm2']){
       expect(en,key).not.toHaveProperty(key);expect(ko,key).not.toHaveProperty(key);expect(home).not.toContain(key);expect(simulation).not.toContain(key);}
@@ -107,7 +108,11 @@ describe('a chat act stands only under a thought, in the words of its next move 
   it('after a save, "Saved" alone offers no chat',()=>{
     const at=home.indexOf(") : charSay === say('worldBubbleKept') ? (");expect(at).toBeGreaterThan(-1);
     const branch=home.slice(at,home.indexOf(") : charSay !== ''",at));
-    expect(branch).not.toMatch(/<button|chatOn\(/);
+    /* 2026-12-28, later the same day: a thought brings the person's own next
+       question (`next`), and only then is there an act, in its words. */
+    expect(branch).toMatch(/keptReaction && keptAsks\?\.length && visibleInspiration && !offline \? \(/);
+    expect(branch).toMatch(/>\{keptAsks\[0\]\}<\/button>/);
+    expect(branch).toMatch(/\) : null\s*$/);
   });
 });
 

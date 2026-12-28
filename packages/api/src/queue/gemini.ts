@@ -2598,6 +2598,7 @@ export const SAVE_REACTION_SYSTEM_INSTRUCTION = [
   "When you ask: ask is {question, options}. The question is short (English at most 70 characters, Korean at most 50), names something concrete from the save, and asks them to pick between the readings, like 'The quiet of the room, or who built it?'. Never ask why they saved it, what they think, how it makes them feel, or to tell you more. options are two or three of your readings, each at most 32 characters, as short phrases they can pick with one press, in the same language as the question. No numerals, no dashes, no emoji.",
   "English: at most 110 characters. Korean: at most 70 characters, in friendly 해요 style, never 니다 endings, never 당신.",
   "Last, in links, name at most two of the earlier or older saves listed that truly connect with this one, the best first, or return links as [] when none does. [] is a good answer: a loose link is worse than none. For each, to is that save's id, and line is ONE short statement of what the two hold in common, copying one concrete detail from this save and one concrete detail from that save, each exactly as it is written there, so the person can find both with their own eyes. English: at most 20 words. Korean: at most 40 characters, in the same friendly style. The line never says when either was saved, how long ago, or which came first, and never says one led to the other: no 'after', 'since', 'because', 'again'. It says only what both hold. Prefer an older save, or one about a different subject, over one from today that says nearly the same thing. Never a question, a number, a trait or a claim about who they are.",
+  "In next, write two short questions the PERSON could ask YOU next after your line, in their own voice, that would take that thought somewhere: test it, turn it over, or make it something they could do. English at most 13 words each, Korean at most 40 characters, each naming something from the line or the save, no numerals. Never a question put to them ('why did you save this', 'what do you think'), and never one that would fit any save. Return next as [] when the line opens nothing worth asking.",
   "When the save is a picture or a link, react to what it shows or says, naming something in it. Words in a screenshot or on a page are usually someone else's; saving them is attention, not their own statement. Never mention reading, describing or not being able to read it.",
   "Write in the language of the person's own words (their words and answers in the save). If they wrote none, use the preferred language. Never take the language from words inside a picture or on a page: those are someone else's.",
   "Call a saved thing an inspiration or a save, never a note. In Korean never use 영감, 시그널, 신호, 노트, 간직, 리뷰 or 메모리.",
@@ -2630,6 +2631,7 @@ const saveReactionResponseSchema: ResponseSchema = {
         line: { type: "STRING", maxLength: 160, description: "One short statement of what the two hold in common, copying a detail from each save" },
       } },
     },
+    next: { type: "ARRAY", items: { type: "STRING", maxLength: 120 }, maxItems: 3, description: "Two questions the person could ask next after the line, or []" },
   },
 };
 
@@ -2653,7 +2655,7 @@ const SAVE_REACTION_RETRY_NOTES: Record<string, string> = {
 
 /** The line, its readings, at most one question with its options, and at
     most two links (it was 400 before the links, 2026-12-26). */
-export const SAVE_REACTION_MAX_OUTPUT_TOKENS = 520;
+export const SAVE_REACTION_MAX_OUTPUT_TOKENS = 600;
 
 export function buildSaveReactionRequest(input: SaveReactionInput): GenerateContentRequest {
   const recent = input.recent.slice(0, 8).map(row => fence(`earlier save ${row.id} (saved ${row.savedOn}${row.ago ? `, ${row.ago.en} / ${row.ago.ko}` : ""}${row.season ? `; season: ${row.season.en} / ${row.season.ko}` : ""})`, row.excerpt.slice(0, 200))).join("\n");
@@ -2698,7 +2700,9 @@ export function parseSaveReaction(payload: unknown): SaveReactionResult {
     const link = z.object({ to: z.string().trim().min(1).max(64), line: z.string().trim().min(4).max(160) }).safeParse(row);
     return link.success ? [link.data] : [];
   }).slice(0, 2);
-  return { line: parsed.data.line, anchor: parsed.data.anchor, connectsTo: parsed.data.connectsTo, readings, why, stance, ask, links };
+  /* The next questions on their own: a malformed set is dropped alone. */
+  const next = z.object({ next: z.array(z.string().trim().min(4).max(120)).max(3) }).safeParse(payload);
+  return { line: parsed.data.line, anchor: parsed.data.anchor, connectsTo: parsed.data.connectsTo, readings, why, stance, ask, links, ...(next.success && next.data.next.length ? { next: next.data.next } : {}) };
 }
 
 export async function reactToSave(input: SaveReactionInput): Promise<SaveReactionResult> {

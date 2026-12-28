@@ -6780,7 +6780,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const [openerTurn, setOpenerTurn] = useState(0);
   /** The lines a new chat was asked to pass over, this visit (`openNewChat`). */
   const passedOver = useRef(new Set<string>());
-  const chatOn = useCallback((opener: { selection?:OpeningSelection;ask?: string; quote?: string; turn?: boolean; inspirationId?: string; sources?: ReadonlyArray<{ id: string; preview: string; photoId?: string | null; wordless?: boolean }>; whyOf?: Entry; asks?: readonly string[]; say?: string; another?: boolean }) => {
+  const chatOn = useCallback((opener: { selection?:OpeningSelection;ask?: string; quote?: string; turn?: boolean; inspirationId?: string; sources?: ReadonlyArray<{ id: string; preview: string; photoId?: string | null; wordless?: boolean }>; whyOf?: Entry; asks?: readonly string[]; say?: string; another?: boolean }, principleId?: string) => {
     chatOpener.current = { ...opener,selection:opener.selection??(opener.ask?{locale:localeRef.current,text:opener.ask}:undefined), id: null }; chatSwap.current = true;
     /* A line's question is asked for now, at the press, not when the page
        has opened (`lib/opening-ahead.ts`, 2026-12-27). */
@@ -6789,7 +6789,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (from && from.kind !== 'principle' && !from.question && !from.reaction && scope && navigator.onLine !== false) askAhead(scope.profileId, opener.selection!);
     setRecentInspiration(null);
     setOpenerTurn(turn => turn + 1);
-    viewNavigationRef.current.write({ ...EMPTY_VIEW, wallId: atWallRef.current.kind === 'agent' ? atWallRef.current.id : null, conversationId: 'new' });
+    viewNavigationRef.current.write({ ...EMPTY_VIEW, wallId: atWallRef.current.kind === 'agent' ? atWallRef.current.id : null, conversationId: 'new', ...(principleId ? { principleId } : {}) });
   }, []);
   const talkAbout = useCallback(async (kept: { id: string; text: string }) => {
     const profileId = memoryScope?.profileId;
@@ -6932,6 +6932,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
      line: one press keeps the pick as the save's reflection. Nothing is
      owed: the bubble passes as it always does, and an unanswered question
      costs nothing. `picked`: the press, so the row shows what was kept. */
+  /** What they might ask next after WAKA's own line: the act, and the chat's first chips. */
+  const keptAsks = keptMoment?.kind === 'thought' || keptMoment?.kind === 'link' && keptMoment.why ? keptMoment.asks : undefined;
   const keptAsk = keptMoment?.kind === 'ask' ? keptMoment.ask : null;
   const [askPicked, setAskPicked] = useState<{ id: string; pick: number } | null>(null);
   const keptPick = askPicked && askPicked.id === visibleInspiration?.id ? askPicked.pick : null;
@@ -6989,7 +6991,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       setRecentInspiration({ owner, id: late.inspirationId, text: late.text, own: late.text, attachments: [], late: true });
       const beat = keptBeatRef.current + 1;
       setKeptSaves(beat);
-      setSaveReaction({ id: late.inspirationId, beat, moment: savedMoment({ phase: 'ready', link: late.link, thought: late.thought, ask: late.ask }), done: true });
+      setSaveReaction({ id: late.inspirationId, beat, moment: savedMoment({ phase: 'ready', link: late.link, thought: late.thought, asks: late.asks, ask: late.ask }), done: true });
       setCharSay(say('worldBubbleKept'));
     }).catch(() => { /* nothing to say; the next visit asks again */ });
     return () => { live = false; };
@@ -9298,7 +9300,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                   {say("worldSharePrinciple")}
                                 </button>
                               ) : null}
-                              {storageScope&&!offline?<button type="button" onClick={()=>viewNavigation.write({...EMPTY_VIEW,wallId:atWall.kind==='agent'?atWall.id:null,conversationId:'new',principleId:pr.id})}>{say('worldTalkAboutThis')}</button>:null}
+                              {storageScope&&!offline?<button type="button" onClick={()=>chatOn({say:say('worldTestPrinciple')},pr.id)}>{say('worldTestPrinciple')}</button>:null}
                               {/* THE TOOLS END THE SAME ROW (founder,
                                   2026-12-26: the pencil floated on a line of
                                   its own under a divider). Words on the
@@ -11499,12 +11501,21 @@ const RETRY_READ_LIMIT_MS = 20_000;
                      알지?") ═══ A chat offered under a bare "Saved" hands the
                      person the job of finding what to talk about. A chat act
                      stands only under a thought WAKA has said, in the words of
-                     the move that thought opens; a link's why has no such
-                     words stored yet, so it has the save to open and no act.
+                     the move that thought opens (`next`, written in the
+                     same call as the thought); one with no such
+                     words of its own has the save to open and no act.
                      REPLACES 2026-11-20 "after you save something it should
                      prompt the user to chat more about it" and E4's "Chat
                      about this". */
-                  null
+                  keptReaction && keptAsks?.length && visibleInspiration && !offline ? (
+                    <span className="jar-char-bubble-acts">
+                      <button type="button" className="jar-char-bubble-act" data-invites="chat" lang={textLang(keptAsks[0]!)} disabled={talking} onClick={() => {
+                        const own = visibleInspiration.own.trim(), id = visibleInspiration.id;
+                        chatOn({ ask: keptReaction, turn: true, quote: own, inspirationId: id, asks: keptAsks, say: keptAsks[0],
+                          selection: { locale, text: own, source: { kind: 'inspiration', id, reaction: true } } });
+                      }}>{keptAsks[0]}</button>
+                    </span>
+                  ) : null
                 ) : charSay !== '' && charSay === replyLineRef.current ? (
                   /* A REPLY TO YOUR ANSWER ENDS THERE: a chat opening on "I'll
                      keep it close" would have nothing to be about (code

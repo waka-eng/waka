@@ -282,6 +282,14 @@ it('loads the focus principle in the pre-flight, and sends nothing when it is un
   expect(host.textContent).toContain('This principle is no longer available.');
   expect((host.querySelector('.chat-send') as HTMLButtonElement).disabled).toBe(true);
 });
+it('a principle\'s own question is said at once, to that principle, as the first turn',async()=>{
+  stored.generationEnabled=true;
+  vi.mocked(fetchPrinciples).mockResolvedValue([{id:'principle-1',statement:'Leave room.',state:'held'} as never]);
+  await act(async()=>root.render(<ConversationPanel scope={scope} id={null} initialPrincipleId="principle-1" locale="en-US" onChoose={choose} opener={{say:'When would this be wrong?'}}/>));await tick();
+  expect(createConversation).toHaveBeenCalledTimes(1);
+  const call=vi.mocked(createConversation).mock.calls[0]!;
+  expect(call[3]).toBe('principle-1');expect(call[4]?.content).toBe('When would this be wrong?');
+});
 /* Review: the "Not sent" notice and its Retry stay until a send actually
    begins; a pre-flight whose guards bail must not wipe them. */
 it('keeps "Not sent" and Retry when the re-checked guards stop the send',async()=>{
@@ -580,6 +588,14 @@ it('does not jump away from older messages when a new reply arrives',async()=>{
      other controls; the rule it announced is what mattered and is asserted
      here directly — the transcript does not move under you. */
   expect(body.scrollTop).toBe(10);expect(host.textContent).not.toContain('New messages');
+});
+it('keeps following when the thread grows before its own scroll event arrives',async()=>{
+  stored.generationEnabled=true;await mount();await type('A question');await click('Send');
+  const body=host.querySelector<HTMLElement>('.jar-conversation-body')!;const at=body.scrollTop;
+  Object.defineProperties(body,{scrollHeight:{configurable:true,value:1500},clientHeight:{configurable:true,value:300}});
+  /* the browser settles the page two pixels as it grows: nobody moved */
+  body.scrollTop=at+2;await act(async()=>body.dispatchEvent(new Event('scroll',{bubbles:true})));completeReply();await tick();
+  expect(body.scrollTop).toBe(1500);
 });
 function windowedThread(){
   const messages=Array.from({length:60},(_,i)=>({id:`window-${i+1}`,role:'user' as const,profileId:scope.profileId,conversationId:id,position:i+1,content:`Owned message ${i+1}`,createdAt:stored.createdAt}));

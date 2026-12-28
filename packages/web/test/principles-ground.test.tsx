@@ -118,7 +118,7 @@ it.each([
   await act(async () => root.render(<PrinciplesGround locale="en-US" profileId={PROFILE} onNewSave={add} principleStatus={status as never} />));
   const acts = [...host.querySelectorAll<HTMLButtonElement>(".waka-ground-bubble .jar-char-bubble-act")];
   expect(acts.map((act) => act.textContent)).toEqual([t("en-US", "worldBubbleActAdd")]);
-  expect(host.textContent).not.toContain(t("en-US", "worldTalkAboutThis"));
+  expect(host.textContent).not.toContain(t("en-US", "worldTestPrinciple"));
   await act(async () => acts[0]!.click());
   expect(add).toHaveBeenCalledTimes(1);
 });

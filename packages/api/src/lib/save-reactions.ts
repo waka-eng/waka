@@ -37,11 +37,11 @@
  * single attempt; a failure is logged and leaves no line). The input is at
  * most ~2.4k characters of the save plus ten 160-character excerpts (eight
  * recent, two echoes); the echo search reuses the save's stored vector; the
- * output is capped at 520 tokens (the line, its readings, at most one
+ * output is capped at 600 tokens (the line, its readings, at most one
  * question with its options, and at most two links).
  */
 import { and, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
-import { attachments, inspirations, profiles, reflections, saveReactions, signalEvidence } from '../db/index.js';
+import { attachments, inspirations, profiles, reflections, chatOpenings, saveReactions, signalEvidence } from '../db/index.js';
 import type { getDb } from './db.js';
 import { isSupportedLocale } from './locales.js';
 import type { ModelProvider, SaveReactionInput, SaveReactionResult } from './model-provider.js';
@@ -51,6 +51,8 @@ import { gateStance } from './save-stance.js';
 import { gateSaveReactionAsk, judgeSaveReaction, TIME_APART, type GatedSaveReaction, type SaveReactionRefusal } from './save-reaction-gates.js';
 import { lineBarIssue } from './line-bar.js';
 import { askWithheld, ASK } from './save-ask-budget.js';
+import { gateOpeningAsks } from './chat-opening-gates.js';
+import { openingSubjectHash } from './chat-openings.js';
 import { chooseSaveLink, type SaveLinkCandidate } from './save-link.js';
 import { seasonWords } from './seasons.js';
 import { agoWords, cameBack, ECHO_MIN_AGE_DAYS, echoCutoff, pickEchoes, type FindEchoes } from './save-echoes.js';
@@ -283,6 +285,8 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
      line and the one save it is about, else the thought about this save
      alone. The read judges it again (`readSaveLink`, `standingThought`). */
   const line = link && !thoughtJoins ? link.line : thought!.line, cites = link && !thoughtJoins ? [link.to] : thought!.connectsTo;
+  /* What they might ask next, only under the thought it was written after. */
+  const next = thought && line === thought.line ? gateOpeningAsks(result.next ?? [], line) : null;
   return db.transaction(async (tx) => {
     await input.beforeCommit?.(tx);
     /* The save it reacted to is still the save (its words, question,
@@ -305,6 +309,8 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
     const written = await tx.insert(saveReactions).values({ profileId: input.profileId, inspirationId: input.inspirationId, line, connectsTo: cites,
         question: ask?.question ?? null, options: ask?.options ?? [], readings, askWithheld: withheld, why, stance })
       .onConflictDoNothing().returning({ id: saveReactions.inspirationId });
+    if (written.length && next) await tx.insert(chatOpenings).values({ profileId: input.profileId, subjectHash: openingSubjectHash('inspiration', input.inspirationId, ''), line, asks: next, inspirationId: input.inspirationId, otherInspirationId: cites[0] ?? null })
+      .onConflictDoUpdate({ target: [chatOpenings.profileId, chatOpenings.subjectHash], set: { line, asks: next, otherInspirationId: cites[0] ?? null } });
     return written.length ? 'written' : 'skipped';
   });
 }

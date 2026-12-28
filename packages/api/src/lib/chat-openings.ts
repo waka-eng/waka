@@ -45,13 +45,20 @@ const liveLines = (db: Reader, profileId: string, limit: number) => db.select({ 
   .orderBy(sql`${topOfMindEntries.pinnedAt} IS NULL`, asc(topOfMindEntries.sortOrder), asc(topOfMindEntries.id)).limit(limit);
 
 export interface ServedOpening { id: string; asks: string[] }
-export interface StandingOpening extends ServedOpening { subjectHash: string }
+export interface StandingOpening extends ServedOpening { subjectHash: string; line: string }
 /** The stored questions whose saves are all still in memory. Reads only. */
 export async function readStandingOpenings(db: Reader, profileId: string, hashes?: readonly string[]): Promise<StandingOpening[]> {
   if (hashes && !hashes.length) return [];
   const out = (id: typeof chatOpenings.inspirationId | typeof chatOpenings.otherInspirationId) => sql`NOT EXISTS(SELECT 1 FROM inspirations i WHERE i.profile_id=${chatOpenings.profileId} AND i.id=${id} AND i.memory_excluded_at IS NOT NULL)`;
-  return db.select({ id: chatOpenings.id, asks: chatOpenings.asks, subjectHash: chatOpenings.subjectHash })
+  return db.select({ id: chatOpenings.id, asks: chatOpenings.asks, subjectHash: chatOpenings.subjectHash, line: chatOpenings.line })
     .from(chatOpenings).where(and(eq(chatOpenings.profileId, profileId), hashes ? inArray(chatOpenings.subjectHash, [...hashes]) : undefined, out(chatOpenings.inspirationId), out(chatOpenings.otherInspirationId)));
+}
+
+/** The next questions written with a save's reaction, while that same line stands
+    and every save it rests on is in memory. */
+export async function readReactionAsks(db: Reader, profileId: string, inspirationId: string, line: string): Promise<string[] | null> {
+  const [found] = await readStandingOpenings(db, profileId, [openingSubjectHash('inspiration', inspirationId, '')]);
+  return found?.line === line ? found.asks : null;
 }
 
 type OpenerSaves = (db: Reader, profileId: string, pinned: ConversationSource, bound: ConversationSource[]) => Promise<ConversationSource[]>;
@@ -71,8 +78,9 @@ export async function writeChatOpenings(db: Db, profileId: string, deps: { provi
   const lines = await liveLines(db, profileId, OPENING_LINES), hashOf = (line: { id: string; text: string }) => openingSubjectHash('top_of_mind_entry', line.id, line.text);
   /* A line no longer said takes its questions with it. */
   const said = lines.map(hashOf), standing = new Set((await readStandingOpenings(db, profileId, said)).map(row => row.subjectHash));
-  const stored = await db.select({ id: chatOpenings.id, subjectHash: chatOpenings.subjectHash }).from(chatOpenings).where(eq(chatOpenings.profileId, profileId));
-  const gone = stored.filter(row => !standing.has(row.subjectHash)).map(row => row.id);
+  const stored = await db.select({ id: chatOpenings.id, subjectHash: chatOpenings.subjectHash, saveId: chatOpenings.inspirationId }).from(chatOpenings).where(eq(chatOpenings.profileId, profileId));
+  /* A save's own (`readReactionAsks`) goes with the save, not with the reading. */
+  const gone = stored.filter(row => !standing.has(row.subjectHash) && row.subjectHash !== openingSubjectHash('inspiration', row.saveId, '')).map(row => row.id);
   if (gone.length) await db.delete(chatOpenings).where(and(eq(chatOpenings.profileId, profileId), inArray(chatOpenings.id, gone)));
   let written = 0;
   for (const line of lines) {

@@ -751,6 +751,9 @@ export interface SaveReactionResult {
       common, copying a detail from each. `chooseSaveLink` decides whether
       any is shown (`save-link.ts`); the model's say-so is never enough. */
   links?: Array<{ to: string; line: string }>;
+  /** What the person might ask next after `line` (2026-12-28): in the same
+      call, optional, held by `gateOpeningAsks`. */
+  next?: string[];
 }
 
 export interface ReviewQuestionInput {
