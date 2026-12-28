@@ -17,9 +17,10 @@ it('has no second bubble that repeats the first line, and no line that only anno
   for (const words of [en, ko] as Array<Record<string, string>>) expect(words.worldWeekOffer).toBeUndefined();
 });
 
-it("a principle's bubble ends in the question that tests it, asked in a chat on that principle", () => {
+it("a principle's bubble is the person's own sentence and the star that leads to it, with no stock question under it", () => {
   const bubble = home.slice(home.indexOf('data-invites="star"'), home.indexOf('data-invites="star"') + 700);
-  expect(bubble).toContain("chatOn({ asks: [say('worldTestPrinciple')], say: say('worldTestPrinciple') }, todaysPrinciple!.id)");
+  expect(bubble).toContain('ownPrinciple');
+  expect(bubble).not.toContain('jar-char-bubble-act');
   expect(bubble).not.toContain('worldBubbleSeeAll');
 });
 

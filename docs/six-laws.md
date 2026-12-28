@@ -2997,6 +2997,40 @@ out under the foot (law 3); the creature rises there. Held by
 
 2026-12-28, "keep exploring and iterating to make new 100% or close to it" (law 12, WAKA's written lines). A line gives its reason in the same sentence, three thoughts are written and read back in one call, and only a line read against the bar reaches home. The readings, what was missed, and the rulings replaced are in `docs/goals/lines-worth-reading.md`, "Round two".
 
+2026-12-28, from a line to the save behind it and back (laws 1, 3 and 5). The
+founder, screen by screen: "so uglyyyy" (the opened bubble), "im confused" (a
+new chat on a phone), "so messy design" (a saved photo at a desk), and of all
+of it, "this e2e journey to deep dive into the saved inspiration is so messy
+and long". One press opens the save and one press goes back to where it was
+pressed; the list is never drawn between. The opened bubble shows each save as
+a soft two-line place to press. A photo is as tall as the page lets it be, its
+place held at its own shape while it comes, and the words read off it are one
+folded row. Save appears with the first change. A chat opens on the line and
+its next questions only; a save appears under the reply that uses it. REPLACES:
+closing a save always lands on the list; every word of each save between ruled
+lines; a picture held to 45% of the window so its words showed, and those words
+in quotes; a dim Save on a save opened to read (the empty notepad keeps it);
+home's save tiles under a chat's line (2026-12-27). Held by
+`test/note-address-history.test.tsx`, `test/note-address.test.tsx`,
+`test/image-words-ui.test.tsx`, `test/one-note.test.tsx`,
+`test/chat-from-line.test.tsx`.
+
+2026-12-28, what the creature goes between (laws 2 and 12). The founder:
+"1번이랑 2번 똑같은데? 심지어 2로 넘어가려다 1로 돌아와". The second dot was the day's
+activity; with none it fell back and said the first sentence again. A dot now
+stands only for a different thing to say, one thing draws no dots, and a tap
+then answers in light. REPLACES the day's activity line, its request, and the
+stock questions for a quiet or a young wall. Held by
+`test/speech-on-switch.test.tsx` and `test/home-line-alone.test.tsx`.
+
+2026-12-28, one question for every thought (law 12). The founder: "이게 안
+맞을때도 있어요? 도 엄청 이상하고, 그 이후 경험도 이상함". A question that can be
+asked of any line belongs to none, and the answer to it had nothing to hold.
+It is gone from both languages: a line is followed by questions written for it,
+or by none. REPLACES the stock test of a principle and of a line without its
+own questions (earlier the same day). Held by `test/chat-from-line.test.tsx`
+and `test/home-says-once.test.ts`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

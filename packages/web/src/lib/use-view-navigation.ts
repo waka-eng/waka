@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { EMPTY_VIEW, personalView, readViewLocation, viewHref, type ViewLocation } from './view-location';
 
-interface StoredView { scope: string; query: string; composerFrom?: string;shareFrom?:string;conversationFrom?:string;openFrom?:string;noteFrom?:string }
+interface StoredView { scope: string; query: string; composerFrom?: string;shareFrom?:string;conversationFrom?:string;openFrom?:string;noteFrom?:string;noteOver?:string }
 /** How long a traversal may take to land before a close stops waiting on it. */
 const POP_LIMIT_MS = 1500;
 type WriteOptions = { replace?: boolean; query?: string; observed?: boolean };
@@ -78,7 +78,14 @@ export function useViewNavigation(scope: string | null) {
     const listHref = before ? viewHref({ ...before, note: null }) : null;
     const opensFromList = Boolean(nextNote && !options.replace && before?.open === 'saves' && !before.note && listHref === viewHref({ ...next, note: null }));
     const noteFrom = nextNote ? (opensFromList ? listHref! : options.replace && stored?.scope === current.scope ? stored.noteFrom : undefined) : undefined;
-    current.navigate(to, { replace: options.replace, state: { wakaView: { scope: current.scope, query: options.query ?? '', ...(composerFrom ? { composerFrom } : {}),...(shareFrom?{shareFrom}:{}),...(conversationFrom?{conversationFrom}:{}),...(openFrom?{openFrom}:{}),...(noteFrom?{noteFrom}:{}) } } });
+    /* OR WHATEVER ELSE IT WAS PRESSED ON (founder, 2026-12-28: "this e2e
+       journey to deep dive into the saved inspiration is so messy and
+       long"): home's bubble, or the save it connects with. Back is a step
+       to that, never through a list nobody opened. The same note pushed
+       again (the canonicaliser) is not a press, so it records nothing. */
+    const noteOver = nextNote ? (!options.replace && (!before?.open || (before.note && before.note !== nextNote)) ? previous
+      : options.replace && stored?.scope === current.scope ? stored.noteOver : undefined) : undefined;
+    current.navigate(to, { replace: options.replace, state: { wakaView: { scope: current.scope, query: options.query ?? '', ...(composerFrom ? { composerFrom } : {}),...(shareFrom?{shareFrom}:{}),...(conversationFrom?{conversationFrom}:{}),...(openFrom?{openFrom}:{}),...(noteFrom?{noteFrom}:{}),...(noteOver?{noteOver}:{}) } } });
   }, []);
   /**
    * PUTTING DOWN AN OPEN SAVED NOTE, onto the list it was opened over.
@@ -88,15 +95,16 @@ export function useViewNavigation(scope: string | null) {
    * where the step is a full load of the list's own address). From a cold
    * `?open=saves&note=` link there is no list beneath, so the address is
    * rewritten to the list instead. Called once the note has let go — the
-   * commit is the archive's business and happens first.
+   * commit is the archive's business and happens first. `gone`: there was no
+   * such note, which the list says, so it lands there wherever it came from.
    */
-  const closeNote = useCallback(() => {
+  const closeNote = useCallback((gone = false) => {
     const current = latest.current, before = readViewLocation(current.location.pathname, current.location.search);
     if (!before?.note || traversing(current.location.key)) return;
     const stored = (current.location.state as { wakaView?: StoredView } | null)?.wakaView;
     const to = viewHref({ ...before, note: null });
     own.current = null;
-    if (stored?.scope === current.scope && stored.noteFrom === to) traverse(-1);
+    if (stored?.scope === current.scope && (stored.noteFrom === to || (stored.noteOver && !gone))) traverse(-1);
     else write({ ...before, note: null }, { replace: true });
   }, []);
   const closeComposer = useCallback(() => {
@@ -143,7 +151,7 @@ export function useViewNavigation(scope: string | null) {
        over in one traversal. With no origin, the note's own entry is replaced
        by the world below (no note entry is left in Forward history). */
     if(noteOverList(current,before,stored)&&stored!.openFrom){traverse(-2);return;}
-    if(stored?.scope===current.scope&&stored.openFrom) traverse(-1);
+    if(stored?.scope===current.scope&&stored.openFrom&&(!stored.noteOver||stored.noteOver===stored.openFrom)) traverse(-1);
     else{leaving();current.navigate(viewHref({...before,open:null}),{replace:true});}
   },[]);
   /**

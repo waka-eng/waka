@@ -29,7 +29,13 @@ import { NO_TRIM, readTrim, type Trim } from '../lib/picture-trim';
 import { HomeActionIcon } from './HomeActionIcon';
 import { SurfaceHeader } from './SurfaceHeader';
 
-export function NotePicture({ id, label, locale }: { id: string; label: string; locale: SupportedLocale }): JSX.Element {
+/** A phone screenshot, which is what most saved pictures are, when the
+    picture's own size was never stored. */
+const UNKNOWN_SIZE = { width: 1, height: 2 };
+
+export function NotePicture({ id, label, locale, size }: { id: string; label: string; locale: SupportedLocale;
+  /** Its stored size, so its place is held before it lands and nothing under it jumps. */
+  size?: { width: number; height: number } }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const [url, setUrl] = useState(''), [failed, setFailed] = useState(false), [retry, setRetry] = useState(0);
   /* READ WITH CORS FIRST, so the trim may look at the pixels; a store that
@@ -48,11 +54,12 @@ export function NotePicture({ id, label, locale }: { id: string; label: string; 
     <p role="alert" className="waka-note-picture-failed">{say('worldAttachmentOpenFailed')} <button type="button" onClick={() => setRetry(value => value + 1)}>{say('worldRoomHistoryRetry')}</button></p>
   </div>;
   const trim = shape?.trim ?? NO_TRIM;
-  const shown = shape ? shape.height * (1 - trim.top - trim.bottom) : 0;
-  const frame: CSSProperties | undefined = shape ? {
-    aspectRatio: `${shape.width} / ${shown}`,
-    ['--pic-ratio' as string]: String(shape.width / shown),
-  } : undefined;
+  const held = shape ?? size ?? UNKNOWN_SIZE;
+  const shown = held.height * (1 - trim.top - trim.bottom);
+  const frame: CSSProperties = {
+    aspectRatio: `${held.width} / ${shown}`,
+    ['--pic-ratio' as string]: String(held.width / shown),
+  };
   return <figure className={`waka-note-picture${shape ? '' : ' waka-note-picture--loading'}`} data-trimmed={trim.top || trim.bottom ? '' : undefined}>
     <button ref={opener} type="button" className="waka-note-picture-open" style={frame} aria-label={say('worldPictureWhole')}
       disabled={!shape} onClick={() => setWhole(true)}>

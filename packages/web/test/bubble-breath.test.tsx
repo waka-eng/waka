@@ -11,7 +11,7 @@
  * line it was about to say.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): `lib/api`, `lib/api/principles` and
- * `lib/data` stand in for the server (one save, no principles, no weather),
+ * `lib/data` stand in for the server (one save, one principle: two lines to go between),
  * `lib/auth-context` signs a person in, and `helpers/render-home` with
  * `helpers/canvas-stub` mount the real home over a stubbed canvas, as every
  * home suite does. `Element.prototype.animate` is given to jsdom, which has
@@ -28,17 +28,18 @@ const FACTS = vi.hoisted(() => ({
   inspirations: [{ id: 'kept', text: 'Something I kept', daysAgo: 1 }],
   groups: [] as never[],
 }));
+const { HELD } = vi.hoisted(() => ({ HELD: { id: '44444444-4444-4444-8444-444444444444', statement: 'Choose what you can undo.', type: 'maxim', state: 'held',
+  origin: 'minted', rank: 1, locked: false, heldSince: null, conflictsWithId: null, createdAt: '2026-10-01T00:00:00Z', citedSignals: [] } as never }));
 vi.mock('../src/lib/api/principles', async original => ({
   ...await original<typeof import('../src/lib/api/principles')>(),
-  fetchPrincipleRead: vi.fn(async () => ({ principles: [], status: { phase: 'ready', eligible: false } })),
+  fetchPrincipleRead: vi.fn(async () => ({ principles: [HELD], status: { phase: 'ready', eligible: false } })),
 }));
 vi.mock('../src/lib/data', async original => ({
   ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS),
 }));
 vi.mock('../src/lib/api', async original => ({
   ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),
-  fetchPrinciples: vi.fn(async () => []),
-  fetchTheWeather: vi.fn(async () => ({ told: null, antechamber: [], days: [] })),
+  fetchPrinciples: vi.fn(async () => [HELD]),
 }));
 vi.mock('../src/lib/auth-context', async original => {
   const session = { status: 'authenticated', account: { id: 'account-1', email: 'you@example.test' },

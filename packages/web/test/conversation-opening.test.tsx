@@ -35,9 +35,9 @@ beforeEach(()=>{
   host=document.createElement('div');document.body.append(host);root=createRoot(host);
 });
 afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.restoreAllMocks();vi.unstubAllGlobals();});
-async function mount(selection?:OpeningSelection,conversationId:string|null=null){
+async function mount(selection?:OpeningSelection,conversationId:string|null=null,asks?:string[]){
   const start=digestWork.length;
-  await act(async()=>{root.render(<ConversationPanel scope={scope} id={conversationId} locale="en-US" onChoose={()=>{}} opener={selection?{selection,ask:selection.source?undefined:selection.text,quote:selection.source?.kind==='inspiration'?selection.text:undefined}:undefined}/>);});
+  await act(async()=>{root.render(<ConversationPanel scope={scope} id={conversationId} locale="en-US" onChoose={()=>{}} opener={selection?{selection,ask:selection.source?undefined:selection.text,quote:selection.source?.kind==='inspiration'?selection.text:undefined,asks}:undefined}/>);});
   // Wait for the component's own digest, bounded by the normal test timeout.
   await act(async()=>{await Promise.all(digestWork.slice(start));});
   expect(host.querySelector('textarea'),'composer after runtime opening digest').not.toBeNull();
@@ -56,8 +56,8 @@ it('uses distinct companion journals and restores each exact human draft with it
   expect(JSON.stringify(first.opening)).not.toContain(a.text);expect(await openingJournal(a)).not.toBe(await openingJournal(b));
 });
 it('lets a question WAKA offered go with the line it was about (2026-12-28)',async()=>{
-  await mount({locale:'en-US' as const,text:'Original saved words',source:{kind:'inspiration' as const,id:sourceId}});
-  await type(en.worldTestPrinciple);
+  await mount({locale:'en-US' as const,text:'Original saved words',source:{kind:'inspiration' as const,id:sourceId}},null,['What would the opposite look like?']);
+  await type('What would the opposite look like?');
   vi.mocked(createConversation).mockRejectedValueOnce(new ApiError({status:409,code:'conversation_opening_unavailable',message:'This opening changed.'}));
   await click('Send');await click('Chat anyway');
   expect(host.querySelector('textarea')!.value).toBe('');expect(host.querySelector('textarea')!.disabled).toBe(false);

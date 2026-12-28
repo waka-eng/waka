@@ -180,8 +180,8 @@ it("keeps all 1,000 characters through open → edit → Save", async () => {
   await act(async () => save().click());
   expect(state.written).toEqual([{ id: "long-1", text: `${LONG} And one more sentence.` }]);
   expect(state.written[0].text).not.toContain("…");
-  /* Saved: the button dims against what is now stored, not the old preview. */
-  expect(save().disabled).toBe(true);
+  /* Saved: the button goes, against what is now stored, not the old preview. */
+  expect(save()).toBeNull();
 });
 
 it("keeps all 1,000 characters through the autosave on the way out", async () => {
@@ -260,7 +260,7 @@ it("will not empty a note that has nothing else on it, and says why on the page"
   await openSave(longRow, LONG);
   await answer(true);
   await type("   ");
-  expect(save().disabled).toBe(true);
+  expect(save()).toBeNull();
   expect(page().placeholder).toBe("Write, or add a photo…");
   await act(async () => closer!());
   expect(state.written).toEqual([]);

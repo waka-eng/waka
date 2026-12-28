@@ -11,7 +11,7 @@
  * Shared by the notepad (where a dev build can preview it) and a saved note,
  * which is where the words actually arrive — they are read after the save.
  */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { t, type SupportedLocale } from '../lib/locales';
 import type { ApiImageWordsSummary, ImageWordsStatus } from '../lib/api/attachments';
@@ -29,6 +29,10 @@ export function ReadWordsQuote({ words, locale, onFix, disabled }: {
   const [fixing, setFixing] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
+  const [open, setOpen] = useState(false);
+  /* Opened at the foot of a phone, the words were under the bar. */
+  const shown = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (open) shown.current?.scrollIntoView?.({ block: 'nearest', behavior: 'auto' }); }, [open]);
   /* ═══ A PICTURE WHOSE WORDS COULD NOT BE READ SAYS NOTHING ABOUT IT
      (founder, 2026-11-12: of "I couldn't make out the words. Which line
      stuck?" under a photo saved with no words, "don't write this thing") ═══
@@ -48,14 +52,22 @@ export function ReadWordsQuote({ words, locale, onFix, disabled }: {
   const act = onFix ? (fixing === null
     ? <button type="button" className="waka-note-read-act" disabled={disabled} onClick={() => { setNote(''); setFixing(words.text ?? ''); }}>{say('worldReadWordsFix')}</button>
     : <button type="button" className="waka-note-read-act" disabled={disabled || busy || !fixing.trim()} onClick={() => { void send(); }}>{say('worldReadWordsFixDone')}</button>) : null;
-  return <div className="waka-note-read">
-    <div className="waka-note-read-body">
-      <p className="waka-note-read-label">{say('worldReadWordsLabel')}</p>
-      {words.status === 'reading' ? <p className="waka-note-read-quiet" role="status">{say('worldReadWordsReading')}</p>
-        : field ?? <p className="waka-note-read-text">“{words.text}”</p>}
+  if (words.status === 'reading') return <div className="waka-note-read"><p className="waka-note-read-quiet" role="status">{say('worldReadWordsReading')}</p></div>;
+  /* ═══ FOLDED (founder, 2026-12-28, of a screenshot with all its words
+     again under it: "so messy design … so messy and long") ═══ The picture
+     is what was saved and it already says them. One quiet row opens the
+     words, to read large or to correct. */
+  return <div ref={shown} className="waka-note-read">
+    <button type="button" className="waka-note-read-label" aria-expanded={open} disabled={busy}
+      onClick={() => { if (open) { setFixing(null); setNote(''); } setOpen(!open); }}>
+      <span>{say('worldReadWordsLabel')}</span>
+      <svg width="12" height="7" viewBox="0 0 12 7" fill="none" aria-hidden="true"><path d="M1 1l5 5 5-5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+    </button>
+    {open ? <>
+      {field ?? <p className="waka-note-read-text">{words.text}</p>}
       {note ? <p className="waka-note-read-quiet" role="alert">{note}</p> : null}
-    </div>
-    {words.status === 'ready' ? act : null}
+      {act}
+    </> : null}
   </div>;
 }
 
