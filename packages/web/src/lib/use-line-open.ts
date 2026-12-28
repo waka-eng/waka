@@ -85,8 +85,11 @@ export function useLineOpen(line: RefObject<HTMLElement | null>, text: string, o
   useEffect(() => {
     if (!open) return;
     const bubble = () => line.current?.closest('.jar-char-bubble-body') ?? null;
-    const away = (event: PointerEvent) => { const inside = bubble(); if (inside && event.target instanceof Node && !inside.contains(event.target)) close(); };
-    const key = (event: KeyboardEvent) => { if (event.key === 'Escape') close(); };
+    /* A PRESS ON A PAGE STANDING OVER HOME IS NOT A PRESS OUTSIDE THE BUBBLE:
+       a save opened from it, and its way back, leave it open as it was. */
+    const covered = () => document.querySelector('.waka-over--note') !== null;
+    const away = (event: PointerEvent) => { const inside = bubble(); if (inside && !covered() && event.target instanceof Node && !inside.contains(event.target)) close(); };
+    const key = (event: KeyboardEvent) => { if (event.key === 'Escape' && !covered()) close(); };
     document.addEventListener('pointerdown', away, true);
     document.addEventListener('keydown', key);
     return () => { document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', key); };

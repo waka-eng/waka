@@ -122,7 +122,10 @@ it('the principle line opens on its saves, is not taken away while open, and a s
     await act(async () => { await vi.advanceTimersByTimeAsync(20_000); }); await settle();
     expect(speech(), 'the opened line was taken away').toBe('Choose what you can undo.');
     await press(`.jar-char-bubble [data-ground-save="${save}"]`);
+    /* As a finger does it: the way back is outside the bubble, and is not a press that shuts it. */
+    await act(async () => { $('.waka-compose-back')!.dispatchEvent(new Event('pointerdown', { bubbles: true })); });
     await press('.waka-compose-back');
+    expect($('.jar-char-bubble-more')?.getAttribute('aria-expanded'), 'the bubble shut behind the save').toBe('true');
     expect(speech(), 'the save closed onto another line').toBe('Choose what you can undo.');
   } finally { held.citedSignals = []; }
 });
