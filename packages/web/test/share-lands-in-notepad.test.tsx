@@ -21,9 +21,9 @@
  */
 import { act } from 'react';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import { SHARED_KEY } from '../src/components/ShareArrival';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, VIEWER_ID, type MountedWorld } from './helpers/render-home';
+import { SHARED_KEY } from '../src/components/ShareArrival';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [] as Array<{ id: string; text: string; daysAgo: number }> }));
 const created = vi.hoisted(() => ({ calls: [] as unknown[] }));

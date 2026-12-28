@@ -116,7 +116,7 @@ describe("one accepted set of photos, stated once", () => {
     ).toEqual(sorted(BY_HAND));
   });
 
-  it("knows that exactly five upload paths consult the sniffer", () => {
+  it("knows that exactly six upload paths consult the sniffer", () => {
     /**
      * AND THE HALF THAT IS NOT ABOUT THE PICKER AT ALL.
      *
@@ -172,7 +172,12 @@ describe("one accepted set of photos, stated once", () => {
      *   `FirstVisit`'s `savePicture` was the seventh, 2026-11-29, and left
      *   on 2026-12-14 with the guest save itself: the account now comes
      *   before the first save, which is made at home (Home.tsx's paths).
-     *   Both paths were removed, not left unchecked, so the count is FIVE.
+     *   Both paths were removed, not left unchecked, so the count was FIVE.
+     *
+     *   `SharedPictures`' `takeSharedOffer` — THE SIXTH, 2026-12-28: a picture
+     *   from Android's share menu, sniffed before it is even shown. Any
+     *   website can post to that address, so its bytes are the only thing
+     *   there is to go by.
      *
      * THERE IS NO UNCOUNTED PATH LEFT. When this paragraph said there was,
      * it named `SavesOverlay`; `grep -rn "finalizeAttachment" src` now
@@ -189,6 +194,6 @@ describe("one accepted set of photos, stated once", () => {
       calls.length,
       "the number of upload paths that sniff the bytes changed. If it went UP, somebody closed " +
         "another path — raise this number and name it. If it went DOWN, a path stopped checking.",
-    ).toBe(5);
+    ).toBe(6);
   });
 });

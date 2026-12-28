@@ -3831,6 +3831,20 @@ suggests stays behind it. No model is called for it, and with nothing unseen the
 as it did. REPLACES "never the older ones after it" (2026-11-28) for a later day only. Held
 by `save-reactions.db`, `held-lead`, `line-page` and `kept-bubble`.
 
+**2026-12-28, home asked for a screenshot and the phone could not send one (no founder words;
+found by reading what WAKA tells Android it takes).** **Law 1, it asked for what it could not be given:**
+WAKA stood in Android's share menu for a link and was missing for a picture, the thing it
+asks for first. A picture shared from the gallery now arrives in WAKA's bubble as what will
+be kept, with the words it came with, and one press saves it. It starts on a blank page, so
+a draft under way is never mixed in (what a picture chosen from the bar already did). What
+could not be taken is said, with the photo button beside it: too large, not a picture, no
+space, or it never came. **The class: asking for a thing at one door and refusing it at the
+next.** A small worker reads the picture on the phone; it is given one address no page lives
+at, so nothing else can pass through it, and one word in it turns it off
+(`packages/web/public/share-worker.js`). Not done: a picture shared while signed out is
+deleted and asked for again, since nothing is kept on a device before an account; whether it
+should wait is the founder's to say. Held by `share-worker`, `share-pictures` and `share-in`.
+
 **2026-12-28, found by the same walk: a stranger pressed six times and typed four things
 before WAKA said anything.** The hello said what it does ("캡처만 하고 잊은 것들, 제가 이어
 볼게요."). **Law 12, on the first screen: it does it once, there.** Two examples, the word

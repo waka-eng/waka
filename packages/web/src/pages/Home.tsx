@@ -125,6 +125,8 @@ import { HomeBar } from '../components/HomeBar';
 import { ReadingChanges } from '../components/ReadingChanges';
 import { PrincipleShare } from '../components/PrincipleShare';
 import { SHARED_KEY, SHARED_MAX_AGE_MS, sharedText, type SharedPayload } from '../components/ShareArrival';
+import { SharedPictures, takeSharedOffer } from '../components/SharedPictures';
+import { dropSharedPictures } from '../lib/shared-pictures';
 import { ShareSheet, inspirationShareTarget, type ShareTarget } from '../components/ShareSheet';
 import { type CreatureSpot } from '../components/CrossingCompanion';
 import { carryFromSave, carryToSave, raiseSheet } from '../lib/carry';
@@ -5337,7 +5339,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const closeAfterSave = useRef(false);
   /* (Where the share may be offered: your own wall, not an agent's, and not
      while home is still opening onto an agent's wall from its address.) */
-  const [offeredShare, setOfferedShare] = useState<{ text: string; site: string | null; preview: string; fromBookmarklet: boolean } | null>(null);
+  const [offeredShare, setOfferedShare] = useState<{ text: string; site: string | null; preview: string; fromBookmarklet: boolean; pictures: InspirationDraftMedia[]; trouble: MessageKey | null } | null>(null);
   /** THE READING'S PLACE IS FREE: nothing else is speaking and the creature is
       on its reading line. An introduction, the week's offer and the reading
       take it in that order, each derived from this one rule. */
@@ -5395,28 +5397,37 @@ const RETRY_READ_LIMIT_MS = 20_000;
       payload = JSON.parse(raw) as SharedPayload;
     } catch { return; }
     if (!payload || Date.now() - payload.at > SHARED_MAX_AGE_MS) return;
+    /* what came with an owner is that account's alone */
+    if (payload.account && payload.account !== storageScope?.accountId) { void dropSharedPictures(); return; }
     const { text, url } = sharedText(payload);
-    if (!text) return;
+    if (!text && !payload.account) return;
     const words = text.split('\n')[0]!.trim();
     /* THE PAGE COMES ALONG, AND SAYS SO (audit, 2026-12-06): "Just save it"
        keeps the address too, so under the quoted words the bubble names the
        site it is from, unless the quote already is the address. */
-    setOfferedShare({ text, site: url && words !== url ? linkSite(url) : null, preview: words.length > 120 ? `${words.slice(0, 119)}…` : words,
-      fromBookmarklet: payload.via === 'bookmarklet' && Boolean(window.opener) });
+    const offer = { text, site: url && words !== url ? linkSite(url) : null, preview: words.length > 120 ? `${words.slice(0, 119)}…` : words,
+      fromBookmarklet: payload.via === 'bookmarklet' && Boolean(window.opener) };
+    if (!payload.account) { setOfferedShare({ ...offer, pictures: [], trouble: null }); return; }
+    void takeSharedOffer(payload, text).then(came => setOfferedShare({ ...offer, ...came }));
   }, [phase, memoryScope, composerDraft.ready, standingAsAgent, storageScope?.profileId]);
+  const freshNoteFromHomeRef = useRef<() => void>(() => undefined);
   /** "Add a note": only now does the share reach the notepad and its draft. */
   const takeOfferedShare = useCallback(() => {
     const offer = offeredShare;
     if (!offer || standingAsAgentRef.current || memoryScopeRef.current?.profileId !== storageScope?.profileId) return;
     setOfferedShare(null);
+    /* A picture is a new thing to keep, as one chosen from the bar is: it
+       starts on a blank page, and a draft under way waits in its own row. */
+    if (offer.pictures.length) freshNoteFromHomeRef.current();
     const before = draftRef.current.trim();
     const next = before ? `${before}\n\n${offer.text}` : offer.text;
     draftRef.current = next; setDraft(next);
+    if (offer.pictures.length) composerDraft.setMedia([...composerDraft.current.current.media, ...offer.pictures]);
     closeAfterSave.current = offer.fromBookmarklet;
     /* and in the notepad the creature's ask carries on — a note, or That's all */
     setShareArrived(true);
     startNewInspiration();
-  }, [offeredShare, setDraft, startNewInspiration, storageScope?.profileId]);
+  }, [offeredShare, setDraft, startNewInspiration, storageScope?.profileId, composerDraft]);
 
   const [shareArrived, setShareArrived] = useState(false);
   /* AN AI CHAT PASTED INTO THIS NOTE: its save records the door ('chat'),
@@ -5774,6 +5785,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     freshUnderway.current = true;
     if (composerDraft.startFresh()) draftRef.current = '';
   };
+  freshNoteFromHomeRef.current = freshNoteFromHome;
   const screenshotIntoNewNote = (files: File[]) => {
     /* MORE THAN ONE NOTE HOLDS ARE EACH THEIR OWN SAVE (rehearsal, 2026-12-28).
        Ten screenshots of a day opened one note holding ten, and a note takes
@@ -6302,14 +6314,18 @@ const RETRY_READ_LIMIT_MS = 20_000;
      every failed save is. Offered only on an empty notepad: a share is never
      folded into words someone is still writing without their reading it. */
   const keepShareOnOpen = useRef<string | null>(null);
+  const sharePickRef = useRef<HTMLInputElement>(null);
   const saveOfferedShare = useCallback(() => {
-    if (!offeredShare || draftRef.current.trim() || composerDraft.current.current.media.length) return;
-    keepShareOnOpen.current = offeredShare.text;
+    if (!offeredShare) return;
+    if (!offeredShare.pictures.length && (draftRef.current.trim() || composerDraft.current.current.media.length)) return;
     takeOfferedShare();
+    /* Kept by itself only when the page holds the share and nothing else: a
+       draft that could not be set aside is theirs to read first. */
+    if (draftRef.current === offeredShare.text && composerDraft.current.current.media.length === offeredShare.pictures.length) keepShareOnOpen.current = offeredShare.text;
   }, [offeredShare, composerDraft, takeOfferedShare]);
   useEffect(() => {
     const words = keepShareOnOpen.current;
-    if (!words || !mouthOpen || draft !== words) return;
+    if (words === null || !mouthOpen || draft !== words) return;
     keepShareOnOpen.current = null;
     void keepIt();
   }, [mouthOpen, draft, keepIt]);
@@ -11331,15 +11347,30 @@ const RETRY_READ_LIMIT_MS = 20_000;
           {offeredShare && !standingAsAgent && memoryScope?.profileId === storageScope?.profileId && !mouthOpen && !turning ? (
             <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
               <span className="jar-char-bubble-body">
+                {offeredShare.text || offeredShare.pictures.length ? <>
                 <span className="jar-char-bubble-reading" role="status"><BreathWords text={say(savedCount === 0 ? 'worldShareArrivedFirst' : 'worldShareArrived')} /></span>
-                <span className="jar-char-bubble-of">“{offeredShare.preview}”</span>
+                <SharedPictures pictures={offeredShare.pictures} locale={locale} />
+                {offeredShare.preview ? <span className="jar-char-bubble-of waka-share-said">“{offeredShare.preview}”</span> : null}
                 {offeredShare.site ? <span className="jar-char-bubble-of waka-share-site">{offeredShare.site}</span> : null}
+                {offeredShare.trouble ? <span className="jar-char-bubble-of">{say(offeredShare.trouble)}</span> : null}
                 <span className="jar-char-bubble-acts">
-                  {!draft.trim() && !composerDraft.draft.media.length
+                  {offeredShare.pictures.length || (!draft.trim() && !composerDraft.draft.media.length)
                     ? <button type="button" className="jar-char-bubble-act" onClick={saveOfferedShare}>{say('worldShareThatsAll')}</button> : null}
                   <button type="button" className="jar-char-bubble-act" onClick={takeOfferedShare}>{say('worldShareAddNote')}</button>
                   <button type="button" className="jar-char-bubble-act" onClick={() => setOfferedShare(null)}>{say('worldShareNotThis')}</button>
                 </span>
+                </> : <>
+                {/* NOTHING OF IT COULD BE TAKEN: why, and the photo button. */}
+                <span className="jar-char-bubble-reading" role="status"><BreathWords text={say(offeredShare.trouble ?? 'worldShareMissed')} /></span>
+                <span className="jar-char-bubble-acts">
+                  <button type="button" className="jar-char-bubble-act" onClick={() => sharePickRef.current?.click()}>{say('worldAddPhoto')}</button>
+                  <button type="button" className="jar-char-bubble-act" onClick={() => setOfferedShare(null)}>{say('worldNotNow')}</button>
+                </span>
+                <input ref={sharePickRef} type="file" accept={PHOTO_ACCEPT} multiple hidden onChange={event => {
+                  const files = [...(event.currentTarget.files ?? [])];
+                  if (files.length) { setOfferedShare(null); screenshotIntoNewNote(files); }
+                }} />
+                </>}
               </span>
             </div>
           ) : null}
