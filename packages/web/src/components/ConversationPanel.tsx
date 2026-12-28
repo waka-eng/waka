@@ -975,7 +975,10 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   const aboutLine=lineBinding?lineBinding.kind==='source'&&(lineBinding.source.kind!=='inspiration'||lineBinding.hunch!==undefined):(!id||!conversation)&&!detached&&(selection?.source?.kind==='top_of_mind_entry'||selection?.source?.kind==='principle'||selection?.source?.hunch!==undefined)&&Boolean(opener);
   const subjectText=aboutLine?opener?.ask?.trim():first?.statement;
   /* The saves a reply used, under it: at most two. */
-  const usedSaves=(message:ApiConversation['messages'][number])=>message.role!=='assistant'?[]:citedOnce(message.citations??[]).slice(0,2);
+  /* NEVER THE ONE THE CHAT STANDS ON (2026-12-28): it is whole at the top, and
+     every reply about it put it there again under "My inspirations". */
+  const standsOn=savedOrigin?.id??(!hasOpeningQuote?undefined:lineBinding?.kind==='source'&&lineBinding.source.kind==='inspiration'?lineBinding.source.id:requestedOpener?.inspirationId);
+  const usedSaves=(message:ApiConversation['messages'][number])=>message.role!=='assistant'?[]:citedOnce(message.citations??[]).filter(row=>row.id!==standsOn).slice(0,2);
   /* ASKED FOR ONCE, WHEN THE CHAT OPENS ON SOMETHING: a line, a principle,
      or a save with nothing said about it yet. The chat is made now so the
      question has somewhere to arrive; refused (nothing to ask from, replies

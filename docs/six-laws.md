@@ -3926,6 +3926,16 @@ of it: "I'll think about what you said", and nothing they could see came of it. 
 It ends and thanks them. A chat already begun on the old words still opens on them. Held by
 `harvest-card`.
 
+**2026-12-28, the same thing said again, and a search that did not help the search (the same
+week).** A chat about an inspiration showed it whole at the top and again under every reply;
+the picture of a thought said "On my mind" in its date, over its bubble and in the sheet's
+title; a search that found nothing offered only to save something, and was gone after a
+reload. **Law 4, and Law 10 for the search.** A reply points only at other inspirations. The
+picture says what it is once, in the bubble; its line is the date. A search that finds
+nothing offers other words first, in the field, then the save. A search is kept in its own
+tab, for its own account, and leaves on signing out. Held by `chat-thinking-with-saves`,
+`share-sheet`, `saves-rows` and `list-view-state`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

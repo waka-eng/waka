@@ -8854,7 +8854,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         edit: { profileId: storageScope.profileId, onMutation: beginReadingMutation, onUpdated: () => verifyReadingRef.current(true) },
         acts: [
           { icon: 'bubble' as const, label: say('worldReadingNotQuite'), run: backHomeTo(() => setNotQuite({ entryId: entry.id, old: entry.body, phase: 'asking' })) },
-          { icon: 'share' as const, label: say('worldShare'), run: () => setThingShare({ kind: 'topOfMind', text: entry.body, proof: formatMessage(locale, 'worldShareOnMyMind', { date: dateStamp(Date.now(), locale) }) }) },
+          { icon: 'share' as const, label: say('worldShare'), run: () => setThingShare({ kind: 'topOfMind', text: entry.body, proof: dateStamp(Date.now(), locale) }) },
         ] } : {}) };
   };
   const guessLine = (guess: ApiHunch): LineContent => ({ id: guess.id, line: guess.body, saves: inOrder(hunchGrounds),
@@ -10129,7 +10129,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                 onClick={() => setThingShare({
                                   kind: "topOfMind",
                                   text: lead.body,
-                                  proof: formatMessage(locale, "worldShareOnMyMind", { date: dateStamp(Date.now(), locale) }),
+                                  proof: dateStamp(Date.now(), locale),
                                 })}
                               >
                                 {say("worldShare")}

@@ -98,7 +98,8 @@ export interface ShareTarget {
   kind: "inspiration" | "topOfMind";
   /** The words as they are kept. The card starts with exactly these. */
   text: string;
-  /** The one muted line above the words: when it was kept, or when it was on your mind. */
+  /** The one muted line above the words: when it was kept, or the day it was on your mind
+      (the date alone: the bubble under it already says what it is, 2026-12-28). */
   proof?: string;
   /** An image attached to the save, drawn above the words when it can be read. */
   photoId?: string | null;

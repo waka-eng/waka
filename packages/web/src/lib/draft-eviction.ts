@@ -74,6 +74,7 @@ import { clearAllConversationDrafts } from './conversation-drafts';
 import { clearDraftLineageRecords } from './draft-lineage';
 import { discardHeldAnswers } from './onboarding-answers';
 import { clearInspirationDrafts } from './inspiration-draft-store';
+import { forgetSearches } from './list-view-state';
 import { dropSharedPictures } from './shared-pictures';
 import { profileStorageKey, writeProfileText, type ProfileStorageScope } from './profile-storage';
 
@@ -134,6 +135,7 @@ export function clearUnsentDrafts(scope: ProfileStorageScope | null): Promise<vo
   /* The per-tab record of which chat drafts this tab forked: keys and
      fingerprints only, but this account's all the same. */
   clearDraftLineageRecords(scope);
+  forgetSearches(scope);
   for (const prefix of UNSENT_KEY_PREFIXES) {
     try { clearPrefix(scope, prefix); } catch { /* best effort */ }
   }

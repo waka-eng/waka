@@ -1850,7 +1850,13 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
                       two ways to clear"): the field's own x. The word stays
                       only for what the x does not clear, a tag. */}
                   {category ? <> <button type="button" className="waka-over-clear" onClick={resetFilters}>{say('worldClearFilters')}</button></>
-                    : onNewSave ? <button type="button" onClick={() => onNewSave(query)}>{say("worldCaptureInspiration")}</button> : null}
+                    : <>
+                      {/* THEY ARE LOOKING, SO THE FIRST STEP LOOKS (2026-12-28; it
+                          offered only to save what they could not find): the field
+                          again, its words picked up so the next ones replace them. */}
+                      <button type="button" onClick={() => { field.current?.focus(); field.current?.select(); }}>{say("worldInspirationsOtherWords")}</button>
+                      {onNewSave ? <button type="button" onClick={() => onNewSave(query)}>{say("worldCaptureInspiration")}</button> : null}
+                    </>}
                 </p>
               ) : searching && search.meaning.length ? (
                 /* WHEN WORDS FAIL, MEANING (journeys audit, item 8): the saves

@@ -9,6 +9,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Archive } from './helpers/archive';
 import { ConversationsOverlay } from '../src/components/ConversationsOverlay';
 import { useProfileListViews } from '../src/lib/list-view-state';
+import { clearUnsentDrafts } from '../src/lib/draft-eviction';
 import { listConversations } from '../src/lib/api/conversations';
 
 const pending = vi.hoisted(() => ({ hold: false, release: null as (() => void) | null, searchRelease: null as (() => void) | null }));
@@ -51,7 +52,7 @@ function Lists({ account = 'account', profile = 'noah', tab = 'inspirations' }: 
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.useFakeTimers(); pending.hold = false; pending.release = null; pending.searchRelease = null; closeNote = null;
-  localStorage.clear(); vi.mocked(listConversations).mockClear();
+  localStorage.clear(); sessionStorage.clear(); vi.mocked(listConversations).mockClear();
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.useRealTimers(); });
@@ -106,4 +107,20 @@ it('retains list position through an opened note and resets it when the filter c
   expect(closeNote).not.toBeNull(); await scrollTo(20);
   await act(async () => closeNote?.()); expect(surface().scrollTop).toBe(350);
   await category('Life'); expect(surface().scrollTop).toBe(0);
+});
+
+/* An audit of a student's first week, 2026-12-28: a search was gone when the page was loaded again. */
+it('brings a search back after the page is loaded again, for that person alone, until it is cleared or they sign out', async () => {
+  const reload = async (props: Parameters<typeof Lists>[0] = {}) => { await act(async () => root.unmount()); root = createRoot(host); await show(props); };
+  await show(); await search('idea'); await category('Work'); await show({ tab: 'chats' }); await search('walk');
+  await reload();
+  expect(host.querySelector('input')?.value).toBe('idea');
+  expect(host.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe('Work');
+  await show({ tab: 'chats' }); expect(host.querySelector('input')?.value).toBe('walk');
+  await reload({ account: 'other' }); expect(host.querySelector('input')?.value ?? '').toBe('');
+  await reload(); await category('All'); await search(''); await reload();
+  expect(host.querySelector('input')?.value ?? '').toBe('');
+  await search('idea');
+  await act(async () => { void clearUnsentDrafts({ accountId: 'account', profileId: 'noah' }); });
+  expect(Object.keys(sessionStorage).filter(key => key.includes('listSearch'))).toEqual([]);
 });
