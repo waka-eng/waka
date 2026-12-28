@@ -13,7 +13,7 @@ import {conversationInputForReply,parseConversationReply,parseConversationOpener
 import {REPLY_LIMITS,gateConversationOpener,hardProblems,type ReplyProblem,judgeConversationReply,mendAtOnce,openerRepairLines,replyRepairLines,settleConversationReply} from './conversation-reply-gates.js';
 import {heavyTalk,leansOnEarlier,turnMove} from './conversation-turn.js';
 import {gateNextAsks} from './chat-opening-gates.js';
-import {readyAnswerFor} from './chat-openings.js';
+import {readStandingOpenings,readyAnswerFor} from './chat-openings.js';
 import {ECHO_MIN_AGE_DAYS,agoWords,echoCutoff} from './save-echoes.js';
 import {readConversationContext,readUnsaidInspirations,type ConversationSource} from './conversation-context.js';
 import {ModelDidNotAnswerError,type ConversationOpenerInput,type ConversationReplyResult} from './model-provider.js';
@@ -84,15 +84,15 @@ async function effectiveStatus(db:Reader,row:Request){
   const [job]=row.jobId?await db.select().from(backgroundJobs).where(and(eq(backgroundJobs.profileId,row.profileId),eq(backgroundJobs.id,row.jobId))):[];
   return statusWithJob(row.status,job);
 }
-export async function projectConversationMessages(db:Reader,profileId:string,id:string,messages:Array<typeof conversationMessages.$inferSelect>,memory?:ConversationMemory,asked?:Request[]){
-  // `asked`: this chat's requests, when the caller has already read them.
+export async function projectConversationMessages(db:Reader,profileId:string,id:string,messages:Array<typeof conversationMessages.$inferSelect>,memory?:ConversationMemory,asked?:Request[],held?:Awaited<ReturnType<typeof readMessageAttachments>>){
+  // `asked`: this chat's requests, and `held` its attachments, when the caller has already read them.
   const requests=messages.some(message=>message.role==='assistant')?asked??await requestsFor(db,profileId,id):[];
   const byMessage=new Map<string,Request>();
   for(const request of requests)if(request.status==='ready'&&request.assistantMessageId&&!byMessage.has(request.assistantMessageId))byMessage.set(request.assistantMessageId,request);
   const scope=memory??await memoryOf(db,profileId,id);
   // Photos and files sent with the person's messages (0076); [] for every other message.
   const [groups,media]=await together(()=>currentConversationReferenceGroups(db,scope,messages.map(message=>message.role==='assistant'?byMessage.get(message.id)?.references??[]:[])),
-    ()=>readMessageAttachments(db,profileId,id,messages.filter(message=>message.role==='user').map(message=>message.id)));
+    ()=>held??readMessageAttachments(db,profileId,id,messages.filter(message=>message.role==='user').map(message=>message.id)));
   return messages.map((message,index)=>{
     if(message.role==='user')return {...message,attachments:media.get(message.id)??[],followUpQuestion:null,nextAsks:[],memoryChanged:false,replyRequestId:null,citations:[]};
     const request=byMessage.get(message.id),current=groups[index];
@@ -133,23 +133,32 @@ export function conversationReplyWindow(messages:ReadonlyArray<{role:'user'|'ass
   return {history,cut,searchQuery:conversationSearchQuery(searchHistory)};
 }
 /** `turns`: messages in the chat, as its locked row says (a chat of one has no reply yet, or only an opening question: its request is read when it is met).
- * `held`: a second pass inside one transaction, under the same locks, keeps what the first pass read. */
-async function inputFor(db:Reader,profileId:string,id:string,userMessageId:string,turns:number,queryVector?:number[],held?:AlreadyRead){
+ * `held`: a second pass inside one transaction, under the same locks, keeps what the first pass read.
+ * These are the words of the chat, before anything of theirs is looked up for them; `inputFor` adds what the reply stands on. */
+const chatRows=(db:Reader,profileId:string,id:string,turns:number,held?:AlreadyRead)=>
   // One overflow row preserves contextChanged without transferring the whole
   // transcript at every admission/currentness/publication proof.
-  const [[owner],newest,asked]=await once(held,'chat',()=>together(()=>db.select({conversation:conversations,locale:profiles.preferredLocale,profileType:profiles.type,embeddingPolicy:embeddingPolicySql(profileId)}).from(conversations)
+  once(held,'chat',()=>together(()=>db.select({conversation:conversations,locale:profiles.preferredLocale,profileType:profiles.type,embeddingPolicy:embeddingPolicySql(profileId)}).from(conversations)
     .innerJoin(profiles,eq(profiles.id,conversations.profileId)).where(and(eq(conversations.profileId,profileId),eq(conversations.id,id))),
     ()=>db.select().from(conversationMessages).where(and(eq(conversationMessages.profileId,profileId),eq(conversationMessages.conversationId,id)))
       .orderBy(desc(conversationMessages.position)).limit(REPLY_HISTORY_MESSAGES+1),
-    ()=>turns>1?requestsFor(db,profileId,id):undefined));
+    ()=>turns>1?requestsFor(db,profileId,id):undefined,()=>readMessageAttachments(db,profileId,id)));
+async function wordsFor(db:Reader,profileId:string,id:string,userMessageId:string,turns:number,held?:AlreadyRead){
+  const [[owner],newest,asked,media]=await chatRows(db,profileId,id,turns,held);
   if(!owner)throw new ConversationReplyError(404,'Conversation not found.');
   const conversation=owner.conversation;if(conversation.deletedAt)throw new ConversationReplyError(410,'This conversation was deleted.');
   const messages=[...newest].reverse();
   const anchor=messages.find(row=>row.id===userMessageId&&row.role==='user');
   if(!anchor||anchor.position!==conversation.revision)return null;
   const memory=await conversationMemory(db,profileId,conversation,parseEmbeddingPolicy(profileId,owner.embeddingPolicy));
-  const projected=await once(held,'told',()=>projectConversationMessages(db,profileId,id,messages.slice(-REPLY_HISTORY_MESSAGES),memory,asked));
-  const window=conversationReplyWindow(projected),history=window.history,searchQuery=window.searchQuery;
+  const projected=await once(held,'told',()=>projectConversationMessages(db,profileId,id,messages.slice(-REPLY_HISTORY_MESSAGES),memory,asked,media));
+  const window=conversationReplyWindow(projected),owners=memoryProfiles(memory),policies=embeddingPolicyContextIdentity((memory.embeddingPolicies??[]).filter(p=>owners.includes(p.profileId)));
+  /* `memoryHash`: whose memory is searched and by which index, so the worker is held to what stood at the press. No words are in it. */
+  return {owner,conversation,messages,anchor,memory,projected,window,policies,memoryHash:conversationHash([memory.perspective,owners,policies??null])};
+}
+async function inputFor(db:Reader,profileId:string,id:string,userMessageId:string,turns:number,queryVector?:number[],held?:AlreadyRead){
+  const words=await wordsFor(db,profileId,id,userMessageId,turns,held);if(!words)return null;
+  const {owner,conversation,messages,anchor,memory,projected,window,policies,memoryHash}=words,{history,searchQuery}=window;
   const contextChanged=messages.length>REPLY_HISTORY_MESSAGES||window.cut||projected.some(row=>row.memoryChanged);
   let retrievalTrace:ConversationRetrievalTrace|undefined;
   const useSavedSources=conversationUsesSavedSources(history);
@@ -223,7 +232,7 @@ async function inputFor(db:Reader,profileId:string,id:string,userMessageId:strin
        they are past their first message and the search ran and found nothing
        near a full one, they have moved on, and the opening no longer holds it. */
     ...(sources.length&&move!=='ends'&&!heavyTalk({history})&&((openingSources.length||focusIndex>=0)&&!(queryVector&&!context.close&&move==='says'&&history.filter(row=>row.role==='user').length>1)||context.close===true)?{groundingExpected:true}:{})};
-  return {input,searchQuery,sources,memory,retrievalTrace,revision:conversation.revision,hash:conversationHash({input,...(embeddingPolicyContextIdentity((memory.embeddingPolicies??[]).filter(p=>memoryProfiles(memory).includes(p.profileId)))?{embeddingPolicies:embeddingPolicyContextIdentity((memory.embeddingPolicies??[]).filter(p=>memoryProfiles(memory).includes(p.profileId)))}:{}),identities:sources.map(({kind,id,hash})=>({kind,id,hash})),revision:conversation.revision})};
+  return {input,searchQuery,memoryHash,sources,memory,retrievalTrace,revision:conversation.revision,hash:conversationHash({input,...(policies?{embeddingPolicies:policies}:{}),identities:sources.map(({kind,id,hash})=>({kind,id,hash})),revision:conversation.revision})};
 }
 async function replyState(db:Reader,profileId:string,id:string){
   const now=new Date(),boundary=new Date(now.getTime()-HOUR),owner=alias(profiles,'conversation_owner');
@@ -289,7 +298,7 @@ export async function requestConversationReplyInTransaction(tx:Tx,profileId:stri
     if((latest?.id??null)!==input.afterRequestId)return observed(await replyState(tx,profileId,id),'replay');
     if(latest&&!['failed','stopped','stale'].includes(await effectiveStatus(tx,latest)))return observed(await replyState(tx,profileId,id),'replay');
     if(conversation.revision>=200)throw new ConversationReplyError(429,'This conversation is full. Start another one.');
-    const work=await inputFor(tx,profileId,id,input.messageId,conversation.revision);if(!work)throw new ConversationReplyError(409,'The conversation changed. Check saved messages.');
+    const [work,standing]=await together(()=>inputFor(tx,profileId,id,input.messageId,conversation.revision),()=>!latest&&conversation.subjectHash?readStandingOpenings(tx,profileId,[conversation.subjectHash]):[]);if(!work)throw new ConversationReplyError(409,'The conversation changed. Check saved messages.');
     const recent=rows.filter(row=>row.userMessageId===input.messageId&&row.createdAt.getTime()>Date.now()-HOUR);
     if(recent.length>=CONVERSATION_LIMITS.attemptsPerMessage)throw new ConversationReplyError(429,'Please wait before retrying this reply. Your message is saved.');
     /* Before the new one is written: one reply at a time stands in a chat. */
@@ -301,22 +310,21 @@ export async function requestConversationReplyInTransaction(tx:Tx,profileId:stri
        was written with it: said here, in the press's own write, with no job
        and no model call, while every save it was written from still reads the
        same. Anything else goes to the writer below. */
-    const ready=latest?null:await readyAnswerFor(tx,profileId,conversation.subjectHash,work.input.history,references=>currentConversationReferences(tx,work.memory,references));
+    const ready=latest?null:await readyAnswerFor(standing[0],work.input.history,references=>currentConversationReferences(tx,work.memory,references));
     if(ready){
-      await supersede();
+      /* One trip, in the order written: the answer before what names it, the charge once nothing else is to be locked. */
       const assistantId=randomUUID();
-      await tx.insert(conversationMessages).values({id:assistantId,profileId,conversationId:id,position:conversation.revision+1,role:'assistant',content:ready.answer});
-      await tx.insert(conversationReplyRequests).values({id:requestId,profileId,conversationId:id,userMessageId:input.messageId,conversationRevision:work.revision,contextHash:work.hash,contextSources:work.sources.map(({kind,id,hash})=>({kind,id,hash})),
-        status:'ready',assistantMessageId:assistantId,references:ready.references,nextAsks:ready.nextAsks.length?ready.nextAsks:null,finishedAt:new Date()});
-      await tx.update(conversations).set({revision:conversation.revision+1,updatedAt:new Date()}).where(eq(conversations.id,id));
-      if(quotaAccountId)await chargeChatRequest(tx,quotaAccountId);
-      return observed(await replyState(tx,profileId,id),'new');
+      const written=await together(supersede,()=>tx.insert(conversationMessages).values({id:assistantId,profileId,conversationId:id,position:conversation.revision+1,role:'assistant',content:ready.answer}),
+        ()=>tx.insert(conversationReplyRequests).values({id:requestId,profileId,conversationId:id,userMessageId:input.messageId,conversationRevision:work.revision,contextHash:work.hash,contextSources:work.sources.map(({kind,id,hash})=>({kind,id,hash})),
+          status:'ready',assistantMessageId:assistantId,references:ready.references,nextAsks:ready.nextAsks.length?ready.nextAsks:null,finishedAt:new Date()}),
+        ()=>tx.update(conversations).set({revision:conversation.revision+1,updatedAt:new Date()}).where(eq(conversations.id,id)),
+        ()=>quotaAccountId?chargeChatRequest(tx,quotaAccountId):undefined,()=>replyState(tx,profileId,id));
+      return observed(written[5],'new');
     }
     /* Its job first, so the request is written once, already naming it. */
-    const [,job]=await together(supersede,()=>enqueueConversationReply(profileId,id,requestId,tx));
+    const [,job]=await together(supersede,()=>enqueueConversationReply(profileId,id,requestId,tx,work.memoryHash));
     const [,accepted]=await together(()=>tx.insert(conversationReplyRequests).values({id:requestId,profileId,conversationId:id,userMessageId:input.messageId,jobId:job.jobId,conversationRevision:work.revision,contextHash:work.hash,contextSources:work.sources.map(({kind,id,hash})=>({kind,id,hash}))}),
-      ()=>replyState(tx,profileId,id));
-    if(quotaAccountId)await chargeChatRequest(tx,quotaAccountId);
+      ()=>replyState(tx,profileId,id),()=>quotaAccountId?chargeChatRequest(tx,quotaAccountId):undefined);
     return observed(accepted,'new');
   });
 }
@@ -351,9 +359,9 @@ export async function processConversationReply(db:Db,job:BackgroundJob,id:string
     const [conversation]=await tx.select().from(conversations).where(and(eq(conversations.profileId,job.profileId),eq(conversations.id,id))).for('update');
     if(!conversation||conversation.deletedAt)return null;
     /* The locks, in the order written; everything they guard is read after. */
-    const [,,[request],[owner]]=await together(await memoryLockFirst(tx,job.profileId,conversation),()=>beforeCommit(tx),
+    const held:AlreadyRead=new Map(),[,,[request],[owner]]=await together(await memoryLockFirst(tx,job.profileId,conversation),()=>beforeCommit(tx),
       ()=>tx.select().from(conversationReplyRequests).where(and(eq(conversationReplyRequests.profileId,job.profileId),eq(conversationReplyRequests.id,requestId),eq(conversationReplyRequests.conversationId,id))).for('update'),
-      ()=>tx.select({accountId:profiles.accountId}).from(profiles).where(eq(profiles.id,job.profileId)));
+      ()=>tx.select({accountId:profiles.accountId}).from(profiles).where(eq(profiles.id,job.profileId)),()=>chatRows(tx,job.profileId,id,conversation.revision,held));
     if(!request||!['pending','running'].includes(request.status))return null;
     /* It answers no message: it is the opening question's, written below. */
     if(!request.userMessageId)return 'opener' as const;
@@ -361,16 +369,24 @@ export async function processConversationReply(db:Db,job:BackgroundJob,id:string
     const refuse=async(status:'failed'|'stale',failureCode:string)=>{await tx.update(conversationReplyRequests).set({status,failureCode,finishedAt:new Date()}).where(eq(conversationReplyRequests.id,requestId));return null;};
     if(request.dispatchedAt)return refuse('failed','outcome_unknown');
     if(!conversationRepliesEnabled())return refuse('failed','disabled');
-    const next=request.userMessageId?await inputFor(tx,job.profileId,id,request.userMessageId,conversation.revision):null;
-    if(!next||next.hash!==request.contextHash||next.revision!==request.conversationRevision)return refuse('stale','memory_changed');
+    /* WHAT THE SEARCH ASKS WITH IS THEIR WORDS ALONE (2026-12-28), so before one
+       only they are read, and the memory to be searched is held to the one that
+       stood at the press (`memoryHash`, in the job). What the reply stands on
+       is read once, after it, and held then to what stood at the press
+       (`revalidate`): reading it here too took half a second of every reply and
+       told the search nothing. With no search to wait for, or a job from
+       before this, it is read here as it was. */
+    const words=await wordsFor(tx,job.profileId,id,request.userMessageId,conversation.revision,held);
+    if(!words||conversation.revision!==request.conversationRevision)return refuse('stale','memory_changed');
+    const said=words.window.history;
     if(!owner)return null;
-    const policies=next.memory.embeddingPolicies??[],owners=memoryProfiles(next.memory),selected=policies.filter(p=>owners.includes(p.profileId));
+    const policies=words.memory.embeddingPolicies??[],owners=memoryProfiles(words.memory),selected=policies.filter(p=>owners.includes(p.profileId));
     const cohort=owners.length>0&&owners.every(owner=>readableEmbeddingSpace(selected.find(p=>p.profileId===owner))!==null);
     const policy=selected[0],embeddingSpace=readableEmbeddingSpace(policy);
     const embeddingState=!cohort?{client:null,availability:'compatibility_held' as const}:deps.embeddingClient===undefined?configuredEmbeddingClient({timeoutMs:embeddingCandidateRules(policy)?.chat.lookupDeadlineMs??5000,exchangeTimeoutMs:embeddingCandidateRules(policy)?.chat.exchangeTimeoutMs??10000},policy):{client:deps.embeddingClient,availability:deps.embeddingClient?'ready' as const:'not_configured' as const};
     const embeddingClient=embeddingState.client;
     // Every owner must have a compatible policy before sharing one query vector.
-    const searchable=conversationUsesSavedSources(next.input.history)&&Boolean(embeddingSpace)&&embeddingClient?.model===embeddingSpace?.model;
+    const searchable=conversationUsesSavedSources(said)&&Boolean(embeddingSpace)&&embeddingClient?.model===embeddingSpace?.model;
     /* The budget lock first, then what is counted under it. */
     const [,[usage],indexes]=await together(()=>tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${'waka.conversation-budget:'+owner.accountId},0))`),
       ()=>tx.execute<{count:number}>(sql`SELECT coalesce(sum(1 + CASE WHEN r.retrieval_dispatched_at IS NOT NULL THEN 1 ELSE 0 END),0)::int AS count FROM conversation_reply_requests r JOIN profiles p ON p.id=r.profile_id
@@ -378,38 +394,42 @@ export async function processConversationReply(db:Db,job:BackgroundJob,id:string
       ()=>together(...(searchable?owners.map(owner=>()=>hasCurrentConversationIndex(tx,owner,selected.find(p=>p.profileId===owner))):[])));
     if(usage.count>=CONVERSATION_LIMITS.modelCalls)return refuse('failed','budget');
     const indexed=usage.count+2<=CONVERSATION_LIMITS.modelCalls&&indexes.some(Boolean);
-    const semantic=indexed&&turnMove(next.input.history.at(-1)?.content??'')!=='ends';
+    const semantic=indexed&&turnMove(said.at(-1)?.content??'')!=='ends';
+    const pressed=(job.payload as {memoryHash?:unknown}).memoryHash;
+    if(typeof pressed==='string'&&pressed!==words.memoryHash)return refuse('stale','memory_changed');
+    const next=semantic&&typeof pressed==='string'?{hash:request.contextHash,searchQuery:words.window.searchQuery}:await inputFor(tx,job.profileId,id,request.userMessageId,conversation.revision,undefined,held);
+    if(!next||next.hash!==request.contextHash)return refuse('stale','memory_changed');
     await tx.update(conversationReplyRequests).set({status:'running',dispatchedAt:sql`clock_timestamp()`,retrievalDispatchedAt:semantic?sql`clock_timestamp()`:null,failureCode:null}).where(eq(conversationReplyRequests.id,requestId));
-    return {...next,userMessageId:request.userMessageId!,semantic,embeddingState,repairAllowed:usage.count+(semantic?2:1)<CONVERSATION_LIMITS.modelCalls};
+    return {work:'input' in next?next:null,hash:next.hash,searchQuery:next.searchQuery,userMessageId:request.userMessageId,embeddingState,repairAllowed:usage.count+(semantic?2:1)<CONVERSATION_LIMITS.modelCalls};
   }));
   if(!initial)return;
   if(initial==='opener'){opener=true;await processConversationOpener(db,job,id,requestId,beforeCommit);return;}
   const embeddingState=initial.embeddingState,embeddingClient=embeddingState.client;
   let queryVector:number[]|undefined;
-  if(initial.semantic){
+  if(!initial.work){
     try{queryVector=validateEmbeddingVector(await timing.measure('lookup',()=>embeddingClient!.embed(initial.searchQuery,'RETRIEVAL_QUERY')));}
     catch{ /* Bounded lexical context remains usable when semantic lookup fails. */ }
   }
   // The network call above owns no DB locks. Stop, deletion and edits during
   // lookup must be checked before spending the answer slot, not only afterward.
-  const work=initial.semantic?await timing.measure('revalidate',()=>db.transaction(async tx=>{
+  const work=initial.work??await timing.measure('revalidate',()=>db.transaction(async tx=>{
     const [conversation]=await tx.select().from(conversations).where(and(eq(conversations.profileId,job.profileId),eq(conversations.id,id))).for('update');
     if(!conversation||conversation.deletedAt)return null;
-    const [,,[request]]=await together(await memoryLockFirst(tx,job.profileId,conversation),()=>beforeCommit(tx),
-      ()=>tx.select().from(conversationReplyRequests).where(and(eq(conversationReplyRequests.profileId,job.profileId),eq(conversationReplyRequests.id,requestId))).for('update'));
+    const held:AlreadyRead=new Map(),[,,[request],unchanged]=await together(await memoryLockFirst(tx,job.profileId,conversation),()=>beforeCommit(tx),
+      ()=>tx.select().from(conversationReplyRequests).where(and(eq(conversationReplyRequests.profileId,job.profileId),eq(conversationReplyRequests.id,requestId))).for('update'),
+      ()=>inputFor(tx,job.profileId,id,initial.userMessageId,conversation.revision,undefined,held));
     if(!request||request.status!=='running')return null;
     /* Read once, judged twice: what has not changed since the press, then the
        same reads with the saves the search found. Publication reads it all anew. */
-    const held:AlreadyRead=new Map(),unchanged=await inputFor(tx,job.profileId,id,initial.userMessageId,conversation.revision,undefined,held);
     if(!unchanged||unchanged.hash!==initial.hash){await tx.update(conversationReplyRequests).set({status:'stale',failureCode:'memory_changed',finishedAt:new Date()}).where(eq(conversationReplyRequests.id,requestId));return null;}
     const selected=queryVector?await inputFor(tx,job.profileId,id,initial.userMessageId,conversation.revision,queryVector,held):unchanged;
     if(!selected)return null;
     await tx.update(conversationReplyRequests).set({contextHash:selected.hash,contextSources:selected.sources.map(({kind,id,hash})=>({kind,id,hash}))}).where(eq(conversationReplyRequests.id,requestId));
     return selected;
-  })):initial;
+  }));
   if(!work)return;
   console.info('[conversation-retrieval]',JSON.stringify({requestId,profileId:job.profileId,
-    mode:queryVector?'hybrid':initial.semantic||embeddingState.availability==='compatibility_held'?'lexical_fallback':'lexical',embeddingAvailability:embeddingState.availability,preparationMs:Math.round(performance.now()-retrievalStarted),
+    mode:queryVector?'hybrid':!initial.work||embeddingState.availability==='compatibility_held'?'lexical_fallback':'lexical',embeddingAvailability:embeddingState.availability,preparationMs:Math.round(performance.now()-retrievalStarted),
     ...work.retrievalTrace,sources:work.sources.map(({kind,id,revision})=>({kind,id,revision}))}));
   let result;
   try{answerAttempted=true;result=await timing.measure('answer',()=>writeGatedReply(work.input,initial.repairAllowed,requestId));}
@@ -421,7 +441,10 @@ export async function processConversationReply(db:Db,job:BackgroundJob,id:string
     // The final proof and write must serialize with every memory actually
     // selected by this chat. Do not hold these locks across provider calls,
     // or wait back on an agent editor that may already own a source row.
-    const [,memory]=await together(await memoryLockFirst(tx,job.profileId,conversation),()=>conversationMemory(tx,job.profileId,conversation));
+    // An agent's memory is locked owner by owner first; a person's own is one
+    // lock, so it and all it guards are asked for in one trip, in this order.
+    const [own,memory]=conversation.perspective==='mine'?[()=>lockMemory(tx,job.profileId,conversation),await conversationMemory(tx,job.profileId,conversation)]
+      :[async()=>{},(await together(await memoryLockFirst(tx,job.profileId,conversation),()=>conversationMemory(tx,job.profileId,conversation)))[1]];
     for(const profileId of memoryProfiles(memory).filter(id=>id!==job.profileId)){
       const [revision]=await tx.select({profileId:generationRevisions.profileId}).from(generationRevisions)
         .where(eq(generationRevisions.profileId,profileId)).for('update',{noWait:true});
@@ -431,14 +454,14 @@ export async function processConversationReply(db:Db,job:BackgroundJob,id:string
     // their edits need not advance the profile's generation revision yet.
     // Lock the selected captures' own material revisions as well.
     const sourceIds=[...new Set(work.sources.filter(source=>source.kind==='inspiration').map(source=>source.id))];
-    const [locked,,[request]]=await together(()=>sourceIds.length?tx.select({id:inspirationRevisions.inspirationId}).from(inspirationRevisions)
+    const [,locked,,[request],current]=await together(own,()=>sourceIds.length?tx.select({id:inspirationRevisions.inspirationId}).from(inspirationRevisions)
         .where(and(inArray(inspirationRevisions.profileId,memoryProfiles(memory)),inArray(inspirationRevisions.inspirationId,sourceIds)))
         .orderBy(asc(inspirationRevisions.profileId),asc(inspirationRevisions.inspirationId)).for('share',{noWait:true}):[],
       ()=>beforeCommit(tx),
-      ()=>tx.select().from(conversationReplyRequests).where(and(eq(conversationReplyRequests.profileId,job.profileId),eq(conversationReplyRequests.id,requestId))).for('update'));
+      ()=>tx.select().from(conversationReplyRequests).where(and(eq(conversationReplyRequests.profileId,job.profileId),eq(conversationReplyRequests.id,requestId))).for('update'),
+      ()=>inputFor(tx,job.profileId,id,initial.userMessageId,conversation.revision,queryVector));
     if(locked.length!==sourceIds.length)throw new Error('Conversation sources are unavailable');
     if(!request||request.status!=='running')return;
-    const current=request.userMessageId?await inputFor(tx,job.profileId,id,request.userMessageId,conversation.revision,queryVector):null;
     if(!current||current.hash!==work.hash){await tx.update(conversationReplyRequests).set({status:'stale',failureCode:'memory_changed',finishedAt:new Date()}).where(eq(conversationReplyRequests.id,requestId));return;}
     const assistantId=randomUUID(),references:ConversationReference[]=result.citations.slice(0,REPLY_LIMITS.citations).map(citation=>{const source=work.sources[citation.sourceNumber-1]!;return {kind:source.kind,id:source.id,hash:source.hash,quoteStart:source.text.indexOf(citation.quote),quoteLength:citation.quote.length,...(source.kind==='top_of_mind_entry'?{historical:source.historical===true}:{})};});
     await together(()=>tx.insert(conversationMessages).values({id:assistantId,profileId:job.profileId,conversationId:id,position:conversation.revision+1,role:'assistant',content:result.answer}),

@@ -75,7 +75,7 @@ it('never answers another person’s chat, and a deleted one is gone, with or wi
   const foreign=await other.get(`/${p.id}/reply?after=0`);expect(foreign.status).toBe(404);expect(JSON.stringify(foreign.body)).not.toMatch(/morning|experiment/);
   await t.sql`UPDATE conversations SET deleted_at=now() WHERE id=${p.id}`;expect((await p.get(`/${p.id}/reply?after=0`)).status).toBe(410);
 });
-it('reads the memory once for each of the four moments it must be true, not twice for one of them',async()=>{
+it('reads the memory once for each of the three moments it must be true: the search is asked with their words alone',async()=>{
   const p=await person(),vector=[1,...Array<number>(767).fill(0)];
   await t.sql`UPDATE profile_embedding_indexes SET active_space=${EMBEDDING_2_SPACE.id},active_epoch=1,active_threshold_policy=${EMBEDDING_2_CANDIDATE_POLICY} WHERE profile_id=${p.profileId}`;
   await t.sql`INSERT INTO embedding_index_work(profile_id,space,source_kind,source_id,input_scope) VALUES(${p.profileId},${EMBEDDING_2_SPACE.id},'inspiration',${p.sourceId},'personal') ON CONFLICT DO NOTHING`;
@@ -84,8 +84,9 @@ it('reads the memory once for each of the four moments it must be true, not twic
   const options=(t.db as any).$client.options,previous=options.debug;let principles=0;options.debug=(_c:number,query:string)=>{if(/from "principles"/.test(query)&&/order by .*"rank"/.test(query))principles++;};
   try{await p.begin();await reply(p,client);}finally{options.debug=previous;}
   expect(client.embed).toHaveBeenCalledOnce();expect(answer).toHaveBeenCalledOnce();
-  /* On send, before the search, after the search, and before it is said. */
-  expect(principles).toBe(4);
+  /* On send, after the search, and before it is said. Before the search only the
+     words it is asked with are read (2026-12-28), and which memory it searches. */
+  expect(principles).toBe(3);
 });
 it('an agent’s memory is locked whole before anything it guards, or any later lock, is asked for',async()=>{
   const p=await person(),[account]=await t.sql`SELECT account_id FROM profiles WHERE id=${p.profileId}`,[agent]=await t.sql`INSERT INTO profiles(account_id,type,name) VALUES(${account.account_id},'agent','Agent') RETURNING id`;
@@ -110,4 +111,19 @@ it('a lock written first is held before what it guards is read, on one connectio
     await Promise.all(Array.from({length:20},(_,i)=>i%2?add():peer()));
     expect((await t.sql`SELECT n FROM sooner_counter`)[0].n).toBe(20);
   }finally{await t.sql`DROP TABLE sooner_counter`;}
+});
+it('lists a page of chats and then the ones after it, once each, and never another person’s',async()=>{
+  const p=await person(),other=await person(),same='2026-12-01T09:00:00.123456Z';
+  const add=async(profileId:string,at:string)=>{const id=randomUUID();await t.sql`INSERT INTO conversations(id,profile_id,revision,updated_at) VALUES(${id},${profileId},1,${at}::timestamptz)`;
+    await t.sql`INSERT INTO conversation_messages(id,profile_id,conversation_id,position,role,content) VALUES(${randomUUID()},${profileId},${id},1,'user','A quiet question.')`;return id;};
+  /* Three written in the same instant: the page may turn between them. */
+  const mine=[await add(p.profileId,'2026-12-03T09:00:00Z'),...[await add(p.profileId,same),await add(p.profileId,same),await add(p.profileId,same)].sort(),await add(p.profileId,'2026-11-01T09:00:00Z')];
+  const theirs=await add(other.profileId,'2026-12-02T09:00:00Z');
+  const whole=(await p.get('')).body;expect(whole.conversations.map((row:any)=>row.id)).toEqual(mine);expect(whole.more).toBe(false);
+  const seen:string[]=[];let before='';
+  for(const more of [true,true,false]){const {body}=await p.get(`?limit=2${before&&`&before=${before}`}`);expect(body.more).toBe(more);seen.push(...body.conversations.map((row:any)=>row.id));before=seen.at(-1)!;}
+  expect(seen).toEqual(mine);
+  expect((await p.get(`?limit=2&before=${theirs}`)).body.conversations).toEqual([]);
+  expect((await other.get(`?limit=2&before=${mine[0]}`)).body.conversations).toEqual([]);
+  for(const bad of ['limit=0','limit=101','limit=x','before=x'])expect((await p.get('?'+bad)).status,bad).toBe(400);
 });

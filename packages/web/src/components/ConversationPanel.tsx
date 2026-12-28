@@ -490,7 +490,8 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
    * that works clears the sentence saying it did not.
    */
   const mine=(owner:AbortController)=>!owner.signal.aborted;
-  const refreshList=async(owner=lifecycle.current)=>{const next=await run(signal=>listConversations(scope.profileId,signal));if(mine(owner)&&!id)setGenerationEnabled(next.generationEnabled);};
+  /* Only whether replies are on is wanted of it, so one row is asked for (2026-12-28). */
+  const refreshList=async(owner=lifecycle.current)=>{const next=await run(signal=>listConversations(scope.profileId,signal,'',{limit:1}));if(mine(owner)&&!id)setGenerationEnabled(next.generationEnabled);};
   /* A FAILED LIST READ IS SAID WHEN NOTHING ELSE CAN SAY WHETHER REPLIES ARE
      ON (review): left silent, `generationEnabled` stayed null and Send stayed
      "loading" with no way on. A conversation read that lands sets it and
@@ -503,7 +504,10 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
     const owner=lifecycle.current;
     setLoading(true);setError(null);setUnsent(false);
     try{
-      if(id)loadHistory(owner);else await refreshList(owner);if(!mine(owner))return;
+      /* A NEW CHAT DOES NOT WAIT TO HEAR WHETHER REPLIES ARE ON (2026-12-28):
+         its first message asks for one and the server, which decides, says so
+         in its answer. */
+      loadHistory(owner);
       const target=id??(draftRef.current?.pending?draftRef.current.conversationId:null);
       if(target){const committed=bootstrap.current;bootstrap.current=null;
         const pending=draftRef.current,from=conversationRef.current?.messageWindowStart??restoredScroll.current?.messageWindowStart;
@@ -587,7 +591,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
     return()=>controller.abort();
   },[scope.accountId,scope.profileId,id,journal,openingAttempt]);
   const save=async(byItself=false)=>{
-    if(working.current||loading||openingBusy||!draftRef.current?.pending&&openingFailed||limitReached||(generationEnabled===null&&!error)||awaitingReply||reply.terminal||!draftRef.current?.content.trim()&&!draftRef.current?.attachments?.length||uploadsRef.current.length||storageFailed||focusFailed||id&&!conversation)return;
+    if(working.current||loading||openingBusy||!draftRef.current?.pending&&openingFailed||limitReached||(Boolean(id)&&generationEnabled===null&&!error)||awaitingReply||reply.terminal||!draftRef.current?.content.trim()&&!draftRef.current?.attachments?.length||uploadsRef.current.length||storageFailed||focusFailed||id&&!conversation)return;
 
     /* REPLIES UNKNOWN BECAUSE THE SERVER WAS UNREACHABLE: ask again first.
        Send used to be dead here — disabled as "loading" forever after a
@@ -602,10 +606,11 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
        principle itself (review: without it, Send would open the chat with
        no principle under it). */
     const needFocus=!id&&Boolean(initialPrincipleId)&&!guards.current.focusPrinciple;
-    if(replies===null||needFocus){
+    const unknown=replies===null&&Boolean(id||error);
+    if(unknown||needFocus){
       const owner=lifecycle.current;working.current=true;setBusy(true);
       try{
-        if(replies===null){const listed=await run(signal=>listConversations(scope.profileId,signal));if(!mine(owner))return;replies=listed.generationEnabled;setGenerationEnabled(replies);}
+        if(unknown){const listed=await run(signal=>listConversations(scope.profileId,signal,'',{limit:1}));if(!mine(owner))return;replies=listed.generationEnabled;setGenerationEnabled(replies);}
         if(needFocus){
           const available=await run(signal=>fetchPrinciples({profile:scope.profileId},signal));if(!mine(owner))return;
           const focus=available.find(row=>row.id===initialPrincipleId)??null;
@@ -646,7 +651,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
 
     if(!keep(intent))return;const owner=lifecycle.current;working.current=true;setBusy(true);
     const acknowledge = startJourney('chat_acknowledged');
-    if (replies === true) startReplyTiming(scope.profileId, id ?? intent.conversationId!, intent.revision + 1);
+    if (replies !== false) startReplyTiming(scope.profileId, id ?? intent.conversationId!, intent.revision + 1);
     // The notice clears only now, with the send actually begun (review): a pre-flight that bails keeps it, and its Retry.
     setError(null);setUnsent(false);if(!byItself)nearBottom.current=true;
     try{
@@ -675,7 +680,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
       const attachmentIds=intent.attachments?.length?{attachmentIds:intent.attachments.map(item=>item.id)}:{};
       const next=id?await run(signal=>{const input={id:intent.id,content:intent.content,revision:intent.revision,...(replies?{requestReply:true}:{}),...attachmentIds},from=conversationRef.current?.messageWindowStart;
         return from!==undefined?saveConversationMessage(scope.profileId,id,input,signal,from):saveConversationMessage(scope.profileId,id,input,signal);})
-        :await run(signal=>createConversation(scope.profileId,intent.conversationId!,signal,initialPrincipleId,{id:intent.id,content:intent.content,requestReply:replies===true,...attachmentIds},legacyPerspective&&talkAgent?{perspective:legacyPerspective,agentId:talkAgent}:undefined,intent.opening===null?undefined:intent.opening?.kind==='source'&&intent.opening.source.kind==='inspiration'&&!intent.opening.hunch?intent.opening.source.id:requestedOpener?.inspirationId,intent.opening??undefined));
+        :await run(signal=>createConversation(scope.profileId,intent.conversationId!,signal,initialPrincipleId,{id:intent.id,content:intent.content,requestReply:replies!==false,...attachmentIds},legacyPerspective&&talkAgent?{perspective:legacyPerspective,agentId:talkAgent}:undefined,intent.opening===null?undefined:intent.opening?.kind==='source'&&intent.opening.source.kind==='inspiration'&&!intent.opening.hunch?intent.opening.source.id:requestedOpener?.inspirationId,intent.opening??undefined));
       acknowledge();
       if(mine(owner)){observe(next);setError(null);setUnsent(false);setAttachNote(null);if(id)reply.check();}
     }catch(reason){
@@ -865,7 +870,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
     : focusFailed ? 'worldPrincipleUnavailable' as const
     : full ? 'worldConversationFull' as const
     : openingFailed&&!draft?.pending ? 'worldConversationOpeningUnavailable' as const
-    : loading||openingBusy||generationEnabled===null&&!error ? 'worldChatLoading' as const
+    : loading||openingBusy||id&&generationEnabled===null&&!error ? 'worldChatLoading' as const
     : awaitingReply ? 'worldConversationThinking' as const
     : busy ? 'worldChatSending' as const
     : uploads.some(row=>!row.failed) ? 'worldComposerUploading' as const

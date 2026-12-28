@@ -115,10 +115,8 @@ export function gateReadyAnswers(asks: readonly string[], written: NextQuestions
  * offered questions (their own words need an answer to THEM), and every save
  * the answers were written from is still in memory and unchanged.
  */
-export async function readyAnswerFor(db: Reader, profileId: string, subjectHash: string | null, history: ConversationReplyInput['history'], current: (references: ConversationReference[]) => Promise<Array<ConversationSource | null>>): Promise<{ answer: string; references: ConversationReference[]; nextAsks: string[] } | null> {
-  if (!subjectHash || !history.length) return null;
-  const [standing] = await readStandingOpenings(db, profileId, [subjectHash]);
-  if (!standing?.answers?.rows.length) return null;
+export async function readyAnswerFor(standing: StandingOpening | undefined, history: ConversationReplyInput['history'], current: (references: ConversationReference[]) => Promise<Array<ConversationSource | null>>): Promise<{ answer: string; references: ConversationReference[]; nextAsks: string[] } | null> {
+  if (!history.length || !standing?.answers?.rows.length) return null;
   const said = history.filter(row => row.role === 'user');
   if (said.some(row => row.correction || !standing.asks.includes(row.content.trim()))) return null;
   const latest = said.at(-1)!.content.trim(), row = standing.answers.rows.find(row => row.ask === latest);

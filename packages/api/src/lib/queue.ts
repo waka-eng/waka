@@ -994,8 +994,8 @@ export async function enqueueReflectionQuestion(
 }
 
 export function reviewQuestionJobPrefix(profileId:string,sessionId:string,afterAnswerId:string|null,contextHash:string){return `generate_review_question:${profileId}:${sessionId}:${afterAnswerId??'initial'}:${contextHash}:`;}
-export async function enqueueConversationReply(profileId:string,conversationId:string,replyRequestId:string,transaction:Pick<ReturnType<typeof getDb>,'execute'>){
-  return enqueueKeyedJob({profileId,type:'generate_conversation_reply',payload:{conversationId,replyRequestId},idempotencyKey:`generate_conversation_reply:${profileId}:${replyRequestId}`},transaction);
+export async function enqueueConversationReply(profileId:string,conversationId:string,replyRequestId:string,transaction:Pick<ReturnType<typeof getDb>,'execute'>,memoryHash?:string){
+  return enqueueKeyedJob({profileId,type:'generate_conversation_reply',payload:{conversationId,replyRequestId,...(memoryHash?{memoryHash}:{})},idempotencyKey:`generate_conversation_reply:${profileId}:${replyRequestId}`},transaction);
 }
 export async function enqueueReviewAnswerDerivation(profileId:string,sessionId:string,answerId:string,transaction:Pick<ReturnType<typeof getDb>,'execute'>){
   const [row]=await transaction.execute<{jobId:string;requestVersion:string;created:boolean}>(sql`

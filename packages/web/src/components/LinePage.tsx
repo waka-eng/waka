@@ -18,6 +18,7 @@
  * REPLACES the cards that stood under home's bubble (`LineSaves`), the pair
  * drawn there (`SavesMeet`) and the bubble's own ⋯ (all 2026-12-28).
  */
+import type { OpeningSelection } from '../lib/conversation-opening';
 import { Fragment, lazy, Suspense, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -45,7 +46,7 @@ export interface LineContent {
   /** The inspirations it was said of, the earliest first. */
   saves: readonly GroundSaveCard[];
   /** The person's own next question, or going on with the chat that stands. */
-  ask?: { label: string; run: () => void;
+  ask?: { label: string; run: () => void; /** What the chat it opens stands on, bound while the page is read (`opening-ahead.ts`). */ about?: OpeningSelection;
     /** Their next question, shown over the row, which then says what a press gives (a principle, 2026-12-28). */
     said?: string };
   /** One quiet word under it. */

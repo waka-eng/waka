@@ -27,6 +27,7 @@ import type { getDb } from './db.js';
 import { LINE_BAR_SINCE, leavesForeignWord, pointsAtNothing } from './line-bar.js';
 import { answerLineKey, isTheSameSentence, loadPersonAnswers } from './person-answers.js';
 import { refusedStatements } from './signal-refusal.js';
+import { together } from './together.js';
 
 type Db = Pick<ReturnType<typeof getDb>, 'select'>;
 
@@ -39,15 +40,15 @@ const EVER = new Date(0);
 export async function hiddenLineIds(db: Db, profileId: string, rows: readonly LineForHiding[], now = new Date()): Promise<ReadonlySet<string>> {
   const open = rows.filter(row => row.lockedAt === null && row.pinnedAt === null && row.dismissedAt === null);
   const hidden = new Set(open.filter(row => leavesForeignWord(row.body) || pointsAtNothing(row.body)).map(row => row.id));
-  const refused = open.length ? await refusedStatements(db, profileId) : [];
+  /* Neither needs the other, so they are asked for together (`together.ts`). */
+  const judged = now.getTime() >= LINE_BAR_SINCE.getTime() ? open.filter(row => !hidden.has(row.id)) : [];
+  const [refused, before] = await together(() => open.length ? refusedStatements(db, profileId) : [],
+    () => judged.length ? db.select({ body: topOfMindEntries.body }).from(topOfMindEntries)
+      .innerJoin(topOfMinds, eq(topOfMinds.id, topOfMindEntries.topOfMindId))
+      .where(and(eq(topOfMinds.profileId, profileId), lt(topOfMinds.createdAt, LINE_BAR_SINCE),
+        inArray(topOfMindEntries.body, judged.map(row => row.body)))) : []);
   if (refused.length) for (const row of open) if (isTheSameSentence(row.body, refused)) hidden.add(row.id);
-  if (now.getTime() < LINE_BAR_SINCE.getTime()) return hidden;
-  const unjudged = open.filter(row => !hidden.has(row.id));
-  if (!unjudged.length) return hidden;
-  const old = new Set((await db.select({ body: topOfMindEntries.body }).from(topOfMindEntries)
-    .innerJoin(topOfMinds, eq(topOfMinds.id, topOfMindEntries.topOfMindId))
-    .where(and(eq(topOfMinds.profileId, profileId), lt(topOfMinds.createdAt, LINE_BAR_SINCE),
-      inArray(topOfMindEntries.body, unjudged.map(row => row.body))))).map(row => row.body));
+  const unjudged = judged.filter(row => !hidden.has(row.id)), old = new Set(before.map(row => row.body));
   if (!old.size) return hidden;
   const agreed = new Set((await loadPersonAnswers(db, profileId, now, EVER)).affirmed.map(line => answerLineKey(line.body)));
   for (const row of unjudged) if (old.has(row.body) && !agreed.has(answerLineKey(row.body))) hidden.add(row.id);

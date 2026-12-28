@@ -62,12 +62,12 @@ export function serializeMessageAttachment(row: MessageAttachmentRow) {
 }
 export type MessageAttachment = ReturnType<typeof serializeMessageAttachment>;
 
-/** Linked attachments of these messages, in the order they were added. */
-export async function readMessageAttachments(db: Reader, profileId: string, conversationId: string, messageIds: string[]) {
+/** Linked attachments of these messages, in the order they were added. Without ids, of the whole chat: asked for beside its messages, not after them. */
+export async function readMessageAttachments(db: Reader, profileId: string, conversationId: string, messageIds?: string[]) {
   const byMessage = new Map<string, MessageAttachment[]>();
-  if (messageIds.length === 0) return byMessage;
+  if (messageIds?.length === 0) return byMessage;
   const rows = await db.select(messageAttachmentSelection).from(attachments)
-    .where(and(eq(attachments.profileId, profileId), eq(attachments.conversationId, conversationId), inArray(attachments.messageId, messageIds)))
+    .where(and(eq(attachments.profileId, profileId), eq(attachments.conversationId, conversationId), messageIds ? inArray(attachments.messageId, messageIds) : isNotNull(attachments.messageId)))
     .orderBy(asc(attachments.createdAt), asc(attachments.id));
   for (const row of rows) {
     const list = byMessage.get(row.messageId!) ?? [];

@@ -4124,6 +4124,21 @@ in the afternoon, when an answer brought a new line. Held by `held-lead`, `just-
 `reading-details`, `principle-question-home`, `home-line-held`, `earlier-statement.db` and
 `person-answers.db`.
 
+**2026-12-28, "답변 속도도 너무너무너무 느리고", still.** The founder's words from before; found again by
+timing every way into a chat with each question to the database taking as long as it does where
+it is hosted. Of the wait for a first word, the model was the smaller part: the rest was ours.
+**Law 12. The class: a thing asked for later than it could have been, or asked twice.** What
+a line's question stands on is bound while the page of the line is read (`opening-ahead`), so the
+press sends at once; a first message no longer waits to hear from the list of chats whether
+replies are on, because the server decides and says so; the worker reads only the person's words
+before the search, which is all the search is asked with, and reads what the reply stands on
+once after it; the locks and what they guard travel in one journey, in that order; and the past
+chats come thirty at a time, the rest as the list is read (every one came at once, and home asked for
+them all to know if there was a second). NOTHING THAT KEEPS A FALSE LINE OFF THE SCREEN WAS TAKEN OUT:
+what a reply stands on is still held to the press before it is written and again before it is
+shown. REPLACES the check of everything before the search (2026-12-26). Held by
+`conversation-sooner.db`, `conversation-replies.db`, `chat-from-line` and `chat-list-pages`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
