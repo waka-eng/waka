@@ -3544,6 +3544,26 @@ words broke letter by letter, and sign-in's second line was cut. Upright and sho
 page's field to write in is on its first screen. Held by `same-words`,
 `saves-rows`, `settings-one-frame` and `save-close.db`.
 
+**2026-12-28, one figure, one light, three words (law 4, everything earns its
+place).** Founder, of the drawings in an opened inspiration and in a chat: "I
+feel like Waka's drawing can be even more simplified and simple beautiful." It
+drew all that was named: up to seven things in three kinds of box, trays and
+arrowheads, a diagram to read. It is one line or one circle now, the light
+where the point is, and at most two other things truly linked to it (three,
+only where they go round); what is theirs is chosen first, and opens by a fine
+line under its words. What the figure leaves out is not read aloud either, and
+an inspiration left out is still listed under it. Held by `drawing-layout`
+over 4,000 specs.
+
+**2026-12-28, WAKA texts first (law 1, a thing looks like what it is).** Founder,
+of the bubble over a small creature in a new chat: "이것보단 그냥 유저 또는
+상대방한테 온 텍스트로 보여주는게 나은 듯". It comes from WAKA's side: WAKA is who
+thought it, and what the person might say back already stands on theirs. It is
+a turn like any other, over the bar, with WAKA small beside it, and it stays
+when they answer. REPLACES the bubble before the first word and the title over
+the talk after it. **The class: in a chat everything said is a message.** Held
+by `chat-from-line`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import type { DrawingSource, DrawingSpec } from '../lib/drawing-spec';
 import { DRAWING_MAX_WIDTH, layDrawing, type DrawingForm } from '../lib/drawing-layout';
 import { drawingInWords } from '../lib/drawing-words';
-import { t } from '../lib/locales';
 import { textLang } from '../lib/text-lang';
 import '../styles/drawing.css';
 
@@ -22,11 +21,10 @@ export interface DrawnFrom { thing: string; kind: DrawingSource; id: string; /**
  * light here is this app's own (`drawing-layout.ts`). Everything it wrote is
  * rendered as text, never as markup.
  *
- * WHERE A THING COMES FROM IS ITS FORM, never a colour and never a legend: an
- * idea of this inspiration is words in the night; one of their inspirations
- * is the card an inspiration is everywhere; a line of WAKA's is the pale
- * light WAKA speaks in; a principle of theirs stands between two rules, as
- * something set down. Those three can be pressed.
+ * ONE FIGURE, ONE LIGHT, THREE WORDS (founder, the same day: "even more
+ * simplified and simple beautiful"). Nothing in it wears a box. A thing that
+ * is one of their inspirations, or a line or a principle of theirs, can be
+ * pressed, and a fine line under its words says so.
  *
  * It draws itself once, in the order it should be thought, then stands.
  */
@@ -55,27 +53,24 @@ export function ThoughtDrawing({ spec, from, sentence, question, first, onSeen, 
     if (box.current) watch.observe(box.current); return () => watch.disconnect();
   }, [draws, seen]);
   const korean = textLang(sentence) === 'ko', sources = useMemo(() => new Map(from.map(row => [row.thing, row])), [from]);
-  const drawing = useMemo(() => layDrawing(spec, new Map<string, DrawingForm>(from.map(row => [row.thing, row.kind])), width, t(korean ? 'ko-KR' : 'en-US', 'drawingNow')), [spec, from, width, korean]);
+  const drawing = useMemo(() => layDrawing(spec, new Map<string, DrawingForm>(from.map(row => [row.thing, row.kind])), width), [spec, from, width]);
+  /* Said for a screen reader as it stands: what the figure leaves out is not read out. */
+  const said = useMemo(() => { const shown = new Set(drawing?.nodes.map(node => node.id)); return drawing ? drawingInWords({ ...spec, things: spec.things.filter(thing => shown.has(thing.id)), links: spec.links.filter(link => shown.has(link.from) && shown.has(link.to)) }, korean) : ''; }, [drawing, spec, korean]);
   if (!drawing) return null;
   const after = (step: number, late = 0) => ({ '--at': ((step + late) / Math.max(1, drawing.steps)).toFixed(3) }) as CSSProperties;
   const px = (value: number) => `${Math.round(value * 10) / 10}px`;
   return (
     <figure className="waka-drawing" data-draws={draws ? (seen ? '' : 'waits') : undefined} lang={textLang(sentence)}>
       <div className="waka-drawing-space" ref={box}>
-        <div className="waka-drawing-field" role="group" aria-label={drawingInWords(spec, korean)} style={{ width: px(drawing.width), height: px(drawing.height) }}>
+        <div className="waka-drawing-field" role="group" aria-label={said} style={{ width: px(drawing.width), height: px(drawing.height) }}>
           <svg aria-hidden="true" focusable="false" viewBox={`0 0 ${drawing.width} ${drawing.height}`} width={drawing.width} height={drawing.height}>
-            {drawing.shapes.map((shape, at) => shape.kind === 'ring'
-              ? <rect key={at} className="waka-drawing-shape" data-lit={shape.lit || undefined} data-dotted={shape.dotted || undefined} x={shape.x} y={shape.y} width={shape.w} height={shape.h} rx={shape.r} style={after(shape.step)} />
-              : shape.kind === 'stand' ? <path key={at} className="waka-drawing-shape" d={`M${shape.x + shape.w / 2} ${shape.y}L${shape.x + shape.w} ${shape.y + shape.h}H${shape.x}Z`} style={after(shape.step)} />
-              : <ellipse key={at} className="waka-drawing-shape" data-form={shape.form} data-lit={shape.lit || undefined} data-dotted={shape.dotted || undefined} cx={shape.x + shape.w / 2} cy={shape.y + shape.h / 2} rx={shape.w / 2} ry={shape.h / 2} style={after(shape.step)} />)}
-            {drawing.lens ? <path className="waka-drawing-lens" d={drawing.lens.d} style={after(drawing.lens.step)} /> : null}
-            {drawing.lines.map((line, at) => <g key={at} className="waka-drawing-line" data-lit={line.lit || undefined} data-dotted={line.dotted || undefined} data-quiet={line.quiet || undefined} style={after(line.step, line.of.length ? 0.35 : 0)}>
-              <path d={line.d} pathLength={line.dotted ? undefined : 1} />{line.head ? <path className="waka-drawing-head" d={line.head} /> : null}</g>)}
+            {drawing.rings.map((ring, at) => <circle key={at} className="waka-drawing-ring" data-lit={ring.lit || undefined} data-dotted={ring.dotted || undefined} cx={ring.x} cy={ring.y} r={ring.r} style={after(ring.step)} />)}
+            {drawing.lines.map((line, at) => <path key={at} className="waka-drawing-line" d={line.d} pathLength={line.dotted ? undefined : 1} data-lit={line.lit || undefined} data-dotted={line.dotted || undefined} data-quiet={line.quiet || undefined} style={after(line.step, -0.4)} />)}
           </svg>
           {drawing.nodes.map(node => {
             const source = sources.get(node.id), press = source && source.opens !== false && onOpen;
             const words = node.lines.map((line, at) => <span key={at}>{line}{at < node.lines.length - 1 ? ' ' : ''}</span>);
-            const style = { ...after(node.step), left: px(node.x), top: px(node.textY - (node.form === 'idea' ? 0 : 9)), width: px(node.w), height: px(node.form === 'idea' ? node.lines.length * node.leading : node.h), fontSize: px(node.size), lineHeight: px(node.leading) };
+            const style = { ...after(node.step), left: px(node.x), top: px(node.y), width: px(node.w), height: px(node.h), fontSize: px(node.size), lineHeight: px(node.leading) };
             const shared = { className: 'waka-drawing-thing', 'data-form': node.form, 'data-lit': node.lit || undefined, 'data-state': node.state, 'data-thing': node.id, style };
             return [
               node.dot ? <i key={`${node.id} dot`} className="waka-drawing-dot" aria-hidden="true" data-lit={node.lit || undefined} data-state={node.state} style={{ ...after(node.step), left: px(node.dot[0]), top: px(node.dot[1]) }} /> : null,

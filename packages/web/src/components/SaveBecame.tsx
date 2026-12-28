@@ -4,7 +4,7 @@ import { getWhoElse, type ApiWhoElsePerson } from '../lib/api/cohorts';
 import { inACohort } from '../lib/cohort-membership';
 import { momentSettled, reactionLooks, savedMoment } from '../lib/kept-bubble';
 import { t, type SupportedLocale } from '../lib/locales';
-import { drawable } from '../lib/drawing-layout';
+import { drawable, shownIn } from '../lib/drawing-layout';
 import { eachOnce, wroteBefore } from '../lib/same-words';
 import { textLang } from '../lib/text-lang';
 import { useSaveDrawing } from '../lib/use-save-drawing';
@@ -176,7 +176,7 @@ export function SaveBecame({ id, profileId, locale, onOpen, stands = true, pictu
   const { link } = read;
   /* On an opened save an earlier one with nothing said about it is one of the close ones. */
   const alone = link && (!link.why || drawing) ? link : null;
-  const inIt = new Set(drawing?.from.map(row => row.id));
+  const inFigure = drawing && shownIn(drawing.spec, new Map(drawing.from.map(row => [row.thing, row.kind]))), inIt = new Set(drawing?.from.filter(row => inFigure!.has(row.thing)).map(row => row.id));
   /* Under the drawing, and only once it is settled whether there is one: nothing moves. */
   const close = drawn.coming ? [] : eachOnce(alone ? [alone.save, ...read.close] : read.close).filter(row => !inIt.has(row.id));
   return (
