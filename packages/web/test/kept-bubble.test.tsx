@@ -318,6 +318,21 @@ it('says its own thought about the save alone, once, with nothing under it', asy
   expect(vi.mocked(markReactionSaid).mock.calls.map(call => call[0])).toEqual(['new-save']);
 });
 
+it('a thought with a next question of its own offers that question, never a bare chat', async () => {
+  const thought = 'A mended chair says someone stayed.', asks = ['What did I stay for this year?', 'What would I mend next?'];
+  vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'ready', outcome: null, link: null, thought, asks, ask: null });
+  world = await mountWorld(FACTS); await settle();
+  await saveWords('Glued the chair myself.');
+  await settle(50, 6);
+  expect([...world.container.querySelectorAll('.jar-char-bubble-act')].map(act => act.textContent)).toEqual([asks[0]]);
+  vi.mocked(prepareConversationOpening).mockReturnValue(new Promise(() => {}));
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble-act')!.click());
+  await settle(50, 2);
+  /* the chat opens on that line, with their question already said */
+  expect(vi.mocked(prepareConversationOpening).mock.calls[0]?.[1]).toMatchObject({ source: { kind: 'inspiration', id: 'new-save', reaction: true } });
+  const page = world.container.textContent ?? ''; expect(page).toContain(thought); expect(page).toContain(asks[0]);
+});
+
 /* THE LIGHTS SAY WHAT THEY ARE DOING (the same day: "the light should make
    clear what its trying to do"): once there are earlier saves to go through,
    the three lights and those saves, dim, under them. The looking ends in a

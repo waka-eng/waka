@@ -1616,7 +1616,6 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       /** arrived in a room whose data is late */
       awaitingWake: false,
       /** whose orbs the companion's glow reads */
-      inspCol: 0,
       /** how long this crossing takes; a held drag can stretch it */
       ms: TRAVEL_MS,
     };
@@ -4026,7 +4025,8 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       /* An empty archive is the one state every single person passes through,
          and the layout's own vocabulary pointed at the dark beats any
          instruction: it asks for one thing, once, and then goes quiet. */
-      if (trip.inspCol === 0 && list.every((b) => !b.active || b.leaving))
+      const saved = list.filter((b) => b.active && !b.leaving).length;
+      if (saved === 0)
         return pick(["worldSayEmpty1", "worldSayEmpty2"]);
       /* WHEN IT IS GLOWING, THE GLOW IS THE ANSWER. A bright companion tapped
          for a sentence used to get "Plenty is still alight", which is the
@@ -4039,11 +4039,18 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
          "the light already answered" reads as the product having nothing to
          say on the day somebody starts. Under a handful of memories, it says
          what is actually true instead. */
-      if (trip.inspCol > 0 && trip.inspCol < 4)
+      /* A QUESTION THEY CAN ANSWER WITH A SAVE, NOT A STATUS (2026-12-28,
+         Law 12): "only a few so far" and "quiet lately" told the person what
+         they knew and left them there. These ask them, so an agent's page
+         has none. */
+      if (curWall().kind === "agent") return "";
+      /* Counted off the saves on this wall: it read a field nothing had set
+         for months, so no young home had ever been spoken to. */
+      if (saved < 4)
         return pick(["worldSayYoung1", "worldSayYoung2"]);
       /* THE WORDS READ THE LIGHT THEY STAND BESIDE. These keyed on the
          field's aliveness while the glow reads saving, so a bright companion
-         after a busy week could say "Quiet lately". The same saving reading
+         after a busy week could say it had been quiet. The same saving reading
          the aura is drawn from — WITHOUT THE FLARE, because the flare is the
          press that asked for this sentence. A press lights the creature
          (`pressFlareRef`), and reading that light back here pushed a dim

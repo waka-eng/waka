@@ -107,7 +107,11 @@ describe('a chat act stands only under a thought, in the words of its next move 
   it('after a save, "Saved" alone offers no chat',()=>{
     const at=home.indexOf(") : charSay === say('worldBubbleKept') ? (");expect(at).toBeGreaterThan(-1);
     const branch=home.slice(at,home.indexOf(") : charSay !== ''",at));
-    expect(branch).not.toMatch(/<button|chatOn\(/);
+    /* 2026-12-28, later the same day: a thought brings the person's own next
+       question (`next`), and only then is there an act, in its words. */
+    expect(branch).toMatch(/keptReaction && keptAsks\?\.length && visibleInspiration && !offline \? \(/);
+    expect(branch).toMatch(/>\{keptAsks\[0\]\}<\/button>/);
+    expect(branch).toMatch(/\) : null\s*$/);
   });
 });
 
