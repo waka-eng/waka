@@ -152,6 +152,12 @@ export function hasSignedInHere(): boolean {
   try { return window.localStorage.getItem(SEEN_KEY) === "1" || window.localStorage.getItem(STORAGE_KEY) !== null; } catch { return false; }
 }
 
+/** An erased account is not coming back: "Good to see you again" right after
+ * the delete read as if nothing had been deleted (rehearsal, 2026-12-28). */
+export function forgetSignedInHere(): void {
+  try { window.localStorage.removeItem(SEEN_KEY); window.localStorage.removeItem(STORAGE_KEY); } catch { /* a blocked store remembers nobody */ }
+}
+
 function writeCachedViewer(viewer: ApiViewer | null): void {
   if (typeof window === "undefined") return;
   try {

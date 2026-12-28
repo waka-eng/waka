@@ -1,26 +1,61 @@
 # January 10: five students, one page
 
 Five Korean-speaking students use WAKA for real before the cohort does (goal
-`the-week-comes-home`). One person runs it. The bars below come from that goal
-and from `pick-of-three.md`. What each miss means was proposed on 2026-12-28;
-the founder may change it before the day. Nothing changes after a result is seen.
+`the-week-comes-home`). The bars below come from that goal and from
+`pick-of-three.md`. What each miss means was proposed on 2026-12-28; the
+founder may change it before the day. Nothing changes after a result is seen.
 
 **The question.** Is saving easy, fun and worth it for someone who has never
 seen WAKA, and does what WAKA says back belong to *them*?
 
-## It does not start until
+**Two roles.** The *runner* is in the room. They need this page, a phone, a
+printer and a stopwatch, and nothing about the code. The *operator* can deploy
+and read the database: today that is the founder. The runner can reach the
+operator all day and until 10 the next morning.
 
-These are the "MUST before the five-person test" rows of
-`privacy-security-compliance.md`. Any one missing moves the day.
+Walked through on 2026-12-28 by five made-up people, on a stand-in for the
+model (`packages/api/src/lib/january-five.db.test.ts`, on every change). It says
+nothing about how good WAKA's lines are. The day does.
 
-- [ ] Each student is 19 or older by Korean reckoning, asked before inviting (G4).
-- [ ] They can read the policy and terms in Korean, reviewed (G1, G2).
-- [ ] Each has said yes in writing to what is below (G3).
-- [ ] The model providers' privacy settings are confirmed for the stage used (G5, G6).
-- [ ] The person running the day is named as the one to reach, and knows who is
-      told, and by when, if something private is seen (G9).
+## 1. Only the founder can do these, in this order
 
-## What each student agrees to
+**It does not start until all of them are done.** 1 to 5 are the "MUST before
+the five-person test" rows of `privacy-security-compliance.md`.
+
+1. [ ] Each student is 19 or older by Korean reckoning, asked before inviting (G4).
+2. [ ] They can read the policy and terms in Korean, reviewed by a lawyer (G1, G2).
+3. [ ] The model providers' privacy settings are confirmed for the stage used (G5, G6).
+4. [ ] Rule on sensitive things a line might say about a person (G7), and on the
+       cohort notice (G8). The Korean notice names a choice, "함께 보기", that is
+       on no screen: the switch says **기수에 함께 두기**. Changing the notice is
+       changing what people consent to, so it is yours.
+5. [ ] Name the person to reach, and who is told, and by when, if something
+       private is seen (G9).
+6. [ ] Choose the site the five will use, and write its address here: `__________`.
+7. [ ] Turn the cohort on there, and list the runner's Google address as the
+       organizer: two lines in `sst.config.ts` and a deploy (`the-week-runbook.md`,
+       "The one switch"). **Without it there is no 기수, no evening line and no
+       week line**, and steps 7 and 10 below cannot happen.
+8. [ ] On `waka.im`, new accounts must be open (`WAKA_SIGNUP_ADMISSION_PRODUCTION`
+       is `off`; anything else, or nothing, refuses every new person).
+9. [ ] **Decide the hourly limit before the day.** One person's hour of WAKA's work
+       is spent by about ten saves (60 jobs; a save now starts six or seven), so
+       after step 4 below the last pictures may go unread and the talk in step 6
+       may wait up to an hour. 160 would cover twenty saves and twenty messages.
+       It allows more model spending by every account, and an account in no
+       cohort has no dollar ceiling, so it is yours to allow. If it stays at 60,
+       the runner does step 6 before step 4.
+10. [ ] Make the five paper sheets on the morning of the 11th
+       (`pick-of-three.md`): it needs the database, so the runner cannot.
+
+## 2. The week before (runner)
+
+- [ ] Each student has said yes in writing to what is in section 3 (G3).
+- [ ] Tell each to bring the phone they use, charged, with **a Google account
+      they can sign in to**. A forgotten password cannot be reset.
+- [ ] Print: section 3 five times, and this page once.
+
+## 3. What each student agrees to
 
 Read together, on paper, one signed copy each. It adds to the policy; it does
 not replace it, and a lawyer has not read it.
@@ -30,35 +65,107 @@ not replace it, and a lawyer has not read it.
 > - 진행자는 아래 표에 있는 것만 적어요. 이름 대신 번호로 적어요.
 > - 언제든 그만둘 수 있고, 이유는 말하지 않아도 돼요. 설정에서 계정을 지우면 저장한 것도 함께 지워져요.
 
-## The day
+(Not on the paper: the founder decides whether it should also mention the 기수.
+The day below never asks anyone to put a save in it, so as written it stays true.)
+
+## 4. The evening before (runner, 20 minutes, on your own phone)
+
+Do these in order. If one fails, stop and call the operator: it is not fixed by
+trying again.
+
+1. **Open the site and press Google로 계속하기** with the address the founder
+   listed. Not a password: only a Google or Apple sign-in proves the address.
+2. **Open `<the site>/cohort-console`.** You see **기수 만들기**. If it says
+   "운영진만 볼 수 있어요", or refuses when you press, the switch is off or the
+   address is not the listed one.
+3. **Make the cohort.** Name: `1월 10일`. 시간대: `Asia/Seoul`.
+4. **Add two talks, and press 일정 저장.** The evening line comes only on days
+   the schedule covers.
+   | 강연 | 시작 | 끝 |
+   | --- | --- | --- |
+   | 첫날 | the 10th, when you begin | the 10th, 22:00 |
+   | 다음 날 | the 11th, 09:00 | the 11th, 12:00 |
+5. **Copy 참여 링크** and send it to yourself.
+6. **Join as a sixth person.** On a second phone, or a private window with
+   another Google account: open the link, read the notice, press
+   **읽었어요. 참여할게요**.
+7. **Save one screenshot there.** Within about ten seconds the creature says
+   something about it. If it only says "저장했어요", wait a minute and open WAKA
+   again. If it is still silent, the model is not answering: call the operator.
+8. **Airplane mode, with WAKA open: two saves one after the other, one of them a
+   screenshot. Then off.** A small light stands over the bar while they wait.
+   Both arrive with nobody pressing anything.
+9. **Press the line under what it said, and write one sentence.** A reply comes.
+10. **Delete that second account**: 설정 → 계정 → 계정 삭제. In the console its
+    name is gone from 참여한 사람.
+11. Charge everything. Put the numbers and names on a sheet that stays with you.
+
+## 5. The day
+
+### As each one arrives (5 minutes)
+
+1. Read section 3 together. They sign. **No signature, no phone.**
+2. Send the 참여 링크. If it opens **inside KakaoTalk**, have them choose
+   **다른 브라우저로 열기** first (the menu at the corner). Inside KakaoTalk the
+   sign-in and everything on it stay in KakaoTalk's own browser.
+3. They sign in with Google, read the notice and choose. **나중에 is a full
+   answer.** Someone who says no still does the day, alone: skip 10 for them, and
+   do not mention it to the others.
+4. If they ask what "함께 보기" in the notice is: "저장할 때 오른쪽 위에 있는
+   '기수에 함께 두기'예요. 누르지 않으면 나만 봐요."
+
+### Then
 
 Say as little as possible. Do not explain a screen, point, or help until they
 have been stuck for a full minute; then help, and write "stuck" with the place.
 
-| | Say only this | Watch for |
-| --- | --- | --- |
-| 1. First look | "편하게 써 보세요." | What they press first. What they ask out loud. |
-| 2. Save | "요즘 마음에 남은 스크린샷 하나를 저장해 보세요." | Seconds from the picture to saved. |
-| 3. No network | Airplane mode on. "하나 더 저장해 보세요." Then off. | Whether it arrives with nobody doing anything. |
-| 4. Ten at once | "오늘 찍은 것 열 개를 한 번에 넣어 보세요." | Whether all ten are there. |
-| 5. The answer | Nothing. Wait. | Whether they press WAKA's line, and what they do next. |
-| 6. A talk | "이걸로 이야기해 보세요." Three minutes. | Who brings the next thought, them or WAKA. |
-| 7. Overnight | "내일 이 시간까지 저장하고 싶은 게 있으면 저장해 주세요." | Nothing. No reminder. |
-| 8. Next morning, first | `pick-of-three.md`, **before** they open WAKA. | Which of the three they pick. |
-| 9. Then | "오늘도 저장할 것 같아요?" | Yes or no, their first answer. |
+| | Say only this | Watch for | What you should see |
+| --- | --- | --- | --- |
+| 1. First look | "편하게 써 보세요." | What they press first. What they ask out loud. | |
+| 2. Save | "요즘 마음에 남은 스크린샷 하나를 저장해 보세요." | Seconds from the picture to saved. | "저장했어요", then a line about it. |
+| 3. No network | Airplane mode on, **with WAKA open**. "하나 더 저장해 보세요." Then off. | Whether it arrives with nobody doing anything. | "인터넷 연결을 기다리는 중이에요. 연결되면 알아서 보낼게요." and a small light over the bar while it is off. They can go on saving. Then the light rises and it says "저장했어요". |
+| 4. Ten at once | "오늘 찍은 것 열 개를 한 번에 넣어 보세요." | Whether all ten are there. | Three moving dots. Then the list (bottom left) has ten more. |
+| 5. The answer | Nothing. Wait two minutes. | Whether they press WAKA's line, and what they do next. | One line about several saves together, not ten. |
+| 6. A talk | "이걸로 이야기해 보세요." Three minutes. | Who brings the next thought, them or WAKA. | |
+| 7. Overnight | "내일 이 시간까지 저장하고 싶은 게 있으면 저장해 주세요." | Nothing. No reminder. | At nine a line about the day waits under **기수**. Do not mention it. |
+| 8. Next morning, first | `pick-of-three.md`, **before** they open WAKA. | Which of the three they pick. | |
+| 9. Then | "오늘도 저장할 것 같아요?" | Yes or no, their first answer. | |
+| 10. Last | "왼쪽 위 '기수'를 열고, 하고 싶은 대로 해 보세요." | Whether they ask for their week in one sentence, and which answer they press. | 이번 주를 한 문장으로 정리하기, then a line with 맞아요 / 어느 정도는요 / 나랑은 달라요. |
 
 Never ask "왜요?", and never ask whether they liked it. If they explain on their
 own, write it down.
 
-## What is written down
+## 6. When something fails
+
+| What you see | Do this |
+| --- | --- |
+| The link says "지금은 쓸 수 없는 링크예요." | Copy it again from the console. Still closed: the switch is off. Call the operator. |
+| "지금은 가입 요청이 많아요." | The hour's limit on new accounts. Call the operator; do not retry with another address. |
+| They cannot sign in | Google, in Safari or Chrome. Do not make a password account to save time. |
+| The light over the bar stays, with the network on | Leave WAKA open and go on: **a save that waits never stops the next one.** It tries again by itself, at most five minutes apart; leaving WAKA and coming back makes it try at once. Do not sign out, clear the browser or delete the app: it is only on this phone. Still there after ten minutes: write it down as a possible lost save, take a photo of the screen with their yes, and call the operator. |
+| "저장하지 못한 게 있어요." | WAKA's server refused that one. Press **열기**: what they wrote is there. Write it down. The others still arrive. |
+| WAKA was closed with no network and will not open | It needs the network to open in a browser. What waited is still on the phone, and is sent when WAKA opens again in the same browser. |
+| A few of the ten did not come in | If the light is there, they are waiting and will come. If it says so above the bar, choose only the missing ones again. An hour takes twenty pictures a person. |
+| A chat reply does not come after the ten pictures | Their hour is spent (section 1, item 9). Nothing is lost. Go on, and write "waited". |
+| WAKA says nothing for two minutes | Write "no line" and go on. The save is kept. Two people in a row: call the operator. |
+| Anything of one person's is on another's phone | **Stop the day. All phones down.** Call the person named in section 1, and the operator, who turns the cohort off and deploys. Touch nothing else. |
+| Someone wants to stop | "네, 그만하셔도 돼요." 설정 → 계정 → 계정 삭제 takes everything. Do not ask why. Cross out their row. |
+
+## 7. What is written down
 
 One row a student, by number. **No save, no line of WAKA's, no name.**
 
-`number, seconds to saved, arrived by itself (y/n), ten of ten (y/n), pressed the line (y/n), who led the talk (them/waka/nobody), picked (1–3), knew/new/not true, would save again (y/n), stuck at`
+`number, seconds to saved, arrived by itself (y/n), ten of ten (y/n), pressed the line (y/n), who led the talk (them/waka/nobody), picked (1–3), knew/new/not true, would save again (y/n), week line (true/partly/not true/not asked), stuck at`
+
+Write the week line's answer from the table, by watching. The console counts it
+too, but **only for people with eight saves or more**, so with five people its
+numbers can be lower than yours.
 
 The sheet with numbers and names is kept apart and destroyed when the results
-are written up. The week readings' True / Partly / Not true are counted by the
-console, not by asking.
+are written up.
+
+**Small groups will not form.** Four people have to say yes, and one no or one
+person leaving makes that unlikely. That is not a failure of the day.
 
 ## What the result decides
 

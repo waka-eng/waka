@@ -85,6 +85,14 @@ export function chooseCohortForSave(scope: ProfileStorageScope, draft: PressedDr
   write(scope, "cohortChoices", place ? [...others, { draftId: draft.id, revision: draft.revision, ...place }].slice(-CHOICES) : others);
 }
 
+/** This draft's save will wait (`week-outbox`): its choice waits with it, and is no longer kept here. */
+export function takeCohortChoice(scope: ProfileStorageScope, draft: PressedDraft | undefined): { groupId: string; momentId: string | null } | null {
+  const choice = draft && read<Choice>(scope, "cohortChoices").find((row) => row.draftId === draft.id && row.revision === draft.revision);
+  if (!choice) return null;
+  chooseCohortForSave(scope, draft, null);
+  return { groupId: choice.groupId, momentId: choice.momentId };
+}
+
 /** The save of this draft exists: placed if its own press chose it, else nothing. */
 export async function placeChosenSave(scope: ProfileStorageScope, draft: PressedDraft | undefined, inspirationId: string): Promise<void> {
   if (!draft) return;

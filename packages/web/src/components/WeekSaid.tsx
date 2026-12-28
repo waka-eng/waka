@@ -36,7 +36,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 
-import { answerTonightLine, answerWeekReading, askWeekReading, readTonightLine, readWeekReading, type ApiTonightLine, type ApiWeekReading, type ApiWeekVerdict } from "../lib/api/cohorts";
+import { answerTonightLine, answerWeekReading, askWeekReading, readTonightLine, readWeekOffer, readWeekReading, type ApiTonightLine, type ApiWeekReading, type ApiWeekVerdict } from "../lib/api/cohorts";
 import { formatMessage, t, type SupportedLocale } from "../lib/i18n";
 import { textLang } from "../lib/text-lang";
 import { BreathWords } from "./BreathWords";
@@ -49,6 +49,8 @@ type Line = "tonight" | "week" | "ask";
 
 const WEEK_READING_LOOK_MS = 3_000;
 const WEEK_READING_LOOKS = 20;
+/** The page waits this long to know what it has to say; a dead hall answers nothing. */
+const FIRST_LINE_WAIT_MS = 2_000;
 
 export function WeekSaid({ cohortId, profileId, locale, first = null, onOpenSave }: { cohortId: string; profileId: string; locale: SupportedLocale;
   /** The line that stood when a save was opened from it: Back shows that one again. */
@@ -63,18 +65,31 @@ export function WeekSaid({ cohortId, profileId, locale, first = null, onOpenSave
   const [arrived, setArrived] = useState<{ id: string; nth: number } | null>(null);
   /** Which line stands, once they chose; until then the first there is. */
   const [chosen, setChosen] = useState<Line | null>(first as Line | null);
+  /* NOTHING IS OFFERED THAT A PRESS WOULD REFUSE (rehearsal, 2026-12-28): this
+     page is where a student lands the moment they join, and with nothing saved
+     its first words were "read my week". Until it is known what there is to
+     say, nothing is said, so the line is never swapped for another. */
+  const [known, setKnown] = useState(false);
   const live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
 
   useEffect(() => {
     const controller = new AbortController();
-    void readWeekReading(cohortId, controller.signal)
-      .then((found) => { if (!controller.signal.aborted) setReading(found); })
-      .catch(() => { if (!controller.signal.aborted) setReading(null); });
-    void readTonightLine(cohortId, controller.signal)
-      .then((found) => { if (!controller.signal.aborted) setTonight(found); })
-      .catch(() => { if (!controller.signal.aborted) setTonight(null); });
-    return () => controller.abort();
+    const here = () => !controller.signal.aborted;
+    const waited = setTimeout(() => setKnown(true), FIRST_LINE_WAIT_MS);
+    const week = readWeekReading(cohortId, controller.signal)
+      .then(async (found) => {
+        /* An offer that does not answer leaves the press, which says the same when pressed. */
+        const enough = found ? true : await readWeekOffer(cohortId, controller.signal).catch(() => true);
+        if (!here()) return;
+        setReading(found); if (!enough) setAsk((now) => now === "idle" ? "too_few" : now);
+      })
+      .catch(() => { if (here()) setReading(null); });
+    const evening = readTonightLine(cohortId, controller.signal)
+      .then((found) => { if (here()) setTonight(found); })
+      .catch(() => { if (here()) setTonight(null); });
+    void Promise.all([week, evening]).then(() => { if (here()) setKnown(true); });
+    return () => { clearTimeout(waited); controller.abort(); };
   }, [cohortId, profileId]);
 
   const read = async () => {
@@ -123,7 +138,7 @@ export function WeekSaid({ cohortId, profileId, locale, first = null, onOpenSave
 
   return (
     <div className="waka-ground-hero waka-ground-hero--ready waka-week-hero" data-week-said={line} style={{ ["--charge" as string]: 1, ["--being" as string]: `${CREATURE_PRESENT + 2}px` }}>
-      <div className="jar-char-bubble-body waka-ground-bubble waka-week-says" aria-busy={waiting}>
+      {known ? <div className="jar-char-bubble-body waka-ground-bubble waka-week-says" aria-busy={waiting}>
         {waiting ? (
           <span className="jar-char-bubble-acts jar-pick-wait" role="status" data-reading-now><span className="chat-thinking-dots" aria-hidden="true"><i /><i /><i /></span><span className="sr-only">{say("backWeekReading")}</span></span>
         ) : line === "ask" ? (
@@ -140,9 +155,9 @@ export function WeekSaid({ cohortId, profileId, locale, first = null, onOpenSave
         ) : reading ? (
           <Said key={reading.id} kind="week" said={reading} arriving={arrived?.id === reading.id} locale={locale} onOpenSave={onOpenSave && ((id) => onOpenSave(id, "week"))} onAnswer={(verdict, novelty) => void answerWeek(verdict, novelty)} />
         ) : null}
-      </div>
+      </div> : null}
       <span className="waka-ground-being"><Companion size={CREATURE_PRESENT} glasses={waiting} thinking={waiting} flareKey={arrived?.nth ?? 0} /></span>
-      {lines.length > 1 && !waiting ? (
+      {known && lines.length > 1 && !waiting ? (
         <span className="waka-week-lines">
           {lines.map((kind, index) => (
             <button key={kind} type="button" className="jar-char-line-go" data-line={kind} aria-current={kind === line ? "true" : undefined}

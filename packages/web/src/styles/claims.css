@@ -6774,6 +6774,21 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
   color: var(--ink); font-family: var(--waka-face); font-size: var(--t-ui); line-height: var(--bubble-lh);
   text-align: center; text-wrap: pretty;
 }
+/* A SAVE STILL ON THIS DEVICE (2026-12-28): one still light, the same light
+   that rises into the creature when it arrives, however many wait. */
+.waka-home-bar-notice[data-waiting] > span::before {
+  content: ""; display: inline-block; width: var(--sp-8); height: var(--sp-8); margin-inline-end: var(--sp-8);
+  border-radius: 50%; background: var(--w-warm); box-shadow: 0 0 10px 2px color-mix(in srgb, var(--w-warm) 55%, transparent);
+}
+.waka-home-bar-notice[data-waiting="light"] > span::before { margin-inline-end: 0; }
+/* Beside its words, not under them: on a phone on its side there is one line's
+   height between the creature and the bar. */
+.waka-home-bar-notice:has(> .waka-home-bar-notice-ask) { display: flex; align-items: center; justify-content: center; gap: var(--sp-12); padding-block: 0; }
+/* Its one act, an outline as every act on the dark ground is, over the press that puts the line away. */
+.waka-home-bar-notice-ask {
+  position: relative; z-index: 1; flex: none; min-height: var(--sp-44); padding: 0 var(--sp-20);
+  border: 0; border-radius: var(--r-pill); background: none; box-shadow: var(--ask-ring); color: var(--ink); font: inherit; cursor: pointer;
+}
 /* The whole line is the press that puts it away; nothing is drawn for it. */
 .waka-home-bar-notice-close {
   position: absolute; inset: 0; padding: 0; border: 0; border-radius: var(--r-pill); background: none; cursor: pointer;

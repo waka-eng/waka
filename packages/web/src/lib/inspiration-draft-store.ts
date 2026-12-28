@@ -36,7 +36,7 @@ export interface InspirationDraft {
   recordingCandidate?: InspirationDraftMedia | null;
   /** Already pressed Save and waiting in an outbox (`week-outbox`): only that
       outbox reads it by id; a composer opening "the newest draft" never adopts
-      it, or one save would be sent twice. */
+      it, or one save would be sent twice, and signing out never clears it. */
   queued?: true;
   updatedAt: number;
 }
@@ -208,8 +208,13 @@ export async function writeInspirationDraft(scope: ProfileStorageScope, draft: I
  * Deleting a row that a save is in flight for costs nothing either: the
  * submitted payload lives in the `pendingSave:` intent, which survives logout,
  * and `settleInspirationMediaDraft` treats an absent row as already settled.
+ *
+ * A ROW MARKED `queued` STAYS (2026-12-28): Save was pressed on it and it is
+ * waiting for the network, so it is what `pendingSave:` is, not a draft. It
+ * holds the only copy of that save's pictures. Only deleting the account
+ * takes it (`waitingToo`).
  */
-export async function clearInspirationDrafts(scope: ProfileStorageScope): Promise<void> {
+export async function clearInspirationDrafts(scope: ProfileStorageScope, options: { waitingToo?: boolean } = {}): Promise<void> {
   const owner = ownerKey(scope);
   return transaction('readwrite', (store, done) => {
     /* A bare key, not an `IDBKeyRange`: the range object is a separate global
@@ -219,7 +224,7 @@ export async function clearInspirationDrafts(scope: ProfileStorageScope): Promis
       const cursor = request.result;
       if (!cursor) { done(undefined); return; }
       const row = cursor.value as Partial<StoredDraft> | undefined;
-      if (typeof row?.savedInspirationId !== 'string' || !row.savedInspirationId) cursor.delete();
+      if ((typeof row?.savedInspirationId !== 'string' || !row.savedInspirationId) && (options.waitingToo || !row?.queued)) cursor.delete();
       cursor.continue();
     };
   });

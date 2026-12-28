@@ -193,6 +193,25 @@ other engines here drew it dim, so why is not known, only that the page no
 longer depends on it. Replaced: that wording, and the browser placeholder.
 Held by `test/compose-page.test.tsx`.
 
+2026-12-28, one save at a time, found by the rehearsal of the January 10 test
+(*"While one save waits, the next cannot be written"*). With no network the
+note kept the save, said it could not confirm it, and Save on the next thought
+was dead (Law 1: a control that cannot do what it names; the bar still said
+"저장하기"). **The rule: saving is never held by the last save. What cannot go now
+waits on the device and says so; it is never called saved before the server has
+it.** A save that has not landed in 3 seconds leaves the note for the outbox the
+week's page already had (`lib/week-outbox`), pictures and all. The press is
+answered by the creature (waiting for the network, it sends itself), one still
+light stands over the bar however many wait, and as each lands that light rises
+into the creature, which then says "저장했어요". No count. Tried first and put
+aside after looking at it: the reason only in a line over the bar, with the
+bubble left alone; the creature then asked for "just one save" under a save just
+made. The asks for a first save and for photos now wait while anything waits.
+Held by `test/week-outbox.test.ts`, `test/home-capture-recovery.test.tsx` and
+`pnpm e2e:saves-wait`, a real browser cut off for real. Where else, still open:
+a chat message sent with no network, a correction, an edit of a saved note; and
+the page itself does not open in a browser with no network.
+
 2026-12-28, home's bubble on a desk, *"speech bubble 누르면 이게 보이고 길게
 누르면 이게 보인다는건 전혀 유저가 모를 듯ㅋㅋ"*. Two gestures, neither said on
 the screen: a press opened the saves and cut the line at four lines, a long
@@ -3484,6 +3503,17 @@ nothing moves under the reader).** Its thought, its drawing and what it connects
 for only after the full words had come back. They are asked for with the press,
 in parallel, and shown only once the words stand, so nothing moves under the
 reader. Held by `became-beside-words.test.tsx`.
+
+**2026-12-28, five made-up people walked January 10 (law 1, a control that cannot do
+what it names is not offered, or says why).** Three screens broke it.
+Ten screenshots opened a note whose Save was dead, with the reason only in a
+`title` a phone never shows; the week page's first words to someone who had
+saved nothing were an offer to read their week, which the press refused; the
+invitation said "with email" over a page that leads with Google. Ten now come in
+as ten, a note too full says so in the bar, the offer waits until there is a
+week to read, and the invitation says what the next page does. The other reasons
+a Save can be off already stand where they are (a marked file, a running
+recording). Held by `day-one-import`, `week-said` and `join-cohort`.
 
 ## How to use this
 

@@ -24,6 +24,8 @@
  *     case (flaky network, person gives up and signs out) the backups exist
  *     for. Every prefix below ends in `:` for this reason and no other:
  *     `reviewSelection:` must not also match `reviewSelectionRecovery:`.
+ *   - NOT cleared, for the same reason: `weekOutbox` and its `queued` draft
+ *     rows (`week-outbox`): saves already pressed, waiting for a network.
  *   - NOT cleared: anything a returning owner expects to find — their
  *     language, whether the last keep was public, where they had scrolled to.
  *     Those are settings and positions, not words withheld from anyone.
