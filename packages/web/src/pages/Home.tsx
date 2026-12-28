@@ -127,8 +127,7 @@ import type { ApiSignalReviewEvidence } from '../lib/api/signals';
 import { InspirationAttachments } from '../components/InspirationAttachments';
 import type { InspirationDraftMedia } from '../lib/inspiration-draft-store';
 import type { CreateInspirationRequest } from '../lib/api';
-import { answerSaveReaction, fetchSaveReaction, fetchUnsaidReaction, markLinkOpened, markReactionSaid, fetchWeeklyLine, type ApiWeeklyLine, type SaveReaction } from '../lib/api';
-import { WeeklyCard } from '../components/WeeklyCard';
+import { answerSaveReaction, fetchSaveReaction, fetchUnsaidReaction, markLinkOpened, markReactionSaid, type SaveReaction } from '../lib/api';
 import { IntroductionBubble, IntroductionChat, IntroductionPreview, IntroductionScene, introOnHome } from '../components/IntroductionVisit';
 import { useIntroductions } from '../lib/introductions';
 import { answerHunch, fetchHunch, type ApiHunch } from '../lib/api';
@@ -347,18 +346,6 @@ const LIT_MS = 1400;
 const FIRST_LINE_WAIT_MS = 3000;
 /** How long a tapped bubble stays before the creature goes back to what is on your mind. */
 const PROMPT_RETURN_MS = 6000;
-/** The week a moment falls in, named by its Sunday (local time). One name,
-    used both to ask whether the week was offered and to record that it was. */
-function weekKeyOf(at: Date = new Date()): string {
-  const sunday = new Date(at); sunday.setDate(sunday.getDate() - sunday.getDay());
-  return `${sunday.getFullYear()}-${sunday.getMonth() + 1}-${sunday.getDate()}`;
-}
-/** Runs once, when the element it stands in is first rendered. */
-function OnShown({ run }: { run: () => void }): null {
-  const ran = useRef(run); ran.current = run;
-  useEffect(() => { ran.current(); }, []);
-  return null;
-}
 /** How long "Saved" stands above the home bar after a save (design F3). */
 const BAR_SAVED_MS = 1800;
 /** How far the creature is pulled right, in CSS px, before the pull is the walk to Principles. */
@@ -1169,17 +1156,11 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const posterSaidRef = useRef(new Map<string, string>());
   /** A requested activity line or a short confirmation/error from an action. */
   const [charSay, setCharSayNow] = useState("");
-  type CompanionPrompt = 'reading' | 'week' | 'review' | 'activity' | 'principles';
+  type CompanionPrompt = 'reading' | 'review' | 'activity' | 'principles';
   const promptScope = `${storageScope?.accountId ?? ''}:${spaceKey(atWall)}`;
   const promptScopeRef = useRef(promptScope); promptScopeRef.current = promptScope;
   const [promptChoice, setPromptChoice] = useState<{ scope: string; kind: CompanionPrompt }>(() => ({ scope: promptScope, kind: 'reading' }));
   const promptChoiceRef = useRef(promptChoice);
-  /* YOUR WEEK, IN ONE LINE (insight goal, phase 5): offered by the creature
-     as its own line, the one after the reading, and opened as a card. */
-  /* The week's line, with the name of the week it was fetched for, so the
-     offer is recorded under that week and never under a later one. */
-  const [weekOffer, setWeekOffer] = useState<{ line: ApiWeeklyLine; week: string } | null>(null);
-  const [weekCard, setWeekCard] = useState<ApiWeeklyLine | null>(null);
   /**
    * ═══ NOTHING SPEAKS WHILE THE CREATURE IS CHANGING FORM ════════════════
    *
@@ -1485,7 +1466,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     idle: null, starting: "worldReadRequesting", pending: "worldReadQueued", running: "worldReadingNow",
     waiting: "worldReadWaiting", delayed: "worldReadDelayed", error: "worldReadCheckFailed",
     failed: "worldReadFailed", unknown: "worldReadUnknown", changed: "worldReadUpdated",
-    unchanged: "worldReadUnchanged", empty: "worldReadEmpty",
+    unchanged: "worldReadEmpty", empty: "worldReadEmpty",
   } as const)[readingRefresh.phase];
 
   /** The statement the poster is currently showing, as an entry we can act on. */
@@ -1862,17 +1843,6 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /* NO "YOU HAVE N SAVED" LINE (founder, 2026-11-26, from the simplicity
      audit): the handle and a reading's "From n inspirations" already open
      the list, so a third way in was one too many. */
-  /* THE WEEK IS THE LINE AFTER THE READING, never in its place (2026-11-29:
-     the first load of every week opened on "Your week, in one line. See it"
-     instead of the reading, and only a reload brought the reading back,
-     because the offer took the reading's place the moment it arrived). One
-     more dot while there is a week to offer; the reading is always first. */
-  /* ONCE A WEEK, FROM SUNDAY (local time), and only on your own home, ready
-     and online: the same conditions the line is fetched under (see the
-     fetch, below), so an offer left over from before going offline or
-     walking to another wall is not a line. */
-  const weekScope = phase === 'ready' && atWall.kind === 'self' && !offline ? storageScope : null;
-  const offersWeek = weekOffer !== null && weekScope !== null;
   /* NO LINE ASKS ABOUT PRINCIPLES THAT DO NOT EXIST (journeys audit, item
      9): "Which principles are guiding you lately?" with none held was a
      question the person could only answer by feeling behind. */
@@ -1881,7 +1851,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      떠넘기기보단"): the line asked "Which principles are you choosing by
      lately?" and left the person to go and look. It says one they hold, in
      their words, a different one each day; the star is where the rest are. */
-  const ownPrinciple = holdsPrinciples ? principles[Math.floor(Date.now() / 86_400_000) % principles.length]!.statement : '';
+  const todaysPrinciple = holdsPrinciples ? principles[Math.floor(Date.now() / 86_400_000) % principles.length]! : null;
+  const ownPrinciple = todaysPrinciple?.statement ?? '';
   const holdsPrinciplesRef = useRef(holdsPrinciples); holdsPrinciplesRef.current = holdsPrinciples;
   /* NOR A SECOND LINE THAT REPEATS THE FIRST (third whole-flow walk,
      2026-12-26, "Every single text and design component must earn its
@@ -1893,8 +1864,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      nothing saved there is nothing that happened to speak of, so the ask is
      the one line, and one line draws no dots. */
   const nothingSaved = inspirations !== null && inspirations.length + fieldBeyond === 0;
-  const promptLines = useMemo<CompanionPrompt[]>(() => ['reading', ...(offersWeek ? ['week' as const] : []),
-    ...(canOfferReview ? ['review' as const] : []), ...(nothingSaved ? [] : ['activity' as const]), ...(holdsPrinciples ? ['principles' as const] : [])], [canOfferReview, offersWeek, holdsPrinciples, nothingSaved]);
+  const promptLines = useMemo<CompanionPrompt[]>(() => ['reading', 
+    ...(canOfferReview ? ['review' as const] : []), ...(nothingSaved ? [] : ['activity' as const]), ...(holdsPrinciples ? ['principles' as const] : [])], [canOfferReview, holdsPrinciples, nothingSaved]);
   const companionPrompt = promptChoice.scope !== promptScope || !promptLines.includes(promptChoice.kind)
     ? 'reading' : promptChoice.kind;
   promptChoiceRef.current = { scope: promptScope, kind: companionPrompt };
@@ -2465,7 +2436,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      pointing at or has focus in is not taken from them, so the wait starts
      again instead. */
   useEffect(() => {
-    if (companionPrompt === 'reading' || companionPrompt === 'week' || !atNowView || reviewing) return;
+    if (companionPrompt === 'reading' || !atNowView || reviewing) return;
     let timer = 0;
     const arm = () => {
       timer = window.setTimeout(() => {
@@ -8511,21 +8482,33 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* The held line may be older than what was last read: the chat on it is asked of the newest read. */
   const chatOnEntryNow = (entry: Entry) => chatOnSubject(storageScope?.profileId, entry.body, notes?.find(row => row.body === entry.body)?.chatId ?? entry.chatId);
   const leadChat = shownLead && !standingAsAgent ? chatOnEntryNow(shownLead) : null;
+  /** What the person might ask next about a line. One written before its questions were
+      still has the question that tests any thought; a line that asks is answered instead. */
+  const nextAsks = (entry: Entry): readonly string[] => entry.asks?.length ? entry.asks : /[?？]\s*$/.test(entry.body) ? [] : [say('worldTestPrinciple')];
   /** A chat on one line of the reading: the line, its saves, and what the person might ask next. */
   const chatOnEntry = (entry: Entry, saying?: string, another = false) => chatOn({ ask: entry.body, turn: true, another,
     selection: { locale, text: entry.body, source: { kind: 'top_of_mind_entry', id: entry.id, why: true } },
     /* The line's saves go with it, words and all, whether or not they are open here:
        home no longer draws them at rest, and the chat still stands on them (2026-12-27). */
     sources: groundCards(entry.groundSaves).map(card => ({ id: card.id, preview: card.words, photoId: card.photoId, wordless: !card.words })),
-    asks: entry.asks, say: saying });
+    asks: nextAsks(entry), say: saying });
   /* ═══ A NEW CHAT OPENS ON SOMETHING WAKA BRINGS (founder, 2026-12-28: "우리
      측에서 먼저 야 이런 생각은 안 해봤지 … 정말 적극적으로 다가와야 돼") ═══ The first
      line of the reading that has its next questions and no chat yet, in
-     home's order. "Another one" passes it over for this visit. With none,
-     the page is the creature and the field, and nothing stands in. */
+     home's order. "Another one" passes it over for this visit. A line
+     whose questions are not written yet comes after those, and once every line
+     has its chat, one of the person's own principles does (a different one
+     each day, and each time this visit). Only with none of these is the page
+     the creature and the field. */
   const freshEntries = () => [...(standingAsAgent ? [] : notes ?? [])].sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.sortOrder - b.sortOrder)
-    .filter(row => row.asks?.length && !passedOver.current.has(row.body) && !chatOnEntryNow(row));
-  const openNewChat = () => { const next = offline ? undefined : freshEntries()[0]; if (next) chatOnEntry(next, undefined, true); else openTalk(null); };
+    .sort((a, b) => Number(Boolean(b.asks?.length)) - Number(Boolean(a.asks?.length)))
+    .filter(row => !passedOver.current.has(row.body) && !chatOnEntryNow(row));
+  const freshPrinciple = () => { if (standingAsAgent || !principles.length) return undefined;
+    const from = Math.floor(Date.now() / 86_400_000) % principles.length;
+    return [...principles.slice(from), ...principles.slice(0, from)].find(row => !passedOver.current.has(row.id)); };
+  const openNewChat = () => { const next = offline ? undefined : freshEntries()[0]; if (next) { chatOnEntry(next, undefined, true); return; }
+    const own = offline ? undefined : freshPrinciple();
+    if (own) { passedOver.current.add(own.id); chatOn({ asks: [say('worldTestPrinciple')] }, own.id); } else openTalk(null); };
   const leadGlows = useLeadGlow(storageScope?.profileId ?? null, shownLead && !standingAsAgent ? shownLead.body : null, !leadAway);
   /** An early guess stands alone too; a press on it opens its saves in place (2026-12-27). */
   const hunchLine = useRef<HTMLSpanElement>(null);
@@ -8636,45 +8619,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* The bar's count always opens every save, whatever look was left set. */
   const openAllSaves = useCallback(() => { setSavesFocus(null); openSheet(); }, [openSheet]);
 
-  /* ONCE A WEEK, FROM SUNDAY (local time). The week is named by its Sunday;
-     the offer is remembered per profile, so it is made once, and only when
-     the server has something true to say (`fetchWeeklyLine` is null else).
-     MADE ONCE MEANS SEEN ONCE: the week is remembered as offered when its
-     line is on screen (below), not when it is fetched, so a week whose dot
-     nobody stepped to is still there on the next load of that week. */
-  useEffect(() => {
-    if (!weekScope) return undefined;
-    const week = weekKeyOf();
-    if (readProfileText(weekScope, 'week:offered') === week) return undefined;
-    const ask = new AbortController();
-    void fetchWeeklyLine({ profile: weekScope.profileId }, ask.signal).then(line => {
-      if (!line || ask.signal.aborted) return;
-      setWeekOffer({ line, week });
-    }).catch(() => undefined);
-    return () => ask.abort();
-  }, [weekScope]);
-  /* Recorded by the bubble itself as it is first drawn (`OnShown` inside it),
-     under the week it was fetched for. */
-  const recordWeekShown = useCallback(() => {
-    if (weekScope && weekOffer) writeProfileText(weekScope, 'week:offered', weekOffer.week);
-  }, [weekScope, weekOffer]);
-  /* THE WEEK STAYS UNTIL THE PERSON MOVES ON. It does not go back to the
-     reading on the timer the other lines keep: a tap on the creature steps
-     on, and a tap anywhere else (not on the bubble, the creature or its
-     dots) puts the reading back. */
-  useEffect(() => {
-    if (companionPrompt !== 'week' || !atNowView || reviewing) return undefined;
-    const away = (event: PointerEvent) => {
-      const target = event.target instanceof Element ? event.target : null;
-      if (target?.closest('.jar-char-bubble, .jar-char-press, .jar-char-lines, .jar-canvas')) return;
-      speechEpoch += 1;
-      setCharSay('');
-      promptChoiceRef.current = { scope: promptScope, kind: 'reading' };
-      setPromptChoice(promptChoiceRef.current);
-    };
-    document.addEventListener('pointerdown', away, true);
-    return () => document.removeEventListener('pointerdown', away, true);
-  }, [companionPrompt, atNowView, reviewing, promptScope, setCharSay]);
   /* ═══ THE NOTE BAR'S PARTS (design E3, Writing, PhotoNote) ═══════════════
      They stood in the dock's middle group; the notepad draws them now, in a
      slim row UNDER its words so the words get the whole width — mic on the
@@ -10772,18 +10716,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
               Each is the person's own press answered, over the visit. */}
           <IntroductionPreview intro={intro} locale={locale} />
           <IntroductionChat intro={intro} locale={locale} />
-          {!(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && companionPrompt === 'week' && offersWeek && weekOffer ? (
-            /* THE WEEK, ITS OWN LINE AFTER THE READING. */
-            <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
-              <OnShown run={recordWeekShown} />
-              <span className="jar-char-bubble-body">
-                <span className="jar-char-bubble-reading" role="status"><BreathWords text={say('worldWeekOffer')} /></span>
-                <span className="jar-char-bubble-acts">
-                  <button type="button" className="jar-char-bubble-act" onClick={() => { setWeekCard(weekOffer.line); setWeekOffer(null); }}>{say('worldWeekSeeIt')}</button>
-                </span>
-              </span>
-            </div>
-          ) : null}
           {principleAsks && askedPrinciple ? (
             /* "IS THIS YOU?", in the reading's place (see `principleAsks`). */
             <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
@@ -11214,8 +11146,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
                             /* PRESSED AGAIN, IT GOES ON WHERE IT LEFT OFF; pressed first,
                                it says the person's next question (2026-12-28). A line with
                                neither offers no chat. */
-                            chatLabel={offline ? undefined : leadChat ? say('worldKeepTalking') : shownLead.asks?.[0]}
-                            onChat={() => { if (leadChat) { chatSwap.current = false; openTalk(leadChat); } else chatOnEntry(shownLead, shownLead.asks?.[0]); }} chatDisabled={talking}
+                            chatLabel={offline ? undefined : leadChat ? say('worldKeepTalking') : nextAsks(shownLead)[0]}
+                            onChat={() => { if (leadChat) { chatSwap.current = false; openTalk(leadChat); } else chatOnEntry(shownLead, nextAsks(shownLead)[0]); }} chatDisabled={talking}
                             onNotQuite={storageScope && !offline ? () => setNotQuite({ entryId: shownLead.id, old: shownLead.body, phase: 'asking' }) : undefined}
                             onShare={storageScope && !offline ? () => setThingShare({
                               kind: "topOfMind", text: shownLead.body,
@@ -11373,7 +11305,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
               <span className="jar-char-bubble-body">
                 <span className="jar-char-bubble-reading" role="status"><BreathWords text={ownPrinciple} /></span>
                 <span className="jar-char-bubble-acts">
-                  <button type="button" className="jar-char-bubble-act" onClick={toPrinciples}>{say('worldBubbleSeeAll')}</button>
+                  <button type="button" className="jar-char-bubble-act" onClick={() => chatOn({ asks: [say('worldTestPrinciple')], say: say('worldTestPrinciple') }, todaysPrinciple!.id)}>{say('worldTestPrinciple')}</button>
                 </span>
               </span>
             </div>
@@ -13064,11 +12996,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
         key={`${conversationScope?.accountId}:${conversationScope?.profileId}:${viewNavigation.view.principleId}`} scope={conversationScope ?? storageScope}
         id={viewNavigation.view.principleId} name={conversationProfile?.name??''} locale={locale} onClose={viewNavigation.closeShare}
         onChoose={id=>viewNavigation.write({...EMPTY_VIEW,wallId:viewNavigation.view?.wallId??null,section:'sky',principleId:id,sharePrinciple:true},{replace:true})}/>:null}
-      {weekCard ? (
-        /* It shares its own image, the line alone, never the saves' words. */
-        <WeeklyCard locale={locale} line={weekCard.line} from={weekCard.week.from} to={weekCard.week.to}
-          saves={weekCard.saveIds.length} onClose={() => setWeekCard(null)} />
-      ) : null}
       {thingShare ? (
         <ShareSheet target={thingShare} locale={locale} onClose={() => setThingShare(null)} />
       ) : null}

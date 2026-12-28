@@ -13,24 +13,34 @@
  * approves a pod nothing changes but a quiet line; then the pod's line and
  * its members by name, nobody's words.
  *
- * WHAT IS FIRST (2026-12-25): someone to meet, then the talks by day with the
- * latest one open, then the pod, then everyone. The long list of names stood
- * above the one name that asks for something.
+ * ONE TALK IS THE PAGE (2026-12-28). The talk on now, or the last one with
+ * something in it, stands open with its title, its note and what was put in
+ * it; every other talk is one row, its title over its day and time, in one
+ * list under it. A press on a row puts that talk in the open place. It was
+ * one long list by day in which the talk on now stood under every talk
+ * before it. Three structures were drawn in the app (docs/six-laws.md).
  *
- * WHAT WAITS (2026-12-25, "too messy"): the people and the pod's city field
- * each stood open at the foot of every visit. Now each is one quiet line
- * until pressed. Leaving is never folded: the notice promises it any time.
+ * WHAT IS FIRST: during a talk, that talk. With none on, someone to meet,
+ * then the latest talk, then the pod, then everyone.
+ *
+ * WHAT IS SAID ONCE: a save of mine is one card, with what the speaker was
+ * saying, who else saved it and the way to take it out of the cohort; a line
+ * already lit in the note above, with nothing to add to it, is not repeated.
+ *
+ * WHAT WAITS (2026-12-25, "too messy"): the people, the pod's city field and
+ * all but the first few of the classmates' saves wait behind a press.
+ * Leaving is never folded: the notice promises it any time.
  *
  * Meetings (Phase 9): WAKA names a classmate to meet in person, someone who
  * kept the same rare things. After meeting, one press: keep talking, or not
  * now. Only I see my press; the other person sees nothing of it unless BOTH
  * said keep talking, and then both see that, and only that.
  */
-import { Fragment, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   answerMeeting, answerPodStep, leaveCohort, listCohortPeople, listCohortSaves, readCohortAfter, readMyMeetings, readPodStanding, sayNoToPod, sayYesToPod, setPodMet, takeOutOfCohort,
-  type ApiCohortAfter, type ApiCohortMoment, type ApiCohortPerson, type ApiCohortSave, type ApiMeeting, type ApiMeetingAnswer, type ApiPodStanding,
+  type ApiCohortAfter, type ApiCohortMoment, type ApiCohortPerson, type ApiCohortSave, type ApiMeeting, type ApiMeetingAnswer, type ApiPodStanding, type ApiWhoElsePerson,
 } from "../lib/api/cohorts";
 import { forgetCohortMembership } from "../lib/cohort-membership";
 import { t, type SupportedLocale } from "../lib/i18n";
@@ -41,6 +51,7 @@ import { momentAt, talksBegun } from "../lib/week-moment";
 import { dayIn, timeIn } from "../lib/words";
 import { MomentNote } from "./MomentNote";
 import { WhoElse } from "./WhoElse";
+import { WorkingLights } from "./WorkingLights";
 
 /** A save with no words of its own says what it is. */
 const KINDS = { image: "cohortPhoto", link: "cohortLink", audio: "cohortVoice" } as const;
@@ -55,7 +66,7 @@ export function SaveWords({ text, empty }: { text: string; empty: string }): JSX
   return <p className="waka-cohort-save-words" data-address={text.trim()}>{address.title}{address.where ? <span className="waka-cohort-save-where"> {address.where}</span> : null}</p>;
 }
 
-interface Opened { momentId: string; saves: ApiCohortSave[]; after: ApiCohortAfter | null }
+interface Opened { momentId: string; saves: ApiCohortSave[]; after: ApiCohortAfter | null; /** still being asked for */ waiting?: boolean }
 const holds = ({ saves, after }: Opened) => Boolean(saves.length || after?.mine.length || after?.others.length);
 
 function PodPart({ cohortId, locale }: { cohortId: string; locale: SupportedLocale }) {
@@ -76,57 +87,58 @@ function PodPart({ cohortId, locale }: { cohortId: string; locale: SupportedLoca
   const met = async (now: boolean, how?: "in_person" | "online") => { try { setStanding(await setPodMet(cohortId, now, how)); } catch { /* the press stays available */ } };
   if (standing.pod) {
     return (
-      <div className="waka-became-part" data-pod>
-        <span className="waka-became-what">{say("cohortPodLabel")}</span>
-        {standing.pod.line ? <p className="waka-cohort-save-words" lang={textLang(standing.pod.line)}>{standing.pod.line}</p> : null}
-        <ul className="waka-who-else">
-          {standing.pod.members.map((person) => (
-            <li key={person.profileId} className="waka-who-else-name" style={{ ["--who-hue" as string]: String(person.hue) }} lang={textLang(person.name)}>{person.name}</li>
-          ))}
-        </ul>
-        {/* WE MET TODAY, IN PERSON OR ONLINE: one press either way ("groups
-            last without living in the same place" is read from which).
-            Pressed, the one that was pressed stands; pressing it takes it back. */}
-        {standing.pod.met ? (
-          <button type="button" className="waka-back-act" data-act="pod-met" aria-pressed="true" onClick={() => void met(false)}>
-            {say(standing.pod.metHow === "online" ? "cohortPodMetOnline" : standing.pod.metHow === "in_person" ? "cohortPodMetInPerson" : "cohortPodMet")}</button>
-        ) : (
-          <div className="waka-back-reading-row">
-            <button type="button" className="waka-back-act" data-act="pod-met" data-how="in_person" aria-pressed="false" onClick={() => void met(true, "in_person")}>{say("cohortPodMetInPerson")}</button>
-            <button type="button" className="waka-back-act" data-act="pod-met" data-how="online" aria-pressed="false" onClick={() => void met(true, "online")}>{say("cohortPodMetOnline")}</button>
+      <div className="waka-week-part" data-pod>
+        <h3 className="waka-week-head">{say("cohortPodLabel")}</h3>
+        <div className="waka-week-card">
+          {standing.pod.line ? <p className="waka-cohort-save-words" lang={textLang(standing.pod.line)}>{standing.pod.line}</p> : null}
+          <ul className="waka-who-else">
+            {standing.pod.members.map((person) => (
+              <li key={person.profileId} className="waka-who-else-name" style={{ ["--who-hue" as string]: String(person.hue) }} lang={textLang(person.name)}>{person.name}</li>
+            ))}
+          </ul>
+          {/* WE MET TODAY, IN PERSON OR ONLINE: one press either way ("groups
+              last without living in the same place" is read from which).
+              Pressed, the one that was pressed stands; pressing it takes it back. */}
+          <div className="waka-week-acts">
+            {standing.pod.met ? (
+              <button type="button" className="waka-back-act" data-act="pod-met" aria-pressed="true" onClick={() => void met(false)}>
+                {say(standing.pod.metHow === "online" ? "cohortPodMetOnline" : standing.pod.metHow === "in_person" ? "cohortPodMetInPerson" : "cohortPodMet")}</button>
+            ) : (<>
+              <button type="button" className="waka-back-act" data-act="pod-met" data-how="in_person" aria-pressed="false" onClick={() => void met(true, "in_person")}>{say("cohortPodMetInPerson")}</button>
+              <button type="button" className="waka-back-act" data-act="pod-met" data-how="online" aria-pressed="false" onClick={() => void met(true, "online")}>{say("cohortPodMetOnline")}</button>
+            </>)}
           </div>
-        )}
+        </div>
         {standing.pod.step ? (
-          <div className="waka-cohort-pod-step" data-pod-step>
-            <span className="waka-became-what">{say("cohortPodStepLabel")}</span>
+          <div className="waka-week-card" data-pod-step>
+            <span className="waka-cohort-saver">{say("cohortPodStepLabel")}</span>
             <p className="waka-cohort-save-words" lang={textLang(standing.pod.step.body)}>{standing.pod.step.body}</p>
-            <div className="waka-back-reading-row">
+            <div className="waka-week-acts">
               <button type="button" className="waka-back-act" data-act="step-done" aria-pressed={standing.pod.step.answer === "done"} onClick={() => void step("done")}>{say("cohortPodStepDone")}</button>
               <button type="button" className="waka-back-act" data-act="step-not-for-us" aria-pressed={standing.pod.step.answer === "not_for_me"} onClick={() => void step("not_for_me")}>{say("cohortPodStepNot")}</button>
             </div>
           </div>
         ) : null}
-        <button type="button" className="waka-back-act" data-act="pod-no" onClick={() => void no()}>{say("cohortPodNo")}</button>
+        <button type="button" className="waka-back-act waka-week-quiet" data-act="pod-no" onClick={() => void no()}>{say("cohortPodNo")}</button>
       </div>
     );
   }
   if (!standing.optedIn && !asking) return (
-    <button type="button" className="waka-back-act" data-act="pod-open" aria-expanded={false} onClick={() => setAsking(true)}>{say("cohortPodAsk")}</button>
+    <div className="waka-week-list"><button type="button" className="waka-cohort-moment" data-act="pod-open" aria-expanded={false} onClick={() => setAsking(true)}>{say("cohortPodAsk")}</button></div>
   );
   return (
-    <div className="waka-became-part" data-pod-ask>
-      <span className="waka-became-what">{say("cohortPodLabel")}</span>
+    <div className="waka-week-card" data-pod-ask>
       {standing.optedIn ? (
         <>
-          <p className="waka-cohort-saver" role="status" data-pod-waiting>{say("cohortPodWaiting")}</p>
-          <button type="button" className="waka-back-act" data-act="pod-no" onClick={() => void no()}>{say("cohortPodNo")}</button>
+          <p className="waka-cohort-save-words" role="status" data-pod-waiting>{say("cohortPodWaiting")}</p>
+          <div className="waka-week-acts"><button type="button" className="waka-back-act waka-week-quiet" data-act="pod-no" onClick={() => void no()}>{say("cohortPodNo")}</button></div>
         </>
       ) : (
         <>
-          <input className="field-input" value={city} maxLength={80} aria-label={say("cohortPodCity")} placeholder={say("cohortPodCity")} lang={textLang(city)}
+          <input className="field-input waka-week-city" value={city} maxLength={80} aria-label={say("cohortPodCity")} placeholder={say("cohortPodCity")} lang={textLang(city)}
             onChange={(event) => setCity(event.target.value)} />
           {/* the city is optional, so the keyboard stays down: the yes has the focus */}
-          <button type="button" autoFocus className="waka-back-act" data-act="pod-yes" onClick={() => void yes()}>{say("cohortPodAsk")}</button>
+          <div className="waka-week-acts"><button type="button" autoFocus className="waka-back-act waka-week-yes" data-act="pod-yes" onClick={() => void yes()}>{say("cohortPodAsk")}</button></div>
         </>
       )}
     </div>
@@ -146,30 +158,32 @@ function MeetPart({ cohortId, locale }: { cohortId: string; locale: SupportedLoc
     try { setMeetings(await answerMeeting(cohortId, meetingId, answer)); } catch { /* the press stays available */ }
   };
   return (
-    <div className="waka-became-part" data-meetings>
-      <span className="waka-became-what">{say("cohortMeetLabel")}</span>
+    <div className="waka-week-part" data-meetings>
+      <h3 className="waka-week-head">{say("cohortMeetLabel")}</h3>
       <ul className="waka-cohort-meetings">
         {meetings.map((meeting) => (
-          <li key={meeting.id} className="waka-cohort-meeting" data-meeting={meeting.id}>
+          <li key={meeting.id} className="waka-week-card" data-meeting={meeting.id}>
             <span className="waka-who-else-name" style={{ ["--who-hue" as string]: String(meeting.with.hue) }} lang={textLang(meeting.with.name)}>{meeting.with.name}</span>
             {meeting.both ? (
               <p className="waka-cohort-saver" role="status" data-both>{say("cohortMeetBoth")}</p>
             ) : (
-              <>
-                <span className="waka-cohort-saver">{say("cohortMeetAfter")}</span>
-                <span className="waka-cohort-meet-presses">
-                  <button type="button" className="waka-back-act" data-act="keep-talking" aria-pressed={meeting.mine === "keep_talking"} onClick={() => void press(meeting.id, "keep_talking")}>{say("cohortMeetKeep")}</button>
-                  <button type="button" className="waka-back-act" data-act="not-now" aria-pressed={meeting.mine === "not_now"} onClick={() => void press(meeting.id, "not_now")}>{say("cohortMeetNotNow")}</button>
-                </span>
-              </>
+              <div className="waka-week-acts">
+                <button type="button" className="waka-back-act" data-act="keep-talking" aria-pressed={meeting.mine === "keep_talking"} onClick={() => void press(meeting.id, "keep_talking")}>{say("cohortMeetKeep")}</button>
+                <button type="button" className="waka-back-act" data-act="not-now" aria-pressed={meeting.mine === "not_now"} onClick={() => void press(meeting.id, "not_now")}>{say("cohortMeetNotNow")}</button>
+              </div>
             )}
           </li>
         ))}
       </ul>
-      <p className="waka-cohort-saver" data-private>{say("cohortMeetPrivate")}</p>
+      {meetings.some((meeting) => !meeting.both) ? <p className="waka-cohort-saver" data-private>{say("cohortMeetPrivate")}</p> : null}
     </div>
   );
 }
+
+/** What of a talk is mine, once each: a save I made in it, what the speaker
+    was saying then, who else saved it, and whether it is in the cohort. */
+interface MineHere { id: string; text: string; empty: string; quote?: string | null; quoteKo?: string | null; alsoBy: ApiWhoElsePerson[]; inCohort: boolean }
+const MORE_AFTER = 3;
 
 export function CohortPlace({ scope, cohortId, moments, timezone, locale, onLeft }: {
   /** Whose notes: a talk's own note stands inside its talk (2026-12-28). Absent, no note is drawn. */
@@ -181,6 +195,9 @@ export function CohortPlace({ scope, cohortId, moments, timezone, locale, onLeft
   const [opened, setOpened] = useState<Opened | null>(null);
   const [leaving, setLeaving] = useState(false);
   const [everyone, setEveryone] = useState(false);
+  const [all, setAll] = useState(false);
+  /* The saves already lit in the note above: not said a second time. */
+  const [lit, setLit] = useState<readonly string[]>([]);
   /* A line saved from a talk's note goes in the cohort only when this is
      pressed, and it is this line's only: every save starts private. */
   const [lineInCohort, setLineInCohort] = useState(false);
@@ -200,9 +217,16 @@ export function CohortPlace({ scope, cohortId, moments, timezone, locale, onLeft
     return { momentId, saves, after: after?.ended ? after : null };
   };
   const pressed = useRef(false);
+  const top = useRef<HTMLElement>(null);
   const open = async (momentId: string) => {
-    pressed.current = true; setLineInCohort(false);
-    setOpened(opened?.momentId === momentId ? null : await look(momentId));
+    pressed.current = true; setLineInCohort(false); setAll(false); setLit([]);
+    /* The press is answered at once: the talk and its note stand, and what
+       was put in it follows. The page goes to its title, because it was the
+       person who asked for another talk. */
+    setOpened({ momentId, saves: [], after: null, waiting: true });
+    requestAnimationFrame(() => { top.current?.scrollIntoView?.({ block: "start" }); top.current?.focus?.({ preventScroll: true }); });
+    const seen = await look(momentId);
+    setOpened((current) => (current?.momentId === momentId ? seen : current));
   };
   const takeOut = async (inspirationId: string) => {
     try { await takeOutOfCohort(inspirationId, cohortId); } catch { return; }
@@ -215,11 +239,11 @@ export function CohortPlace({ scope, cohortId, moments, timezone, locale, onLeft
     onLeft();
   };
   const me = people.find((person) => person.me);
-  const dayOf = (moment: ApiCohortMoment) => dayIn(Date.parse(moment.startsAt), timezone, locale);
+  const whenOf = (moment: ApiCohortMoment) => `${dayIn(Date.parse(moment.startsAt), timezone, locale)} ${timeIn(Date.parse(moment.startsAt), timezone, locale)}`;
   /* Opened once, on the latest talk anyone kept something from: what
-     classmates kept is what the student came for, and a talk that has only
-     just begun has nothing yet. Three back at most; if none has anything, the
-     latest. Before the first, none. A press made meanwhile wins. */
+     classmates kept is what the student came for. Three back at most; if none
+     has anything, the latest. Before the first, none. A press made meanwhile
+     wins. */
   const landed = useRef(false);
   useEffect(() => {
     if (landed.current) return;
@@ -228,7 +252,10 @@ export function CohortPlace({ scope, cohortId, moments, timezone, locale, onLeft
       let first: Opened | null = null;
       /* DURING A TALK IT IS THAT TALK (2026-12-28): its note is what the
          student opened the page for, whatever classmates have put in. */
-      if (onNow) { const seen = await look(onNow); if (!pressed.current) setOpened(seen); return; }
+      if (onNow) {
+        setOpened({ momentId: onNow, saves: [], after: null, waiting: true });
+        const seen = await look(onNow); if (!pressed.current) setOpened(seen); return;
+      }
       for (const talk of talksBegun(moments, Date.now()).slice(0, 3)) {
         const seen = await look(talk.id);
         if (pressed.current) return;
@@ -240,83 +267,94 @@ export function CohortPlace({ scope, cohortId, moments, timezone, locale, onLeft
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the place opens
   }, []);
 
+  const inside = (moment: ApiCohortMoment, seen: Opened) => {
+    const others = seen.after ? seen.after.others : seen.saves.filter((save) => !save.mine);
+    const placed = seen.saves.filter((save) => save.mine);
+    const wordless = (kind: ApiCohortSave["kind"]) => say(kind ? KINDS[kind] : "cohortOnlyTheTime");
+    const mine: MineHere[] = [
+      ...(seen.after?.mine ?? []).map((mark): MineHere => ({ id: mark.inspirationId, text: mark.text, empty: wordless(placed.find((save) => save.inspirationId === mark.inspirationId)?.kind ?? null), quote: mark.quote, quoteKo: mark.quoteKo, alsoBy: mark.alsoBy, inCohort: placed.some((save) => save.inspirationId === mark.inspirationId) })),
+      ...placed.filter((save) => !seen.after?.mine.some((mark) => mark.inspirationId === save.inspirationId)).map((save): MineHere => ({ id: save.inspirationId, text: save.text, empty: wordless(save.kind), alsoBy: [], inCohort: true })),
+    ].filter((one) => one.inCohort || one.quote || one.alsoBy.length || !lit.includes(one.id));
+    const note = scope && Date.parse(moment.startsAt) <= Date.now() ? (
+      <MomentNote key={moment.id} scope={scope} momentId={moment.id} locale={locale} inCohort={lineInCohort} onlyWritten={moment.id !== onNow} onMarked={() => setLineInCohort(false)} onLit={setLit}
+        beside={<button type="button" className="waka-compose-cohort" data-act="in-cohort" aria-pressed={lineInCohort} onClick={() => setLineInCohort((on) => !on)}>{say("weekInCohort")}</button>} />
+    ) : null;
+    return (
+      <div className="waka-cohort-opened">
+        {note}
+        {seen.waiting ? <p className="waka-cohort-saver" role="status" data-talk-waiting><WorkingLights words={say("loading")} /></p> : null}
+        {!seen.waiting && !holds(seen) && moment.id !== onNow ? <p className="waka-cohort-saver" data-talk-empty>{say("cohortTalkEmpty")}</p> : null}
+        {mine.length ? (
+          <ul className="waka-cohort-saves" data-mine aria-label={say("cohortAfterMine")}>
+            {mine.map((one) => (
+              <li key={one.id}>
+                <SaveWords text={one.text} empty={one.empty} />
+                {one.quote ? (
+                  <div className="waka-cohort-quote" data-quote>
+                    <span className="waka-cohort-saver">{say("cohortSpeakerSaid")}</span>
+                    <p lang={textLang(one.quote)}>{one.quote}</p>
+                    {one.quoteKo ? <p lang="ko">{one.quoteKo}</p> : null}
+                  </div>
+                ) : null}
+                <WhoElse people={one.alsoBy} locale={locale} />
+                {one.inCohort ? <button type="button" className="waka-back-act" data-act="take-out" onClick={() => void takeOut(one.id)}>{say("cohortTakeOut")}</button> : null}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {others.length ? (
+          <div className="waka-week-part" data-others>
+            <h3 className="waka-week-head">{say("cohortClassmatesKept")}</h3>
+            <ul className="waka-cohort-saves">
+              {(all ? others : others.slice(0, MORE_AFTER)).map((save) => (
+                <li key={save.inspirationId}>
+                  <span className="waka-cohort-saver" lang={textLang(save.saver.name)}>{save.saver.name}</span>
+                  <SaveWords text={save.text} empty={wordless(save.kind)} />
+                </li>
+              ))}
+            </ul>
+            {others.length > MORE_AFTER && !all ? <button type="button" className="waka-back-act" data-act="more" onClick={() => setAll(true)}>{say("worldMoreInspirations")}</button> : null}
+          </div>
+        ) : null}
+      </div>
+    );
+  };
+  const here = opened ? moments.find((moment) => moment.id === opened.momentId) ?? null : null;
+  const rest = moments.filter((moment) => moment.id !== here?.id);
+  const meet = me && !me.organizer ? <MeetPart cohortId={cohortId} locale={locale} /> : null;
+
   return (
     <section className="waka-cohort-place" data-cohort-place>
-      {me && !me.organizer ? <MeetPart cohortId={cohortId} locale={locale} /> : null}
-      <ul className="waka-cohort-moments">
-        {moments.map((moment, at) => (<Fragment key={moment.id}>
-          {at === 0 || dayOf(moments[at - 1]!) !== dayOf(moment) ? <li className="waka-became-what waka-cohort-day" data-day>{dayOf(moment)}</li> : null}
-          <li data-moment={moment.id}>
-            <button type="button" className="waka-cohort-moment" aria-expanded={opened?.momentId === moment.id} onClick={() => void open(moment.id)}>
-              <span lang={textLang(moment.title)}>{moment.title}</span><span className="waka-phone-week-when"> · {timeIn(Date.parse(moment.startsAt), timezone, locale)}</span>
-            </button>
-            {opened?.momentId === moment.id ? (
-              <div className="waka-cohort-opened">
-                {/* MY NOTE ON THIS TALK, INSIDE THE TALK (2026-12-28). It was
-                    the whole of a place called Save. "Save this line" makes
-                    a save of the line under the caret; "In the cohort"
-                    beside it is that line's choice, off until pressed. */}
-                {scope && (moment.id === onNow || Date.parse(moment.startsAt) <= Date.now()) ? (
-                  <MomentNote key={moment.id} scope={scope} momentId={moment.id} locale={locale} inCohort={lineInCohort} onlyWritten={moment.id !== onNow} onMarked={() => setLineInCohort(false)}
-                    beside={<button type="button" className="waka-compose-cohort" data-act="in-cohort" aria-pressed={lineInCohort} onClick={() => setLineInCohort((on) => !on)}>{say("weekInCohort")}</button>} />
-                ) : null}
-                {!holds(opened) && moment.id !== onNow ? <p className="waka-cohort-saver" data-talk-empty>{say("cohortTalkEmpty")}</p> : null}
-                {opened.after?.mine.length ? (
-                  <div className="waka-became-part" data-after-mine>
-                    <span className="waka-became-what">{say("cohortAfterMine")}</span>
-                    <ul className="waka-cohort-saves">
-                      {opened.after.mine.map((mark) => (
-                        <li key={mark.inspirationId}>
-                          <p className="waka-cohort-save-words" lang={textLang(mark.text)}>{mark.text || say("cohortOnlyTheTime")}</p>
-                          {mark.quote ? (
-                            <div className="waka-became-part" data-quote>
-                              <span className="waka-became-what">{say("cohortSpeakerSaid")}</span>
-                              <p className="waka-became-line" lang={textLang(mark.quote)}>{mark.quote}</p>
-                              {mark.quoteKo ? <p className="waka-cohort-saver" lang="ko">{mark.quoteKo}</p> : null}
-                            </div>
-                          ) : null}
-                          <WhoElse people={mark.alsoBy} locale={locale} />
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : null}
-                {(opened.after ? opened.after.others : opened.saves.filter((save) => !save.mine)).length ? (
-                  <div className="waka-became-part" data-others>
-                    <span className="waka-became-what">{say("cohortClassmatesKept")}</span>
-                    <ul className="waka-cohort-saves">
-                      {(opened.after ? opened.after.others : opened.saves.filter((save) => !save.mine)).map((save) => (
-                        <li key={save.inspirationId}>
-                          <SaveWords text={save.text} empty={say(save.kind ? KINDS[save.kind] : "cohortOnlyTheTime")} />
-                          <span className="waka-cohort-saver" lang={textLang(save.saver.name)}>{save.saver.name}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : null}
-                {opened.saves.some((save) => save.mine) ? (
-                  <div className="waka-became-part" data-mine-in>
-                    <span className="waka-became-what">{say("cohortMineIn")}</span>
-                    <ul className="waka-cohort-saves">
-                      {opened.saves.filter((save) => save.mine).map((save) => (
-                        <li key={save.inspirationId}>
-                          <SaveWords text={save.text} empty={say(save.kind ? KINDS[save.kind] : "cohortOnlyTheTime")} />
-                          <button type="button" className="waka-back-act" data-act="take-out" onClick={() => void takeOut(save.inspirationId)}>{say("cohortTakeOut")}</button>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
-          </li>
-        </Fragment>))}
-      </ul>
+      {onNow ? null : meet}
+      {here && opened ? (
+        <article ref={top} tabIndex={-1} className="waka-week-talk" data-moment={here.id} data-opened>
+          <h2 className="waka-week-title" lang={textLang(here.title)}>{here.title}</h2>
+          <p className="waka-cohort-when">{whenOf(here)}</p>
+          {inside(here, opened)}
+        </article>
+      ) : null}
+      {onNow ? meet : null}
+      {rest.length ? (
+        <div className="waka-week-part" data-talks>
+          <h3 className="waka-week-head">{say(here ? "weekOtherTalks" : "weekTalks")}</h3>
+          <ul className="waka-week-list">
+            {rest.map((moment) => (
+              <li key={moment.id} data-moment={moment.id}>
+                <button type="button" className="waka-cohort-moment" onClick={() => void open(moment.id)}>
+                  <span lang={textLang(moment.title)}>{moment.title}</span>
+                  <span className="waka-cohort-when">{whenOf(moment)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {moments.length ? null : <p className="waka-week-none" data-no-talks>{say("weekNoTalks")}</p>}
       <div className="waka-cohort-foot">
       {me && !me.organizer ? <PodPart cohortId={cohortId} locale={locale} /> : null}
       {people.length ? (
-        <div data-people>
-          <button type="button" className="waka-back-act" data-act="people" aria-expanded={everyone} onClick={() => setEveryone(!everyone)}>{say("cohortPeople")}</button>
+        <div className="waka-week-list" data-people>
+          <button type="button" className="waka-cohort-moment" data-act="people" aria-expanded={everyone} onClick={() => setEveryone(!everyone)}>{say("cohortPeople")}</button>
           <ul className="waka-who-else" hidden={!everyone}>
             {people.map((person) => (
               <li key={person.profileId} className="waka-who-else-name" style={{ ["--who-hue" as string]: String(person.hue) }} lang={textLang(person.name)}>{person.name}</li>

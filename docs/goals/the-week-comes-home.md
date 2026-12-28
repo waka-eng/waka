@@ -1630,3 +1630,11 @@ A pod approved before today reads as "older than the record": how it formed was 
 **Also found, not changed:** in `--assumptions`, sections 2 and 3 hold back a count of one to four people but not a count that leaves one to four out ("members in a pod: 8" of 10 students). The new report holds back both. Making the older sections do the same changes figures already printed for assumption 2, so it is left for a ruling.
 
 **Check on a phone (dev, cohort switch on):** nothing new on screen. In a pod with a step, press Done, then Not for me, then Done: it behaves as before. In the console, approving a pod behaves as before.
+
+### 2026-12-28 — one talk is the page
+
+The talk on now (or the last with something in it) stands open; every other
+talk is a row under it. The organizer's page could not be scrolled, and does.
+Three structures were drawn and two deleted; what each was and what this
+replaces is in `docs/six-laws.md`, Law 5. No request, flag, consent word or
+notice changed.

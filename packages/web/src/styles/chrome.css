@@ -1793,8 +1793,7 @@ body:has(.jar-seek:is(.jar-thing-share, .jar-principle-share)) .waka-surface-foo
 .jar-principle-share footer { justify-content:center; }
 .jar-principle-share footer > p { flex-basis:100%; margin:0; text-align:center; color:var(--w-muted); font-size:var(--t-meta); }
 /* THE ACT AS A WORD: "Share" in full ink, "Download image" quiet beside it.
-   No fill, no border, no icon; one design on a save and on a principle,
-   and the week's `.waka-week-share` is the same word. */
+   No fill, no border, no icon; one design on a save and on a principle. */
 .jar-thing-share .jar-share-word,
 .jar-principle-share .jar-share-word { min-height:var(--sp-44); padding:0 var(--sp-12); border:0; border-radius:var(--r-pill); background:none; color:var(--w-ink); font:inherit; font-size:var(--t-read); font-weight:500; cursor:pointer; }
 .jar-thing-share .jar-share-word--quiet,

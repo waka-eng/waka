@@ -123,8 +123,8 @@ describe('the chat already begun on a line is the one a press goes back to',()=>
     forgetChat('begun');expect(chatOnSubject('p',LINE)).toBeNull();
   });
   it('home asks for it before it opens a new one',()=>{
-    expect(home).toMatch(/if \(leadChat\) \{[^}]*openTalk\(leadChat\); \} else chatOnEntry\(shownLead, shownLead\.asks\?\.\[0\]\)/);
-    expect(home).toContain("leadChat ? say('worldKeepTalking') : shownLead.asks?.[0]");
+    expect(home).toMatch(/if \(leadChat\) \{[^}]*openTalk\(leadChat\); \} else chatOnEntry\(shownLead, nextAsks\(shownLead\)\[0\]\)/);
+    expect(home).toContain("leadChat ? say('worldKeepTalking') : nextAsks(shownLead)[0]");
   });
 });
 
@@ -162,7 +162,9 @@ describe('the chat a line opens',()=>{
     expect(host.querySelector('.chat-subject .chat-save-card'),'the chat’s second kind of card is back under the line').toBeNull();
     expect(asked(),'the questions waited').toEqual(ASKS);
     expect(host.querySelector('.chat-waiting'),'a chat whose words are already there shows the lights').toBeNull();
-    expect(host.querySelector('.chat-creature'),'a creature stands over a chat that has a subject').toBeNull();
+    /* 2026-12-28: until the person speaks the creature is saying the line ("its not like ur initiating the convo"); one creature, the line in its bubble. */
+    expect(host.querySelectorAll('.chat-creature')).toHaveLength(1);
+    expect(host.querySelector('.chat-subject .chat-creature-says .chat-subject-line'),'the line is not the creature’s to say').not.toBeNull();
     await act(async()=>tiles[1]!.click());expect(openSave).toHaveBeenCalledWith(SAVES[1]!.id);
   });
   it('a line asks no model for an opening: one read of its binding, and no chat made before the person speaks',async()=>{
@@ -242,8 +244,11 @@ describe('the chat a line opens',()=>{
 describe('a new chat opens on something WAKA brings',()=>{
   it('home opens it on the first line with next questions and no chat, never on an agent’s wall, and on nothing when there is none',async()=>{
     expect(home).toMatch(/standingAsAgent \? \[\] : notes \?\? \[\]/);
-    expect(home).toMatch(/row\.asks\?\.length && !passedOver\.current\.has\(row\.body\) && !chatOnEntryNow\(row\)/);
-    expect(home).toMatch(/if \(next\) chatOnEntry\(next, undefined, true\); else openTalk\(null\)/);
+    /* A line with its questions first, then one without, then a principle of theirs: never a silent page while WAKA has a thought (2026-12-28). */
+    expect(home).toMatch(/Number\(Boolean\(b\.asks\?\.length\)\) - Number\(Boolean\(a\.asks\?\.length\)\)/);
+    expect(home).toContain("chatOn({ asks: [say('worldTestPrinciple')] }, own.id)");
+    expect(home).toMatch(/!passedOver\.current\.has\(row\.body\) && !chatOnEntryNow\(row\)/);
+    expect(home).toMatch(/if \(next\) \{ chatOnEntry\(next, undefined, true\); return; \}/);expect(home).toMatch(/own\.id\); \} else openTalk\(null\)/);
     await open(undefined);expect(host.querySelector('.chat-creature[data-empty]')).toBeTruthy();expect(asked()).toEqual([]);expect(host.querySelector('.chat-another')).toBeNull();
   });
   it('the questions stand on the person’s side in the bar’s column, big enough for a thumb',()=>{
@@ -257,4 +262,10 @@ it('names the way to past chats with its word, never with the bubble glyph that 
   const door=panelSource.slice(panelSource.indexOf('className="chat-past"'),panelSource.indexOf('</button>',panelSource.indexOf('className="chat-past"')));
   expect(door).toContain("say('worldPastChats')}");
   expect(door,'the bubble glyph is back on the door to past chats').not.toContain('HomeActionIcon');
+});
+describe('until the person speaks, WAKA is saying the line (2026-12-28)',()=>{
+  it('the creature says it in its bubble before the first word, and it takes the top after',()=>{
+    expect(panelSource).toMatch(/const unsaid=!id&&!conversation&&!saying&&!sending/);
+    expect(panelSource).toMatch(/subjectText&&unsaid\?<header className="chat-subject" data-unsaid="1"[\s\S]{0,260}chat-creature-says/);
+  });
 });

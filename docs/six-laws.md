@@ -2016,6 +2016,62 @@ Trash from Settings in the saves' sheet (2026-11-27; the sheet's own Trash
 stays). Where else to look: Principles, past chats and the week each still
 lay out their own title.
 
+2026-12-28, the week page looked at on a phone before the January 10 test,
+under *"simple design is best design"* and *"every single text and design
+component must earn its place"*: ONE TALK IS THE PAGE. The pass of the day
+before had given it the product's skeleton and left its middle as one list by
+day. Measured at 390 by 844: the talk on now stood under every talk before it,
+so on the third day its note began at y 612 with the bar at 752; a title that
+wrapped sent its time to a line of its own that began with a dot, the title
+hard against the day's name; five labels of one grey 13px ("what you marked", "the speaker
+was saying", "also kept by", "what classmates saved", "yours, in the cohort")
+stood in one column, and one save was printed twice under two of them; the
+note was a grey word with no edge, its two acts at opposite ends of the page;
+the asking bubble's words sat about 6px under its middle, because a row made to be a
+foot was alone in it; and the bar held an unseen circle at its right.
+**When one thing on a list is what the person came for, it is the page and
+the list is what is left.** Three structures were drawn in the real app, each
+in every state, and compared: (A) one talk open as the page with every other
+talk a row under it; (B) the days' thread the saves and the past chats wear,
+the open talk inside its day; (C) a grouped list for each day, the talk
+opening inside its card. B gave almost a quarter of a phone to the days'
+names and line, the note the narrower for it, and left the note some 250px lower; C put a
+card in a card in a group and the note under the fold. A is built, B and C
+are deleted. Now: the open talk's title, its day and time under it as one
+quiet line; the note, an edge that lights while it is written in, "이 줄 저장"
+and "기수에 함께 두기" beside each other inside it; a save of mine is one card
+with what the speaker said, who else saved it and the way to take it out; one
+named part, "같은 기수 사람들이 저장한 것", its first three and the rest behind
+"더 보기"; then the other talks, the pod, the people, and leaving. A press on
+a talk is answered at once, the rest follows. With nothing written the note's
+act says what it saves ("이 순간 저장"), and the cohort word waits for a line
+it could be about. **What is written in has an edge; what was written is a
+card; what is pressed to go somewhere is a row.**
+*The bar.* The right circle is home's Chat; this page has none, and held its
+place unseen so that the pill stayed on the centre line, which left what could
+be seen leaning left (founder, 2026-12-15, *"make … the bottom bar centered
+with what's already there"*). The "<" is at the column's start as on every
+page, and the save, hugging its words, at its end, as the past chats' door is.
+*Law 12.* The bubble says what a press gives ("이번 주를 한 문장으로
+정리하기"); too few saves, no talks, and a talk with nothing in it each say the
+one thing to do. *Law 8, found on the way:* the organizer's page could not be
+scrolled. `.waka-page` hides what does not fit and expects a scroller inside
+it; this page had none, so of 4071px the first 844 could be reached, and the
+people, the counts and the pods could not. It scrolls, and what runs under the
+"<" there and on the week is gone before it reaches the circle.
+**REPLACES:** the talks listed under their days with the open one among them,
+and a press that closed the open talk (2026-12-25, 2026-12-28); someone to
+meet before everything (2026-12-25), during a talk only; "내가 저장한 줄" and
+"기수에 둔 내 것" as visible labels; "만나고 나서" as a line of its own; "the
+pill stays on the centre line because the right circle holds its place
+unseen" (2026-12-28), on this page; "이번 주 정리해 보기"; "Also kept by"
+(now "Also saved by"). Held by `test/cohort-place.test.tsx`,
+`test/week-page.test.tsx`, `test/week-page-calm.test.ts`. Where else to look:
+the organizer's talk title is still cut in a one-line field on a phone; "소모임에
+넣어 주세요" does not say what a pod is or who is put in one, and was left
+because that press is a yes; any page on `.waka-page` with no scroller inside.
+Not verified: on a phone, with a real keyboard, or against a live stack.
+
 ## Law 6 — Nothing moves unless the user moved it, and nothing is measured once
 
 > *"the page just feels unbalanced to my eyes"*
@@ -2861,6 +2917,40 @@ It handed the thinking back. The act is now the question that tests the
 principle, "When would this be wrong?", and the chat opens with it said, so
 WAKA answers from their saves. REPLACES the principle chat that opened on a
 question from WAKA. Held by `test/chat-from-line.test.tsx`.
+
+2026-12-28, one save in words (law 2). Beside the person's latest chat message
+the save was a floppy disk, a shape most students never used, and it only lit
+when pressed. It is the word "Save" and then "Saved", as everywhere else, and a
+question WAKA wrote and the person pressed offers no save: it is not their
+thought. REPLACES 2026-10-15 "have a save icon" for this one place; every other
+save had already become the word. Held by `test/chat-thinking-with-saves.test.tsx`.
+
+2026-12-28, a new chat is never silent while WAKA has a thought (law 12). The
+founder: "its not like ur initiating the convo so idk what to do". It opened on
+a line only if that line had its next questions and no chat yet, so once every
+line had a chat, or before the questions were written, it was a small creature
+and an empty field. After those lines come the ones without questions, then
+one of the person's own principles, each with "When would this be wrong?" to
+press. Until the person speaks, the creature says it in its bubble, as on home
+(a line at the top, a question at the foot and an empty page between them
+looked filed rather than said); then it takes the top. This replaces
+2026-12-26's subject at the top from the start. Home's line has the same act until its own questions are written; a line
+that is itself a question has none. Held by `test/chat-from-line.test.tsx` and
+`test/conversation-panel.test.tsx`.
+
+2026-12-28, home says a thought once (laws 12 and 5). The founder: "now two
+things to read"; "didnt we decide this is too noisy". A week after the
+reading moved, home had a second bubble: "이번 주를 한 줄로 적어 봤어요." with
+"볼게요". Behind the press was home's own first line again, on a card, because
+the week's line was the lead reading by design (2026-11-26). It announced a
+thought already read. The bubble, the card, its picture and its route are
+gone; the line opened on home still has Share. Replaces "your week, in one
+line" (insight goal, phase 5). The principle's bubble ended in "모두 보기", a
+place rather than a thought, and the star beside it already goes there: its
+act is now "이게 안 맞을 때는 언제일까요?", which opens a chat on that principle
+with the question asked. A re-read that finds nothing new no longer says
+"바뀐 게 없어요." but what brings the next one. Held by
+`test/home-says-once.test.ts`.
 
 ## How to use this
 

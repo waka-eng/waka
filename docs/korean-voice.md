@@ -70,7 +70,7 @@ shows, remove it (six-laws, Law 4).
 | "Is this you?" | **맞는 것 같아요?** → **맞아요 / 조금 달라요 / 아니에요** | 이게 나인가요?, 아닌 것 같아요, 내 얘기는 아니에요, 저랑은 달라요 | The question and its answers share one verb, and "no" is one word everywhere. 나랑은 달라요 stays for the week's reading, where the choice is between knowing it and not being it. |
 | Not now | **나중에** | 다음에, 지금은 아니에요 | One word. 지금은 아니에요 stays only as the answer to "지금도 중요해요?". |
 | Where a sentence came from | **이 문장이 나온 메모**, **왜요?** | 바탕이 된 메모, 근거 보기, 뒷받침 | "나온" is the word already used when the saves are gone. **gate** |
-| WAKA writing the top of mind or the week | **정리** (다시 정리하기, 이번 주 정리해 보기) | 읽어 주기, 읽기, 검토 | 읽어 주다 means to read aloud to someone. |
+| WAKA writing the top of mind or the week | **정리** (다시 정리하기, 이번 주를 한 문장으로 정리하기) | 읽어 주기, 읽기, 검토 | 읽어 주다 means to read aloud to someone. |
 | Something keeps coming back | **자꾸 떠오르다 / 반복되다 / 또 나오다** | 돌아오다 | 돌아오다 is a person coming home. |
 | Unfinished writing | **쓰던 글**, **임시저장** | 초안 | 임시저장 is the word in 카카오톡, 에브리타임 and every blog. **gate** |
 | What the person wrote | **쓴 내용**, **쓴 메시지** | 작성한 내용, 입력한 내용 | **gate** (작성한) |
