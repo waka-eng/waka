@@ -1688,6 +1688,12 @@ when a save of its stored pair is gone or excluded, or when a cited signal
 stops standing; a typed correction about a line whose signals all still
 stand is still sent. That last case is as it was before this change.
 
+**Which kind of line lands, in shadow (2026-12-28).** Off unless
+`WAKA_LINE_LANDING=1`. When on, beside each new home
+line the refresh records the line the person's own past reactions would have
+put first. It changes nothing shown, is read by no writer and no choice, and
+costs no model call: `docs/what-lands.md`.
+
 **Not verified.** None of the new instructions has been run against a live
 model; only recorded providers answer them
 (`packages/api/src/lib/person-answers.db.test.ts`,
@@ -2653,6 +2659,26 @@ The authoritative values. Machine-checked against code — see
 | `REFUSED_PARAPHRASE_MIN_OVERLAP` | 0.7 | Share of the shorter line's concrete words that must be in the other for a paraphrase |
 | `REFUSED_PARAPHRASE_MIN_SHARED` | 3 | Fewest shared concrete words for a paraphrase |
 
+### Layer 3 — what lands with this person, in shadow (`packages/api/src/lib/line-landing.ts`, `packages/api/src/lib/line-landing-report.ts`)
+
+Nothing shown reads these (`docs/what-lands.md`).
+
+| Constant | Value | One line |
+|---|---|---|
+| `LANDING_RULE` | landing-1 | Name stored with each shadow choice; changed whenever a number below is |
+| `LANDING_WINDOW_DAYS` | 120 | How far back a person's own lines are read, and the span of the report |
+| `LANDING_HISTORY_READINGS` | 150 | Newest readings looked at inside that window |
+| `LANDING_HALF_LIFE_DAYS` | 30 | A reaction this old counts half |
+| `LANDING_PRIOR_WEIGHT` | 5 | Weight of "no opinion", in reactions, that every kind of line starts with |
+| `LANDING_MAX_SHIFT` | 0.15 | Most a past may move a line's score, either way |
+| `LANDING_OPENED_VALUE` | 0.5 | What opening a line is worth, against a yes at 1 and a no at -1 |
+| `LANDING_CORRECTED_VALUE` | -0.5 | What a correction is worth |
+| `LANDING_PASSED_WEIGHT` | 0.1 | Weight of a line seen and left alone, against an answer's 1 |
+| `LANDING_SETTLE_DAYS` | 3 | Days after it was seen before a line left alone counts as passed over |
+| `LANDING_MIN_PEOPLE` | 20 | People with both agreed and differed lines before the comparison is read |
+| `LANDING_MIN_DIFFERED` | 60 | Seen lines the shadow would have replaced before it is read |
+| `LANDING_MIN_MARGIN` | 0.1 | How much more often the agreed lines must land |
+
 ### Layer 3 — the reading harness and its gates (`packages/api/src/lib/top-of-mind-harness.ts`, `packages/api/src/lib/top-of-mind-quality.ts`)
 
 | Constant | Value | One line |
@@ -2836,6 +2862,16 @@ are deterministic application rules, not separate LLM calls. Current vector rows
 | `SAVE_LINK_MAX_WORDS_EN` | 20 | Longest line why, in English words; longer is refused, never cut |
 | `SAVE_LINK_MAX_KO` | 40 | Longest line why, in Korean characters |
 | `SAME_SITTING_MINUTES` | 30 | An earlier save this near in time is the same sitting and is never linked (the ask's burst window) |
+| `PAIR_MIN_DAYS` | 3 | Days before a save's link may be asked back as a pair to find: a newer one was just shown (`save-pair.ts`, 2026-12-28) |
+| `PAIR_LINKS_READ` | 30 | Newest links that day's pair to find is picked from; no model is asked |
+| `PAIR_OTHERS_READ` | 60 | Newest earlier saves the pair's other card is picked from; with no fair one there is no game |
+| `PAIR_PLAYED_MAX` | 60 | Played pairs one request may name to leave out; the device keeps them, not the server |
+
+**A pair to find (2026-12-28).** `GET /api/inspirations/pair-to-find`
+(`lib/save-pair.ts`) reads one link that stands (`readSaveLink`) and one other
+earlier save that nothing joins to it: no line, no shared signal, no nearness
+of meaning, no word in common. Home asks which of the two goes with the save,
+then says the stored line. It reads only: no model, no write, one a day.
 
 **Right after a save (2026-12-26).** What follows "Saved" is one of the
 person's own earlier saves, shown as that save, with one line why when one

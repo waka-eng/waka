@@ -1,0 +1,241 @@
+// @vitest-environment jsdom
+/** WHICH ONE DOES THIS GO WITH? (founder, 2026-12-28; `components/PairToFind`).
+ *
+ * The last of what WAKA says at home, when the server has a pair: one of the
+ * person's saves and two earlier ones, one of them joined to it. Held here:
+ * where it may stand and where never, that both answers are met the same way
+ * with nothing scored, that it is kept while they are home and not offered
+ * again on this device, one a day, and what the keyboard and a screen reader
+ * are given.
+ *
+ * WHAT THIS MOCKS, AND WHY (gate G6): through `helpers/render-home`,
+ * `lib/data` (three saves, one reading), `lib/api` (`fetchPairToFind`, the
+ * server's answer, and the verbs a mounted world asks for on boot),
+ * `lib/auth-context` (a signed-in owner), `components/ConversationPanel`
+ * (a stand-in recording what home hands the chat), and `helpers/canvas-stub`
+ * (the canvas and the viewport) and the clock; `lib/motion`'s
+ * `prefersStillness` is answered yes in one test. The home, its lines and the hook that keeps the pair are real.
+ * All words are invented.
+ */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { installCanvasStub, setViewport } from './helpers/canvas-stub';
+import { apiMockFrom, dataMockFrom, mountWorld, VIEWER_ID, type MountedWorld } from './helpers/render-home';
+import * as motion from '../src/lib/motion';
+import { fetchPairToFind, fetchUnsaidReaction, type PairToFind } from '../src/lib/api';
+import { dayKey } from '../src/lib/archive-days';
+import en from '../src/lib/i18n/messages/en-US.json';
+import ko from '../src/lib/i18n/messages/ko-KR.json';
+import { pairSides, readPlayed, usePairToFind } from '../src/lib/pair-to-find';
+
+const FACTS = vi.hoisted(() => ({ inspirations: [1, 2, 3].map(n => ({ id: `kept-${n}`, text: `Something ${n}`, daysAgo: n })) }));
+const CHAT = vi.hoisted(() => ({ opener: null as unknown }));
+vi.mock('../src/lib/data', async original => ({
+  ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS),
+  loadTopOfMind: async () => ({ id: 'reading', version: 1, reason: 'initial', createdMs: Date.now(), entries: [{
+    id: 'entry', type: 'tension', body: 'What WAKA says first.', belief: null, prompt: null, locked: false, pinned: false, dismissed: false, sortOrder: 0, citedSignals: [], createdMs: Date.now(), asks: [] }] }),
+}));
+vi.mock('../src/lib/api', async original => ({
+  ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS), fetchPairToFind: vi.fn(), fetchUnsaidReaction: vi.fn(async () => null),
+}));
+vi.mock('../src/components/ConversationPanel', () => ({ ConversationPanel: (props: Record<string, unknown>) => { CHAT.opener = props; return null; } }));
+vi.mock('../src/lib/auth-context', async original => {
+  const session = { status: 'authenticated', account: { id: 'account-1', email: 'you@example.test' },
+    profile: { id: VIEWER_ID, name: 'You', type: 'human' }, profiles: [], refresh: async () => undefined, signOut: async () => undefined };
+  return { ...await original<typeof import('../src/lib/auth-context')>(), useOptionalAuth: () => session, useAuth: () => session };
+});
+
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const OWN = 'The potter sits alone by the kiln.', OLD = 'The baker lights the oven alone.', OTHER = 'Someone came up with a question.', WHY = 'Both keep a fire on alone.', ASK = 'When do I keep my own fire on?';
+const lit = (of: string) => [{ start: of.indexOf('alone'), end: of.indexOf('alone') + 5, text: 'alone' }];
+const PAIR: PairToFind = {
+  own: { id: id(1), words: OWN, photoId: null, savedAt: '2026-12-10T00:00:00Z' },
+  pair: { save: { id: id(2), words: OLD, photoId: null, savedAt: '2026-11-10T00:00:00Z', lit: lit(OLD), ownLit: lit(OWN) }, why: WHY },
+  other: { id: id(3), words: OTHER, photoId: null, savedAt: '2026-11-20T00:00:00Z' }, asks: [ASK],
+};
+const SCOPE = { accountId: 'account-1', profileId: VIEWER_ID };
+
+let world: MountedWorld;
+beforeAll(() => { installCanvasStub(); setViewport(1280, 900); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
+beforeEach(() => { localStorage.clear(); CHAT.opener = null; vi.mocked(fetchPairToFind).mockReset().mockResolvedValue(PAIR); vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
+afterEach(() => { world?.unmount(); vi.useRealTimers(); });
+async function settle(turns = 8) { for (let turn = 0; turn < turns; turn += 1) { await world.step(100); await act(async () => { await vi.advanceTimersByTimeAsync(100); }); } }
+const $ = <E extends HTMLElement = HTMLElement>(query: string) => world.container.querySelector<E>(query);
+const says = () => $('.jar-char-bubble .jar-char-bubble-reading')?.textContent?.trim() ?? null;
+const dots = () => [...world.container.querySelectorAll<HTMLButtonElement>('.jar-char-line-go')];
+const choices = () => [...world.container.querySelectorAll<HTMLButtonElement>('.waka-pair-pick button')];
+const cards = () => [...world.container.querySelectorAll<HTMLElement>('.waka-saves-meet button')].map(card => card.dataset.groundSave);
+async function toDot(at: number) { await act(async () => { dots().at(at)!.click(); }); await settle(); }
+async function open() { world = await mountWorld(FACTS); await settle(); await toDot(-1); }
+async function press(card: string) { await act(async () => { choices().find(one => one.dataset.groundSave === card)!.click(); }); await settle(); }
+
+it('is the last of what is said, never the first, and asked for the person themselves', async () => {
+  world = await mountWorld(FACTS); await settle();
+  expect(says()).toBe('What WAKA says first.');
+  expect(dots()).toHaveLength(2);
+  expect($('.waka-pair-pick'), 'it was asked without being gone to').toBeNull();
+  await toDot(-1);
+  expect(says()).toBe(en.pairAsk);
+  expect(dots().at(-1)!.getAttribute('aria-current')).toBe('true');
+  const [day, played, scope] = vi.mocked(fetchPairToFind).mock.calls[0]!;
+  expect([day, played, scope]).toEqual([dayKey(Date.now()), [], { profile: VIEWER_ID }]);
+});
+
+it('has no dot when there is no pair, or when the asking fails', async () => {
+  vi.mocked(fetchPairToFind).mockResolvedValue(null);
+  world = await mountWorld(FACTS); await settle();
+  expect(dots()).toHaveLength(0);
+  world.unmount();
+  vi.mocked(fetchPairToFind).mockRejectedValue(new Error('offline'));
+  world = await mountWorld(FACTS); await settle();
+  expect(dots()).toHaveLength(0);
+  expect(says()).toBe('What WAKA says first.');
+});
+
+/* Nothing in the app stands on an agent's wall any more (its links land on
+   the person's own home), so what is held is that the asking is theirs only. */
+it('is asked and shown on the person\'s own wall only', () => {
+  const home = readFileSync(resolve(process.cwd(), 'src/pages/Home.tsx'), 'utf8');
+  expect(home).toMatch(/usePairToFind\(storageScope,\s*phase === 'ready' && atWall\.kind === 'self' && /);
+  expect(home).toMatch(/const pairAsks = Boolean\(pairGame\) && atWall\.kind === 'self' && !charSay;/);
+});
+
+it('waits while a save is being answered, and stands down when one is', async () => {
+  vi.mocked(fetchUnsaidReaction).mockResolvedValueOnce({ inspirationId: 'late', text: 'A saved thing', thought: 'A thought about it.' });
+  world = await mountWorld(FACTS); await settle(4);
+  expect(says()).toBe('A thought about it.');
+  expect(dots(), 'a pair was offered over what was being said').toHaveLength(0);
+  await settle(220);
+  expect(says()).toBe('What WAKA says first.');
+  expect(dots()).toHaveLength(2);
+});
+
+it('is gone with a save that is deleted', () => {
+  let held: ReturnType<typeof usePairToFind> | undefined;
+  const Hold = () => { held = usePairToFind(SCOPE, true, true); return null; };
+  const root = createRoot(document.createElement('div'));
+  return (async () => {
+    await act(async () => { root.render(createElement(Hold)); }); await act(async () => {});
+    expect(held!.game?.pair).toEqual(PAIR);
+    await act(async () => { held!.gone(id(9)); });
+    expect(held!.game).not.toBeNull();
+    await act(async () => { held!.gone(id(3)); });
+    expect(held!.game).toBeNull();
+    await act(async () => { root.unmount(); });
+  })();
+});
+
+it('shows the one save as itself and the two as buttons, with nothing lit and no day to pick by', async () => {
+  await open();
+  expect($('.waka-pair-own')!.tagName).toBe('SPAN');
+  expect($('.waka-pair-own')!.textContent).toBe(OWN);
+  expect(choices().map(one => one.textContent).sort()).toEqual([OLD, OTHER].sort());
+  expect(choices().every(one => one.type === 'button' && !one.disabled)).toBe(true);
+  expect($('.waka-pair-pick .waka-lit'), 'the words they share were lit before the pick').toBeNull();
+  expect($('.waka-pair-pick .waka-line-save-day')).toBeNull();
+  const named = $('.waka-pair-pick .waka-line-saves-row')!.getAttribute('aria-labelledby')!;
+  expect(document.getElementById(named)!.textContent).toBe(en.pairAsk);
+});
+
+it.each([['the one WAKA had', id(2), en.pairSame], ['the other one', id(3), en.pairMine]])('meets %s with the pair, the sentence and one line of its own', async (_, picked, line) => {
+  await open();
+  const status = $('.waka-pair-says')!;
+  expect(status.getAttribute('role')).toBe('status');
+  await press(picked);
+  expect($('.waka-pair-says'), 'the region that is announced was replaced, so nothing would be').toBe(status);
+  expect(says()).toBe(`${line} ${WHY}`);
+  expect(cards()).toEqual([id(1), id(2)]);
+  expect([...world.container.querySelectorAll('.waka-saves-meet .waka-lit')].map(one => one.textContent)).toEqual(['alone', 'alone']);
+  expect(world.container.querySelectorAll('.waka-meet-light')).toHaveLength(1);
+  expect(choices()).toHaveLength(0);
+  expect((document.activeElement as HTMLElement).dataset.groundSave, 'the keyboard was left nowhere').toBe(id(2));
+});
+
+it('lets the one that does not stay go before the two come together, and hears one press only', async () => {
+  await open();
+  const other = choices().find(one => one.dataset.groundSave === id(3))!, joined = choices().find(one => one.dataset.groundSave === id(2))!;
+  await act(async () => { other.click(); joined.click(); });
+  expect(other.className).toContain('waka-pair-picked');
+  expect(other.className).toContain('waka-pair-goes');
+  expect(joined.className).not.toContain('waka-pair-goes');
+  await settle();
+  expect(says()).toContain(en.pairMine);
+});
+
+it('with less motion, the pair is there at once', async () => {
+  const less = vi.spyOn(motion, 'prefersStillness').mockReturnValue(true);
+  try {
+    await open();
+    await act(async () => { choices()[0]!.click(); });
+    expect(cards()).toEqual([id(1), id(2)]);
+  } finally { less.mockRestore(); }
+});
+
+it('keeps what was picked while they are home, still when they come back to it, and does not take it from them', async () => {
+  await open(); await settle(80);
+  expect(says(), 'it was taken away while they were thinking').toBe(en.pairAsk);
+  await press(id(3));
+  await toDot(0);
+  expect(says()).toBe('What WAKA says first.');
+  await toDot(-1);
+  expect(says()).toBe(`${en.pairMine} ${WHY}`);
+  expect($('.waka-saves-meet')!.dataset.found, 'it crossed again').toBe('before');
+});
+
+it('goes back to the first line when pressed beside, or on Escape, with nothing said about it', async () => {
+  await open();
+  await act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); }); await settle();
+  expect(says()).toBe('What WAKA says first.');
+  await toDot(-1);
+  await act(async () => { document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })); }); await settle();
+  expect(says()).toBe('What WAKA says first.');
+  expect(dots()).toHaveLength(2);
+  expect(readPlayed(SCOPE).ids, 'leaving it was kept as something').toEqual([]);
+});
+
+it('is not offered again on this device: not that day, and that pair never', async () => {
+  await open(); await press(id(2));
+  expect(readPlayed(SCOPE)).toEqual({ day: dayKey(Date.now()), ids: [id(1)] });
+  expect(localStorage.length && Object.values({ ...localStorage }).join(), 'which one was picked was kept').not.toContain(id(2));
+  world.unmount();
+  vi.mocked(fetchPairToFind).mockClear();
+  world = await mountWorld(FACTS); await settle();
+  expect(dots()).toHaveLength(0);
+  expect(fetchPairToFind).not.toHaveBeenCalled();
+  world.unmount();
+  const key = Object.keys({ ...localStorage }).find(one => one.endsWith(':pairs-found'))!;
+  localStorage.setItem(key, JSON.stringify({ day: '2026-01-01', ids: [id(1)] }));
+  world = await mountWorld(FACTS); await settle();
+  expect(vi.mocked(fetchPairToFind).mock.calls[0]![1]).toEqual([id(1)]);
+});
+
+it('ends on their own next question, which opens a chat on what was said', async () => {
+  await open(); await press(id(2));
+  const act1 = $<HTMLButtonElement>('.jar-char-bubble-acts .jar-char-bubble-act')!;
+  expect(act1.textContent).toBe(ASK);
+  await act(async () => { act1.click(); }); await settle();
+  expect(JSON.stringify(CHAT.opener)).toContain(WHY);
+  expect(window.location.search + JSON.stringify(CHAT.opener)).toContain(ASK);
+});
+
+it('offers no chat when no question was stored for the line', async () => {
+  vi.mocked(fetchPairToFind).mockResolvedValue({ ...PAIR, asks: null });
+  await open(); await press(id(2));
+  expect($('.jar-char-bubble-acts')).toBeNull();
+});
+
+it('puts the joined one on a side of its own: the same each time, and either', () => {
+  const sides = Array.from({ length: 40 }, (_, n) => pairSides({ ...PAIR, own: { ...PAIR.own, id: id(100 + n) } })[0].id === id(2));
+  expect(sides).toEqual(Array.from({ length: 40 }, (_, n) => pairSides({ ...PAIR, own: { ...PAIR.own, id: id(100 + n) } })[0].id === id(2)));
+  const left = sides.filter(Boolean).length;
+  expect(left).toBeGreaterThan(10); expect(left).toBeLessThan(30);
+});
+
+it('scores nobody, in either language', () => {
+  const lines = [en, ko].flatMap(words => [words.pairAsk, words.pairSame, words.pairMine]);
+  expect(lines.every(Boolean)).toBe(true);
+  for (const line of lines) expect(line).not.toMatch(/wrong|right|correct|score|again|\d|틀렸|맞았|정답|점|다시/iu);
+});

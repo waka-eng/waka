@@ -1,0 +1,41 @@
+/**
+ * GET /api/inspirations/pair-to-find — one of the person's own saves with two
+ * earlier ones, one of them joined to it (`lib/save-pair.ts`), or null.
+ *
+ *   day      the person's own date, YYYY-MM-DD: today's pair is today's all
+ *            day where they are. Within a day of the server's; absent, the
+ *            server's.
+ *   exclude  the saves whose pair this device has played, comma separated.
+ *
+ * The browser session of the person themselves, and only for their own
+ * profile: an agent, a key or a first visit is refused, and so is a wall of
+ * an agent of theirs, which has nothing the person saved to remember.
+ */
+import type { Hono } from "hono";
+import { z } from "zod";
+import type { getDb } from "../lib/db.js";
+import { humanSessionsOnly, type AuthEnv } from "../lib/middleware.js";
+import { PAIR_PLAYED_MAX, readPairToFind } from "../lib/save-pair.js";
+import { resolveTargetProfile } from "./inspirations-tenancy.js";
+import { profileQuerySchema, uuidSchema } from "./inspirations-validation.js";
+
+const querySchema = profileQuerySchema.extend({
+  day: z.string().date().optional(),
+  exclude: z.string().max(PAIR_PLAYED_MAX * 37).transform(value => value.split(",")).pipe(z.array(uuidSchema).max(PAIR_PLAYED_MAX)).optional(),
+}).strict();
+
+export function registerPairRoutes(routes: Hono<AuthEnv>, getDatabase: typeof getDb, now: () => Date): void {
+  routes.get("/pair-to-find", humanSessionsOnly, async (c) => {
+    c.header("Cache-Control", "private, no-store");
+    const query = querySchema.safeParse(c.req.query());
+    if (!query.success) return c.json({ error: "Invalid query" }, 400);
+    const at = now().getTime(), day = query.data.day ?? new Date(at).toISOString().slice(0, 10);
+    /* No clock on earth is further from the server's than this. */
+    if (Math.abs(Date.parse(`${day}T12:00:00Z`) - at) > 36 * 3_600_000) return c.json({ error: "Invalid query" }, 400);
+    const db = getDatabase(), session = c.get("session");
+    const target = await resolveTargetProfile(db, session, query.data.profile, "read");
+    if (!target.ok) return c.json(target.body, target.status);
+    if (target.profileId !== session.profile.id) return c.json({ pair: null }, 200);
+    return c.json({ pair: await readPairToFind(db, target.profileId, day, query.data.exclude ?? []) }, 200);
+  });
+}

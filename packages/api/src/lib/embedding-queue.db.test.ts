@@ -84,7 +84,8 @@ it('reuses a completed fallback in the real capture derivation and publishes one
 it('keeps queue kind fairness and existing 60-start accounting with a model2 backlog',async()=>{
  const f=await owner();await t.sql`INSERT INTO inspirations(profile_id,text) SELECT ${f.profileId},'Synthetic source '||n FROM generate_series(1,100)n`;
  await t.sql`UPDATE background_jobs SET created_at=now()-interval '10 minutes',run_after=now()-interval '10 minutes' WHERE profile_id=${f.profileId}`;
- const [chat]=await t.sql`INSERT INTO background_jobs(profile_id,type,payload) VALUES(${f.profileId},'generate_conversation_reply','{}'::jsonb) RETURNING id`;
+ /* Due a second ago: the database stamps microseconds and the drain asks in milliseconds, so a job made in the same millisecond is not due yet. */
+ const [chat]=await t.sql`INSERT INTO background_jobs(profile_id,type,payload,created_at,run_after) VALUES(${f.profileId},'generate_conversation_reply','{}'::jsonb,now()-interval '1 second',now()-interval '1 second') RETURNING id`;
  const seen:string[]=[];let delayMs=0;
  const run=await drainBackgroundJobs({limit:2,processor:async job=>{seen.push(job.type);if(job.type==='index_embedding'){const started=performance.now();await new Promise(r=>setTimeout(r,40));delayMs+=performance.now()-started;}}});
  expect(run.claimed).toBe(2);/* A waiting reply is first since 2026-12-28; the backlog still gets its turn. */expect(seen).toEqual(['generate_conversation_reply','index_embedding']);expect(await t.sql`SELECT id FROM background_jobs WHERE id=${chat.id} AND status='succeeded'`).toHaveLength(1);expect(delayMs).toBeGreaterThanOrEqual(35);

@@ -1092,5 +1092,8 @@
   "consoleStepsAsked": "새 소모임마다 같이 만들 것을 쓰고 있어요. 다 되면 소모임 화면에 보여요.",
   "consoleStepsNone": "새로 쓴 건 없어요. 이미 있는 소모임은 그대로예요.",
   "worldChatSaveWords": "이 말 저장하기",
-  "worldChatWordsSaved": "저장했어요"
+  "worldChatWordsSaved": "저장했어요",
+  "pairAsk": "이건 어느 쪽이랑 이어질까요?",
+  "pairSame": "저도 여기요.",
+  "pairMine": "저는 여기였어요."
 }

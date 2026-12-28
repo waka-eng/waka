@@ -29,6 +29,7 @@ import {
   pgTable,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
@@ -93,6 +94,8 @@ export const topOfMinds = pgTable(
     oneLivePerGroup: uniqueIndex("top_of_minds_one_live_per_group_idx")
       .on(table.groupId)
       .where(sql`${table.status} = 'live' AND ${table.groupId} IS NOT NULL`),
+    /* So a row about a reading can be held to the reading's own person. */
+    ownerIdentity: unique("top_of_minds_owner_identity").on(table.profileId, table.id),
     profileVersionIdx: index("top_of_minds_profile_version_idx").on(
       table.profileId,
       table.version.desc(),
@@ -168,6 +171,7 @@ export const topOfMindEntries = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => ({
+    readingIdentity: unique("top_of_mind_entries_reading_identity").on(table.topOfMindId, table.id),
     topOfMindIdx: index("top_of_mind_entries_top_of_mind_idx").on(
       table.topOfMindId,
       table.sortOrder,

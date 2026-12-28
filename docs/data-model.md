@@ -1328,6 +1328,21 @@ agent's relayed excerpt, an agent's own observation.
   together. A failed queue insertion cannot leave an accepted but unprocessed
   correction behind.
 
+### Which line home chose, and what came of it (2026-12-28)
+
+`home_line_choices` (migration 0142, `packages/api/src/lib/line-landing.ts`,
+`docs/what-lands.md`), one row each time a newly written line took the lead of
+a person's own reading. Written only while `WAKA_LINE_LANDING=1`; off today. In
+shadow: nothing shown reads it.
+
+| Column | |
+| --- | --- |
+| `profile_id`, `top_of_mind_id`, `entry_id` | the line said; two composite foreign keys hold it to a reading of the same profile, cascade |
+| `candidates` | the lines that could have led, in today's order: type, move, ground and score, never words or save ids |
+| `shadow_pick` | the place in that list of the line their own past reactions would have put first (checked to be inside it) |
+| `rule`, `reactions_read` | which scoring rule said so, and how many earlier reactions it had |
+| `seen_at`, `opened_at` | first time the line was on screen, and was opened; kept here because a write to the entry moves the generation revision |
+
 ### What the moment after a save came to (2026-12-26)
 
 `save_reactions` holds one row per save that got a line back, and `line` is
