@@ -1,8 +1,9 @@
 import {and,asc,eq,inArray,sql} from 'drizzle-orm';
 import {z} from 'zod';
-import {attachments,inspirations,saveReactions,signals,topOfMindEntries,topOfMindEntrySignals} from '../db/index.js';
+import {attachments,inspirations,saveReactions,signals,topOfMindEntries,topOfMindEntrySignals,topOfMinds} from '../db/index.js';
 import type {getDb} from './db.js';
 import {conversationHash,currentConversationReferences,readConversationContext,type ConversationSource} from './conversation-context.js';
+import {hiddenLineIds} from './hidden-lines.js';
 import {readConversationReadings} from './conversation-readings.js';
 import {personalSignalReadable} from './personal-output.js';
 import {citationStatementCurrent,citationBodyCurrent} from './signal-support-state.js';
@@ -113,6 +114,12 @@ async function activity(db:Reader,profileId:string,lang:'en-US'|'ko-KR',asOf:str
 export async function prepareConversationOpening(db:Reader,profileId:string,selection:z.infer<typeof openingSelectionSchema>,now=new Date()):Promise<ConversationOpening|null>{
   const lang=selection.locale;
   if(selection.source){
+    /* No new chat opens on a line home no longer says. */
+    if(selection.source.kind==='top_of_mind_entry'){
+      const rows=await db.select({id:topOfMindEntries.id,body:topOfMindEntries.body,lockedAt:topOfMindEntries.lockedAt,pinnedAt:topOfMindEntries.pinnedAt,dismissedAt:topOfMindEntries.dismissedAt})
+        .from(topOfMindEntries).innerJoin(topOfMinds,eq(topOfMinds.id,topOfMindEntries.topOfMindId)).where(and(eq(topOfMinds.profileId,profileId),eq(topOfMindEntries.id,selection.source.id)));
+      if((await hiddenLineIds(db,profileId,rows)).size)return null;
+    }
     const context=await readConversationContext(db,profileId,'',[{...selection.source,hash:'prepare'}]);
     const primary=[...context.principles,...context.reading,...context.inspirations].find(row=>row.kind===selection.source!.kind&&row.id===selection.source!.id);
     if(!primary||await sourceText(db,profileId,primary,selection.source.imageId,selection.source.question)!==selection.text)return null;

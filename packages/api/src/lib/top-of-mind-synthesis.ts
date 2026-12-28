@@ -55,7 +55,8 @@ import {
 import {embeddingCandidateRules,type EmbeddingIndexPolicy} from "./embedding-policy.js";
 import { readableEmbeddingSpace } from './embedding-provider.js';
 import { loadSignalVectors } from './signal-vectors.js';
-import { beforeLineBar, leavesForeignWord, lineBarFeedback, lineBarIssue } from './line-bar.js';
+import { hiddenLiveLines } from './hidden-lines.js';
+import { beforeLineBar, leavesForeignWord, lineBarFeedback, lineBarIssue, pointsAtNothing } from './line-bar.js';
 import { chooseCollision, leadCarriesEachSave, loadCollisionVectors, loadRecentLeads, COLLISION_HOLD_MAX_DAYS, COLLISION_RECENT_LEADS, COLLISION_SAVE_CHARS,
   type CollisionChoice, type RecentLead } from './lead-collision.js';
 import { centerOnPoolMean, rerankForDistinctness, type PreparedVectors } from './meaning-distinctness.js';
@@ -1527,7 +1528,14 @@ export async function refreshTopOfMindForProfile(
 
     // Cadence still uses the last recorded shift. The evidence window
     // separately requires a nonempty machine reading.
-    if (input.reason === 'signals_changed') {
+    /* The floor keeps a standing line still for a day. A line from before the
+       bar that is no longer said has nothing to keep still, so its one
+       rewrite does not wait: until a version is written after the bar. */
+    const hiddenBefore = new Set((await hiddenLiveLines(tx, input.profileId, now)).map(line => line.body));
+    const [standing] = await tx.select({ createdAt: topOfMinds.createdAt }).from(topOfMinds)
+      .where(and(eq(topOfMinds.profileId, input.profileId), eq(topOfMinds.status, 'live'))).limit(1);
+    const rewriteDue = hiddenBefore.size > 0 && beforeLineBar(standing?.createdAt ?? null, now);
+    if (input.reason === 'signals_changed' && !rewriteDue) {
       const [lastShift] = await tx.select({ createdAt: topOfMinds.createdAt }).from(topOfMinds)
         .where(and(eq(topOfMinds.profileId, input.profileId), ne(topOfMinds.reason, 'no_change')))
         .orderBy(desc(topOfMinds.createdAt)).limit(1);
@@ -1611,12 +1619,13 @@ export async function refreshTopOfMindForProfile(
     const leadSavesStanding = new Set(leadGrounds.length ? (await tx.select({ id: inspirations.id }).from(inspirations)
       .where(and(eq(inspirations.profileId, input.profileId), inArray(inspirations.id, leadGrounds), isNull(inspirations.memoryExcludedAt)))).map(row => row.id) : []);
     return { revision, preferredLocale, selection, liveBefore, quality, materialAsOf, liveVisible, maintain, oldRule, distant, collision, answers, leadSavesStanding,
+      leadHidden: leadBefore !== null && !isHumanTouched(leadBefore) && hiddenBefore.has(leadBefore.body),
       // When the standing reading was last written or rewritten (never a no-change pass).
       readingSince: boundary?.createdAt ?? null };
   }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
   if (!snapshot) return { status: 'nothing_to_synthesize', topOfMindId: null, version: 0,
     reason: null, entryCount: 0, droppedCitations: 0, lockViolations: 0 };
-  const { revision, preferredLocale, selection, liveBefore, quality, materialAsOf, liveVisible, maintain, oldRule, distant, collision, answers, leadSavesStanding, readingSince } = snapshot;
+  const { revision, preferredLocale, selection, liveBefore, quality, materialAsOf, liveVisible, maintain, oldRule, distant, collision, answers, leadSavesStanding, leadHidden, readingSince } = snapshot;
   const lockedBefore = (liveBefore?.entries ?? []).filter(
     (entry) => (entry.lockedAt !== null || entry.pinnedAt !== null) && entry.dismissedAt === null,
   );
@@ -1680,8 +1689,9 @@ export async function refreshTopOfMindForProfile(
   /* Nor is a lead held when a save it was written from has been deleted or
      left out of memory: the sentence is about something the person took
      away, and that act is what asked for this run (live-lead.ts). */
-  /* Nor is a lead written before the bar: it is due its one rewrite. */
-  const holdLead = gateNone && standingFresh && !leadAnswered && !leadGroundGone && !oldRule;
+  /* Nor is a lead written before the bar: it is due its one rewrite. Nor
+     one no longer said: holding it would hold an empty place. */
+  const holdLead = gateNone && standingFresh && !leadAnswered && !leadGroundGone && !oldRule && !leadHidden;
   const chosenPair = selected.length > 0 && collision?.choice.status === 'chosen' ? collision.choice : null;
   // For the trace: ids, numbers and labels only, never wording or source text.
   const leadPair = !collision ? null : { ...collision.choice, held: holdLead,
@@ -1814,9 +1824,10 @@ export async function refreshTopOfMindForProfile(
         note('already_said'); report?.('checks', 'already_said', { entryIndex }); return false;
       }
       /* Never kept because it stood before: it is not shown either. */
-      if (leavesForeignWord(entry.body)) {
-        const line = lineBarFeedback('foreign_word'); if (!reasons.includes(line)) reasons.push(line);
-        report?.('checks', 'bar_foreign_word', { entryIndex }); return false;
+      const unreadable = leavesForeignWord(entry.body) ? 'foreign_word' as const : pointsAtNothing(entry.body) ? 'points_at_nothing' as const : null;
+      if (unreadable) {
+        const line = lineBarFeedback(unreadable); if (!reasons.includes(line)) reasons.push(line);
+        report?.('checks', `bar_${unreadable}`, { entryIndex }); return false;
       }
       /* THE BAR (founder, 2026-12-28; line-bar.ts), for newly written text. */
       if (barred.has(entry.body) && !publishedWording.has(publishedKey(entry))) {

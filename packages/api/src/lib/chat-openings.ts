@@ -18,13 +18,14 @@
  * NEVER A GENERIC FALLBACK: questions refused twice (`gateOpeningAsks`) are
  * not stored, and nothing stands in for them.
  */
-import { and, asc, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, notInArray, or, sql } from 'drizzle-orm';
 import { chatOpenings, conversations, profiles, topOfMindEntries, topOfMinds } from '../db/index.js';
 import type { getDb } from './db.js';
 import { conversationHash, type ConversationSource } from './conversation-context.js';
 import { prepareConversationOpening, resolveConversationOpening } from './conversation-opening.js';
 import { asksAreTheirs, ASKS_REPAIR, gateOpeningAsks } from './chat-opening-gates.js';
 import type { ConversationOpenerInput, ModelProvider } from './model-provider.js';
+import { hiddenLiveLines } from './hidden-lines.js';
 import { personalEntryReadable } from './personal-output.js';
 import { listedConversation } from './conversation-stands.js';
 
@@ -38,11 +39,11 @@ export const OPENING_LINES = 3;
 export const openingSubjectHash = (kind: 'top_of_mind_entry' | 'inspiration', id: string, text: string) =>
   conversationHash(['chat_opening', kind, kind === 'inspiration' ? id : text.trim()]);
 
-/** The live lines in home's order: pinned, else first. */
-const liveLines = (db: Reader, profileId: string, limit: number) => db.select({ id: topOfMindEntries.id, text: topOfMindEntries.body }).from(topOfMindEntries)
+/** The live lines home says, in home's order: pinned, else first. */
+export const liveLinesHome = async (db: Reader, profileId: string, limit: number) => { const hidden = (await hiddenLiveLines(db, profileId)).map(line => line.id); return db.select({ id: topOfMindEntries.id, text: topOfMindEntries.body }).from(topOfMindEntries)
   .innerJoin(topOfMinds, eq(topOfMinds.id, topOfMindEntries.topOfMindId))
-  .where(and(eq(topOfMinds.profileId, profileId), eq(topOfMinds.status, 'live'), isNull(topOfMindEntries.dismissedAt), personalEntryReadable(profileId)))
-  .orderBy(sql`${topOfMindEntries.pinnedAt} IS NULL`, asc(topOfMindEntries.sortOrder), asc(topOfMindEntries.id)).limit(limit);
+  .where(and(eq(topOfMinds.profileId, profileId), eq(topOfMinds.status, 'live'), isNull(topOfMindEntries.dismissedAt), personalEntryReadable(profileId), hidden.length ? notInArray(topOfMindEntries.id, hidden) : undefined))
+  .orderBy(sql`${topOfMindEntries.pinnedAt} IS NULL`, asc(topOfMindEntries.sortOrder), asc(topOfMindEntries.id)).limit(limit); };
 
 export interface ServedOpening { id: string; asks: string[] }
 export interface StandingOpening extends ServedOpening { subjectHash: string; line: string }
@@ -76,7 +77,7 @@ export async function writeChatOpenings(db: Db, profileId: string, deps: { provi
   const [owner] = await db.select({ locale: profiles.preferredLocale }).from(profiles).where(eq(profiles.id, profileId));
   if (!owner) return 0;
   const locale = owner.locale === 'ko-KR' ? 'ko-KR' as const : 'en-US' as const;
-  const lines = await liveLines(db, profileId, OPENING_LINES), hashOf = (line: { id: string; text: string }) => openingSubjectHash('top_of_mind_entry', line.id, line.text);
+  const lines = await liveLinesHome(db, profileId, OPENING_LINES), hashOf = (line: { id: string; text: string }) => openingSubjectHash('top_of_mind_entry', line.id, line.text);
   /* A line no longer said takes its questions with it. */
   const said = lines.map(hashOf), standing = new Set((await readStandingOpenings(db, profileId, said)).map(row => row.subjectHash));
   const stored = await db.select({ id: chatOpenings.id, subjectHash: chatOpenings.subjectHash, saveId: chatOpenings.inspirationId }).from(chatOpenings).where(eq(chatOpenings.profileId, profileId));
