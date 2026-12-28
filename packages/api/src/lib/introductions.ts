@@ -884,6 +884,7 @@ export async function readRawMaterial(db: Pick<Db, "execute">, profileId: string
       UNION ALL SELECT m.content, false FROM conversation_messages m WHERE m.profile_id = ${id}
       UNION ALL SELECT c.opening::text, true FROM conversations c WHERE c.profile_id = ${id}
       UNION ALL SELECT q.follow_up_question, false FROM conversation_reply_requests q WHERE q.profile_id = ${id}
+      UNION ALL SELECT q.next_asks::text, true FROM conversation_reply_requests q WHERE q.profile_id = ${id}
       UNION ALL SELECT f.correction_text, false FROM feedback f WHERE f.profile_id = ${id}
       UNION ALL SELECT concat_ws(' ', hc.text, hc.reason_note), false FROM harvest_candidates hc WHERE hc.profile_id = ${id}
       UNION ALL SELECT concat_ws(' ', hc.title, hc.context::text), true FROM harvest_candidates hc WHERE hc.profile_id = ${id}

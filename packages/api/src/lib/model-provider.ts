@@ -815,7 +815,9 @@ export interface ConversationReplyInput {
 export const CONVERSATION_REPLY_OUTPUT_TOKENS=1200;
 /** `kind` 'decline': the message asked for something outside thinking with
     their saves, and the answer is one short line that brings it back. */
-export interface ConversationReplyResult {kind?:'reply'|'decline';answer:string;followUpQuestion:string|null;citations:Array<{sourceNumber:number;quote:string}>}
+export interface ConversationReplyResult {kind?:'reply'|'decline';answer:string;followUpQuestion:string|null;citations:Array<{sourceNumber:number;quote:string}>;
+  /** What the PERSON might ask WAKA next; only under a reply that asks them nothing. */
+  nextAsks?:string[]}
 /** THE OPENING QUESTION (founder, 2026-12-26): what the chat was opened from
     (a top of mind line, a principle, or one save) and the saves under it. */
 export interface ConversationOpenerInput {

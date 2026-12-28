@@ -206,3 +206,23 @@ it('asks for an opening question only with something to open from, and never wit
   expect((await f.post('',{id:randomUUID(),opening:l.binding,requestOpener:true,firstMessage:{id:randomUUID(),content:'Hello there.'}})).status).toBe(400);
   expect((await f.post('',{id:randomUUID(),opening:l.binding})).status).toBe(400);
 });
+
+/* AN ANSWER LEAVES A WAY ON (founder, 2026-12-28: "그 이후 경험도 이상함"). */
+it('gives what the person might ask next with the reply, drops the ones that break a rule, and keeps none once the chat is deleted',async()=>{
+  const f=await person();await f.save(SHIP);await f.save(POLISH);
+  const next='What did the unfinished page teach me?';
+  answer.mockImplementation(async input=>({...grounded(input),followUpQuestion:null,nextAsks:['Why did you save this?',next]}));
+  const {id,conversation}=await talk(f,'Should I ship the page before it feels ready, or keep polishing?');
+  expect(conversation.messages.map((row:any)=>row.nextAsks)).toEqual([[],[next]]);
+  expect(answer).toHaveBeenCalledTimes(1);
+  expect((await f.app.request(`/conversations/${id}`,{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision:conversation.revision})})).status).toBeLessThan(300);
+  const kept=await t.sql`SELECT next_asks FROM conversation_reply_requests WHERE conversation_id=${id} AND next_asks IS NOT NULL`;
+  expect(kept).toHaveLength(0);
+});
+it('takes the next questions away with the save they were written from',async()=>{
+  const f=await person();const ship=await f.save(SHIP);await f.save(POLISH);
+  answer.mockImplementation(async input=>({...grounded(input),followUpQuestion:null,nextAsks:['What did the unfinished page teach me?']}));
+  const {id}=await talk(f,'Should I ship the page before it feels ready, or keep polishing?');
+  await t.sql`DELETE FROM inspirations WHERE id=${ship}`;
+  expect((await f.get(`/${id}`)).conversation.messages.at(-1).nextAsks).toEqual([]);
+});

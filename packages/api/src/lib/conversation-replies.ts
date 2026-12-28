@@ -11,6 +11,7 @@ import {CONVERSATION_LIMITS,conversationHash,conversationMemory,conversationRepl
 import {getDefaultModelProvider,type ConversationReplyInput} from './model-provider.js';
 import {conversationInputForReply,parseConversationReply,parseConversationOpener} from '../queue/gemini.js';
 import {REPLY_LIMITS,gateConversationOpener,judgeConversationReply,openerRepairLines,replyRepairLines,settleConversationReply} from './conversation-reply-gates.js';
+import {gateNextAsks} from './chat-opening-gates.js';
 import {ECHO_MIN_AGE_DAYS,agoWords,echoCutoff} from './save-echoes.js';
 import {readConversationContext,type ConversationSource} from './conversation-context.js';
 import {ModelDidNotAnswerError,type ConversationOpenerInput,type ConversationReplyResult} from './model-provider.js';
@@ -78,10 +79,12 @@ export async function projectConversationMessages(db:Reader,profileId:string,id:
   // Photos and files sent with the person's messages (0076); [] for every other message.
   const media=await readMessageAttachments(db,profileId,id,messages.filter(message=>message.role==='user').map(message=>message.id));
   return messages.map((message,index)=>{
-    if(message.role==='user')return {...message,attachments:media.get(message.id)??[],followUpQuestion:null,memoryChanged:false,replyRequestId:null,citations:[]};
+    if(message.role==='user')return {...message,attachments:media.get(message.id)??[],followUpQuestion:null,nextAsks:[],memoryChanged:false,replyRequestId:null,citations:[]};
     const request=byMessage.get(message.id),current=groups[index];
     const memoryChanged=!request||current.some((row,index)=>row===null||row.historical===true&&request.references[index]?.historical!==true);
-    return {...message,attachments:[],followUpQuestion:request?.followUpQuestion??null,memoryChanged,replyRequestId:request?.id??null,
+    return {...message,attachments:[],followUpQuestion:request?.followUpQuestion??null,
+      /* Written from the saves the reply used: gone with them. */
+      nextAsks:memoryChanged?[]:request?.nextAsks??[],memoryChanged,replyRequestId:request?.id??null,
       citations:request?.references.map((reference,index)=>({index,kind:reference.kind,id:reference.id,available:current[index]!==null,
         ...(current[index]?{preview:current[index]!.text.replace(/\s+/g,' ').slice(0,96),...(current[index]!.historical?{historical:true,recordedAt:current[index]!.recordedAt}:{} )}:{})}))??[]};
   });
@@ -378,7 +381,7 @@ export async function processConversationReply(db:Db,job:BackgroundJob,id:string
     const assistantId=randomUUID(),references:ConversationReference[]=result.citations.slice(0,REPLY_LIMITS.citations).map(citation=>{const source=work.sources[citation.sourceNumber-1]!;return {kind:source.kind,id:source.id,hash:source.hash,quoteStart:source.text.indexOf(citation.quote),quoteLength:citation.quote.length,...(source.kind==='top_of_mind_entry'?{historical:source.historical===true}:{})};});
     await tx.insert(conversationMessages).values({id:assistantId,profileId:job.profileId,conversationId:id,position:conversation.revision+1,role:'assistant',content:result.answer});
     await tx.update(conversations).set({revision:conversation.revision+1,updatedAt:new Date()}).where(eq(conversations.id,id));
-    await tx.update(conversationReplyRequests).set({status:'ready',assistantMessageId:assistantId,references,followUpQuestion:result.followUpQuestion,finishedAt:new Date()}).where(eq(conversationReplyRequests.id,requestId));
+    await tx.update(conversationReplyRequests).set({status:'ready',assistantMessageId:assistantId,references,followUpQuestion:result.followUpQuestion,nextAsks:result.nextAsks?.length?result.nextAsks:null,finishedAt:new Date()}).where(eq(conversationReplyRequests.id,requestId));
     staged=true;
   }));published=staged;}catch{await finish('failed','publication_unconfirmed');}
   }finally{if(!opener)timing.finish({answerAttempted,published});}
@@ -395,14 +398,20 @@ export async function processConversationReply(db:Db,job:BackgroundJob,id:string
  * it; it is logged by code, never by content.
  */
 async function writeGatedReply(input:ConversationReplyInput,repairAllowed:boolean,requestId:string):Promise<ConversationReplyResult>{
+  let offered:string[]|undefined;
+  const reply=await writeHeldReply(input,repairAllowed,requestId,asks=>{offered=asks??offered;});
+  return {...reply,nextAsks:gateNextAsks(offered,reply,input.history.filter(row=>row.role==='user').map(row=>row.content))};
+}
+async function writeHeldReply(input:ConversationReplyInput,repairAllowed:boolean,requestId:string,offer:(asks:string[]|undefined)=>void):Promise<ConversationReplyResult>{
   const provider=await getDefaultModelProvider(),shown=conversationInputForReply(input);
   const first=judgeConversationReply(parseConversationReply(await provider.answerConversation(input),input),shown);
+  offer(first.reply.nextAsks);
   if(!first.problems.length)return first.reply;
   let last=first.reply,again:string[]|null=null;
   if(repairAllowed){
     try{
       const second=judgeConversationReply(parseConversationReply(await provider.answerConversation({...input,repair:{answer:first.reply.answer,followUpQuestion:first.reply.followUpQuestion,problems:replyRepairLines(first.problems,shown)}}),input),shown);
-      again=second.problems;last=second.reply;
+      again=second.problems;last=second.reply;offer(second.reply.nextAsks);
     }catch{again=['unanswered'];}
   }
   console.info('[conversation-gate]',JSON.stringify({requestId,first:first.problems,second:again,repaired:Boolean(again&&!again.length)}));
