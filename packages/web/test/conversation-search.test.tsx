@@ -42,5 +42,6 @@ it('the phrase as typed comes first, and a chat with only its words says so',asy
 });
 it('a phone cannot drag the list of chats sideways: the ground under its foot is wider than it',()=>{
  const css=readFileSync(resolve(dirname(fileURLToPath(import.meta.url)),'../src/styles/chat.css'),'utf8');
- expect(css).toMatch(/\.waka-over\.waka-over--chats \{ overflow-x: hidden; \}/);
+ expect(css).toMatch(/chat-list-bar::before \{[^}]*inset: calc\(-1 \* var\(--sp-32\)\) 0 calc/);
+ expect(css).toMatch(/chat-list-head > \.waka-days-find-open \{ margin: 0;/);
 });
