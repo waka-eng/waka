@@ -81,7 +81,7 @@ const sentence = () => world!.container.querySelector<HTMLElement>('.jar-char-bu
 const row = () => world!.container.querySelector<HTMLButtonElement>('.jar-char-bubble .jar-char-bubble-act');
 const page = () => document.querySelector<HTMLElement>('.waka-over--line');
 const words = () => document.querySelector('.waka-over--line .waka-line-said')?.textContent;
-const past = () => document.querySelector<HTMLElement>('.waka-over--past');
+const past = () => document.querySelector<HTMLElement>('[data-way-out="past"]');
 const thoughts = () => [...past()!.querySelectorAll<HTMLButtonElement>('.waka-past-thought')];
 const scroller = () => past()!.querySelector<HTMLElement>('.waka-past')!;
 const wayIn = () => [...document.querySelectorAll<HTMLButtonElement>('.waka-line-aside')].find(one => one.textContent === en.pastOpens);
