@@ -460,8 +460,11 @@ describe("a group, and its link", () => {
   it("the first question's answers, once I gave mine; whoever left has only a colour", async () => {
     const g = await group("name"), rb = as(await person("Second One")), rc = as(await person("Third One"));
     await rb.post("/links/join", { token: g.token, as: "name" });
-    const ask = (await g.rm.chat(g.id)).asks[0].id;
+    const ask = (await g.rm.chat(g.id)).asks[0].id, still = as(await person("Has Not Answered"));
+    await still.post("/links/join", { token: g.token, as: "colour" }); await still.post(`/chats/${g.id}/read`, {}); const before = [await still.chat(g.id), (await still.get("/")).json];
     await g.rm.post(`/chats/${g.id}/answers`, { ask, value: { text: "inkwell" } }); await rb.post(`/chats/${g.id}/answers`, { ask, value: { text: "charcoal" } });
+    expect([await still.chat(g.id), (await still.get("/")).json], "two others answered: the page of who has not is as it was").toEqual(before); expect(before[0].unread).toBe(false);
+    await still.post(`/chats/${g.id}/leave`);
     await rb.post(`/chats/${g.id}/messages`, say("said by the second"));
     const came = (await rc.post("/links/join", { token: g.token, as: "colour" })).json.chat;
     expect(came.asks[0].answers).toBeUndefined(); expect(JSON.stringify(came)).not.toContain("inkwell");

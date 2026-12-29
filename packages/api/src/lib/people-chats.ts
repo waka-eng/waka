@@ -90,7 +90,7 @@ export async function listChats(db: Reader, profileId: string, locale: PeopleLoc
     const said = last && (!asked || last.createdAt.getTime() >= new Date(asked.at).getTime()) ? { by: last.memberId, text: last.body, at: iso(last.createdAt) } : asked ? { by: null, text: asked.text, at: asked.at } : null;
     const shown = inIt.filter((one) => one.id !== me.id && one.leftAt === null && !apart.blocked.has(one.profileId) && !apart.by.has(one.profileId));
     rows.push({ at: new Date(said?.at ?? me.joinedAt).getTime(), row: { id: chat.id, kind: chat.kind, topic: topicView(chat.topic, chat.topicKey, locale), people: shown.map((one) => personView(one, me, apart, locale)), last: said,
-      unread: isUnread(me, last, asks, await metSince(db, chat.id, me)), muted: me.muted, over: false } });
+      unread: isUnread(me, last, asks, await metSince(db, chat, me)), muted: me.muted, over: false } });
   }
   return rows.sort((a, b) => b.at - a.at || (a.row.id < b.row.id ? -1 : 1)).map(({ row }) => row);
 }
@@ -98,9 +98,9 @@ const seenBy = (everyone: Everyone, apart: { blocked: ReadonlySet<string>; by: R
   new Map(everyone.filter((one) => one.leftAt === null && !apart.blocked.has(one.profileId) && !apart.by.has(one.profileId)).map((one) => [one.id, { profileId: one.profileId }]));
 const isUnread = (me: Member, last: { place: bigint; memberId: string } | undefined, asks: readonly AskView[], met: boolean) =>
   Boolean(last && last.memberId !== me.id && last.place > me.readTo) || me.readAt === null || met || asks.some((ask) => new Date(ask.at) > me.readAt!);
-/** Something both gave came to be since they last looked. What one side gave alone is never a reason. */
-const metSince = async (db: Reader, chatId: string, me: Member) =>
-  Boolean(one(await db.execute(sql`SELECT 1 FROM people_asks WHERE chat_id = ${chatId}::uuid AND greatest(met_at, done_at) > ${(me.readAt ?? me.joinedAt).toISOString()}::timestamptz LIMIT 1`)));
+/** Something both gave came to be since they last looked. What one side gave alone is never a reason. In a group it would say that two others answered, to somebody who has not. */
+const metSince = async (db: Reader, chat: Chat, me: Member) =>
+  chat.kind === "two" && Boolean(one(await db.execute(sql`SELECT 1 FROM people_asks WHERE chat_id = ${chat.id}::uuid AND greatest(met_at, done_at) > ${(me.readAt ?? me.joinedAt).toISOString()}::timestamptz LIMIT 1`)));
 /** Over: the colour it was, and nothing of the other. The same whether they left, blocked, reported or erased themselves. */
 const overRow = (chat: Chat, me: Member, locale: PeopleLocale): ChatRow =>
   ({ id: chat.id, kind: chat.kind, topic: null, people: me.facing ? [{ id: chat.id, me: false, colour: colourView(me.facing, locale), name: null, here: false }] : [], last: null, unread: false, muted: me.muted, over: true });
@@ -127,7 +127,7 @@ export async function readChat(db: Reader, profileId: string, chatId: string, be
   /* Everybody here, and whoever wrote something still on the page. */
   const people = everyone.filter((one) => one.id !== me.id && !apart.blocked.has(one.profileId) && ((one.leftAt === null && !apart.by.has(one.profileId)) || wrote.has(one.id)));
   return { id: chat.id, kind: chat.kind, topic: topicView(chat.topic, chat.topicKey, locale), me: meView, people: people.map((one) => personView(one, me, apart, locale)),
-    unread: isUnread(me, page[0], asks, await metSince(db, chatId, me)), muted: me.muted, over: false, mine: chat.makerId === profileId, link: link && link.expiresAt > now ? { until: iso(link.expiresAt) } : null,
+    unread: isUnread(me, page[0], asks, await metSince(db, chat, me)), muted: me.muted, over: false, mine: chat.makerId === profileId, link: link && link.expiresAt > now ? { until: iso(link.expiresAt) } : null,
     messages: messages.map((message) => ({ id: message.id, by: message.memberId, body: message.body, at: iso(message.createdAt) })), older: page.length > MESSAGES_SHOWN, asks, plan };
 }
 

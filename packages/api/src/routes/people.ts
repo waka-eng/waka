@@ -95,7 +95,7 @@ export function createPeopleRoutes(deps: PeopleRouteDependencies = {}): Hono<Aut
   const turn = () => ({ now: now(), ...(deps.chanceFor ? { chanceFor: deps.chanceFor } : {}) });
   const whoOpens = deps.whoOpens ?? (async (c: Context) => {
     const found = await cookieSession(c);
-    return found && !found.session.guest ? { profileId: found.session.profile.id, human: found.session.profile.type === "human" } : null;
+    return found && !found.session.guest ? { profileId: found.session.profile.id, human: found.session.profile.type === "human" && !found.session.keyScoped } : null;
   });
   const body = async <T extends z.ZodTypeAny>(c: Context, schema: T): Promise<z.output<T> | null> => {
     try { const parsed = schema.safeParse(await c.req.json()); return parsed.success ? parsed.data as z.output<T> : null; } catch { return null; }

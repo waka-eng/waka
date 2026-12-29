@@ -14,9 +14,11 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { getTableName, is } from "drizzle-orm";
 import { PgTable } from "drizzle-orm/pg-core";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import * as tables from "../db/schema-people.js";
+import { peopleAvailable } from "./people-base.js";
+import { enqueueLookForPeople, sweepPeopleScheduled } from "./queue.js";
 
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const walk = (dir: string): string[] => readdirSync(dir).flatMap((name) => { const path = join(dir, name); return statSync(path).isDirectory() ? walk(path) : /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name) ? [path] : []; });
@@ -44,4 +46,10 @@ it("no row of theirs points at an inspiration, a signal, a top of mind, a princi
   const sql = readFileSync(resolve(SRC, "../../../drizzle/migrations/0153_people_and_chats.sql"), "utf8");
   const to = [...sql.matchAll(/REFERENCES "public"\."([a-z_]+)"/g)].map((m) => m[1]!);
   expect([...new Set(to)].filter((name) => !name.startsWith("people_")).sort()).toEqual(["groups", "profiles", "sessions"]);
+});
+
+it("with WAKA_PEOPLE unset nothing is queued and nothing is swept, before any table is read", async () => {
+  vi.stubEnv("WAKA_PEOPLE", undefined); vi.stubEnv("DB_CONNECTION_URL", undefined);
+  try { expect([peopleAvailable(), await enqueueLookForPeople("10000000-0000-4000-8000-000000000001", "on"), await sweepPeopleScheduled()]).toEqual([false, null, null]); }
+  finally { vi.unstubAllEnvs(); }
 });
