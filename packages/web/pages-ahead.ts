@@ -35,7 +35,7 @@ export const SEEN_KEY = 'waka.auth.seenHere', POPUP_KEY = 'waka.auth.popup';
  * 369 KB, the app's; on 400 kbit/s every ten more are a fifth of a second. The
  * build stops above this. Something the hello does not show belongs after it.
  */
-export const HELLO_BUDGET = 98_000;
+export const HELLO_BUDGET = 97_000;
 /** Files of the document still on their way when the page's own are asked for. */
 const LAST_FEW = 4;
 /** The sheet that names the typeface's files (`main.tsx` asks for it after the page). */
@@ -75,10 +75,24 @@ function filesOf(chunk: Chunk, all: Record<string, unknown>, named: string): str
 const onTheLine = (name: string, body: string | Uint8Array): number => (/\.woff2$/.test(name) ? Buffer.from(body as Uint8Array).length
   : brotliCompressSync(typeof body === 'string' ? Buffer.from(body) : body, { params: { [constants.BROTLI_PARAM_QUALITY]: 5 } }).length);
 
+/**
+ * WHAT A RELEASE DOES NOT CHANGE KEEPS ITS NAME, so a phone that has it asks for
+ * nothing. `loads` is the build's own helper for a file fetched later: it stood in
+ * the document's first file, beside the list of every name, so any change at all
+ * renamed most of the app, and home was two seconds later after each release.
+ */
+export const STEADY = [
+  { name: 'loads', test: /vite\/preload-helper/, priority: 4 },
+  { name: 'react', test: /node_modules[\\/](?:react|react-dom|scheduler)[\\/]/, priority: 3 },
+  { name: 'router', test: /node_modules[\\/]react-router/, priority: 2 },
+  { name: 'words', test: /i18n[\\/]messages[\\/](?:en-US|ko-KR)\.json/, priority: 1 },
+];
+
 export function pagesAhead(budget = HELLO_BUDGET): Plugin {
   let api = '/api', hellos = { name: '', css: '' };
   return {
     name: 'waka-pages-ahead', apply: 'build', enforce: 'post',
+    config: () => ({ build: { rolldownOptions: { output: { codeSplitting: { groups: STEADY } } } } }),
     configResolved(config) { api = `${String(config.env.VITE_API_URL ?? '').replace(/\/$/, '')}/api`; },
     transformIndexHtml: {
       order: 'post',

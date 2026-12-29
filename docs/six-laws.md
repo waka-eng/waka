@@ -4341,7 +4341,10 @@ app's own sheet and letters cut from the typeface, and the app comes in behind
 it unseen. The press is where they change places, and what follows the account
 is fetched while they make it. Two of the fixes would each have broken Law 6:
 the next page came before its letters and its bubble stood a line taller, then
-moved, so those letters now come with it. **Held by** `HELLO_BUDGET`, which stops
+moved, so those letters now come with it;
+and the small first file renamed most of the app at every release, two seconds
+for everybody who was already here, until what does not change had files of its
+own (`STEADY`). **Held by** `HELLO_BUDGET`, which stops
 the build, and by `first-hello`, `hello-only`, `pages-ahead`. **Look next** at a
 press made before the app is there, which waits, and at both languages' words,
 which still travel together in the app.

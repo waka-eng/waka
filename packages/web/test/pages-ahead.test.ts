@@ -11,7 +11,7 @@ import { runInNewContext } from 'node:vm';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, it } from 'vitest';
-import { FIRST_READS, HELLO_BUDGET, pagesAhead, POPUP_KEY, SEEN_KEY, VIEWER_KEY } from '../pages-ahead';
+import { FIRST_READS, HELLO_BUDGET, pagesAhead, POPUP_KEY, SEEN_KEY, STEADY, VIEWER_KEY } from '../pages-ahead';
 
 const chunk = (fileName: string, facadeModuleId: string | null, imports: string[] = [], css: string[] = [], isEntry = false) =>
   ({ type: 'chunk', fileName, isEntry, facadeModuleId, imports, code: `/* ${fileName} */ "onb"`, viteMetadata: { importedCss: new Set(css) } });
@@ -116,7 +116,16 @@ it('is the hello for nobody who was here before, is on their way back, or came f
 it('the build stops when the hello has grown, and says what is heaviest', () => {
   expect(() => build(bundle, 100)).toThrow(/the hello weighs \d+ bytes and may weigh 100[\s\S]*the document/);
   expect(() => build()).not.toThrow();
-  expect(HELLO_BUDGET).toBeLessThanOrEqual(98_000);
+  expect(HELLO_BUDGET).toBeLessThanOrEqual(97_000);
+});
+it('what a release does not change is in files of its own, and the hello’s few words are not among them', () => {
+  const at = (id: string) => STEADY.filter((one) => one.test.test(id)).sort((a, b) => b.priority - a.priority)[0]?.name;
+  expect(at('\0vite/preload-helper.js')).toBe('loads');
+  expect(at('/x/node_modules/.pnpm/react-dom@18/node_modules/react-dom/client.js')).toBe('react');
+  expect(at('/x/node_modules/react-router-dom/index.js')).toBe('router');
+  expect(at('/x/src/lib/i18n/messages/ko-KR.json')).toBe('words');
+  for (const own of ['/x/src/lib/i18n/messages/hello.json', '/x/src/main.tsx']) expect(at(own), own).toBeUndefined();
+  expect((pagesAhead().config as unknown as () => object)()).toMatchObject({ build: { rolldownOptions: { output: { codeSplitting: { groups: STEADY } } } } });
 });
 it('the build stops if one of these pages stops being a file of its own', () => {
   const { 'assets/Home.js': _home, ...rest } = bundle;
