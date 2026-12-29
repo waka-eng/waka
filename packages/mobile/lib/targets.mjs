@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+
 export const targets = Object.freeze({
   development: Object.freeze({ environment: 'development', appId: 'im.waka.app.dev', appName: 'WAKA Dev', apiOrigin: 'https://dev.waka.im', webOrigin: 'https://dev.waka.im', diagnostics: true }),
   production: Object.freeze({ environment: 'production', appId: 'im.waka.app', appName: 'WAKA', apiOrigin: 'https://waka.im', webOrigin: 'https://waka.im', diagnostics: false }),
@@ -25,8 +27,20 @@ export function capacitorConfiguration(target) {
     server: { hostname: 'localhost', androidScheme: target.fixturePlatform ? 'http' : 'https', iosScheme: 'capacitor' },
     android: { webContentsDebuggingEnabled: target.diagnostics, allowMixedContent: false },
     ios: { webContentsDebuggingEnabled: target.diagnostics },
-    plugins: { CapacitorHttp: { enabled: false }, CapacitorCookies: { enabled: false }, Keyboard: { resize: 'native', resizeOnFullScreen: true }, SystemBars: { style: 'DARK' } },
+    plugins: { CapacitorHttp: { enabled: false }, CapacitorCookies: { enabled: false }, Keyboard: { resize: 'native', resizeOnFullScreen: true }, SystemBars: { style: 'DARK' },
+      // With WAKA open the page says it; the phone stays quiet.
+      PushNotifications: { presentationOptions: [] } },
   };
+}
+
+/** Which phones this build may ask to be told things: `WAKA_PUSH_READY=ios,android`,
+ * set once the server can really send to them. Android also needs its Google
+ * project's file, without which registering closes the app. */
+export function pushPlatforms(ready = process.env.WAKA_PUSH_READY, googleProject = existsSync(new URL('../android/app/google-services.json', import.meta.url))) {
+  const asked = (ready ?? '').split(',').map(one => one.trim()).filter(Boolean);
+  if (asked.some(one => one !== 'ios' && one !== 'android')) throw new Error('WAKA_PUSH_READY names ios, android or both.');
+  if (asked.includes('android') && !googleProject) throw new Error('Android cannot be told anything without android/app/google-services.json.');
+  return [...new Set(asked)].join(',');
 }
 
 export function publicBuildEnvironment(target) {
@@ -34,6 +48,6 @@ export function publicBuildEnvironment(target) {
     WAKA_BUILD_TARGET: 'mobile', VITE_BUILD_TARGET: 'mobile',
     VITE_API_URL: target.apiOrigin, VITE_PUBLIC_WEB_URL: target.webOrigin,
     VITE_APP_ENVIRONMENT: target.environment, VITE_APP_ID: target.appId,
-    VITE_MOBILE_DIAGNOSTICS: target.diagnostics ? '1' : '0',
+    VITE_MOBILE_DIAGNOSTICS: target.diagnostics ? '1' : '0', VITE_PUSH_PLATFORMS: pushPlatforms(),
   };
 }

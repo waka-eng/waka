@@ -16,7 +16,24 @@ export interface AppIdentity {
   version: string;
   platform: 'ios' | 'android';
 }
+/** What the phone says about being told things. "ask": it will ask them itself. */
+export type NoticePermission = 'ask' | 'yes' | 'no';
+export interface PhoneNotices {
+  platform: 'ios' | 'android';
+  permission(): Promise<NoticePermission>;
+  /** The phone's own question. Only from a press of theirs. */
+  ask(): Promise<NoticePermission>;
+  /** Where this phone is reached (Apple's token, or Google's on Android), now
+      and again whenever it changes. `name` heads them in Android's settings. */
+  register(name: string, onToken: (token: string) => void): Promise<void>;
+  /** This phone is reached no more, whatever the server still holds. */
+  unregister(): Promise<void>;
+  /** What a pressed notice carried; the one that opened the app comes too. */
+  onPress(listener: (data: unknown) => void): Promise<() => void>;
+}
 export interface PlatformServices {
+  /** Absent in a build that nobody can tell anything (`VITE_PUSH_PLATFORMS`). */
+  notices?: PhoneNotices;
   identity(): Promise<AppIdentity>;
   credentials: CredentialStore;
   files: LocalFileStore;

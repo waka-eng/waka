@@ -20,6 +20,7 @@ import { readWholeExport } from "../lib/whole-export";
 const LegalArticle = lazy(() => import("../pages/LegalDocument").then(module => ({ default: module.LegalArticle })));
 import { HowItWorksBody } from "./HowItWorksPanel";
 import { ConnectTools } from "./ConnectTools";
+import { NoticesRow } from "./NoticesOffer";
 
 export interface SettingsPanelProps {
   locale: SupportedLocale;
@@ -211,6 +212,7 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
         <SettingsGroup label={say("settingsThings")}>
           {props.bringIn ? row("bring", say("settingsBringIn")) : null}
           {props.onHomeScreen ? <button type="button" className="waka-settings-row" data-settings-home-screen onClick={props.onHomeScreen}><span>{say("homeScreenPut")}</span></button> : null}
+          {isMobileBuild ? <NoticesRow locale={locale} /> : null}
           {/* EMPTY IS SAID ON THE ROW, and then there is nowhere to go. */}
           {!props.activeProfileId ? null : trash.items?.length === 0
             ? <div className="waka-settings-row waka-settings-still" data-settings-empty="trash"><span>{say("worldDeletedShelf")}</span><RowState>{say("settingsTrashEmpty")}</RowState></div>

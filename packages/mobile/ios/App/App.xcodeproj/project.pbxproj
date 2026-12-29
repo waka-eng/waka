@@ -381,6 +381,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = im.waka.app.dev;
 				WAKA_APP_NAME = "WAKA Dev";
 				WAKA_LINK_HOST = dev.waka.im;
+				WAKA_APS_ENVIRONMENT = development;
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
@@ -405,6 +406,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = im.waka.app;
 				WAKA_APP_NAME = WAKA;
 				WAKA_LINK_HOST = waka.im;
+				WAKA_APS_ENVIRONMENT = production;
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";

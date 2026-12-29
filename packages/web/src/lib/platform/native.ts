@@ -2,8 +2,9 @@ import { Capacitor, CapacitorHttp, registerPlugin } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
 import { Share } from '@capacitor/share';
+import { PushNotifications } from '@capacitor/push-notifications';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
-import type { PlatformServices } from './contracts';
+import type { NoticePermission, PhoneNotices, PlatformServices } from './contracts';
 import { checkedNativeApiOrigin } from './api-origin';
 import { Keyboard, KeyboardResize } from '@capacitor/keyboard';
 
@@ -27,6 +28,30 @@ function base64(blob: Blob): Promise<string> {
     reader.readAsDataURL(blob);
   });
 }
+const permission = ({ receive }: { receive: string }): NoticePermission => receive === 'granted' ? 'yes' : receive === 'denied' ? 'no' : 'ask';
+/** The channel every notice comes in on; the manifest names the same one. */
+const CHANNEL = 'people';
+function phoneNotices(platform: 'ios' | 'android'): PhoneNotices {
+  let hears: (token: string) => void = () => undefined;
+  let listening: Promise<unknown> | undefined;
+  return {
+    platform,
+    async permission() { return permission(await PushNotifications.checkPermissions()); },
+    async ask() { return permission(await PushNotifications.requestPermissions()); },
+    async register(name, onToken) {
+      hears = onToken;
+      await (listening ??= PushNotifications.addListener('registration', token => hears(token.value)));
+      /* Private: on a locked phone Android says that WAKA has something, not what. */
+      if (platform === 'android') await PushNotifications.createChannel({ id: CHANNEL, name, importance: 4, visibility: 0 });
+      await PushNotifications.register();
+    },
+    async unregister() { hears = () => undefined; await PushNotifications.unregister(); },
+    async onPress(listener) {
+      const handle = await PushNotifications.addListener('pushNotificationActionPerformed', press => { if (press.actionId === 'tap') listener(press.notification.data); });
+      return () => { void handle.remove(); };
+    },
+  };
+}
 export async function nativePlatform(): Promise<PlatformServices> {
   const platform = Capacitor.getPlatform();
   if (!Capacitor.isNativePlatform() || (platform !== 'ios' && platform !== 'android')) throw new Error('Native bridge is unavailable.');
@@ -35,7 +60,11 @@ export async function nativePlatform(): Promise<PlatformServices> {
      have been reading it when the sheet closed, so it is let go of here. */
   void forgetHanded();
   if (platform === 'ios') await Keyboard.setResizeMode({ mode: KeyboardResize.Native });
+  /* On Android, registering with no Google project in the build closes the app,
+     so a build says for itself which phones it can reach. */
+  const told = String(import.meta.env.VITE_PUSH_PLATFORMS ?? '').split(',').includes(platform);
   return {
+    ...(told ? { notices: phoneNotices(platform) } : {}),
     async identity() {
       const info = await App.getInfo();
       if (info.id !== import.meta.env.VITE_APP_ID) throw new Error('The binary and bundled app identities differ.');
