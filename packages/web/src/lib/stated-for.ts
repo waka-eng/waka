@@ -35,7 +35,7 @@ const bare = (text: string) => text.normalize('NFC').trim().replace(/["”’'�
 const letters = (text: string) => text.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
 /** Whether a pattern's statement can be said to the person as their top of mind. */
-function saysAsTheyDo(statement: string, like: string): boolean {
+export function saysAsTheyDo(statement: string, like: string): boolean {
   const text = statement.normalize('NFC').trim();
   if (!text || asksOrOffers(text) || korean(text) !== korean(like)) return false;
   if (korean(text)) return [...text].length <= MAX_KOREAN && /요$/u.test(bare(text)) && !/사용자|이 사람/u.test(text)
@@ -49,6 +49,9 @@ export function standsFirstOver(text: string, beside: readonly string[]): boolea
   return Boolean(beside[0]) && !asksOrOffers(text) && korean(text) === korean(beside[0]!)
     && beside.every(other => letters(other) !== letters(text) && askBeyond(text, [other]) !== null);
 }
+
+/** Whether two lines are in one language. */
+export const sameLanguage = (a: string, b: string) => korean(a) === korean(b);
 
 /** The pattern to say in place of a line that asks, or null. `may`: what else the asker knows against one. */
 export function statedFor(line: AskingLine, others: readonly string[] = [], may: (ground: StatedGround) => boolean = () => true): StatedGround | null {

@@ -9502,6 +9502,28 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 @keyframes waka-line-lights { from { color: inherit; text-shadow: none; } }
 @keyframes waka-line-down { from { transform: scaleY(0); } }
 @media (prefers-reduced-motion: reduce) { .waka-over--line[data-arrives] :is(.waka-line-light, .waka-lit, .waka-line-stem, .waka-line-said) { animation: none; } }
+
+/* ═══ HOW THEIR THOUGHTS CHANGED (`PastThoughts`; founder, 2026-12-29) ═══ The line
+   page's own words and line down, one after another. Only what stands now is lit. */
+.waka-past { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; overflow-anchor: none; mask-image: linear-gradient(to bottom, transparent, var(--ink) var(--sp-56), var(--ink) calc(100% - var(--sp-20)), transparent); }
+.waka-past:focus-visible { outline: 2px solid var(--ink) !important; outline-offset: -2px; border-radius: var(--sp-14); }
+.waka-past-all { display: flex; flex-direction: column; align-items: center; width: min(34ch, 100%); margin: auto; padding: var(--sp-56) 0 var(--sp-40); box-sizing: border-box; list-style: none; text-align: center; }
+.waka-past-one { display: flex; flex-direction: column; align-items: center; width: 100%; }
+/* They share nothing: room, and no line. */
+.waka-past-one[data-apart] { margin-top: calc(var(--sp-56) * 2); }
+.waka-past-one > .waka-line-stem[data-up] { background: linear-gradient(0deg, transparent, color-mix(in srgb, var(--moon-warm) 62%, transparent)); }
+.waka-past-moved { display: grid; justify-items: center; gap: var(--sp-8); max-width: 100%; margin: 0; padding: 0; list-style: none; }
+.waka-past-moved .waka-line-from { color: var(--ink-soft); font-size: var(--t-body); }
+.waka-past-moved .waka-line-from:hover { color: var(--ink); }
+/* One height for every picture, whatever it turns out to be: what is read below it never moves as it lands. */
+.waka-past-moved .waka-saved-photo.waka-line-photo { min-height: 150px; height: 150px; }
+.waka-past-moved .waka-line-photo > img { height: 150px; }
+.waka-past-thought { display: grid; justify-items: center; gap: var(--sp-4); max-width: 100%; min-height: var(--sp-44); margin: 0; padding: var(--sp-6) var(--sp-8); border: 0; border-radius: var(--sp-14); background: none; color: var(--ink); font-family: var(--waka-face); text-align: center; cursor: pointer; }
+.waka-past-thought:hover .waka-line-day { color: var(--ink); }
+.waka-past-thought:focus-visible { outline: 2px solid var(--ink) !important; outline-offset: 2px; }
+.waka-past-said { font-size: var(--t-read); line-height: 1.5; text-wrap: balance; overflow-wrap: anywhere; }
+.waka-past-one[data-now] .waka-past-said { color: var(--moon-warm); font-size: var(--t-bubble-reading); text-shadow: var(--glow-lit); }
+.waka-past-says { flex: none; display: grid; justify-items: center; margin: var(--sp-40) 0 0; color: var(--ink-label); font-family: var(--waka-face); font-size: var(--t-ui); text-align: center; }
 /* MEASURED at 844x390 (390x664 upright is untouched): two stand side by side
    with the light between them, so all of it is seen at once. */
 @media (max-height: 500px) and (min-width: 600px) {
