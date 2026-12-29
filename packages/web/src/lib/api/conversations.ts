@@ -1,5 +1,6 @@
 import {isOpeningView,type ConversationOpening,type ConversationOpeningView,type OpeningSelection} from '../conversation-opening';
 import {ApiError,apiPath,deleteJson,getJson,postJson} from './http';
+import {markStill} from '../still-days';
 import {noteChatStands} from '../chat-stands';
 import {forgetChat} from '../chat-subjects';
 import {isApiMessageAttachment,type ApiMessageAttachment} from './attachments';
@@ -7,7 +8,7 @@ export type ConversationSourceKind='principle'|'top_of_mind_entry'|'inspiration'
 export interface ApiConversationMessage{id:string;profileId:string;conversationId:string;position:number;role:'user'|'assistant';content:string;createdAt:string;correctsMessageId?:string|null;savedInspirationIds?:string[];followUpQuestion?:string|null;/** What the person might ask next, under a reply that asks them nothing. */nextAsks?:string[];memoryChanged?:boolean;replyRequestId?:string|null;
   /** Photos and files sent with a user message (`attachmentIds`); [] when none. Open one with `fetchAttachmentUrl(id)`. A message may be attachments only: `content` is then ''. */
   attachments?:ApiMessageAttachment[];citations?:Array<{index:number;kind:ConversationSourceKind;id:string;available:boolean;preview?:string;photoId?:string;historical?:boolean;recordedAt?:string}>}
-export interface ApiConversation{opening?:ConversationOpeningView|null;id:string;profileId:string;revision:number;perspective?:'mine'|'agent'|'both';agentProfileId?:string|null;createdAt:string;updatedAt:string;messages:ApiConversationMessage[];messageWindowStart?:number;preview?:string;generationEnabled?:boolean;initialPrinciple?:{id:string;statement:string;state:string}|null;
+export interface ApiConversation{/** They wrote of not going on: nothing here is offered to save, and home asks for nothing. */still?:true;opening?:ConversationOpeningView|null;id:string;profileId:string;revision:number;perspective?:'mine'|'agent'|'both';agentProfileId?:string|null;createdAt:string;updatedAt:string;messages:ApiConversationMessage[];messageWindowStart?:number;preview?:string;generationEnabled?:boolean;initialPrinciple?:{id:string;statement:string;state:string}|null;
   /* WHAT THIS CONVERSATION IS PINNED TO. Founder: "user can pick an
      inspiration on the right ... and then when the user specifically brings
      that up then the agent can read it." The server pins it into the reply's
@@ -45,6 +46,7 @@ function checked(body:{conversation:ApiConversation;generationEnabled:boolean},p
   // A message's attachments are its own: right conversation, right message, never staged once sent, at most six.
   if(row.messages.some(message=>message.attachments!==undefined&&(!Array.isArray(message.attachments)||message.attachments.length>6||
     message.attachments.some(item=>!isApiMessageAttachment(item)||item.conversationId!==id||item.messageId!==message.id||item.staged))))throw invalid();
+  if(row.still===true)markStill(profile);
   return {...row,generationEnabled:body.generationEnabled};
 }
 /** `page`: so many of them, after the last one already listed. `more` is absent from a server that sends them all. */
