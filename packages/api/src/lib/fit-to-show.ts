@@ -1,9 +1,10 @@
 /**
  * WHAT WAKA NEVER HOLDS UP FOR OTHERS TO SEE (2026-12-29).
  *
- * WAKA picks a line of theirs and holds it up in a picture, with its face as it
- * always is. "죽고 싶다" must never be that line, and neither may an illness, a
- * loss or somebody named. So an inspiration that speaks of one, anywhere in it,
+ * They press a line of theirs and WAKA holds it up in a picture, with its face as
+ * it always is. WAKA itself never picks one (`PhraseChoose`), and that is what
+ * keeps "죽고 싶다" out of its hands; this is only the second net, over which rows
+ * are offered at all: nothing of an illness, a loss or somebody named. So an inspiration that speaks of one, anywhere in it,
  * gives the picture nothing: no line, and not its photo.
  *
  * It rests on `tooTender`. `NOT_TO_SHOW`, `BLEAK`, `NOT_A_PLACE_TO_POST` and
@@ -25,12 +26,14 @@ const UNWELL_OR_GONE = /아파(?!트)|앓|몸살|백혈병|뇌졸중|심근경�
 /* Somebody close, and missed: said of the living too, and nobody can tell which from here. */
 const MISSES_KO = /(?:엄마|아빠|어머니|아버지|할머니|할아버지|외할|이모|고모|삼촌|동생|언니|오빠|누나|친구|강아지|고양이)[^.!?\n]{0,12}(?:보고 ?싶|그립|그리워|생각나서)/u;
 const MISSES_EN = /\bmiss(?:ing|ed)? (?:you|him|her|them|my (?:mom|mum|dad|mother|father|grand\w+|brother|sister|friend|dog|cat|son|daughter))\b/iu;
+/* Harm done to them or by them, sickrooms and funerals, said outright (a reviewer's lines, 2026-12-29). */
+const SAID_OUTRIGHT = /성추행|성폭|성희롱|강간|몰카|몰래 ?찍(?:은|힌)|왕따|따돌림|(?:한테|에게) ?(?:또 ?|매일 ?)?(?:얻어 ?)?맞(?:았|고 ?(?:왔|살|있|울))|맞은 ?데|때렸|때리[고는]|목을 ?졸|(?<!멍)멍(?:이|든|들)|(?:손목|팔)을 ?(?:그었|긋)|약을?[^.!?\n]{0,8}(?:움큼|한 ?주먹|털어)|허벅지에 ?손|무섭|링거|엑스레이|혈당|인슐린|조직 ?검사|정신과|휠체어|목발|발작|식은땀|토하|토했|영정|빈소|상복|화장터|임테기|\b(?:rap(?:ed|ist)|molest\w*|grop(?:ed|ing)|overdos\w*|bull(?:y|ied|ies|ying)|bruis\w*|harass\w*|(?:cut|cutting|hurt|hurting) (?:myself|my (?:arms?|wrists?|legs?|thighs?))|(?:he|she|they|dad|mom|somebody|someone|(?:boy|girl)friend|husband|wife|father|mother|brother|sister) (?:hits?|beats?|touch(?:ed|es)|grabbed|choked|slapped|kicked) me|grabbed my throat|insulin|threw up|meds|crutches|wheelchair|coffin|obituary|the ashes|prison)\b/iu;
 /* A WAY OF SPEAKING, NOT A DEATH: "배고파 죽겠다", "웃겨 죽는 줄", "dying of laughter", and
    red-bean porridge, which is spelled the same. Each only after a word that can
    mean nothing else, so "힘들어 죽겠다" and "죽고 싶다" are read as they are. */
 const ONLY_SAID = /(?:배고파|배불러|웃겨|웃기|졸려|귀여워|더워|추워|심심해|궁금해|맛있어|재밌어|재미있어|신나|좋아|부러워|먹고 ?싶어|가고 ?싶어|놀고 ?싶어)(?:서)? ?죽(?:겠|는 ?줄|을 ?(?:뻔|것 ?같|거 ?같|지경)|음(?=[\s.!~ㅋㅎ]|$))|웃다가? ?죽(?:는 ?줄|을 ?뻔)|(?:팥|호박|전복|야채|흰|깨|녹두|잣)죽|죽 ?한 ?그릇|죽집|죽순|\b(?:die[ds]?|dying|dead) (?:of|from) (?:laugh\w*|laughter|hunger|boredom|cuteness)\b|\b(?:died|dying|dead) laughing\b|\bdying (?:to (?:see|try|eat|know|go|hear|visit|read)|for (?:a|some|coffee|pizza|ramen|noodles))\b|\bto die for\b/giu;
 /* Nouns that end in 이, so "고양이가" is a cat and not somebody called 고양. */
-const NOUN_IN_I = /(?:고양|강아지|떡볶|어린|호랑|원숭|지팡|목걸|귀걸|놀|종|아|길|깊|높|넓|나|먹|손잡|미닫|옷걸|책꽂|연필꽂|젊은|늙은|멍청|부엉|개구|달팽|거북|올빼미|오뎅꼬치|튀김말|김말|계란말|달걀말|눈사람|쌍둥|막둥|외동|곰팡|더듬|미꾸라지|칼잡|돈벌|맛보|해돋|해넘|집들|나들|물놀|불놀|꽃놀|손톱깎|연필깎|재떨|양|제|초|차|사|틈|때|둘|셋|많|같|없|있|높낮|구두닦|창문닦|벌|뜨개질|한|두|세|기다림|그림|소리|사람)이$/u;
+const NOUN_IN_I = /(?:고양|멍멍|강아지|떡볶|어린|호랑|원숭|지팡|목걸|귀걸|놀|종|아|길|깊|높|넓|나|먹|손잡|미닫|옷걸|책꽂|연필꽂|젊은|늙은|멍청|부엉|개구|달팽|거북|올빼미|오뎅꼬치|튀김말|김말|계란말|달걀말|눈사람|쌍둥|막둥|외동|곰팡|더듬|미꾸라지|칼잡|돈벌|맛보|해돋|해넘|집들|나들|물놀|불놀|꽃놀|손톱깎|연필깎|재떨|양|제|초|차|사|틈|때|둘|셋|많|같|없|있|높낮|구두닦|창문닦|벌|뜨개질|한|두|세|기다림|그림|소리|사람)이$/u;
 const KIN = '(?:씨|쌤|선배|후배|언니|오빠|누나|교수님|과장님|팀장님)';
 const PLAIN_BEFORE = /(?:는|은|던|한|의|네|떤|운|된|할|집|교|리|과|들|촌|님|방|반|층|알바|회사|가게|카페|동네|학교|동아리)$/u;
 /**
@@ -51,7 +54,7 @@ export function namesSomeone(text: string): boolean {
 const hurts = (said: string): boolean => {
   if (MISSES_KO.test(said) || MISSES_EN.test(said)) return true;
   const text = said.normalize('NFC').replace(ONLY_SAID, '○');
-  return [NOT_TO_SHOW, BLEAK, WANTS_OUT, UNWELL_OR_GONE].some(shape => shape.test(text)) || tooTender(text);
+  return [NOT_TO_SHOW, BLEAK, WANTS_OUT, UNWELL_OR_GONE, SAID_OUTRIGHT].some(shape => shape.test(text)) || tooTender(text);
 };
 
 /* What the check on their words does not hold, because it was written for words
