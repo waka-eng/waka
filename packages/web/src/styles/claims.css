@@ -8313,6 +8313,9 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   .waka-over--note .waka-over-one[data-beside] :is(.waka-note-seen, .waka-note-said) > * { width: 100%; max-width: var(--bar-width); margin-inline: 0; }
   .waka-over--note .waka-over-one[data-beside] .waka-note-picture .waka-note-picture-open { width: max(9rem, calc(var(--pic-high) * var(--pic-ratio, 1))); max-width: 100%; }
   .waka-over-one[data-beside] .waka-note-seen:not(:has(.waka-note-picture ~ .waka-note-picture, [aria-expanded="true"])) { position: sticky; top: var(--sp-20); }
+  /* and WAKA's sentence starts where everything else in its column does; centred, it stood adrift between them */
+  .waka-over-one[data-beside] .waka-became > .waka-back-reading-line { text-align: start; }
+  .waka-over-one[data-beside] .waka-became > .waka-drawing-ask { justify-self: start; }
   .waka-over--note .waka-over-one[data-beside] > .waka-note-row::before { inset-inline: calc((100% - min(var(--wide), var(--beside))) / 2); }
 }
 /* MEASURED at 1000 and 1440: the "<" stands outside this page's own column, with the 100px a side the list keeps for it. */
