@@ -2499,8 +2499,8 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 .waka-grouping-card { gap: var(--sp-12); }
 .waka-grouping-said { display: flex; align-items: center; gap: var(--sp-12); }
 /* the creature's box is four of its body, for the light it gives off; here only the body takes room */
-.waka-grouping-said > span { flex: none; width: var(--creature-mark); height: var(--sp-40); pointer-events: none; }
-.waka-grouping-said > span > .waka-companion { margin: calc(-1.5 * var(--creature-mark) - var(--sp-4)) 0 0 calc(-1.5 * var(--creature-mark)); }
+.waka-grouping-said > span { flex: none; width: var(--creature-mark); height: var(--sp-48); pointer-events: none; }
+.waka-grouping-said > span > .waka-companion { margin: calc(-1.5 * var(--creature-mark) - var(--sp-6)) 0 0 calc(-1.5 * var(--creature-mark)); }
 .waka-grouping-said > h2 { font-weight: 500; }
 .waka-grouping-open { display: grid; gap: var(--sp-12); padding-block: var(--sp-14); }
 .waka-grouping-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--sp-8); }
