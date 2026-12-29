@@ -9,6 +9,7 @@ import { getDb } from './db.js';
 import { recordOperationalFault } from './operational-fault.js';
 import { unreferencedAttachmentKeys } from './conversation-attachments.js';
 import { purgeAttachmentVersions } from './attachment-version-purge.js';
+import { photoOf, seenKey } from './seen-key.js';
 
 export type DeleteAttachmentObjects = (keys: string[]) => Promise<void>;
 
@@ -50,6 +51,14 @@ export async function deleteAttachmentObjectBatch(keys: string[]): Promise<strin
 }
 
 type Db = ReturnType<typeof getDb>;
+/** A photo goes with the JPEG made of it, in one deletion. One is only ever
+ * made after its key is in the ledger, so the ledger knows of every one. */
+export async function withSeenCopies(db: Pick<Db, 'select'>, keys: string[]): Promise<string[]> {
+  if (!keys.length) return [];
+  const made = new Set((await db.select({ hash: attachmentObjects.keyHash }).from(attachmentObjects)
+    .where(inArray(attachmentObjects.keyHash, keys.map(key => attachmentKeyHash(seenKey(key)))))).map(row => row.hash));
+  return [...new Set(keys.flatMap(key => made.has(attachmentKeyHash(seenKey(key))) ? [key, seenKey(key)] : [key]))];
+}
 export interface AttachmentCleanupOptions {
   keys?: string[];
   now?: Date;
@@ -118,12 +127,13 @@ export async function drainAttachmentObjects(db: Db, options: AttachmentCleanupO
   if(claim.deleting.length) {
     try {
       if(!options.deleteObjects&&attachmentStorageScope()!==scope) throw Error('Storage changed during cleanup');
-      failed=await(options.deleteObjects??deleteAttachmentObjectBatch)(claim.deleting.map(row=>row.key!));
+      const left=await(options.deleteObjects??deleteAttachmentObjectBatch)(await withSeenCopies(db,claim.deleting.map(row=>row.key!)));
+      failed=[...left,...left.map(photoOf)];
     } catch { failed=claim.deleting.map(row=>row.key!); }
   }
   const deleted=await settleAttachmentObjectCleanup(db,claim.deleting,failed,now);
   if (failed.length + claim.scopeFailures > 0) recordOperationalFault('attachment_cleanup');
-  return {selected:claim.selected,deleted,retained:claim.retained,failed:failed.length+claim.scopeFailures};
+  return {selected:claim.selected,deleted,retained:claim.retained,failed:claim.deleting.filter(row=>failed.includes(row.key!)).length+claim.scopeFailures};
 }
 
 /** Immediate best effort, with durable intent/retry supplied by the database. */

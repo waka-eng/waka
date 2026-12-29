@@ -1,11 +1,13 @@
 import {createContext,useContext,useLayoutEffect,useMemo,type ReactNode} from 'react';
-import {fetchAttachmentUrl,fetchSmallPicture,WANTS_SMALL} from './api/attachments';
+import {fetchAttachmentUrl,fetchSmallPicture,isOnlyOriginal,WANTS_SMALL} from './api/attachments';
 import {OlderSmallPictures} from './older-small-pictures';
 
 const LIMIT=3,CACHE_LIMIT=64,FRESH_MS=4*60_000;
 type Subscription={node:HTMLElement;id:string;visible:boolean;active:boolean;change:(url:string|null)=>void};
 type Item={url:string|null;until:number;attempts:number;retryAt:number;imageFailures:number;unreadable?:boolean;controller?:AbortController;users:Set<Subscription>};
 const SMALL='?small';
+/** In a picture's place: there is one, and it can be shown only where it came from. */
+export const ONLY_ORIGINAL='#only-original';
 /** What a tile in a list observes: the small picture, held apart from the picture. */
 export const smallOf=(id:string)=>id+SMALL;
 const readPicture=(key:string,signal?:AbortSignal)=>key.endsWith(SMALL)?fetchSmallPicture(key.slice(0,-SMALL.length),signal):fetchAttachmentUrl(key,signal);
@@ -79,8 +81,9 @@ export class ThumbnailStore{
    void this.read(id,controller.signal).then(url=>{
     if(this.closed||controller.signal.aborted)return;
     item.url=this.plain(id,item,url);item.until=Date.now()+FRESH_MS;item.retryAt=0;item.attempts=0;this.emit(item);
-   }).catch(()=>{
+   }).catch((error:unknown)=>{
     if(this.closed)return;
+    if(isOnlyOriginal(error)){item.url=ONLY_ORIGINAL;item.until=Date.now()+FRESH_MS;this.emit(item);return;}
     if(controller.signal.aborted){item.attempts=Math.max(0,item.attempts-1);item.retryAt=0;}
     else item.retryAt=Date.now()+1500;
    }).finally(()=>{if(item.controller===controller)item.controller=undefined;this.active--;this.trim();this.pump();});
