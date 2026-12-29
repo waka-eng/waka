@@ -49,16 +49,23 @@ export function pictureScale(area: Box, ratio: number): number {
   return Math.min(wanted, Math.sqrt(MOST / (area.w * area.h)));
 }
 
+/** For the picture that gets the person's own lines: as tall as the window lets it be, so there is night under WAKA for them. */
+export function tallArea(view: { w: number; h: number }, subject: Box): Box {
+  if (view.w <= WHOLE_VIEW && view.h >= view.w) return { x: 0, y: 0, w: view.w, h: view.h };
+  const w = Math.min(view.w, Math.max(subject.w + AIR / 2, view.h * 0.5625)), x = Math.min(Math.max(0, subject.x + subject.w / 2 - w / 2), view.w - w);
+  return whole({ x, y: 0, w, h: view.h });
+}
+
 const FACES_BY_MS = 400;
 
 export const bubbleOn = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>(".jar-mouth .jar-char-bubble")].at(-1) ?? null;
 
-export interface HomePicture { blob: Blob; area: Box; scale: number }
+export interface HomePicture { blob: Blob; area: Box; scale: number; /** Where the bubble and WAKA stand in it, in its own pixels of the screen. */ bubble?: Box; being?: Box }
 
 export async function takeHomePicture(root: HTMLElement, sim: {
   still: (area: Box, scale: number) => HTMLCanvasElement | null;
   creatureAt: () => { x: number; y: number; size: number } | null;
-}, foot?: number): Promise<HomePicture> {
+}, foot?: number, tall = false): Promise<HomePicture> {
   const slot = bubbleOn(root), body = slot?.querySelector<HTMLElement>(".jar-char-bubble-body"), being = sim.creatureAt();
   if (!slot || !body || !being) throw new Error("Nothing stands in the bubble");
   /* A face still on its way (a slow line, none at all) is not waited for: the
@@ -69,7 +76,7 @@ export async function takeHomePicture(root: HTMLElement, sim: {
   const said = boxOf(body), r = being.size * 0.62;
   const left = Math.min(said.x, being.x - r), top = Math.min(said.y, being.y - r);
   const subject = { x: left, y: top, w: Math.max(said.x + said.w, being.x + r) - left, h: Math.max(said.y + said.h, being.y + r) - top };
-  const area = pictureArea({ w: edge.width, h: edge.height, foot }, subject), scale = pictureScale(area, screenRatio());
+  const area = tall ? tallArea({ w: edge.width, h: edge.height }, subject) : pictureArea({ w: edge.width, h: edge.height, foot }, subject), scale = pictureScale(area, screenRatio());
 
   const drawn = sim.still(area, scale);
   if (!drawn) throw new Error("The world could not be drawn");
@@ -103,7 +110,8 @@ export async function takeHomePicture(root: HTMLElement, sim: {
   const blob = await new Promise<Blob | null>(done => sheet.toBlob(done, "image/png"));
   sheet.width = sheet.height = 0;
   if (!blob) throw new Error("The picture could not be made");
-  return { blob, area, scale };
+  const inside = (box: Box): Box => ({ ...box, x: box.x - area.x, y: box.y - area.y });
+  return { blob, area, scale, bubble: inside(said), being: inside({ x: being.x - being.size / 2, y: being.y - being.size / 2, w: being.size, h: being.size }) };
 }
 
 /** The film on the lens, the same tile the screen wears (`rasterFilm`). */
