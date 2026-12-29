@@ -9212,7 +9212,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                      way to `ListeningView`, whose Done ends it. */
                   (
                     <button type="button" className="waka-dock-tool" data-listen-mic=""
-                      aria-label={say('worldComposerDictate')}
+                      aria-label={say('worldComposerDictate')} title={say('worldComposerDictate')}
                       disabled={!composerDraft.available}
                       /* THE PRESS CLEARS THE ANSWER TO THE LAST ACT, which
                          is what every other act on this page does —

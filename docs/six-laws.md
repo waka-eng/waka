@@ -307,6 +307,17 @@ hello, and what they were sent is there after they join. **The class: one senten
 for the usual cause and shown for every cause.** Held by `home-capture-recovery`,
 `saves-go-again`, `moment-note`, `share-arrival-gate` and `signup-way-on`.
 
+### A mouse is answered before it presses, and a mark says its name (2026-12-29)
+
+Found by walking the whole app at a desk (1000x800, 1440x900, 800x600, and at
+125 and 150 percent). A row or a card lit under the pointer; the "<", every tool on the
+two writing bars, 이어서 대화하기, a recording's play and the language row did
+not, so half the screen said it could be pressed and half did not. And no mark
+without a word said what it was: the cog, the "<", the search, the ⋯, the tools.
+**The rule:** light answers the pointer, only where there is one; every icon-only
+press has its own name as its tooltip; a dimmed one's tooltip is the reason.
+**Held by** `desk-walk`. **Look next** at any new press drawn as an icon.
+
 ## Law 2 — Every surface you can enter has a visible way out, and it costs one press
 
 > *"after I click on it, I feel like I'm lost how to go back to the previous screen"*

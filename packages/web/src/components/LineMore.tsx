@@ -10,7 +10,7 @@ export interface LineAct { icon?: 'bubble' | 'edit' | 'share'; label: string; ru
 export function LineMore({ locale, acts }: { locale: SupportedLocale; acts: readonly LineAct[] }) {
   const menu = useDockMenu(), name = t(locale, 'worldMoreActions');
   return <span ref={menu.wrap} className="jar-note-actions waka-line-more">
-    <button {...menu.buttonProps} type="button" className="waka-home-bar-round" aria-label={name}><HomeActionIcon kind="more" /></button>
+    <button {...menu.buttonProps} type="button" className="waka-home-bar-round" aria-label={name} title={name}><HomeActionIcon kind="more" /></button>
     {menu.open ? <div {...menu.menuProps} className="waka-add-menu jar-draft-menu" aria-label={name}>
       {acts.map(act => <button key={act.label} type="button" role="menuitem" className="waka-add-row" disabled={act.disabled} onClick={() => { menu.close(); act.run(); }}>
         {act.icon ? <HomeActionIcon kind={act.icon} /> : null}<span>{act.label}</span></button>)}

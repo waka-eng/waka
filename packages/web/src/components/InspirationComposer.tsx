@@ -813,10 +813,10 @@ export function InspirationComposer(props: {
           cameraLabel={say('worldComposeCamera')} openers={attach} cameraClassName="waka-compose-phone waka-compose-camera" fileClassName="waka-compose-desk"
           between={<>
             <span ref={micBox} className="waka-compose-mic">{props.noteBar.mic}</span>
-            <button type="button" className="waka-dock-tool waka-compose-desk" aria-label={say('worldComposeAddLink')} disabled={blocked}
+            <button type="button" className="waka-dock-tool waka-compose-desk" aria-label={say('worldComposeAddLink')} title={say('worldComposeAddLink')} disabled={blocked}
               onMouseDown={event => event.preventDefault()} onClick={() => page.current?.add('link')}><HomeActionIcon kind="link" /></button>
             <span className="waka-compose-more waka-compose-phone">
-              <button ref={moreButton} type="button" className="waka-dock-tool" aria-label={say('worldComposeMore')} aria-haspopup="menu" aria-expanded={more} disabled={blocked}
+              <button ref={moreButton} type="button" className="waka-dock-tool" aria-label={say('worldComposeMore')} title={say('worldComposeMore')} aria-haspopup="menu" aria-expanded={more} disabled={blocked}
                 onMouseDown={event => event.preventDefault()} onClick={() => setMore(open => !open)}><HomeActionIcon kind="more" /></button>
               {more ? <span ref={moreMenu} className="waka-compose-more-menu" role="menu" aria-label={say('worldComposeMore')}
                 onKeyDown={event => {
@@ -847,7 +847,7 @@ export function InspirationComposer(props: {
       action={<>
         {/* OPEN AS A PAGE, on a desk, while it is a quick paper (a phone has
             it in More). It only opens the page; the words and caret stay. */}
-        {opened || !props.noteBar ? null : <button type="button" className="waka-dock-tool waka-compose-desk" aria-label={say('worldComposeOpenPage')} disabled={blocked}
+        {opened || !props.noteBar ? null : <button type="button" className="waka-dock-tool waka-compose-desk" aria-label={say('worldComposeOpenPage')} title={say('worldComposeOpenPage')} disabled={blocked}
           onMouseDown={event => event.preventDefault()} onClick={() => { page.current?.focus(); setOpened(true); }}><HomeActionIcon kind="expand" /></button>}
         {props.noteBar?.save}
       </>} /></div>}

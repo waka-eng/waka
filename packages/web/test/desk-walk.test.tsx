@@ -1,17 +1,111 @@
+// @vitest-environment jsdom
 /**
- * THE DESK'S OWN WALK (2026-12-29; docs/six-laws.md, Laws 3 and 5): a photo is
- * its own card, and a public page is a page.
+ * THE DESK'S OWN WALK (2026-12-29; docs/six-laws.md, Laws 1, 3, 5 and 6): a
+ * mouse is answered before it presses, a mark with no word says its name, the
+ * keyboard's place is kept when a page closes, and a public page is a page.
  *
- * WHAT THIS MOCKS, AND WHY (gate G6): nothing. The stylesheet is read as text;
- * what it draws was looked at in a browser at 1000x800, 1440x900, 800x600 and 390.
+ * WHAT THIS MOCKS, AND WHY (gate G6): `matchMedia` says whether there is a
+ * mouse (jsdom has no pointer), and a small page stands in for home so the
+ * focus rule is asked by itself. The stylesheet is read as text; what it
+ * draws was looked at in a browser at 1000x800, 1440x900, 800x600 and 390.
  */
+import { act, useState } from 'react';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expect, it } from 'vitest';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { BackChevron } from '../src/components/BackChevron';
+import { Unfolding } from '../src/components/onboarding/Skeleton';
+import { NoteBarAttach } from '../src/components/NoteBar';
+import { useFocusComesBack } from '../src/lib/desk-focus';
 
 const source = (file: string) => readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../src', file), 'utf8');
 const css = source('styles/claims.css').replace(/\/\*[\s\S]*?\*\//g, '');
+let mouse = true, host: HTMLDivElement, root: Root;
+beforeEach(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  mouse = true; vi.useFakeTimers();
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: mouse && /pointer: fine/.test(query), media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+});
+afterEach(() => { act(() => root.unmount()); host.remove(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+let go: (next: { away?: boolean; drawn?: string | null; still?: boolean }) => void;
+/** Home: one door, which can be drawn again under another name or not at all, and stays inert a moment after a page goes. */
+function Home(): JSX.Element {
+  const [at, setAt] = useState<{ away: boolean; drawn: string | null; still: boolean }>({ away: false, drawn: 'Chat', still: false });
+  go = next => setAt(was => ({ ...was, ...next }));
+  useFocusComesBack(at.away);
+  return <><div {...(at.still ? { hidden: true } : {})}>{at.drawn ? <button key={at.drawn} className="door" disabled={at.still}>{at.drawn}</button> : null}<button className="other">Other</button></div>
+    {at.away ? <section data-jar-surface="1"><input aria-label="page" /></section> : null}</>;
+}
+const door = () => host.querySelector<HTMLButtonElement>('.door')!;
+const visit = async () => {
+  await act(async () => root.render(<Home />));
+  door().focus();
+  await act(async () => go({ away: true, still: true }));
+  host.querySelector<HTMLInputElement>('[aria-label="page"]')!.focus();
+};
+
+it('gives focus back to the door a page was opened from, once home can take it', async () => {
+  await visit();
+  await act(async () => go({ away: false }));
+  expect(document.activeElement, 'a door that cannot take focus yet took it').toBe(document.body);
+  await act(async () => go({ still: false }));
+  await act(async () => { vi.advanceTimersByTime(200); });
+  expect(document.activeElement).toBe(door());
+});
+
+it('finds the door by its place when home has another line on it, and leaves focus that has gone somewhere else', async () => {
+  await visit();
+  await act(async () => go({ away: false, still: false, drawn: 'Another line' }));
+  await act(async () => { vi.advanceTimersByTime(2000); });
+  expect(document.activeElement).toBe(door());
+  await act(async () => go({ away: true }));
+  await act(async () => go({ away: false }));
+  host.querySelector<HTMLButtonElement>('.other')!.focus();
+  await act(async () => { vi.advanceTimersByTime(2000); });
+  expect(document.activeElement).toBe(host.querySelector('.other'));
+});
+
+it('leaves a phone as it was: no focus moved, and no field that would raise the keyboard', async () => {
+  mouse = false;
+  await visit();
+  await act(async () => go({ away: false, still: false }));
+  await act(async () => { vi.advanceTimersByTime(2000); });
+  expect(document.activeElement).toBe(document.body);
+  await act(async () => root.render(<Unfolding open={false}><input name="email" /></Unfolding>));
+  await act(async () => root.render(<Unfolding open><input name="email" /></Unfolding>));
+  expect(document.activeElement).toBe(document.body);
+});
+
+it('puts the caret in the first field the sign-in page unfolds, at a desk', async () => {
+  await act(async () => root.render(<Unfolding open={false}><input name="email" /></Unfolding>));
+  await act(async () => root.render(<Unfolding open><input name="email" /></Unfolding>));
+  expect(document.activeElement).toBe(host.querySelector('input'));
+});
+
+it('names every mark that has no word beside it, and a dimmed one says why instead', async () => {
+  await act(async () => root.render(<><BackChevron locale="ko-KR" onBack={() => undefined} /><NoteBarAttach photoLabel="사진" fileLabel="파일" onPhotos={() => undefined} onFiles={() => undefined} /></>));
+  expect([...host.querySelectorAll('button')].map(button => button.title)).toEqual([host.querySelector('.waka-back .sr-only')!.textContent, '사진', '파일']);
+  await act(async () => root.render(<NoteBarAttach photoLabel="사진" title="여섯 개까지예요." disabled />));
+  expect(host.querySelector('button')!.title).toBe('여섯 개까지예요.');
+  /* Read from the source, one line each: every icon-only press in these files. */
+  for (const [file, marks] of Object.entries({
+    'components/Menu.tsx': ['waka-corner--settings"[^>]*'], 'components/LineMore.tsx': ['waka-home-bar-round"[^>]*'],
+    'components/SavesOverlay.tsx': ['waka-days-find-open"[^>]*'], 'components/ConversationsOverlay.tsx': ['waka-days-find-open"[^>]*', 'waka-row-more"[^>]*'],
+    'components/NoteTools.tsx': ['jar-note-actions-trigger"[^>]*'], 'components/InspirationAttachments.tsx': ['waka-voice-press"[^>]*'],
+  })) for (const mark of marks) expect(source(file), `${file}: ${mark}`).toMatch(new RegExp(mark + ' title='));
+});
+
+it('answers a pointer with light, only where there is one', () => {
+  const at = css.indexOf('.waka-note-bar .waka-dock-tool:hover:not(:disabled)');
+  expect(at, 'the bar\'s tools say nothing under a mouse').toBeGreaterThan(0);
+  expect(css.lastIndexOf('@media (hover: hover) and (pointer: fine) {', at), 'a phone keeps a hover on its last tap').toBeGreaterThan(css.lastIndexOf('@layer', at));
+  for (const said of ['.waka-line-ask:hover', '.waka-pair-own--opens:hover', '.waka-voice .waka-voice-press:hover', '.waka-settings-picks:hover']) expect(css.slice(at - 200, at + 1600), said).toContain(said);
+  expect(css, 'Tab reaches the creature and nothing shows it').toMatch(/\.jar-char-press:focus-visible, \.waka-companion > \.waka-companion-press:focus-visible \{\s*box-shadow:/);
+});
 
 it('lets a photo with no words be its own card, side by side, from 641px up', () => {
   const at = css.indexOf('.waka-days-saves { flex-flow: row wrap; }');

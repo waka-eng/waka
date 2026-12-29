@@ -383,7 +383,7 @@ export function Menu({ locale, items, current, left, actions, account, settings,
           type="button"
           ref={settingsTrigger}
           className="waka-corner waka-corner--settings"
-          aria-label={t(locale, "worldSettingsOpen")}
+          aria-label={t(locale, "worldSettingsOpen")} title={t(locale, "worldSettingsOpen")}
           aria-expanded={account_open}
           onClick={() => { void changeCorner(corner === "settings" ? null : "settings"); }}
         >

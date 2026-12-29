@@ -1452,7 +1452,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
                     <button
                       type="button"
                       className="waka-over-find-clear"
-                      aria-label={say("worldInspirationsSearchClear")}
+                      aria-label={say("worldInspirationsSearchClear")} title={say("worldInspirationsSearchClear")}
                       onClick={() => {
                         setQuery("");
                         setFinding(true);
@@ -1813,7 +1813,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
                       read on, before it was there. A word, not a can: beside a
                       search glyph a bare can says "delete". Nothing in Trash, no word. */}
                   {trashHolds ? <button type="button" className="waka-days-trash" onClick={() => setInTrash(true)}>{say("worldDeletedShelf")}</button> : null}
-                  <button type="button" ref={(node) => { if (node && leftFind.current) { leftFind.current = false; node.focus({ preventScroll: true }); } }} className="waka-days-find-open" aria-label={say("worldInspirationsSearch")} onClick={() => setFinding(true)}>
+                  <button type="button" ref={(node) => { if (node && leftFind.current) { leftFind.current = false; node.focus({ preventScroll: true }); } }} className="waka-days-find-open" aria-label={say("worldInspirationsSearch")} title={say("worldInspirationsSearch")} onClick={() => setFinding(true)}>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
                   </button>
                   </span>

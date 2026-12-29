@@ -903,7 +903,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
         /* Only ever drawn while not listening: the bar gives way to
            ListeningView, whose Done ends it. */
         className="waka-dock-tool chat-dictate"
-        aria-label={say('worldComposerDictate')}
+        aria-label={say('worldComposerDictate')} title={say('worldComposerDictate')}
         disabled={busy||draft?.pending}
         onClick={()=>dictation.start()}>
         <HomeActionIcon kind="record"/></button>;

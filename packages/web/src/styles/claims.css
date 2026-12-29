@@ -9471,6 +9471,29 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 }
 
 @layer chrome {
+/* ═══ A MOUSE IS ANSWERED BEFORE IT PRESSES (the desk's own walk, 2026-12-29;
+   docs/six-laws.md, Law 1) ═══ These answered a press and said nothing under
+   the pointer, beside rows and cards that lit. The answer is light: the ink
+   comes up, or the outline does. Only where a pointer hovers, so a phone,
+   which keeps `:hover` on the last tap, is as it was (Law 4). */
+@media (hover: hover) and (pointer: fine) {
+  .waka-note-bar .waka-dock-tool:hover:not(:disabled) { color: var(--ink); filter: var(--glow-glyph-lit); }
+  .waka-back:is(.waka-back, #waka-back):hover:not(:disabled) svg,
+  .waka-voice .waka-voice-press:hover svg,
+  .waka-line-more > .waka-home-bar-round:hover svg { filter: var(--glow-glyph-lit); }
+  .waka-line-ask:hover:not(:disabled) { background: var(--save-card-fill); }
+  .waka-pair-own--opens:hover .waka-pair-own-words { color: var(--waka-on-light); }
+  /* Two answers side by side, the first already in full ink: the other
+     steps back, as it does when the bubble is pulled toward one. */
+  :has(> .jar-pick-act:hover:not(:disabled)) > .jar-pick-act:not(:hover) { opacity: 0.45; }
+  .waka-settings-row.waka-settings-picks:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+}
+/* THE CREATURE HOLDS THE KEYBOARD'S FOCUS AND SAYS SO: a soft ring of its own
+   light on the ground around it. The `outline` it had is one `layers.css`
+   takes from every control, so Tab reached it and nothing on screen changed. */
+.jar-char-press:focus-visible, .waka-companion > .waka-companion-press:focus-visible {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--moon-warm) 45%, transparent), 0 0 22px color-mix(in srgb, var(--moon-warm) 26%, transparent);
+}
 /* A PHOTO WITH NO WORDS IS ITS OWN CARD (2026-12-29; Law 5). It stood at the
    start of a card as wide as a sentence's: MEASURED at 1000x800, 88px of
    picture in 668px, 908 at 1440, and 676 at 800. The picture is the thing, so
