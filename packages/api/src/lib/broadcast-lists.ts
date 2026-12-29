@@ -1,0 +1,955 @@
+/**
+ * Shared lists of quotes and links published to everyone or a cohort
+ * (goal `broadcast-lists`, Phase 2).
+ *
+ * Security & privacy invariants:
+ * - Global lists (`audience = 'everyone'`) work regardless of `WAKA_COHORTS`.
+ * - Cohort lists (`audience = 'cohort'`) require `WAKA_COHORTS=1` and an
+ *   active seat in `group_id`. Drafts, archived lists, and unseated cohort
+ *   lists return null so callers respond 404 without confirming existence.
+ * - Authoring callers bind `audience` and `groupId` from the route context —
+ *   never from the request body.
+ * - Counts count distinct profiles excluding `created_by_profile_id` and pass
+ *   through `heldBack()` from `lib/outcomes-report.ts` (floor of 5).
+ * - Never returns `createdByProfileId` or any reader/saver profile id.
+ */
+import { createHash } from 'node:crypto';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm';
+import { z } from 'zod';
+
+import {
+  accounts,
+  broadcastItemSaves,
+  broadcastItems,
+  broadcastListReads,
+  broadcastLists,
+  groupMembers,
+  groupMoments,
+  groups,
+  profiles,
+  type BroadcastAudience,
+  type BroadcastItemKind,
+  type BroadcastSourceKind,
+  type BroadcastStatus,
+} from '../db/index.js';
+import type { getDb } from './db.js';
+import { heldBack } from './outcomes-report.js';
+
+type Db = ReturnType<typeof getDb>;
+type Tx = Pick<Db, 'select' | 'insert' | 'update' | 'delete' | 'execute'>;
+
+export const BROADCAST_MAX_ITEMS = 50;
+export const BROADCAST_LIST_LIMIT = 80;
+
+/** Dedicated production-safe gate for the /admin hub (distinct from WAKA_ENABLE_ADMIN_ROUTES). */
+export function adminHubAvailable(env: Record<string, string | undefined> = process.env): boolean {
+  return env.WAKA_ADMIN_HUB === '1';
+}
+
+/**
+ * Deterministic UUIDv5-shaped idempotency key for saving a list item,
+ * matching `harvestSaveRequestId` in `routes/harvest.ts`.
+ * Keyed on `(itemId, revision, times)` so editing an item or deleting and
+ * re-saving produces a fresh save request without 409/410 collisions.
+ * Keep identical to `listSaveRequestId` in `packages/web/src/lib/broadcast-lists.ts`.
+ */
+export function listSaveRequestId(itemId: string, revision: number, times: number): string {
+  const hex = createHash('sha256')
+    .update(`list-save\n${itemId.toLowerCase()}\n${revision}\n${times}`)
+    .digest('hex');
+  const variant = ((Number.parseInt(hex[16]!, 16) & 0x3) | 0x8).toString(16);
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+const uuidSchema = z.string().uuid();
+const httpUrlSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(2048)
+  .refine((value) => {
+    try {
+      const parsed = new URL(value);
+      return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && !/\s/.test(value);
+    } catch {
+      return false;
+    }
+  }, 'URL must be a valid http or https address');
+
+const trimOptional = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .nullable()
+    .optional()
+    .transform((v) => (v && v.length > 0 ? v : null));
+
+export const broadcastItemInputSchema = z
+  .object({
+    id: uuidSchema.optional(),
+    kind: z.enum(['text', 'link']).default('text'),
+    body: z.string().trim().min(1).max(2000),
+    secondaryText: trimOptional(2000),
+    attribution: trimOptional(160),
+    url: httpUrlSchema.nullable().optional(),
+  })
+  .strict()
+  .superRefine((item, ctx) => {
+    if (item.kind === 'link' && !item.url) {
+      ctx.addIssue({ code: 'custom', path: ['url'], message: 'A link item requires a valid http(s) URL' });
+    }
+    if (item.kind === 'text' && item.url) {
+      ctx.addIssue({ code: 'custom', path: ['url'], message: 'A text item may not carry a URL' });
+    }
+  });
+
+export type BroadcastItemInput = z.infer<typeof broadcastItemInputSchema>;
+
+export const createBroadcastListSchema = z
+  .object({
+    title: z.string().trim().min(1).max(160),
+    intro: trimOptional(400),
+    groupMomentId: uuidSchema.nullable().optional(),
+    sourceKind: z.enum(['manual', 'tiro', 'captain', 'external']).optional(),
+    items: z.array(broadcastItemInputSchema).max(BROADCAST_MAX_ITEMS).optional(),
+  })
+  .strict();
+
+export const updateBroadcastListSchema = z
+  .object({
+    expectedRevision: z.number().int().min(1),
+    title: z.string().trim().min(1).max(160),
+    intro: trimOptional(400),
+    groupMomentId: uuidSchema.nullable().optional(),
+    items: z.array(broadcastItemInputSchema).max(BROADCAST_MAX_ITEMS),
+  })
+  .strict();
+
+export const revisionActionSchema = z
+  .object({
+    expectedRevision: z.number().int().min(1),
+  })
+  .strict();
+
+export interface ReaderBroadcastItem {
+  id: string;
+  position: number;
+  kind: BroadcastItemKind;
+  body: string;
+  secondaryText: string | null;
+  attribution: string | null;
+  url: string | null;
+  revision: number;
+  /** Non-null while this item's saved copy still exists in the reader's archive. */
+  saved: {
+    inspirationId: string;
+    itemRevision: number;
+    times: number;
+    savedAt: string;
+  } | null;
+  /** Number of previous saves of this item (even if later deleted); next save uses `saveTimes + 1`. */
+  saveTimes: number;
+}
+
+export interface ReaderBroadcastListSummary {
+  id: string;
+  audience: BroadcastAudience;
+  groupId: string | null;
+  groupName: string | null;
+  groupMomentId: string | null;
+  momentTitle: string | null;
+  title: string;
+  intro: string | null;
+  revision: number;
+  publishedAt: string;
+  preview: string | null;
+  itemCount: number;
+  isNew: boolean;
+  cueEligible: boolean;
+  openedAt: string | null;
+}
+
+export interface ReaderBroadcastListDetail extends ReaderBroadcastListSummary {
+  items: ReaderBroadcastItem[];
+}
+
+export interface AuthoredBroadcastItem {
+  id: string;
+  position: number;
+  kind: BroadcastItemKind;
+  body: string;
+  secondaryText: string | null;
+  attribution: string | null;
+  url: string | null;
+  revision: number;
+  /** Distinct non-author savers, held back (null) when between 1 and 4. */
+  savers: number | null;
+}
+
+export interface AuthoredBroadcastList {
+  id: string;
+  audience: BroadcastAudience;
+  groupId: string | null;
+  groupMomentId: string | null;
+  momentTitle: string | null;
+  title: string;
+  intro: string | null;
+  status: BroadcastStatus;
+  sourceKind: BroadcastSourceKind;
+  revision: number;
+  publishedAt: string | null;
+  archivedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  counts: {
+    /** Distinct non-author openers, held back (null) when between 1 and 4. */
+    openers: number | null;
+    /** Distinct non-author savers across items, held back (null) when between 1 and 4. */
+    savers: number | null;
+  };
+  items: AuthoredBroadcastItem[];
+}
+
+type AuthorTarget = { audience: 'everyone' } | { audience: 'cohort'; groupId: string };
+
+async function listReadableContext(db: Db, profileId: string, cohortsOn: boolean) {
+  const [accountRow] = await db
+    .select({ createdAt: accounts.createdAt })
+    .from(profiles)
+    .innerJoin(accounts, eq(accounts.id, profiles.accountId))
+    .where(eq(profiles.id, profileId))
+    .limit(1);
+  const accountCreatedAt = accountRow?.createdAt ?? new Date(0);
+
+  const seats = cohortsOn
+    ? await db
+        .select({
+          groupId: groupMembers.groupId,
+          groupName: groups.name,
+          joinedAt: groupMembers.createdAt,
+        })
+        .from(groupMembers)
+        .innerJoin(groups, eq(groups.id, groupMembers.groupId))
+        .where(and(eq(groupMembers.profileId, profileId), eq(groups.kind, 'cohort')))
+    : [];
+
+  return {
+    accountCreatedAt,
+    seatByGroup: new Map(seats.map((s) => [s.groupId, s])),
+  };
+}
+
+/**
+ * All published lists readable by `profileId`: global lists always, plus
+ * cohort lists for cohorts `profileId` currently sits in when `cohortsOn`.
+ */
+export async function readListsForProfile(
+  db: Db,
+  input: { profileId: string; cohortsOn: boolean },
+): Promise<ReaderBroadcastListSummary[]> {
+  const { accountCreatedAt, seatByGroup } = await listReadableContext(db, input.profileId, input.cohortsOn);
+  const cohortIds = [...seatByGroup.keys()];
+
+  const whereScope = cohortIds.length
+    ? sql`(${broadcastLists.audience} = 'everyone' OR (${broadcastLists.audience} = 'cohort' AND ${broadcastLists.groupId} IN (${sql.join(cohortIds.map((id) => sql`${id}::uuid`), sql`, `)})))`
+    : eq(broadcastLists.audience, 'everyone');
+
+  const rows = await db
+    .select({
+      id: broadcastLists.id,
+      audience: broadcastLists.audience,
+      groupId: broadcastLists.groupId,
+      groupMomentId: broadcastLists.groupMomentId,
+      momentTitle: groupMoments.title,
+      title: broadcastLists.title,
+      intro: broadcastLists.intro,
+      revision: broadcastLists.revision,
+      publishedAt: broadcastLists.publishedAt,
+      firstOpenedAt: broadcastListReads.firstOpenedAt,
+      cueDismissedAt: broadcastListReads.cueDismissedAt,
+    })
+    .from(broadcastLists)
+    .leftJoin(groupMoments, and(eq(groupMoments.id, broadcastLists.groupMomentId), eq(groupMoments.groupId, broadcastLists.groupId)))
+    .leftJoin(
+      broadcastListReads,
+      and(eq(broadcastListReads.listId, broadcastLists.id), eq(broadcastListReads.profileId, input.profileId)),
+    )
+    .where(and(eq(broadcastLists.status, 'published'), isNotNull(broadcastLists.publishedAt), whereScope))
+    .orderBy(desc(broadcastLists.publishedAt), asc(broadcastLists.id))
+    .limit(BROADCAST_LIST_LIMIT);
+
+  if (!rows.length) return [];
+
+  const listIds = rows.map((row) => row.id);
+  const activeItems = await db
+    .select({
+      listId: broadcastItems.listId,
+      body: broadcastItems.body,
+      position: broadcastItems.position,
+    })
+    .from(broadcastItems)
+    .where(and(inArray(broadcastItems.listId, listIds), isNull(broadcastItems.removedAt)))
+    .orderBy(asc(broadcastItems.listId), asc(broadcastItems.position), asc(broadcastItems.id));
+
+  const previewByList = new Map<string, string>();
+  const countByList = new Map<string, number>();
+  for (const item of activeItems) {
+    if (!previewByList.has(item.listId)) previewByList.set(item.listId, item.body);
+    countByList.set(item.listId, (countByList.get(item.listId) ?? 0) + 1);
+  }
+
+  return rows.map((row) => {
+    const publishedAt = row.publishedAt!;
+    const seat = row.groupId ? seatByGroup.get(row.groupId) : null;
+    const baseline = row.audience === 'cohort' && seat ? seat.joinedAt : accountCreatedAt;
+    const isNew = publishedAt.getTime() > baseline.getTime() && row.firstOpenedAt === null;
+    return {
+      id: row.id,
+      audience: row.audience,
+      groupId: row.groupId,
+      groupName: seat?.groupName ?? null,
+      groupMomentId: row.groupMomentId,
+      momentTitle: row.momentTitle ?? null,
+      title: row.title,
+      intro: row.intro,
+      revision: row.revision,
+      publishedAt: publishedAt.toISOString(),
+      preview: previewByList.get(row.id) ?? null,
+      itemCount: countByList.get(row.id) ?? 0,
+      isNew,
+      cueEligible: isNew && row.cueDismissedAt === null,
+      openedAt: row.firstOpenedAt?.toISOString() ?? null,
+    };
+  });
+}
+
+/**
+ * Single published list with its active items and the reader's save state.
+ * Returns null if draft, archived, missing, or cohort seat absent.
+ */
+export async function readListDetailForProfile(
+  db: Db,
+  input: { profileId: string; listId: string; cohortsOn: boolean },
+): Promise<ReaderBroadcastListDetail | null> {
+  const { accountCreatedAt, seatByGroup } = await listReadableContext(db, input.profileId, input.cohortsOn);
+
+  const [row] = await db
+    .select({
+      id: broadcastLists.id,
+      audience: broadcastLists.audience,
+      groupId: broadcastLists.groupId,
+      groupMomentId: broadcastLists.groupMomentId,
+      momentTitle: groupMoments.title,
+      title: broadcastLists.title,
+      intro: broadcastLists.intro,
+      revision: broadcastLists.revision,
+      publishedAt: broadcastLists.publishedAt,
+      firstOpenedAt: broadcastListReads.firstOpenedAt,
+      cueDismissedAt: broadcastListReads.cueDismissedAt,
+    })
+    .from(broadcastLists)
+    .leftJoin(groupMoments, and(eq(groupMoments.id, broadcastLists.groupMomentId), eq(groupMoments.groupId, broadcastLists.groupId)))
+    .leftJoin(
+      broadcastListReads,
+      and(eq(broadcastListReads.listId, broadcastLists.id), eq(broadcastListReads.profileId, input.profileId)),
+    )
+    .where(and(eq(broadcastLists.id, input.listId), eq(broadcastLists.status, 'published'), isNotNull(broadcastLists.publishedAt)))
+    .limit(1);
+
+  if (!row) return null;
+  if (row.audience === 'cohort' && (!row.groupId || !seatByGroup.has(row.groupId))) return null;
+
+  const itemRows = await db
+    .select({
+      id: broadcastItems.id,
+      position: broadcastItems.position,
+      kind: broadcastItems.kind,
+      body: broadcastItems.body,
+      secondaryText: broadcastItems.secondaryText,
+      attribution: broadcastItems.attribution,
+      url: broadcastItems.url,
+      revision: broadcastItems.revision,
+      inspirationId: broadcastItemSaves.inspirationId,
+      itemRevision: broadcastItemSaves.itemRevision,
+      times: broadcastItemSaves.times,
+      savedAt: broadcastItemSaves.savedAt,
+    })
+    .from(broadcastItems)
+    .leftJoin(
+      broadcastItemSaves,
+      and(eq(broadcastItemSaves.itemId, broadcastItems.id), eq(broadcastItemSaves.profileId, input.profileId)),
+    )
+    .where(and(eq(broadcastItems.listId, row.id), isNull(broadcastItems.removedAt)))
+    .orderBy(asc(broadcastItems.position), asc(broadcastItems.id));
+
+  const publishedAt = row.publishedAt!;
+  const seat = row.groupId ? seatByGroup.get(row.groupId) : null;
+  const baseline = row.audience === 'cohort' && seat ? seat.joinedAt : accountCreatedAt;
+  const isNew = publishedAt.getTime() > baseline.getTime() && row.firstOpenedAt === null;
+
+  return {
+    id: row.id,
+    audience: row.audience,
+    groupId: row.groupId,
+    groupName: seat?.groupName ?? null,
+    groupMomentId: row.groupMomentId,
+    momentTitle: row.momentTitle ?? null,
+    title: row.title,
+    intro: row.intro,
+    revision: row.revision,
+    publishedAt: publishedAt.toISOString(),
+    preview: itemRows[0]?.body ?? null,
+    itemCount: itemRows.length,
+    isNew,
+    cueEligible: isNew && row.cueDismissedAt === null,
+    openedAt: row.firstOpenedAt?.toISOString() ?? null,
+    items: itemRows.map((item) => ({
+      id: item.id,
+      position: item.position,
+      kind: item.kind,
+      body: item.body,
+      secondaryText: item.secondaryText,
+      attribution: item.attribution,
+      url: item.url,
+      revision: item.revision,
+      saved: item.inspirationId
+        ? {
+            inspirationId: item.inspirationId,
+            itemRevision: item.itemRevision ?? item.revision,
+            times: item.times ?? 1,
+            savedAt: (item.savedAt ?? new Date()).toISOString(),
+          }
+        : null,
+      saveTimes: item.times ?? 0,
+    })),
+  };
+}
+
+async function isListReadable(
+  db: Pick<Db, 'select'>,
+  input: { profileId: string; listId: string; cohortsOn: boolean },
+): Promise<boolean> {
+  const [list] = await db
+    .select({ audience: broadcastLists.audience, groupId: broadcastLists.groupId })
+    .from(broadcastLists)
+    .where(and(eq(broadcastLists.id, input.listId), eq(broadcastLists.status, 'published'), isNotNull(broadcastLists.publishedAt)))
+    .limit(1);
+  if (!list) return false;
+  if (list.audience === 'everyone') return true;
+  if (!input.cohortsOn || !list.groupId) return false;
+  const [seat] = await db
+    .select({ profileId: groupMembers.profileId })
+    .from(groupMembers)
+    .innerJoin(groups, eq(groups.id, groupMembers.groupId))
+    .where(and(eq(groupMembers.groupId, list.groupId), eq(groupMembers.profileId, input.profileId), eq(groups.kind, 'cohort')))
+    .limit(1);
+  return Boolean(seat);
+}
+
+export async function markListOpened(
+  db: Db,
+  input: { profileId: string; listId: string; cohortsOn: boolean },
+): Promise<boolean> {
+  if (!(await isListReadable(db, input))) return false;
+  const now = new Date();
+  await db
+    .insert(broadcastListReads)
+    .values({ profileId: input.profileId, listId: input.listId, firstOpenedAt: now })
+    .onConflictDoUpdate({
+      target: [broadcastListReads.profileId, broadcastListReads.listId],
+      set: { firstOpenedAt: sql`COALESCE(${broadcastListReads.firstOpenedAt}, ${now.toISOString()}::timestamptz)` },
+    });
+  return true;
+}
+
+export async function dismissListCue(
+  db: Db,
+  input: { profileId: string; listId: string; cohortsOn: boolean },
+): Promise<boolean> {
+  if (!(await isListReadable(db, input))) return false;
+  const now = new Date();
+  await db
+    .insert(broadcastListReads)
+    .values({ profileId: input.profileId, listId: input.listId, cueDismissedAt: now })
+    .onConflictDoUpdate({
+      target: [broadcastListReads.profileId, broadcastListReads.listId],
+      set: { cueDismissedAt: sql`COALESCE(${broadcastListReads.cueDismissedAt}, ${now.toISOString()}::timestamptz)` },
+    });
+  return true;
+}
+
+/**
+ * Called inside `POST /api/inspirations` transaction when `fromList` is present.
+ * Links `(profileId, itemId) -> inspirationId` with `times + 1` ONLY if the
+ * item is still readable by this profile; otherwise returns quietly so the
+ * person's save still succeeds even if access was lost offline.
+ */
+export async function recordBroadcastItemSaveInTx(
+  tx: Tx,
+  input: {
+    profileId: string;
+    inspirationId: string;
+    itemId: string;
+    revision: number;
+    cohortsOn: boolean;
+    now: Date;
+  },
+): Promise<boolean> {
+  const [item] = await tx
+    .select({
+      id: broadcastItems.id,
+      listId: broadcastItems.listId,
+      removedAt: broadcastItems.removedAt,
+    })
+    .from(broadcastItems)
+    .where(eq(broadcastItems.id, input.itemId))
+    .limit(1);
+  if (!item || item.removedAt !== null) return false;
+  if (!(await isListReadable(tx, { profileId: input.profileId, listId: item.listId, cohortsOn: input.cohortsOn }))) {
+    return false;
+  }
+  await tx
+    .insert(broadcastItemSaves)
+    .values({
+      profileId: input.profileId,
+      itemId: input.itemId,
+      inspirationId: input.inspirationId,
+      itemRevision: input.revision,
+      times: 1,
+      savedAt: input.now,
+    })
+    .onConflictDoUpdate({
+      target: [broadcastItemSaves.profileId, broadcastItemSaves.itemId],
+      set: {
+        inspirationId: input.inspirationId,
+        itemRevision: input.revision,
+        times: sql`${broadcastItemSaves.times} + 1`,
+        savedAt: input.now,
+      },
+    });
+  return true;
+}
+
+/* ═══ AUTHORING (shared by /api/admin/lists & /api/groups/:groupId/lists) ═══ */
+
+function targetFilter(target: AuthorTarget) {
+  return target.audience === 'everyone'
+    ? and(eq(broadcastLists.audience, 'everyone'), isNull(broadcastLists.groupId))
+    : and(eq(broadcastLists.audience, 'cohort'), eq(broadcastLists.groupId, target.groupId));
+}
+
+async function checkMomentForTarget(
+  tx: Pick<Db, 'select'>,
+  target: AuthorTarget,
+  groupMomentId: string | null | undefined,
+): Promise<boolean> {
+  if (!groupMomentId) return true;
+  if (target.audience !== 'cohort') return false;
+  const [moment] = await tx
+    .select({ id: groupMoments.id })
+    .from(groupMoments)
+    .where(and(eq(groupMoments.id, groupMomentId), eq(groupMoments.groupId, target.groupId)))
+    .limit(1);
+  return Boolean(moment);
+}
+
+async function hydrateAuthoredLists(db: Db, target: AuthorTarget, listId?: string): Promise<AuthoredBroadcastList[]> {
+  const rows = await db
+    .select({
+      id: broadcastLists.id,
+      audience: broadcastLists.audience,
+      groupId: broadcastLists.groupId,
+      groupMomentId: broadcastLists.groupMomentId,
+      momentTitle: groupMoments.title,
+      createdByProfileId: broadcastLists.createdByProfileId,
+      title: broadcastLists.title,
+      intro: broadcastLists.intro,
+      status: broadcastLists.status,
+      sourceKind: broadcastLists.sourceKind,
+      revision: broadcastLists.revision,
+      publishedAt: broadcastLists.publishedAt,
+      archivedAt: broadcastLists.archivedAt,
+      createdAt: broadcastLists.createdAt,
+      updatedAt: broadcastLists.updatedAt,
+    })
+    .from(broadcastLists)
+    .leftJoin(groupMoments, and(eq(groupMoments.id, broadcastLists.groupMomentId), eq(groupMoments.groupId, broadcastLists.groupId)))
+    .where(listId ? and(targetFilter(target), eq(broadcastLists.id, listId)) : targetFilter(target))
+    .orderBy(desc(broadcastLists.createdAt), desc(broadcastLists.id))
+    .limit(BROADCAST_LIST_LIMIT);
+
+  if (!rows.length) return [];
+  const ids = rows.map((row) => row.id);
+  const authorByList = new Map(rows.map((row) => [row.id, row.createdByProfileId]));
+
+  const itemRows = await db
+    .select({
+      id: broadcastItems.id,
+      listId: broadcastItems.listId,
+      position: broadcastItems.position,
+      kind: broadcastItems.kind,
+      body: broadcastItems.body,
+      secondaryText: broadcastItems.secondaryText,
+      attribution: broadcastItems.attribution,
+      url: broadcastItems.url,
+      revision: broadcastItems.revision,
+    })
+    .from(broadcastItems)
+    .where(and(inArray(broadcastItems.listId, ids), isNull(broadcastItems.removedAt)))
+    .orderBy(asc(broadcastItems.listId), asc(broadcastItems.position), asc(broadcastItems.id));
+
+  /* Distinct openers per list, excluding the list author. */
+  const readRows = await db
+    .select({ listId: broadcastListReads.listId, profileId: broadcastListReads.profileId })
+    .from(broadcastListReads)
+    .where(and(inArray(broadcastListReads.listId, ids), isNotNull(broadcastListReads.firstOpenedAt)));
+
+  const openersByList = new Map<string, Set<string>>();
+  for (const row of readRows) {
+    if (authorByList.get(row.listId) === row.profileId) continue;
+    const set = openersByList.get(row.listId) ?? new Set<string>();
+    set.add(row.profileId);
+    openersByList.set(row.listId, set);
+  }
+
+  /* Distinct savers per list and per item, excluding the list author. */
+  const saveRows = await db
+    .select({
+      listId: broadcastItems.listId,
+      itemId: broadcastItemSaves.itemId,
+      profileId: broadcastItemSaves.profileId,
+    })
+    .from(broadcastItemSaves)
+    .innerJoin(broadcastItems, eq(broadcastItems.id, broadcastItemSaves.itemId))
+    .where(inArray(broadcastItems.listId, ids));
+
+  const saversByList = new Map<string, Set<string>>();
+  const saversByItem = new Map<string, Set<string>>();
+  for (const row of saveRows) {
+    if (authorByList.get(row.listId) === row.profileId) continue;
+    const lset = saversByList.get(row.listId) ?? new Set<string>();
+    lset.add(row.profileId);
+    saversByList.set(row.listId, lset);
+    const iset = saversByItem.get(row.itemId) ?? new Set<string>();
+    iset.add(row.profileId);
+    saversByItem.set(row.itemId, iset);
+  }
+
+  const itemsByList = new Map<string, AuthoredBroadcastItem[]>();
+  for (const item of itemRows) {
+    const arr = itemsByList.get(item.listId) ?? [];
+    arr.push({
+      id: item.id,
+      position: item.position,
+      kind: item.kind,
+      body: item.body,
+      secondaryText: item.secondaryText,
+      attribution: item.attribution,
+      url: item.url,
+      revision: item.revision,
+      savers: heldBack(saversByItem.get(item.id)?.size ?? 0),
+    });
+    itemsByList.set(item.listId, arr);
+  }
+
+  return rows.map((row) => ({
+    id: row.id,
+    audience: row.audience,
+    groupId: row.groupId,
+    groupMomentId: row.groupMomentId,
+    momentTitle: row.momentTitle ?? null,
+    title: row.title,
+    intro: row.intro,
+    status: row.status,
+    sourceKind: row.sourceKind,
+    revision: row.revision,
+    publishedAt: row.publishedAt?.toISOString() ?? null,
+    archivedAt: row.archivedAt?.toISOString() ?? null,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+    counts: {
+      openers: heldBack(openersByList.get(row.id)?.size ?? 0),
+      savers: heldBack(saversByList.get(row.id)?.size ?? 0),
+    },
+    items: itemsByList.get(row.id) ?? [],
+  }));
+}
+
+export async function listAuthoredLists(db: Db, target: AuthorTarget): Promise<AuthoredBroadcastList[]> {
+  return hydrateAuthoredLists(db, target);
+}
+
+export async function createBroadcastList(
+  db: Db,
+  input: {
+    target: AuthorTarget;
+    authorProfileId: string;
+    title: string;
+    intro?: string | null;
+    groupMomentId?: string | null;
+    sourceKind?: BroadcastSourceKind;
+    items?: BroadcastItemInput[];
+  },
+): Promise<{ ok: true; list: AuthoredBroadcastList } | { ok: false; reason: 'invalid_moment' }> {
+  const momentId = input.target.audience === 'cohort' ? input.groupMomentId ?? null : null;
+  if (input.target.audience === 'everyone' && input.groupMomentId) {
+    return { ok: false, reason: 'invalid_moment' };
+  }
+  const createdId = await db.transaction(async (tx) => {
+    if (!(await checkMomentForTarget(tx, input.target, momentId))) return null;
+    const now = new Date();
+    const [inserted] = await tx
+      .insert(broadcastLists)
+      .values({
+        audience: input.target.audience,
+        groupId: input.target.audience === 'cohort' ? input.target.groupId : null,
+        groupMomentId: momentId,
+        createdByProfileId: input.authorProfileId,
+        title: input.title,
+        intro: input.intro ?? null,
+        status: 'draft',
+        sourceKind: input.sourceKind ?? 'manual',
+        revision: 1,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning({ id: broadcastLists.id });
+    const listId = inserted!.id;
+    const items = input.items ?? [];
+    if (items.length) {
+      await tx.insert(broadcastItems).values(
+        items.map((item, position) => ({
+          listId,
+          position,
+          kind: item.kind,
+          body: item.body,
+          secondaryText: item.secondaryText ?? null,
+          attribution: item.attribution ?? null,
+          url: item.kind === 'link' ? item.url ?? null : null,
+          revision: 1,
+          createdAt: now,
+          updatedAt: now,
+        })),
+      );
+    }
+    return listId;
+  });
+
+  if (!createdId) return { ok: false, reason: 'invalid_moment' };
+  const [list] = await hydrateAuthoredLists(db, input.target, createdId);
+  return { ok: true, list: list! };
+}
+
+export async function updateBroadcastList(
+  db: Db,
+  input: {
+    target: AuthorTarget;
+    listId: string;
+    expectedRevision: number;
+    title: string;
+    intro?: string | null;
+    groupMomentId?: string | null;
+    items: BroadcastItemInput[];
+  },
+): Promise<
+  | { ok: true; list: AuthoredBroadcastList }
+  | { ok: false; reason: 'not_found' | 'conflict' | 'archived' | 'invalid_moment' | 'unknown_item' | 'empty_published' }
+> {
+  if (input.target.audience === 'everyone' && input.groupMomentId) {
+    return { ok: false, reason: 'invalid_moment' };
+  }
+  const outcome = await db.transaction(async (tx) => {
+    const [current] = await tx
+      .select()
+      .from(broadcastLists)
+      .where(and(targetFilter(input.target), eq(broadcastLists.id, input.listId)))
+      .for('update');
+    if (!current) return 'not_found' as const;
+    if (current.status === 'archived') return 'archived' as const;
+    if (current.revision !== input.expectedRevision) return 'conflict' as const;
+    if (current.status === 'published' && input.items.length === 0) return 'empty_published' as const;
+
+    const momentId =
+      input.target.audience === 'cohort'
+        ? input.groupMomentId === undefined
+          ? current.groupMomentId
+          : input.groupMomentId
+        : null;
+    if (!(await checkMomentForTarget(tx, input.target, momentId))) return 'invalid_moment' as const;
+
+    const existing = await tx
+      .select()
+      .from(broadcastItems)
+      .where(and(eq(broadcastItems.listId, current.id), isNull(broadcastItems.removedAt)));
+    const existingById = new Map(existing.map((row) => [row.id, row]));
+
+    const keptIds = new Set<string>();
+    for (const item of input.items) {
+      if (item.id) {
+        if (!existingById.has(item.id) || keptIds.has(item.id)) return 'unknown_item' as const;
+        keptIds.add(item.id);
+      }
+    }
+
+    const now = new Date();
+    const removedIds = existing.filter((row) => !keptIds.has(row.id)).map((row) => row.id);
+    if (removedIds.length) {
+      if (current.status === 'draft') {
+        await tx.delete(broadcastItems).where(and(eq(broadcastItems.listId, current.id), inArray(broadcastItems.id, removedIds)));
+      } else {
+        /* Never hard-delete items after publish: soft-remove so prior saves keep their row. */
+        await tx
+          .update(broadcastItems)
+          .set({ removedAt: now, updatedAt: now })
+          .where(and(eq(broadcastItems.listId, current.id), inArray(broadcastItems.id, removedIds)));
+      }
+    }
+
+    for (let position = 0; position < input.items.length; position += 1) {
+      const item = input.items[position]!;
+      const nextUrl = item.kind === 'link' ? item.url ?? null : null;
+      const nextSecondary = item.secondaryText ?? null;
+      const nextAttribution = item.attribution ?? null;
+
+      if (item.id) {
+        const prev = existingById.get(item.id)!;
+        const contentChanged =
+          prev.kind !== item.kind ||
+          prev.body !== item.body ||
+          prev.secondaryText !== nextSecondary ||
+          prev.attribution !== nextAttribution ||
+          prev.url !== nextUrl;
+        if (contentChanged) {
+          await tx
+            .update(broadcastItems)
+            .set({
+              position,
+              kind: item.kind,
+              body: item.body,
+              secondaryText: nextSecondary,
+              attribution: nextAttribution,
+              url: nextUrl,
+              revision: prev.revision + 1,
+              updatedAt: now,
+            })
+            .where(and(eq(broadcastItems.id, prev.id), eq(broadcastItems.listId, current.id)));
+        } else if (prev.position !== position) {
+          await tx
+            .update(broadcastItems)
+            .set({ position, updatedAt: now })
+            .where(and(eq(broadcastItems.id, prev.id), eq(broadcastItems.listId, current.id)));
+        }
+      } else {
+        await tx.insert(broadcastItems).values({
+          listId: current.id,
+          position,
+          kind: item.kind,
+          body: item.body,
+          secondaryText: nextSecondary,
+          attribution: nextAttribution,
+          url: nextUrl,
+          revision: 1,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+    }
+
+    await tx
+      .update(broadcastLists)
+      .set({
+        title: input.title,
+        intro: input.intro === undefined ? current.intro : input.intro,
+        groupMomentId: momentId,
+        revision: current.revision + 1,
+        updatedAt: now,
+      })
+      .where(eq(broadcastLists.id, current.id));
+
+    return 'ok' as const;
+  });
+
+  if (outcome !== 'ok') return { ok: false, reason: outcome };
+  const [list] = await hydrateAuthoredLists(db, input.target, input.listId);
+  return { ok: true, list: list! };
+}
+
+export async function publishBroadcastList(
+  db: Db,
+  input: { target: AuthorTarget; listId: string; expectedRevision: number },
+): Promise<
+  | { ok: true; list: AuthoredBroadcastList }
+  | { ok: false; reason: 'not_found' | 'conflict' | 'not_draft' | 'empty_list' }
+> {
+  const outcome = await db.transaction(async (tx) => {
+    const [current] = await tx
+      .select()
+      .from(broadcastLists)
+      .where(and(targetFilter(input.target), eq(broadcastLists.id, input.listId)))
+      .for('update');
+    if (!current) return 'not_found' as const;
+    if (current.revision !== input.expectedRevision) return 'conflict' as const;
+    if (current.status !== 'draft') return 'not_draft' as const;
+
+    const [firstItem] = await tx
+      .select({ id: broadcastItems.id })
+      .from(broadcastItems)
+      .where(and(eq(broadcastItems.listId, current.id), isNull(broadcastItems.removedAt)))
+      .limit(1);
+    if (!firstItem) return 'empty_list' as const;
+
+    const now = new Date();
+    await tx
+      .update(broadcastLists)
+      .set({
+        status: 'published',
+        publishedAt: sql`COALESCE(${broadcastLists.publishedAt}, ${now.toISOString()}::timestamptz)`,
+        revision: current.revision + 1,
+        updatedAt: now,
+      })
+      .where(and(eq(broadcastLists.id, current.id), ne(broadcastLists.status, 'archived')));
+
+    return 'ok' as const;
+  });
+
+  if (outcome !== 'ok') return { ok: false, reason: outcome };
+  const [list] = await hydrateAuthoredLists(db, input.target, input.listId);
+  return { ok: true, list: list! };
+}
+
+export async function archiveBroadcastList(
+  db: Db,
+  input: { target: AuthorTarget; listId: string; expectedRevision: number },
+): Promise<
+  | { ok: true; list: AuthoredBroadcastList }
+  | { ok: false; reason: 'not_found' | 'conflict' | 'already_archived' }
+> {
+  const outcome = await db.transaction(async (tx) => {
+    const [current] = await tx
+      .select()
+      .from(broadcastLists)
+      .where(and(targetFilter(input.target), eq(broadcastLists.id, input.listId)))
+      .for('update');
+    if (!current) return 'not_found' as const;
+    if (current.revision !== input.expectedRevision) return 'conflict' as const;
+    if (current.status === 'archived') return 'already_archived' as const;
+
+    const now = new Date();
+    await tx
+      .update(broadcastLists)
+      .set({
+        status: 'archived',
+        archivedAt: sql`COALESCE(${broadcastLists.archivedAt}, ${now.toISOString()}::timestamptz)`,
+        revision: current.revision + 1,
+        updatedAt: now,
+      })
+      .where(eq(broadcastLists.id, current.id));
+
+    return 'ok' as const;
+  });
+
+  if (outcome !== 'ok') return { ok: false, reason: outcome };
+  const [list] = await hydrateAuthoredLists(db, input.target, input.listId);
+  return { ok: true, list: list! };
+}

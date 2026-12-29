@@ -41,6 +41,16 @@ import { quoteFromTranscript, takeInTalkTranscript, transcriptFits, TRANSCRIPT_L
 import { askTalkRecording, takeDownTalkRecording, talkRecordingArrived, talkStore, TALK_MAX_SECONDS, type TalkStore } from '../lib/talk-recordings.js';
 import { answerMeeting, readMeetingTotals, readMyMeetings, suggestMeetings } from '../lib/meetings.js';
 import { clearPodOptIn, decidePodProposal, listPodProposals, POD_EDIT_MAX, POD_LINE_MAX, proposePods, readPodStanding, setPodMet, setPodOptIn } from '../lib/pods.js';
+import {
+  archiveBroadcastList,
+  createBroadcastList,
+  createBroadcastListSchema,
+  listAuthoredLists,
+  publishBroadcastList,
+  revisionActionSchema,
+  updateBroadcastList,
+  updateBroadcastListSchema,
+} from '../lib/broadcast-lists.js';
 
 import {
   cohortsAvailable,
@@ -454,6 +464,100 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     const membership = await organizer(c);
     if (!membership) return c.json(NOT_FOUND, 404);
     return c.json(await readCohortRoster(getDatabase(), membership.groupId));
+  });
+
+  /* Cohort shared lists (goal `broadcast-lists`, Phase 2): organizer seat only,
+     counts only (heldBack floor, no author id, no reader/saver ids). Audience
+     is fixed to `'cohort'` and never read from the body. */
+  routes.get('/:groupId/lists', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await organizer(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    return c.json({ lists: await listAuthoredLists(getDatabase(), { audience: 'cohort', groupId: membership.groupId }) });
+  });
+
+  routes.post('/:groupId/lists', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await organizer(c);
+    if (!membership) return c.json(NOT_FOUND, 404);
+    const body = await readBody(c, createBroadcastListSchema);
+    if (!body) return c.json({ error: 'Invalid list' }, 400);
+    const created = await createBroadcastList(getDatabase(), {
+      target: { audience: 'cohort', groupId: membership.groupId },
+      authorProfileId: me(c),
+      title: body.title,
+      intro: body.intro ?? null,
+      groupMomentId: body.groupMomentId ?? null,
+      sourceKind: body.sourceKind,
+      items: body.items,
+    });
+    if (!created.ok) return c.json({ error: 'Invalid talk for this cohort' }, 400);
+    return c.json({ list: created.list }, 201);
+  });
+
+  routes.put('/:groupId/lists/:listId', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await organizer(c);
+    const listId = uuid.safeParse(c.req.param('listId'));
+    if (!membership || !listId.success) return c.json(NOT_FOUND, 404);
+    const body = await readBody(c, updateBroadcastListSchema);
+    if (!body) return c.json({ error: 'Invalid list update' }, 400);
+    const updated = await updateBroadcastList(getDatabase(), {
+      target: { audience: 'cohort', groupId: membership.groupId },
+      listId: listId.data,
+      expectedRevision: body.expectedRevision,
+      title: body.title,
+      intro: body.intro,
+      groupMomentId: body.groupMomentId,
+      items: body.items,
+    });
+    if (!updated.ok) {
+      if (updated.reason === 'not_found') return c.json(NOT_FOUND, 404);
+      if (updated.reason === 'conflict' || updated.reason === 'archived') {
+        return c.json({ error: updated.reason === 'archived' ? 'List has been taken down' : 'List has changed', code: updated.reason }, 409);
+      }
+      return c.json({ error: 'Invalid list update', code: updated.reason }, 400);
+    }
+    return c.json({ list: updated.list });
+  });
+
+  routes.post('/:groupId/lists/:listId/publish', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await organizer(c);
+    const listId = uuid.safeParse(c.req.param('listId'));
+    if (!membership || !listId.success) return c.json(NOT_FOUND, 404);
+    const body = await readBody(c, revisionActionSchema);
+    if (!body) return c.json({ error: 'Invalid publish request' }, 400);
+    const result = await publishBroadcastList(getDatabase(), {
+      target: { audience: 'cohort', groupId: membership.groupId },
+      listId: listId.data,
+      expectedRevision: body.expectedRevision,
+    });
+    if (!result.ok) {
+      if (result.reason === 'not_found') return c.json(NOT_FOUND, 404);
+      if (result.reason === 'empty_list') return c.json({ error: 'Add at least one item before publishing', code: 'empty_list' }, 400);
+      return c.json({ error: 'List cannot be published in its current state', code: result.reason }, 409);
+    }
+    return c.json({ list: result.list });
+  });
+
+  routes.post('/:groupId/lists/:listId/archive', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const membership = await organizer(c);
+    const listId = uuid.safeParse(c.req.param('listId'));
+    if (!membership || !listId.success) return c.json(NOT_FOUND, 404);
+    const body = await readBody(c, revisionActionSchema);
+    if (!body) return c.json({ error: 'Invalid take-down request' }, 400);
+    const result = await archiveBroadcastList(getDatabase(), {
+      target: { audience: 'cohort', groupId: membership.groupId },
+      listId: listId.data,
+      expectedRevision: body.expectedRevision,
+    });
+    if (!result.ok) {
+      if (result.reason === 'not_found') return c.json(NOT_FOUND, 404);
+      return c.json({ error: 'List cannot be taken down in its current state', code: result.reason }, 409);
+    }
+    return c.json({ list: result.list });
   });
 
   /* A round of meeting suggestions, and the totals for outcome 2: never a person's answer. */

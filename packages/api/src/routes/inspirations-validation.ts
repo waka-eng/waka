@@ -57,6 +57,11 @@ export const createInspirationSchema = z.object({
     conversationId:z.string().uuid(),messageId:z.string().uuid(),
     selectedText:z.string().trim().min(1).max(4000),adopted:z.boolean(),
   }).strict().optional(),
+  fromList: z.object({
+    itemId: z.string().uuid(),
+    revision: z.number().int().min(1),
+    times: z.number().int().min(1),
+  }).strict().optional(),
   text: z
     .string()
     .trim()
@@ -135,6 +140,12 @@ export const createInspirationSchema = z.object({
   .superRefine((input, context) => {
     if(input.fromConversation&&(!input.text||input.attachments?.length||input.reflections?.length||input.visibility==='public'||input.kind&&input.kind!=='note'))
       context.addIssue({code:'custom',path:['fromConversation'],message:'Save a private text thought from this conversation.'});
+    if (input.fromList && input.fromConversation) {
+      context.addIssue({ code: 'custom', path: ['fromList'], message: 'A save may come from a list or a conversation, not both.' });
+    }
+    if (input.fromList && (input.visibility === 'public' || input.reflections?.length)) {
+      context.addIssue({ code: 'custom', path: ['fromList'], message: 'List saves start private.' });
+    }
     if (!input.text && !input.attachments?.length) context.addIssue({ code: 'custom', path: ['text'], message: 'Add text or an attachment' });
     const keys = (input.attachments ?? []).map((item) => item.type === 'link' ? item.url : item.key);
     if (new Set(keys).size !== keys.length) context.addIssue({ code: 'custom', path: ['attachments'], message: 'An attachment is included twice' });

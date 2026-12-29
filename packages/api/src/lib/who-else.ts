@@ -145,7 +145,7 @@ export async function readWhoElseEach(db: Db, input: { inspirationIds: readonly 
      (`placed-words.ts`). They are compared here and never returned. */
   const placed = await db.execute(sql`
     WITH ${mine}
-    SELECT o.profile_id, p.name, o.inspiration_id, o.group_moment_id, i.text,
+    SELECT o.profile_id, p.name, o.inspiration_id, o.group_moment_id, i.text, i.arrived_via,
       (SELECT array_agg(DISTINCT ${LINK('coalesce(a.final_url, a.url)')}) FROM attachments a
         WHERE a.inspiration_id = o.inspiration_id AND a.profile_id = o.profile_id AND a.type = 'link') AS links,
       ${placedReadings('o')} AS readings
@@ -153,14 +153,14 @@ export async function readWhoElseEach(db: Db, input: { inspirationIds: readonly 
     JOIN inspirations i ON i.id = o.inspiration_id AND i.profile_id = o.profile_id
     JOIN profiles p ON p.id = o.profile_id
     UNION ALL
-    SELECT gi.profile_id, NULL, gi.inspiration_id, gi.group_moment_id, i.text,
+    SELECT gi.profile_id, NULL, gi.inspiration_id, gi.group_moment_id, i.text, i.arrived_via,
       (SELECT array_agg(DISTINCT ${LINK('coalesce(a.final_url, a.url)')}) FROM attachments a
         WHERE a.inspiration_id = gi.inspiration_id AND a.profile_id = gi.profile_id AND a.type = 'link'),
       ${placedReadings('gi')}
     FROM group_inspirations gi
     JOIN inspirations i ON i.id = gi.inspiration_id AND i.profile_id = gi.profile_id
     WHERE gi.group_id IN (SELECT group_id FROM mine) AND gi.profile_id = ${input.profileId}
-  `) as unknown as Array<{ profile_id: string; name: string | null; inspiration_id: string; group_moment_id: string | null; text: string | null; links: string[] | null; readings: PlacedReading[] | null }>;
+  `) as unknown as Array<{ profile_id: string; name: string | null; inspiration_id: string; group_moment_id: string | null; text: string | null; arrived_via: string | null; links: string[] | null; readings: PlacedReading[] | null }>;
   const anchors = asked.flatMap((id) => placed.find((row) => row.profile_id === input.profileId && row.inspiration_id === id) ?? []);
   if (!anchors.length) return said;
 
@@ -173,11 +173,22 @@ export async function readWhoElseEach(db: Db, input: { inspirationIds: readonly 
     for (const link of row.links ?? []) if (link) hold(`l:${link}`, row.profile_id);
   }
   const wordsOf = new Map<string, Set<string>>();
+  /* Exclude pairs where both saves arrived via a shared list from person-to-person
+     week affinity, so identical list wording never inflates matching. */
+  const ownWordsOf = new Map<string, Set<string>>();
+  const arrivalByInsp = new Map<string, string | null>();
   for (const row of placed) {
+    arrivalByInsp.set(row.inspiration_id, row.arrived_via);
     const words = placedWords(row.text, row.readings);
     const theirs = wordsOf.get(row.profile_id) ?? new Set<string>();
-    for (const word of words) { theirs.add(word); hold(`w:${word}`, row.profile_id); }
+    const own = ownWordsOf.get(row.profile_id) ?? new Set<string>();
+    for (const word of words) {
+      theirs.add(word);
+      if (row.arrived_via !== 'list') own.add(word);
+      hold(`w:${word}`, row.profile_id);
+    }
     wordsOf.set(row.profile_id, theirs);
+    ownWordsOf.set(row.profile_id, own);
   }
   const weight = (key: string) => rareWeight(holders.get(key)?.size ?? 0, people.size);
   /* 2. Close in meaning, person to person: the centre of my saves in this
@@ -210,18 +221,24 @@ export async function readWhoElseEach(db: Db, input: { inspirationIds: readonly 
   const width = vectors[0]?.vector.length ?? 0;
   /** Each save's vector with the cohort's common ground taken out. */
   const apart = new Map<string, { profileId: string; vector: number[] }>();
+  const hasOwnVector = new Set<string>();
   if (width && vectors.some((row) => row.profile_id === input.profileId)) {
     const mean = new Array<number>(width).fill(0);
     for (const row of vectors) for (let i = 0; i < width; i += 1) mean[i]! += (row.vector[i] ?? 0) / vectors.length;
     const centres = new Map<string, number[]>();
     for (const row of vectors) {
+      if (arrivalByInsp.get(row.inspiration_id) !== 'list') hasOwnVector.add(row.profile_id);
       const centre = centres.get(row.profile_id) ?? new Array<number>(width).fill(0);
       for (let i = 0; i < width; i += 1) centre[i]! += (row.vector[i] ?? 0) - mean[i]!;
       centres.set(row.profile_id, centre);
     }
     for (const row of vectors) apart.set(row.inspiration_id, { profileId: row.profile_id, vector: row.vector.map((value, i) => value - mean[i]!) });
     const me = centres.get(input.profileId)!;
-    for (const [profileId, centre] of centres) if (profileId !== input.profileId) meaning.set(profileId, Math.max(0, cosine(me, centre)));
+    for (const [profileId, centre] of centres) {
+      if (profileId !== input.profileId && (hasOwnVector.has(input.profileId) || hasOwnVector.has(profileId))) {
+        meaning.set(profileId, Math.max(0, cosine(me, centre)));
+      }
+    }
   }
 
   /* Two questions. Did they keep something like THIS: a rare talk or link, a
@@ -230,6 +247,7 @@ export async function readWhoElseEach(db: Db, input: { inspirationIds: readonly 
      closeness in meaning. Named are my closest few who kept this; the very
      same rare link names someone even from outside them. */
   const myWeek = wordsOf.get(input.profileId) ?? new Set<string>();
+  const myOwnWeek = ownWordsOf.get(input.profileId) ?? new Set<string>();
   const others = new Map(placed.filter((row) => row.profile_id !== input.profileId).map((row) => [row.profile_id, row.name ?? '']));
   /* My people this week: the classmates I share the most with, rare words
      and meaning, across all my cohort saves. Under this save, those of them
@@ -238,8 +256,15 @@ export async function readWhoElseEach(db: Db, input: { inspirationIds: readonly 
   const week = new Map<string, number>();
   for (const profileId of others.keys()) {
     const theirs = wordsOf.get(profileId);
+    const theirOwn = ownWordsOf.get(profileId);
     let score = meaningWeight(myWeek, theirs ?? new Set()) * (meaning.get(profileId) ?? 0);
-    if (theirs) for (const word of myWeek) if (theirs.has(word)) score += weight(`w:${word}`) ** 2;
+    if (theirs) {
+      for (const word of myWeek) {
+        if (theirs.has(word) && (myOwnWeek.has(word) || theirOwn?.has(word))) {
+          score += weight(`w:${word}`) ** 2;
+        }
+      }
+    }
     week.set(profileId, score);
   }
   const circle = new Set([...week.entries()]
