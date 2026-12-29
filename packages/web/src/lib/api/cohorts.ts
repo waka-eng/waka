@@ -39,11 +39,13 @@ export async function listMyCohorts(signal?: AbortSignal): Promise<{ id: string;
   }
 }
 
-/** Returns the cohort id if this link opens a cohort the person is already in, else null. */
+/** Returns the cohort id if this link opens a cohort the person has already joined and consented to, else null. */
 export async function joinedCohortId(code: string, signal?: AbortSignal): Promise<string | null> {
   try {
-    const cohorts = (await getJson<{ cohorts: { id: string }[] }>(apiPath(`/groups?code=${encodeURIComponent(code)}`), "Could not read cohorts", signal)).cohorts;
-    return cohorts[0]?.id ?? null;
+    const cohorts = (await getJson<{ cohorts: { id: string; consented?: boolean }[] }>(apiPath(`/groups?code=${encodeURIComponent(code)}`), "Could not read cohorts", signal)).cohorts;
+    const match = cohorts[0];
+    if (!match || match.consented === false) return null;
+    return match.id;
   } catch { return null; }
 }
 
