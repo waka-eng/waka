@@ -3,7 +3,7 @@
  *
  * The creature already moves well: it gathers, floats a touch past its mark
  * and settles (`CrossingCompanion.tsx`'s `easeOutBack`, c1 = 1.15, after a
- * 0.22 gather), and a squish pops up and dies away (`character/flourish.ts`).
+ * 0.22 gather), and a squish pops up and dies away (`squish`, below).
  * The interface moved on seven other curves, three of them `ease` and one
  * `linear`, so a press on the bar and a press on the creature felt like two
  * products. These are the creature's curves as pure functions, and the CSS
@@ -29,8 +29,8 @@ const GATHER = 0.22;
 export const glide = (t: number) =>
   t <= GATHER ? -0.035 * Math.sin(Math.PI * (t / GATHER)) : float((t - GATHER) / (1 - GATHER));
 
-/** A pebble let go: the squish flourish's tail — it springs back past its
-    rest and dies away (`flourish.ts`'s `cos(1.5πv)(1 − v)`). */
+/** A pebble let go: it springs back past its
+    rest and dies away. */
 export const squish = (t: number) => 1 - Math.cos(1.5 * Math.PI * t) * (1 - t);
 
 /** How long each kind of motion takes, in ms. The CSS reads the same names. */

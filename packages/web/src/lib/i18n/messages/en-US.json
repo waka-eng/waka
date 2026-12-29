@@ -913,6 +913,7 @@
   "worldListeningPause": "Pause",
   "worldListeningResume": "Resume",
   "worldListeningDiscard": "Discard",
+  "worldListeningMend": "Fix the words",
   "worldPastChats": "Past chats",
   "worldConversationEarlierMemory": "Answers from your agent’s memory.",
   "signupVerificationRequired": "Verify with Cloudflare to create an account. Existing accounts can sign in.",
