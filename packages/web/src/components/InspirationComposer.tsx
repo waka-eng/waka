@@ -390,7 +390,15 @@ export function InspirationComposer(props: {
   /** A COHORT MEMBER'S CHOICE, WHERE THE SAVE IS MADE (2026-12-28): private
       or public (`PublicChoice`), at the end of the day's line. Private for
       every save until changed. Absent for anyone outside a cohort. */
-  cohort?: { on: boolean; onChange: (on: boolean) => void; scope: ProfileStorageScope | null };
+  cohort?: {
+    on: boolean;
+    onChange: (on: boolean) => void;
+    scope: ProfileStorageScope | null;
+    cohortId?: string;
+    cohortName?: string;
+    cohorts?: ReadonlyArray<{ id: string; name: string }>;
+    onSelectCohort?: (id: string) => void;
+  };
   /** A file through the file door (a PDF, a document), beside the photo. */
   onDocuments?: (files: File[]) => void;
   /** Files were dropped while the page could not take them (a save in
@@ -688,7 +696,23 @@ export function InspirationComposer(props: {
     }}>
     {props.cohort ? <div className="waka-compose-top">
       <p className="waka-compose-day">{owner(noteStamp(when.current, Date.now(), props.locale))}</p>
-      <PublicChoice on={props.cohort.on} onChange={props.cohort.onChange} scope={props.cohort.scope} locale={props.locale} disabled={blocked} />
+      <div className="waka-compose-cohort-controls">
+        {props.cohort.cohorts && props.cohort.cohorts.length > 1 && props.cohort.onSelectCohort ? (
+          <select
+            className="waka-public-choice-select"
+            data-act="select-cohort"
+            aria-label={say('publicCohortSelect')}
+            value={props.cohort.cohortId ?? props.cohort.cohorts[0]!.id}
+            disabled={blocked}
+            onChange={(event) => props.cohort?.onSelectCohort?.(event.target.value)}
+          >
+            {props.cohort.cohorts.map((item) => (
+              <option key={item.id} value={item.id}>{item.name || item.id}</option>
+            ))}
+          </select>
+        ) : null}
+        <PublicChoice on={props.cohort.on} onChange={props.cohort.onChange} scope={props.cohort.scope} locale={props.locale} disabled={blocked} cohortId={props.cohort.cohortId} cohortName={props.cohort.cohortName} />
+      </div>
     </div> : <p className="waka-compose-day">{owner(noteStamp(when.current, Date.now(), props.locale))}</p>}
     {/* A share from another app (F5) still offers its two acts. */}
     {props.arrival && !props.media.some(item => item.type === 'image') ? <div className="waka-note-arrival">

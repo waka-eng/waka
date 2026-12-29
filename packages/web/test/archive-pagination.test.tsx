@@ -44,13 +44,10 @@ it('fetches and renders only 50 first, adds older pages on demand, and retains r
   expect(host.querySelectorAll('.waka-list-row')).toHaveLength(51);
   expect(host.textContent).not.toContain('See more');
 });
-it('keeps categories from older pages available and applies them on the server', async () => {
+it('never renders auto-generated category tabs in Inspirations even when server pages include categories', async () => {
   await show();
-  vi.mocked(fetchInspirationPage).mockResolvedValueOnce({ inspirations: [summary('very-old')], total: 1 });
-  await click('Older category'); await act(async () => { await vi.advanceTimersByTimeAsync(201); });
-  expect(vi.mocked(fetchInspirationPage).mock.lastCall?.[0]).toMatchObject({ category: 'Older category', profile: 'noah' });
-  expect(host.querySelectorAll('.waka-list-row')).toHaveLength(1);
-  expect(host.textContent).toContain('Note very-old');
+  expect(host.querySelectorAll('[role="tab"]')).toHaveLength(0);
+  expect(host.textContent).not.toContain('Older category');
 });
 it('opens an older linked original without downloading intervening pages', async () => {
   vi.mocked(fetchInspiration).mockResolvedValue({ ...summary('linked'), profileId: 'noah', text: 'The complete older original', attachments: [], reflections: [] });

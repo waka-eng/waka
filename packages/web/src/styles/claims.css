@@ -2347,15 +2347,22 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 .waka-home-bar-back { color: var(--ink-soft); }
 /* What scrolls under the bar is gone before it reaches it: solid as high as the bar, fading only above. */
 .waka-cohort-week::after { content: ""; position: fixed; z-index: 57; inset: auto 0 0 0; height: calc(var(--bar-bottom) + var(--bar-height) + var(--sp-40)); pointer-events: none; background: linear-gradient(to top, var(--bg) calc(100% - var(--sp-40)), transparent); }
+/* The "<" from SurfaceHeader stands above the foot veil, on the bar's own plane. */
+.waka-cohort-week .waka-surface-foot { z-index: 60; }
 /* THE DOOR TO IT FROM HOME: one word in the corner home keeps empty, in the
    corner marks' own ink. Never a count, never a light. */
-.waka-corners > .waka-corner-word { width: auto; min-width: var(--waka-corner); padding-inline: var(--sp-8); border-radius: var(--sp-22); font-size: var(--t-ui); text-decoration: none; white-space: nowrap; }
+.waka-corners > .waka-corner-word { width: auto; min-width: var(--waka-corner); max-width: 60vw; padding-inline: var(--sp-8); border-radius: var(--sp-22); font-size: var(--t-ui); text-decoration: none; white-space: nowrap; }
+.waka-corner-word-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 /* PUBLIC OR PRIVATE (`PublicChoice`, 2026-12-28): the word that is true now
    with its mark, at the end of the day's line, beside "save this line", on a
    card of theirs. Public is full ink as well; the word and the mark are what
    say it. */
 .waka-note-day > h2 { margin: 0; font: inherit; color: inherit; }
 .waka-compose-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--sp-12); }
+.waka-compose-cohort-controls { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-6) var(--sp-10); }
+.waka-public-choice-select { box-sizing: border-box; min-height: var(--sp-32); padding: 0 var(--sp-10); border: 1px solid color-mix(in srgb, var(--ink) 16%, transparent); border-radius: var(--r-pill); background: transparent; color: var(--ink-soft); font: inherit; font-size: var(--t-ui); cursor: pointer; }
+.waka-public-choice-select:focus-visible { outline: none; color: var(--ink); border-color: color-mix(in srgb, var(--ink) 36%, transparent); text-shadow: var(--glow-lit); }
+.waka-public-choice-select:disabled { opacity: 0.38; cursor: default; }
 .waka-public-choice, .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-public-choice { all: unset; box-sizing: border-box; flex: none; justify-self: start; min-height: var(--sp-44); margin-block: calc(-1 * var(--sp-12)); display: inline-flex; align-items: center; gap: var(--sp-6); cursor: pointer; color: var(--ink-soft); font-size: var(--t-ui); }
 .waka-public-choice[data-in], .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-public-choice[data-in] { color: var(--ink); }
 .waka-public-choice:focus-visible, .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-public-choice:focus-visible { color: var(--ink); text-shadow: var(--glow-lit); }
@@ -2386,7 +2393,7 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 .waka-moment-note-field { position: relative; overflow: hidden; }
 .waka-moment-note-behind { font-size: var(--t-input); line-height: 1.6; color: transparent; pointer-events: none; }
 .waka-moment-note-lit { text-shadow: var(--glow-lit), 0 0 22px color-mix(in srgb, var(--mat-warm) 60%, transparent); animation: jar-bubble-arrive 600ms var(--ease-settle) backwards; }
-.waka-moment-note-row { scroll-margin-bottom: calc(var(--bar-bottom) + var(--bar-height) + var(--sp-24)); display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-20); }
+.waka-moment-note-row { scroll-margin-bottom: calc(var(--bar-bottom) + var(--bar-height) + var(--sp-24)); display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-20); min-height: var(--sp-44); }
 .waka-moment-note-act { all: unset; min-height: var(--sp-44); display: inline-flex; align-items: center; cursor: pointer; color: var(--ink); font-size: var(--t-body); }
 .waka-moment-note-export { min-width: var(--sp-44); margin-inline: auto calc(-1 * var(--sp-10)); justify-content: center; color: var(--muted); }
 .waka-moment-note-quiet { margin: 0; color: var(--muted); font-size: var(--t-ui); }
@@ -2405,22 +2412,20 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
    (`.waka-week-head`, 15 in soft ink); what is read (15 in full ink); and one
    quiet 13 for when and who. What is written in has an edge, a save is the
    one save card, a list of rows is the grouped list. */
-.waka-cohort-place { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-40); }
-.waka-cohort-place ul { margin: 0; padding: 0; list-style: none; }
 .waka-week-part { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-12); }
 .waka-week-head { margin: 0; color: var(--ink-soft); font-size: var(--t-body); font-weight: 500; line-height: 1.4; }
 .waka-week-talk { display: grid; grid-template-columns: minmax(0, 1fr); outline: none; scroll-margin-top: var(--sp-40); }
 .waka-week-title { margin: 0; color: var(--ink); font-size: var(--t-read); font-weight: 500; line-height: 1.45; text-wrap: pretty; }
 .waka-cohort-when { margin: 0; color: var(--muted); font-size: var(--t-ui); font-weight: 400; line-height: 1.4; }
 .waka-week-title + .waka-cohort-when { margin-top: var(--sp-4); }
-.waka-week-list { border-radius: var(--list-group-r); background: var(--list-group-fill); }
+.waka-week-list { margin: 0; padding: 0; list-style: none; border-radius: var(--list-group-r); background: var(--list-group-fill); }
 .waka-week-list > li + li { border-top: 1px solid var(--line); }
 .waka-week-list > li { margin-inline: var(--sp-16); }
 .waka-cohort-moment { all: unset; box-sizing: border-box; width: 100%; min-height: var(--sp-56); padding-block: var(--sp-10); display: grid; align-content: center; gap: var(--sp-2); cursor: pointer; color: var(--ink); font-size: var(--t-body); line-height: 1.45; }
 .waka-week-list > .waka-cohort-moment { padding-inline: var(--sp-16); }
 .waka-cohort-moment:focus-visible { text-shadow: var(--glow-lit); }
 .waka-cohort-opened { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-24); padding-top: var(--sp-16); }
-.waka-cohort-saves, .waka-cohort-meetings { display: grid; gap: var(--sp-8); }
+.waka-cohort-saves, .waka-cohort-meetings { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-8); }
 .waka-cohort-saves > li, .waka-week-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); padding: var(--save-card-pad); border-radius: var(--save-card-r); background: var(--save-card-fill); color: var(--ink); }
 .waka-cohort-save-words { margin: 0; color: var(--ink); font-size: var(--t-body); line-height: 1.55; }
 .waka-cohort-save-where { color: var(--muted); font-size: var(--t-meta); }
@@ -2460,23 +2465,18 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 .waka-console-title { margin: 0; color: var(--ink); font-size: var(--t-read); font-weight: 500; line-height: 1.4; }
 .waka-console .field-input { font-family: inherit; font-size: var(--t-input); color-scheme: dark; min-width: 0; width: 100%; box-sizing: border-box; }
 .waka-console-part { display: grid; gap: var(--sp-12); }
+.waka-console-link { display: grid; gap: var(--sp-8); padding: var(--sp-14) var(--sp-16); border-radius: var(--list-group-r); background: var(--list-group-fill); }
+.waka-console-link-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-8) var(--sp-12); }
+.waka-console-link-url { color: var(--ink); font-size: var(--t-ui); line-height: 1.45; overflow-wrap: anywhere; user-select: all; }
+.waka-console-field { display: grid; gap: var(--sp-6); color: var(--ink-soft); font-size: var(--t-ui); }
+.waka-console-field > .field-input { min-height: var(--sp-48); padding: 0 var(--sp-16); border: 0; border-radius: var(--list-group-r); background: var(--list-group-fill); }
+.waka-console-foot { display: flex; justify-content: flex-start; padding-top: var(--sp-8); }
+.waka-console-days { display: grid; gap: var(--sp-24); }
+.waka-console-person { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-6) var(--sp-16); }
+.waka-console-person-meta { display: flex; flex-wrap: wrap; gap: var(--sp-6) var(--sp-12); }
+.waka-console-pod-names { margin: 0; color: var(--ink); font-size: var(--t-body); line-height: 1.5; }
 .waka-console-part > .field-input, .waka-console-pod > .field-input, .waka-console > .field-input { min-height: var(--sp-48); padding: 0 var(--sp-16); border: 0; border-radius: var(--list-group-r); background: var(--list-group-fill); }
-.waka-console-talk { display: grid; gap: 0 var(--sp-12); grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); align-items: center; padding: var(--sp-4) var(--sp-16) var(--sp-8); border-radius: var(--list-group-r); background: var(--list-group-fill); }
-.waka-console-talk > .field-input { min-height: var(--sp-48); padding: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }
-.waka-console-talk > .field-input:not([type="datetime-local"]), .waka-console-talk-acts { grid-column: 1 / -1; }
-.waka-console-talk > .waka-console-talk-acts { margin-top: var(--sp-8); align-items: flex-start; }
-/* A talk's two acts are one line (2026-12-29). Its recording is closed until
-   asked for, and stands first so the word pressed stays where it was: opened,
-   it takes the talk's width and the other goes under it. */
-.waka-console-recording[open] { flex: 1 0 100%; }
-.waka-console-recording[open] { padding-bottom: var(--sp-8); }
-.waka-console-recording > * { display: block; width: fit-content; max-width: 100%; margin: 0 0 var(--sp-12); overflow-wrap: anywhere; }
-.waka-console-recording > summary { margin: 0; list-style: none; }
-.waka-console-recording[open] > summary { margin-bottom: var(--sp-12); }
-.waka-console-recording > summary::-webkit-details-marker { display: none; }
-.waka-console-recording .waka-console-button { display: inline-flex; }
-.waka-console-recording > label.waka-console-button { display: flex; margin-bottom: var(--sp-12); }
-.waka-console-recording > .waka-console-yes { display: flex; gap: var(--sp-6); align-items: center; color: var(--ink-soft); font-size: var(--t-ui); }
+.waka-console-recording .waka-console-yes { display: flex; gap: var(--sp-8); align-items: center; color: var(--ink-soft); font-size: var(--t-ui); }
 /* WHAT IS PRESSED LOOKS PRESSED (rehearsal, 2026-12-28): every act here was a
    grey word at the size of the labels beside it, so on the day the organizer
    read the page to find what to do. On the dark ground an act is an outline. */
@@ -9765,6 +9765,325 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .waka-over--line > .waka-line-made > .waka-line-stem { height: var(--sp-8); margin: var(--sp-4) 0; }
   .waka-over--line > .waka-line-asks { padding: var(--sp-6) 0; }
 }
+
+/* ═══ TOGETHER & SHARED LISTS (goal `broadcast-lists`) ════════════════════ */
+.waka-door-dot {
+  display: inline-block; flex: none; width: var(--sp-6); height: var(--sp-6); margin-inline-start: var(--sp-6);
+  border-radius: 50%; background: var(--moon-warm);
+  box-shadow: 0 0 var(--sp-8) color-mix(in srgb, var(--moon-warm) 55%, transparent);
+}
+.waka-home-bar-notice--linked {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-4);
+  width: fit-content; max-width: min(var(--bubble-max), calc(100% - var(--sp-24)));
+  padding: var(--sp-2) var(--sp-4) var(--sp-2) var(--sp-14); border-radius: var(--r-pill);
+  background: var(--save-card-fill);
+  box-shadow: 0 0 var(--sp-12) color-mix(in srgb, var(--moon-warm) 10%, transparent);
+}
+.waka-home-bar-notice-open {
+  all: unset; box-sizing: border-box; min-height: var(--sp-44); padding-inline: var(--sp-4);
+  display: inline-flex; align-items: center; cursor: pointer;
+  color: var(--ink); font: inherit; font-size: var(--t-ui); text-align: start;
+}
+.waka-home-bar-notice-open:focus-visible { text-shadow: var(--glow-lit); }
+.waka-home-bar-notice-dismiss {
+  all: unset; box-sizing: border-box; min-width: var(--sp-44); min-height: var(--sp-44);
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  color: var(--muted); font-size: var(--t-body); border-radius: 50%;
+}
+.waka-home-bar-notice-dismiss:focus-visible { color: var(--ink); }
+
+.waka-public-save-list { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8) var(--sp-16); }
+.waka-public-save-seat { display: inline-flex; align-items: center; gap: var(--sp-6); }
+.waka-public-save-name { color: var(--muted); font-size: var(--t-meta); }
+
+.waka-together-page {
+  position: fixed; inset: 0; z-index: 56; display: block; box-sizing: border-box;
+  overflow-y: auto; overscroll-behavior: contain; background: var(--bg); color: var(--ink);
+  font-family: var(--waka-face); overflow-wrap: anywhere; overflow-x: clip;
+  padding: calc(var(--sp-20) + env(safe-area-inset-top)) var(--sp-16) calc(var(--sp-88) + env(safe-area-inset-bottom));
+}
+.waka-together-column {
+  box-sizing: border-box; width: 100%; max-width: var(--bar-width); margin: 0 auto;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-20);
+}
+.waka-together-title { margin: 0; font-size: var(--t-reading); font-weight: 400; color: var(--ink); line-height: 1.25; }
+.waka-together-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); width: 100%; }
+.waka-cohort-moment.waka-together-row { display: flex; align-items: center; justify-content: space-between; }
+
+.waka-together-now {
+  display: grid; gap: var(--sp-4); padding: var(--save-card-pad); border-radius: var(--save-card-r);
+  text-decoration: none; color: inherit;
+  background: color-mix(in srgb, var(--moon-warm) 10%, var(--save-card-fill));
+}
+.waka-together-now:focus-visible { outline: none; box-shadow: 0 0 0 1px color-mix(in srgb, var(--moon-warm) 45%, transparent); }
+.waka-together-now-kicker { display: inline-flex; align-items: center; gap: var(--sp-6); color: var(--moon-warm); font-size: var(--t-meta); }
+.waka-together-now-kicker .waka-door-dot { margin-inline-start: 0; }
+.waka-together-now-title { color: var(--ink); font-size: var(--t-lead); line-height: 1.35; }
+
+.waka-together-empty { margin: var(--sp-16) 0 0; color: var(--muted); font-size: var(--t-body); line-height: 1.55; }
+.waka-together-note { margin: 0; color: var(--muted); font-size: var(--t-ui); line-height: 1.5; }
+.waka-together-error { display: grid; justify-items: start; gap: var(--sp-12); }
+.waka-together-feed { display: grid; gap: var(--sp-12); }
+.waka-together-card {
+  display: grid; gap: var(--sp-6); padding: var(--save-card-pad); border-radius: var(--save-card-r);
+  text-decoration: none; color: inherit; background: var(--save-card-fill);
+}
+.waka-together-card--compact { padding: var(--sp-12) var(--sp-16); gap: var(--sp-4); }
+.waka-together-card[data-unread] { background: color-mix(in srgb, var(--moon-warm) 7%, var(--save-card-fill)); }
+.waka-together-card:focus-visible { outline: none; box-shadow: 0 0 0 1px color-mix(in srgb, var(--moon-warm) 45%, transparent); }
+.waka-together-card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-10); }
+.waka-together-card-meta { color: var(--muted); font-size: var(--t-meta); }
+.waka-together-card-title { margin: 0; color: var(--ink); font-size: var(--t-lead); font-weight: 400; line-height: 1.35; }
+
+.waka-bl-copy {
+  all: unset; box-sizing: border-box; min-height: var(--sp-44); padding-inline: var(--sp-6);
+  display: inline-flex; align-items: center; cursor: pointer; text-decoration: none;
+  color: var(--ink-soft); font-size: var(--t-ui); white-space: nowrap;
+}
+.waka-bl-copy:focus-visible { color: var(--ink); text-shadow: var(--glow-lit); }
+
+.waka-bl-reader { display: grid; gap: var(--sp-20); }
+.waka-bl-head { display: grid; gap: var(--sp-8); }
+.waka-bl-kicker { margin: 0; color: var(--muted); font-size: var(--t-meta); }
+.waka-bl-title { margin: 0; color: var(--ink); font-size: var(--t-reading); font-weight: 400; line-height: 1.25; }
+.waka-bl-intro { margin: 0; color: var(--ink-soft); font-size: var(--t-body); line-height: 1.55; }
+.waka-bl-rule { margin: var(--sp-4) 0 0; color: var(--muted); font-size: var(--t-ui); line-height: 1.45; }
+
+.waka-bl-controls { display: flex; align-items: center; justify-content: flex-start; gap: var(--sp-12); }
+.waka-bl-mode {
+  display: inline-flex; align-items: center; gap: var(--sp-4);
+  padding: var(--sp-4); border-radius: var(--r-pill); background: var(--save-card-fill);
+}
+.waka-bl-mode-btn {
+  all: unset; box-sizing: border-box; min-height: var(--sp-36); padding: 0 var(--sp-14);
+  display: inline-flex; align-items: center; border-radius: var(--r-pill); cursor: pointer;
+  color: var(--muted); font-size: var(--t-ui);
+}
+.waka-bl-mode-btn[aria-pressed="true"] {
+  color: var(--ink); background: color-mix(in srgb, var(--moon-warm) 14%, var(--save-card-fill));
+}
+.waka-bl-mode-btn:focus-visible { color: var(--ink); text-shadow: var(--glow-lit); }
+
+.waka-bl-items { display: grid; gap: var(--sp-14); }
+.waka-bl-stage { display: grid; align-content: center; min-height: 46dvh; padding: var(--sp-12) 0; }
+
+.waka-bl-card {
+  display: grid; gap: var(--sp-10); padding: var(--sp-18) var(--sp-16); border-radius: var(--save-card-r);
+  background: var(--save-card-fill);
+}
+.waka-bl-card--solo { padding: var(--sp-28) var(--sp-20); gap: var(--sp-16); }
+.waka-bl-card[data-saved] {
+  background: color-mix(in srgb, var(--moon-warm) 10%, var(--save-card-fill));
+  box-shadow: 0 0 var(--sp-20) color-mix(in srgb, var(--moon-warm) 8%, transparent);
+}
+.waka-bl-card-main {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--sp-14);
+}
+.waka-bl-card--solo .waka-bl-card-main {
+  grid-template-columns: minmax(0, 1fr); gap: var(--sp-20);
+}
+.waka-bl-card-body { display: grid; gap: var(--sp-8); }
+.waka-bl-card-body[role="button"] { cursor: pointer; }
+.waka-bl-card-quote {
+  margin: 0; color: var(--ink); font-size: var(--t-lead); line-height: 1.5; white-space: pre-wrap;
+}
+.waka-bl-card--solo .waka-bl-card-quote { font-size: var(--t-reading); line-height: 1.38; }
+.waka-bl-card-secondary {
+  margin: 0; color: var(--ink-soft); font-size: var(--t-body); line-height: 1.55; white-space: pre-wrap;
+}
+.waka-bl-card-attribution { margin: 0; color: var(--muted); font-size: var(--t-ui); }
+.waka-bl-card-act { display: flex; align-items: center; }
+.waka-bl-save-btn, .waka-bl-open-btn {
+  all: unset; box-sizing: border-box; min-height: var(--sp-44); padding: 0 var(--sp-12);
+  display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-pill);
+  cursor: pointer; font-size: var(--t-ui); white-space: nowrap;
+}
+.waka-bl-save-btn {
+  color: var(--ink); background: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+.waka-bl-open-btn {
+  color: var(--moon-warm); padding-inline: var(--sp-8);
+}
+.waka-bl-save-btn:disabled { opacity: 0.45; cursor: default; }
+.waka-bl-save-btn:focus-visible, .waka-bl-open-btn:focus-visible { text-shadow: var(--glow-lit); }
+.waka-bl-waiting { color: var(--muted); font-size: var(--t-ui); min-height: var(--sp-44); display: inline-flex; align-items: center; }
+.waka-bl-card-link {
+  display: inline-flex; align-items: center; width: fit-content; min-height: var(--sp-36);
+  color: var(--moon-warm); font-size: var(--t-ui); text-decoration: none;
+}
+.waka-bl-card-link:focus-visible { text-shadow: var(--glow-lit); }
+.waka-bl-status { margin: 0; color: var(--muted); font-size: var(--t-ui); }
+
+.waka-bl-post-save {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8) var(--sp-18);
+  padding-top: var(--sp-10); border-top: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
+}
+.waka-bl-add-line-btn {
+  all: unset; box-sizing: border-box; min-height: var(--sp-44); display: inline-flex; align-items: center;
+  cursor: pointer; color: var(--ink-soft); font-size: var(--t-ui);
+}
+.waka-bl-add-line-btn:focus-visible { color: var(--ink); text-shadow: var(--glow-lit); }
+.waka-bl-reflection-saved { flex: 1 0 100%; margin: 0; color: var(--ink-soft); font-size: var(--t-body); line-height: 1.5; }
+.waka-bl-reflection-form { flex: 1 0 100%; display: grid; gap: var(--sp-10); }
+.waka-bl-reflection-field {
+  box-sizing: border-box; width: 100%; margin: 0; padding: var(--sp-12);
+  border-radius: var(--save-card-r); border: 0;
+  background: var(--list-group-fill); color: var(--ink); font: inherit; font-size: var(--t-input); line-height: 1.5; resize: vertical;
+}
+.waka-bl-reflection-field:focus-visible { outline: none; box-shadow: 0 0 0 1px color-mix(in srgb, var(--moon-warm) 45%, transparent); }
+.waka-bl-reflection-acts { display: flex; align-items: center; gap: var(--sp-12); }
+.waka-bl-reflection-submit, .waka-bl-reflection-cancel {
+  all: unset; box-sizing: border-box; min-height: var(--sp-44); padding: 0 var(--sp-14);
+  display: inline-flex; align-items: center; border-radius: var(--r-pill); cursor: pointer; font-size: var(--t-ui);
+}
+.waka-bl-reflection-submit { color: var(--ink); background: color-mix(in srgb, var(--ink) 12%, transparent); }
+.waka-bl-reflection-submit:disabled { opacity: 0.4; cursor: default; }
+.waka-bl-reflection-cancel { color: var(--muted); }
+
+.waka-bl-pager {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--sp-12);
+  padding-top: var(--sp-4);
+}
+.waka-bl-pager-btn {
+  all: unset; box-sizing: border-box; min-height: var(--sp-44); padding: 0 var(--sp-14);
+  display: inline-flex; align-items: center; border-radius: var(--r-pill); cursor: pointer;
+  color: var(--ink); font-size: var(--t-ui); background: var(--save-card-fill);
+}
+.waka-bl-pager-btn:disabled { opacity: 0.35; cursor: default; }
+.waka-bl-pager-btn:focus-visible { text-shadow: var(--glow-lit); }
+.waka-bl-dots { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-6); flex-wrap: wrap; }
+.waka-bl-dot {
+  width: var(--sp-6); height: var(--sp-6); border-radius: 50%;
+  background: color-mix(in srgb, var(--ink) 20%, transparent);
+}
+.waka-bl-dot[data-current] {
+  background: var(--moon-warm);
+  box-shadow: 0 0 var(--sp-8) color-mix(in srgb, var(--moon-warm) 55%, transparent);
+}
+.waka-bl-end {
+  display: grid; justify-items: center; gap: var(--sp-16); padding: var(--sp-48) var(--sp-16); text-align: center;
+}
+.waka-bl-end-title { margin: 0; color: var(--ink); font-size: var(--t-lead); line-height: 1.45; }
+
+.waka-broadcast-bubble-btn {
+  all: unset; display: grid; gap: var(--sp-6); width: 100%; cursor: pointer; text-align: inherit;
+}
+.waka-broadcast-bubble-btn:focus-visible { text-shadow: var(--glow-lit); }
+
+.waka-bl-solo-acts {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-10);
+  padding-top: var(--sp-8);
+}
+.waka-bl-note-btn, .waka-bl-pass-btn {
+  all: unset; box-sizing: border-box; min-height: var(--sp-44); padding: 0 var(--sp-14);
+  display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-pill);
+  cursor: pointer; font-size: var(--t-ui); white-space: nowrap;
+}
+.waka-bl-note-btn {
+  color: var(--ink-soft); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 16%, transparent);
+}
+.waka-bl-pass-btn { color: var(--muted); }
+.waka-bl-note-btn:disabled, .waka-bl-pass-btn:disabled { opacity: 0.4; cursor: default; }
+.waka-bl-note-btn:focus-visible, .waka-bl-pass-btn:focus-visible { color: var(--ink); text-shadow: var(--glow-lit); }
+@media (hover: hover) {
+  .waka-bl-note-btn:not(:disabled):hover, .waka-bl-pass-btn:not(:disabled):hover { color: var(--ink); }
+}
+
+.waka-bl-shelf {
+  margin: 0; padding: var(--sp-12) 0 var(--sp-32); list-style: none; display: grid; gap: var(--sp-12);
+}
+.waka-bl-shelf-card {
+  display: grid; gap: var(--sp-12); padding: var(--save-card-pad);
+  border-radius: var(--save-card-r); background: var(--save-card-fill);
+}
+.waka-bl-shelf-open {
+  all: unset; display: grid; gap: var(--sp-6); cursor: pointer; text-align: start;
+}
+.waka-bl-shelf-open:focus-visible { text-shadow: var(--glow-lit); }
+.waka-bl-shelf-cohort { color: var(--muted); font-size: var(--t-meta); }
+.waka-bl-shelf-body { color: var(--ink); font-size: var(--t-body); line-height: 1.5; white-space: pre-wrap; }
+.waka-bl-shelf-attr { color: var(--muted); font-size: var(--t-ui); }
+.waka-bl-shelf-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
+
+@media (hover: hover) {
+  .waka-bl-copy:hover, .waka-bl-mode-btn:hover, .waka-bl-add-line-btn:hover, .waka-bl-open-btn:hover {
+    color: var(--ink); text-shadow: var(--glow-quiet);
+  }
+  .waka-together-card:hover, .waka-together-now:hover { background: var(--save-card-fill-lit); }
+  .waka-bl-save-btn:hover:not(:disabled), .waka-bl-pager-btn:hover:not(:disabled) { background: var(--save-card-fill-lit); }
+}
+
+/* ═══ BROADCAST AUTHORING & ADMIN HUB (goal `broadcast-lists`) ════════════ */
+.waka-bc-root { display: grid; gap: var(--sp-16); }
+.waka-bc-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-8) var(--sp-16); }
+.waka-bc-list { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-12); }
+.waka-bc-card {
+  display: grid; gap: var(--sp-10); padding: var(--sp-16); border-radius: var(--save-card-r);
+  background: var(--save-card-fill);
+}
+.waka-bc-card-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-6) var(--sp-12); }
+.waka-bc-card-title { color: var(--ink); font-size: var(--t-lead); font-weight: 400; line-height: 1.35; }
+.waka-bc-status { color: var(--moon-warm); font-size: var(--t-meta); }
+.waka-bc-counts { margin: 0; color: var(--muted); font-size: var(--t-ui); }
+.waka-bc-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8) var(--sp-12); }
+.waka-bc-link-button {
+  box-sizing: border-box; min-height: var(--sp-44); padding: var(--ask-pad);
+  display: inline-flex; align-items: center; border-radius: var(--r-pill); box-shadow: var(--ask-ring);
+  color: var(--ink); font-size: var(--t-ui); line-height: 1.4; text-decoration: none;
+}
+.waka-bc-link-button:focus-visible { text-shadow: var(--glow-lit); }
+.waka-bc-editor {
+  display: grid; gap: var(--sp-14); padding: var(--sp-18) var(--sp-16); border-radius: var(--save-card-r);
+  background: var(--save-card-fill);
+}
+.waka-bc-editor > .field-input, .waka-bc-item-row > .field-input {
+  min-height: var(--sp-48); padding: 0 var(--sp-14); border: 0; border-radius: var(--list-group-r); background: var(--list-group-fill);
+}
+.waka-bc-paste { display: grid; gap: var(--sp-10); }
+.waka-bc-textarea {
+  box-sizing: border-box; width: 100%; margin: 0; padding: var(--sp-12) var(--sp-14);
+  border-radius: var(--list-group-r); border: 0;
+  background: var(--list-group-fill); color: var(--ink); font: inherit; font-size: var(--t-input); line-height: 1.5; resize: vertical;
+}
+.waka-bc-textarea:focus-visible { outline: none; box-shadow: 0 0 0 1px color-mix(in srgb, var(--moon-warm) 45%, transparent); }
+.waka-bc-preview { display: grid; gap: var(--sp-10); padding-top: var(--sp-6); }
+.waka-bc-preview-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-12); }
+.waka-bc-preview-list { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-8); }
+.waka-bc-preview-row {
+  display: grid; gap: var(--sp-4); padding: var(--sp-12) var(--sp-14); border-radius: var(--save-card-r);
+  background: var(--list-group-fill);
+}
+.waka-bc-preview-quote { margin: 0; color: var(--ink); font-size: var(--t-body); line-height: 1.5; white-space: pre-wrap; }
+.waka-bc-preview-meta { margin: 0; color: var(--muted); font-size: var(--t-meta); }
+.waka-bc-items { display: grid; gap: var(--sp-12); }
+.waka-bc-item-row {
+  display: grid; gap: var(--sp-8); padding: var(--sp-14); border-radius: var(--save-card-r);
+  background: var(--list-group-fill);
+}
+.waka-bc-item-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
+.waka-bc-item-bar > .field-input {
+  min-height: var(--sp-44); padding: 0 var(--sp-12); border: 0; border-radius: var(--r-pill); background: var(--save-card-fill);
+}
+.waka-bc-confirm, .waka-bc-conflict {
+  display: grid; gap: var(--sp-10); padding: var(--sp-14); border-radius: var(--save-card-r);
+  background: color-mix(in srgb, var(--moon-warm) 10%, var(--list-group-fill));
+}
+.waka-bc-savers-wrap { display: grid; gap: var(--sp-8); justify-items: start; }
+.waka-bc-savers {
+  width: 100%; display: grid; gap: var(--sp-6); padding-top: var(--sp-8);
+  border-top: 1px solid var(--line);
+}
+.waka-bc-saver-head {
+  display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-12);
+  color: var(--muted); font-size: var(--t-meta);
+}
+.waka-bc-savers-list { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-6); }
+.waka-bc-saver-row {
+  display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-12);
+  color: var(--ink-soft); font-size: var(--t-ui);
+}
+.waka-bc-saver-count { flex: none; white-space: nowrap; color: var(--muted); font-size: var(--t-meta); }
+.waka-bc-error { margin: 0; color: var(--moon-warm); font-size: var(--t-ui); line-height: 1.45; }
 }
 
 @layer chrome {

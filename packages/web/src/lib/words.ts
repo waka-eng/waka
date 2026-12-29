@@ -294,6 +294,16 @@ export function dayIn(ms: number, timeZone: string, locale: WordsLocale = "en-US
   return new Intl.DateTimeFormat(locale, { weekday: "long", timeZone }).format(new Date(ms));
 }
 
+/** The full day heading for a talk on the cohort's clock: "Tuesday, December 29", "12월 29일 화요일". */
+export function dateIn(ms: number, timeZone: string, locale: WordsLocale = "en-US"): string {
+  return new Intl.DateTimeFormat(locale, {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    timeZone,
+  }).format(new Date(ms));
+}
+
 /** A moment as a `datetime-local` field shows it, read on the cohort's clock:
     `2027-01-24T10:00` (the organizer's console, task G1). */
 export function wallTimeIn(ms: number, timeZone: string): string {

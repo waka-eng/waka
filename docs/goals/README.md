@@ -59,6 +59,7 @@ Shipped, and kept for the measurements.
 
 | Goal | Status |
 | --- | --- |
+| [`broadcast-lists.md`](broadcast-lists.md) | Done 2026-12-29 on `feat/broadcast-lists` (PR targeting `dev`) — shared lists for everyone (`/admin`, `WAKA_ADMIN_HUB=1`) and cohorts (`/cohort-console`), multi-cohort `Together / 함께` reading UX (`/together`, `/together/c/:groupId`, `/lists/:id`), private-first `POST /api/inspirations` saving with deterministic key parity, `account_activity_days`, and `cohort-notice.ts` v2 (founder review pending). Typecheck, `db:check`, API 421/421 (5127 tests), web 384/384 (3396 tests), admin 6/6, web build, `e2e:saves-wait` (6/6), and `e2e:week` (7/7) passed. |
 | [`native-accounts.md`](native-accounts.md) | Done 2026-10-07 in owner-approved simulator scope — both account/lifecycle journeys and owner-confirmed live Android Google login; PRs 359/360 deployed with migration and green CI. Registered signing, verified device links and iOS live-provider follow-up remain explicit limitations. |
 | [`capacitor-foundation.md`](capacitor-foundation.md) | Done 2026-10-07 — M1 shared/native builds and simulator storage/callback/font/API checks accepted; Android network denial and iOS controlled failure/retry verified. Native accounts, full parity and stores remain M2–M6. |
 | [`responsiveness-reliability.md`](responsiveness-reliability.md) | Implementation complete 2026-10-06 — Review Next 28→20 statements, chat polling 7→4; bounded transient retry signaling and hold cleanup verified locally. Dev delivery approved; cloud timings remain unmeasured. |
