@@ -6812,6 +6812,29 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
   .jar[data-picture] :is(.waka-corners, .jar-topbar, .jar-personal-shortcuts, .jar-char-lines), .waka-picture-act { transition: none; }
   .waka-picture-around, .waka-picture-bar { animation: none; }
 }
+/* ═══ THE PICTURE WITH THEIR WORDS IN IT (founder, 2026-12-29; `PhrasePicture`) ═══
+   The way to it stands over the bar: an outline on the night, as any ask is. */
+.waka-dress-ask, .waka-phrases-acts > button {
+  appearance: none; box-sizing: border-box; min-height: var(--sp-44); margin: 0; padding: var(--ask-pad); border: 0; border-radius: var(--r-pill);
+  background: none; box-shadow: var(--ask-ring); color: var(--ink); font-family: var(--waka-face); font-size: var(--t-ui); line-height: 1.3; cursor: pointer;
+}
+.waka-dress-ask { position: absolute; left: 50%; bottom: calc(100% + var(--sp-16)); width: max-content; max-width: 100%; transform: translateX(-50%); background: color-mix(in srgb, var(--bg) 55%, transparent); }
+.waka-phrases {
+  position: absolute; inset: 0; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: var(--sp-12);
+  padding: calc(env(safe-area-inset-top) + var(--sp-16)) var(--sp-16) calc(var(--bar-bottom) + var(--bar-height) + var(--sp-16));
+  background: var(--bg);
+}
+.waka-phrases-stage { flex: 1; min-height: 0; width: 100%; container-type: size; display: grid; place-items: center; }
+.waka-phrases-sheet { position: relative; width: min(100cqw, 100cqh * var(--phrases-ratio)); aspect-ratio: var(--phrases-ratio); border-radius: var(--save-card-r); overflow: hidden; }
+.waka-phrases-sheet > canvas { display: block; width: 100%; height: 100%; }
+.waka-phrases-one { appearance: none; position: absolute; margin: 0; padding: 0; border: 0; background: none; border-radius: var(--save-card-r); cursor: grab; touch-action: none; }
+.waka-phrases-one:active { cursor: grabbing; }
+button.waka-phrases-one[aria-pressed="true"], button.waka-phrases-one:focus-visible { outline: none; box-shadow: var(--ask-ring); }
+.waka-phrases-hint { flex: none; margin: 0; color: var(--muted); font-family: var(--waka-face); font-size: var(--t-ui); line-height: 1.4; text-align: center; transition: opacity var(--dur-slow) var(--ease-settle); }
+.waka-phrases-hint[data-done] { opacity: 0; }
+.waka-phrases[aria-busy="true"] > .waka-phrases-hint { opacity: 0; }
+.waka-phrases-acts { flex: none; display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-8); min-height: var(--sp-44); }
+@media (prefers-reduced-motion: reduce) { .waka-phrases-hint { transition: none; } }
 /* The pill's answer to a tap on the creature: its edge lights twice and
    settles. Light only, never a fill, so the buttons stay unfilled. */
 .waka-home-bar-beckon {
