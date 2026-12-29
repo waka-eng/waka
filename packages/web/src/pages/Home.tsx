@@ -165,6 +165,7 @@ import { uploadInspirationMedia } from '../lib/inspiration-media-upload';
 import { restoreInspirationDraft, settleInspirationDraft } from '../lib/authored-save-drafts';
 import { AuthoredSaveNotice, saveRetries } from '../components/AuthoredSaveNotice';
 import { LiveWord } from '../components/LiveWord';
+import { BubbleHeard } from '../components/BubbleHeard';
 import { acceptsReadingSnapshot } from "../lib/reading-snapshot";
 import { DAY_MS } from "../lib/num";
 import { onViewportSettle, renderScale } from "../canvas/scale";
@@ -9647,7 +9648,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       <div ref={measured.atmos} className="jar-atmos" aria-hidden="true" />
 
       {phase === "ready" ? (
-        <div ref={measured.hq} className="jar-hq" {...(backgroundHidden ? { inert: '', 'aria-hidden': true } : {})}>
+        <div ref={measured.hq} className="jar-hq" role="main" {...(backgroundHidden ? { inert: '', 'aria-hidden': true } : {})}>
           {/* ---- ONE COLUMN PER WALL (v10) ----
               Agents to the left, you at the origin, rooms to the right. A
               column is dark until the traveler has arrived with complete data
@@ -11550,7 +11551,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                           : notQuite.phase === 'heard' ? <ReadingBubbleText key="heard" text={notQuite.closer!} old={notQuite.old} locale={locale} />
                           : <>
                             <span className="waka-reading-old">{notQuite.old}</span>
-                            <span className="jar-char-bubble-reading" role="status"><BreathWords text={say(notQuite.phase === 'slow' ? 'worldReadingRethinkSlow' : 'worldReadingRethinking')} /></span>
+                            <span className="jar-char-bubble-reading"><BreathWords text={say(notQuite.phase === 'slow' ? 'worldReadingRethinkSlow' : 'worldReadingRethinking')} /></span>
                           </>
                       ) : lead && !standingAsAgent ? (
                         <>
@@ -11560,7 +11561,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                               a question is never first (`home-lines`). What it was
                               written from, the next question, Not quite, Edit and
                               Share are its page's (`entryLine`). */}
-                          <span className="jar-char-bubble-of">{say('worldTopOfMind')}</span>
+                          <span className="jar-char-bubble-of" role="heading" aria-level={1}>{say('worldTopOfMind')}</span>
                           <ReadingBubbleText key={atWall.kind === 'agent' ? atWall.id : 'human'} text={lead.body} old={lead.old} locale={locale}
                             row={lead.from === 'principle' ? leadPage ? pageRow(leadPage) : undefined : entryRow(lead)} page={leadPage ? pageRow(leadPage) : undefined} onWhole={leadPage ? () => openLine(leadPage) : undefined} />
                         </>
@@ -11622,7 +11623,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                           /* Drawn, not printed (founder, 2026-12-22, "Reading
                              them now…" among the "broken / ugly"): the same
                              three lights the creature thinks in after a save. */
-                          <span className="jar-char-bubble-reading jar-char-bubble-thinking" role="status">
+                          <span className="jar-char-bubble-reading jar-char-bubble-thinking">
                             <span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span>
                             <span className="sr-only">{say(importRun === 'bringing' ? 'worldImportBringing' : 'worldImportReading')}</span></span>
                         ) : hunch && !standingAsAgent ? (
@@ -11632,7 +11633,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                             ? <><span className="jar-char-bubble-of">{say('worldHunchEarlyGuess')}</span><span className="jar-char-bubble-reading">{hunchStep.old}</span></>
                             : hunchStep?.phase === 'thinking' ? <>
                               <span className="waka-reading-old">{hunchStep.old}</span>
-                              <span className="jar-char-bubble-reading" role="status"><BreathWords text={say('worldReadingRethinking')} /></span>
+                              <span className="jar-char-bubble-reading"><BreathWords text={say('worldReadingRethinking')} /></span>
                             </> : <>
                                 {/* ═══ AN EARLY GUESS (founder, 2026-12-26) ═══
                                     Before there is a top of mind, home says
@@ -11708,7 +11709,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           {!(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && companionPrompt === 'refused' && refused ? (
             <div className="jar-char-bubble" data-refused data-jar-chrome="1" data-jar-interactive="1">
               <span className="jar-char-bubble-body">
-                <span className="jar-char-bubble-reading" role="status"><BreathWords text={say('worldSaveRefused')} /></span>
+                <span className="jar-char-bubble-reading"><BreathWords text={say('worldSaveRefused')} /></span>
                 <span className="jar-char-bubble-acts">
                   <button type="button" className="jar-char-bubble-act" onClick={() => void openRefused(refused)}>{say('worldSaveRefusedOpen')}</button>
                 </span>
@@ -11718,7 +11719,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           {!(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && companionPrompt === 'principles' ? (
             <div className="jar-char-bubble" data-invites="star" data-jar-chrome="1" data-jar-interactive="1">
               <span className="jar-char-bubble-body">
-                <span className="jar-char-bubble-reading" role="status"><BreathWords text={ownPrinciple} /></span>
+                <span className="jar-char-bubble-reading"><BreathWords text={ownPrinciple} /></span>
                 {todaysPrinciple ? <BubbleFoot row={pageRow(principleLine(todaysPrinciple))!} /> : null}
               </span>
             </div>
@@ -11749,7 +11750,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
             <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
               <span className="jar-char-bubble-body">
                 {offeredShare.text || offeredShare.pictures.length ? <>
-                <span className="jar-char-bubble-reading" role="status"><BreathWords text={say(savedCount === 0 ? 'worldShareArrivedFirst' : 'worldShareArrived')} /></span>
+                <span className="jar-char-bubble-reading"><BreathWords text={say(savedCount === 0 ? 'worldShareArrivedFirst' : 'worldShareArrived')} /></span>
                 <SharedPictures pictures={offeredShare.pictures} locale={locale} />
                 {offeredShare.preview ? <span className="jar-char-bubble-of waka-share-said">“{offeredShare.preview}”</span> : null}
                 {offeredShare.site ? <span className="jar-char-bubble-of waka-share-site">{offeredShare.site}</span> : null}
@@ -11762,7 +11763,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 </span>
                 </> : <>
                 {/* NOTHING OF IT COULD BE TAKEN: why, and the photo button. */}
-                <span className="jar-char-bubble-reading" role="status"><BreathWords text={say(offeredShare.trouble ?? 'worldShareMissed')} /></span>
+                <span className="jar-char-bubble-reading"><BreathWords text={say(offeredShare.trouble ?? 'worldShareMissed')} /></span>
                 <span className="jar-char-bubble-acts">
                   <button type="button" className="jar-char-bubble-act" onClick={() => sharePickRef.current?.click()}>{say('worldAddPhoto')}</button>
                   <button type="button" className="jar-char-bubble-act" onClick={() => setOfferedShare(null)}>{say('worldNotNow')}</button>
@@ -11819,7 +11820,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                       own sentence handed back to them is an echo, not a
                       reply, so it is gone everywhere, not only for text. When
                       no line comes, "Saved" stands alone with its chat. */}
-                  <span className="jar-char-bubble-reading waka-kept-doing" role="status">{keptLooking}</span>
+                  <span className="jar-char-bubble-reading waka-kept-doing">{keptLooking}</span>
                   {/* WHAT THE WAIT IS FOR, SAID (founder, 2026-12-28: "이 과정이 대체
                       뭘 위한 과정인지가 너무 뭐가 없어서 좀 별로"). The reason was for a
                       screen reader only, since a second, greyer line under
@@ -11828,7 +11829,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                       where the answer's row will, so nothing moves. */}
                   <span className="jar-char-bubble-thinking waka-kept-lights" aria-hidden="true"><span className="chat-thinking-dots"><i/><i/><i/></span></span>
                 </> : <>
-                <span className="jar-char-bubble-reading" role="status">{
+                <span className="jar-char-bubble-reading">{
                   /* A SAVE OPENS A CONVERSATION, IT DOES NOT END ONE. Founder
                      meeting, 2026-11-20: "after you save something it should
                      prompt the user to chat more about it, not save it, end."
@@ -13378,6 +13379,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
       {/* THE DAY ONE ASK'S TWO PICKERS, mounted with the page rather than
           the bubble (see `importPhotosRef`). */}
       {storageScope ? <ImportPickers photos={importPhotosRef} files={importFilesRef} onPick={startImport} /> : null}
+      {/* Every line the bubble says, said aloud as it changes; it stands for good. */}
+      <BubbleHeard within={measured.hq} here={phase === 'ready' && !backgroundHidden} />
       {phase==='ready'?<Menu locale={locale} items={[]} current={menu.current}
         /* THE DOOR TO THE COHORT'S WEEK (2026-12-28): one word in the corner
            home keeps empty, across from the cog, and only for a member. A

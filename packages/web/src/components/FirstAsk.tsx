@@ -39,7 +39,7 @@ export function FirstAsk({ locale, photos, onWrite }: {
     return () => input.removeEventListener('cancel', closed);
   }, [photos]);
   return <>
-    <span className="jar-char-bubble-reading" role="status"><BreathWords key={closedEmpty ? 'heard' : 'ask'} text={t(locale, closedEmpty ? 'worldFirstHeard' : 'worldEmptyAsk')} /></span>
+    <span className="jar-char-bubble-reading"><BreathWords key={closedEmpty ? 'heard' : 'ask'} text={t(locale, closedEmpty ? 'worldFirstHeard' : 'worldEmptyAsk')} /></span>
     <span className="jar-char-bubble-acts">
       <button type="button" className="jar-char-bubble-act" onClick={() => closedEmpty ? onWrite() : photos.current?.click()}>
         {t(locale, closedEmpty ? 'worldFirstHeardWrite' : 'worldFirstLastScreenshot')}

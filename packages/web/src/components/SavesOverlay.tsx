@@ -90,6 +90,7 @@ import { besideAddress, inspirationPreview, shownPreview } from "../lib/inspirat
 import { readNoteEdit, writeNoteEdit, clearNoteEdit, bothEdits, editMayStillGo, editedNoteGone, saveEditAsNew, sendNoteEditLater } from "../lib/note-edit-drafts";
 import type { ProfileStorageScope } from "../lib/profile-storage";
 import { finishInspirationDelete, readAfterInspirationDeletes, trackInspirationDelete } from '../lib/pending-inspiration-deletes';
+import { textLang } from "../lib/text-lang";
 import { wordsCanStand } from "../lib/note-words";
 import { useListFilters, useListScroll, type ListViewState } from '../lib/list-view-state';
 import { useArchiveSearch } from '../lib/use-archive-search';
@@ -1687,7 +1688,7 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
                      falls back to the preview below. */
                   : !loaded && !stored?.failed ? <p className="waka-note-loading" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i /><i /><i /></span><span className="sr-only">{say("worldInspirationsLoad")}</span></p>
                   : <textarea ref={page}
-                  className="jar-panel-text waka-note-page" dir="auto"
+                  className="jar-panel-text waka-note-page" dir="auto" lang={textLang(pageWords)}
                   /* UNTIL THE FULL TEXT ARRIVES the list's preview stands in,
                      read-only, so the page does not open blank — and nothing
                      typed can land in it, because there is no draft yet. */
@@ -1702,7 +1703,8 @@ export function SavesOverlay({ cohort, canReview, onRelevanceChanged, onArchiveC
                      there and could be written on, and nothing showed it. */
                   placeholder={!loaded ? undefined : open.attachments.length === 0 ? say("worldNoteNeedsSomething") : openPictures.length ? say("worldComposeLeadPlaceholder") : undefined}
                   aria-busy={!loaded && !stored?.failed}
-                  aria-label={say("worldCaptureInspiration")}
+                  /* what it holds, not the act of saving another (2026-12-29) */
+                  aria-label={say("worldWordsOfThisInspiration")}
                   /* Never written from the resting words: they are not the whole text. */
                   onChange={(event) => { if (resting) setWriting(open.id); else editOpenNote(event.target.value); }}
                 />}

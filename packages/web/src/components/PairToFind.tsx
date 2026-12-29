@@ -85,7 +85,7 @@ export function PairToFind({ game, onPick, onAway, locale, makeWay, onTogether }
   return <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
     <span ref={bubble} className="jar-char-bubble-body">
       {met ? null : <OwnSave save={own} locale={locale} leaving={leaving !== null} />}
-      <span id={question} className="jar-char-bubble-reading waka-pair-says" role="status" data-leaving={leaving ? '' : undefined}>
+      <span id={question} className="jar-char-bubble-reading waka-pair-says" data-leaving={leaving ? '' : undefined}>
         {met ? <><span key="said">{t(locale, picked === joined.id ? 'pairSame' : 'pairMine')} </span><span key="why" lang={textLang(pair.pair.why)}>{pair.pair.why}</span></> : <BreathWords text={t(locale, 'pairAsk')} />}
       </span>
       {met ? <BubbleFoot row={{ label: t(locale, 'worldLineTogether'), run: onTogether }} />

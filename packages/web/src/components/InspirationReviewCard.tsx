@@ -86,7 +86,7 @@ export function InspirationReviewCard({item:initial,profileId,locale,later,befor
     onOpen={changed?undefined:()=>setReading(true)}>
     <OwnSave save={{words:words||label||'',photoId:photo}} locale={locale} onOpen={changed?undefined:()=>setReading(true)}/>
     {label&&words&&label!==words?<span className="jar-char-bubble-of jar-pick-source">{label}</span>:null}
-    <span className="jar-char-bubble-reading" role="status">{ask}</span>
+    <span className="jar-char-bubble-reading">{ask}</span>
     {changed?<button type="button" className="waka-inspiration-review-action" disabled={busy} onClick={()=>{
       setBusy(true);void readInspirationRelevance(item.id,profileId).then(fresh=>{if(!alive.current)return;setItem(fresh);setChanged(false);setFailed(false);intent.current=null;}).catch(()=>{if(alive.current)setFailed(true);}).finally(()=>{if(alive.current)setBusy(false);});
     }}>{say('worldInspirationReviewReload')}</button>:null}

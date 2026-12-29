@@ -34,6 +34,7 @@
  * canvas (`helpers/canvas-stub`) — the world outside the page. The page, its
  * timers and the save pipeline are the shipped ones.
  */
+import { heardFrom } from '../src/components/BubbleHeard';
 import { act } from 'react';
 import { useLocation } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
@@ -626,7 +627,10 @@ it('says what it is looking for over three lights while it goes through earlier 
   expect(said()).toBe('Saved.\nLet me see what it connects to.');
   /* one sentence in one voice, heard as it is read; never a second, greyer line (2026-12-22, "so ugly") */
   expect(world.container.querySelectorAll('.jar-char-bubble .jar-char-bubble-body > *')).toHaveLength(2);
-  expect(world.container.querySelector('.jar-char-bubble-reading')?.getAttribute('role')).toBe('status');
+  /* 2026-12-29: heard through the one region that stands before the words do (`BubbleHeard`), not one born holding them */
+  expect(world.container.querySelector('[data-heard][role="status"]')).not.toBeNull();
+  expect(heardFrom(world.container)).toBe('Saved. Let me see what it connects to.');
+  expect(world.container.querySelector('.jar-char-bubble [role="status"]'), 'said twice').toBeNull();
   expect(world.container.querySelectorAll('.jar-char-bubble-thinking .chat-thinking-dots i')).toHaveLength(3);
   expect(world.container.querySelector('.jar-char-bubble-thinking')?.getAttribute('aria-hidden')).toBe('true');
   bare();

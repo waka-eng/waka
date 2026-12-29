@@ -1,4 +1,5 @@
 import {Fragment,memo,type ReactNode} from 'react';
+import {textLang} from '../lib/text-lang';
 
 /** Small safe formatting surface: prose, lists, bold and inline code. All
  * source remains React text; model HTML, URLs and scripts are never executed. */
@@ -14,5 +15,5 @@ export const ConversationText=memo(function ConversationText({text}:{text:string
     if(match){flushText();const next=!match[1];if(list.length&&next!==ordered)flushList();ordered=next;list.push(match[2]);}
     else{flushList();if(!line.trim())flushText();else lines.push(line);}
   }
-  flushText();flushList();return <div className="chat-message-text">{blocks}</div>;
+  flushText();flushList();return <div className="chat-message-text" lang={textLang(text)}>{blocks}</div>;
 });

@@ -352,6 +352,7 @@
  * page exception, so the unlayered count does not grow.
  */
 .jar [tabindex="-1"]:focus-visible,
+.jar [data-focus-quiet]:focus-visible,
 .jar .jar-share-inline:focus-visible {
   filter: none;
 }

@@ -9,7 +9,7 @@ import { BreathWords } from './BreathWords';
 
 export function HomeScreenOffer({ way, locale, onHow }: { way: NonNullable<HomeScreenWay>; locale: SupportedLocale; onHow: () => void }): JSX.Element {
   return <>
-    <span className="jar-char-bubble-reading" role="status"><BreathWords text={t(locale, way === 'ask' ? 'homeScreenGivesShare' : 'homeScreenGives')} /></span>
+    <span className="jar-char-bubble-reading"><BreathWords text={t(locale, way === 'ask' ? 'homeScreenGivesShare' : 'homeScreenGives')} /></span>
     <span className="jar-char-bubble-acts">
       <button type="button" className="jar-char-bubble-act" data-home-screen="yes"
         onClick={() => { if (way === 'ask') { void askThePhone(); return; } answerHomeScreen(); onHow(); }}>{t(locale, way === 'ask' ? 'homeScreenPut' : 'homeScreenHow')}</button>
