@@ -845,6 +845,9 @@ export default $config({
         // the API URL — never any secret — so the SPA can talk to the
         // Function URL without hard-coding a value.
         VITE_API_URL: publicDomain ? "" : api.url,
+        // The page that tries the film on a phone: on dev only. Said as "0" and not left out, because
+        // the build also sees the workflow's own variables, and what is said here wins over them.
+        VITE_FILM_TRY: isDevelopmentDomain ? "1" : "0",
         // Public project token only. Disabled until both approved settings exist.
         ...($app.stage === "production" ? {
           VITE_POSTHOG_PROJECT_TOKEN: process.env.VITE_POSTHOG_PROJECT_TOKEN ?? "",
