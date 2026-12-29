@@ -18,8 +18,9 @@
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): through `helpers/render-home`,
  * `lib/data` (three saves, one reading), `lib/api` (`correctSaveReaction`, the one
- * write of that answer; `fetchSaveReaction`, where the line it answers is read again; `fetchPairToFind`, the
- * server's answer, and the verbs a mounted world asks for on boot),
+ * write of that answer; `fetchSaveReaction`, where the line it answers is read again; `fetchPairToFind` and `fetchBeside`, the
+ * server's answers, and the verbs a mounted world asks for on boot),
+ * `lib/api/top-of-mind` (`fetchPastThoughts`: none, but where a test gives some),
  * `lib/auth-context` (a signed-in owner), `components/ConversationPanel`
  * (a stand-in recording what home hands the chat), and `helpers/canvas-stub`
  * (the canvas and the viewport) and the clock; `lib/motion`'s
@@ -35,8 +36,9 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { apiMockFrom, dataMockFrom, mountWorld, VIEWER_ID, type MountedWorld } from './helpers/render-home';
 import * as motion from '../src/lib/motion';
-import { correctSaveReaction, fetchPairToFind, fetchSaveReaction, fetchUnsaidReaction, type PairToFind } from '../src/lib/api';
+import { correctSaveReaction, fetchBeside, fetchPairToFind, fetchSaveReaction, fetchUnsaidReaction, type PairToFind } from '../src/lib/api';
 import { dayKey } from '../src/lib/archive-days';
+import { fetchPastThoughts } from '../src/lib/api/top-of-mind';
 import en from '../src/lib/i18n/messages/en-US.json';
 import ko from '../src/lib/i18n/messages/ko-KR.json';
 import * as pairCard from '../src/lib/pair-card';
@@ -51,9 +53,10 @@ vi.mock('../src/lib/data', async original => ({
     id: 'entry', type: 'tension', body: 'What WAKA says first.', belief: null, prompt: null, locked: false, pinned: false, dismissed: false, sortOrder: 0, citedSignals: [], createdMs: Date.now(), asks: [] }] }),
 }));
 vi.mock('../src/lib/api', async original => ({
-  ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS), fetchPairToFind: vi.fn(), fetchUnsaidReaction: vi.fn(async () => null), correctSaveReaction: vi.fn(async () => undefined),
+  ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS), fetchPairToFind: vi.fn(), fetchBeside: vi.fn(async () => ({ own: null, beside: [] })), fetchUnsaidReaction: vi.fn(async () => null), correctSaveReaction: vi.fn(async () => undefined),
   fetchSaveReaction: vi.fn(async () => ({ phase: 'none' })),
 }));
+vi.mock('../src/lib/api/top-of-mind', async original => ({ ...await original<typeof import('../src/lib/api/top-of-mind')>(), fetchPastThoughts: vi.fn(async () => ({ thoughts: [], next: null })) }));
 vi.mock('../src/components/ConversationPanel', () => ({ ConversationPanel: (props: Record<string, unknown>) => { CHAT.opener = props; return null; } }));
 vi.mock('../src/lib/auth-context', async original => {
   const session = { status: 'authenticated', account: { id: 'account-1', email: 'you@example.test' },
@@ -288,6 +291,55 @@ it('lets them ask a friend about the two once they are found, whichever they pic
     expect(page()).toBeNull();
     expect(says(), 'it did not come back to where it was').toBe(`${en.pairMine} ${WHY}`);
   } finally { card.mockRestore(); }
+});
+
+/* "다른 메모 옆에 놓기" (founder, 2026-12-29). */
+it('puts another of theirs beside this one, each a page of its own, and Back goes through them one at a time to home', async () => {
+  const other = (n: number, why: string, asks: string[] | null) => ({ id: id(n), why, asks, save: { id: id(n), words: `Another evening ${n}`, photoId: null, savedAt: '2026-12-01T09:00:00Z' } });
+  vi.mocked(fetchBeside).mockResolvedValue({ own: { words: OWN }, beside: [
+    { id: PAIR.own.id, why: WHY, asks: [ASK], save: PAIR.pair.save }, other(41, 'Both keep one lamp on.', null), other(42, 'Neither is asleep yet.', ['Who else is up?'])] });
+  await open(); await press(id(2)); await openPage();
+  const labels = () => [...page()!.querySelectorAll('.waka-line-asks button')].map(one => one.textContent), said = () => page()!.querySelector('.waka-line-said')!.textContent;
+  const go = async (query: string) => { await act(async () => { page()!.querySelector<HTMLButtonElement>(query)!.click(); }); await settle(); await act(async () => { await vi.advanceTimersByTimeAsync(480); }); };
+  const theirs = () => [...page()!.querySelectorAll<HTMLElement>('.waka-line-froms [data-ground-save]')].map(node => node.dataset.groundSave);
+  expect(vi.mocked(fetchBeside).mock.calls[0]![0]).toBe(PAIR.own.id);
+  expect(labels()).toEqual([en.worldLineBeside, en.pairAskFriend]);
+  await go('[data-beside]');
+  expect([said(), theirs(), labels()]).toEqual(['Both keep one lamp on.', [id(41), PAIR.own.id], [en.worldLineBeside, en.pairAskFriend]]);
+  await go('[data-beside]');
+  expect([said(), theirs(), labels()], 'with no other left the question is the row').toEqual(['Neither is asleep yet.', [id(42), PAIR.own.id], ['Who else is up?', en.pairAskFriend]]);
+  await go('.waka-back'); expect(said()).toBe('Both keep one lamp on.');
+  await go('.waka-back'); expect([said(), labels()[0]]).toEqual([WHY, en.worldLineBeside]);
+  await act(async () => { page()!.querySelector<HTMLButtonElement>('.waka-back')!.click(); }); await settle();
+  expect(page()).toBeNull();
+});
+
+it('a line, what was thought before it, then two beside each other: each "<" is one step, and no page has two rows', async () => {
+  const thought = (id: string, text: string, at: string, live = false) => ({ id, text, at, live, follows: false, movedBy: [], groundSaves: [] });
+  vi.mocked(fetchPastThoughts).mockResolvedValue({ thoughts: [thought('entry', 'What WAKA says first.', '2026-12-20T00:00:00Z', true), thought('old', 'What was thought before.', '2026-12-01T00:00:00Z')], next: null } as never);
+  vi.mocked(fetchBeside).mockResolvedValue({ own: { words: OWN }, beside: [
+    { id: id(41), why: 'Both keep one lamp on.', asks: null, save: { id: id(41), words: 'Another evening', photoId: null, savedAt: '2026-12-01T09:00:00Z' } }] } as never);
+  world = await mountWorld(FACTS); await settle();
+  const seen: string[] = [];
+  const where = () => { const at = page(); if (at) seen.push(String(at.querySelectorAll('.waka-line-ask').length)); return !at ? 'home' : at.dataset.wayOut === 'past' ? 'past' : at.querySelector('.waka-line-said')!.textContent; };
+  const go = async (query: string) => { await act(async () => { page()!.querySelector<HTMLElement>(query)!.click(); }); await settle(); await act(async () => { await vi.advanceTimersByTimeAsync(480); }); return where(); };
+  const aside = () => page()!.querySelector('.waka-line-aside')?.textContent;
+  await openPage(); expect(where()).toBe('What WAKA says first.');
+  expect(await go('.waka-line-aside')).toBe('past');
+  expect(await go('[data-thought="old"]')).toBe('What was thought before.');
+  expect(aside(), 'a door back into the page they came from').toBeUndefined();
+  expect(await go('.waka-back')).toBe('past');
+  expect(await go('[data-thought="entry"]')).toBe('What WAKA says first.');
+  expect(aside()).toBeUndefined();
+  expect(await go('.waka-back')).toBe('past');
+  expect(await go('.waka-back')).toBe('What WAKA says first.');
+  expect(aside(), 'the way to what was before went once it had been used').toBe(en.pastOpens);
+  expect(await go('.waka-back')).toBe('home');
+  await toDot(-1); await press(id(2)); await openPage(); expect(where()).toBe(WHY);
+  expect(await go('[data-beside]')).toBe('Both keep one lamp on.');
+  expect(await go('.waka-back')).toBe(WHY);
+  expect(await go('.waka-back')).toBe('home');
+  expect(seen.every(rows => Number(rows) <= 1), seen.join()).toBe(true);
 });
 
 it('puts the joined one on a side of its own: the same each time, and either', () => {
