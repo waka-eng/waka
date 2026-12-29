@@ -20,7 +20,7 @@ export const CONVERSATION_LIMITS={conversations:100,messages:200,inputCharacters
 export const CONVERSATION_REFERENCE_BATCH_LIMITS={principle:10,top_of_mind_entry:5,inspiration:6} as const;
 export const conversationRepliesEnabled=()=>process.env.WAKA_CONVERSATION_REPLIES==='1';
 export const conversationCapabilities=()=>({generationEnabled:conversationRepliesEnabled(),limits:{...CONVERSATION_LIMITS,modelCalls:conversationRepliesEnabled()?CONVERSATION_LIMITS.modelCalls:0}});
-type Reader=Pick<ReturnType<typeof getDb>,'select'>;
+type Reader=Pick<ReturnType<typeof getDb>,'select'|'execute'>;
 export const conversationHash=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export interface ConversationSource {kind:'principle'|'top_of_mind_entry'|'inspiration';id:string;text:string;/** What its card says of a save: `text` is written for the model (`savedAs`). */quoted?:string;/** The picture its card is, for a save with no words. */photoId?:string;hash:string;owner?:'person'|'agent';legacyHash?:string;/** A principle or a save by its words alone, for a chat that opens on it. */wordsHash?:string;revision?:string;recordedAt?:string;artifactVersion?:number;historical?:boolean;state?:string;rank?:number;locked?:boolean;supportCurrent?:boolean;truncated:boolean}
 /** The provider receives dated prose, not private record IDs or proof hashes. */

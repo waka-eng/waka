@@ -4560,6 +4560,16 @@ one other thing held, a thought about another inspiration, may not open home: th
 the founder ended ("the first one should always say top of mind"), and it was said the day it was
 written. **Look next** at a person's third day, if a second reading were written sooner.
 
+### Law 10, again: a no is read everywhere it was not said (2026-12-29)
+
+Founder's boundary: a refused pattern must not return as a line on home. Found by reading every
+path that writes one. After "조금 달라요" the
+early guess, the thought after a save and "Is this you?" were only TOLD what had been put right, and
+could write it again; a no to one kind of line was not known to the others. One list now
+(`said-no.ts`), asked before anything is written or shown, in code: the same sentence or nearly it is
+let go, for the next draft of the same call, what stood before, or nothing. Held by `stays-refused`,
+`person-answers` 13.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

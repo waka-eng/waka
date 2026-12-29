@@ -32,6 +32,7 @@ import { safeErrorDiagnostic } from '../lib/error-diagnostics.js';
 import { recordConsultation } from "../lib/consultations.js";
 import { and, asc, desc, eq, getTableColumns, sql } from "drizzle-orm";
 import { personalPrincipleReadable, personalPrincipleShown, personalPrincipleSupportCurrent, personalSignalReadable } from '../lib/personal-output.js';
+import { isRefused, saidNo } from '../lib/said-no.js';
 import { signalRefused } from '../lib/signal-refusal.js';
 import { contestOnConfirmation, isPrincipleProposed, principleProposed } from '../lib/principle-proposal.js';
 import { directFirstPrincipleCitationCurrent, directFirstPrincipleSourceMatches, isDirectFirstPrinciple, ownWords } from '../lib/first-principle-evidence.js';
@@ -218,7 +219,9 @@ export async function loadPrincipleViews(db: WakaDb, profileId: string, options:
     ) c),'[]'::jsonb)`,
   }).from(principles).innerJoin(profiles,eq(profiles.id,principles.profileId))
     .where(and(eq(principles.profileId,profileId),readable)).orderBy(asc(principles.rank));
-  return rows.map(row=>{
+  /* One still asked of them is not asked once they said no to it, or put it right, under another name. */
+  const no=rows.some(row=>row.proposed)?await saidNo(db,profileId):[];
+  return rows.filter(row=>!row.proposed||!isRefused(row.statement,no)).map(row=>{
     const changed=row.citations.some(c=>c.current!==true);
     /* What is lit, over every example this principle shows, each save once. */
     for(const c of row.citations)for(const x of c.examples)x.text=quotedText(x.text??'',x.title);
