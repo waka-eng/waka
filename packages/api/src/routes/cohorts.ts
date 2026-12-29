@@ -60,7 +60,7 @@ import {
 } from '../lib/cohorts.js';
 import { getDb } from '../lib/db.js';
 import { normalizeSupportedLocale } from '../lib/locales.js';
-import { humanSessionsOnly, requireAuth, type AuthEnv } from '../lib/middleware.js';
+import { humanSessionsOnly, onlyWhoPressed, requireAuth, type AuthEnv } from '../lib/middleware.js';
 
 const NOT_AVAILABLE = { error: 'Cohorts are not available' } as const;
 const NOT_FOUND = { error: 'Cohort not found' } as const;
@@ -130,15 +130,6 @@ async function whoElseShown(db: Parameters<typeof noteWhoElseShown>[0], input: P
 }
 
 /** Mounted at `/api/groups`. */
-/* A PRESS SENT LATER IS THE ONE WHO PRESSED IT'S (2026-12-29). The app keeps a
-   press it could not send and sends it by itself; another person can be signed
-   in by then, and taking out what is not theirs answered "done". */
-const onlyWhoPressed: MiddlewareHandler<AuthEnv> = async (c, next) => {
-  const as = c.req.query('as');
-  if (as && as !== c.get('session')?.profile.id) return c.json({ error: 'Pressed by somebody else', code: 'another_account' }, 409);
-  await next();
-};
-
 export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<AuthEnv> {
   const routes = new Hono<AuthEnv>();
   const getDatabase = deps.getDatabase ?? getDb;
