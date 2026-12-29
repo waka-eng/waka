@@ -544,13 +544,14 @@
 /* The keyboard's place on a mark that is already as bright as it goes: see
    `layers.css`, which is where the light itself is given. */
 .jar :is(button, a, [role="button"]):focus-visible,
-.waka-cohort-week :is(button, a, [role="button"]):focus-visible,
+:is(.waka-cohort-week, .waka-bring) :is(button, a, [role="button"]):focus-visible,
 .jar .waka-settings-picks:has(select:focus-visible) { --focus-halo: drop-shadow(0 0 3px var(--mat-warm)) drop-shadow(0 0 8px color-mix(in srgb, var(--mat-warm) 70%, transparent)); }
 /* Three small dots give a halo nothing to stand round: the light is behind them. */
 .jar .jar-note-actions-trigger:focus-visible { background: radial-gradient(circle, color-mix(in srgb, var(--mat-warm) 36%, transparent), transparent 68%) !important; }
-/* The week is a page of its own, outside `.jar` and its floor; and the language's
+/* The week, and what will come in, are pages of their own, outside `.jar` and
+   its floor; and the language's
    list is a clear field over its row, so it is the row that lights. */
-.waka-cohort-week :is(button, a, [role="button"]):focus-visible { filter: brightness(1.2) var(--focus-halo); }
+:is(.waka-cohort-week, .waka-bring) :is(button, a, [role="button"]):focus-visible { filter: brightness(1.2) var(--focus-halo); }
 /* only where there is a keyboard: a tapped list counts as focus-visible (MEASURED at 390, the row stayed lit) */
 @media (hover: hover) and (pointer: fine) { .jar .waka-settings-picks:has(select:focus-visible) { filter: brightness(1.2) var(--focus-halo); } }
 

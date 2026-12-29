@@ -33,7 +33,7 @@ import {
   type DeletedAttachment,
 } from "../db/index.js";
 import { getDb } from "../lib/db.js";
-import { sweepDeletedShelf } from "../lib/deleted-shelf.js";
+import { carriedWith, sweepDeletedShelf } from "../lib/deleted-shelf.js";
 import { reconcilePrinciplesAfterSignalLoss } from "../lib/principle-generation.js";
 import type { AuthEnv } from "../lib/middleware.js";
 import { liveLeadStandsOn } from "../lib/live-lead.js";
@@ -270,11 +270,12 @@ export function registerEditingRoutes(
       if (recoverable) {
         const [whole] = await tx.select().from(inspirations)
           .where(and(eq(inspirations.id, idCheck.data), eq(inspirations.profileId, target.profileId)));
-        const said = await tx.select({ question: reflections.question, answer: reflections.answer, skipped: reflections.skipped })
+        const said = await tx.select({ question: reflections.question, answer: reflections.answer, skipped: reflections.skipped, answeredAt: reflections.createdAt })
           .from(reflections).where(and(eq(reflections.inspirationId, idCheck.data), eq(reflections.profileId, target.profileId)))
           .orderBy(asc(reflections.createdAt), asc(reflections.id));
         await tx.insert(deletedInspirations).values({ id: idCheck.data, profileId: target.profileId, text: whole!.text, kind: whole!.kind,
-          category: whole!.category, source: whole!.source, visibility: whole!.visibility, reflections: said,
+          prompt: whole!.prompt, memoryExcludedAt: whole!.memoryExcludedAt, carried: await carriedWith(tx, whole!),
+          category: whole!.category, source: whole!.source, visibility: whole!.visibility, reflections: said.map((one) => ({ ...one, answeredAt: one.answeredAt.toISOString() })),
           personalRevision: lastRevision!.personalRevision, publicRevision: lastRevision!.publicRevision,
           attachments: JSON.parse(JSON.stringify(attachmentRows)) as DeletedAttachment[],
           hadPhoto: attachmentRows.length > 0, keptAt: whole!.createdAt, deletedAt: at });

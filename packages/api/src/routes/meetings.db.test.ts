@@ -22,11 +22,13 @@
  */
 import { Hono, type MiddlewareHandler } from 'hono';
 import { PgDialect } from 'drizzle-orm/pg-core';
+import postgres from 'postgres';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 import { COHORT_NOTICE_VERSION } from '../lib/cohort-notice.js';
 import { eraseAccount } from '../lib/account-erasure.js';
+import { countMeetings } from '../lib/meetings.js';
 import type { AuthEnv } from '../lib/middleware.js';
 import type { AuthenticatedSession } from '../lib/session.js';
 import { createCohortPlacementRoutes, createCohortRoutes } from './cohorts.js';
@@ -172,9 +174,9 @@ it('a round suggests the rare pairs to each other, by name, and nobody to a pers
   expect((await appFor(jimin).request(`/api/groups/${cohort.id}/meetings`, json({}))).status).toBe(404);
   const round = await appFor(organizer).request(`/api/groups/${cohort.id}/meetings`, json({}));
   expect(round.status).toBe(201);
-  const made = await round.json() as { suggested: number; totals: { suggested: number; answered: number; mutual: number; people: number } };
-  expect(made.suggested).toBe(2);
-  expect(made.totals).toEqual({ suggested: 2, answered: 0, mutual: 0, people: 4 });
+  /* two meetings of four people: the organizer is told there were some, and the page has no number that is about four faces */
+  expect(await round.json()).toEqual({ suggested: null, totals: { suggested: null, answered: null, mutual: null, people: null } });
+  expect(await countMeetings(t.db as never, cohort.id)).toMatchObject({ suggested: 2, answered: 0, mutual: 0, people: 4 });
   expect((await meetings(jimin, cohort.id)).map((m) => m.with.name)).toEqual(['Ben 벤']);
   expect((await meetings(ben, cohort.id)).map((m) => m.with.name)).toEqual(['지민 Jimin']);
   expect((await meetings(seoyeon, cohort.id)).map((m) => m.with.name)).toEqual(['Chloe 클로이']);
@@ -204,9 +206,9 @@ it('a not now, and a one-sided keep talking, look to the other person exactly li
   expect((await answer(jimin, cohort.id, meeting!.id, 'keep_talking')).status).toBe(200);
   expect(await (await get(`/api/groups/${cohort.id}/meetings`, ben)).text()).toBe(silence);
 
-  /* the organizer sees that the meeting was answered, never by whom or how */
-  const totals = await (await get(`/api/groups/${cohort.id}/meeting-totals`, organizer)).json();
-  expect(totals).toEqual({ suggested: 2, answered: 1, mutual: 0, people: 4 });
+  /* it is counted as answered; the organizer of a cohort this small is told no number (organizer-totals.db.test) */
+  expect(await countMeetings(t.db as never, cohort.id)).toMatchObject({ suggested: 2, answered: 1, mutual: 0, people: 4 });
+  expect(await (await get(`/api/groups/${cohort.id}/meeting-totals`, organizer)).json()).toEqual({ suggested: null, answered: null, mutual: null, people: null });
   expect((await get(`/api/groups/${cohort.id}/meeting-totals`, jimin)).status).toBe(404);
 
   /* Ben says not now to a one-sided yes: Jimin still sees only their own press */
@@ -218,7 +220,51 @@ it('a not now, and a one-sided keep talking, look to the other person exactly li
   expect((await answer(ben, cohort.id, meeting!.id, 'keep_talking')).status).toBe(200);
   expect((await meetings(jimin, cohort.id))[0]!.both).toBe(true);
   expect((await meetings(ben, cohort.id))[0]!.both).toBe(true);
-  expect(await (await get(`/api/groups/${cohort.id}/meeting-totals`, organizer)).json()).toEqual({ suggested: 2, answered: 1, mutual: 1, people: 4 });
+  expect(await countMeetings(t.db as never, cohort.id)).toMatchObject({ suggested: 2, answered: 1, mutual: 1, people: 4 });
+  expect(await (await get(`/api/groups/${cohort.id}/meeting-totals`, organizer)).json()).toEqual({ suggested: null, answered: null, mutual: null, people: null });
+});
+
+/* Review, 2026-12-29: a yes taken back after both had said it showed the
+   other one that it was taken back. Before that point an answer changes freely. */
+it('once both said keep talking it stands: a later not now is taken, changes nothing, and shows nobody anything', async () => {
+  const { organizer, cohort, people } = await six();
+  const [jimin, ben, seoyeon] = people as [Person, Person, Person];
+  await appFor(organizer).request(`/api/groups/${cohort.id}/meetings`, json({}));
+  const [meeting] = await meetings(jimin, cohort.id);
+  const text = async (who: Person) => (await get(`/api/groups/${cohort.id}/meetings`, who)).text();
+  await answer(jimin, cohort.id, meeting!.id, 'keep_talking');
+  await answer(ben, cohort.id, meeting!.id, 'keep_talking');
+  const [seen, own] = [await text(ben), await text(jimin)];
+  const late = await answer(jimin, cohort.id, meeting!.id, 'not_now');
+  /* landed, so a press kept on a phone is done with, and what comes back is what is true */
+  expect(late.status).toBe(200);
+  expect(await late.text()).toBe(own);
+  expect(await text(ben)).toBe(seen);
+  expect((await meetings(ben, cohort.id))[0]).toMatchObject({ mine: 'keep_talking', both: true });
+  /* somebody else's meeting is still a 404, not a quiet yes */
+  expect((await answer(seoyeon, cohort.id, meeting!.id, 'not_now')).status).toBe(404);
+});
+
+it('a not now pressed while the other one\'s yes is being written waits for it, and is then too late', async () => {
+  const { organizer, cohort, people } = await six();
+  const [jimin, ben] = people as [Person, Person];
+  await appFor(organizer).request(`/api/groups/${cohort.id}/meetings`, json({}));
+  const [meeting] = await meetings(jimin, cohort.id);
+  await answer(jimin, cohort.id, meeting!.id, 'keep_talking');
+  const url = new URL(process.env.DB_CONNECTION_URL!);
+  url.searchParams.set('options', `-c search_path=${t.schemaName}`);
+  const elsewhere = postgres(url.toString(), { max: 1, prepare: false, onnotice: () => {} });
+  try {
+    let late: Promise<Response> | undefined;
+    await elsewhere.begin(async (sql) => {
+      await sql`SELECT 1 FROM cohort_meetings WHERE id = ${meeting!.id} FOR UPDATE`;
+      late = Promise.resolve(answer(jimin, cohort.id, meeting!.id, 'not_now'));
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await sql`INSERT INTO cohort_meeting_answers (meeting_id, group_id, profile_id, answer) VALUES (${meeting!.id}, ${cohort.id}, ${ben.profileId}, 'keep_talking')`;
+    });
+    expect((await late!).status).toBe(200);
+  } finally { await elsewhere.end(); }
+  for (const who of [jimin, ben]) expect((await meetings(who, cohort.id))[0]).toMatchObject({ mine: 'keep_talking', both: true });
 });
 
 it('every statement that reads an answer reads my own, or only whether both said keep talking', async () => {

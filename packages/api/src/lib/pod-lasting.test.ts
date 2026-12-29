@@ -69,7 +69,9 @@ it('the writer reads no answer: it is handed both-sided pairs, and names no tabl
 it('only the listed files name the record, no route file does, and it is written in three places', () => {
   const found = naming(/pod_lasting|podLasting/).filter((file) => file !== 'db/index.ts');
   /* the table, the two counts-only readers (each with the floor), and the one writer */
-  expect(found).toEqual(['db/schema-pods.ts', 'lib/cohort-assumptions.ts', 'lib/outcomes-report.ts', 'lib/pod-lasting.ts']);
+  expect(found).toEqual(['db/schema-pods.ts', 'lib/cohort-assumptions.ts', 'lib/outcomes-report.ts', 'lib/pod-lasting.ts', 'lib/profile-export.ts']);
+  /* the export names it once, to say why it is left out of a person's file, and never reads it (2026-12-29) */
+  expect(readFileSync(join(SRC, 'lib/profile-export.ts'), 'utf8').match(/pod_lasting|\S*podLasting.*?"[^"]+"/g)).toEqual(['podLasting: "about a pod, no person in it"']);
   expect(naming(/\brecordPodFormed\s*\(/)).toEqual(['lib/pod-lasting.ts', 'lib/pods.ts']);
   expect(naming(/\brecordPodStepAnswer\s*\(/)).toEqual(['lib/pod-lasting.ts', 'lib/pod-steps.ts']);
   expect(naming(/\brecordPodStepWritten\s*\(/)).toEqual(['lib/pod-lasting.ts', 'lib/pod-steps.ts']);

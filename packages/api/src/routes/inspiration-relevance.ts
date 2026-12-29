@@ -1,14 +1,14 @@
 /** User-initiated checks of originals. No model call, timer, or auto-deletion. */
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { inspirations, inspirationRevisions, signalEvidence, signalReviewEvidence, signals } from '../db/index.js';
+import { attachments, inspirations, inspirationRevisions, signalEvidence, signalReviewEvidence, signals } from '../db/index.js';
 import { getDb } from '../lib/db.js';
 import { humanSessionsOnly, requireAuth, type AuthEnv } from '../lib/middleware.js';
 import { acquireSignalDerivationLock, reconcileSignalsAfterEvidenceLoss } from '../lib/signal-derivation.js';
 import { reconcilePrinciplesAfterSignalLoss } from '../lib/principle-generation.js';
 import { liveLeadStandsOn } from '../lib/live-lead.js';
-import { enqueueTopOfMindRefresh, wakeCommittedBackgroundJobs } from '../lib/queue.js';
+import { enqueueEnrichAttachment, enqueueTopOfMindRefresh, wakeCommittedBackgroundJobs } from '../lib/queue.js';
 import { requestSignalDerivation } from '../lib/inspiration-derivation-requests.js';
 
 /**
@@ -131,6 +131,9 @@ export function createInspirationRelevanceRoutes(deps: {getDatabase?: typeof get
         await enqueueTopOfMindRefresh(profileId,await liveLeadStandsOn(tx,profileId,id.data)?'manual':'signals_changed',tx);
       }else if(changed){
         await requestSignalDerivation({profileId,inspirationId:id.data,reason:'edited'},tx);
+        /* One restored from Trash while it was left out had nothing of it read: what still waits is read now. */
+        for(const item of await tx.select({id:attachments.id}).from(attachments).where(and(eq(attachments.profileId,profileId),eq(attachments.inspirationId,id.data),
+          or(eq(attachments.enrichmentStatus,'pending'),and(isNull(attachments.enrichmentStatus),ne(attachments.type,'file'))))))await enqueueEnrichAttachment(profileId,item.id,id.data,tx);
       }
       return {changed};
     });

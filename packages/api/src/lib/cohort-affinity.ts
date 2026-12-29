@@ -14,7 +14,7 @@
 import { sql } from 'drizzle-orm';
 
 import type { getDb } from './db.js';
-import { placedReadings, placedWords, type PlacedReading } from './placed-words.js';
+import { noAnswerUnder, placedReadings, placedWords, type PlacedReading } from './placed-words.js';
 import { meaningWeight, rareWeight } from './who-else.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -38,10 +38,10 @@ export async function readCohortAffinity(db: Db, groupId: string, profileIds: re
   const rows = ids.length ? await db.execute(sql`
     SELECT gi.profile_id, i.text, ${placedReadings('gi')} AS readings,
       (SELECT e.embedding FROM inspiration_embeddings e
-        WHERE e.inspiration_id = gi.inspiration_id AND e.profile_id = gi.profile_id AND e.input_scope = 'personal'
+        WHERE e.inspiration_id = gi.inspiration_id AND e.profile_id = gi.profile_id AND e.input_scope = 'personal' AND ${noAnswerUnder('gi')}
         ORDER BY e.updated_at DESC LIMIT 1) AS vector,
       (SELECT e.model FROM inspiration_embeddings e
-        WHERE e.inspiration_id = gi.inspiration_id AND e.profile_id = gi.profile_id AND e.input_scope = 'personal'
+        WHERE e.inspiration_id = gi.inspiration_id AND e.profile_id = gi.profile_id AND e.input_scope = 'personal' AND ${noAnswerUnder('gi')}
         ORDER BY e.updated_at DESC LIMIT 1) AS model
     FROM group_inspirations gi
     JOIN inspirations i ON i.id = gi.inspiration_id AND i.profile_id = gi.profile_id
