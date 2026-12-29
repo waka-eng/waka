@@ -95,6 +95,13 @@ export function cohortPlacementsWaiting(scope: ProfileStorageScope): number {
 export function useSendsKeptPresses(scope: ProfileStorageScope | null | undefined): void {
   useAgainByItself(Boolean(scope && cohortPlacementsWaiting(scope)), () => (scope ? flushCohortPlacements(scope) : undefined));
 }
+/** Taken back, and others can still see it: it has not gone, or was refused. */
+export const othersStillSee = (scope: ProfileStorageScope): boolean => kept(scope).some((row) => row.what === "principle" || (row.what === "save" && !row.in));
+/** The session is about to end: what waits is tried once more, for a moment. True when others still see something. */
+export async function lastTryBeforeLeaving(scope: ProfileStorageScope): Promise<boolean> {
+  if (navigator.onLine !== false) await Promise.race([flushCohortPlacements(scope).catch(() => undefined), new Promise((done) => { setTimeout(done, 2_000); })]);
+  return othersStillSee(scope);
+}
 /** What the person last pressed for this, while it has not gone. */
 export const pressKept = (scope: ProfileStorageScope, key: string): Readonly<Kept> | null => find(scope, key) ?? null;
 

@@ -26,6 +26,8 @@
  *     `reviewSelection:` must not also match `reviewSelectionRecovery:`.
  *   - NOT cleared, for the same reason: `weekOutbox` and its `queued` draft
  *     rows (`week-outbox`): saves already pressed, waiting for a network.
+ *   - A TALK'S NOTE goes once it is sent (2026-12-29); unsent, it waits as
+ *     those do.
  *   - NOT cleared: anything a returning owner expects to find — their
  *     language, whether the last keep was public, where they had scrolled to.
  *     Those are settings and positions, not words withheld from anyone.
@@ -77,6 +79,7 @@ import { clearInspirationDrafts } from './inspiration-draft-store';
 import { forgetSearches } from './list-view-state';
 import { dropSharedPictures } from './shared-pictures';
 import { forgetAllBytes } from './staged-bytes';
+import { clearSentTalks } from './talk-notes';
 import { profileStorageKey, writeProfileText, type ProfileStorageScope } from './profile-storage';
 
 /**
@@ -87,42 +90,47 @@ import { profileStorageKey, writeProfileText, type ProfileStorageScope } from '.
 const INDEXED_DB_EVICTION_DEADLINE_MS = 2_000;
 
 /**
- * Unsent words that live under per-id keys. Each entry is the whole prefix
- * after the profile scope, trailing `:` included — see the header for why that
- * colon is load-bearing.
+ * EVERY KIND OF THING THE APP KEEPS UNDER A PERSON'S NAME, and what signing out
+ * does with it (2026-12-29). A talk's note was a new kind and nobody had said,
+ * so it stayed. `test/device-keys.test.ts` reads the source and fails for a
+ * kind that is not here. A name ending in `:` is every key that begins so.
  *
- * THREE OF THESE FOUR NO LONGER HAVE A WRITER, and that is a reason to sweep
- * them, not a reason to drop them. The reflection flow and the review surfaces
- * were removed from the product on 2026-10-10; the keys they wrote are still
- * sitting in every browser that used them before that, holding sentences their
- * authors never submitted. An eviction list is about what a device HAS, not
- * about what the current build can produce — deleting a line here because the
- * feature is gone would leave that material on the machine forever, and the
- * person who typed it has no way to know. Each line says which case it is, so
- * nobody has to guess whether it is live.
+ *   - `goes`: unsent words, a copy of what the server has, or a trace.
+ *   - `unsent stays`: sent, it goes; pressed and not gone yet, it waits for its
+ *     writer. Its own store says which is which.
+ *   - `stays`: submitted and waiting, a backup, or a mark with no words in it.
+ *
+ * Deleting the account takes all of it (`forgetDevice`).
+ *
+ * A RETIRED SURFACE'S KEY IS STILL SWEPT. The reflection flow and the review
+ * surfaces went on 2026-10-10; browsers that used them still hold sentences
+ * their authors never submitted. This is about what a device HAS, not about
+ * what the current build can write.
  */
-const UNSENT_KEY_PREFIXES = [
-  /* RETIRED SURFACE. The answer being written to a reflection question. */
-  'reflectionDraft:',
-  /* RETIRED SURFACE. A review answer mid-sentence, or one being withdrawn. */
-  'reviewDialogue:',
-  /* RETIRED SURFACE. The memories someone picked to review together. */
-  'reviewSelection:',
-  /* LIVE: `principle-artifact-drafts.ts`. A principle card being composed to
-     share, carrying the person's own rewording of their statement. */
-  'principleArtifact:',
-  /* LIVE: `typed-answers.ts`. What was being said back under "Not quite", or a
-     line or principle being reworded. */
-  'typedAnswer:',
-] as const;
+export const ON_THIS_DEVICE: Readonly<Record<string, 'goes' | 'unsent stays' | 'stays'>> = {
+  draft: 'goes', activeInspirationDraft: 'goes', inspirationDraft: 'goes', draftPageSettled: 'stays',
+  'conversation:': 'unsent stays', 'draftLineage:': 'goes', 'listSearch:': 'goes', 'conversationScroll:': 'stays',
+  'typedAnswer:': 'goes', 'principleArtifact:': 'goes', 'principleArtifactRecovery:': 'stays',
+  'noteEdit:': 'unsent stays', 'weekNote:': 'unsent stays', 'weekNoteMarks:': 'unsent stays',
+  /* The cohort's name for them and its talks: read again when they are back. */
+  weekSeat: 'goes',
+  weekOutbox: 'stays', cohortPresses: 'stays', cohortPlacements: 'stays', cohortChoices: 'stays',
+  'pendingSave:': 'stays', 'unrecoveredSave:': 'stays', archiveClips: 'stays',
+  /* Ids, times and yes-or-no marks. */
+  'pending-inspiration-deletes': 'stays', sourceProcessing: 'stays', readingRefresh: 'stays', noSmallPicture: 'stays', 'pairs-found': 'stays',
+  'import:asked': 'stays', publicExplained: 'stays', 'principles:met': 'stays', 'ground:lit': 'stays',
+  /* Retired surfaces. */
+  'reflectionDraft:': 'goes', 'reviewDialogue:': 'goes', 'reviewSelection:': 'goes',
+};
 
-function clearPrefix(scope: ProfileStorageScope, prefix: string): void {
-  const base = profileStorageKey(scope, prefix);
+function clearKind(scope: ProfileStorageScope, kind: string): void {
+  const base = profileStorageKey(scope, kind);
   if (!base) return;
-  /* Collected before removing: mutating the store while enumerating it by
-     index is how a sweep skips every other key. */
-  const doomed = Object.keys(localStorage).filter(key => key.startsWith(base));
-  for (const key of doomed) localStorage.removeItem(key);
+  for (const store of [localStorage, sessionStorage]) {
+    /* Collected before removing: mutating the store while enumerating it by
+       index is how a sweep skips every other key. */
+    for (const key of Object.keys(store)) if (kind.endsWith(':') ? key.startsWith(base) : key === base) store.removeItem(key);
+  }
 }
 
 export function clearUnsentDrafts(scope: ProfileStorageScope | null): Promise<void> {
@@ -138,9 +146,11 @@ export function clearUnsentDrafts(scope: ProfileStorageScope | null): Promise<vo
   clearDraftLineageRecords(scope);
   forgetSearches(scope);
   forgetAllBytes();
-  for (const prefix of UNSENT_KEY_PREFIXES) {
-    try { clearPrefix(scope, prefix); } catch { /* best effort */ }
+  for (const [kind, does] of Object.entries(ON_THIS_DEVICE)) if (does === 'goes') {
+    try { clearKind(scope, kind); } catch { /* best effort */ }
   }
+  /* A talk's note: what the server has goes, a line or words it has not wait. */
+  try { clearSentTalks(scope); } catch { /* best effort */ }
 
   // Saved-note edits can belong to any agent this account administers. One
   // they saved, and that waits to be sent or needs a look, was submitted, as a

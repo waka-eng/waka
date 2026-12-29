@@ -15,7 +15,7 @@
  * Gate (goal Phase 4c): the founder sets up the January schedule and reads
  * join and consent status without a database query.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import {
@@ -26,12 +26,22 @@ import { Door } from "../components/Door";
 import { SurfaceHeader } from "../components/SurfaceHeader";
 import { TalkRecording } from "../components/TalkRecording";
 import { ApiError } from "../lib/api/http";
+import { mayGoYet, useAgainByItself } from "../lib/again-by-itself";
+import { keepTyped, readTyped, type TypedAnswer } from "../lib/typed-answers";
+import { NotReached } from "../components/RequireAuth";
 import { useAuth } from "../lib/auth-context";
 import { formatMessage, readStoredLocale, t, type SupportedLocale } from "../lib/i18n";
 import { textLang } from "../lib/text-lang";
 import { instantOfWallTime, wallTimeIn } from "../lib/words";
 
 interface TalkRow { id?: string; title: string; speaker: string; starts: string; ends: string; recording?: boolean }
+
+/** The server said so. A network that failed says nothing about who they are. */
+const saysNotOrganizer = (error: unknown) => error instanceof ApiError && (error.status === 403 || error.status === 404);
+/** The rows as they were left, and the talks that were there when they were typed. */
+function typedSchedule(kept: TypedAnswer | null): { rows: TalkRow[]; over: string[] } | null {
+  try { const rows = JSON.parse(kept?.text ?? "null") as TalkRow[] | null; return Array.isArray(rows) ? { rows, over: JSON.parse(kept?.over ?? "[]") as string[] } : null; } catch { return null; }
+}
 
 /** The gates' counts, said in words. A count with no words here is not shown. */
 const COUNTS: Record<string, Parameters<typeof t>[1]> = {
@@ -135,14 +145,14 @@ function PodProposal({ proposal, waiting, locale, onDecide }: {
 }
 
 export default function CohortConsole() {
-  const { profile } = useAuth();
+  const { profile, account } = useAuth();
   const navigate = useNavigate();
   const locale: SupportedLocale = profile?.preferredLocale ?? readStoredLocale();
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   /* THE WAY OUT (audit COH-03, 2026-12-27): the page had none. It is the
      product's one way back, on the bar's line at the foot. */
   const head = <SurfaceHeader locale={locale} back={{ kind: "close", onBack: () => navigate("/") }} />;
-  const [state, setState] = useState<"asking" | "none" | "not-organizer" | "in">("asking");
+  const [state, setState] = useState<"asking" | "none" | "not-organizer" | "unreached" | "in">("asking");
   const [cohortId, setCohortId] = useState<string | null>(null);
   const [roster, setRoster] = useState<ApiCohortRoster | null>(null);
   const [meetings, setMeetings] = useState<ApiMeetingTotals | null>(null);
@@ -151,36 +161,54 @@ export default function CohortConsole() {
   const [readings, setReadings] = useState<ApiReadingTotals | null>(null);
   const [review, setReview] = useState<ApiPodReview | null>(null);
   const [talks, setTalks] = useState<TalkRow[]>([]);
-  const [said, setSaid] = useState<"" | "saved" | "held" | "not-saved">("");
+  const [said, setSaid] = useState<"" | "saved" | "held" | "not-saved" | "again">("")
+  const [makeAgain, setMakeAgain] = useState(false);
+  const [unsaved, setUnsaved] = useState(false);;
   const [podSaid, setPodSaid] = useState(false);
   const [stepSaid, setStepSaid] = useState<"" | "asked" | "none">("");
   const [made, setMade] = useState({ name: "", timezone: "Asia/Seoul" });
   const timezone = roster?.timezone || "Asia/Seoul";
 
+  /* THE SCHEDULE AS TYPED IS KEPT ON THIS DEVICE until it is saved
+     (2026-12-29): leaving the page lost it without a word. */
+  const accountId = account?.id, profileId = profile?.id;
+  const scope = useMemo(() => (accountId && profileId ? { accountId, profileId } : null), [accountId, profileId]);
   const load = useCallback(async (id: string) => {
     const [read, pods, moments] = await Promise.all([readCohortRoster(id), readPodReview(id), listCohortMoments(id)]);
     setRoster(read); setReview(pods);
     setMeetings(await readMeetingTotals(id).catch(() => null));
     setReadings(await readReadingTotals(id).catch(() => null));
     const zone = read.timezone || "Asia/Seoul";
-    setTalks(moments.map((m) => ({ id: m.id, title: m.title, speaker: m.speaker ?? "", starts: wallTimeIn(Date.parse(m.startsAt), zone), ends: wallTimeIn(Date.parse(m.endsAt), zone), recording: m.recording })));
-  }, []);
+    const saved: TalkRow[] = moments.map((m) => ({ id: m.id, title: m.title, speaker: m.speaker ?? "", starts: wallTimeIn(Date.parse(m.startsAt), zone), ends: wallTimeIn(Date.parse(m.endsAt), zone), recording: m.recording }));
+    const typed = typedSchedule(readTyped(scope, `schedule:${id}`));
+    /* A talk another organizer added since stands beside them; one taken out since is a new one if it is saved here. */
+    setTalks(typed ? [...typed.rows.map(({ id: was, ...row }) => { const now = saved.find((one) => one.id === was); return now ? { ...row, id: was, recording: now.recording } : row; }), ...saved.filter((one) => !typed.over.includes(one.id!))] : saved);
+    setUnsaved(Boolean(typed)); there.current = saved.map((one) => one.id!);
+  }, [scope]);
+  const there = useRef<string[]>([]);
+  const change = (next: (now: TalkRow[]) => TalkRow[]) => {
+    const rows = next(talks);
+    setTalks(rows); setSaid(""); setUnsaved(true);
+    keepTyped(scope, `schedule:${cohortId}`, { text: JSON.stringify(rows), over: JSON.stringify(there.current) });
+  };
 
-  useEffect(() => {
-    void (async () => {
+  const ask = useCallback(async () => {
+    try {
       const cohorts = await listMyCohorts();
       const mine = cohorts.find((cohort) => cohort.role === "owner");
       if (!mine) { setState(cohorts.length ? "not-organizer" : "none"); return; }
-      setCohortId(mine.id); setState("in");
-      await load(mine.id);
-    })().catch(() => setState("not-organizer"));
+      setCohortId(mine.id);
+      await load(mine.id); setState("in");
+    } catch (error) { setState(saysNotOrganizer(error) ? "not-organizer" : "unreached"); }
   }, [load]);
+  useEffect(() => { void ask(); }, [ask]);
+  useAgainByItself(state === "unreached", ask);
 
   const make = async () => {
-    try {
-      const { cohort } = await createCohort(made.name.trim(), made.timezone.trim());
-      setCohortId(cohort.id); setState("in"); await load(cohort.id);
-    } catch { setState("not-organizer"); }
+    setMakeAgain(false);
+    try { await createCohort(made.name.trim(), made.timezone.trim()); }
+    catch (error) { if (saysNotOrganizer(error)) setState("not-organizer"); else setMakeAgain(true); return; }
+    await ask();
   };
   /* A talk is sent only whole: a title, and a start before its end on the
      cohort's clock. Anything less is not sent, and the schedule is not
@@ -195,10 +223,11 @@ export default function CohortConsole() {
     if (moments.some((m) => !m.title || !Number.isFinite(m.starts) || !Number.isFinite(m.ends) || m.ends <= m.starts)) { setSaid("not-saved"); return; }
     try {
       await replaceCohortMoments(cohortId, moments.map(({ starts, ends, ...m }) => ({ ...m, startsAt: new Date(starts).toISOString(), endsAt: new Date(ends).toISOString() })));
-      await load(cohortId); setSaid("saved");
-    } catch (error) { setSaid(error instanceof ApiError && error.status === 409 ? "held" : "not-saved"); }
+      keepTyped(scope, `schedule:${cohortId}`, null); setUnsaved(false); setSaid("saved");
+    } catch (error) { setSaid(mayGoYet(error) ? "again" : error instanceof ApiError && error.status === 409 ? "held" : "not-saved"); return; }
+    await load(cohortId).catch(() => undefined);
   };
-  const edit = (at: number, change: Partial<TalkRow>) => setTalks((now) => now.map((talk, i) => (i === at ? { ...talk, ...change } : talk)));
+  const edit = (at: number, typed: Partial<TalkRow>) => change((now) => now.map((talk, i) => (i === at ? { ...talk, ...typed } : talk)));
   const decide = async (proposalId: string, decision: { approve: boolean; line?: string | null; members?: string[] }) => {
     if (!cohortId) return;
     try { setReview(await decidePodProposal(cohortId, proposalId, decision)); setRoster(await readCohortRoster(cohortId)); setPodSaid(false); }
@@ -206,6 +235,7 @@ export default function CohortConsole() {
   };
 
   if (state === "asking") return <main className="waka-page waka-console" data-console data-held-scroller>{head}</main>;
+  if (state === "unreached") return <NotReached askAgain={ask} />;
   /* NOT THE ORGANIZER: a page with one thing to say stands on the one
      skeleton (`Door`). It was a 13px line at the top of an empty page. */
   if (state === "not-organizer") return (
@@ -222,6 +252,7 @@ export default function CohortConsole() {
         <input className="field-input" value={made.timezone} aria-label={say("consoleTimezone")} placeholder={say("consoleTimezone")}
           onChange={(event) => setMade({ ...made, timezone: event.target.value })} />
         <button type="button" className="waka-console-button" data-act="make" disabled={!made.name.trim()} onClick={() => void make()}>{say("consoleMake")}</button>
+        {makeAgain ? <p className="waka-cohort-saver" role="status">{say("worldPressAgain")}</p> : null}
       </main>
     );
   }
@@ -253,20 +284,20 @@ export default function CohortConsole() {
             <input className="field-input" type="datetime-local" value={talk.ends} aria-label={say("consoleEnds")} onChange={(event) => edit(at, { ends: event.target.value })} />
             <div className="waka-console-row waka-console-talk-acts">
               {talk.id && cohortId ? <TalkRecording cohortId={cohortId} momentId={talk.id} there={Boolean(talk.recording)} starts={talk.starts} timezone={timezone} locale={locale} /> : null}
-              <button type="button" className="waka-console-button" data-act="remove-talk" onClick={() => setTalks((now) => now.filter((_, i) => i !== at))}>{say("consoleRemoveTalk")}</button>
+              <button type="button" className="waka-console-button" data-act="remove-talk" onClick={() => change((now) => now.filter((_, i) => i !== at))}>{say("consoleRemoveTalk")}</button>
             </div>
           </div>
         ))}
         <div className="waka-console-row">
           <button type="button" className="waka-console-button" data-act="add-talk"
-            onClick={() => setTalks((now) => {
+            onClick={() => change((now) => {
               const from = instantOfWallTime(now.at(-1)?.ends ?? "", timezone);
               const starts = Number.isFinite(from) ? from : Date.now();
               return [...now, { title: "", speaker: "", starts: wallTimeIn(starts, timezone), ends: wallTimeIn(starts + 3_600_000, timezone) }];
             })}>{say("consoleAddTalk")}</button>
           <button type="button" className="waka-console-button" data-act="keep-schedule" onClick={() => void keepSchedule()}>{say("consoleSaveSchedule")}</button>
         </div>
-        {said ? <p className="waka-cohort-saver" role="status" data-schedule-said>{say(said === "saved" ? "consoleScheduleSaved" : said === "held" ? "consoleScheduleHeld" : "consoleScheduleNotSaved")}</p> : null}
+        {said || unsaved ? <p className="waka-cohort-saver" role="status" data-schedule-said>{say(!said ? "consoleScheduleUnsaved" : said === "again" ? "worldPressAgain" : said === "saved" ? "consoleScheduleSaved" : said === "held" ? "consoleScheduleHeld" : "consoleScheduleNotSaved")}</p> : null}
       </section>
 
       {roster ? (

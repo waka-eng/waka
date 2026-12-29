@@ -1166,6 +1166,8 @@
   "consoleApproved": "Approved",
   "consoleRejected": "Rejected",
   "consoleNotOrganizer": "Only the organizer sees this",
+  "signOutStillPublic": "Something you made private is still public. If you sign out now, it stays public.",
+  "consoleScheduleUnsaved": "Not saved yet",
   "consoleScheduleNotSaved": "Not saved: each talk needs a title, and a start before its end",
   "consolePodNotChanged": "Not changed: a pod needs at least two people who said yes and are in no pod yet",
   "consoleStepsWrite": "Write each pod's step",

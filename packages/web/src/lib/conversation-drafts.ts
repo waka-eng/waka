@@ -127,8 +127,11 @@ export function dropConversationDrafts(scope:ProfileStorageScope,id:string){
  * than a list we would have to keep somewhere. Scoped to `conversation:` under
  * this profile and then to keys that actually carry `:draft:`, so a neighbour
  * like `conversationScroll:` (where the person had got to in a thread, which a
- * returning owner expects to find) is not swept up with the unsent words. */
+ * returning owner expects to find) is not swept up with the unsent words.
+ * One PRESSED and not gone yet stays, as every other thing pressed does
+ * (2026-12-29): it says it will send itself, and it does when they are back. */
+const pressed=(raw:string|null)=>{try{return (JSON.parse(raw??'null') as {pending?:unknown}|null)?.pending===true;}catch{return false;}};
 export function clearAllConversationDrafts(scope:ProfileStorageScope){
   const base=profileStorageKey(scope,'conversation:');if(!base)return;
-  for(const key of Object.keys(localStorage))if(key.startsWith(base)&&key.slice(base.length).includes(':draft:'))localStorage.removeItem(key);
+  for(const key of Object.keys(localStorage))if(key.startsWith(base)&&key.slice(base.length).includes(':draft:')&&!pressed(localStorage.getItem(key)))localStorage.removeItem(key);
 }
