@@ -26,6 +26,7 @@ import type { getDb } from './db.js';
 import { isRasterImageContentType } from './inspiration-attachment-input.js';
 import { isSupportedLocale } from './locales.js';
 import type { ModelProvider } from './model-provider.js';
+import { filmOf } from './report-film.js';
 import { askOf, lineIssue, namesSomeone, otherTitles, ownPieces, photoIssue, settleReport, titleIssue, untouchable, type ReportDraft, type ReportSave } from './report-pages.js';
 import { reportWriterAvailable } from './report-writer-request.js';
 import { isSeasonZone, seasonOf } from './seasons.js';
@@ -129,7 +130,7 @@ export async function readReport(db: Db, profileId: string, now = new Date(), gi
   ]);
   const byId = new Map(from.saves.map(save => [save.id, save])), no = new Set(refused);
   const words = !from.saves.some(save => ownPieces(save).length) ? 'words' as const : null;
-  if (!report) return { season: here.season, state: 'none', pages: [], titles: [], missing: words, more: false };
+  if (!report) return { season: here.season, state: 'none', pages: [], titles: [], missing: words, more: false, film: { season: from.called, credits: [], scene: null } };
 
   /* The rules are asked again of every line, and an inspiration older than what is read now still stands by the database's word. */
   const stands = (line: Line): boolean => {
@@ -159,8 +160,12 @@ export async function readReport(db: Db, profileId: string, now = new Date(), gi
       ask: MAY_BE_POSTED[kind] ? asks.find(one => one === 'someone') ?? asks.find(Boolean) ?? null : null, out: HOLDS_UP[kind].some(slot => no.has(own.get(slot)!.words)) });
   }
   const title = at(0, 'title')?.words ?? '';
+  /* Of what they had when they asked, so what they save since does not change it before they ask again. What they put right on a page is right here.
+     `handed` is for what WAKA holds for them (`readHeld`, 0159), once that is here. */
+  const put = new Map(stored.filter(line => line.shown).map(line => [`${line.inspirationId} ${line.words}`, line.shown]));
+  const film = filmOf(from.saves.filter(save => save.savedAt <= report.madeAt), { season: from.called, refused, shown: cut => put.get(`${cut.from} ${cut.text}`) ?? null });
   return { season: here.season, state: 'ready', pages, titles: otherTitles(from.saves, title, spare, refused).map(({ words, ask }) => ({ words, ask })),
-    missing: !pages.length ? 'words' : !from.saves.some(save => save.photos?.length) ? 'photo' : pages.length < 3 ? 'words' : null, more: report.madeFrom !== from.madeFrom };
+    missing: !pages.length ? 'words' : !from.saves.some(save => save.photos?.length) ? 'photo' : pages.length < 3 ? 'words' : null, more: report.madeFrom !== from.madeFrom, film };
 }
 
 /** Whose this photo may be, before the person puts it on something others see. */

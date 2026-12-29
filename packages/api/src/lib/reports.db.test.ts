@@ -91,6 +91,22 @@ describe('made of their own words, with no model', () => {
   });
 });
 
+describe('the film', () => {
+  it('is served as words, stays as it was until they ask again, and loses what they delete', async () => {
+    const seoi = await person('seoi'); expect((await seoi.look()).film).toEqual({ season: expect.any(String), credits: [], scene: null });
+    const { film } = await seoi.make();
+    expect(film.scene).toBe('밤 열한 시에 여는 꽃집 있으면 좋겠다'); expect(film.credits.find(one => one.words === '마감 십 분 전 수영장')).toEqual({ words: '마감 십 분 전 수영장', kind: 'place', photo: seoi.photos.get('pool') });
+    await t.sql`UPDATE reports SET made_at = made_at - interval '1 minute'`; await seoi.save('언젠가 책방 열고 싶다', { daysAgo: 0 }); expect((await seoi.look()).film).toEqual(film);
+    await t.sql`DELETE FROM inspirations WHERE id IN (${seoi.ids.get('a7')!}, ${seoi.ids.get('a2')!})`;
+    const left = (await seoi.look()).film; expect(left.scene).toBeNull(); expect(JSON.stringify(left)).not.toContain('수영장');
+    expect((await seoi.make()).film.scene).toBe('언젠가 책방 열고 싶다');
+  });
+  it('is nobody else’s', async () => {
+    const seoi = await person('seoi'), other = await person('woojin'); await seoi.make(); await other.make();
+    const mine = JSON.stringify((await seoi.look()).film); for (const { words } of (await other.look()).film.credits) expect(mine).not.toContain(words);
+  });
+});
+
 describe('what it rests on takes it', () => {
   it('deleted, changed or left out of memory, its line is gone from the page and the table', async () => {
     const seoi = await person('seoi'), report = await seoi.make(), stored = await rows(seoi.profileId);

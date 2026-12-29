@@ -70,6 +70,27 @@ Built: `web/src/lib/report-parts.ts` (the data, both sides), `api/src/lib/report
 (what may stand), `reports.ts` (made, kept and changed), `report-writer-request.ts` (the
 one call, off). `docs/generation.md` has the numbers.
 
+## The film
+
+Chosen 2026-12-30 (the founder's round on the look): under eight seconds, their lines going
+by like the credits, then WAKA breathes on the glass and writes what has not happened yet.
+The server gives it as words, with no model (`film` in `/api/report`; `report-film.ts`,
+`report-phrases.ts`):
+
+- **Up to six lines**, those with no heading first, then places, then things said, each short
+  to long. A line is called a place or a saying only when it can hardly be anything else.
+- **The last scene** is one want of theirs, word for word: a verb that makes, learns or tries
+  something, beside a thing worth making or a word for some day; not a chore, not dark, not
+  about somebody, not since done. What they handed WAKA to hold will come first, once that is
+  here. With none it is null and the screen asks for one: nothing stands in for it.
+- **How often it is wrong**, on invented lines labelled by hand before the rules saw them.
+  Headings: 0 wrong of 81, then 1 of 75 (mended); about half of the lines that
+  should have one were left without. Wants: 12
+  wrong of 40 that were no such want, then 16 of 38 harder ones; mended both times; then 1 of
+  40, with 9 of 27 real ones missed. One person wrote the rules and the lines, so real ones
+  will do worse. A name with nothing after it ("민수가") is not seen as one: the person sees
+  every line before it is posted.
+
 **What may stand.** Every line is cut word for word from what they typed or answered; only
 the title is WAKA's, and it rests on two inspirations and takes a word from one. When no
 title stands, a phrase of theirs is the title. A title is good when nobody else could

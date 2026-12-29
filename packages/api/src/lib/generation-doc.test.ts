@@ -51,6 +51,7 @@ import * as askedBefore from "./asked-before.js";
 import * as askedBeforeGates from "./asked-before-gates.js";
 import { ASKED_ANSWER_MAX_OUTPUT_TOKENS } from "./asked-before-request.js";
 import * as reports from "./reports.js";
+import { FILM_CREDITS } from "./report-film.js";
 import { REPORT_WRITER_MAX_OUTPUT_TOKENS } from "./report-writer-request.js";
 import * as signalRoutes from '../routes/signals.js';
 import { JOURNEY_SPENDS, JOURNEY_STEPS, journeyCalls, journeyRow, journeySpendRow, type JourneySpend } from "../../test/helpers/whole-journey.js";
@@ -114,6 +115,7 @@ const MODULES: Record<string, Record<string, unknown>> = {
   "asked-before-request.ts": { ASKED_ANSWER_MAX_OUTPUT_TOKENS },
   // What a report reads, and what its one call may cost.
   "reports.ts": reports,
+  "report-film.ts": { FILM_CREDITS },
   "report-writer-request.ts": { REPORT_WRITER_MAX_OUTPUT_TOKENS },
   // And a reply's picture.
   "inspiration-embeddings.ts": embeddings,
