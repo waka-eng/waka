@@ -244,7 +244,7 @@
   "worldComposerDictateStop": "완료",
   "worldComposerFilesUnavailable": "이 브라우저에서는 첨부 파일을 임시저장할 수 없어요. 글과 링크는 저장할 수 있어요.",
   "worldComposerFinishRecording": "먼저 ‘완료’를 눌러 주세요.",
-  "worldComposerFixFiles": "아래에 표시된 파일을 빼 주세요.",
+  "worldComposerFixFiles": "빼면 저장할 수 있어요.",
   "worldComposerInvalidLink": "링크가 올바르지 않아요. 웹 주소를 붙여 넣어 주세요.",
   "worldComposerOpening": "불러오는 중…",
   "worldComposerPauseFile": "{name} 재생 일시 정지",

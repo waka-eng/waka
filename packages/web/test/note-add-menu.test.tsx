@@ -152,7 +152,7 @@ it('marks a file the server would refuse before anything is uploaded', async () 
   await choose(accept => accept.includes('application/pdf'), new File(['MZ'], 'run.exe', { type: 'application/x-msdownload' }));
   const tile = world.container.querySelector('.waka-compose-page .jar-tile--wrong');
   expect(tile, 'a refused file was not marked on the shelf').toBeTruthy();
-  expect(tile!.querySelector('.jar-tile-x')?.getAttribute('title')).toBe('This kind of file can’t be added');
+  expect(tile!.querySelector('.jar-tile-x')?.getAttribute('title')).toBe('This kind of file can’t be added.');
   expect(presignAttachment, 'a refused file was uploaded').not.toHaveBeenCalled();
 });
 

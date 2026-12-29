@@ -251,7 +251,7 @@ import {
   monthTag,
   monthName,
 } from "../lib/words";
-import { formatMessage, normalizeSupportedLocale, t } from "../lib/locales";
+import { isMessageKey, formatMessage, normalizeSupportedLocale, t } from "../lib/locales";
 import type { MessageKey } from "../lib/locales";
 
 import {
@@ -6318,6 +6318,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
       a person needs it: what went wrong first, then what is happening. The
       recorder's clock is not here — it is a control you press to stop, and
       it already stands in the bar as one. */
+  const wrongKey = inputMedia.find(item => item.validationError)?.validationError ?? '';
+  const wrongFile = isMessageKey(wrongKey) ? say(wrongKey) : wrongKey;
   const composerState = mouthNote
     /* The line that said Chrome sends speech to its own service stood here,
        first after `mouthNote`; it went at the founder's word (2026-11-10). */
@@ -6332,6 +6334,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
     /* A DEAD SAVE SAYS WHY: too many files is no one file's fault, so no tile
        marks it, and Save's `title` is not on a phone (2026-12-28). */
     || (whyNotKeeping === 'worldComposerTooManyFiles' ? say(whyNotKeeping) : '')
+    /* AND A FILE THAT CANNOT GO (2026-12-29): an empty or unreadable one was
+       ringed, Save went dim, and why was in a `title` no thumb can open. */
+    || (whyNotKeeping === 'worldComposerFixFiles' ? `${wrongFile} ${say(whyNotKeeping)}`.trim() : '')
     /* "Unsaved changes" WENT (2026-11-08). It sat between the tools and
        Save in the note bar, crowding the row on a 375px phone, and said what
        Save's own brightness already says (Law 4): full ink means there is
