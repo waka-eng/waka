@@ -314,6 +314,7 @@
   "worldConversationNeedsWords": "먼저 메시지를 입력해 주세요.",
   "worldConversationTooLong": "한 번에 보내기엔 글이 길어요. 나눠서 보내 주세요.",
   "worldConversationNew": "새 대화",
+  "worldConversationMovedOn": "다른 기기에서 지운 대화예요. 적은 말은 새 대화에 옮겨 뒀어요.",
   "worldConversationNotConfirmed": "메시지가 갔는지 확인하지 못했어요. 쓴 내용은 그대로 있어요.",
   "worldConversationSendsAgain": "보내졌는지 아직 몰라요. 알아서 다시 보낼게요.",
   "worldConversationNotSent": "메시지를 보내지 못했어요. 쓴 내용은 그대로예요.",

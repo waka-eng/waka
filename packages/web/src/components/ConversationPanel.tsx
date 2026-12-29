@@ -104,7 +104,7 @@ import {dictationAvailable,useDictation} from '../lib/use-dictation';
 import {ApiError,fetchPrinciples,type ApiPrinciple} from '../lib/api';
 import {createInspiration} from '../lib/api/inspirations';
 import {t,type SupportedLocale} from '../lib/locales';
-import {readConversationDrafts,leftUnsent,storeConversationDraft,clearConversationDraft,dropConversationDrafts,type ConversationDraft as Draft,type ConversationDraftAttachment,type StoredConversationDraft} from '../lib/conversation-drafts';
+import {readConversationDrafts,leftUnsent,storeConversationDraft,clearConversationDraft,moveToNewChat,type ConversationDraft as Draft,type ConversationDraftAttachment,type StoredConversationDraft} from '../lib/conversation-drafts';
 import {holdChat} from '../lib/chat-outbox';
 import {clearDraftLineage,recordDraftStored} from '../lib/draft-lineage';
 import {NoteBarAttach} from './NoteBar';
@@ -243,7 +243,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   const [busy,setBusy]=useState(false),[loading,setLoading]=useState(!initial),[error,setError]=useState<string|null>(null),[storageFailed,setStorageFailed]=useState(false);
   /* True when the notice is about words that never left this device — the
      notice's own button then sends them again rather than re-reading. */
-  const [unsent,setUnsent]=useState(false);
+  const [unsent,setUnsent]=useState(false),[movedOn,setMovedOn]=useState(false);
   /* A pressed message that did not get through but still may: it goes again by
      itself (`resend`, below), and its own line says what it waits for. Null
      while nothing waits, and after a refusal, which going again would not change. */
@@ -532,7 +532,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
     }catch(reason){
       /* Deleted somewhere else, it takes its unsent words with it, as it does here: left behind, they
          made the chat button open this chat that is gone, every time (2026-12-28). */
-      if(id&&mine(owner)&&reason instanceof ApiError&&reason.status===404)dropConversationDrafts(scope,id);
+      if(id&&mine(owner)&&reason instanceof ApiError&&(reason.status===404||reason.status===410))moveToNewChat(scope,id);
       if(mine(owner)&&draftRef.current?.pending&&mayStillGo(reason))setWaits(offlineNow()?'network':'server');
       /* SAY WHICH THING COULD NOT BE REACHED (audit f2afcbe2, desk/93). A
          new chat has nothing to open, so "This conversation couldn't be
@@ -737,6 +737,10 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
         setError(null);setAttachNote('worldAttachGone');
         return;
       }
+      /* THE CHAT WAS DELETED ELSEWHERE: the words are in a new one, one press away. */
+      if(id&&reason instanceof ApiError&&(reason.status===404||reason.status===410)&&moveToNewChat(scope,id)){
+        cancelReplyTiming(scope.profileId,id);receipt.current=undefined;draftRef.current=null;setDraft(null);setMovedOn(true);setError(say('worldConversationMovedOn'));return;
+      }
       /* THE CHAT WENT ON ELSEWHERE (2026-12-29): the same account said
          something in it on another device, so this send named an older chat
          and nothing was written. It was then refused at every press. Read, and
@@ -908,7 +912,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
     /* A paste over the limit was cut at it without a word (2026-12-29). */
     : (draft?.content.length??0)>MESSAGE_LETTERS ? 'worldConversationTooLong' as const
     : null;
-  const replyNotice=reply.terminal==='gone'?'worldConversationReplyGone' as const
+  const replyNotice=movedOn?null:reply.terminal==='gone'?'worldConversationReplyGone' as const
     :reply.behind?'worldConversationReplyBehind' as const
     :reply.stopped?'worldConversationReplyCheckStopped' as const
     :reply.error?'worldConversationReplyCheckFailed' as const
@@ -1121,7 +1125,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
       {/* NOT WHILE THE MESSAGE'S OWN LINE SAYS IT (2026-12-28): one fact was
           said here and under the message, each with its own Send again. The
           line says it, and the bar's Send again is the one press. */}
-      {error&&!lineSaysIt?<div className="chat-notice" role="alert">{error} {limitReached
+      {error&&!lineSaysIt?<div className="chat-notice" role="alert">{error} {movedOn?<button type="button" onClick={()=>onChoose(null)}>{say('worldConversationNew')}</button>:limitReached
         ? onHistory?<button type="button" onClick={onHistory}>{say('worldPastChats')}</button>:null
         : (unsent&&!draft?.pending&&Boolean(draft?.content.trim()||draft?.attachments?.length))||(draft?.pending&&(!id||conversation))?
         /* RETRY ONLY WHERE IT WORKS (review): `save` stops for every reason
@@ -1442,7 +1446,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
             out. Both stop polling on purpose; neither may stop the person.
             This reads the reply's progress again — it does not ask for a new
             reply, so it is not one of the regeneration buttons that went. */}
-        {generationEnabled&&reply.terminal?<button type="button" className="chat-recheck" onClick={()=>onChoose(null)}>{say('worldConversationNew')}</button>
+        {generationEnabled&&reply.terminal&&!movedOn?<button type="button" className="chat-recheck" onClick={()=>onChoose(null)}>{say('worldConversationNew')}</button>
           :generationEnabled&&!unsentWaits&&(reply.error||reply.waiting||reply.behind)?<button type="button" className="chat-recheck" onClick={()=>reply.check()}>{say('worldReadingCheckAgain')}</button>:null}
         {/* AND WHEN REPLIES ARE NOT CONNECTED AT ALL, THE SURFACE SAYS SO.
             Every notice above is gated behind `generationEnabled`, correctly
@@ -1469,7 +1473,6 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
         {whyNoSend==='worldConversationTooLong'?<p className="chat-reply-status" role="alert">{say(whyNoSend)}</p>:null}
         {storageFailed&&draft&&!draft.pending?<p className="chat-reply-status" role="alert">{say('worldConversationDraftFailed')}</p>:null}
         {full?<p className="chat-reply-status">{say('worldConversationFull')}</p>:null}
-        {/* A long paste is cut where the field ends; it used to be cut and not said. */}
         {/* WHY A PICK WAS NOT ADDED, in the line the box already speaks in —
             a photo that is not one, a file over the cap or off the list, a
             seventh. Cleared by the next pick. */}

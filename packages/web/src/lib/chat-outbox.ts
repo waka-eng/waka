@@ -13,7 +13,7 @@
 import {ApiError} from './api';
 import {createConversation,fetchConversation,saveConversationMessage} from './api/conversations';
 import {noteChatOn} from './chat-subjects';
-import {clearConversationDraft,pendingConversationDrafts,type PendingConversationDraft} from './conversation-drafts';
+import {moveToNewChat,clearConversationDraft,pendingConversationDrafts,type PendingConversationDraft} from './conversation-drafts';
 import {clearDraftLineage} from './draft-lineage';
 import type {ProfileStorageScope} from './profile-storage';
 
@@ -55,6 +55,8 @@ export async function flushChatMessages(scope:ProfileStorageScope,signal:AbortSi
     try{await send(scope,row,signal);clearConversationDraft(row);clearDraftLineage(scope,row.key);}
     catch(reason){
       if(signal.aborted||!(reason instanceof ApiError)||reason.status===0||reason.status===401||reason.status===408||reason.status===429&&reason.code!=='conversation_full'||reason.status>=500)return;
+      /* its chat is gone: the words wait in a new one, never in a chat nobody can open */
+      if((reason.status===404||reason.status===410)&&!row.journal.startsWith('new:')&&moveToNewChat(scope,row.journal))continue;
       refused.add(row.value.id);
     }
   }

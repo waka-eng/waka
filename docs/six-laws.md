@@ -4333,6 +4333,54 @@ is told when somebody else will answer.
 any new "I'm doing X" line: if X has a place on the screen, WAKA faces it; if it
 has none, leave it facing them.
 
+### Law 2, again: trouble is never the end of the page (2026-12-29)
+
+Walked with everything going wrong (server down, half an answer, a hall's login
+page, a stalled model, a ceiling reached, two devices, a full phone); no founder
+words. The class: a thing that failed once standing there until somebody pressed
+it, or standing there for ever. A page that could not be read stood on "Try
+again" after the network was back. The way in showed a stranger's first screen,
+or three lights, to somebody signed in. A reply put off for an hour by a ceiling
+was three lights for an hour. A note deleted on another phone could not be saved
+or left. A full phone could save nothing, with the server right there.
+
+What WAKA can do again it does again, on one clock (`useAgainByItself`,
+`usePressGoes`), and says so once, where it was pressed; what it cannot, it says
+in one sentence with one act. **Held by** `read-again-by-itself`,
+`home-capture-recovery`, `authored-save`, `chat-goes-again`, `note-recovery`,
+`cohort-place`, `week-said`, `join-cohort`, `principle-question`,
+`conversation-replies.db`. **Look next** at any `catch` that only turns a light
+off, and at any new wait: what does it say after a minute, and after an hour?
+
+### Law 10, again: written once, it lands once (2026-12-29)
+
+Same walk. The class: words that were safe and could not be seen to be, or were
+there twice. Signed out as Save was pressed, the note came back still written
+while the same words went by themselves, so one more press saved them twice. A
+note open on two devices kept the last one saved and dropped the other. A
+message over the limit was cut at the paste. An edit was refused because the
+list after it could not be read. Words left in a principle were behind its menu.
+
+Now a save has one id for every try; two devices' words stand in one field; the
+limit is said, never cut; what landed has landed whatever is read after it.
+**Held by** `home-capture-recovery`, `note-recovery`, `full-text-edit`,
+`chat-outbox`, `keep-ready`, `conversation-panel`, `home-navigation`,
+`session-return-path`. **Look next** at any `maxLength` on a field a person can
+paste into, and at any act whose success waits for a second request.
+
+### Law 1, again: a sentence about trouble is true, and is in their language (2026-12-29)
+
+Same walk. The class: the nearest sentence said instead of the true one. "This
+link cannot be used now" of a good link nobody could reach. "Nobody has put
+anything in" of a talk that could not be read. "Good to see you again" to
+somebody signed out while writing. The server's own English under Korean. Why a
+file cannot go, in a tooltip no thumb can open. What went wrong with a principle,
+said by a creature that is not on its page. A reply written in another language.
+
+**Held by** `join-cohort`, `cohort-place`, `session-return-path`, `home-drop`,
+`home-navigation`, `conversation-reply-gates`. **Look next** at every `empty`
+sentence: is it drawn when the read failed?
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
