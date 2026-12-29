@@ -117,18 +117,31 @@ export async function readMyMeetings(db: Db, groupId: string, profileId: string)
 }
 
 /**
- * My one press after a meeting. Pressing the other one changes it; there is
- * nothing to take back, because nobody else ever reads it.
+ * My one press after a meeting. Pressing the other one changes it, for as long
+ * as nobody else has read anything from it.
+ *
+ * ONCE BOTH SAID YES, IT STANDS (review, 2026-12-29). Both read "you both want
+ * to keep talking" then, so a later "not now" would have shown one of them that
+ * the other took it back: a one-sided no, the thing the page promises never to
+ * show. It is quietly not taken: the answer is accepted (a press kept on a
+ * phone since the talk must land and be done), and what is read back is what is
+ * true, that both said yes. It obliges nobody to anything; leaving the cohort
+ * still takes it all away. The meeting's row is held for the length of the
+ * press, so two presses at the same moment are read one after the other.
  */
 export async function answerMeeting(db: Db, input: { groupId: string; meetingId: string; profileId: string; answer: MeetingAnswer }): Promise<boolean> {
-  const [meeting] = await db.select({ id: cohortMeetings.id }).from(cohortMeetings).where(and(
-    eq(cohortMeetings.id, input.meetingId), eq(cohortMeetings.groupId, input.groupId),
-    or(eq(cohortMeetings.firstProfileId, input.profileId), eq(cohortMeetings.secondProfileId, input.profileId)),
-  ));
-  if (!meeting) return false;
-  await db.insert(cohortMeetingAnswers).values({ meetingId: meeting.id, groupId: input.groupId, profileId: input.profileId, answer: input.answer })
-    .onConflictDoUpdate({ target: [cohortMeetingAnswers.meetingId, cohortMeetingAnswers.profileId], set: { answer: input.answer, answeredAt: new Date() } });
-  return true;
+  return db.transaction(async (tx) => {
+    const [meeting] = await tx.select({ id: cohortMeetings.id }).from(cohortMeetings).where(and(
+      eq(cohortMeetings.id, input.meetingId), eq(cohortMeetings.groupId, input.groupId),
+      or(eq(cohortMeetings.firstProfileId, input.profileId), eq(cohortMeetings.secondProfileId, input.profileId)),
+    )).for('update');
+    if (!meeting) return false;
+    const said = await tx.select({ answer: cohortMeetingAnswers.answer }).from(cohortMeetingAnswers).where(eq(cohortMeetingAnswers.meetingId, meeting.id));
+    if (said.length === 2 && said.every((one) => one.answer === 'keep_talking')) return true;
+    await tx.insert(cohortMeetingAnswers).values({ meetingId: meeting.id, groupId: input.groupId, profileId: input.profileId, answer: input.answer })
+      .onConflictDoUpdate({ target: [cohortMeetingAnswers.meetingId, cohortMeetingAnswers.profileId], set: { answer: input.answer, answeredAt: new Date() } });
+    return true;
+  });
 }
 
 /** Pairs who BOTH said keep talking: the only answers the pod former reads. */
