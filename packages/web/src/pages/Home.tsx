@@ -1866,7 +1866,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      world: they lift and fade from wherever they are, then a blink). */
   const leaveReview = useCallback(() => { setReviewing(false); }, []);
   /* THE SITTING ENDS WHEN THERE IS NOTHING LEFT TO ASK — after the last
-     card's own goodbye (`worldSittingOver`), not on top of a "why not" the
+     card's own goodbye (`worldSittingYes`, `worldSittingNo`), not on top of a "why not" the
      person is still answering. */
   useEffect(() => { if (reviewing && toReview === 0 && !harvestWhy) setReviewing(false); }, [reviewing, toReview, harvestWhy]);
   /* ═══ /?open=claims IS REVIEW NOW ═══════════════════════════════════════
@@ -5570,8 +5570,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
      Never while typing (`mouthOpen`), never on an agent's wall, never
      offline (the answer could not be saved). */
   const savedNow = charSay === say('worldBubbleKept') || companionPrompt.startsWith('kept:') && !keptStands.some(row => keptKey(row) === companionPrompt && (row.after || row.late));
-  /* "THAT'S ALL I WANTED TO ASK" IS TRUE: after it this visit asks nothing, and does not go on from a yes either. */
-  const sittingOver = charSay === say('worldSittingOver');
+  /* A SITTING'S GOODBYE IS ONE: after it this visit asks nothing, and does not go on from a yes either. */
+  const sittingOver = charSay === say('worldSittingYes') || charSay === say('worldSittingNo');
   useEffect(() => { if (savedNow || sittingOver) principleVisitDone(askingProfileId); }, [savedNow, sittingOver, askingProfileId]);
   const principleAsks = askedPrinciple !== null && notQuite === null && (hasLead ? bubbleFree && companionPrompt === 'asked' : readingPlaceOpen);
   const readingPlaceFree = readingPlaceOpen && !principleAsks;
@@ -11287,23 +11287,26 @@ const RETRY_READ_LIMIT_MS = 20_000;
                    instead -> remove this flow." The answer is filed; the
                    next card comes up. */
               }}
-              onLeft={() => {
+              onLeft={(said) => {
                 /* ═══ THE SITTING ENDS ON SOMETHING ════════════════════
                    Every product that asks for a run of small judgements
                    terminates the run on a GIFT rather than a receipt:
                    Readwise's last card is a bonus highlight, Finch's pet
                    comes back with a story. WAKA's terminal beat is the
                    person's own top of mind coming back — the statement
-                   band un-yields when this queue empties — and the line ends it and thanks them, and promises
-                   nothing (2026-12-28; it said it would think again, and
-                   nothing they could see followed). */
+                   band un-yields when this queue empties — and the line
+                   before it answers what they said (2026-12-29; one thanks for
+                   a yes and a no alike read as if neither had been heard).
+                   Both are true of what is kept: a yes stands for a year
+                   before it is asked again, a no takes the sentence out of
+                   everything WAKA says (`signalRefused`). */
                 /* By id and functionally: a refetch during the card's trip
                    must not be overwritten by the queue as it was before. */
                 const answered = claimQueue[0]?.id;
                 setSittingReply(null);
                 setClaimQueue((queue) => queue.filter((claim) => claim.id !== answered));
                 /* Of those it asks: one that home is saying waits, and is not asked now. */
-                if (!claimQueueRef.current.some((claim) => claim.id !== answered)) setCharSay(say('worldSittingOver'));
+                if (!claimQueueRef.current.some((claim) => claim.id !== answered)) setCharSay(say(said === 'keep' ? 'worldSittingYes' : 'worldSittingNo'));
               }}
             >
               {/* ASKED AGAIN, AND SAYS SO. Founder, 2026-10-15: "is this
@@ -11641,7 +11644,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                     in the lead's own shape. The one or two
                                     saves it rests on open on a press
                                     (2026-12-27), as the lead's do. */}
-                                <span className="jar-char-bubble-of">{say('worldHunchEarlyGuess')}</span>
+                                {/* Put right, it is their own words, and no guess. */}
+                                <span className="jar-char-bubble-of">{say(hunch.old ? 'worldTopOfMind' : 'worldHunchEarlyGuess')}</span>
                                 {/* ALONE AT REST, AS THE TOP OF MIND IS
                                     (founder, 2026-12-27: "now two things to
                                     read"); the ⋯ at the foot shows them

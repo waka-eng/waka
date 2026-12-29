@@ -145,8 +145,8 @@ it('a line that asks is answered by its row, and its words open the page it can 
   /* the line stays to be looked at, unstruck, and only the field asks */
   expect(sentence()!.textContent).toBe(SECOND.body);
   expect(world!.container.querySelector('.waka-reading-old')).toBeNull();
-  expect(world!.container.querySelector('.jar-char-bubble')!.textContent).not.toContain('What’s closer?');
-  expect(field()!.placeholder).toBe('What’s closer?');
+  expect(world!.container.querySelector('.jar-char-bubble')!.textContent).not.toContain('What fits better?');
+  expect(field()!.placeholder).toBe('What fits better?');
 });
 
 it('an answer that does not go is given back in the field, and nothing says it is rethinking', async () => {

@@ -115,7 +115,7 @@ it('ONE PAGE, NO TABS: what the creature says, the cohort under it, and home\'s 
   expect(host.querySelector('.waka-phone-week-field, [data-act="save"], input[capture]')).toBeNull();
   /* the one bar: the pill and its doors, and the left circle is the way back */
   expect(host.querySelectorAll('.waka-home-bar').length).toBe(1);
-  expect($('.waka-home-bar .waka-home-bar-field')?.textContent).toBe('저장하기');
+  expect($('.waka-home-bar .waka-home-bar-field')?.textContent).toBe('영감 저장');
   expect($('.waka-home-bar [data-back="close"]')?.getAttribute('aria-label')).toBe('돌아가기');
   /* nothing on the page counts anything about people */
   expect($('[data-people]')?.textContent ?? '').not.toMatch(/\d/);

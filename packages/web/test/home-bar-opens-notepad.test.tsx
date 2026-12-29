@@ -97,14 +97,14 @@ describe('the bar alone', () => {
   it('draws the words as a button, named in both languages, and never as a field', async () => {
     await draw();
     expect(door().tagName).toBe('BUTTON');
-    expect(door().getAttribute('aria-label')).toBe('Save an inspiration');
-    expect(door().textContent!.trim()).toBe('Save');
+    expect(door().getAttribute('aria-label')).toBe('New inspiration');
+    expect(door().textContent!.trim()).toBe('New');
     expect(noField(), 'the bar holds a field').toBeNull();
     expect([...host.querySelectorAll('.waka-home-bar-pill button')].map(node => node.getAttribute('aria-label')))
-      .toEqual(['Save an inspiration', 'Save a screenshot', 'Save your voice']);
+      .toEqual(['New inspiration', 'Save a screenshot', 'Save your voice']);
     await draw('ko-KR');
-    expect(door().getAttribute('aria-label')).toBe('메모 저장하기');
-    expect(door().textContent!.trim()).toBe('저장하기');
+    expect(door().getAttribute('aria-label')).toBe('영감 저장');
+    expect(door().textContent!.trim()).toBe('영감 저장');
     expect(noField(), 'the Korean bar holds a field').toBeNull();
   });
 
@@ -195,7 +195,7 @@ describe('on home', () => {
 
   it('opens the notepad on a press of "Save", with the caret in it, and home\'s bar never becomes a field', async () => {
     world = await mountWorld(FACTS, { routerTools: <Address /> }); await settle();
-    expect(homeBarShape(world.container)).toEqual(['Inspirations', 'Save an inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
+    expect(homeBarShape(world.container)).toEqual(['Inspirations', 'New inspiration', 'Save a screenshot', 'Save your voice', 'Chat']);
     expect(barField(), 'home\'s bar holds a field at rest').toBeNull();
     expect(notepad(), 'the notepad is up before any press').toBeNull();
     await openWritingPage(world.container); await settle();

@@ -192,7 +192,7 @@ it('goes home on Later with the words exactly as written beside a picture', asyn
   expect(world.container.querySelector('.jar-inspiration-composer'), 'Later did not go home').toBeNull();
   expect(world.container.textContent ?? '', 'a mark reached home').not.toContain('￼');
   expect(localStorage.getItem(Object.keys(localStorage).find(key => key.endsWith(':draft')) ?? '') ?? '', 'the text journal holds a mark').not.toContain('￼');
-  const inspiration = [...world.container.querySelectorAll<HTMLButtonElement>('.waka-home-bar-door')].find(row => row.getAttribute('aria-label') === 'Save an inspiration')!;
+  const inspiration = [...world.container.querySelectorAll<HTMLButtonElement>('.waka-home-bar-door')].find(row => row.getAttribute('aria-label') === 'New inspiration')!;
   await act(async () => inspiration.click()); await settle();
   expect(world.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text')?.value).toBe('dusk on the hill');
   expect(world.container.querySelector('.waka-compose-pictures'), 'the picture did not come back').not.toBeNull();

@@ -195,7 +195,7 @@ it('says an earlier save by its own words, short, and a picture with none plainl
 });
 
 async function saveWords(words: string) {
-  await pressHomeBar(world!.container, 'Save an inspiration'); await settle();
+  await pressHomeBar(world!.container, 'New inspiration'); await settle();
   const field = world!.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text')!;
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, words);
@@ -881,7 +881,7 @@ it('gives a second save its own stay, though it says the same word', async () =>
   const advance = vi.advanceTimersByTimeAsync.bind(vi);
   vi.spyOn(vi, 'advanceTimersByTimeAsync').mockImplementation(async (ms: number) => { moved += ms; return advance(ms); });
   const saveOne = async (words: string) => {
-    await pressHomeBar(world!.container, 'Save an inspiration'); await settle();
+    await pressHomeBar(world!.container, 'New inspiration'); await settle();
     const field = world!.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text')!;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, words);

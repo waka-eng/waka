@@ -502,7 +502,7 @@ const JOURNEYS: Journey[] = [
         text: document.body.innerText.trim(),
         /* The bar's first door reads "a thought" after a quiet "Save"; its
            name, read out loud, is the whole act. */
-        door: !!document.querySelector('.waka-home-bar-door[aria-label="Save an inspiration"]'),
+        door: !!document.querySelector('.waka-home-bar-door[aria-label="New inspiration"]'),
       }));
       /* An empty world must still SAY something — #262 exists because it used
          to say nothing at all, which reads as broken rather than as new. */

@@ -82,7 +82,7 @@ const page = () => document.querySelector<HTMLElement>('.waka-over--line');
 /** Home stands on its first dot, which is named and says exactly this. */
 const first = (locale: Locale, says: string) => { expect([at() <= 0, label(), words()]).toEqual([true, SAYS[locale].label, says]); };
 async function save(locale: Locale) {
-  await pressHomeBar(world!.container, locale === 'ko-KR' ? '메모 저장하기' : 'Save an inspiration'); await settle(3);
+  await pressHomeBar(world!.container, locale === 'ko-KR' ? '영감 저장' : 'New inspiration'); await settle(3);
   const field = world!.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text')!;
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, 'Four of us and one lamp.'); field.dispatchEvent(new Event('input', { bubbles: true })); });
   await settle(3); await act(async () => world!.container.querySelector<HTMLButtonElement>('.waka-dock-save')!.click());
@@ -262,7 +262,7 @@ it('says its goodbye after the last one it asks, though another waits behind wor
   const S = SAYS['en-US']; waiting(claim('asked', 'I keep dinners short.'), claim('said', S.states));
   await open('en-US', [entry('states', S.states, 0)]); await press(1);
   await answerWith('no'); await settle(5);
-  expect(world!.container.querySelector('.jar-char-bubble')!.textContent).toContain(t('en-US', 'worldSittingOver'));
+  expect(world!.container.querySelector('.jar-char-bubble')!.textContent).toContain(t('en-US', 'worldSittingNo'));
 });
 
 it('their words stand first, over the pattern or the earlier line they put right, and stay so when home is opened again', async () => {

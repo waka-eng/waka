@@ -59,7 +59,7 @@ shows, remove it (six-laws, Law 4).
 | --- | --- | --- | --- |
 | The act of saving | **저장** (저장하기, 저장, 저장했어요) | 남기기, 담기, 적기, 올리기, 간직 | What a freshman says out loud: "이거 와카에 저장해 놔야지." It covers a photo, a link and a recording as well as words, and it is the English ruling too ("save instead of keep"). 남기다 needs an object (메모를 남기다) and its doer is the writer, so WAKA saying 남겼어요 had the wrong subject and no object. 담기 is a shopping cart; 적기 is words only; 올리기 is posting in public. **gate** |
 | Its done state | **저장했어요** | 남겼어요, 저장됨 on a line WAKA speaks | WAKA did the storing, so WAKA can say it. 저장됨 stays for a small state mark that nobody speaks. |
-| Writing into a field | **적다** (한마디 적기); an empty save field says **영감 저장**, the founder's words (2026-12-28) | 메모 남기기… | A placeholder invites writing; the button beside it does the saving. |
+| Writing into a field | **적다** (한마디 적기); an empty save field, and home's button that opens it, say **영감 저장**, the founder's words (2026-12-28) | 메모 남기기… | A placeholder invites writing; the button beside it does the saving. |
 | One saved thing | **메모** | 노트, 기록, 영감, 메모리, 조각 | Held since 2026-11 (Law 4, `walk-two.test.tsx`). 노트 is reserved for a talk's notes; 기록 was drifting in beside it and is now only 지난 기록 (the days list). |
 | All of them together, as a name | **내 영감** | 내가 저장한 것, 저장한 메모 | Founder, 2026-12-28: "그냥 내 영감 이렇게 하는 게 나을 것 같아." The bar's button, the list's title, and the label over what a line came from. Inside a sentence it is still 메모. |
 | The saved list | **저장한 메모** | 보관함, 저장함 | The verb and the noun together; nothing new to learn. |
@@ -68,7 +68,7 @@ shows, remove it (six-laws, Law 4).
 | A pattern | **패턴** | 흐름, 공통점 as a name, 시그널 | 흐름 was a second name for the same thing in one sentence. |
 | A chat | **대화** (대화, 새 대화, 지난 대화, 대화 검색, 이걸로 대화하기) | 채팅, 이야기 as the feature's name | One word for the screen, the list and the verb. |
 | Chat about a thing | **이걸로 대화하기** | 이 내용으로 대화하기 | 이 내용으로 is a planner's phrase; a person points and says 이걸로. |
-| "Is this you?" | **맞는 것 같아요?** → **맞아요 / 조금 달라요 / 아니에요** | 이게 나인가요?, 아닌 것 같아요, 내 얘기는 아니에요, 저랑은 달라요 | The question and its answers share one verb, and "no" is one word everywhere. 나랑은 달라요 stays for the week's reading, where the choice is between knowing it and not being it. |
+| "Is this you?" | **내 얘기 같아요?** → **맞아요 / 조금 달라요 / 아니에요** (decided 2026-12-29) | 맞는 것 같아요?, 이게 나인가요?, 아닌 것 같아요, 내 얘기는 아니에요, 저랑은 달라요 | "맞는 것 같아요?" asks whether a sentence is correct, as a quiz does; this asks whether it is about them. "No" is one word everywhere. 나랑은 달라요 stays for the week's reading, where the choice is between knowing it and not being it. |
 | Not now | **나중에** | 다음에, 지금은 아니에요 | One word. 지금은 아니에요 stays only as the answer to "지금도 중요해요?". |
 | Where a sentence came from | **이 문장이 나온 메모**, **왜요?** | 바탕이 된 메모, 근거 보기, 뒷받침 | "나온" is the word already used when the saves are gone. **gate** |
 | WAKA writing the top of mind or the week | **정리** (다시 정리하기, 이번 주를 한 문장으로 정리하기) | 읽어 주기, 읽기, 검토 | 읽어 주다 means to read aloud to someone. |
@@ -86,9 +86,8 @@ shows, remove it (six-laws, Law 4).
 
 Kept in the audit's report of 2026-12-27; the ones that would change a word
 in this table are: 원칙 or 기준; 저장했어요 or nothing at all once the saved
-thing itself is on screen; 저장하기 or 적어두기 on the bar; 대화하기 or
-얘기하기; 맞는 것 같아요? or 내 얘기 같아요?; 메모 or 저장한 것 for a saved
-photo or link.
+thing itself is on screen; 대화하기 or 얘기하기; 메모 or 저장한 것 for a
+saved photo or link.
 
 ## Not done here
 

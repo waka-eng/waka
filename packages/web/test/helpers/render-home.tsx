@@ -329,10 +329,10 @@ async function withFixtureAlarm<T>(work: () => Promise<T>): Promise<T> {
  * 열던게 나았던거 같음"): "Save an inspiration" is a button again and a
  * press on it opens the notepad, which is how every suite gets there.
  */
-const KEEP_NAME = "Save an inspiration";
+const KEEP_NAME = "New inspiration";
 export async function openWritingPage(container: HTMLElement): Promise<void> {
   const door = [...container.querySelectorAll<HTMLButtonElement>(".waka-home-bar-row button")].find((node) => accessibleName(node) === KEEP_NAME);
-  if (!door) throw new Error("the home bar offers no Save an inspiration button");
+  if (!door) throw new Error("the home bar offers no New inspiration button");
   await act(async () => door.click());
 }
 
@@ -586,7 +586,7 @@ async function pressPastChatsAside(container: HTMLElement): Promise<boolean> {
   await act(async () => aside.click());
   return true;
 }
-const RENAMED: Record<string, string> = { "Save an inspiration": "Save an inspiration" };
+const RENAMED: Record<string, string> = { "Save an inspiration": "New inspiration" };
 
 /** Open the Saved page from home by its handle ("{n} saved" above the bar).
     There is one Saved page now, the archive (founder, 2026-11-10). */
