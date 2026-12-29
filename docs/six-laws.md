@@ -4881,9 +4881,21 @@ on the schedule, both still in it, and no evening where the schedule fills it
 or the week is over. Held by `meeting-round`, `cohort-groupings.db`.
 
 **Look next** at whatever shows a match: the chance says where the other one
-will be, and nobody has been asked about that. And at a save made while two
-tours run at once: the clock alone still picks the talk (`save-talks`, the
-phone's own guess), and may now pick the wrong tour.
+will be, and nobody has been asked about that.
+
+### Law 1, for a clock: the first in the list is not an answer (2026-12-29)
+
+Found by building it. With two tours on at once, three clocks each took one by
+its place in the schedule: the web's, the share button's and the week's reading.
+A save made at one was filed under the other, and nobody was told. **The class:
+where two things could be true, picking one is making it up.** Their own word
+settles it; without it there is none, and WAKA asks while the tour is on, once.
+The same hour given to two talks for everybody is nobody's either. Held by
+`moment-clock`, `week-moment`, `cohort-groupings.db`, `grouping-ask`.
+
+**Look next** at every `find` over the schedule, and at a save already filed:
+saying the tour later corrects what the week reads, not a save made public
+under no talk meanwhile.
 
 ### Law 2, again: the line went before it was enjoyed (2026-12-29)
 

@@ -4,9 +4,10 @@
  * Answers one question: what is in my program?
  * Fixed order (empty sections are omitted):
  *   1. Live talk lit card (`• Now`, strict start/end times) -> opens talk with keyboard ready
- *   2. `Your week` row (only when a tonight line, week reading, or enough saves exist; dot if unanswered)
- *   3. `Shared lists` (up to 3 + `See more`)
- *   4. `Talks` (schedule order)
+ *   2. Which team, tour and bus: asked once, then one row (`GroupingAsk`; only when the program has any)
+ *   3. `Your week` row (only when a tonight line, week reading, or enough saves exist; dot if unanswered)
+ *   4. `Shared lists` (up to 3 + `See more`)
+ *   5. `Talks` (schedule order)
  * Top right: quiet `People` link (with warm dot when someone is waiting to be met).
  * Bottom: `<` alone via `SurfaceHeader` (no capture bar clutter).
  */
@@ -24,9 +25,11 @@ import type { ApiReaderBroadcastListSummary } from "../lib/api/lists";
 import type { CohortSeat } from "../lib/cohort-membership";
 import { holdTheKeyboard } from "../lib/desk-focus";
 import { t, type SupportedLocale } from "../lib/i18n";
+import type { ProfileStorageScope } from "../lib/profile-storage";
 import { textLang } from "../lib/text-lang";
 import { momentNow } from "../lib/week-moment";
 import { dateWords, dayIn, timeIn } from "../lib/words";
+import { GroupingCard } from "./GroupingAsk";
 import { SurfaceHeader } from "./SurfaceHeader";
 
 const LISTS_PREVIEW_LIMIT = 3;
@@ -37,6 +40,8 @@ function formatListDate(iso: string, locale: SupportedLocale): string {
 }
 
 export function CohortHome({
+  scope,
+  told,
   seat,
   lists,
   listsPhase,
@@ -45,6 +50,9 @@ export function CohortHome({
   onBack,
   locale,
 }: {
+  scope: ProfileStorageScope;
+  /** they said their team, tour or bus: the schedule is read again */
+  told: () => void;
   seat: CohortSeat;
   lists: ApiReaderBroadcastListSummary[];
   listsPhase: "loading" | "ready" | "unread";
@@ -137,6 +145,8 @@ export function CohortHome({
             <span className="waka-cohort-when">{say("weekNoteLabel")}</span>
           </Link>
         ) : null}
+
+        {seat.role === "owner" ? null : <GroupingCard key={seat.id} scope={scope} groupId={seat.id} moments={seat.moments} locale={locale} told={told} />}
 
         {showYourWeek ? (
           <div className="waka-week-list" data-your-week-door>
