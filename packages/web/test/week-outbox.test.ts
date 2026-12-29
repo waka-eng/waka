@@ -29,7 +29,7 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const net = vi.hoisted(() => ({ up: false, bodies: [] as Array<{ text: string; kind?: string; attachments?: unknown[] }>, created: [] as Array<{ text: string; requestId: string }>, placed: [] as Array<[string, string, string | null]>, placeUp: true, refuseCreate: '', refusePlace: false,
+const net = vi.hoisted(() => ({ up: false, bodies: [] as Array<{ text: string; kind?: string; attachments?: unknown[] }>, created: [] as Array<{ text: string; requestId: string }>, placed: [] as Array<[string, string, string | null]>, placeUp: true, placeHangs: false, refuseCreate: '', refusePlace: false,
   loseAnswers: 0, busyFor: '', asked: 0, posts: 0, uploads: [] as string[], presigns: 0, uploadsUp: true, bucketEmpty: false, signedOut: false, removed: false }));
 vi.mock('../src/lib/platform', () => ({ isMobileBuild: false }));
 vi.mock('../src/lib/api', async (importOriginal) => ({
@@ -68,6 +68,7 @@ vi.mock('../src/lib/api', async (importOriginal) => ({
 vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/lib/api/cohorts')>(),
   placeInCohort: async (inspirationId: string, groupId: string, momentId: string | null) => {
+    if (net.placeHangs) await new Promise(() => undefined);
     if (!net.up || !net.placeUp) throw new TypeError('Failed to fetch');
     if (net.refusePlace) { const { ApiError } = await import('../src/lib/api/http'); throw new ApiError({ status: 404, message: 'Cohort not found' }); }
     net.placed.push([inspirationId, groupId, momentId]);
@@ -85,7 +86,7 @@ beforeEach(() => {
   vi.stubGlobal('indexedDB', new IDBFactory());
   vi.stubGlobal('Blob', Blob);
   localStorage.clear();
-  Object.assign(net, { up: false, bodies: [], created: [], placed: [], placeUp: true, refuseCreate: '', refusePlace: false,
+  Object.assign(net, { up: false, bodies: [], created: [], placed: [], placeUp: true, placeHangs: false, refuseCreate: '', refusePlace: false,
     loseAnswers: 0, busyFor: '', asked: 0, posts: 0, uploads: [], presigns: 0, uploadsUp: true, bucketEmpty: false, signedOut: false, removed: false });
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -126,6 +127,15 @@ it('a placement that fails after the save landed waits for that save, never a se
   expect(net.created).toHaveLength(2);
   expect(net.placed).toEqual([[first, 'cohort-1', null]]);
   expect(cohortPlacementsWaiting(scope)).toBe(0);
+});
+
+it('a placement nobody answers does not hold back the save behind it (2026-12-29)', async () => {
+  net.up = true; net.placeHangs = true;
+  await enqueueWeekSaves(scope, [{ text: '답이 없는 자리 no answer', media: [] }], { groupId: 'cohort-1', momentId: null });
+  await enqueueWeekSaves(scope, [{ text: '그 뒤 after it', media: [] }], null);
+  await flushWeekOutbox(scope);
+  expect(net.created).toHaveLength(2);
+  expect([weekOutboxWaiting(scope), cohortPlacementsWaiting(scope)]).toEqual([0, 1]);
 });
 
 it('another profile on the same device sees none of it', async () => {

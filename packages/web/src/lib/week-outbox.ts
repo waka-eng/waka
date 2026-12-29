@@ -322,8 +322,10 @@ async function sendOne(scope: ProfileStorageScope, entry: OutboxEntry, signal: A
   if (made) landed(made);
   /* It waits with every other press about where a save stands, one for each
      save: kept here too, this older one could go after a later "make it
-     private" (2026-12-29). Refused, the save stays, private. */
-  if (entry.placement) await placeSaveInCohort(scope, id, entry.placement.groupId, entry.placement.momentId);
+     private" (2026-12-29). Refused, the save stays, private. It is written
+     down at once and not waited for: one that never answers must not hold back
+     the saves behind this one. */
+  if (entry.placement) void placeSaveInCohort(scope, id, entry.placement.groupId, entry.placement.momentId).catch(() => undefined);
 }
 
 /**
