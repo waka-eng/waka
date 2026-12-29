@@ -22,6 +22,7 @@ import {
   type BroadcastAuthorApi,
 } from "../../lib/api/lists";
 import { formatMessage, t, type SupportedLocale } from "../../lib/i18n";
+import type { ProfileStorageScope } from "../../lib/profile-storage";
 import { textLang } from "../../lib/text-lang";
 import { BroadcastComposer } from "../BroadcastComposer";
 import { JoinLink } from "../console/JoinLink";
@@ -31,10 +32,12 @@ import { SurfaceHeader } from "../SurfaceHeader";
 export function AdminProgram({
   groupId,
   locale,
+  draftScope = null,
   onBack,
 }: {
   groupId: string;
   locale: SupportedLocale;
+  draftScope?: ProfileStorageScope | null;
   onBack: () => void;
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
@@ -198,6 +201,7 @@ export function AdminProgram({
         peopleCount={activeCohort.people}
         canOpen={activeCohort.seated}
         storageId={`cohort:${activeCohort.id}`}
+        draftScope={draftScope}
         moments={activeCohort.talks.map((talk) => ({ id: talk.id, title: talk.title }))}
         copyTargets={otherCohorts}
         onCopyToCohort={handleCopyToCohort}

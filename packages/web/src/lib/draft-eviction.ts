@@ -113,6 +113,8 @@ export const ON_THIS_DEVICE: Readonly<Record<string, 'goes' | 'unsent stays' | '
   'conversation:': 'unsent stays', 'draftLineage:': 'goes', 'listSearch:': 'goes', 'conversationScroll:': 'stays',
   'typedAnswer:': 'goes', 'principleArtifact:': 'goes', 'principleArtifactRecovery:': 'stays',
   'noteEdit:': 'unsent stays', 'weekNote:': 'unsent stays', 'weekNoteMarks:': 'unsent stays',
+  /* Broadcast composer & multi-program send drafts: scoped per account, cleared on sign-out. */
+  'broadcastDraft:': 'goes',
   /* The cohort's name for them and its talks: read again when they are back. */
   weekSeat: 'goes', weekSeats: 'goes',
   /* Shared into WAKA and not saved yet: words nobody submitted (`shares-waiting`). */

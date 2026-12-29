@@ -9,7 +9,7 @@ type AnalyticsSection<T> = ({ state: "ok" } & T) | { state: "failed" };
 type AnalyticsCohortSection<T> = AnalyticsSection<T> | { state: "off" };
 
 export type FailedJobKind = "reading" | "replies" | "lines" | "pictures" | "other";
-type NeedsLookReason = "waiting" | "failed" | "signups" | "spend";
+export type NeedsLookReason = "waiting" | "failed" | "signups" | "spend";
 
 interface ApiAdminRunningSection {
   needsLook: NeedsLookReason[];

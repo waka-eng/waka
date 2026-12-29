@@ -76,10 +76,33 @@ export function allOrNone<K extends string>(figures: Record<K, number>, ...peopl
   return people.some(tooFew) ? Object.fromEntries(Object.keys(figures).map((key) => [key, null])) as Record<K, null> : figures;
 }
 
-export async function readOutcomesReport(db: Executor, groupId: string): Promise<OutcomesReport> {
+export async function readOutcomesReport(
+  db: Executor,
+  groupId: string,
+  opts?: { excludeAdminEmails?: readonly string[] },
+): Promise<OutcomesReport> {
+  const adminEmails = opts?.excludeAdminEmails;
+  const studentsCte =
+    adminEmails !== undefined
+      ? sql`SELECT gm.profile_id, gm.created_at AS joined
+          FROM group_members gm
+          JOIN cohort ON cohort.id = gm.group_id
+          JOIN profiles p ON p.id = gm.profile_id AND p.type = 'human'
+          JOIN accounts a ON a.id = p.account_id
+          WHERE gm.role <> 'owner'
+            AND a.guest_expires_at IS NULL
+            ${
+              adminEmails.length > 0
+                ? sql`AND lower(btrim(coalesce(a.email, ''))) NOT IN (${sql.join(
+                    adminEmails.map((email) => sql`${email}`),
+                    sql`, `,
+                  )})`
+                : sql``
+            }`
+      : sql`SELECT gm.profile_id, gm.created_at AS joined FROM group_members gm JOIN cohort ON cohort.id = gm.group_id WHERE gm.role <> 'owner'`;
   const [row] = rowsOf<Record<string, unknown>>(await db.execute(sql`
     WITH cohort AS (SELECT id FROM groups WHERE id = ${groupId}::uuid AND kind = 'cohort'),
-    students AS (SELECT gm.profile_id, gm.created_at AS joined FROM group_members gm JOIN cohort ON cohort.id = gm.group_id WHERE gm.role <> 'owner'),
+    students AS (${studentsCte}),
     pods AS (SELECT g.id FROM groups g JOIN cohort ON g.parent_group_id = cohort.id WHERE g.kind = 'pod'),
     seats AS (SELECT gm.group_id, gm.profile_id FROM group_members gm JOIN pods ON pods.id = gm.group_id WHERE gm.profile_id IN (SELECT profile_id FROM students)),
     twice AS (SELECT pm.group_id FROM pod_meetings pm JOIN pods ON pods.id = pm.group_id

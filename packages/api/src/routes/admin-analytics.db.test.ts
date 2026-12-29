@@ -10,6 +10,7 @@
  * - Zero PII and strict allow-listed response keys across every section
  * - Passes cleanly over a `max: 1` single-connection Postgres pool (`WAKA_DB_POOL_MAX=1`)
  */
+import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { Hono, type MiddlewareHandler } from 'hono';
 import postgres from 'postgres';
@@ -310,16 +311,37 @@ describe('/api/admin/analytics seeded metrics, privacy allow-list, Seoul boundar
       await t.sql`INSERT INTO account_activity_days (account_id, day) VALUES (${todayPerson.accountId}, '2027-01-20')`;
     }
 
-    // 3 students in Tiny Pilot (under floor)
-    for (let i = 0; i < 3; i += 1) {
+    // 4 real students + 1 allowlisted admin seated as a regular member in Tiny Pilot (= 5 rows, ONLY 4 eligible students!)
+    for (let i = 0; i < 4; i += 1) {
       const p = await seedPerson(`SmallStudent_${i}`, { createdAt: new Date('2027-01-01T00:00:00.000Z') });
       await appFor(p).request('/api/groups/join', json({ code: smallCohort.joinCode, noticeVersion: COHORT_NOTICE_VERSION, locale: 'en-US' }));
     }
+    await appFor(admin).request('/api/groups/join', json({ code: smallCohort.joinCode, noticeVersion: COHORT_NOTICE_VERSION, locale: 'en-US' }));
 
-    // Excluded accounts also get activity + saves -> must NOT pollute counts!
+    // Excluded accounts also get activity, saves, and feedback verdicts -> must NOT pollute any counts!
     for (const ex of [admin, owner, guest, agent]) {
       await t.sql`INSERT INTO account_activity_days (account_id, day) VALUES (${ex.accountId}, '2027-01-19')`;
+      await t.sql`
+        INSERT INTO inspirations (profile_id, text, source, created_at)
+        VALUES (${ex.profileId}, ${`${secretWords} excluded own`}, 'app', '2027-01-19T04:00:00.000Z')`;
+      const [exSig] = await t.sql`
+        INSERT INTO signals (profile_id, statement) VALUES (${ex.profileId}, 'excluded signal') RETURNING id`;
+      await t.sql`
+        INSERT INTO feedback (profile_id, target_type, target_id, value, correction_text, created_at)
+        VALUES (${ex.profileId}, 'signal', ${exSig!.id}, 'not_true', 'excluded fix', '2027-01-19T05:00:00.000Z')`;
     }
+
+    // Bulk imports must NOT inflate own-save median or day-one counts
+    for (let k = 0; k < 10; k += 1) {
+      await t.sql`
+        INSERT INTO inspirations (profile_id, text, source, arrived_via, created_at)
+        VALUES (${earlierStudents[0]!.profileId}, ${`imported note ${k}`}, 'app', 'import', '2027-01-15T06:00:00.000Z')`;
+    }
+
+    // Post-midnight (Jan 20 Seoul) week reading answer must NOT leak into finished-day answered count
+    await t.sql`
+      INSERT INTO week_readings (group_id, profile_id, body, inspiration_ids, saves_read, written_at, verdict, answered_at)
+      VALUES (${bigCohort.id}, ${yesterdayStudents[0]!.profileId}, 'Late answered reading', ARRAY[]::uuid[], 1, '2027-01-19T06:00:00.000Z', 'true', '2027-01-19T16:00:00.000Z')`;
 
     // Clear jobs auto-enqueued at wall-clock `now()` by POST /api/inspirations so the
     // 2027-01-20 synthetic clock measures only the explicitly seeded failed job below.
@@ -390,7 +412,8 @@ describe('/api/admin/analytics seeded metrics, privacy allow-list, Seoul boundar
       active: { yesterday: 10, week: 10 },
     });
 
-    // Memory (10 savers: 5 words + 5 voice; 5 from shared lists in window; 5 true + 5 partly + 0 notTrue; 5/5 week readings; 5 putRight)
+    // Memory (10 savers: 5 words + 5 voice, bulk imports ignored; 5 from shared lists in window; 5 true + 5 partly + 0 notTrue;
+    // week readings: 6 given in window, 5 answered in window (6 - 5 = 1 -> answered held back, post-midnight answer excluded); 5 putRight)
     expect(data.memory).toEqual({
       state: 'ok',
       savers: 10,
@@ -398,7 +421,7 @@ describe('/api/admin/analytics seeded metrics, privacy allow-list, Seoul boundar
       waysToSave: { words: 5, link: 0, photo: 0, voice: 5, file: 0, chat: 0 },
       fromSharedLists: 5,
       answers: { true: 5, partly: 5, notTrue: 0 },
-      weekReadings: { given: 5, answered: 5 },
+      weekReadings: { given: 6, answered: null },
       putRight: 5,
     });
 
@@ -451,6 +474,40 @@ describe('/api/admin/analytics seeded metrics, privacy allow-list, Seoul boundar
       expect(singleResult.memory.state).toBe('ok');
       expect(singleResult.sharedLists.state).toBe('ok');
       expect(singleResult.programs.state).toBe('ok');
+
+      // Real Postgres statement_timeout isolates only the slow section and surfaces 57014
+      const timedOut = await readAdminAnalytics(singleDb as never, {
+        now: NOW,
+        cohortsOn: true,
+        adminProfileId: admin.profileId,
+        signupConfig: signupCfg,
+        readers: {
+          memory: async (tx) => {
+            await tx.execute(sql`SET LOCAL statement_timeout = '50'`);
+            await tx.execute(sql`SELECT pg_sleep(0.2)`);
+            throw new Error('should have timed out');
+          },
+        },
+      });
+      expect(timedOut.running.state).toBe('ok');
+      expect(timedOut.people.state).toBe('ok');
+      expect(timedOut.memory).toEqual({ state: 'failed' });
+      expect(timedOut.sharedLists.state).toBe('ok');
+      expect(timedOut.programs.state).toBe('ok');
+
+      // Overall page deadline short-circuits remaining sections cleanly
+      const expired = await readAdminAnalytics(singleDb as never, {
+        now: NOW,
+        cohortsOn: true,
+        adminProfileId: admin.profileId,
+        signupConfig: signupCfg,
+        deadlineMs: 0,
+      });
+      expect(expired.running).toEqual({ state: 'failed' });
+      expect(expired.people).toEqual({ state: 'failed' });
+      expect(expired.memory).toEqual({ state: 'failed' });
+      expect(expired.sharedLists).toEqual({ state: 'failed' });
+      expect(expired.programs).toEqual({ state: 'failed' });
     } finally {
       await singleClient.end({ timeout: 5 });
     }

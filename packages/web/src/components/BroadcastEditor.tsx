@@ -40,7 +40,20 @@ const MAX_ITEMS = 50;
 const MAX_BODY_LEN = 2000;
 
 let rowSeq = 0;
-export const nextDraftRowKey = () => `row-${++rowSeq}`;
+export function nextDraftRowKey(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `row-${crypto.randomUUID()}`;
+  }
+  return `row-${Date.now().toString(36)}-${(++rowSeq).toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+/** Re-keys restored draft rows so newly added rows can never collide with persisted keys. */
+export function rekeyBroadcastEditor(state: BroadcastEditorState): BroadcastEditorState {
+  return {
+    ...state,
+    items: (state.items ?? []).map((row) => ({ ...row, key: nextDraftRowKey() })),
+  };
+}
 
 export function blankBroadcastEditor(): BroadcastEditorState {
   return {

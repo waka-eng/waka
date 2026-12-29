@@ -16,6 +16,7 @@ import {
   writeBroadcastEditorDraft,
 } from "../lib/broadcast-lists";
 import { formatMessage, t, type SupportedLocale } from "../lib/i18n";
+import type { ProfileStorageScope } from "../lib/profile-storage";
 import { textLang } from "../lib/text-lang";
 import {
   blankBroadcastEditor,
@@ -24,6 +25,7 @@ import {
   isBroadcastRowBlank,
   mergeBroadcastRowsWithBulk,
   nextDraftRowKey,
+  rekeyBroadcastEditor,
   validateBroadcastItems,
   type BroadcastEditorState,
 } from "./BroadcastEditor";
@@ -47,6 +49,7 @@ export function BroadcastComposer({
   canOpen = true,
   hideHeading = false,
   storageId,
+  draftScope = null,
   moments,
   copyTargets,
   onCopyToCohort,
@@ -59,6 +62,7 @@ export function BroadcastComposer({
   canOpen?: boolean;
   hideHeading?: boolean;
   storageId?: string;
+  draftScope?: ProfileStorageScope | null;
   moments?: Array<{ id: string; title: string }>;
   copyTargets?: Array<{ id: string; name: string }>;
   onCopyToCohort?: (targetCohortId: string, list: ApiAuthoredBroadcastList) => Promise<void>;
@@ -143,12 +147,12 @@ export function BroadcastComposer({
         Boolean(bulkRaw.trim()) ||
         editor.items.some((row) => !isBroadcastRowBlank(row));
       if (hasContent) {
-        writeBroadcastEditorDraft(draftKey, { editor, bulkRaw } satisfies PersistedDraft);
+        writeBroadcastEditorDraft(draftScope, draftKey, { editor, bulkRaw } satisfies PersistedDraft);
       } else {
-        clearBroadcastEditorDraft(draftKey);
+        clearBroadcastEditorDraft(draftScope, draftKey);
       }
     }
-  }, [draftKey, editor, bulkRaw]);
+  }, [draftScope, draftKey, editor, bulkRaw]);
 
   const combinedPreview = useMemo(() => {
     if (!editor) return [];
@@ -161,12 +165,13 @@ export function BroadcastComposer({
     setConfirmPublishEditor(false);
     setConfirmPublishCardId(null);
     setConfirmTakeDownId(null);
-    const restored = readBroadcastEditorDraft<PersistedDraft>(draftKey);
+    const restored = readBroadcastEditorDraft<PersistedDraft>(draftScope, draftKey);
     if (restored?.editor && !restored.editor.id) {
-      setEditor(restored.editor);
+      const rekeyed = rekeyBroadcastEditor(restored.editor);
+      setEditor(rekeyed);
       setBulkRaw(restored.bulkRaw ?? "");
       setBulkOpen(true);
-      setDetailsOpen(restored.editor.items.some((row) => !isBroadcastRowBlank(row)));
+      setDetailsOpen(rekeyed.items.some((row) => !isBroadcastRowBlank(row)));
     } else {
       setEditor(blankBroadcastEditor());
       setBulkRaw("");
@@ -189,7 +194,7 @@ export function BroadcastComposer({
   };
 
   const closeEditor = (clearSavedDraft: boolean) => {
-    if (clearSavedDraft) clearBroadcastEditorDraft(draftKey);
+    if (clearSavedDraft) clearBroadcastEditorDraft(draftScope, draftKey);
     setEditor(null);
     setBulkOpen(false);
     setDetailsOpen(false);
@@ -267,7 +272,7 @@ export function BroadcastComposer({
       activeRevision = saved.revision;
       setEditor(editorFromAuthoredList(saved));
       setBulkRaw("");
-      clearBroadcastEditorDraft(draftKey);
+      clearBroadcastEditorDraft(draftScope, draftKey);
 
       if (publishAfter && saved.status !== "published") {
         await api.publish(saved.id, saved.revision);

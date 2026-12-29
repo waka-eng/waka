@@ -7,10 +7,10 @@
  * WHAT THIS MOCKS, AND WHY (gate G6): `lib/auth-context` (verified admin
  * session), `lib/api/admin-analytics`, and `lib/api/lists` (HTTP client layer).
  * Mocking at the API client boundary lets this jsdom suite drive every UI state
- * — cohorts off, isolated section failures, null/Under 5 rendering, owner-only
- * `runs` gating, and unknown-outcome retry preserving `requestId` — while real
- * route/SQL behavior is covered by `admin-analytics.db.test.ts`,
- * `broadcast-lists.db.test.ts`, and `tools/e2e/admin.ts`.
+ * — cohorts off, isolated section failures, null/Held back rendering, owner-only
+ * `runs` gating, draft reload/key isolation, 409 non-rearming, and unknown-outcome
+ * retry preserving `requestId` — while real route/SQL behavior is covered by
+ * `admin-analytics.db.test.ts`, `broadcast-lists.db.test.ts`, and `tools/e2e/admin.ts`.
  */
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -20,6 +20,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../src/lib/api/http";
 import type { ApiAdminAnalytics, ApiAdminAnalyticsStatus } from "../src/lib/api/admin-analytics";
 import type { ApiAdminCohort, ApiBroadcastToCohortsResult } from "../src/lib/api/lists";
+import { clearUnsentDrafts } from "../src/lib/draft-eviction";
+import { profileStorageKey } from "../src/lib/profile-storage";
 
 const mocks = vi.hoisted(() => ({
   fetchAdminAnalyticsStatus: vi.fn(),
@@ -258,28 +260,34 @@ describe("unified Admin Console (/admin*)", () => {
     expect(host.querySelector("[data-programs-off]")?.textContent).toContain("Programs are turned off");
   });
 
-  it("renders Analytics with per-section failure isolation, Under 5 for null (never 0), and owner-only program links", async () => {
-    mocks.fetchAdminAnalytics.mockResolvedValue(SAMPLE_ANALYTICS);
+  it("renders Analytics with per-section failure isolation, Held back for null (never 0), needsLook reasons, and owner-only program links", async () => {
+    mocks.fetchAdminAnalytics.mockResolvedValue({
+      ...SAMPLE_ANALYTICS,
+      running: { ...SAMPLE_ANALYTICS.running, needsLook: ["failed"] } as ApiAdminAnalytics["running"],
+    });
     await renderAt("/admin/analytics");
     await flush();
 
     // Failed section shows its own failure message without blanking others
     expect(host.querySelector('[data-group-failed="memory"]')).not.toBeNull();
+    expect(host.querySelector('[data-analytics-held-note]')?.textContent).toContain("held back");
+    expect(host.querySelector('[data-number-group="running"]')?.textContent).toContain("Needs a look: Failed work.");
     expect(host.querySelector('[data-number-group="running"]')?.textContent).toContain("None late");
     expect(host.querySelector('[data-number-group="running"]')?.textContent).toContain("8 s · slowest tenth 41 s");
 
-    // Null counts render "Under 5", never "0"
+    // Null counts render "Held back", never "0" or misleading "Under 5"
     const peopleText = host.querySelector('[data-number-group="people"]')?.textContent ?? "";
-    expect(peopleText).toContain("New accounts yesterdayUnder 5");
-    expect(peopleText).toContain("Got a first line on day oneUnder 5");
+    expect(peopleText).toContain("Finished days (Seoul): 2027-01-13 to 2027-01-19");
+    expect(peopleText).toContain("New accounts yesterdayHeld back");
+    expect(peopleText).toContain("Got a first line on day oneHeld back");
     expect(peopleText).toContain("New accounts (this week)12");
 
-    // Program links ONLY appear for runs === true
+    // Program links ONLY appear for runs === true; below-floor card still explains Under 5
     expect(host.querySelector(`[data-program-numbers-link="${SAMPLE_COHORTS[0]!.id}"]`)?.getAttribute("href")).toBe(
       `/cohort-console/c/${SAMPLE_COHORTS[0]!.id}/numbers`,
     );
     expect(host.querySelector(`[data-program-numbers-link="${SAMPLE_COHORTS[1]!.id}"]`)).toBeNull();
-    expect(host.querySelector(`[data-analytics-program="${SAMPLE_COHORTS[1]!.id}"]`)?.textContent).toContain("Under 5");
+    expect(host.querySelector(`[data-analytics-program="${SAMPLE_COHORTS[1]!.id}"]`)?.textContent).toContain("Under 5 people");
   });
 
   it("shows Manage program on /admin/c/:groupId ONLY when runs === true, and owner-only note when seated as member", async () => {
@@ -371,5 +379,87 @@ describe("unified Admin Console (/admin*)", () => {
     expect(host.querySelector(`[data-send-result-row="${SAMPLE_COHORTS[0]!.id}"] a`)?.getAttribute("href")).toBe(
       `/admin/c/${SAMPLE_COHORTS[0]!.id}`,
     );
+  });
+
+  it("restores /admin/send draft with attached talk & rows without key collisions, persists pendingPayload before send, handles 409 safely, and evicts on sign-out", async () => {
+    const scope = { accountId: "admin-a", profileId: "admin-p" };
+    const storageKey = profileStorageKey(scope, "broadcastDraft:send")!;
+    localStorage.setItem(
+      storageKey,
+      JSON.stringify({
+        editor: {
+          id: null,
+          status: "draft",
+          revision: 1,
+          title: "Restored Talk List",
+          intro: "",
+          groupMomentId: SAMPLE_COHORTS[0]!.talks[0]!.id,
+          items: [
+            { key: "row-1", kind: "text", body: "Original first line", secondaryText: "", attribution: "", url: "" },
+          ],
+        },
+        bulkRaw: "",
+        selectedIds: [SAMPLE_COHORTS[0]!.id],
+        requestId: "44444444-4444-4444-8444-444444444444",
+      }),
+    );
+
+    // Resolve cohorts asynchronously AFTER initial mount to prove talk isn't cleared before load completes
+    let resolveCohorts!: (rows: ApiAdminCohort[]) => void;
+    mocks.fetchAdminCohorts.mockImplementationOnce(
+      () => new Promise<ApiAdminCohort[]>((resolve) => { resolveCohorts = resolve; }),
+    );
+    await renderAt("/admin/send");
+    await flush();
+    await act(async () => { resolveCohorts(SAMPLE_COHORTS); });
+    await flush();
+
+    // Attached talk survived reload!
+    const talkSelect = host.querySelector<HTMLSelectElement>('select[aria-label="Talk (optional)"]')!;
+    expect(talkSelect.value).toBe(SAMPLE_COHORTS[0]!.talks[0]!.id);
+
+    // Adding a second row, editing it, and removing it MUST NOT overwrite or delete the first restored row
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="add-item"]')!.click();
+    });
+    const textareas = [...host.querySelectorAll<HTMLTextAreaElement>('[data-draft-item] textarea')];
+    expect(textareas).toHaveLength(2);
+    await act(async () => { setInputValue(textareas[1]!, "Second line added after reload"); });
+    expect(textareas[0]!.value).toBe("Original first line");
+    expect(textareas[1]!.value).toBe("Second line added after reload");
+    const removeButtons = [...host.querySelectorAll<HTMLButtonElement>('[data-act="remove-item"]')];
+    await act(async () => { removeButtons[1]!.click(); });
+    const remaining = [...host.querySelectorAll<HTMLTextAreaElement>('[data-draft-item] textarea')];
+    expect(remaining).toHaveLength(1);
+    expect(remaining[0]!.value).toBe("Original first line");
+
+    // Singular English pluralization on confirm
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="send-publish"]')!.click();
+    });
+    expect(host.querySelector("[data-send-confirm]")?.textContent).toContain("Share 1 item with 1 program (120 seats total)?");
+
+    // Persist pendingPayload BEFORE the request settles; 409 shows conflict links and does NOT re-arm the form
+    let rejectSend!: (err: unknown) => void;
+    mocks.broadcastToAdminCohorts.mockImplementationOnce(
+      () => new Promise<ApiBroadcastToCohortsResult>((_resolve, reject) => { rejectSend = reject; }),
+    );
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="confirm-send"]')!.click();
+    });
+    const storedMidFlight = JSON.parse(localStorage.getItem(storageKey) ?? "null") as { pendingPayload?: { requestId: string } } | null;
+    expect(storedMidFlight?.pendingPayload?.requestId).toBe("44444444-4444-4444-8444-444444444444");
+
+    await act(async () => { rejectSend(new ApiError({ status: 409, code: "already_sent", message: "Conflict" })); });
+    await flush();
+    expect(host.querySelector("[data-send-conflict]")).not.toBeNull();
+    expect(host.querySelector(`[data-send-conflict-list] a[href="/admin/c/${SAMPLE_COHORTS[0]!.id}"]`)).not.toBeNull();
+    expect(host.querySelector('[data-act="send-publish"]')).toBeNull();
+    expect(localStorage.getItem(storageKey)).toBeNull();
+
+    // Sign-out clears account-scoped broadcast drafts cleanly
+    localStorage.setItem(storageKey, JSON.stringify({ title: "Leftover" }));
+    await clearUnsentDrafts(scope);
+    expect(localStorage.getItem(storageKey)).toBeNull();
   });
 });

@@ -54,7 +54,7 @@ describe('failed job classification, spend pacing, and needsLook', () => {
     ]);
   });
 
-  it('holds back spend under 5 students and computes monthly pace at 5+', () => {
+  it('holds back spend under 5 students, avoids early-month false alarms, and computes monthly pace at 5+', () => {
     const midMonth = new Date('2027-01-16T12:00:00.000Z'); // 15.5 of 31 days = exactly half
     expect(computeProgramSpend({ students: 4, micros: 12_000_000, ceilingUsd: 35 }, midMonth)).toEqual({
       usd: null,
@@ -66,6 +66,15 @@ describe('failed job classification, spend pacing, and needsLook', () => {
       paceUsd: 24,
       ceilingUsd: 35,
     });
+
+    // Two hours into the month: $0.20 must NOT project to $67.20 and false-alarm; $5 runaway DOES alarm
+    const twoHoursIn = new Date('2027-01-01T02:00:00.000Z');
+    const tinyEarly = computeProgramSpend({ students: 10, micros: 200_000, ceilingUsd: 35 }, twoHoursIn);
+    expect(tinyEarly.usd).toBe(0.2);
+    expect(tinyEarly.paceUsd).toBeLessThan(35);
+    const runawayEarly = computeProgramSpend({ students: 10, micros: 5_000_000, ceilingUsd: 35 }, twoHoursIn);
+    expect(runawayEarly.usd).toBe(5);
+    expect(runawayEarly.paceUsd).toBeGreaterThan(35);
   });
 
   it('computes needsLook from suppressed metrics without leaking under-floor counts', () => {
@@ -177,6 +186,22 @@ describe('small-group suppression boundaries (0, 4, 5, whole-1, whole)', () => {
     expect(ok.answers).toEqual({ true: 12, partly: 7, notTrue: 0 });
     expect(ok.weekReadings).toEqual({ given: 5, answered: 5 });
     expect(ok.putRight).toBe(5);
+
+    // Complement suppression against activeWeek: 12 active with 10 savers hides savers AND words: 10; 11/12 putRight is hidden
+    const remainderLeak = suppressMemoryCounts({
+      activeWeek: 12,
+      savers: 10,
+      countsPerSaver: Array(10).fill(2),
+      waysToSave: { words: 10, link: 0, photo: 0, voice: 0, file: 0, chat: 0 },
+      fromSharedLists: 0,
+      answers: { trueEvents: 0, partlyEvents: 0, notTrueEvents: 0, truePeople: 0, partlyPeople: 0, notTruePeople: 0 },
+      weekReadingsGiven: 0,
+      weekReadingsAnswered: 0,
+      putRight: 11,
+    });
+    expect(remainderLeak.savers).toBeNull();
+    expect(remainderLeak.waysToSave.words).toBeNull();
+    expect(remainderLeak.putRight).toBeNull();
   });
 
   it('suppressAfterSavingCounts suppresses nested ownSaveWithin7Days against both settled and savers', () => {

@@ -12,7 +12,7 @@
  *   4. Dropping the response AFTER the server commits locks the form and
  *      pressing "Try again" replays the same requestId with one list per program.
  *   5. /admin/analytics renders small (<5) vs larger (6+) programs with
- *      "Under 5" / "5명 미만" suppression and zero PII, saving screenshots for
+ *      "Held back" / "비공개" suppression and zero PII, saving screenshots for
  *      human inspection when `--shots <dir>` is passed.
  *
  * Usage:
@@ -177,7 +177,7 @@ async function main() {
         const analyticsText = await page.locator("[data-admin-analytics]").innerText();
         assert.ok(analyticsText.includes("E2E Alpha"), "Analytics should show E2E Alpha");
         assert.ok(analyticsText.includes("E2E Beta"), "Analytics should show E2E Beta");
-        assert.ok(analyticsText.includes("Under 5"), "Analytics should show Under 5 for suppressed cells");
+        assert.ok(analyticsText.includes("Held back"), "Analytics should show Held back for suppressed cells");
         assert.ok(!analyticsText.includes("Alpha Student 1"), "Analytics must never leak student names");
         await snap(page, "03-admin-analytics-360-en");
         await page.locator("[data-back], .waka-surface-back").first().click();
@@ -293,7 +293,7 @@ async function main() {
         await page.locator('[data-number-group="running"]').waitFor({ state: "visible", timeout: 8_000 });
         await assertNoHorizontalOverflow(page, "/admin/analytics 360 KO");
         const koAnalytics = await page.locator("[data-admin-analytics]").innerText();
-        assert.ok(koAnalytics.includes("5명 미만"), "KO analytics should show 5명 미만 for held-back figures");
+        assert.ok(koAnalytics.includes("비공개"), "KO analytics should show 비공개 for held-back figures");
         await snap(page, "09-admin-analytics-360-ko");
 
         // Simulate cohorts-off status on /admin -> stays open with Analytics only

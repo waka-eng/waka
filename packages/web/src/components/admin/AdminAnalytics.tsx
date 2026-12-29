@@ -2,8 +2,9 @@
  * `/admin/analytics` — Privacy-safe founder analytics (goal `admin-console`).
  *
  * One calm column in contract order (Running, People, Memory, Shared lists,
- * Programs) with no charts, filters, or date pickers. Every held-back count
- * (`null`) prints `"Under 5"` / `"5명 미만"`, never `0`. Each section fails
+ * Programs) with no charts, filters, or date pickers. Every suppressed count
+ * (`null`) prints `"Held back"` / `"비공개"`, never `0`, with one quiet line
+ * explaining the 5-person floor and complement rule. Each section fails
  * independently without blanking the rest of the page.
  */
 import { useEffect, useState } from "react";
@@ -14,6 +15,7 @@ import {
   type AnalyticsCount,
   type ApiAdminAnalytics,
   type FailedJobKind,
+  type NeedsLookReason,
 } from "../../lib/api/admin-analytics";
 import { ApiError } from "../../lib/api/http";
 import { formatMessage, t, type SupportedLocale } from "../../lib/i18n";
@@ -76,6 +78,13 @@ export function AdminAnalytics({
     if (kind === "lines") return say("adminAnalyticsKindLines");
     if (kind === "pictures") return say("adminAnalyticsKindPictures");
     return say("adminAnalyticsKindOther");
+  };
+
+  const needLabel = (reason: NeedsLookReason): string => {
+    if (reason === "waiting") return say("adminAnalyticsNeedWaiting");
+    if (reason === "failed") return say("adminAnalyticsNeedFailed");
+    if (reason === "signups") return say("adminAnalyticsNeedSignups");
+    return say("adminAnalyticsNeedSpend");
   };
 
   if (phase === "closed") {
@@ -215,13 +224,20 @@ export function AdminAnalytics({
         ]
       : [];
 
+  const needsLookCaption =
+    data?.running.state === "ok" && data.running.needsLook.length > 0
+      ? formatMessage(locale, "adminAnalyticsNeedsLookLine", {
+          reasons: data.running.needsLook.map(needLabel).join(" · "),
+        })
+      : undefined;
+
   return (
     <main className="waka-page waka-console" data-admin-analytics data-held-scroller>
       <SurfaceHeader locale={locale} back={{ kind: "back", onBack }} gesture="/admin/analytics" />
       <h1 className="waka-console-title">{say("adminAnalyticsTitle")}</h1>
       {data ? (
-        <p className="waka-cohort-saver" data-analytics-window>
-          {formatMessage(locale, "adminAnalyticsWindow", { from: data.days.from, to: data.days.to })}
+        <p className="waka-cohort-saver" data-analytics-held-note>
+          {say("adminAnalyticsHeldBackNote")}
         </p>
       ) : null}
 
@@ -231,6 +247,7 @@ export function AdminAnalytics({
             title={say("adminAnalyticsRunning")}
             mark="running"
             rows={runningRows}
+            caption={needsLookCaption}
             failed={data.running.state === "failed"}
             locale={locale}
           />
@@ -239,6 +256,7 @@ export function AdminAnalytics({
             title={say("adminAnalyticsPeople")}
             mark="people"
             rows={peopleRows}
+            caption={formatMessage(locale, "adminAnalyticsWindow", { from: data.days.from, to: data.days.to })}
             failed={data.people.state === "failed"}
             locale={locale}
           />

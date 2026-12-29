@@ -30,6 +30,7 @@ import {
   writeBroadcastEditorDraft,
 } from "../../lib/broadcast-lists";
 import { formatMessage, t, type SupportedLocale } from "../../lib/i18n";
+import type { ProfileStorageScope } from "../../lib/profile-storage";
 import { textLang } from "../../lib/text-lang";
 import {
   blankBroadcastEditor,
@@ -37,6 +38,7 @@ import {
   isBroadcastRowBlank,
   mergeBroadcastRowsWithBulk,
   nextDraftRowKey,
+  rekeyBroadcastEditor,
   validateBroadcastItems,
   type BroadcastEditorState,
 } from "../BroadcastEditor";
@@ -44,6 +46,7 @@ import { Door } from "../Door";
 import { SurfaceHeader } from "../SurfaceHeader";
 
 const SEND_DRAFT_KEY = "send";
+const MAX_SEND_PROGRAMS = 20;
 
 interface PersistedSendDraft {
   editor: BroadcastEditorState;
@@ -66,19 +69,28 @@ function makeRequestId(): string {
 
 export function AdminSend({
   locale,
+  draftScope = null,
   onBack,
 }: {
   locale: SupportedLocale;
+  draftScope?: ProfileStorageScope | null;
   onBack: () => void;
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
-  const restored = useMemo(() => readBroadcastEditorDraft<PersistedSendDraft>(SEND_DRAFT_KEY), []);
+  const scopeKey = draftScope ? `${draftScope.accountId}:${draftScope.profileId}` : "";
+  const restored = useMemo(
+    () => readBroadcastEditorDraft<PersistedSendDraft>(draftScope, SEND_DRAFT_KEY),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed cleanly by scope identity
+    [scopeKey],
+  );
 
   const [cohorts, setCohorts] = useState<ApiAdminCohort[]>([]);
   const [phase, setPhase] = useState<"loading" | "ready" | "off" | "closed" | "unread">("loading");
   const [attempt, setAttempt] = useState(0);
 
-  const [editor, setEditor] = useState<BroadcastEditorState>(() => restored?.editor ?? blankBroadcastEditor());
+  const [editor, setEditor] = useState<BroadcastEditorState>(() =>
+    restored?.editor ? rekeyBroadcastEditor(restored.editor) : blankBroadcastEditor(),
+  );
   const [bulkRaw, setBulkRaw] = useState<string>(() => restored?.bulkRaw ?? "");
   const [bulkOpen, setBulkOpen] = useState(true);
   const [detailsOpen, setDetailsOpen] = useState<boolean>(
@@ -92,8 +104,29 @@ export function AdminSend({
   const [confirmMode, setConfirmMode] = useState<"publish" | "draft" | null>(null);
   const [busy, setBusy] = useState(false);
   const [errorText, setErrorText] = useState("");
+  const [missingPrograms, setMissingPrograms] = useState(false);
+  const [conflictGroups, setConflictGroups] = useState<Array<{ id: string; name: string }> | null>(null);
   const [result, setResult] = useState<ApiBroadcastToCohortsResult | null>(null);
   const pasteFieldRef = useRef<HTMLTextAreaElement>(null);
+  const confirmRef = useRef<HTMLDivElement>(null);
+  const prevScopeKey = useRef(scopeKey);
+
+  useEffect(() => {
+    if (prevScopeKey.current === scopeKey) return;
+    prevScopeKey.current = scopeKey;
+    const next = readBroadcastEditorDraft<PersistedSendDraft>(draftScope, SEND_DRAFT_KEY);
+    setEditor(next?.editor ? rekeyBroadcastEditor(next.editor) : blankBroadcastEditor());
+    setBulkRaw(next?.bulkRaw ?? "");
+    setDetailsOpen(Boolean(next?.editor?.items?.some((row) => !isBroadcastRowBlank(row))));
+    setSelectedIds(next?.selectedIds ?? []);
+    setRequestId(next?.requestId || makeRequestId());
+    setPendingPayload(next?.pendingPayload ?? null);
+    setConfirmMode(null);
+    setErrorText("");
+    setMissingPrograms(false);
+    setConflictGroups(null);
+    setResult(null);
+  }, [draftScope, scopeKey]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -114,7 +147,7 @@ export function AdminSend({
   }, [attempt]);
 
   useEffect(() => {
-    if (result) return;
+    if (result || conflictGroups) return;
     const hasContent =
       Boolean(editor.title.trim()) ||
       Boolean(editor.intro.trim()) ||
@@ -123,7 +156,7 @@ export function AdminSend({
       selectedIds.length > 0 ||
       Boolean(pendingPayload);
     if (hasContent) {
-      writeBroadcastEditorDraft(SEND_DRAFT_KEY, {
+      writeBroadcastEditorDraft(draftScope, SEND_DRAFT_KEY, {
         editor,
         bulkRaw,
         selectedIds,
@@ -131,9 +164,9 @@ export function AdminSend({
         pendingPayload,
       } satisfies PersistedSendDraft);
     } else {
-      clearBroadcastEditorDraft(SEND_DRAFT_KEY);
+      clearBroadcastEditorDraft(draftScope, SEND_DRAFT_KEY);
     }
-  }, [editor, bulkRaw, selectedIds, requestId, pendingPayload, result]);
+  }, [draftScope, editor, bulkRaw, selectedIds, requestId, pendingPayload, result, conflictGroups]);
 
   const selectedCohorts = useMemo(
     () => cohorts.filter((cohort) => selectedIds.includes(cohort.id)),
@@ -149,20 +182,31 @@ export function AdminSend({
     [selectedCohorts],
   );
 
-  // Clear attached talk whenever selection leaves single-program mode
+  // Clear attached talk only after programs have loaded and the talk no longer applies
   useEffect(() => {
-    if (!singleSelected && editor.groupMomentId) {
+    if (phase !== "ready" || !editor.groupMomentId) return;
+    if (!singleSelected || !singleSelected.talks.some((talk) => talk.id === editor.groupMomentId)) {
       setEditor((prev) => ({ ...prev, groupMomentId: "" }));
     }
-  }, [singleSelected, editor.groupMomentId]);
+  }, [phase, singleSelected, editor.groupMomentId]);
+
+  useEffect(() => {
+    if (confirmMode) confirmRef.current?.focus();
+  }, [confirmMode]);
 
   const locked = Boolean(pendingPayload);
+  const atProgramLimit = selectedIds.length >= MAX_SEND_PROGRAMS;
 
   const toggleCohort = (id: string) => {
     if (locked || busy) return;
     setConfirmMode(null);
     setErrorText("");
-    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
+    setMissingPrograms(false);
+    setSelectedIds((prev) => {
+      if (prev.includes(id)) return prev.filter((item) => item !== id);
+      if (prev.length >= MAX_SEND_PROGRAMS) return prev;
+      return [...prev, id];
+    });
   };
 
   const applyBulk = () => {
@@ -191,6 +235,10 @@ export function AdminSend({
     }
     if (selectedCohorts.length === 0) {
       setErrorText(say("adminSendNeedProgram"));
+      return null;
+    }
+    if (selectedCohorts.length > MAX_SEND_PROGRAMS) {
+      setErrorText(say("adminSendLimitNote"));
       return null;
     }
     const mergedRows = mergeBroadcastRowsWithBulk(editor.items, bulkRaw);
@@ -228,11 +276,23 @@ export function AdminSend({
     if (busy) return;
     setBusy(true);
     setErrorText("");
+    setMissingPrograms(false);
     setConfirmMode(null);
+    /* Persist the in-flight payload BEFORE sending so closing the tab or navigating
+       back mid-request still restores the locked retry state with the same requestId. */
+    setPendingPayload(payload);
+    writeBroadcastEditorDraft(draftScope, SEND_DRAFT_KEY, {
+      editor,
+      bulkRaw,
+      selectedIds,
+      requestId: payload.requestId,
+      pendingPayload: payload,
+    } satisfies PersistedSendDraft);
     try {
       const response = await broadcastToAdminCohorts(payload);
-      clearBroadcastEditorDraft(SEND_DRAFT_KEY);
+      clearBroadcastEditorDraft(draftScope, SEND_DRAFT_KEY);
       setPendingPayload(null);
+      setConflictGroups(null);
       setResult(response);
       setEditor(blankBroadcastEditor());
       setBulkRaw("");
@@ -240,25 +300,34 @@ export function AdminSend({
       setRequestId(makeRequestId());
     } catch (error) {
       if (error instanceof ApiError && error.status === 403) {
+        clearBroadcastEditorDraft(draftScope, SEND_DRAFT_KEY);
         setPendingPayload(null);
         setPhase("closed");
       } else if (error instanceof ApiError && error.status === 404) {
+        setPendingPayload(null);
         if (error.code === "missing_cohorts") {
-          setPendingPayload(null);
+          setMissingPrograms(true);
           setErrorText(say("adminSendMissing"));
         } else {
-          setPendingPayload(null);
           setPhase("off");
         }
       } else if (error instanceof ApiError && error.status === 409) {
+        /* A 409 means this requestId already landed with different words or partial
+           rows — never re-arm the form with a fresh requestId automatically. */
+        clearBroadcastEditorDraft(draftScope, SEND_DRAFT_KEY);
         setPendingPayload(null);
-        setRequestId(makeRequestId());
-        setErrorText(say("adminSendConflict"));
+        const byId = new Map(cohorts.map((cohort) => [cohort.id, cohort.name]));
+        setConflictGroups(
+          payload.groupIds.map((id) => ({
+            id,
+            name: byId.get(id) ?? id,
+          })),
+        );
       } else if (error instanceof ApiError && error.status === 400) {
         setPendingPayload(null);
         setErrorText(say("broadcastError"));
       } else {
-        /* Unknown outcome (network drop / 5xx): lock form and retry identical payload + requestId. */
+        /* Unknown outcome (network drop / 5xx): keep form locked with identical payload + requestId. */
         setPendingPayload(payload);
       }
     } finally {
@@ -267,11 +336,24 @@ export function AdminSend({
   };
 
   const startAnother = () => {
+    clearBroadcastEditorDraft(draftScope, SEND_DRAFT_KEY);
     setResult(null);
+    setConflictGroups(null);
     setErrorText("");
+    setMissingPrograms(false);
     setConfirmMode(null);
     setPendingPayload(null);
+    setEditor(blankBroadcastEditor());
+    setBulkRaw("");
+    setSelectedIds([]);
     setRequestId(makeRequestId());
+  };
+
+  const refreshPrograms = () => {
+    setErrorText("");
+    setMissingPrograms(false);
+    setSelectedIds((prev) => prev.filter((id) => cohorts.some((c) => c.id === id)));
+    setAttempt((n) => n + 1);
   };
 
   if (phase === "closed") {
@@ -374,14 +456,27 @@ export function AdminSend({
             </button>
           </div>
         </section>
+      ) : conflictGroups ? (
+        <section className="waka-console-part" role="alert" data-send-conflict>
+          <p className="waka-bc-error">{say("adminSendConflict")}</p>
+          <ul className="waka-week-list" data-send-conflict-list>
+            {conflictGroups.map((group) => (
+              <li key={group.id}>
+                <Link to={`/admin/c/${group.id}`} className="waka-cohort-moment">
+                  <span lang={textLang(group.name)}>{group.name}</span>
+                  <span className="waka-cohort-when">{say("adminSendOpenProgram")}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <div className="waka-bc-acts">
+            <button type="button" className="waka-console-button" data-act="send-another" onClick={startAnother}>
+              {say("adminSendAnother")}
+            </button>
+          </div>
+        </section>
       ) : (
         <>
-          {errorText ? (
-            <p className="waka-bc-error" role="alert" data-send-error>
-              {errorText}
-            </p>
-          ) : null}
-
           <section className="waka-console-part" data-send-write>
             <h2 className="waka-became-what">{say("adminSendStepWrite")}</h2>
             <div className="waka-bc-editor">
@@ -423,7 +518,7 @@ export function AdminSend({
                         <input
                           type="checkbox"
                           checked={checked}
-                          disabled={busy || locked}
+                          disabled={busy || locked || (!checked && atProgramLimit)}
                           onChange={() => toggleCohort(cohort.id)}
                         />
                         <span className="waka-send-check-name" lang={textLang(cohort.name)}>
@@ -436,7 +531,30 @@ export function AdminSend({
                 })}
               </ul>
             )}
+            {atProgramLimit ? (
+              <p className="waka-cohort-saver" data-send-limit-note>
+                {say("adminSendLimitNote")}
+              </p>
+            ) : null}
           </section>
+
+          {errorText ? (
+            <div className="waka-console-part" role="alert" data-send-error>
+              <p className="waka-bc-error">{errorText}</p>
+              {missingPrograms ? (
+                <div className="waka-bc-acts">
+                  <button
+                    type="button"
+                    className="waka-console-button"
+                    data-act="refresh-programs"
+                    onClick={refreshPrograms}
+                  >
+                    {say("adminSendRefreshPrograms")}
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
 
           {pendingPayload ? (
             <div className="waka-bc-confirm" role="alert" data-send-unknown>
@@ -451,10 +569,22 @@ export function AdminSend({
                 >
                   {say("adminSendTryAgain")}
                 </button>
+                <Link to="/admin/programs" className="waka-bc-link-button" data-act="check-programs">
+                  {say("adminSendCheckPrograms")}
+                </Link>
+                <button
+                  type="button"
+                  className="waka-console-button"
+                  data-act="discard-pending"
+                  disabled={busy}
+                  onClick={startAnother}
+                >
+                  {say("adminSendDiscardPending")}
+                </button>
               </div>
             </div>
           ) : confirmMode ? (
-            <div className="waka-bc-confirm" role="status" data-send-confirm>
+            <div ref={confirmRef} tabIndex={-1} className="waka-bc-confirm" role="status" data-send-confirm>
               <p className="waka-bc-error">
                 {confirmMode === "publish"
                   ? formatMessage(locale, "adminSendConfirmPublish", {

@@ -22,9 +22,10 @@ type AdminView = "home" | "analytics" | "send" | "programs" | "program";
 
 export default function AdminHub({ view }: { view?: AdminView } = {}): JSX.Element {
   const { groupId } = useParams<{ groupId?: string }>();
-  const { profile } = useAuth();
+  const { account, profile } = useAuth();
   const navigate = useNavigate();
   const locale: SupportedLocale = profile?.preferredLocale ?? readStoredLocale();
+  const draftScope = account && profile ? { accountId: account.id, profileId: profile.id } : null;
 
   const resolvedView: AdminView = view ?? (groupId ? "program" : "home");
 
@@ -32,13 +33,13 @@ export default function AdminHub({ view }: { view?: AdminView } = {}): JSX.Eleme
     return <AdminAnalytics locale={locale} onBack={() => navigate("/admin")} />;
   }
   if (resolvedView === "send") {
-    return <AdminSend locale={locale} onBack={() => navigate("/admin")} />;
+    return <AdminSend locale={locale} draftScope={draftScope} onBack={() => navigate("/admin")} />;
   }
   if (resolvedView === "programs") {
     return <AdminPrograms locale={locale} onBack={() => navigate("/admin")} />;
   }
   if (resolvedView === "program" && groupId) {
-    return <AdminProgram groupId={groupId} locale={locale} onBack={() => navigate("/admin/programs")} />;
+    return <AdminProgram groupId={groupId} locale={locale} draftScope={draftScope} onBack={() => navigate("/admin/programs")} />;
   }
   return <AdminHome locale={locale} onClose={() => navigate("/")} />;
 }

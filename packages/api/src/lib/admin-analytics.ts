@@ -40,6 +40,8 @@ const rowsOf = <T>(result: unknown): T[] => (Array.isArray(result) ? result : (r
 const DAY_MS = 24 * 60 * 60 * 1_000;
 const HOUR_MS = 60 * 60 * 1_000;
 const SEOUL_OFFSET_MS = 9 * HOUR_MS;
+const MIN_PACE_ELAPSED_MS = 3 * DAY_MS;
+const DEFAULT_ANALYTICS_DEADLINE_MS = 25_000;
 const MAX_ANALYTICS_LISTS = 20;
 const MAX_ANALYTICS_PROGRAMS = 20;
 
@@ -209,7 +211,7 @@ export function computeProgramSpend(
   const monthStartMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
   const nextMonthStartMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1);
   const monthLengthMs = nextMonthStartMs - monthStartMs;
-  const elapsedMs = Math.max(now.getTime() - monthStartMs, HOUR_MS);
+  const elapsedMs = Math.max(now.getTime() - monthStartMs, MIN_PACE_ELAPSED_MS);
   const paceRaw = (usdRaw / elapsedMs) * monthLengthMs;
   const round2 = (value: number) => Math.round(value * 100) / 100;
   return {
@@ -304,12 +306,12 @@ export function suppressMemoryCounts(raw: {
     savers,
     medianPerSaver: rawMedian === null ? null : Math.round(rawMedian * 10) / 10,
     waysToSave: {
-      words: heldBack(raw.waysToSave.words, raw.savers),
-      link: heldBack(raw.waysToSave.link, raw.savers),
-      photo: heldBack(raw.waysToSave.photo, raw.savers),
-      voice: heldBack(raw.waysToSave.voice, raw.savers),
-      file: heldBack(raw.waysToSave.file, raw.savers),
-      chat: heldBack(raw.waysToSave.chat, raw.savers),
+      words: heldBack(raw.waysToSave.words, raw.savers, raw.activeWeek),
+      link: heldBack(raw.waysToSave.link, raw.savers, raw.activeWeek),
+      photo: heldBack(raw.waysToSave.photo, raw.savers, raw.activeWeek),
+      voice: heldBack(raw.waysToSave.voice, raw.savers, raw.activeWeek),
+      file: heldBack(raw.waysToSave.file, raw.savers, raw.activeWeek),
+      chat: heldBack(raw.waysToSave.chat, raw.savers, raw.activeWeek),
     },
     fromSharedLists: heldBack(raw.fromSharedLists, raw.activeWeek),
     answers,
@@ -317,7 +319,7 @@ export function suppressMemoryCounts(raw: {
       given: heldBack(raw.weekReadingsGiven),
       answered: heldBack(raw.weekReadingsAnswered, raw.weekReadingsGiven),
     },
-    putRight: heldBack(raw.putRight),
+    putRight: heldBack(raw.putRight, raw.activeWeek),
   };
 }
 
@@ -490,6 +492,13 @@ async function readRunningSection(
   let spend: AdminRunningSection['spend'] = [];
   if (opts.cohortsOn) {
     const month = spendMonth(opts.now);
+    const emailExclude =
+      opts.adminEmails.length > 0
+        ? sql`AND lower(btrim(coalesce(a.email, ''))) NOT IN (${sql.join(
+            opts.adminEmails.map((email) => sql`${email}`),
+            sql`, `,
+          )})`
+        : sql``;
     const spendRows = rowsOf<{ group_id: string; name: string; students: number; micros: string }>(
       await tx.execute(sql`
         WITH recent_cohorts AS (
@@ -501,7 +510,14 @@ async function readRunningSection(
         )
         SELECT c.id AS group_id,
           c.name,
-          (SELECT count(*)::int FROM group_members gm WHERE gm.group_id = c.id AND gm.role <> 'owner') AS students,
+          (SELECT count(*)::int
+            FROM group_members gm
+            JOIN profiles p ON p.id = gm.profile_id AND p.type = 'human'
+            JOIN accounts a ON a.id = p.account_id
+            WHERE gm.group_id = c.id
+              AND gm.role <> 'owner'
+              AND a.guest_expires_at IS NULL
+              ${emailExclude}) AS students,
           coalesce((
             SELECT sum(cms.micros)
             FROM cohort_model_spend cms
@@ -566,7 +582,7 @@ async function readPeopleSection(
         FROM earlier e
         JOIN inspirations i ON i.profile_id = e.profile_id
         WHERE i.source = 'app'
-          AND i.arrived_via IS DISTINCT FROM 'list'
+          AND (i.arrived_via IS NULL OR i.arrived_via NOT IN ('list', 'import'))
           AND i.created_at >= e.created_at
           AND i.created_at < e.created_at + interval '24 hours'
       )
@@ -630,7 +646,7 @@ async function readMemorySection(
       FROM inspirations i
       JOIN eligible e ON e.profile_id = i.profile_id
       WHERE i.source = 'app'
-        AND i.arrived_via IS DISTINCT FROM 'list'
+        AND (i.arrived_via IS NULL OR i.arrived_via NOT IN ('list', 'import'))
         AND i.created_at >= ${fromIso}::timestamptz
         AND i.created_at < ${toIso}::timestamptz
       GROUP BY i.profile_id
@@ -654,7 +670,7 @@ async function readMemorySection(
         FROM inspirations i
         JOIN eligible e ON e.profile_id = i.profile_id
         WHERE i.source = 'app'
-          AND i.arrived_via IS DISTINCT FROM 'list'
+          AND (i.arrived_via IS NULL OR i.arrived_via NOT IN ('list', 'import'))
           AND i.created_at >= ${fromIso}::timestamptz
           AND i.created_at < ${toIso}::timestamptz
       ) AS shaped
@@ -722,7 +738,11 @@ async function readMemorySection(
       WITH eligible AS (${eligible})
       SELECT
         count(DISTINCT w.profile_id)::int AS given,
-        count(DISTINCT w.profile_id) FILTER (WHERE w.verdict IS NOT NULL)::int AS answered
+        count(DISTINCT w.profile_id) FILTER (
+          WHERE w.verdict IS NOT NULL
+            AND w.answered_at >= ${fromIso}::timestamptz
+            AND w.answered_at < ${toIso}::timestamptz
+        )::int AS answered
       FROM week_readings w
       JOIN eligible e ON e.profile_id = w.profile_id
       WHERE w.written_at >= ${fromIso}::timestamptz
@@ -879,7 +899,7 @@ async function readSharedListsSection(
           FROM settled st
           JOIN inspirations i ON i.profile_id = st.profile_id
           WHERE i.source = 'app'
-            AND i.arrived_via IS DISTINCT FROM 'list'
+            AND (i.arrived_via IS NULL OR i.arrived_via NOT IN ('list', 'import'))
             AND i.created_at > st.first_saved_at
             AND i.created_at <= st.first_saved_at + interval '7 days'
             AND i.created_at < ${todayStart.toISOString()}::timestamptz) AS own_save_within_7d
@@ -899,7 +919,7 @@ async function readSharedListsSection(
 
 async function readProgramsSection(
   tx: Tx,
-  opts: { adminProfileId: string },
+  opts: { adminProfileId: string; adminEmails: readonly string[] },
 ): Promise<AdminProgramsSection> {
   const cohortRows = await tx
     .select({ id: groups.id, name: groups.name })
@@ -927,7 +947,7 @@ async function readProgramsSection(
 
   const rows: AdminProgramsSection['rows'] = [];
   for (const cohort of cohortRows) {
-    const outcomes = await readOutcomesReport(tx, cohort.id);
+    const outcomes = await readOutcomesReport(tx, cohort.id, { excludeAdminEmails: opts.adminEmails });
     rows.push({
       id: cohort.id,
       name: cohort.name,
@@ -941,11 +961,26 @@ async function readProgramsSection(
   return { rows };
 }
 
+function extractErrorCode(error: unknown): string {
+  if (error && typeof error === 'object') {
+    if ('code' in error && typeof error.code === 'string' && error.code) return error.code;
+    if ('cause' in error && error.cause && typeof error.cause === 'object' && 'code' in error.cause && typeof error.cause.code === 'string' && error.cause.code) {
+      return error.cause.code;
+    }
+  }
+  return error instanceof Error ? error.name : 'unknown';
+}
+
 async function runSection<T>(
   db: Db,
   section: string,
   fn: (tx: Tx) => Promise<T>,
+  deadline?: { startedAt: number; limitMs: number },
 ): Promise<AnalyticsSection<T>> {
+  if (deadline && Date.now() - deadline.startedAt >= deadline.limitMs) {
+    console.error('[admin-analytics]', section, 'deadline_exceeded');
+    return { state: 'failed' };
+  }
   try {
     const data = await db.transaction(async (tx) => {
       await tx.execute(sql`SET TRANSACTION READ ONLY`);
@@ -954,13 +989,7 @@ async function runSection<T>(
     });
     return { state: 'ok', ...data };
   } catch (error) {
-    const code =
-      error && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
-        ? error.code
-        : error instanceof Error
-          ? error.name
-          : 'unknown';
-    console.error('[admin-analytics]', section, code);
+    console.error('[admin-analytics]', section, extractErrorCode(error));
     return { state: 'failed' };
   }
 }
@@ -978,6 +1007,7 @@ export interface ReadAdminAnalyticsOptions {
   cohortsOn: boolean;
   adminProfileId: string;
   signupConfig?: SignupConfig;
+  deadlineMs?: number;
   readers?: AdminAnalyticsReaders;
 }
 
@@ -1005,24 +1035,28 @@ export async function readAdminAnalytics(db: Db, opts: ReadAdminAnalyticsOptions
   const now = opts.now ?? new Date();
   const bounds = seoulDayBounds(now);
   const adminEmails = [...getAdminEmailAllowlist()];
+  const deadline = { startedAt: Date.now(), limitMs: opts.deadlineMs ?? DEFAULT_ANALYTICS_DEADLINE_MS };
 
   const running = await runSection(
     db,
     'running',
     opts.readers?.running ??
       ((tx) => readRunningSection(tx, { now, cohortsOn: opts.cohortsOn, adminEmails, signupConfig: opts.signupConfig })),
+    deadline,
   );
 
   const people = await runSection(
     db,
     'people',
     opts.readers?.people ?? ((tx) => readPeopleSection(tx, { bounds, adminEmails })),
+    deadline,
   );
 
   const memory = await runSection(
     db,
     'memory',
     opts.readers?.memory ?? ((tx) => readMemorySection(tx, { bounds, adminEmails })),
+    deadline,
   );
 
   const sharedLists: AnalyticsCohortSection<AdminSharedListsSection> = opts.cohortsOn
@@ -1030,6 +1064,7 @@ export async function readAdminAnalytics(db: Db, opts: ReadAdminAnalyticsOptions
         db,
         'sharedLists',
         opts.readers?.sharedLists ?? ((tx) => readSharedListsSection(tx, { bounds, adminEmails })),
+        deadline,
       )
     : { state: 'off' };
 
@@ -1037,7 +1072,8 @@ export async function readAdminAnalytics(db: Db, opts: ReadAdminAnalyticsOptions
     ? await runSection(
         db,
         'programs',
-        opts.readers?.programs ?? ((tx) => readProgramsSection(tx, { adminProfileId: opts.adminProfileId })),
+        opts.readers?.programs ?? ((tx) => readProgramsSection(tx, { adminProfileId: opts.adminProfileId, adminEmails })),
+        deadline,
       )
     : { state: 'off' };
 
