@@ -55,6 +55,8 @@ const NO_OTHER_PERSON = [
   'GET /:groupId/tonight', 'PUT /:groupId/tonight/:lineId/answer',
   'POST /:groupId/pod-steps', 'GET /:groupId/reading-totals', 'GET /:groupId/meeting-totals', 'GET /:groupId/outcomes', 'POST /:groupId/meetings',
   'GET /:id/groups/:groupId', 'PUT /:id/groups/:groupId', 'DELETE /:id/groups/:groupId',
+  /* the week's teams, buses and tours: the list, one's own choice from it, and totals under the floor */
+  'GET /:groupId/groupings', 'PUT /:groupId/groupings', 'PUT /:groupId/groupings/mine', 'GET /:groupId/grouping-totals',
   /* putting one's own principle in the cohort and taking it out answer with a yes or a no and nobody (principles-find-people, phase 5) */
   'PUT /:groupId/principles/:principleId', 'DELETE /:groupId/principles/:principleId',
   /* cohort shared-list authoring: counts-only (heldBack floor) or writes, never any person's id or words (goal broadcast-lists, phase 2) */

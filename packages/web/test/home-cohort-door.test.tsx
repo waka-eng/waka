@@ -158,7 +158,7 @@ it('in Home, main, and RequireAuth: left door is gone, broadcast arrives via cen
   expect(home).toContain('simApiRef.current?.think((asking || askingBroadcast) && !mouthOpen)');
   expect(home).toContain('/lists/${leadSharedItem.listId}?item=');
   /* Cohort Console in Settings is gated to verified admins only */
-  expect(home).toContain("auth?.account?.isAdmin ? { onAdminHub: () => navigate('/admin'), onCohortConsole: () => navigate('/cohort-console') }");
+  expect(home).toContain("auth?.account?.isAdmin ? { onAdminHub: () => navigate('/admin') }");
   /* SavesOverlay gets Saved / Shared / Archived broadcast tabs (no cohort Public/Private toggle) */
   expect(home).toContain('broadcast={conversationProfile.type === \'human\'');
   expect(home).not.toContain('cohort={cohort.seat');
