@@ -2278,13 +2278,14 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
    size of the words it is about, in its own light (2026-12-28). */
 .waka-became { box-sizing: border-box; width: 100%; max-width: 680px; margin: var(--sp-40) auto 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-16); }
 /* (2026-12-29) 40 over it, where it was 24: at one size, 24px apart, their words
-   and WAKA's read as one paragraph. And its one column may not grow: at 320 a
-   drawing widened it and was cut at the window's edge with its sentence. */
-/* On the centre line, as everything WAKA says and as the drawing's sentence
-   that takes its place: at the column's edge, the size of the person's own
+   and WAKA's read as one paragraph. */
+/* On the centre line, as everything WAKA says: at the column's edge, the size of the person's own
    words, it read as their next paragraph (2026-12-28). */
 .waka-became > .waka-back-reading-line { font-size: var(--t-page-body); text-align: center; }
-.waka-became > .waka-drawing-ask { justify-self: center; }
+/* What it asks next, in the outline every next question stands in. */
+.waka-became-ask { justify-self: center; box-sizing: border-box; max-width: 36ch; min-height: var(--sp-44); margin: 0; padding: var(--ask-pad); border: 0; border-radius: var(--save-card-r);
+  background: none; box-shadow: var(--ask-ring); color: var(--ink); font-family: inherit; font-size: var(--t-ui); line-height: 1.5; text-align: center; text-wrap: balance; cursor: pointer; }
+.waka-became-ask:focus-visible { outline: 2px solid var(--moon-warm); outline-offset: 3px; }
 .waka-became-part { display: grid; gap: var(--sp-6); }
 .waka-became-what { color: var(--muted); font-size: var(--t-ui); }
 .waka-became-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-6); }
@@ -2292,8 +2293,8 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
    keeps its 40vh to write on, but under a save that became something the
    blank space pushed the line and its readings down against the bar. An
    older iPhone has no `field-sizing`; `use-field-grows` stands in for it.
-   And it never shrinks for what follows: a tall drawing cut the save's
-   second line in half. */
+   And it never shrinks for what follows, which cut the save's second line
+   in half. */
 .waka-over--note:has(.waka-became) .waka-note-page { min-height: 0; flex-shrink: 0; }
 /* Who else kept this (task D3): each classmate's name in their own light. */
 .waka-who-else { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-6) var(--sp-16); }
@@ -4695,8 +4696,8 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 
 /* ═══ THE GROUND SAYS WHICH (2026-12-28) ═══ In WAKA's pale bubble an act is
    the row under the hairline (below). On the dark ground, where there is no
-   bubble to be the foot of, it is an outline (`--ask-ring`): a drawing's
-   question, a chat's next ones, an open principle's first word, an empty
+   bubble to be the foot of, it is an outline (`--ask-ring`): the
+   question under a thought, a chat's next ones, an open principle's first word, an empty
    page's one step. The line is drawn 4px inside a thumb's 44. */
 .waka-over .waka-over-empty > button, .waka-days-card .waka-over-empty > button, .jar-principle-actions > button:not(.jar-principle-quiet) {
   box-sizing: border-box;
@@ -8377,7 +8378,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   .waka-over-one[data-beside] .waka-note-seen:not(:has(.waka-note-picture ~ .waka-note-picture, [aria-expanded="true"])) { position: sticky; top: var(--sp-20); }
   /* and WAKA's sentence starts where everything else in its column does; centred, it stood adrift between them */
   .waka-over-one[data-beside] .waka-became > .waka-back-reading-line { text-align: start; }
-  .waka-over-one[data-beside] .waka-became > .waka-drawing-ask { justify-self: start; }
+  .waka-over-one[data-beside] .waka-became > .waka-became-ask { justify-self: start; }
   .waka-over--note .waka-over-one[data-beside] > .waka-note-row::before { inset-inline: calc((100% - min(var(--wide), var(--beside))) / 2); }
 }
 /* MEASURED at 1000 and 1440: the "<" stands outside this page's own column, with the 100px a side the list keeps for it. */
@@ -8780,8 +8781,6 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 span.waka-linked-save { cursor: default; }
 .waka-linked-save .waka-list-lead { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; text-wrap: pretty; }
 .waka-became .waka-linked-save { box-sizing: border-box; padding: var(--save-card-pad); min-height: var(--sp-44); justify-content: center; border-radius: var(--save-card-r); background: var(--save-card-fill); }
-/* What it is doing, and its lights under that (`SaveBecame`). */
-.waka-saved-looking > .chat-thinking-dots { justify-content: center; margin-top: var(--sp-12); color: var(--moon-warm); }
 /* ═══ ONE WAITING: THREE LIGHTS, DRAWN ONCE (2026-12-26) ═══════════════════
    Founder: "Placement should also optimize for simplicity and beauty and
    consistent across entire experience." The lights were drawn in the chat's

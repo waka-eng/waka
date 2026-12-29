@@ -3,6 +3,11 @@ import { check, foreignKey, index, jsonb, pgTable, primaryKey, text, timestamp, 
 import { conversationMessages } from './schema-conversations';
 import { inspirations } from './schema-inspirations';
 
+/* NOTHING IS DRAWN ANY MORE (founder, 2026-12-29: "too many things dont generate a good
+   image to view sinpirations so lets just remove that functionality"). No code writes
+   these two tables now. What was drawn stays: in the person's export, in erasure, and
+   under the triggers below; a chat begun on a drawing's sentence still reads it. */
+
 /** One thing in a drawing that is something of theirs, with its words as shown when it was drawn. */
 export interface StoredDrawingSource { thing: string; kind: 'inspiration' | 'line' | 'principle'; id: string; words: string; /** A line only: the inspirations it was written from. */ under?: string[] }
 
@@ -28,8 +33,8 @@ const drawingShape = (table: { outcome: AnyPgColumn; spec: AnyPgColumn; sentence
  * "visualize that inspiration in a way I can like understand it further",
  * "that same visual should also like bring in things they saved before, their
  * current top of mind principle". One row per inspiration, written once when
- * it is first opened. `spec` is words and relations only (`drawing-spec.ts`
- * on the web), never a drawing: the device draws it.
+ * it is first opened. `spec` is words and relations only,
+ * never a drawing: the device drew it.
  *
  * `outcome` is kept when there is nothing to draw ('none') or nothing that
  * passed ('refused'), with no words in the row, so opening it again never

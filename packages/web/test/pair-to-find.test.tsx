@@ -18,7 +18,7 @@
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): through `helpers/render-home`,
  * `lib/data` (three saves, one reading), `lib/api` (`correctSaveReaction`, the one
- * write of that answer; `fetchSaveReaction` and `fetchSaveDrawing`, where the line it answers is read again; `fetchPairToFind`, the
+ * write of that answer; `fetchSaveReaction`, where the line it answers is read again; `fetchPairToFind`, the
  * server's answer, and the verbs a mounted world asks for on boot),
  * `lib/auth-context` (a signed-in owner), `components/ConversationPanel`
  * (a stand-in recording what home hands the chat), and `helpers/canvas-stub`
@@ -35,7 +35,7 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { apiMockFrom, dataMockFrom, mountWorld, VIEWER_ID, type MountedWorld } from './helpers/render-home';
 import * as motion from '../src/lib/motion';
-import { correctSaveReaction, fetchPairToFind, fetchSaveDrawing, fetchSaveReaction, fetchUnsaidReaction, type PairToFind } from '../src/lib/api';
+import { correctSaveReaction, fetchPairToFind, fetchSaveReaction, fetchUnsaidReaction, type PairToFind } from '../src/lib/api';
 import { dayKey } from '../src/lib/archive-days';
 import en from '../src/lib/i18n/messages/en-US.json';
 import ko from '../src/lib/i18n/messages/ko-KR.json';
@@ -52,7 +52,7 @@ vi.mock('../src/lib/data', async original => ({
 }));
 vi.mock('../src/lib/api', async original => ({
   ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS), fetchPairToFind: vi.fn(), fetchUnsaidReaction: vi.fn(async () => null), correctSaveReaction: vi.fn(async () => undefined),
-  fetchSaveReaction: vi.fn(async () => ({ phase: 'none' })), fetchSaveDrawing: vi.fn(async () => ({ phase: 'none' })),
+  fetchSaveReaction: vi.fn(async () => ({ phase: 'none' })),
 }));
 vi.mock('../src/components/ConversationPanel', () => ({ ConversationPanel: (props: Record<string, unknown>) => { CHAT.opener = props; return null; } }));
 vi.mock('../src/lib/auth-context', async original => {
@@ -391,11 +391,12 @@ it('keeps what was half typed about the two, and home opens on it with the line 
   expect(field(), 'sent, and still in the field').toBeNull();
 });
 
-it.each([
-  ['save', () => vi.mocked(fetchSaveReaction).mockResolvedValue({ phase: 'ready', thought: 'A thought of its own.', link } as never), 'A thought of its own.'],
-  ['drawn', () => vi.mocked(fetchSaveDrawing).mockResolvedValue({ phase: 'ready', drawing: { sentence: 'What the drawing says.' } } as never), 'What the drawing says.'],
-])('an inspiration\'s own page keeps its own (%s), and "<" puts them away', async (of, answers, line) => {
-  answers(); keepTyped(SCOPE, `${of}:${id(1)}`, { text: 'It is not th' });
+/* REPLACES the same case for words under an inspiration's drawing: no drawing
+   says anything now (2026-12-29), and nothing half typed is left asking about one. */
+it('an inspiration\'s own page keeps its own, and "<" puts them away', async () => {
+  const of = 'save', line = 'A thought of its own.';
+  vi.mocked(fetchSaveReaction).mockResolvedValue({ phase: 'ready', thought: line, link } as never);
+  keepTyped(SCOPE, `drawn:${id(1)}`, { text: 'Under a drawing' }); keepTyped(SCOPE, `${of}:${id(1)}`, { text: 'It is not th' });
   world = await mountWorld(FACTS); await settle();
   expect([says(), field()?.value]).toEqual([line, 'It is not th']);
   await type('It is not the oven'); expect(readTyped(SCOPE, `${of}:${id(1)}`)?.text).toBe('It is not the oven');
