@@ -5184,6 +5184,14 @@ somebody else to hurt themselves is held.
 Found by the lead, reading the proposal. Held by `people-held` (both files). **Look next** at every
 other place that refuses what somebody wrote: a line, a name, a save that is too long.
 
+**And after it, home went on (2026-12-29).** Somebody wrote of not wanting to go on, to WAKA or in
+a save, and home asked for screenshots, offered "오늘 할 것 하나 고르기" and played "내 얘기 같아요?". That day
+and the next it asks for nothing: a thought may stand with nothing under it, or WAKA is simply there.
+The server says only that it is so, never why, and stores nothing (`still-days`). In that talk no
+"저장" stands beside their words. And the other way round, dough is not a death: "반죽은", "호박죽은",
+"폭죽은" are read as what they are, and what could be either ("반죽은 듯이") stays pain. Next to look at:
+a line shown alone on home that was written from such a save opens a chat that does not know it.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
