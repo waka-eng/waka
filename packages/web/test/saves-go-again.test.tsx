@@ -6,6 +6,7 @@
  * WHAT THIS MOCKS, AND WHY (gate G6): `lib/api` (`createInspiration` and
  * `fetchInspirationSaveRequest`), as a server that is down and then well and
  * keeps one save per request id; `lib/auth-context`, for who is signed in;
+ * taking a save out in `lib/api/cohorts`, with the same server;
  * `document.visibilityState`, as a phone put away. Timers are fake so minutes
  * can pass. The real sender and the real outbox run.
  */
@@ -15,8 +16,11 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 vi.mock('../src/lib/api', async original => ({ ...await original<typeof import('../src/lib/api')>(), createInspiration: vi.fn(), fetchInspirationSaveRequest: vi.fn(), fetchInspiration: vi.fn() }));
 vi.mock('../src/lib/auth-context', () => ({ useAuth: () => ({ account: { id: 'account-a' }, profile: { id: 'profile-a' } }) }));
+const sent: string[] = [];
+vi.mock('../src/lib/api/cohorts', async original => ({ ...await original<typeof import('../src/lib/api/cohorts')>(), takeOutOfCohort: async (id: string) => { if (!well) throw new TypeError('Failed to fetch'); sent.push(id); } }));
 import { ApiError, createInspiration, fetchInspirationSaveRequest, type ApiInspiration } from '../src/lib/api';
 import { WeekOutboxFlush } from '../src/components/WeekOutboxFlush';
+import { takeSaveOutOfCohort } from '../src/lib/cohort-placement';
 import { enqueueWeekSaves, weekOutboxWaiting } from '../src/lib/week-outbox';
 
 const scope = { accountId: 'account-a', profileId: 'profile-a' };
@@ -71,4 +75,13 @@ it('nothing is tried while the page is put away', async () => {
   shown = 'visible'; well = true;
   await act(async () => { document.dispatchEvent(new Event('visibilitychange')); }); await pass(0);
   expect(weekOutboxWaiting(scope)).toBe(0);
+});
+
+it('a save made private on any page goes on the clock, though the browser never said the network was gone', async () => {
+  sent.length = 0;
+  await act(async () => root.render(<WeekOutboxFlush />)); await pass(0);
+  await act(async () => { await takeSaveOutOfCohort(scope, 'save-1', 'cohort-1'); });
+  await pass(5_000); expect(sent).toEqual([]);
+  well = true; await pass(30_000);
+  expect(sent).toEqual(['save-1']);
 });

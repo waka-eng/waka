@@ -4560,6 +4560,30 @@ one other thing held, a thought about another inspiration, may not open home: th
 the founder ended ("the first one should always say top of mind"), and it was said the day it was
 written. **Look next** at a person's third day, if a second reading were written sooner.
 
+### Law 1, again: "it will send itself" is a promise (2026-12-29)
+
+Found by a review; no founder words. The class: one sentence for two different
+things. A save was kept on the phone and did send itself. A press was held by
+the open page, in one place for all presses, under the same sentence. So "make
+it private", pressed with no network, was lost when the page was left, and the
+save stayed public for good; pressed on a second save, the first was forgotten
+and its line went with it. A principle taken out of the cohort was forgotten
+when another was edited. An answer about one meeting took the place of the
+answer about the last.
+
+Now what takes something back, or is about another person, is kept on the phone
+with the saves going in (`cohort-placement`): one line for each thing, the
+newest press on it is the one that lands, and until it has, the page says it is
+still public, on coming back too. Signing out leaves it; it goes when they are
+back, and the server refuses it under anybody else. Refused, it says to press
+again and is not dropped. What only the open page holds has its own place for
+each thing (`usePressesGo`) and says so: "이 화면을 열어 두면 알아서 보낼게요."
+
+**Held by** `cohort-placement`, `cohort-place`, `public-save`, `saves-go-again`,
+`week-outbox`, `week-said`, `home-navigation`, `cohorts.db`. **Look next** at any
+new use of `worldSendsItself`: is it on the phone, and does something on every
+page send it?
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

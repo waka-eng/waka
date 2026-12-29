@@ -429,7 +429,7 @@ it('words written for a principle go by themselves when the network ate the pres
   await act(async()=>inPage('Save')!.click());await settle();
   expect(editor()!.value).toBe('Leave unhurried time.');
   /* on the page it was pressed on: that page has no creature to say it */
-  expect(principlePage()!.querySelector('[data-principle-said]')?.textContent).toBe('Not sent yet. It will send itself.');
+  expect(principlePage()!.querySelector('[data-principle-said]')?.textContent).toBe('Not sent yet. Leave this page open and it will send itself.' /* REPLACES 'Not sent yet. It will send itself.': it is held by this page alone, so it goes only while the page is open (2026-12-29) */);
   vi.mocked(fetchPrinciples).mockRejectedValueOnce(new ApiError({status:503,message:'busy'}));
   await act(async()=>{window.dispatchEvent(new Event('online'));});await settle();
   expect(updatePrinciple).toHaveBeenCalledTimes(2);expect(editor()).toBeNull();
@@ -450,7 +450,7 @@ it('a removal the network ate says so where it was pressed, and Cancel drops it 
   const gone=vi.fn().mockRejectedValue(new ApiError({status:0,message:'none'}));vi.mocked(deletePrinciple).mockImplementation(gone);
   world=await mountWorld(FACTS,{routerTools:<RouterTools/>});await settle();await navigate('/principles/principle-one');
   await choose('Remove');await act(async()=>inPage('Remove')!.click());await settle();
-  expect(gone).toHaveBeenCalledOnce();expect(principlePage()!.querySelector('[data-principle-said]')?.textContent).toBe('Not sent yet. It will send itself.');
+  expect(gone).toHaveBeenCalledOnce();expect(principlePage()!.querySelector('[data-principle-said]')?.textContent).toBe('Not sent yet. Leave this page open and it will send itself.' /* REPLACES 'Not sent yet. It will send itself.': it is held by this page alone, so it goes only while the page is open (2026-12-29) */);
   await act(async()=>inPage('Cancel')!.click());await act(async()=>{window.dispatchEvent(new Event('online'));});await settle();
   expect(gone).toHaveBeenCalledOnce();expect(principlePage()!.querySelector('[data-principle-said]')).toBeNull();expect(statementSaid()).toBe('Leave room for thought.');
 });
@@ -524,8 +524,44 @@ it('an open principle can be put in the cohort after a yes asked in place, and t
   /* nothing of anyone else's, and no numeral, is drawn here */
   expect(principlePage()!.textContent).not.toMatch(/Their sentence|Ben|\d/);
   await act(async()=>word('out')!.click());await settle();
-  expect(takePrincipleOutOfCohort).toHaveBeenCalledWith('cohort-1','principle-one');
+  expect(takePrincipleOutOfCohort).toHaveBeenCalledWith('cohort-1','principle-one',VIEWER_ID);
   expect(word('in')).not.toBeNull();
+});
+/* TAKEN OUT WHILE THE SERVER WAS BUSY, IT WAS FORGOTTEN AS SOON AS ANOTHER PRINCIPLE WAS TOUCHED (2026-12-29). */
+it('a principle taken out of the cohort while the server is busy still goes after another is edited and cancelled, and after home is left',async()=>{
+  const own={id:'principle-one',statement:'Leave room for thought.',statementRevision:'4',type:'maxim',state:'held',origin:'minted',rank:0,locked:true,heldSince:'2026-10-03T12:00:00Z',conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[]} as ApiPrinciple;
+  principleState.rows=[own,{...own,id:'principle-two',statement:'Ship the small thing.',rank:1}];
+  cohortState.cohorts=[{id:'cohort-1',name:'SNUTI',timezone:'Asia/Seoul',role:'member'}];cohortState.read={mine:[{principleId:'principle-one'}],shared:[]};
+  const busy=new ApiError({status:503,message:'busy'}),taken=vi.mocked(takePrincipleOutOfCohort);taken.mockReset().mockRejectedValue(busy);
+  world=await mountWorld(FACTS,{routerTools:<RouterTools/>});await settle();await navigate('/principles/principle-one');await settle();
+  const word=(which:string)=>world.container.querySelector<HTMLButtonElement>(`[data-principle-cohort="${which}"]`);
+  const says=()=>principlePage()!.querySelector('[data-principle-said]')?.textContent;
+  await act(async()=>word('out')!.click());await settle();
+  expect([word('out')?.textContent,says()]).toEqual(['Public','Not sent yet. It will send itself.']);
+  /* an act on another: its own words, and its own wait */
+  vi.mocked(updatePrinciple).mockReset().mockRejectedValue(busy);
+  await navigate('/principles/principle-two');await settle();expect(says()).toBeUndefined();
+  await choose('Edit');
+  const editor=()=>world!.container.querySelector<HTMLTextAreaElement>('[aria-label="This principle in your own words"]');
+  await act(async()=>{Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(editor()!,'Ship the smallest thing.');editor()!.dispatchEvent(new Event('input',{bubbles:true}));});
+  await act(async()=>inPage('Save')!.click());await settle();await act(async()=>inPage('Cancel')!.click());await settle();
+  /* home left, and opened again: it still says it is public */
+  world.unmount();world=await mountWorld(FACTS,{routerTools:<RouterTools/>});await settle();await navigate('/principles/principle-one');await settle();
+  expect([word('out')?.textContent,says()]).toEqual(['Public','Not sent yet. It will send itself.']);
+  taken.mockReset().mockResolvedValue(undefined);
+  await act(async()=>{window.dispatchEvent(new Event('online'));});await settle();
+  expect(taken).toHaveBeenCalledWith('cohort-1','principle-one',VIEWER_ID);
+  expect([word('in')?.textContent,says()]).toEqual(['Private',undefined]);
+});
+it('two principles with an act each that the network ate: cancelling one leaves the other to go',async()=>{
+  const own={id:'principle-one',statement:'Leave room for thought.',statementRevision:'4',type:'maxim',state:'held',origin:'declared',rank:0,locked:true,heldSince:'2026-10-03T12:00:00Z',conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[]} as ApiPrinciple;
+  principleState.rows=[own,{...own,id:'principle-two',statement:'Ship the small thing.',rank:1}];
+  const gone=vi.fn().mockRejectedValue(new ApiError({status:0,message:'none'}));vi.mocked(deletePrinciple).mockImplementation(gone);
+  world=await mountWorld(FACTS,{routerTools:<RouterTools/>});await settle();
+  for(const id of ['principle-one','principle-two']){await navigate(`/principles/${id}`);await settle();await choose('Remove');await act(async()=>inPage('Remove')!.click());await settle();}
+  await act(async()=>inPage('Cancel')!.click());gone.mockClear().mockResolvedValue(undefined);
+  await act(async()=>{window.dispatchEvent(new Event('online'));});await settle();
+  expect(gone.mock.calls.map(call=>call[0])).toEqual(['principle-one']);
 });
 it('under a principle of mine that is in the cohort, the classmates who chose the same way are named in their hues, with no numeral; nobody draws nothing',async()=>{
   const own={id:'principle-one',statement:'Leave room for thought.',statementRevision:'4',type:'maxim',state:'held',origin:'minted',rank:0,locked:true,heldSince:'2026-10-03T12:00:00Z',conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[]} as ApiPrinciple;
