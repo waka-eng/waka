@@ -134,6 +134,7 @@ const READS: Probe[] = [
   { name: "open one signal", method: "GET", path: `/api/signals/${GHOST}` },
   { name: "read the top of mind", method: "GET", path: "/api/top-of-mind" },
   { name: "read its versions", method: "GET", path: "/api/top-of-mind/versions" },
+  { name: "read how its thoughts changed", method: "GET", path: "/api/top-of-mind/past" },
   { name: "read a particular version", method: "GET", path: `/api/top-of-mind/versions/${GHOST}` },
   { name: "list principles", method: "GET", path: "/api/principles" },
   { name: "list experiences", method: "GET", path: "/api/experiences" },

@@ -1723,6 +1723,7 @@
 .chat-page[data-paper] .chat-lead-who { display: flow-root; width: var(--creature-mark); height: var(--sp-56); margin: 0 0 var(--sp-12);pointer-events: none; }
 /* The creature's box is four of its bodies wide, for its light: it is drawn about the mark it takes here. */
 .chat-page[data-paper] .chat-lead-who > .waka-companion { margin: calc(-1.5 * var(--creature-mark)) 0 0 calc(-1.5 * var(--creature-mark)); }
+.chat-page[data-paper] .chat-lead-ways { display: flex; flex-wrap: wrap; column-gap: var(--sp-8); }
 .chat-page[data-paper] .chat-lead-another { justify-self: start; min-height: var(--sp-44); margin: 0; padding: 0 var(--sp-16) 0 0; border: 0; background: none; color: var(--compose-quiet); font-family: var(--waka-face); font-size: var(--t-ui); line-height: 1.4; text-align: start; }
 .chat-page[data-paper] .chat-lead-another:is(:hover, :focus-visible) { color: var(--ink); }
 .chat-page[data-paper] .chat-messages > .chat-waiting:first-child { margin-top: 0; }
