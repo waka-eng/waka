@@ -33,7 +33,7 @@ const WORDS: Record<Season, { en: string; ko: string }> = {
 /** About a year: the same season again is still worth naming. */
 const SAME_SEASON_WORTH_NAMING_DAYS = 300;
 
-function seasonOf(at: Date, zone: 'north' | 'south'): Season {
+export function seasonOf(at: Date, zone: 'north' | 'south'): Season {
   const north = NORTH[at.getUTCMonth()]!;
   return zone === 'north' ? north : FLIP[north];
 }

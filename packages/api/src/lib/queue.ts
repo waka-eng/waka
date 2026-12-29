@@ -205,6 +205,7 @@ import { writeSaveReaction } from './save-reactions.js';
 import { writeTalkDrawing } from './conversation-drawings.js';
 import { writeSaveDrawing } from './save-drawings.js';
 import { lookForAskedAnswer, writeAskedAnswer } from './asked-before.js';
+import { writeReport } from './reports.js';
 import { recordSaveMoment } from './save-moment.js';
 import { embeddingEchoes } from './save-echoes.js';
 import { together } from './together.js';
@@ -430,6 +431,7 @@ async function enqueueKeyedJob(input: {
     | "react_to_save"
     | "draw_save"
     | "answer_asked"
+    | "write_report"
     | "write_week_reading"
     | "write_pod_steps"
     | "write_tonight_line"
@@ -453,6 +455,7 @@ async function enqueueKeyedJob(input: {
     | { groupId: string }
     | { groupId: string; evening: string; due: string }
     | { momentId: string }
+    | { madeFrom: string }
     | { reason: string };
   idempotencyKey: string;
   /** Not before this moment (default now). Used for an introduction's quiet lapse. */
@@ -906,6 +909,9 @@ export const enqueueTalkDrawing = (profileId: string, conversationId: string, me
   enqueueKeyedJob({ profileId, type: "draw_save", payload: { conversationId, messageId }, idempotencyKey: talkDrawingJobKey(profileId, messageId), maxAttempts: 1 }, transaction);
 
 /** Whether this inspiration answers that question of months ago (`asked-before.ts`): one job a pair, one attempt. Nobody waits for it. */
+/** The words of a report somebody just asked for (`reports.ts`): one attempt, once for what it is made from. They are looking at it meanwhile. */
+export const enqueueReport = (profileId: string, madeFrom: string, transaction: Pick<ReturnType<typeof getDb>, "execute">): Promise<EnqueueResult> =>
+  enqueueKeyedJob({ profileId, type: "write_report", payload: { madeFrom }, idempotencyKey: `write_report:${profileId}:${madeFrom}`, maxAttempts: 1 }, transaction);
 export const enqueueAskedAnswer = (profileId: string, inspirationId: string, entryId: string, transaction: Pick<ReturnType<typeof getDb>, "execute">): Promise<EnqueueResult> =>
   enqueueKeyedJob({ profileId, type: "answer_asked", payload: { inspirationId, entryId }, idempotencyKey: `answer_asked:${profileId}:${entryId}:${inspirationId}`, maxAttempts: 1 }, transaction);
 
@@ -1657,6 +1663,12 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
         beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true) });
       return;
     }
+    case "write_report": {
+      const madeFrom = readString(job.payload, "madeFrom");
+      if (!madeFrom) return dropPoisonPayload(job);
+      await writeReport(getDb(), await getDefaultModelProvider(), { profileId: job.profileId, madeFrom, beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true) });
+      return;
+    }
     case "answer_asked": {
       const inspirationId = readString(job.payload, "inspirationId"), entryId = readString(job.payload, "entryId");
       if (!inspirationId || !entryId) return dropPoisonPayload(job);
@@ -2189,10 +2201,10 @@ function rankedRunnableJobs(nowIso: string,overdueBeforeIso?:string) {
       candidate.profile_id,
       (candidate.status = 'running'::background_job_status) AS reclaimed,
       -- 4: a chat reply someone is waiting on; 3: a save's reaction someone is watching for;
-      -- 2: the drawing of an opened save (it tied with the reaction, and could take the hour's
+      -- 2: a report someone just asked for, and the drawing of an opened save (it tied with the reaction, and could take the hour's
       -- last start from it, 2026-12-29); 1: a new account's first read; 0: everything else.
       (CASE WHEN ${waitedReply(sql`candidate`, nowIso)} THEN 4
-      WHEN candidate.type IN ('react_to_save'::background_job_type, 'draw_save'::background_job_type)
+      WHEN candidate.type IN ('react_to_save'::background_job_type, 'draw_save'::background_job_type, 'write_report'::background_job_type)
         AND GREATEST(candidate.created_at, candidate.run_after) > ${nowIso}::timestamptz - (${SAVE_REACTION_FRESH_SECONDS} || ' seconds')::interval
         THEN CASE WHEN candidate.type = 'react_to_save'::background_job_type THEN 3 ELSE 2 END
       WHEN (candidate.type IN ('enrich_attachment'::background_job_type, 'derive_signals'::background_job_type, 'generate_hunch'::background_job_type, 'refresh_top_of_mind'::background_job_type)

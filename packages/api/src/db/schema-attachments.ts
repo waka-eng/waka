@@ -25,6 +25,7 @@ import {
   pgTable,
   text,
   timestamp,
+  unique,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -137,6 +138,8 @@ export const attachments = pgTable(
   (table) => ({
     inspirationIdx: index("attachments_inspiration_idx").on(table.inspirationId),
     profileIdx: index("attachments_profile_idx").on(table.profileId),
+    /* So a row elsewhere can name a picture only together with whose it is (`report_photos`, 0158). */
+    profileIdIdUnique: unique("attachments_profile_id_id_unique").on(table.profileId, table.id),
     // An attachment cannot hang off another profile's inspiration.
     inspirationFk: foreignKey({
       columns: [table.profileId, table.inspirationId],

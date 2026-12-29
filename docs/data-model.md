@@ -1383,6 +1383,23 @@ closer, the sentence they answered (the line, or the one under its drawing) and
 when. All three or none (checked). They go with the row, so with the save, or
 when its words change or it leaves memory.
 
+### A report about me (2026-12-29)
+
+Migration 0158, `lib/reports.ts`. One report a person and season; made again in
+the season it replaces the one that stood, and earlier seasons stay.
+
+| Table | |
+| --- | --- |
+| `reports` | profile and season; a hash of what it was made from, whether the writer's words are on it, when |
+| `report_lines` | each line by page and place on it: the words as they were saved, the person's own correction (`shown`), whether they chose it, and the inspiration it was cut from (a title of WAKA's: two) |
+| `report_photos` | the photo of theirs on a page; no row is no photo |
+| `report_refusals` | words of a page they took out, never offered again |
+
+**A line goes with its inspiration.** Deleted: the foreign keys, cascade. Changed,
+left out of memory, or an answer kept with it changed or deleted: triggers. Every
+key starts with the profile, so a row cannot rest on somebody else's inspiration
+or photo. Nothing here says how a page looks.
+
 ### A question asked months ago, and what answered it (2026-12-29)
 
 `asked_before` (migration 0148, `lib/asked-before.ts`), one row per question of

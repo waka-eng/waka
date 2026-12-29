@@ -64,6 +64,7 @@ import { createWeatherMarkdownRoute, createWeatherRoute } from "./routes/weather
 import { sessionsRoutes } from "./routes/sessions.js";
 import { publicProfileRoutes } from "./routes/public-profiles.js";
 import { createShareDoorRoutes } from "./routes/share-door.js";
+import { createReportRoutes } from './routes/reports.js';
 import { signalsRoutes } from "./routes/signals.js";
 import { createClaimsRoutes } from "./routes/claims.js";
 import { createHarvestRoutes } from "./routes/harvest.js";
@@ -171,6 +172,7 @@ app.route("/api/share-door", createShareDoorRoutes());
 
 // Layer 1 — capture, edit, delete, and search the raw archive.
 app.route("/api/inspirations", inspirationsRoutes);
+app.route('/api/report', createReportRoutes());
 app.route('/api/review-sessions',createReviewSessionRoutes());
 app.route('/api/inspiration-relevance',createInspirationRelevanceRoutes());
 app.route('/api/conversations',createConversationRoutes());

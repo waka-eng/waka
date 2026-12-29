@@ -50,6 +50,8 @@ import * as savePair from "./save-pair.js";
 import * as askedBefore from "./asked-before.js";
 import * as askedBeforeGates from "./asked-before-gates.js";
 import { ASKED_ANSWER_MAX_OUTPUT_TOKENS } from "./asked-before-request.js";
+import * as reports from "./reports.js";
+import { REPORT_WRITER_MAX_OUTPUT_TOKENS } from "./report-writer-request.js";
 import * as saveDrawingGates from "./save-drawing-gates.js";
 import * as saveDrawingRequest from "./save-drawing-request.js";
 import * as saveDrawings from "./save-drawings.js";
@@ -116,6 +118,9 @@ const MODULES: Record<string, Record<string, unknown>> = {
   "asked-before.ts": askedBefore,
   "asked-before-gates.ts": askedBeforeGates,
   "asked-before-request.ts": { ASKED_ANSWER_MAX_OUTPUT_TOKENS },
+  // What a report reads, and what its one call may cost.
+  "reports.ts": reports,
+  "report-writer-request.ts": { REPORT_WRITER_MAX_OUTPUT_TOKENS },
   "save-drawings.ts": saveDrawings,
   // And a reply's picture.
   "conversation-drawings.ts": conversationDrawings,

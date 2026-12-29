@@ -27,7 +27,7 @@ const read = (file: string) => readFileSync(join(SRC, file), 'utf8');
 /** Everything a model writes, and who reads it. */
 const READ_BY: Record<string, 'its owner' | 'nobody' | 'their pod'> = {
   answerConversation: 'its owner', openConversation: 'its owner', askNextQuestions: 'its owner', askReflectionQuestion: 'its owner',
-  writeHunch: 'its owner', writeWeekReading: 'its owner', writeTonightLine: 'its owner', reactToSave: 'its owner', drawSave: 'its owner', answerAsked: 'its owner',
+  writeHunch: 'its owner', writeWeekReading: 'its owner', writeTonightLine: 'its owner', reactToSave: 'its owner', drawSave: 'its owner', answerAsked: 'its owner', writeReport: 'its owner',
   relateTwin: 'nobody', askReviewQuestion: 'its owner', deriveReviewAnswer: 'its owner', extractSignalCandidates: 'its owner', assessSignalSupport: 'nobody',
   judgeSignalMatch: 'nobody', distillPrinciples: 'its owner', assessPrincipleGrounding: 'nobody', judgePrincipleRelation: 'nobody', routeDeclaration: 'nobody',
   synthesizeTopOfMind: 'its owner', reviewTopOfMind: 'nobody', judgeTopOfMindCandidates: 'nobody',

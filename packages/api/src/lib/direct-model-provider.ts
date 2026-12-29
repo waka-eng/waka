@@ -12,6 +12,7 @@ import {
 import {MODEL_DECLINED,ModelDidNotAnswerError,DeclarationNotConsideredError,type ModelProvider,type TopOfMindJudgeInput} from './model-provider.js';
 import type {GenerationTask} from './model-routing.js';
 import {buildAskedAnswerRequest,parseAskedAnswer} from './asked-before-request.js';
+import { buildReportWriterRequest, parseReportDraft } from './report-writer-request.js';
 import {buildSaveDrawingRequest,parseSaveDrawing} from './save-drawing-request.js';
 import type {GeminiShapedRequest} from './generation-schema.js';
 import {emitOperationalMetric} from './operational-metrics.js';
@@ -67,6 +68,7 @@ export function createDirectModelProvider(
     // Tonight's line: the creature's line after a save, over a day; same route.
     writeTonightLine:input=>ask('reflect','tonight line','tonight_line',buildTonightLineRequest(input),parseTonightLine),
     reactToSave:input=>ask('reflect','save reaction','save_reaction',buildSaveReactionRequest(input),parseSaveReaction),
+    writeReport:input=>ask('reflect','report','report',buildReportWriterRequest(input),payload=>parseReportDraft(payload,input)),
     answerAsked:input=>ask('reflect','asked answer','asked_answer',buildAskedAnswerRequest(input),parseAskedAnswer),
     relateTwin:input=>ask('reflect','twin relation','twin_relation',buildTwinRelationRequest(input),value=>parseTwinRelation(value,input)),
     askReviewQuestion:input=>ask('reflect','review question','review_question',buildReviewQuestionRequest(input),value=>parseReviewQuestion(value,input)),

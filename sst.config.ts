@@ -303,6 +303,9 @@ export default $config({
       // An opened inspiration drawn once (founder, 2026-12-28). It costs nothing until one is
       // opened; an explicit deployment override pauses it, and what is drawn stays.
       WAKA_PICTURES: process.env.WAKA_PICTURES !== "0" ? "1" : "0",
+      // One call for the titles of a report somebody asked for (2026-12-29). OFF unless set to "1":
+      // nobody has read a live one. Off, a report is made of their own phrases and calls nothing.
+      WAKA_REPORT_WRITER: process.env.WAKA_REPORT_WRITER === "1" ? "1" : "0",
       // An old question something they saved since answers (2026-12-29). OFF unless set to "1":
       // the privacy policy must first say WAKA keeps which questions a person was shown.
       WAKA_ASKED_BEFORE: process.env.WAKA_ASKED_BEFORE === "1" ? "1" : "0",

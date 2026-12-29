@@ -45,6 +45,9 @@ export const JOURNEY_SPENDS = {
   /* Whether a new inspiration answers a question asked months ago: one call,
      no repair, once a day at most, and only while WAKA_ASKED_BEFORE=1 (2026-12-29). */
   "a look back, if any": { answerAsked: [0, 1] },
+  /* A report they asked for: one call, no repair, only while WAKA_REPORT_WRITER=1
+     (2026-12-29). Off, it is made of their own phrases and calls nothing. */
+  "a report's words, if any": { writeReport: [0, 1] },
 } as const satisfies Record<string, JourneyCalls>;
 export type JourneySpend = keyof typeof JOURNEY_SPENDS;
 
@@ -74,6 +77,8 @@ export const JOURNEY_STEPS: readonly JourneyStep[] = [
     gates: "`judgeDrawing`, then the layout; `save_drawings` holds what came of it, so it is never asked for again; it goes when anything it shows does" },
   { key: "asked_before", step: "A save really close to a question asked at least a month before", spends: ["a look back, if any"],
     gates: "`nearestQuestion` picks the pair by stored vectors; `judgeAskedAnswer` holds the answer to words in the save; `asked_before` keeps the pair, so it is never read twice; off unless `WAKA_ASKED_BEFORE=1`" },
+  { key: "report", step: "Asking for a report about themselves", spends: ["a report's words, if any"],
+    gates: "made at once of their own phrases, by `settleReport`; the call only gives it other titles and pages, held to the same rules; once for what it is made from, `REPORT_CALLS_PER_DAY` (2) a day; off unless `WAKA_REPORT_WRITER=1`" },
   { key: "refresh", step: "A top of mind refresh the person asks for", spends: READING_AND_AFTER,
     gates: "`findLeadCollision` offers a pair; the writer names the saves (`leadSaveIds`), code checks them and stores `ground_save_ids`; `lineBarIssue` and `LINE_FLOOR` (3)" },
   { key: "not_quite", step: "\"Not quite\", with their own words", spends: READING_AND_AFTER,

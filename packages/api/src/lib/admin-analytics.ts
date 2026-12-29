@@ -72,6 +72,7 @@ export const FAILED_JOB_KIND: Record<BackgroundJobType, FailedJobKind> = {
   generate_hunch: 'lines',
   write_tonight_line: 'lines',
   answer_asked: 'lines',
+  write_report: 'lines',
   draw_save: 'pictures',
   generate_reflection_question: 'other',
   generate_review_question: 'other',

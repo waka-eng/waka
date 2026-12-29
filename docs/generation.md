@@ -118,6 +118,7 @@ the drift lock holds both tables below to that file.
 | a drawing | `drawSave` 1 to 2 |
 | a reply | `answerConversation` 1 to 2 |
 | a look back, if any | `answerAsked` 0 to 1 |
+| a report's words, if any | `writeReport` 0 to 1 |
 
 A reading's ceiling is `TOP_OF_MIND_MAX_MODEL_CALLS` (8); a principle run
 distils at most `PRINCIPLE_MAX_CANDIDATES_PER_RUN` (3) candidates. The second
@@ -132,6 +133,7 @@ one's single repair after a refused first answer.
 | A save that links back to an earlier one | one save; the next questions, if any | `judgeSaveLink` (never a newer save, itself, or the same sitting); the promise is kept once |
 | Opening an inspiration for the first time | a drawing | `judgeDrawing`, then the layout; `save_drawings` holds what came of it, so it is never asked for again; it goes when anything it shows does |
 | A save really close to a question asked at least a month before | a look back, if any | `nearestQuestion` picks the pair by stored vectors; `judgeAskedAnswer` holds the answer to words in the save; `asked_before` keeps the pair, so it is never read twice; off unless `WAKA_ASKED_BEFORE=1` |
+| Asking for a report about themselves | a report's words, if any | made at once of their own phrases, by `settleReport`; the call only gives it other titles and pages, held to the same rules; once for what it is made from, `REPORT_CALLS_PER_DAY` (2) a day; off unless `WAKA_REPORT_WRITER=1` |
 | A top of mind refresh the person asks for | a reading; the next questions, if any; a principle run, if any | `findLeadCollision` offers a pair; the writer names the saves (`leadSaveIds`), code checks them and stores `ground_save_ids`; `lineBarIssue` and `LINE_FLOOR` (3) |
 | "Not quite", with their own words | a reading; the next questions, if any; a principle run, if any | `loadPersonAnswers`: the pair is shown to the writer as you wrote / they answered |
 | Dismissing the line on the home screen | a reading; the next questions, if any; a principle run, if any | the line is kept and marked, and the next one is asked for now; selection weights lowered; a paraphrase of it is refused in code (`paraphrasesRefusedLine`) |
@@ -2289,6 +2291,39 @@ no road to it.
 At the larger tier's price ($1 in, $5 out, per million): $0.0010 for a no, $0.0014 for a
 yes, $0.0022 for the longest inspiration it may read; at one a day, at most $0.07
 a person a month, without reasoning tokens. On the small tier about a tenth.
+
+### A report about me, when they ask (2026-12-29)
+
+A few pages of the person's own words and photos, for them to show
+(`docs/goals/a-report-about-me.md`). They ask for it; WAKA never makes one unasked.
+
+**With no model, always.** `makeReport` (`packages/api/src/lib/reports.ts`) reads
+their newest `REPORT_SAVES_READ` (400) inspirations and `settleReport`
+(`report-pages.ts`) cuts the pages from their own phrases, letter for letter, in
+the request itself. Asked again with nothing new it is the same report: nothing
+is written. The rules that refuse a line, a title or a photo are in that file,
+and are asked again at every read. It serves words and photos and says nothing of
+how they look, so any picture, still or moving, can be made of it.
+
+**The one call. OFF unless `WAKA_REPORT_WRITER=1`; nobody has read a live one.**
+`write_report`, on the queue every job waits in, under the hourly budget and
+every money ceiling: one attempt, no repair, once for what the report is made
+from, and `REPORT_CALLS_PER_DAY` (2) a person. It reads the newest
+`REPORT_WRITER_SAVES` (200) of those a page may be cut from, `REPORT_WRITER_CHARS`
+(220) of each, and answers in at most `REPORT_WRITER_MAX_OUTPUT_TOKENS` (1600):
+up to three titles, and which lines of theirs go on the other pages. A title must
+hold a real word of the inspirations it rests on, two at least; every other word
+is looked for in the inspiration it names and refused if it is not there. Until it
+answers, and if it never does, what stands is their own phrases. Of its cost only
+an estimate exists: about 12,000 tokens in and 1,000 out for 200 inspirations.
+
+**What the person does to it.** Another title of those offered, another photo of
+theirs or none (the newest `REPORT_PHOTOS_OFFERED`, 60), a word put right on the
+page only (`REPORT_WORDS_MAX`, 120 letters; the inspiration is not changed), a page
+taken out, whose words are then never offered again. A line that names somebody,
+or came from somebody else's post, and a photo that may be of or by somebody
+else, are never used unasked: they carry `ask`, for the screen to ask before the
+page is shared.
 
 ### A reply, seen as a picture (founder, 2026-12-28)
 

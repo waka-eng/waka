@@ -38,6 +38,7 @@ export * from "./schema-inspirations";
 export * from "./schema-inspiration-processing";
 export * from "./schema-inspiration-save-requests";
 export * from "./schema-attachments";
+export * from "./schema-reports";
 export * from './schema-attachment-objects';
 export * from "./schema-reflections";
 export * from "./schema-reviews";

@@ -240,6 +240,7 @@ export function createFakeModelProvider(): ModelProvider {
     drawSave: async () => ({ drawing: null }),
     /* Whether something answers an old question is for a reader, never for a rule: it says no, the usual answer. */
     answerAsked: async () => ({ answer: null }),
+    writeReport: unused('writeReport'),
     answerConversation: unused('answerConversation'),
     askReflectionQuestion: unused('askReflectionQuestion'),
     askReviewQuestion: unused('askReviewQuestion'),

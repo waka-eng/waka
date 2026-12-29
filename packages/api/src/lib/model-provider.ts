@@ -25,6 +25,7 @@
  * model.
  */
 
+import type { ReportDraft } from './report-pages.js';
 import type { DrawingArrangement, DrawingPlace, DrawingRelation, DrawingState, DrawingWay } from '../../../web/src/lib/drawing-spec.js';
 import type { ConversationPerspective, PrincipleType, TopOfMindEntryType } from "../db/index.js";
 import type { SupportedLocale } from "./locales.js";
@@ -863,6 +864,7 @@ export interface RawDrawing {
 export interface SaveDrawingResult { drawing: RawDrawing | null; /** It answered, in no shape that can be read. */ malformed?: true }
 
 /** What the one check of an old question reads (`asked-before.ts`): the line as it was asked, and what they saved since. */
+export interface ReportWriterInput { preferredLocale: 'en-US' | 'ko-KR'; saves: Array<{ id: string; words: string; weeksAgo: number; pictured: boolean }> }
 export interface AskedAnswerInput { preferredLocale: 'en-US' | 'ko-KR'; question: string; saved: string }
 /** Null: it does not answer. */
 export interface AskedAnswerResult { answer: { span: string; sentence: string; next: string | null } | null }
@@ -891,6 +893,8 @@ export interface ModelProvider {
   drawSave?(input: SaveDrawingInput): Promise<SaveDrawingResult>;
   /** Whether a new inspiration answers a question asked months ago, and the sentence that says so (2026-12-29). Optional: without it none is ever said. */
   answerAsked?(input: AskedAnswerInput): Promise<AskedAnswerResult>;
+  /** Titles for a report somebody asked for, and which lines of theirs go on it (`report-writer-request.ts`). */
+  writeReport?(input: ReportWriterInput): Promise<ReportDraft>;
   /** Optional so a provider without it leaves a twin unchecked (shadow only). */
   relateTwin?(input: TwinRelationInput): Promise<TwinRelationResult>;
   askReviewQuestion(input:ReviewQuestionInput):Promise<ReviewQuestionResult>;
