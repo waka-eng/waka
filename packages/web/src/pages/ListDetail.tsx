@@ -1,16 +1,13 @@
 /**
- * `/lists/:id` — deep-linkable published shared list page
+ * `/lists/:id` — One-by-one review page for a published broadcasted list
  * (goal `broadcast-lists`).
  *
- * - Uses `SurfaceHeader` (`<` alone) for consistent navigation across WAKA.
- * - Distinguishes 404 (not open) from network trouble (`notReached` +
- *   `useAgainByItself` auto-retry).
- * - Returns via browser history when navigated from inside the app so Back
- *   never loops; with no history, Back goes to the list's own program.
- * - Restores reading mode/index/scroll after opening a saved inspiration.
+ * Reached straight from Home's center character (wearing thinking glasses)
+ * or by tapping a card in Inspirations (`Shared` / `Archived`). Always opens
+ * straight in One-by-one mode, starting on `?item=<id>` when specified.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { ListReader } from "../components/ListReader";
 import { LoadingHome } from "../components/LoadingHome";
@@ -18,44 +15,13 @@ import { SurfaceHeader } from "../components/SurfaceHeader";
 import { mayGoYet, useAgainByItself } from "../lib/again-by-itself";
 import { fetchReadableList, markListOpened, type ApiReaderBroadcastListDetail } from "../lib/api/lists";
 import { useAuth } from "../lib/auth-context";
-import { carryToSave } from "../lib/carry";
 import { readStoredLocale, t } from "../lib/i18n";
 import { forgetTogetherLists } from "../lib/use-together-door";
-import { EMPTY_VIEW, viewHref } from "../lib/view-location";
-
-const VIEW_MEM_PREFIX = "waka:list-view:";
-
-interface RememberedView {
-  mode: "list" | "one";
-  index: number;
-  scrollTop: number;
-}
-
-function readRememberedView(id: string): RememberedView | null {
-  try {
-    const raw = sessionStorage.getItem(`${VIEW_MEM_PREFIX}${id}`);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<RememberedView>;
-    return {
-      mode: parsed.mode === "one" ? "one" : "list",
-      index: typeof parsed.index === "number" ? parsed.index : 0,
-      scrollTop: typeof parsed.scrollTop === "number" ? parsed.scrollTop : 0,
-    };
-  } catch {
-    return null;
-  }
-}
-
-function writeRememberedView(id: string, view: RememberedView): void {
-  try {
-    sessionStorage.setItem(`${VIEW_MEM_PREFIX}${id}`, JSON.stringify(view));
-  } catch {
-    /* ignore */
-  }
-}
 
 export default function ListDetail(): JSX.Element {
   const { id } = useParams<{ id: string }>();
+  const [searchParams] = useSearchParams();
+  const initialItemId = searchParams.get("item");
   const { account, profile } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -71,9 +37,6 @@ export default function ListDetail(): JSX.Element {
   const [list, setList] = useState<ApiReaderBroadcastListDetail | null>(null);
   const [phase, setPhase] = useState<"loading" | "ready" | "missing" | "unread">("loading");
   const [attempt, setAttempt] = useState(0);
-  const scroller = useRef<HTMLElement>(null);
-  const viewRef = useRef<{ mode: "list" | "one"; index: number }>({ mode: "list", index: 0 });
-  const initialView = useMemo(() => (id ? readRememberedView(id) : null), [id]);
 
   useEffect(() => {
     if (!id || !scope) return;
@@ -97,13 +60,6 @@ export default function ListDetail(): JSX.Element {
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
   useAgainByItself(phase === "unread", retry);
 
-  // Restore scroll position after returning from an opened save.
-  useEffect(() => {
-    if (phase === "ready" && initialView?.scrollTop && scroller.current) {
-      scroller.current.scrollTop = initialView.scrollTop;
-    }
-  }, [phase, initialView]);
-
   const goBack = useCallback(() => {
     if (fromState && window.history.length > 1) {
       navigate(-1);
@@ -113,8 +69,8 @@ export default function ListDetail(): JSX.Element {
       navigate(fromState);
       return;
     }
-    navigate(list?.groupId ? `/together/c/${list.groupId}` : "/together");
-  }, [navigate, fromState, list?.groupId]);
+    navigate("/");
+  }, [navigate, fromState]);
 
   useEffect(() => {
     const onEscape = (event: KeyboardEvent) => {
@@ -125,42 +81,6 @@ export default function ListDetail(): JSX.Element {
     window.addEventListener("keydown", onEscape);
     return () => window.removeEventListener("keydown", onEscape);
   }, [goBack]);
-
-  const handleViewChange = useCallback(
-    (view: { mode: "list" | "one"; index: number }) => {
-      viewRef.current = view;
-      if (id) {
-        writeRememberedView(id, {
-          ...view,
-          scrollTop: scroller.current?.scrollTop ?? 0,
-        });
-      }
-    },
-    [id],
-  );
-
-  const openSave = useCallback(
-    (inspirationId: string) => {
-      if (!scope || !id) return;
-      writeRememberedView(id, {
-        ...viewRef.current,
-        scrollTop: scroller.current?.scrollTop ?? 0,
-      });
-      const listPath = `/lists/${id}`;
-      carryToSave(inspirationId, () => {
-        navigate(viewHref({ ...EMPTY_VIEW, open: "saves", note: inspirationId }), {
-          state: {
-            wakaView: {
-              scope: `${scope.accountId}:${scope.profileId}`,
-              query: "",
-              noteOver: listPath,
-            },
-          },
-        });
-      });
-    },
-    [navigate, scope, id],
-  );
 
   if (!scope || phase === "loading") return <LoadingHome />;
 
@@ -193,17 +113,16 @@ export default function ListDetail(): JSX.Element {
   }
 
   return (
-    <main ref={scroller} className="waka-together-page" lang={locale === "ko-KR" ? "ko" : "en"} data-list-page data-held-scroller>
+    <main className="waka-together-page" lang={locale === "ko-KR" ? "ko" : "en"} data-list-page data-held-scroller>
       <div className="waka-together-column">
         <SurfaceHeader locale={locale} back={{ kind: "back", onBack: goBack }} gesture={id ? `/lists/${id}` : null} />
         <ListReader
+          key={`${list.id}:${initialItemId ?? ""}`}
           scope={scope}
           list={list}
           locale={locale}
-          initialMode={initialView?.mode ?? "list"}
-          initialIndex={initialView?.index ?? 0}
-          onViewChange={handleViewChange}
-          onOpenSave={openSave}
+          initialItemId={initialItemId}
+          onDone={goBack}
         />
       </div>
     </main>

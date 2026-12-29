@@ -58,17 +58,18 @@ async function click(label: string) {
 }
 const leads = () => [...host.querySelectorAll('.waka-list-lead')].map(node => node.textContent);
 
-it('uses full-profile search even when words are outside the preview, opens older results, and clears all filters', async () => {
-  await show(); await click('Work'); await search('needle');
-  expect(vi.mocked(fetchInspirationPage).mock.lastCall?.[0]).toMatchObject({ profile: 'noah', q: 'needle', category: 'Work' });
+it('uses full-profile search even when words are outside the preview, opens older results, and clears search cleanly', async () => {
+  await show(); await search('needle');
+  expect(vi.mocked(fetchInspirationPage).mock.lastCall?.[0]).toMatchObject({ profile: 'noah', q: 'needle' });
   expect(leads()).toEqual(['Capture older']);
   expect(host.querySelector('.waka-list-index')).toBeNull(); // No invented ordinal for a result outside the initial window.
   await click('Capture older'); expect(host.querySelector('textarea')?.value).toBe('Deep inside: needle');
   await act(async () => closeNote?.()); expect(leads()).toEqual(['Capture older']);
   vi.mocked(fetchInspirationPage).mockResolvedValue({ inspirations: [], total: 0 });
-  await search('absent'); await click('Clear filters');
+  await search('absent');
+  await act(async () => host.querySelector<HTMLButtonElement>('.waka-over-find-clear')!.click());
+  await settle();
   expect(host.querySelector('input')?.value).toBe('');
-  expect(host.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe('All');
   expect(leads()).toEqual(['Life capture', 'Work capture']); expect(document.activeElement).toBe(host.querySelector('input'));
 });
 

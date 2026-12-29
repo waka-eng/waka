@@ -13,7 +13,6 @@
  */
 import type { CreateInspirationRequest } from "./api/inspirations";
 import type { ApiBroadcastItemKind } from "./api/lists";
-import { readProfileText, writeProfileText, type ProfileStorageScope } from "./profile-storage";
 
 /** Fixed English question string for post-save "Add a line" reflections so
     the server's idempotency material is independent of UI locale. */
@@ -71,69 +70,6 @@ export function buildListItemSavePayload(
     ...(linkUrl ? { attachments: [{ type: "link" as const, url: linkUrl }] } : {}),
     fromList: { itemId: item.id, revision: item.revision, times },
   };
-}
-
-export interface ListReflectionDraft {
-  text: string;
-  requestId: string;
-}
-
-const MAX_REFLECTION_DRAFTS = 24;
-
-function readReflectionDraftMap(scope: ProfileStorageScope): Record<string, ListReflectionDraft> {
-  try {
-    const raw = readProfileText(scope, "listReflections");
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as unknown;
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
-    const out: Record<string, ListReflectionDraft> = {};
-    for (const [id, value] of Object.entries(parsed as Record<string, unknown>)) {
-      if (
-        value &&
-        typeof value === "object" &&
-        typeof (value as { text?: unknown }).text === "string" &&
-        typeof (value as { requestId?: unknown }).requestId === "string"
-      ) {
-        out[id] = {
-          text: (value as { text: string }).text,
-          requestId: (value as { requestId: string }).requestId,
-        };
-      }
-    }
-    return out;
-  } catch {
-    return {};
-  }
-}
-
-function writeReflectionDraftMap(scope: ProfileStorageScope, map: Record<string, ListReflectionDraft>): void {
-  const entries = Object.entries(map).slice(-MAX_REFLECTION_DRAFTS);
-  writeProfileText(scope, "listReflections", entries.length ? JSON.stringify(Object.fromEntries(entries)) : "");
-}
-
-export function readListReflectionDraft(scope: ProfileStorageScope, inspirationId: string): ListReflectionDraft | null {
-  return readReflectionDraftMap(scope)[inspirationId] ?? null;
-}
-
-export function writeListReflectionDraft(
-  scope: ProfileStorageScope,
-  inspirationId: string,
-  draft: ListReflectionDraft,
-): void {
-  const map = readReflectionDraftMap(scope);
-  if (!draft.text.trim()) {
-    delete map[inspirationId];
-  } else {
-    map[inspirationId] = draft;
-  }
-  writeReflectionDraftMap(scope, map);
-}
-
-export function clearListReflectionDraft(scope: ProfileStorageScope, inspirationId: string): void {
-  const map = readReflectionDraftMap(scope);
-  if (!(inspirationId in map)) return;
-  delete map[inspirationId];
-  writeReflectionDraftMap(scope, map);
 }
 
 export interface ParsedBulkItem {

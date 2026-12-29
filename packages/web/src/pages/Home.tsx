@@ -12,7 +12,7 @@ import { chooseCohortForSave, placeChosenSave, takeCohortChoice } from '../lib/c
 import { enqueueWeekSaves, forgetWaitingSaves, inspirationBody, mayStillArrive, reopenRefused, watchOutbox, weekOutboxWaiting, type OutboxNews } from '../lib/week-outbox';
 import { useSaveOutbox } from '../lib/use-save-outbox';
 import { useCohortSeat } from '../lib/use-cohort-seat';
-import { useTogetherDoor } from '../lib/use-together-door';
+import { notifyBroadcastFeedChanged, useBroadcastFeed } from '../lib/use-together-door';
 import { momentAt } from '../lib/week-moment';
 import { PRINCIPLE_OVER_MAX, heldPrinciples, principleQuestion, principleVisitDone, principleVisitOpened, principleVisitVersion, subscribePrincipleVisit } from '../lib/principle-question';
 import { textLang } from '../lib/text-lang';
@@ -105,7 +105,7 @@ import { useChatStands } from "../lib/chat-stands";
 import { DialogSurface } from "../components/DialogSurface";
 import { SurfaceHeader, useNativeBack } from "../components/SurfaceHeader";
 import { principleAnswers, principleSaves, strainingSave } from "../components/PrincipleEvidence";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { useViewNavigation } from '../lib/use-view-navigation';
 import { EMPTY_VIEW, readViewLocation, resolveViewWall, viewHref, type ViewLocation, type ViewOpen } from '../lib/view-location';
 import { InspirationSearch } from '../components/InspirationSearch';
@@ -1187,7 +1187,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const charSayRef = useRef(charSay); charSayRef.current = charSay;
   /** Counts the saves said, so each "Saved" has its own stay. What follows it is `lib/kept-lines`. */
   const [keptSaves, setKeptSaves] = useState(0);
-  type CompanionPrompt = 'reading' | KeptKey | 'asked' | 'visit' | 'review' | 'principles' | 'pair' | 'months' | 'home-screen' | 'refused' | `line:${string}`;
+  type CompanionPrompt = 'reading' | 'broadcast' | KeptKey | 'asked' | 'visit' | 'review' | 'principles' | 'pair' | 'months' | 'home-screen' | 'refused' | `line:${string}`;
   const promptScope = `${storageScope?.accountId ?? ''}:${spaceKey(atWall)}`;
   const promptScopeRef = useRef(promptScope); promptScopeRef.current = promptScope;
   const [promptChoice, setPromptChoice] = useState<{ scope: string; kind: CompanionPrompt }>(() => ({ scope: promptScope, kind: 'reading' }));
@@ -1994,6 +1994,12 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /* WAKA ON THE HOME SCREEN, ONCE (2026-12-29; `lib/home-screen`): only after a
      thought of theirs has landed, and behind it. In the visit it landed in, its
      dot is the next one; on a later day it is the last of them. */
+  const cohort = useCohortSeat(storageScope);
+  const broadcastFeed = useBroadcastFeed(
+    atWall.kind === 'self' && !offline ? storageScope : null,
+    cohort.seats.length > 0,
+  );
+  const leadSharedItem = atWall.kind === 'self' && !offline ? broadcastFeed.shared[0] ?? null : null;
   const screenOffer = useHomeScreenOffer(), screenWay = useHomeScreenWay();
   const offersHomeScreen = Boolean(screenOffer) && atWall.kind === 'self' && !offline
     && (hasLead || keptStands.some(row => row.moment?.kind === 'thought' || row.moment?.kind === 'link'));
@@ -2004,14 +2010,23 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     const says = keptStands.filter(row => !hasLead || !firstSaid || !sameWords(momentSays(row.moment!), firstSaid));
     const next = says.filter(row => !row.after).map(keptKey);
     if (refused) return ['refused', ...next];
-    return [...(keptIsFirstLine && !hasLead ? [] : ['reading' as const]), ...next, ...(offersHomeScreen && next.length ? ['home-screen' as const] : []), ...(asksOfMonths ? ['months' as const] : []),
+    return [...(leadSharedItem ? ['broadcast' as const] : []), ...(keptIsFirstLine && !hasLead ? [] : ['reading' as const]), ...next, ...(offersHomeScreen && next.length ? ['home-screen' as const] : []), ...(asksOfMonths ? ['months' as const] : []),
       ...(atWall.kind === 'self' ? linesBehind.filter(row => !keptWordsSaid.some(said => sameWords(row.body, said))).map(row => `line:${row.id}` as const) : []),
       ...says.filter(row => row.after).map(keptKey), ...(visits ? ['visit' as const] : []), ...(asksPrinciple ? ['asked' as const] : []),
       ...(canOfferReview ? ['review' as const] : []), ...(ownPrinciple ? ['principles' as const] : []), ...(pairAsks ? ['pair' as const] : []), ...(offersHomeScreen && !next.length ? ['home-screen' as const] : [])];
-  }, [correcting, refused, canOfferReview, ownPrinciple, pairAsks, linesBehind, atWall.kind, keptStands, keptIsFirstLine, keptWordsSaid, hasLead, firstSaid, visits, asksPrinciple, asksOfMonths, offersHomeScreen]);
+  }, [correcting, refused, leadSharedItem, canOfferReview, ownPrinciple, pairAsks, linesBehind, atWall.kind, keptStands, keptIsFirstLine, keptWordsSaid, hasLead, firstSaid, visits, asksPrinciple, asksOfMonths, offersHomeScreen]);
   const companionPrompt = promptChoice.scope !== promptScope || !promptLines.includes(promptChoice.kind)
     ? promptLines[0]! : promptChoice.kind;
   promptChoiceRef.current = { scope: promptScope, kind: companionPrompt };
+  /* When broadcasted inspirations arrive after initial mount, surface the center
+     character bubble once per visit without overriding a manual dot switch. */
+  const broadcastShownForScope = useRef<string>('');
+  useEffect(() => {
+    if (!leadSharedItem || correcting || refused || mouthOpen || reviewing || charSay) return;
+    if (broadcastShownForScope.current === promptScope) return;
+    broadcastShownForScope.current = promptScope;
+    setPromptChoice({ scope: promptScope, kind: 'broadcast' });
+  }, [leadSharedItem, correcting, refused, mouthOpen, reviewing, charSay, promptScope]);
   /* A LINE THAT WENT IS NO LONGER WHAT THEY CHOSE (review, 2026-12-28): the
      choice was kept for a dot that had gone, so the next one of its kind came up
      in the bubble with no press. A pair's dot goes only while something else is
@@ -2031,6 +2046,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      still opens the sitting. */
   /* Its page is over it, not instead of it: the question is still waiting there. */
   const asksHere = companionPrompt === 'review' && (atNowView || Boolean(viewNavigation.view?.note || viewNavigation.view?.line)) && !reviewing;
+  const askingBroadcast = companionPrompt === 'broadcast' && Boolean(leadSharedItem) && (atNowView || Boolean(viewNavigation.view?.note || viewNavigation.view?.line)) && !reviewing && !charSay;
   const asking = reviewing || asksHere;
   useEffect(() => { if (!asking) setSittingReply(null); }, [asking]);
   const viewOpen = viewNavigation.view?.open ?? null;
@@ -2077,8 +2093,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
        stands it. It rose (`sit`, the world's `liftForReview`) to give a card
        beneath it the room; nothing is beneath it now but a "why", which
        has its own step aside (`stepAside`, above). */
-    simApiRef.current?.think(asking && !mouthOpen);
-  }, [asking, mouthOpen]);
+    simApiRef.current?.think((asking || askingBroadcast) && !mouthOpen);
+  }, [asking, askingBroadcast, mouthOpen]);
   /* A candidate whose card is mid-trip, and those whose keep failed while it
      was: a failure that lands before the card has gone is held until it
      has, so the queue is never rewritten from under a card in flight. */
@@ -2642,7 +2658,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      phone an opened line used to shut itself while it was read). */
   useEffect(() => {
     /* A pair to find is being remembered over, and a question thought about: both wait as long as they do. */
-    if (companionPrompt === 'reading' || companionPrompt.startsWith('kept:') || companionPrompt === 'pair' || companionPrompt === 'review' || companionPrompt === 'asked' || companionPrompt === 'visit' || companionPrompt === 'home-screen' || companionPrompt === 'refused' || !atNowView || reviewing) return;
+    if (companionPrompt === 'reading' || companionPrompt === 'broadcast' || companionPrompt.startsWith('kept:') || companionPrompt === 'pair' || companionPrompt === 'review' || companionPrompt === 'asked' || companionPrompt === 'visit' || companionPrompt === 'home-screen' || companionPrompt === 'refused' || !atNowView || reviewing) return;
     let timer = 0;
     const arm = () => {
       timer = window.setTimeout(() => {
@@ -5645,22 +5661,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* THE "<" ASKS BEFORE IT LEAVES A NOTE WITH SOMETHING IN IT (founder,
      2026-11-09): Keep as draft or Discard, in the creature's bubble on the
      notepad (`LeaveAsk` in `InspirationComposer`). An empty note just leaves. */
-  /* ═══ A COHORT MEMBER'S HOME (2026-12-28; docs/six-laws.md, Laws 2 and 5) ═══
-     Home is home for a member too. Two things, and only for a member; for
-     anyone else `cohort.seat` is null and neither is drawn:
-       · one word in home's corner, the door to the week (`Menu`'s left);
-       · on the note screen, where a save is made, "In the cohort", off for
-         every save until pressed ("never default a save to visible",
-         founder, 2026-12-26). The week's own composer held this choice; the
-         composer is gone and the choice stands on the one note screen. */
-  const cohort = useCohortSeat(storageScope);
-  const together = useTogetherDoor(atWall.kind === 'self' ? storageScope : null, cohort.seats.length);
-  /* THE PROGRAM & LIST PAGES ARE HELD BEFORE THEY ARE PRESSED: a hall loses
-     its network, and a page whose code was never fetched cannot open there. */
+  /* Preload the One-by-one reader chunk whenever the user belongs to a cohort. */
   const seated = Boolean(cohort.seat);
   useEffect(() => {
     if (seated) {
-      void import('./Together').catch(() => undefined);
       void import('./ListDetail').catch(() => undefined);
     }
   }, [seated]);
@@ -6112,9 +6116,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const asksForFirst = !saveUnderway && !standingAsAgent && atWall.kind === 'self' && phase === 'ready' && savedCount === 0 &&
     !askToImport && !importRun && !lead && !hunch && !firstReadComing && !canOfferReview && companionPrompt === 'reading';
   useEffect(() => {
-    if (reviewing) return;
+    if (asking || askingBroadcast) return;
     simApiRef.current?.think(asksForFirst && !mouthOpen);
-  }, [asksForFirst, mouthOpen, reviewing]);
+  }, [asksForFirst, mouthOpen, asking, askingBroadcast]);
   /* THE SAME LANDING A SAVE FROM THE NOTEPAD GETS (`onResolved` above):
      known to the details, born on the field, counted, its processing tracked. */
   const landImported = (made: ApiInspiration) => {
@@ -6246,8 +6250,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     onArchiveChanged: refreshPersonalArchive,
     onSaveOne: startNewInspiration,
     ...(screenWay ? { onHomeScreen: () => navigate('/home-screen') } : {}),
-    ...(auth?.account?.isAdmin ? { onAdminHub: () => navigate('/admin') } : {}),
-    ...(cohort.seats.some((s) => s.role === 'owner') ? { onCohortConsole: () => navigate('/cohort-console') } : {}),
+    ...(auth?.account?.isAdmin ? { onAdminHub: () => navigate('/admin'), onCohortConsole: () => navigate('/cohort-console') } : {}),
     bringIn: storageScope ? {
       state: importRun === 'bringing' ? 'bringing' as const : importLanded ? 'landed' as const : 'idle' as const,
       /* The bar's photo button is not on that page; its two doors are. */
@@ -11163,7 +11166,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
               tap reads as the next line before it is pressed. Light only.
               One line has no next, so it draws no dot (2026-12-26). And
               they come with the first line, not before it (`firstLineHeld`). */}
-          {!backgroundHidden && !mouthOpen && !reviewing && atNowView && !(firstLineHeld && !importRun) && homeChromeShown && promptLines.length > 1 ? (() => {
+          {!backgroundHidden && !mouthOpen && !reviewing && atNowView && (!(firstLineHeld && !importRun) || Boolean(leadSharedItem)) && homeChromeShown && promptLines.length > 1 ? (() => {
             return (
               <span className="jar-char-lines" data-jar-chrome="1" data-jar-interactive="1">
                 {promptLines.map((kind, index) => <button key={kind} type="button" className="jar-char-line-go"
@@ -11744,6 +11747,28 @@ const RETRY_READ_LIMIT_MS = 20_000;
               ) : null}
             </>
           ) : null}
+          {!(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && companionPrompt === 'broadcast' && leadSharedItem ? (
+            <div className="jar-char-bubble" data-broadcast-bubble data-jar-chrome="1" data-jar-interactive="1">
+              <span className="jar-char-bubble-body">
+                <button
+                  type="button"
+                  className="waka-broadcast-bubble-btn"
+                  data-act="open-broadcast"
+                  onClick={() => navigate(`/lists/${leadSharedItem.listId}?item=${encodeURIComponent(leadSharedItem.id)}`, { state: { from: '/' } })}
+                >
+                  <span className="jar-char-bubble-of" lang={textLang(leadSharedItem.groupName)}>
+                    {leadSharedItem.groupName}
+                  </span>
+                  <span className="jar-char-bubble-reading" lang={textLang(leadSharedItem.body)}>
+                    <BreathWords text={leadSharedItem.body} />
+                  </span>
+                  <span className="jar-char-bubble-acts">
+                    <span className="jar-char-bubble-act">{say('broadcastBubbleOpen')}</span>
+                  </span>
+                </button>
+              </span>
+            </div>
+          ) : null}
           {!(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && companionPrompt === 'refused' && refused ? (
             <div className="jar-char-bubble" data-refused data-jar-chrome="1" data-jar-interactive="1">
               <span className="jar-char-bubble-body">
@@ -12105,7 +12130,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           onDropped={addArrivedFiles}
           onDocuments={files => { void addInspirationFiles(files, 'file'); }}
           noteBar={{ mic: noteBarMic, save: noteBarSave, state: noteBarState }}
-          cohort={activeCohortSeat && atWall.kind === 'self' ? { on: noteInCohort, onChange: setNoteInCohort, scope: storageScope, cohortId: activeCohortSeat.id, cohortName: activeCohortSeat.name || undefined, cohorts: cohort.seats.map((s) => ({ id: s.id, name: s.name })), onSelectCohort: (id) => { setNoteCohortId(id); setNoteInCohort(false); } } : undefined}
+          /* Cohort concept stays hidden from regular users on Home capture. */
           /* SEAM (design E3): what the server read off the large photo. The
              reading API is being built separately; until it lands nothing
              answers, so the quote is not drawn. Wire it here — keyed by the
@@ -13403,7 +13428,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
             : importNotice ? { text: importNotice.map(key => say(key)).join(' '), onDismiss: () => setImportNotice(null) }
             : standingAsAgent ? undefined
             : outbox.waiting ? { text: say(networkGone ? 'worldSaveWaits' : 'worldSendsItself'), waiting: saysWaiting ? 'light' : 'said' }
-            : together.cueList ? { text: formatMessage(locale, 'togetherHomeCue', { title: together.cueList.title }), onOpen: () => navigate(`/lists/${together.cueList!.id}`, { state: { from: '/' } }), onDismiss: together.dismissCue } : undefined}
+            : undefined}
           /* ON AN AGENT'S WALL THE PULL OPENS ITS ARCHIVE. The sheet reads
              your own field, so it is yours alone; the agent's saves are its
              archive's, which leads with the same search. With the Actions
@@ -13411,9 +13436,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
           /* NO HANDLE AT NONE (founder, 2026-11-10: "only make that
              inspirations caret clickable if at least 1 exists. dont show it
              if 0"), and none while the count is still unknown, so it never
-             flashes in and out. */
+             flashes in and out. Also opens when shared or archived broadcasted
+             inspirations exist so the user can reach their tabs. */
           pull={savesOpen ? undefined : standingAsAgent ? { onOpen: openSheet }
-            : !inspirations || inspirations.length + fieldBeyond === 0 ? undefined : { onOpen: openSheet }}
+            : (!inspirations || inspirations.length + fieldBeyond === 0) && broadcastFeed.shared.length === 0 && broadcastFeed.archived.length === 0 ? undefined : { onOpen: openSheet }}
         />
       ) : null}
       {/* THE DAY ONE ASK'S TWO PICKERS, mounted with the page rather than
@@ -13422,24 +13448,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
       {/* Every line the bubble says, said aloud as it changes; it stands for good. */}
       <BubbleHeard within={measured.mouth} here={phase === 'ready' && !backgroundHidden && !settingsUp} />
       {phase==='ready'?<Menu locale={locale} items={[]} current={menu.current} onSettings={setSettingsUp}
-        /* THE DOOR TO YOUR PROGRAM (goal `broadcast-lists`): hidden when in 0
-           programs; shows the program's name directly for 1 program (opening
-           straight into it); shows `Together / 함께` for 2+ programs. A warm
-           dot signals unread lists — never a number. */
-        left={together.showDoor && atWall.kind === 'self' ? (
-          <Link
-            to={cohort.seats.length === 1 ? `/together/c/${cohort.seats[0]!.id}` : '/together'}
-            className="waka-corner waka-corner-word"
-            data-door="together"
-            {...(together.hasUnread ? { 'data-unread': '' } : {})}
-            {...(settingsUp ? { inert: '' } : {})}
-          >
-            <span className="waka-corner-word-label">
-              {cohort.seats.length === 1 ? (cohort.seats[0]!.name || say('togetherDoor')) : say('togetherDoor')}
-            </span>
-            {together.hasUnread ? <span className="waka-door-dot" role="img" aria-label={say('togetherNewListLabel')} /> : null}
-          </Link>
-        ) : undefined}
+        /* Top-left entry point removed: all broadcasted list entry points live
+           on the center character (thinking glasses) and Inspirations tabs. */
         /* NO ACTIONS MENU (2026-11-08). Founder: "i hate this. better
            position these 4 actions in current experience." Search is the
            field at the top of Inspirations; past chats are the chat page's
@@ -13547,7 +13557,21 @@ const RETRY_READ_LIMIT_MS = 20_000;
         canReview={conversationProfile.type==='human'} onRelevanceChanged={()=>verifyReadingRef.current(true)}
         onArchiveChanged={conversationScope.profileId === storageScope?.profileId ? erased => { if (erased) momentLost(erased); refreshPersonalArchive(); } : undefined}
         onNoteOpen={savedNoteChanged} onNoteEdited={kept.changed}
-        cohort={cohort.seat && storageScope && conversationScope.profileId === storageScope.profileId ? { seat: cohort.seat, seats: cohort.seats, scope: storageScope } : undefined}
+        broadcast={conversationProfile.type === 'human' && storageScope && conversationScope.profileId === storageScope.profileId ? {
+          shared: broadcastFeed.shared,
+          archived: broadcastFeed.archived,
+          showTabs: broadcastFeed.shared.length > 0 || broadcastFeed.archived.length > 0 || cohort.seats.length > 0,
+          onOpenItem: (item) => navigate(`/lists/${item.listId}?item=${encodeURIComponent(item.id)}`, { state: { from: '/?open=saves' } }),
+          onSaved: (itemId) => {
+            broadcastFeed.markSavedLocally(itemId);
+            notifyBroadcastFeedChanged(storageScope.profileId);
+            refreshPersonalArchive();
+          },
+          onArchived: (itemId) => {
+            broadcastFeed.markArchivedLocally(itemId);
+            notifyBroadcastFeedChanged(storageScope.profileId);
+          },
+        } : undefined}
         note={viewNavigation.view.note}
         onNoteAddress={noteAddressChanged}
         key={`${conversationScope.accountId}:${conversationScope.profileId}:saves`}

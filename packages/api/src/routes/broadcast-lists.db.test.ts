@@ -531,4 +531,67 @@ describe('fromList saving, replay, edit-then-save, delete-then-resave, lost acce
     expect(affinity.between(sA.profileId, sB.profileId)).toBe(0);
     expect(affinity.between(sA.profileId, sC.profileId)).toBeGreaterThan(0);
   });
+
+  it('supports shared/archived feed, item dismiss/undismiss, and promoting an archived item on save', async () => {
+    type ListJson = { list: { id: string; revision: number; items: Array<{ id: string; body: string; revision: number }> } };
+    type FeedJson = { shared: Array<{ id: string; body: string; groupName: string }>; archived: Array<{ id: string; body: string; groupName: string }> };
+
+    const admin = await seedPerson('Admin', { email: ADMIN_EMAIL, verified: true });
+    const { groupId, joinCode } = await setupCohort('SNUTI 2027');
+    const member = await joinMember('FeedMember', joinCode);
+    const outsider = await seedPerson('Outsider');
+
+    const draft = ((await (await appFor(admin).request(`/api/admin/cohorts/${groupId}/lists`, json({
+      title: 'Opening talk',
+      items: [
+        { kind: 'text', body: 'First broadcasted thought.' },
+        { kind: 'text', body: 'Second broadcasted thought.' },
+      ],
+    }))).json()) as ListJson).list;
+    const live = ((await (await appFor(admin).request(
+      `/api/admin/cohorts/${groupId}/lists/${draft.id}/publish`,
+      json({ expectedRevision: draft.revision }),
+    )).json()) as ListJson).list;
+    const first = live.items[0]!;
+    const second = live.items[1]!;
+
+    // Initial feed: both items appear in shared with cohort name, archived empty
+    const f1 = (await (await appFor(member).request('/api/lists/items')).json()) as FeedJson;
+    expect(f1.shared.map((i) => [i.groupName, i.body])).toEqual([
+      ['SNUTI 2027', 'First broadcasted thought.'],
+      ['SNUTI 2027', 'Second broadcasted thought.'],
+    ]);
+    expect(f1.archived).toEqual([]);
+
+    // Outsider gets empty feed and 404 on dismiss
+    const fOut = (await (await appFor(outsider).request('/api/lists/items')).json()) as FeedJson;
+    expect(fOut).toEqual({ shared: [], archived: [] });
+    const dOut = await appFor(outsider).request(`/api/lists/items/${first.id}/dismiss`, { method: 'PUT' });
+    expect(dOut.status).toBe(404);
+
+    // Passing item 1 moves it from shared -> archived
+    const d1 = await appFor(member).request(`/api/lists/items/${first.id}/dismiss`, { method: 'PUT' });
+    expect(d1.status).toBe(204);
+    const f2 = (await (await appFor(member).request('/api/lists/items')).json()) as FeedJson;
+    expect(f2.shared.map((i) => i.id)).toEqual([second.id]);
+    expect(f2.archived.map((i) => i.id)).toEqual([first.id]);
+
+    // Saving item 1 from archived promotes it to Saved and clears its archived state
+    const saveKey = listSaveRequestId(first.id, first.revision, 1);
+    const saveRes = await appFor(member).request('/api/inspirations', json(
+      { text: first.body, fromList: { itemId: first.id, revision: first.revision, times: 1 } },
+      { 'Idempotency-Key': saveKey },
+    ));
+    expect(saveRes.status).toBe(201);
+    const f3 = (await (await appFor(member).request('/api/lists/items')).json()) as FeedJson;
+    expect(f3.shared.map((i) => i.id)).toEqual([second.id]);
+    expect(f3.archived).toEqual([]);
+
+    // Pass item 2, then restore it back to shared via DELETE
+    expect((await appFor(member).request(`/api/lists/items/${second.id}/dismiss`, { method: 'PUT' })).status).toBe(204);
+    expect((await appFor(member).request(`/api/lists/items/${second.id}/dismiss`, { method: 'DELETE' })).status).toBe(204);
+    const f4 = (await (await appFor(member).request('/api/lists/items')).json()) as FeedJson;
+    expect(f4.shared.map((i) => i.id)).toEqual([second.id]);
+    expect(f4.archived).toEqual([]);
+  });
 });

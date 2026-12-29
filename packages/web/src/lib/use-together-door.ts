@@ -1,129 +1,141 @@
 /**
- * Home's program door state and dismissible new-list cue (goal `broadcast-lists`).
+ * Reader broadcast feed hook (goal `broadcast-lists`).
  *
- * - Shown ONLY when the person belongs to at least one program (`cohortCount > 0`),
- *   so solo users never see cohort chrome and never fire `/api/lists`.
- * - Refetches on mount and when the page becomes visible again (throttled) so
- *   a list published while WAKA stays open lights the warm dot cleanly.
- * - Picks at most ONE dismissible cue when Home opens (never mid-visit);
- *   dismissing clears all current cues together so they never drip one by one.
+ * Fetches `/api/lists/items` (`shared` unconfirmed + `archived` passed
+ * broadcasted inspirations) for Home's center character and the Inspirations
+ * overlay (`Saved · Shared · Archived`), syncing across mounts via
+ * `notifyBroadcastFeedChanged`.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { dismissListCue, fetchReadableLists, type ApiReaderBroadcastListSummary } from "./api/lists";
+import {
+  fetchBroadcastFeed,
+  type ApiReaderBroadcastFeed,
+  type ApiReaderBroadcastFeedItem,
+} from "./api/lists";
 import type { ProfileStorageScope } from "./profile-storage";
 
 const VISIBILITY_REFRESH_MS = 5_000;
-const inFlight = new Map<string, Promise<ApiReaderBroadcastListSummary[]>>();
+const feedInFlight = new Map<string, Promise<ApiReaderBroadcastFeed>>();
+const feedListeners = new Set<(profileId?: string) => void>();
 
-function loadLists(profileId: string, fresh = false): Promise<ApiReaderBroadcastListSummary[]> {
-  if (fresh) inFlight.delete(profileId);
-  let req = inFlight.get(profileId);
+function loadFeed(profileId: string, fresh = false): Promise<ApiReaderBroadcastFeed> {
+  if (fresh) feedInFlight.delete(profileId);
+  let req = feedInFlight.get(profileId);
   if (!req) {
-    req = fetchReadableLists()
-      .then((rows) => {
-        inFlight.delete(profileId);
-        return rows;
+    req = fetchBroadcastFeed()
+      .then((feed) => {
+        feedInFlight.delete(profileId);
+        return feed;
       })
       .catch(() => {
-        inFlight.delete(profileId);
-        throw new Error("lists_unreached");
+        feedInFlight.delete(profileId);
+        throw new Error("feed_unreached");
       });
-    inFlight.set(profileId, req);
+    feedInFlight.set(profileId, req);
   }
   return req;
 }
 
-/** Forget in-flight list request (after opening a list, dismissing a cue, or in tests). */
+/** Forget in-flight feed requests (after opening a list, saving, passing, or in tests). */
 export function forgetTogetherLists(profileId?: string): void {
-  if (profileId) inFlight.delete(profileId);
-  else inFlight.clear();
+  if (profileId) feedInFlight.delete(profileId);
+  else feedInFlight.clear();
 }
 
-export interface TogetherDoorState {
-  showDoor: boolean;
-  hasUnread: boolean;
-  lists: ApiReaderBroadcastListSummary[];
+/** Notify active `useBroadcastFeed` hooks to refresh immediately after a Save or Pass. */
+export function notifyBroadcastFeedChanged(profileId?: string): void {
+  forgetTogetherLists(profileId);
+  for (const listener of feedListeners) listener(profileId);
+}
+
+export interface BroadcastFeedState {
+  shared: ApiReaderBroadcastFeedItem[];
+  archived: ApiReaderBroadcastFeedItem[];
   settled: boolean;
-  cueList: ApiReaderBroadcastListSummary | null;
-  dismissCue: () => void;
+  refresh: () => void;
+  markSavedLocally: (itemId: string) => void;
+  markArchivedLocally: (itemId: string) => void;
 }
 
-export function useTogetherDoor(
+export function useBroadcastFeed(
   scope: ProfileStorageScope | null,
-  cohortCount: number,
-): TogetherDoorState {
+  enabled = true,
+): BroadcastFeedState {
   const scopeKey = scope ? `${scope.accountId}:${scope.profileId}` : "";
-  const [lists, setLists] = useState<ApiReaderBroadcastListSummary[]>([]);
+  const [shared, setShared] = useState<ApiReaderBroadcastFeedItem[]>([]);
+  const [archived, setArchived] = useState<ApiReaderBroadcastFeedItem[]>([]);
   const [settled, setSettled] = useState(false);
-  const [cueList, setCueList] = useState<ApiReaderBroadcastListSummary | null>(null);
-  const cueChosenForScope = useRef<string>("");
   const lastFetchedAt = useRef<number>(0);
+  const [tick, setTick] = useState(0);
+
+  const refresh = useCallback(() => {
+    if (scope) feedInFlight.delete(scope.profileId);
+    setTick((n) => n + 1);
+  }, [scope?.profileId]);
 
   useEffect(() => {
-    setLists([]);
-    setSettled(false);
-    setCueList(null);
-    cueChosenForScope.current = "";
-    lastFetchedAt.current = 0;
-    if (!scope || cohortCount <= 0) {
+    if (!scope || !enabled) {
+      setShared([]);
+      setArchived([]);
       setSettled(true);
+      lastFetchedAt.current = 0;
       return;
     }
     let alive = true;
-    const refresh = (fresh: boolean) => {
+    const pull = (fresh: boolean) => {
       lastFetchedAt.current = Date.now();
-      void loadLists(scope.profileId, fresh)
-        .then((rows) => {
+      void loadFeed(scope.profileId, fresh)
+        .then((feed) => {
           if (!alive) return;
-          setLists(rows);
+          setShared(feed.shared);
+          setArchived(feed.archived);
           setSettled(true);
-          if (cueChosenForScope.current !== scopeKey) {
-            cueChosenForScope.current = scopeKey;
-            const firstCue = rows.find((row) => row.cueEligible) ?? null;
-            setCueList(firstCue);
-          }
         })
         .catch(() => {
           if (!alive) return;
           setSettled(true);
-          cueChosenForScope.current = scopeKey;
         });
     };
 
-    refresh(false);
+    pull(tick > 0);
 
+    const onChanged = (changedProfileId?: string) => {
+      if (changedProfileId && changedProfileId !== scope.profileId) return;
+      pull(true);
+    };
     const onVisibility = () => {
       if (document.visibilityState !== "visible") return;
       if (Date.now() - lastFetchedAt.current < VISIBILITY_REFRESH_MS) return;
-      refresh(true);
+      pull(true);
     };
+    feedListeners.add(onChanged);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
       alive = false;
+      feedListeners.delete(onChanged);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [scopeKey, scope?.accountId, scope?.profileId, cohortCount]);
+  }, [scopeKey, scope?.accountId, scope?.profileId, enabled, tick]);
 
-  const showDoor = cohortCount > 0;
-  const hasUnread = lists.some((row) => row.isNew);
+  const markSavedLocally = useCallback((itemId: string) => {
+    setShared((prev) => prev.filter((item) => item.id !== itemId));
+    setArchived((prev) => prev.filter((item) => item.id !== itemId));
+  }, []);
 
-  const dismissCue = useCallback(() => {
-    const target = cueList;
-    if (!target) return;
-    setCueList(null);
-    /* Dismiss all current cues locally to match server behavior (never drip one per visit). */
-    setLists((prev) => prev.map((row) => ({ ...row, cueEligible: false })));
-    if (scope) forgetTogetherLists(scope.profileId);
-    void dismissListCue(target.id).catch(() => undefined);
-  }, [cueList, scope]);
+  const markArchivedLocally = useCallback((itemId: string) => {
+    setShared((prev) => {
+      const target = prev.find((item) => item.id === itemId);
+      if (target) {
+        const archivedCopy: ApiReaderBroadcastFeedItem = {
+          ...target,
+          dismissedAt: new Date().toISOString(),
+        };
+        setArchived((arch) => [archivedCopy, ...arch.filter((item) => item.id !== itemId)]);
+      }
+      return prev.filter((item) => item.id !== itemId);
+    });
+  }, []);
 
-  return {
-    showDoor,
-    hasUnread,
-    lists,
-    settled,
-    cueList,
-    dismissCue,
-  };
+  return { shared, archived, settled, refresh, markSavedLocally, markArchivedLocally };
 }

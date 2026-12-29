@@ -19,6 +19,7 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm
 import { z } from 'zod';
 
 import {
+  broadcastItemDismissals,
   broadcastItemSaves,
   broadcastItems,
   broadcastListReads,
@@ -158,6 +159,31 @@ export interface ReaderBroadcastItem {
   } | null;
   /** Number of previous saves of this item (even if later deleted); next save uses `saveTimes + 1`. */
   saveTimes: number;
+  /** Non-null when the reader passed/archived this item without saving. */
+  dismissedAt: string | null;
+}
+
+export interface ReaderBroadcastFeedItem {
+  id: string;
+  listId: string;
+  listTitle: string;
+  groupId: string;
+  groupName: string;
+  position: number;
+  kind: BroadcastItemKind;
+  body: string;
+  secondaryText: string | null;
+  attribution: string | null;
+  url: string | null;
+  revision: number;
+  saveTimes: number;
+  publishedAt: string;
+  dismissedAt: string | null;
+}
+
+export interface ReaderBroadcastFeed {
+  shared: ReaderBroadcastFeedItem[];
+  archived: ReaderBroadcastFeedItem[];
 }
 
 export interface ReaderBroadcastListSummary {
@@ -415,11 +441,16 @@ export async function readListDetailForProfile(
       itemRevision: broadcastItemSaves.itemRevision,
       times: broadcastItemSaves.times,
       savedAt: broadcastItemSaves.savedAt,
+      dismissedAt: broadcastItemDismissals.dismissedAt,
     })
     .from(broadcastItems)
     .leftJoin(
       broadcastItemSaves,
       and(eq(broadcastItemSaves.itemId, broadcastItems.id), eq(broadcastItemSaves.profileId, input.profileId)),
+    )
+    .leftJoin(
+      broadcastItemDismissals,
+      and(eq(broadcastItemDismissals.itemId, broadcastItems.id), eq(broadcastItemDismissals.profileId, input.profileId)),
     )
     .where(and(eq(broadcastItems.listId, row.id), isNull(broadcastItems.removedAt)))
     .orderBy(asc(broadcastItems.position), asc(broadcastItems.id));
@@ -526,9 +557,138 @@ export async function readListDetailForProfile(
             }
           : null,
         saveTimes: item.times ?? 0,
+        dismissedAt: item.dismissedAt ? item.dismissedAt.toISOString() : null,
       };
     }),
   };
+}
+
+/**
+ * Flat feed of unconfirmed (`shared`) and passed (`archived`) broadcasted items
+ * across all cohorts `profileId` currently sits in. Items already promoted into
+ * a live personal inspiration are excluded (they live in Saved).
+ */
+export async function readBroadcastFeedForProfile(
+  db: Db,
+  input: { profileId: string; cohortsOn: boolean },
+): Promise<ReaderBroadcastFeed> {
+  if (!input.cohortsOn) return { shared: [], archived: [] };
+  const seatByGroup = await listSeatedCohorts(db, input.profileId);
+  const cohortIds = [...seatByGroup.keys()];
+  if (!cohortIds.length) return { shared: [], archived: [] };
+
+  const rows = await db
+    .select({
+      id: broadcastItems.id,
+      listId: broadcastLists.id,
+      listTitle: broadcastLists.title,
+      groupId: broadcastLists.groupId,
+      position: broadcastItems.position,
+      kind: broadcastItems.kind,
+      body: broadcastItems.body,
+      secondaryText: broadcastItems.secondaryText,
+      attribution: broadcastItems.attribution,
+      url: broadcastItems.url,
+      revision: broadcastItems.revision,
+      publishedAt: broadcastLists.publishedAt,
+      inspirationId: broadcastItemSaves.inspirationId,
+      times: broadcastItemSaves.times,
+      dismissedAt: broadcastItemDismissals.dismissedAt,
+    })
+    .from(broadcastItems)
+    .innerJoin(broadcastLists, eq(broadcastLists.id, broadcastItems.listId))
+    .leftJoin(
+      broadcastItemSaves,
+      and(eq(broadcastItemSaves.itemId, broadcastItems.id), eq(broadcastItemSaves.profileId, input.profileId)),
+    )
+    .leftJoin(
+      broadcastItemDismissals,
+      and(eq(broadcastItemDismissals.itemId, broadcastItems.id), eq(broadcastItemDismissals.profileId, input.profileId)),
+    )
+    .where(
+      and(
+        eq(broadcastLists.status, 'published'),
+        isNotNull(broadcastLists.publishedAt),
+        eq(broadcastLists.audience, 'cohort'),
+        inArray(broadcastLists.groupId, cohortIds),
+        isNull(broadcastItems.removedAt),
+      ),
+    )
+    .orderBy(desc(broadcastLists.publishedAt), asc(broadcastItems.position), asc(broadcastItems.id));
+
+  const shared: ReaderBroadcastFeedItem[] = [];
+  const archived: ReaderBroadcastFeedItem[] = [];
+  for (const row of rows) {
+    if (!row.groupId || !row.publishedAt) continue;
+    /* Already promoted into a live saved inspiration — lives in Saved. */
+    if (row.inspirationId) continue;
+    const seat = seatByGroup.get(row.groupId);
+    if (!seat) continue;
+    const entry: ReaderBroadcastFeedItem = {
+      id: row.id,
+      listId: row.listId,
+      listTitle: row.listTitle,
+      groupId: row.groupId,
+      groupName: seat.groupName,
+      position: row.position,
+      kind: row.kind,
+      body: row.body,
+      secondaryText: row.secondaryText,
+      attribution: row.attribution,
+      url: row.url,
+      revision: row.revision,
+      saveTimes: row.times ?? 0,
+      publishedAt: row.publishedAt.toISOString(),
+      dismissedAt: row.dismissedAt ? row.dismissedAt.toISOString() : null,
+    };
+    if (row.dismissedAt) archived.push(entry);
+    else shared.push(entry);
+  }
+  archived.sort((a, b) => Date.parse(b.dismissedAt ?? '') - Date.parse(a.dismissedAt ?? ''));
+  return { shared, archived };
+}
+
+export async function dismissBroadcastItem(
+  db: Db,
+  input: { profileId: string; itemId: string; cohortsOn: boolean },
+): Promise<boolean> {
+  const [item] = await db
+    .select({ id: broadcastItems.id, listId: broadcastItems.listId, removedAt: broadcastItems.removedAt })
+    .from(broadcastItems)
+    .where(eq(broadcastItems.id, input.itemId))
+    .limit(1);
+  if (!item || item.removedAt !== null) return false;
+  if (!(await isListReadable(db, { profileId: input.profileId, listId: item.listId, cohortsOn: input.cohortsOn }))) {
+    return false;
+  }
+  const now = new Date();
+  await db
+    .insert(broadcastItemDismissals)
+    .values({ profileId: input.profileId, itemId: input.itemId, dismissedAt: now })
+    .onConflictDoUpdate({
+      target: [broadcastItemDismissals.profileId, broadcastItemDismissals.itemId],
+      set: { dismissedAt: now },
+    });
+  return true;
+}
+
+export async function undismissBroadcastItem(
+  db: Db,
+  input: { profileId: string; itemId: string; cohortsOn: boolean },
+): Promise<boolean> {
+  const [item] = await db
+    .select({ id: broadcastItems.id, listId: broadcastItems.listId, removedAt: broadcastItems.removedAt })
+    .from(broadcastItems)
+    .where(eq(broadcastItems.id, input.itemId))
+    .limit(1);
+  if (!item || item.removedAt !== null) return false;
+  if (!(await isListReadable(db, { profileId: input.profileId, listId: item.listId, cohortsOn: input.cohortsOn }))) {
+    return false;
+  }
+  await db
+    .delete(broadcastItemDismissals)
+    .where(and(eq(broadcastItemDismissals.profileId, input.profileId), eq(broadcastItemDismissals.itemId, input.itemId)));
+  return true;
 }
 
 async function isListReadable(
@@ -646,6 +806,10 @@ export async function recordBroadcastItemSaveInTx(
         savedAt: input.now,
       },
     });
+  /* Promoting an archived item into Saved clears its passed/archived marker. */
+  await tx
+    .delete(broadcastItemDismissals)
+    .where(and(eq(broadcastItemDismissals.profileId, input.profileId), eq(broadcastItemDismissals.itemId, input.itemId)));
   return true;
 }
 

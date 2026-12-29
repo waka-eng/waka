@@ -9923,6 +9923,46 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 }
 .waka-bl-end-title { margin: 0; color: var(--ink); font-size: var(--t-lead); line-height: 1.45; }
 
+.waka-broadcast-bubble-btn {
+  all: unset; display: grid; gap: var(--sp-6); width: 100%; cursor: pointer; text-align: inherit;
+}
+.waka-broadcast-bubble-btn:focus-visible { text-shadow: var(--glow-lit); }
+
+.waka-bl-solo-acts {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-10);
+  padding-top: var(--sp-8);
+}
+.waka-bl-note-btn, .waka-bl-pass-btn {
+  all: unset; box-sizing: border-box; min-height: var(--sp-44); padding: 0 var(--sp-14);
+  display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-pill);
+  cursor: pointer; font-size: var(--t-ui); white-space: nowrap;
+}
+.waka-bl-note-btn {
+  color: var(--ink-soft); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 16%, transparent);
+}
+.waka-bl-pass-btn { color: var(--muted); }
+.waka-bl-note-btn:disabled, .waka-bl-pass-btn:disabled { opacity: 0.4; cursor: default; }
+.waka-bl-note-btn:focus-visible, .waka-bl-pass-btn:focus-visible { color: var(--ink); text-shadow: var(--glow-lit); }
+@media (hover: hover) {
+  .waka-bl-note-btn:not(:disabled):hover, .waka-bl-pass-btn:not(:disabled):hover { color: var(--ink); }
+}
+
+.waka-bl-shelf {
+  margin: 0; padding: var(--sp-12) 0 var(--sp-32); list-style: none; display: grid; gap: var(--sp-12);
+}
+.waka-bl-shelf-card {
+  display: grid; gap: var(--sp-12); padding: var(--save-card-pad);
+  border-radius: var(--save-card-r); background: var(--save-card-fill);
+}
+.waka-bl-shelf-open {
+  all: unset; display: grid; gap: var(--sp-6); cursor: pointer; text-align: start;
+}
+.waka-bl-shelf-open:focus-visible { text-shadow: var(--glow-lit); }
+.waka-bl-shelf-cohort { color: var(--muted); font-size: var(--t-meta); }
+.waka-bl-shelf-body { color: var(--ink); font-size: var(--t-body); line-height: 1.5; white-space: pre-wrap; }
+.waka-bl-shelf-attr { color: var(--muted); font-size: var(--t-ui); }
+.waka-bl-shelf-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
+
 @media (hover: hover) {
   .waka-bl-copy:hover, .waka-bl-mode-btn:hover, .waka-bl-add-line-btn:hover, .waka-bl-open-btn:hover {
     color: var(--ink); text-shadow: var(--glow-quiet);

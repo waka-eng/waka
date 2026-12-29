@@ -106,7 +106,7 @@ it('signed in: one press joins with the version of the notice it showed', async 
   expect(API.join).toHaveBeenCalledWith('ABCD2345', '2026-12-29-draft-3', 'ko-KR', undefined);
   expect(host.querySelector('[data-field="name"]')).toBeNull();
   expect(host.textContent).toContain('참여했어요');
-  expect(act$('continue')?.getAttribute('href')).toBe('/together/c/c1');
+  expect(act$('continue')?.getAttribute('href')).toBe('/');
 });
 
 it('signed in with no name: the name classmates will see comes first, and the press waits for it', async () => {
@@ -174,7 +174,7 @@ it('opened again by someone already in: it says so and goes to WAKA; no notice, 
   expect(host.textContent).toContain(NAME);
   expect(host.textContent).not.toContain('Only you see a save until you choose.');
   expect([...host.querySelectorAll('[data-act]')].map((node) => node.getAttribute('data-act'))).toEqual(['continue']);
-  expect(act$('continue')?.getAttribute('href')).toBe('/together/c/c1');
+  expect(act$('continue')?.getAttribute('href')).toBe('/');
   expect(API.join).not.toHaveBeenCalled();
   expect(API.decline).not.toHaveBeenCalled();
 });

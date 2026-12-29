@@ -328,7 +328,7 @@ const REGISTER: Record<string, string> = {
   updateAuthPreferences: "RULED: an edit is its own inverse",
   addInspirationReflection: "RULED: a reflection belongs to its saved inspiration; deleting or editing that save in Saves is the way back",
   markListOpened: "RULED: records that this reader opened a shared list so its unread light turns off; opening is a read receipt with no unread toggle",
-  dismissListCue: "RULED: hides the one-line Home cue for a shared list; the list itself stays reachable from Together",
+  dismissBroadcastItem: "RULED: passing moves a broadcasted inspiration into Archived, where Save promotes it into Saved",
   createAdminCohortList: "archiveAdminCohortList",
   updateAdminCohortList: "RULED: an edit is its own inverse",
   publishAdminCohortList: "archiveAdminCohortList",

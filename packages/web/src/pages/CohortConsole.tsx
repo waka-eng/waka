@@ -139,7 +139,7 @@ function PodProposal({ proposal, waiting, locale, onDecide }: {
 }
 
 export default function CohortConsole() {
-  const { profile } = useAuth();
+  const { account, profile } = useAuth();
   const navigate = useNavigate();
   const locale: SupportedLocale = profile?.preferredLocale ?? readStoredLocale();
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
@@ -205,7 +205,12 @@ export default function CohortConsole() {
     setReadings(readTotals);
   }, []);
 
+  const notAdmin = account?.isAdmin === false;
   useEffect(() => {
+    if (notAdmin) {
+      setState("not-organizer");
+      return;
+    }
     void (async () => {
       const cohorts = await listMyCohorts();
       const mine = cohorts.filter((cohort) => cohort.role === "owner");
@@ -214,7 +219,7 @@ export default function CohortConsole() {
       setCohortId(mine[0]!.id); setState("in");
       await load(mine[0]!.id);
     })().catch(() => setState("not-organizer"));
-  }, [load]);
+  }, [notAdmin, load]);
 
   const selectOwned = async (id: string) => {
     setCohortId(id);

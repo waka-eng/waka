@@ -5,9 +5,9 @@
  *
  * WHAT THIS MOCKS, AND WHY (gate G6). HTTP seams only:
  *   - `lib/api/inspirations` (`createInspiration`, `addInspirationReflection`)
- *   - `lib/api/cohorts` (`readPlacement`, `placeInCohort`, `takeOutOfCohort`, `getWhoElse`)
- * The real `ListReader`, `BroadcastComposer`, `HomeBar`, `PublicChoice`, `WhoElse`,
- * `broadcast-lists` helpers, `cohort-placement`, `week-outbox`, and `localStorage` run intact.
+ *   - `lib/api/lists` (`dismissBroadcastItem`)
+ * The real `ListReader`, `BroadcastComposer`, `HomeBar`, `broadcast-lists`
+ * helpers, `week-outbox`, and `localStorage` run intact.
  */
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -20,10 +20,7 @@ import type { ApiReaderBroadcastListDetail } from "../src/lib/api/lists";
 const mocks = vi.hoisted(() => ({
   createInspiration: vi.fn(),
   addInspirationReflection: vi.fn(),
-  readPlacement: vi.fn(async () => false),
-  placeInCohort: vi.fn(async () => undefined),
-  takeOutOfCohort: vi.fn(async () => undefined),
-  getWhoElse: vi.fn(async () => [{ profileId: "p-2", name: "민수 Minsu", hue: 140 }]),
+  dismissBroadcastItem: vi.fn(async () => undefined),
 }));
 
 vi.mock("../src/lib/api/inspirations", async (importOriginal) => ({
@@ -32,12 +29,9 @@ vi.mock("../src/lib/api/inspirations", async (importOriginal) => ({
   addInspirationReflection: (...args: unknown[]) => mocks.addInspirationReflection(...args),
 }));
 
-vi.mock("../src/lib/api/cohorts", async (importOriginal) => ({
-  ...await importOriginal<typeof import("../src/lib/api/cohorts")>(),
-  readPlacement: (...args: unknown[]) => mocks.readPlacement(...args),
-  placeInCohort: (...args: unknown[]) => mocks.placeInCohort(...args),
-  takeOutOfCohort: (...args: unknown[]) => mocks.takeOutOfCohort(...args),
-  getWhoElse: (...args: unknown[]) => mocks.getWhoElse(...args),
+vi.mock("../src/lib/api/lists", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../src/lib/api/lists")>(),
+  dismissBroadcastItem: (...args: unknown[]) => mocks.dismissBroadcastItem(...args),
 }));
 
 import { BroadcastComposer } from "../src/components/BroadcastComposer";
@@ -50,7 +44,6 @@ import {
   LIST_REFLECTION_QUESTION,
   listSaveRequestId,
   parseBulkPaste,
-  readListReflectionDraft,
 } from "../src/lib/broadcast-lists";
 import { weekOutboxWaiting } from "../src/lib/week-outbox";
 
@@ -84,6 +77,7 @@ const cohortList: ApiReaderBroadcastListDetail = {
       revision: 1,
       saved: null,
       saveTimes: 0,
+      dismissedAt: null,
     },
     {
       id: "22222222-2222-4222-8222-222222222222",
@@ -96,6 +90,7 @@ const cohortList: ApiReaderBroadcastListDetail = {
       revision: 1,
       saved: null,
       saveTimes: 0,
+      dismissedAt: null,
     },
   ],
 };
@@ -120,11 +115,12 @@ const fourItemList: ApiReaderBroadcastListDetail = {
         itemRevision: 1,
         times: 1,
         savedAt: "2026-12-29T02:00:00.000Z",
-        inCohort: true,
-        whoElse: [{ profileId: "p-3", name: "지훈 Jihun", hue: 210 }],
-        reflection: "Hydrated reflection from server",
+        inCohort: false,
+        whoElse: [],
+        reflection: null,
       },
       saveTimes: 1,
+      dismissedAt: null,
     },
     {
       id: "44444444-4444-4444-8444-444444444444",
@@ -137,6 +133,7 @@ const fourItemList: ApiReaderBroadcastListDetail = {
       revision: 1,
       saved: null,
       saveTimes: 0,
+      dismissedAt: null,
     },
   ],
 };
@@ -147,10 +144,7 @@ beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   localStorage.clear();
   vi.clearAllMocks();
-  mocks.readPlacement.mockResolvedValue(true);
-  mocks.placeInCohort.mockResolvedValue(undefined);
-  mocks.takeOutOfCohort.mockResolvedValue(undefined);
-  mocks.getWhoElse.mockResolvedValue([{ profileId: "p-2", name: "민수 Minsu", hue: 140 }]);
+  mocks.dismissBroadcastItem.mockResolvedValue(undefined);
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -207,7 +201,7 @@ it("parseBulkPaste splits CRLF blocks, bulleted lists, lifts trailing speaker li
   ]);
 });
 
-it("ListReader hides One-by-one on <4 items, states privacy rule, saves privately, verifies PublicChoice, fetches WhoElse strictly after placement, and clears reflection draft on Cancel", async () => {
+it("ListReader opens straight in One-by-one with only Save, Add a thought, and Pass — saving promotes and advances, passing archives and advances", async () => {
   mocks.createInspiration.mockResolvedValue({
     id: "insp-saved-1",
     profileId: scope.profileId,
@@ -229,24 +223,32 @@ it("ListReader hides One-by-one on <4 items, states privacy rule, saves privatel
     createdAt: "2026-12-29T02:01:00.000Z",
   });
 
-  const opened: string[] = [];
+  const onDone = vi.fn();
   await act(async () => {
-    root.render(<ListReader scope={scope} list={cohortList} locale="en-US" onOpenSave={(id) => opened.push(id)} />);
+    root.render(<ListReader scope={scope} list={cohortList} locale="en-US" onDone={onDone} />);
   });
   await flush();
 
-  // Privacy rule is stated at the top; 2-item list omits One-by-one toggle
-  expect(host.querySelector("[data-privacy-rule]")?.textContent).toContain("Only you see it.");
-  expect(host.querySelectorAll("[data-list-item]").length).toBe(2);
-  expect(host.querySelector('[data-mode="one"]')).toBeNull();
+  // Always one-by-one: shows 1 card, cohort name, and ONLY Save / Add a thought / Pass
+  expect(host.querySelectorAll("[data-list-item]").length).toBe(1);
+  expect(host.querySelector('[data-mode="list"]')).toBeNull();
+  expect(host.querySelector(".waka-bl-kicker")?.textContent).toBe("SNUTI 2027");
+  expect([...host.querySelectorAll("[data-solo-acts] button")].map((b) => b.getAttribute("data-act"))).toEqual([
+    "save-item",
+    "add-note",
+    "pass-item",
+  ]);
 
-  // Before saving, no PublicChoice or WhoElse is shown
-  expect(host.querySelector("[data-post-save]")).toBeNull();
-  expect(mocks.getWhoElse).not.toHaveBeenCalled();
-
-  // 1-tap Save
+  // Expand optional thought and save item 1 with a thought -> advances to item 2
   await act(async () => {
-    host.querySelector<HTMLButtonElement>('[data-act="save-item"]')!.click();
+    host.querySelector<HTMLButtonElement>('[data-act="add-note"]')!.click();
+  });
+  const textarea = host.querySelector<HTMLTextAreaElement>(".waka-bl-reflection-field")!;
+  await act(async () => {
+    setControlValue(textarea, "Matches what we talked about.");
+  });
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-act="save-with-note"]')!.click();
   });
   await flush();
 
@@ -259,106 +261,52 @@ it("ListReader hides One-by-one on <4 items, states privacy rule, saves privatel
     profile: scope.profileId,
     signal: expect.any(AbortSignal),
   });
-
-  // Tapping Saved › opens the save (never deletes)
-  await act(async () => {
-    host.querySelector<HTMLButtonElement>('[data-act="open-saved"]')!.click();
-  });
-  expect(opened).toEqual(["insp-saved-1"]);
-
-  // Still private: WhoElse has NOT been queried
-  expect(mocks.getWhoElse).not.toHaveBeenCalled();
-  expect(host.querySelector("[data-who-else]")).toBeNull();
-
-  // Toggle Public (first time asks confirmation naming the cohort)
-  await act(async () => {
-    host.querySelector<HTMLButtonElement>('[data-act="in-cohort"]')!.click();
-  });
-  expect(host.textContent).toContain("SNUTI 2027");
-  await act(async () => {
-    host.querySelector<HTMLButtonElement>('[data-act="public-yes"]')!.click();
-  });
-  await flush();
-
-  expect(mocks.placeInCohort).toHaveBeenCalledWith("insp-saved-1", "cohort-1", "moment-1");
-  expect(mocks.getWhoElse).toHaveBeenCalledWith("insp-saved-1");
-  expect(host.querySelector("[data-who-else]")?.textContent).toContain("민수 Minsu");
-
-  // Add a line -> Cancel clears persisted draft
-  await act(async () => {
-    host.querySelector<HTMLButtonElement>('[data-act="add-line"]')!.click();
-  });
-  const textarea = host.querySelector<HTMLTextAreaElement>(".waka-bl-reflection-field")!;
-  await act(async () => {
-    setControlValue(textarea, "Temporary draft");
-  });
-  expect(readListReflectionDraft(scope, "insp-saved-1")?.text).toBe("Temporary draft");
-  await act(async () => {
-    host.querySelector<HTMLButtonElement>(".waka-bl-reflection-cancel")!.click();
-  });
-  expect(readListReflectionDraft(scope, "insp-saved-1")).toBeNull();
-
-  // Reopen Add a line and submit
-  await act(async () => {
-    host.querySelector<HTMLButtonElement>('[data-act="add-line"]')!.click();
-  });
-  const textarea2 = host.querySelector<HTMLTextAreaElement>(".waka-bl-reflection-field")!;
-  await act(async () => {
-    setControlValue(textarea2, "Matches what we talked about.");
-  });
-  await act(async () => {
-    host.querySelector<HTMLButtonElement>(".waka-bl-reflection-submit")!.click();
-  });
-  await flush();
-
   expect(mocks.addInspirationReflection).toHaveBeenCalledWith(
     "insp-saved-1",
     { question: LIST_REFLECTION_QUESTION, answer: "Matches what we talked about." },
     expect.objectContaining({ profile: scope.profileId, requestId: expect.any(String) }),
   );
-  expect(readListReflectionDraft(scope, "insp-saved-1")).toBeNull();
-  expect(host.textContent).toContain("Matches what we talked about.");
-});
 
-it("ListReader shows One-by-one on 4+ items with calm end screen and hydrates saved state with zero N+1 requests", async () => {
+  // Advanced automatically to item 2 ("Small sharp tools")
+  expect(host.textContent).toContain("Small sharp tools");
+
+  // Pass item 2 -> calls dismissBroadcastItem and lands on calm end screen
   await act(async () => {
-    root.render(<ListReader scope={scope} list={fourItemList} locale="en-US" onOpenSave={() => undefined} />);
+    host.querySelector<HTMLButtonElement>('[data-act="pass-item"]')!.click();
   });
   await flush();
 
-  // Hydrated item 3 renders WhoElse & reflection directly without firing extra readPlacement/getWhoElse requests
-  expect(mocks.readPlacement).not.toHaveBeenCalled();
-  expect(mocks.getWhoElse).not.toHaveBeenCalled();
-  expect(host.textContent).toContain("지훈 Jihun");
-  expect(host.textContent).toContain("Hydrated reflection from server");
-
-  // Switch to One by one mode
+  expect(mocks.dismissBroadcastItem).toHaveBeenCalledWith("22222222-2222-4222-8222-222222222222");
+  expect(host.querySelector("[data-one-end]")?.textContent).toContain("All caught up.");
   await act(async () => {
-    host.querySelector<HTMLButtonElement>('[data-mode="one"]')!.click();
+    host.querySelector<HTMLButtonElement>('[data-act="done-review"]')!.click();
   });
-  expect(host.querySelectorAll("[data-list-item]").length).toBe(1);
-  expect(host.textContent).toContain("Build something small");
-
-  // Step through all 4 cards to the calm end screen
-  for (let i = 0; i < 4; i++) {
-    await act(async () => {
-      host.querySelector<HTMLButtonElement>('[data-act="next-item"]')!.click();
-    });
-  }
-  expect(host.querySelector("[data-one-end]")?.textContent).toContain("That’s all for now.");
-
-  // Return to full list
-  await act(async () => {
-    host.querySelector<HTMLButtonElement>('[data-act="back-to-list"]')!.click();
-  });
-  expect(host.querySelectorAll("[data-list-item]").length).toBe(4);
+  expect(onDone).toHaveBeenCalledTimes(1);
 });
 
-it("queues offline list saves in week-outbox and keeps post-save cohort controls hidden while unsent", async () => {
+it("ListReader skips already-saved items and lets you start directly on a requested item id", async () => {
+  await act(async () => {
+    root.render(
+      <ListReader
+        scope={scope}
+        list={fourItemList}
+        locale="en-US"
+        initialItemId="44444444-4444-4444-8444-444444444444"
+      />,
+    );
+  });
+  await flush();
+
+  // Only the 3 unsaved items are in the queue (item 3 is already saved), starting on item 4
+  expect(host.querySelectorAll(".waka-bl-dot").length).toBe(3);
+  expect(host.textContent).toContain("Keep what stays with you after the room empties.");
+});
+
+it("queues offline list saves in week-outbox and shows waiting status", async () => {
   mocks.createInspiration.mockRejectedValue(new ApiError({ status: 0, message: "Offline" }));
 
   await act(async () => {
-    root.render(<ListReader scope={scope} list={cohortList} locale="en-US" onOpenSave={() => undefined} />);
+    root.render(<ListReader scope={scope} list={cohortList} locale="en-US" />);
   });
   await flush();
 
@@ -368,7 +316,6 @@ it("queues offline list saves in week-outbox and keeps post-save cohort controls
   await flush();
 
   expect(weekOutboxWaiting(scope)).toBe(1);
-  expect(host.querySelector("[data-post-save]")).toBeNull();
   expect(host.querySelector("[data-waiting]")).not.toBeNull();
 });
 

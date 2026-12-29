@@ -199,6 +199,25 @@ export const broadcastItemSaves = pgTable(
 
 export type BroadcastItemSave = typeof broadcastItemSaves.$inferSelect;
 
+export const broadcastItemDismissals = pgTable(
+  'broadcast_item_dismissals',
+  {
+    profileId: uuid('profile_id')
+      .notNull()
+      .references(() => profiles.id, { onDelete: 'cascade' }),
+    itemId: uuid('item_id')
+      .notNull()
+      .references(() => broadcastItems.id, { onDelete: 'cascade' }),
+    dismissedAt: timestamp('dismissed_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    pk: primaryKey({ name: 'broadcast_item_dismissals_pk', columns: [table.profileId, table.itemId] }),
+    itemIdx: index('broadcast_item_dismissals_item_idx').on(table.itemId),
+  }),
+);
+
+export type BroadcastItemDismissal = typeof broadcastItemDismissals.$inferSelect;
+
 export const broadcastListReads = pgTable(
   'broadcast_list_reads',
   {

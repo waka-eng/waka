@@ -10,10 +10,13 @@ import { Hono, type MiddlewareHandler } from 'hono';
 import { z } from 'zod';
 
 import {
+  dismissBroadcastItem,
   dismissListCue,
   markListOpened,
+  readBroadcastFeedForProfile,
   readListDetailForProfile,
   readListsForProfile,
+  undismissBroadcastItem,
 } from '../lib/broadcast-lists.js';
 import { cohortsAvailable } from '../lib/cohorts.js';
 import { getDb } from '../lib/db.js';
@@ -45,6 +48,34 @@ export function createListRoutes(deps: ListRouteDependencies = {}): Hono<AuthEnv
     const profileId = c.get('session').profile.id;
     const lists = await readListsForProfile(getDatabase(), { profileId, cohortsOn: cohortsOn() });
     return c.json({ lists });
+  });
+
+  routes.get('/items', async (c) => {
+    const profileId = c.get('session').profile.id;
+    const feed = await readBroadcastFeedForProfile(getDatabase(), { profileId, cohortsOn: cohortsOn() });
+    return c.json(feed);
+  });
+
+  routes.put('/items/:itemId/dismiss', async (c) => {
+    const parsed = uuid.safeParse(c.req.param('itemId'));
+    if (!parsed.success) return c.json(NOT_FOUND, 404);
+    const ok = await dismissBroadcastItem(getDatabase(), {
+      profileId: c.get('session').profile.id,
+      itemId: parsed.data,
+      cohortsOn: cohortsOn(),
+    });
+    return ok ? c.body(null, 204) : c.json(NOT_FOUND, 404);
+  });
+
+  routes.delete('/items/:itemId/dismiss', async (c) => {
+    const parsed = uuid.safeParse(c.req.param('itemId'));
+    if (!parsed.success) return c.json(NOT_FOUND, 404);
+    const ok = await undismissBroadcastItem(getDatabase(), {
+      profileId: c.get('session').profile.id,
+      itemId: parsed.data,
+      cohortsOn: cohortsOn(),
+    });
+    return ok ? c.body(null, 204) : c.json(NOT_FOUND, 404);
   });
 
   routes.get('/:id', async (c) => {

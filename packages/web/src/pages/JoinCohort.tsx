@@ -90,7 +90,7 @@ export default function JoinCohort() {
   );
   if (state.kind === "joined") return (
     <Door lang={lang} say={{ key: "joined", line: state.name, lineLang: textLang(state.name), note: t(locale, state.already ? "cohortJoinAlready" : "cohortJoinJoined"), titleId: "join-title" }}
-      act={<Link to={state.id ? `/together/c/${state.id}` : "/together"} className="onb-peb onb-peb--lit" data-act="continue">{t(locale, "cohortJoinContinue")}</Link>} />
+      act={<Link to="/" className="onb-peb onb-peb--lit" data-act="continue">{t(locale, "cohortJoinContinue")}</Link>} />
   );
   const { preview } = state;
   /* ONE THING ON EACH SCREEN (founder, 2026-12-25: "too messy"). A stranger

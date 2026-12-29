@@ -30,6 +30,30 @@ export interface ApiReaderBroadcastItem {
     reflection?: string | null;
   } | null;
   saveTimes: number;
+  dismissedAt: string | null;
+}
+
+export interface ApiReaderBroadcastFeedItem {
+  id: string;
+  listId: string;
+  listTitle: string;
+  groupId: string;
+  groupName: string;
+  position: number;
+  kind: ApiBroadcastItemKind;
+  body: string;
+  secondaryText: string | null;
+  attribution: string | null;
+  url: string | null;
+  revision: number;
+  saveTimes: number;
+  publishedAt: string;
+  dismissedAt: string | null;
+}
+
+export interface ApiReaderBroadcastFeed {
+  shared: ApiReaderBroadcastFeedItem[];
+  archived: ApiReaderBroadcastFeedItem[];
 }
 
 export interface ApiReaderBroadcastListSummary {
@@ -137,9 +161,35 @@ export async function markListOpened(listId: string, signal?: AbortSignal): Prom
   await requestVoid(apiPath(`/lists/${encodeURIComponent(listId)}/opened`), "PUT", undefined, "Failed to mark list opened", signal);
 }
 
-/** PUT /api/lists/:id/cue-dismissed — hide the home cue for all current readable lists. */
-export async function dismissListCue(listId: string, signal?: AbortSignal): Promise<void> {
-  await requestVoid(apiPath(`/lists/${encodeURIComponent(listId)}/cue-dismissed`), "PUT", undefined, "Failed to dismiss cue", signal);
+/** GET /api/lists/items — flat unconfirmed (shared) and passed (archived) broadcasted inspirations. */
+export async function fetchBroadcastFeed(signal?: AbortSignal): Promise<ApiReaderBroadcastFeed> {
+  try {
+    const body = await getJson<Partial<ApiReaderBroadcastFeed>>(
+      apiPath("/lists/items"),
+      "Failed to load shared inspirations",
+      signal,
+    );
+    return {
+      shared: Array.isArray(body.shared) ? body.shared : [],
+      archived: Array.isArray(body.archived) ? body.archived : [],
+    };
+  } catch (error) {
+    if (error instanceof ApiError && (error.status === 404 || error.status === 403)) {
+      return { shared: [], archived: [] };
+    }
+    throw error;
+  }
+}
+
+/** PUT /api/lists/items/:itemId/dismiss — pass/archive a broadcasted inspiration. */
+export async function dismissBroadcastItem(itemId: string, signal?: AbortSignal): Promise<void> {
+  await requestVoid(
+    apiPath(`/lists/items/${encodeURIComponent(itemId)}/dismiss`),
+    "PUT",
+    undefined,
+    "Failed to archive item",
+    signal,
+  );
 }
 
 export interface CreateBroadcastListPayload {
