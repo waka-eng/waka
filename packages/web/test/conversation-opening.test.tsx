@@ -90,6 +90,15 @@ it('renders server-resolved photo-only opening and Why cards after history/reloa
   expect(host.querySelectorAll('.chat-shared .waka-saved-photo')).toHaveLength(2);expect(host.querySelector('.chat-message--shared')).not.toBeNull();
   expect(host.textContent).not.toContain('https://private.example');
 });
+/* Home asked this of an old inspiration until 2026-12-29. It asks no more, and a
+   chat begun on it then is still theirs to open. */
+it('still opens a chat begun on "Does this still matter to you?"',async()=>{
+  const opening:ConversationOpeningView={...view,ask:en.worldInspirationReviewQuestion,binding:{...binding,question:'worldInspirationReviewQuestion'} as ConversationOpening};
+  expect(isOpeningView(opening)).toBe(true);
+  row={...row,revision:1,opening,messages:[{id:sourceId,profileId:scope.profileId,conversationId:id,position:1,role:'user',content:'It does, more than then.',createdAt:row.createdAt}]};
+  await mount(undefined,id);
+  expect(host.textContent).toContain('Original saved words');expect(host.textContent).toContain(en.worldInspirationReviewQuestion);expect(host.textContent).toContain('It does, more than then.');
+});
 /* "Chat about this" opened on "The opening changed…" (founder, 2026-12-19):
    an unsent draft kept the binding of its first press, and once what it named
    was re-proved every later press replayed the stale binding into a refusal. */
