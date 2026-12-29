@@ -201,3 +201,15 @@ it('the same chat went on on another device: it is read, and the message goes in
   expect(host.querySelector('.chat-sending')).toBeNull();
   expect(host.textContent).toContain('다른 폰에서');
 });
+it('another device’s reply is still being written: the message waits its turn, says it has not gone, and goes when that is done (2026-12-29)', async () => {
+  let phase: 'running' | 'ready' = 'running';
+  stored = { ...stored, generationEnabled: true };
+  vi.mocked(fetchConversationReply).mockImplementation(async () => ({ profileId: scope.profileId, conversationId: id, revision: stored.revision, phase: stored.revision ? phase : 'idle', messageId: stored.revision ? 'other-1' : null, requestId: stored.revision ? 'r-1' : null, canRetry: false, failureCode: null }) as never);
+  await mount(); moved = true;
+  stored = { ...stored, revision: 1, messages: [{ id: 'other-1', content: '다른 폰에서', role: 'user' as const, profileId: scope.profileId, conversationId: stored.id, position: 1, createdAt: '2026-12-29T00:00:00Z' }] as never };
+  await write('이 폰에서'); await send(); await tick(3_000);
+  expect(line()).toBe(say('worldSendsItself')); expect(written).toHaveLength(0);
+  phase = 'ready'; stored = { ...stored, revision: 2, messages: [...stored.messages, { ...stored.messages[0]!, id: 'other-2', content: '네', role: 'assistant' as const, position: 2 }] };
+  await tick(90_000);
+  expect(written).toHaveLength(1); expect(host.querySelector('.chat-sending')).toBeNull();
+});

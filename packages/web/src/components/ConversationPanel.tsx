@@ -247,7 +247,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   /* A pressed message that did not get through but still may: it goes again by
      itself (`resend`, below), and its own line says what it waits for. Null
      while nothing waits, and after a refusal, which going again would not change. */
-  const [waits,setWaits]=useState<'network'|'server'|null>(null);
+  const [waits,setWaits]=useState<'network'|'server'|'turn'|null>(null);
   const [limitReached,setLimitReached]=useState(false);
   const [mobile,setMobile]=useState(()=>window.matchMedia?.('(max-width:760px)').matches??false);
   const [earlierBusy,setEarlierBusy]=useState(false),[earlierFailed,setEarlierFailed]=useState(false);
@@ -749,7 +749,8 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
         const fresh=await run(signal=>fetchConversation(scope.profileId,id,signal)).catch(()=>null);
         if(!mine(owner))return;
         if(fresh&&fresh.revision>intent.revision&&draftRef.current?.id===intent.id){observe(fresh);if(draftRef.current?.pending)resend.current.owed=true;}
-        setError(say('worldConversationNotConfirmed'));setWaits('server');return;
+        /* The server said nothing was written, so it is not "we do not know". */
+        setError(say('worldConversationNotConfirmed'));setWaits('turn');return;
       }
       /* NOT CONFIRMED, NOT "NOT SENT": the request may have reached the server
          before the connection dropped, so only the server can say. Retry (and
@@ -1348,7 +1349,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                 {sending.content||sending.attachments?.length?<div className="chat-bubble">{sending.content?<ConversationText text={sending.content}/>:null}
                   <MessageAttachments locale={locale} attachments={(sending.attachments??[]).map(item=>({...item,conversationId:id??sending.conversationId??'',messageId:sending.id,staged:true,createdAt:new Date(sending.updatedAt).toISOString()}))}/></div>:null}
                 {/* On its way is the lights under it; words only when it has not landed. */}
-                {busy||lineSaysIt||!error?<p className={`chat-meta${busy&&!longWait?' chat-meta--time':''}`} role={busy?undefined:'status'}>{say(busy?'worldChatSending':waits==='network'?'worldSaveWaits':waits?'worldConversationSendsAgain':'worldReviewPending')}</p>:null}
+                {busy||lineSaysIt||!error?<p className={`chat-meta${busy&&!longWait?' chat-meta--time':''}`} role={busy?undefined:'status'}>{say(busy?'worldChatSending':waits==='network'?'worldSaveWaits':waits==='turn'?'worldSendsItself':waits?'worldConversationSendsAgain':'worldReviewPending')}</p>:null}
               </article>:null}
             {saying&&!sending?<article className="chat-message chat-sending" data-role="user" data-run="fl">
               <p className="chat-said">{say('worldConversationYou')}</p>
