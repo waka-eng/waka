@@ -194,15 +194,20 @@ export function answerMeeting(groupId: string, meetingId: string, answer: ApiMee
   return putJson<{ meetings: ApiMeeting[] }>(apiPath(`/groups/${encodeURIComponent(groupId)}/meetings/${encodeURIComponent(meetingId)}/answer${pressedAs(as)}`), { answer }, "Could not answer").then((r) => r.meetings);
 }
 
+/** The server sends null for a figure about fewer than five people (`heldBack`). Such a figure is not in the
+ * list at all: no row, so no blank to wonder about and no 0 that would be untrue. */
+const toldOnly = <K extends string>(figures: Record<K, number | null>) =>
+  Object.fromEntries(Object.entries(figures).filter(([, count]) => count !== null)) as Record<K, number>;
 export interface ApiMeetingTotals { suggested: number; answered: number; mutual: number; people: number }
 
 export function readMeetingTotals(groupId: string, signal?: AbortSignal): Promise<ApiMeetingTotals> {
-  return getJson<ApiMeetingTotals>(apiPath(`/groups/${encodeURIComponent(groupId)}/meeting-totals`), "Could not read the totals", signal);
+  return getJson<Record<keyof ApiMeetingTotals, number | null>>(apiPath(`/groups/${encodeURIComponent(groupId)}/meeting-totals`), "Could not read the totals", signal).then(toldOnly);
 }
 
 /** The organizer asks for one round of suggestions. */
-export function suggestMeetings(groupId: string): Promise<{ suggested: number; totals: ApiMeetingTotals }> {
-  return postJson<{ suggested: number; totals: ApiMeetingTotals }>(apiPath(`/groups/${encodeURIComponent(groupId)}/meetings`), {}, "Could not suggest");
+export function suggestMeetings(groupId: string): Promise<{ /** Null: some, for too few people to say how many. */ suggested: number | null; totals: ApiMeetingTotals }> {
+  return postJson<{ suggested: number | null; totals: Record<keyof ApiMeetingTotals, number | null> }>(apiPath(`/groups/${encodeURIComponent(groupId)}/meetings`), {}, "Could not suggest")
+    .then((round) => ({ ...round, totals: toldOnly(round.totals) }));
 }
 
 /* ═══ THE ORGANIZER'S CONSOLE (task G1) ══════════════════════════════════ */
@@ -310,7 +315,7 @@ export interface ApiReadingTotals { eveningsRead: number; eveningsSaid: number; 
 
 /** The organizer's: outcome 1 counted, nobody named. */
 export function readReadingTotals(groupId: string, signal?: AbortSignal): Promise<ApiReadingTotals> {
-  return getJson<ApiReadingTotals>(apiPath(`/groups/${encodeURIComponent(groupId)}/reading-totals`), "Could not read the totals", signal);
+  return getJson<Record<keyof ApiReadingTotals, number | null>>(apiPath(`/groups/${encodeURIComponent(groupId)}/reading-totals`), "Could not read the totals", signal).then(toldOnly);
 }
 
 /* ── A principle its owner put in the cohort (goal `principles-find-people`, phase 5) ── */

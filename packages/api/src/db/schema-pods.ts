@@ -15,7 +15,7 @@
  * proposal by cascade.
  */
 import { sql } from 'drizzle-orm';
-import { check, foreignKey, index, jsonb, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, foreignKey, index, jsonb, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 import { groupMembers, groups } from './schema-groups';
 import { profiles } from './schema-profiles';
@@ -84,6 +84,9 @@ export const podSteps = pgTable('pod_steps', {
   body: text('body').notNull(),
   /** The members' cohort saves it rests on. */
   inspirationIds: uuid('inspiration_ids').array().notNull(),
+  /** Written from what the cohort shows of those saves and nothing else. False:
+      an older one, whose writer had read private answers; never served. */
+  fromShown: boolean('from_shown').notNull().default(false),
   writtenAt: timestamp('written_at', { withTimezone: true }).notNull().defaultNow(),
   answer: text('answer'),
   answeredAt: timestamp('answered_at', { withTimezone: true }),

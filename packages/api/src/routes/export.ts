@@ -5,20 +5,30 @@
  * profile as one deterministic bundle — see `lib/profile-export.ts` for
  * what "everything" means and what is deliberately excluded.
  *
+ * IN PARTS (2026-12-29). `?after=` asks for the first part and `?after=<next>`
+ * for each one after it, until `next` is null; the page puts them together
+ * into one file. No profile is too large that way. Without `after` the answer
+ * is the whole bundle or a 413, as it always was: never a part that looks like
+ * the whole.
+ *
  * HUMAN-SESSION-ONLY, and only the session's own profile. An agent-bound
  * credential is refused outright. A human may also select a retained profile
  * from their own account using the existing profile query.
  *
  * The export is itself a consultation (surface `export`): the largest
- * serve there is goes on the record like the smallest.
+ * serve there is goes on the record like the smallest. An export of many parts
+ * is one entry: a part adds one only when none stands from the last minutes, so
+ * no part is served off the record either.
  */
 
 import { recordConsultation } from "../lib/consultations.js";
+import { and, eq, gt, sql } from "drizzle-orm";
 import { Hono, type MiddlewareHandler } from "hono";
 
+import { consultations } from "../db/index.js";
 import { getDb } from "../lib/db.js";
 import { humanSessionsOnly, requireAuth, type AuthEnv } from "../lib/middleware.js";
-import { assembleProfileExport, ProfileExportLimitError } from "../lib/profile-export.js";
+import { ProfileExportError, readExportPart } from "../lib/profile-export.js";
 import { databaseSqlState } from "../lib/error-diagnostics.js";
 import { resolveTargetProfile } from './inspirations-tenancy.js';
 import { profileQuerySchema } from './inspirations-validation.js';
@@ -51,28 +61,39 @@ export function createExportRoute(deps: ExportRouteDependencies = {}): Hono<Auth
   routes.get("/", async (c) => {
     const session = c.get("session");
     const db = getDatabase();
-    const query = profileQuerySchema.safeParse(c.req.query());
+    const { after, ...asked } = c.req.query();
+    const query = profileQuerySchema.safeParse(asked);
     if (!query.success) return c.json({ error: 'Invalid profile' }, 400);
     const target = await resolveTargetProfile(db, session, query.data.profile, 'read');
     if (!target.ok) return c.json(target.body, target.status);
-    let bundle;
+    c.header("Cache-Control", "private, no-store");
+    if (after !== undefined && after.length > 2_000) return c.json({ error: "Invalid place", code: "export_cursor_invalid" }, 400);
+    let part;
     try {
-      bundle = await assembleProfileExport(db, target.profileId);
+      part = await readExportPart(db, target.profileId, after || null);
     } catch (error) {
-      if (error instanceof ProfileExportLimitError && error.code === "export_too_large") {
-        return c.json({ error: "This profile is too large to download here", code: error.code }, 413);
+      if (error instanceof ProfileExportError && error.code === "export_busy") {
+        c.header("Retry-After", "2");
+        return c.json({ error: "A part of this export is already being read", code: error.code }, 429);
       }
-      if (error instanceof ProfileExportLimitError || databaseSqlState(error) === "57014") {
+      /* 22xxx: a key in the place is not what the column holds. */
+      if (error instanceof ProfileExportError || databaseSqlState(error)?.startsWith("22")) {
+        return c.json({ error: "Invalid place", code: "export_cursor_invalid" }, 400);
+      }
+      if (databaseSqlState(error) === "57014") {
         return c.json({ error: "Export did not finish", code: "export_timed_out" }, 503);
       }
       throw error;
     }
-    await recordConsultation(db, {
+    if (after === undefined && part.next) return c.json({ error: "This profile is too large to download here", code: "export_too_large" }, 413);
+    const [standing] = after === undefined ? [] : await db.select({ id: consultations.id }).from(consultations)
+      .where(and(eq(consultations.profileId, target.profileId), eq(consultations.surface, "export"), eq(consultations.readerProfileId, session.profile.id), gt(consultations.servedAt, sql`now() - interval '15 minutes'`))).limit(1);
+    if (!standing) await recordConsultation(db, {
       profileId: target.profileId,
       session,
       surface: "export",
     });
-    return c.json({ export: bundle }, 200);
+    return c.json(after === undefined ? { export: part.export } : part, 200);
   });
 
   return routes;

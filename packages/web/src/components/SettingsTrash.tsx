@@ -25,23 +25,40 @@ export function useTrash(profileId: string | undefined, /** The person's own arc
   const asked = useRef(0);
   const [items, setItems] = useState<ApiDeletedInspiration[] | null>(null);
   const [failed, setFailed] = useState(false);
+  /* Trash is read as the archive is, a page at a time (2026-12-29). */
+  const [next, setNext] = useState<string | undefined>();
+  const [more, setMore] = useState<"idle" | "busy" | "failed">("idle");
   const load = useCallback(async (signal?: AbortSignal) => {
     if (!profileId && !own) return;
     /* A delete reads it again: the newest answer stands, whichever lands last. */
     const mine = ++asked.current;
     const stands = () => !signal?.aborted && mine === asked.current;
-    setFailed(false);
-    try { const rows = await listDeletedInspirations(profileId ? { profile: profileId } : {}, signal); if (stands()) setItems(rows); }
+    setFailed(false); setMore("idle");
+    try { const rows = await listDeletedInspirations(profileId ? { profile: profileId } : {}, signal); if (stands()) { setItems([...rows]); setNext(rows.next); } }
     catch { if (stands()) setFailed(true); }
   }, [profileId, own]);
+  const loadMore = useCallback(async () => {
+    if (!next || more === "busy") return;
+    const mine = asked.current;
+    setMore("busy");
+    try {
+      const rows = await listDeletedInspirations({ ...(profileId ? { profile: profileId } : {}), after: next });
+      /* Read again from the top meanwhile: these belong to the list that was. */
+      if (mine !== asked.current) return;
+      setItems((now) => [...new Map([...(now ?? []), ...rows].map((row) => [row.id, row])).values()]);
+      setNext(rows.next === next ? undefined : rows.next); setMore("idle");
+    } catch { if (mine === asked.current) setMore("failed"); }
+  }, [next, more, profileId]);
+  /* The last one shown went, and there are more behind it: not empty yet. */
+  useEffect(() => { if (items?.length === 0 && next && more === "idle") void loadMore(); }, [items, next, more, loadMore]);
   useEffect(() => {
-    setItems(null);
+    setItems(null); setNext(undefined);
     const controller = new AbortController();
     void load(controller.signal);
     return () => { controller.abort(); asked.current += 1; };
   }, [load]);
   useAgainByItself(failed, () => load());
-  return { items, failed, load, drop: (id: string) => setItems(rows => rows?.filter(row => row.id !== id) ?? null) };
+  return { items: items?.length === 0 && next ? null : items, failed: failed || (items?.length === 0 && more === "failed"), load, more: next && items?.length ? { state: more, load: loadMore } : null, drop: (id: string) => setItems(rows => rows?.filter(row => row.id !== id) ?? null) };
 }
 
 export function TrashGroups({ locale, profileId, trash, onRestored, onOpen }: {
@@ -73,7 +90,7 @@ export function TrashGroups({ locale, profileId, trash, onRestored, onOpen }: {
     : <SettingsWait words={say("worldInspirationsLoad")} />;
   return (
     <SettingsGroup label={say("worldDeletedShelf")} busy={busy}
-      after={trouble ? <p className="waka-account-failed" role="alert">{say(trouble)}</p>
+      after={trash.more?.state === "failed" ? <p className="waka-account-failed" role="alert">{say("worldDeletedLoadFailed")}</p> : trouble ? <p className="waka-account-failed" role="alert">{say(trouble)}</p>
         /* The row is gone from here: said, with the one step that follows. */
         : back ? <p className="waka-settings-note" role="status">{say("worldInspirationRestored")}{onOpen ? <>{" "}
           <button type="button" className="waka-over-clear" disabled={busy} onClick={() => {
@@ -116,6 +133,8 @@ export function TrashGroups({ locale, profileId, trash, onRestored, onOpen }: {
           </div>
         );
       })}
+      {trash.more ? <button type="button" className="waka-settings-row" data-trash-more disabled={busy || trash.more.state === "busy"} onClick={() => void trash.more?.load()}>
+        <span>{say(trash.more.state === "busy" ? "worldInspirationsLoad" : trash.more.state === "failed" ? "worldRetry" : "worldMoreInspirations")}</span></button> : null}
     </SettingsGroup>
   );
 }

@@ -43,6 +43,10 @@
  * the other shares do, and its < or Escape leaves it.
  * Settings (`components/Menu.tsx`, 2026-12-29) makes 12 modal call sites. It
  * covers the window; its < and Escape go up one level, then home.
+ * What will come in from a paste or a file (`components/BringNotes.tsx`, the
+ * same day) makes 13 modal call sites. It does not close on a press away: it
+ * covers the page, so there is no away to press, and it holds what they chose
+ * to leave out. Its < and Escape go back to the page it opened over.
  *
  * That is worse than an uncovered sheet, because the file holding the rule
  * was the one place anybody auditing dismissal would look, and it reported

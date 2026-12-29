@@ -245,6 +245,42 @@ describe('the days card leaves by "Back", and Escape and the dim agree', () => {
   });
 });
 
+/* WHAT WILL COME IN (`BringNotes`, 2026-12-29) covers Settings and hangs from
+   the body. No header: its way out is the shared Back in its foot bar. */
+describe('what will come in leaves by Back at its foot, and Escape agrees', () => {
+  const PASTED = '- Walk home the long way\n- Ask why the river sounds louder at night\n- Write the first line badly';
+  const page = () => document.querySelector<HTMLElement>('.waka-bring');
+  const field = () => document.querySelector<HTMLTextAreaElement>('.waka-account textarea');
+  const press = async (selector: string) => { await act(async () => document.querySelector<HTMLButtonElement>(selector)!.click()); await settle(); };
+  async function openBring() {
+    await openAt('/');
+    await press('button[aria-label="Settings"]'); await press('[data-settings-target="bring"]');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field(), PASTED);
+      field()!.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await press('.waka-account [data-settings-commit]');
+    expect(page(), 'the page did not open').not.toBeNull();
+  }
+  it('Escape lands where the shared Back does, with the words still there', async () => {
+    await openBring();
+    expect(page()!.querySelector('.waka-surface-head'), 'a header stands over it').toBeNull();
+    const ways = page()!.querySelectorAll<HTMLButtonElement>('.waka-bring-foot > .chat-back-now');
+    expect(ways, 'not exactly one Back in its foot bar').toHaveLength(1);
+    expect(ways[0]!.textContent).toBe('Back');
+    await act(async () => ways[0]!.click()); await settle();
+    expect(page(), 'Back did not close it').toBeNull();
+    const byBack = [where(), field()?.value];
+    expect(byBack[1], 'Back lost the words, or the page under it').toBe(PASTED);
+    world!.unmount(); world = undefined;
+    await openBring();
+    const target = page()!.contains(document.activeElement) ? document.activeElement! : page()!;
+    await act(async () => target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))); await settle();
+    expect(page(), 'Escape did not close it').toBeNull();
+    expect([where(), field()?.value], 'Escape went somewhere Back does not').toEqual(byBack);
+  });
+});
+
 /* THE PLACES THAT NEVER RENDERED IN A BROWSER-LESS WORLD, held in the source. */
 describe('the source keeps one system', () => {
   function files(dir: string, out: string[] = []): string[] {
@@ -283,7 +319,10 @@ describe('the source keeps one system', () => {
         : path.endsWith('components/InspirationComposer.tsx') ? 1
         /* Principles' way home is the star at its left edge, mirroring
            home's star at the right (founder, 2026-11-19). */
-        : path.endsWith('components/PrinciplesOverlay.tsx') ? 1 : 0;
+        : path.endsWith('components/PrinciplesOverlay.tsx') ? 1
+        /* What will come in: its way out is the shared Back in its foot
+           bar, like `ChatBar`'s (2026-12-29), held below. */
+        : path.endsWith('components/BringNotes.tsx') ? 1 : 0;
       return heads >= surfaces - exempt ? [] : [path.slice(SRC.length + 1)];
     });
     expect(missing).toEqual([]);

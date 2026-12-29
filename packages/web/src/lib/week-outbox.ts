@@ -51,6 +51,8 @@ export interface WaitingSave {
   /** A save that was already being sent goes on under its own id, with the
       exact words it was sent with: it may have reached the server. */
   sent?: { requestId: string; input: CreateInspirationRequest };
+  /** One of many brought in at once: `behind` while more follow it, `last` for the one that speaks for them. */
+  among?: "behind" | "last";
   /** Already refused by the server: kept to be opened, never sent. */
   refused?: true;
 }
@@ -60,7 +62,7 @@ interface OutboxEntry {
   draftId?: string;
   /** The exact body, once it is known; never changed after it was sent. */
   input?: CreateInspirationRequest; arrivedVia?: Door;
-  sent?: true; tries?: number; refused?: true; inspirationId?: string;
+  sent?: true; tries?: number; among?: WaitingSave["among"]; refused?: true; inspirationId?: string;
 }
 
 function key(scope: ProfileStorageScope): string {
@@ -94,7 +96,7 @@ async function change(scope: ProfileStorageScope, next: (rows: OutboxEntry[]) =>
 
 /* ═══ WHO IS WATCHING ═══ Home draws the waiting light and lands what
    arrives; the app's shell sends (`WeekOutboxFlush`). */
-export type OutboxNews = { scope: ProfileStorageScope } & ({ kind: "changed" | "added" } | { kind: "landed"; made: ApiInspiration } | { kind: "rested"; newest: ApiInspiration });
+export type OutboxNews = { scope: ProfileStorageScope } & ({ kind: "changed" | "added" } | { kind: "landed"; made: ApiInspiration; among?: WaitingSave["among"] } | { kind: "rested"; newest: ApiInspiration; among?: WaitingSave["among"] });
 const watching = new Set<(news: OutboxNews) => void>();
 export function watchOutbox(watcher: (news: OutboxNews) => void): () => void {
   watching.add(watcher);
@@ -102,9 +104,9 @@ export function watchOutbox(watcher: (news: OutboxNews) => void): () => void {
 }
 function tell(news: OutboxNews): void { for (const watcher of [...watching]) watcher(news); }
 
-/** How many saves are still waiting to be sent (never shown as a number). */
-export function weekOutboxWaiting(scope: ProfileStorageScope): number {
-  return read(scope).filter((row) => !row.refused).length;
+/** How many saves are still waiting to be sent (never shown as a number). `own`: leaving out many brought in at once. */
+export function weekOutboxWaiting(scope: ProfileStorageScope, own = false): number {
+  return read(scope).filter((row) => !row.refused && !(own && row.among)).length;
 }
 /** Everyone on this account something waits for, them first: an agent's memory
     has a line of its own, and nobody signs in as an agent to send it. */
@@ -166,14 +168,14 @@ export async function enqueueWeekSaves(scope: ProfileStorageScope, pieces: Waiti
   const entries: OutboxEntry[] = [];
   for (const piece of pieces) {
     const entry: OutboxEntry = { requestId: piece.sent?.requestId ?? crypto.randomUUID(), placement, createdAt: Date.now(),
-      ...(piece.arrivedVia ? { arrivedVia: piece.arrivedVia } : {}), ...(piece.sent ? { input: piece.sent.input, sent: true as const } : {}), ...(piece.refused ? { refused: true as const } : {}) };
+      ...(piece.arrivedVia ? { arrivedVia: piece.arrivedVia } : {}), ...(piece.sent ? { input: piece.sent.input, sent: true as const } : {}), ...(piece.refused ? { refused: true as const } : {}), ...(piece.among ? { among: piece.among } : {}) };
     if (piece.media.some((item) => item.blob)) {
       const draft = { ...newInspirationDraft(piece.text), media: piece.media.map(({ uploadError: _, ...item }) => item), revision: 1, queued: true as const };
       try { await writeInspirationDraft(scope, draft, 0); entry.draftId = draft.id; }
       /* Its files are already with the server and the device has no space for
          a second copy: the save can still go. */
       catch (error) { if (!entry.input) throw error; }
-    } else entry.input ??= inspirationBody(piece.text, piece.media, piece.arrivedVia);
+    } else entry.input ??= { ...inspirationBody(piece.text, piece.media, piece.arrivedVia), ...(piece.among === "behind" ? { oneOfMany: true as const } : {}) };
     entries.push(entry);
   }
   await change(scope, (rows) => [...rows.filter((row) => !entries.some((one) => one.requestId === row.requestId)), ...entries]);
@@ -235,19 +237,21 @@ export function flushWeekOutbox(scope: ProfileStorageScope, signal: AbortSignal 
 
 async function sendWaiting(scope: ProfileStorageScope, signal: AbortSignal): Promise<ApiInspiration[]> {
   const landed: ApiInspiration[] = [];
+  let among: WaitingSave["among"];
   let passed: unknown = null;
   const update = (requestId: string, now: Partial<OutboxEntry>) => change(scope, (rows) => rows.map((row) => (row.requestId === requestId ? { ...row, ...now } : row)));
   const forget = (requestId: string) => change(scope, (rows) => rows.filter((row) => row.requestId !== requestId));
   try {
     /* What has been stepped past goes last from then on: a picture that takes
-       two minutes to fail must not stand in front of each new sentence. */
-    const line = read(scope), stuck = (row: OutboxEntry) => (row.tries ?? 0) >= STEP_PAST;
+       two minutes to fail must not stand in front of each new sentence. Nor
+       may a hundred old notes brought in: their own new words go first. */
+    const all = read(scope), line = [...all.filter((row) => !row.among), ...all.filter((row) => row.among)], stuck = (row: OutboxEntry) => (row.tries ?? 0) >= STEP_PAST;
     for (const { requestId } of [...line.filter((row) => !stuck(row)), ...line.filter(stuck)]) {
       if (signal.aborted) throw signal.reason;
       const entry = read(scope).find((row) => row.requestId === requestId);
       if (!entry || entry.refused) continue;
       try {
-        await sendOne(scope, entry, signal, (now) => update(requestId, now), (made) => { landed.push(made); tell({ scope, kind: "landed", made }); });
+        await sendOne(scope, entry, signal, (now) => update(requestId, now), (made) => { landed.push(made); among = entry.among; tell({ scope, kind: "landed", made, among }); });
         await forget(requestId);
       } catch (error) {
         /* The person left, or the app is closing: nothing was learned. */
@@ -266,7 +270,7 @@ async function sendWaiting(scope: ProfileStorageScope, signal: AbortSignal): Pro
     if (passed) throw passed;
     return landed;
   } finally {
-    if (landed.length) tell({ scope, kind: "rested", newest: landed.at(-1)! });
+    if (landed.length) tell({ scope, kind: "rested", newest: landed.at(-1)!, among });
   }
 }
 
@@ -356,4 +360,13 @@ export async function forgetWaitingSaves(scope: ProfileStorageScope): Promise<vo
   await change(scope, () => []).catch(() => undefined);
   forgetDevice(scope);
   await forgetStoresOf(scope.accountId);
+}
+
+/**
+ * MANY BROUGHT IN AT ONCE (2026-12-29): each its own save, all of them on the
+ * device before any leaves it, the last speaking for the rest. In no cohort:
+ * these are years of notes to themselves.
+ */
+export function enqueueBrought(scope: ProfileStorageScope, texts: string[]): Promise<void> {
+  return enqueueWeekSaves(scope, texts.map((text, at) => ({ text, media: [], arrivedVia: "import" as const, among: at < texts.length - 1 ? "behind" as const : "last" as const })), null);
 }

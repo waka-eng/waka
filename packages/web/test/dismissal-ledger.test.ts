@@ -78,6 +78,7 @@ function sources(dir: string, found: string[] = []): string[] {
  */
 const SHEETS: ReadonlyArray<{ file: string; what: string }> = [
   { file: "components/Menu.tsx", what: "Settings, the whole window: its < or Escape goes up one level, then home" },
+  { file: "components/BringNotes.tsx", what: "what will come in from a paste or a file, the whole window: holds what was left out; left by its < or Escape" },
   { file: "components/LinePage.tsx", what: "a line put in their own words, opened from its page — holds a draft; closes with its visible Back or Escape" },
   { file: "components/InspirationSearch.tsx", what: "the archive's search — holds a typed query" },
   { file: "components/PrincipleShare.tsx", what: "sharing a principle — never opted in" },

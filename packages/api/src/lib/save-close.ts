@@ -86,12 +86,10 @@ const wordsAlone = (save: CloseSave) => save.photoId ? null : save.words;
 
 /** One of their first few, which may meet each other within one sitting. */
 const amongFirst = async (db: Db, profileId: string, id: string) => await countEarlierSaves(db, profileId, id) < FIRST_SAVES_TOGETHER;
-/** One of their first, with another before it: the reaction being written looks at
-    the two together however close in time (`amongFirst`), so home may say so (2026-12-29). */
-async function comparesFirst(db: Db, profileId: string, id: string): Promise<boolean> {
-  const { all, held } = await earlierSaves(db, profileId, id);
-  return held > 0 && all < FIRST_SAVES_TOGETHER;
-}
+/** One of their first, or brought in from another app, with another before it: the
+    reaction being written looks at the two together however close in time (`linkTier`),
+    so home may say so (2026-12-29). */
+const comparesNow = (before: { all: number; held: number }, broughtIn = false) => before.held > 0 && (before.all < FIRST_SAVES_TOGETHER || broughtIn);
 const inMemory = (db: Db, profileId: string, id: string) => db.select({ createdAt: inspirations.createdAt }).from(inspirations)
   .where(and(eq(inspirations.profileId, profileId), eq(inspirations.id, id), isNull(inspirations.memoryExcludedAt))).limit(1);
 
@@ -227,13 +225,13 @@ export async function readLinkCandidates(db: Db, profileId: string, inspirationI
  * looking ends in if no line stands (`link_only`), with whether it keeps a
  * promise. Stored vectors and the two saves' own words; no model.
  */
-export interface Looking { candidates: CloseSave[] | null; /** One of their first: looked at with the ones before (`comparesFirst`). */ comparing: boolean; own: OwnShown | null; link: { save: CloseSave; why: null; keptPromise?: true } | null;
+export interface Looking { candidates: CloseSave[] | null; /** One of their first: looked at with the ones before (`comparesNow`). */ comparing: boolean; own: OwnShown | null; link: { save: CloseSave; why: null; keptPromise?: true } | null;
   /** Something of theirs is near it, this sitting's included, shown or not: among the newest five hundred the scan reads. */ near: boolean }
 
 export async function readLooking(db: Db, profileId: string, inspirationId: string): Promise<Looking> {
-  const [[own], ground, mine, amongTheFirst] = await together(() => inMemory(db, profileId, inspirationId), () => placeByMeaning(db, profileId, inspirationId),
-    () => loadSaveMaterials(db, profileId, [inspirationId]), () => comparesFirst(db, profileId, inspirationId));
-  const made = mine.get(inspirationId), readable = Boolean(own && made && !saysNothing(made)), comparing = readable && amongTheFirst;
+  const [[own], ground, mine, earlier] = await together(() => inMemory(db, profileId, inspirationId), () => placeByMeaning(db, profileId, inspirationId),
+    () => loadSaveMaterials(db, profileId, [inspirationId]), () => earlierSaves(db, profileId, inspirationId));
+  const made = mine.get(inspirationId), readable = Boolean(own && made && !saysNothing(made)), comparing = readable && comparesNow(earlier, made?.broughtIn);
   const nothing = (candidates: CloseSave[] | null, near = false): Looking => ({ candidates, comparing, own: null, link: null, near });
   if (!own || !made || !readable) return nothing(null);
   const { policy, vector } = ground;
