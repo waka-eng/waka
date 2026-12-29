@@ -121,7 +121,7 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
       studentsWhoPlaced: 1,
     },
   }),
-  readGroupingTotals: async () => [],
+  readGroupingTotals: async () => [], readGroupingDesk: async () => ({ groupings: [], open: false }),
   listCohortMoments: async () => net.moments,
   readPodReview: async () => {
     net.podReadCalls += 1;

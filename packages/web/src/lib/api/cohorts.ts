@@ -272,9 +272,11 @@ export async function readGroupings(groupId: string, signal?: AbortSignal): Prom
 export async function saveMyGroupings(groupId: string, groupingIds: string[]): Promise<ApiGrouping[]> {
   return (await putJson<{ groupings: ApiGrouping[] }>(groupingsPath(groupId, "/mine"), { groupingIds }, "Could not keep it")).groupings;
 }
-export async function readGroupingTotals(groupId: string, signal?: AbortSignal): Promise<ApiGroupingTotal[]> {
-  return (await getJson<{ groupings: ApiGroupingTotal[] }>(apiPath(`/groups/${encodeURIComponent(groupId)}/grouping-totals`), "Could not read the teams", signal)).groupings;
+export async function readGroupingDesk(groupId: string, signal?: AbortSignal): Promise<{ groupings: ApiGroupingTotal[]; /** whether one may be added: not before the program's notice names them */ open: boolean }> {
+  const { groupings, open } = await getJson<{ groupings: ApiGroupingTotal[]; open?: boolean }>(apiPath(`/groups/${encodeURIComponent(groupId)}/grouping-totals`), "Could not read the teams", signal);
+  return { groupings, open: open === true };
 }
+export const readGroupingTotals = async (groupId: string, signal?: AbortSignal): Promise<ApiGroupingTotal[]> => (await readGroupingDesk(groupId, signal)).groupings;
 /** Replace the list. One with a moment on the schedule cannot be left out (409, `grouping_has_moments`). */
 export async function replaceGroupings(groupId: string, groupings: Array<{ id?: string; kind: ApiGroupingKind; label: string }>): Promise<ApiGroupingTotal[]> {
   return (await putJson<{ groupings: ApiGroupingTotal[] }>(groupingsPath(groupId), { groupings }, "Could not keep the teams")).groupings;

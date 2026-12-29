@@ -4,13 +4,14 @@
  * Three lists, each read first: a name, how many picked it, and what on the
  * schedule is for it. A name opens to rename or remove. Under each list, one
  * field takes a name or a whole column of them. Who picked what is served to
- * nobody, so there is nothing here to show it.
+ * nobody, so there is nothing here to show it. Until the program's notice names
+ * these, the server takes none: the page says that in one line, without a field.
  */
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { mayGoYet, useAgainByItself } from "../../lib/again-by-itself";
-import { listCohortMoments, readGroupingTotals, type ApiCohortMoment, type ApiGroupingKind, type ApiGroupingTotal } from "../../lib/api/cohorts";
+import { listCohortMoments, readGroupingDesk, type ApiCohortMoment, type ApiGroupingKind, type ApiGroupingTotal } from "../../lib/api/cohorts";
 import { addGroupings, GROUPING_LABEL_MAX, removeGrouping, renameGrouping, type GroupingsChanged } from "../../lib/change-groupings";
 import { formatMessage, t, type MessageKey, type SupportedLocale } from "../../lib/i18n";
 import { textLang } from "../../lib/text-lang";
@@ -30,6 +31,8 @@ export function ConsoleGroupings({ cohortId, programName, locale, onBack }: { co
   const say = (key: MessageKey) => t(locale, key);
   const base = `/cohort-console/c/${cohortId}`;
   const [groupings, setGroupings] = useState<ApiGroupingTotal[] | null>(null);
+  /** the program's notice names these, so they can be added */
+  const [mayAdd, setMayAdd] = useState(false);
   const [moments, setMoments] = useState<ApiCohortMoment[]>([]);
   const [unread, setUnread] = useState(false);
   const [typed, setTyped] = useState<Record<ApiGroupingKind, string>>({ team: "", bus: "", tour: "" });
@@ -40,9 +43,9 @@ export function ConsoleGroupings({ cohortId, programName, locale, onBack }: { co
 
   const load = useCallback(async (signal?: AbortSignal) => {
     try {
-      const [found, schedule] = await Promise.all([readGroupingTotals(cohortId, signal), listCohortMoments(cohortId, signal)]);
+      const [found, schedule] = await Promise.all([readGroupingDesk(cohortId, signal), listCohortMoments(cohortId, signal)]);
       if (signal?.aborted) return;
-      setGroupings(found); setMoments(schedule.filter((moment) => !moment.removed)); setUnread(false);
+      setGroupings(found.groupings); setMayAdd(found.open); setMoments(schedule.filter((moment) => !moment.removed)); setUnread(false);
     } catch { if (!signal?.aborted) setUnread(true); }
   }, [cohortId]);
   useEffect(() => {
@@ -71,14 +74,17 @@ export function ConsoleGroupings({ cohortId, programName, locale, onBack }: { co
   return (
     <ConsoleFrame locale={locale} programName={programName} back={{ kind: "back", onBack }} gesture={`${base}/groupings`}>
       <h1 className="waka-console-title">{say("consoleGroupings")}</h1>
-      <div className="waka-console-why">
-        <p className="waka-cohort-saver">{say("consoleGroupingsPlain")}</p>
-        <p className="waka-cohort-saver">{say("consoleGroupingPasteHint")}</p>
-      </div>
+      {!groupings ? null : mayAdd ? (
+        <div className="waka-console-why">
+          <p className="waka-cohort-saver">{say("consoleGroupingsPlain")}</p>
+          <p className="waka-cohort-saver">{say("consoleGroupingPasteHint")}</p>
+        </div>
+      ) : <p className="waka-cohort-saver" data-not-open>{say("consoleGroupingsNotOpen")}</p>}
       {troubleAt("page")}
       {unread && !groupings ? <p className="waka-cohort-saver" role="status">{say("worldReadsItself")}</p> : null}
       {!groupings ? null : KINDS.map(({ kind, title, paste }) => {
         const rows = groupings.filter((one) => one.kind === kind);
+        if (!mayAdd && !rows.length) return null;
         return (
           <section key={kind} className="waka-console-part" data-groupings={kind}>
             <h2 className="waka-became-what">{say(title)}</h2>
@@ -132,11 +138,11 @@ export function ConsoleGroupings({ cohortId, programName, locale, onBack }: { co
               </ul>
             ) : null}
             {rows.some((one) => one.people === null) ? <p className="waka-cohort-saver" data-hidden-totals>{say("consoleGroupingHidden")}</p> : null}
-            <form className="waka-grouping-add" onSubmit={(event) => { event.preventDefault(); void change(kind, () => addGroupings(cohortId, kind, typed[kind]), () => setTyped((was) => ({ ...was, [kind]: "" }))); }}>
+            {mayAdd ? <form className="waka-grouping-add" onSubmit={(event) => { event.preventDefault(); void change(kind, () => addGroupings(cohortId, kind, typed[kind]), () => setTyped((was) => ({ ...was, [kind]: "" }))); }}>
               <textarea className="field-input" data-paste={kind} rows={Math.min(6, Math.max(1, typed[kind].split("\n").length))} value={typed[kind]} aria-label={say(paste)} placeholder={say(paste)}
                 lang={textLang(typed[kind])} onChange={(event) => { setTrouble(null); setTyped((was) => ({ ...was, [kind]: event.target.value })); }} />
               <button type="submit" className="waka-console-button" data-act={`add-${kind}`} disabled={busy || !typed[kind].trim()}>{say("consoleGroupingAdd")}</button>
-            </form>
+            </form> : null}
             {troubleAt(kind)}
           </section>
         );

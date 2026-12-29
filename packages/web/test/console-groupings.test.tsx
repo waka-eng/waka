@@ -16,10 +16,11 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 type Row = { id: string; kind: 'team' | 'bus' | 'tour'; label: string; people: number | null };
-const net = vi.hoisted(() => ({ rows: [] as Row[], moments: [] as Array<Record<string, unknown>>, puts: [] as Array<Array<{ id?: string; kind: string; label: string }>>, schedule: [] as Array<Array<Record<string, unknown>>>, held: false, unread: false }));
+const net = vi.hoisted(() => ({ rows: [] as Row[], moments: [] as Array<Record<string, unknown>>, puts: [] as Array<Array<{ id?: string; kind: string; label: string }>>, schedule: [] as Array<Array<Record<string, unknown>>>, held: false, unread: false, open: true }));
 vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/lib/api/cohorts')>(),
   readGroupingTotals: async () => { if (net.unread) throw new TypeError('offline'); return net.rows; },
+  readGroupingDesk: async () => { if (net.unread) throw new TypeError('offline'); return { groupings: net.rows, open: net.open }; },
   replaceGroupings: async (_group: string, asked: Array<{ id?: string; kind: Row['kind']; label: string }>) => {
     if (net.held) { const { ApiError } = await import('../src/lib/api/http'); throw new ApiError({ status: 409, message: 'held' }); }
     net.puts.push(asked);
@@ -36,7 +37,7 @@ import { namesIn } from '../src/lib/change-groupings';
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  Object.assign(net, { puts: [], schedule: [], held: false, unread: false, rows: [{ id: 't1', kind: 'team', label: '1조', people: 9 }, { id: 'v1', kind: 'tour', label: '빵 공장', people: null }],
+  Object.assign(net, { puts: [], schedule: [], held: false, unread: false, open: true, rows: [{ id: 't1', kind: 'team', label: '1조', people: 9 }, { id: 'v1', kind: 'tour', label: '빵 공장', people: null }],
     moments: [{ id: 'm-1', title: '공장 tour', speaker: null, startsAt: '2027-01-20T04:00:00.000Z', endsAt: '2027-01-20T06:00:00.000Z', groupingId: 'v1' }] });
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
@@ -64,6 +65,19 @@ it('a pasted column is the list in one press, beside what was there', async () =
   expect(net.puts).toHaveLength(1);
   expect(host.querySelector('[data-groupings="bus"] [data-trouble]')?.textContent).toContain('한 열만');
   expect(host.querySelector<HTMLTextAreaElement>('[data-paste="bus"]')!.value).toContain('1호차');
+});
+
+it('before the notice names them: one plain line and no field; what is already there can still be opened', async () => {
+  net.open = false; const rows = net.rows; net.rows = [];
+  await open();
+  expect(host.querySelector('[data-not-open]')?.textContent).toContain('안내에 조, 버스, 투어');
+  expect(host.querySelectorAll('.waka-cohort-saver')).toHaveLength(1);
+  expect(host.querySelector('input, textarea, form, [data-groupings]')).toBeNull();
+  act(() => root.unmount()); root = createRoot(host); net.rows = rows;
+  await open();
+  expect(host.querySelector('input, textarea, form')).toBeNull();
+  await press('[data-grouping="t1"]');
+  expect(host.querySelector('[data-act="remove"]')).not.toBeNull();
 });
 
 it('the totals: a number, or why it is not shown; and what on the schedule is for it', async () => {
