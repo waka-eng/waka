@@ -197,22 +197,28 @@ export function BroadcastComposer({
   locale,
   api,
   targetLabel,
-  isCohort = false,
+  peopleCount,
+  canOpen = true,
   storageId,
   moments,
+  copyTargets,
+  onCopyToCohort,
   onAuthError,
 }: {
   locale: SupportedLocale;
   api: BroadcastAuthorApi;
-  targetLabel?: string;
-  isCohort?: boolean;
+  targetLabel: string;
+  peopleCount?: number;
+  canOpen?: boolean;
   storageId?: string;
   moments?: Array<{ id: string; title: string }>;
+  copyTargets?: Array<{ id: string; name: string }>;
+  onCopyToCohort?: (targetCohortId: string, list: ApiAuthoredBroadcastList) => Promise<void>;
   onAuthError?: (status: number) => void;
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
-  const audienceLabel = targetLabel || say("broadcastEveryone");
-  const draftKey = storageId ?? `composer:${isCohort ? "cohort" : "global"}`;
+  const audienceLabel = targetLabel;
+  const draftKey = storageId ?? "composer:cohort";
 
   const [lists, setLists] = useState<ApiAuthoredBroadcastList[]>([]);
   const [phase, setPhase] = useState<"loading" | "ready" | "unread">("loading");
@@ -226,9 +232,19 @@ export function BroadcastComposer({
   const [confirmPublishEditor, setConfirmPublishEditor] = useState(false);
   const [confirmPublishCardId, setConfirmPublishCardId] = useState<string | null>(null);
   const [confirmTakeDownId, setConfirmTakeDownId] = useState<string | null>(null);
+  const [copyingCardId, setCopyingCardId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [copiedNote, setCopiedNote] = useState<string>("");
   const pasteFieldRef = useRef<HTMLTextAreaElement>(null);
+
+  const publishConfirmLine = (count: number) =>
+    typeof peopleCount === "number"
+      ? formatMessage(locale, "broadcastPublishConfirmPeople", {
+          count,
+          target: audienceLabel,
+          people: peopleCount,
+        })
+      : formatMessage(locale, "broadcastPublishConfirm", { count, target: audienceLabel });
 
   const load = useCallback(
     async (signal?: AbortSignal): Promise<ApiAuthoredBroadcastList[] | null> => {
@@ -240,7 +256,7 @@ export function BroadcastComposer({
         return rows;
       } catch (error) {
         if (signal?.aborted) return null;
-        if (error instanceof ApiError && (error.status === 403 || error.status === 404)) {
+        if (error instanceof ApiError && error.status === 403) {
           setPhase("ready");
           onAuthError?.(error.status);
           return null;
@@ -264,6 +280,7 @@ export function BroadcastComposer({
     setConfirmPublishEditor(false);
     setConfirmPublishCardId(null);
     setConfirmTakeDownId(null);
+    setCopyingCardId(null);
     void load(controller.signal);
     return () => controller.abort();
   }, [load]);
@@ -424,7 +441,7 @@ export function BroadcastComposer({
         } else {
           setErrorText(say("broadcastConflict"));
         }
-      } else if (error instanceof ApiError && (error.status === 403 || error.status === 404)) {
+      } else if (error instanceof ApiError && error.status === 403) {
         onAuthError?.(error.status);
       } else {
         setErrorText(say("broadcastError"));
@@ -463,7 +480,7 @@ export function BroadcastComposer({
       if (error instanceof ApiError && error.status === 409) {
         setErrorText(say("broadcastConflict"));
         await load();
-      } else if (error instanceof ApiError && (error.status === 403 || error.status === 404)) {
+      } else if (error instanceof ApiError && error.status === 403) {
         onAuthError?.(error.status);
       } else {
         setErrorText(say("broadcastError"));
@@ -485,7 +502,25 @@ export function BroadcastComposer({
       if (error instanceof ApiError && error.status === 409) {
         setErrorText(say("broadcastConflict"));
         await load();
-      } else if (error instanceof ApiError && (error.status === 403 || error.status === 404)) {
+      } else if (error instanceof ApiError && error.status === 403) {
+        onAuthError?.(error.status);
+      } else {
+        setErrorText(say("broadcastError"));
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCopyToProgram = async (targetCohortId: string, list: ApiAuthoredBroadcastList) => {
+    if (!onCopyToCohort || busy) return;
+    setBusy(true);
+    setErrorText("");
+    setCopyingCardId(null);
+    try {
+      await onCopyToCohort(targetCohortId, list);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 403) {
         onAuthError?.(error.status);
       } else {
         setErrorText(say("broadcastError"));
@@ -500,7 +535,7 @@ export function BroadcastComposer({
     try {
       await navigator.clipboard.writeText(shareUrl);
       const note = listCopiedMessage(
-        { audience: isCohort ? "cohort" : "everyone", groupName: isCohort ? audienceLabel : null },
+        { audience: "cohort", groupName: audienceLabel },
         locale,
       );
       setCopiedId(list.id);
@@ -823,12 +858,7 @@ export function BroadcastComposer({
 
           {confirmPublishEditor ? (
             <div className="waka-bc-confirm" role="status" data-publish-confirm>
-              <p className="waka-bc-error">
-                {formatMessage(locale, "broadcastPublishConfirm", {
-                  count: combinedPreview.length,
-                  target: audienceLabel,
-                })}
-              </p>
+              <p className="waka-bc-error">{publishConfirmLine(combinedPreview.length)}</p>
               <div className="waka-bc-acts">
                 <button
                   type="button"
@@ -937,12 +967,7 @@ export function BroadcastComposer({
 
               {confirmPublishCardId === list.id ? (
                 <div className="waka-bc-confirm" role="status" data-publish-confirm>
-                  <p className="waka-bc-error">
-                    {formatMessage(locale, "broadcastPublishConfirm", {
-                      count: list.items.length,
-                      target: audienceLabel,
-                    })}
-                  </p>
+                  <p className="waka-bc-error">{publishConfirmLine(list.items.length)}</p>
                   <div className="waka-bc-acts">
                     <button
                       type="button"
@@ -985,6 +1010,32 @@ export function BroadcastComposer({
                     </button>
                   </div>
                 </div>
+              ) : copyingCardId === list.id && copyTargets && copyTargets.length > 0 ? (
+                <div className="waka-bc-confirm" data-copy-targets>
+                  <p className="waka-bc-error">{say("adminPickProgram")}</p>
+                  <div className="waka-bc-acts">
+                    {copyTargets.map((target) => (
+                      <button
+                        key={target.id}
+                        type="button"
+                        className="waka-console-button"
+                        data-copy-target={target.id}
+                        disabled={busy}
+                        onClick={() => void handleCopyToProgram(target.id, list)}
+                      >
+                        {target.name}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      className="waka-console-button"
+                      disabled={busy}
+                      onClick={() => setCopyingCardId(null)}
+                    >
+                      {say("broadcastCancelEdit")}
+                    </button>
+                  </div>
+                </div>
               ) : (
                 <div className="waka-bc-acts">
                   {list.status !== "archived" ? (
@@ -1006,6 +1057,7 @@ export function BroadcastComposer({
                       disabled={busy || list.items.length === 0}
                       onClick={() => {
                         setConfirmTakeDownId(null);
+                        setCopyingCardId(null);
                         setConfirmPublishCardId(list.id);
                       }}
                     >
@@ -1014,9 +1066,11 @@ export function BroadcastComposer({
                   ) : null}
                   {list.status === "published" ? (
                     <>
-                      <Link to={`/lists/${list.id}`} className="waka-bc-link-button" data-act="open-list">
-                        {say("broadcastSeeAsReader")}
-                      </Link>
+                      {canOpen ? (
+                        <Link to={`/lists/${list.id}`} className="waka-bc-link-button" data-act="open-list">
+                          {say("broadcastSeeAsReader")}
+                        </Link>
+                      ) : null}
                       <button
                         type="button"
                         className="waka-console-button"
@@ -1032,6 +1086,7 @@ export function BroadcastComposer({
                         disabled={busy}
                         onClick={() => {
                           setConfirmPublishCardId(null);
+                          setCopyingCardId(null);
                           setConfirmTakeDownId(list.id);
                         }}
                       >
@@ -1048,6 +1103,21 @@ export function BroadcastComposer({
                       onClick={() => void handlePublishCard(list)}
                     >
                       {say("broadcastPutBack")}
+                    </button>
+                  ) : null}
+                  {copyTargets && copyTargets.length > 0 && onCopyToCohort ? (
+                    <button
+                      type="button"
+                      className="waka-console-button"
+                      data-act="copy-to-program"
+                      disabled={busy}
+                      onClick={() => {
+                        setConfirmPublishCardId(null);
+                        setConfirmTakeDownId(null);
+                        setCopyingCardId(list.id);
+                      }}
+                    >
+                      {say("broadcastCopyTo")}
                     </button>
                   ) : null}
                 </div>

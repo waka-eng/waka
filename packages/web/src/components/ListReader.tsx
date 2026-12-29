@@ -602,8 +602,7 @@ export function ListReader({
     [scope],
   );
 
-  const spaceLabel =
-    list.audience === "cohort" ? list.groupName || say("weekPlaceCohort") : say("togetherFromWaka");
+  const spaceLabel = list.groupName || say("togetherDoor");
   const atEnd = mode === "one" && index >= list.items.length;
   const visibleItems = mode === "one" ? (atEnd ? [] : list.items[index] ? [list.items[index]!] : []) : list.items;
 

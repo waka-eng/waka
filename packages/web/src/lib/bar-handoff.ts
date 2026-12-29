@@ -7,7 +7,10 @@
  */
 import { holdTheKeyboard } from "./desk-focus";
 
-export type BarPress = { kind: "write"; /** typed while home was still coming */ words?: string } | { kind: "photos"; files: File[] } | { kind: "say" };
+export type BarPress =
+  | { kind: "write"; /** typed while home was still coming */ words?: string; groupId?: string }
+  | { kind: "photos"; files: File[]; groupId?: string }
+  | { kind: "say"; groupId?: string };
 
 let waiting: { press: BarPress; at: number; typed?: () => string } | null = null;
 /** A press older than this was not this arrival's. Pictures already chosen

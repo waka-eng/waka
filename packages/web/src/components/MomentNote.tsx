@@ -59,6 +59,7 @@ export function MomentNote({ scope, momentId, locale, focus = false, inCohort = 
   /** A saved line says so by lighting; one with no words to light says it in words. */
   const [kept, setKept] = useState<false | "lit" | "said">(false);
   const [notKept, setNotKept] = useState(false);
+  const [touched, setTouched] = useState(focus);
   const field = useRef<HTMLTextAreaElement>(null);
   const timer = useRef<number | null>(null);
   const latest = useRef("");
@@ -164,6 +165,13 @@ export function MomentNote({ scope, momentId, locale, focus = false, inCohort = 
     await sendMarks();
   };
 
+  useEffect(() => {
+    if (focus) {
+      setTouched(true);
+      field.current?.focus();
+    }
+  }, [focus]);
+
   const started = useRef(false);
   if (text) started.current = true;
   const lines = text.split("\n");
@@ -174,6 +182,10 @@ export function MomentNote({ scope, momentId, locale, focus = false, inCohort = 
      the moment, as an empty note is. */
   const here = lines.map((line, n) => ({ line, n })).filter(({ line, n }) => n >= at.lineStart && n <= at.lineEnd && line.trim());
   const done = here.length > 0 && here.every(({ n }) => lit.has(n));
+  /* Hide "Save this moment" on an untouched empty field so the note doesn't
+     offer to save something before the person has interacted with it. Space is
+     reserved by `.waka-moment-note-row` min-height so nothing shifts. */
+  const showMarkAction = touched || Boolean(text.trim()) || Boolean(note?.text);
 
   /* Said once: what is lit here is not repeated under the note. */
   const litIds = note ? note.marks.filter((one) => lines.some((line, at) => lit.has(at) && line === note.text.split("\n")[one.lineStart])).map((one) => one.inspirationId).join(" ") : "";
@@ -184,18 +196,21 @@ export function MomentNote({ scope, momentId, locale, focus = false, inCohort = 
 
   return (
     <section className="waka-moment-note" data-note>
-      <div className="waka-moment-note-paper" onClick={(event) => { if (event.target === event.currentTarget) field.current?.focus(); }}>
+      <div className="waka-moment-note-paper" onClick={(event) => { setTouched(true); if (event.target === event.currentTarget) field.current?.focus(); }}>
         <div className="waka-moment-note-sheet">
           <div className="waka-moment-note-behind" aria-hidden="true" lang={textLang(text)}>
             {lines.map((line, at) => <span key={at} className={lit.has(at) ? "waka-moment-note-lit" : undefined}>{line}{"\n"}</span>)}
           </div>
           <textarea ref={field} className="waka-moment-note-field" value={text} rows={1} lang={textLang(text)}
-            aria-label={say("weekNoteLabel")} placeholder={say("weekNoteLabel")} onChange={(event) => change(event.target.value)} onSelect={place}
+            aria-label={say("weekNoteLabel")} placeholder={say("weekNoteLabel")} onChange={(event) => { setTouched(true); change(event.target.value); }} onSelect={place}
+            onPointerDown={() => setTouched(true)}
             /* Pressed near the foot, what saves it comes up with it (2026-12-28). */
-            onFocus={(event) => event.currentTarget.closest(".waka-moment-note-sheet")?.nextElementSibling?.scrollIntoView?.({ block: "nearest" })} />
+            onFocus={(event) => { setTouched(true); event.currentTarget.closest(".waka-moment-note-sheet")?.nextElementSibling?.scrollIntoView?.({ block: "nearest" }); }} />
         </div>
       <div className="waka-moment-note-row">
-        <button type="button" className="waka-moment-note-act" data-act="mark" aria-disabled={done || undefined} onMouseDown={(event) => event.preventDefault()} onClick={() => { if (!done) void mark(); }}>{say(done ? "weekMarked" : here.length ? "weekMark" : "weekMarkMoment")}</button>
+        {showMarkAction ? (
+          <button type="button" className="waka-moment-note-act" data-act="mark" aria-disabled={done || undefined} onMouseDown={(event) => event.preventDefault()} onClick={() => { if (!done) void mark(); }}>{say(done ? "weekMarked" : here.length ? "weekMark" : "weekMarkMoment")}</button>
+        ) : null}
         {/* the choice is about the line being saved: beside a saved one it would say what that one is, wrongly */}
         {here.length && !done ? beside : null}
         {note?.text ? <a className="waka-moment-note-act waka-moment-note-export" data-act="export" href={noteExportPath(note.id)} download aria-label={say("weekExport")} title={say("weekExport")}><HomeActionIcon kind="download" /></a> : null}

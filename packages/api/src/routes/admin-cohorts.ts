@@ -1,13 +1,17 @@
 /**
- * `/api/admin/lists` — global shared-list authoring for verified admins.
+ * `/api/admin/cohorts` — cohort shared-list authoring for verified WAKA admins.
+ *
+ * Allows an allowlisted admin to pick any cohort (`groups.kind = 'cohort'`)
+ * and manage shared lists for that cohort without needing a seat in it.
  *
  * Middleware order is strict:
  *   1. `requireAuth` (401 before any flag check)
  *   2. `humanSessionsOnly` (refuses agent profiles, keeper keys, and guests)
- *   3. `WAKA_ADMIN_HUB=1` gate (404 when switched off)
+ *   3. `WAKA_ADMIN_HUB=1` and `cohortsAvailable()` (404 when switched off)
  *   4. `requireAdminUser` (403 unless account email is verified & allowlisted)
  *
- * Audience is always fixed to `'everyone'` by the server; never read from body.
+ * Target cohort always comes from `:groupId` in the URL, never the body.
+ * No person, profile id, email, join code, or private save is ever returned.
  */
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { z } from 'zod';
@@ -24,16 +28,17 @@ import {
   updateBroadcastList,
   updateBroadcastListSchema,
 } from '../lib/broadcast-lists.js';
+import { cohortsAvailable, listCohortsForAdmin, loadCohortForAdmin } from '../lib/cohorts.js';
 import { getDb } from '../lib/db.js';
 import { humanSessionsOnly, requireAuth, type AuthEnv } from '../lib/middleware.js';
 
 const uuid = z.string().uuid();
-const GLOBAL = { audience: 'everyone' } as const;
 
-export interface AdminListRouteDependencies {
+export interface AdminCohortRouteDependencies {
   getDatabase?: typeof getDb;
   authMiddleware?: MiddlewareHandler<AuthEnv>;
   hubAvailable?: () => boolean;
+  cohortsOn?: () => boolean;
   adminAuthorization?: MiddlewareHandler<AuthEnv>;
 }
 
@@ -46,11 +51,12 @@ async function readBody<T>(c: Context, schema: z.ZodType<T>): Promise<T | null> 
   }
 }
 
-export function createAdminListRoutes(deps: AdminListRouteDependencies = {}): Hono<AuthEnv> {
+export function createAdminCohortRoutes(deps: AdminCohortRouteDependencies = {}): Hono<AuthEnv> {
   const routes = new Hono<AuthEnv>();
   const getDatabase = deps.getDatabase ?? getDb;
   const auth = deps.authMiddleware ?? requireAuth;
   const hubAvailable = deps.hubAvailable ?? (() => adminHubAvailable());
+  const cohortsOn = deps.cohortsOn ?? (() => cohortsAvailable());
   const adminAuthorization = deps.adminAuthorization ?? requireAdminUser;
 
   routes.use('*', async (c, next) => {
@@ -60,21 +66,36 @@ export function createAdminListRoutes(deps: AdminListRouteDependencies = {}): Ho
   routes.use('*', auth);
   routes.use('*', humanSessionsOnly);
   routes.use('*', async (c, next) => {
-    if (!hubAvailable()) return c.json({ error: 'Not found' }, 404);
+    if (!hubAvailable() || !cohortsOn()) return c.json({ error: 'Not found' }, 404);
     await next();
   });
   routes.use('*', adminAuthorization);
 
+  const requireCohort = async (c: Context<AuthEnv>) => {
+    const parsed = uuid.safeParse(c.req.param('groupId'));
+    if (!parsed.success) return null;
+    return loadCohortForAdmin(getDatabase(), parsed.data, c.get('session').profile.id);
+  };
+
   routes.get('/', async (c) => {
-    const lists = await listAuthoredLists(getDatabase(), GLOBAL);
-    return c.json({ lists });
+    const cohorts = await listCohortsForAdmin(getDatabase(), c.get('session').profile.id);
+    return c.json({ cohorts });
   });
 
-  routes.post('/', async (c) => {
+  routes.get('/:groupId/lists', async (c) => {
+    const cohort = await requireCohort(c);
+    if (!cohort) return c.json({ error: 'Cohort not found' }, 404);
+    const lists = await listAuthoredLists(getDatabase(), { groupId: cohort.id });
+    return c.json({ cohort, lists });
+  });
+
+  routes.post('/:groupId/lists', async (c) => {
+    const cohort = await requireCohort(c);
+    if (!cohort) return c.json({ error: 'Cohort not found' }, 404);
     const body = await readBody(c, createBroadcastListSchema);
     if (!body) return c.json({ error: 'Invalid list' }, 400);
     const created = await createBroadcastList(getDatabase(), {
-      target: GLOBAL,
+      target: { groupId: cohort.id },
       authorProfileId: c.get('session').profile.id,
       title: body.title,
       intro: body.intro ?? null,
@@ -82,17 +103,18 @@ export function createAdminListRoutes(deps: AdminListRouteDependencies = {}): Ho
       sourceKind: body.sourceKind,
       items: body.items,
     });
-    if (!created.ok) return c.json({ error: 'Invalid list target' }, 400);
+    if (!created.ok) return c.json({ error: 'Invalid talk for this cohort' }, 400);
     return c.json({ list: created.list }, 201);
   });
 
-  routes.put('/:listId', async (c) => {
+  routes.put('/:groupId/lists/:listId', async (c) => {
+    const cohort = await requireCohort(c);
     const listId = uuid.safeParse(c.req.param('listId'));
-    if (!listId.success) return c.json({ error: 'List not found' }, 404);
+    if (!cohort || !listId.success) return c.json({ error: 'List not found' }, 404);
     const body = await readBody(c, updateBroadcastListSchema);
     if (!body) return c.json({ error: 'Invalid list update' }, 400);
     const updated = await updateBroadcastList(getDatabase(), {
-      target: GLOBAL,
+      target: { groupId: cohort.id },
       listId: listId.data,
       expectedRevision: body.expectedRevision,
       title: body.title,
@@ -103,38 +125,45 @@ export function createAdminListRoutes(deps: AdminListRouteDependencies = {}): Ho
     if (!updated.ok) {
       if (updated.reason === 'not_found') return c.json({ error: 'List not found' }, 404);
       if (updated.reason === 'conflict' || updated.reason === 'archived') {
-        return c.json({ error: updated.reason === 'archived' ? 'List has been taken down' : 'List has changed', code: updated.reason }, 409);
+        return c.json(
+          { error: updated.reason === 'archived' ? 'List has been taken down' : 'List has changed', code: updated.reason },
+          409,
+        );
       }
       return c.json({ error: 'Invalid list update', code: updated.reason }, 400);
     }
     return c.json({ list: updated.list });
   });
 
-  routes.post('/:listId/publish', async (c) => {
+  routes.post('/:groupId/lists/:listId/publish', async (c) => {
+    const cohort = await requireCohort(c);
     const listId = uuid.safeParse(c.req.param('listId'));
-    if (!listId.success) return c.json({ error: 'List not found' }, 404);
+    if (!cohort || !listId.success) return c.json({ error: 'List not found' }, 404);
     const body = await readBody(c, revisionActionSchema);
     if (!body) return c.json({ error: 'Invalid publish request' }, 400);
     const result = await publishBroadcastList(getDatabase(), {
-      target: GLOBAL,
+      target: { groupId: cohort.id },
       listId: listId.data,
       expectedRevision: body.expectedRevision,
     });
     if (!result.ok) {
       if (result.reason === 'not_found') return c.json({ error: 'List not found' }, 404);
-      if (result.reason === 'empty_list') return c.json({ error: 'Add at least one item before publishing', code: 'empty_list' }, 400);
+      if (result.reason === 'empty_list') {
+        return c.json({ error: 'Add at least one item before publishing', code: 'empty_list' }, 400);
+      }
       return c.json({ error: 'List cannot be published in its current state', code: result.reason }, 409);
     }
     return c.json({ list: result.list });
   });
 
-  routes.post('/:listId/archive', async (c) => {
+  routes.post('/:groupId/lists/:listId/archive', async (c) => {
+    const cohort = await requireCohort(c);
     const listId = uuid.safeParse(c.req.param('listId'));
-    if (!listId.success) return c.json({ error: 'List not found' }, 404);
+    if (!cohort || !listId.success) return c.json({ error: 'List not found' }, 404);
     const body = await readBody(c, revisionActionSchema);
     if (!body) return c.json({ error: 'Invalid take-down request' }, 400);
     const result = await archiveBroadcastList(getDatabase(), {
-      target: GLOBAL,
+      target: { groupId: cohort.id },
       listId: listId.data,
       expectedRevision: body.expectedRevision,
     });

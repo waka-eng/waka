@@ -340,7 +340,7 @@ export default function CohortConsole() {
             locale={locale}
             api={broadcastApi}
             targetLabel={activeName}
-            isCohort
+            peopleCount={roster?.counts.students}
             storageId={`cohort:${cohortId}`}
             moments={savedMoments}
           />

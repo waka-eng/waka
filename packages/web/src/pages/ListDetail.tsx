@@ -6,12 +6,13 @@
  * - Distinguishes 404 (not open) from network trouble (`notReached` +
  *   `useAgainByItself` auto-retry).
  * - Returns via browser history when navigated from inside the app so Back
- *   never loops, and restores reading mode/index/scroll after opening a save.
+ *   never loops; with no history, Back goes to the list's own program.
+ * - Restores reading mode/index/scroll after opening a saved inspiration.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 
-import { ListReader, listCopiedMessage } from "../components/ListReader";
+import { ListReader } from "../components/ListReader";
 import { LoadingHome } from "../components/LoadingHome";
 import { SurfaceHeader } from "../components/SurfaceHeader";
 import { mayGoYet, useAgainByItself } from "../lib/again-by-itself";
@@ -70,7 +71,6 @@ export default function ListDetail(): JSX.Element {
   const [list, setList] = useState<ApiReaderBroadcastListDetail | null>(null);
   const [phase, setPhase] = useState<"loading" | "ready" | "missing" | "unread">("loading");
   const [attempt, setAttempt] = useState(0);
-  const [copiedNote, setCopiedNote] = useState<string>("");
   const scroller = useRef<HTMLElement>(null);
   const viewRef = useRef<{ mode: "list" | "one"; index: number }>({ mode: "list", index: 0 });
   const initialView = useMemo(() => (id ? readRememberedView(id) : null), [id]);
@@ -109,8 +109,12 @@ export default function ListDetail(): JSX.Element {
       navigate(-1);
       return;
     }
-    navigate(fromState ?? "/together");
-  }, [navigate, fromState]);
+    if (fromState) {
+      navigate(fromState);
+      return;
+    }
+    navigate(list?.groupId ? `/together/c/${list.groupId}` : "/together");
+  }, [navigate, fromState, list?.groupId]);
 
   useEffect(() => {
     const onEscape = (event: KeyboardEvent) => {
@@ -121,18 +125,6 @@ export default function ListDetail(): JSX.Element {
     window.addEventListener("keydown", onEscape);
     return () => window.removeEventListener("keydown", onEscape);
   }, [goBack]);
-
-  const handleCopyLink = useCallback(async () => {
-    if (!list) return;
-    const shareUrl = `${window.location.origin}/lists/${list.id}`;
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      setCopiedNote(listCopiedMessage(list, locale));
-      window.setTimeout(() => setCopiedNote(""), 3200);
-    } catch {
-      setCopiedNote("");
-    }
-  }, [list, locale]);
 
   const handleViewChange = useCallback(
     (view: { mode: "list" | "one"; index: number }) => {
@@ -203,21 +195,7 @@ export default function ListDetail(): JSX.Element {
   return (
     <main ref={scroller} className="waka-together-page" lang={locale === "ko-KR" ? "ko" : "en"} data-list-page data-held-scroller>
       <div className="waka-together-column">
-        <SurfaceHeader
-          locale={locale}
-          back={{ kind: "back", onBack: goBack }}
-          gesture={id ? `/lists/${id}` : null}
-          right={
-            <button type="button" className="waka-bl-copy" data-act="copy-link" onClick={() => void handleCopyLink()}>
-              {copiedNote ? say("listLinkCopied") : say("listCopyLink")}
-            </button>
-          }
-        />
-        {copiedNote ? (
-          <p className="waka-bl-copied-note" role="status" data-copied-note>
-            {copiedNote}
-          </p>
-        ) : null}
+        <SurfaceHeader locale={locale} back={{ kind: "back", onBack: goBack }} gesture={id ? `/lists/${id}` : null} />
         <ListReader
           scope={scope}
           list={list}

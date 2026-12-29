@@ -329,14 +329,14 @@ const REGISTER: Record<string, string> = {
   addInspirationReflection: "RULED: a reflection belongs to its saved inspiration; deleting or editing that save in Saves is the way back",
   markListOpened: "RULED: records that this reader opened a shared list so its unread light turns off; opening is a read receipt with no unread toggle",
   dismissListCue: "RULED: hides the one-line Home cue for a shared list; the list itself stays reachable from Together",
-  createAdminList: "archiveAdminList",
-  updateAdminList: "RULED: an edit is its own inverse",
-  publishAdminList: "archiveAdminList",
-  archiveAdminList: "createAdminList",
+  createAdminCohortList: "archiveAdminCohortList",
+  updateAdminCohortList: "RULED: an edit is its own inverse",
+  publishAdminCohortList: "archiveAdminCohortList",
+  archiveAdminCohortList: "publishAdminCohortList",
   createCohortList: "archiveCohortList",
   updateCohortList: "RULED: an edit is its own inverse",
   publishCohortList: "archiveCohortList",
-  archiveCohortList: "createCohortList",
+  archiveCohortList: "publishCohortList",
   /* `pinConversationInspiration` LEFT THE REGISTER with its client
      wrapper. Founder: "let's get rid of the side part and referencing
      inspiration ... it's too complicated right now." The ROUTE is live

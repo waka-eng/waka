@@ -1,20 +1,12 @@
 // @vitest-environment jsdom
 /**
- * HOME IS HOME FOR EVERYONE, AND TOGETHER IS ONE QUIET WORD AWAY
- * (updated for goal `broadcast-lists`, Phase 4; preserves docs/six-laws.md
- * Law 2 "home is home for everyone" and Law 5 "one bar").
+ * HOME IS HOME FOR EVERYONE, AND YOUR PROGRAM IS ONE QUIET WORD AWAY
+ * (goal `broadcast-lists`; preserves docs/six-laws.md Law 1, Law 2, Law 5).
  *
- * Home at rest for someone with 0 cohorts AND 0 published global lists draws
- * NOTHING in the top-left corner across from the cog, and the note screen
- * has no cohort choice. When the person has 1+ cohorts OR 1+ published global
- * lists, the corner holds one word — `Together` / `함께` — linking to
- * `/together`, with a warm dot (and accessible label, never a number) when an
- * unread list exists.
- *
- * The corner is drawn here exactly as Home draws it: the real `Menu`, fed
- * by the real `useCohortSeat` and `useTogetherDoor` hooks through the same
- * expression. Home's own file is then inspected to verify every cohort and
- * Together surface stays behind those guards and private-by-default rules.
+ * - 0 programs: Home draws NOTHING in the top-left corner and never calls `/api/lists`.
+ * - 1 program: Home draws the program's name directly (linking straight to `/together/c/:id`).
+ * - 2+ programs: Home draws `Together` / `함께` (linking to `/together`).
+ * - Unread shared list: a warm dot with an accessible label — never a number.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6). HTTP only: `listMyCohorts` and
  * `listCohortMoments` in `lib/api/cohorts`, plus `fetchReadableLists` and
@@ -61,7 +53,7 @@ const scope = { accountId: 'account-a', profileId: 'profile-a' };
 /** Home's corner, as Home writes it. */
 function Corner({ locale }: { locale: SupportedLocale }) {
   const cohort = useCohortSeat(scope);
-  const together = useTogetherDoor(scope, cohort.seats.length, cohort.asked);
+  const together = useTogetherDoor(scope, cohort.seats.length);
   return (
     <Menu
       locale={locale}
@@ -70,12 +62,14 @@ function Corner({ locale }: { locale: SupportedLocale }) {
       left={
         together.showDoor ? (
           <Link
-            to="/together"
+            to={cohort.seats.length === 1 ? `/together/c/${cohort.seats[0]!.id}` : '/together'}
             className="waka-corner waka-corner-word"
             data-door="together"
             {...(together.hasUnread ? { 'data-unread': '' } : {})}
           >
-            <span>{t(locale, 'togetherDoor')}</span>
+            <span className="waka-corner-word-label">
+              {cohort.seats.length === 1 ? (cohort.seats[0]!.name || t(locale, 'togetherDoor')) : t(locale, 'togetherDoor')}
+            </span>
             {together.hasUnread ? (
               <span className="waka-door-dot" role="img" aria-label={t(locale, 'togetherNewListLabel')} />
             ) : null}
@@ -86,14 +80,14 @@ function Corner({ locale }: { locale: SupportedLocale }) {
   );
 }
 
-const sampleGlobalList: ApiReaderBroadcastListSummary = {
+const sampleCohortList: ApiReaderBroadcastListSummary = {
   id: '22222222-2222-4222-8222-222222222222',
-  audience: 'everyone',
-  groupId: null,
-  groupName: null,
+  audience: 'cohort',
+  groupId: 'cohort-1',
+  groupName: 'SNUTI 2027',
   groupMomentId: null,
   momentTitle: null,
-  title: 'Notes from WAKA',
+  title: 'Opening highlights',
   intro: null,
   revision: 1,
   publishedAt: '2026-12-29T01:00:00.000Z',
@@ -130,12 +124,12 @@ const open = async (locale: SupportedLocale) => {
   }
 };
 
-it('with 0 cohorts and 0 published global lists, Home draws nothing in the top-left corner', async () => {
+it('with 0 programs, Home draws nothing in the top-left corner and never calls /api/lists', async () => {
   for (const locale of ['ko-KR', 'en-US'] as const) {
     await open(locale);
     expect(net.askedCohorts).toBeGreaterThan(0);
-    expect(net.askedLists).toBeGreaterThan(0);
-    expect(host.querySelector('[data-door="together"], a[href="/together"]')).toBeNull();
+    expect(net.askedLists).toBe(0);
+    expect(host.querySelector('[data-door="together"], a[href^="/together"]')).toBeNull();
     const corner = host.querySelector('.waka-corners')!.firstElementChild!;
     expect(corner.getAttribute('aria-hidden')).toBe('true');
     expect(corner.textContent).toBe('');
@@ -147,8 +141,24 @@ it('with 0 cohorts and 0 published global lists, Home draws nothing in the top-l
   }
 });
 
-it('for a cohort member the corner is Together / 함께 linking to /together, never a count', async () => {
-  net.cohorts = [{ id: 'cohort-1', name: 'SNUTI 2027 기수', timezone: 'Asia/Seoul' }];
+it('with 1 program, Home shows the program name directly linking to /together/c/:id, with warm dot when unread', async () => {
+  net.cohorts = [{ id: 'cohort-1', name: 'SNUTI 2027', timezone: 'Asia/Seoul' }];
+  net.lists = [sampleCohortList];
+  await open('en-US');
+  const door = host.querySelector<HTMLAnchorElement>('[data-door="together"]')!;
+  expect(door).not.toBeNull();
+  expect(door.textContent).toBe('SNUTI 2027');
+  expect(door.getAttribute('href')).toBe('/together/c/cohort-1');
+  const dot = door.querySelector('.waka-door-dot')!;
+  expect(dot).not.toBeNull();
+  expect(dot.getAttribute('aria-label')).toBe('New shared list');
+});
+
+it('with 2+ programs, Home shows Together / 함께 linking to /together, never a count', async () => {
+  net.cohorts = [
+    { id: 'cohort-1', name: 'SNUTI 2027', timezone: 'Asia/Seoul' },
+    { id: 'cohort-2', name: 'Founders Winter', timezone: 'Asia/Seoul' },
+  ];
   for (const [locale, word] of [['ko-KR', '함께'], ['en-US', 'Together']] as const) {
     await open(locale);
     const doors = host.querySelectorAll<HTMLAnchorElement>('[data-door="together"]');
@@ -163,34 +173,21 @@ it('for a cohort member the corner is Together / 함께 linking to /together, ne
   }
 });
 
-it('for a solo user with an unread global list, Together appears with a warm dot and accessible label, never a number', async () => {
-  net.lists = [sampleGlobalList];
-  await open('en-US');
-  const door = host.querySelector<HTMLAnchorElement>('[data-door="together"]')!;
-  expect(door).not.toBeNull();
-  expect(door.textContent).toBe('Together');
-  expect(door.textContent).not.toMatch(/\d/);
-  const dot = door.querySelector('.waka-door-dot')!;
-  expect(dot).not.toBeNull();
-  expect(dot.getAttribute('aria-label')).toBe('New shared list');
-});
-
-it('a Together door this phone has seen draws immediately on first paint before the network answers', async () => {
-  net.lists = [sampleGlobalList];
+it('a seen program seat draws the Home door immediately on first paint before the network answers', async () => {
+  net.cohorts = [{ id: 'cohort-1', name: 'SNUTI 2027', timezone: 'Asia/Seoul' }];
   await open('ko-KR');
   await act(async () => root.unmount());
   root = createRoot(host);
   forgetTogetherLists();
-  /* first paint, before any answer */
   await act(async () => root.render(<MemoryRouter><Corner locale="ko-KR" /></MemoryRouter>));
-  expect(host.querySelector('[data-door="together"]')?.textContent).toBe('함께');
+  expect(host.querySelector('[data-door="together"]')?.textContent).toBe('SNUTI 2027');
 });
 
 it('in Home’s own file every cohort & Together surface stays behind its guard and private-by-default rules', () => {
   const home = readFileSync(resolve(__dirname, '../src/pages/Home.tsx'), 'utf8');
-  /* the door: one link to /together behind together.showDoor && self wall; out of reach while settings stands over it */
-  expect(home.match(/to="\/together"/g)?.length).toBe(1);
-  expect(home).toContain(`left={together.showDoor && atWall.kind === 'self' ? <Link to="/together" className="waka-corner waka-corner-word" data-door="together"`);
+  /* the door: behind together.showDoor && self wall; 1 program -> /together/c/:id, 2+ -> /together */
+  expect(home).toContain(`to={cohort.seats.length === 1 ? \`/together/c/\${cohort.seats[0]!.id}\` : '/together'}`);
+  expect(home).toContain(`data-door="together"`);
   /* the note screen's choice: behind the seat, and off for every save until chosen */
   expect(home).toContain(`cohort={activeCohortSeat && atWall.kind === 'self' ? { on: noteInCohort, onChange: setNoteInCohort, scope: storageScope`);
   expect(home).toMatch(/const \[noteInCohort, setNoteInCohort\] = useState\(false\);/);
@@ -200,8 +197,7 @@ it('in Home’s own file every cohort & Together surface stays behind its guard 
   expect(home).toContain('if (storageScope && intent.profileId === storageScope.profileId) void placeChosenSave(storageScope, intent.draft, made.id)');
   expect(home.match(/placeChosenSave\(/g)?.length).toBe(1);
   expect(home).not.toContain('placeSaveInCohort');
-  /* Week, Together, and ListDetail are prefetched when reachable */
-  expect(home).toMatch(/if \(seated\) void import\(.\.\/Week.\)\.catch\(\(\) => undefined\); \}, \[seated\]\);/);
+  /* Together and ListDetail are prefetched when seated */
   expect(home).toMatch(/void import\(.\.\/Together.\)\.catch\(\(\) => undefined\);/);
   expect(home).toMatch(/void import\(.\.\/ListDetail.\)\.catch\(\(\) => undefined\);/);
   /* no redirect to the week is left anywhere a signed-in person passes */

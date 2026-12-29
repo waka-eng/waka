@@ -1,16 +1,17 @@
 /**
- * Shared lists of quotes and links published to everyone or a cohort
- * (goal `broadcast-lists`, Phase 2).
+ * Shared lists of quotes and links published to cohorts
+ * (goal `broadcast-lists`).
  *
  * Security & privacy invariants:
- * - Global lists (`audience = 'everyone'`) work regardless of `WAKA_COHORTS`.
  * - Cohort lists (`audience = 'cohort'`) require `WAKA_COHORTS=1` and an
- *   active seat in `group_id`. Drafts, archived lists, and unseated cohort
- *   lists return null so callers respond 404 without confirming existence.
- * - Authoring callers bind `audience` and `groupId` from the route context —
- *   never from the request body.
- * - Counts count distinct profiles excluding `created_by_profile_id` and pass
- *   through `heldBack()` from `lib/outcomes-report.ts` (floor of 5).
+ *   active seat in `group_id`. Drafts, archived lists, global (`everyone`)
+ *   rows, and unseated cohort lists return null so callers respond 404 without
+ *   confirming existence.
+ * - Authoring callers bind `groupId` from the route context — never from the
+ *   request body.
+ * - Counts count distinct profiles excluding `created_by_profile_id` and
+ *   program owners (`group_members.role = 'owner'`), passing through
+ *   `heldBack()` from `lib/outcomes-report.ts` (floor of 5).
  * - Never returns `createdByProfileId` or any reader/saver profile id.
  */
 import { createHash } from 'node:crypto';
@@ -18,7 +19,6 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm
 import { z } from 'zod';
 
 import {
-  accounts,
   broadcastItemSaves,
   broadcastItems,
   broadcastListReads,
@@ -27,7 +27,6 @@ import {
   groupMembers,
   groupMoments,
   groups,
-  profiles,
   reflections,
   type BroadcastAudience,
   type BroadcastItemKind,
@@ -220,42 +219,26 @@ export interface AuthoredBroadcastList {
   items: AuthoredBroadcastItem[];
 }
 
-type AuthorTarget = { audience: 'everyone' } | { audience: 'cohort'; groupId: string };
+export interface AuthorTarget {
+  groupId: string;
+}
 
-async function listReadableContext(db: Db, profileId: string, cohortsOn: boolean) {
-  const [accountRow] = await db
-    .select({ createdAt: accounts.createdAt })
-    .from(profiles)
-    .innerJoin(accounts, eq(accounts.id, profiles.accountId))
-    .where(eq(profiles.id, profileId))
-    .limit(1);
-  const accountCreatedAt = accountRow?.createdAt ?? new Date(0);
-
-  const seats = cohortsOn
-    ? await db
-        .select({
-          groupId: groupMembers.groupId,
-          groupName: groups.name,
-          joinedAt: groupMembers.createdAt,
-        })
-        .from(groupMembers)
-        .innerJoin(groups, eq(groups.id, groupMembers.groupId))
-        .where(and(eq(groupMembers.profileId, profileId), eq(groups.kind, 'cohort')))
-    : [];
-
-  return {
-    accountCreatedAt,
-    seatByGroup: new Map(seats.map((s) => [s.groupId, s])),
-  };
+async function listSeatedCohorts(db: Db, profileId: string) {
+  const seats = await db
+    .select({
+      groupId: groupMembers.groupId,
+      groupName: groups.name,
+    })
+    .from(groupMembers)
+    .innerJoin(groups, eq(groups.id, groupMembers.groupId))
+    .where(and(eq(groupMembers.profileId, profileId), eq(groups.kind, 'cohort')));
+  return new Map(seats.map((s) => [s.groupId, s]));
 }
 
 function computeListReadSignals(input: {
-  audience: BroadcastAudience;
   profileId: string;
   createdByProfileId: string | null;
-  publishedAt: Date;
   updatedAt: Date;
-  accountCreatedAt: Date;
   firstOpenedAt: Date | null;
   cueDismissedAt: Date | null;
 }): { isNew: boolean; cueEligible: boolean } {
@@ -268,30 +251,25 @@ function computeListReadSignals(input: {
        never re-trigger the Home banner cue for an edit. */
     return { isNew: input.updatedAt.getTime() > input.firstOpenedAt.getTime(), cueEligible: false };
   }
-  /* Cohort lists stay unread for late joiners (e.g. scanning a code at the opening talk).
-     Global lists keep the accountCreatedAt baseline so new solo users aren't met by old archives. */
-  const eligible =
-    input.audience === 'cohort' || input.publishedAt.getTime() > input.accountCreatedAt.getTime();
+  /* Cohort lists stay unread for late joiners (e.g. scanning a code at the opening talk). */
   return {
-    isNew: eligible,
-    cueEligible: eligible && input.cueDismissedAt === null,
+    isNew: true,
+    cueEligible: input.cueDismissedAt === null,
   };
 }
 
 /**
- * All published lists readable by `profileId`: global lists always, plus
- * cohort lists for cohorts `profileId` currently sits in when `cohortsOn`.
+ * All published cohort lists readable by `profileId` for cohorts `profileId`
+ * currently sits in when `cohortsOn`. Global (`everyone`) rows are never served.
  */
 export async function readListsForProfile(
   db: Db,
   input: { profileId: string; cohortsOn: boolean },
 ): Promise<ReaderBroadcastListSummary[]> {
-  const { accountCreatedAt, seatByGroup } = await listReadableContext(db, input.profileId, input.cohortsOn);
+  if (!input.cohortsOn) return [];
+  const seatByGroup = await listSeatedCohorts(db, input.profileId);
   const cohortIds = [...seatByGroup.keys()];
-
-  const whereScope = cohortIds.length
-    ? sql`(${broadcastLists.audience} = 'everyone' OR (${broadcastLists.audience} = 'cohort' AND ${broadcastLists.groupId} IN (${sql.join(cohortIds.map((id) => sql`${id}::uuid`), sql`, `)})))`
-    : eq(broadcastLists.audience, 'everyone');
+  if (!cohortIds.length) return [];
 
   const rows = await db
     .select({
@@ -315,7 +293,14 @@ export async function readListsForProfile(
       broadcastListReads,
       and(eq(broadcastListReads.listId, broadcastLists.id), eq(broadcastListReads.profileId, input.profileId)),
     )
-    .where(and(eq(broadcastLists.status, 'published'), isNotNull(broadcastLists.publishedAt), whereScope))
+    .where(
+      and(
+        eq(broadcastLists.status, 'published'),
+        isNotNull(broadcastLists.publishedAt),
+        eq(broadcastLists.audience, 'cohort'),
+        inArray(broadcastLists.groupId, cohortIds),
+      ),
+    )
     .orderBy(desc(broadcastLists.publishedAt), asc(broadcastLists.id))
     .limit(BROADCAST_LIST_LIMIT);
 
@@ -343,12 +328,9 @@ export async function readListsForProfile(
     const publishedAt = row.publishedAt!;
     const seat = row.groupId ? seatByGroup.get(row.groupId) : null;
     const { isNew, cueEligible } = computeListReadSignals({
-      audience: row.audience,
       profileId: input.profileId,
       createdByProfileId: row.createdByProfileId,
-      publishedAt,
       updatedAt: row.updatedAt,
-      accountCreatedAt,
       firstOpenedAt: row.firstOpenedAt,
       cueDismissedAt: row.cueDismissedAt,
     });
@@ -373,16 +355,17 @@ export async function readListsForProfile(
 }
 
 /**
- * Single published list with its active items and the reader's save state
+ * Single published cohort list with its active items and the reader's save state
  * (including batched cohort placement, whoElse for placed saves, and latest
  * reflection line so the reader never fans out per-card HTTP requests).
- * Returns null if draft, archived, missing, or cohort seat absent.
+ * Returns null if draft, archived, global, missing, or cohort seat absent.
  */
 export async function readListDetailForProfile(
   db: Db,
   input: { profileId: string; listId: string; cohortsOn: boolean },
 ): Promise<ReaderBroadcastListDetail | null> {
-  const { accountCreatedAt, seatByGroup } = await listReadableContext(db, input.profileId, input.cohortsOn);
+  if (!input.cohortsOn) return null;
+  const seatByGroup = await listSeatedCohorts(db, input.profileId);
 
   const [row] = await db
     .select({
@@ -406,11 +389,17 @@ export async function readListDetailForProfile(
       broadcastListReads,
       and(eq(broadcastListReads.listId, broadcastLists.id), eq(broadcastListReads.profileId, input.profileId)),
     )
-    .where(and(eq(broadcastLists.id, input.listId), eq(broadcastLists.status, 'published'), isNotNull(broadcastLists.publishedAt)))
+    .where(
+      and(
+        eq(broadcastLists.id, input.listId),
+        eq(broadcastLists.audience, 'cohort'),
+        eq(broadcastLists.status, 'published'),
+        isNotNull(broadcastLists.publishedAt),
+      ),
+    )
     .limit(1);
 
-  if (!row) return null;
-  if (row.audience === 'cohort' && (!row.groupId || !seatByGroup.has(row.groupId))) return null;
+  if (!row || !row.groupId || !seatByGroup.has(row.groupId)) return null;
 
   const itemRows = await db
     .select({
@@ -445,18 +434,16 @@ export async function readListDetailForProfile(
 
   if (savedInspirationIds.length > 0) {
     const [placementRows, reflectionRows] = await Promise.all([
-      row.audience === 'cohort' && row.groupId
-        ? db
-            .select({ inspirationId: groupInspirations.inspirationId })
-            .from(groupInspirations)
-            .where(
-              and(
-                eq(groupInspirations.groupId, row.groupId),
-                eq(groupInspirations.profileId, input.profileId),
-                inArray(groupInspirations.inspirationId, savedInspirationIds),
-              ),
-            )
-        : Promise.resolve([]),
+      db
+        .select({ inspirationId: groupInspirations.inspirationId })
+        .from(groupInspirations)
+        .where(
+          and(
+            eq(groupInspirations.groupId, row.groupId),
+            eq(groupInspirations.profileId, input.profileId),
+            inArray(groupInspirations.inspirationId, savedInspirationIds),
+          ),
+        ),
       db
         .select({
           inspirationId: reflections.inspirationId,
@@ -481,7 +468,7 @@ export async function readListDetailForProfile(
       }
     }
 
-    if (row.audience === 'cohort' && row.groupId && placedIds.size > 0) {
+    if (placedIds.size > 0) {
       whoElseByInsp = await readWhoElseEach(db, {
         inspirationIds: [...placedIds],
         profileId: input.profileId,
@@ -491,14 +478,11 @@ export async function readListDetailForProfile(
   }
 
   const publishedAt = row.publishedAt!;
-  const seat = row.groupId ? seatByGroup.get(row.groupId) : null;
+  const seat = seatByGroup.get(row.groupId)!;
   const { isNew, cueEligible } = computeListReadSignals({
-    audience: row.audience,
     profileId: input.profileId,
     createdByProfileId: row.createdByProfileId,
-    publishedAt,
     updatedAt: row.updatedAt,
-    accountCreatedAt,
     firstOpenedAt: row.firstOpenedAt,
     cueDismissedAt: row.cueDismissedAt,
   });
@@ -507,7 +491,7 @@ export async function readListDetailForProfile(
     id: row.id,
     audience: row.audience,
     groupId: row.groupId,
-    groupName: seat?.groupName ?? null,
+    groupName: seat.groupName,
     groupMomentId: row.groupMomentId,
     momentTitle: row.momentTitle ?? null,
     title: row.title,
@@ -551,14 +535,20 @@ async function isListReadable(
   db: Pick<Db, 'select'>,
   input: { profileId: string; listId: string; cohortsOn: boolean },
 ): Promise<boolean> {
+  if (!input.cohortsOn) return false;
   const [list] = await db
     .select({ audience: broadcastLists.audience, groupId: broadcastLists.groupId })
     .from(broadcastLists)
-    .where(and(eq(broadcastLists.id, input.listId), eq(broadcastLists.status, 'published'), isNotNull(broadcastLists.publishedAt)))
+    .where(
+      and(
+        eq(broadcastLists.id, input.listId),
+        eq(broadcastLists.audience, 'cohort'),
+        eq(broadcastLists.status, 'published'),
+        isNotNull(broadcastLists.publishedAt),
+      ),
+    )
     .limit(1);
-  if (!list) return false;
-  if (list.audience === 'everyone') return true;
-  if (!input.cohortsOn || !list.groupId) return false;
+  if (!list || !list.groupId) return false;
   const [seat] = await db
     .select({ profileId: groupMembers.profileId })
     .from(groupMembers)
@@ -659,12 +649,10 @@ export async function recordBroadcastItemSaveInTx(
   return true;
 }
 
-/* ═══ AUTHORING (shared by /api/admin/lists & /api/groups/:groupId/lists) ═══ */
+/* ═══ AUTHORING (shared by /api/admin/cohorts/:groupId/lists & /api/groups/:groupId/lists) ═══ */
 
 function targetFilter(target: AuthorTarget) {
-  return target.audience === 'everyone'
-    ? and(eq(broadcastLists.audience, 'everyone'), isNull(broadcastLists.groupId))
-    : and(eq(broadcastLists.audience, 'cohort'), eq(broadcastLists.groupId, target.groupId));
+  return and(eq(broadcastLists.audience, 'cohort'), eq(broadcastLists.groupId, target.groupId));
 }
 
 async function checkMomentForTarget(
@@ -673,7 +661,6 @@ async function checkMomentForTarget(
   groupMomentId: string | null | undefined,
 ): Promise<boolean> {
   if (!groupMomentId) return true;
-  if (target.audience !== 'cohort') return false;
   const [moment] = await tx
     .select({ id: groupMoments.id })
     .from(groupMoments)
@@ -711,6 +698,14 @@ async function hydrateAuthoredLists(db: Db, target: AuthorTarget, listId?: strin
   const ids = rows.map((row) => row.id);
   const authorByList = new Map(rows.map((row) => [row.id, row.createdByProfileId]));
 
+  /* Program owners are excluded from reader counts just like the list's own author,
+     so an owner inspecting an admin-published list never counts as a student. */
+  const ownerRows = await db
+    .select({ profileId: groupMembers.profileId })
+    .from(groupMembers)
+    .where(and(eq(groupMembers.groupId, target.groupId), eq(groupMembers.role, 'owner')));
+  const ownerIds = new Set(ownerRows.map((r) => r.profileId));
+
   const itemRows = await db
     .select({
       id: broadcastItems.id,
@@ -727,7 +722,7 @@ async function hydrateAuthoredLists(db: Db, target: AuthorTarget, listId?: strin
     .where(and(inArray(broadcastItems.listId, ids), isNull(broadcastItems.removedAt)))
     .orderBy(asc(broadcastItems.listId), asc(broadcastItems.position), asc(broadcastItems.id));
 
-  /* Distinct openers per list, excluding the list author. */
+  /* Distinct openers per list, excluding the list author and program owners. */
   const readRows = await db
     .select({ listId: broadcastListReads.listId, profileId: broadcastListReads.profileId })
     .from(broadcastListReads)
@@ -735,13 +730,13 @@ async function hydrateAuthoredLists(db: Db, target: AuthorTarget, listId?: strin
 
   const openersByList = new Map<string, Set<string>>();
   for (const row of readRows) {
-    if (authorByList.get(row.listId) === row.profileId) continue;
+    if (authorByList.get(row.listId) === row.profileId || ownerIds.has(row.profileId)) continue;
     const set = openersByList.get(row.listId) ?? new Set<string>();
     set.add(row.profileId);
     openersByList.set(row.listId, set);
   }
 
-  /* Distinct savers per list and per item, excluding the list author. */
+  /* Distinct savers per list and per item, excluding the list author and program owners. */
   const saveRows = await db
     .select({
       listId: broadcastItems.listId,
@@ -755,7 +750,7 @@ async function hydrateAuthoredLists(db: Db, target: AuthorTarget, listId?: strin
   const saversByList = new Map<string, Set<string>>();
   const saversByItem = new Map<string, Set<string>>();
   for (const row of saveRows) {
-    if (authorByList.get(row.listId) === row.profileId) continue;
+    if (authorByList.get(row.listId) === row.profileId || ownerIds.has(row.profileId)) continue;
     const lset = saversByList.get(row.listId) ?? new Set<string>();
     lset.add(row.profileId);
     saversByList.set(row.listId, lset);
@@ -820,18 +815,15 @@ export async function createBroadcastList(
     items?: BroadcastItemInput[];
   },
 ): Promise<{ ok: true; list: AuthoredBroadcastList } | { ok: false; reason: 'invalid_moment' }> {
-  const momentId = input.target.audience === 'cohort' ? input.groupMomentId ?? null : null;
-  if (input.target.audience === 'everyone' && input.groupMomentId) {
-    return { ok: false, reason: 'invalid_moment' };
-  }
+  const momentId = input.groupMomentId ?? null;
   const createdId = await db.transaction(async (tx) => {
     if (!(await checkMomentForTarget(tx, input.target, momentId))) return null;
     const now = new Date();
     const [inserted] = await tx
       .insert(broadcastLists)
       .values({
-        audience: input.target.audience,
-        groupId: input.target.audience === 'cohort' ? input.target.groupId : null,
+        audience: 'cohort',
+        groupId: input.target.groupId,
         groupMomentId: momentId,
         createdByProfileId: input.authorProfileId,
         title: input.title,
@@ -884,9 +876,6 @@ export async function updateBroadcastList(
   | { ok: true; list: AuthoredBroadcastList }
   | { ok: false; reason: 'not_found' | 'conflict' | 'archived' | 'invalid_moment' | 'unknown_item' | 'empty_published' }
 > {
-  if (input.target.audience === 'everyone' && input.groupMomentId) {
-    return { ok: false, reason: 'invalid_moment' };
-  }
   const outcome = await db.transaction(async (tx) => {
     const [current] = await tx
       .select()
@@ -898,12 +887,7 @@ export async function updateBroadcastList(
     if (current.revision !== input.expectedRevision) return 'conflict' as const;
     if (current.status === 'published' && input.items.length === 0) return 'empty_published' as const;
 
-    const momentId =
-      input.target.audience === 'cohort'
-        ? input.groupMomentId === undefined
-          ? current.groupMomentId
-          : input.groupMomentId
-        : null;
+    const momentId = input.groupMomentId === undefined ? current.groupMomentId : input.groupMomentId;
     if (!(await checkMomentForTarget(tx, input.target, momentId))) return 'invalid_moment' as const;
 
     const existing = await tx

@@ -6,8 +6,6 @@
  *   Pinned by the shared test vector in `test/broadcast-lists.test.tsx`.
  * - `formatListItemSaveText` & `buildListItemSavePayload`: independent of UI
  *   locale so changing language never changes the saved material hash.
- * - `togetherDoorSeen` / `rememberTogetherDoor`: persisted per profile on the
- *   device so Home draws `Together / 함께` immediately without late pop-in.
  * - Reflection drafts & composer drafts: unsent words stay on the device.
  * - `parseBulkPaste`: CRLF-safe parser that splits blank-line paragraphs and
  *   bulleted lists, lifts trailing `— Speaker` lines into `attribution`, and
@@ -73,18 +71,6 @@ export function buildListItemSavePayload(
     ...(linkUrl ? { attachments: [{ type: "link" as const, url: linkUrl }] } : {}),
     fromList: { itemId: item.id, revision: item.revision, times },
   };
-}
-
-/** Whether this device already saw `Together / 함께` open for this profile. */
-export function togetherDoorSeen(scope: ProfileStorageScope | null): boolean {
-  if (!scope) return false;
-  return readProfileText(scope, "togetherDoor") === "1";
-}
-
-/** Remember whether this profile should see `Together / 함께` immediately on paint. */
-export function rememberTogetherDoor(scope: ProfileStorageScope | null, shown: boolean): void {
-  if (!scope) return;
-  writeProfileText(scope, "togetherDoor", shown ? "1" : "");
 }
 
 export interface ListReflectionDraft {

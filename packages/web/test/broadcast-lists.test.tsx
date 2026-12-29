@@ -404,8 +404,8 @@ it("BroadcastComposer supports paste-first auto-merge, publish confirmation, Ope
     create: vi.fn(async (input) => {
       const made: ApiAuthoredBroadcastList = {
         id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-        audience: "everyone",
-        groupId: null,
+        audience: "cohort",
+        groupId: "cohort-1",
         groupMomentId: input.groupMomentId ?? null,
         momentTitle: null,
         title: input.title,
@@ -464,10 +464,20 @@ it("BroadcastComposer supports paste-first auto-merge, publish confirmation, Ope
     }),
   };
 
+  const copiedTo: Array<{ target: string; title: string }> = [];
   await act(async () => {
     root.render(
       <MemoryRouter>
-        <BroadcastComposer locale="en-US" api={api} targetLabel="SNUTI 2027" isCohort storageId="test-cohort" />
+        <BroadcastComposer
+          locale="en-US"
+          api={api}
+          targetLabel="SNUTI 2027"
+          peopleCount={24}
+          canOpen={false}
+          storageId="test-cohort"
+          copyTargets={[{ id: "cohort-2", name: "Founders Winter" }]}
+          onCopyToCohort={async (target, list) => { copiedTo.push({ target, title: list.title }); }}
+        />
       </MemoryRouter>,
     );
   });
@@ -486,12 +496,13 @@ it("BroadcastComposer supports paste-first auto-merge, publish confirmation, Ope
   });
   expect(host.querySelectorAll("[data-bulk-preview] li").length).toBe(2);
 
-  // Publish directly WITHOUT clicking "Add these" — auto-merges pasted items & asks confirmation naming SNUTI 2027
+  // Publish directly WITHOUT clicking "Add these" — auto-merges pasted items & asks confirmation naming SNUTI 2027 + people count
   await act(async () => {
     host.querySelector<HTMLButtonElement>('[data-act="save-publish"]')!.click();
   });
   expect(host.querySelector("[data-publish-confirm]")?.textContent).toContain("2 lines");
   expect(host.querySelector("[data-publish-confirm]")?.textContent).toContain("SNUTI 2027");
+  expect(host.querySelector("[data-publish-confirm]")?.textContent).toContain("24 people");
 
   await act(async () => {
     host.querySelector<HTMLButtonElement>('[data-act="confirm-publish"]')!.click();
@@ -503,9 +514,18 @@ it("BroadcastComposer supports paste-first auto-merge, publish confirmation, Ope
   expect(host.querySelector("[data-counts]")?.textContent).toContain("Under 5");
   expect(host.querySelector("[data-counts]")?.textContent).toContain("6");
   expect(host.querySelector("[data-item-savers]")?.textContent).toContain("Under 5");
-  expect(host.querySelector<HTMLAnchorElement>('[data-act="open-list"]')?.getAttribute("href")).toBe(
-    "/lists/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-  );
+  // Unseated admin (`canOpen={false}`) does NOT get a broken Open list link
+  expect(host.querySelector('[data-act="open-list"]')).toBeNull();
+
+  // Copy to another program
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-act="copy-to-program"]')!.click();
+  });
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-copy-target="cohort-2"]')!.click();
+  });
+  await flush();
+  expect(copiedTo).toEqual([{ target: "cohort-2", title: "January notes" }]);
 
   // Edit and hit 409 conflict -> Save mine over it retries with latest revision
   failNextUpdateWithConflict = true;

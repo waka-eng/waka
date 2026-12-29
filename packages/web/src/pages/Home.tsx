@@ -5654,17 +5654,16 @@ const RETRY_READ_LIMIT_MS = 20_000;
          founder, 2026-12-26). The week's own composer held this choice; the
          composer is gone and the choice stands on the one note screen. */
   const cohort = useCohortSeat(storageScope);
-  const together = useTogetherDoor(atWall.kind === 'self' ? storageScope : null, cohort.seats.length, cohort.asked);
-  /* THE TALKS' & TOGETHER PAGES ARE HELD BEFORE THEY ARE PRESSED: a hall loses
+  const together = useTogetherDoor(atWall.kind === 'self' ? storageScope : null, cohort.seats.length);
+  /* THE PROGRAM & LIST PAGES ARE HELD BEFORE THEY ARE PRESSED: a hall loses
      its network, and a page whose code was never fetched cannot open there. */
   const seated = Boolean(cohort.seat);
-  useEffect(() => { if (seated) void import('./Week').catch(() => undefined); }, [seated]);
   useEffect(() => {
-    if (together.showDoor) {
+    if (seated) {
       void import('./Together').catch(() => undefined);
       void import('./ListDetail').catch(() => undefined);
     }
-  }, [together.showDoor]);
+  }, [seated]);
   const [noteInCohort, setNoteInCohort] = useState(false);
   const [noteCohortId, setNoteCohortId] = useState<string | null>(null);
   const activeCohortSeat = useMemo(() => {
@@ -6306,6 +6305,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (phase !== 'ready' || !composerDraft.ready) return;
     const press = takeHandedToHome();
     if (!press) return;
+    if (press.groupId) setNoteCohortId(press.groupId);
     if (press.kind === 'photos') handedRef.current.screenshotIntoNewNote(press.files);
     else if (press.kind === 'say') handedRef.current.sayIntoNewNote();
     else handedRef.current.startNewInspiration(press.words);
@@ -13422,11 +13422,24 @@ const RETRY_READ_LIMIT_MS = 20_000;
       {/* Every line the bubble says, said aloud as it changes; it stands for good. */}
       <BubbleHeard within={measured.mouth} here={phase === 'ready' && !backgroundHidden && !settingsUp} />
       {phase==='ready'?<Menu locale={locale} items={[]} current={menu.current} onSettings={setSettingsUp}
-        /* THE DOOR TO TOGETHER (goal `broadcast-lists`, Phase 4): one word in
-           the corner home keeps empty, across from the cog, hidden only when
-           the person has 0 cohorts and 0 published global lists. A warm dot
-           with an accessible label signals unread lists — never a number. */
-        left={together.showDoor && atWall.kind === 'self' ? <Link to="/together" className="waka-corner waka-corner-word" data-door="together" {...(together.hasUnread ? { 'data-unread': '' } : {})} {...(settingsUp ? { inert: '' } : {})}><span>{say('togetherDoor')}</span>{together.hasUnread ? <span className="waka-door-dot" role="img" aria-label={say('togetherNewListLabel')} /> : null}</Link> : undefined}
+        /* THE DOOR TO YOUR PROGRAM (goal `broadcast-lists`): hidden when in 0
+           programs; shows the program's name directly for 1 program (opening
+           straight into it); shows `Together / 함께` for 2+ programs. A warm
+           dot signals unread lists — never a number. */
+        left={together.showDoor && atWall.kind === 'self' ? (
+          <Link
+            to={cohort.seats.length === 1 ? `/together/c/${cohort.seats[0]!.id}` : '/together'}
+            className="waka-corner waka-corner-word"
+            data-door="together"
+            {...(together.hasUnread ? { 'data-unread': '' } : {})}
+            {...(settingsUp ? { inert: '' } : {})}
+          >
+            <span className="waka-corner-word-label">
+              {cohort.seats.length === 1 ? (cohort.seats[0]!.name || say('togetherDoor')) : say('togetherDoor')}
+            </span>
+            {together.hasUnread ? <span className="waka-door-dot" role="img" aria-label={say('togetherNewListLabel')} /> : null}
+          </Link>
+        ) : undefined}
         /* NO ACTIONS MENU (2026-11-08). Founder: "i hate this. better
            position these 4 actions in current experience." Search is the
            field at the top of Inspirations; past chats are the chat page's

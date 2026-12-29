@@ -93,6 +93,9 @@ it('sends a beat after typing stops, marks the line under the caret, lights only
 
 it('with nothing typed, a press still keeps one: the time', async () => {
   await open();
+  /* "Save this moment" reveals once the field is touched, without layout shift. */
+  expect(host.querySelector('[data-act="mark"]')).toBeNull();
+  await act(async () => { field().focus(); });
   await press('mark');
   expect(server.text).toBe('');
   expect(server.marks).toEqual([[0, 0]]);

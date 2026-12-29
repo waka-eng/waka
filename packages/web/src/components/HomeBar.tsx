@@ -62,9 +62,9 @@ export function HomeBar(props: {
   locale: SupportedLocale;
   /** Absent on a wall nobody may write to (an agent's): the pill is not drawn. */
   save?: {
-    /** Opens the notepad with the caret ready. The words are this door and
-        never a field (2026-12-27). */
-    onWrite: () => void;
+    /** Opens the notepad with the caret ready. Omitted on a live talk page
+        where words go into the talk's note and the bar holds photo + mic. */
+    onWrite?: () => void;
     onPhotos: (files: File[]) => void;
     onSay: () => void;
     /** False when this browser can neither transcribe nor record. */
@@ -176,9 +176,11 @@ export function HomeBar(props: {
             {props.beckon?.to === 'save' ? <span key={props.beckon.n} className="waka-home-bar-beckon" aria-hidden="true" /> : null}
             {/* A BUTTON, NEVER A FIELD (founder, 2026-12-27): the press opens
                 the notepad; nothing is typed here and the pill does not grow. */}
-            <button type="button" className="waka-home-bar-door waka-home-bar-field" aria-label={say('worldBarKeepThought')} onClick={save.onWrite}>
-              <span>{say('worldBarThoughtPrompt')}</span>
-            </button>
+            {save.onWrite ? (
+              <button type="button" className="waka-home-bar-door waka-home-bar-field" aria-label={say('worldBarKeepThought')} onClick={save.onWrite}>
+                <span>{say('worldBarThoughtPrompt')}</span>
+              </button>
+            ) : null}
             {/* THE PICKER OPENS INSIDE THE PRESS: a file input may only be
                 clicked from a person's own gesture. */}
             <button type="button" className={`waka-home-bar-door waka-home-bar-glyph${save.photoLit ? ' waka-home-bar-glyph--lit' : ''}`} aria-label={say('worldBarKeepScreenshot')} title={say('worldBarKeepScreenshot')} disabled={save.photoDisabled} onClick={() => photos.current?.click()}>

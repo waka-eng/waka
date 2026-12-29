@@ -82,7 +82,6 @@ export const PEBBLES = [
   ".waka-settings-edit",
   ".waka-settings-foot-word",
   ".onb-quiet",
-  ".waka-together-pill",
   ".waka-bl-mode-btn",
   ".waka-bl-save-btn",
   ".waka-bl-open-btn",

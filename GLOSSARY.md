@@ -77,12 +77,12 @@ Korean word for a cohort.
 
 ## Broadcast list vocabulary approved 2026-12-29 (goal `broadcast-lists`)
 
-Shared lists published by an admin for everyone or by an organizer for a cohort, plus the multi-cohort `Together / 함께` space.
+Cohort-scoped shared lists published by an organizer or a WAKA admin, plus the multi-cohort `Together / 함께` door and per-subject program pages.
 
 | Concept | Data or API name | UI (en / ko) | Plain line | Status |
 | --- | --- | --- | --- | --- |
-| The outward shared space on Home | `/together` (multi-cohort + global lists) | Together / 함께 | lists and cohorts outside your solo space | in progress |
-| A curated list of quotes or links published to everyone or a cohort | `broadcast_lists`, `/api/lists`, `/api/admin/lists`, `/api/groups/:groupId/lists` | Shared list / 공유 모음 · WAKA | a list of lines or links you can save into your own WAKA (`목록` names the List reading view) | in progress |
+| The program door on Home | `/together/c/:groupId` (1 program) or `/together` (2+ programs) | Program name (1) · Together / 함께 (2+) | opens your program directly, or lists your programs when in more than one | in progress |
+| A curated list of quotes or links published to a cohort | `broadcast_lists`, `/api/lists`, `/api/admin/cohorts`, `/api/groups/:groupId/lists` | Shared list / 공유 모음 | a list of lines or links you can save into your own WAKA (`목록` names the List reading view) | in progress |
 | One quote or link inside a published list | `broadcast_items` | Item / 항목 | one quote or link you can save privately | in progress |
 | A person's private save created from a list item | `broadcast_item_saves`, `inspirations.arrived_via = 'list'` | Saved / 저장했어요 · Add a line / 한마디 적기 | saved privately to your own WAKA | in progress |
 | Whether a person has opened a list or dismissed its Home cue | `broadcast_list_reads` | (warm light dot; no label) | clears the light dot once opened | in progress |

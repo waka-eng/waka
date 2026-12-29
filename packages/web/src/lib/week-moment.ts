@@ -31,7 +31,11 @@ export function nextMoment(moments: readonly ApiCohortMoment[], current: string 
   return ring[(at + 1) % ring.length] ?? null;
 }
 
-/** The talks already begun, the latest first; none before the first. */
-export function talksBegun(moments: readonly ApiCohortMoment[], now: number): ApiCohortMoment[] {
-  return moments.filter((moment) => Date.parse(moment.startsAt) <= now).sort((a, b) => Date.parse(b.startsAt) - Date.parse(a.startsAt));
+/** Strict start-to-end check for what is live on stage right now (no afterglow). */
+export function momentNow(moments: readonly ApiCohortMoment[], now: number): ApiCohortMoment | null {
+  for (const moment of moments) {
+    const starts = Date.parse(moment.startsAt), ends = Date.parse(moment.endsAt);
+    if (starts <= now && now < ends) return moment;
+  }
+  return null;
 }

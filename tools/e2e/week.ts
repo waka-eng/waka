@@ -128,6 +128,7 @@ async function main() {
     step("1. open during the talk and be typing in its note");
     const opened = Date.now();
     await page.goto(`${baseUrl}/week`);
+    await page.locator("[data-now-talk]").click();
     const note = page.locator("[data-note] textarea");
     await note.click();
     await page.keyboard.type("첫");

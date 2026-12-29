@@ -1,9 +1,8 @@
 /**
- * Home's `Together / 함께` door state and dismissible new-list cue
- * (goal `broadcast-lists`).
+ * Home's program door state and dismissible new-list cue (goal `broadcast-lists`).
  *
- * - Persists whether the door should appear immediately on first paint so it
- *   does not pop in late for members or people with published global lists.
+ * - Shown ONLY when the person belongs to at least one program (`cohortCount > 0`),
+ *   so solo users never see cohort chrome and never fire `/api/lists`.
  * - Refetches on mount and when the page becomes visible again (throttled) so
  *   a list published while WAKA stays open lights the warm dot cleanly.
  * - Picks at most ONE dismissible cue when Home opens (never mid-visit);
@@ -12,7 +11,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { dismissListCue, fetchReadableLists, type ApiReaderBroadcastListSummary } from "./api/lists";
-import { rememberTogetherDoor, togetherDoorSeen } from "./broadcast-lists";
 import type { ProfileStorageScope } from "./profile-storage";
 
 const VISIBILITY_REFRESH_MS = 5_000;
@@ -54,26 +52,21 @@ export interface TogetherDoorState {
 export function useTogetherDoor(
   scope: ProfileStorageScope | null,
   cohortCount: number,
-  cohortAsked: boolean,
 ): TogetherDoorState {
   const scopeKey = scope ? `${scope.accountId}:${scope.profileId}` : "";
-  const [cachedDoor, setCachedDoor] = useState<boolean>(() => togetherDoorSeen(scope));
   const [lists, setLists] = useState<ApiReaderBroadcastListSummary[]>([]);
   const [settled, setSettled] = useState(false);
-  const [failed, setFailed] = useState(false);
   const [cueList, setCueList] = useState<ApiReaderBroadcastListSummary | null>(null);
   const cueChosenForScope = useRef<string>("");
   const lastFetchedAt = useRef<number>(0);
 
   useEffect(() => {
-    setCachedDoor(togetherDoorSeen(scope));
     setLists([]);
     setSettled(false);
-    setFailed(false);
     setCueList(null);
     cueChosenForScope.current = "";
     lastFetchedAt.current = 0;
-    if (!scope) {
+    if (!scope || cohortCount <= 0) {
       setSettled(true);
       return;
     }
@@ -84,7 +77,6 @@ export function useTogetherDoor(
         .then((rows) => {
           if (!alive) return;
           setLists(rows);
-          setFailed(false);
           setSettled(true);
           if (cueChosenForScope.current !== scopeKey) {
             cueChosenForScope.current = scopeKey;
@@ -94,7 +86,6 @@ export function useTogetherDoor(
         })
         .catch(() => {
           if (!alive) return;
-          setFailed(true);
           setSettled(true);
           cueChosenForScope.current = scopeKey;
         });
@@ -112,18 +103,10 @@ export function useTogetherDoor(
       alive = false;
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [scopeKey, scope?.accountId, scope?.profileId]);
+  }, [scopeKey, scope?.accountId, scope?.profileId, cohortCount]);
 
-  const hasPublishedLists = lists.length > 0;
-  const showDoor = cohortCount > 0 || hasPublishedLists || (cachedDoor && (!settled || failed));
+  const showDoor = cohortCount > 0;
   const hasUnread = lists.some((row) => row.isNew);
-
-  useEffect(() => {
-    if (!scope || !settled || failed || !cohortAsked) return;
-    const confirmed = cohortCount > 0 || hasPublishedLists;
-    rememberTogetherDoor(scope, confirmed);
-    setCachedDoor(confirmed);
-  }, [scope, settled, failed, cohortAsked, cohortCount, hasPublishedLists]);
 
   const dismissCue = useCallback(() => {
     const target = cueList;

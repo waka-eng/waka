@@ -1,9 +1,10 @@
 /**
- * `/api/lists` — reader doors for published shared lists (everyone + seated cohorts).
+ * `/api/lists` — reader doors for published cohort shared lists.
  *
  * Mounted behind `requireAuth` then `humanSessionsOnly`, with `Cache-Control:
- * private, no-store`. Global lists remain available even when `WAKA_COHORTS` is off.
- * Draft, taken-down, or unseated cohort lists always return 404.
+ * private, no-store`. Only published lists for cohorts the caller sits in are
+ * served when `WAKA_COHORTS=1`; draft, taken-down, global, or unseated cohort
+ * lists always return 404.
  */
 import { Hono, type MiddlewareHandler } from 'hono';
 import { z } from 'zod';

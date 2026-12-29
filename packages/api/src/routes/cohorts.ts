@@ -473,7 +473,7 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     if (!available()) return c.json(NOT_AVAILABLE, 404);
     const membership = await organizer(c);
     if (!membership) return c.json(NOT_FOUND, 404);
-    return c.json({ lists: await listAuthoredLists(getDatabase(), { audience: 'cohort', groupId: membership.groupId }) });
+    return c.json({ lists: await listAuthoredLists(getDatabase(), { groupId: membership.groupId }) });
   });
 
   routes.post('/:groupId/lists', async (c) => {
@@ -483,7 +483,7 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     const body = await readBody(c, createBroadcastListSchema);
     if (!body) return c.json({ error: 'Invalid list' }, 400);
     const created = await createBroadcastList(getDatabase(), {
-      target: { audience: 'cohort', groupId: membership.groupId },
+      target: { groupId: membership.groupId },
       authorProfileId: me(c),
       title: body.title,
       intro: body.intro ?? null,
@@ -503,7 +503,7 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     const body = await readBody(c, updateBroadcastListSchema);
     if (!body) return c.json({ error: 'Invalid list update' }, 400);
     const updated = await updateBroadcastList(getDatabase(), {
-      target: { audience: 'cohort', groupId: membership.groupId },
+      target: { groupId: membership.groupId },
       listId: listId.data,
       expectedRevision: body.expectedRevision,
       title: body.title,
@@ -529,7 +529,7 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     const body = await readBody(c, revisionActionSchema);
     if (!body) return c.json({ error: 'Invalid publish request' }, 400);
     const result = await publishBroadcastList(getDatabase(), {
-      target: { audience: 'cohort', groupId: membership.groupId },
+      target: { groupId: membership.groupId },
       listId: listId.data,
       expectedRevision: body.expectedRevision,
     });
@@ -549,7 +549,7 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     const body = await readBody(c, revisionActionSchema);
     if (!body) return c.json({ error: 'Invalid take-down request' }, 400);
     const result = await archiveBroadcastList(getDatabase(), {
-      target: { audience: 'cohort', groupId: membership.groupId },
+      target: { groupId: membership.groupId },
       listId: listId.data,
       expectedRevision: body.expectedRevision,
     });

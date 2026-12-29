@@ -1,7 +1,7 @@
 /**
- * End-to-end DB contract tests for broadcast lists, admin/cohort authoring,
- * `fromList` saves, revisions, heldBack counts, replaceMoments, and affinity
- * exclusion (goal `broadcast-lists`, Phase 2).
+ * End-to-end DB contract tests for cohort-only broadcast lists, `/api/admin/cohorts`
+ * authoring across any cohort, `fromList` saves, revisions, heldBack counts (excluding
+ * authors and owners), replaceMoments, and affinity exclusion (goal `broadcast-lists`).
  */
 import { Hono, type MiddlewareHandler } from 'hono';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -12,7 +12,7 @@ import { readCohortAffinity } from '../lib/cohort-affinity.js';
 import { COHORT_NOTICE_VERSION } from '../lib/cohort-notice.js';
 import type { AuthEnv } from '../lib/middleware.js';
 import type { AuthenticatedSession } from '../lib/session.js';
-import { createAdminListRoutes } from './admin-lists.js';
+import { createAdminCohortRoutes } from './admin-cohorts.js';
 import { createCohortPlacementRoutes, createCohortRoutes } from './cohorts.js';
 import { createInspirationsRoutes } from './inspirations.js';
 import { createListRoutes } from './lists.js';
@@ -90,7 +90,15 @@ function appFor(person: Person | null): Hono<AuthEnv> {
   const dbDep = () => t.db as never;
   const app = new Hono<AuthEnv>();
   app.route('/api/lists', createListRoutes({ getDatabase: dbDep, authMiddleware: auth, cohortsOn: () => cohortsOn }));
-  app.route('/api/admin/lists', createAdminListRoutes({ getDatabase: dbDep, authMiddleware: auth, hubAvailable: () => hubOn }));
+  app.route(
+    '/api/admin/cohorts',
+    createAdminCohortRoutes({
+      getDatabase: dbDep,
+      authMiddleware: auth,
+      hubAvailable: () => hubOn,
+      cohortsOn: () => cohortsOn,
+    }),
+  );
   app.route('/api/groups', createCohortRoutes({
     getDatabase: dbDep,
     authMiddleware: auth,
@@ -109,9 +117,9 @@ const json = (body: unknown, extraHeaders: Record<string, string> = {}) => ({
 });
 const put = (body: unknown) => ({ ...json(body), method: 'PUT' });
 
-async function setupCohort() {
-  const org = await seedPerson('Org', { email: ORGANIZER_EMAIL, verified: true, accountCreatedAt: new Date(Date.now() - 60_000) });
-  const created = await appFor(org).request('/api/groups', json({ name: 'SNUTI 2027', timezone: 'Asia/Seoul' }));
+async function setupCohort(name = 'SNUTI 2027', existingOrg?: Person) {
+  const org = existingOrg ?? await seedPerson('Org', { email: ORGANIZER_EMAIL, verified: true, accountCreatedAt: new Date(Date.now() - 60_000) });
+  const created = await appFor(org).request('/api/groups', json({ name, timezone: 'Asia/Seoul' }));
   expect(created.status).toBe(201);
   const { cohort } = await created.json() as { cohort: { id: string; joinCode: string } };
   const sched = await appFor(org).request(`/api/groups/${cohort.id}/moments`, put({
@@ -130,95 +138,129 @@ async function joinMember(name: string, joinCode: string, joinedEarlierMs = 30_0
   return member;
 }
 
-describe('broadcast lists authorization & tenancy', () => {
-  it('enforces 401 before hub gate, 404 when hub off, 403 for non-admin/unverified/agent/key/guest', async () => {
+describe('broadcast lists authorization, cohort-only reading & /api/admin/cohorts', () => {
+  it('enforces 401 before gates, 404 when hub or cohorts off, 403 for non-admin/unverified/agent/key/guest', async () => {
     hubOn = false;
-    expect((await appFor(null).request('/api/admin/lists')).status).toBe(401);
+    expect((await appFor(null).request('/api/admin/cohorts')).status).toBe(401);
     expect((await appFor(null).request('/api/lists')).status).toBe(401);
 
     const admin = await seedPerson('Admin', { email: ADMIN_EMAIL, verified: true });
-    expect((await appFor(admin).request('/api/admin/lists')).status).toBe(404);
+    expect((await appFor(admin).request('/api/admin/cohorts')).status).toBe(404);
 
     hubOn = true;
+    cohortsOn = false;
+    expect((await appFor(admin).request('/api/admin/cohorts')).status).toBe(404);
+    cohortsOn = true;
+
     const unverifiedAdmin = await seedPerson('Unverified', { email: 'unverified@example.test', verified: false });
-    expect((await appFor(unverifiedAdmin).request('/api/admin/lists')).status).toBe(403);
+    expect((await appFor(unverifiedAdmin).request('/api/admin/cohorts')).status).toBe(403);
 
     const regular = await seedPerson('Regular', { verified: true });
-    expect((await appFor(regular).request('/api/admin/lists')).status).toBe(403);
+    expect((await appFor(regular).request('/api/admin/cohorts')).status).toBe(403);
 
     const agent = await seedPerson('Agent', { email: 'agent@example.test', verified: true, type: 'agent' });
-    expect((await appFor(agent).request('/api/admin/lists')).status).toBe(403);
+    expect((await appFor(agent).request('/api/admin/cohorts')).status).toBe(403);
     expect((await appFor(agent).request('/api/lists')).status).toBe(403);
 
     const keyUser = await seedPerson('KeyUser', { email: 'key@example.test', verified: true, keyScoped: true });
-    expect((await appFor(keyUser).request('/api/admin/lists')).status).toBe(403);
+    expect((await appFor(keyUser).request('/api/admin/cohorts')).status).toBe(403);
     expect((await appFor(keyUser).request('/api/lists')).status).toBe(403);
 
     const guest = await seedPerson('Guest', { guest: true });
     expect((await appFor(guest).request('/api/lists')).status).toBe(403);
 
-    expect((await appFor(admin).request('/api/admin/lists')).status).toBe(200);
+    expect((await appFor(admin).request('/api/admin/cohorts')).status).toBe(200);
   });
 
-  it('serves global lists even when WAKA_COHORTS is off, hides drafts/archived/unseated cohort lists with 404, and strips author id', async () => {
-    const admin = await seedPerson('Admin', { email: ADMIN_EMAIL, verified: true, accountCreatedAt: new Date(Date.now() - 60_000) });
-    const reader = await seedPerson('Reader', { accountCreatedAt: new Date(Date.now() - 60_000) });
-    const { org, groupId, joinCode, momentId } = await setupCohort();
-    const outsider = await seedPerson('Outsider', { accountCreatedAt: new Date(Date.now() - 60_000) });
+  it('lets an unseated admin list cohorts (zero PII), publish to any cohort, rejects wrong cohort/room/pod, and hides global everyone rows with 404', async () => {
+    const admin = await seedPerson('Admin', { email: ADMIN_EMAIL, verified: true });
+    const { org, groupId, joinCode, momentId } = await setupCohort('SNUTI 2027');
+    const other = await setupCohort('Founders Winter', org);
+    const outsider = await seedPerson('Outsider');
     const member = await joinMember('Member', joinCode);
 
-    // Global draft -> invisible to reader (404)
-    const gCreate = await appFor(admin).request('/api/admin/lists', json({
-      title: 'Global Sparks',
-      items: [{ kind: 'text', body: 'Small sharp tools win.' }],
-    }));
-    expect(gCreate.status).toBe(201);
-    const { list: gDraft } = await gCreate.json() as { list: { id: string; revision: number } };
-    expect((await appFor(reader).request(`/api/lists/${gDraft.id}`)).status).toBe(404);
+    // Seed a non-cohort group and pod to prove admin cannot target them
+    const [nonCohortGroup] = await t.sql`
+      INSERT INTO groups (name, join_code, created_by_profile_id, kind)
+      VALUES ('Private Space', 'PRIV1234', ${org.profileId}, 'room')
+      RETURNING id`;
+    const [pod] = await t.sql`
+      INSERT INTO groups (name, join_code, created_by_profile_id, kind)
+      VALUES ('Pod 1', 'POD12345', ${org.profileId}, 'pod')
+      RETURNING id`;
 
-    // Publish global list
-    const gPub = await appFor(admin).request(`/api/admin/lists/${gDraft.id}/publish`, json({ expectedRevision: gDraft.revision }));
-    expect(gPub.status).toBe(200);
+    // Seed a legacy global ('everyone') row directly via SQL — must stay completely unreachable
+    const [globalRow] = await t.sql`
+      INSERT INTO broadcast_lists (audience, group_id, created_by_profile_id, title, status, published_at)
+      VALUES ('everyone', NULL, ${admin.profileId}, 'Legacy Global', 'published', now())
+      RETURNING id`;
+    const globalId = globalRow!.id as string;
+    expect((await appFor(member).request(`/api/lists/${globalId}`)).status).toBe(404);
+    expect((await appFor(member).request(`/api/lists/${globalId}/opened`, { method: 'PUT' })).status).toBe(404);
+    expect((await appFor(member).request(`/api/lists/${globalId}/cue-dismissed`, { method: 'PUT' })).status).toBe(404);
 
-    // Cohort draft + publish
-    const cCreate = await appFor(org).request(`/api/groups/${groupId}/lists`, json({
-      title: 'OpenAI Takeaways',
+    // Admin lists cohorts: sees both cohorts, NEVER room/pod, NEVER any profileId/email/name/joinCode
+    const listCohortsRes = await appFor(admin).request('/api/admin/cohorts');
+    expect(listCohortsRes.status).toBe(200);
+    const listCohortsText = await listCohortsRes.text();
+    expect(listCohortsText).not.toContain(org.profileId);
+    expect(listCohortsText).not.toContain(member.profileId);
+    expect(listCohortsText).not.toContain(joinCode);
+    expect(listCohortsText).not.toContain('Private Space');
+    expect(listCohortsText).not.toContain('Pod 1');
+    const { cohorts } = JSON.parse(listCohortsText) as {
+      cohorts: Array<{ id: string; name: string; people: number; seated: boolean; talks: Array<{ id: string }> }>;
+    };
+    expect(cohorts).toHaveLength(2);
+    const snuti = cohorts.find((c) => c.id === groupId)!;
+    expect(snuti.people).toBe(1); // excludes owner
+    expect(snuti.seated).toBe(false); // admin is not in the cohort
+    expect(snuti.talks).toHaveLength(1);
+
+    // Non-cohort group and pod return 404 under /api/admin/cohorts/:groupId/lists
+    expect((await appFor(admin).request(`/api/admin/cohorts/${nonCohortGroup!.id}/lists`)).status).toBe(404);
+    expect((await appFor(admin).request(`/api/admin/cohorts/${pod!.id}/lists`)).status).toBe(404);
+
+    // Unseated admin creates & publishes a list into SNUTI 2027
+    const aCreate = await appFor(admin).request(`/api/admin/cohorts/${groupId}/lists`, json({
+      title: 'Admin Picks',
       groupMomentId: momentId,
       items: [{ kind: 'text', body: 'Ship in 48 hours.' }],
     }));
-    expect(cCreate.status).toBe(201);
-    const { list: cDraft } = await cCreate.json() as { list: { id: string; revision: number } };
-    expect((await appFor(member).request(`/api/lists/${cDraft.id}`)).status).toBe(404);
-    const cPub = await appFor(org).request(`/api/groups/${groupId}/lists/${cDraft.id}/publish`, json({ expectedRevision: cDraft.revision }));
-    expect(cPub.status).toBe(200);
+    expect(aCreate.status).toBe(201);
+    const { list: aDraft } = await aCreate.json() as { list: { id: string; revision: number } };
+    expect((await appFor(member).request(`/api/lists/${aDraft.id}`)).status).toBe(404);
 
-    // Outsider cannot read cohort list
-    expect((await appFor(outsider).request(`/api/lists/${cDraft.id}`)).status).toBe(404);
-    // Member reads both global and cohort, and no author id is leaked
+    // Trying to publish or update under the WRONG cohort returns 404
+    expect((await appFor(admin).request(`/api/admin/cohorts/${other.groupId}/lists/${aDraft.id}/publish`, json({ expectedRevision: aDraft.revision }))).status).toBe(404);
+
+    const aPub = await appFor(admin).request(`/api/admin/cohorts/${groupId}/lists/${aDraft.id}/publish`, json({ expectedRevision: aDraft.revision }));
+    expect(aPub.status).toBe(200);
+
+    // Organizer of SNUTI 2027 also sees the admin-published list in /api/groups/:groupId/lists
+    const orgConsoleLists = await (await appFor(org).request(`/api/groups/${groupId}/lists`)).json() as { lists: Array<{ id: string }> };
+    expect(orgConsoleLists.lists.map((l) => l.id)).toEqual([aDraft.id]);
+
+    // Outsider cannot read it; member reads ONLY the cohort list (not the legacy global row)
+    expect((await appFor(outsider).request(`/api/lists/${aDraft.id}`)).status).toBe(404);
     const memRes = await appFor(member).request('/api/lists');
     const memBody = await memRes.json() as { lists: Array<{ id: string; isNew: boolean; cueEligible: boolean }> };
-    expect(memBody.lists.map((l) => l.id).sort()).toEqual([cDraft.id, gDraft.id].sort());
+    expect(memBody.lists.map((l) => l.id)).toEqual([aDraft.id]);
     expect(JSON.stringify(memBody)).not.toContain(admin.profileId);
-    expect(JSON.stringify(memBody)).not.toContain(org.profileId);
-    expect(memBody.lists.every((l) => l.isNew && l.cueEligible)).toBe(true);
+    expect(memBody.lists[0]!.isNew).toBe(true);
+    expect(memBody.lists[0]!.cueEligible).toBe(true);
 
-    // New user created AFTER publish does NOT see older list as new
-    const newcomer = await seedPerson('Newcomer', { accountCreatedAt: new Date(Date.now() + 60_000) });
-    const newRes = await appFor(newcomer).request('/api/lists');
-    const newBody = await newRes.json() as { lists: Array<{ id: string; isNew: boolean; cueEligible: boolean }> };
-    expect(newBody.lists).toHaveLength(1);
-    expect(newBody.lists[0]!.isNew).toBe(false);
-    expect(newBody.lists[0]!.cueEligible).toBe(false);
-
-    // Turning cohorts off keeps global list readable and hides cohort list
+    // Turning cohorts off returns empty list & 404 for everything
     cohortsOn = false;
-    expect((await appFor(member).request(`/api/lists/${gDraft.id}`)).status).toBe(200);
-    expect((await appFor(member).request(`/api/lists/${cDraft.id}`)).status).toBe(404);
+    const offLists = await (await appFor(member).request('/api/lists')).json() as { lists: unknown[] };
+    expect(offLists.lists).toEqual([]);
+    expect((await appFor(member).request(`/api/lists/${aDraft.id}`)).status).toBe(404);
   });
 });
 
-describe('broadcast lists authoring, revisions, heldBack counts, and replaceMoments', () => {
-  it('enforces revision conflicts, stable item ids, soft-remove after publish, empty publish refusal, heldBack floor, and replaceMoments', async () => {
+describe('broadcast lists authoring, revisions, heldBack counts (excluding owners), and replaceMoments', () => {
+  it('enforces revision conflicts, stable item ids, soft-remove after publish, empty publish refusal, owner-excluded heldBack floor, Put back, and replaceMoments', async () => {
+    const admin = await seedPerson('Admin', { email: ADMIN_EMAIL, verified: true });
     const { org, groupId, joinCode, momentId } = await setupCohort();
 
     // Empty draft refuses publish
@@ -278,21 +320,37 @@ describe('broadcast lists authoring, revisions, heldBack counts, and replaceMome
     const [listAfterMomentDrop] = await t.sql`SELECT audience, group_id, group_moment_id FROM broadcast_lists WHERE id = ${empty.id}`;
     expect(listAfterMomentDrop).toEqual({ audience: 'cohort', group_id: groupId, group_moment_id: null });
 
-    // heldBack floor: author opening does not count; 4 members -> null; 5th member -> 5
-    await appFor(org).request(`/api/lists/${empty.id}/opened`, { method: 'PUT' });
-    const members: Person[] = [];
+    // Admin creates & publishes a second list to prove program owner opening it is excluded from counts too!
+    const admRes = await appFor(admin).request(`/api/admin/cohorts/${groupId}/lists`, json({
+      title: 'Admin List',
+      items: [{ kind: 'text', body: 'Keep going.' }],
+    }));
+    const { list: admDraft } = await admRes.json() as { list: { id: string; revision: number } };
+    await appFor(admin).request(`/api/admin/cohorts/${groupId}/lists/${admDraft.id}/publish`, json({ expectedRevision: admDraft.revision }));
+
+    // Program owner opens the admin-authored list -> openers stays 0 (owner excluded)
+    await appFor(org).request(`/api/lists/${admDraft.id}/opened`, { method: 'PUT' });
+    const adm0 = await (await appFor(admin).request(`/api/admin/cohorts/${groupId}/lists`)).json() as {
+      lists: Array<{ id: string; counts: { openers: number | null } }>;
+    };
+    expect(adm0.lists.find((l) => l.id === admDraft.id)!.counts.openers).toBe(0);
+
+    // 4 members open -> heldBack null; 5th member -> 5 (even though owner also opened!)
     for (let i = 0; i < 4; i += 1) {
       const m = await joinMember(`M${i}`, joinCode);
-      members.push(m);
-      expect((await appFor(m).request(`/api/lists/${empty.id}/opened`, { method: 'PUT' })).status).toBe(204);
+      expect((await appFor(m).request(`/api/lists/${admDraft.id}/opened`, { method: 'PUT' })).status).toBe(204);
     }
-    const c4 = await (await appFor(org).request(`/api/groups/${groupId}/lists`)).json() as { lists: Array<{ counts: { openers: number | null } }> };
-    expect(c4.lists[0]!.counts.openers).toBeNull();
+    const adm4 = await (await appFor(admin).request(`/api/admin/cohorts/${groupId}/lists`)).json() as {
+      lists: Array<{ id: string; counts: { openers: number | null } }>;
+    };
+    expect(adm4.lists.find((l) => l.id === admDraft.id)!.counts.openers).toBeNull();
 
     const m5 = await joinMember('M5', joinCode);
-    await appFor(m5).request(`/api/lists/${empty.id}/opened`, { method: 'PUT' });
-    const c5 = await (await appFor(org).request(`/api/groups/${groupId}/lists`)).json() as { lists: Array<{ counts: { openers: number | null } }> };
-    expect(c5.lists[0]!.counts.openers).toBe(5);
+    await appFor(m5).request(`/api/lists/${admDraft.id}/opened`, { method: 'PUT' });
+    const adm5 = await (await appFor(admin).request(`/api/admin/cohorts/${groupId}/lists`)).json() as {
+      lists: Array<{ id: string; counts: { openers: number | null } }>;
+    };
+    expect(adm5.lists.find((l) => l.id === admDraft.id)!.counts.openers).toBe(5);
 
     // Archive -> 404 for readers, 409 on further edits; Put back (publish from archived) restores it cleanly
     const arch = await appFor(org).request(`/api/groups/${groupId}/lists/${empty.id}/archive`, json({ expectedRevision: l2.revision }));
@@ -371,14 +429,15 @@ describe('broadcast lists authoring, revisions, heldBack counts, and replaceMome
 describe('fromList saving, replay, edit-then-save, delete-then-resave, lost access, and affinity exclusion', () => {
   it('handles full save lifecycle deterministically and excludes list-to-list pairs from affinity', async () => {
     const admin = await seedPerson('Admin', { email: ADMIN_EMAIL, verified: true });
-    const user = await seedPerson('Reader', { accountCreatedAt: new Date(Date.now() - 60_000) });
+    const { groupId, joinCode } = await setupCohort();
+    const user = await joinMember('Reader', joinCode);
 
-    const created = await appFor(admin).request('/api/admin/lists', json({
+    const created = await appFor(admin).request(`/api/admin/cohorts/${groupId}/lists`, json({
       title: 'Foundations',
       items: [{ kind: 'text', body: 'Original quote.' }],
     }));
     const { list: draft } = await created.json() as { list: { id: string; revision: number; items: Array<{ id: string; revision: number }> } };
-    const pub = await appFor(admin).request(`/api/admin/lists/${draft.id}/publish`, json({ expectedRevision: draft.revision }));
+    const pub = await appFor(admin).request(`/api/admin/cohorts/${groupId}/lists/${draft.id}/publish`, json({ expectedRevision: draft.revision }));
     const { list: live } = await pub.json() as { list: { revision: number; items: Array<{ id: string; revision: number }> } };
     const item = live.items[0]!;
 
@@ -409,7 +468,7 @@ describe('fromList saving, replay, edit-then-save, delete-then-resave, lost acce
     expect(saveLink1).toEqual({ times: 1, inspiration_id: body1.inspiration.id });
 
     // Admin edits the item -> user's existing inspiration is untouched!
-    const edited = await appFor(admin).request(`/api/admin/lists/${draft.id}`, put({
+    const edited = await appFor(admin).request(`/api/admin/cohorts/${groupId}/lists/${draft.id}`, put({
       expectedRevision: live.revision,
       title: 'Foundations',
       items: [{ id: item.id, kind: 'text', body: 'Edited quote.' }],
@@ -439,8 +498,8 @@ describe('fromList saving, replay, edit-then-save, delete-then-resave, lost acce
     expect(saveLink2).toEqual({ times: 2, inspiration_id: body2.inspiration.id, item_revision: 2 });
 
     // Archive list (lost access) -> offline save still succeeds with 201, without linking
-    await appFor(admin).request(`/api/admin/lists/${draft.id}/archive`, json({ expectedRevision: live2.revision }));
-    const user2 = await seedPerson('OfflineReader');
+    await appFor(admin).request(`/api/admin/cohorts/${groupId}/lists/${draft.id}/archive`, json({ expectedRevision: live2.revision }));
+    const user2 = await joinMember('OfflineReader', joinCode);
     const keyLost = listSaveRequestId(item.id, 2, 1);
     const lostRes = await appFor(user2).request('/api/inspirations', json(
       { text: 'Edited quote.', fromList: { itemId: item.id, revision: 2, times: 1 } },
@@ -451,7 +510,6 @@ describe('fromList saving, replay, edit-then-save, delete-then-resave, lost acce
     expect(linkLost).toHaveLength(0);
 
     // Person-to-person affinity excludes pairs where BOTH saves are arrived_via='list'
-    const { groupId, joinCode } = await setupCohort();
     const sA = await joinMember('Alpha', joinCode);
     const sB = await joinMember('Beta', joinCode);
     const sC = await joinMember('Gamma', joinCode);

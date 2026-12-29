@@ -39,7 +39,7 @@ import { smallerAnswers } from './lib/smaller-answers.js';
 import { recordOperationalFault } from './lib/operational-fault.js';
 
 import { adminBackgroundJobsRoutes } from "./routes/admin-background-jobs.js";
-import { createAdminListRoutes } from "./routes/admin-lists.js";
+import { createAdminCohortRoutes } from "./routes/admin-cohorts.js";
 import { createListRoutes } from "./routes/lists.js";
 import { attachmentsRoutes } from "./routes/attachments.js";
 import { authRoutes } from "./routes/auth.js";
@@ -157,7 +157,7 @@ app.route("/api/public/profiles", publicProfileRoutes);
 // gate, requireAuth, and admin allowlist, so the namespace stays hidden by
 // default while still returning 401 for anonymous callers when enabled.
 app.route("/api/admin/background-jobs", adminBackgroundJobsRoutes);
-app.route("/api/admin/lists", createAdminListRoutes());
+app.route("/api/admin/cohorts", createAdminCohortRoutes());
 app.route("/api/lists", createListRoutes());
 
 // Cohorts (goal the-week-comes-home): behind WAKA_COHORTS. The per-save door

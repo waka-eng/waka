@@ -4560,6 +4560,20 @@ one other thing held, a thought about another inspiration, may not open home: th
 the founder ended ("the first one should always say top of mind"), and it was said the day it was
 written. **Look next** at a person's third day, if a second reading were written sooner.
 
+**2026-12-29, Law 5 & Law 1 — one page, one subject for programs (no tabs still stands).**
+Founder: *"there are too many things going on right now. there is something where i can save
+moments, shared lists, people, and it's not easy to comprehend."*
+REPLACES the single-scroll cohort page (opening straight on a live talk with `MomentNote`,
+WAKA's `WeekSaid` bubble, shared lists, pods, people, leave, and Home's full `New | photo | mic`
+bar stacked together). **No tabs still stands.** Instead, each subject owns one quiet page and
+the program page (`/together/c/:id`) is a short list of doors (`Now` live talk card, `Your week`
+when ready, `Shared lists`, `Talks`, and `People` in the top right) with `<` alone at the foot.
+With one program, Home's corner shows the program's name directly; with two or more, `Together / 함께`
+opens a plain list of programs. During a live talk, words go into `MomentNote` (hiding
+"Save this moment" until touched) and the bottom bar holds only photo and mic; every other
+program page holds `<` alone. Global WAKA lists are removed from the product for now; `/admin`
+picks any cohort and publishes cohort-scoped lists one program at a time.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
