@@ -31,12 +31,14 @@ const say = (key: Parameters<typeof t>[1]) => t('ko-KR', key);
 let root: Root, host: HTMLDivElement, stored: ApiConversation, way: 'ok' | 'offline' | 'lost' | 'broken' | 'refuses' | 'crowded' | 'full', online: boolean, shown: DocumentVisibilityState;
 const written: string[] = [];
 
-const answer = (made: { id: string; content: string }) => {
+let moved: true | null = null;
+const answer = (made: { id: string; content: string; revision?: number }) => {
   if (way === 'offline') throw new ApiError({ status: 0, message: 'network unreachable' });
   if (way === 'broken') throw new ApiError({ status: 500, message: 'HTTP 500' });
   if (way === 'crowded') throw new ApiError({ status: 429, code: 'chat_rate_limited', message: 'Too many chat requests.' });
   if (way === 'full') throw new ApiError({ status: 429, code: 'conversation_full', message: 'This conversation is full.' });
   if (way === 'refuses') throw new ApiError({ status: 409, message: 'New messages arrived.' });
+  if (moved !== null && !stored.messages.some(message => message.id === made.id) && made.revision !== stored.revision) throw new ApiError({ status: 409, code: 'conversation_moved', message: 'New messages arrived.' });
   if (!stored.messages.some(message => message.id === made.id)) {
     written.push(made.id);
     stored = { ...stored, revision: stored.revision + 1, messages: [...stored.messages, { id: made.id, content: made.content, role: 'user', profileId: scope.profileId, conversationId: stored.id, position: stored.revision + 1, createdAt: '2026-12-28T01:00:00Z' }] };
@@ -47,7 +49,7 @@ const answer = (made: { id: string; content: string }) => {
 beforeEach(() => {
   vi.resetAllMocks(); vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); localStorage.clear(); sessionStorage.clear(); written.length = 0;
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  way = 'ok'; online = true; shown = 'visible';
+  moved = null; way = 'ok'; online = true; shown = 'visible';
   vi.spyOn(navigator, 'onLine', 'get').mockImplementation(() => online);
   vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => shown);
   stored = { id, profileId: scope.profileId, revision: 0, createdAt: '2026-12-28T00:00:00Z', updatedAt: '2026-12-28T00:00:00Z', messages: [] };
@@ -187,4 +189,14 @@ it('a chat that is full is not asked again and again', async () => {
   await mount(); way = 'full';
   await write('한 줄 더'); await send(); await tick(400_000);
   expect(vi.mocked(saveConversationMessage).mock.calls).toHaveLength(1);
+});
+
+it('the same chat went on on another device: it is read, and the message goes into it, once (2026-12-29)', async () => {
+  await mount(); moved = true;
+  stored = { ...stored, revision: 2, messages: [{ id: 'other-1', content: '다른 폰에서', role: 'user' as const }, { id: 'other-2', content: '네', role: 'assistant' as const }].map((message, n) => ({ ...message, profileId: scope.profileId, conversationId: id, position: n + 1, createdAt: '2026-12-28T00:00:00Z' })) };
+  await write('이 폰에서'); await send(); await tick(0);
+  expect(written).toHaveLength(1); expect(new Set(sentIds()).size).toBe(1);
+  expect(vi.mocked(saveConversationMessage).mock.calls.map(call => call[2].revision)).toEqual([0, 2]);
+  expect(host.querySelector('.chat-sending')).toBeNull();
+  expect(host.textContent).toContain('다른 폰에서');
 });

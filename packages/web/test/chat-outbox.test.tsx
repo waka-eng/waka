@@ -74,3 +74,11 @@ it('a chat deleted on another device takes its unsent words with it, so the chat
   vi.mocked(fetchConversation).mockImplementation(async()=>{throw new ApiError({status:404,message:'no such chat'});});
   await show(id);await show(false);expect(leftUnsent(scope,undefined,undefined,true)).toBeNull();
 });
+it('closed with a message waiting while the chat went on elsewhere: it goes into the chat as it is now, once (2026-12-29)',async()=>{
+  await show(id);online=false;await write('늦게 가는 말');await press();await show(false);
+  const {id:_same,...rest}=await vi.mocked(fetchConversation).getMockImplementation()!('p',id).catch(()=>({id})) as {id:string};void _same;
+  vi.mocked(fetchConversation).mockImplementation(async()=>({...rest,id,revision:7}) as never);
+  const keep=vi.mocked(saveConversationMessage).getMockImplementation()!;
+  vi.mocked(saveConversationMessage).mockImplementation(async(...call)=>{if(call[2].revision!==7)throw new ApiError({status:409,code:'conversation_moved',message:'New messages arrived.'});return keep(...call);});
+  await back();expect([...kept.values()]).toEqual(['늦게 가는 말']);expect(drafts()).toEqual([]);
+});

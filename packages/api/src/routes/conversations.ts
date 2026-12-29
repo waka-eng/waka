@@ -413,7 +413,7 @@ export function createConversationRoutes(deps:{getDatabase?:typeof getDb;authMid
         timing.observe({requestId:null,revision:current.revision,admission:'replay'});
         return windowedConversation(await readConversation(tx,profileId,id),window,input.data.id);
       }
-      if(current.revision!==input.data.revision)throw new ConversationError('New messages arrived. Check the conversation before sending.',409);
+      if(current.revision!==input.data.revision)throw new ConversationError('New messages arrived. Check the conversation before sending.',409,'conversation_moved');
       if(current.revision>=(input.data.requestReply&&conversationRepliesEnabled()?CONVERSATION_LIMITS.messages-1:CONVERSATION_LIMITS.messages))throw new ConversationError('This conversation is full. Start another one.',429,'conversation_full');
       if(input.data.correctsMessageId){
         const [corrected]=await tx.select({id:conversationMessages.id}).from(conversationMessages).where(and(eq(conversationMessages.profileId,profileId),eq(conversationMessages.conversationId,id),eq(conversationMessages.id,input.data.correctsMessageId),eq(conversationMessages.role,'assistant')));

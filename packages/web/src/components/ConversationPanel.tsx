@@ -734,6 +734,16 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
         setError(null);setAttachNote('worldAttachGone');
         return;
       }
+      /* THE CHAT WENT ON ELSEWHERE (2026-12-29): the same account said
+         something in it on another device, so this send named an older chat
+         and nothing was written. It was then refused at every press. Read, and
+         sent into the chat as it is now. */
+      if(id&&reason instanceof ApiError&&reason.code==='conversation_moved'){
+        const fresh=await run(signal=>fetchConversation(scope.profileId,id,signal)).catch(()=>null);
+        if(!mine(owner))return;
+        if(fresh&&fresh.revision>intent.revision&&draftRef.current?.id===intent.id){observe(fresh);if(draftRef.current?.pending)resend.current.owed=true;}
+        setError(say('worldConversationNotConfirmed'));setWaits('server');return;
+      }
       /* NOT CONFIRMED, NOT "NOT SENT": the request may have reached the server
          before the connection dropped, so only the server can say. Retry (and
          the send control, now "Retry this message") sends the same message

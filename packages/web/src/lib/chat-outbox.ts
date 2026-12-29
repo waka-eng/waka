@@ -11,7 +11,7 @@
  * happened to it. One answered with a refusal is left for its chat to explain.
  */
 import {ApiError} from './api';
-import {createConversation,saveConversationMessage} from './api/conversations';
+import {createConversation,fetchConversation,saveConversationMessage} from './api/conversations';
 import {noteChatOn} from './chat-subjects';
 import {clearConversationDraft,pendingConversationDrafts,type PendingConversationDraft} from './conversation-drafts';
 import {clearDraftLineage} from './draft-lineage';
@@ -32,7 +32,16 @@ export const chatMessagesWaiting=(scope:ProfileStorageScope):number=>waiting(sco
 
 async function send(scope:ProfileStorageScope,{journal,value}:PendingConversationDraft,signal:AbortSignal):Promise<void>{
   const said={id:value.id,content:value.content,requestReply:true,...(value.attachments?.length?{attachmentIds:value.attachments.map(item=>item.id)}:{})};
-  if(!journal.startsWith('new:')){await saveConversationMessage(scope.profileId,journal,{...said,revision:value.revision},signal);return;}
+  if(!journal.startsWith('new:')){
+    try{await saveConversationMessage(scope.profileId,journal,{...said,revision:value.revision},signal);}
+    catch(reason){
+      /* The chat went on on another device: it is sent into the chat as it is now. */
+      if(!(reason instanceof ApiError)||reason.code!=='conversation_moved')throw reason;
+      const {revision}=await fetchConversation(scope.profileId,journal,signal);
+      await saveConversationMessage(scope.profileId,journal,{...said,revision},signal);
+    }
+    return;
+  }
   const opening=value.opening??undefined,source=opening?.kind==='source'&&!opening.hunch?opening.source:null,principle=/^new:([0-9a-f-]{36})$/i.exec(journal)?.[1];
   await createConversation(scope.profileId,value.conversationId!,signal,principle,said,undefined,source?.kind==='inspiration'?source.id:undefined,opening);
   /* A line is found by its words, which the server knows it by. */
@@ -45,7 +54,7 @@ export async function flushChatMessages(scope:ProfileStorageScope,signal:AbortSi
     if(held.has(keyOf(scope,row.journal)))continue;
     try{await send(scope,row,signal);clearConversationDraft(row);clearDraftLineage(scope,row.key);}
     catch(reason){
-      if(signal.aborted||!(reason instanceof ApiError)||reason.status===0||reason.status===401||reason.status===408||reason.status===429||reason.status>=500)return;
+      if(signal.aborted||!(reason instanceof ApiError)||reason.status===0||reason.status===401||reason.status===408||reason.status===429&&reason.code!=='conversation_full'||reason.status>=500)return;
       refused.add(row.value.id);
     }
   }
