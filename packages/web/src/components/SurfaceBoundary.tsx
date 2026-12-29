@@ -92,6 +92,9 @@ export interface SurfaceBoundaryProps {
   children: ReactNode;
   /** Names the screen in the console line, so a report says which one died. */
   surface: string;
+  /** The way back to what is still standing behind this (`LatePiece`). Without
+      it the way out is a clean home, asked of the server. */
+  onLeave?: () => void;
 }
 
 interface SurfaceBoundaryState {
@@ -232,8 +235,8 @@ export class SurfaceBoundary extends Component<SurfaceBoundaryProps, SurfaceBoun
             the reload again under a second name. `/?open=…` or `/#…` is NOT
             home: the query may be what breaks the page, and a clean `/`
             drops it. */}
-        {window.location.pathname !== "/" || window.location.search !== "" || window.location.hash !== "" ? (
-          <SurfaceHeader locale={locale} className="login-head" back={{ kind: "close", onBack: this.goHome }} />
+        {this.props.onLeave || window.location.pathname !== "/" || window.location.search !== "" || window.location.hash !== "" ? (
+          <SurfaceHeader locale={locale} className="login-head" back={{ kind: "close", onBack: this.props.onLeave ?? this.goHome }} />
         ) : null}
         <section className="login-card" aria-labelledby="surface-error-title">
           <h1 id="surface-error-title" className="login-title">

@@ -1,0 +1,95 @@
+// @vitest-environment jsdom
+/** A PAGE OF HOME WHOSE FILE COMES LATER (2026-12-29, `LatePiece`,
+ * `home-pieces`). In hand, it is drawn in the press's own render. On its way,
+ * the press still opens something. Never came, it is `SurfaceBoundary`'s to
+ * answer for, never a blank and never the browser's own error page.
+ *
+ * WHAT THIS MOCKS, AND WHY (gate G6): nothing. No module is replaced. The file is a stand-in
+ * promise the test keeps or breaks; `window.location` carries a spy `reload`,
+ * and `navigator.onLine` is set, because jsdom has no network to lose. */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { act, type JSX } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { latePiece } from '../src/components/LatePiece';
+
+type Page = (props: { word: string; onBack: () => void }) => JSX.Element;
+const Real: Page = ({ word, onBack }) => <section><h1>{word}</h1><button onClick={onBack}>out</button></section>;
+const GONE = new TypeError('Failed to fetch dynamically imported module: https://waka.example/assets/SavesOverlay-old.js');
+const trueLocation = window.location;
+let host: HTMLDivElement, root: Root, reload: ReturnType<typeof vi.fn>, back: ReturnType<typeof vi.fn>, keep: (page: Page) => void, lose: (reason: unknown) => void;
+const load = vi.fn(() => new Promise<Page>((yes, no) => { keep = yes; lose = no; }));
+const piece = () => latePiece(load, { name: 'the list', leave: (p) => p.onBack });
+const online = (is: boolean) => vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(is);
+beforeEach(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  sessionStorage.clear(); load.mockClear(); reload = vi.fn(); back = vi.fn();
+  Object.defineProperty(window, 'location', { configurable: true, writable: true, value: { ...trueLocation, pathname: '/', search: '', hash: '', reload } });
+  vi.spyOn(console, 'error').mockImplementation(() => undefined); vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  host = document.body.appendChild(document.createElement('div')); root = createRoot(host);
+});
+afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks(); Object.defineProperty(window, 'location', { configurable: true, writable: true, value: trueLocation }); });
+
+it('once here, it is drawn in the same render as the press, with nothing before it', async () => {
+  const List = piece(); const coming = List.bring(); keep(Real); await coming;
+  const seen: string[] = []; const watch = new MutationObserver(() => seen.push(host.innerHTML)); watch.observe(host, { childList: true, subtree: true });
+  act(() => root.render(<List word="here" onBack={back} />)); // no waiting: a synchronous act
+  expect(host.innerHTML).toBe('<section><h1>here</h1><button>out</button></section>');
+  await act(async () => undefined); watch.disconnect();
+  expect(seen.every((html) => !html.includes('chat-thinking-dots'))).toBe(true); expect(load).toHaveBeenCalledTimes(1);
+});
+it('pressed before it came, the press opens the page: the lights, and its own way out', async () => {
+  const List = piece(); act(() => root.render(<List word="here" onBack={back} />));
+  expect(host.querySelector('.waka-page .chat-thinking-dots')?.getAttribute('role')).toBe('status');
+  act(() => host.querySelector<HTMLButtonElement>('button')!.click()); expect(back).toHaveBeenCalledTimes(1);
+  await act(async () => keep(Real)); expect(host.querySelector('h1')?.textContent).toBe('here'); expect(host.querySelector('.chat-thinking-dots')).toBeNull();
+  expect(load).toHaveBeenCalledTimes(1);
+});
+it('a deploy took its file away: the page is reloaded once, as any page is', async () => {
+  const List = piece(); online(true); act(() => root.render(<List word="here" onBack={back} />));
+  await act(async () => lose(GONE)); expect(reload).toHaveBeenCalledTimes(1);
+});
+it('brought quietly and gone, nothing happens until it is pressed', async () => {
+  const List = piece(); online(true); const quiet = List.bring(); lose(GONE); await expect(quiet).rejects.toBe(GONE);
+  expect(reload).not.toHaveBeenCalled();
+  act(() => root.render(<List word="here" onBack={back} />)); expect(load).toHaveBeenCalledTimes(2); // asked again
+  await act(async () => keep(Real)); expect(host.querySelector('h1')).not.toBeNull();
+});
+it('with no network it says so and stays, its way out is home as it stands, and the network’s return brings it', async () => {
+  const List = piece(); online(false); act(() => root.render(<List word="here" onBack={back} />));
+  await act(async () => lose(GONE));
+  expect(reload).not.toHaveBeenCalled(); expect(host.querySelector('[role="alert"]')?.textContent).toBeTruthy();
+  act(() => host.querySelector<HTMLButtonElement>('.waka-late button')!.click()); expect(back).toHaveBeenCalledTimes(1);
+  online(true); await act(async () => window.dispatchEvent(new Event('online'))); expect(reload).toHaveBeenCalledTimes(1);
+});
+
+const read = (file: string) => readFileSync(resolve(__dirname, '../src', file), 'utf8');
+it('no page home opens is part of the file home is', () => {
+  const pieces = read('components/home-pieces.ts'), names = [...pieces.matchAll(/export const (\w+) = latePiece\(\(\) => import\('\.\/(\w+)'\)/g)].map((m) => m[1]!);
+  expect(names).toEqual(expect.arrayContaining(['InspirationComposer', 'ConversationPanel', 'SavesOverlay', 'LinePage', 'PrinciplesOverlay', 'ConversationsOverlay', 'SettingsPanel', 'ShareSheet', 'PairShare', 'PrincipleShare', 'InspirationAttachments']));
+  /* every one is brought after home stands, not only when pressed */
+  const brought = /const PIECES = \[([^\]]+)\]/.exec(pieces)![1]!.split(',').map((name) => name.trim());
+  expect([...brought].sort()).toEqual([...names].sort());
+  /* whatever home's own files import for good, none is a page: a type is no code */
+  const seen = new Set<string>(), queue = ['pages/Home.tsx'];
+  while (queue.length) {
+    const file = queue.pop()!; if (seen.has(file)) continue; seen.add(file);
+    for (const [, , from] of read(file).matchAll(/^(?:import|export)\s+(?!type\b)([^;]*?)from\s+['"](\.[^'"]+)['"]/gm)) {
+      const base = new URL(from!, `file:///${file}`).pathname.slice(1);
+      const found = [base, `${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`].find((one) => { try { read(one); return true; } catch { return false; } });
+      if (found && /\.tsx?$/.test(found)) queue.push(found);
+    }
+  }
+  expect(seen.size).toBeGreaterThan(100);
+  expect(names.filter((name) => seen.has(`components/${name}.tsx`))).toEqual([]);
+});
+it('one lost with the network is asked for when it is back; one a deploy took is not asked for over and over', async () => {
+  const { bringAll } = await import('../src/components/home-pieces');
+  const List = piece(), here = latePiece(async () => Real, { name: 'another' });
+  online(false); let all = bringAll([here, List]); lose(GONE); await all;
+  await act(async () => window.dispatchEvent(new Event('online'))); expect(load).toHaveBeenCalledTimes(2);
+  online(true); await act(async () => lose(GONE));
+  await act(async () => window.dispatchEvent(new Event('online'))); expect(load).toHaveBeenCalledTimes(2);
+  all = bringAll([List]); keep(Real); await all; expect(load).toHaveBeenCalledTimes(3);
+});

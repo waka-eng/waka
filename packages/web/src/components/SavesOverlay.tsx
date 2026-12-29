@@ -70,7 +70,8 @@ import { canKeep, type KeepReadiness } from "../lib/keep-ready";
 import { recentPress } from "../lib/press-origin";
 import { byTime } from "../lib/archive-days";
 import { useMediaQuery } from "../lib/use-media-query";
-import { ShareSheet, inspirationShareTarget, type ShareTarget } from "./ShareSheet";
+import { ShareSheet } from "./ShareSheet";
+import { inspirationShareTarget, type ShareTarget } from "../lib/share-target";
 /* THE SAME DOOR THE WORLD USES. `loadInspirations` is the archive's own
    reader — it pages, it carries the total the server reports, and it holds
    the invariant that a total is never smaller than what arrived. Reaching

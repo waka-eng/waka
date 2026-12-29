@@ -15,7 +15,7 @@ import { momentAt } from '../lib/week-moment';
 import { PRINCIPLE_OVER_MAX, heldPrinciples, principleQuestion, principleVisitDone, principleVisitOpened, principleVisitVersion, subscribePrincipleVisit } from '../lib/principle-question';
 import { textLang } from '../lib/text-lang';
 import { firstPhoto, leadPicture, onlyAttachments } from '../components/SavedPhoto';
-import { LinePage, type LineContent } from '../components/LinePage';
+import type { LineContent } from '../components/LinePage';
 import { asksOrOffers, guessAsks } from '../lib/line-asks';
 import { askBeyond } from '../lib/same-thought';
 import { useNetworkGone } from '../lib/use-network-gone';
@@ -124,18 +124,18 @@ import { useSettingsWrites } from '../lib/use-settings-writes';
 import { DraftProblem, draftProblem, forkDraftAndClear } from '../lib/draft-problem';
 import { supportedRecordingType, useAudioRecording } from '../lib/use-audio-recording';
 import { ArchiveRecorderFallback, useArchiveClips } from '../lib/archive-recorder';
-import { InspirationComposer, type ReadWords } from '../components/InspirationComposer';
+import type { ReadWords } from '../components/InspirationComposer';
+import { ConversationPanel, ConversationsOverlay, InspirationAttachments, InspirationComposer, LinePage, PairShare, PrincipleShare, PrinciplesOverlay, SavesOverlay, ShareSheet, fetchLatePieces, fetchLatePiecesWhenQuiet } from '../components/home-pieces';
 import { attachmentLabel } from '../lib/attachment-label';
 import { Menu } from '../components/Menu';
 import { usePageMenu } from '../lib/page-menu';
 import { HomeActionIcon } from '../components/HomeActionIcon';
 import { HomeBar } from '../components/HomeBar';
 import { ReadingChanges } from '../components/ReadingChanges';
-import { PrincipleShare } from '../components/PrincipleShare';
 import { SHARED_KEY, SHARED_MAX_AGE_MS, sharedText, type SharedPayload } from '../components/ShareArrival';
 import { SharedPictures, takeSharedOffer } from '../components/SharedPictures';
 import { dropSharedPictures } from '../lib/shared-pictures';
-import { ShareSheet, inspirationShareTarget, type ShareTarget } from '../components/ShareSheet';
+import { inspirationShareTarget, type ShareTarget } from '../lib/share-target';
 import { type CreatureSpot } from '../components/CrossingCompanion';
 import { carryFromSave, carryToSave, raiseSheet } from '../lib/carry';
 import { DUR, prefersStillness } from '../lib/motion';
@@ -143,7 +143,6 @@ import { BreathWords } from '../components/BreathWords';
 import { toolName } from '../lib/tool-name';
 import { ReviewEvidence } from '../components/ReviewEvidence';
 import type { ApiSignalReviewEvidence } from '../lib/api/signals';
-import { InspirationAttachments } from '../components/InspirationAttachments';
 import { loadInspirationDraft, type InspirationDraftMedia } from '../lib/inspiration-draft-store';
 import { answerSaveReaction, correctSaveReaction, fetchUnsaidReaction, markLinkOpened, markReactionSaid, type CloseSave } from '../lib/api';
 import { IntroductionBubble, IntroductionChat, IntroductionPreview, IntroductionScene, introOnHome } from '../components/IntroductionVisit';
@@ -171,7 +170,6 @@ import { useEditing } from "../space/editing";
 import { deriveAgentChrome } from "../space-kinds/agent";
 import { bakePalette, FILM_CSS_PX, type Palette } from "../canvas/palette";
 import type { DrawnFrom } from '../components/ThoughtDrawing';
-import { SavesOverlay } from "../components/SavesOverlay";
 import { inspectAttachmentFile, FileRefused } from "../lib/api/file-accept";
 import { deleteAccount } from "../lib/api/auth";
 import { canKeep, KEEP_FILE_LIMIT, whyNotKept, type KeepReadiness } from "../lib/keep-ready";
@@ -180,9 +178,8 @@ import { useImageWords } from "../lib/use-image-words";
 import { bubbleStayMs, comesToMind, momentSays, momentShown, savedMoment, wroteThen } from "../lib/kept-bubble";
 import { keptKey, useKeptLines, type KeptKey } from "../lib/kept-lines";
 import { PairToFind } from "../components/PairToFind";
-import { PairShare } from "../components/PairShare";
 import { usePairToFind } from "../lib/pair-to-find";
-import { PrinciplesOverlay, PrinciplesAsterisk } from "../components/PrinciplesOverlay";
+import { PrinciplesAsterisk } from "../components/PrinciplesAsterisk";
 import { useOpenClaimsLink } from "../lib/open-claims-link";
 import { InspirationReviewCard } from "../components/InspirationReviewCard";
 import { listInspirationReviews } from "../lib/api";
@@ -190,8 +187,6 @@ import type { InspirationRelevance } from "../lib/api/inspiration-relevance";
 import { ClaimSlip } from "../components/ClaimSlip";
 import { HarvestReasons } from "../components/HarvestReasons";
 import { AgentPick } from "../components/AgentPick";
-import { ConversationsOverlay } from "../components/ConversationsOverlay";
-import { ConversationPanel } from "../components/ConversationPanel";
 
 import type { ApiConversation } from "../lib/api/conversations";
 import { useMeasured } from "../canvas/measured";
@@ -353,13 +348,13 @@ const NONE_REFUSED: readonly string[] = [];
 const LIT_MS = 1400;
 /** A connection that stalls answers neither way: a correction not answered for
     by then did not go, and its words come back (review, 2026-12-28). */
-/** How long the creature waits for a line that has not answered, before it comes on its own. */
-const LINE_FIRST_MS = 400;
 const CORRECTION_SEND_MS = 30_000;
 function orStalled<T>(sent: Promise<T>): Promise<T> {
   let timer = 0;
   return Promise.race([sent, new Promise<never>((_, no) => { timer = window.setTimeout(() => no(new Error('stalled')), CORRECTION_SEND_MS); })]).finally(() => window.clearTimeout(timer));
 }
+/** How long the creature waits for a line that has not answered, before it comes on its own. */
+const LINE_FIRST_MS = 400;
 /** How long home's first line waits for the read that may take its place (see `firstLineHeld`). */
 const FIRST_LINE_WAIT_MS = 3000;
 /** How long a tapped bubble stays before the creature goes back to what is on your mind. */
@@ -646,6 +641,8 @@ interface PanelData {
    have been a guard for no hook on a class with no wearer. */
 const KEEP_PROV = [".jar-prov-room", ".jar-panel"] as const;
 
+/* An address that opens a page over home needs that page as soon as it needs home. */
+if (typeof window !== 'undefined' && (window.location.pathname !== '/' || window.location.search !== '')) void fetchLatePieces();
 
 export default function HomePage(): JSX.Element {
   /* No gate. This is home now — it is what a signed-in person lands on, in
@@ -760,6 +757,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     const frame = requestAnimationFrame(() => finishHomeTiming());
     return () => cancelAnimationFrame(frame);
   }, [phase, finishHomeTiming]);
+  /* Home stands: everything it can open is brought now, before anyone presses. */
+  useEffect(() => (phase === 'loading' ? undefined : fetchLatePiecesWhenQuiet()), [phase]);
 
   /**
    * NOTHING BEHIND THIS WORLD BUT THE FIXTURE — see offlineHome().
@@ -3967,6 +3966,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      are gone: the three captions a room's dial wore — what happened at the
      stop you parked on, and what happened today — read out of the door
      ledger `groupHistoryEvents` built. A date on your own wall is a date. */
+  /* ------------- palette: resolve vars once, re-raster sprites ------------- */
   /* THE WORDS COME BEFORE THE LIGHT THEY ARE SAID IN (2026-12-29). This ran as
      the page mounted, under the loading screen, and on a slow phone the line
      the person came for waited behind every bake. So nothing is baked until
@@ -3998,12 +3998,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
     else frame = requestAnimationFrame(() => { frame = requestAnimationFrame(bake); });
     return () => { cancelAnimationFrame(frame); clearTimeout(later); };
   }, [phase, readingLoadPhase]);
-  /* ------------- palette: resolve vars once, re-raster sprites ------------- */
   useEffect(() => {
     /* the film is laid on the DOM layer here — never per frame */
     let laid: string | null = null;
-      const root = measured.root.current;
     const layFilm = (grainUrl: string | null) => {
+      const root = measured.root.current;
       const grainEl = measured.grain.current;
       if (grainEl && grainUrl && grainUrl !== laid) {
         laid = grainUrl;
