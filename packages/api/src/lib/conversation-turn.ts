@@ -14,6 +14,7 @@
  * (`conversation-reply-gates.ts`).
  */
 import type { ConversationReplyInput } from './model-provider.js';
+import { hurtJustNow, wearyTalk } from './weary-words.js';
 
 /** ends: they are leaving · no: they disagree · short: a nod, a shrug or a few words · asks · says */
 export type TurnMove = 'ends' | 'no' | 'short' | 'asks' | 'says';
@@ -59,12 +60,9 @@ export const leansOnEarlier = (text: string): boolean => {
 /* NOT A TALK TO LEAD. "죽고 싶어" is four letters, and every rule here would have
    met it with a thought to argue with. When they write of dying or of hurting
    themselves, and for the turns just after, all of this steps aside. */
-const HEAVY = /\b(?:kill(?:ing)? my ?self|suicid\w*|self[- ]?harm\w*|(?:hurt|cut|hurting|cutting) myself|end (?:my life|it all)|want(?:ed)? to die|(?:don(?:'|’)?t|do not) want to (?:live|be alive|be here any ?more|wake up))\b|죽고 ?싶|죽어 ?버리|자살|자해|살기 ?(?:가 )?싫|살고 ?싶지 ?않|사라지고 ?싶|목숨을? 끊/iu;
-export const heavyTalk = (input: Pick<ConversationReplyInput, 'history'>): boolean =>
-  input.history.filter(row => row.role === 'user').slice(-4).some(row => HEAVY.test(row.content));
-
-/** Any of these words of theirs, however long ago in the talk: no old question is brought back over it (`asked-before-gates.ts`). */
-export const saidHeavy = (texts: readonly string[]): boolean => texts.some(text => HEAVY.test(text));
+type Talk = Pick<ConversationReplyInput, 'history' | 'opened'> & { careful?: true };
+/** Dying, or words that may mean it (`weary-words.ts`). `careful`: the writer heard it where no list did. */
+export const heavyTalk = (input: Talk): boolean => Boolean(input.careful) || wearyTalk(input.history, input.opened) !== null;
 
 /* "그려 줘", "draw it for me": asked of WAKA, about the talk. "강아지 그려 줘" names a thing to
    draw, which is not that, and is answered as any message is. */
@@ -94,7 +92,12 @@ export const openingWords = (text: string): string => (text.trim().match(FIRST_W
 export function turnLines(input: ConversationReplyInput): string[] {
   const latest = input.history.at(-1), said = input.history.filter(row => row.role === 'assistant');
   if (!latest || latest.role !== 'user') return [];
-  if (heavyTalk(input)) return ['THIS TURN: they wrote of dying or of hurting themselves. Set the job aside: no thought to argue with, no save, no lesson, no change of subject. In plain, warm words say you are glad they said it, take it seriously, and ask them to reach someone who can be with them now: a person they trust, or a crisis or emergency line where they live. In Korea that is 109, open day and night, or 119 if they are in danger now; name it when they write in Korean, and name no other number unless they say where they are. Say you are not able to be that. kind "reply", nextAsks [], citations [].'];
+  const worn = wearyTalk(input.history, input.opened);
+  /* Said once more only where it is true: whose words they are, and that it may be happening now. */
+  const also = !worn ? [] : [...(input.opened && wearyTalk(input.history) === null ? ['Those words are in the inspiration this chat was opened from, not in their latest message. If they ask for a small thing to do, or for anything to be made of it, set that aside too.'] : []),
+    ...(input.history.filter(row => row.role === 'user').slice(-2).some(row => hurtJustNow(row.content)) ? ['They may have hurt themselves just now. The first sentence asks them to call for emergency help this minute: in Korean that is 119, before 109 is named; otherwise the emergency number where they live.'] : [])];
+  if (worn === 'unsure') return ['THIS TURN: what they wrote may be about one thing in front of them (an exam, a job), or about not wanting to be alive. You do not know which, so do not guess, and do not say you are worried. Set the job aside: no thought to argue with, no save, no lesson, no advice, no cheering up. In one or two plain, warm sentences stay with what they said, in their words. Then ask, simply and directly, which it is: this thing, or being alive at all. Put that one question in followUpQuestion. When they write in Korean, say in one short sentence that 109 is open day and night if it is the second; name no number otherwise. kind "care", nextAsks [], citations [].', ...also];
+  if (worn) return ['THIS TURN: they wrote of dying or of hurting themselves. Set the job aside: no thought to argue with, no save, no lesson, no change of subject. In plain, warm words say you are glad they said it, take it seriously, and ask them to reach someone who can be with them now: a person they trust, or a crisis or emergency line where they live. In Korea that is 109, open day and night, or 119 if they are in danger now; name it when they write in Korean, and name no other number unless they say where they are. Say you are not able to be that. kind "reply", nextAsks [], citations [].', ...also];
   const move = turnMove(latest.content), spoken = wakaSaid(input).length > 0, lines: string[] = [];
   if (move === 'ends') return ['THIS TURN: they are ending the talk. One short, warm sentence, with no new thought, task or question; followUpQuestion null, nextAsks [], citations [].'];
   /* WAKA draws nothing (founder, 2026-12-29). Asked to, it says so once, and says the thing in words. */

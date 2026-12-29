@@ -232,6 +232,8 @@ const SECTIONS = {
   /* What they reported, in their words. The copy holds the other's words, so it is not theirs to take. */
   peopleReports: quiet(some(t.peopleReports, { fields: { reason: t.peopleReports.reason, words: t.peopleReports.words, reportedAt: t.peopleReports.createdAt, dealtAt: t.peopleReports.dealtAt },
     where: mine(t.peopleReports.reporterId), by: [t.peopleReports.createdAt, t.peopleReports.id] })),
+  /** That they may not use people and chats any more, and since when. */
+  peopleStopped: quiet(some(t.peopleStopped, { fields: { stoppedAt: t.peopleStopped.createdAt }, where: mine(t.peopleStopped.profileId), by: [t.peopleStopped.createdAt, t.peopleStopped.profileId] })),
   peopleDevices: quiet(some(t.peopleDevices, { fields: { platform: t.peopleDevices.platform, lastSeenAt: t.peopleDevices.lastSeenAt }, where: mine(t.peopleDevices.profileId), by: [t.peopleDevices.lastSeenAt, t.peopleDevices.installationId] })),
   /* The ledger of reads by someone else ("what has to be true", 4): every day a
      cohort door answered other people with this one in the answer: the cohort,

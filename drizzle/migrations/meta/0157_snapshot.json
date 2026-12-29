@@ -1,6 +1,6 @@
 {
   "id": "8305b6ce-7788-437e-865a-1dc84b5d23b9",
-  "prevId": "0e1d1c05-325a-486e-ba8f-93334fe33767",
+  "prevId": "1a80c2d3-c5a1-48fa-a7c4-8261f1f2b0cd",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -13270,9 +13270,27 @@
           "primaryKey": false,
           "notNull": false
         },
+        "chat_id": {
+          "name": "chat_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "dealt_at": {
           "name": "dealt_at",
           "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "act": {
+          "name": "act",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "dealt_by": {
+          "name": "dealt_by",
+          "type": "uuid",
           "primaryKey": false,
           "notNull": false
         },
@@ -13328,6 +13346,32 @@
           ],
           "onDelete": "set null",
           "onUpdate": "no action"
+        },
+        "people_reports_chat_id_people_chats_id_fk": {
+          "name": "people_reports_chat_id_people_chats_id_fk",
+          "tableFrom": "people_reports",
+          "tableTo": "people_chats",
+          "columnsFrom": [
+            "chat_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "people_reports_dealt_by_profiles_id_fk": {
+          "name": "people_reports_dealt_by_profiles_id_fk",
+          "tableFrom": "people_reports",
+          "tableTo": "profiles",
+          "columnsFrom": [
+            "dealt_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -13337,8 +13381,52 @@
         "people_reports_shape": {
           "name": "people_reports_shape",
           "value": "\"people_reports\".\"reason\" IN ('unkind', 'pushing', 'minor', 'scam', 'other') AND (\"people_reports\".\"words\" IS NULL OR char_length(\"people_reports\".\"words\") BETWEEN 1 AND 500) AND (\"people_reports\".\"dealt_at\" IS NULL OR \"people_reports\".\"copy\" IS NULL)"
+        },
+        "people_reports_acts": {
+          "name": "people_reports_acts",
+          "value": "(\"people_reports\".\"dealt_at\" IS NULL) = (\"people_reports\".\"act\" IS NULL) AND (\"people_reports\".\"act\" IS NULL OR \"people_reports\".\"act\" IN ('nothing', 'ended', 'stopped')) AND (\"people_reports\".\"dealt_by\" IS NULL OR \"people_reports\".\"act\" IS NOT NULL)"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.people_stopped": {
+      "name": "people_stopped",
+      "schema": "",
+      "columns": {
+        "profile_id": {
+          "name": "profile_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "people_stopped_profile_id_profiles_id_fk": {
+          "name": "people_stopped_profile_id_profiles_id_fk",
+          "tableFrom": "people_stopped",
+          "tableTo": "profiles",
+          "columnsFrom": [
+            "profile_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.people_tellings": {

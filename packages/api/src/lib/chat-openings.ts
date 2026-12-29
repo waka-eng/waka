@@ -40,6 +40,7 @@ import { PRINCIPLE_MIN_SIGNALS } from './principle-generation.js';
 import { principleProposed } from './principle-proposal.js';
 import { listedConversation } from './conversation-stands.js';
 import { together } from './together.js';
+import { weary } from './weary-words.js';
 
 type Db = ReturnType<typeof getDb>;
 type Reader = Pick<Db, 'select' | 'execute'>;
@@ -122,7 +123,8 @@ export async function readyAnswerFor(standing: StandingOpening | undefined, hist
   const latest = said.at(-1)!.content.trim(), row = standing.answers.rows.find(row => row.ask === latest);
   if (!row || said.filter(turn => turn.content.trim() === latest).length > 1) return null;
   const saves = await current(standing.answers.grounds.map(ground => ({ kind: 'inspiration' as const, ...ground })));
-  if (!saves.length || saves.some(source => !source)) return null;
+  /* Nothing written ahead is said over words like these (`weary-words.ts`). */
+  if (!saves.length || saves.some(source => !source || weary(source.text))) return null;
   const save = (id: string) => saves.find(source => source!.id === id);
   const references = row.citations.map(({ inspirationId, quote }) => { const source = save(inspirationId), at = source?.text.indexOf(quote) ?? -1;
     return source && at >= 0 ? { kind: source.kind, id: source.id, hash: source.hash, quoteStart: at, quoteLength: quote.length } : null; }).filter(row => row !== null);

@@ -63,6 +63,13 @@ const ORGANIZER_ROUTES: Record<string, Kind> = {
   'POST /:groupId/pod-proposals/:proposalId/decision': 'named',
 };
 
+/**
+ * Files that speak of an organizer only to say one gets nothing, each read by hand, with the check that stands
+ * before every route in it. `admin-people-reports.ts` DOES show words two people wrote each other, copied when one
+ * of them reported the other: to the named readers alone, never to somebody for being an organizer.
+ */
+const READ_AND_REFUSED: Record<string, string> = { 'admin-people-reports.ts': 'mayReadReports' };
+
 function organizerRoutes(source: string): string[] {
   const starts = [...source.matchAll(/routes\.(get|put|post|delete|patch)\('([^']+)'/g)];
   return starts.flatMap((match, index) => {
@@ -82,7 +89,17 @@ describe('what an organizer can read', () => {
   it('no other route file serves an organizer', () => {
     const others = readdirSync(DIR).filter((file) => file.endsWith('.ts') && !file.includes('.test.') && file !== 'cohorts.ts')
       .filter((file) => /organizer/i.test(readFileSync(join(DIR, file), 'utf8')));
-    expect(others).toEqual([]);
+    expect(others).toEqual(Object.keys(READ_AND_REFUSED));
+  });
+
+  it('a file listed as refusing organizers has none in its code, and asks its own check before any route', () => {
+    for (const [file, check] of Object.entries(READ_AND_REFUSED)) {
+      const code = readFileSync(join(DIR, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+      expect(code, file).not.toMatch(/organizer/i);
+      const asked = code.search(new RegExp(`routes\\.use\\("\\*", async[\\s\\S]*?!${check}\\([^)]*\\)\\) return c\\.notFound\\(\\)`)), served = code.search(/routes\.(get|put|post|delete|patch)\(/);
+      expect(asked, file).toBeGreaterThan(-1);
+      expect(served, file).toBeGreaterThan(asked);
+    }
   });
 
   it('only the two held exceptions name a student, and both are still awaiting the ruling', () => {

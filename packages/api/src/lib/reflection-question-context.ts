@@ -1,3 +1,4 @@
+import { wearyAmong } from './weary-words.js';
 import { and, desc, eq, isNotNull, asc } from 'drizzle-orm';
 import { attachments, inspirations, profiles, reflections } from '../db/index.js';
 import { getDb } from './db.js';
@@ -18,6 +19,8 @@ export async function loadReflectionQuestionContext(db: Pick<ReturnType<typeof g
       .from(attachments).where(and(eq(attachments.inspirationId,inspirationId),eq(attachments.profileId,profileId))).orderBy(asc(attachments.id)),
   ]);
   if (!parent[0] || !profile[0]) return null;
+  /* Nothing clever is asked of words like these (`weary-words.ts`). */
+  if (wearyAmong([parent[0].text, ...recent.map(row => row.answer), ...media.map(row => row.type === 'audio' ? row.text : null)])) return null;
   const input: ReflectionQuestionInput = {
     preferredLocale:isSupportedLocale(profile[0].preferredLocale)?profile[0].preferredLocale:'en-US',
     inspirationText:parent[0].text,

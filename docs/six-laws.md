@@ -5068,6 +5068,19 @@ same press takes it back. Six ways were drawn; the others hid them behind a hold
 Held by `line-reactions.db`, `line-reactions.test`, `line-reactions-home`. **Look next** at what else is said
 to them with no light answer: a reply in a chat, what WAKA says of an inspiration just saved.
 
+### Law 3, at its gravest: it argued with "다 끝내고 싶어" (2026-12-30)
+
+**The class: a clever reply where only listening was wanted.** Words that may mean the exam and may mean
+being alive were met as any short message is: with a thought to argue with, or a save.
+
+- **When it is not known which, ask which.** One gentle question. Never a guess, in either direction.
+- **A list hears only what is on it.** So the writer is told too, and may set the job aside on its own ear.
+- **Saved is said.** The bubble after a save, themes, openings and the game are quiet over the same words.
+- **The one turn that never ends in "try again".** If no writer answers, WAKA says the plain words itself.
+
+Held by `weary-words.test`, `save-reactions.db`, `inspirations-pair.db`, `automatic-support.db`,
+`conversation-replies.db`. **Look next** at lines already standing on home when such words are saved.
+
 ### Law 1, and the picture with their own words (2026-12-29)
 
 The founder: "when taking capture to share boradly, i want to help user 꾸며 their image to insert
@@ -5117,6 +5130,16 @@ gone: no old inspiration is asked about, whatever it says. What an agent picked 
 are asked as before. One left out earlier still has its way back on its own page, and a chat begun
 on the question still opens. **Held by** `home-asks-of-no-old-one`, `inspiration-relevance.db`,
 `conversation-opening`. **Look next** at everything else home brings up from the past by itself.
+
+### Law 1, for whoever reads a report: what the page can tell is told (2026-12-29)
+
+A report is read by two people, and one of them may be in it. **A page that shows somebody a report
+about themselves has told them who reported them, whatever it leaves out.** So a reader who is one
+of the two does not see that report, not even that it is there, and the other reader has it. For the
+same reason nobody is named on the page: it is decided on what was said. And a place to meet is
+named only where both are already going to be, read against the schedule each time it is shown, so
+it never sends somebody to a bus the other has left. **Held by** `people-reports.db.test`,
+`admin-reports.test`. **Look next** at any list an organizer reads that can hold the organizer.
 
 ### Law 1 and the fourth law, a month after a program (found by a walk of a made-up month, 2026-12-29)
 
