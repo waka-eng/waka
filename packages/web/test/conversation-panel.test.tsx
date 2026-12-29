@@ -963,6 +963,16 @@ it('a full hour is waited out, and the reply is asked for when there is room',as
   await tick(320_000); await tick(5000);
   expect(requestConversationReply).toHaveBeenCalledOnce();
 });
+it('a reply put off for a while says so in place of the lights, and stands once it comes',async()=>{
+  stored.generationEnabled=true; await mount();
+  await type('One more thing'); await click('Send');
+  replyState={...replyState,phase:'pending',held:true};
+  await tick(2000);
+  expect(host.textContent).toContain('Yours comes by itself');expect(host.querySelector('.chat-waiting')).toBeNull();
+  replyState={...replyState,phase:'running',held:false};
+  await tick(20000);
+  expect(host.textContent).not.toContain('Yours comes by itself');
+});
 /* DESIGN E5: A CHAT STARTS FROM THE SAVE. "Talk about it" pins the save as
    `initialInspiration`; it stands on top, and the opening turn that only
    repeated it is not printed again, so the creature's question comes first. */

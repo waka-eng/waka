@@ -912,7 +912,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
     :reply.behind?'worldConversationReplyBehind' as const
     :reply.stopped?'worldConversationReplyCheckStopped' as const
     :reply.error?'worldConversationReplyCheckFailed' as const
-    :reply.state?.retryAfter&&reply.state.phase!=='ready'?'worldConversationReplyLimit' as const
+    :reply.state?.held||reply.state?.retryAfter&&reply.state.phase!=='ready'?'worldConversationReplyLimit' as const
     :reply.again?null
     :reply.state?.phase==='failed'||reply.state?.phase==='stale'&&reply.state.messageId&&latestMessage?.role==='user'?(openerFailed?null:'worldConversationReplyFailed' as const)
     :reply.state?.phase==='stopped'?'worldConversationReplyStopped' as const:null;
@@ -1357,7 +1357,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
             {/* THE QUESTION DID NOT COME: one line where it would have stood
                 (law 5, "Trouble has one place"), and the field is free. */}
             {openerTrouble&&!conversation?.messages.length&&!sending?<p className="chat-notice" role="status">{say('worldConversationOpenerFailed')}</p>:null}
-            {waitingVisible?<div className="chat-waiting" data-phase={sendInFlight?'sending':'waiting'} data-stage={writingStage} role="status" aria-live="polite">
+            {waitingVisible&&!reply.state?.held?<div className="chat-waiting" data-phase={sendInFlight?'sending':'waiting'} data-stage={writingStage} role="status" aria-live="polite">
               <span className="chat-said" aria-hidden="true">WAKA</span>
               <div className="chat-thinking"><span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span>
                 <span key={writingStage} className="chat-writing-label" aria-hidden="true">{say(writingStage==='still_writing'?'worldConversationWaitLong':writingStage==='writing'?'worldConversationWaitWriting':'worldConversationWaitThinking')}</span>

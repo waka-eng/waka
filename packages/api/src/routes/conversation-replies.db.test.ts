@@ -119,7 +119,10 @@ it('decodes job dates, preserves exhausted-lease behavior and refuses a foreign-
   await t.sql`UPDATE background_jobs SET status='pending',run_after=${future.toISOString()} WHERE id=${request.job_id}`;
   vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(at);
   try{
-    expect(await f.state()).toMatchObject({phase:'pending',runAfter:future.toISOString(),retryAfter:null,canRetry:false});
+    expect(await f.state()).toMatchObject({phase:'pending',runAfter:future.toISOString(),retryAfter:null,canRetry:false,held:false});
+    /* put off for the hour (a ceiling), it says so: `held`, never a date the phone's own clock would judge */
+    await t.sql`UPDATE background_jobs SET run_after=${new Date(at.getTime()+3600000).toISOString()} WHERE id=${request.job_id}`;
+    expect(await f.state()).toMatchObject({phase:'pending',held:true});
     await t.sql`UPDATE background_jobs SET status='running',locked_at=${new Date(at.getTime()-3600000).toISOString()},attempts=max_attempts WHERE id=${request.job_id}`;
     expect(await f.state()).toMatchObject({phase:'failed',runAfter:null,canRetry:true});
     await expect(t.sql`UPDATE background_jobs SET profile_id=${other.profileId},status='pending',run_after=${future.toISOString()} WHERE id=${request.job_id}`).rejects.toMatchObject({code:'23503'});

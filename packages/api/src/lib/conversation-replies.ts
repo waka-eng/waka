@@ -234,6 +234,8 @@ async function inputFor(db:Reader,profileId:string,id:string,userMessageId:strin
     ...(sources.length&&move!=='ends'&&!heavyTalk({history})&&((openingSources.length||focusIndex>=0)&&!(queryVector&&!context.close&&move==='says'&&history.filter(row=>row.role==='user').length>1)||context.close===true)?{groundingExpected:true}:{})};
   return {input,searchQuery,memoryHash,sources,memory,retrievalTrace,revision:conversation.revision,hash:conversationHash({input,...(policies?{embeddingPolicies:policies}:{}),identities:sources.map(({kind,id,hash})=>({kind,id,hash})),revision:conversation.revision})};
 }
+/** A reply the queue put off for longer than any retry of its own waits. */
+const HELD_MS=5*60_000;
 async function replyState(db:Reader,profileId:string,id:string){
   const now=new Date(),boundary=new Date(now.getTime()-HOUR),owner=alias(profiles,'conversation_owner');
   // Select the user only from the last TWO positions, as before. These lateral
@@ -271,6 +273,9 @@ async function replyState(db:Reader,profileId:string,id:string){
      said about it and nothing is offered; the person speaks first. */
   const opener=Boolean(row)&&!messageId,phase=opener&&['failed','stopped','stale'].includes(judged)?'idle' as const:judged;
   return {profileId,conversationId:id,messageId,requestId:row?.id??null,phase,revision:conversation.revision,
+    /* Put off, not under way: the account or its cohort is at a ceiling, and
+       the queue looks again within the hour. Lights alone said "in a moment". */
+    held:phase==='pending'&&job?.status==='pending'&&job.runAfter.getTime()-now.getTime()>HELD_MS,
     runAfter:phase==='pending'&&job?.status==='pending'&&job.runAfter.getTime()>now.getTime()?job.runAfter.toISOString():null,
     failureCode:opener?null:row?.failureCode??null,retryAfter,canRetry:conversationRepliesEnabled()&&Boolean(messageId)&&conversation.revision<200&&!retryAfter&&['idle','failed','stopped','stale'].includes(phase),generationEnabled:conversationRepliesEnabled()};
 }
