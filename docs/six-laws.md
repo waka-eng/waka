@@ -511,6 +511,23 @@ iPhone, the address filled in. Settings keeps the same row. No date, no count, n
 typing. It can be shown now, on both forms, and both name their fields for a password manager.
 Held by `home-screen`, `kept-bubble` and `browser-locale`.
 
+### Law 2, for the way in as much as the way out: it is where the thumb already is (2026-12-29)
+
+On a phone every page's "<" stands at the foot, and search stood in the far top corner of the two
+lists that have it, 572px over the "<", and opened up there too. It is the round door at the other
+end of the "<"'s own line now, opens where it was pressed, and stands on the keys while they are
+up, with the list ending over them. The month and the title no longer make way for it. An
+always-open field was weighed: it stands where home's 영감 저장 does and looks like it.
+
+The same walk, of what a first visitor meets: **a thing takes the room its words need, and no
+more.** The two to pick between were always 128 tall, so two short ones were half empty, and on a
+320 phone WAKA left the screen to make way for the empty half. On a phone on its side the last step
+to the home screen, and the way back, were past the foot. And **one sentence says one thing**: the
+home screen's offer on Android said two, and its steps read out the names of three browsers.
+
+Found by the lead, rereading the quiet corners. **Held by** `archive-days`, `home-screen`.
+**Look next** at any act that stands alone in a phone's top corner: home's settings, an open save's.
+
 ## Law 3 — A change to the system lands on every surface, not the one being looked at
 
 > *"why this screen so different? it should get the full changes from [the other screen]"*
