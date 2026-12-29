@@ -85,8 +85,8 @@ export function PrincipleQuestion({ row, locale, profileId, onAnswered, onYes, o
   /* A press the network ate goes by itself; one refused because the sentence
      moved on another device reads it again and says so (2026-12-29). */
   const goes = usePressGoes();
-  const [moved, setMoved] = useState(false);
-  const clear = () => { goes.forget(); setMoved(false); };
+  const [why, setWhy] = useState<"worldPrincipleChangedElsewhere" | "worldPrincipleTooLong" | null>(null);
+  const clear = () => { goes.forget(); setWhy(null); };
   /* THE FIELD IS AS TALL AS ITS WORDS (2026-12-27). It was two rows whatever
      it held, so a sentence of three lines opened already cut, and a longer
      one was written through a slot. It grows with the words to a cap the
@@ -117,10 +117,14 @@ export function PrincipleQuestion({ row, locale, profileId, onAnswered, onYes, o
   const readAgain = async () => { try { await onAnswered(); } catch { /* read again with the next visit */ } };
   const send = (work: () => Promise<unknown>) => {
     if (busy) return;
-    setBusy(true); setMoved(false);
+    setBusy(true); setWhy(null);
     void goes.go(async () => {
       try { await work(); }
-      catch (reason) { if (reason instanceof ApiError && reason.status === 409) { await readAgain(); setMoved(true); } throw reason; }
+      catch (reason) {
+        if (reason instanceof ApiError && reason.status === 409) { await readAgain(); setWhy("worldPrincipleChangedElsewhere"); }
+        else if (reason instanceof ApiError && reason.status === 400) setWhy("worldPrincipleTooLong");
+        throw reason;
+      }
     }).finally(() => setBusy(false));
   };
   const answer = (act: () => Promise<unknown>) => {
@@ -195,7 +199,7 @@ export function PrincipleQuestion({ row, locale, profileId, onAnswered, onYes, o
             if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); putAway(); }
             else if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); save(); }
           }} />
-        {goes.said ? <span className="waka-ask-failed" role="alert">{say(moved ? "worldPrincipleChangedElsewhere" : goes.said)}</span> : null}
+        {goes.said ? <span className="waka-ask-failed" role="alert">{say(why ?? goes.said)}</span> : null}
         <span className="jar-char-bubble-acts">
           <button type="button" className={act} data-answer="save" disabled={busy || !draft.trim()} onClick={save}>{say(busy ? "worldSaving" : "worldSave")}</button>
           <button type="button" className={quiet} disabled={busy} onClick={putAway}>{say("worldLeaveIt")}</button>

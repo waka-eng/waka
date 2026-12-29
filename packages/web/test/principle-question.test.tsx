@@ -89,6 +89,8 @@ describe.each(['bubble'] as const)('the question as a %s', variant => {
       await press('save');
       expect(host.textContent).toContain('It was changed on another device first.');
       expect(host.querySelector('textarea')!.value).toBe('In my words'); expect(answered).toHaveBeenCalledTimes(1);
+      vi.mocked(updatePrinciple).mockRejectedValueOnce(new ApiError({ status: 400, message: 'statement is too long' }));
+      await press('save'); expect(host.querySelector('[role="alert"]')?.textContent).toBe('Too long for a principle. Make it shorter.');
     } finally { vi.useRealTimers(); }
   });
 

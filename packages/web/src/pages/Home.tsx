@@ -7695,7 +7695,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* SAID WHERE IT WAS PRESSED. A principle's page has no creature on it, so
      what went wrong with an act there was said in a bubble nobody could see. */
   const [pSays, setPSays] = useState<{ id: string; words: string } | null>(null);
-  const actOnPrinciple = useCallback((id: string, work: () => Promise<unknown>, refused: string) => {
+  const actOnPrinciple = useCallback((id: string, work: () => Promise<unknown>, refused: string, wrote = false) => {
     setPBusy(true); setPSays(null);
     void principleGoes.go(async () => {
       try { await work(); }
@@ -7703,7 +7703,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         const moved = (err as { status?: number })?.status === 409;
         if (moved) void rereadPrinciples();
         principleWaits.current = mayGoYet(err);
-        const words = mayGoYet(err) ? say('worldSendsItself') : moved ? say('worldPrincipleChangedElsewhere') : whyFailed(err, refused);
+        const words = mayGoYet(err) ? say('worldSendsItself') : moved ? say('worldPrincipleChangedElsewhere') : wrote && (err as { status?: number })?.status === 400 ? say('worldPrincipleTooLong') : whyFailed(err, refused);
         setPSays({ id, words }); setCharSay(words);
         throw err;
       }
@@ -7729,7 +7729,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       keepTyped(storageScope, `principle:${draft.id}`, null); setPDraft(null);
       /* Their words stand at once, even where the list cannot be read yet. */
       if (now?.id === draft.id) setPrincipleMemory(memory => ({ ...memory, rows: memory.rows.map(row => row.id === now.id ? { ...row, statement: now.statement, statementRevision: now.statementRevision, locked: now.locked } : row) }));
-    }, say("worldNotSaved"));
+    }, say("worldNotSaved"), true);
   }, [pDraft, pBusy, actOnPrinciple, memoryScope, principles, storageScope]);
 
   const disputeThisPrinciple = useCallback(

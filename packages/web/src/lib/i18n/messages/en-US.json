@@ -600,6 +600,7 @@
   "worldReadsItself": "Not here yet. It will look again by itself.",
   "worldPressAgain": "That didn’t go through. Press it again.",
   "worldPrincipleChangedElsewhere": "It was changed on another device first. Saving puts these words in its place.",
+  "worldPrincipleTooLong": "Too long for a principle. Make it shorter.",
   "worldSaveRefused": "One didn’t save,\nbut it’s all still here.",
   "worldSaveRefusedOpen": "Open it",
   "worldSavedAfterWait": "What was waiting is saved.",

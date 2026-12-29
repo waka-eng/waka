@@ -600,6 +600,7 @@
   "worldReadsItself": "아직 불러오지 못했어요. 알아서 다시 볼게요.",
   "worldPressAgain": "반영하지 못했어요. 다시 눌러 주세요.",
   "worldPrincipleChangedElsewhere": "다른 기기에서 먼저 고쳤어요. 저장하면 지금 적은 글로 바뀌어요.",
+  "worldPrincipleTooLong": "원칙으로 두기엔 길어요. 짧게 줄여 주세요.",
   "worldSaveRefused": "저장은 못 했지만,\n내용은 그대로 있어요.",
   "worldSaveRefusedOpen": "열어 보기",
   "worldSavedAfterWait": "기다리던 걸 저장했어요.",
