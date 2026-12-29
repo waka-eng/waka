@@ -28,7 +28,11 @@ or two sentences, each only when there is something true to say:
 - No numbers, charts, types, percentages or labels for a kind of person. It must be
   impossible to swap with somebody else's: a sentence that would fit a stranger is
   refused by the bar that already stands.
-- Private. Sharing is one part at a time, chosen, through the picture of home.
+- **Made to be posted.** The founder, 2026-12-29: "this is for 대학교 1학년. 무조건
+  인스타에 올리고 싶은 감성 만들어야해". So each part is itself a 9:16 picture somebody of
+  twenty would put in their story as it is, and the page IS those pictures, not a page
+  with a share button. It is private until they post it; what they post holds only what
+  they can see on it, never the inspirations under it, unless they put a phrase in.
 - Past reports stay and can be read again: what a person was in winter is the point.
 
 ## On demand
