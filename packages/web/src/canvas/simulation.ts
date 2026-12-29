@@ -94,7 +94,7 @@ import { glowLayer as makeGlowLayer, vignetteLayer } from "./light-layers";
 import { mix, rgbCss, VIGNETTE } from "./sprites";
 import type { Measured } from "./measured";
 import { ANTICIPATE_MS, ANTICIPATE_SQ, HOP_MS, hopLift } from "../character/hop";
-import { brush, BodyPlayer, FOOT, GESTURE_EASE_MS, type BodyPose, type Feeling, type Gesture } from "../character/gesture";
+import { brush, BodyPlayer, FOOT, featureScale, GESTURE_EASE_MS, type BodyPose, type Feeling, type Gesture, type Shape } from "../character/gesture";
 import { HAND_NEAR, bentPath, bentRow, paintBody } from "../character/bend";
 import { SETTLE_IN_MS, glowAt, glowRamp, type GlowRamp } from "../character/walk";
 import { BODY_FLOOR, BODY_TIERS, EYE_INK, EYE_LON, EYE_R, EYE_SHUT, FLARE_REACH, FLARE_SECONDS, FLARE_SPREAD, FACE_R, GAZE_LAT, GLASS_MAGNIFY, LOOK_DOWN, LOOK_YAW, NUB_DIM, NUB_LIT, NUB_LON, NUB_R_DIM, NUB_R_LIT, NUB_X, NUB_Y, THINK_EYE_X, THINK_EYE_Y, THINK_SQUINT, drawGlasses, glassLenses, towards } from "../character/raster";
@@ -741,6 +741,8 @@ export interface SimApi {
   offer: (thing: HTMLCanvasElement | null) => void;
   /** They answered. `screen` is where its bubble is, to hide behind. Says which move it was. */
   feel: (feeling: Feeling, screen?: () => { top: number; bottom: number } | null) => Gesture;
+  /** Its secret: one shape with its whole body, held until null brings it back. */
+  shape: (kind: Shape | null) => void;
   /** The world stands still, eyes open, on one drawn frame; off, it goes on from there. */
   hold: (on: boolean) => void;
   /** That same frame drawn again at `scale`, cut to `area` (CSS px on screen):
@@ -4577,7 +4579,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
            aura and the motes stay on the world: they are light, and soft by
            nature. Everything below is the same drawing it always was, on a
            different pen. */
-        const pen = creatureLayer.begin(charSX - cam.x, cyC - cam.y, companion.size, cam.x, cam.y) ?? ctx!;
+        const pen = creatureLayer.begin(charSX - cam.x, cyC - cam.y, companion.size, cam.x, cam.y, move ? Math.max(move.sx, move.sy) : 1) ?? ctx!;
         drewBody = true;
         /* THE TURNAROUND. The companion is a round, lathe-symmetric form, so
            it turns like a PLANET: the silhouette never changes shape — it is
@@ -4647,7 +4649,8 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
            dead — the nubs are anatomy, so there is no state in which they are
            not painted — and the constant was the only thing still implying
            otherwise. */
-        const nubR = companion.size * lerp(NUB_R_DIM, NUB_R_LIT, shownLit);
+        const ownScale = featureScale(move);
+        const nubR = companion.size * ownScale * lerp(NUB_R_DIM, NUB_R_LIT, shownLit);
         const nubRgb = mix(NUB_DIM, NUB_LIT, shownLit);
         const nubFront = rgbCss(nubRgb, 1);
         /* the far side of a form is darker than the near side */
@@ -4777,7 +4780,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
            foreshortens, and fades out over the last quarter-radian rather
            than popping off the edge. */
         pen.fillStyle = EYE_INK;
-        const er = companion.size * EYE_R;
+        const er = companion.size * ownScale * EYE_R;
         /* THE LOOK, AS LATITUDE. The eyes sit on the surface of a turning
            form, so looking up or down is a latitude offset in exactly the way
            the yaw is a longitude one: it moves them across the face, and it
@@ -6040,7 +6043,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
     root.addEventListener("pointerdown", onDown, true);
     /* THE NEXT PRESS ENDS WHATEVER IT IS DOING, wherever it lands. What it
        holds out to them stays: that is theirs to answer. */
-    const endMove = () => { if (companion.body.kind && companion.body.kind !== "offer") { companion.body.settle(performance.now()); wake(); } };
+    const endMove = () => { if (companion.body.kind && companion.body.kind !== "offer" && !companion.body.shaped) { companion.body.settle(performance.now()); wake(); } };
     window.addEventListener("pointerdown", endMove, true);
     window.addEventListener("keydown", endMove, true);
     window.addEventListener("pointermove", onMove);
@@ -6219,6 +6222,12 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
         if (feeling === "yes") companion.flare = Math.max(companion.flare, 0.72);
         wake();
         return move;
+      },
+      shape: (kind) => {
+        const size = companion.size;
+        if (kind) companion.body.play(kind, performance.now(), { wide: view.w / size, tall: view.h / size, above: (companion.y + companion.lift + companion.asideNow - cam.y) / size, right: (view.w / 2 - companion.beside - companion.off) / size });
+        else if (companion.body.shaped) companion.body.settle(performance.now());
+        wake();
       },
       hold,
       still,

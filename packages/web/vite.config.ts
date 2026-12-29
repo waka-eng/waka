@@ -19,9 +19,9 @@ import { pagesAhead } from "./pages-ahead";
 // is injected as VITE_API_URL by SST. Falling back to localhost keeps
 // `pnpm --filter @waka/web dev` usable in isolation.
 const API_TARGET = process.env.VITE_API_URL ?? "http://localhost:3010";
-/* The page that tries the film on a phone. Said here so that where it is not asked for
+/* The page that tries the film on a phone, and WAKA's secret. Said here so that where it is not asked for
    it is the empty word at build, and what it guards is left out of the files. */
-const asked = Object.fromEntries(['VITE_FILM_TRY'].map(key => [`import.meta.env.${key}`, JSON.stringify(process.env[key] === '1' ? '1' : '')]));
+const asked = Object.fromEntries(['VITE_FILM_TRY', 'VITE_WAKA_SECRET'].map(key => [`import.meta.env.${key}`, JSON.stringify(process.env[key] === '1' ? '1' : '')]));
 const mobile = process.env.WAKA_BUILD_TARGET === 'mobile';
 const mobileValues = mobile ? Object.fromEntries([
   'VITE_BUILD_TARGET', 'VITE_API_URL', 'VITE_PUBLIC_WEB_URL',

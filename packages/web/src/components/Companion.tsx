@@ -44,7 +44,7 @@ import { formatMessage, normalizeSupportedLocale, readStoredLocale } from "../li
 import { onViewportSettle, renderScale } from "../canvas/scale";
 import { MACHINE_CELLS, pixelate, rampFromCss, rasterGrain } from "../canvas/palette";
 import { onStillnessChange, prefersStillness } from "../lib/motion";
-import { BodyPlayer, poseTransform, redraws, type BodyPose } from "../character/gesture";
+import { BodyPlayer, poseTransform, redraws, type BodyPose, type Shape } from "../character/gesture";
 import { onWakaFeels } from "../lib/waka-feels";
 
 /**
@@ -73,6 +73,8 @@ import { onWakaFeels } from "../lib/waka-feels";
 export interface CompanionHandle {
   spot: () => { x: number; y: number; size: number } | null;
   settle: (done: () => void) => void;
+  /** Its secret: a shape held until null brings it back (`character/shapes.ts`). */
+  shape: (kind: Shape | null) => void;
 }
 
 /** A ref whose first value is made once, on the first render, not built
@@ -144,7 +146,9 @@ function useEased(goal: boolean | number): number {
  * already a press target (a switcher row, a portrait in a list), so it never
  * steals the press the row is for.
  */
-export function Companion({ size = 72, being = OWNER_BEING, cool = false, lavender = false, pixel = false, label = "WAKA", eyes = "open", pressable = true, flareKey = 0, glasses = false, thinking = false, look, handle, feels = false, hearing }: {
+export function Companion({ size = 72, being = OWNER_BEING, cool = false, lavender = false, pixel = false, label = "WAKA", eyes = "open", pressable = true, flareKey = 0, glasses = false, thinking = false, look, handle, feels = false, hearing, fine = 1 }: {
+  /** Drawn this many times finer, for a body that is going to be made that much larger. */
+  fine?: number;
   /** This is the WAKA in front: it answers a yes, a no and a later (`lib/waka-feels`). */
   feels?: boolean;
   /** It leans in to listen, and dips once as this goes up: how many words it has heard. Between them it is still. */
@@ -272,10 +276,17 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, lavend
         return { x: box.left + box.width / 2, y: box.top + box.height / 2, size: sized.current };
       },
       settle: (done) => settle(done),
+      shape: (kind) => {
+        const { moves } = live.current, box = canvas.current?.getBoundingClientRect(), wide = sized.current;
+        moves.hold(still.current, performance.now());
+        if (kind) moves.play(kind, performance.now(), box ? { wide: window.innerWidth / wide, tall: window.innerHeight / wide, above: (box.top + box.height / 2) / wide, right: (window.innerWidth - box.left - box.width / 2) / wide } : {});
+        else if (moves.shaped) moves.settle(performance.now());
+        run();
+      },
     };
     handle.current = mine;
     return () => { if (handle.current === mine) handle.current = null; };
-  }, [handle, settle]);
+  }, [handle, settle, live, run, still]);
   const shine = useCallback(() => {
     cancelAnimationFrame(timer.current.frame); window.clearTimeout(timer.current.hold);
     setFlare(1);
@@ -355,7 +366,7 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, lavend
        Rounded up to a whole pixel so the translate never lands on a half. */
     const pad = Math.ceil(size * REST_BLEED);
     const box = size + pad * 2;
-    const dpr = renderScale(box, box);
+    const dpr = renderScale(box, box) * fine;
     node.width = Math.ceil(box * dpr);
     node.height = Math.ceil(box * dpr);
     const g = node.getContext("2d");
@@ -396,7 +407,7 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, lavend
     restPose(sg, size, ramp, being, 1, dpr, grain, eyes, wear, ponder, { x: lookX, y: lookY });
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.drawImage(pixelate(sharp, MACHINE_CELLS * (box / size)), 0, 0);
-  }, [size, being, cool, lavender, pixel, eyes, wear, ponder, lookX, lookY, zoomed]);
+  }, [size, being, cool, lavender, pixel, eyes, wear, ponder, lookX, lookY, zoomed, fine]);
 
   /* The element is the padded box too, so the drawing is not squashed back
      into `size` by CSS — which would reintroduce the crop as a scale. */

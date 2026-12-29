@@ -5160,6 +5160,16 @@ named only where both are already going to be, read against the schedule each ti
 it never sends somebody to a bus the other has left. **Held by** `people-reports.db.test`,
 `admin-reports.test`. **Look next** at any list an organizer reads that can hold the organizer.
 
+### Law 1, before asking for something: give something first (2026-12-30)
+
+Home's first sentence asked a newcomer for one of theirs before WAKA had shown anything of its own.
+So once, before a first save, it offers a secret and then does one of six things with its whole
+body, held until it is told to come back, because a phone is turned to a friend after the thing has
+happened. **A promise is said only where it is true:** "이건 진짜로 혼자만 봐요" is not said to
+somebody in a program, where a save can be shown. It costs nobody a press: the bar writes over it.
+**Held by** `secret-home`, `shapes`, `secret-absent`. **Look next** at any line that says who can
+see something and was written before programs were.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

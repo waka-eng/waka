@@ -34,7 +34,7 @@ export interface CreatureLayer {
       and returns its pen, set so that WORLD coordinates draw where they
       would have on the world's canvas (the camera is at `camX`, `camY`).
       Null when there is no canvas to draw on: draw on the world instead. */
-  begin: (x: number, y: number, size: number, camX: number, camY: number) => CanvasRenderingContext2D | null;
+  begin: (x: number, y: number, size: number, camX: number, camY: number, /** How far its body is stretched now, of its size. */ stretch?: number) => CanvasRenderingContext2D | null;
   /** Nothing of the body is on screen this frame (it stood aside, or it is
       out of view): the layer is emptied, once. */
   idle: () => void;
@@ -53,10 +53,14 @@ export function creatureLayer(home: HTMLCanvasElement): CreatureLayer {
   let shown = false;
 
   return {
-    begin(x, y, size, camX, camY) {
+    begin(x, y, size, camX, camY, stretch = 1) {
       if (!pen) return null;
-      const nextBox = Math.ceil(size * BOX_BODIES);
-      const nextScale = renderScale(nextBox, nextBox);
+      /* whole bodies at a time: a new size is a new backing store, and a shape
+         is grown into over many frames */
+      const nextBox = Math.ceil(size * (stretch > 1.6 ? Math.ceil(stretch * 1.35) : BOX_BODIES));
+      const full = renderScale(nextBox, nextBox);
+      /* a body this large has no finer drawing to show, and every frame is cleared and drawn again */
+      const nextScale = stretch > 1.6 ? Math.min(full, 2) : full;
       if (nextBox !== box || nextScale !== scale) {
         box = nextBox;
         scale = nextScale;
