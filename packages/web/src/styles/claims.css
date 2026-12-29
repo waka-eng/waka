@@ -5162,7 +5162,15 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
    room the answer's row will, and both are the bubble's full measure, so the
    answer comes up where the words stood and no edge of the bubble moves. */
 .waka-kept-doing { white-space: pre-line; }
-.jar-char-bubble-body:has(> .waka-kept-doing, .jar-char-bubble-reaction) { box-sizing: border-box; width: var(--bubble-max); }
+/* THEIR LAST WORDS (2026-12-29, `SaidBack`), at the bubble's full measure, so the
+   thought that follows comes up where they stood. The sentence they end is lit
+   on the night above it, in the room between the bubble and the top. */
+.waka-said-back { white-space: pre-line; text-wrap: balance; }
+.jar-char-bubble:has(> .waka-said-whole) { flex-direction: column; align-items: center; justify-content: flex-end; }
+.jar-char-bubble > .waka-said-whole { flex: 0 1 auto; min-height: 0; overflow: hidden; box-sizing: border-box; max-width: var(--bubble-max); margin: 0 0 var(--sp-16); padding: 0 var(--sp-12); color: var(--ink); font-family: var(--waka-face); font-size: var(--bubble-text); line-height: var(--bubble-lh); text-align: center; text-wrap: balance; overflow-wrap: anywhere; text-shadow: var(--glow-lit); animation: jar-bubble-arrive 600ms var(--ease-settle) backwards; }
+.jar-char-bubble:has(> .waka-said-whole) > .jar-char-bubble-body { flex: none; }
+@media (prefers-reduced-motion: reduce) { .jar-char-bubble > .waka-said-whole { animation: none; } }
+.jar-char-bubble-body:has(> .waka-kept-doing, > .waka-said-back, .jar-char-bubble-reaction) { box-sizing: border-box; width: var(--bubble-max); }
 .jar-char-bubble-thinking.waka-kept-lights { align-items: center; min-height: var(--bubble-act-h); margin: var(--sp-4) 0 calc(var(--bubble-pad-y) * -1); }
 .jar-char-bubble-of.waka-share-site {
   color: color-mix(in srgb, var(--waka-on-light) 45%, transparent);
@@ -6834,6 +6842,10 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
   padding: 0; border: 0; border-radius: 50%; background: var(--waka-raised); color: var(--ink); cursor: pointer;
   position: relative;
 }
+/* THE LIST'S NAME, ONCE (2026-12-29): over its button, as light, until they do the next thing. */
+.waka-home-bar-name { position: absolute; bottom: calc(100% + var(--sp-6)); left: 50%; transform: translateX(-50%); color: var(--ink); font-size: var(--t-ui); line-height: 1.2; white-space: nowrap; text-shadow: var(--glow-lit); pointer-events: none; animation: waka-home-bar-name 600ms var(--ease-settle) backwards; }
+@keyframes waka-home-bar-name { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .waka-home-bar-name { animation: none; } }
 /* ═══ SOMETHING IS HELD OVER HOME (founder, 2026-12-27: "drag and drop
    screenshots right into the Waka surface") ═══ Only light answers: the
    pill, where the notepad will open, wears the lit edge of a primary act

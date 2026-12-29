@@ -45,7 +45,9 @@ import { answerSaveReaction, ApiError, deleteInspiration, fetchCloseSaves, fetch
 import { listConversations, prepareConversationOpening } from '../src/lib/api/conversations';
 import { IDBFactory } from 'fake-indexeddb';
 
-const FACTS = vi.hoisted(() => ({ inspirations: [{ id: 'kept', text: 'Something I kept', daysAgo: 1 }] }));
+/* Somebody who has saved before: on a person's first three their own words are said
+   back while WAKA thinks, which `last-words-home.test.tsx` holds. */
+const FACTS = vi.hoisted(() => ({ inspirations: [{ id: 'kept', text: 'Something I kept', daysAgo: 1 }, ...[2, 3, 4].map(daysAgo => ({ id: `before-${daysAgo}`, text: `One from before, ${daysAgo}`, daysAgo }))] }));
 vi.mock('../src/lib/data', async original => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS) }));
 vi.mock('../src/lib/api', async original => ({
   ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),
@@ -292,7 +294,7 @@ it.each(['new-save', 'kept'])('goes with a save it is about: %s deleted from its
   for (let tries = 0; tries < 4 && new URLSearchParams(address).get('open'); tries += 1) { await closeOverlay(world.container); await settle(); }
   expect(new URLSearchParams(address).get('open')).toBeNull();
   expect(bubble()).toBeTruthy(); expect(bubble()).not.toBe(REACTION);
-  FACTS.inspirations.splice(1);
+  FACTS.inspirations.splice(4);
 });
 
 it('comes back from the chat it opened', async () => {
@@ -444,25 +446,6 @@ it('keeps asking while the thought is written, says that it is thinking meanwhil
   bare();
   await settle(400, 6);
   expect(bubble()).toBe('Maybe the glue taught you more than the chair.');
-});
-
-/* THE VERY FIRST SAVE (2026-12-27, "onboarding도 더 공감되고 이쁘고 좋게 만들 수
-   있으면 고쳐봐"; "post saving experiences are wow-inducing"). "Nothing like
-   this yet" is true of a first save and says nothing: there is nothing for it
-   to be unlike, and that it is the first they know already. What is true
-   and new to them is what a second one makes possible. Said only when it is
-   the person's one save. */
-it('says of the very first save what another one would do', async () => {
-  const had = FACTS.inspirations;
-  FACTS.inspirations = [];
-  try {
-    vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'none', outcome: 'first_of_kind', link: null });
-    world = await mountWorld(FACTS); await settle();
-    await saveWords('Glued the chair myself.');
-    await settle(50, 6);
-    expect(bubble()).toBe('Save one more and I’ll see if they connect.');
-    expect(world.container.querySelector('.jar-char-bubble-thinking')).toBeNull();
-  } finally { FACTS.inspirations = had; }
 });
 
 /* THE PROMISE KEPT (founder, 2026-12-26: "i dont want to kill those
@@ -1000,7 +983,7 @@ it('a line that lands after the chosen one is gone does not come up without a pr
     await act(async () => answer({ ...LATE, inspirationId: 'new-save' })); await settle();
     expect(bubble(), 'it came up with no press').toBe(before);
     expect(dots()).toHaveLength(2);
-  } finally { FACTS.inspirations.splice(1); }
+  } finally { FACTS.inspirations.splice(4); }
 });
 
 it('a look that fails once or twice goes on, and a report says which words were on the screen', async () => {
