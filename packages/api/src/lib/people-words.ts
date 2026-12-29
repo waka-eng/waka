@@ -61,7 +61,6 @@ export const PEOPLE_PLACES: Readonly<Record<string, Said>> = Object.freeze({
   bus: { ko: "버스에서 옆자리에", en: "Next to each other on the bus" },
   tour: { ko: "투어에서", en: "On the tour" },
   team: { ko: "팀 자리에서", en: "With your team" },
-  evening: { ko: "저녁 자리에서", en: "At the evening" },
   everyone: { ko: "다 같이 모이는 자리에서", en: "When everyone is together" },
 });
 export const placeView = (key: string, locale: PeopleLocale) => ({ key, text: say(PEOPLE_PLACES[key], locale) ?? "" });
@@ -79,6 +78,21 @@ const ASKS: Readonly<Record<string, Said>> = Object.freeze({
   after: { ko: "만나고 나서 남은 것을 한 줄로 적어 둘래요? 나만 봐요.", en: "What stayed with you? One line, only for you." },
 });
 export const askText = (key: string, locale: PeopleLocale) => say(ASKS[key], locale) ?? "";
+
+/**
+ * WHEN SOMETHING WAS NOT SENT (`people-held.ts`), said to the writer alone. Never which
+ * word: that would teach the way round. A link waits for an answer, and says so.
+ */
+export const PEOPLE_HELD: Readonly<Record<"words_held" | "link_held", Said>> = Object.freeze({
+  words_held: { ko: "이 말은 보낼 수 없어요. 바꿔서 다시 보내 주세요.", en: "This can't be sent. Change the words and try again." },
+  link_held: { ko: "링크는 답장을 받은 다음부터 보낼 수 있어요.", en: "You can send links once they have written back." },
+});
+/** They wrote that they want to die or are being hurt. It was sent; this is for them alone, and is what WAKA says in a chat (`conversation-turn.ts`): in Korean 109 and 119, elsewhere no number. */
+const PEOPLE_HELP: Said = Object.freeze({
+  ko: "말해 줘서 고마워요. 혼자 있지 말고, 믿는 사람이나 109에 지금 연락해요. 밤에도 받아요. 지금 위험하면 119예요. 저는 곁에 있어 줄 수가 없어요.",
+  en: "Thank you for saying it. Don't stay alone with this. Reach someone you trust, or a crisis or emergency line where you are, now. I can't be that for you.",
+});
+export const helpText = (wrote: string, locale: PeopleLocale): string => PEOPLE_HELP[/[가-힣]/.test(wrote) ? "ko" : locale];
 
 export const topicView = (topic: string | null, key: string | null, locale: PeopleLocale): string | null =>
   topic ?? (key ? introductionTheme(key)?.[locale] ?? null : null);
@@ -103,3 +117,9 @@ export function plainWords(raw: string, max: number, lines = false): string | nu
     .replace(/\n/g, lines ? "\n" : " ").replace(/\n{3,}/g, "\n\n").trim();
   return text && [...text].length <= max ? text : null;
 }
+
+/** To somebody who was stopped, and nothing else: not why, and not that anybody said anything about them. The address stands beside it. */
+export const PEOPLE_STOPPED: Said = Object.freeze({
+  ko: "이제 다른 사람을 찾거나 함께 이야기할 수 없어요. 혼자 쓰는 WAKA는 그대로예요. 하고 싶은 말이 있으면 이 주소로 보내 주세요.",
+  en: "You can no longer find people or talk with them here. WAKA on your own stays as it is. If you want to say something about this, write to this address.",
+});
