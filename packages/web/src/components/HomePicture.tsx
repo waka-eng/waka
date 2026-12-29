@@ -19,14 +19,18 @@
  * It replaces the drawn card for a top of mind (`ShareSheet`, 2026-10-15): two
  * ways to share one thought, one of which did not look like it.
  */
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { SimApi } from "../canvas/simulation";
 import { bubbleOn, takeHomePicture, WHOLE_VIEW, type HomePicture as Taken } from "../lib/home-picture";
 import { t, type SupportedLocale } from "../lib/locales";
+import type { Inspiration } from "../lib/data";
+import { hasPhrase, ownPhotos, phraseReader, type Near, type PhraseReader } from "../lib/phrase-reads";
 import { spaceForWords } from "../lib/space-for-words";
 import { SHARE_NOTICE_KEY, useShareImage } from "../lib/use-share-image";
 import { DialogSurface } from "./DialogSurface";
 import { HomeActionIcon } from "./HomeActionIcon";
+
+const PhrasePicture = lazy(() => import("./PhrasePicture"));
 
 /** The longest home is waited for before it is taken as it stands. */
 const STILL_BY_MS = 1200;
@@ -63,10 +67,15 @@ const around = ({ x, y, w, h }: Taken["area"]) => `polygon(evenodd, 0 0, 100% 0,
 
 const NAMES = { download: "waka.png", share: "waka.png" };
 
-export function HomePicture({ root, sim, locale, onClose }: {
+export function HomePicture({ root, sim, locale, rows, near, profile, onClose }: {
   root: RefObject<HTMLElement | null>;
   sim: RefObject<SimApi | null>;
   locale: SupportedLocale;
+  /** What they saved, for the lines and photos that can go into a picture. */
+  rows: readonly Inspiration[];
+  /** What the thought in the bubble stands on. */
+  near: readonly Near[];
+  profile?: string;
   onClose: () => void;
 }) {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
@@ -135,7 +144,32 @@ export function HomePicture({ root, sim, locale, onClose }: {
     return () => { window.clearTimeout(timer); window.removeEventListener("resize", resized); };
   }, []);
 
-  const { busy, notice, canShare, canCopy, canDownload, download, copy, share } = useShareImage(taken?.blob ?? null, NAMES);
+  /* THE SAME PICTURE WITH THEIR WORDS IN IT (`PhrasePicture`), one press on, and
+     only for whoever has a line that can stand in one. The plain one is as it was. */
+  const [dressing, setDressing] = useState(false), [dressed, setDressed] = useState<Blob | null>(null);
+  /* A line is looked for once the plain picture stands, so the way in is there
+     only when there is one WAKA may hold up. What it was opened with stays. */
+  const [words, setWords] = useState<{ photos: ReturnType<typeof ownPhotos>; reader: PhraseReader } | null>(null);
+  const dressable = words !== null, mayDress = taken !== null && hasPhrase(rows), from = useRef({ rows, near, profile });
+  from.current = { rows, near, profile };
+  useEffect(() => {
+    if (!mayDress || dressable) return;
+    let stays = true;
+    const { rows, near, profile } = from.current, photos = ownPhotos(rows), reader = phraseReader(rows, near, photos[0]?.from ?? null, profile);
+    void reader.ready(1).then(found => { if (stays && found.length) setWords({ photos, reader }); });
+    return () => { stays = false; };
+  }, [mayDress, dressable]);
+  const here = useRef(taken);
+  here.current = taken;
+  const homeForWords = useCallback(async () => {
+    const home = root.current, at = sim.current, now = here.current;
+    if (now?.bubble && now.being && now.area.w === home?.clientWidth && now.area.h === home.clientHeight) return now;
+    if (!home || !at) throw new Error("Home is not standing");
+    return takeHomePicture(home, at, undefined, true);
+  }, [root, sim]);
+  const back = () => { if (dressing) { setDressing(false); setDressed(null); } else onClose(); };
+
+  const { busy, notice, setNotice, canShare, canCopy, canDownload, download, copy, share } = useShareImage(dressing ? dressed : taken?.blob ?? null, NAMES);
   /* A hand on glass sends it where the phone sends things; a desk keeps a file
      or pastes it. A phone's browser with no share sheet is given the same two. */
   const byHand = useMemo(() => typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches, []);
@@ -145,18 +179,20 @@ export function HomePicture({ root, sim, locale, onClose }: {
   const sends = !canDownload || byHand && !refused && (canShare || !taken) && typeof navigator.share === "function";
   /* While one is being sent the press is only refused (the hook does it): a
      control that goes dead under a finger drops the focus with it. */
-  const off = !taken;
+  const off = dressing ? !dressed : !taken;
   const said = failed ? "worldShareRenderFailed" : notice && notice !== "shared" ? SHARE_NOTICE_KEY[notice] : null;
-  const cut = taken && window.innerWidth > WHOLE_VIEW;
+  const cut = !dressing && taken && window.innerWidth > WHOLE_VIEW;
 
-  return <DialogSurface className="waka-picture" aria-label={say("worldHomePicture")} onClose={onClose} data-jar-chrome="1" data-jar-interactive="1" aria-busy={!taken && !failed}>
-    {taken ? <img className="waka-picture-view" src={taken.url} alt={taken.words} draggable={false}
+  return <DialogSurface className="waka-picture" aria-label={say(dressing ? "pictureWordsTitle" : "worldHomePicture")} data-dressing={dressing ? "" : undefined} onClose={back} data-jar-chrome="1" data-jar-interactive="1" aria-busy={!taken && !failed}>
+    {taken && !dressing ? <img className="waka-picture-view" src={taken.url} alt={taken.words} draggable={false}
       style={{ left: taken.area.x, top: taken.area.y, width: taken.area.w, height: taken.area.h }} /> : null}
     {cut ? <div className="waka-picture-around" aria-hidden="true" style={{ clipPath: around(taken.area) }} /> : null}
+    {dressing && words ? <Suspense fallback={null}><PhrasePicture photos={words.photos} reader={words.reader} home={homeForWords} locale={locale} onMade={setDressed} /></Suspense> : null}
     <div className="waka-home-bar waka-picture-bar">
       {said ? <div className="waka-home-bar-notice" role={failed ? "alert" : "status"}><span>{say(said)}</span></div> : null}
+      {taken && dressable && !dressing && !said ? <button type="button" className="waka-dress-ask" onClick={() => { setNotice(null); setDressing(true); }}>{say("pictureWordsAdd")}</button> : null}
       <div ref={row} className="waka-home-bar-row">
-        <button type="button" className="waka-home-bar-round waka-home-bar-back" aria-label={say("worldBack")} onClick={onClose}>
+        <button type="button" className="waka-home-bar-round waka-home-bar-back" aria-label={say("worldBack")} onClick={back}>
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m14.5 5.5-6.5 6.5 6.5 6.5" /></svg>
         </button>
         <div className="waka-home-bar-pill">
