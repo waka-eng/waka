@@ -1,0 +1,45 @@
+/**
+ * EVERY PAGE HOME OPENS THAT IS NOT ON ITS FIRST SCREEN, each a file of its
+ * own (`LatePiece`). A page imported straight into `Home.tsx` comes before the
+ * first line again; `test/late-piece.test.tsx` holds that none is.
+ */
+import { latePiece } from './LatePiece';
+
+/** Writing comes first: it is the press that must never be late. Leaving one that never came is leaving
+    with the words kept as a draft (`onClose`): the question `onBack` asks is drawn by the page itself. */
+export const InspirationComposer = latePiece(() => import('./InspirationComposer').then(m => m.InspirationComposer), { name: 'the save page', leave: p => p.onClose });
+export const ConversationPanel = latePiece(() => import('./ConversationPanel').then(m => m.ConversationPanel), { name: 'the chat', leave: p => p.onClose, place: 'inside' });
+export const SavesOverlay = latePiece(() => import('./SavesOverlay').then(m => m.SavesOverlay), { name: 'the list', leave: p => p.onBack });
+export const LinePage = latePiece(() => import('./LinePage').then(m => m.LinePage), { name: 'the line', leave: p => p.onBack });
+/** Home keeps Principles standing until its creature has walked home. With no page there is no walk, so it is over. */
+export const PrinciplesOverlay = latePiece(() => import('./PrinciplesOverlay').then(m => m.PrinciplesOverlay), { name: 'principles', leave: p => p.onClose,
+  absent: p => { if (p.crossing?.going === 'out') p.onCrossed?.(p.crossing); } });
+export const ConversationsOverlay = latePiece(() => import('./ConversationsOverlay').then(m => m.ConversationsOverlay), { name: 'past chats', leave: p => p.onBack });
+export const SettingsPanel = latePiece(() => import('./SettingsPanel').then(m => m.SettingsPanel), { name: 'settings', leave: p => p.onClose, place: 'inside' });
+export const InspirationAttachments = latePiece(() => import('./InspirationAttachments').then(m => m.InspirationAttachments), { name: 'the attachments', place: 'inside' });
+export const ShareSheet = latePiece(() => import('./ShareSheet').then(m => m.ShareSheet), { name: 'the share card', leave: p => p.onClose });
+export const PairShare = latePiece(() => import('./PairShare').then(m => m.PairShare), { name: 'the pair card', leave: p => p.onClose });
+export const PrincipleShare = latePiece(() => import('./PrincipleShare').then(m => m.PrincipleShare), { name: 'the principle card', leave: p => p.onClose });
+
+/** In the order they are asked for: what is pressed most, first. */
+const PIECES = [InspirationComposer, ConversationPanel, SavesOverlay, LinePage, PrinciplesOverlay, SettingsPanel, ConversationsOverlay, InspirationAttachments, ShareSheet, PairShare, PrincipleShare];
+
+/** Bring every one, quietly. A failure is nobody's news until a page is pressed, except that a phone
+    whose network was gone asks again when it is back. Resolves when all have settled. */
+export async function bringAll(pieces: ReadonlyArray<{ bring: () => Promise<void> }>): Promise<void> {
+  const came = await Promise.allSettled(pieces.map(piece => piece.bring()));
+  if (navigator.onLine === false && came.some(one => one.status === 'rejected')) {
+    window.addEventListener('online', () => { void bringAll(pieces); }, { once: true });
+  }
+}
+export const fetchLatePieces = (): Promise<void> => bringAll(PIECES);
+
+/** After home has painted and the phone has a moment. Returns the way to call it off. */
+export function fetchLatePiecesWhenQuiet(): () => void {
+  if (typeof window.requestIdleCallback === 'function') {
+    const idle = window.requestIdleCallback(() => { void fetchLatePieces(); }, { timeout: 1500 });
+    return () => window.cancelIdleCallback(idle);
+  }
+  const later = setTimeout(() => { void fetchLatePieces(); }, 300);
+  return () => clearTimeout(later);
+}

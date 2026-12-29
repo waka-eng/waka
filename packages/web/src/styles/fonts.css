@@ -1,24 +1,26 @@
-/* THE ONE TYPEFACE, AND THE ONLY PLACE A FONT FILE IS LOADED (founder,
-   2026-12-27: "폰트도 다양하게 봐봐 젤 이 프로덕트에 맞는 깔끔한 옵션으로
-   부탁해"; "simple design is best design … apple style").
-
-   Pretendard Variable, upstream's own dynamic subset, unmodified: ninety-two
-   slices split by unicode-range, each a few tens of kilobytes, every weight
-   on one axis. The bundler fingerprints them and serves them from the app's
-   own origin, for the web and the phone build alike; no page asks another
-   host for a font (`test/type-scale.test.ts` holds both). Each block says
-   `font-display: swap`, so words are never invisible while a slice is on
-   its way. `index.html` preloads the slices the first screen needs. */
-@import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
-
-/* Until a slice arrives the words stand in the device's own Korean sans,
+/* THE FACE THE WORDS STAND IN BEFORE THE FILES ARE HERE (`font-files.css`).
+   Until a slice arrives they stand in the device's own Korean sans,
    set on Pretendard's vertical metrics (ascent 0.952, descent 0.241, no line
    gap) so the baseline does not move when the real face takes over. It
    names only faces already on the device and loads no file. */
 @font-face {
   font-family: "WAKA Fallback";
-  src: local("Apple SD Gothic Neo"), local("Malgun Gothic"), local("Noto Sans CJK KR"), local("Noto Sans KR");
+  src: local("Apple SD Gothic Neo"), local("Malgun Gothic");
   ascent-override: 95.2%;
   descent-override: 24.1%;
+  line-gap-override: 0%;
+}
+
+/* AN ANDROID PHONE'S FACE, AT PRETENDARD'S WIDTH. Noto sets every Hangul 0.92
+   of an em wide and Pretendard 0.864, so a line broke in another place until
+   the files came, and the bubble stood a line taller and then moved. At 94%
+   each syllable is exactly as wide as the one that replaces it, so the lines
+   break where they will. The overrides are divided by it to keep the baseline. */
+@font-face {
+  font-family: "WAKA Fallback Noto";
+  src: local("Noto Sans CJK KR"), local("NotoSansCJKkr-Regular"), local("Noto Sans KR"), local("NotoSansKR-Regular");
+  size-adjust: 93.94%;
+  ascent-override: 101.34%;
+  descent-override: 25.65%;
   line-gap-override: 0%;
 }

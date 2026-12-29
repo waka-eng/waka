@@ -36,7 +36,7 @@
  * tapping on the character in principle, it should also like move and react
  * even if the speech bubble is same every time."
  */
-import { useCallback, useEffect, useId, useRef, useState, type MutableRefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useId, useRef, useState, type MutableRefObject } from "react";
 
 import { OWNER_BEING, type Being } from "../character/body";
 import { FLARE_REACH, FLARE_SECONDS, FLARE_SPREAD, GLASS_EASE_MS, REST_BLEED, coolRamp, lavenderRamp, restPose } from "../character/raster";
@@ -299,7 +299,10 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, lavend
   const wear = useEased(glasses);
   const ponder = useEased(thinking);
 
-  useEffect(() => {
+  /* BEFORE ITS BOX IS PAINTED, never after: one waiting screen hands over to
+     the next as home comes, and a creature drawn a moment late went out and
+     came back at every hand-over on a slow phone (2026-12-29). */
+  useLayoutEffect(() => {
     const node = canvas.current;
     if (!node) return;
     /* THROUGH `renderScale`, BECAUSE `devicePixelRatio` HAS ONE HOME.

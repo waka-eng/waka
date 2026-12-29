@@ -53,9 +53,11 @@ import { applyDocumentLocale, readStoredLocale } from './lib/locales';
 import { forgetLegacyHeldStores } from './lib/onboarding-answers';
 import { installShareWorker, SHARE_IN } from './lib/share-worker';
 // The one typeface, from the app's own origin, for the web and the phone
-// build alike. It holds only @font-face rules, so it may stand before the
-// layer order below.
+// build alike. These hold only @font-face rules, so they may stand before the
+// layer order below. The files' own rules follow the page: without them the
+// words stand in the device's face, on the same lines.
 import "./styles/fonts.css";
+void import("./styles/font-files.css").catch(() => undefined);
 // FIRST, ALWAYS: declares the layer order every other stylesheet relies on.
 // A @layer statement must precede the rules it orders, so this import cannot
 // move without silently restoring bundle-order precedence.
@@ -140,13 +142,13 @@ const MobileChecks = import.meta.env.VITE_BUILD_TARGET === 'mobile' && import.me
 function ProtectedHome() {
   /* The boundary sits OUTSIDE the Suspense on purpose. `fallback` answers
      "not yet"; only a boundary answers "never", and until one existed a
-     rejected lazy import left `fallback={null}` on screen permanently — the
+     rejected lazy import left an empty fallback on screen permanently — the
      black rectangle of 2026-08-22. Loading forever and failing instantly
      rendered identically, and the product chose the silent one. */
   if (import.meta.env.DEV) {
     return (
       <SurfaceBoundary surface="the world">
-        <Suspense fallback={null}>
+        <Suspense fallback={<LoadingHome />}>
           <HomePage />
         </Suspense>
       </SurfaceBoundary>
@@ -154,12 +156,12 @@ function ProtectedHome() {
   }
   return (
     <RequireAuth>
-      {/* No spinner: the layout's own first frame IS its loading state, and a
-          flash of chrome before it would be the half-appearance the page
-          forbids everywhere inside itself. That stays true — it is the
-          *failure* case, not the loading case, that the boundary answers. */}
+      {/* THE SAME WAITING SCREEN ON BOTH SIDES OF THIS (2026-12-29). The guard
+          above draws it and home's own first frame draws it, with nothing
+          between them: on a slow phone the creature stood, went out for a
+          quarter of a second and came back. It stays now. */}
       <SurfaceBoundary surface="the world">
-        <Suspense fallback={null}>
+        <Suspense fallback={<LoadingHome />}>
           <HomePage />
         </Suspense>
       </SurfaceBoundary>
