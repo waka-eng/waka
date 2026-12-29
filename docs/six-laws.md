@@ -5068,6 +5068,19 @@ same press takes it back. Six ways were drawn; the others hid them behind a hold
 Held by `line-reactions.db`, `line-reactions.test`, `line-reactions-home`. **Look next** at what else is said
 to them with no light answer: a reply in a chat, what WAKA says of an inspiration just saved.
 
+### Law 3, at its gravest: it argued with "다 끝내고 싶어" (2026-12-30)
+
+**The class: a clever reply where only listening was wanted.** Words that may mean the exam and may mean
+being alive were met as any short message is: with a thought to argue with, or a save.
+
+- **When it is not known which, ask which.** One gentle question. Never a guess, in either direction.
+- **A list hears only what is on it.** So the writer is told too, and may set the job aside on its own ear.
+- **Saved is said.** The bubble after a save, themes, openings and the game are quiet over the same words.
+- **The one turn that never ends in "try again".** If no writer answers, WAKA says the plain words itself.
+
+Held by `weary-words.test`, `save-reactions.db`, `inspirations-pair.db`, `automatic-support.db`,
+`conversation-replies.db`. **Look next** at lines already standing on home when such words are saved.
+
 ### Law 1, and the picture with their own words (2026-12-29)
 
 The founder: "when taking capture to share boradly, i want to help user 꾸며 their image to insert
