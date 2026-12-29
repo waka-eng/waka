@@ -1081,9 +1081,16 @@
       "breakpoints": true
     },
     {
+      "idx": 154,
+      "version": "7",
+      "when": 1798570317111,
+      "tag": "0154_people_and_chats",
+      "breakpoints": true
+    },
+    {
       "idx": 157,
       "version": "7",
-      "when": 1798569498166,
+      "when": 1798573917111,
       "tag": "0157_month_after",
       "breakpoints": true
     }
