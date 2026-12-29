@@ -1714,3 +1714,5 @@ Five people on one bus have ten pairs and most share nothing rare, so the 95% is
 **A guide, not proof.** The students are dice and everybody in them has picked their team, bus and tours. What a pair does with a chance is not in it.
 
 **For the founder, before a round reads this with real students.** The notice (`cohort-notice.ts`, `2026-12-29-draft-3`) does not cover it. "What is kept" lists "what you save in WAKA during this program (words, links, screenshots, recordings), when you saved it, when you opened a shared list, and which lines you saved from it": no team, bus or tour, and nowhere that WAKA suggests who to meet. It also closes the list of what organizers see (the Korean ends in 만 봐요, only), and how many picked each team is not on that list: "totals for the whole program" is the nearest. Not changed here.
+
+**Known limit: totals can be subtracted.** The floor is held on each number as it is served. An organizer who writes down the totals before and after one person picks, or takes one total from another, can still work out a small one. Not built.

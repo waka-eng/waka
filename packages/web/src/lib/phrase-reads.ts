@@ -1,9 +1,9 @@
 /**
  * What a decorated picture can be made of: the person's own lines, whole, and
- * their own photos. Read only once they ask for it, a few at a time.
+ * their own photos. Read once the plain picture stands, a few at a time.
  */
 import { onlyAttachments } from '../components/SavedPhoto';
-import { fetchAttachmentUrl, fetchInspiration } from './api';
+import { fetchAttachmentUrl, fetchInspiration, type ApiInspiration } from './api';
 import type { Inspiration } from './data';
 import { phraseOf, type Phrase } from './phrase-of';
 
@@ -23,6 +23,8 @@ export function ownPhotos(rows: readonly Inspiration[], most = 12): { id: string
     .flatMap(row => row.attachments.filter(item => item.type === 'image' && !item.readLine).map(item => ({ id: item.id, from: row.id }))).slice(0, most);
 }
 
+const HARD_ENOUGH = 24;
+export type PhraseReader = ReturnType<typeof phraseReader>;
 /** The words written with the photo, then what the thought stands on, then newest first; `ready(n)` reads until there are that many. */
 export function phraseReader(rows: readonly Inspiration[], near: readonly Near[], beside: string | null, profile?: string) {
   const own = [...rows].filter(theirs).sort((a, b) => b.capturedMs - a.capturedMs), quotes = new Map(near.map(({ id, quote }) => [id, quote] as const)), stoodOn = near.map(({ id }) => id);
@@ -30,19 +32,28 @@ export function phraseReader(rows: readonly Inspiration[], near: readonly Near[]
   const order = own.map((row, at) => ({ row, at })).sort((a, b) => rank(a.row) - rank(b.row) || a.at - b.at).map(({ row }) => row).filter(row => cut(row.preview) || phraseOf(row.preview) !== null);
   const found: OwnPhrase[] = [];
   let next = 0, missed = false, reading: Promise<void> = Promise.resolve();
+  const opened = new Map<string, Promise<ApiInspiration | null>>();
+  const open = (id: string) => {
+    const had = opened.get(id) ?? fetchInspiration(id, profile ? { profile } : {}).catch(() => { opened.delete(id); missed = true; return null; });
+    opened.set(id, had);
+    return had;
+  };
   const read = async ({ id }: Inspiration): Promise<OwnPhrase | null> => {
-    const whole = await fetchInspiration(id, profile ? { profile } : {}).catch(() => { missed = true; return null; });
+    const whole = await open(id);
     /* A line of WAKA's they took in a chat is not a line they wrote. */
-    const phrase = whole && whole.conversationOrigin?.authorship !== 'adopted' ? phraseOf(whole.text, quotes.get(id)) : null;
+    const phrase = whole?.fitToShow && whole.conversationOrigin?.authorship !== 'adopted' ? phraseOf(whole.text, quotes.get(id)) : null;
     return phrase && !found.some(had => had.text === phrase.text) ? { id, ...phrase } : null;
   };
   return {
     found,
+    /** A photo stands behind WAKA only when nothing written with it is a hard thing. The server says which; unsaid is no. */
+    fit: async (id: string) => (await open(id))?.fitToShow === true,
     ready(count: number): Promise<OwnPhrase[]> {
       reading = reading.then(async () => {
         /* Asked again after nothing came at all: from the start. */
         if (missed && !found.length) { next = 0; missed = false; }
-        while (found.length < count && next < order.length) {
+        /* After that many with nothing to hold up, there is nothing to hold up. */
+        while (found.length < count && next < order.length && (found.length || next < HARD_ENOUGH)) {
           const some = order.slice(next, next + 3);
           next += some.length;
           for (const phrase of await Promise.all(some.map(read))) if (phrase && !found.some(had => had.text === phrase.text)) found.push(phrase);

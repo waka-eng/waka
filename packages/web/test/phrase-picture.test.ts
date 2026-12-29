@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchInspiration } from '../src/lib/api';
 import type { Inspiration } from '../src/lib/data';
 import { tallArea } from '../src/lib/home-picture';
-import { cardOf, heldFirst, heldWithin, TALL, WIDE } from '../src/lib/phrase-paint';
+import { busyIn, cardOf, heldFirst, heldWithin, TALL, WIDE } from '../src/lib/phrase-paint';
 import { arrange, nearest, stands, type Measure, type Scene } from '../src/lib/phrase-places';
 import { phraseOf, wordsLength } from '../src/lib/phrase-of';
 import { hasPhrase, ownPhotos, phraseReader } from '../src/lib/phrase-reads';
@@ -45,7 +45,8 @@ const photo = (id: string, readLine?: string) => ({ id, type: 'image' as const, 
 
 describe('what is read for it', () => {
   const rows = [row('new', '새로 쓴 말', 9), row('old', '오래된 말', 1), row('agent', '도우미가 쓴 말', 8, { source: 'agent' }), row('link', '링크 옆의 말', 7, { attachments: [{ id: 'l', type: 'link', label: 'A page' }] }), row('taken', '받아 적은 말', 6), row('shot', '사진 옆의 말', 5, { attachments: [photo('p1')] }), row('page', 'Photo', 4, { attachments: [photo('p2', '누가 보낸 말')] })];
-  beforeEach(() => { vi.mocked(fetchInspiration).mockReset().mockImplementation(async id => ({ id, text: rows.find(one => one.id === id)!.preview, conversationOrigin: id === 'taken' ? { conversationId: null, messageId: null, authorship: 'adopted' } : null }) as never); });
+  const HARD = new Set<string>();
+  beforeEach(() => { HARD.clear(); vi.mocked(fetchInspiration).mockReset().mockImplementation(async id => ({ id, fitToShow: !HARD.has(id), text: rows.find(one => one.id === id)!.preview, conversationOrigin: id === 'taken' ? { conversationId: null, messageId: null, authorship: 'adopted' } : null }) as never); });
 
   it('is theirs alone, the photo’s own words first, then what the thought stands on, then the newest', async () => {
     const lines = await phraseReader(rows, [{ id: 'old' }], 'shot').ready(9);
@@ -53,6 +54,15 @@ describe('what is read for it', () => {
     const asked = vi.mocked(fetchInspiration).mock.calls.map(([id]) => id);
     expect(asked, 'a link’s words, or an agent’s, were opened').not.toEqual(expect.arrayContaining(['link']));
     expect(asked).not.toContain('agent');
+  });
+  it('is never one the server would not have held up, first or later, and neither is its photo', async () => {
+    HARD.add('shot'); HARD.add('old');
+    const reader = phraseReader(rows, [{ id: 'old' }], 'shot');
+    expect((await reader.ready(9)).map(({ id }) => id)).toEqual(['new']);
+    expect([await reader.fit('shot'), await reader.fit('new')]).toEqual([false, true]);
+    /* An older server says nothing of it: then no. */
+    vi.mocked(fetchInspiration).mockImplementation(async id => ({ id, text: '일단 하자' }) as never);
+    expect(await phraseReader(rows, [], null).ready(9)).toEqual([]);
   });
   it('is read a few at a time, whole, and one that did not come is passed over', async () => {
     const reader = phraseReader(rows, [], null);
@@ -107,6 +117,13 @@ describe('where they stand', () => {
       expect(far.x + card.w / 2).toBeLessThanOrEqual(WIDE);
       expect(far.y + card.h).toBeLessThanOrEqual(TALL - 40);
     }
+  });
+  it('comes up in the middle of the foot, and beside a face that is low in the photo', () => {
+    const card = cardOf({ text: '막차' }, wide), face = (from: number, to: number) => { const lit = Array.from({ length: 36 * 64 }, (_, at) => (at % 36 >= from && at % 36 < to && at / 36 > 40 ? (Math.floor(at / 72) + (at % 36 >> 1)) % 2 : 0.4)); return { light: 0.4, busy: (box: Parameters<typeof busyIn>[1]) => busyIn(lit, box) }; };
+    expect(heldFirst(card, { light: 0.4, busy: () => 0 }).x).toBe(WIDE / 2);
+    expect(heldFirst(card, face(16, 36)).x).toBe(card.w / 2 + 14);
+    expect(heldFirst(card, face(0, 20)).x).toBe(WIDE - card.w / 2 - 14);
+    expect(heldFirst(card, face(0, 36)).x, 'no calmer corner').toBe(WIDE / 2);
   });
   it('is on a picture as tall as a wide window lets it be, and on all of a phone', () => {
     expect(tallArea({ w: 390, h: 844 }, { x: 20, y: 200, w: 350, h: 300 })).toEqual({ x: 0, y: 0, w: 390, h: 844 });

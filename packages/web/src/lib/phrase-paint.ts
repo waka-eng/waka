@@ -45,18 +45,29 @@ export const heldWithin = (card: Card, x: number, y: number) => ({
   x: Math.min(Math.max(x, card.w / 2 + 12), WIDE - card.w / 2 - 12),
   y: Math.min(Math.max(y, WAKA * 0.68 + 14), TALL - 42 - card.h),
 });
-export const heldFirst = (card: Card) => ({ x: WIDE / 2, y: TALL - 42 - card.h });
+/** Where it comes up: the middle of the foot, or a corner of it where that covers plainly less (a face low in the photo). */
+export function heldFirst(card: Card, ground?: Ground): { x: number; y: number } {
+  const y = TALL - 42 - card.h, edge = card.w / 2 + 14, [middle, ...corners] = [WIDE / 2, edge, WIDE - edge].map(x => ({ x, y, busy: ground?.busy(heldBox(card, x, y)) ?? 0 }));
+  const calm = corners.sort((a, b) => a.busy - b.busy)[0]!, to = middle!.busy > 0.08 && calm.busy < middle!.busy * 0.7 ? calm : middle!;
+  return { x: to.x, y };
+}
 
-/** How light a photo is, 0 to 1. */
-export function lightOf(photo: CanvasImageSource): number {
-  const small = document.createElement('canvas'); small.width = 18; small.height = 32;
+/** What the photo is like, read once from a small copy: how light it is, 0 to 1, and how much goes on in a part of it. */
+export interface Ground { light: number; busy: (box: { x: number; y: number; w: number; h: number }) => number }
+const SMALL = 36, SMALL_TALL = 64;
+export function groundOf(sheet: CanvasImageSource): Ground {
+  const small = document.createElement('canvas'); small.width = SMALL; small.height = SMALL_TALL;
   const pen = small.getContext('2d', { willReadFrequently: true });
-  if (!pen) return 0.5;
-  pen.drawImage(photo, 0, 0, 18, 32);
-  const { data } = pen.getImageData(0, 0, 18, 32);
-  let sum = 0;
-  for (let at = 0; at < data.length; at += 4) sum += (0.3 * data[at]! + 0.59 * data[at + 1]! + 0.11 * data[at + 2]!) / 255;
-  return sum / (18 * 32);
+  if (!pen) return { light: 0.5, busy: () => 0 };
+  pen.drawImage(sheet, 0, 0, SMALL, SMALL_TALL);
+  const { data } = pen.getImageData(0, 0, SMALL, SMALL_TALL), lit = Array.from({ length: SMALL * SMALL_TALL }, (_, at) => (0.3 * data[at * 4]! + 0.59 * data[at * 4 + 1]! + 0.11 * data[at * 4 + 2]!) / 255);
+  return { light: lit.reduce((sum, one) => sum + one, 0) / lit.length, busy: box => busyIn(lit, box) };
+}
+/** How far apart light and dark lie in one part, 0 for an even wall. */
+export function busyIn(lit: readonly number[], { x, y, w, h }: { x: number; y: number; w: number; h: number }): number {
+  const k = SMALL / WIDE, inside = lit.filter((_, at) => { const cx = (at % SMALL + 0.5) / k, cy = (Math.floor(at / SMALL) + 0.5) / k; return cx >= x && cx <= x + w && cy >= y && cy <= y + h; });
+  const mean = inside.reduce((sum, one) => sum + one, 0) / Math.max(1, inside.length);
+  return Math.sqrt(inside.reduce((sum, one) => sum + (one - mean) ** 2, 0) / Math.max(1, inside.length));
 }
 
 /** The photo, filling the picture, once. */
@@ -94,8 +105,8 @@ const hand = (pen: Pen, x: number, y: number, scale: number) => {
   pen.restore();
 };
 
-export interface PhotoScene { sheet: HTMLCanvasElement; light: number; card: Card; face: string; x: number; y: number; /** 0 not yet, 1 night. */ night: number; /** 0 below the edge, 1 up. */ up: number }
-export function paintPhoto(pen: Pen, { sheet, light, card, face, x, y, night, up }: PhotoScene, scale: number) {
+export interface PhotoScene { sheet: HTMLCanvasElement; ground: Ground; card: Card; face: string; x: number; y: number; /** 0 not yet, 1 night. */ night: number; /** 0 below the edge, 1 up. */ up: number }
+export function paintPhoto(pen: Pen, { sheet, ground: { light }, card, face, x, y, night, up }: PhotoScene, scale: number) {
   pen.setTransform(1, 0, 0, 1, 0, 0);
   pen.drawImage(sheet, 0, 0);
   pen.setTransform(scale, 0, 0, scale, 0, 0);

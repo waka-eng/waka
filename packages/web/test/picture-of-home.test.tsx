@@ -29,12 +29,12 @@ const FACTS = vi.hoisted(() => ({ inspirations: [
   { id: 'bus', text: 'Let one bus go by on purpose.', daysAgo: 4 },
 ] }));
 const LINES = ['You draw the empty row first, then fit the week around it.', 'The best cover came on a Saturday with nothing in it.', 'Were you clearing the waiting away, or looking for something worth it?'];
-const STATE = vi.hoisted(() => ({ entries: [] as unknown[], away: false }));
+const STATE = vi.hoisted(() => ({ entries: [] as unknown[], away: false, hard: false }));
 vi.mock('../src/lib/home-picture', async original => ({ ...await original<typeof import('../src/lib/home-picture')>(), takeHomePicture: vi.fn() }));
 vi.mock('../src/lib/data', async original => { const read = async () => ({ id: 'reading', version: 1, reason: 'initial', createdMs: Date.now(), lineReports: true, entries: STATE.entries });
   return { ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS), loadTopOfMind: read, loadTopOfMindVersion: read }; });
 vi.mock('../src/lib/api', async original => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS), fetchHunch: vi.fn(async () => null),
-  fetchInspiration: vi.fn(async (id: string) => { const row = FACTS.inspirations.find(one => one.id === id); if (!row || STATE.away) throw new Error('away'); return row; }) }));
+  fetchInspiration: vi.fn(async (id: string) => { const row = FACTS.inspirations.find(one => one.id === id); if (!row || STATE.away) throw new Error('away'); return { ...row, fitToShow: !STATE.hard }; }) }));
 vi.mock('../src/lib/auth-context', async original => {
   const session = { status: 'authenticated', account: { id: 'account-1', email: 'you@example.test' }, profile: { id: VIEWER_ID, name: 'You', type: 'human' }, profiles: [], refresh: async () => undefined, signOut: async () => undefined };
   return { ...await original<typeof import('../src/lib/auth-context')>(), useOptionalAuth: () => session, useAuth: () => session };
@@ -255,17 +255,19 @@ describe('with their own words in it', () => {
   const press = async (button: HTMLElement) => { await act(async () => button.click()); await settle(3); };
   const lines = () => [...document.querySelectorAll('.waka-phrases-one')].map(one => one.getAttribute('aria-label'));
   const ways = () => [...document.querySelectorAll<HTMLButtonElement>('.waka-phrases-acts > button')];
-  const dress = async () => {
+  const dress = async (breaks = false) => {
     await import('../src/components/PhrasePicture'); /* its own file: here the clock is ours and would not wait for it */
     Object.defineProperty(HTMLImageElement.prototype, 'decode', { configurable: true, value: async () => undefined });
     vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(done => done(WITH_WORDS));
     vi.mocked(takeHomePicture).mockResolvedValue({ blob: PICTURE, area: { x: 0, y: 0, w: 390, h: 664 }, scale: 3, bubble: { x: 20, y: 140, w: 350, h: 100 }, being: { x: 135, y: 250, w: 120, h: 120 } });
     await home(); await take();
+    await until(() => Boolean(q('.waka-dress-ask')));
+    if (breaks) Object.defineProperty(HTMLImageElement.prototype, 'decode', { configurable: true, value: async () => { throw new Error('broken'); } });
     await press(q('.waka-dress-ask')!);
-    if (STATE.away) return;
+    if (breaks) return;
     await until(() => lines().length > 0 && !acts()[0]!.disabled);
   };
-  afterEach(() => { STATE.away = false; Reflect.deleteProperty(HTMLImageElement.prototype, 'decode'); });
+  afterEach(() => { STATE.away = STATE.hard = false; Reflect.deleteProperty(HTMLImageElement.prototype, 'decode'); });
 
   it('stands arranged at one press, and what is sent is the picture on screen', async () => {
     await dress();
@@ -294,12 +296,20 @@ describe('with their own words in it', () => {
     await act(async () => acts()[0]!.click());
     expect((share.mock.calls[0]![0] as { files: File[] }).files[0]!.size).toBe(PICTURE.size);
   });
-  it('says so when their words did not come, and brings them on another press', async () => {
-    STATE.away = true;
-    await dress();
+  it('has no way in when nothing of theirs can be held up, or nothing came', async () => {
+    for (const [away, hard] of [[true, false], [false, true]] as const) {
+      Object.assign(STATE, { away, hard });
+      await home(); await take(); await settle(6);
+      expect(q('.waka-dress-ask'), `${away} ${hard}`).toBeNull();
+      expect(mode()!.textContent).toBe('Share');
+      world!.unmount(); world = undefined;
+    }
+  });
+  it('says so when the picture could not be made, and makes it on another press', async () => {
+    await dress(true);
     await until(() => Boolean(q('.waka-phrases [role="alert"]')));
     expect(ways().map(button => button.textContent)).toEqual(['Try again']);
-    STATE.away = false;
+    Object.defineProperty(HTMLImageElement.prototype, 'decode', { configurable: true, value: async () => undefined });
     await press(ways()[0]!);
     await until(() => lines().length === 2);
     expect(q('.waka-phrases [role="alert"]')).toBeNull();

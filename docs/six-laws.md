@@ -4986,6 +4986,15 @@ app's. However light a photo is, it comes down to the same dark and WAKA is the 
 the page's; a line WAKA wrote; a picture that is itself a page or a chat. Held by `phrase-picture` and
 `picture-of-home`. **Look next** at a photo that is a chat whose words were not read: it is offered as a photo.
 
+**Nothing of pain on a sign (the same day).** WAKA's face does not change with what it holds, so "죽고 싶다"
+held up would be WAKA making light of it. An inspiration that speaks anywhere of wanting out, an illness, a
+loss, or somebody by name gives this picture no line, first or later, and not its photo either. With nothing
+left there is no button. The server reads all of the inspiration and says so when it is opened
+(`fit-to-show.ts`); unsaid is no. "배고파 죽겠다" and "웃겨 죽는 줄" stay. **What it cannot do:** it matches
+words, so a pain said in others gets through, and so does a photo whose words have not been read yet. The
+line stands whole and large before Send for that reason. WAKA comes up in a corner of the foot where the
+middle is plainly busier, as with a face low in the photo.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

@@ -16,13 +16,12 @@
  * What is on screen is the file. Nothing is sent anywhere until they send it.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import type { Inspiration } from '../lib/data';
 import { FACE } from '../lib/face';
 import { LEAST_WIDE, type HomePicture } from '../lib/home-picture';
 import { t, type SupportedLocale } from '../lib/locales';
-import { cardOf, heldBox, heldFirst, heldWithin, lightOf, measureWith, paintHome, paintPhoto, photoSheet, TALL, WIDE, type Card } from '../lib/phrase-paint';
+import { cardOf, heldBox, heldFirst, heldWithin, groundOf, measureWith, paintHome, paintPhoto, photoSheet, TALL, WIDE, type Card, type Ground as PhotoGround } from '../lib/phrase-paint';
 import { arrange, nearest, place, type Placed, type Scene } from '../lib/phrase-places';
-import { drawable, openPhoto, ownPhotos, phraseReader, type Near, type OwnPhrase } from '../lib/phrase-reads';
+import { drawable, openPhoto, type OwnPhrase, type PhraseReader } from '../lib/phrase-reads';
 
 const MOST = 3, STEP = 8, SCALE = LEAST_WIDE / WIDE;
 const COMES_MS = 520, GOES_MS = 200, NIGHT_MS = 600, QUIET_MS = 160, LETTERS_BY_MS = 1200;
@@ -36,7 +35,7 @@ const letters = (lines: readonly OwnPhrase[]) => Promise.race([
   Promise.all([400, 600].map(weight => document.fonts?.load(`${weight} 20px ${FACE}`, lines.map(({ text, source }) => text + (source ?? '')).join('')))).catch(() => undefined),
   new Promise(done => { window.setTimeout(done, LETTERS_BY_MS); })]);
 
-type Ground = { kind: 'photo'; sheet: HTMLCanvasElement; light: number } | { kind: 'home'; image: HTMLImageElement; H: number; scene: Scene };
+type Ground = { kind: 'photo'; sheet: HTMLCanvasElement; ground: PhotoGround } | { kind: 'home'; image: HTMLImageElement; H: number; scene: Scene };
 interface Made { ground: Ground; /** On a photo, the one line and where it is held. */ held: { phrase: OwnPhrase; card: Card; x: number; y: number } | null; /** On home, the lines. */ placed: Placed[] }
 
 /** Home's own picture as a place for words: the bubble and WAKA stay clear, and the small name at the foot. */
@@ -47,10 +46,10 @@ function sceneOf({ area, bubble, being }: HomePicture): { H: number; scene: Scen
     clear: [{ x: b.x * k - 6, y: b.y * k - 14, x2: (b.x + b.w) * k + 6, y2: (b.y + b.h) * k + 14 }, { x: cx - r * 1.12, y: cy - r * 0.9, x2: cx + r * 1.12, y2: cy + r * 0.86 }] } };
 }
 
-export default function PhrasePicture({ rows, near, profile, home, locale, onMade }: {
-  rows: readonly Inspiration[];
-  near: readonly Near[];
-  profile?: string;
+export default function PhrasePicture({ photos, reader, home, locale, onMade }: {
+  /** Newest first, with the inspiration each came with. */
+  photos: readonly { id: string; from: string }[];
+  reader: PhraseReader;
   /** Home's own picture, for whoever has no photo. */
   home: () => Promise<HomePicture>;
   locale: SupportedLocale;
@@ -62,8 +61,6 @@ export default function PhrasePicture({ rows, near, profile, home, locale, onMad
   done.current = onMade;
   const [made, setMade] = useState<Made | null>(null), [busy, setBusy] = useState(true), [picked, setPicked] = useState<string | null>(null), [failed, setFailed] = useState(false);
   const now = useRef<Made | null>(null);
-  /* What they opened it with stays, whatever home reads meanwhile. */
-  const [photos] = useState(() => ownPhotos(rows)), [reader] = useState(() => phraseReader(rows, near, photos[0]?.from ?? null, profile));
   /** Which photo stands; past the last one, home. A photo that never came is passed over. */
   const at = useRef(0), lost = useRef(new Set<number>());
   const [places, setPlaces] = useState(photos.length + 1);
@@ -95,7 +92,7 @@ export default function PhrasePicture({ rows, near, profile, home, locale, onMad
   useEffect(() => { live.current = true; return () => { live.current = false; cancelAnimationFrame(moving.current); window.clearTimeout(quiet.current); done.current(null); }; }, []);
 
   /* ── what stands ── */
-  const hold = useCallback((phrase: OwnPhrase, where?: { x: number; y: number }) => { const card = cardOf(phrase, measure), first = heldFirst(card); return { phrase, card, ...(where ? heldWithin(card, where.x, where.y) : first) }; }, [measure]);
+  const hold = useCallback((phrase: OwnPhrase, ground: PhotoGround, where?: { x: number; y: number }) => { const card = cardOf(phrase, measure), first = heldFirst(card, ground); return { phrase, card, ...(where ? heldWithin(card, where.x, where.y) : first) }; }, [measure]);
   const open = useCallback(async (line: OwnPhrase | null) => {
     setBusy(true); setPicked(null); setFailed(false); done.current(null);
     try {
@@ -103,7 +100,7 @@ export default function PhrasePicture({ rows, near, profile, home, locale, onMad
         const index = at.current, photo = photos[index];
         try {
           const [ground, lines] = await Promise.all([photo
-            ? openPhoto(photo.id).then((image): Ground => ({ kind: 'photo', sheet: photoSheet(image, SCALE), light: lightOf(image) }))
+            ? reader.fit(photo.from).then(fit => { if (!fit) throw new Error('Not one to hold up'); return openPhoto(photo.id); }).then((image): Ground => { const sheet = photoSheet(image, SCALE); return { kind: 'photo', sheet, ground: groundOf(sheet) }; })
             : home().then(async (taken): Promise<Ground> => ({ kind: 'home', image: await drawable(taken.blob), ...sceneOf(taken) })), reader.ready(photo ? 2 : MOST + 1)]);
           await letters(lines);
           if (!live.current) return;
@@ -112,7 +109,8 @@ export default function PhrasePicture({ rows, near, profile, home, locale, onMad
           const sheet = canvas.current!;
           sheet.width = LEAST_WIDE; sheet.height = Math.round((ground.kind === 'photo' ? TALL : ground.H) * SCALE);
           if (ground.kind === 'photo') {
-            show({ ground, held: hold(lead), placed: [] });
+            moved.current = false;
+            show({ ground, held: hold(lead, ground.ground), placed: [] });
             paint(0, 0);
             await play(NIGHT_MS, u => paint(out(u), u * NIGHT_MS < 80 ? 0 : springs(Math.min(1, (u * NIGHT_MS - 80) / COMES_MS))));
           } else {
@@ -151,11 +149,11 @@ export default function PhrasePicture({ rows, near, profile, home, locale, onMad
     await letters(lines);
     if (!live.current) return;
     const next = [...lines.slice(from + 1), ...lines.slice(0, from + 1)].find(({ id }) => !standing.includes(id));
-    if (next && it.held) {
+    if (next && it.held && it.ground.kind === 'photo') {
       /* It goes down with the old one and comes up with the new. */
       await play(GOES_MS, u => paint(1, 1 - u * u));
       if (!live.current) return;
-      show({ ...it, held: hold(next, moved.current ? it.held : undefined) });
+      show({ ...it, held: hold(next, it.ground.ground, moved.current ? it.held : undefined) });
       await play(COMES_MS, u => paint(1, springs(u)));
     } else if (next && it.ground.kind === 'home' && old) {
       const { scene } = it.ground, was = old as Placed, others = it.placed.filter(({ id }) => id !== was.id), first = it.placed[0]?.id === was.id;

@@ -27,6 +27,7 @@ import { validationDetails } from "../lib/validation.js";
 import { effectiveAttachmentStatus, effectiveAttachmentText } from '../lib/attachment-material.js';
 import { attachmentSelection, serializeAttachment } from "./attachments.js";
 import {readConversationOrigin} from '../lib/conversation-capture.js';
+import { fitToShow } from '../lib/fit-to-show.js';
 import {
   loadAttachmentSummaries,
   inspirationSelection,
@@ -382,7 +383,9 @@ export function registerRecallRoutes(
         inspiration: {materialRevision:row.materialRevision?.toString()??null,...serializeInspirationDetail(row, {
           attachments: attachmentRows.map(serializeAttachment),
           reflections: reflectionRows,
-        }),conversationOrigin},
+        }),conversationOrigin,
+          /* Whether WAKA may hold it up in a picture (`fit-to-show.ts`); read by the picture and shown nowhere. */
+          fitToShow:fitToShow({text:row.text,answers:[...reflectionRows.map(one=>one.answer),...attachmentRows.map(one=>one.transcriptCorrection)],readings:attachmentRows.map(one=>one.type==='image'?one.enrichmentText:null)})},
       },
       200,
     );

@@ -24,7 +24,7 @@ import type { SimApi } from "../canvas/simulation";
 import { bubbleOn, takeHomePicture, WHOLE_VIEW, type HomePicture as Taken } from "../lib/home-picture";
 import { t, type SupportedLocale } from "../lib/locales";
 import type { Inspiration } from "../lib/data";
-import { hasPhrase, type Near } from "../lib/phrase-reads";
+import { hasPhrase, ownPhotos, phraseReader, type Near, type PhraseReader } from "../lib/phrase-reads";
 import { spaceForWords } from "../lib/space-for-words";
 import { SHARE_NOTICE_KEY, useShareImage } from "../lib/use-share-image";
 import { DialogSurface } from "./DialogSurface";
@@ -147,7 +147,18 @@ export function HomePicture({ root, sim, locale, rows, near, profile, onClose }:
   /* THE SAME PICTURE WITH THEIR WORDS IN IT (`PhrasePicture`), one press on, and
      only for whoever has a line that can stand in one. The plain one is as it was. */
   const [dressing, setDressing] = useState(false), [dressed, setDressed] = useState<Blob | null>(null);
-  const dressable = useMemo(() => hasPhrase(rows), [rows]);
+  /* A line is looked for once the plain picture stands, so the way in is there
+     only when there is one WAKA may hold up. What it was opened with stays. */
+  const [words, setWords] = useState<{ photos: ReturnType<typeof ownPhotos>; reader: PhraseReader } | null>(null);
+  const dressable = words !== null, mayDress = taken !== null && hasPhrase(rows), from = useRef({ rows, near, profile });
+  from.current = { rows, near, profile };
+  useEffect(() => {
+    if (!mayDress || dressable) return;
+    let stays = true;
+    const { rows, near, profile } = from.current, photos = ownPhotos(rows), reader = phraseReader(rows, near, photos[0]?.from ?? null, profile);
+    void reader.ready(1).then(found => { if (stays && found.length) setWords({ photos, reader }); });
+    return () => { stays = false; };
+  }, [mayDress, dressable]);
   const here = useRef(taken);
   here.current = taken;
   const homeForWords = useCallback(async () => {
@@ -176,7 +187,7 @@ export function HomePicture({ root, sim, locale, rows, near, profile, onClose }:
     {taken && !dressing ? <img className="waka-picture-view" src={taken.url} alt={taken.words} draggable={false}
       style={{ left: taken.area.x, top: taken.area.y, width: taken.area.w, height: taken.area.h }} /> : null}
     {cut ? <div className="waka-picture-around" aria-hidden="true" style={{ clipPath: around(taken.area) }} /> : null}
-    {dressing ? <Suspense fallback={null}><PhrasePicture rows={rows} near={near} profile={profile} home={homeForWords} locale={locale} onMade={setDressed} /></Suspense> : null}
+    {dressing && words ? <Suspense fallback={null}><PhrasePicture photos={words.photos} reader={words.reader} home={homeForWords} locale={locale} onMade={setDressed} /></Suspense> : null}
     <div className="waka-home-bar waka-picture-bar">
       {said ? <div className="waka-home-bar-notice" role={failed ? "alert" : "status"}><span>{say(said)}</span></div> : null}
       {taken && dressable && !dressing && !said ? <button type="button" className="waka-dress-ask" onClick={() => { setNotice(null); setDressing(true); }}>{say("pictureWordsAdd")}</button> : null}
