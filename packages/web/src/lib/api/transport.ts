@@ -1,6 +1,7 @@
 import { isMobileBuild, platformServices } from '../platform';
 import { NativeSession } from '../platform/session';
 import { checkedNativeApiOrigin } from '../platform/api-origin';
+import { askedAhead } from './asked-ahead';
 
 export const nativeSession = new NativeSession({
   get: async key => (await platformServices()).credentials.get(key),
@@ -58,7 +59,8 @@ async function webRead(url: string, init: RequestInit): Promise<Response> {
 /** The shared resource client only. Signed object-storage uploads bypass it. */
 export async function apiFetch(url: string, init: RequestInit = {}): Promise<Response> {
   if (!isMobileBuild) {
-    const response = await webRead(url, init);
+    /* The document may have asked this already; one that failed is asked again. */
+    const response = await (askedAhead(url, init)?.catch(reason => { if (init.signal?.aborted) throw reason; return webRead(url, init); }) ?? webRead(url, init));
     /* A WEB 401 IS A QUESTION, NOT AN ANSWER. The cookie is invisible to
        script, so this cannot tell a 401 from the current session apart from
        a slow read sent under the previous one. It only asks the provider to

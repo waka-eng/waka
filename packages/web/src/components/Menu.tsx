@@ -33,7 +33,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { DialogSurface } from "./DialogSurface";
 import { useFocusComesBack } from "../lib/desk-focus";
 
-import { SettingsPanel, type SettingsPanelProps } from "./SettingsPanel";
+import type { SettingsPanelProps } from "./SettingsPanel";
+import { SettingsPanel } from "./home-pieces";
 import { t, type MessageKey, type SupportedLocale } from "../lib/locales";
 import { SurfaceHeader } from "./SurfaceHeader";
 

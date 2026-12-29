@@ -15,7 +15,7 @@ import { momentAt } from '../lib/week-moment';
 import { PRINCIPLE_OVER_MAX, heldPrinciples, principleQuestion, principleVisitDone, principleVisitOpened, principleVisitVersion, subscribePrincipleVisit } from '../lib/principle-question';
 import { textLang } from '../lib/text-lang';
 import { firstPhoto, leadPicture, onlyAttachments } from '../components/SavedPhoto';
-import { LinePage, type LineContent } from '../components/LinePage';
+import type { LineContent } from '../components/LinePage';
 import { asksOrOffers, guessAsks } from '../lib/line-asks';
 import { askBeyond } from '../lib/same-thought';
 import { useNetworkGone } from '../lib/use-network-gone';
@@ -124,18 +124,18 @@ import { useSettingsWrites } from '../lib/use-settings-writes';
 import { DraftProblem, draftProblem, forkDraftAndClear } from '../lib/draft-problem';
 import { supportedRecordingType, useAudioRecording } from '../lib/use-audio-recording';
 import { ArchiveRecorderFallback, useArchiveClips } from '../lib/archive-recorder';
-import { InspirationComposer, type ReadWords } from '../components/InspirationComposer';
+import type { ReadWords } from '../components/InspirationComposer';
+import { ConversationPanel, ConversationsOverlay, InspirationAttachments, InspirationComposer, LinePage, PairShare, PrincipleShare, PrinciplesOverlay, SavesOverlay, ShareSheet, fetchLatePieces, fetchLatePiecesWhenQuiet } from '../components/home-pieces';
 import { attachmentLabel } from '../lib/attachment-label';
 import { Menu } from '../components/Menu';
 import { usePageMenu } from '../lib/page-menu';
 import { HomeActionIcon } from '../components/HomeActionIcon';
 import { HomeBar } from '../components/HomeBar';
 import { ReadingChanges } from '../components/ReadingChanges';
-import { PrincipleShare } from '../components/PrincipleShare';
 import { SHARED_KEY, SHARED_MAX_AGE_MS, sharedText, type SharedPayload } from '../components/ShareArrival';
 import { SharedPictures, takeSharedOffer } from '../components/SharedPictures';
 import { dropSharedPictures } from '../lib/shared-pictures';
-import { ShareSheet, inspirationShareTarget, type ShareTarget } from '../components/ShareSheet';
+import { inspirationShareTarget, type ShareTarget } from '../lib/share-target';
 import { type CreatureSpot } from '../components/CrossingCompanion';
 import { carryFromSave, carryToSave, raiseSheet } from '../lib/carry';
 import { DUR, prefersStillness } from '../lib/motion';
@@ -143,7 +143,6 @@ import { BreathWords } from '../components/BreathWords';
 import { toolName } from '../lib/tool-name';
 import { ReviewEvidence } from '../components/ReviewEvidence';
 import type { ApiSignalReviewEvidence } from '../lib/api/signals';
-import { InspirationAttachments } from '../components/InspirationAttachments';
 import { loadInspirationDraft, type InspirationDraftMedia } from '../lib/inspiration-draft-store';
 import { answerSaveReaction, correctSaveReaction, fetchUnsaidReaction, markLinkOpened, markReactionSaid, type CloseSave } from '../lib/api';
 import { IntroductionBubble, IntroductionChat, IntroductionPreview, IntroductionScene, introOnHome } from '../components/IntroductionVisit';
@@ -169,9 +168,8 @@ import { DAY_MS } from "../lib/num";
 import { onViewportSettle, renderScale } from "../canvas/scale";
 import { useEditing } from "../space/editing";
 import { deriveAgentChrome } from "../space-kinds/agent";
-import { buildPalette, FILM_CSS_PX, type Palette } from "../canvas/palette";
+import { bakePalette, FILM_CSS_PX, type Palette } from "../canvas/palette";
 import type { DrawnFrom } from '../components/ThoughtDrawing';
-import { SavesOverlay } from "../components/SavesOverlay";
 import { inspectAttachmentFile, FileRefused } from "../lib/api/file-accept";
 import { deleteAccount } from "../lib/api/auth";
 import { canKeep, KEEP_FILE_LIMIT, whyNotKept, type KeepReadiness } from "../lib/keep-ready";
@@ -180,9 +178,8 @@ import { useImageWords } from "../lib/use-image-words";
 import { bubbleStayMs, comesToMind, momentSays, momentShown, savedMoment, wroteThen } from "../lib/kept-bubble";
 import { keptKey, useKeptLines, type KeptKey } from "../lib/kept-lines";
 import { PairToFind } from "../components/PairToFind";
-import { PairShare } from "../components/PairShare";
 import { usePairToFind } from "../lib/pair-to-find";
-import { PrinciplesOverlay, PrinciplesAsterisk } from "../components/PrinciplesOverlay";
+import { PrinciplesAsterisk } from "../components/PrinciplesAsterisk";
 import { useOpenClaimsLink } from "../lib/open-claims-link";
 import { InspirationReviewCard } from "../components/InspirationReviewCard";
 import { listInspirationReviews } from "../lib/api";
@@ -190,8 +187,6 @@ import type { InspirationRelevance } from "../lib/api/inspiration-relevance";
 import { ClaimSlip } from "../components/ClaimSlip";
 import { HarvestReasons } from "../components/HarvestReasons";
 import { AgentPick } from "../components/AgentPick";
-import { ConversationsOverlay } from "../components/ConversationsOverlay";
-import { ConversationPanel } from "../components/ConversationPanel";
 
 import type { ApiConversation } from "../lib/api/conversations";
 import { useMeasured } from "../canvas/measured";
@@ -359,6 +354,8 @@ function orStalled<T>(sent: Promise<T>): Promise<T> {
   let timer = 0;
   return Promise.race([sent, new Promise<never>((_, no) => { timer = window.setTimeout(() => no(new Error('stalled')), CORRECTION_SEND_MS); })]).finally(() => window.clearTimeout(timer));
 }
+/** How long the creature waits for a line that has not answered, before it comes on its own. */
+const LINE_FIRST_MS = 400;
 /** How long home's first line waits for the read that may take its place (see `firstLineHeld`). */
 const FIRST_LINE_WAIT_MS = 3000;
 /** How long a tapped bubble stays before the creature goes back to what is on your mind. */
@@ -645,6 +642,8 @@ interface PanelData {
    have been a guard for no hook on a class with no wearer. */
 const KEEP_PROV = [".jar-prov-room", ".jar-panel"] as const;
 
+/* An address that opens a page over home needs that page as soon as it needs home. */
+if (typeof window !== 'undefined' && (window.location.pathname !== '/' || window.location.search !== '')) void fetchLatePieces();
 
 export default function HomePage(): JSX.Element {
   /* No gate. This is home now — it is what a signed-in person lands on, in
@@ -759,6 +758,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     const frame = requestAnimationFrame(() => finishHomeTiming());
     return () => cancelAnimationFrame(frame);
   }, [phase, finishHomeTiming]);
+  /* Home stands: everything it can open is brought now, before anyone presses. */
+  useEffect(() => (phase === 'loading' ? undefined : fetchLatePiecesWhenQuiet()), [phase]);
 
   /**
    * NOTHING BEHIND THIS WORLD BUT THE FIXTURE — see offlineHome().
@@ -3492,7 +3493,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
            again". Reloading can never fix not being signed in, so the one
            instruction on screen was guaranteed to fail, forever. It is a
            door, not an error: go to the door. */
-        const layout = storageScope ? null : offlineHome();
+        const layout = import.meta.env.DEV && !storageScope ? offlineHome() : null;
         /* NOT SIGNED IN IS NOT A FAILURE — but in dev it is an OPPORTUNITY.
            A 401 used to land in the same branch as a dead network, so a
            production build met a signed-out visitor with "reload to try
@@ -3967,18 +3968,45 @@ const RETRY_READ_LIMIT_MS = 20_000;
      stop you parked on, and what happened today — read out of the door
      ledger `groupHistoryEvents` built. A date on your own wall is a date. */
   /* ------------- palette: resolve vars once, re-raster sprites ------------- */
+  /* THE WORDS COME BEFORE THE LIGHT THEY ARE SAID IN (2026-12-29). This ran as
+     the page mounted, under the loading screen, and on a slow phone the line
+     the person came for waited behind every bake. So nothing is baked until
+     home stands and its line is painted, then one bake a frame, so a press is
+     let in between. Where everything stands is measured by the loop from its
+     first frame, with or without a palette, so nothing moves when the creature
+     comes. A reading that is slow to answer does not hold the creature. */
+  const filmRef = useRef<(grainUrl: string | null) => void>(() => undefined);
   useEffect(() => {
-    const root = measured.root.current;
-    if (!root) return;
-    const canvasEl = measured.canvas.current;
-    const ctx2d = canvasEl ? canvasEl.getContext("2d") : null;
-    if (!ctx2d) return;
-    const dpr = renderScale(window.innerWidth, window.innerHeight);
-    const pal = buildPalette(root, dpr, ctx2d);
-    paletteRef.current = pal;
+    if (phase === 'loading' || paletteRef.current) return undefined;
+    let frame = 0, later = 0;
+    const bake = () => {
+      const root = measured.root.current, ctx2d = measured.canvas.current?.getContext("2d");
+      if (!root || !ctx2d) return;
+      const bakes = bakePalette(root, renderScale(window.innerWidth, window.innerHeight), ctx2d);
+      const next = () => {
+        const step = bakes.next();
+        if (!step.done) { frame = requestAnimationFrame(next); return; }
+        /* The web view found its real ratio while this was baking: with no palette yet there was
+           nothing for the world to re-bake, and it would stand soft (founder's iPhone, 2026-12-14). */
+        if (step.value.dpr !== renderScale(window.innerWidth, window.innerHeight)) { bake(); return; }
+        paletteRef.current = step.value;
+        filmRef.current(step.value.grainUrl);
+        const bag = ballsRef.current;
+        if (bag) for (const b of bag.list) colorBall(b, TRef.current);
+        simApiRef.current?.wake();
+      };
+      next();
+    };
+    if (readingLoadPhase === 'loading') later = window.setTimeout(bake, LINE_FIRST_MS);
+    /* the frame after the one that paints the words */
+    else frame = requestAnimationFrame(() => { frame = requestAnimationFrame(bake); });
+    return () => { cancelAnimationFrame(frame); clearTimeout(later); };
+  }, [phase, readingLoadPhase]);
+  useEffect(() => {
     /* the film is laid on the DOM layer here — never per frame */
     let laid: string | null = null;
     const layFilm = (grainUrl: string | null) => {
+      const root = measured.root.current;
       const grainEl = measured.grain.current;
       if (grainEl && grainUrl && grainUrl !== laid) {
         laid = grainUrl;
@@ -3998,10 +4026,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         root!.style.setProperty("--jar-grain-size", `${FILM_CSS_PX}px`);
       }
     };
-    layFilm(pal.grainUrl);
-    const bag = ballsRef.current;
-    if (bag) for (const b of bag.list) colorBall(b, TRef.current);
-    simApiRef.current?.wake();
+    filmRef.current = layFilm;
     /* one surface, so this bakes once — and again only on a DPR change.
        THE WORLD RE-BAKES ITS PALETTE AT A NEW RATIO (`measure` in the
        simulation) AND THE FILM HAS TO FOLLOW IT (founder's iPhone,

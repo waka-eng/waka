@@ -44,11 +44,11 @@ import { DialogSurface } from "./DialogSurface";
 import { SurfaceHeader } from "./SurfaceHeader";
 import { cardPhoto } from "../lib/card-photo";
 import { ArtifactLayoutError, renderShareCard, type PrincipleArtifactContent, type ShareCardLayout } from "../lib/principle-artifact";
-import { formatMessage, t, type SupportedLocale } from "../lib/locales";
+import { t, type SupportedLocale } from "../lib/locales";
 import { cardLocale } from "../lib/text-lang";
-import { dateStamp } from "../lib/words";
 import { SHARE_NOTICE_KEY, useShareImage } from "../lib/use-share-image";
 import { FACE } from "../lib/face";
+import type { ShareTarget } from "../lib/share-target";
 
 /** The one design: the first one, dark and square. */
 const CARD_LOOK = { appearance: "dark", format: "square" } as const;
@@ -93,31 +93,6 @@ const BLANK_LAYOUT: ShareCardLayout = {
     the widest line exactly, and a field a sub-pixel narrower than the
     measured text would break that line early. */
 const WRAP_SLACK_PX = 2;
-
-export interface ShareTarget {
-  kind: "inspiration" | "topOfMind";
-  /** The words as they are kept. The card starts with exactly these. */
-  text: string;
-  /** The one muted line above the words: when it was kept, or the day it was on your mind
-      (the date alone: the bubble under it already says what it is, 2026-12-28). */
-  proof?: string;
-  /** An image attached to the save, drawn above the words when it can be read. */
-  photoId?: string | null;
-}
-
-/** A save as a card: its words, the day it was kept, and its first photo.
-    One builder, so the archive's note and the open card make the same card. */
-export function inspirationShareTarget(
-  locale: SupportedLocale,
-  save: { text: string; capturedMs: number; attachments?: readonly { id: string; type: string }[] | null },
-): ShareTarget {
-  return {
-    kind: "inspiration",
-    text: save.text,
-    proof: formatMessage(locale, "worldShareKept", { date: dateStamp(save.capturedMs, locale) }),
-    photoId: save.attachments?.find((item) => item.type === "image")?.id ?? null,
-  };
-}
 
 type PhotoState = { step: "none" } | { step: "loading" } | { step: "ready" } | { step: "failed" };
 

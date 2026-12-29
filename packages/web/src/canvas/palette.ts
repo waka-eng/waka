@@ -306,40 +306,60 @@ export function rampFromCss(root: HTMLElement): Ramp {
   };
 }
 
-export function buildPalette(
+/** The bakes one after another, giving way between them, so whoever draws while a
+    person may press (`Home.tsx`, once its words stand) can stop at each. */
+export function* bakePalette(
   root: HTMLElement,
   dpr: number,
   ctx: CanvasRenderingContext2D,
-): Palette {
+): Generator<void, Palette, void> {
   const ramp = rampFromCss(root);
   const grainTile = rasterGrain(ramp.dorm);
   /* the same tile, as a pattern, for the one bake that genuinely has an
      opaque backdrop to blend against: the companion's own body */
   const bodyGrain = grainTile ? ctx.createPattern(grainTile, "repeat") : null;
-  const bodyTiers = bakeTiers((tier) => rasterBody(dpr, tier, bodyGrain, ramp, OWNER_BEING));
+  yield;
+  const body = bakeTiers((tier) => rasterBody(dpr, tier, bodyGrain, ramp, OWNER_BEING));
+  yield;
+  /* NO ORB SHEETS (2026-10-15). The discs, their blooms, the hued sheets for
+     other people's memories and the focused orb's aura were baked here for
+     every size and brightness, for the field painter. The painter and the
+     balls are deleted, so the bake went with them. */
+  const auraLayers: HTMLCanvasElement[] = [];
+  for (let i = 0; i < 4; i++) {
+    auraLayers.push(rasterBloom(mix(ramp.liveBloom, ramp.live, i * 0.18), GLOW_PX, dpr, 2 + i * 0.2));
+    if (i === 1) yield;
+  }
+  yield;
+  /* NO CLOUDS (2026-12-28): two of 900 by 900 pixels were baked and dithered
+     here on every opening of home, for a sky nothing draws any more. */
+  /* nothing tainted has ever touched this canvas — it is generated noise —
+     so reading it back is safe */
+  /* the DOM film is its own bake, at device pixels (`rasterFilm`) */
+  const film = rasterFilm(ramp.dorm, dpr);
+  const grainUrl = film ? film.toDataURL() : null;
+  yield;
   return {
     dpr,
     ramp,
-    /* NO ORB SHEETS (2026-10-15). The discs, their blooms, the hued sheets for
-       other people's memories and the focused orb's aura were baked here for
-       every size and brightness, for the field painter. The painter and the
-       balls are deleted, so the bake went with them. */
-    auraLayers: [0, 1, 2, 3].map((i) =>
-      rasterBloom(mix(ramp.liveBloom, ramp.live, i * 0.18), GLOW_PX, dpr, 2 + i * 0.2),
-    ),
+    auraLayers,
     mote: rasterDot(dpr, 16, 0.9, ramp.dust),
     seam: rasterSeam(dpr),
-    /* NO CLOUDS (2026-12-28): two of 900 by 900 pixels were baked and dithered
-       here on every opening of home, for a sky nothing draws any more. */
-    /* nothing tainted has ever touched this canvas — it is generated noise —
-       so reading it back is safe */
-    /* the DOM film is its own bake, at device pixels (`rasterFilm`) */
-    grainUrl: (() => { const film = rasterFilm(ramp.dorm, dpr); return film ? film.toDataURL() : null; })(),
+    grainUrl,
     vignette: rasterVignette(dpr),
-    body: bodyTiers,
+    body,
     bodyGrain,
     beings: new Map(),
   };
+}
+
+/** All of it at once: a new screen ratio, under a loop that is already drawing. */
+export function buildPalette(root: HTMLElement, dpr: number, ctx: CanvasRenderingContext2D): Palette {
+  const bakes = bakePalette(root, dpr, ctx);
+  for (;;) {
+    const step = bakes.next();
+    if (step.done) return step.value;
+  }
 }
 
 /**

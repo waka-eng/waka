@@ -339,6 +339,9 @@ export async function openWritingPage(container: HTMLElement): Promise<void> {
 export async function mountWorld(facts: WorldFacts, options: { initialEntries?: string[]; routerTools?: ReactElement } = {}): Promise<MountedWorld> {
   const { default: HomePage } = await import("../../src/pages/Home");
   const { AuthProvider } = await import("../../src/lib/auth-context");
+  /* Every page home opens is in hand before anyone presses, as it is for a
+     person (`home-pieces.ts`). What a press does before that: `late-piece.test.tsx`. */
+  await (await import("../../src/components/home-pieces")).fetchLatePieces();
 
   installRandom();
   const step = installClock();

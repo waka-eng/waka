@@ -25,12 +25,12 @@
     <link rel="apple-touch-icon" href="/icon-192.png" />
     <!-- ONE TYPEFACE, FROM THIS ORIGIN (founder, 2026-12-27: "simple design is
          best design … apple style"). No stylesheet or font is asked of
-         another host: `src/styles/fonts.css` bundles Pretendard Variable in
+         another host: `src/styles/font-files.css` bundles Pretendard Variable in
          upstream's ninety-two slices. These are the slices home, the door
          and the first screens draw with (MEASURED 2026-12-27, Korean and
-         English, phone and desktop), fetched alongside the script so the
-         first words are drawn in the real face; the bundler rewrites each
-         address to the fingerprinted file the stylesheet uses. -->
+         English, phone and desktop), which a build asks for as soon as the
+         page's own files are here (`pages-ahead.ts`); the bundler rewrites
+         each address to the fingerprinted file the stylesheet uses. -->
     <link rel="preload" as="font" type="font/woff2" crossorigin href="/node_modules/pretendard/dist/web/variable/woff2-dynamic-subset/PretendardVariable.subset.91.woff2" />
     <link rel="preload" as="font" type="font/woff2" crossorigin href="/node_modules/pretendard/dist/web/variable/woff2-dynamic-subset/PretendardVariable.subset.90.woff2" />
     <link rel="preload" as="font" type="font/woff2" crossorigin href="/node_modules/pretendard/dist/web/variable/woff2-dynamic-subset/PretendardVariable.subset.89.woff2" />

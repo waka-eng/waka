@@ -38,7 +38,7 @@
      and in `global.css` still say Jost. After the family: the local face
      `fonts.css` fits to Pretendard's metrics, then each platform's own
      Korean sans, for the moment before the files arrive. */
-  --waka-face: "Pretendard Variable", Pretendard, "WAKA Fallback", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
+  --waka-face: "Pretendard Variable", Pretendard, "WAKA Fallback", "WAKA Fallback Noto", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
   /* Was Fraunces, for the dump-anything page's title and quotes
      (2026-11-30, the chosen mockups). Replaced 2026-12-27 ("i dont want
      first sentence to be big title like this"): the same one face. The
@@ -8691,6 +8691,9 @@ span.waka-linked-save { cursor: default; }
   35% { opacity: 1; transform: translateY(-2px); }
 }
 @media (prefers-reduced-motion: reduce) { .chat-thinking-dots i { animation: none; opacity: 0.6; } }
+/* A page whose file is still on its way (`LatePiece`): its way out in its place, the lights in the middle. */
+.waka-late { flex: 1 1 auto; display: flex; flex-direction: column; min-height: var(--sp-96); }
+.waka-late > .chat-thinking-dots { margin: auto; color: var(--moon-warm); }
 /* ═══ ONE QUESTION, OR NONE (founder, 2026-12-06) ══════════════════════
    The question is said under the reaction in the same voice and size: it
    is speech, not a form. Its readings are the bubble's foot row (the

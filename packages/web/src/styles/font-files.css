@@ -1,0 +1,19 @@
+/* THE ONE TYPEFACE, AND THE ONLY PLACE A FONT FILE IS LOADED (founder,
+   2026-12-27: "폰트도 다양하게 봐봐 젤 이 프로덕트에 맞는 깔끔한 옵션으로
+   부탁해"; "simple design is best design … apple style").
+
+   Pretendard Variable, upstream's own dynamic subset, unmodified: ninety-two
+   slices split by unicode-range, each a few tens of kilobytes, every weight
+   on one axis. The bundler fingerprints them and serves them from the app's
+   own origin, for the web and the phone build alike; no page asks another
+   host for a font (`test/type-scale.test.ts` holds both). Each block says
+   `font-display: swap`, so words are never invisible while a slice is on
+   its way. `index.html` names the slices the first
+   screen needs.
+
+   APART FROM `fonts.css`, AND AFTER THE PAGE (2026-12-29). The ninety-two
+   rules are thirteen kilobytes the first paint waited for, and the slices a
+   hundred more that shared the line with the code the page is made of. On a
+   slow phone that was most of a second, for words that can be read without
+   either. `main.tsx` asks for this sheet once it has started. */
+@import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
