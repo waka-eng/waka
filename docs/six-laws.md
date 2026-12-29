@@ -4692,6 +4692,45 @@ Where to look next: any `catch` that sets a state about the PERSON (not a
 member, not found, signed out) without reading what the failure was; and
 anything sent later that carries a copy of more than it is about.
 
+### Law 1 and Law 2, again: a seat, a note and a share that went without a word (2026-12-29)
+
+No founder words. A second independent review proved six faults, each with a
+failing test. In all of them something of the person's was gone, and nothing on
+the page had said it would be.
+
+- **Law 1, one press on Google and the seat was gone.** An address used at
+  password sign-up is proven by nobody, so when Google or Apple proved it, the
+  account was made safe by emptying it: seat, public saves, password, sessions.
+  A student who had signed up inside KakaoTalk did that to themselves. The
+  protection stands whole. What changed is that it asks first: one page,
+  `/login/password`, one act, the password typed once, and nothing is lost.
+  Whoever does not know it is told in a sentence what happens, before it does.
+  From the KakaoTalk page a password student is sent to the e-mail form and
+  told so, since pressing Google was a habit. Held by
+  `auth-password-first.db`, `password-first`, `home-screen`.
+- **Law 2, a talk taken off the schedule took the notes in it.** They were in
+  the database and reachable from nowhere. The talk now stays for whoever wrote
+  in it, and for nobody else; the organizer is answered the same either way, so
+  they do not learn that somebody wrote. A save pressed while it stood goes in.
+  Held by `talk-off-schedule.db`, `week-page`.
+- **Law 2, a share was taken out of storage as it was drawn.** A reload, or a
+  second share, and the first was gone. It stays until it is saved or put
+  away, one at a time, and says when another waits. REPLACES "ten minutes, so
+  that nothing is met later as a surprise": it is still that before anybody is
+  signed in. Held by `share-lands-in-notepad`, `share-pictures`, `share-worker`.
+- **Law 1, a page left open told yesterday's truth.** Home and the week read
+  the talks once, so an afternoon's save went under a morning's talk; the talks
+  page stood on a talk that was over. Both look again on coming back. Nothing
+  moves under a finger: a change that arrives after a touch waits for the
+  person's next turn, and somebody writing is left where they are. Held by
+  `seat-again`, `week-page`, `cohort-place`.
+- **Law 1, "only a picture, a link or words", said to words.** They were too
+  long, and it says that. Held by `share-door.db`.
+
+**The class: something is removed, and the only one who could object is not
+asked.** Where to look next: every `delete` and every `ON DELETE` that one
+person's act can set off in another person's things; and anything read once
+when a page opens and used hours later.
 ## What is theirs (2026-12-29)
 
 No founder words. An independent review read the cohort evening, Trash and the export.

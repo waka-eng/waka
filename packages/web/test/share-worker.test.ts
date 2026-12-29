@@ -18,7 +18,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { MAX_PHOTO_BYTES } from '../src/lib/inspiration-photo';
 import { KEEP_FILE_LIMIT } from '../src/lib/keep-ready';
 import { canBeSharedTo, SHARE_IN } from '../src/lib/share-worker';
-import { dropOldSharedPictures, dropSharedPictures, SHARED_MAX_AGE_MS, takeSharedPictures } from '../src/lib/shared-pictures';
+import { dropOldSharedPictures, dropSharedPictures, holdSharedPictures, keepOnlySharedPictures, letSharedPicturesGo, SHARED_MAX_AGE_MS } from '../src/lib/shared-pictures';
 
 const at = (path: string) => resolve(__dirname, '../public', path);
 const SOURCE = readFileSync(at('share-worker.js'), 'utf8');
@@ -84,8 +84,11 @@ it('puts the pictures down and sends only an id and the words on, after the #', 
   expect(answer!.to.startsWith('/share#'), 'words after ? would reach a server log').toBe(true);
   const { in: id, ...words } = said(answer);
   expect(words).toEqual({ title: 'Screenshot', text: 'a line' });
-  expect(await takeSharedPictures(id!)).toHaveLength(2);
-  expect(await takeSharedPictures(id!), 'taken twice').toBeNull();
+  /* 2026-12-29: read again after a reload they are still there, until the share is saved or put away */
+  expect(await holdSharedPictures(id!, 'p')).toHaveLength(2);
+  expect(await holdSharedPictures(id!, 'p')).toHaveLength(2);
+  expect(await holdSharedPictures(id!, 'somebody else')).toBeNull();
+  await letSharedPicturesGo(id!);
   expect(await waiting()).toEqual([]);
 });
 
@@ -99,19 +102,33 @@ it('takes no more than one save holds, none over the size, and says so', async (
   const { ask } = run();
   const many = said(await ask(post({}, Array.from({ length: KEEP_FILE_LIMIT + 1 }, (_, i) => picture(`${i}.png`)))));
   expect(many.left).toBe('many');
-  expect(await takeSharedPictures(many.in!)).toHaveLength(KEEP_FILE_LIMIT);
+  expect(await holdSharedPictures(many.in!, 'p')).toHaveLength(KEEP_FILE_LIMIT);
   const large = { name: 'huge.png', size: MAX_PHOTO_BYTES + 1 };
   expect(said(await ask(post({ text: 'words stay' }, [large])))).toEqual({ text: 'words stay', left: 'large' });
-  expect(await waiting()).toEqual([]);
+  expect((await waiting()).map((row) => row.id)).toEqual([many.in]);
   expect(said(await ask(post({ text: 'w'.repeat(30000) }))).text).toHaveLength(20000);
 });
 
-it('lets one arrival wait at a time, so no site can fill the phone', async () => {
-  const { ask } = run();
-  const first = said(await ask(post({}, [picture('1.png')]))).in!;
-  const second = said(await ask(post({}, [picture('2.png')]))).in!;
-  expect((await waiting()).map((row) => row.id)).toEqual([second]);
-  expect(await takeSharedPictures(first)).toBeNull();
+/* 2026-12-29: one arrival waited at a time, so a second share took the first one's pictures away. */
+it('two shares both stand; a site that keeps posting still cannot fill the phone, nor clear what is somebody\'s', async () => {
+  let ask: ReturnType<typeof run>['ask'];
+  const send = async (name: string) => { vi.setSystemTime(Date.now() + 1000); return said(await ask(post({}, [picture(name)]))).in!; };
+  vi.useFakeTimers({ toFake: ['Date'] });
+  ask = run().ask;
+  try {
+    const first = await send('1.png'), second = await send('2.png');
+    expect(await holdSharedPictures(first, 'p')).toHaveLength(1);
+    const more = [await send('3.png'), await send('4.png'), await send('5.png')];
+    expect((await waiting()).map((row) => row.id).sort()).toEqual([first, ...more].sort());
+    expect(await holdSharedPictures(second, 'p')).toBeNull();
+    vi.setSystemTime(Date.now() + SHARED_MAX_AGE_MS + 1);
+    const late = await send('6.png');
+    expect((await waiting()).map((row) => row.id).sort(), 'nobody\'s and old: gone').toEqual([first, late].sort());
+    await dropOldSharedPictures(); expect(await holdSharedPictures(first, 'p'), 'theirs has no time to it').toHaveLength(1);
+    await keepOnlySharedPictures('somebody else', []); expect(await holdSharedPictures(first, 'p')).toHaveLength(1);
+    await keepOnlySharedPictures('p', []); expect((await waiting()).map((row) => row.id)).toEqual([late]);
+    await dropSharedPictures(); expect(await waiting()).toEqual([]);
+  } finally { vi.useRealTimers(); }
 });
 
 it('says when the device is full, or the form cannot be read, and keeps the words', async () => {
@@ -142,12 +159,12 @@ it('clears what was never picked up once it is old, and gives nothing old out', 
   await dropOldSharedPictures();
   expect(await waiting(), 'still fresh').toHaveLength(1);
   vi.setSystemTime(Date.now() + SHARED_MAX_AGE_MS + 1);
-  expect(await takeSharedPictures(id)).toBeNull();
+  expect(await holdSharedPictures(id, 'p')).toBeNull();
   const next = said(await ask(post({}, [picture('2.png')]))).in!;
   vi.setSystemTime(Date.now() + SHARED_MAX_AGE_MS + 1);
   await dropOldSharedPictures();
   expect(await waiting()).toEqual([]);
-  expect(await takeSharedPictures(next)).toBeNull();
+  expect(await holdSharedPictures(next, 'p')).toBeNull();
   await ask(post({}, [picture('3.png')]));
   await dropSharedPictures();
   expect(await waiting()).toEqual([]);

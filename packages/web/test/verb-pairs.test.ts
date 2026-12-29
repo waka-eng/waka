@@ -306,6 +306,8 @@ const REGISTER: Record<string, string> = {
   changePassword: "RULED: the holder can change the password again with the current password. Revoked sessions require a fresh sign-in.",
   /* THE FIRST VISIT'S PASSKEYS (2026-11-29). `registerPasskey` went with
      the first visit's web screen (2026-12-15); signing in with one stays. */
+  answerPasswordFirst: "RULED: a sign in, so the way back is signing out. Coming in without the password takes public saves and the seat, and says so in a sentence before it is pressed (`PasswordFirst`); the code gives the seat back.",
+  finishPasswordFirstInApp: "RULED: the same answer from the installed app; see `answerPasswordFirst`.",
   signInWithPasskey: "RULED: the way back is signing out, exactly as for login; the passkey proves a session and changes nothing else.",
   /* `endConnection` WENT WITH THE CONNECTIONS LIST (2026-10-11), and that
      leaves `login` without the partner it named. The honest reading is not

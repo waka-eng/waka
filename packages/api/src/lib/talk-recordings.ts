@@ -104,7 +104,7 @@ const dropObject = (db: Pick<Db, 'update'>, key: string, now: Date) =>
 /** A ticket for the one recording of a moment. A second one replaces the first, words and all. */
 export async function askTalkRecording(db: Db, store: TalkStore, input: { groupId: string; momentId: string; organizerProfileId: string; startedAt: Date; seconds: number; now?: Date }) {
   const now = input.now ?? new Date(), key = `${attachmentKeyPrefix(input.organizerProfileId)}talk-${randomUUID()}.wav`;
-  const [moment] = await db.select({ id: groupMoments.id }).from(groupMoments).where(and(eq(groupMoments.id, input.momentId), eq(groupMoments.groupId, input.groupId)));
+  const [moment] = await db.select({ id: groupMoments.id }).from(groupMoments).where(and(eq(groupMoments.id, input.momentId), eq(groupMoments.groupId, input.groupId), isNull(groupMoments.removedAt)));
   if (!moment) return null;
   await takeDownTalkRecording(db, input);
   const expiresAt = new Date(now.getTime() + TALK_KEPT_MS);

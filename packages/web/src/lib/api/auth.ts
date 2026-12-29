@@ -146,7 +146,13 @@ export async function changePassword(input: { currentPassword: string; newPasswo
   if (result?.ok !== true) throw new ApiError({ status: 0, message: 'Password change could not be confirmed' });
 }
 
-async function authenticate(path: string, input: SignupRequest | LoginRequest, message: string): Promise<AuthSessionResponse> {
+/** The installed app's answer to `password_first` (`lib/password-first.ts`): the
+    session comes in the body and is adopted as a sign-in's is. */
+export async function finishPasswordFirstInApp(waiting: string, answer: { password: string } | { without: true }): Promise<AuthSessionResponse> {
+  return authenticate('/auth/password-first', { ...answer, waiting }, 'Sign-in did not finish');
+}
+
+async function authenticate(path: string, input: unknown, message: string): Promise<AuthSessionResponse> {
   const version = isMobileBuild ? nativeSession.beginChange() : 0;
   if (isMobileBuild) await (await platformServices()).credentials.remove('auth.authorization');
   const response = await postJson<AuthSessionResponse>(apiPath(path), input, message);

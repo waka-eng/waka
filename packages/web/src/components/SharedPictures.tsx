@@ -9,17 +9,17 @@ import { inspectInspirationPhoto, PhotoRefused } from '../lib/inspiration-photo'
 import { inspirationInputMedia } from '../lib/inspiration-input';
 import { KEEP_FILE_LIMIT } from '../lib/keep-ready';
 import type { InspirationDraftMedia } from '../lib/inspiration-draft-store';
-import { takeSharedPictures } from '../lib/shared-pictures';
+import { holdSharedPictures } from '../lib/shared-pictures';
 import { HomeActionIcon } from './HomeActionIcon';
-import type { SharedPayload } from './ShareArrival';
+import type { SharedPayload } from '../lib/shares-waiting';
 
 /**
- * Take the waiting pictures up and check them by their bytes, as every picture
+ * Read the waiting pictures and check them by their bytes, as every picture
  * WAKA is given is checked. At most what one save holds, a link in the words
  * counted; `trouble` says why anything was left behind.
  */
-export async function takeSharedOffer(payload: SharedPayload, text: string): Promise<{ pictures: InspirationDraftMedia[]; trouble: MessageKey | null }> {
-  const files = payload.pictures ? await takeSharedPictures(payload.pictures) : [];
+export async function readSharedOffer(payload: SharedPayload, text: string, profileId: string): Promise<{ pictures: InspirationDraftMedia[]; trouble: MessageKey | null }> {
+  const files = payload.pictures ? await holdSharedPictures(payload.pictures, profileId) : [];
   let trouble: MessageKey | null = payload.missed === 'full' ? 'worldShareNoSpace' : payload.missed || !files ? 'worldShareMissed'
     : payload.left === 'large' ? 'worldPhotoTooLarge' : payload.left === 'many' ? 'worldComposerTooManyFiles' : null;
   const pictures: InspirationDraftMedia[] = [];
