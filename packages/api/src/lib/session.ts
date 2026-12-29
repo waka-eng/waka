@@ -13,12 +13,35 @@
 
 import { and, eq, gt, lt } from "drizzle-orm";
 
-import { accounts, profiles, sessions, type ProfileType } from "../db/index.js";
+import { accountActivityDays, accounts, profiles, sessions, type ProfileType } from "../db/index.js";
 import { SESSION_TTL_SECONDS } from "./auth.js";
 import { getDb } from "./db.js";
 import { normalizeSupportedLocale, type SupportedLocale } from "./locales.js";
 
 const SESSION_ACTIVITY_INTERVAL_MS = 60_000;
+/** One fixed calendar day zone shared by daily activity writes and retention reads. */
+export const ACTIVITY_DAY_TIMEZONE = "Asia/Seoul";
+
+const activityDayFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: ACTIVITY_DAY_TIMEZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+export function activityDayFor(at: Date): string {
+  return activityDayFormatter.format(at);
+}
+
+const recordedActivityDay = new Map<string, string>();
+const MAX_RECORDED_ACTIVITY_CACHE = 4_096;
+
+function markActivityCached(accountId: string, day: string): boolean {
+  if (recordedActivityDay.get(accountId) === day) return false;
+  if (recordedActivityDay.size >= MAX_RECORDED_ACTIVITY_CACHE) recordedActivityDay.clear();
+  recordedActivityDay.set(accountId, day);
+  return true;
+}
 
 /** SHA-256 hex digest via WebCrypto — available in Node 20 and on Lambda. */
 export async function hashSessionToken(token: string): Promise<string> {
@@ -180,7 +203,8 @@ export async function lookupSession(token: string): Promise<AuthenticatedSession
   // every poll or parallel page read. Authorization above is always fresh.
   const now = new Date();
   const staleBefore = new Date(now.getTime() - SESSION_ACTIVITY_INTERVAL_MS);
-  if (row.lastSeenAt < staleBefore) {
+  const shouldTouchSession = row.lastSeenAt < staleBefore;
+  if (shouldTouchSession) {
     void db
       .update(sessions)
       .set({ lastSeenAt: now })
@@ -189,6 +213,18 @@ export async function lookupSession(token: string): Promise<AuthenticatedSession
       .catch(() => {
         // A best-effort activity write must not turn authentication into a 500.
       });
+  }
+  if (row.profileType === "human" && row.guestExpiresAt === null) {
+    const day = activityDayFor(now);
+    if (shouldTouchSession || markActivityCached(row.accountId, day)) {
+      void db
+        .insert(accountActivityDays)
+        .values({ accountId: row.accountId, day })
+        .onConflictDoNothing()
+        .catch(() => {
+          // A best-effort daily activity write must not turn authentication into a 500.
+        });
+    }
   }
 
   return {

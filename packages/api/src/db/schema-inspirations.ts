@@ -58,7 +58,7 @@ export const inspirationKindEnum = pgEnum("inspiration_kind", inspirationKindVal
  * or shared (kept as the person's lines and the AI's quote). NULL is typed
  * in WAKA, or saved before this was recorded. Never shown; counted weekly.
  */
-export const inspirationArrivalValues = ["share", "import", "chat"] as const;
+export const inspirationArrivalValues = ["share", "import", "chat", "list"] as const;
 export type InspirationArrival = (typeof inspirationArrivalValues)[number];
 
 /** Whose initiative the content is — never inferred from the connection. */
@@ -183,7 +183,7 @@ export const inspirations = pgTable(
       table.id,
     ),
     arrivedVia: check("inspirations_arrived_via_check",
-      sql`${table.arrivedVia} IS NULL OR ${table.arrivedVia} IN ('share', 'import', 'chat')`),
+      sql`${table.arrivedVia} IS NULL OR ${table.arrivedVia} IN ('share', 'import', 'chat', 'list')`),
   }),
 );
 

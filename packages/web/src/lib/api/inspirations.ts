@@ -112,6 +112,8 @@ export interface CreateReflectionRequest {
 
 export interface CreateInspirationRequest {
   fromConversation?:{conversationId:string;messageId:string;selectedText:string;adopted:boolean};
+  /** Shared list item origin (goal `broadcast-lists`): saves privately with deterministic idempotency key. */
+  fromList?: { itemId: string; revision: number; times: number };
   /** The question this save answers, when WAKA asked one (onboarding). */
   prompt?: string;
   /* `{ type: 'file' }` (2026-10-15, `FILE_ATTACHMENT_CONTENT_TYPES` in
@@ -123,7 +125,7 @@ export interface CreateInspirationRequest {
   kind?: ApiInspirationKind;
   source?: ApiInspirationSource;
   /** The door it came through, when not typed in WAKA: counted weekly, never shown. */
-  arrivedVia?: 'share' | 'import' | 'chat';
+  arrivedVia?: 'share' | 'import' | 'chat' | 'list';
   /** Brought in with more behind it: the last of them asks for the one thought (`brought-together.ts` on the server). */
   oneOfMany?: true;
   /**
@@ -481,6 +483,33 @@ export async function forgetDeletedInspiration(id: string, options: ProfileScope
 // ---------------------------------------------------------------------------
 // Reflections — the Q&A on one capture
 // ---------------------------------------------------------------------------
+
+/**
+ * POST /api/inspirations/:id/reflections — add a human reflection line to an
+ * already-saved inspiration (used by shared list saves' "Add a line").
+ * Carries `Idempotency-Key` via `options.requestId` so retries never duplicate.
+ */
+export async function addInspirationReflection(
+  inspirationId: string,
+  input: CreateReflectionRequest,
+  options: InspirationSaveOptions = {},
+): Promise<ApiReflection> {
+  const intent = { ...options };
+  const path = apiPath(`/inspirations/${encodeURIComponent(inspirationId)}/reflections${intent.profile ? `?profile=${encodeURIComponent(intent.profile)}` : ''}`);
+  const body = await reconcileInspirationSave(
+    () => postJson<{ reflection: ApiReflection; processing?: ApiInspirationProcessingReceipt; saveRequest?: ApiInspirationSaveReceipt }>(
+      path,
+      input,
+      "Failed to save this reflection",
+      intent.signal,
+      intent.requestId,
+    ),
+    intent,
+    'reflection',
+    inspirationId,
+  );
+  return { ...body.reflection, ...(body.processing ? { processing: body.processing } : {}), ...(body.saveRequest ? { saveRequest: body.saveRequest } : {}) };
+}
 
 /* THE FOUR VERBS THAT WROTE ONE ARE GONE (2026-10-10): `createReflection`,
    `requestReflectionQuestion`, `fetchReflectionQuestionStatus` and

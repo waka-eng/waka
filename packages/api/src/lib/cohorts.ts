@@ -17,9 +17,10 @@
  */
 import { randomBytes } from 'node:crypto';
 
-import { and, asc, eq, exists, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 
 import {
+  broadcastLists,
   groupConsents,
   groupInspirations,
   groupMembers,
@@ -232,8 +233,10 @@ export async function replaceMoments(db: Db, groupId: string, asked: MomentInput
       const held = await tx.selectDistinct({ id: groupInspirations.groupMomentId }).from(groupInspirations)
         .where(and(eq(groupInspirations.groupId, groupId), inArray(groupInspirations.groupMomentId, dropped)));
       if (held.length) return { ok: false as const, reason: 'moment_has_saves' as const, ids: held.map((row) => row.id!) };
-      /* its recording goes, as it went with the row */
+      /* its recording goes, as it went with the row, and any shared list linked to it detaches cleanly */
       await tx.delete(talkRecordings).where(and(eq(talkRecordings.groupId, groupId), inArray(talkRecordings.groupMomentId, dropped)));
+      await tx.update(broadcastLists).set({ groupMomentId: null, updatedAt: new Date() })
+        .where(and(eq(broadcastLists.groupId, groupId), inArray(broadcastLists.groupMomentId, dropped)));
       await tx.update(groupMoments).set({ removedAt: new Date(), transcriptStatus: 'none', updatedAt: new Date() })
         .where(and(eq(groupMoments.groupId, groupId), inArray(groupMoments.id, dropped)));
     }
@@ -332,4 +335,105 @@ export async function listCohortsFor(db: Db, profileId: string, code?: string) {
     .from(groupMembers).innerJoin(groups, eq(groups.id, groupMembers.groupId))
     .where(and(eq(groupMembers.profileId, profileId), eq(groups.kind, 'cohort'), code === undefined ? undefined : eq(groups.joinCode, code.trim().toUpperCase())))
     .orderBy(asc(groups.createdAt));
+}
+
+export interface AdminCohortSummary {
+  id: string;
+  name: string;
+  timezone: string;
+  joinCode: string;
+  /** Number of non-owner members in this cohort. Never names or ids anyone. */
+  people: number;
+  /** Whether the calling admin holds a seat in this cohort (decides if Open list works). */
+  seated: boolean;
+  talks: Array<{ id: string; title: string; speaker: string | null; startsAt: string; endsAt: string }>;
+}
+
+async function hydrateAdminCohorts(
+  db: Db,
+  rows: Array<{ id: string; name: string; timezone: string | null; joinCode: string }>,
+  adminProfileId: string,
+): Promise<AdminCohortSummary[]> {
+  if (!rows.length) return [];
+  const ids = rows.map((row) => row.id);
+  const [members, moments] = await Promise.all([
+    db
+      .select({ groupId: groupMembers.groupId, role: groupMembers.role, profileId: groupMembers.profileId })
+      .from(groupMembers)
+      .where(inArray(groupMembers.groupId, ids)),
+    db
+      .select({
+        id: groupMoments.id,
+        groupId: groupMoments.groupId,
+        title: groupMoments.title,
+        speaker: groupMoments.speaker,
+        startsAt: groupMoments.startsAt,
+        endsAt: groupMoments.endsAt,
+      })
+      .from(groupMoments)
+      .where(and(inArray(groupMoments.groupId, ids), isNull(groupMoments.removedAt)))
+      .orderBy(asc(groupMoments.startsAt), asc(groupMoments.id)),
+  ]);
+
+  const peopleByCohort = new Map<string, number>();
+  const seatedCohorts = new Set<string>();
+  for (const m of members) {
+    if (m.profileId === adminProfileId) seatedCohorts.add(m.groupId);
+    if (m.role !== 'owner') {
+      peopleByCohort.set(m.groupId, (peopleByCohort.get(m.groupId) ?? 0) + 1);
+    }
+  }
+
+  const talksByCohort = new Map<string, AdminCohortSummary['talks']>();
+  for (const t of moments) {
+    const list = talksByCohort.get(t.groupId) ?? [];
+    list.push({
+      id: t.id,
+      title: t.title,
+      speaker: t.speaker,
+      startsAt: t.startsAt.toISOString(),
+      endsAt: t.endsAt.toISOString(),
+    });
+    talksByCohort.set(t.groupId, list);
+  }
+
+  return rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    timezone: row.timezone ?? 'Asia/Seoul',
+    joinCode: row.joinCode,
+    people: peopleByCohort.get(row.id) ?? 0,
+    seated: seatedCohorts.has(row.id),
+    talks: talksByCohort.get(row.id) ?? [],
+  }));
+}
+
+/**
+ * Every cohort in the workspace for the verified `/admin` hub: name, timezone,
+ * join code, member count (excluding owner), whether the admin is seated, and
+ * talk times. Never returns profile ids, names, emails, or saves.
+ */
+export async function listCohortsForAdmin(db: Db, adminProfileId: string): Promise<AdminCohortSummary[]> {
+  const rows = await db
+    .select({ id: groups.id, name: groups.name, timezone: groups.timezone, joinCode: groups.joinCode })
+    .from(groups)
+    .where(eq(groups.kind, 'cohort'))
+    .orderBy(desc(groups.createdAt), asc(groups.id));
+  return hydrateAdminCohorts(db, rows, adminProfileId);
+}
+
+/** Single cohort summary for `/admin/c/:groupId`, or null for a room/pod/missing group. */
+export async function loadCohortForAdmin(
+  db: Db,
+  groupId: string,
+  adminProfileId: string,
+): Promise<AdminCohortSummary | null> {
+  const rows = await db
+    .select({ id: groups.id, name: groups.name, timezone: groups.timezone, joinCode: groups.joinCode })
+    .from(groups)
+    .where(and(eq(groups.id, groupId), eq(groups.kind, 'cohort')))
+    .limit(1);
+  if (!rows.length) return null;
+  const [summary] = await hydrateAdminCohorts(db, rows, adminProfileId);
+  return summary ?? null;
 }

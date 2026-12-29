@@ -183,7 +183,7 @@ it('lets the notepad\'s bar take a second row where the page is zoomed, so Save 
 });
 it('puts home out of reach under settings, and says that it is saving in one place', () => {
   const home = source('pages/Home.tsx');
-  expect(home).toMatch(/const behind = backgroundHidden \|\| settingsUp \? \{ inert: ''/);
+  expect(home).toMatch(/const behind = backgroundHidden \|\| settingsUp \|\| picturing \? \{ inert: ''/);
   expect(home.match(/\{\.\.\.behind\}>/g)).toHaveLength(2);
   expect(home).toMatch(/inspirationSave\.phase !== 'idle' && inspirationSave\.phase !== 'saving' \? <AuthoredSaveNotice/);
 });

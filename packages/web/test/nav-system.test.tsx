@@ -322,10 +322,18 @@ describe('the source keeps one system', () => {
         : path.endsWith('components/PrinciplesOverlay.tsx') ? 1
         /* What will come in: its way out is the shared Back in its foot
            bar, like `ChatBar`'s (2026-12-29), held below. */
-        : path.endsWith('components/BringNotes.tsx') ? 1 : 0;
+        : path.endsWith('components/BringNotes.tsx') ? 1
+        /* Home as a picture: a header would be in the picture, so its way
+           back stands in the bar's own place (2026-12-29), held below. */
+        : path.endsWith('components/HomePicture.tsx') ? 1 : 0;
       return heads >= surfaces - exempt ? [] : [path.slice(SRC.length + 1)];
     });
     expect(missing).toEqual([]);
+  });
+
+  it('gives home as a picture its way back in the bar, where home\'s own bar stood', () => {
+    const picture = code(readFileSync(join(SRC, 'components/HomePicture.tsx'), 'utf8'));
+    expect(picture).toMatch(/waka-home-bar-back" aria-label=\{say\("worldBack"\)\} onClick=\{onClose\}/);
   });
 
   it('reads the corners off one boolean, and that boolean means home', () => {

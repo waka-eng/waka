@@ -58,6 +58,7 @@ jobs:
       WAKA_OPENROUTER_REQUIRE_ZDR: ${{ vars.WAKA_OPENROUTER_REQUIRE_ZDR_PRODUCTION }}
       WAKA_OPERATIONS_ALERT_TOPIC_ARN: ${{ vars.WAKA_OPERATIONS_ALERT_TOPIC_ARN_PRODUCTION }}
       WAKA_ALERT_SNS_TOPIC_ARN: ${{ vars.WAKA_ALERT_SNS_TOPIC_ARN_PRODUCTION }}
+      WAKA_ADMIN_HUB: ${{ vars.WAKA_ADMIN_HUB_PRODUCTION }}
     name: SST deploy waka.im
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -180,6 +181,7 @@ jobs:
           SST_SECRET_AnthropicApiKey: ${{ env.WAKA_GENERATION_PROVIDER == 'anthropic' && secrets.ANTHROPIC_API_KEY_PRODUCTION || '' }}
           SST_SECRET_DiscordWebhookUrl: ${{ secrets.WAKA_DISCORD_WEBHOOK_URL }}
           SST_SECRET_TurnstileSecret: ${{ vars.WAKA_SIGNUP_ADMISSION_PRODUCTION == 'turnstile' && secrets.TURNSTILE_SECRET_PRODUCTION || '' }}
+          WAKA_ADMIN_EMAILS: ${{ secrets.WAKA_ADMIN_EMAILS_PRODUCTION }}
         run: node scripts/preview-production.mjs
 
       - name: Save sanitized infrastructure preview
@@ -293,6 +295,7 @@ jobs:
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID_APP }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY_APP }}
+          WAKA_ADMIN_EMAILS: ${{ secrets.WAKA_ADMIN_EMAILS_PRODUCTION }}
         run: pnpm sst deploy --stage "$SST_STAGE"
 
       - name: Connect Route53 production domain

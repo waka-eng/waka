@@ -1666,7 +1666,7 @@ notice changed.
 
 **The rule that joins them.** What two people share decides who is a candidate. Being about to be in the same small place decides which good candidate comes first. Every pair carries its nearest real chance to talk. Nobody is matched for the bus alone.
 
-**Built, server only, behind `WAKA_COHORTS` (off).** Migration 0151, additive.
+**Built, server only, behind `WAKA_COHORTS` (off).** Migration 0152, additive.
 - The organizer's list of teams, buses and tours, and whose a moment is when it is not everybody's. A bus ride is one moment for each bus.
 - A student picks their own from that list: one team, one bus, any number of tours. No list of names is uploaded. The organizer reads totals under the floor.
 - `lib/meeting-round.ts`, a pure function. A round uses it once the organizer has a list; with none it is the rule it was, held beside a copy of that rule.
@@ -1713,4 +1713,4 @@ Five people on one bus have ten pairs and most share nothing rare, so the 95% is
 
 **A guide, not proof.** The students are dice and everybody in them has picked their team, bus and tours. What a pair does with a chance is not in it.
 
-**For the founder, before a round reads this with real students.** The notice (`cohort-notice.ts`) does not cover it. Under what is kept it lists only "what you save in WAKA during this program (words, links, screenshots, recordings), and when you saved it"; a student's team, bus and tours are not in it, nor is that WAKA suggests who to meet. Not changed here.
+**For the founder, before a round reads this with real students.** The notice (`cohort-notice.ts`, `2026-12-29-draft-3`) does not cover it. "What is kept" lists "what you save in WAKA during this program (words, links, screenshots, recordings), when you saved it, when you opened a shared list, and which lines you saved from it": no team, bus or tour, and nowhere that WAKA suggests who to meet. It also closes the list of what organizers see (the Korean ends in 만 봐요, only), and how many picked each team is not on that list: "totals for the whole program" is the nearest. Not changed here.

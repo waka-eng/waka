@@ -36,7 +36,7 @@ export interface CohortAffinity {
 export async function readCohortAffinity(db: Db, groupId: string, profileIds: readonly string[]): Promise<CohortAffinity> {
   const ids = [...new Set(profileIds)].sort();
   const rows = ids.length ? await db.execute(sql`
-    SELECT gi.profile_id, i.text, ${placedReadings('gi')} AS readings,
+    SELECT gi.profile_id, i.text, i.arrived_via, ${placedReadings('gi')} AS readings,
       (SELECT e.embedding FROM inspiration_embeddings e
         WHERE e.inspiration_id = gi.inspiration_id AND e.profile_id = gi.profile_id AND e.input_scope = 'personal' AND ${noAnswerUnder('gi')}
         ORDER BY e.updated_at DESC LIMIT 1) AS vector,
@@ -46,14 +46,23 @@ export async function readCohortAffinity(db: Db, groupId: string, profileIds: re
     FROM group_inspirations gi
     JOIN inspirations i ON i.id = gi.inspiration_id AND i.profile_id = gi.profile_id
     WHERE gi.group_id = ${groupId} AND gi.profile_id IN (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})
-  `) as unknown as Array<{ profile_id: string; text: string | null; readings: PlacedReading[] | null; vector: number[] | null; model: string | null }> : [];
+  `) as unknown as Array<{ profile_id: string; text: string | null; arrived_via: string | null; readings: PlacedReading[] | null; vector: number[] | null; model: string | null }> : [];
 
   const words = new Map<string, Set<string>>();
+  /* Exclude pairs where BOTH saves arrived via a shared list, so identical
+     list text never inflates person-to-person affinity. */
+  const ownWords = new Map<string, Set<string>>();
   const holders = new Map<string, number>();
   for (const row of rows) {
+    const extracted = placedWords(row.text, row.readings);
     const theirs = words.get(row.profile_id) ?? new Set<string>();
-    for (const word of placedWords(row.text, row.readings)) theirs.add(word);
+    const own = ownWords.get(row.profile_id) ?? new Set<string>();
+    for (const word of extracted) {
+      theirs.add(word);
+      if (row.arrived_via !== 'list') own.add(word);
+    }
     words.set(row.profile_id, theirs);
+    ownWords.set(row.profile_id, own);
   }
   for (const set of words.values()) for (const word of set) holders.set(word, (holders.get(word) ?? 0) + 1);
   const total = Math.max(ids.length, words.size);
@@ -65,11 +74,13 @@ export async function readCohortAffinity(db: Db, groupId: string, profileIds: re
   const vectors = rows.filter((row): row is typeof row & { vector: number[] } => row.model === model && Array.isArray(row.vector) && row.vector.length > 0);
   const width = vectors[0]?.vector.length ?? 0;
   const centres = new Map<string, number[]>();
+  const hasOwnVector = new Set<string>();
   if (width) {
     const mean = new Array<number>(width).fill(0);
     for (const row of vectors) for (let i = 0; i < width; i += 1) mean[i]! += (row.vector[i] ?? 0) / vectors.length;
     for (const row of vectors) {
       if (row.vector.length !== width) continue;
+      if (row.arrived_via !== 'list') hasOwnVector.add(row.profile_id);
       const centre = centres.get(row.profile_id) ?? new Array<number>(width).fill(0);
       for (let i = 0; i < width; i += 1) centre[i]! += row.vector[i]! - mean[i]!;
       centres.set(row.profile_id, centre);
@@ -86,9 +97,18 @@ export async function readCohortAffinity(db: Db, groupId: string, profileIds: re
       if (known !== undefined) return known;
       let score = 0;
       const wa = words.get(a); const wb = words.get(b);
-      if (wa && wb) for (const word of wa) if (wb.has(word)) score += rareWeight(holders.get(word) ?? 0, total) ** 2;
+      const oa = ownWords.get(a); const ob = ownWords.get(b);
+      if (wa && wb) {
+        for (const word of wa) {
+          if (wb.has(word) && (oa?.has(word) || ob?.has(word))) {
+            score += rareWeight(holders.get(word) ?? 0, total) ** 2;
+          }
+        }
+      }
       const ca = centres.get(a); const cb = centres.get(b);
-      if (ca && cb) score += meaningWeight(wa ?? new Set(), wb ?? new Set()) * Math.max(0, cosine(ca, cb));
+      if (ca && cb && (hasOwnVector.has(a) || hasOwnVector.has(b))) {
+        score += meaningWeight(wa ?? new Set(), wb ?? new Set()) * Math.max(0, cosine(ca, cb));
+      }
       cache.set(key, score);
       return score;
     },

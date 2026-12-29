@@ -59,6 +59,8 @@ const NO_OTHER_PERSON = [
   'GET /:groupId/groupings', 'PUT /:groupId/groupings', 'PUT /:groupId/groupings/mine', 'GET /:groupId/grouping-totals',
   /* putting one's own principle in the cohort and taking it out answer with a yes or a no and nobody (principles-find-people, phase 5) */
   'PUT /:groupId/principles/:principleId', 'DELETE /:groupId/principles/:principleId',
+  /* cohort shared-list authoring: counts-only (heldBack floor) or writes, never any person's id or words (goal broadcast-lists, phase 2) */
+  'GET /:groupId/lists', 'POST /:groupId/lists', 'PUT /:groupId/lists/:listId', 'POST /:groupId/lists/:listId/publish', 'POST /:groupId/lists/:listId/archive',
 ];
 
 it('only the listed files name the ledger, and no route file does', () => {
