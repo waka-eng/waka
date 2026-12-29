@@ -8,7 +8,8 @@
  * `lib/api/conversations` stand in for the server (one saved thing, no line, one
  * earlier talk), `lib/auth-context` signs a person in, and `helpers/render-home` with
  * `helpers/canvas-stub` mount the real home over a stubbed canvas, as every home suite
- * does. Timers are faked so home can be stepped. Every line is invented.
+ * does. Timers are faked so home can be stepped, and
+ * `matchMedia` answers as a phone does. Every line is invented.
  */
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -39,13 +40,16 @@ const talk = (words: string, onlyAnswer = false, answered = true): ApiConversati
 let world: MountedWorld | undefined, here = '';
 function Here() { here = useLocation().pathname; return null; }
 beforeAll(() => { installCanvasStub(); setViewport(390, 664); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
-beforeEach(() => { localStorage.clear(); sessionStorage.clear(); vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+beforeEach(() => { Object.defineProperty(window, 'matchMedia', { configurable: true, value: phone }); localStorage.clear(); sessionStorage.clear(); vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   vi.mocked(listConversations).mockResolvedValue({ profileId: VIEWER_ID, conversations: [], generationEnabled: true });
   vi.mocked(fetchConversation).mockResolvedValue(talk(SAID));
   vi.mocked(fetchConversationReply).mockResolvedValue({ profileId: VIEWER_ID, conversationId: CHAT, messageId: null, requestId: null, phase: 'idle', revision: 2, failureCode: null, retryAfter: null, runAfter: null, canRetry: false, generationEnabled: true } as never);
   vi.mocked(fetchLastTalk).mockReset(); });
-afterEach(() => { world?.unmount(); world = undefined; vi.useRealTimers(); forgetChatStands(); });
+afterEach(() => { Object.defineProperty(window, 'matchMedia', { configurable: true, value: wide }); world?.unmount(); world = undefined; vi.useRealTimers(); forgetChatStands(); });
 const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+/** A phone, as the page asks it. */
+const wide = window.matchMedia;
+const phone = (query: string) => ({ matches: query.includes('max-width'), media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false });
 /** `ago`: how many days before the page's own clock they last said something. */
 async function arrive(ago: number | null, talked = true) {
   vi.mocked(fetchLastTalk).mockImplementation(async () => ago === null ? null : { id: CHAT, at: new Date(Date.now() - ago * DAY).toISOString() });
@@ -64,6 +68,7 @@ it('asks to go on with the last talk, says nothing that was in it, and opens tha
   expect(world!.container.querySelector('.waka-over--talk')!.textContent).not.toContain('tables');
   expect(ways().map(way => way.textContent)).toEqual(['Pick it up', 'Something new']);
   expect(world!.container.querySelector('.chat-page textarea'), 'the field waits for an answer').not.toBeNull();
+  expect(document.activeElement, 'on a phone the keyboard came up over what WAKA asks').not.toBe(world!.container.querySelector('.chat-page textarea'));
   await act(async () => ways()[0]!.click()); await wait(400);
   expect(here).toBe('/chat/' + CHAT);
   expect(world!.container.querySelector('.chat-messages')!.textContent).toContain(SAID);
