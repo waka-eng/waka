@@ -230,6 +230,8 @@ export default function Together({
   const hasMultiple = seats.length > 1;
   return (
     <CohortHome
+      scope={scope}
+      told={cohort.again}
       seat={activeSeat}
       lists={cohortLists}
       listsPhase={listsPhase}

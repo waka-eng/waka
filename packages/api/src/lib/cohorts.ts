@@ -34,6 +34,7 @@ import {
   type GroupMemberRole,
 } from '../db/index.js';
 import type { getDb } from './db.js';
+import { whoseMoments } from './cohort-groupings.js';
 import { COHORT_NOTICE_VERSION, cohortNotice } from './cohort-notice.js';
 import { recordPutIn, recordTakenOut } from './cohort-sharing-record.js';
 import { shownInCohort, type ShownSave } from './cohort-shown.js';
@@ -209,14 +210,16 @@ export interface MomentInput { id?: string; title: string; speaker?: string | nu
  * The schedule. `forProfile`: and, for them alone, a talk that was taken off
  * it in which they have something written, so their note still opens where it
  * always stood (2026-12-29: it was kept in the database and reachable from
- * nowhere). Nobody else is told: not the organizer, who took it off.
+ * nowhere). Nobody else is told: not the organizer, who took it off. `mine` is
+ * on a team's, a bus's or a tour's moment, and is the reader's own word only.
  */
 export async function listMoments(db: Db, groupId: string, forProfile?: string) {
   const standing = isNull(groupMoments.removedAt);
   const rows = await db.select({ removedAt: groupMoments.removedAt, id: groupMoments.id, title: groupMoments.title, speaker: groupMoments.speaker, startsAt: groupMoments.startsAt, endsAt: groupMoments.endsAt, groupingId: groupMoments.groupingId, recording: sql<boolean>`${groupMoments.transcriptStatus} = 'done'` })
     .from(groupMoments).where(and(eq(groupMoments.groupId, groupId), !forProfile ? standing : or(standing, exists(db.select({ id: notes.id }).from(notes)
       .where(and(eq(notes.groupMomentId, groupMoments.id), eq(notes.profileId, forProfile), ne(notes.text, ''))))))).orderBy(asc(groupMoments.startsAt), asc(groupMoments.id));
-  return rows.map(({ removedAt, groupingId, ...row }) => ({ ...row, ...(groupingId ? { groupingId } : {}), ...(removedAt ? { removed: true as const } : {}), startsAt: row.startsAt.toISOString(), endsAt: row.endsAt.toISOString() }));
+  const mine = forProfile && rows.some((row) => row.groupingId) ? await whoseMoments(db, groupId, forProfile) : null;
+  return rows.map(({ removedAt, groupingId, ...row }) => ({ ...row, ...(groupingId ? { groupingId, ...(mine ? { mine: mine(groupingId) } : {}) } : {}), ...(removedAt ? { removed: true as const } : {}), startsAt: row.startsAt.toISOString(), endsAt: row.endsAt.toISOString() }));
 }
 
 /**
