@@ -20,6 +20,7 @@
  * is one with oneself, or the name is the person's own; else they are asked.
  */
 import { aiChatText } from './ai-chat-share';
+import { ANY_LOG, CHAT_TABLE, DAY, DAY_LINE, ON_COMPUTER, ON_PHONE, ON_PHONE_SYSTEM, plain, SOMEBODY } from './chat-lines';
 import { KEEP_WORDS_LIMIT } from './keep-ready';
 
 export interface BroughtNote {
@@ -35,23 +36,6 @@ export type Brought =
 /** As many as one import has ever brought in (`IMPORT_MAX_NOTES`). */
 export const MANY_NOTES_LIMIT = 100;
 
-/* ═══ DATES AND TIMES, AS EXPORTS WRITE THEM ═══ */
-const MONTH = '(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\.?';
-const WEEKDAY = '(?:[월화수목금토일]요일|\\([월화수목금토일]\\)|(?:mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)(?:day|nesday|rsday|urday)?)';
-const DAY = `(?:${WEEKDAY},?\\s*)?(?:\\d{4}\\s*[.\\-/년]\\s*\\d{1,2}\\s*[.\\-/월]\\s*\\d{1,2}\\s*(?:일|\\.)?|${MONTH}\\s+\\d{1,2}(?:st|nd|rd|th)?,?\\s+\\d{4}|\\d{1,2}\\s+${MONTH},?\\s+\\d{4}|\\d{1,2}[./]\\d{1,2}[./]\\d{2,4})(?:\\s*,?\\s*${WEEKDAY})?`;
-const TIME = '(?:(?:오전|오후|am|pm)\\s*)?\\d{1,2}:\\d{2}(?::\\d{2})?(?:\\s*[ap]\\.?m\\.?)?';
-const STAMP = `${DAY}(?:,|\\s+at)?\\s+${TIME}`;
-
-/** A phone's line: "2024년 3월 1일 오후 3:05, 이름 : 말". */
-const ON_PHONE = new RegExp(`^(${STAMP}),\\s(.{1,60}?)\\s:(?:\\s(.*))?$`, 'iu');
-/** A phone's line that is nobody's: "…, 이름님이 들어왔습니다." */
-const ON_PHONE_SYSTEM = new RegExp(`^${STAMP},\\s\\S.*$`, 'iu');
-/** A computer's line: "[이름] [오후 3:05] 말". */
-const ON_COMPUTER = new RegExp(`^\\[(.{1,60}?)\\]\\s\\[(${TIME})\\](?:\\s(.*))?$`, 'iu');
-/** A day on a line of its own, bare or between dashes. */
-const DAY_LINE = new RegExp(`^(?:[-─—=]{3,}\\s*)?${DAY}(?:\\s*,?\\s*(?:at\\s+)?${TIME})?(?:\\s*[-─—=]{3,})?$`, 'iu');
-/** Any other app's log of people talking: a day and a time, then a name ("3/1/26, 3:05 PM - Bom: ..."), or a time, a name and the words set apart by tabs. */
-const ANY_LOG = new RegExp(`^(?:\\[?${STAMP}\\]?\\s*-?\\s*([^:]{1,40}):\\s|${TIME}\\t([^\\t]{1,40})\\t)`, 'iu');
 const KAKAO_HEAD = /님과 카카오톡 대화\s*$|^나와의 채팅\s*$|카카오톡 대화\s*$|^kakaotalk chats?\b/iu;
 const KAKAO_SAVED = /^(?:저장한 날짜|date saved)\s*:/iu;
 /** The chat with oneself, as the head of the file may call it. */
@@ -59,12 +43,9 @@ const WITH_ONESELF = /나와의 채팅|나와의 대화|나에게 보내기|chat
 /** What an export calls whoever saved it. */
 const ME = new Set(['나', '회원님', 'me', 'you', 'myself']);
 
-/** Somebody came, went or was asked in: more than one person is here. */
-const SOMEBODY = /님(?:이|께서) (?:들어왔|들어오셨|나갔|나가셨)습니다\.?$|님을 (?:초대|내보)[가-힣]*습니다\.?$|\b(?:joined|left) (?:this|the) (?:chat|chatroom|group chat)\b|\binvited\b.+\bto\b/iu;
 /** A line the app wrote, or something that did not come along. */
 const NOT_WORDS = /^(?:사진|동영상|이모티콘|음성\s?메시지|보이스톡|페이스톡|라이브톡|그룹콜|지도|연락처|투표|일정|선물|(?:사진|동영상) \d+장|(?:파일|지도|연락처|투표|일정|샵검색|음성메시지|동영상|선물|송금)\s?:\s?.*|(?:보이스톡|페이스톡|라이브톡|그룹콜) (?:해요|종료|시작|취소|부재중).*|(?:삭제된 메시지입니다|메시지가 삭제되었습니다|가려진 메시지입니다|채팅방 관리자가 메시지를 가렸습니다)\.?|photos?|\d+ photos|videos?|emoticons?|stickers?|voice (?:note|message|call)|(?:file|contact|map|location|poll|video)\s?:\s?.*|(?:this )?(?:message was )?deleted(?: message)?\.?|<?(?:media|사진|동영상) (?:omitted|읽지 않음|생략됨)>?|[\w-]{6,}\.(?:jpe?g|png|gif|webp|heic|mp4|mov|m4a|mp3|pdf|zip))$/iu;
 
-const plain = (text: string) => text.replace(/\r\n?/gu, '\n').replace(/^\uFEFF/u, '').replace(/[\u00a0\u202f\u2007\u3000]/gu, ' ').replace(/[\u200b\u200e\u200f\u2066-\u2069]/gu, '');
 const letters = (text: string) => (text.match(/\p{L}/gu) ?? []).length;
 /** Something to read: a word, not "ㅋㅋ", a letter or a picture's name. */
 const saysSomething = (text: string) => /[가-힣]{2}|[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]{2}|\p{Script=Latin}{3}/u.test(text) && letters(text.replace(/[ㄱ-ㅎㅏ-ㅣ]/gu, '')) >= 2 && !NOT_WORDS.test(text.trim());
@@ -114,7 +95,7 @@ function rowsOfCsv(text: string): string[][] {
 }
 
 function readChat(text: string): { said: Said[]; head: string; company: boolean } | null {
-  if (/^"?(?:date|날짜)"?,"?(?:user|사용자|이름)"?,"?(?:message|메시지|내용)"?/iu.test(text)) {
+  if (CHAT_TABLE.test(text)) {
     const said = rowsOfCsv(text).slice(1).filter(row => row.length >= 3).map(row => ({ who: row[1]!.trim(), when: row[0]!.trim().slice(0, 16), lines: row.slice(2).join(',').split('\n') }));
     return said.length ? { said: said.filter(row => !SOMEBODY.test(row.lines.join(' '))), head: '', company: said.some(row => SOMEBODY.test(row.lines.join(' '))) } : null;
   }

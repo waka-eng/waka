@@ -6,7 +6,9 @@
  */
 import { describe, expect, it } from 'vitest';
 import { REPORT_PEOPLE } from '../../test/fixtures/report-people.js';
-import { isPastedChat, linesToPick, photoIssue, pressed, REPORT_LINES_OFFERED, REPORT_LINES_OF_ONE, untouchable, type ReportSave } from './report-lines.js';
+import { holdsChat } from '../../../web/src/lib/chat-lines.js';
+import { CHATS, NOT_CHATS } from '../../test/fixtures/chats.js';
+import { linesToPick, photoIssue, pressed, REPORT_LINES_OFFERED, REPORT_LINES_OF_ONE, untouchable, type ReportSave } from './report-lines.js';
 
 let n = 0;
 const save = (text: string, day = 1, more: Partial<ReportSave> = {}): ReportSave => ({ id: `s${n += 1}`, savedAt: new Date(Date.UTC(2026, 11, day)), text, ...more });
@@ -106,8 +108,12 @@ describe('whose words', () => {
     expect(words(save('', 1, { answers: [{ question: ask, answer: '물 끓는 소리가 좋다' }] }))).toEqual(['물 끓는 소리가 좋다']);
   });
   it('a pasted chat, with a person or an AI, gives nothing: no rule says which half is theirs', () => {
-    for (const text of ['Bom: I never liked your painting\nMe: okay then', '[봄] [오후 3:02] 그 그림 별로였어\n[나] [오후 3:03] 그렇구나', '봄 : 그 그림 별로였어\n나 : 그렇구나', 'ChatGPT said:\nYou crave quiet spaces with purpose', 'Claude: the quiet harbor opens early', 'ChatGPT의 말:\n조용한 공간을 좋아하시네요']) { expect(isPastedChat(text), text).toBe(true); expect(words(save(text)), text).toEqual([]); }
-    for (const text of ['오늘의 발견: 귤 껍질 냄새', 'https://a.example/x\nhttps://b.example/y', '눈이 왔다\n조용하다', 'she said the bakery opens at dawn']) expect(isPastedChat(text), text).toBe(false);
+    for (const text of CHATS) {
+      expect(holdsChat(text), text).toBe(true); expect(words(save(text)), text).toEqual([]);
+      expect(words(save(`비 오는 날 옥상이 좋다. ${'그래서 그냥 걸었다. '.repeat(60)}\n${text}`)), `${text}, past where lines are cut from`).toEqual([]);
+      expect(words(save('', 1, { answers: [{ question: ask, answer: text }] })), `${text}, as an answer`).toEqual([]);
+    }
+    for (const text of NOT_CHATS) expect(holdsChat(text), text).toBe(false);
   });
   it('nor does a quoted line or one inside quote marks', () => { expect(words(save('> 누가 한 말이 여기 있다'), save('"빵이 떨어지면 문을 닫는다"'))).toEqual([]); });
 });

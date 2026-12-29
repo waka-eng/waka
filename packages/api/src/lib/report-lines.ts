@@ -17,6 +17,7 @@
  * somebody else's typed with no sign of it (a lyric). So nothing is chosen for them.
  */
 import type { FilmLine } from '../../../web/src/lib/report-parts.js';
+import { holdsChat } from '../../../web/src/lib/chat-lines.js';
 import { answerLineKey } from '../../../web/src/lib/same-thought.js';
 import { namesSomeone } from '../../../web/src/lib/names-someone.js';
 import { hurts, isHard, NOT_A_PLACE_TO_POST } from './fit-to-show.js';
@@ -74,10 +75,6 @@ function start(piece: string): string {
 
 /** More addresses than this is a list of links, not something they said. */
 const LINKS = 12;
-/* "Bom: …" twice, "[봄] [오후 3:02] …", or one "ChatGPT said:": a chat was pasted, and no rule says which half is theirs. */
-const SPEAKS = /^(?:\[[^\]\n]{1,24}\] ?\[[^\]\n]{1,16}\]|(?!https?:)[^\s:：]{1,20}(?: [^\s:：]{1,12})? ?[:：]\s*\S)/gmu;
-const AI_SPEAKS = /^(?:[^\n:：]{0,24}\bsaid|[^\n:：]{1,20}의 말|chatgpt|claude|gemini|copilot|perplexity|grok|assistant) ?[:：]/imu;
-export const isPastedChat = (text: string): boolean => AI_SPEAKS.test(text) || (text.match(SPEAKS)?.length ?? 0) > 1;
 /** One of the answers WAKA offered under its question, pressed: `pickedAnswer` keeps those offered in brackets after it. */
 export function pressed({ question, answer }: { question: string; answer: string }): boolean {
   const from = question.lastIndexOf(' [');
@@ -86,7 +83,7 @@ export function pressed({ question, answer }: { question: string; answer: string
 /** What they typed, each piece apart, so no line runs from one into the next. A run of spaces is one, and of line ends one, so no rule below walks a long gap again and again. */
 export const ownPieces = once((save): readonly string[] => {
   const read = start(save.text), links = read.match(/https?:|www\./giu)?.length ?? 0;
-  return [links > LINKS || isPastedChat(read) ? '' : unquoted(besideAddress(read)), ...(save.answers ?? []).filter(one => !pressed(one)).map(one => start(one.answer))]
+  return [links > LINKS || holdsChat(save.text) ? '' : unquoted(besideAddress(read)), ...(save.answers ?? []).filter(one => !pressed(one) && !holdsChat(one.answer)).map(one => start(one.answer))]
     .map(piece => piece.normalize('NFC').replace(/\s+/gu, gap => gap.includes('\n') ? '\n' : ' ').trim()).filter(piece => letters(piece) > 0);
 });
 

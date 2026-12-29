@@ -8,10 +8,11 @@
  * gives the picture nothing: no line, and not its photo.
  *
  * It rests on `tooTender`. `NOT_TO_SHOW`, `BLEAK`, `NOT_A_PLACE_TO_POST`,
- * `namesSomeone` are the rules the film of their season is held to as
+ * `namesSomeone` and `holdsChat` are the rules the film of their season is held to as
  * well (`report-lines`). Words are matched, not understood: a pain said in words nobody listed gets through, and the person sees every line
  * before anybody else does. When in doubt it is left out.
  */
+import { holdsChat } from '../../../web/src/lib/chat-lines.js';
 import { namesSomeone } from '../../../web/src/lib/names-someone.js';
 import { tooTender } from './asked-before-gates.js';
 import { splitImageReading } from './save-material.js';
@@ -43,9 +44,9 @@ export const hurts = (said: string): boolean => MISSES_KO.test(said) || MISSES_E
    and a description names places: care, burial, and worship. */
 export const NOT_A_PLACE_TO_POST = /\b(?:hospitals?|clinic|ward|pharmacy|pills?|medicine|syringe|wheelchair|ambulance|funeral|cemetery|graves?|gravestone|tomb\w*|memorial|altar|urn|coffin|church|cathedral|mosque|temple|synagogue|crucifix|rosary|protest|rally|police)\b/iu;
 
-/** Whether a line or a photo of this inspiration may be offered for a picture others see. All of it is read, not only the line. */
+/** Whether a line or a photo of this inspiration may be offered for a picture others see. All of it is read, not only the line. A chat gives neither: half of it is somebody else's. */
 export function fitToShow({ text, answers = [], readings = [] }: { text: string; /** What they answered about it. */ answers?: readonly (string | null)[]; /** What was read from its photos. */ readings?: readonly (string | null)[] }): boolean {
   const seen = readings.flatMap(reading => (reading ? [splitImageReading(reading)] : []));
   const said = [text, ...answers, ...seen.map(({ words }) => words)].flatMap(one => one ?? []);
-  return !said.some(one => hurts(one) || namesSomeone(one)) && !seen.some(({ scene }) => scene !== null && NOT_A_PLACE_TO_POST.test(scene));
+  return ![text, ...answers].some(one => one && holdsChat(one)) && !said.some(one => hurts(one) || namesSomeone(one)) && !seen.some(({ scene }) => scene !== null && NOT_A_PLACE_TO_POST.test(scene));
 }
