@@ -9,32 +9,33 @@
  * iPhone opens its share sheet only inside the press that asks; and where a phone
  * cannot make one, the last picture is what goes.
  *
- * SOMEBODY ELSE (their name, their post) can only be on a last scene they chose
- * themselves. It is asked about once before it is sent, never decided for them.
+ * SOMEBODY ELSE is not in it: the server keeps out a line that names somebody or
+ * comes from their post, and the last scene is changed by writing it, not by
+ * picking from lines that were kept out. Every line can be read and left out.
  *
  * WITH LESS MOTION ASKED FOR nothing plays: the last picture stands, with the
  * lines under it. For a screen reader the film is its words, in the same order.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 
 import { screenRatio } from "../canvas/scale";
 import { BackChevron } from "../components/BackChevron";
-import { DialogSurface } from "../components/DialogSurface";
 import { Door } from "../components/Door";
 import { HomeActionIcon } from "../components/HomeActionIcon";
 import { LoadingHome } from "../components/LoadingHome";
 import { useNativeBack } from "../components/SurfaceHeader";
 import { filmFace, filmOn, STAGE, type Film } from "../film/draw";
 import { filmPhotosOf } from "../film/photos";
-import { filmInWords, filmPhotos, filmScript, isIn, SCENE_MAX, sceneChoices, toAskAbout, type FilmChoices } from "../film/script";
+import { filmInWords, filmPhotos, filmScript, isIn, SCENE_MAX, type FilmChoices } from "../film/script";
 import { askForReport } from "../lib/api/report";
 import { useAuth } from "../lib/auth-context";
-import { readStoredLocale, t, type MessageKey } from "../lib/locales";
+import { readStoredLocale, t, type MessageKey, type SupportedLocale } from "../lib/locales";
 import { prefersStillness } from "../lib/motion";
-import { keepFilmChoices, readFilmChoices, SEASON_FILM_OPEN } from "../lib/season-film";
+import { keepFilmChoices, readFilmChoices } from "../lib/season-film";
 import { textLang } from "../lib/text-lang";
-import { useShareImage, type ShareNotice } from "../lib/use-share-image";
+import { useShareImage, type HowItWent, type ShareNotice } from "../lib/use-share-image";
+import type { ProfileStorageScope } from "../lib/profile-storage";
 import type { ReportShown } from "../lib/report-parts";
 
 /** The most a frame may move the film on. A slow phone sees a slower film, never a torn one. */
@@ -46,35 +47,47 @@ const NOTICE: Record<ShareNotice, MessageKey | null> = { download: "filmSaving",
 type Made = { blob: Blob; film: boolean };
 const pictureOf = (sheet: HTMLCanvasElement) => new Promise<Blob | null>(done => { sheet.toBlob(done, "image/jpeg", 0.92); });
 
+/** What this phone did, for whoever tries it (`FilmTry`). It goes nowhere from here. */
+export type FilmTold = { made: "film" | "picture" | "nothing"; ms: number; size: number; why: string | null } | { sent: HowItWent } | { kept: boolean };
+
 export default function SeasonFilm(): JSX.Element {
   const { account, profile, isLoading } = useAuth(), navigate = useNavigate();
-  const locale = profile?.preferredLocale ?? readStoredLocale(), lang = locale === "ko-KR" ? "ko" : "en", say = useCallback((key: MessageKey) => t(locale, key), [locale]);
+  const locale = profile?.preferredLocale ?? readStoredLocale(), lang = locale === "ko-KR" ? "ko" : "en", say = (key: MessageKey) => t(locale, key);
   const scope = useMemo(() => account && profile ? { accountId: account.id, profileId: profile.id } : null, [account?.id, profile?.id]);
-  const [report, setReport] = useState<ReportShown | null>(null), [failed, setFailed] = useState(false), [asked, setAsked] = useState(0);
-  const [choices, setChoices] = useState<FilmChoices>(() => readFilmChoices(scope));
-  const [begun, setBegun] = useState(false), [over, setOver] = useState(false), [round, setRound] = useState(0);
-  const [choosing, setChoosing] = useState(false), [writing, setWriting] = useState(false), [others, setOthers] = useState(false), agreed = useRef(false);
-  const [made, setMade] = useState<Made | null>(null), [wanted, setWanted] = useState<"post" | "save" | null>(null), [said, setSaid] = useState<MessageKey | null>(null);
-  const sheet = useRef<HTMLCanvasElement>(null), photos = useRef(new Map<string, HTMLCanvasElement>());
-  const still = prefersStillness();
+  const [found, setFound] = useState<{ report: ReportShown; photos: FilmPhotos } | null>(null), [failed, setFailed] = useState(false), [asked, setAsked] = useState(0);
   const leave = useCallback(() => { if (window.history.state?.idx > 0) navigate(-1); else navigate("/", { replace: true }); }, [navigate]);
-  useNativeBack(() => { if (choosing) setChoosing(false); else leave(); }, SEASON_FILM_OPEN ? "season-film" : null);
-
   useEffect(() => {
-    if (!scope || !SEASON_FILM_OPEN) return undefined;
+    if (!scope) return undefined;
     let here = true;
     setFailed(false);
-    void askForReport().then(async found => {
-      const want = filmPhotos(found, { lines: {}, scene: null });
-      photos.current = await filmPhotosOf(want);
-      if (here) { setReport(found); setBegun(!found.quiet); }
+    void askForReport().then(async report => {
+      const photos = await filmPhotosOf(filmPhotos(report, { lines: {}, scene: null }));
+      if (here) setFound({ report, photos });
     }).catch(() => { if (here) setFailed(true); });
     return () => { here = false; };
   }, [scope, asked]);
+  if (failed) return <Door lang={lang} say={{ key: "failed", line: say("filmFailed") }} act={<button type="button" className="onb-peb onb-peb--lit" onClick={() => setAsked(n => n + 1)}>{say("worldRetry")}</button>}
+    quiet={<button type="button" className="onb-quiet" onClick={leave}>{say("worldGoBack")}</button>} />;
+  if (isLoading || !found) return <LoadingHome />;
+  return <FilmStage {...found} name={profile?.name ?? ""} locale={locale} scope={scope} onLeave={leave} />;
+}
 
-  const change = useCallback((next: FilmChoices) => { agreed.current = false; setChoices(next); keepFilmChoices(scope, next); }, [scope]);
-  const script = useMemo(() => report ? filmScript(report, choices, profile?.name ?? "", locale) : null, [report, choices, profile?.name, locale]);
-  const pictures = useMemo(() => report ? filmPhotos(report, choices).flatMap(id => photos.current.get(id) ?? []) : [], [report, choices]);
+type FilmPhotos = ReadonlyMap<string, HTMLCanvasElement>;
+/** The film and all that is done to it. `told` hears what the phone did. */
+export function FilmStage({ report, photos, name: called, locale, scope, onLeave: leave, told }: { report: ReportShown; photos: FilmPhotos; name: string; locale: SupportedLocale; scope: ProfileStorageScope | null; onLeave: () => void; told?: (what: FilmTold) => void }): JSX.Element {
+  const lang = locale === "ko-KR" ? "ko" : "en", say = useCallback((key: MessageKey) => t(locale, key), [locale]);
+  const [choices, setChoices] = useState<FilmChoices>(() => readFilmChoices(scope));
+  const [begun, setBegun] = useState(!report.quiet), [over, setOver] = useState(false), [round, setRound] = useState(0);
+  const [choosing, setChoosing] = useState(false), [writing, setWriting] = useState(false);
+  const [made, setMade] = useState<Made | null>(null), [wanted, setWanted] = useState<"post" | "save" | null>(null), [said, setSaid] = useState<MessageKey | null>(null);
+  const sheet = useRef<HTMLCanvasElement>(null), tell = useRef(told);
+  tell.current = told;
+  const still = prefersStillness();
+  useNativeBack(() => { if (writing) setWriting(false); else if (choosing) setChoosing(false); else leave(); }, "season-film");
+
+  const change = useCallback((next: FilmChoices) => { setChoices(next); keepFilmChoices(scope, next); }, [scope]);
+  const script = useMemo(() => filmScript(report, choices, called, locale), [report, choices, called, locale]);
+  const pictures = useMemo(() => filmPhotos(report, choices).flatMap(id => photos.get(id) ?? []), [report, choices, photos]);
 
   /* ── it plays, and then it is made ── */
   const plays = Boolean(script && begun && !choosing);
@@ -87,15 +100,18 @@ export default function SeasonFilm(): JSX.Element {
     const make = async () => {
       const paper = document.createElement("canvas"), { FILM, makeFilm } = await import("../film/make-film");
       paper.width = FILM.width; paper.height = FILM.height;
+      const began = performance.now();
+      let why: string | null = null;
+      const heard = (what: "film" | "picture" | "nothing", size = 0) => tell.current?.({ made: what, ms: performance.now() - began, size, why });
       try {
-        const film = filmOn(paper, script, pictures), blob = await makeFilm(paper, film.draw, film.lastsMs, off.signal);
+        const film = filmOn(paper, script, pictures), blob = await makeFilm(paper, film.draw, film.lastsMs, off.signal, reason => { why = reason; });
         if (off.signal.aborted) return;
-        if (blob) { setMade({ blob, film: true }); return; }
+        if (blob) { setMade({ blob, film: true }); heard("film", blob.size); return; }
         film.draw(film.lastsMs);
         const picture = await pictureOf(paper);
         if (off.signal.aborted) return;
-        if (picture) { setMade({ blob: picture, film: false }); setSaid("filmOnlyPicture"); } else setSaid("filmNotSaved");
-      } catch { if (!off.signal.aborted) setSaid("filmNotSaved"); }
+        if (picture) { setMade({ blob: picture, film: false }); setSaid("filmOnlyPicture"); heard("picture", picture.size); } else { setSaid("filmNotSaved"); heard("nothing"); }
+      } catch (error) { if (!off.signal.aborted) { why ??= String(error); setSaid("filmNotSaved"); heard("nothing"); } }
       finally { paper.width = paper.height = 0; }
     };
     const ends = () => { setOver(true); rest = window.setTimeout(() => void make(), REST_MS); };
@@ -117,16 +133,19 @@ export default function SeasonFilm(): JSX.Element {
     return () => { off.abort(); cancelAnimationFrame(frame); window.clearTimeout(rest); };
   }, [plays, script, pictures, round, still]);
 
+  const went = useCallback((how: HowItWent) => tell.current?.({ sent: how }), []);
   const name = made?.film === false ? "waka.jpg" : "waka.mp4";
-  const { busy, notice, canShare, canDownload, download, share } = useShareImage(made?.blob ?? null, { download: name, share: name });
-  useEffect(() => { if (notice) setSaid(NOTICE[notice]); }, [notice]);
+  const { busy, notice, canShare, canDownload, download, share } = useShareImage(made?.blob ?? null, { download: name, share: name }, { went });
+  useEffect(() => {
+    if (!notice) return;
+    setSaid(NOTICE[notice]);
+    if (notice === "download" || notice === "downloadFailed") tell.current?.({ kept: notice === "download" });
+  }, [notice]);
   const posts = made ? canShare : typeof navigator.share === "function" || !canDownload;
   const go = useCallback((how: "post" | "save") => {
-    if (!report) return;
-    if (how === "post" && !agreed.current && toAskAbout(report, choices)) { setOthers(true); return; }
     if (!made) { setWanted(how); setSaid(null); return; }
     if (how === "post") void share(); else download();
-  }, [report, choices, made, share, download]);
+  }, [made, share, download]);
   /* Made while they waited. The share sheet opens only inside a press, so one long gone is asked for again. */
   useEffect(() => {
     if (!made || !wanted) return;
@@ -135,17 +154,14 @@ export default function SeasonFilm(): JSX.Element {
     if (canShare && navigator.userActivation?.isActive) void share(); else setSaid(canShare ? "filmReady" : "filmNoPost");
   }, [made, wanted, canShare, share, download]);
 
-  if (!SEASON_FILM_OPEN) return <Navigate to="/" replace />;
   const home = <button type="button" className="onb-quiet" onClick={leave}>{say("worldGoBack")}</button>;
-  if (failed) return <Door lang={lang} say={{ key: "failed", line: say("filmFailed") }} act={<button type="button" className="onb-peb onb-peb--lit" onClick={() => setAsked(n => n + 1)}>{say("worldRetry")}</button>} quiet={home} />;
-  if (isLoading || !report) return <LoadingHome />;
   if (report.quiet && !begun) return <Door lang={lang} say={{ key: "quiet", line: say("filmQuiet") }} act={<button type="button" className="onb-peb onb-peb--lit" onClick={() => setBegun(true)}>{say("filmWatch")}</button>} quiet={home} />;
   if (!script) return <OneLine key="ask" lang={lang} line={say(report.film.credits.length ? "filmAskWant" : "filmAskLine")} hint={report.film.credits.length ? say("filmAskHint") : null} say={say} quiet={home}
     onLine={scene => { change({ ...choices, scene }); setBegun(true); }} />;
   if (writing) return <OneLine key="write" begins={script.scene} lang={lang} line={say("filmAskWant")} hint={say("filmAskHint")} say={say} quiet={<button type="button" className="onb-quiet" onClick={() => setWriting(false)}>{say("worldGoBack")}</button>}
     onLine={scene => { change({ ...choices, scene }); setWriting(false); setChoosing(false); setBegun(true); }} />;
 
-  const lines = report.film.credits, asks = toAskAbout(report, choices), scenes = sceneChoices(report, choices), words = filmInWords(script), from = { someone: say("filmSomeone"), post: say("filmTheirPost") };
+  const lines = report.film.credits.filter(line => line.words !== script.scene), words = filmInWords(script);
   if (choosing) return <main className="waka-film waka-film--lines" lang={lang}>
     <div className="waka-film-column">
       {lines.length ? <section aria-labelledby="film-lines">
@@ -156,9 +172,8 @@ export default function SeasonFilm(): JSX.Element {
       </section> : null}
       <section aria-labelledby="film-last">
         <h2 id="film-last">{say("filmLast")}</h2>
-        <ul role="radiogroup" aria-labelledby="film-last">{scenes.map(one => <li key={one} role="presentation"><button type="button" role="radio" className="waka-film-line" aria-checked={one === script.scene} lang={textLang(one)}
-          onClick={() => change({ ...choices, scene: one === report.film.scene ? null : one })}>{one}</button></li>)}
-          <li role="presentation"><button type="button" className="waka-film-line waka-film-write" onClick={() => setWriting(true)}>{say("filmWriteOne")}</button></li></ul>
+        <p>{say("filmLastHow")}</p>
+        <button type="button" className="waka-film-line" lang={textLang(script.scene)} onClick={() => setWriting(true)}>{script.scene}</button>
       </section>
     </div>
     <div className="waka-film-bar"><BackChevron locale={locale} className="waka-home-bar-round waka-home-bar-back" onBack={() => setChoosing(false)} />
@@ -182,15 +197,6 @@ export default function SeasonFilm(): JSX.Element {
         </div> : null}
       </div>
     </div>
-    {others && asks ? <DialogSurface className="waka-film-others" aria-labelledby="film-others" onClose={() => setOthers(false)}>
-      <p id="film-others">{say("filmAskOthers")}</p>
-      <p className="waka-film-whose"><span lang={textLang(asks.words)}>{asks.words}</span><small>{from[asks.ask]}</small></p>
-      <div className="waka-film-bar"><BackChevron locale={locale} className="waka-home-bar-back" onBack={() => setOthers(false)} />
-        <div className="waka-film-acts">
-          <button type="button" onClick={() => { agreed.current = true; setOthers(false); go("post"); }}>{say("filmWithThem")}</button>
-          <button type="button" onClick={() => { setOthers(false); setChoosing(true); }}>{say("filmWithout")}</button>
-        </div></div>
-    </DialogSurface> : null}
   </main>;
 }
 

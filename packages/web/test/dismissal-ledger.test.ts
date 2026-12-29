@@ -102,7 +102,6 @@ const SHEETS: ReadonlyArray<{ file: string; what: string }> = [
      sheet went with rooms, and that sheet was one of the two covered ones.
      `Home.tsx`'s own split, when it comes, turns this row into named
      rows. */
-  { file: "pages/SeasonFilm.tsx", what: "asking before somebody else is posted: a press beside it is no answer; its < or Escape leaves it, and nothing is sent" },
   { file: "pages/Home.tsx", what: "the memory card (does not), the provenance room (takes press-away)" },
 ];
 

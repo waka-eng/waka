@@ -43,10 +43,11 @@ const breath = () => new Promise<void>(done => { setTimeout(done, 0); });
 
 /**
  * `draw` paints the moment `ms` onto `on`. `null` when it cannot be made or
- * was called off, never half a film.
+ * was called off, never half a film; `because` says which, for whoever tries a phone.
  */
-export async function makeFilm(on: HTMLCanvasElement, draw: (ms: number) => void, lastsMs: number, off: AbortSignal): Promise<Blob | null> {
+export async function makeFilm(on: HTMLCanvasElement, draw: (ms: number) => void, lastsMs: number, off: AbortSignal, because: (why: string) => void = () => undefined): Promise<Blob | null> {
   const kind = await filmKind();
+  if (!kind) because(typeof VideoEncoder === "function" ? "no H.264 at this size" : "no VideoEncoder");
   if (!kind || off.aborted) return null;
   const parts: FilmPart[] = [], count = Math.round((lastsMs / 1000) * FILM.fps);
   let setup: Uint8Array | null = null, colour: FilmColour | undefined, broke = false;
@@ -62,7 +63,7 @@ export async function makeFilm(on: HTMLCanvasElement, draw: (ms: number) => void
         colour = colourOf(said.colorSpace);
       }
     },
-    error: () => { broke = true; },
+    error: error => { broke = true; because(String(error)); },
   });
   try {
     encoder.configure(kind);
@@ -74,12 +75,17 @@ export async function makeFilm(on: HTMLCanvasElement, draw: (ms: number) => void
       const since = performance.now();
       do {
         await breath();
-        if (off.aborted || broke || performance.now() - since > STUCK_MS) return null;
+        if (off.aborted || broke) return null;
+        if (performance.now() - since > STUCK_MS) { because(`stuck at picture ${i} of ${count}`); return null; }
       } while (encoder.encodeQueueSize > WAITING);
     }
     await Promise.race([encoder.flush(), new Promise(done => { setTimeout(done, STUCK_MS); })]);
-    return !off.aborted && !broke && setup && parts.length === count ? writeMp4({ ...FILM, setup, colour, parts }) : null;
-  } catch {
+    if (off.aborted || broke) return null;
+    if (setup && parts.length === count) return writeMp4({ ...FILM, setup, colour, parts });
+    because(`${parts.length} of ${count} pictures came back${setup ? "" : ", with no settings"}`);
+    return null;
+  } catch (error) {
+    because(String(error));
     return null;
   } finally {
     if (encoder.state !== "closed") encoder.close();

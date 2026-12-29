@@ -19,6 +19,9 @@ import { pagesAhead } from "./pages-ahead";
 // is injected as VITE_API_URL by SST. Falling back to localhost keeps
 // `pnpm --filter @waka/web dev` usable in isolation.
 const API_TARGET = process.env.VITE_API_URL ?? "http://localhost:3010";
+/* The film of a season, and the page that tries it on a phone. Said here so that where they
+   are not asked for they are the empty word at build, and what they guard is left out of the files. */
+const asked = Object.fromEntries(['VITE_SEASON_FILM', 'VITE_FILM_TRY'].map(key => [`import.meta.env.${key}`, JSON.stringify(process.env[key] === '1' ? '1' : '')]));
 const mobile = process.env.WAKA_BUILD_TARGET === 'mobile';
 const mobileValues = mobile ? Object.fromEntries([
   'VITE_BUILD_TARGET', 'VITE_API_URL', 'VITE_PUBLIC_WEB_URL',
@@ -40,7 +43,8 @@ export default defineConfig({
   css: { postcss: { plugins: [hoverForAPointer() as never] } },
   // Mobile builds expose only the explicit public configuration passed by
   // their build script; workstation .env files must not enter an app binary.
-  ...(mobile ? { envDir: false as const, envPrefix: [], define: mobileValues } : {}),
+  ...(mobile ? { envDir: false as const, envPrefix: [] } : {}),
+  define: { ...asked, ...mobileValues },
   server: {
     port: 5173,
     proxy: {

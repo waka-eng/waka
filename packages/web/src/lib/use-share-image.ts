@@ -46,10 +46,12 @@ export function saveBlob(blob: Blob, filename: string): boolean {
   }
 }
 
+/** How one press of Share ended: the phone took it, they closed the sheet, or it never opened (and what was said). */
+export type HowItWent = "handed" | "closed" | `refused: ${string}`;
 export type ShareNotice = "download" | "downloadFailed" | "shared" | "copied" | "unavailable";
 
-export function useShareImage(blob: Blob | null, names: { download: string; share: string }, options: { fallback?: "copy" } = {}) {
-  const copyFallback = options.fallback === "copy";
+export function useShareImage(blob: Blob | null, names: { download: string; share: string }, options: { fallback?: "copy"; went?: (how: HowItWent) => void } = {}) {
+  const copyFallback = options.fallback === "copy", went = options.went;
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<ShareNotice | null>(null);
 
@@ -99,14 +101,16 @@ export function useShareImage(blob: Blob | null, names: { download: string; shar
     try {
       /* Files only. No title, no text, no URL: what leaves is the picture
          the person is looking at, and nothing they did not see. */
-      if (isMobileBuild) { if (await (await platformServices()).handFile(file, names.share) === "handed") setNotice("shared"); }
-      else { await navigator.share({ files: [file] }); setNotice("shared"); }
+      const how = isMobileBuild ? await (await platformServices()).handFile(file, names.share) : (await navigator.share({ files: [file] }), "handed" as const);
+      if (how === "handed") setNotice("shared");
+      went?.(how);
     } catch (error) {
+      went?.((error as { name?: string }).name === "AbortError" ? "closed" : `refused: ${String(error)}`);
       if ((error as { name?: string }).name !== "AbortError") setNotice(isMobileBuild ? "downloadFailed" : "unavailable");
     } finally {
       setBusy(false);
     }
-  }, [blob, file, canShare, busy, copyFallback, copy, names.share]);
+  }, [blob, file, canShare, busy, copyFallback, copy, names.share, went]);
 
   /* THE APP HAS ONE WAY OUT: a web view downloads nothing and said it had
      (2026-12-29). The phone's sheet saves too, so there it is only Share. */

@@ -14,6 +14,7 @@ import type { CohortSeat } from "./cohort-membership";
 import type { FilmChoices } from "../film/script";
 import { readProfileText, writeProfileText, type ProfileStorageScope } from "./profile-storage";
 
+/** The page itself is left out of a build where this is not said (`main.tsx`, `vite.config.ts`). */
 export const SEASON_FILM_OPEN = import.meta.env.VITE_SEASON_FILM === "1";
 export const SEASON_FILM_PATH = "/season-film";
 

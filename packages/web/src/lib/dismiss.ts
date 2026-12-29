@@ -50,10 +50,6 @@
  * Home as a picture (`components/HomePicture.tsx`, the same day) makes
  * 14 modal call sites. Nothing floats: what is behind it is what it shows, so
  * there is no away to press. Its < and Escape give home its controls back.
- * Asking before somebody else is posted (`pages/SeasonFilm.tsx`, the same day)
- * makes 15 modal call sites. It does not close on a press away: it is a
- * question about another person, and only a press on it answers. Its < and
- * Escape leave it unanswered, and nothing is sent.
  *
  * That is worse than an uncovered sheet, because the file holding the rule
  * was the one place anybody auditing dismissal would look, and it reported

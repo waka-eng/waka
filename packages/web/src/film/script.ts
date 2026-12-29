@@ -6,7 +6,7 @@
  * last scene WAKA asks for one line.
  */
 import { formatMessage, t, type MessageKey, type SupportedLocale } from "../lib/locales";
-import type { FilmCredit, ReportAsk, ReportSeason, ReportShown } from "../lib/report-parts";
+import type { FilmCredit, ReportSeason, ReportShown } from "../lib/report-parts";
 
 /** What they did to it on this device: a line put in or left out, and the last scene. */
 export interface FilmChoices { lines: Record<string, boolean>; scene: string | null }
@@ -22,20 +22,8 @@ const tidy = (words: string) => words.replace(/\s+/gu, " ").trim();
 export const isIn = (credit: FilmCredit, { lines }: FilmChoices): boolean => lines[credit.words] ?? true;
 const sceneOf = (report: ReportShown, choices: FilmChoices): string | null => tidy(choices.scene ?? "") || report.film.scene;
 
-/** What the last scene can be instead, theirs every one: the want, what they wrote or chose, then the rest. */
-export function sceneChoices(report: ReportShown, choices: FilmChoices): string[] {
-  const all = [report.film.scene, choices.scene, ...report.film.credits.map(one => one.words), ...report.titles.map(one => one.words)];
-  return [...new Set(all.filter((one): one is string => one !== null && one.length > 0 && one.length <= SCENE_MAX))].slice(0, 8);
-}
-
 /** The photos behind the lines that are in it, once each. */
 export const filmPhotos = (report: ReportShown, choices: FilmChoices): string[] => [...new Set(report.film.credits.flatMap(one => one.photo && isIn(one, choices) ? [one.photo] : []))].slice(0, 3);
-
-/** Somebody else may be on the line they chose to end on. What goes by never needs asking: the server keeps such a line out. */
-export function toAskAbout(report: ReportShown, choices: FilmChoices): { words: string; ask: ReportAsk } | null {
-  const scene = sceneOf(report, choices), found = scene === report.film.scene ? null : report.titles.find(one => one.words === scene);
-  return found?.ask ? { words: found.words, ask: found.ask } : null;
-}
 
 const SEASON: Record<ReportSeason, MessageKey> = { winter: "filmWinter", spring: "filmSpring", summer: "filmSummer", autumn: "filmAutumn", lately: "filmLately" };
 const OF: Record<ReportSeason, MessageKey> = { winter: "filmOfWinter", spring: "filmOfSpring", summer: "filmOfSummer", autumn: "filmOfAutumn", lately: "filmOfLately" };
