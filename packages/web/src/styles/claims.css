@@ -2490,6 +2490,12 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 .waka-console-part > .waka-console-list > li + li, .waka-console-counts > div + div { border-top: 1px solid var(--line); }
 .waka-console-row { display: flex; flex-wrap: wrap; gap: var(--sp-4) var(--sp-16); align-items: baseline; }
 .waka-console-pod { display: grid; gap: var(--sp-12); }
+/* What people reported (`/admin/reports`): who said it over what they said. */
+.waka-report-list { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-48); }
+.waka-report-words { margin: 0; display: grid; gap: var(--sp-6); padding: var(--sp-14) var(--sp-16); border-radius: var(--list-group-r); background: var(--list-group-fill); }
+.waka-report-words:empty { display: none; }
+.waka-report-words dt { color: var(--muted); font-size: var(--t-ui); }
+.waka-report-words dd { margin: 0 0 var(--sp-8); color: var(--ink); font-size: var(--t-body); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .waka-console-counts { margin: 0; display: grid; }
 .waka-console-counts > div { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-12); color: var(--ink-soft); font-size: var(--t-body); }
 .waka-console-counts dd { margin: 0; color: var(--ink); }

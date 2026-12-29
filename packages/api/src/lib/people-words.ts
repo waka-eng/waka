@@ -55,7 +55,6 @@ export const PEOPLE_PLACES: Readonly<Record<string, Said>> = Object.freeze({
   bus: { ko: "버스에서 옆자리에", en: "Next to each other on the bus" },
   tour: { ko: "투어에서", en: "On the tour" },
   team: { ko: "팀 자리에서", en: "With your team" },
-  evening: { ko: "저녁 자리에서", en: "At the evening" },
   everyone: { ko: "다 같이 모이는 자리에서", en: "When everyone is together" },
 });
 export const placeView = (key: string, locale: PeopleLocale) => ({ key, text: say(PEOPLE_PLACES[key], locale) ?? "" });
@@ -97,3 +96,9 @@ export function plainWords(raw: string, max: number, lines = false): string | nu
     .replace(/\n/g, lines ? "\n" : " ").replace(/\n{3,}/g, "\n\n").trim();
   return text && [...text].length <= max ? text : null;
 }
+
+/** To somebody who was stopped, and nothing else: not why, and not that anybody said anything about them. The address stands beside it. */
+export const PEOPLE_STOPPED: Said = Object.freeze({
+  ko: "이제 다른 사람을 찾거나 함께 이야기할 수 없어요. 혼자 쓰는 WAKA는 그대로예요. 하고 싶은 말이 있으면 이 주소로 보내 주세요.",
+  en: "You can no longer find people or talk with them here. WAKA on your own stays as it is. If you want to say something about this, write to this address.",
+});

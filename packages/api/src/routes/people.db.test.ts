@@ -15,7 +15,7 @@ import { NOON, peopleOf, say, SEOUL } from "../../test/helpers/people.js";
 import { eraseAccount } from "../lib/account-erasure.js";
 import { WINDOW_DAYS } from "../lib/people-base.js";
 import { dropFallenLines } from "../lib/people-lines.js";
-import { settleReport } from "../lib/people-chats.js";
+import { dealWithReport } from "../lib/people-reports.js";
 
 let t: TestDatabase;
 beforeEach(async () => { t ??= await createTestDatabase(); await t.truncateAll(); });
@@ -316,15 +316,15 @@ describe("WAKA's turn", () => {
     const both = (await c.rb.post(`/chats/${c.id}/answers`, { ask: again.id, value: { yes: true } })).json.chat;
     expect(both.asks.find((one: any) => one.kind === "again").both).toBe(true); expect(JSON.stringify(both)).not.toContain("bridge");
   });
-  it("a chance to be in one place is suggested once, with why only if both show a line", async () => {
+  it("a chance to be in one place is suggested once, and never says why these two", async () => {
     const c = await chatOfTwo({ program: true });
     const soon = { chanceFor: async () => ({ kind: "bus" as const, at: new Date(NOON.getTime() + 20 * 3_600_000), momentId: null, label: "2호차" }) };
     const ra = as(c.a, soon), rb = as(c.b, soon);
     await ra.post(`/chats/${c.id}/messages`, say("hi"));
     const ask = (await c.rb.chat(c.id)).asks.at(-1);
-    expect(ask).toMatchObject({ kind: "meet", mine: null, meet: { label: "2호차", place: { key: "bus" }, why: [{ line: "another line" }, { line: "a line of mine" }] } });
-    await rb.put("/finding", { on: true, line: null, revision: 1 });
-    expect((await c.ra.chat(c.id)).asks.at(-1).meet.why).toBeNull();
+    expect(ask).toMatchObject({ kind: "meet", mine: null, meet: { label: "2호차", place: { key: "bus" } } });
+    expect(Object.keys(ask.meet).sort()).toEqual(["at", "label", "place"]);
+    for (const line of ["another line", "a line of mine"]) expect(JSON.stringify(await c.rb.chat(c.id))).not.toContain(line);
     await ra.post(`/chats/${c.id}/answers`, { ask: ask.id, value: { yes: true } });
     expect((await c.rb.chat(c.id)).plan).toBeNull();
     expect((await rb.post(`/chats/${c.id}/answers`, { ask: ask.id, value: { yes: true } })).json.chat.plan).toMatchObject({ state: "set", label: "2호차", place: { key: "bus" } });
@@ -390,7 +390,8 @@ describe("talking", () => {
     expect(report).toMatchObject({ reporter_id: c.b.profileId, reported_id: c.a.profileId, reason: "pushing", words: "they kept asking" });
     expect(report!.copy.said.map((one: any) => [one.by, one.body])).toEqual([["reported", "send me your address"], ["reporter", "no"]]);
     for (const secret of ["report", "block"]) expect((await c.ra.get("/")).text + (await c.ra.get(`/chats/${c.id}`)).text).not.toContain(secret);
-    await settleReport(t.db as never, report!.id);
+    const reader = await person("The Reader");
+    expect(await dealWithReport(t.db as never, reader, report!.id as string, "nothing")).toEqual({ ok: true });
     expect((await t.sql`SELECT copy, words, dealt_at FROM people_reports`)[0]).toMatchObject({ copy: null, words: null, dealt_at: expect.anything() });
     await t.sql`UPDATE people_found_sides SET created_at = now() - interval '9 days'`;
     expect(await look(c.a)).toBe("none");

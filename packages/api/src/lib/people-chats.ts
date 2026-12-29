@@ -360,7 +360,7 @@ export async function turnAway(db: Db, profileId: string, chatId: string, person
       const given = await tx.select({ memberId: peopleAnswers.memberId, value: peopleAnswers.value }).from(peopleAnswers).innerJoin(peopleAsks, eq(peopleAsks.id, peopleAnswers.askId))
         .where(and(eq(peopleAnswers.chatId, chatId), inArray(peopleAnswers.memberId, [still.me.id, them.id]), inArray(peopleAsks.kind, ["first", "small"]), sql`EXISTS (SELECT 1 FROM people_answers mine WHERE mine.ask_id = ${peopleAnswers.askId} AND mine.member_id = ${still.me.id}::uuid)`));
       const by = (id: string) => (id === them.id ? "reported" as const : "reporter" as const);
-      const refused = await keepReport(tx, profileId, them.profileId, report, { ...(chat.makerId === them.profileId && chat.topic ? { topic: chat.topic } : {}), said: said.reverse().map((row) => ({ by: by(row.memberId), body: row.body, at: iso(row.at) })),
+      const refused = await keepReport(tx, profileId, them.profileId, chatId, report, { ...(chat.makerId === them.profileId && chat.topic ? { topic: chat.topic } : {}), said: said.reverse().map((row) => ({ by: by(row.memberId), body: row.body, at: iso(row.at) })),
         answers: given.flatMap((row) => (row.value.text ? [{ by: by(row.memberId), body: row.value.text }] : [])) });
       if (refused) return refused;
     }
@@ -368,21 +368,18 @@ export async function turnAway(db: Db, profileId: string, chatId: string, person
     return { ok: true as const };
   });
 }
-async function keepReport(tx: Tx, me: string, them: string | null, report: { reason: PeopleReportReason; words: string | null }, copy: PeopleReportCopy): Promise<Refusal | null> {
+async function keepReport(tx: Tx, me: string, them: string | null, chatId: string | null, report: { reason: PeopleReportReason; words: string | null }, copy: PeopleReportCopy): Promise<Refusal | null> {
   if (one<{ n: number }>(await tx.execute(sql`SELECT count(*)::int AS n FROM people_reports WHERE reporter_id = ${me}::uuid AND created_at > now() - interval '1 day'`))!.n >= REPORTS_PER_DAY) return no(429, "too_many_today");
   const words = report.words === null ? null : plainWords(report.words, 500, true);
-  await tx.insert(peopleReports).values({ reporterId: me, reportedId: them, reason: report.reason, words, copy });
+  await tx.insert(peopleReports).values({ reporterId: me, reportedId: them, chatId, reason: report.reason, words, copy });
   return null;
 }
 /** The same for somebody WAKA found and there is no talk with yet: what can be reported is their line. */
 export async function turnAwayFound(tx: Tx, me: string, them: string, line: string | null, report: { reason: PeopleReportReason; words: string | null }): Promise<Refusal | null> {
-  const refused = await keepReport(tx, me, them, report, line ? { line } : {});
+  const refused = await keepReport(tx, me, them, null, report, line ? { line } : {});
   if (!refused) await setApart(tx, me, them);
   return refused;
 }
-/** A report was dealt with: what it held goes (the database does it). Who calls this is the founder's to decide; nothing does yet. */
-export const settleReport = (db: Db, id: string) => db.update(peopleReports).set({ dealtAt: sql`now()` }).where(and(eq(peopleReports.id, id), isNull(peopleReports.dealtAt)));
-
 /** An address proven by somebody else than who made the account (`account-reproof.ts`): nothing said yes to stands, and every talk is left. */
 export async function leaveEverything(tx: Tx, profileIds: readonly string[]): Promise<void> {
   if (!profileIds.length) return;
@@ -391,4 +388,15 @@ export async function leaveEverything(tx: Tx, profileIds: readonly string[]): Pr
   await tx.update(peopleFoundSides).set({ answer: "no", answeredAt: sql`now()` }).where(and(inArray(peopleFoundSides.profileId, [...profileIds]), sql`EXISTS (SELECT 1 FROM people_found f WHERE f.id = ${peopleFoundSides.foundId} AND f.opened_at IS NULL)`));
   const seats = await tx.select().from(peopleChatMembers).where(and(inArray(peopleChatMembers.profileId, [...profileIds]), isNull(peopleChatMembers.leftAt))).orderBy(asc(peopleChatMembers.chatId));
   for (const seat of seats) { const chat = await holdChat(tx, seat.chatId); if (chat) await goFrom(tx, chat, seat); }
+}
+
+/** A group ended by whoever read a report about it: over for everybody in it, its words and its link gone, and nobody in it brought together again. A talk of two ended when it was reported. */
+export async function endGroup(tx: Tx, chatId: string): Promise<boolean> {
+  const chat = await holdChat(tx, chatId);
+  if (!chat || chat.kind !== "group" || chat.endedAt) return false;
+  await tx.delete(peopleLinks).where(eq(peopleLinks.chatId, chatId));
+  await tx.execute(sql`UPDATE people_pairs p SET parted_at = coalesce(p.parted_at, now()) WHERE p.kind = 'group' AND EXISTS (SELECT 1 FROM people_chat_members m WHERE m.chat_id = ${chatId}::uuid AND m.profile_id = p.first_id)
+    AND EXISTS (SELECT 1 FROM people_chat_members m WHERE m.chat_id = ${chatId}::uuid AND m.profile_id = p.second_id)`);
+  await tx.update(peopleChats).set({ endedAt: sql`now()` }).where(eq(peopleChats.id, chatId));
+  return true;
 }
