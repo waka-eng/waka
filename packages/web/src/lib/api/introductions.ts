@@ -6,6 +6,7 @@
  * stage, the one line both approved (WAKA's words, never theirs), and the
  * chat as "mine" or not.
  */
+import type { ApiPeopleColour } from "./people";
 import { apiPath, getJson, postJson } from "./http";
 
 export type ApiIntroduction =
@@ -17,13 +18,18 @@ export type ApiIntroduction =
   /** `shared`: a line and a chat were shared before it ended. */
   | { id: string; stage: "ended"; by: "you" | "them"; off: boolean; shared: boolean };
 
+export interface ApiPeopleAtHome {
+  offer: boolean;
+  /** Somebody found and not answered yet: their colour, and nothing they wrote. */
+  found: { id: string; kind: "two" | "group"; colour: ApiPeopleColour | null; topic: string | null } | null;
+}
 export interface ApiIntroductionState {
   available: boolean;
   consent: { enabled: boolean; answered: boolean };
   offerConsent: boolean;
   introduction: ApiIntroduction | null;
-  /** Finding people takes the place of this (`WAKA_PEOPLE`): whether WAKA may offer it now. Absent while it is off. */
-  people?: { offer: boolean };
+  /** Finding people takes the place of this (`WAKA_PEOPLE`): whether WAKA may offer it now, and who is at the door. Absent while it is off. */
+  people?: ApiPeopleAtHome;
 }
 
 export interface ApiIntroductionMessage { id: string; mine: boolean; body: string; at: string }

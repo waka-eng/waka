@@ -1,0 +1,119 @@
+/**
+ * ═══ TWO LINES, FACE TO FACE (goal `people-you-share-it-with`, slice 2) ═══
+ *
+ * Mine as they read it, theirs as they chose to show it, and one press. The colour
+ * and the side say whose is whose, and so do the names under them, so nobody has
+ * to tell two colours apart.
+ *
+ * MY LINE IS CHANGED HERE, before a yes and not after: it is the one line they
+ * hold, everywhere it is seen, and it goes only when "this line" is pressed.
+ * With no line of mine there is nothing for them to say yes to, so it is asked
+ * for first.
+ *
+ * A NO LEAVES NO TRACE they could read. What is promised is only what is true: the
+ * answer is shown to nobody. A talk that never opens can still be guessed at.
+ */
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
+
+import { CREATURE_MARK } from "../../character/sizes";
+import { useAgainByItself } from "../../lib/again-by-itself";
+import { ApiError } from "../../lib/api/http";
+import { answerFound, fetchPeople, setFinding, type ApiPeople, type ApiPeopleColour, type ApiPeopleFound } from "../../lib/api/people";
+import type { SupportedLocale } from "../../lib/locales";
+import { colourLight } from "../../lib/people-colour";
+import { peopleSay, type PeopleWord } from "../../lib/people-words";
+import { textLang } from "../../lib/text-lang";
+import { Companion } from "../Companion";
+import { DialogSurface } from "../DialogSurface";
+import { SettingsWait } from "../SettingsFrame";
+import { SurfaceHeader } from "../SurfaceHeader";
+import { LineEdit, type LineDraft } from "./LineEdit";
+
+export type PairAnswer = { kind: "no" | "passed" } | { kind: "waiting" | "open"; name: string; colour: ApiPeopleColour };
+
+export function PeoplePair({ id, locale, onClose, onAnswered }: { id: string; locale: SupportedLocale; onClose: () => void; onAnswered: (what: PairAnswer) => void }): JSX.Element {
+  const say = peopleSay(locale);
+  const [state, setState] = useState<{ me: ApiPeople; found: ApiPeopleFound } | null>(null);
+  const [unread, setUnread] = useState(false);
+  const [draft, setDraft] = useState<LineDraft | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [trouble, setTrouble] = useState<PeopleWord | null>(null);
+  const alive = useRef(true), told = useRef(onAnswered);
+  told.current = onAnswered;
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+
+  const load = useCallback(() => fetchPeople().then((next) => {
+    if (!alive.current) return;
+    const found = "stopped" in next ? undefined : next.found.find((one) => one.id === id && one.state === "asked" && one.person);
+    if ("stopped" in next || !found) { told.current({ kind: "passed" }); return; }
+    setUnread(false); setState({ me: next, found });
+    setDraft(next.finding.line ? null : { line: "", from: null });
+  }, () => { if (alive.current) setUnread(true); }), [id]);
+  useEffect(() => { void load(); }, [load]);
+  useAgainByItself(unread, load);
+
+  const keepLine = async () => {
+    if (!state || !draft || busy) return;
+    setBusy(true); setTrouble(null);
+    try {
+      const now = await setFinding({ on: true, line: draft.line.trim(), from: draft.from, revision: state.me.finding.revision });
+      if (alive.current) { setState({ ...state, me: { ...state.me, ...now } }); setDraft(null); }
+    } catch (error) {
+      if (!alive.current) return;
+      const moved = error instanceof ApiError && error.status === 409;
+      setTrouble(moved ? "elsewhere" : "failed");
+      if (moved) await load();
+    } finally { if (alive.current) setBusy(false); }
+  };
+  const answer = async (yes: boolean) => {
+    if (!state || busy) return;
+    setBusy(true); setTrouble(null);
+    try {
+      const { chat } = await answerFound(id, yes ? "yes" : "no"), them = state.found.person!;
+      told.current(yes ? { kind: chat ? "open" : "waiting", name: them.name ?? them.colour.name, colour: them.colour } : { kind: "no" });
+    } catch (error) {
+      if (!alive.current) return;
+      setBusy(false);
+      if (error instanceof ApiError && [403, 404, 410].includes(error.status)) told.current({ kind: "passed" }); else setTrouble("failed");
+    }
+  };
+
+  const them = state?.found.person, line = state?.me.finding.line ?? null;
+  /* Out of home's own layers: its bar and its corner stand above everything drawn among them. */
+  return createPortal(
+    <DialogSurface className="waka-people-page" focusFirst={false} escapeLeavesAsModal={false} aria-label={say("pairTitle")} onClose={onClose} data-jar-chrome="1" data-jar-interactive="1" data-people-pair>
+      <SurfaceHeader locale={locale} back={{ kind: "close", onBack: onClose }} srTitle={say("pairTitle")} />
+      {!state || !them ? unread
+        ? <p className="waka-account-failed" role="alert">{say("notReached")}{" "}<button type="button" className="waka-over-clear" onClick={() => void load()}>{say("again")}</button></p>
+        : <SettingsWait words={say("pairTitle")} />
+      : <div className="waka-people waka-people-pair">
+        <Side colour={state.found.me} name={say("me")} side="mine">
+          {draft ? <>
+            {line ? null : <p className="waka-people-rule">{say("mineNone")}</p>}
+            <LineEdit locale={locale} draft={draft} thoughts={state.me.thoughts} busy={busy} onDraft={setDraft} onDone={() => void keepLine()} onCancel={line ? () => { setDraft(null); setTrouble(null); } : null} />
+          </> : <>
+            <p className="waka-people-lit" lang={textLang(line ?? "")}>{line}</p>
+            <p className="waka-people-fine">{say("mine")}{" "}<button type="button" data-people-act="swap" disabled={busy} onClick={() => setDraft({ line: line ?? "", from: null })}>{say("swap")}</button></p>
+          </>}
+        </Side>
+        <Side colour={them.colour} name={them.name ?? them.colour.name} side="theirs">
+          {them.line ? <p className="waka-people-lit" lang={textLang(them.line)}>{them.line}</p> : <p className="waka-people-rule">{say("theirsNone")}</p>}
+        </Side>
+        {trouble ? <p className="waka-account-failed" role="alert">{say(trouble)}</p> : null}
+        {draft ? null : <div className="waka-people-answer">
+          <p className="waka-people-fine">{say("pairRule")}</p>
+          <button type="button" className="waka-people-go" data-people-act="yes" disabled={busy} onClick={() => void answer(true)}>{say("pairYes")}</button>
+          <span className="waka-people-acts"><button type="button" data-people-act="no" disabled={busy} onClick={() => void answer(false)}>{say("pairNo")}</button></span>
+        </div>}
+      </div>}
+    </DialogSurface>, document.body);
+}
+
+function Side({ colour, name, side, children }: { colour: ApiPeopleColour; name: string; side: "mine" | "theirs"; children: React.ReactNode }): JSX.Element {
+  const light = colourLight(colour);
+  return <section className="waka-people-side" data-side={side} aria-label={name} style={{ "--one": light.join(" ") } as CSSProperties}>
+    <div className="waka-people-who"><span className="waka-people-body" aria-hidden="true"><Companion size={CREATURE_MARK} lavender={light} pressable={false} label="" /></span><p>{name}</p></div>
+    <div className="waka-people-words">{children}</div>
+  </section>;
+}

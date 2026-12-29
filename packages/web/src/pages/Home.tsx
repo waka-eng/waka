@@ -11352,7 +11352,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
             </div>
           ) : null}
           {introSays && visit ? <visit.IntroductionBubble intro={intro} locale={locale} /> : null}
-          {introSays && people && intro.stage === 'people' ? <people.PeopleDoor locale={locale} onAnswered={intro.peopleAnswered} onLook={() => setMenuRound(was => ({ n: was.n + 1, startsAt: 'people' }))} /> : null}
+          {people && intro.stage === 'people' ? <people.PeopleDoor intro={intro} locale={locale} size={introSays && homeChromeShown && atNowView && !backgroundHidden ? simApiRef.current?.creatureAt()?.size ?? 110 : null}
+            onLook={() => setMenuRound(was => ({ n: was.n + 1, startsAt: 'people' }))} /> : null}
           {/* The preview rises on Say hello; the chat opens on Start a chat.
               Each is the person's own press answered, over the visit. */}
           {visit ? <><visit.IntroductionPreview intro={intro} locale={locale} /><visit.IntroductionChat intro={intro} locale={locale} /></> : null}

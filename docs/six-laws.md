@@ -5163,6 +5163,15 @@ is shown to nobody", since a talk that never opens can be guessed at; and an old
 left on keeps its row, so taking a yes back never depends on what replaced it. **Look next** at any
 sentence that promises what somebody else can work out for themselves.
 
+### Law 5, for somebody at the door: an answer is said to once (2026-12-29)
+
+Somebody found stands half in at the edge of home, in their colour, and nothing they wrote is read
+until "who is it?" is pressed. Then two lines, face to face, mine exactly as they read it and
+changeable before the yes. A yes is answered with one sentence and then there is no waiting state
+anywhere: a row that says "still waiting" is a way of being told no, every day. "Later" is not again
+today and is no answer. The promise is the true one: the answer is shown to nobody. **Look next** at
+any row that keeps saying what somebody else has not done.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

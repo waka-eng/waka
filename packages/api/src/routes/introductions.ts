@@ -39,7 +39,8 @@ import {
 } from "../lib/introductions.js";
 import { humanSessionsOnly, requireAuth, type AuthEnv } from "../lib/middleware.js";
 import { peopleAvailable } from "../lib/people-base.js";
-import { finderOffer } from "../lib/people-found.js";
+import { localeOf } from "../lib/people-chats.js";
+import { atDoor, finderOffer } from "../lib/people-found.js";
 import { enqueueIntroductionMatch } from "../lib/queue.js";
 
 const consentSchema = z.object({ enabled: z.boolean() }).strict();
@@ -89,7 +90,7 @@ export function createIntroductionRoutes(deps: IntroductionRouteDependencies = {
     const state = await readIntroductionState(getDatabase(), me(c), available());
     if (!people()) return c.json(state);
     /* One question about other people, not two: the older offer gives way. */
-    return c.json({ ...state, offerConsent: false, people: { offer: await finderOffer(getDatabase(), me(c)) } });
+    return c.json({ ...state, offerConsent: false, people: { offer: await finderOffer(getDatabase(), me(c)), found: await atDoor(getDatabase(), me(c), await localeOf(getDatabase(), me(c))) } });
   });
 
   routes.post("/consent", async (c) => {

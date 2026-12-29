@@ -65,8 +65,14 @@ describe("turning it on, and the one line", () => {
     const p = await person(), stopped = await person(); await mind(p); await mind(stopped); await t.sql`INSERT INTO people_stopped(profile_id) VALUES (${stopped.profileId})`;
     const home = async (who: { profileId: string; accountId: string }, people: boolean) => (await createIntroductionRoutes({ getDatabase: () => t.db as never, available: () => true, people: () => people, authMiddleware: (async (c: any, next: any) => { c.set("session", { profile: { id: who.profileId, type: "human" }, account: { id: who.accountId } }); await next(); }) as never }).request("/")).json() as Promise<any>;
     expect(await home(p, false)).toMatchObject({ offerConsent: true }); expect(await home(p, false)).not.toHaveProperty("people");
-    expect(await home(p, true)).toMatchObject({ offerConsent: false, people: { offer: true } }); expect((await home(stopped, true)).people).toEqual({ offer: false });
-    await as(p).put("/finding", { on: false, revision: 0 }); expect((await home(p, true)).people).toEqual({ offer: false });
+    expect(await home(p, true)).toMatchObject({ offerConsent: false, people: { offer: true, found: null } }); expect((await home(stopped, true)).people).toEqual({ offer: false, found: null });
+    await as(p).put("/finding", { on: false, revision: 0 }); expect((await home(p, true)).people).toEqual({ offer: false, found: null });
+    /* Somebody at the door: a colour and nothing they wrote; not after an answer, whatever it was; not to somebody stopped. */
+    const f = await foundTwo(["theirs to read", "mine to read"]), mine = (await f.ra.state()).found[0], theirs = (await f.rb.state()).found[0];
+    expect(mine.me).toEqual(theirs.person.colour); expect(theirs.me).toEqual(mine.person.colour);
+    const told = await home(f.a, true); expect(told.people).toEqual({ offer: false, found: { id: f.fa, kind: "two", colour: mine.person.colour, topic: null } }); expect(JSON.stringify(told)).not.toContain("to read");
+    await f.ra.post(`/found/${f.fa}/answer`, { answer: "yes" }); expect((await home(f.a, true)).people.found).toBeNull();
+    await t.sql`INSERT INTO people_stopped(profile_id) VALUES (${f.b.profileId})`; expect((await home(f.b, true)).people.found).toBeNull();
   });
   it("holds exactly what they approved, by revision, and one phone does not write over another", async () => {
     const p = await person(), r = as(p); await mind(p);
@@ -116,7 +122,7 @@ describe("turning it on, and the one line", () => {
 describe("being found", () => {
   it("finds only people who turned it on, near in meaning, and never the same two again", async () => {
     const f = await foundTwo(["bread", "sea"]);
-    expect((await f.ra.state()).found).toEqual([{ id: f.fa, kind: "two", state: "asked", person: { colour: expect.objectContaining({ key: expect.any(String), name: expect.stringMatching(/빛$/) }), name: null, line: "sea" }, topic: null, others: 1 }]);
+    expect((await f.ra.state()).found).toEqual([{ id: f.fa, kind: "two", state: "asked", me: expect.objectContaining({ key: expect.any(String) }), person: { colour: expect.objectContaining({ key: expect.any(String), name: expect.stringMatching(/빛$/) }), name: null, line: "sea" }, topic: null, others: 1 }]);
     for (const secret of [f.b.profileId, f.b.name, "Private words", "Pattern"]) expect((await f.ra.get("/")).text).not.toContain(secret);
     const off = await person(); await mind(off);
     const far = await person(); await mind(far, "elsewhere", [40, 41, 42]); await as(far).on("far away");

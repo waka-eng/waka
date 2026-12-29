@@ -13,7 +13,7 @@
  * WHAT MOVES: pressing "this is me" sends the creature in the card out to look,
  * once. With reduced motion it is said and nothing moves.
  */
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type Ref } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type Ref } from "react";
 
 import { CREATURE_PRESENT } from "../../character/sizes";
 import { useAgainByItself } from "../../lib/again-by-itself";
@@ -24,13 +24,11 @@ import { colourLight } from "../../lib/people-colour";
 import { peopleSay, type PeopleWord } from "../../lib/people-words";
 import { textLang } from "../../lib/text-lang";
 import { Companion } from "../Companion";
+import { LineEdit, LINE_MAX, type LineDraft } from "./LineEdit";
 import { SettingsFrame, SettingsWait } from "../SettingsFrame";
 import "../../styles/people.css";
 
-/** The server's own limit (`PEOPLE_LINE_MAX`). */
-const LINE_MAX = 120;
 const RULES: PeopleWord[] = ["ruleHidden", "ruleYes", "ruleClose", "ruleWaka", "ruleHeld", "ruleAdult"];
-interface Draft { line: string; from: string | null }
 
 export function PeopleLine({ locale, back, onDone, titleRef }: {
   locale: SupportedLocale;
@@ -42,13 +40,13 @@ export function PeopleLine({ locale, back, onDone, titleRef }: {
   const say = peopleSay(locale);
   const [state, setState] = useState<ApiPeopleFinding | ApiPeopleStopped | null>(null);
   const [unread, setUnread] = useState(false);
-  const [draft, setDraft] = useState<Draft>({ line: "", from: null });
+  const [draft, setDraft] = useState<LineDraft>({ line: "", from: null });
   const [editing, setEditing] = useState(false);
   const [turn, setTurn] = useState(0);
   const [out, setOut] = useState(false);
   const [busy, setBusy] = useState(false);
   const [trouble, setTrouble] = useState<PeopleWord | null>(null);
-  const alive = useRef(true), field = useRef<HTMLTextAreaElement>(null), act = useRef<HTMLButtonElement>(null);
+  const alive = useRef(true), act = useRef<HTMLButtonElement>(null);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   const land = useCallback((next: ApiPeopleFinding | ApiPeopleStopped) => {
@@ -62,7 +60,6 @@ export function PeopleLine({ locale, back, onDone, titleRef }: {
   const load = useCallback(() => fetchPeople().then((next) => { if (alive.current) land(next); }, () => { if (alive.current) setUnread(true); }), [land]);
   useEffect(() => { void load(); }, [load]);
   useAgainByItself(unread, load);
-  useEffect(() => { if (editing && state) field.current?.focus({ preventScroll: true }); }, [editing, state]);
 
   const change = async (next: Parameters<typeof setFinding>[0]): Promise<boolean> => {
     if (busy) return false;
@@ -86,11 +83,9 @@ export function PeopleLine({ locale, back, onDone, titleRef }: {
 
   const { finding, thoughts, seenAs } = state;
   const colour = seenAs.colours[turn % seenAs.colours.length]!, light = colourLight(colour);
-  const written = draft.line.trim(), others = thoughts.filter((one) => one.line !== written && one.line.length <= LINE_MAX);
+  const written = draft.line.trim();
   const start = async () => { if (await change({ on: true, line: written, from: draft.from, revision: finding.revision })) setOut(true); };
-  const settle = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!written) return;
+  const settle = async () => {
     if (!finding.on) { setEditing(false); requestAnimationFrame(() => act.current?.focus({ preventScroll: true })); return; }
     await change({ on: true, line: written, from: draft.from, revision: finding.revision });
   };
@@ -104,19 +99,7 @@ export function PeopleLine({ locale, back, onDone, titleRef }: {
       {out ? <div role="status" className="waka-people-out"><p className="waka-people-says">{say("out")}</p><p className="waka-people-fine">{say("outFine")}</p></div> : <>
         <p className="waka-people-name">{colour.name}</p>
         {editing ? (
-          <form className="waka-people-edit" onSubmit={(event) => void settle(event)}>
-            <textarea ref={field} rows={2} maxLength={LINE_MAX} value={draft.line} aria-label={say("editField")} placeholder={say("editHint")} disabled={busy}
-              onChange={(event) => setDraft({ line: event.target.value.replace(/\n/gu, " "), from: event.target.value.trim() ? draft.from : null })}
-              onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } else if (event.key === "Escape" && hasLine) { event.stopPropagation(); leaveEdit(); } }} />
-            {others.length ? <div className="waka-people-others" role="group" aria-label={say("or")}>
-              <p className="waka-people-fine">{say("or")}</p>
-              {others.map((one) => <button key={one.id} type="button" lang={textLang(one.line)} disabled={busy} onClick={() => { setDraft({ line: one.line, from: one.id }); field.current?.focus({ preventScroll: true }); }}>{one.line}</button>)}
-            </div> : null}
-            <div className="waka-people-acts">
-              {hasLine ? <button type="button" disabled={busy} onClick={leaveEdit}>{say("cancel")}</button> : null}
-              <button type="submit" data-people-act="line" disabled={busy || !written}>{say("editDone")}</button>
-            </div>
-          </form>
+          <LineEdit locale={locale} draft={draft} thoughts={thoughts} busy={busy} onDraft={setDraft} onDone={() => void settle()} onCancel={hasLine ? leaveEdit : null} />
         ) : <>
           <p className="waka-people-line" lang={textLang(written)}>{written}</p>
           <div className="waka-people-acts">

@@ -28,6 +28,7 @@ function files(dir: string): string[] {
    be argued for rather than typed. */
 const SIZED_BY_SOMETHING_ELSE: Record<string, string[]> = {
   'components/ListeningView.tsx': ['size={40}'],                       // inside the listening control
+  'components/people/PeopleDoor.tsx': ['size={guest}'], // a guest beside yours
   'components/IntroductionVisit.tsx': ['size={guest}', 'size={PAIR_SIZE}', 'size={Math.round(PAIR_SIZE * 0.86)}'], // a guest beside yours
   'components/onboarding/CreatureStage.tsx': ['size={DRAWN}'],         // DRAWN is the large footprint's body, held below
   'components/LoadingHome.tsx': ['size={CREATURE}'],                   // CREATURE is the present size, held below

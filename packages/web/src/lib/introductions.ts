@@ -18,7 +18,7 @@
  *   shared       both sent: the line between the creatures, Start a chat
  *   chat         the anonymous chat
  *   ended        "Nothing was shared."
- *   people       WAKA's one offer to look for people (`people/PeopleDoor`)
+ *   people       finding people (`people/PeopleDoor`): WAKA's one offer, somebody at the door, what was just answered
  *
  * NOTHING ONE SIDED: the line is fetched only once the server says both said
  * hello (`ready`), and shown on home only once both approved (`shared`).
@@ -47,7 +47,9 @@ import {
   setIntroductionConsent,
   type ApiIntroductionMessage,
   type ApiIntroductionState,
+  type ApiPeopleAtHome,
 } from "./api";
+import { notPutOff, putOff } from "./put-off";
 
 export type IntroductionStage = "ask-consent" | "on" | "off" | "visit" | "waiting" | "ready" | "preview" | "sent" | "shared" | "chat" | "ended" | "people";
 
@@ -88,8 +90,13 @@ export interface Introductions {
   sendMessage(body: string): Promise<boolean>;
   endAndTurnOff(): void;
   done(): void;
-  /** WAKA's offer to look for people was answered. */
-  peopleAnswered(): void;
+  /** Finding people, as home holds it. */
+  people: ApiPeopleAtHome | null;
+  /** The offer or somebody at the door was answered. `true`: WAKA has one thing to say to it first, and `peopleSaid` ends that. */
+  peopleAnswered(says?: boolean): void;
+  peopleSaid(): void;
+  /** Not now, for today. */
+  peopleLater(id: string): void;
 }
 
 type Local = "on" | "off";
@@ -107,6 +114,8 @@ export function useIntroductions(profileId: string | null): Introductions {
   const [messages, setMessages] = useState<ApiIntroductionMessage[]>([]);
   const [busy, setBusy] = useState(false);
   const [sendFailed, setSendFailed] = useState(false);
+  const [peopleSays, setPeopleSays] = useState(false);
+  const [, setLater] = useState(0);
   const [sentLightOnly, setSentLightOnly] = useState(false);
   const alive = useRef(true);
   const poll = useRef<{ timer: number; until: number }>({ timer: 0, until: 0 });
@@ -133,7 +142,7 @@ export function useIntroductions(profileId: string | null): Introductions {
     tick();
   }, [load]);
   useEffect(() => {
-    fence(); setServer(null); setLocal(null); setPreview(null); setChatFor(null); setMessages([]);
+    fence(); setServer(null); setPeopleSays(false); setLocal(null); setPreview(null); setChatFor(null); setMessages([]);
     if (!active) return undefined;
     load();
     const back = () => { if (document.visibilityState === "visible") load(); };
@@ -152,11 +161,12 @@ export function useIntroductions(profileId: string | null): Introductions {
 
   const shown = server?.available ? server : null;
   const intro = shown?.introduction ?? null;
+  const asked = server?.people ?? null, people = asked?.found && profileId && !notPutOff(profileId, [asked.found]).length ? { ...asked, found: null } : asked;
   const stage: IntroductionStage | null =
     intro?.stage === "ready" ? (preview?.id === intro.id ? "preview" : "ready")
       : intro?.stage === "shared" ? (chatFor === intro.id ? "chat" : "shared")
         : intro ? intro.stage
-          : local ?? (shown?.offerConsent ? "ask-consent" : server?.people?.offer ? "people" : null);
+          : local ?? (shown?.offerConsent ? "ask-consent" : people && (peopleSays || people.offer || people.found) ? "people" : null);
 
   /* WAITING ON THE OTHER SIDE: read again every 45 seconds while visible. */
   const waitingOn = stage === "waiting" || stage === "sent" ? intro!.id : null;
@@ -276,7 +286,9 @@ export function useIntroductions(profileId: string | null): Introductions {
     setLocal(null);
   }, [run, intro, fence, pollAwhile]);
 
-  const peopleAnswered = useCallback(() => { fence(); setServer((s) => s && { ...s, people: { offer: false } }); }, [fence]);
+  const peopleAnswered = useCallback((says = false) => { fence(); setPeopleSays(says); setServer((s) => s && { ...s, people: { offer: false, found: null } }); }, [fence]);
+  const peopleSaid = useCallback(() => { setPeopleSays(false); load(); }, [load]);
+  const peopleLater = useCallback((id: string) => { if (profileId) putOff(profileId, id); setLater((n) => n + 1); }, [profileId]);
 
   return {
     stage,
@@ -286,6 +298,6 @@ export function useIntroductions(profileId: string | null): Introductions {
     messages: stage === "chat" ? messages : [],
     sentLightOnly: stage === "sent" && sentLightOnly,
     busy, sendFailed,
-    turnOn, declineAsk, sayHello, openPreview, send, notNow, closePreview, startChat, closeChat, sendMessage, endAndTurnOff, done, peopleAnswered,
+    turnOn, declineAsk, sayHello, openPreview, send, notNow, closePreview, startChat, closeChat, sendMessage, endAndTurnOff, done, people, peopleAnswered, peopleSaid, peopleLater,
   };
 }

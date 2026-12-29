@@ -13,6 +13,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { PeopleDoor } from "../src/components/people/PeopleDoor";
 import { PeopleLine } from "../src/components/people/PeopleLine";
+import type { Introductions } from "../src/lib/introductions";
 import { nightHere } from "../src/lib/api/people";
 import { colourLight } from "../src/lib/people-colour";
 import en from "../src/lib/i18n/people/en-US.json";
@@ -77,7 +78,7 @@ it("somebody who was stopped reads that and where to write, and nothing to press
   expect(q("[data-people-stopped]")!.textContent).toContain("You cannot use this any more."); expect(q<HTMLAnchorElement>("a")!.href).toBe("mailto:write@example.test"); expect(q("[data-people-act]")).toBeNull();
 });
 it("WAKA's offer turns nothing on: either answer is only that it was asked", async () => {
-  const look = vi.fn(), answered = vi.fn(); const draw = () => act(async () => root.render(<PeopleDoor key={sent.length} locale="en-US" onLook={look} onAnswered={answered} />));
+  const look = vi.fn(), answered = vi.fn(), intro = { people: { offer: true, found: null }, peopleAnswered: answered } as unknown as Introductions; const draw = () => act(async () => root.render(<PeopleDoor key={sent.length} intro={intro} locale="en-US" size={110} onLook={look} />));
   await draw(); await press("look"); expect(sent).toEqual([{ on: false, revision: 0, night: nightHere() }]); expect([look, answered].map((fn) => fn.mock.calls.length)).toEqual([1, 1]);
   await draw(); await press("no"); expect(sent[1].on).toBe(false); expect(look).toHaveBeenCalledOnce();
 });

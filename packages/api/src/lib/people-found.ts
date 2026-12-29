@@ -124,6 +124,8 @@ export interface FoundView {
   id: string; kind: PeopleKind;
   /** 'waiting': I said yes. The same for as long as it lasts, whatever the others did. */
   state: "asked" | "waiting";
+  /** How I look to whoever is asked beside me: my colour in that talk. My line is in `finding`. */
+  me: ColourView;
   /** Two: their colour here, their name where we share a program, and their line or nothing. */
   person: { colour: ColourView; name: string | null; line: string | null } | null;
   /** Group: what it is about (WAKA's words, or nothing), and how many were asked beside me. */
@@ -143,9 +145,15 @@ export async function readFound(db: Reader, profileId: string, locale: PeopleLoc
   }
   return views;
 }
+/** Who stands at the door of home: the oldest one not answered. Only a colour, and never one already answered: a yes is said once and then waits in silence. */
+export async function atDoor(db: Db, profileId: string, locale: PeopleLocale): Promise<{ id: string; kind: PeopleKind; colour: ColourView | null; topic: string | null } | null> {
+  if (one(await db.execute(sql`SELECT 1 FROM people_stopped WHERE profile_id = ${profileId}::uuid`))) return null;
+  const found = (await readFound(db, profileId, locale)).find((view) => view.state === "asked");
+  return found ? { id: found.id, kind: found.kind, colour: found.person?.colour ?? null, topic: found.topic } : null;
+}
 const inChat = async (db: Reader, found: Found, profileId: string) => found.kind === "two" || Boolean(found.chatId === null || one(await db.execute(sql`SELECT 1 FROM people_chat_members WHERE chat_id = ${found.chatId}::uuid AND profile_id = ${profileId}::uuid`)));
 async function foundView(db: Reader, side: Side, found: Found, locale: PeopleLocale): Promise<FoundView> {
-  const view: FoundView = { id: side.id, kind: found.kind, state: side.answer === "yes" ? "waiting" : "asked", person: null, topic: topicView(null, found.topicKey, locale), others: found.asked - 1 };
+  const view: FoundView = { id: side.id, kind: found.kind, state: side.answer === "yes" ? "waiting" : "asked", me: colourView(side.colour, locale), person: null, topic: topicView(null, found.topicKey, locale), others: found.asked - 1 };
   if (found.kind === "two") {
     /* Their line as it is now, unless they turned away from this one: then only the writing that was there at that moment, for as long as it stands. */
     const other = one<{ id: string; name: string; mayRead: boolean }>(await db.execute(sql`SELECT p.id, p.name, (s.line_until IS NULL OR s.line_until = (SELECT f.line_revision FROM people_finding f WHERE f.profile_id = p.id)) AS "mayRead"

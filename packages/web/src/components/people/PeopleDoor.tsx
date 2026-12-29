@@ -1,28 +1,88 @@
-/** WAKA's one offer to look for people, in its bubble at home. Said once: either answer ends it, and Settings keeps the page. Nothing is turned on here. */
-import { useState } from "react";
+/**
+ * ═══ SOMEBODY AT THE DOOR (goal `people-you-share-it-with`, slice 2) ═══
+ *
+ * What WAKA says at home about other people, one thing at a time: its one offer to
+ * look, somebody it found, and the one line that answers what was pressed.
+ *
+ * THEY COME TO THE EDGE, in the colour they have for this person, and wait there.
+ * "Who is it?" opens the page where both lines stand (`PeoplePair`). "Later" is
+ * not again today, on this device; it is no answer and nobody is told.
+ *
+ * A YES IS SAID TO ONCE. "If they say yes too, I'll tell you": one press puts it
+ * away and nothing waits anywhere. If it never comes, it goes as quietly.
+ */
+import { useState, type CSSProperties, type ReactNode } from "react";
 
-import { setFinding } from "../../lib/api/people";
+import type { Introductions } from "../../lib/introductions";
+import { answerFound, setFinding, type ApiPeopleColour } from "../../lib/api/people";
 import type { SupportedLocale } from "../../lib/locales";
+import { colourLight } from "../../lib/people-colour";
 import { peopleSay } from "../../lib/people-words";
+import { Companion } from "../Companion";
+import { PeoplePair } from "./PeoplePair";
+import "../../styles/people.css";
 
-export function PeopleDoor({ locale, onLook, onAnswered }: { locale: SupportedLocale; onLook: () => void; onAnswered: () => void }): JSX.Element {
-  const say = peopleSay(locale);
+/** A guest is a little smaller than the one whose home it is. */
+const GUEST_SCALE = 0.82;
+interface Said { text: string; fine?: string; colour: ApiPeopleColour | null }
+
+export function PeopleDoor({ intro, locale, size, onLook }: {
+  intro: Introductions; locale: SupportedLocale;
+  /** WAKA's own drawn size, while home is what is on screen; otherwise null, and only an open page is drawn. */
+  size: number | null;
+  onLook: () => void;
+}): JSX.Element | null {
+  const say = peopleSay(locale), found = intro.people?.found ?? null;
   const [busy, setBusy] = useState(false);
-  const answer = (look: boolean) => {
+  const [open, setOpen] = useState<string | null>(null);
+  const [said, setSaid] = useState<Said | null>(null);
+
+  const offered = (look: boolean) => {
     setBusy(true);
     /* Off, and answered. If that does not arrive it is offered another day, which is all it costs. */
-    void setFinding({ on: false, revision: 0 }).catch(() => undefined).finally(() => { onAnswered(); if (look) onLook(); });
+    void setFinding({ on: false, revision: 0 }).catch(() => undefined).finally(() => { setBusy(false); intro.peopleAnswered(); if (look) onLook(); });
   };
-  return (
-    <div className="jar-char-bubble waka-intro-bubble" data-jar-chrome="1" data-jar-interactive="1" data-people-offer>
+  /** What came of a press, said here once; null: nothing to say. */
+  const answered = (next: Said | null) => { setOpen(null); setSaid(next); intro.peopleAnswered(Boolean(next)); };
+  const answerGroup = (answer: "yes" | "no") => {
+    if (!found) return;
+    setBusy(true);
+    void answerFound(found.id, answer).then(({ chat }) => answered(answer === "no" ? null : { text: say(chat ? "openedGroup" : "waitingGroup"), fine: chat ? say("openedFine") : undefined, colour: null }),
+      () => answered({ text: say("passed"), colour: null })).finally(() => setBusy(false));
+  };
+
+  const bubble = (text: string, fine: string | null | undefined, acts: ReactNode) => (
+    <div className="jar-char-bubble waka-intro-bubble" data-jar-chrome="1" data-jar-interactive="1" data-people-door>
       <span className="jar-char-bubble-body">
-        <span className="jar-char-bubble-reading">{say("offer")}</span>
-        <span className="waka-intro-fine">{say("offerFine")}</span>
-        <span className="jar-char-bubble-acts">
-          <button type="button" className="jar-char-bubble-act" data-people-act="look" disabled={busy} onClick={() => answer(true)}>{say("offerYes")}</button>
-          <button type="button" className="jar-char-bubble-act" data-people-act="no" disabled={busy} onClick={() => answer(false)}>{say("offerNo")}</button>
-        </span>
+        <span className="jar-char-bubble-reading" role={said ? "status" : undefined}>{text}</span>
+        {fine ? <span className="waka-intro-fine">{fine}</span> : null}
+        <span className="jar-char-bubble-acts">{acts}</span>
       </span>
     </div>
   );
+  const act = (name: string, label: string, onClick: () => void) => <button type="button" className="jar-char-bubble-act" data-people-act={name} disabled={busy} onClick={onClick}>{label}</button>;
+
+  const here = said ? said.colour : found?.kind === "two" ? found.colour : null;
+  return <>
+    {size !== null && here ? <PeopleGuest colour={here} size={size} inside={Boolean(said)} label={say("someone", { colour: here.name })} /> : null}
+    {size === null ? null
+      : said ? bubble(said.text, said.fine, act("good", say("good"), () => { setSaid(null); intro.peopleSaid(); }))
+      : found?.kind === "two" ? bubble(say("knock"), null, <>{act("who", say("knockWho"), () => setOpen(found.id))}{act("later", say("later"), () => intro.peopleLater(found.id))}</>)
+      : found ? bubble(say("knockGroup"), found.topic ? say("knockTopic", { topic: found.topic }) : null, <>{act("yes", say("groupYes"), () => answerGroup("yes"))}{act("no", say("pairNo"), () => answerGroup("no"))}</>)
+      : intro.people?.offer ? bubble(say("offer"), say("offerFine"), <>{act("look", say("offerYes"), () => offered(true))}{act("no", say("offerNo"), () => offered(false))}</>)
+      : null}
+    {open ? <PeoplePair id={open} locale={locale} onClose={() => setOpen(null)} onAnswered={(what) => answered(
+      what.kind === "waiting" ? { text: say("waiting", { name: what.name }), colour: null }
+        : what.kind === "open" ? { text: say("opened", { name: what.name }), fine: say("openedFine"), colour: what.colour }
+        : what.kind === "passed" ? { text: say("passed"), colour: null } : null)} /> : null}
+  </>;
+}
+
+/** Beside WAKA, or half in at the edge until they are asked in. On a wide screen the edge is a step away from WAKA, not the edge of the window. */
+function PeopleGuest({ colour, size, inside, label }: { colour: ApiPeopleColour; size: number; inside: boolean; label: string }): JSX.Element {
+  const guest = Math.round(size * GUEST_SCALE), light = colourLight(colour);
+  return <span className="waka-people-guest" data-inside={inside ? "" : undefined} data-jar-chrome="1"
+    style={{ "--guest": `${guest}px`, "--reach": `${Math.round(size * 0.66 + guest * 0.58)}px`, "--one": light.join(" ") } as CSSProperties}>
+    <Companion size={guest} lavender={light} pressable={false} label={label} />
+  </span>;
 }
