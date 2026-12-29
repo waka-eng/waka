@@ -34,7 +34,7 @@ import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-rou
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const NOW = Date.parse('2027-01-24T10:30:00+09:00');
-const net = vi.hoisted(() => ({ up: true, cohorts: [] as Array<{ id: string; name: string; timezone: string }>, placed: [] as unknown[], who: [] as unknown[], left: [] as string[] }));
+const net = vi.hoisted(() => ({ up: true, cohorts: [] as Array<{ id: string; name: string; timezone: string }>, placed: [] as unknown[], who: [] as unknown[], left: [] as string[], schedules: 0, moments: null as null | Array<Record<string, unknown>> }));
 const talk = vi.hoisted(() => ({ note: null as unknown, mine: [] as unknown[] }));
 const after = vi.hoisted(() => ({ tonight: null as null | { id: string; evening: string; body: string; saves: never[]; verdict: null; novelty: null }, asks: 0 }));
 /* A fresh profile per test, so membership asked once per profile is asked again. */
@@ -44,10 +44,10 @@ vi.mock('../src/lib/auth-context', () => ({ useAuth: () => ({
 vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/lib/api/cohorts')>(),
   listMyCohorts: async () => { if ((net as { cohortsSlow?: boolean }).cohortsSlow) return new Promise<never>(() => {}); if ((net as { cohortsDown?: boolean }).cohortsDown) throw new TypeError('Failed to fetch'); return net.cohorts; },
-  listCohortMoments: async () => [
+  listCohortMoments: async () => { net.schedules += 1; return net.moments ?? [
     { id: 'm-1', title: '첫 talk: Founders', speaker: null, startsAt: '2027-01-24T10:00:00+09:00', endsAt: '2027-01-24T11:00:00+09:00' },
     { id: 'm-2', title: 'Second talk: 두 번째', speaker: null, startsAt: '2027-01-24T13:00:00+09:00', endsAt: '2027-01-24T14:00:00+09:00' },
-  ],
+  ]; },
   getWhoElse: async () => net.who,
   readWeekReading: async () => null,
   askWeekReading: async () => { after.asks += 1; return { outcome: 'too_few', reading: null }; },
@@ -79,7 +79,7 @@ beforeEach(() => {
   (globalThis as { run?: number }).run = ((globalThis as { run?: number }).run ?? 0) + 1;
   vi.spyOn(Date, 'now').mockReturnValue(NOW);
   localStorage.clear(); takeHandedToHome();
-  Object.assign(net, { up: true, cohorts: [{ id: 'cohort-1', name: 'SNUTI 2027', timezone: 'Asia/Seoul' }], placed: [], who: [], left: [] });
+  Object.assign(net, { up: true, cohorts: [{ id: 'cohort-1', name: 'SNUTI 2027', timezone: 'Asia/Seoul' }], placed: [], who: [], left: [], schedules: 0, moments: null });
   Object.assign(after, { tonight: null, asks: 0 }); Object.assign(talk, { note: null, mine: [] });
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
@@ -294,4 +294,20 @@ it('a save under a line opens, and its one way back is this page on that line', 
   expect(document.querySelector('.waka-over--line')).toBeNull();
   expect(here).toBe('/week');
   expect($('[data-week-said="tonight"]')).not.toBeNull();
+});
+
+it('a talk taken off the schedule stands for whoever wrote in it, says so, and is never the talk that is on', async () => {
+  net.moments = [
+    { id: 'm-1', title: '첫 talk: Founders', speaker: null, startsAt: '2027-01-24T10:00:00+09:00', endsAt: '2027-01-24T11:00:00+09:00', removed: true },
+    { id: 'm-2', title: 'Second talk: 두 번째', speaker: null, startsAt: '2027-01-24T09:00:00+09:00', endsAt: '2027-01-24T09:30:00+09:00' },
+  ];
+  talk.note = { id: 'note-1', momentId: 'm-1', text: '적어 둔 words', updatedAt: '', marks: [] };
+  await open();
+  expect(host.querySelector<HTMLElement>('[data-opened]')?.dataset.moment).toBe('m-2');
+  const row = host.querySelector<HTMLElement>('[data-talks] [data-moment="m-1"] button')!;
+  expect(row.textContent).toContain('일정에서 빠진 강연이에요.');
+  await act(async () => row.click()); await settle();
+  expect(host.querySelector('[data-opened] [data-off]')?.textContent).toBe('일정에서 빠진 강연이에요.');
+  expect(host.querySelector<HTMLTextAreaElement>('[data-opened] textarea')?.value).toBe('적어 둔 words');
+  expect(host.querySelector('[data-talk-empty]')).toBeNull();
 });

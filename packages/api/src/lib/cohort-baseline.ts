@@ -133,7 +133,7 @@ export async function readCohortMission(db: Executor, groupId: string, now: Date
   const since = new Date(now.getTime() - MISSION_ACTIVE_DAYS * DAY).toISOString();
   const [row] = rowsOf<{ found: boolean; ended_at: string | null; members: string; in_pod: string; active: string; met_twice: string }>(await db.execute(sql`
     WITH cohort AS (SELECT id FROM groups WHERE id = ${groupId}::uuid AND kind = 'cohort'),
-    ended AS (SELECT max(m.ends_at) AS at FROM group_moments m JOIN cohort ON m.group_id = cohort.id),
+    ended AS (SELECT max(m.ends_at) AS at FROM group_moments m JOIN cohort ON m.group_id = cohort.id AND m.removed_at IS NULL),
     pods AS (SELECT g.id FROM groups g JOIN cohort ON g.parent_group_id = cohort.id WHERE g.kind = 'pod'),
     members AS (SELECT gm.profile_id FROM group_members gm JOIN cohort ON gm.group_id = cohort.id),
     pod_seats AS (SELECT gm.group_id, gm.profile_id FROM group_members gm JOIN pods ON gm.group_id = pods.id

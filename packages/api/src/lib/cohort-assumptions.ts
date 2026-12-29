@@ -281,7 +281,7 @@ async function readLasting(db: Executor, groupId: string, now: Date): Promise<La
         FROM pod_meetings pm WHERE pm.group_id = p.id GROUP BY 1) d), '[]'::jsonb) AS days
     FROM groups p LEFT JOIN pod_lasting l ON l.pod_group_id = p.id
     WHERE p.parent_group_id = ${groupId}::uuid AND p.kind = 'pod'`));
-  const [cohort] = rowsOf<{ ended: string | Date | null }>(await db.execute(sql`SELECT max(m.ends_at) AS ended FROM group_moments m WHERE m.group_id = ${groupId}::uuid`));
+  const [cohort] = rowsOf<{ ended: string | Date | null }>(await db.execute(sql`SELECT max(m.ends_at) AS ended FROM group_moments m WHERE m.group_id = ${groupId}::uuid AND m.removed_at IS NULL`));
   const time = (value: unknown) => (value === null || value === undefined ? null : new Date(value as string).getTime());
   const all: PodRow[] = rows.map((row) => ({
     members: int(row.members), created: time(row.created) ?? 0, origin: row.origin as PodRow['origin'], cities: row.cities as PodRow['cities'], madeAt: time(row.made_at),

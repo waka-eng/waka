@@ -1213,5 +1213,6 @@
   "passwordFirstRetry": "Try again",
   "passwordFirstDone": "You’re signed in.",
   "passwordFirstToApp": "Back to the WAKA app",
-  "loginByPassword": "Sign in with the email and password you already use."
+  "loginByPassword": "Sign in with the email and password you already use.",
+  "weekTalkOff": "This talk is no longer on the schedule."
 }

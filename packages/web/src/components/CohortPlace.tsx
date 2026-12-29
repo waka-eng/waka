@@ -369,7 +369,7 @@ export function CohortPlace({ scope, said, saidKnown = true, cohortId, moments, 
       ...(seen.after?.mine ?? []).map((mark): MineHere => ({ id: mark.inspirationId, text: mark.text, empty: wordless(placed.find((save) => save.inspirationId === mark.inspirationId)?.kind ?? null), quote: mark.quote, quoteKo: mark.quoteKo, alsoBy: mark.alsoBy, inCohort: goingIn(mark.inspirationId) || (!out.includes(mark.inspirationId) && (into.includes(mark.inspirationId) || placed.some((save) => save.inspirationId === mark.inspirationId))) })),
       ...placed.filter((save) => !seen.after?.mine.some((mark) => mark.inspirationId === save.inspirationId)).map((save): MineHere => ({ id: save.inspirationId, text: save.text, empty: wordless(save.kind), alsoBy: [], inCohort: goingIn(save.inspirationId) || !out.includes(save.inspirationId) })),
     ].filter((one) => one.inCohort || out.includes(one.id) || one.quote || one.alsoBy.length || !lit.includes(one.id));
-    const note = Date.parse(moment.startsAt) <= Date.now() ? (
+    const note = moment.removed || Date.parse(moment.startsAt) <= Date.now() ? (
       <MomentNote key={moment.id} scope={scope} momentId={moment.id} groupId={cohortId} locale={locale} inCohort={lineInCohort} onlyWritten={moment.id !== onNow} onMarked={() => setLineInCohort(false)}
         /* A LINE MADE PUBLIC SAYS SO (rehearsal, 2026-12-28): the choice goes back to Private for the next line,
            and nothing on the page said this one was public until the page was opened again. The talk is looked at
@@ -379,11 +379,13 @@ export function CohortPlace({ scope, said, saidKnown = true, cohortId, moments, 
     ) : null;
     return (
       <div className="waka-cohort-opened">
+        {/* The organizer took it off, and what this person wrote in it is still theirs (2026-12-29). */}
+        {moment.removed ? <p className="waka-cohort-saver" data-off>{say("weekTalkOff")}</p> : null}
         {note}
         {onNow ? said : null}
         {!laid ? null : <>
         {seen.waiting ? <p className="waka-cohort-saver" role="status" data-talk-waiting><WorkingLights words={say("loading")} /></p> : null}
-        {!seen.waiting && !holds(seen) && moment.id !== onNow ? <p className="waka-cohort-saver" data-talk-empty>{say(seen.unread ? "worldReadsItself" : "cohortTalkEmpty")}</p> : null}
+        {!seen.waiting && !holds(seen) && moment.id !== onNow && !moment.removed ? <p className="waka-cohort-saver" data-talk-empty>{say(seen.unread ? "worldReadsItself" : "cohortTalkEmpty")}</p> : null}
         {mine.length ? (
           <div className="waka-week-part">
           <h3 className="waka-week-head">{say("cohortAfterMine")}</h3>
@@ -448,7 +450,7 @@ export function CohortPlace({ scope, said, saidKnown = true, cohortId, moments, 
               <li key={moment.id} data-moment={moment.id}>
                 <button type="button" className="waka-cohort-moment" onClick={() => void open(moment.id)}>
                   <span lang={textLang(moment.title)}>{moment.title}</span>
-                  <span className="waka-cohort-when">{whenOf(moment)}</span>
+                  <span className="waka-cohort-when">{moment.removed ? say("weekTalkOff") : whenOf(moment)}</span>
                 </button>
               </li>
             ))}

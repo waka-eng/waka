@@ -22,7 +22,7 @@ export async function saveTalks(db: Pick<Db, 'select'>, profileId: string, group
   if (!saves.length) return found;
   const ids = saves.map((save) => save.id);
   const [talks, marked, placed] = await Promise.all([
-    db.select({ id: groupMoments.id, title: groupMoments.title, startsAt: groupMoments.startsAt, endsAt: groupMoments.endsAt })
+    db.select({ id: groupMoments.id, title: groupMoments.title, startsAt: groupMoments.startsAt, endsAt: groupMoments.endsAt, removedAt: groupMoments.removedAt })
       .from(groupMoments).where(eq(groupMoments.groupId, groupId)).orderBy(asc(groupMoments.startsAt)),
     db.select({ id: inspirationNoteOrigins.inspirationId, talk: notes.groupMomentId }).from(inspirationNoteOrigins)
       .innerJoin(notes, and(eq(notes.id, inspirationNoteOrigins.noteId), eq(notes.profileId, inspirationNoteOrigins.profileId)))
@@ -34,7 +34,7 @@ export async function saveTalks(db: Pick<Db, 'select'>, profileId: string, group
   const chosen = new Map([...placed, ...marked].flatMap((row) => row.talk && titles.has(row.talk) ? [[row.id, row.talk] as const] : []));
   for (const save of saves) {
     const at = save.createdAt.getTime();
-    const talk = chosen.get(save.id) ?? talks.find((one) => one.startsAt.getTime() <= at && at < one.endsAt.getTime())?.id;
+    const talk = chosen.get(save.id) ?? talks.find((one) => !one.removedAt && one.startsAt.getTime() <= at && at < one.endsAt.getTime())?.id;
     if (talk) found.set(save.id, titles.get(talk)!);
   }
   return found;

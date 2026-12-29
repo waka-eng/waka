@@ -8,7 +8,7 @@
  */
 import { expect, it } from 'vitest';
 
-import { MOMENT_AFTERGLOW_MS, momentAt, nextMoment } from '../src/lib/week-moment';
+import { MOMENT_AFTERGLOW_MS, momentAt, nextMoment, talksBegun } from '../src/lib/week-moment';
 
 const at = (iso: string) => Date.parse(iso);
 const day = [
@@ -31,4 +31,12 @@ it('one tap goes through the day\'s talks, then none, then round again', () => {
   expect(nextMoment(day, 'a', now)).toBe('b');
   expect(nextMoment(day, 'b', now)).toBeNull();
   expect(nextMoment(day, null, now)).toBe('a');
+});
+
+it('a talk taken off the schedule is never the one that is on, nor one to choose (2026-12-29)', () => {
+  const off = day.map((talk) => (talk.id === 'a' ? { ...talk, removed: true } : talk));
+  expect(momentAt(off, at('2027-01-24T10:30:00+09:00'))).toBeNull();
+  expect(momentAt(off, at('2027-01-24T12:00:00+09:00'))?.id).toBe('b');
+  expect(nextMoment(off, null, at('2027-01-24T10:30:00+09:00'))).toBe('b');
+  expect(talksBegun(off, at('2027-01-24T12:00:00+09:00')).map((talk) => talk.id)).toEqual(['b']);
 });

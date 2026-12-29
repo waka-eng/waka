@@ -233,7 +233,7 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     if (!available()) return c.json(NOT_AVAILABLE, 404);
     const membership = await seat(c);
     if (!membership) return c.json(NOT_FOUND, 404);
-    return c.json({ moments: await listMoments(getDatabase(), membership.groupId) });
+    return c.json({ moments: await listMoments(getDatabase(), membership.groupId, me(c)) });
   });
 
   routes.put('/:groupId/moments', async (c) => {
@@ -245,7 +245,7 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     if (!body) return c.json({ error: 'Invalid schedule' }, 400);
     const result = await replaceMoments(getDatabase(), membership.groupId, body.moments);
     if (!result.ok) return c.json({ error: result.reason === 'moment_has_saves' ? 'These moments hold saves and stay' : 'Unknown moment', ids: result.ids }, 409);
-    return c.json({ moments: await listMoments(getDatabase(), membership.groupId) });
+    return c.json({ moments: await listMoments(getDatabase(), membership.groupId, me(c)) });
   });
 
   /* The place's people (task E4): names and hues, never a count. */

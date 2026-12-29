@@ -54,7 +54,7 @@ export async function tonightDue(db: Pick<Db, 'execute'>, profileId: string, sav
       SELECT g.id, coalesce(g.timezone, 'Asia/Seoul') AS zone, min(m.starts_at) AS first, max(m.ends_at) AS last
       FROM group_members gm JOIN groups g ON g.id = gm.group_id AND g.kind = 'cohort'
       JOIN profiles p ON p.id = gm.profile_id AND p.type = 'human'
-      JOIN group_moments m ON m.group_id = g.id
+      JOIN group_moments m ON m.group_id = g.id AND m.removed_at IS NULL
       WHERE gm.profile_id = ${profileId} AND gm.role = 'member' GROUP BY g.id
     ), evenings AS (
       SELECT id, zone, first, last,
