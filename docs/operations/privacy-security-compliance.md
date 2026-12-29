@@ -579,10 +579,12 @@ whom to contact.
     erases their account, the talk's words leave both screens at once and are held
     7 days, readable by nobody, so that a report can still copy them. Is that
     period sound, and what must people be told about it?
-16. A report copies what the two said for the two people who read reports. It
-    goes when dealt with and after 90 days at the longest. What an erased person
+16. A report copies what the two said for the two people who read reports. The
+    copied words go when dealt with and after 90 days at the longest. The record of
+    the report (who reported whom, and which act was taken) stays up to one year. What an erased person
     had said stays in an open report until then, without saying who it was. Does the
-    right to erasure allow that, and is 90 days defensible?
+    right to erasure allow that, and are 90 days for the
+    words and one year for the record defensible?
 17. What does the policy need to say about who reads reports, and about WAKA
     itself reading a talk between people in order to help?
 

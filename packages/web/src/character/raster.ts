@@ -1,3 +1,5 @@
+import { HAND_NEAR, bentPath, bentRow, paintBody } from "./bend";
+import { brush, type BodyPose } from "./gesture";
 import { type Ramp } from "../lib/appearance";
 import { KEY_X, KEY_Y, ditherAlpha, makeSprite, mix, rgbCss } from "../canvas/sprites";
 import { type Being } from "./body";
@@ -480,6 +482,10 @@ export function turnedPose(
   /** 0..1, how far into the thinking face: the loop's gaze up and aside
       (`THINK_EYE_X`, `THINK_EYE_Y`) and its narrowing (`THINK_SQUINT`). */
   thinking = 0,
+  /** What the body is doing back to the person (`gesture.ts`): bent, its eyes
+      shut or turned, its hands off their seats. Where the whole of it goes is
+      the caller's (`poseTransform`). */
+  move: BodyPose | null = null,
 ): void {
   /* ═══ BAKE AT LEAST AS LARGE AS WE PAINT ═══════════════════════════════
      The factor was `round(size / BODY_PX * 4)` with no `dpr` in it, while
@@ -532,25 +538,30 @@ export function turnedPose(
      body and is painted after it; at rest both sit on the edge (cos ≈ 0) and
      go first, as above. */
   const nub = (lon: number, side: number) => {
+    const row = move ? bentRow(move, NUB_Y) : null;
+    const x = half + (Math.sin(lon + yaw) * NUB_X * (row?.wide ?? 1) + (row?.aside ?? 0) + (move ? (side < 0 ? move.lx : move.rx) : 0)) * size;
+    const y = half + size * (NUB_Y + (move ? (side < 0 ? move.ly : move.ry) : 0)) - side * stride * size * 0.05;
     g.beginPath();
-    g.arc(half + Math.sin(lon + yaw) * size * NUB_X, half + size * NUB_Y - side * stride * size * 0.05, nubR, 0, Math.PI * 2);
+    g.arc(x, y, nubR, 0, Math.PI * 2);
     g.fill();
+    if (move?.front) brush.hand(g, x, y, nubR * (1 + (HAND_NEAR - 1) * move.front), move.front, NUB_LIT, NUB_DIM);
   };
   const nubs = [[-NUB_LON, -1], [NUB_LON, 1]] as const;
-  for (const [lon, side] of nubs) if (Math.cos(lon + yaw) <= 0.05) nub(lon, side);
+  if (!move?.front) for (const [lon, side] of nubs) if (Math.cos(lon + yaw) <= 0.05) nub(lon, side);
 
-  g.drawImage(body, 0, 0, size, size);
+  g.save();
+  g.translate(half, half);
+  paintBody(g, body, size, size, be, move);
+  g.restore();
 
-  for (const [lon, side] of nubs) if (Math.cos(lon + yaw) > 0.05) {
-    g.fillStyle = rgbCss(nubRgb, 1);
-    nub(lon, side);
-  }
+  const hands = () => { g.fillStyle = rgbCss(nubRgb, 1); for (const [lon, side] of nubs) if (move?.front || Math.cos(lon + yaw) > 0.05) nub(lon, side); };
+  if (!move?.front) hands();
 
   /* THE EYES, CLIPPED TO THE SILHOUETTE the same way the loop clips them —
      `bodyPath` is the one tracer, so the bake and the clip cannot drift. */
   g.save();
   g.translate(half, half);
-  bodyPath(g, size, size, be);
+  bentPath(g, size, size, be, move);
   g.clip();
   const er = size * EYE_R;
   /* THE THINKING GAZE IS THE LOOP'S, at its own numbers: a px offset on the
@@ -579,13 +590,14 @@ export function turnedPose(
       Math.sin(lon + yaw) * size * FACE_R * cosLat + gazeX * ca,
       eyY,
       er * mag * Math.max(ca * cosLat, 0.2),
-      er * mag * Math.max(cosLat, 0.35) * squint * (1 - 0.22 * Math.abs(look)) * (shut ? EYE_SHUT : 1),
+      er * mag * Math.max(cosLat, 0.35) * squint * (1 - 0.22 * Math.abs(look)) * (shut ? EYE_SHUT : 1 - (1 - EYE_SHUT) * (move?.lid ?? 0)),
       0, 0, Math.PI * 2,
     );
     g.fill();
   }
   drawGlasses(g, lenses, restY, size, "rims");
   g.restore();
+  if (move?.front) hands();
 }
 
 /**
@@ -644,6 +656,8 @@ export function restPose(
   thinking = 0,
   /** Where its head is turned (`towards`), or nowhere. */
   look = { x: 0, y: 0 },
+  /** What it is doing back to the person, if anything (`gesture.ts`). */
+  move: BodyPose | null = null,
 ): void {
-  turnedPose(g, size, ramp, be, lit, dpr, look.x * LOOK_YAW, 0, look.y, grain, eyes === "shut", glasses, thinking);
+  turnedPose(g, size, ramp, be, lit, dpr, (look.x + (move?.lookX ?? 0)) * LOOK_YAW, 0, look.y + (move?.lookY ?? 0), grain, eyes === "shut", glasses, thinking, move);
 }

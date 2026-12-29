@@ -17,6 +17,8 @@ export interface ApiPeopleFinding {
   thoughts: Array<{ id: string; line: string }>;
   /** How they look to somebody else: a few of the colours they may have, and the name people in their program read. */
   seenAs: { colours: ApiPeopleColour[]; name: string | null };
+  /** What they just wrote sounds like somebody who is hurt: where help is, for them alone. */
+  help?: string;
 }
 /** Somebody who may not use this any more reads that, whatever they asked for. */
 export interface ApiPeopleStopped { stopped: { text: string; writeTo: string }; /** What a meeting left with them alone. */ lines: Array<{ id: string; text: string; at: string }> }

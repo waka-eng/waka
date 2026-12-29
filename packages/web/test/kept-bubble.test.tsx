@@ -44,7 +44,9 @@ import { answerSaveReaction, ApiError, deleteInspiration, fetchCloseSaves, fetch
 import { listConversations, prepareConversationOpening } from '../src/lib/api/conversations';
 import { IDBFactory } from 'fake-indexeddb';
 
-const FACTS = vi.hoisted(() => ({ inspirations: [{ id: 'kept', text: 'Something I kept', daysAgo: 1 }] }));
+/* Somebody who has saved before: on a person's first three their own words are said
+   back while WAKA thinks, which `last-words-home.test.tsx` holds. */
+const FACTS = vi.hoisted(() => ({ inspirations: [{ id: 'kept', text: 'Something I kept', daysAgo: 1 }, ...[2, 3, 4].map(daysAgo => ({ id: `before-${daysAgo}`, text: `One from before, ${daysAgo}`, daysAgo }))] }));
 vi.mock('../src/lib/data', async original => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS) }));
 vi.mock('../src/lib/api', async original => ({
   ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),
@@ -112,7 +114,8 @@ beforeEach(() => {
   vi.mocked(fetchCloseSaves).mockClear(); vi.mocked(deleteInspiration).mockClear();
   vi.mocked(fetchSaveReaction).mockResolvedValueOnce({ phase: 'pending' }).mockResolvedValue(linked());
 });
-beforeEach(() => { vi.stubGlobal('indexedDB', new IDBFactory()); localStorage.clear(); sessionStorage.clear(); vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
+/* They have been back before: the first later day is `last-words-home.test.tsx`'s. */
+beforeEach(() => { vi.stubGlobal('indexedDB', new IDBFactory()); localStorage.clear(); localStorage.setItem('waka.profile:kept-owner:profile-viewer:line:said', '1'); sessionStorage.clear(); vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
 afterEach(() => { world?.unmount(); world = undefined; vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 async function settle(ms = 100, turns = 8) { for (let turn = 0; turn < turns; turn += 1) { await world!.step(4); await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); } }
 const bubble = () => [...world!.container.querySelectorAll('.jar-char-bubble .jar-char-bubble-reading')].map(n => n.textContent?.trim()).join(' | ');
@@ -183,7 +186,7 @@ describe('what follows "Saved"', () => {
     expect(savedMoment({ phase: 'ready', outcome: 'link_only', link: { save: EARLIER, why: null }, thought: 'A thought.', ask })).toEqual({ kind: 'thought', line: 'A thought.' });
     expect(savedMoment({ phase: 'ready', outcome: 'link_with_why', link: { save: EARLIER, why: REACTION }, thought: 'A thought.' })?.kind).toBe('link');
     expect(savedMoment({ phase: 'ready', outcome: 'link_only', link: { save: EARLIER, why: null, keptPromise: true }, thought: 'A thought.' })?.kind).toBe('link');
-    expect(savedMoment({ phase: 'none', outcome: 'first_of_kind', link: null })).toEqual({ kind: 'first' });
+    expect(savedMoment({ phase: 'none', outcome: 'first_of_kind', link: null }), 'nothing found was said').toBeNull();
     expect(savedMoment({ phase: 'none' })).toBeNull();
     expect(momentSettled({ phase: 'pending', candidates: [] })).toBe(false);
     expect(momentSettled({ phase: 'pending', candidates: [EARLIER] })).toBe(false);
@@ -217,7 +220,7 @@ it('answers a save with its one line and the way to the two of them, which stay 
   await saveWords('Glued the chair myself.');
   await settle(50, 6);
   expect(bubble(), 'the save was not said at once').toContain('Saved');
-  expect(world.container.querySelector('.jar-char-bubble-thinking'), 'lights came on with nothing to look through').toBeNull();
+  expect(world.container.querySelector('.waka-kept-doing'), 'lights came on with nothing to look through').toBeNull();
   await settle(400, 6); // two seconds on: it lands
   expect(bubble(), 'the line why was not said').toBe(REACTION);
   expect(world.container.querySelector('.jar-char-bubble-reaction')?.textContent, 'the line came in without its light').toBe(REACTION);
@@ -290,7 +293,7 @@ it.each(['new-save', 'kept'])('goes with a save it is about: %s deleted from its
   for (let tries = 0; tries < 4 && new URLSearchParams(address).get('open'); tries += 1) { await closeOverlay(world.container); await settle(); }
   expect(new URLSearchParams(address).get('open')).toBeNull();
   expect(bubble()).toBeTruthy(); expect(bubble()).not.toBe(REACTION);
-  FACTS.inspirations.splice(1);
+  FACTS.inspirations.splice(4);
 });
 
 it('comes back from the chat it opened', async () => {
@@ -378,7 +381,7 @@ it.each([
   await saveWords('Glued the chair myself.');
   await settle(400, 14); // five and a half seconds on
   expect(said()).toBe('Saved');
-  expect(world.container.querySelector('.jar-char-bubble-thinking'), 'lights with nothing to look through').toBeNull();
+  expect(world.container.querySelector('.waka-kept-doing'), 'lights with nothing to look through').toBeNull();
   bare();
   expect(world.container.querySelector('.jar-char-bubble-acts')?.textContent ?? '').toBe('');
   /* It keeps looking for as long as "Saved" stands, twenty seconds
@@ -404,28 +407,33 @@ it('says it is thinking while a thought is still being written, for a minute at 
   expect(bubble(), 'it gave up at half a minute').toBe('Saved.\nLet me think about it.');
   bare(); expect(acts()).toEqual([]);
   await settle(500, 68);
-  expect(world.container.querySelector('.jar-char-bubble-thinking')).toBeNull();
+  expect(world.container.querySelector('.waka-kept-doing')).toBeNull();
   const looked = vi.mocked(fetchSaveReaction).mock.calls.length; expect(looked).toBeLessThanOrEqual(33);
   await settle(500, 50);
   expect(vi.mocked(fetchSaveReaction).mock.calls.length).toBe(looked);
   expect(bubble()).not.toContain('Saved');
 });
 
-/* NOTHING LIKE IT YET (founder, 2026-12-26: "if it found nothing, make clear
-   what happened"): the check found no earlier save and no thought came, so
-   one plain line, as a beginning. Nothing more is asked. */
-it('says plainly that nothing is like this yet, once nothing is still being written', async () => {
+/* REPLACES "says plainly that nothing is like this yet" (2026-12-29): that line fits anything, and so was said of
+   the worst thing somebody ever wrote. Nothing found is "Saved", whatever was written, and nothing more is asked. */
+it.each(['Glued the chair myself.', 'I do not see the point of any of it'])('says only "Saved" when nothing was found, of "%s"', async words => {
   vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'none', outcome: 'first_of_kind', link: null });
   world = await mountWorld(FACTS); await settle();
-  await saveWords('Glued the chair myself.');
+  await saveWords(words);
   await settle(50, 6);
-  expect(bubble()).toBe("Nothing like this yet. I’ll tell you when something connects.");
-  expect(world.container.querySelector('.jar-char-bubble-thinking'), 'the lights were shown though the check found nothing').toBeNull();
-  bare();
-  expect(world.container.querySelector('.jar-char-bubble-acts')?.textContent ?? '').toBe('');
+  expect(said()).toBe('Saved');
+  expect(world.container.querySelector('.waka-kept-doing'), 'it said it was looking though the check found nothing').toBeNull();
+  bare(); expect(acts()).toEqual([]);
   await settle(500, 8);
-  expect(vi.mocked(fetchSaveReaction), 'it kept looking after saying there is nothing').toHaveBeenCalledTimes(1);
-  expect(vi.mocked(markReactionSaid).mock.calls.map(call => call[0]), 'the outcome was not counted').toEqual(['new-save']);
+  expect(vi.mocked(fetchSaveReaction), 'it kept looking').toHaveBeenCalledTimes(1);
+});
+it('closes from what it was doing to "Saved", once, when it looked and nothing came', async () => {
+  vi.mocked(fetchSaveReaction).mockReset().mockResolvedValueOnce({ phase: 'pending', comparing: true }).mockResolvedValue({ phase: 'none', outcome: 'first_of_kind', link: null });
+  world = await mountWorld(FACTS); await settle();
+  await saveWords('Glued the chair myself.'); await settle(50, 6);
+  expect(world.container.querySelector('.waka-kept-doing')).not.toBeNull();
+  await settle(400, 6);
+  expect(said()).toBe('Saved'); expect(world.container.querySelector('.waka-kept-doing')).toBeNull(); expect(world.container.querySelector('.waka-kept-over')).not.toBeNull();
 });
 
 /* WAKA'S THOUGHT IS HEARD (2026-12-28). The check comes back in two seconds
@@ -442,25 +450,6 @@ it('keeps asking while the thought is written, says that it is thinking meanwhil
   bare();
   await settle(400, 6);
   expect(bubble()).toBe('Maybe the glue taught you more than the chair.');
-});
-
-/* THE VERY FIRST SAVE (2026-12-27, "onboarding도 더 공감되고 이쁘고 좋게 만들 수
-   있으면 고쳐봐"; "post saving experiences are wow-inducing"). "Nothing like
-   this yet" is true of a first save and says nothing: there is nothing for it
-   to be unlike, and that it is the first they know already. What is true
-   and new to them is what a second one makes possible. Said only when it is
-   the person's one save. */
-it('says of the very first save what another one would do', async () => {
-  const had = FACTS.inspirations;
-  FACTS.inspirations = [];
-  try {
-    vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'none', outcome: 'first_of_kind', link: null });
-    world = await mountWorld(FACTS); await settle();
-    await saveWords('Glued the chair myself.');
-    await settle(50, 6);
-    expect(bubble()).toBe('Save one more and I’ll see if they connect.');
-    expect(world.container.querySelector('.jar-char-bubble-thinking')).toBeNull();
-  } finally { FACTS.inspirations = had; }
 });
 
 /* THE PROMISE KEPT (founder, 2026-12-26: "i dont want to kill those
@@ -606,7 +595,7 @@ it('stops saying it is looking when the network goes, and is "Saved"', async () 
   try {
     await act(async () => { window.dispatchEvent(new Event('offline')); });
     expect(bubble()).toBe('Saved');
-    expect(world.container.querySelector('.jar-char-bubble-thinking')).toBeNull();
+    expect(world.container.querySelector('.waka-kept-doing')).toBeNull();
     /* "SAVED" OFFERS NO CHAT (founder, 2026-12-28): there is no thought of WAKA's to talk about. */
     expect(acts(), 'a chat stood under a bare "Saved"').toEqual([]);
   } finally { online.mockRestore(); }
@@ -618,30 +607,30 @@ it('stops saying it is looking when the network goes, and is "Saved"', async () 
    because no line stood. 2026-12-28: the saves it goes through are not drawn,
    and the reason is said, in the bubble's one ink ("뭘 위한 과정인지가 너무 뭐가
    없어서"). */
-it('says what it is looking for over three lights while it goes through earlier saves, and ends in the nearest one', async () => {
+it('says what it is looking for while it goes through earlier saves, and ends in the nearest one', async () => {
   vi.mocked(fetchSaveReaction).mockReset()
     .mockResolvedValueOnce({ phase: 'pending' }).mockResolvedValueOnce({ phase: 'pending', candidates: [EARLIER, OTHER] })
     .mockResolvedValueOnce({ phase: 'pending', candidates: [EARLIER, OTHER] }).mockResolvedValue(linked(null));
   world = await mountWorld(FACTS); await settle();
   await saveWords('Glued the chair myself.');
   await settle(10, 1);
-  expect(world.container.querySelector('.jar-char-bubble-thinking'), 'lights before anything to look through').toBeNull();
+  expect(world.container.querySelector('.waka-kept-doing'), 'lights before anything to look through').toBeNull();
   await settle(100, 5); // the second look: there are saves to go through
   expect(said()).toBe('Saved.\nLet me see if it connects to anything.');
   /* one sentence in one voice, heard as it is read; never a second, greyer line (2026-12-22, "so ugly") */
-  expect(world.container.querySelectorAll('.jar-char-bubble .jar-char-bubble-body > *')).toHaveLength(2);
+  expect(world.container.querySelectorAll('.jar-char-bubble .jar-char-bubble-body > *')).toHaveLength(1);
   /* 2026-12-29: heard through the one region that stands before the words do (`BubbleHeard`), not one born holding them */
   expect(world.container.querySelector('[data-heard][role="status"]')).not.toBeNull();
   expect(heardFrom(world.container)).toBe('Saved. Let me see if it connects to anything.');
   await settle(100, 4);
   expect(world.container.querySelector('[data-heard]')!.textContent, 'the region on home listens to a place the bubble is not in').toBe('Saved. Let me see if it connects to anything.');
   expect(world.container.querySelector('.jar-char-bubble [role="status"]'), 'said twice').toBeNull();
-  expect(world.container.querySelectorAll('.jar-char-bubble-thinking .chat-thinking-dots i')).toHaveLength(3);
-  expect(world.container.querySelector('.jar-char-bubble-thinking')?.getAttribute('aria-hidden')).toBe('true');
+  /* WAKA chews on it instead of three lights under the sentence (2026-12-30) */
+  expect(world.container.querySelector('.chat-thinking-dots'), 'the lights and the chewing both').toBeNull();
   bare();
   expect(acts()).toEqual([]);
   await settle(400, 6);
-  expect(world.container.querySelector('.jar-char-bubble-thinking'), 'the lights stayed on').toBeNull();
+  expect(world.container.querySelector('.waka-kept-doing'), 'the lights stayed on').toBeNull();
   expect(bubble(), 'an earlier save stood under "Saved"').toBe(`“${EARLIER.words}”\nThis one came to mind.`);
   bare(); await openPage();
   /* its own words are one half of the two, on the page, never read back in the sentence */
@@ -683,11 +672,11 @@ it('ends a looking that outlasts the bubble\'s patience in the first save it was
   world = await mountWorld(FACTS); await settle();
   await saveWords('Glued the chair myself.');
   await settle(500, 8);
-  expect(world.container.querySelector('.jar-char-bubble-thinking')).not.toBeNull();
+  expect(world.container.querySelector('.waka-kept-doing')).not.toBeNull();
   /* The model never answered. Once the last look is back the bubble has
      stood its twenty seconds; here the state is read before it goes. */
   for (let i = 0; i < 60 && !row(); i += 1) await settle(250, 2);
-  expect(world.container.querySelector('.jar-char-bubble-thinking')).toBeNull();
+  expect(world.container.querySelector('.waka-kept-doing')).toBeNull();
   await openPage();
   expect(together(), 'the looking ended in nothing').toContain('other');
 });
@@ -722,7 +711,7 @@ it('stops thinking as soon as the server says no line is coming, without reading
   world = await mountWorld(FACTS); await settle();
   await saveWords('SCREENSHOT');
   await settle(400, 4); // under two seconds on
-  expect(world.container.querySelector('.jar-char-bubble-thinking'), 'it kept waiting after "none"').toBeNull();
+  expect(world.container.querySelector('.waka-kept-doing'), 'it kept waiting after "none"').toBeNull();
   expect(bubble()).toBe('Saved');
   expect(world.container.querySelector('.jar-char-bubble')?.textContent ?? '').not.toContain('Rent a studio');
   expect(vi.mocked(fetchSaveReaction)).toHaveBeenCalledTimes(2);
@@ -737,7 +726,7 @@ it('says it is reading a screenshot for as long as it is, a minute at most, with
   await settle(500, 34); // twenty-three seconds on: it used to give up here (until 2026-12-28)
   expect(bubble()).toBe('Saved.\nLet me read it first.');
   await settle(500, 84); // past a minute: it gave up
-  expect(world.container.querySelector('.jar-char-bubble-thinking')).toBeNull();
+  expect(world.container.querySelector('.waka-kept-doing')).toBeNull();
   expect(bubble()).not.toContain('read it first');
   expect(world.container.querySelector('.jar-char-bubble')?.textContent ?? '').not.toContain('Rent a studio');
   const looked = vi.mocked(fetchSaveReaction).mock.calls.length;
@@ -998,7 +987,7 @@ it('a line that lands after the chosen one is gone does not come up without a pr
     await act(async () => answer({ ...LATE, inspirationId: 'new-save' })); await settle();
     expect(bubble(), 'it came up with no press').toBe(before);
     expect(dots()).toHaveLength(2);
-  } finally { FACTS.inspirations.splice(1); }
+  } finally { FACTS.inspirations.splice(4); }
 });
 
 it('a look that fails once or twice goes on, and a report says which words were on the screen', async () => {

@@ -95,6 +95,8 @@ export interface Introductions {
   /** The offer or somebody at the door was answered. `true`: WAKA has one thing to say to it first, and `peopleSaid` ends that. */
   peopleAnswered(says?: boolean): void;
   peopleSaid(): void;
+  /** They just turned it on: WAKA says it goes to look, and goes. */
+  peopleOut: boolean;
   /** Not now, for today. */
   peopleLater(id: string): void;
 }
@@ -115,6 +117,7 @@ export function useIntroductions(profileId: string | null): Introductions {
   const [busy, setBusy] = useState(false);
   const [sendFailed, setSendFailed] = useState(false);
   const [peopleSays, setPeopleSays] = useState(false);
+  const [peopleOut, setPeopleOut] = useState(false);
   const [, setLater] = useState(0);
   const [sentLightOnly, setSentLightOnly] = useState(false);
   const alive = useRef(true);
@@ -142,11 +145,12 @@ export function useIntroductions(profileId: string | null): Introductions {
     tick();
   }, [load]);
   useEffect(() => {
-    fence(); setServer(null); setPeopleSays(false); setLocal(null); setPreview(null); setChatFor(null); setMessages([]);
+    fence(); setServer(null); setPeopleSays(false); setPeopleOut(false); setLocal(null); setPreview(null); setChatFor(null); setMessages([]);
     if (!active) return undefined;
     load();
     const back = () => { if (document.visibilityState === "visible") load(); };
     const changed = (event: Event) => {
+      if ((event as CustomEvent<{ source?: string }>).detail?.source === "people") { setPeopleOut(true); load(); return; }
       if ((event as CustomEvent<{ source?: string }>).detail?.source === "home") return;
       setLocal(null);
       if ((event as CustomEvent<{ enabled?: boolean }>).detail?.enabled) pollAwhile(); else load();
@@ -166,7 +170,7 @@ export function useIntroductions(profileId: string | null): Introductions {
     intro?.stage === "ready" ? (preview?.id === intro.id ? "preview" : "ready")
       : intro?.stage === "shared" ? (chatFor === intro.id ? "chat" : "shared")
         : intro ? intro.stage
-          : local ?? (shown?.offerConsent ? "ask-consent" : people && (peopleSays || people.offer || people.found) ? "people" : null);
+          : local ?? (shown?.offerConsent ? "ask-consent" : people && (peopleSays || peopleOut || people.offer || people.found) ? "people" : null);
 
   /* WAITING ON THE OTHER SIDE: read again every 45 seconds while visible. */
   const waitingOn = stage === "waiting" || stage === "sent" ? intro!.id : null;
@@ -287,7 +291,7 @@ export function useIntroductions(profileId: string | null): Introductions {
   }, [run, intro, fence, pollAwhile]);
 
   const peopleAnswered = useCallback((says = false) => { fence(); setPeopleSays(says); setServer((s) => s && { ...s, people: { offer: false, found: null } }); }, [fence]);
-  const peopleSaid = useCallback(() => { setPeopleSays(false); load(); }, [load]);
+  const peopleSaid = useCallback(() => { setPeopleSays(false); setPeopleOut(false); load(); }, [load]);
   const peopleLater = useCallback((id: string) => { if (profileId) putOff(profileId, id); setLater((n) => n + 1); }, [profileId]);
 
   return {
@@ -298,6 +302,6 @@ export function useIntroductions(profileId: string | null): Introductions {
     messages: stage === "chat" ? messages : [],
     sentLightOnly: stage === "sent" && sentLightOnly,
     busy, sendFailed,
-    turnOn, declineAsk, sayHello, openPreview, send, notNow, closePreview, startChat, closeChat, sendMessage, endAndTurnOff, done, people, peopleAnswered, peopleSaid, peopleLater,
+    turnOn, declineAsk, sayHello, openPreview, send, notNow, closePreview, startChat, closeChat, sendMessage, endAndTurnOff, done, people, peopleAnswered, peopleSaid, peopleOut, peopleLater,
   };
 }

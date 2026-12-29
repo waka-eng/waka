@@ -35,7 +35,7 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
 const settle = async () => { for (let i = 0; i < 6; i += 1) await act(async () => { await new Promise((next) => setTimeout(next, 0)); }); };
-function Home() { const intro = useIntroductions("me"); return intro.stage === "people" ? <PeopleDoor intro={intro} locale="ko-KR" size={110} onLook={() => {}} /> : <p data-quiet />; }
+function Home() { const intro = useIntroductions("me"); return intro.stage === "people" ? <PeopleDoor intro={intro} locale="ko-KR" size={110} onLook={() => {}} world={{ current: null }} onAway={() => {}} /> : <p data-quiet />; }
 const open = async () => { await act(async () => root.render(<Home />)); await settle(); };
 const q = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector);
 const press = async (name: string) => { await act(async () => q<HTMLButtonElement>(`[data-people-act="${name}"]`)!.click()); await settle(); };
@@ -71,4 +71,8 @@ it("one that passed meanwhile is said to have passed, and never why", async () =
 });
 it("a group is asked about in words, with no number anywhere", async () => {
   server.found = { id: "f2", kind: "group", colour: null, topic: "음악" }; await open(); const text = q("[data-people-door]")!.textContent!; expect(text).toContain("음악"); expect(text).not.toMatch(/\d/); await press("yes"); expect(q("[role=status]")!.textContent).toBe(ko.waitingGroup);
+});
+it("turned on: WAKA says at home that it goes, before anybody it found, and says it once", async () => {
+  await open(); await act(async () => { window.dispatchEvent(new CustomEvent("waka:introductions-changed", { detail: { source: "people" } })); }); await settle();
+  expect(q("[role=status]")!.textContent).toBe(ko.out); expect(q(".waka-people-guest")).toBeNull(); await press("home"); expect(q("[data-people-door]")!.textContent).toContain(ko.knock);
 });

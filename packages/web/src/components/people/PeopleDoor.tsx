@@ -8,6 +8,9 @@
  * "Who is it?" opens the page where both lines stand (`PeoplePair`). "Later" is
  * not again today, on this device; it is no answer and nobody is told.
  *
+ * TURNED ON, WAKA SAYS IT GOES, AND GOES: out of the edge of home and back in
+ * (`PeopleOut`), once, on their press. With reduced motion it is only said.
+ *
  * A YES IS SAID TO ONCE. "If they say yes too, I'll tell you": one press puts it
  * away and nothing waits anywhere. If it never comes, it goes as quietly.
  */
@@ -19,6 +22,7 @@ import type { SupportedLocale } from "../../lib/locales";
 import { colourLight } from "../../lib/people-colour";
 import { peopleSay } from "../../lib/people-words";
 import { Companion } from "../Companion";
+import { PeopleOut, type OutsWorld } from "./PeopleOut";
 import { PeoplePair } from "./PeoplePair";
 import "../../styles/people.css";
 
@@ -26,17 +30,25 @@ import "../../styles/people.css";
 const GUEST_SCALE = 0.82;
 interface Said { text: string; fine?: string; colour: ApiPeopleColour | null }
 
-export function PeopleDoor({ intro, locale, size, onLook }: {
+export function PeopleDoor({ intro, locale, size, onLook, world, onAway }: {
   intro: Introductions; locale: SupportedLocale;
   /** WAKA's own drawn size, while home is what is on screen; otherwise null, and only an open page is drawn. */
   size: number | null;
   onLook: () => void;
+  world: OutsWorld;
+  /** WAKA is out: home draws none until it is back. */
+  onAway: (away: boolean) => void;
 }): JSX.Element | null {
   const say = peopleSay(locale), found = intro.people?.found ?? null;
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [said, setSaid] = useState<Said | null>(null);
 
+  const [going, setGoing] = useState(false);
+  const goOut = () => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || !world.current?.creatureAt()) { intro.peopleSaid(); return; }
+    setGoing(true);
+  };
   const offered = (look: boolean) => {
     setBusy(true);
     /* Off, and answered. If that does not arrive it is offered another day, which is all it costs. */
@@ -54,7 +66,7 @@ export function PeopleDoor({ intro, locale, size, onLook }: {
   const bubble = (text: string, fine: string | null | undefined, acts: ReactNode) => (
     <div className="jar-char-bubble waka-intro-bubble" data-jar-chrome="1" data-jar-interactive="1" data-people-door>
       <span className="jar-char-bubble-body">
-        <span className="jar-char-bubble-reading" role={said ? "status" : undefined}>{text}</span>
+        <span className="jar-char-bubble-reading" role={said || intro.peopleOut ? "status" : undefined}>{text}</span>
         {fine ? <span className="waka-intro-fine">{fine}</span> : null}
         <span className="jar-char-bubble-acts">{acts}</span>
       </span>
@@ -64,8 +76,10 @@ export function PeopleDoor({ intro, locale, size, onLook }: {
 
   const here = said ? said.colour : found?.kind === "two" ? found.colour : null;
   return <>
-    {size !== null && here ? <PeopleGuest colour={here} size={size} inside={Boolean(said)} label={say("someone", { colour: here.name })} /> : null}
-    {size === null ? null
+    {size !== null && here && !intro.peopleOut ? <PeopleGuest colour={here} size={size} inside={Boolean(said)} label={say("someone", { colour: here.name })} /> : null}
+    {going ? <PeopleOut world={world} onAway={onAway} onBack={() => { setGoing(false); intro.peopleSaid(); }} /> : null}
+    {size === null || going ? null
+      : intro.peopleOut ? bubble(say("out"), say("outFine"), act("home", say("home"), goOut))
       : said ? bubble(said.text, said.fine, act("good", say("good"), () => { setSaid(null); intro.peopleSaid(); }))
       : found?.kind === "two" ? bubble(say("knock"), null, <>{act("who", say("knockWho"), () => setOpen(found.id))}{act("later", say("later"), () => intro.peopleLater(found.id))}</>)
       : found ? bubble(say("knockGroup"), found.topic ? say("knockTopic", { topic: found.topic }) : null, <>{act("yes", say("groupYes"), () => answerGroup("yes"))}{act("no", say("pairNo"), () => answerGroup("no"))}</>)

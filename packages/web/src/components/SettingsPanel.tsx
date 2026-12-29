@@ -129,7 +129,9 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const go = (page: Page) => { setNaming(false); setOriginal(false); setOpen(page); };
+  const peopleBack = useRef<(() => boolean) | null>(null);
   const stepUp = () => {
+    if (open === "people" && peopleBack.current?.()) return;
     if (open === null || (open === "people" && props.startsAt === "people")) props.onClose();
     else if (original) setOriginal(false);
     else { setConfirmDelete(false); setDeletePassword(""); setDeleteTrouble(undefined); setOpen(PARENT[open] ?? null); }
@@ -292,7 +294,7 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
             {say(intro.state?.enabled ? "introTurnOff" : "introTurnOn")}
           </button>
         </SettingsGroup>)
-        : open === "people" ? <PeopleLine key="people" locale={locale} titleRef={heading} back={{ kind: props.startsAt === "people" ? "close" : "back", onBack: stepUp }} onDone={props.onClose} />
+        : open === "people" ? <PeopleLine key="people" locale={locale} titleRef={heading} back={{ kind: props.startsAt === "people" ? "close" : "back", onBack: stepUp }} stepBack={peopleBack} onDone={props.onClose} />
         : open === "bring" ? page(props.bringIn ? <BringInGroups locale={locale} bringIn={props.bringIn} here={here} /> : null,
           props.bringIn ? <BringInLine locale={locale} here={here} onSee={() => { props.onClose(); props.bringIn?.onSaves(); }} /> : null)
         : open === "trash" ? page(props.activeProfileId ? <TrashGroups locale={locale} profileId={props.activeProfileId} trash={trash} onRestored={props.onArchiveChanged} /> : null, say("worldDeletedKeptFor"))

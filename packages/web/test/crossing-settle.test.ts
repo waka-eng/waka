@@ -19,7 +19,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-import { FLOURISHES, FLOURISH_MS, FlourishPlayer, flourishPose } from "../src/character/flourish";
+import { ARRIVE_MS, arriving, type BodyPose } from "../src/character/gesture";
 import { SETTLE_IN_MS, WALK_MS, glowAt, glowRamp, settleIn, walkBeat } from "../src/character/walk";
 import { smoothstep } from "../src/lib/num";
 
@@ -28,36 +28,18 @@ const read = (path: string) => readFileSync(resolve(HERE, "../src", path), "utf8
 
 const SIZE = 120;
 const FRAME_MS = 1000 / 60;
-const REST = { lift: 0, dx: 0, rot: 0, sq: 0, sx: 1, sy: 1 };
-/* A turn by a whole circle is no turn: the twirl and the backflip end at 2π. */
-const turnGap = (a: number, b: number) => {
-  const d = (((a - b) % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
-  return Math.abs(d);
-};
+const MOVED: Array<keyof BodyPose> = ["lift", "dx", "rot", "sx", "sy"];
 
-describe("every move comes to rest without a jolt", () => {
-  it.each(FLOURISHES)("%s changes little in each of its last frames", (kind) => {
-    const ms = FLOURISH_MS[kind];
-    /* the last three frames, and the step from the last of them to rest */
+describe("the bounce it lands with comes to rest without a jolt", () => {
+  it("changes little in each of its last frames, and is nothing once it is over", () => {
+    const rest = { ...arriving(0)!, lift: 0, dx: 0, rot: 0, sx: 1, sy: 1 };
     for (let f = 3; f >= 1; f -= 1) {
-      const a = flourishPose(kind, 1 - (f * FRAME_MS) / ms, SIZE);
-      const b = f === 1 ? REST : flourishPose(kind, 1 - ((f - 1) * FRAME_MS) / ms, SIZE);
-      expect(Math.abs(a.lift - b.lift), `${kind} lift, frame -${f}`).toBeLessThanOrEqual(SIZE * 0.035);
-      expect(Math.abs(a.dx - b.dx), `${kind} dx, frame -${f}`).toBeLessThanOrEqual(SIZE * 0.035);
-      expect(turnGap(a.rot, b.rot), `${kind} rot, frame -${f}`).toBeLessThanOrEqual(0.05);
-      expect(Math.abs(a.sq - b.sq), `${kind} squash, frame -${f}`).toBeLessThanOrEqual(0.04);
-      expect(Math.abs(a.sx - b.sx), `${kind} width, frame -${f}`).toBeLessThanOrEqual(0.04);
-      expect(Math.abs(a.sy - b.sy), `${kind} height, frame -${f}`).toBeLessThanOrEqual(0.04);
+      const a = arriving(ARRIVE_MS - f * FRAME_MS)!, b = arriving(ARRIVE_MS - (f - 1) * FRAME_MS) ?? rest;
+      for (const name of MOVED) expect(Math.abs(a[name] - b[name]), `${name}, frame -${f}`).toBeLessThanOrEqual(0.035);
     }
-  });
-
-  it("the float sinks back gently instead of dropping its last pixels in one frame", () => {
-    const ms = FLOURISH_MS.float;
-    const last = flourishPose("float", 1 - FRAME_MS / ms, SIZE);
-    /* it was 5.8px at 120 (pow(arc, 0.6) has an infinite slope at the end) */
-    expect(Math.abs(last.lift)).toBeLessThan(1);
-    /* and it still floats: a third of a body up at the top */
-    expect(flourishPose("float", 0.5, SIZE).lift).toBeLessThan(-SIZE * 0.29);
+    expect(arriving(ARRIVE_MS)).toBeNull();
+    /* and it is a motion they see (founder, 2026-11-26: "make it do a motion once it arrives") */
+    expect(arriving(220)!.lift).toBeLessThan(-0.1);
   });
 });
 
@@ -73,21 +55,13 @@ describe("the walk's last frame is the world's rest pose", () => {
         expect(beat.land).toBe(0);
       }
     }
-    for (const kind of FLOURISHES) expect(flourishPose(kind, 1, SIZE)).toEqual(REST);
   });
 
-  it("plays its arrival move through the shared player, which hands back nothing once the move is done", () => {
+  it("lands the world's way: about the body's centre, and only once it has arrived", () => {
     const crossing = read("components/CrossingCompanion.tsx");
-    expect(crossing).toMatch(/new FlourishPlayer\(\)/);
-    expect(crossing).toMatch(/moves\.play\(start \+ arriveAt\)/);
-    expect(crossing).toMatch(/moves\.pose\(start \+ t, size\)/);
-    /* drawn the world's way: about the body's centre, squash included */
-    expect(crossing).toMatch(/\$\{poseTransform\(pose\)\} scale\(\$\{at\.size \/ size\}\)/);
-    expect(crossing).not.toMatch(/pose\?\.sq/);
-    /* the walk ends at `moveEnd`, where the player is already at rest */
-    const player = new FlourishPlayer(() => 0.5);
-    const kind = player.play(1000);
-    expect(player.pose(1000 + FLOURISH_MS[kind], SIZE)).toBeNull();
+    expect(crossing).toMatch(/arriving && t >= arriveAt \? landing\(t - arriveAt\) : null/);
+    expect(crossing).toMatch(/\$\{poseTransform\(pose, size\)\} scale\(\$\{at\.size \/ size\}\)/);
+    expect(crossing).toMatch(/moveEnd = arriveAt \+ ARRIVE_MS/);
   });
 
   it("arrives at that pose smoothly", () => {
@@ -131,7 +105,7 @@ describe("the world takes the creature back at rest and lets its idle return", (
     /* the hover bob, which `creatureAt` does not report */
     expect(sim).toMatch(/Math\.sin\(companion\.bobPh\) \* 4 \* stir\.amp \* settle/);
     /* the breath's squash, the climb's stretch and the gather */
-    expect(sim).toMatch(/companion\.ant\) \* settle \+/);
+    expect(sim).toMatch(/companion\.ant\) \* settle;/);
     /* the lean */
     expect(sim).toMatch(/thinkLean\) \* settle;/);
     /* the aura and what comes off it */
@@ -144,7 +118,7 @@ describe("the world takes the creature back at rest and lets its idle return", (
     expect(sim).toMatch(/wear\.body\[BODY_TIERS - 1\]/);
     /* the gaze and the blink */
     expect(sim).toMatch(/const gazeX = companion\.eyeX \* settle/);
-    expect(sim).toMatch(/const blinkNow = companion\.blink \* settle/);
+    expect(sim).toMatch(/const blinkNow = Math\.max\(companion\.blink \* settle/);
     expect(sim).not.toMatch(/1 - companion\.blink\)/);
   });
 
@@ -199,7 +173,7 @@ describe("the glow's ramp starts where the eye is", () => {
     expect(smoothstep(-1)).toBe(0);
     expect(smoothstep(2)).toBe(1);
     expect(smoothstep(0.5)).toBe(0.5);
-    for (const path of ["character/flourish.ts", "character/walk.ts", "components/CrossingCompanion.tsx"]) {
+    for (const path of ["character/gesture.ts", "character/walk.ts", "components/CrossingCompanion.tsx"]) {
       const src = read(path);
       expect(src, path).toMatch(/smoothstep[^\n]*from "\.\.\/lib\/num"/);
       expect(src, path).not.toMatch(/\* \(3 - 2 \*/);
@@ -220,7 +194,7 @@ describe("the glow fades as a walk takes the body, both ways", () => {
     expect(sim).toMatch(/if \(asideRef\.current\) \{\s*const fading = ramp && ramp\.to === 0 \? glow : 0;\s*if \(fading > 0\) \{\s*paintAura\(companion\.glowX, companion\.glowY, fading\);/);
     expect(sim).toMatch(/companion\.glowShown = fading;/);
     expect(sim).toMatch(/paintAura\(charSX, cyC, settle\);\s*companion\.glowShown = settle;\s*companion\.glowX = charSX;\s*companion\.glowY = cyC;/);
-    expect(sim).toMatch(/const cyC = companion\.y \+ bob \+ companion\.lift \+ hop \+ \(move\?\.lift \?\? 0\)/);
+    expect(sim).toMatch(/const cyC = companion\.y \+ bob \+ companion\.lift \+ hop \+ liftOf\(move\)/);
     /* one aura drawing for both, and a covered world keeps its frames until the glow is gone */
     expect(sim.match(/wear\.aura\[i\]/g)?.length).toBe(1);
     expect(sim).toMatch(/paintAura\(charSX, cyC, settle\)/);

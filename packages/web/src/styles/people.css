@@ -22,13 +22,23 @@
 .waka-people-others > button { padding-block: var(--sp-10); border-top: 1px solid var(--line); line-height: 1.45; text-wrap: balance; overflow-wrap: anywhere; }
 .waka-people-fine { margin: 0; color: var(--ink-label); font-size: var(--t-meta); line-height: 1.5; text-align: center; text-wrap: balance; }
 .waka-people-rule { margin: 0; color: var(--ink-soft); font-size: var(--t-ui); line-height: 1.55; text-wrap: pretty; }
-.waka-people-rules { display: grid; gap: var(--sp-10); margin: 0; padding: 0; list-style: none; }
-.waka-people-rules > .waka-people-rule { color: var(--ink-label); }
 .waka-people button.waka-people-go { flex: none; display: grid; place-items: center; text-align: center; min-height: var(--sp-56); margin: 0; padding: var(--ask-pad); border: 0; border-radius: var(--save-card-r); background: none; box-shadow: var(--ask-ring); color: var(--ink); font-family: inherit; font-size: var(--t-page-body); cursor: pointer; }
 .waka-people button.waka-people-go:disabled { opacity: 0.45; cursor: default; }
 .waka-people :is(button, a):focus-visible { outline: 2px solid var(--ink) !important; outline-offset: -2px; }
-.waka-people-says { margin: var(--sp-10) 0 var(--sp-4); color: var(--ink); font-size: var(--t-page-body); line-height: 1.5; }
-.waka-people-out { padding-bottom: var(--sp-16); }
+/* WHAT TO KNOW: read, not skimmed. Each sentence is a row at the page's reading size. */
+.waka-people-know { margin: 0; padding: 0; list-style: none; }
+.waka-people-know > li { padding: var(--sp-12) 0; color: var(--ink); font-size: var(--t-page-body); line-height: 1.5; text-wrap: pretty; word-break: keep-all; overflow-wrap: anywhere; }
+.waka-people-know > li + li { border-top: 1px solid var(--line); }
+.waka-people .waka-people-row { display: grid; place-items: center; min-height: var(--sp-44); margin: 0; padding: 0 var(--sp-14); border: 0; background: none; color: var(--ink-label); font-family: inherit; font-size: var(--t-ui); cursor: pointer; }
+.waka-people-help { padding: var(--sp-14) var(--sp-16); border-radius: var(--save-card-r); background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); }
+/* THE ONE PRESS OF A STEP stands beside the way back, on the bar's line: always on the
+   screen, and never on top of what is being agreed to.
+   MEASURED (Playwright, 2026-12-29, 390x664 and 320x568): in the page's flow it stood
+   under the way back on both. From 900 the way back is at the top and it is in the flow. */
+@media (max-width: 899.98px) {
+  .waka-people--act button.waka-people-go { position: fixed; z-index: 41; bottom: var(--bar-bottom); left: calc(50% - min(var(--bar-width), 100%) / 2 + var(--bar-height) + var(--sp-10)); width: calc(min(var(--bar-width), 100%) - var(--bar-height) - var(--sp-10)); min-height: var(--bar-height); background: var(--bg); }
+}
+.waka-people-gone { position: fixed; z-index: 2; top: 0; left: 0; pointer-events: none; }
 /* AT THE DOOR: half in at the edge, in their own light, facing WAKA. */
 .waka-people-guest { --jar-live: rgb(var(--one)); position: absolute; z-index: 1; top: var(--jar-char-mid, 50%); left: min(calc(50% + var(--reach) * 1.45), calc(100% - var(--sp-10))); translate: -50% -50%; scale: -1 1; pointer-events: none; transition: left var(--dur-glide) var(--ease-glide); }
 .waka-people-guest[data-inside] { left: min(calc(50% + var(--reach)), calc(100% - var(--guest) * 0.62 - var(--sp-16))); }
@@ -49,13 +59,8 @@
 .waka-people-words > .waka-people-fine { text-align: inherit; }
 .waka-people-fine > button { min-height: var(--sp-44); padding: 0 var(--sp-8); border: 0; background: none; color: var(--ink-soft); font: inherit; cursor: pointer; }
 .waka-people-answer { display: flex; flex-direction: column; gap: var(--sp-10); }
-/* It goes out of the card to look: their press answered, once. */
 @media (prefers-reduced-motion: no-preference) {
   .waka-people-guest { animation: waka-people-come var(--dur-glide) var(--ease-glide) both; }
-  .waka-people-card[data-out] > .waka-people-one { animation: waka-people-go 2.4s var(--ease-glide) forwards; }
-  .waka-people-card[data-out]::before { animation: waka-people-dim 2.4s var(--ease-settle) forwards; }
 }
-@keyframes waka-people-go { 0% { transform: none; } 14% { transform: translateY(-14px) rotate(-3deg); } 26% { transform: none; } 38% { transform: translate(28px, -10px) rotate(4deg); } 50% { transform: translateX(56px); } 64% { transform: translate(96px, -10px) rotate(4deg); opacity: 1; } 100% { transform: translateX(240px); opacity: 0; } }
 @keyframes waka-people-come { from { opacity: 0; transform: translateX(calc(var(--guest) * -0.6)); } to { opacity: 1; transform: none; } }
-@keyframes waka-people-dim { to { opacity: 0.35; } }
 }

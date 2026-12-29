@@ -34,6 +34,11 @@
  * a talk. What is not mine, not there, left, or not for me is one 404.
  *
  * A LINK'S TOKEN TRAVELS IN A BODY, never in an address, so it is in no log.
+ * WHAT IS WRITTEN is read before it is saved (`people-held.ts`). Held: 400 with `say`, in
+ * the writer's language, and nothing is saved. When they wrote that they want to die or
+ * are being hurt it is sent as any other, and `help` comes back beside it, for the
+ * writer alone: it is not kept, and no other answer has it.
+ *
  * SOMEBODY WHO WAS STOPPED (`people-reports.ts`) reads `{ stopped: { text, writeTo } }`
  * alone from every GET (with the lines that are theirs alone at the first, which they may still delete), and 403 `stopped` from every act.
  * `night` is the UTC minute at which it is 22:00 where they are, worked out on the
@@ -53,7 +58,7 @@ import { answerFound, readFinding, readFound, reportFound, setFinding } from "..
 import { readStopped, refusedAsStopped } from "../lib/people-reports.js";
 import { forgetDevice, registerDevice } from "../lib/people-tellings.js";
 import { weekChance } from "../lib/people-week.js";
-import { peopleLocale } from "../lib/people-words.js";
+import { helpText, PEOPLE_HELD, peopleLocale } from "../lib/people-words.js";
 import { enqueueLookForPeople } from "../lib/queue.js";
 
 const night = z.number().int().min(0).max(1439).nullish().transform((value) => value ?? null);
@@ -107,7 +112,12 @@ export function createPeopleRoutes(deps: PeopleRouteDependencies = {}): Hono<Aut
     try { const parsed = schema.safeParse(await c.req.json()); return parsed.success ? parsed.data as z.output<T> : null; } catch { return null; }
   };
   const invalid = (c: Context) => c.json({ error: "Invalid request", code: "invalid" }, 400);
-  const refuse = (c: Context, refusal: Refusal) => c.json({ error: SAID[refusal.code] ?? "Invalid request", code: refusal.code }, refusal.status);
+  const refuse = async (c: Context<AuthEnv>, refusal: Refusal) => {
+    const said = refusal.code === "words_held" || refusal.code === "link_held" ? PEOPLE_HELD[refusal.code] : null;
+    return c.json({ error: said?.en ?? SAID[refusal.code] ?? "Invalid request", code: refusal.code, ...(said ? { say: said[await localeOf(db(), me(c))] } : {}) }, refusal.status);
+  };
+  const helpFor = async (c: Context<AuthEnv>, done: { help?: boolean }, wrote: string | null | undefined) => (done.help ? { help: helpText(wrote ?? "", await localeOf(db(), me(c))) } : {});
+  const me = (c: Context<AuthEnv>) => c.get("session").profile.id;
   const refuseStopped = (c: Context, stopped: { text: string; writeTo: string }) => c.json({ error: stopped.text, code: "stopped", writeTo: stopped.writeTo }, 403);
   const UUID = z.string().uuid();
   const id = (c: Context): string | null => { const parsed = UUID.safeParse(c.req.param("id")); return parsed.success ? parsed.data : null; };
@@ -131,7 +141,6 @@ export function createPeopleRoutes(deps: PeopleRouteDependencies = {}): Hono<Aut
   routes.use("*", deps.authMiddleware ?? requireAuth);
   routes.use("*", async (c, next) => (available() ? next() : c.notFound()));
   routes.use("*", humanSessionsOnly);
-  const me = (c: Context<AuthEnv>) => c.get("session").profile.id;
   /* Somebody who was stopped reads that, at the page and at every act; nothing else is done or shown. */
   routes.use("*", async (c, next) => {
     const stopped = await readStopped(db(), me(c), () => localeOf(db(), me(c)));
@@ -158,7 +167,7 @@ export function createPeopleRoutes(deps: PeopleRouteDependencies = {}): Hono<Aut
     if (!done.ok) return refuse(c, done);
     /* Looking never fails the person's own press. */
     if (done.look) await requestLook(me(c)).catch(() => null);
-    return c.json(await readFinding(db(), me(c), await localeOf(db(), me(c))));
+    return c.json({ ...await readFinding(db(), me(c), await localeOf(db(), me(c))), ...await helpFor(c, done, input.line) });
   });
   routes.post("/found/:id/answer", async (c) => {
     const handle = id(c), input = await body(c, BODIES.answerFound);
@@ -180,11 +189,11 @@ export function createPeopleRoutes(deps: PeopleRouteDependencies = {}): Hono<Aut
     const input = await body(c, BODIES.begin);
     if (!input) return invalid(c);
     const done = await beginGroup(db(), me(c), { topic: input.topic, as: input.as, nightFrom: input.night }, now());
-    return done.ok ? c.json({ chat: await readChat(db(), me(c), done.chatId, null, now()), link: { token: done.token, until: done.until } }, 201) : refuse(c, done);
+    return done.ok ? c.json({ chat: await readChat(db(), me(c), done.chatId, null, now()), link: { token: done.token, until: done.until }, ...await helpFor(c, done, input.topic) }, 201) : refuse(c, done);
   });
-  const chat = async (c: Context<AuthEnv>, chatId: string, before: string | null = null) => {
+  const chat = async (c: Context<AuthEnv>, chatId: string, before: string | null = null, beside: { help?: string } = {}) => {
     const view = await readChat(db(), me(c), chatId, before, now());
-    return view ? c.json({ chat: view }) : c.json(NOT_FOUND, 404);
+    return view ? c.json({ chat: view, ...beside }) : c.json(NOT_FOUND, 404);
   };
   routes.get("/chats/:id", async (c) => {
     const chatId = id(c), before = c.req.query("before") ?? null;
@@ -192,18 +201,18 @@ export function createPeopleRoutes(deps: PeopleRouteDependencies = {}): Hono<Aut
     return chat(c, chatId, before);
   });
   /** An act on one talk: read its body, do it, and answer with the talk as it now is. */
-  const act = <T extends z.ZodTypeAny>(path: string, schema: T | null, work: (chatId: string, input: z.output<T>, c: Context<AuthEnv>) => Promise<{ ok: true } | Refusal>, answer: "chat" | "ok" = "chat") =>
+  const act = <T extends z.ZodTypeAny>(path: string, schema: T | null, work: (chatId: string, input: z.output<T>, c: Context<AuthEnv>) => Promise<{ ok: true; help?: boolean } | Refusal>, answer: "chat" | "ok" = "chat", wrote: (input: z.output<T>) => string | undefined = () => undefined) =>
     routes.post(`/chats/:id/${path}`, async (c) => {
       const chatId = id(c), input = schema ? await body(c, schema) : null;
       if (schema && !input) return invalid(c);
       if (!chatId) return c.json(NOT_FOUND, 404);
       const done = await work(chatId, input as z.output<T>, c);
-      return !done.ok ? refuse(c, done) : answer === "ok" ? c.json({ ok: true }) : chat(c, chatId);
+      return !done.ok ? refuse(c, done) : answer === "ok" ? c.json({ ok: true }) : chat(c, chatId, null, await helpFor(c, done, wrote(input as z.output<T>)));
     });
   act("read", BODIES.read, (chatId, input, c) => markRead(db(), me(c), chatId, input.upTo), "ok");
   act("muted", BODIES.muted, (chatId, input, c) => changeMine(db(), me(c), chatId, { muted: input.muted }));
   act("name", BODIES.name, (chatId, input, c) => changeMine(db(), me(c), chatId, { showsName: input.shown }));
-  act("answers", BODIES.answer, (chatId, input, c) => giveAnswer(db(), me(c), chatId, input.ask, input.value, turn()));
+  act("answers", BODIES.answer, (chatId, input, c) => giveAnswer(db(), me(c), chatId, input.ask, input.value, turn()), "chat", (input) => ("text" in input.value ? input.value.text : undefined));
   act("plan", BODIES.plan, (chatId, input, c) => sayOfPlan(db(), me(c), chatId, input.plan, input.did, turn()));
   act("leave", null, (chatId, _none, c) => leaveChat(db(), me(c), chatId), "ok");
   act("block", BODIES.block, (chatId, input, c) => turnAway(db(), me(c), chatId, input.person, null), "ok");
@@ -213,7 +222,7 @@ export function createPeopleRoutes(deps: PeopleRouteDependencies = {}): Hono<Aut
     if (!input) return invalid(c);
     if (!chatId) return c.json(NOT_FOUND, 404);
     const done = await sendMessage(db(), me(c), chatId, { requestId: input.id, body: input.body }, turn());
-    return done.ok ? c.json({ message: done.message }, 201) : refuse(c, done);
+    return done.ok ? c.json({ message: done.message, ...await helpFor(c, done, input.body) }, 201) : refuse(c, done);
   });
   for (const [method, what] of [["POST", "renew"], ["DELETE", "off"]] as const) routes.on(method, "/chats/:id/link", async (c) => {
     const chatId = id(c), done = chatId ? await changeLink(db(), me(c), chatId, what, now()) : null;
