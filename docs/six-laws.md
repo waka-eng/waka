@@ -70,6 +70,16 @@ saves those words (keyed by the message, never twice), the mark lights and
 stays lit, and the message stays in the chat. This closes the item the
 one-box piece logged as open under this law.
 
+2026-12-29, broadcasted inspirations ("All caught up." said while more waited):
+tapping Home's broadcast bubble opened only the single newest list, and deciding
+the last card of a list skipped any earlier undecided cards — so the end screen
+said "All caught up." while other broadcasts or earlier cards in the same list
+were still waiting. **Closed here:** Home's bubble and Shared cards now open
+`/lists/waiting`, one queue across all waiting broadcasts; deciding the final
+card wraps to the first undecided card; `/lists/waiting` checks once more before
+saying "All caught up."; and scoped views (`/lists/:id` direct links and
+Archived cards) end with "That's all of this one." instead.
+
 2026-12-26, *"one box, save by default; a question mark or an open chat sends
 to chat"*, after *"Audit e2e experience against ... How easy it is to save
 and chat"*: home had one place to type a thought and a different door, with
