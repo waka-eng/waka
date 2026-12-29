@@ -3,7 +3,8 @@
  * and `lib/api` holds roster loading and records writes. `lib/api/principles`
  * supplies the unrelated reading; `lib/auth-context` supplies a human owner.
  * `helpers/render-home` and `helpers/canvas-stub` supply canvas/clock. Real Home, router, archive,
- * textarea events and localStorage run through a full unmount/remount. */
+ * textarea events and localStorage run through a full unmount/remount. One
+ * test replaces global `fetch`, to read what the shell itself sends. */
 import { act } from 'react';
 import { useLocation } from 'react-router-dom';
 import { beforeAll, beforeEach, afterEach, expect, it, vi } from 'vitest';
@@ -45,7 +46,7 @@ async function settle(){for(let i=0;i<8;i++){await world.step(100);await act(asy
 async function boot(){world=await mountWorld(FACTS,{initialEntries:[url()],routerTools:<RouterProbe/>});await settle();}
 async function edit(text:string){await act(async()=>{Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(page(),text);page()!.dispatchEvent(new Event('input',{bubbles:true}));});}
 beforeAll(()=>{installCanvasStub();setViewport(1280,900);(globalThis as {IS_REACT_ACT_ENVIRONMENT?:boolean}).IS_REACT_ACT_ENVIRONMENT=true;});
-beforeEach(()=>{localStorage.clear();S.text='Original saved text.';S.holdRoster=false;S.release=null;S.reads=[];vi.mocked(updateInspiration).mockClear();vi.useFakeTimers({toFake:['setTimeout','clearTimeout']});});
+beforeEach(()=>{localStorage.clear();S.text='Original saved text.';S.holdRoster=false;S.release=null;S.reads=[];vi.mocked(updateInspiration).mockReset().mockImplementation((async(_id:string,patch:{text:string})=>{S.text=patch.text;}) as never);vi.useFakeTimers({toFake:['setTimeout','clearTimeout']});});
 afterEach(()=>{world?.unmount();vi.useRealTimers();});
 it('recovers personal note edits after reload without moving their memory owner',async()=>{
   await boot();
@@ -69,8 +70,9 @@ it('does not recover another profile or other-account drafts and warns about cha
   writeNoteEdit({accountId:'owner',profileId:'anotherone'},'agent-note',S.text,'SIBLING',null);
   await boot();expect(page()?.value).toBe(S.text);world.unmount();
   writeNoteEdit(scope,'agent-note',S.text,'Recovered local edit',null);S.text='Changed elsewhere';
-  await boot();expect(page()?.value).toBe('Recovered local edit');
-  expect(world.container.textContent).toContain('This inspiration changed elsewhere');
+  await boot();/* REPLACES the field holding only this device's words (2026-12-29): saving it wrote over the other's. */
+  expect(page()?.value).toBe('Recovered local edit\n\nChanged elsewhere');
+  expect(world.container.textContent).toContain('changed on another device');
   await act(async()=>page()!.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})));await settle();
   expect(vi.mocked(updateInspiration)).not.toHaveBeenCalled();
 });
@@ -85,4 +87,81 @@ it('refuses another tab’s overwrite and preserves newer words when an older sa
   clearNoteEdit(scope,'agent-note',first.revision);
   expect(readNoteEdit(scope,'agent-note')).toEqual(next);
   expect(()=>writeNoteEdit(scope,'agent-note','base','stale',first.revision)).toThrow();
+});
+
+/* WALKED WITH THINGS GOING WRONG (2026-12-29): an edit that could not go stood
+   on "couldn't save" until pressed, and the note could not be left at all; and
+   an edit made on two devices kept only the later one. */
+const { ApiError } = await import('../src/lib/api/http');
+const keep=()=>act(async()=>world.container.querySelector<HTMLButtonElement>('button.waka-dock-save')!.click());
+it('an edit that could not go says so once, goes again by itself, and lets the page be left',async()=>{
+  await boot();
+  vi.mocked(updateInspiration).mockRejectedValue(new ApiError({status:502,message:'x'}));
+  await edit('Written in a full hall.');await keep();await settle();
+  expect(world.container.textContent).toContain('It will send itself');
+  expect(readNoteEdit(scope,'agent-note')).toMatchObject({text:'Written in a full hall.',send:S.agent});
+  await act(async()=>page()!.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})));await settle();
+  expect(page(),'nobody is held on the page').toBeNull();
+  world.unmount();await boot();
+  expect(page()?.value).toBe('Written in a full hall.');
+});
+it('pressed again while it is still being sent, the page lets go and the words wait',async()=>{
+  await boot();vi.mocked(updateInspiration).mockReturnValue(new Promise(()=>undefined) as never);
+  await edit('Never answered.');await keep();await settle();
+  await act(async()=>page()!.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})));await settle();
+  expect(page()).toBeNull();expect(readNoteEdit(scope,'agent-note')).toMatchObject({text:'Never answered.',send:S.agent});
+});
+it('still on the page when the network is back, it is saved with nobody pressing',async()=>{
+  await boot();
+  vi.mocked(updateInspiration).mockRejectedValueOnce(new ApiError({status:0,message:'x'}));
+  await edit('Once more.');await keep();await settle();
+  await act(async()=>{window.dispatchEvent(new Event('online'));});await settle();
+  expect(S.text).toBe('Once more.');expect(world.container.textContent).not.toContain('It will send itself');
+  expect(readNoteEdit(scope,'agent-note')).toBeNull();
+});
+it('changed on another device meanwhile: nothing is overwritten and both stand in the field',async()=>{
+  await boot();
+  vi.mocked(updateInspiration).mockImplementationOnce(async()=>{S.text='From the other phone.';throw new ApiError({status:409,code:'changed_elsewhere',message:'x'});});
+  await edit('From this one.');await keep();await settle();
+  expect(vi.mocked(updateInspiration).mock.calls[0]![1]).toEqual({text:'From this one.',was:'Original saved text.'});
+  expect(page()?.value).toBe('From this one.\n\nFrom the other phone.');
+  expect(world.container.textContent).toContain('changed on another device');
+  await keep();await settle();
+  expect(vi.mocked(updateInspiration).mock.calls[1]![1]).toEqual({text:'From this one.\n\nFrom the other phone.',was:'From the other phone.'});
+});
+it('the shell sends what waits, over the words it began from, and never words nobody saved',async()=>{
+  const { flushNoteEdits, noteEditsWaiting, sendNoteEditLater } = await import('../src/lib/note-edit-drafts');
+  writeNoteEdit(scope,'typed-only','a','half a thought',null);
+  const row=writeNoteEdit(scope,'agent-note','base','final',null)!;sendNoteEditLater(scope,'agent-note',row.revision);
+  writeNoteEdit({accountId:'other',profileId:'x'},'theirs','a','b',null);
+  expect(noteEditsWaiting('owner')).toBe(1);
+  const sent=vi.fn(async()=>new Response('{"inspiration":{"id":"agent-note"}}',{status:200,headers:{'content-type':'application/json'}}));
+  vi.stubGlobal('fetch',sent);
+  try{await flushNoteEdits('owner',new AbortController().signal);}finally{vi.unstubAllGlobals();}
+  expect(sent).toHaveBeenCalledOnce();
+  expect(JSON.parse(String((sent.mock.calls[0] as unknown as [string,RequestInit])[1].body))).toEqual({text:'final',was:'base'});
+  expect(readNoteEdit(scope,'agent-note')).toBeNull();expect(readNoteEdit(scope,'typed-only')?.text).toBe('half a thought');
+});
+
+it('the note was deleted on another device: the words written in it become a note of their own, once, and the page lets go',async()=>{
+  const {weekOutboxWaiting}=await import('../src/lib/week-outbox');
+  await boot();
+  vi.mocked(updateInspiration).mockRejectedValue(new ApiError({status:404,message:'x'}));
+  await edit('Written in a note that is gone.');
+  const {revision}=readNoteEdit(scope,'agent-note')!;
+  await keep();await settle();
+  expect(page()).toBeNull();
+  expect(world.container.textContent).toContain('Your words become a new one.');
+  expect(weekOutboxWaiting(scope)).toBe(1);
+  const line=Object.values({...localStorage}).find(raw=>raw.includes(revision))!;
+  expect(line,'the line does not hold them under the edit’s own id').toContain('Written in a note that is gone.');
+  expect(readNoteEdit(scope,'agent-note')).toBeNull();
+});
+
+it('an edit too long to be one note says so, nothing is sent, and the page can be left with the words still here',async()=>{
+  await boot();const long='가'.repeat(8_193);await edit(long);
+  expect(world.container.textContent).toContain('Too long for one inspiration. Save it in two parts.');
+  await act(async()=>page()!.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})));await settle();
+  expect(page()).toBeNull();expect(vi.mocked(updateInspiration)).not.toHaveBeenCalled();
+  expect(readNoteEdit(scope,'agent-note')?.text).toBe(long);
 });

@@ -66,7 +66,9 @@ export async function cohortSeat(scope: ProfileStorageScope): Promise<CohortSeat
     writeProfileText(scope, "weekSeat", JSON.stringify(seat));
     return seat;
   } catch (error) {
-    if (error instanceof ApiError && error.status >= 400 && error.status < 500) { forgetSeat(scope); return null; }
+    /* "Later" (408, 429) is not an answer about the seat: a hall that asked at
+       once lost its week on the phones that were told to wait (2026-12-29). */
+    if (error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429) { forgetSeat(scope); return null; }
     return seatSeen(scope);
   }
 }

@@ -114,6 +114,23 @@ it('shares the rolling production limit of 50 creation starts across password an
  expect(verifyCalls).toBe(0);
 });
 
+it('a whole table that signs up in the same moment gets in, and the limit still holds (2026-12-29)',async()=>{
+ productionSignupWithoutChallenge();
+ vi.stubEnv('WAKA_SIGNUP_CREATE_HOUR','4');
+ /* Somebody else is being counted as they arrive: they wait for that. */
+ const held=await other.reserve();
+ try{
+  await held`SELECT pg_advisory_lock(hashtextextended('waka.signup-admission.v1',0))`;
+  const all=Promise.all(Array.from({length:6},()=>signup('')));
+  await new Promise(done=>setTimeout(done,300));
+  await held`SELECT pg_advisory_unlock(hashtextextended('waka.signup-admission.v1',0))`;
+  const answers=await all,codes=await Promise.all(answers.filter(r=>r.status!==201).map(async r=>(await r.json() as {code:string}).code));
+  expect(answers.filter(r=>r.status===201)).toHaveLength(4);
+  expect(codes).toEqual(['signup_capacity','signup_capacity']);
+ }finally{held.release();}
+ expect(await t.sql`SELECT id FROM accounts`).toHaveLength(4);
+});
+
 it('keeps creation capacity across a Turnstile rollback without charging server reservations as verifications',async()=>{
  productionSignupWithoutChallenge();
  vi.stubEnv('WAKA_SIGNUP_CREATE_HOUR','1');

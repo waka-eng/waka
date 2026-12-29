@@ -245,9 +245,12 @@ it('takes a dropped PDF as the note\'s file button takes it, and refuses what th
   const page = notepad()!.innerHTML;
   expect(page, 'the PDF is not on the page').toContain('paper.pdf');
   expect(page, 'the picture dropped with it is not on the page').toMatch(/<img/);
-  /* `worldAttachUnsupported`, on the refused tile, as the file button gives it */
-  expect(page, 'the refusal is not said').toContain('This kind of file can’t be added');
-  expect(page.split('This kind of file can’t be added').length - 1, 'the PDF was refused too').toBe(1);
+  /* REPLACES a count of the sentence in the page's markup, which was once, in
+     a `title`: it is read in the bar now (2026-12-29), and one tile is ringed. */
+  expect(notepad()!.querySelector('.waka-dock-state')?.textContent, 'the refusal is not said where a phone can read it').toBe('This kind of file can’t be added. Take it off to save.');
+  expect(notepad()!.querySelectorAll('.jar-tile--wrong'), 'the PDF was refused too').toHaveLength(1);
+  await act(async () => notepad()!.querySelector<HTMLElement>('.jar-tile--wrong .jar-tile-x')!.click()); await wait();
+  expect(notepad()!.querySelector('.waka-dock-state'), 'it is still said once the file is off').toBeNull();
 });
 
 it('opens the notepad with words or a link dragged in', async () => {

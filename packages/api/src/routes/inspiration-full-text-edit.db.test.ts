@@ -97,3 +97,19 @@ it("lets the account holder edit their agent's note when the write names the age
   const [stored]=await t.sql`SELECT text FROM inspirations WHERE id=${row.id}`;
   expect(stored.text).toBe('what the agent kept, corrected');
 });
+
+it('an edit made over words another device has changed writes nothing; the same edit twice is one edit (2026-12-29)',async()=>{
+  const f=await fixture(),other=await fixture();
+  const [row]=await t.sql`INSERT INTO inspirations(profile_id,text) VALUES (${f.profileId},'first') RETURNING id`;
+  const patch=(app:typeof f.app,body:unknown)=>app.request(`/api/inspirations/${row.id}`,{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+  expect((await patch(f.app,{text:'phone',was:'first'})).status).toBe(200);
+  expect((await patch(f.app,{text:'phone',was:'first'})).status,'its answer was lost').toBe(200);
+  const late=await patch(f.app,{text:'laptop',was:'first'});
+  expect(late.status).toBe(409);
+  const said=await late.text();expect(JSON.parse(said).code).toBe('changed_elsewhere');expect(said).not.toContain('phone');
+  expect((await t.sql`SELECT text FROM inspirations WHERE id=${row.id}`)[0]!.text).toBe('phone');
+  expect((await patch(f.app,{text:'older app'})).status,'an app that does not say is as before').toBe(200);
+  /* Another account learns nothing: absent, whatever words it guesses. */
+  expect((await patch(other.app,{text:'x',was:'older app'})).status).toBe(404);
+  expect((await patch(other.app,{text:'x',was:'wrong'})).status).toBe(404);
+});

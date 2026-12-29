@@ -20,7 +20,7 @@ export interface ConversationDraftAttachment{id:string;type:'image'|'file';name:
 export interface StoredConversationDraft{key:string;raw:string;value:ConversationDraft}
 const prefix=(scope:ProfileStorageScope,id:string)=>profileStorageKey(scope,`conversation:${id}:draft:`)!;
 const uuid=(value:unknown)=>typeof value==='string'&&/^[0-9a-f-]{36}$/i.test(value);
-function valid(row:ConversationDraft,maxRevision=200){return row&&(row.opening==null||isConversationOpening(row.opening))&&uuid(row.id)&&uuid(row.writer)&&Number.isFinite(row.updatedAt)&&typeof row.content==='string'&&row.content.length<=4000&&Number.isSafeInteger(row.revision)&&row.revision>=0&&row.revision<=maxRevision&&typeof row.pending==='boolean'&&(row.correctsMessageId===undefined||uuid(row.correctsMessageId))&&(row.conversationId===undefined||uuid(row.conversationId))&&(row.talkWith===undefined||row.talkWith==='agent'||row.talkWith==='both')&&(row.agentId===undefined||uuid(row.agentId))&&(row.attachments===undefined||Array.isArray(row.attachments)&&row.attachments.length<=6&&row.attachments.every(attached));}
+function valid(row:ConversationDraft,maxRevision=200){return row&&(row.opening==null||isConversationOpening(row.opening))&&uuid(row.id)&&uuid(row.writer)&&Number.isFinite(row.updatedAt)&&typeof row.content==='string'&&row.content.length<=40_000/* longer than one message holds: said, and kept (2026-12-29) */&&Number.isSafeInteger(row.revision)&&row.revision>=0&&row.revision<=maxRevision&&typeof row.pending==='boolean'&&(row.correctsMessageId===undefined||uuid(row.correctsMessageId))&&(row.conversationId===undefined||uuid(row.conversationId))&&(row.talkWith===undefined||row.talkWith==='agent'||row.talkWith==='both')&&(row.agentId===undefined||uuid(row.agentId))&&(row.attachments===undefined||Array.isArray(row.attachments)&&row.attachments.length<=6&&row.attachments.every(attached));}
 const attached=(item:ConversationDraftAttachment)=>Boolean(item)&&uuid(item.id)&&(item.type==='image'||item.type==='file')&&(item.name===null||typeof item.name==='string')&&(item.contentType===null||typeof item.contentType==='string')&&(item.size===null||Number.isSafeInteger(item.size));
 export function readConversationDrafts(scope:ProfileStorageScope,id:string){
   const start=prefix(scope,id);return Object.keys(localStorage).filter(key=>key.startsWith(start)).map(key=>{const raw=localStorage.getItem(key)!,value=JSON.parse(raw) as ConversationDraft;if(!valid(value,id.startsWith('thought:')?Number.MAX_SAFE_INTEGER:200)||key!==start+value.id)throw new Error('Unreadable conversation draft');return {key,raw,value};}).sort((a,b)=>b.value.updatedAt-a.value.updatedAt||a.key.localeCompare(b.key));
@@ -64,7 +64,20 @@ export function storeConversationDraft(scope:ProfileStorageScope,id:string,value
   localStorage.setItem(key,raw);if(localStorage.getItem(key)!==raw)throw new Error('Draft was not saved');return {key,raw,value};
 }
 export function clearConversationDraft(row:StoredConversationDraft){if(localStorage.getItem(row.key)===row.raw)localStorage.removeItem(row.key);}
-/** A deleted chat takes its unsent words with it. */
+/**
+ * ITS CHAT WAS DELETED ON ANOTHER DEVICE (2026-12-29): the words written into
+ * it go to a new chat, where they can be sent. They went with the chat, and a
+ * message already sent into it was refused at every press. What was staged for
+ * the old chat stays with it. True once they are written down.
+ */
+export function moveToNewChat(scope:ProfileStorageScope,id:string):boolean{
+  try{
+    for(const {value} of readConversationDrafts(scope,id))if(value.content.trim())
+      storeConversationDraft(scope,'new:general',{id:crypto.randomUUID(),writer:value.writer,updatedAt:value.updatedAt,content:value.content,revision:0,pending:false});
+    dropConversationDrafts(scope,id);return true;
+  }catch{return false;}
+}
+/** A chat they deleted here takes its unsent words with it. */
 export function dropConversationDrafts(scope:ProfileStorageScope,id:string){
   const start=prefix(scope,id);if(!start)return;for(const key of Object.keys(localStorage))if(key.startsWith(start))localStorage.removeItem(key);
 }

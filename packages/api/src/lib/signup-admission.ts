@@ -88,10 +88,19 @@ export function issueSignupNonce(c:Context,flow:SignupFlow){
  const proof={nonce:randomBytes(32).toString('base64url'),expires:Math.floor(Date.now()/1000)+TTL};writeCookie(c,config,'nonce',flow,proof);
  return {nonce:proof.nonce};
 }
+/** ONE AT A TIME, IN TURN (2026-12-29). The count is taken by one person at a
+ * time, and whoever arrived in the same moment was turned away at once: a hall
+ * that signs up together was told "later" with room to spare. They wait their
+ * turn, a second and a half at most, and only then is it busy. Nothing about
+ * how many may join changes. */
+async function takeTurn(tx:Tx){
+ await tx.execute(sql`SET LOCAL statement_timeout='2000ms'`);await tx.execute(sql`SET LOCAL lock_timeout='1500ms'`);
+ try{await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${LOCK},0))`);}
+ catch(error){const at=error as {code?:string;cause?:{code?:string}};if((at.code??at.cause?.code)==='55P03')throw new SignupAdmissionError('signup_busy',429,1);throw error;}
+ await tx.execute(sql`SET LOCAL lock_timeout='100ms'`);
+}
 async function fenced<T>(db:Db,body:(tx:Tx)=>Promise<T>){return db.transaction(async tx=>{
- await tx.execute(sql`SET LOCAL statement_timeout='2000ms'`);await tx.execute(sql`SET LOCAL lock_timeout='100ms'`);
- const [lock]=await tx.execute<{locked:boolean}>(sql`SELECT pg_try_advisory_xact_lock(hashtextextended(${LOCK},0)) AS locked`);
- if(!lock?.locked)throw new SignupAdmissionError('signup_busy',429,1);return body(tx);
+ await takeTurn(tx);return body(tx);
  },{isolationLevel:'read committed'});}
 /** Verification slots never count server reservations (equal digests). */
 async function capacity(tx:Tx,config:Ready,flow:SignupFlow,creation=false){
@@ -204,9 +213,7 @@ export function readOAuthSignupGrant(c:Context,flow:OAuthSignupFlow,state:string
 /** Global capacity lock precedes the admission row and new account/profile locks.
  * No HTTP; consume and identity INSERTs commit or roll back together. */
 export async function consumeSignupAdmission(tx:Tx,grant:SignupGrant|null,flow:SignupFlow){if(!grant)return;
- await tx.execute(sql`SET LOCAL statement_timeout='2000ms'`);
- await tx.execute(sql`SET LOCAL lock_timeout='100ms'`);
- const [lock]=await tx.execute<{locked:boolean}>(sql`SELECT pg_try_advisory_xact_lock(hashtextextended(${LOCK},0)) AS locked`);if(!lock?.locked)throw new SignupAdmissionError('signup_busy',429,1);
+ await takeTurn(tx);
  const proof=grant.kind==='server'
   ? sql`nonce_hash=token_hash`
   : sql`(${oauthFlow(flow)?'oauth':'direct'}<>'oauth' OR (oauth_state_hash=${grant.proof.oauth?digest(grant.proof.oauth.state):null} AND oauth_pkce_hash=${grant.proof.oauth?digest(grant.proof.oauth.pkce):null}))`;

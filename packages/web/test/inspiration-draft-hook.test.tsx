@@ -5,7 +5,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { Blob } from 'node:buffer';
-import { IDBFactory } from 'fake-indexeddb';
+import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useInspirationDraft } from '../src/lib/use-inspiration-draft';
 import { forkDraftAndClear } from '../src/lib/draft-problem';
@@ -262,4 +262,19 @@ it('writes nothing when a placement update changes nothing', async () => {
   expect(hook.draft.revision, 'a no-op bumped the revision').toBe(revision);
   await act(async () => { hook.updatePlacements(current => [...current]); });
   expect(hook.draft.revision).toBe(revision);
+});
+
+/* A full phone (2026-12-29): the words were sent without being written down. */
+it('what was sent though this phone could not write it down is let go of, with the older words it still held', async () => {
+  await act(async () => { hook.setText('First'); await hook.flush(); });
+  const put = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError'); });
+  await act(async () => { hook.setText('First, and more'); await hook.flush().catch(() => undefined); });
+  expect(hook.error).toBe('worldDraftKeepFailed');
+  const sent = { id: hook.draft.id, revision: hook.draft.revision };
+  put.mockRestore();
+  await act(async () => { expect(await hook.settle(sent, 'saved-one')).toBe(true); });
+  expect(hook.draft.text).toBe(''); expect(hook.error).toBe('');
+  expect(await loadInspirationDraft(scope), 'the older words would come back as a draft').toBeNull();
+  await act(async () => { hook.setText('The next one'); await hook.flush(); });
+  expect((await loadInspirationDraft(scope))?.text).toBe('The next one');
 });

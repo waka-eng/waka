@@ -138,6 +138,9 @@ export interface UpdateInspirationRequest {
   /** Opening a memory up, or closing it again. Editable in both directions. */
   visibility?: ApiInspirationVisibility;
   text?: string;
+  /** The words the edit began from: changed elsewhere since, the server
+      refuses with `changed_elsewhere` and writes nothing. */
+  was?: string;
   kind?: ApiInspirationKind;
 }
 

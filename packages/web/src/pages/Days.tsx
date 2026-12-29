@@ -23,6 +23,7 @@
  * reads as a missing square; a dim dot reads as a quiet day, which is what it
  * was.
  */
+import { useAgainByItself } from "../lib/again-by-itself";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -135,8 +136,8 @@ export function Days(): JSX.Element {
     };
   }, []);
 
-  const load = useCallback(async () => {
-    setPhase("loading");
+  const load = useCallback(async (quiet = false) => {
+    if (!quiet) setPhase("loading");
     try {
       const tz = readerTimeZone();
       const kept = await listKeptDays({ days: WINDOW_DAYS, tz });
@@ -153,6 +154,7 @@ export function Days(): JSX.Element {
   useEffect(() => {
     void load();
   }, [load]);
+  useAgainByItself(phase === "failed", () => load(true));
 
   /* The clock is read once per load, not per render: a grid that rebuilt on
      every paint would shift at midnight under a reader's hands. */

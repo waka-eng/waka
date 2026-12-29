@@ -23,6 +23,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrincipleQuestion } from '../src/components/PrincipleQuestion';
 import { answerFeedbackNovelty, createFeedback, disputePrinciple, updatePrinciple, type ApiFeedback, type ApiPrinciple } from '../src/lib/api';
+import { ApiError } from '../src/lib/api/http';
 import { heldPrinciples, principleQuestion, principleVisitDone, principleVisitOpened } from '../src/lib/principle-question';
 
 vi.mock('../src/lib/api', async original => ({ ...await original<typeof import('../src/lib/api')>(),
@@ -58,6 +59,39 @@ describe.each(['bubble'] as const)('the question as a %s', variant => {
   it('Yes is the one obvious action: the other two are marked quiet', async () => {
     await mount(variant);
     expect([...host.querySelectorAll('button')].map(button => /--quiet/.test(button.className))).toEqual([false, true, true]);
+  });
+
+  it('an answer the network ate says so and goes by itself; one that landed is not called a failure because the list could not be read', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(createFeedback).mockRejectedValueOnce(new ApiError({ status: 0, message: 'none' }));
+      answered.mockRejectedValueOnce(new Error('list'));
+      await mount(variant); await press('yes');
+      expect(host.querySelector('[role="alert"]')?.textContent).toBe('Not sent yet. It will send itself.');
+      await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+      expect(createFeedback).toHaveBeenCalledTimes(2); expect(heard).toHaveBeenCalledTimes(1);
+      expect(host.querySelector('[role="alert"]')).toBeNull();
+      await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+      expect(createFeedback).toHaveBeenCalledTimes(2);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('an answer that waits is dropped when they go on to write their own, and their words changed elsewhere are said to be', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(createFeedback).mockRejectedValueOnce(new ApiError({ status: 503, message: 'busy' }));
+      await mount(variant); await press('yes'); await press('not-quite');
+      await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+      expect(createFeedback, 'an answer they had left was sent').toHaveBeenCalledTimes(1);
+      vi.mocked(updatePrinciple).mockRejectedValueOnce(new ApiError({ status: 409, code: 'principle_revision_conflict', message: 'changed' }));
+      const field = host.querySelector('textarea')!;
+      await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, 'In my words'); field.dispatchEvent(new Event('input', { bubbles: true })); });
+      await press('save');
+      expect(host.textContent).toContain('It was changed on another device first.');
+      expect(host.querySelector('textarea')!.value).toBe('In my words'); expect(answered).toHaveBeenCalledTimes(1);
+      vi.mocked(updatePrinciple).mockRejectedValueOnce(new ApiError({ status: 400, message: 'statement is too long' }));
+      await press('save'); expect(host.querySelector('[role="alert"]')?.textContent).toBe('Too long for a principle. Make it shorter.');
+    } finally { vi.useRealTimers(); }
   });
 
   it('Yes says it is theirs', async () => {
@@ -121,7 +155,7 @@ describe.each(['bubble'] as const)('the question as a %s', variant => {
   it('an answer that did not save says so and stays a question', async () => {
     vi.mocked(createFeedback).mockRejectedValueOnce(new Error('offline'));
     await mount(variant); await press('yes');
-    expect(host.querySelector('[role="alert"]')?.textContent).toBe('Couldn’t save your answer.');
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe('Not sent yet. It will send itself.' /* REPLACES 'Couldn’t save your answer.': it goes by itself (2026-12-29) */);
     expect(answered).not.toHaveBeenCalled();
     expect(principleQuestion([row('a', 1)], 'p1')?.id, 'a failed answer ended the visit').toBe('a');
   });
@@ -205,7 +239,7 @@ describe('after a yes: I knew this / I hadn\'t seen this', () => {
   it('a second answer that did not save says so and can be pressed again', async () => {
     vi.mocked(answerFeedbackNovelty).mockRejectedValueOnce(new Error('offline'));
     await saidYes(); await press('new');
-    expect(host.querySelector('[role="alert"]')?.textContent).toBe('Couldn’t save your answer.');
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe('Not sent yet. It will send itself.' /* REPLACES 'Couldn’t save your answer.': it goes by itself (2026-12-29) */);
     await press('new');
     expect(answerFeedbackNovelty).toHaveBeenCalledTimes(2);
     expect(principleQuestion([], 'p1')).toBeNull();

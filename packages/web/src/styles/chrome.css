@@ -1632,6 +1632,9 @@ button.jar-tile-face,
   overflow: hidden;
 }
 
+/* A picture that cannot be drawn shows its name, and the × stood on it. */
+.jar-inspiration-composer .jar-tile-face.jar-tile-name { padding-inline-end: var(--sp-44); }
+
 /* THE × AND THE RETRY RIDE ON THE TILE, not in a column beside it. Both are
    40px targets with a small glyph: the shape has to be pressable on a phone
    and must not look like a button sitting on a photo. */

@@ -28,13 +28,17 @@ import { t } from '../src/lib/locales';
 const scope = { accountId: '11111111-1111-4111-8111-111111111111', profileId: '22222222-2222-4222-8222-222222222222' };
 const id = '33333333-3333-4333-8333-333333333333';
 const say = (key: Parameters<typeof t>[1]) => t('ko-KR', key);
-let root: Root, host: HTMLDivElement, stored: ApiConversation, way: 'ok' | 'offline' | 'lost' | 'broken' | 'refuses', online: boolean, shown: DocumentVisibilityState;
+let root: Root, host: HTMLDivElement, stored: ApiConversation, way: 'ok' | 'offline' | 'lost' | 'broken' | 'refuses' | 'crowded' | 'full', online: boolean, shown: DocumentVisibilityState;
 const written: string[] = [];
 
-const answer = (made: { id: string; content: string }) => {
+let moved: true | null = null;
+const answer = (made: { id: string; content: string; revision?: number }) => {
   if (way === 'offline') throw new ApiError({ status: 0, message: 'network unreachable' });
   if (way === 'broken') throw new ApiError({ status: 500, message: 'HTTP 500' });
+  if (way === 'crowded') throw new ApiError({ status: 429, code: 'chat_rate_limited', message: 'Too many chat requests.' });
+  if (way === 'full') throw new ApiError({ status: 429, code: 'conversation_full', message: 'This conversation is full.' });
   if (way === 'refuses') throw new ApiError({ status: 409, message: 'New messages arrived.' });
+  if (moved !== null && !stored.messages.some(message => message.id === made.id) && made.revision !== stored.revision) throw new ApiError({ status: 409, code: 'conversation_moved', message: 'New messages arrived.' });
   if (!stored.messages.some(message => message.id === made.id)) {
     written.push(made.id);
     stored = { ...stored, revision: stored.revision + 1, messages: [...stored.messages, { id: made.id, content: made.content, role: 'user', profileId: scope.profileId, conversationId: stored.id, position: stored.revision + 1, createdAt: '2026-12-28T01:00:00Z' }] };
@@ -45,7 +49,7 @@ const answer = (made: { id: string; content: string }) => {
 beforeEach(() => {
   vi.resetAllMocks(); vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); localStorage.clear(); sessionStorage.clear(); written.length = 0;
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  way = 'ok'; online = true; shown = 'visible';
+  moved = null; way = 'ok'; online = true; shown = 'visible';
   vi.spyOn(navigator, 'onLine', 'get').mockImplementation(() => online);
   vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => shown);
   stored = { id, profileId: scope.profileId, revision: 0, createdAt: '2026-12-28T00:00:00Z', updatedAt: '2026-12-28T00:00:00Z', messages: [] };
@@ -168,6 +172,44 @@ it('offline with a reply watched as well: still one line and one press', async (
   expect(again()).toHaveLength(1);
 });
 it('says where a long paste was cut, and only there', async () => {
-  await mount(); await write('가'.repeat(3_999)); expect(host.textContent).not.toContain(say('worldConversationFits'));
-  await write('가'.repeat(4_000)); expect(host.textContent).toContain(say('worldConversationFits'));
+  await mount(); /* REPLACES the line at the limit: the rest of a paste had been cut away by then (2026-12-29). */
+  await write('가'.repeat(4_000)); expect(host.textContent).not.toContain(say('worldConversationTooLong'));
+  await write('가'.repeat(4_001)); expect(host.textContent).toContain(say('worldConversationTooLong'));
+});
+
+it('too many at once: it says it goes again, and it does, with no press', async () => {
+  await mount(); way = 'crowded';
+  await write('다들 한꺼번에 쓰는 중'); await send(); await tick(1_600);
+  expect(line()).toBe(say('worldConversationSendsAgain'));
+  way = 'ok'; await tick(12_000);
+  expect(host.querySelector('.chat-sending'), 'it waited for a press').toBeNull();
+  expect(written).toHaveLength(1);
+});
+
+it('a chat that is full is not asked again and again', async () => {
+  await mount(); way = 'full';
+  await write('한 줄 더'); await send(); await tick(400_000);
+  expect(vi.mocked(saveConversationMessage).mock.calls).toHaveLength(1);
+});
+
+it('the same chat went on on another device: it is read, and the message goes into it, once (2026-12-29)', async () => {
+  await mount(); moved = true;
+  stored = { ...stored, revision: 2, messages: [{ id: 'other-1', content: '다른 폰에서', role: 'user' as const }, { id: 'other-2', content: '네', role: 'assistant' as const }].map((message, n) => ({ ...message, profileId: scope.profileId, conversationId: id, position: n + 1, createdAt: '2026-12-28T00:00:00Z' })) };
+  await write('이 폰에서'); await send(); await tick(0);
+  expect(written).toHaveLength(1); expect(new Set(sentIds()).size).toBe(1);
+  expect(vi.mocked(saveConversationMessage).mock.calls.map(call => call[2].revision)).toEqual([0, 2]);
+  expect(host.querySelector('.chat-sending')).toBeNull();
+  expect(host.textContent).toContain('다른 폰에서');
+});
+it('another device’s reply is still being written: the message waits its turn, says it has not gone, and goes when that is done (2026-12-29)', async () => {
+  let phase: 'running' | 'ready' = 'running';
+  stored = { ...stored, generationEnabled: true };
+  vi.mocked(fetchConversationReply).mockImplementation(async () => ({ profileId: scope.profileId, conversationId: id, revision: stored.revision, phase: stored.revision ? phase : 'idle', messageId: stored.revision ? 'other-1' : null, requestId: stored.revision ? 'r-1' : null, canRetry: false, failureCode: null }) as never);
+  await mount(); moved = true;
+  stored = { ...stored, revision: 1, messages: [{ id: 'other-1', content: '다른 폰에서', role: 'user' as const, profileId: scope.profileId, conversationId: stored.id, position: 1, createdAt: '2026-12-29T00:00:00Z' }] as never };
+  await write('이 폰에서'); await send(); await tick(3_000);
+  expect(line()).toBe(say('worldSendsItself')); expect(written).toHaveLength(0);
+  phase = 'ready'; stored = { ...stored, revision: 2, messages: [...stored.messages, { ...stored.messages[0]!, id: 'other-2', content: '네', role: 'assistant' as const, position: 2 }] };
+  await tick(90_000);
+  expect(written).toHaveLength(1); expect(host.querySelector('.chat-sending')).toBeNull();
 });

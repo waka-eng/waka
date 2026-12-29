@@ -140,10 +140,11 @@ export function clearUnsentDrafts(scope: ProfileStorageScope | null): Promise<vo
     try { clearPrefix(scope, prefix); } catch { /* best effort */ }
   }
 
-  // Saved-note edits can belong to any agent this account administers.
+  // Saved-note edits can belong to any agent this account administers. One
+  // they saved and that waits to be sent was submitted, as a waiting save was.
   try {
     const accountPrefix = `waka.profile:${encodeURIComponent(scope.accountId)}:`;
-    for (const key of Object.keys(localStorage)) if (key.startsWith(accountPrefix) && key.slice(accountPrefix.length).includes(':noteEdit:')) localStorage.removeItem(key);
+    for (const key of Object.keys(localStorage)) if (key.startsWith(accountPrefix) && key.slice(accountPrefix.length).includes(':noteEdit:') && !JSON.parse(localStorage.getItem(key) ?? 'null')?.send) localStorage.removeItem(key);
   } catch { /* logout still completes if device storage is unavailable */ }
 
   /* Everything above has already happened by the time this promise exists. */

@@ -1,4 +1,5 @@
 import {openingJournalNow,type OpeningSelection} from '../lib/conversation-opening';
+import { mayGoYet, useAgainByItself, usePressGoes } from "../lib/again-by-itself";
 import {askAhead} from '../lib/opening-ahead';
 import { sameWords } from '../lib/same-words';
 import {chatOnSubject} from '../lib/chat-subjects';
@@ -144,7 +145,7 @@ import { BreathWords } from '../components/BreathWords';
 import { toolName } from '../lib/tool-name';
 import { ReviewEvidence } from '../components/ReviewEvidence';
 import type { ApiSignalReviewEvidence } from '../lib/api/signals';
-import { loadInspirationDraft, type InspirationDraftMedia } from '../lib/inspiration-draft-store';
+import { loadInspirationDraft, settleInspirationMediaDraft, type InspirationDraftMedia } from '../lib/inspiration-draft-store';
 import { answerSaveReaction, correctSaveReaction, fetchUnsaidReaction, markLinkOpened, markReactionSaid, type CloseSave } from '../lib/api';
 import { IntroductionBubble, IntroductionChat, IntroductionPreview, IntroductionScene, introOnHome } from '../components/IntroductionVisit';
 import { HOME_FIRST_PAGE } from '../lib/home-ahead';
@@ -252,7 +253,7 @@ import {
   monthTag,
   monthName,
 } from "../lib/words";
-import { formatMessage, normalizeSupportedLocale, t } from "../lib/locales";
+import { isMessageKey, formatMessage, normalizeSupportedLocale, t } from "../lib/locales";
 import type { MessageKey } from "../lib/locales";
 
 import {
@@ -685,6 +686,10 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   } : null, [storageScope, memoryProfileId]);
   const memoryScopeRef = useRef(memoryScope); memoryScopeRef.current = memoryScope;
   const composerDraft = useInspirationDraft(memoryScope);
+  /* THE PAGE THEY SAVED FROM IS NOT OPENED AGAIN, EMPTY (2026-12-29). Signed
+     out as Save was pressed, the save waits and goes by itself; signing back
+     in returned them to its page with nothing on it, which reads as lost. */
+  const savedAsItEnded = useRef(Boolean(memoryScope && viewNavigation.view?.compose && weekOutboxWaiting(memoryScope)));
   const [preparingInspiration, setPreparingInspiration] = useState(false);
   const [uploadingMediaId, setUploadingMediaId] = useState<string | null>(null);
   const [checkingFiles, setCheckingFiles] = useState(false);
@@ -929,6 +934,14 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const [pPutting, setPPutting] = useState<string | null>(null);
   const openLineId = viewNavigation.view?.open === 'line' ? viewNavigation.view.line : null;
   useEffect(() => { setPDraft(null); setPGoing(null); setPPutting(null); setPLeaving(false); }, [memoryProfileId, pick, openLineId]);
+  /* WORDS LEFT UNSAVED IN ONE ARE IN ITS FIELD WHEN IT OPENS (2026-12-29).
+     Signed out while writing, "what you were writing is still here" led back
+     to the old sentence, with the words behind the page's menu. */
+  const pickRow = pick ? principleRows.find((row) => row.id === pick) : undefined, pickRead = Boolean(pickRow);
+  useEffect(() => {
+    const left = pickRow && !standingAsAgent ? readTyped(storageScope, `principle:${pickRow.id}`) : null;
+    if (pickRow && left?.text.trim() && left.text.trim() !== pickRow.statement) setPDraft({ id: pickRow.id, text: left.text, over: left.over ?? "" });
+  }, [memoryProfileId, pick, pickRead]); // eslint-disable-line react-hooks/exhaustive-deps
   /**
    * WHAT A PRINCIPLE GREW FROM — the one edge the world could not draw.
    *
@@ -3089,6 +3102,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     nameBusy: settingsWrites.nameBusy,
     localeBusy: settingsWrites.localeBusy,
     failed: settingsWrites.failed,
+    said: settingsWrites.said,
     onName: settingsWrites.onName,
     onLocale: settingsWrites.onLocale,
     activeProfileId: memoryScope?.profileId,
@@ -3643,6 +3657,14 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
       retryReadingLoadRef.current = () => {};
     };
   }, []);
+  /* HOME COMES BACK BY ITSELF (2026-12-29). With the network gone for a
+     moment as it opened, it stood on "Try again" with the network back. The
+     failure stays up, unmoved, until there is a home to show. */
+  useAgainByItself(phase === "failed" || (phase === "ready" && !offline && (fieldFailed || readingLoadPhase === "failed")), () => {
+    if (phase === "failed" || fieldFailed) retryFieldRef.current?.();
+    if (phase === "failed") void readSkyRef.current().catch(() => undefined);
+    if (readingLoadPhase !== "ready") retryReadingLoadRef.current();
+  });
 
   /**
    * THE WORLD RE-READS ITSELF WHEN YOU COME BACK TO IT.
@@ -5853,6 +5875,13 @@ const RETRY_READ_LIMIT_MS = 20_000;
 
   // The immutable, owned intent is durable before anything is sent. A newer
   // draft can be written meanwhile, but cannot replace an unresolved save.
+  /* A PHONE THAT CANNOT KEEP THE DRAFT CAN STILL SEND IT (2026-12-29): full, or
+     refusing storage, it could save nothing while the server was right there.
+     Only a draft changed in another tab stops the press: that one asks. */
+  const keepDraft = async () => {
+    try { await composerDraft.flush(); }
+    catch (reason) { if (draftProblem(reason) === 'worldDraftChangedElsewhere') throw reason; }
+  };
   const uploadDraftFiles = async (media: InspirationDraftMedia[], controller: AbortController, current: () => void, submitted?: { id: string; revision: number }) => {
     if (!memoryScope) throw new DraftProblem('worldComposerUploadFailed');
     return uploadInspirationMedia({ media, profileId: memoryScope.profileId, signal: controller.signal,
@@ -5864,7 +5893,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         // Receipt storage is part of this submission. A human edit breaks
         // this revision chain and must survive the older save's settlement.
         if (submitted?.id === before.id && submitted.revision === before.revision) submitted.revision = composerDraft.current.current.revision;
-        await composerDraft.flush(); current();
+        await keepDraft(); current();
       },
     });
   };
@@ -5875,7 +5904,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     preparingInspirationRef.current = true; setPreparingInspiration(true); setMouthNote('');
     const epoch = ++composerEpoch.current, controller = new AbortController(); uploadController.current = controller;
     const current = () => { if (controller.signal.aborted || composerEpoch.current !== epoch) throw new Error('Save owner changed'); };
-    try { await composerDraft.flush(); current(); await uploadDraftFiles([item], controller, current); }
+    try { await keepDraft(); current(); await uploadDraftFiles([item], controller, current); }
     /* Said through the same catalogue as a keep: a draft that changed in
        another tab is that conflict (and offers a separate draft), not "the
        upload failed". */
@@ -6246,6 +6275,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
      gesture it stands ready in the note's bar instead, as it does after a
      wind back (`sayIntoNewNote`). */
   const handedRef = useRef({ screenshotIntoNewNote, sayIntoNewNote, startNewInspiration });
+  useEffect(() => {
+    if (!savedAsItEnded.current || phase !== 'ready' || !composerDraft.ready) return;
+    savedAsItEnded.current = false;
+    if (!composerHasWords) viewNavigationRef.current.closeComposer();
+  }, [phase, composerDraft.ready, composerHasWords]);
   handedRef.current = { screenshotIntoNewNote, sayIntoNewNote, startNewInspiration };
   useEffect(() => {
     if (phase !== 'ready' || !composerDraft.ready) return;
@@ -6303,6 +6337,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     undecidedRecording: Boolean(composerDraft.draft.recordingCandidate),
     invalidFiles: inputMedia.filter(item => item.validationError).length,
     files: inputMedia.length,
+    letters: draft.trim().length,
   };
   const keepReadinessRef = useRef(keepReadiness); keepReadinessRef.current = keepReadiness;
   const whyNotKeeping = whyNotKept(keepReadiness);
@@ -6317,6 +6352,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
       a person needs it: what went wrong first, then what is happening. The
       recorder's clock is not here — it is a control you press to stop, and
       it already stands in the bar as one. */
+  const wrongKey = inputMedia.find(item => item.validationError)?.validationError ?? '';
+  const wrongFile = isMessageKey(wrongKey) ? say(wrongKey) : wrongKey;
   const composerState = mouthNote
     /* The line that said Chrome sends speech to its own service stood here,
        first after `mouthNote`; it went at the founder's word (2026-11-10). */
@@ -6330,7 +6367,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
     || (recording.phase === 'idle' && recording.notice ? say(recording.notice) : '')
     /* A DEAD SAVE SAYS WHY: too many files is no one file's fault, so no tile
        marks it, and Save's `title` is not on a phone (2026-12-28). */
-    || (whyNotKeeping === 'worldComposerTooManyFiles' ? say(whyNotKeeping) : '')
+    || (whyNotKeeping === 'worldComposerTooManyFiles' || whyNotKeeping === 'worldComposerTooLong' ? say(whyNotKeeping) : '')
+    /* AND A FILE THAT CANNOT GO (2026-12-29): an empty or unreadable one was
+       ringed, Save went dim, and why was in a `title` no thumb can open. */
+    || (whyNotKeeping === 'worldComposerFixFiles' ? `${wrongFile} ${say(whyNotKeeping)}`.trim() : '')
     /* "Unsaved changes" WENT (2026-11-08). It sat between the tools and
        Save in the note bar, crowding the row on a 375px phone, and said what
        Save's own brightness already says (Law 4): full ink means there is
@@ -6347,7 +6387,17 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const pressedAt = useRef(0);
   const leaveForTheLine = async (pressed: { id: string; revision: number } | undefined, text: string, keys: string[]) => {
     if (!memoryScope) return;
+    /* THE PAGE WENT WHILE THIS WAS BEING HANDED OVER (2026-12-29): the session
+       ended with the press. Its words are in the line now, so what the phone
+       still holds of them goes too, or coming back shows them unsaved and a
+       second press saves them twice. Only this very revision, never newer words. */
+    const letGo = async () => {
+      const gone = !pressed || await settleInspirationMediaDraft(memoryScope, pressed.id, pressed.revision, 'waiting').catch(() => true);
+      if (gone) settleInspirationDraft(profileStorageKey(memoryScope, 'draft'), text, text);
+    };
+    if (!readingMountedRef.current) return letGo();
     const { remaining, preserveNewer } = await settleSubmittedInspiration({ accountId: memoryScope.accountId, profileId: memoryScope.profileId, draft: pressed, text, keys }, 'waiting', () => {});
+    if (!readingMountedRef.current) return letGo();
     setMouthNote(''); setChatPasted(false); setCharSay('');
     if (remaining || preserveNewer || composerDraft.current.current.media.length) return;
     /* The press is answered, and with the truth: not "Saved" yet. */
@@ -6384,7 +6434,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
          place, said above the bar, and stops nothing. */
       const live = composerDraft.current.current.text.trim();
       if (mouthOpen && (!live || live === intent.input.text.trim())) {
-        const why = intent.validationMessage || say('worldSaveRejected');
+        const why = say('worldSaveRejected');
         inspirationSave.editRejected(); setMouthNote(why);
       } else void goOnWaitingRef.current(intent, true);
       return;
@@ -6434,6 +6484,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       undecidedRecording: Boolean(composerDraft.current.current.recordingCandidate),
       invalidFiles: initialMedia.filter(item => item.validationError).length,
       files: media.length,
+      letters: text.length,
     });
     if (blocked) { setMouthNote(say(blocked)); return; }
     if (!text && !initialMedia.length) return;
@@ -6454,7 +6505,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     let late = false;
     const patience = window.setTimeout(() => { late = true; controller.abort(); }, DIRECT_SAVE_MS);
     try {
-      const flushing = composerDraft.flush();
+      const flushing = keepDraft();
       // Words and files are the snapshot taken by the press. Only our own
       // upload receipts advance its revision; human edits belong to the next draft.
       const pressedDraft = composerDraft.current.current;
@@ -6474,7 +6525,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
         if (composerEpoch.current !== epoch) return;
         await leaveForTheLine(submittedReference, text, files.flatMap(item => item.uploaded ? [item.uploaded.key] : []));
       };
-      if (late || (memoryScope && (navigator.onLine === false || weekOutboxWaiting(memoryScope)))) { await wait(); return; }
+      if (late || (memoryScope && (navigator.onLine === false || weekOutboxWaiting(memoryScope)))) {
+        try { await wait(); return; }
+        catch (reason) { if (late) throw reason; /* this phone cannot hold the line: it is sent, and sent again, from this page */ }
+      }
       let submittedMedia = initialMedia;
       if (initialMedia.some(item => item.blob && !item.uploaded)) {
         try { submittedMedia = await uploadDraftFiles(initialMedia, controller, current, submittedReference); }
@@ -6485,7 +6539,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       }
       const input = inspirationBody(text, submittedMedia, arrivedVia);
       if ((input.attachments?.length ?? 0) > KEEP_FILE_LIMIT) throw new DraftProblem('worldComposerTooManyFiles');
-      await composerDraft.flush();
+      await keepDraft();
       if (late) { await wait(); return; }
       current();
       /* The door, counted weekly and never shown: a note that began as a share. */
@@ -7648,56 +7702,76 @@ const RETRY_READ_LIMIT_MS = 20_000;
    * ever had to support. The route still answers on the server; nothing in
    * the product calls it, and retiring the endpoint is its own decision.
    */
+  /* AN ACT THE NETWORK ATE GOES BY ITSELF, AND ONE THAT LANDED HAS LANDED
+     (2026-12-29). The list read after each act was part of it, so a save that
+     arrived was called a failure when only that read had failed, and pressing
+     again was refused for having arrived. The read goes again on its own. */
+  const [principlesStale, setPrinciplesStale] = useState(false);
+  const rereadPrinciples = useCallback(() => reloadPrinciples().then(() => setPrinciplesStale(false), () => setPrinciplesStale(true)), [reloadPrinciples]);
+  useAgainByItself(principlesStale, rereadPrinciples);
+  const principleGoes = usePressGoes(), principleWaits = useRef(false);
+  /* SAID WHERE IT WAS PRESSED. A principle's page has no creature on it, so
+     what went wrong with an act there was said in a bubble nobody could see. */
+  const [pSays, setPSays] = useState<{ id: string; words: string } | null>(null);
+  const actOnPrinciple = useCallback((id: string, work: () => Promise<unknown>, refused: string, wrote = false) => {
+    setPBusy(true); setPSays(null);
+    void principleGoes.go(async () => {
+      try { await work(); }
+      catch (err) {
+        const moved = (err as { status?: number })?.status === 409;
+        if (moved) void rereadPrinciples();
+        principleWaits.current = mayGoYet(err);
+        const words = mayGoYet(err) ? say('worldSendsItself') : moved ? say('worldPrincipleChangedElsewhere') : wrote && (err as { status?: number })?.status === 400 ? say('worldPrincipleTooLong') : whyFailed(err, refused);
+        setPSays({ id, words }); setCharSay(words);
+        throw err;
+      }
+      setPSays(null);
+      if (principleWaits.current) { principleWaits.current = false; setCharSay(''); }
+      await rereadPrinciples();
+    }).finally(() => setPBusy(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rereadPrinciples, whyFailed]);
+
   const savePrinciple = useCallback(() => {
     const draft = pDraft;
     if (!draft || pBusy) return;
     const text = draft.text.trim();
     if (text === "") return;
-    setPBusy(true);
     const before = principles.find(row => row.id === draft.id);
     const over = draft.over.trim();
     /* Sent when they typed one, and as null when they emptied their own. */
     const theirs = over ? { chosenOver: over } : before?.chosenOverByOwner ? { chosenOver: null } : {};
-    void updatePrinciple(draft.id, text, memoryScope ? { profile: memoryScope.profileId, expectedStatementRevision: before?.statementRevision, ...theirs }
-      : 'chosenOver' in theirs ? theirs : undefined)
-      .then(() => { keepTyped(storageScope, `principle:${draft.id}`, null); return reloadPrinciples(); })
-      .then(() => {
-        setPDraft(null);
-      })
-      .catch((err) => setCharSay(whyFailed(err, say("worldNotSaved"))))
-      .finally(() => setPBusy(false));
-  }, [pDraft, pBusy, reloadPrinciples, whyFailed, memoryScope, principles, storageScope]);
+    actOnPrinciple(draft.id, async () => {
+      const now = await updatePrinciple(draft.id, text, memoryScope ? { profile: memoryScope.profileId, expectedStatementRevision: before?.statementRevision, ...theirs }
+        : 'chosenOver' in theirs ? theirs : undefined);
+      keepTyped(storageScope, `principle:${draft.id}`, null); setPDraft(null);
+      /* Their words stand at once, even where the list cannot be read yet. */
+      if (now?.id === draft.id) setPrincipleMemory(memory => ({ ...memory, rows: memory.rows.map(row => row.id === now.id ? { ...row, statement: now.statement, statementRevision: now.statementRevision, locked: now.locked } : row) }));
+    }, say("worldNotSaved"), true);
+  }, [pDraft, pBusy, actOnPrinciple, memoryScope, principles, storageScope]);
 
   const disputeThisPrinciple = useCallback(
     (id: string, disputeId?: string, targetRevision?: string) => {
       if (pBusy) return;
-      setPBusy(true);
-      (disputeId ? undoPrincipleDispute(id, disputeId, memoryScopeRef.current?.profileId) : disputePrinciple(id, targetRevision, memoryScopeRef.current?.profileId))
-        .then(() => reloadPrinciples())
-        .catch((err) => {
-          if ((err as { code?: string })?.code === 'feedback_target_changed') void reloadPrinciples();
-          setCharSay(whyFailed(err, say("worldDisputeNotRecorded")));
-        })
-        .finally(() => setPBusy(false));
+      actOnPrinciple(id, () => disputeId ? undoPrincipleDispute(id, disputeId, memoryScopeRef.current?.profileId) : disputePrinciple(id, targetRevision, memoryScopeRef.current?.profileId),
+        say("worldDisputeNotRecorded"));
     },
-    [pBusy, reloadPrinciples, whyFailed],
+    [pBusy, actOnPrinciple],
   );
 
   const removePrinciple = useCallback(
     (id: string) => {
       if (pBusy) return;
-      setPBusy(true);
-      deletePrinciple(id, memoryScopeRef.current?.profileId)
-        .then(() => reloadPrinciples())
-        .then(() => {
-          setPGoing(null);
-          const nav = viewNavigationRef.current;
-          nav.write({ ...EMPTY_VIEW, wallId: nav.view?.wallId ?? null, open: 'principles' }, { replace: true });
-        })
-        .catch((err) => setCharSay(whyFailed(err, say("worldPrincipleStillHere"))))
-        .finally(() => setPBusy(false));
+      actOnPrinciple(id, async () => {
+        /* Gone already, by a try whose answer was lost: it is what they asked for. */
+        await deletePrinciple(id, memoryScopeRef.current?.profileId).catch((err: unknown) => { if ((err as { status?: number })?.status !== 404) throw err; });
+        setPrincipleMemory(memory => ({ ...memory, rows: memory.rows.filter(row => row.id !== id) }));
+        setPGoing(null);
+        const nav = viewNavigationRef.current;
+        if (nav.view?.principleId === id) nav.write({ ...EMPTY_VIEW, wallId: nav.view?.wallId ?? null, open: 'principles' }, { replace: true });
+      }, say("worldPrincipleStillHere"));
     },
-    [pBusy, reloadPrinciples, whyFailed],
+    [pBusy, actOnPrinciple],
   );
 
   /* MOVED PAST THE CARD BESIDE IT, NOT DRAGGED. Rank IS the ordering — "states render,
@@ -7711,14 +7785,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
       const at = order.indexOf(id), to = order.indexOf(past);
       if (at < 0 || to < 0) return;
       order.splice(to, 0, ...order.splice(at, 1));
-      setPBusy(true);
-      reorderPrinciples(order, memoryScopeRef.current?.profileId)
+      actOnPrinciple(id, () => reorderPrinciples(order, memoryScopeRef.current?.profileId)
         /* The order's answer is the plain list: what a page leads on with is the person's own read's, and stays. */
-        .then(rows => acceptPrinciples(rows.map(row => { const was = principles.find(one => one.id === row.id && one.statement === row.statement); return { ...row, asks: was?.asks, chatId: was?.chatId }; })))
-        .catch((err) => setCharSay(whyFailed(err, say("worldOrderNotSaved"))))
-        .finally(() => setPBusy(false));
+        .then(rows => acceptPrinciples(rows.map(row => { const was = principles.find(one => one.id === row.id && one.statement === row.statement); return { ...row, asks: was?.asks, chatId: was?.chatId }; }))), say("worldOrderNotSaved"));
     },
-    [pBusy, principles, whyFailed, acceptPrinciples],
+    [pBusy, principles, actOnPrinciple, acceptPrinciples],
   );
 
   /* ═══ THE AGENT-KEY EFFECTS AND VERBS ARE GONE — THEY COULD NOT FIRE ══
@@ -8842,14 +8913,15 @@ const RETRY_READ_LIMIT_MS = 20_000;
      a card used to leave the page for a second list of the same sentences
      on another ground (docs/six-laws.md). `above` and `below` are the cards
      beside it on the page, which is what the arrows move it past. */
-  const dropPDraft = () => { if (pDraft) keepTyped(storageScope, `principle:${pDraft.id}`, null); setPDraft(null); setPLeaving(false); };
-  const writePDraft = (next: { id: string; text: string; over: string }) => { setPDraft(next); keepTyped(storageScope, `principle:${next.id}`, next); };
+  const dropPDraft = () => { principleGoes.forget(); setPSays(null); if (pDraft) keepTyped(storageScope, `principle:${pDraft.id}`, null); setPDraft(null); setPLeaving(false); };
+  const writePDraft = (next: { id: string; text: string; over: string }) => { principleGoes.forget(); setPSays(null); setPDraft(next); keepTyped(storageScope, `principle:${next.id}`, next); };
   /** "<" and Escape while one is being edited: out of the edit, and with words typed it asks. */
   const leavePDraft = () => {
     if (pBusy) return;
     const was = principles.find(row => row.id === pDraft?.id);
     if (pDraft && was && (pDraft.text !== was.statement || pDraft.over !== (was.chosenOverByOwner ? was.chosenOver ?? "" : ""))) setPLeaving(true); else dropPDraft();
   };
+  const principleSaid = (pr: ApiPrinciple) => pSays?.id === pr.id ? <span className="jar-principle-ask" role="status" data-principle-said>{pSays.words}</span> : null;
   const editPrinciple = (pr: ApiPrinciple) => pDraft?.id !== pr.id ? null : (
     <>
       <textarea
@@ -8860,6 +8932,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
         ref={node => { if (node) { node.style.height = 'auto'; node.style.height = `${node.scrollHeight}px`; } }}
         rows={1}
         autoFocus
+        readOnly={pBusy}
+        dir="auto"
         onChange={(e) =>
           writePDraft({ id: pr.id, text: e.target.value, over: pDraft.over })
         }
@@ -8874,12 +8948,13 @@ const RETRY_READ_LIMIT_MS = 20_000;
           what these words win over. Never required,
           never checked, never filled by WAKA. */}
       <input type="text" className="jar-ground-edit jar-principle-over" data-principle-over="1" maxLength={PRINCIPLE_OVER_MAX}
-        aria-label={say("principleOverAsk")} placeholder={say("principleOverAsk")} value={pDraft.over} autoComplete="off"
+        aria-label={say("principleOverAsk")} placeholder={say("principleOverAsk")} value={pDraft.over} autoComplete="off" readOnly={pBusy}
         onChange={(e) => writePDraft({ id: pr.id, text: pDraft.text, over: e.target.value })}
         onKeyDown={(e) => {
           if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); leavePDraft(); }
           else if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); savePrinciple(); }
         }} />
+      {principleSaid(pr)}
       {/* The way out of the sentence itself ("Not my principle", Remove) is
           behind the page's ⋯ with every other act (`principleLine`). */}
       {pLeaving ? <span role="alert" className="jar-ask jar-principle-actions">
@@ -8954,11 +9029,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
       {pPutting !== pr.id && atWall.kind === "self" && principleCohort.available && !offline && pr.state !== "contested" && pr.statementRevision ? (
         principleCohort.isIn(pr.id)
           ? <PublicWord on locale={locale} who={say("principlePublicWho")} data-principle-cohort="out" disabled={pBusy} onPress={() => {
-              setPBusy(true);
-              void principleCohort.takeOut(pr.id).then((went) => { if (!went) setCharSay(say("worldNotSaved")); }).finally(() => setPBusy(false));
+              actOnPrinciple(pr.id, () => principleCohort.takeOut(pr.id), say("worldNotSaved"));
             }} />
           : <PublicWord on={false} locale={locale} data-principle-cohort="in" disabled={pBusy} onPress={() => { setPGoing(null); setPPutting(pr.id); }} />
       ) : null}
+      {pPutting !== pr.id && pGoing !== pr.id ? principleSaid(pr) : null}
       {/* WHO CHOSE THE SAME WAY (phase 6): under a principle of
           mine that is in the cohort, the few classmates whose
           own shared principle chooses the same way, each by
@@ -9011,21 +9086,20 @@ const RETRY_READ_LIMIT_MS = 20_000;
         {/* ASKED IN PLACE: the question, Cancel, then the verb (the one
             destructive pattern for what cannot be undone). */}
         <span className="jar-principle-ask">{say("worldPrincipleRemoveQuestion")}</span>
+        {principleSaid(pr)}
         <span className="jar-ask jar-principle-actions">
-          <button type="button" className="jar-principle-quiet" onClick={() => setPGoing(null)}>{say("worldCancel")}</button>
+          <button type="button" className="jar-principle-quiet" onClick={() => { principleGoes.forget(); setPSays(null); setPGoing(null); }}>{say("worldCancel")}</button>
           <button type="button" disabled={pBusy} onClick={() => removePrinciple(pr.id)}>{pBusy ? say("worldWithdrawing") : say("worldYesWithdrawIt")}</button>
         </span>
       </> : pPutting === pr.id ? <>
         {/* PUTTING IT IN THE COHORT IS ASKED IN PLACE, FOR THIS SENTENCE
             (phase 5): what will be seen and by whom, Cancel, then the verb. */}
         <span className="jar-principle-ask" data-principle-cohort-ask="1">{say("principleCohortAsk")}</span>
+        {principleSaid(pr)}
         <span className="jar-ask jar-principle-actions">
-          <button type="button" className="jar-principle-quiet" onClick={() => setPPutting(null)}>{say("worldCancel")}</button>
+          <button type="button" className="jar-principle-quiet" onClick={() => { principleGoes.forget(); setPSays(null); setPPutting(null); }}>{say("worldCancel")}</button>
           <button type="button" disabled={pBusy} data-principle-cohort="yes" onClick={() => {
-            setPBusy(true);
-            void principleCohort.putIn(pr.id, pr.statementRevision ?? "", locale)
-              .then((went) => { if (went) setPPutting(null); else setCharSay(say("worldNotSaved")); })
-              .finally(() => setPBusy(false));
+            actOnPrinciple(pr.id, () => principleCohort.putIn(pr.id, pr.statementRevision ?? "", locale).then(() => setPPutting(null)), say("worldNotSaved"));
           }}>{say("publicYes")}</button>
         </span>
       </> : undefined,
@@ -11970,7 +12044,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           linkText={composerDraft.draft.linkText ?? ''} onLinkText={composerDraft.setLinkText}
           recordingCandidate={composerDraft.draft.recordingCandidate}
           onChooseRecording={useNew => { composerDraft.chooseRecording(useNew); setMouthNote(''); void composerDraft.flush().catch(reason => sayMouthProblem(draftProblem(reason))); }}
-          locale={locale} ready={composerDraft.ready} fileDraftsAvailable={composerDraft.available} busy={preparingInspiration || checkingFiles}
+          locale={locale} ready={composerDraft.ready} busy={preparingInspiration || checkingFiles}
           uploadingId={uploadingMediaId} error={mouthNote || (composerDraft.error ? say(composerDraft.error) : '')}
           placements={composerDraft.draft.placements} onPlacements={composerDraft.updatePlacements} draftKey={composerDraft.draft.id}
           restoreCaret={mouthCaretRef.current}

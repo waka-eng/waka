@@ -34,7 +34,7 @@ export const REPLY_LIMITS = {
 } as const;
 export const OPENER_LIMITS = { words: 22, koreanCharacters: 64, detailMin: 2, detailMax: 60 } as const;
 
-export type ReplyProblem = 'long' | 'quote' | 'citation' | 'ungrounded' | 'two_questions' | 'formal' | 'only_asks' | 'asks_again' | 'will_not_end' | 'same_opening' | 'address' | EmptySentence;
+export type ReplyProblem = 'long' | 'quote' | 'citation' | 'ungrounded' | 'two_questions' | 'formal' | 'only_asks' | 'asks_again' | 'will_not_end' | 'same_opening' | 'address' | 'other_language' | EmptySentence;
 export type OpenerProblem = 'not_a_question' | 'long' | 'no_detail' | 'repeats_line' | 'yes_no' | 'generic' | 'about_the_app' | 'language' | 'formal' | 'shape' | 'address';
 
 const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i;
@@ -214,6 +214,7 @@ export function judgeConversationReply(result: ConversationReplyResult, input: C
   if (over(text, boundsFor(kind, detail))) problems.push('long');
   if (unsupportedQuotes(text, input).length) problems.push('quote');
   if (madeUp(text, input)) problems.push('address');
+  if (inAnotherLanguage(text, input)) problems.push('other_language');
   const held = reply.citations.filter(citation => citationHolds(citation, input));
   if (held.length !== reply.citations.length || new Set(reply.citations.map(row => row.sourceNumber)).size !== reply.citations.length) problems.push('citation');
   if (kind === 'reply' && turnMove(input.history.at(-1)?.content ?? '') !== 'ends' && !heavyTalk(input) && input.groundingExpected && input.sources.length > 0 && held.length === 0) problems.push('ungrounded');
@@ -227,6 +228,28 @@ export function judgeConversationReply(result: ConversationReplyResult, input: C
   return { reply, problems };
 }
 
+/* ═══ SAID IN A LANGUAGE THEY DO NOT WRITE (2026-12-29) ═══════════════════
+   A student who wrote in Korean was shown a reply in English, and one in
+   Japanese, whole: nothing here read which language came back. It is caught
+   only where nobody could want it: neither the language of what they have
+   written in this chat nor the one their WAKA is in, no language named by
+   them, and never for a quote (a save may be in any language). */
+const NAMES_A_LANGUAGE = /번역|영작|(?:영|일본|중국|한국|프랑스|독일|스페인|러시아|외국)어|일어|translat|\b(?:english|korean|japanese|chinese|french|german|spanish|italian|russian|language)\b/iu;
+const OTHER_SCRIPT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Cyrillic}\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Thai}\p{Script=Devanagari}]/gu;
+type Tongue = 'ko' | 'latin' | 'other';
+/* A reply must be long enough to judge; THEIR words count from the first letter:
+   "첫 마디" from somebody whose WAKA is in English is still Korean. */
+function tongueOf(text: string, least: number): Tongue | null {
+  const ko = text.match(HANGUL)?.length ?? 0, latin = text.match(/[\p{Script=Latin}]/gu)?.length ?? 0, other = text.match(OTHER_SCRIPT)?.length ?? 0;
+  if (ko + latin + other < least) return null;
+  return ko >= (ko + latin + other) * 0.3 ? 'ko' : other > latin ? 'other' : 'latin';
+}
+function inAnotherLanguage(text: string, input: ConversationReplyInput): boolean {
+  const theirs = input.history.filter(row => row.role === 'user').map(row => row.content), said = tongueOf(text.replace(QUOTED, ' '), 8);
+  if (!said || theirs.some(words => NAMES_A_LANGUAGE.test(words))) return false;
+  return said !== (input.preferredLocale === 'ko-KR' ? 'ko' : 'latin') && !theirs.some(words => tongueOf(words, 1) === said);
+}
+
 /** What the writer is told when asked once more. Plain sentences, one per rule broken. */
 export function replyRepairLines(problems: readonly ReplyProblem[], input: ConversationReplyInput): string[] {
   const detail = replyAsksForDetail(input.history.at(-1)?.content ?? '');
@@ -234,6 +257,7 @@ export function replyRepairLines(problems: readonly ReplyProblem[], input: Conve
     long: detail ? 'It was too long even for a detailed answer. Cut it to the few sentences that matter.' : 'It was too long. At most three short sentences in all, about 60 English words or 120 Korean characters, the question included.',
     quote: 'It put quotation marks around words that are in none of the sources and in nothing the person wrote. Quote only exact words from a source or from them, or say it without quotation marks.',
     address: 'It wrote a web or mail address that is in none of the sources and that the person did not send. Leave every address out unless they sent it, and do not point to a site you were not given.',
+    other_language: 'It was not in the language they write in. Write the whole reply in the language of their latest message.',
     citation: 'A citation named a source that is not there, named one twice, or its quote is not copied exactly from that source. Cite only exact words from the numbered source.',
     ungrounded: 'It did not rest on anything they saved. A source below is close to what they said: use one concrete detail from it and cite it, or connect two of them.',
     two_questions: 'It asked more than one question. Ask at most one, in followUpQuestion.',
@@ -280,7 +304,7 @@ export function settleConversationReply(result: ConversationReplyResult, input: 
     for (const sentence of replySentences(answer)) { if (over([...kept, sentence].join(' '), bounds)) break; kept.push(sentence); }
     answer = kept.join(' ');
   }
-  if (!answer.trim() || UUID.test(answer)) return null;
+  if (!answer.trim() || UUID.test(answer) || inAnotherLanguage(answer, input)) return null;
   const seen = new Set<number>();
   const citations = judged.reply.citations.filter(citation => citationHolds(citation, input) && !seen.has(citation.sourceNumber) && Boolean(seen.add(citation.sourceNumber))).slice(0, REPLY_LIMITS.citations);
   return { kind: judged.reply.kind, answer: answer.trim(), followUpQuestion, citations };

@@ -6,7 +6,7 @@
  * button `components/GoogleSignIn` (it leaves the page; the test reads the
  * destination it was handed) and `components/Companion` (a canvas character
  * jsdom cannot draw, irrelevant to where sign-in lands).
- * The real AuthProvider, RequireAuth, Login page and router run. */
+ * The real AuthProvider, ArchiveRecordingBoundary, RequireAuth, Login page and router run. */
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
@@ -31,6 +31,7 @@ vi.mock('../src/components/Companion', () => ({ Companion: () => null }));
 
 import { fetchCurrentViewer, login, logout } from '../src/lib/api';
 import { AuthProvider, useAuth, type AuthContextValue } from '../src/lib/auth-context';
+import { ArchiveRecordingBoundary } from '../src/lib/archive-recording-boundary';
 import { RequireAuth } from '../src/components/RequireAuth';
 import { resolveRedirect } from '../src/lib/sign-in-destination';
 import LoginPage from '../src/pages/Login';
@@ -51,10 +52,13 @@ async function mountAt(path: string) {
   await act(async () => {
     root.render(createElement(AuthProvider, null, createElement(MemoryRouter, { initialEntries: [path] },
       createElement(Probe),
+      /* as `main.tsx` mounts it: everything inside is a new tree once a session ends,
+         which is where the guard's own memory of who left was lost (2026-12-29) */
+      createElement(ArchiveRecordingBoundary, null,
       createElement(Routes, null,
         createElement(Route, { path: '/login', element: createElement(LoginPage) }),
         createElement(Route, { path: '/', element: createElement('p', null, 'home') }),
-        createElement(Route, { path: '/rooms/:id', element: createElement(RequireAuth, null, createElement('p', null, 'room')) })))));
+        createElement(Route, { path: '/rooms/:id', element: createElement(RequireAuth, null, createElement('p', null, 'room')) }))))));
   });
 }
 async function signInWithForm(email: string) {
@@ -132,6 +136,19 @@ it('a cached hint the server rejected claims no owner (dev behaviour for a deep 
   expect(here.pathname).toBe('/login');
   expect(here.state).toEqual({ from: '/rooms/r1' });
   expect(googleReturn()).toBe('/rooms/r1');
+});
+
+/* They pressed Save and met "Good to see you again" (2026-12-29): the door
+   says their words are safe, and only where they had been writing. */
+it.each([['/?compose=1', true], ['/chat/new', true], ['/?open=saves&note=n1', true], ['/principles/p1', true], ['/', false], ['/?open=saves', false]])('let go at %s, the door says the words are still here: %s', async (from, says) => {
+  const { t } = await import('../src/lib/locales');
+  vi.mocked(fetchCurrentViewer).mockResolvedValue(null);
+  const at = (state: unknown) => act(async () => { root.render(createElement(AuthProvider, null, createElement(MemoryRouter, { key: JSON.stringify(state), initialEntries: [{ pathname: '/login', state }] }, createElement(LoginPage)))); });
+  const flat = (words: string) => words.replace(/\s+/g, '');
+  await at({ from, owner: A.account.id });
+  expect(flat(host.textContent ?? '').includes(flat(t('en-US', 'loginWordsSafe')))).toBe(says);
+  await at({ from });
+  expect(flat(host.textContent ?? ''), 'nobody was let go').not.toContain(flat(t('en-US', 'loginWordsSafe')));
 });
 
 describe('resolveRedirect', () => {

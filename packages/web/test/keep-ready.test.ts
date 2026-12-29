@@ -16,7 +16,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   canKeep,
-  KEEP_FILE_LIMIT,
+  KEEP_FILE_LIMIT, KEEP_WORDS_LIMIT,
   whyNotKept,
   type KeepReadiness,
 } from "../src/lib/keep-ready";
@@ -31,6 +31,7 @@ const ready: KeepReadiness = {
   undecidedRecording: false,
   invalidFiles: 0,
   files: 0,
+  letters: 12,
 };
 
 describe("whether a note can be kept", () => {
@@ -58,6 +59,7 @@ describe("whether a note can be kept", () => {
       [{ saving: true }, "worldComposerUploading"],
       [{ invalidFiles: 1 }, "worldComposerFixFiles"],
       [{ files: KEEP_FILE_LIMIT + 1 }, "worldComposerTooManyFiles"],
+      [{ letters: KEEP_WORDS_LIMIT + 1 }, "worldComposerTooLong"],
     ];
     for (const [state, reason] of cases) {
       expect(whyNotKept({ ...ready, ...state }), JSON.stringify(state)).toBe(reason);

@@ -139,7 +139,7 @@ afterEach(async () => {
 function composerProps(): ComponentProps<typeof InspirationComposer> {
   return {
     text: "dusk on the hill", media: [], linkText: "", onLinkText: vi.fn(),
-    locale: "en-US", public: false, ready: true, fileDraftsAvailable: true,
+    locale: "en-US", public: false, ready: true,
     busy: false, error: "", uploadingId: null, inputRef: null,
     save: { phase: "idle", pending: null, busy: false, start: vi.fn(), retry: vi.fn(),
       check: vi.fn(), dismiss: vi.fn(), resetInvalid: vi.fn(), editRejected: vi.fn() },
