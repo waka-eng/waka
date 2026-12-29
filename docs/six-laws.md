@@ -4855,6 +4855,28 @@ consent summary on Who joined, and read-only grouped Numbers. `/admin` and
 draft key (`cohort:<id>`). Held by `cohort-console`, `talk-recording`,
 `broadcast-lists`, and `week-page-calm`.
 
+### Law 1, before there is a screen: what is not said can be read too (2026-12-29)
+
+Two people are asked the same question apart. The page that says "they have not answered yet",
+the notice that comes when they do, the list that moves up, the proposal that disappears an hour
+after the other's no: each says what we promised nobody is told. **A silence that looks different
+is an answer.** So the ground for people who find each other holds one rule in one place: what the
+others did changes nothing that is sent to me until what I gave has been met.
+- A no, a yes alone, silence, turning off and an ended proposal are the same bytes, and the
+  closing day is set when it opens, for everybody.
+- Leaving, blocking, reporting and erasing end a talk of two in one way.
+- A notice is written only for what its reader could already see, from fixed sentences.
+- A link that is wrong, old, turned off or full answers in one way.
+
+Read again by somebody else the same day, it was still broken in four places nobody had asked about:
+WAKA's own turn came at the moment one of them opened the talk; a colour could be worked out from
+a list of people; a block closed a link only to those outside; and an erased account lost its line but
+kept its name. **What moves because somebody looked is an answer too.** The other way round, silence must not
+be a way to hide: abuse written just before leaving can be reported for a week.
+
+Held by `people.db.test`, `people-notices.db.test`, `people-isolation.test`. **Look next** at any
+screen that will wait on somebody else: a spinner, a "sent" or an order can say it as well.
+
 ### Law 2, again: what WAKA brings can be put away (2026-12-29)
 
 Founder, at a new chat with WAKA's line, "다른 생각" and three questions: "how to
