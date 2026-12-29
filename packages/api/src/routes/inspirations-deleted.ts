@@ -28,23 +28,37 @@ import { profileQuerySchema, uuidSchema } from "./inspirations-validation.js";
 // Old copies predate attachment retention; their restore still reports the loss.
 const ATTACHMENT_KINDS = new Set(["image", "audio", "link", "mixed"]);
 
+/** Trash is read a page at a time, as the archive is, on from the last row's own time and id (2026-12-29): past two
+ * hundred the rest could not be seen, and nothing said there was more. */
+const SHELF_PAGE = 200;
+function heardShelfPlace(raw: string): { at: string; id: string } | null {
+  const [, at, id] = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z)\|([0-9a-f-]{36})$/.exec(Buffer.from(raw.slice(0, 200), "base64url").toString("utf8")) ?? [];
+  return at && id && uuidSchema.safeParse(id).success && !Number.isNaN(Date.parse(at)) ? { at, id } : null;
+}
+
 export function registerDeletedRoutes(routes: Hono<AuthEnv>, getDatabase: typeof getDb, now: () => Date = () => new Date()): void {
   routes.get("/deleted", humanSessionsOnly, async (c) => {
     c.header("Cache-Control", "private, no-store");
     const db = getDatabase();
-    const query = profileQuerySchema.safeParse(c.req.query());
+    const { cursor, ...asked } = c.req.query();
+    const query = profileQuerySchema.safeParse(asked);
     if (!query.success) return c.json({ error: "Invalid profile" }, 400);
+    const after = cursor === undefined ? null : heardShelfPlace(cursor);
+    if (cursor !== undefined && !after) return c.json({ error: "Invalid cursor" }, 400);
     const target = await resolveTargetProfile(db, c.get("session"), query.data.profile, "write");
     if (!target.ok) return c.json(target.body, target.status);
     const profileId = target.profileId;
     await sweepDeletedShelf(db, now(), profileId);
     const rows = await db.select({ id: deletedInspirations.id, text: deletedInspirations.text, kind: deletedInspirations.kind,
       hadPhoto: deletedInspirations.hadPhoto, attachmentCount: sql<number>`jsonb_array_length(${deletedInspirations.attachments})`,
-      attachmentName: sql<string | null>`${deletedInspirations.attachments}->0->>'name'`, keptAt: deletedInspirations.keptAt, deletedAt: deletedInspirations.deletedAt })
-      .from(deletedInspirations).where(eq(deletedInspirations.profileId, profileId))
-      .orderBy(desc(deletedInspirations.deletedAt), asc(deletedInspirations.id)).limit(200);
+      attachmentName: sql<string | null>`${deletedInspirations.attachments}->0->>'name'`, keptAt: deletedInspirations.keptAt, deletedAt: deletedInspirations.deletedAt,
+      place: sql<string>`to_char(${deletedInspirations.deletedAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')` })
+      .from(deletedInspirations).where(and(eq(deletedInspirations.profileId, profileId), after ? sql`(${deletedInspirations.deletedAt} < ${after.at}::timestamptz OR (${deletedInspirations.deletedAt} = ${after.at}::timestamptz AND ${deletedInspirations.id} > ${after.id}::uuid))` : undefined))
+      .orderBy(desc(deletedInspirations.deletedAt), asc(deletedInspirations.id)).limit(SHELF_PAGE + 1);
+    /* One more than a page is asked for, so "there is more" is said only when there is. */
+    const last = rows.length > SHELF_PAGE ? rows[SHELF_PAGE - 1]! : null;
     return c.json({
-      deleted: rows.map((row) => ({
+      deleted: rows.slice(0, SHELF_PAGE).map((row) => ({
         id: row.id,
         text: row.text,
         kind: row.kind,
@@ -55,6 +69,7 @@ export function registerDeletedRoutes(routes: Hono<AuthEnv>, getDatabase: typeof
         deletedAt: row.deletedAt.toISOString(),
         goneAt: deletedShelfGoneAt(row.deletedAt).toISOString(),
       })),
+      ...(last ? { nextCursor: Buffer.from(`${last.place}|${last.id}`, "utf8").toString("base64url") } : {}),
     });
   });
 

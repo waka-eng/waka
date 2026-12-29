@@ -225,6 +225,31 @@ it('restores above stored revisions larger than the clock and exports them witho
   expect(BigInt(after!.q)).toBeGreaterThan(BigInt(publicRevision));
 });
 
+/* Trash showed two hundred and did not say there were more (review, 2026-12-29). */
+it('is read a page at a time to its end, each once, newest first, and never another person\'s', async () => {
+  const f = await fixture(), other = await fixture();
+  /* many deleted in one go, at the same moment or a millionth of a second apart */
+  await t.sql`INSERT INTO deleted_inspirations(id,profile_id,text,source,visibility,reflections,kept_at,deleted_at)
+    SELECT gen_random_uuid(),${f.profileId},'gone '||n,'app','private','[]'::jsonb,now(),now()-interval '1 day'+(n/9)*interval '1 microsecond' FROM generate_series(1,450) n`;
+  await t.sql`INSERT INTO deleted_inspirations(id,profile_id,text,source,visibility,reflections,kept_at,deleted_at)
+    SELECT gen_random_uuid(),${other.profileId},'theirs '||n,'app','private','[]'::jsonb,now(),now()-interval '1 day' FROM generate_series(1,20) n`;
+  type Page = { deleted: Array<{ id: string; text: string }>; nextCursor?: string };
+  const pages: Page[] = [];
+  for (let cursor: string | undefined, first = true; first || cursor; first = false) {
+    const res: Response = await f.app.request(`/api/inspirations/deleted${cursor ? `?cursor=${cursor}` : ''}`);
+    expect(res.status).toBe(200); pages.push(await res.json() as Page); cursor = pages.at(-1)!.nextCursor;
+  }
+  expect(pages.map((page) => page.deleted.length)).toEqual([200, 200, 50]);
+  const rows = pages.flatMap((page) => page.deleted);
+  expect(new Set(rows.map((row) => row.id)).size).toBe(450);
+  expect(rows.every((row) => row.text.startsWith('gone '))).toBe(true);
+  expect(rows.map((row) => row.id)).toEqual((await t.sql`SELECT id FROM deleted_inspirations WHERE profile_id=${f.profileId} ORDER BY deleted_at DESC, id`).map((row) => row.id));
+  /* another person\'s place in it opens nothing of the first\'s */
+  const [their] = await t.sql`SELECT count(*)::int AS n FROM deleted_inspirations WHERE profile_id=${other.profileId}`;
+  const across = await (await other.app.request(`/api/inspirations/deleted?cursor=${pages[0]!.nextCursor}`)).json() as Page;
+  expect(across.deleted.length).toBeLessThanOrEqual(their!.n); expect(across.deleted.every((row) => row.text.startsWith('theirs '))).toBe(true);
+  for (const bad of ['x', Buffer.from('2026-99-99T00:00:00.000000Z|' + randomUUID()).toString('base64url'), 'a'.repeat(5000)]) expect((await f.app.request(`/api/inspirations/deleted?cursor=${bad}`)).status).toBe(400);
+});
 /* Found in review (2026-12-29): a save the person had left out of WAKA's
    memory came back from Trash in it, and was read again. */
 it('brings back a save left out of memory still left out, with nothing queued to read it', async () => {

@@ -4644,6 +4644,35 @@ they go on a new line after them. Held by `keyboard-in-the-press`, `home-capture
 **Look next** at a file picked while its page is being replaced (it lands on the newer page), and at
 any screen that waits for an answer and can be left before it comes.
 
+## What is theirs (2026-12-29)
+
+No founder words. An independent review read the cohort evening, Trash and the export.
+
+**The boundary: "Nothing about a person reaches another person unless they chose to share that exact
+thing."** A pod's step is read by every podmate, and its writer was given the private answer under each
+inspiration, the words read in its picture, its transcript and its page. **The class: a sentence others
+read may be made only from what others are shown.** One function says what a cohort shows
+(`lib/cohort-shown`), the page and the writer both read it, and a word hidden in every private column is
+looked for in every answer. A private answer had also moved whose name was offered. Steps stored
+before are served to nobody. Held by `cohort-shown`, `cohort-shown-scope`.
+
+**Law 2, a choice forgotten.** Left out of memory, deleted and brought back, it was in memory again and
+read again. What comes back comes back as it was; only its place in a cohort is theirs to choose
+again. And a yes both had said, taken back, told the other: once both said it, it stands. Held by
+`inspirations-deleted`, `meetings`, `cohort-place`.
+
+**Law 2, "everything" that was not.** The export refused anyone past about 700, and left out what WAKA
+said and what they answered. It comes in parts now, and every table is in it or named with why not.
+Trash stopped at two hundred and did not say so: it goes on. Held by `export`, `profile-export`,
+`whole-export`, `settings-one-frame`.
+
+**Names or hues, never a count, for whoever organizes too.** "2 suggested, 1 answered" beside six names is
+about somebody. No figure about fewer than five, and figures that add up are shown together or not at
+all. Held by `organizer-totals`.
+
+**Look next** at any new table, model call or total: each now fails a test until somebody says whose it is
+and who reads it. And at `cohort-shown`'s list when an inspiration gets a new column.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
