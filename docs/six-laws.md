@@ -5097,6 +5097,14 @@ words, so a pain said in others gets through, and so does a photo whose words ha
 line stands whole and large before Send for that reason. WAKA comes up in a corner of the foot where the
 middle is plainly busier, as with a face low in the photo.
 
+### Law 1, again: what they pressed is what opens (2026-12-29)
+
+A question pressed under what WAKA said of an inspiration sometimes opened an empty chat. The chat had been
+made, with the question in it; home, which writes down where it is a moment after a page settles, was one
+drawing behind and wrote the empty one back over it. **The class: what the app notices never writes over what
+a person just asked for.** Any press answered inside that moment could be undone so. Held by
+`chat-made-stays` and `note-address-history`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
