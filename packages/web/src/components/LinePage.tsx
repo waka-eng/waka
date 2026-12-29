@@ -90,9 +90,9 @@ export function LinePage({ content, arrives, locale, asking, gesture = null, onO
   const saves = eachOnce(content?.saves ?? []), pair = saves.length === 2, many = saves.length > 2;
   const edit = content?.edit;
   const acts: readonly LineAct[] = content?.field ? [] : content && edit ? [
-    ...(content.acts ?? []).filter(act => act.icon === 'bubble'),
-    { icon: 'edit', label: say('worldEditWording'), run: () => setEditing({ text: content.line, details: edit }) },
-    ...(content.acts ?? []).filter(act => act.icon !== 'bubble'),
+    ...(content.acts ?? []).filter(act => act.first),
+    { label: say('worldEditWording'), run: () => setEditing({ text: content.line, details: edit }) },
+    ...(content.acts ?? []).filter(act => !act.first),
   ] : content?.acts ?? [];
   const row = (save: GroundSaveCard, last: boolean) => {
     const day = save.savedAt ? <span className="waka-line-day">{new Date(save.savedAt).toDateString() === new Date().toDateString() ? say('worldChatsToday') : dateWords(Date.parse(save.savedAt), Date.now(), locale)}{save.id.startsWith('words:') ? null : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="m9.5 6 6 6-6 6" /></svg>}</span> : null;

@@ -2459,16 +2459,19 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 .waka-console-part > .field-input, .waka-console-pod > .field-input, .waka-console > .field-input { min-height: var(--sp-48); padding: 0 var(--sp-16); border: 0; border-radius: var(--list-group-r); background: var(--list-group-fill); }
 .waka-console-talk { display: grid; gap: 0 var(--sp-12); grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); align-items: center; padding: var(--sp-4) var(--sp-16) var(--sp-8); border-radius: var(--list-group-r); background: var(--list-group-fill); }
 .waka-console-talk > .field-input { min-height: var(--sp-48); padding: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }
-.waka-console-talk > .field-input:not([type="datetime-local"]), .waka-console-talk > .waka-console-button { grid-column: 1 / -1; }
-.waka-console-talk > .waka-console-button { margin-top: var(--sp-12); }
-/* a talk's recording: closed until asked for, under the talk it belongs to */
-.waka-console-recording { grid-column: 1 / -1; }
+.waka-console-talk > .field-input:not([type="datetime-local"]), .waka-console-talk-acts { grid-column: 1 / -1; }
+.waka-console-talk > .waka-console-talk-acts { margin-top: var(--sp-8); align-items: flex-start; }
+/* A talk's two acts are one line (2026-12-29). Its recording is closed until
+   asked for, and stands first so the word pressed stays where it was: opened,
+   it takes the talk's width and the other goes under it. */
+.waka-console-recording[open] { flex: 1 0 100%; }
 .waka-console-recording[open] { padding-bottom: var(--sp-8); }
 .waka-console-recording > * { display: block; width: fit-content; max-width: 100%; margin: 0 0 var(--sp-12); overflow-wrap: anywhere; }
-.waka-console-recording > summary { margin: var(--sp-8) 0 0; list-style: none; }
+.waka-console-recording > summary { margin: 0; list-style: none; }
 .waka-console-recording[open] > summary { margin-bottom: var(--sp-12); }
 .waka-console-recording > summary::-webkit-details-marker { display: none; }
 .waka-console-recording .waka-console-button { display: inline-flex; }
+.waka-console-recording > label.waka-console-button { display: flex; margin-bottom: var(--sp-12); }
 .waka-console-recording > .waka-console-yes { display: flex; gap: var(--sp-6); align-items: center; color: var(--ink-soft); font-size: var(--t-ui); }
 /* WHAT IS PRESSED LOOKS PRESSED (rehearsal, 2026-12-28): every act here was a
    grey word at the size of the labels beside it, so on the day the organizer

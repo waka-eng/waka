@@ -127,3 +127,11 @@ it('says the public page\'s line in the bubble home says its lines in', () => {
   expect(said, 'the bubble has a side of its own').not.toMatch(/text-align|align-items/);
   expect(css).toMatch(/\.waka-public-bubble \{ max-width: min\(320px, 100%\); \}/);
 });
+
+it('says the notepad\'s field to a screen reader as it is said to eyes, in both languages', () => {
+  const words = (language: string) => JSON.parse(source(`lib/i18n/messages/${language}.json`)) as Record<string, string>;
+  expect(words('ko-KR').worldComposeBodyPlaceholder).toBe('영감 저장');
+  expect(source('components/ComposeBlocks.tsx')).toContain("aria-label={say('worldComposeBodyPlaceholder')}");
+  expect(source('components/InspirationComposer.tsx')).toMatch(/jar-inspiration-composer"[^>]*aria-label=\{say\('worldComposeBodyPlaceholder'\)\}/);
+  expect(source('pages/Home.tsx')).toMatch(/aria-label=\{say\(standingAsAgent \? 'worldKeepPlaceholderAgent' : 'worldKeepPlaceholderMine'\)\}/);
+});

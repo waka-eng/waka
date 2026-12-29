@@ -625,7 +625,7 @@ export function InspirationComposer(props: {
      Stay (`LeaveAsk`, through `onBack`). It is also where Discard lives now. */
   useNativeBack(props.onBack, props.gesture ?? null);
   const owner = (day: string) => props.owner ? `${props.owner} · ${day}` : day;
-  return <DialogSurface className="jar-seek jar-inspiration-composer" modal={false} motion="modal" aria-label={say('worldCaptureInspiration')}
+  return <DialogSurface className="jar-seek jar-inspiration-composer" modal={false} motion="modal" aria-label={say('worldComposeBodyPlaceholder')}
     /* ESCAPE IS LATER (2026-11-30): it keeps the draft and goes home, the same
        as the word in the corner. */
     onClose={asking ? stay : later} escapeLeavesAsModal={false} data-jar-chrome="1"

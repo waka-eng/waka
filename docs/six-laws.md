@@ -583,6 +583,17 @@ while something is held. An open inspiration keeps what is dropped on it.
 **Look next** at Principles: it refuses a picture; that is right only while a
 principle is words.
 
+### One menu, one line, one label (2026-12-29)
+
+A line's ⋯ had a mark on each row and a principle's had none, for one menu: the
+words are enough, so neither has. A talk's two acts on the organizer's page
+stood one under the other; they share a line. A principle's choices began 14px
+left of its card on a short desk; they are as wide as the card. And the
+notepad said "영감 저장" to eyes and "메모 저장하기" to a screen reader; it says one.
+**Held by** `line-page`, `cohort-console`, `share-looks-on-the-edge`, `desk-walk`.
+**Look next** at the ⋯ of an opened inspiration and of a chat's row: both still
+have marks.
+
 ## Law 4 — Don't print what the person can already see or already knows
 
 > *"remove things not 100% necessary"* (pointing at "Enter to keep")

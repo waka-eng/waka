@@ -8997,7 +8997,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /** "Not quite" about what WAKA said of an inspiration: asked on home, as it is for a line. */
   const notQuiteOf = (of: 'save' | 'drawn' | 'pair', save: string, line: string) => backHomeTo(() => { const about = `${of}:${save}`; setCharSay(''); setNotQuite({ entryId: save, save, about, old: line, phase: 'asking', unsent: readTyped(storageScope, about)?.text }); });
   const wrong = (save: string, line: string | null): LineContent['acts'] => line && storageScope && !offline && !standingAsAgent
-    ? [{ icon: 'bubble', label: say('worldReadingNotQuite'), run: notQuiteOf('pair', save, line) }] : undefined;
+    ? [{ first: true, label: say('worldReadingNotQuite'), run: notQuiteOf('pair', save, line) }] : undefined;
   /** What a press on a line's row GIVES (founder, 2026-12-28: "저걸 왜 눌러야
       되는지 사실 감이 안 잡히거든"): never a sentence that could be another line. */
   const pageRow = (page: LineContent): BubbleRow | undefined => page.saves.length || page.ask || page.acts?.length
@@ -9021,8 +9021,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
            the pattern itself, or that line where it stands, and a new reading is asked for. */
         ...(entry.from ? {} : { edit: { profileId: storageScope.profileId, onMutation: beginReadingMutation, onUpdated: () => verifyReadingRef.current(true) } }),
         acts: [
-          ...(entry.old ? [] : [{ icon: 'bubble' as const, label: say('worldReadingNotQuite'), run: backHomeTo(() => setNotQuite({ entryId: entry.id, ...(entry.from === 'signal' ? { signal: true as const } : {}), old: entry.body, phase: 'asking' })) }]),
-          { icon: 'share' as const, label: say('worldShare'), run: () => setThingShare({ kind: 'topOfMind', text: entry.body, proof: dateStamp(Date.now(), locale) }) },
+          ...(entry.old ? [] : [{ first: true, label: say('worldReadingNotQuite'), run: backHomeTo(() => setNotQuite({ entryId: entry.id, ...(entry.from === 'signal' ? { signal: true as const } : {}), old: entry.body, phase: 'asking' })) }]),
+          { label: say('worldShare'), run: () => setThingShare({ kind: 'topOfMind', text: entry.body, proof: dateStamp(Date.now(), locale) }) },
         ] } : {}) };
   };
   /** The old question, what they saved since, and what the one says of the other. */
@@ -9033,7 +9033,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       saves: [{ ...told.save, lit: at < 0 ? undefined : [{ start: at, end: at + told.span.length, text: told.span }] }],
       ask: offline || told.closer ? undefined : chat ? goOn(chat) : askUnder(told.sentence, told.next ? [told.next] : null, next => chatOn({ ask: told.sentence, turn: true, quote: told.save.words, inspirationId: told.save.id, say: next,
         selection: { locale, text: told.sentence, source: { kind: 'inspiration', id: told.save.id, asked: true } } })),
-      acts: offline || told.closer ? [] : [{ icon: 'bubble', label: say('worldReadingNotQuite'), run: backHomeTo(() => { setCharSay('');
+      acts: offline || told.closer ? [] : [{ first: true, label: say('worldReadingNotQuite'), run: backHomeTo(() => { setCharSay('');
         setNotQuite({ entryId: told.id, save: told.save.id, asked: told.id, about, old: told.sentence, phase: 'asking', unsent: readTyped(storageScope, about)?.text }); }) }] };
   };
   /** The page of the first line. A principle said there is the principle, on its own page; none until they are read. */
@@ -9045,7 +9045,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const leadPage = leadLine();
   const guessLine = (guess: ApiHunch): LineContent => ({ id: guess.id, line: guess.body, old: guess.old, saves: inOrder(hunchGrounds),
     ask: offline || guess.old ? undefined : hunchChat ? goOn(hunchChat) : guessAsks(guess.body) ? { label: say('worldLineAnswer'), run: () => chatOnHunch(guess), about: aboutHunch(guess) } : askUnder(guess.body, guess.asks, next => chatOnHunch(guess, next), aboutHunch(guess)),
-    acts: offline || guess.old ? [] : [{ icon: 'bubble', label: say('worldReadingNotQuite'), run: backHomeTo(() => setHunchStep({ phase: 'asking', old: guess.body })) }] });
+    acts: offline || guess.old ? [] : [{ first: true, label: say('worldReadingNotQuite'), run: backHomeTo(() => setHunchStep({ phase: 'asking', old: guess.body })) }] });
   /* ═══ A SENTENCE STILL ASKED, AND WHAT IT CAME FROM (founder, 2026-12-28) ═══
      "Is this you?" and a reading in a sitting: the bubble asks and is answered,
      and this is only what it stands on, so it asks nothing and has no acts. A
@@ -10672,7 +10672,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                  */
                 placeholder={say(standingAsAgent ? 'worldKeepPlaceholderAgent'
                   : touchOnly ? 'worldKeepPlaceholderTouch' : 'worldKeepPlaceholderMine')}
-                aria-label={say('worldCaptureInspiration')}
+                aria-label={say(standingAsAgent ? 'worldKeepPlaceholderAgent' : 'worldKeepPlaceholderMine')}
                 aria-describedby="jar-keep-hint"
                 onChange={event => { draftRef.current = event.target.value; setDraft(event.target.value); setCharSay(''); setMouthNote(''); }}
                 onKeyDown={event => {

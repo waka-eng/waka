@@ -23,3 +23,11 @@ it("starts the looks on the edge everything under them starts on", () => {
   expect(own).not.toMatch(/justify-content:\s*center/);
   expect(own).not.toMatch(/margin(-inline-start|-left)?:[^;]*-/);
 });
+
+it("makes the column no wider than a card a short window made smaller, from 640px up", () => {
+  const card = chrome.match(/\.jar-principle-share \.jar-share-preview img \{ max-height:min\(var\(--share-col\), max\(200px, (100dvh - \d+px)\)\)/)![1]!;
+  const at = chrome.lastIndexOf(".jar-seek.jar-principle-share { --share-col:");
+  expect(chrome.slice(0, at).trimEnd().endsWith("@media (min-width:640px) {")).toBe(true);
+  expect(at, "the sheet's own measure comes after it and wins").toBeGreaterThan(chrome.indexOf(".jar-seek.jar-thing-share, .jar-seek.jar-principle-share { --share-col:"));
+  expect(chrome.slice(at, chrome.indexOf("}", at))).toContain(card);
+});
