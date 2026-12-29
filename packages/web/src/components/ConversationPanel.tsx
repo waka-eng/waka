@@ -120,8 +120,8 @@ import {inspectInspirationPhoto,PhotoRefused} from '../lib/inspiration-photo';
 import {formatMessage,type MessageKey} from '../lib/locales';
 import {CREATURE_MARK} from '../character/sizes';
 import {towards} from '../character/raster';
-/** From WAKA to what was just said to it: across the page and a row down. */
-const AT_THEIRS=towards(3,2);
+/** From WAKA to what was just said to it: across the page and a row up. */
+const AT_THEIRS=towards(3,-2);
 
 
 /* ═══ ONE PHOTO OR FILE ON ITS WAY INTO A MESSAGE ═════════════════════════
@@ -206,7 +206,10 @@ type ConversationPanelProps={scope:ProfileStorageScope;id:string|null;initialPri
     say?:string;
     /** They asked for more of what WAKA said, and no question was in sight: WAKA
         speaks first, and nothing is said for them (2026-12-28). */
-    goesOn?:boolean};
+    goesOn?:boolean;
+    /** Nothing fresh to bring: what WAKA says over the empty field instead, and
+        the presses under it. Never quotes them (2026-12-29). */
+    greets?:{line:string;ways?:readonly{word:string;go:()=>void}[]}};
 };
 const selectionFor=(props:ConversationPanelProps)=>props.opener?.selection??(props.opener?.inspirationId?{locale:props.locale,text:props.opener.quote??'',source:{kind:'inspiration' as const,id:props.opener.inspirationId}}:props.opener?.ask?{locale:props.locale,text:props.opener.ask}:undefined);
 const noBack=()=>undefined;
@@ -1061,7 +1064,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
     edit(saying);setSaying(null);
     if(!openingFailed)void save();
   },[saying,loading,openingBusy,openingFailed,openingReadFailed]);
-  const lastOwnId=[...(conversation?.messages??[])].reverse().find(message=>message.role==='user'&&message.content.trim())?.id;
+  const lastOwnId=[...(conversation?.messages??[])].reverse().find(message=>message.role==='user'&&message.content.trim()&&!message.onlyAnswer)?.id;
   const askedOpener=useRef(false);
   useEffect(()=>{
     /* A question already said, or offered to press, under a principle is the
@@ -1114,7 +1117,15 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
           quiet mark in the corner, where home keeps its own.
           REPLACES 2026-11-30 "the creature settles small at the top" and
           "Past chats is the one quiet word under the creature". */}
-      {empty?<div className="chat-creature" data-empty="1"><Companion size={CREATURE_MARK} label="WAKA"/></div>:null}
+      {/* WITH NOTHING FRESH TO BRING, IT ASKS ABOUT THE LAST TALK (2026-12-29): the
+          day after a talk opened on the creature and an empty field. One line in
+          its bubble, its answers on the row under it; the field is there as ever. */}
+      {empty?<div className="chat-creature" data-empty="1" data-greets={requestedOpener?.greets?'1':undefined}>
+        {requestedOpener?.greets?<div className="chat-creature-says chat-gone">
+          <span className="chat-gone-line">{requestedOpener.greets.line}</span>
+          {requestedOpener.greets.ways?.length?<span className="jar-char-bubble-acts">{requestedOpener.greets.ways.map(way=><button key={way.word} type="button" className="jar-char-bubble-act" onClick={way.go}>{way.word}</button>)}</span>:null}
+        </div>:null}
+        <Companion size={CREATURE_MARK} label="WAKA"/></div>:null}
       {/* ═══ WHAT IT WAS ABOUT IS GONE: THE CREATURE SAYS SO (founder,
           2026-12-27: "…이따구면 좀...ㅎ") ═══ This state was an empty page
           with one grey run-on line over the bar. It can still happen
@@ -1251,7 +1262,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                 the first word and the title over the talk after it. */}
             {subjectText?<article className="chat-message chat-lead" data-role="assistant" data-provenance="application" data-run="fl" aria-label={say('worldConversationStartingFrom')}>
               <p className="chat-said">{say('worldConversationWaka')}</p>
-              <span className="chat-lead-who" aria-hidden="true"><Companion size={CREATURE_MARK} label="" look={sending||saying||awaitingReply?AT_THEIRS:null}/></span>
+              <span className="chat-lead-who" aria-hidden="true" data-gone-to={waitingVisible&&!reply.state?.held?'theirs':undefined}><Companion size={CREATURE_MARK} label="" look={null}/></span>
               <div className="chat-bubble"><p className="chat-lead-line" lang={textLang(subjectText)}>{subjectText}</p></div>
               {(onAnother||onEmpty)&&unsaid&&!draft?.content.trim()&&!draft?.attachments?.length&&!uploads.length?<div className="chat-lead-ways">
                 {onAnother?<button type="button" className="chat-lead-another" onClick={onAnother}>{say('worldAnotherThought')}</button>:null}
@@ -1332,7 +1343,9 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                     deleted outright": that was a numbered list of sources
                     and hashes; this is the person's own words, to tap. */}
                 {/* A WORD, NOT A MARK (2026-12-28): it was a floppy disk. And a question
-                    WAKA wrote for the person to press is not their thought to save. */}
+                    WAKA wrote for the person to press is not their thought to save. "ㅇㅇ"
+                    and "그냥 잘래" are passed over (2026-12-29): the word stays by the last thing
+                    they said that has something in it, so a talk can end and still be saved from. */}
                 {message.role==='user'&&(message.id===lastOwnId||keptWords[message.id])&&!pressedAsks.has(message.content.trim())?<button type="button" className="chat-keep-words" data-kept={keptWords[message.id]==='saved'?'1':undefined}
                   aria-label={say(keptWords[message.id]==='saved'?'worldChatWordsSaved':'worldChatSaveWords')} aria-pressed={keptWords[message.id]==='saved'} disabled={keptWords[message.id]==='saving'}
                   onClick={()=>void keepWords(message)}>{say(keptWords[message.id]==='saved'?'worldChatWordsSaved':'worldSave')}</button>:null}
@@ -1364,15 +1377,18 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
               <div className="chat-bubble"><ConversationText text={saying}/></div>
               <p className="chat-meta chat-meta--time">{say('worldChatSending')}</p>
             </article>:null}
-            {/* WHERE THE ANSWER WILL LAND, THREE LIGHTS (founder, 2026-12-26: "sending it
+            {/* WHERE THE ANSWER WILL LAND (founder, 2026-12-26: "sending it
                 makes it do nothing"): the creature thinking at the top of the page was
-                the only sign, and nobody who has just pressed Send looks there. */}
+                the only sign, and nobody who has just pressed Send looks there. 
+                REPLACED, 2026-12-29: the three lights said a machine was working.
+                WAKA has come over and leans in to what they just said, and the
+                one that stood by its own line above is this one: never two. */}
             {/* THE QUESTION DID NOT COME: one line where it would have stood
                 (law 5, "Trouble has one place"), and the field is free. */}
             {openerTrouble&&!conversation?.messages.length&&!sending?<p className="chat-notice" role="status">{say('worldConversationOpenerFailed')}</p>:null}
             {waitingVisible&&!reply.state?.held?<div className="chat-waiting" data-phase={sendInFlight?'sending':'waiting'} data-stage={writingStage} role="status" aria-live="polite">
               <span className="chat-said" aria-hidden="true">WAKA</span>
-              <div className="chat-thinking"><span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span>
+              <div className="chat-thinking"><span className="chat-leans" aria-hidden="true"><Companion size={CREATURE_MARK} label="" look={AT_THEIRS}/></span>
                 <span key={writingStage} className="chat-writing-label" aria-hidden="true">{say(writingStage==='still_writing'?'worldConversationWaitLong':writingStage==='writing'?'worldConversationWaitWriting':'worldConversationWaitThinking')}</span>
                 {/* SAID ONCE (founder's iPhone, 2026-12-10: "sending showing in
                     2 places"). While your message is on its way, its own line
