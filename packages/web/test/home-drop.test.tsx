@@ -298,7 +298,7 @@ it('draws a picture on the note from the one left edge, in the note being writte
   const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../src/styles/claims.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   const body = (selector: string) => css.split(selector + ' {')[1]?.split('}')[0] ?? '';
   expect(body('.jar-seek.jar-inspiration-composer .waka-compose-lead')).toMatch(/justify-content: flex-start;/);
-  expect(body('.jar-seek.jar-inspiration-composer .waka-compose-lead .jar-tile img')).toMatch(/max-height: 45vh;[^}]*border-radius: var\(--r-row\);/);
+  expect(body('.jar-seek.jar-inspiration-composer .waka-compose-lead .jar-tile img')).toMatch(/max-height: var\(--pic-high\);[^}]*border-radius: var\(--r-row\);/);
   const saved = body('.waka-note-picture .waka-note-picture-open');
   expect(saved, 'the opened save centres its picture again').toMatch(/margin: 0;/);
   expect(saved).toMatch(/border-radius: var\(--r-row\);/);

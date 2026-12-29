@@ -20,7 +20,9 @@ it("says a whole page's trouble in the empty page's place", () => {
 });
 
 it("opens a saved picture large on a phone, and lifts the creature for the open form", () => {
-  expect(read("styles/claims.css")).toMatch(/\.waka-compose-lead \.jar-tile img,[^}]*data-count="1"[^}]*max-height: 68dvh;/);
+  expect(read("styles/claims.css")).toMatch(/\.waka-compose-lead \.jar-tile img,[^}]*data-count="1"[^}]*max-height: var\(--pic-high\);/);
+  /* never so tall that the line under it is behind the bar (320x568, 2026-12-29) */
+  expect(read("styles/claims.css")).toContain("--pic-high: min(68dvh, 100dvh - 12.75rem);");
   expect(read("styles/claims.css")).toContain(".waka-note-picture .waka-note-picture-open { width: min(100%, max(68dvh * var(--pic-ratio, 1), (68dvh * var(--pic-ratio, 1) - 94%) * 999)); }");
   expect(read("styles/onboarding.css")).toMatch(/\.onb-entry:has\(\.onb-unfold:not\(\[hidden\]\)\) \{ --onb-say-floor:/);
 });
