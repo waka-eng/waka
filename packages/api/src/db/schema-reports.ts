@@ -65,8 +65,10 @@ export const reportPhotos = pgTable('report_photos', {
 }, table => ({
   pk: primaryKey({ name: 'report_photos_pkey', columns: [table.profileId, table.season, table.place] }),
   reportFk: foreignKey({ columns: [table.profileId, table.season], foreignColumns: [reports.profileId, reports.season], name: 'report_photos_report_fk' }).onDelete('cascade'),
-  attachmentFk: foreignKey({ columns: [table.profileId, table.attachmentId], foreignColumns: [attachments.profileId, attachments.id], name: 'report_photos_attachment_fk' }).onDelete('cascade'),
-  attachmentIdx: index('report_photos_attachment_idx').on(table.profileId, table.attachmentId),
+  /* Whose picture it is, a trigger asks (`report_photo_is_theirs`, 0158): a key on both would need a new
+     index on `attachments`, and building it stops every read and write of a file meanwhile. */
+  attachmentFk: foreignKey({ columns: [table.attachmentId], foreignColumns: [attachments.id], name: 'report_photos_attachment_fk' }).onDelete('cascade'),
+  attachmentIdx: index('report_photos_attachment_idx').on(table.attachmentId),
 }));
 
 /** Words they took off a report. They are on no later one, for as long as the inspiration they came from is there. */

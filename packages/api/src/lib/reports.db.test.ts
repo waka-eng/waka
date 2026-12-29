@@ -117,7 +117,9 @@ describe('what it rests on takes it', () => {
     const seoi = await person('seoi'), other = await person('woojin'); await seoi.make();
     const theirs = other.ids.get('b1')!, season = seasonStart(new Date());
     await expect(t.sql`INSERT INTO report_lines(profile_id,season,place,kind,slot,words,inspiration_id) VALUES (${seoi.profileId},${season},9,'work','name','x',${theirs})`).rejects.toThrow(/report_lines_inspiration_fk/);
-    await expect(t.sql`INSERT INTO report_photos(profile_id,season,place,attachment_id) VALUES (${seoi.profileId},${season},9,${other.photos.get('gym')!})`).rejects.toThrow(/report_photos_attachment_fk/);
+    await expect(t.sql`INSERT INTO report_photos(profile_id,season,place,attachment_id) VALUES (${seoi.profileId},${season},9,${other.photos.get('gym')!})`).rejects.toThrow(/report_photos_owner/);
+    const [mine] = await t.sql`INSERT INTO report_photos(profile_id,season,place,attachment_id) VALUES (${seoi.profileId},${season},9,${seoi.photos.get('pool')!}) RETURNING place`; expect(mine).toBeTruthy();
+    await expect(t.sql`UPDATE report_photos SET attachment_id=${other.photos.get('gym')!} WHERE profile_id=${seoi.profileId} AND place=9`, 'nor may one be put in its place').rejects.toThrow(/report_photos_owner/);
     await expect(t.sql`INSERT INTO report_refusals(profile_id,inspiration_id,words) VALUES (${seoi.profileId},${theirs},'x')`).rejects.toThrow(/report_refusals_inspiration_fk/);
   });
 });
