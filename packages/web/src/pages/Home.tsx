@@ -302,7 +302,6 @@ import { pairLast, readBrought } from "../lib/many-notes";
 import { BringNotes, type NotesToBring } from "../components/BringNotes";
 import { ImportAsk, ImportPickers } from "../components/ImportAsk";
 import { FirstAsk } from "../components/FirstAsk";
-import { useFirstReadRunning } from "../lib/first-read";
 import { LoadingHome } from "../components/LoadingHome";
 import { useLeaving } from "../components/StillPublic";
 import { ReadingPausedNotice } from "../components/ReadingPausedNotice";
@@ -3815,17 +3814,6 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     setAdopted(lead ? { ambition: lead.body, groupName: null, createdMs: lead.createdMs } : null);
     return true;
   }, [storageScope?.profileId]);
-  /* THE FIRST READ IS STILL COMING (journeys audit M4): onboarding let the
-     person in before it landed. Home says so instead of asking to import,
-     and reads the board the moment it settles. */
-  const firstReadComing = useFirstReadRunning(storageScope?.profileId);
-  const firstReadWasComing = useRef(firstReadComing);
-  useEffect(() => {
-    if (firstReadWasComing.current && !firstReadComing) {
-      void loadPersonalReading().then((tom) => absorbBoard(tom)).catch(() => undefined);
-    }
-    firstReadWasComing.current = firstReadComing;
-  }, [firstReadComing, loadPersonalReading, absorbBoard]);
 
 /** How long a card's Try again may wait before it is a failed read again. */
 const RETRY_READ_LIMIT_MS = 20_000;
@@ -4390,7 +4378,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
     standingBundle?.inspirationTotal === 0;
   const restingWord = standingAsAgent
     ? agentIsEmpty ? say("worldAgentNoMemories") : wallChromeNow.get(spaceKey(atWall))?.formingAlt ?? say("worldFormingNothingAdopted")
-    : firstReadComing ? say("worldFirstReadStill")
     : say(inspirations?.length || fieldBeyond ? "worldPersonalReadingNotReady" : "worldEmptyAsk");
 
   /**
@@ -6175,7 +6162,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* NOR WHILE A SAVE WAITS OR ARRIVES: both asks need the network, and "save just one"
      under a save just made says it was not heard. */
   const saveUnderway = outbox.waiting || importLights.length > 0;
-  const askToImport = importSetAside || saveUnderway ? false : !importAnsweredHere && !importRun && !firstReadComing && phase === 'ready' && atWall.kind === 'self' && !standingAsAgent &&
+  const askToImport = importSetAside || saveUnderway ? false : !importAnsweredHere && !importRun && phase === 'ready' && atWall.kind === 'self' && !standingAsAgent &&
     !offline && Boolean(storageScope) && savedCount !== null && savedCount < FEW_SAVES &&
     /* A READING OR A HUNCH IS ALREADY WHAT THE BUBBLE IS FOR: the ask waits
        behind them, since the reading is the product and the ask only hurries
@@ -6204,7 +6191,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      (`data-invites="save"` lights it). Glasses otherwise stay the review's
      alone (2026-11-09). */
   const asksForFirst = !saveUnderway && !standingAsAgent && atWall.kind === 'self' && phase === 'ready' && savedCount === 0 &&
-    !askToImport && !importRun && !lead && !hunch && !firstReadComing && !canOfferReview && companionPrompt === 'reading';
+    !askToImport && !importRun && !lead && !hunch && !canOfferReview && companionPrompt === 'reading';
   useEffect(() => {
     if (asking || askingBroadcast) return;
     simApiRef.current?.think(asksForFirst && !mouthOpen);
@@ -6363,13 +6350,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
   };
   const pickImports = (files: File[], door: ImportDoor) => {
     if (door === 'photos') { startImport(files, door); return; }
-    void siftNotes(files, myName).then(({ rest, notes, others, nothing, ...how }) => {
+    setImportNotice(null); // what the last file could not do is not said over this one
+    void siftNotes(files, myName).then(({ rest, notes, others, nothing, unread, ...how }) => {
       if (!readingMountedRef.current) return;
       if (rest.length) startImport(rest, door);
       if (notes.length) setToBring({ notes, ...how });
-      if (others || nothing) {
+      if (others || nothing || unread) {
         /* each file is told for itself: an earlier one's end does not end this */
-        const said: MessageKey[] = [others ? 'bringOthers' : 'bringNothing'];
+        const said: MessageKey[] = [others ? 'bringOthers' : unread ? 'bringZipUnread' : 'bringNothing'];
         setImportNotice(said);
         importTimers.current.push(window.setTimeout(() => setImportNotice(now => now === said ? null : now), IMPORT_NOTICE_MS));
       }
