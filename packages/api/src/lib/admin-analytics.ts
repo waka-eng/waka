@@ -919,7 +919,7 @@ async function readSharedListsSection(
 
 async function readProgramsSection(
   tx: Tx,
-  opts: { adminProfileId: string; adminEmails: readonly string[] },
+  opts: { adminProfileId: string; adminEmails: readonly string[]; deadline?: { startedAt: number; limitMs: number } },
 ): Promise<AdminProgramsSection> {
   const cohortRows = await tx
     .select({ id: groups.id, name: groups.name })
@@ -947,6 +947,9 @@ async function readProgramsSection(
 
   const rows: AdminProgramsSection['rows'] = [];
   for (const cohort of cohortRows) {
+    if (opts.deadline && Date.now() - opts.deadline.startedAt >= opts.deadline.limitMs) {
+      throw Object.assign(new Error('deadline_exceeded'), { code: 'deadline_exceeded' });
+    }
     const outcomes = await readOutcomesReport(tx, cohort.id, { excludeAdminEmails: opts.adminEmails });
     rows.push({
       id: cohort.id,
@@ -1072,7 +1075,7 @@ export async function readAdminAnalytics(db: Db, opts: ReadAdminAnalyticsOptions
     ? await runSection(
         db,
         'programs',
-        opts.readers?.programs ?? ((tx) => readProgramsSection(tx, { adminProfileId: opts.adminProfileId, adminEmails })),
+        opts.readers?.programs ?? ((tx) => readProgramsSection(tx, { adminProfileId: opts.adminProfileId, adminEmails, deadline })),
         deadline,
       )
     : { state: 'off' };

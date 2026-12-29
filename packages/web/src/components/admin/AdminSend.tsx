@@ -102,6 +102,7 @@ export function AdminSend({
     () => restored?.pendingPayload ?? null,
   );
   const [confirmMode, setConfirmMode] = useState<"publish" | "draft" | null>(null);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errorText, setErrorText] = useState("");
   const [missingPrograms, setMissingPrograms] = useState(false);
@@ -135,6 +136,11 @@ export function AdminSend({
       .then((rows) => {
         if (controller.signal.aborted) return;
         setCohorts(rows);
+        const validIds = new Set(rows.map((row) => row.id));
+        setSelectedIds((prev) => {
+          const filtered = prev.filter((id) => validIds.has(id));
+          return filtered.length === prev.length ? prev : filtered;
+        });
         setPhase("ready");
       })
       .catch((error) => {
@@ -278,6 +284,7 @@ export function AdminSend({
     setErrorText("");
     setMissingPrograms(false);
     setConfirmMode(null);
+    setConfirmDiscard(false);
     /* Persist the in-flight payload BEFORE sending so closing the tab or navigating
        back mid-request still restores the locked retry state with the same requestId. */
     setPendingPayload(payload);
@@ -342,6 +349,7 @@ export function AdminSend({
     setErrorText("");
     setMissingPrograms(false);
     setConfirmMode(null);
+    setConfirmDiscard(false);
     setPendingPayload(null);
     setEditor(blankBroadcastEditor());
     setBulkRaw("");
@@ -352,7 +360,6 @@ export function AdminSend({
   const refreshPrograms = () => {
     setErrorText("");
     setMissingPrograms(false);
-    setSelectedIds((prev) => prev.filter((id) => cohorts.some((c) => c.id === id)));
     setAttempt((n) => n + 1);
   };
 
@@ -556,7 +563,11 @@ export function AdminSend({
             </div>
           ) : null}
 
-          {pendingPayload ? (
+          {pendingPayload && busy ? (
+            <p className="waka-cohort-saver" role="status" data-send-sending>
+              {say("worldChatSending")}
+            </p>
+          ) : pendingPayload ? (
             <div className="waka-bc-confirm" role="alert" data-send-unknown>
               <p className="waka-bc-error">{say("adminSendUnknown")}</p>
               <div className="waka-bc-acts">
@@ -572,15 +583,38 @@ export function AdminSend({
                 <Link to="/admin/programs" className="waka-bc-link-button" data-act="check-programs">
                   {say("adminSendCheckPrograms")}
                 </Link>
-                <button
-                  type="button"
-                  className="waka-console-button"
-                  data-act="discard-pending"
-                  disabled={busy}
-                  onClick={startAnother}
-                >
-                  {say("adminSendDiscardPending")}
-                </button>
+                {confirmDiscard ? (
+                  <>
+                    <button
+                      type="button"
+                      className="waka-console-button"
+                      data-act="confirm-discard-pending"
+                      disabled={busy}
+                      onClick={startAnother}
+                    >
+                      {say("adminSendDiscardPending")}
+                    </button>
+                    <button
+                      type="button"
+                      className="waka-console-button"
+                      data-act="cancel-discard-pending"
+                      disabled={busy}
+                      onClick={() => setConfirmDiscard(false)}
+                    >
+                      {say("broadcastCancelEdit")}
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="waka-console-button"
+                    data-act="discard-pending"
+                    disabled={busy}
+                    onClick={() => setConfirmDiscard(true)}
+                  >
+                    {say("adminSendDiscardPending")}
+                  </button>
+                )}
               </div>
             </div>
           ) : confirmMode ? (

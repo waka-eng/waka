@@ -550,6 +550,16 @@ export function BroadcastComposer({
         <p className="waka-cohort-saver">{say("broadcastEmpty")}</p>
       ) : null}
 
+      {lists.some(
+        (list) =>
+          list.status !== "draft" &&
+          (list.counts.openers === null || list.counts.savers === null || list.items.some((item) => item.savers === null)),
+      ) ? (
+        <p className="waka-cohort-saver" data-broadcast-held-note>
+          {say("adminAnalyticsHeldBackNote")}
+        </p>
+      ) : null}
+
       {lists.length > 0 ? (
         <ul className="waka-bc-list">
           {lists.map((list) => (

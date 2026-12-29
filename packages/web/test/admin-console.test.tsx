@@ -439,7 +439,7 @@ describe("unified Admin Console (/admin*)", () => {
     });
     expect(host.querySelector("[data-send-confirm]")?.textContent).toContain("Share 1 item with 1 program (120 seats total)?");
 
-    // Persist pendingPayload BEFORE the request settles; 409 shows conflict links and does NOT re-arm the form
+    // Persist pendingPayload BEFORE the request settles, while showing calm Sending (NEVER the failure alert)
     let rejectSend!: (err: unknown) => void;
     mocks.broadcastToAdminCohorts.mockImplementationOnce(
       () => new Promise<ApiBroadcastToCohortsResult>((_resolve, reject) => { rejectSend = reject; }),
@@ -447,6 +447,8 @@ describe("unified Admin Console (/admin*)", () => {
     await act(async () => {
       host.querySelector<HTMLButtonElement>('[data-act="confirm-send"]')!.click();
     });
+    expect(host.querySelector("[data-send-unknown]")).toBeNull();
+    expect(host.querySelector("[data-send-sending]")?.textContent).toBe("Sending…");
     const storedMidFlight = JSON.parse(localStorage.getItem(storageKey) ?? "null") as { pendingPayload?: { requestId: string } } | null;
     expect(storedMidFlight?.pendingPayload?.requestId).toBe("44444444-4444-4444-8444-444444444444");
 

@@ -154,6 +154,12 @@ export function clearUnsentDrafts(scope: ProfileStorageScope | null): Promise<vo
   for (const [kind, does] of Object.entries(ON_THIS_DEVICE)) if (does === 'goes') {
     try { clearKind(scope, kind); } catch { /* best effort */ }
   }
+  /* One-time cleanup for legacy unscoped dev broadcast drafts (`waka:broadcast-draft:*`). */
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith('waka:broadcast-draft:')) localStorage.removeItem(key);
+    }
+  } catch { /* best effort */ }
   /* A talk's note: what the server has goes, a line or words it has not wait. */
   try { clearSentTalks(scope); } catch { /* best effort */ }
 
