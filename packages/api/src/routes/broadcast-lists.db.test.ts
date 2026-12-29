@@ -797,4 +797,122 @@ describe('countListReach complement suppression, opened∪saved, exclusions, run
     expect(singleBody.results[0]!.status).toBe('draft');
     expect(await t.sql`SELECT id FROM broadcast_lists WHERE audience = 'everyone'`).toHaveLength(0);
   });
+
+  it('orders equal-timestamp lists without interleaving, collapses cross-cohort twins, flags own, archives deleted saves, counts passes as opened, and scopes take-down', async () => {
+    type FeedRow = {
+      id: string;
+      listId: string;
+      groupId: string;
+      groupName: string;
+      body: string;
+      own: boolean;
+      dismissedAt: string | null;
+      revision: number;
+    };
+    type Feed = { shared: FeedRow[]; archived: FeedRow[] };
+
+    const admin = await seedPerson('Admin', { email: ADMIN_EMAIL, verified: true });
+    const c1 = await setupCohort('Cohort One');
+    const c2 = await setupCohort('Cohort Two', c1.org);
+    const dual = await joinMember('Dual Student', c1.joinCode);
+    expect((await appFor(dual).request('/api/groups/join', json({ code: c2.joinCode, noticeVersion: COHORT_NOTICE_VERSION, locale: 'en-US' }))).status).toBe(200);
+    // Also seat admin in c1 so we can verify `own: true` on their own broadcast
+    expect((await appFor(admin).request('/api/groups/join', json({ code: c1.joinCode, noticeVersion: COHORT_NOTICE_VERSION, locale: 'en-US' }))).status).toBe(200);
+
+    // 1. Multi-cohort send creates twin lists with identical publishedAt across c1 & c2
+    const twinSend = await appFor(admin).request('/api/admin/cohorts/broadcast', json({
+      requestId: '55555555-5555-4555-8555-555555555555',
+      groupIds: [c1.groupId, c2.groupId],
+      title: 'Shared Keynote',
+      items: [
+        { kind: 'text', body: 'Twin line A' },
+        { kind: 'text', body: 'Twin line B' },
+      ],
+      publish: true,
+    }));
+    expect(twinSend.status).toBe(201);
+    const twinMeta = (await twinSend.json()) as { results: Array<{ listId: string; groupId: string }> };
+    const twinListC1 = twinMeta.results.find((r) => r.groupId === c1.groupId)!.listId;
+
+    // 2. Two distinct lists with the EXACT same publishedAt -> NEVER interleave!
+    const sameTime = '2026-12-29T06:00:00.000Z';
+    const mk = async (groupId: string, title: string, bodies: string[]) => {
+      const res = await appFor(admin).request(`/api/admin/cohorts/${groupId}/lists`, json({
+        title,
+        items: bodies.map((body) => ({ kind: 'text', body })),
+      }));
+      const { list } = (await res.json()) as { list: { id: string; revision: number } };
+      await appFor(admin).request(`/api/admin/cohorts/${groupId}/lists/${list.id}/publish`, json({ expectedRevision: list.revision }));
+      await t.sql`UPDATE broadcast_lists SET published_at = ${sameTime} WHERE id = ${list.id}`;
+      return list.id;
+    };
+    const eqA = await mk(c1.groupId, 'Equal A', ['A-1', 'A-2']);
+    const eqB = await mk(c2.groupId, 'Equal B', ['B-1', 'B-2']);
+
+    // Check dual student feed:
+    // - Equal-timestamp distinct lists grouped cleanly by listId (never interleaved A-1, B-1, A-2, B-2)
+    // - Cross-cohort twins shown ONCE (2 items, not 4)
+    // - own === false for student; own === true for admin author (without leaking profileId)
+    const dualFeedRes = await appFor(dual).request('/api/lists/items');
+    const dualFeedRaw = await dualFeedRes.text();
+    expect(dualFeedRaw).not.toContain(admin.profileId);
+    const dualFeed = JSON.parse(dualFeedRaw) as Feed;
+    expect(dualFeed.shared.every((i) => i.own === false)).toBe(true);
+    const eqItems = dualFeed.shared.filter((i) => i.listId === eqA || i.listId === eqB);
+    expect(eqItems.map((i) => i.body)).toEqual(
+      eqA < eqB ? ['A-1', 'A-2', 'B-1', 'B-2'] : ['B-1', 'B-2', 'A-1', 'A-2'],
+    );
+    const twinItems = dualFeed.shared.filter((i) => i.body.startsWith('Twin line'));
+    expect(twinItems.map((i) => i.body)).toEqual(['Twin line A', 'Twin line B']);
+
+    const adminFeed = (await (await appFor(admin).request('/api/lists/items')).json()) as Feed;
+    expect(adminFeed.shared.length).toBeGreaterThan(0);
+    expect(adminFeed.shared.every((i) => i.own === true)).toBe(true);
+
+    // 3. Passing Twin line A moves BOTH cohort copies out of shared into ONE archived entry
+    const twinA = twinItems[0]!;
+    const twinB = twinItems[1]!;
+    expect((await appFor(dual).request(`/api/lists/items/${twinA.id}/dismiss`, { method: 'PUT' })).status).toBe(204);
+    const afterPass = (await (await appFor(dual).request('/api/lists/items')).json()) as Feed;
+    expect(afterPass.shared.filter((i) => i.body === 'Twin line A')).toHaveLength(0);
+    expect(afterPass.archived.filter((i) => i.body === 'Twin line A')).toHaveLength(1);
+
+    // 4. Saving Twin line B then DELETING the saved inspiration puts it into Archived (NEVER back in shared!)
+    const saveBKey = listSaveRequestId(twinB.id, twinB.revision, 1);
+    const savedB = await appFor(dual).request('/api/inspirations', json(
+      { text: twinB.body, fromList: { itemId: twinB.id, revision: twinB.revision, times: 1 } },
+      { 'Idempotency-Key': saveBKey },
+    ));
+    expect(savedB.status).toBe(201);
+    const { inspiration: savedBInsp } = (await savedB.json()) as { inspiration: { id: string } };
+    const afterSave = (await (await appFor(dual).request('/api/lists/items')).json()) as Feed;
+    expect(afterSave.shared.filter((i) => i.body === 'Twin line B')).toHaveLength(0);
+    expect(afterSave.archived.filter((i) => i.body === 'Twin line B')).toHaveLength(0);
+
+    expect((await appFor(dual).request(`/api/inspirations/${savedBInsp.id}`, { method: 'DELETE' })).status).toBe(200);
+    const afterDel = (await (await appFor(dual).request('/api/lists/items')).json()) as Feed;
+    expect(afterDel.shared.filter((i) => i.body === 'Twin line B')).toHaveLength(0);
+    expect(afterDel.archived.filter((i) => i.body === 'Twin line B')).toHaveLength(1);
+    const listDetailAfterDel = (await (await appFor(dual).request(`/api/lists/${twinB.listId}`)).json()) as {
+      list: { items: Array<{ id: string; dismissedAt: string | null }> };
+    };
+    expect(listDetailAfterDel.list.items.find((i) => i.id === twinB.id)?.dismissedAt).not.toBeNull();
+
+    // 5. Passing an item from Shared (without calling /opened) counts as opened in countListReach
+    const passOnlyStudent = await joinMember('Pass Only', c1.joinCode);
+    const passOnlyFeed = (await (await appFor(passOnlyStudent).request('/api/lists/items')).json()) as Feed;
+    const eqAItem = passOnlyFeed.shared.find((i) => i.listId === eqA)!;
+    expect((await appFor(passOnlyStudent).request(`/api/lists/items/${eqAItem.id}/dismiss`, { method: 'PUT' })).status).toBe(204);
+    const reach = await countListReach(t.db as never, [eqA]);
+    expect(reach.get(eqA)!.openedRaw).toBe(1);
+    expect(reach.get(eqA)!.savedRaw).toBe(0);
+
+    // 6. Taking down eqA removes only eqA's items while eqB and twin lists stay untouched
+    const [eqARow] = await t.sql`SELECT revision FROM broadcast_lists WHERE id = ${eqA}`;
+    expect((await appFor(admin).request(`/api/admin/cohorts/${c1.groupId}/lists/${eqA}/archive`, json({ expectedRevision: eqARow!.revision }))).status).toBe(200);
+    const afterArchive = (await (await appFor(dual).request('/api/lists/items')).json()) as Feed;
+    expect(afterArchive.shared.some((i) => i.listId === eqA)).toBe(false);
+    expect(afterArchive.shared.filter((i) => i.listId === eqB)).toHaveLength(2);
+    expect(afterArchive.archived.some((i) => i.listId === twinListC1 || i.body === 'Twin line A')).toBe(true);
+  });
 });
