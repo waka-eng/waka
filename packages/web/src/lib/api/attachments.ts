@@ -298,6 +298,11 @@ export async function uploadToPresignedUrl(
       message: "Network unreachable while uploading attachment",
     });
   }
+  /* The bucket answers a stored object with nothing in it. A page is the
+     wifi's own login page (2026-12-29): the picture is still only here. */
+  if (res.ok && /text\/html/i.test(res.headers?.get?.("content-type") ?? "")) {
+    throw new ApiError({ status: 0, message: "The upload was answered by something else", unsaid: true });
+  }
   if (!res.ok) {
     // S3 returns plain XML on failures; we don't try to parse it because the
     // useful detail (the AWS-side reason) is in `res.statusText`.

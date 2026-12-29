@@ -28,12 +28,14 @@ import { t } from '../src/lib/locales';
 const scope = { accountId: '11111111-1111-4111-8111-111111111111', profileId: '22222222-2222-4222-8222-222222222222' };
 const id = '33333333-3333-4333-8333-333333333333';
 const say = (key: Parameters<typeof t>[1]) => t('ko-KR', key);
-let root: Root, host: HTMLDivElement, stored: ApiConversation, way: 'ok' | 'offline' | 'lost' | 'broken' | 'refuses', online: boolean, shown: DocumentVisibilityState;
+let root: Root, host: HTMLDivElement, stored: ApiConversation, way: 'ok' | 'offline' | 'lost' | 'broken' | 'refuses' | 'crowded' | 'full', online: boolean, shown: DocumentVisibilityState;
 const written: string[] = [];
 
 const answer = (made: { id: string; content: string }) => {
   if (way === 'offline') throw new ApiError({ status: 0, message: 'network unreachable' });
   if (way === 'broken') throw new ApiError({ status: 500, message: 'HTTP 500' });
+  if (way === 'crowded') throw new ApiError({ status: 429, code: 'chat_rate_limited', message: 'Too many chat requests.' });
+  if (way === 'full') throw new ApiError({ status: 429, code: 'conversation_full', message: 'This conversation is full.' });
   if (way === 'refuses') throw new ApiError({ status: 409, message: 'New messages arrived.' });
   if (!stored.messages.some(message => message.id === made.id)) {
     written.push(made.id);
@@ -170,4 +172,19 @@ it('offline with a reply watched as well: still one line and one press', async (
 it('says where a long paste was cut, and only there', async () => {
   await mount(); await write('가'.repeat(3_999)); expect(host.textContent).not.toContain(say('worldConversationFits'));
   await write('가'.repeat(4_000)); expect(host.textContent).toContain(say('worldConversationFits'));
+});
+
+it('too many at once: it says it goes again, and it does, with no press', async () => {
+  await mount(); way = 'crowded';
+  await write('다들 한꺼번에 쓰는 중'); await send(); await tick(1_600);
+  expect(line()).toBe(say('worldConversationSendsAgain'));
+  way = 'ok'; await tick(12_000);
+  expect(host.querySelector('.chat-sending'), 'it waited for a press').toBeNull();
+  expect(written).toHaveLength(1);
+});
+
+it('a chat that is full is not asked again and again', async () => {
+  await mount(); way = 'full';
+  await write('한 줄 더'); await send(); await tick(400_000);
+  expect(vi.mocked(saveConversationMessage).mock.calls).toHaveLength(1);
 });

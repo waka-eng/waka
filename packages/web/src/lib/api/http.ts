@@ -212,6 +212,30 @@ export async function putJson<T>(path: string, payload: unknown, fallbackMessage
   return writeJson<T>("PUT", path, payload, fallbackMessage, signal);
 }
 
+/**
+ * A 2xx THAT IS NOT WAKA'S IS NOT "DONE" (2026-12-29).
+ *
+ * A venue's wifi with a login page answers every request with a page of its
+ * own and a 200, and a line that drops mid-answer leaves half of one. A read
+ * already took both for "no answer"; a write took them for success with
+ * nothing in it, so a delete was "deleted", a note's edit let its draft go,
+ * and a message waited for a reply to something never sent. A body that is
+ * there and is not whole JSON is the same fact as a dead connection: nobody
+ * knows, so nothing is let go. An EMPTY body is still an answer (a delete's
+ * 204, an older ack).
+ */
+async function answeredWrite(res: Response, fallbackMessage: string): Promise<unknown> {
+  try {
+    if (res.status === 204 || res.status === 205) return null;
+    /* A stand-in with no `text` (tests, an older shim) is read as before. */
+    if (typeof res.text !== "function") return await res.json().catch(() => null);
+    const said = await res.text();
+    return said.trim() === "" ? null : (JSON.parse(said) as unknown);
+  } catch {
+    throw new ApiError({ status: 0, message: `${fallbackMessage}: unreadable response`, unsaid: true });
+  }
+}
+
 export async function writeJson<T>(
   method: "POST" | "PATCH" | "PUT" | "DELETE",
   path: string,
@@ -256,7 +280,8 @@ export async function writeJson<T>(
   }
 
   let body: unknown = null;
-  try {
+  if (res.ok) body = await answeredWrite(res, fallbackMessage);
+  else try {
     body = await res.json();
   } catch {
     // Non-JSON response — handled below.
@@ -321,7 +346,10 @@ export async function requestVoid(
     });
   }
 
-  if (res.ok) return;
+  if (res.ok) {
+    await answeredWrite(res, fallbackMessage);
+    return;
+  }
 
   let body: unknown = null;
   try {

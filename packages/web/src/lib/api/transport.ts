@@ -19,18 +19,31 @@ export const nativeSession = new NativeSession({
  * request that had not yet failed. Web READS now get the same 20s for the
  * server to START answering (time to response headers); the body then reads
  * as on dev, with no deadline, so a slow but progressing download is never
- * cut off. Writes are untouched (one that has been sent may already be
- * committing), and so is every auth endpoint: `/auth/me` waits as on dev, so
+ * cut off. Every auth READ is untouched: `/auth/me` waits as on dev, so
  * a slow server can never turn a valid session into "signed out". 401s pass
  * through exactly as before.
+ *
+ * A WRITE HAS A MINUTE (2026-12-29). It had none, because one that has been
+ * sent may already be committing. It still may, so it is not called off and
+ * it is never said to have been refused: only nobody is kept waiting for it,
+ * and it ends as "no answer". A full hall's wifi can take a request and never
+ * answer it, and the button that was pressed said "saving" for good. A minute
+ * is what the server itself may take (`sst.config.ts`).
  */
 const READ_FIRST_BYTE_MS = 20_000;
+const WRITE_FIRST_BYTE_MS = 60_000;
 function isAuthEndpoint(url: string): boolean {
   try { return new URL(url, window.location.href).pathname.startsWith('/api/auth/'); } catch { return false; }
 }
+function answeredInTime(sent: Promise<Response>): Promise<Response> {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => { timeout = setTimeout(() => reject(new DOMException('No answer', 'TimeoutError')), WRITE_FIRST_BYTE_MS); });
+  return Promise.race([sent, late]).finally(() => clearTimeout(timeout));
+}
 async function webRead(url: string, init: RequestInit): Promise<Response> {
   const method = (init.method ?? 'GET').toUpperCase();
-  if ((method !== 'GET' && method !== 'HEAD') || isAuthEndpoint(url)) return fetch(url, init);
+  if (method !== 'GET' && method !== 'HEAD') return answeredInTime(fetch(url, init));
+  if (isAuthEndpoint(url)) return fetch(url, init);
   /* The deadline has its own signal, combined with the caller's by
      `AbortSignal.any`: no listener is added to the caller's signal, so none
      can outlive the read, and the caller's abort still reaches the body read

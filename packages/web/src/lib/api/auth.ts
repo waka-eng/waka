@@ -226,11 +226,16 @@ export async function fetchCurrentViewer(): Promise<ApiViewer | null> {
   if (res.status === 401) return null;
 
   let body: unknown = null;
+  let unreadable = false;
   try {
     body = await res.json();
   } catch {
     // Non-JSON response — handled below.
+    unreadable = true;
   }
+  /* A wifi's login page answers this with a 200 of its own. Only a 401 says
+     "signed out"; this one never reached WAKA, so it is said as that. */
+  if (res.ok && unreadable) throw new ApiError({ status: 0, message: "Unreadable session answer", unsaid: true });
 
   if (!res.ok) {
     const errorBody = (body ?? {}) as { error?: string };
@@ -327,5 +332,7 @@ export async function deleteAccount(currentPassword?: string): Promise<void> {
       fieldErrors: errorBody.details,
     });
   }
+  /* A wifi's login page says 200 to this too: nothing was erased. */
+  if (/text\/html/i.test(res.headers?.get?.("content-type") ?? "")) throw new ApiError({ status: 0, message: "Unreadable answer", unsaid: true });
   if (isMobileBuild) await nativeSession.clear();
 }
