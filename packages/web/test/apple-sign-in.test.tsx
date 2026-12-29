@@ -34,7 +34,7 @@ vi.mock('../src/lib/api/transport', async (original) => ({
   revokeRetiredNativeSessions: vi.fn(async () => undefined),
 }));
 const auth = vi.hoisted(() => ({ account: null, adoptViewer: vi.fn(), login: vi.fn(), refresh: vi.fn(async () => null) }));
-vi.mock('../src/lib/auth-context', () => ({ useAuth: () => auth, hasSignedInHere: () => false }));
+vi.mock('../src/lib/auth-context', () => ({ useAuth: () => auth, hasSignedInHere: () => false, sessionEndedHere: () => false }));
 vi.mock('../src/components/Companion', () => ({ Companion: () => null }));
 
 import { AppleSignInButton, appleErrorMessageKey, appleLoginUrl, appleNeedsVerification } from '../src/components/AppleSignIn';

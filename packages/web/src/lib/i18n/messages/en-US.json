@@ -1571,5 +1571,6 @@
   "consoleGroupingGone": "It changed on another device. This is how it stands now.",
   "consoleGroupingHidden": "How many stays hidden while it could point to just a few people.",
   "consoleTalkFor": "Who it's for",
-  "consoleTalkForEveryone": "Everyone"
+  "consoleTalkForEveryone": "Everyone",
+  "loginEnded": "You were signed out. Sign in to go on."
 }
