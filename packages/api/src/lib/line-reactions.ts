@@ -22,7 +22,7 @@ import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 
 import { placeFor, type LineReaction, type LineReactionKind } from '../../../web/src/lib/line-reactions.js';
 import { feedback, lineReactions, topOfMindEntries, topOfMinds } from '../db/index.js';
-import { persistFeedback } from '../routes/feedback.js';
+import { persistFeedback } from './feedback-write.js';
 import { chargeReaction } from './chat-rate-limit.js';
 import type { getDb } from './db.js';
 import { enqueueTopOfMindRefresh, wakeCommittedBackgroundJobs } from './queue.js';
