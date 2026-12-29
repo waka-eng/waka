@@ -40,7 +40,7 @@
  * glasses on and the bubble holds the three lights; the words are for a
  * screen reader.
  */
-import { useAgainByItself } from "../lib/again-by-itself";
+import { useAgainByItself, usePressGoes } from "../lib/again-by-itself";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -140,16 +140,12 @@ export function WeekSaid({ cohortId, profileId, locale, first = null, from = fal
       setAsk("unavailable");
     } catch { if (live.current) setAsk("unavailable"); /* it was pressed, so it answers (2026-12-28): with no network the press did nothing at all */ }
   };
-  const answerWeek = async (verdict: ApiWeekVerdict, novelty: "knew" | "new" | null) => {
-    if (!reading) return;
-    try { setReading(await answerWeekReading(cohortId, reading.id, verdict, novelty)); }
-    catch { /* the reading stays; pressing again is the retry */ }
-  };
-  const answerTonight = async (verdict: ApiWeekVerdict, novelty: "knew" | "new" | null) => {
-    if (!tonight) return;
-    try { setTonight(await answerTonightLine(cohortId, tonight.id, verdict, novelty)); }
-    catch { /* the line stays; pressing again is the retry */ }
-  };
+  /* An answer that did not get through is said and goes by itself (2026-12-29). */
+  const answered = usePressGoes();
+  const answerWeek = (verdict: ApiWeekVerdict, novelty: "knew" | "new" | null) => reading
+    ? answered.go(async () => { const next = await answerWeekReading(cohortId, reading.id, verdict, novelty); if (live.current) setReading(next); }) : undefined;
+  const answerTonight = (verdict: ApiWeekVerdict, novelty: "knew" | "new" | null) => tonight
+    ? answered.go(async () => { const next = await answerTonightLine(cohortId, tonight.id, verdict, novelty); if (live.current) setTonight(next); }) : undefined;
 
   /* What there is to say, in the order it is said: this evening's line, the
      week's reading, and the press that asks for a reading (none yet, or
@@ -176,9 +172,9 @@ export function WeekSaid({ cohortId, profileId, locale, first = null, from = fal
             )}
           </span>
         ) : line === "tonight" && tonight ? (
-          <Said key={tonight.id} kind="tonight" said={tonight} locale={locale} onFrom={onFrom && (() => onFrom("tonight"))} onAnswer={(verdict, novelty) => void answerTonight(verdict, novelty)} />
+          <Said key={tonight.id} kind="tonight" said={tonight} locale={locale} trouble={answered.said} onFrom={onFrom && (() => onFrom("tonight"))} onAnswer={(verdict, novelty) => void answerTonight(verdict, novelty)} />
         ) : reading ? (
-          <Said key={reading.id} kind="week" said={reading} arriving={arrived?.id === reading.id} locale={locale} onFrom={onFrom && (() => onFrom("week"))} onAnswer={(verdict, novelty) => void answerWeek(verdict, novelty)} />
+          <Said key={reading.id} kind="week" said={reading} arriving={arrived?.id === reading.id} locale={locale} trouble={answered.said} onFrom={onFrom && (() => onFrom("week"))} onAnswer={(verdict, novelty) => void answerWeek(verdict, novelty)} />
         ) : null}
       </div> : null}
       <span className="waka-ground-being"><Companion size={CREATURE_PRESENT} glasses={waiting} thinking={waiting} flareKey={arrived?.nth ?? 0} /></span>
@@ -201,7 +197,7 @@ export function WeekSaid({ cohortId, profileId, locale, first = null, from = fal
 }
 
 /** One line about the student, the saves it rests on, and their answer to it, in the bubble's form. */
-function Said({ kind, said, arriving = false, locale, onAnswer, onFrom }: { onFrom?: () => void; kind: "tonight" | "week"; arriving?: boolean; said: Pick<ApiWeekReading, "body" | "saves" | "verdict" | "novelty">; locale: SupportedLocale; onAnswer: (verdict: ApiWeekVerdict, novelty: "knew" | "new" | null) => void }) {
+function Said({ kind, said, arriving = false, locale, trouble, onAnswer, onFrom }: { trouble: Parameters<typeof t>[1] | null; onFrom?: () => void; kind: "tonight" | "week"; arriving?: boolean; said: Pick<ApiWeekReading, "body" | "saves" | "verdict" | "novelty">; locale: SupportedLocale; onAnswer: (verdict: ApiWeekVerdict, novelty: "knew" | "new" | null) => void }) {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const { verdict, novelty } = said;
   const act = "jar-char-bubble-act", quiet = `${act} ${act}--quiet`;
@@ -225,6 +221,7 @@ function Said({ kind, said, arriving = false, locale, onAnswer, onFrom }: { onFr
       <span className="sr-only">{say(kind === "tonight" ? "backTonightLabel" : "backWeekLabel")}</span>
       <span className={`jar-char-bubble-reading waka-ask-words${arriving ? " waka-week-arriving" : ""}`} data-said-line lang={textLang(said.body)}><BreathWords text={said.body} /></span>
       {answers}
+      {trouble ? <span className="jar-char-bubble-reading" role="status" data-answer-waits>{say(trouble)}</span> : null}
       {said.saves.length && onFrom ? <span className="waka-week-from"><button type="button" className={quiet} data-act="from" onClick={onFrom}>{say("worldLineOpens")}</button></span> : null}
     </span>
   );

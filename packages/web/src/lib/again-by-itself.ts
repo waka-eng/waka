@@ -12,7 +12,9 @@
  * "Try again", for whoever would rather not wait. The pauses are a little
  * uneven, so a hall of phones that failed together does not ask together.
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+
+import { ApiError } from "./api/http";
 
 const PAUSES_MS = [4_000, 10_000, 30_000, 60_000, 120_000];
 
@@ -43,4 +45,31 @@ export function useAgainByItself(failed: boolean, again: () => void | Promise<un
       window.removeEventListener("online", now); document.removeEventListener("visibilitychange", now);
     };
   }, [failed]);
+}
+
+/** It was the network, or a server that is busy or down: the same thing again may go through. */
+export const mayGoYet = (reason: unknown) => !(reason instanceof ApiError) || reason.status < 400 || reason.status === 408 || reason.status === 429 || reason.status >= 500;
+
+/**
+ * A PRESS THAT DID NOT GO THROUGH SAYS SO, AND GOES (2026-12-29). A yes, a
+ * no, "we met", "make it private": each kept "the press stays available" when
+ * the network ate it, which on the screen was a press that did nothing. The
+ * last one pressed is sent again by itself while the page is open; one the
+ * server refuses is not sent again and asks to be pressed. For presses that
+ * say how a thing should BE, so sending one twice changes nothing.
+ */
+export function usePressGoes() {
+  const [trouble, setTrouble] = useState<"waits" | "refused" | null>(null);
+  const owed = useRef<(() => Promise<unknown>) | null>(null);
+  const go = async (work: () => Promise<unknown>): Promise<void> => {
+    owed.current = work;
+    try { await work(); if (owed.current === work) { owed.current = null; setTrouble(null); } }
+    catch (reason) {
+      if (owed.current !== work) return;
+      if (!mayGoYet(reason)) owed.current = null;
+      setTrouble(owed.current ? "waits" : "refused");
+    }
+  };
+  useAgainByItself(trouble === "waits", () => (owed.current ? go(owed.current) : undefined));
+  return { go, said: trouble === "waits" ? "worldSendsItself" as const : trouble ? "worldPressAgain" as const : null };
 }

@@ -22,7 +22,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const net = vi.hoisted(() => ({ organizer: false, takenOut: [] as string[], placed: [] as string[], left: [] as string[], forgot: 0,
   pod: { optedIn: false, city: null as string | null, pod: null as null | { line: string | null; step?: { body: string; answer: 'done' | 'not_for_me' | null } | null; members: Array<{ profileId: string; name: string; hue: number; me: boolean }> } },
-  stepAnswers: [] as string[],
+  stepAnswers: [] as string[], eats: false,
   yes: [] as Array<string | null>, no: 0,
   meetings: [] as Array<{ id: string; with: { profileId: string; name: string; hue: number }; suggestedAt: string; mine: 'keep_talking' | 'not_now' | null; both: boolean }>,
   answers: [] as string[], asked: [] as string[], meetHold: null as null | Promise<void>, empty: [] as string[], looked: [] as string[], many: false, gone: false, hold: null as null | Promise<void> }));
@@ -37,13 +37,13 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   readCohortAfter: async (_groupId: string, momentId: string) => momentId === 'm-1'
     ? { ended: true, mine: [{ inspirationId: 's-mine', text: '내 것, in the cohort', quote: 'small teams learn faster', quoteKo: '작은 팀이 더 빨리 배워요', alsoBy: [{ profileId: 'p-b', name: '학생 B', hue: 200 }] }, { inspirationId: 's-time', text: '', alsoBy: [] }], others: [save('s-b', '학생 B: small teams 같은 생각', '학생 B'), save('s-photo', '', '학생 B', false, 'image')] }
     : { ended: false, mine: [], others: [] },
-  placeInCohort: async (id: string) => { net.placed.push(id); },
-  takeOutOfCohort: async (id: string) => { net.takenOut.push(id); },
-  leaveCohort: async (id: string) => { net.left.push(id); },
+  placeInCohort: async (id: string) => { if (net.eats) throw new TypeError('Failed to fetch'); net.placed.push(id); },
+  takeOutOfCohort: async (id: string) => { if (net.eats) throw new TypeError('Failed to fetch'); net.takenOut.push(id); },
+  leaveCohort: async (id: string) => { if (net.eats) throw new TypeError('Failed to fetch'); net.left.push(id); },
   readPodStanding: async () => { net.asked.push('pod'); return net.pod; },
-  sayYesToPod: async (_id: string, city: string | null) => { net.yes.push(city); net.pod = { ...net.pod, optedIn: true, city }; return net.pod; },
+  sayYesToPod: async (_id: string, city: string | null) => { if (net.eats) throw new TypeError('Failed to fetch'); net.yes.push(city); net.pod = { ...net.pod, optedIn: true, city }; return net.pod; },
   sayNoToPod: async () => { net.no += 1; },
-  setPodMet: async (_g: string, met: boolean, how?: 'in_person' | 'online') => { net.pod = { ...net.pod, pod: { ...net.pod.pod!, met, metHow: met ? how ?? null : null } }; return net.pod; },
+  setPodMet: async (_g: string, met: boolean, how?: 'in_person' | 'online') => { if (net.eats) throw new TypeError('Failed to fetch'); net.pod = { ...net.pod, pod: { ...net.pod.pod!, met, metHow: met ? how ?? null : null } }; return net.pod; },
   answerPodStep: async (_g: string, answer: 'done' | 'not_for_me') => {
     net.stepAnswers.push(answer);
     net.pod = { ...net.pod, pod: { ...net.pod.pod!, step: { ...net.pod.pod!.step!, answer } } };
@@ -51,6 +51,7 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   },
   readMyMeetings: async () => { net.asked.push('meetings'); if (net.meetHold) await net.meetHold; return net.meetings; },
   answerMeeting: async (_g: string, id: string, answer: 'keep_talking' | 'not_now') => {
+    if (net.eats) throw new TypeError('Failed to fetch'); 
     net.answers.push(`${id}:${answer}`);
     net.meetings = net.meetings.map((m) => (m.id === id ? { ...m, mine: answer } : m));
     return net.meetings;
@@ -68,7 +69,7 @@ const moments = [
 let host: HTMLDivElement, root: Root, left = 0;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  Object.assign(net, { organizer: false, takenOut: [], placed: [], left: [], forgot: 0, pod: { optedIn: false, city: null, pod: null }, yes: [], no: 0, meetings: [], answers: [], stepAnswers: [], empty: [], looked: [], many: false, hold: null, asked: [], meetHold: null }); left = 0;
+  Object.assign(net, { eats: false, organizer: false, takenOut: [], placed: [], left: [], forgot: 0, pod: { optedIn: false, city: null, pod: null }, yes: [], no: 0, meetings: [], answers: [], stepAnswers: [], empty: [], looked: [], many: false, hold: null, asked: [], meetHold: null }); left = 0;
   localStorage.clear();
   vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-01-24T08:00:00+09:00'));
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
@@ -401,4 +402,35 @@ it('a hall that answers nothing does not keep the page back', async () => {
     await act(async () => { vi.advanceTimersByTime(2_000); }); await settle();
     expect(rows()).toHaveLength(2); expect(host.querySelector('[data-act="leave"]')).not.toBeNull();
   } finally { vi.useRealTimers(); }
+});
+
+/* EVERY PRESS HERE THAT THE NETWORK ATE DID NOTHING ON THE SCREEN (2026-12-29). */
+const WAITS = '아직 못 보냈어요. 알아서 다시 보낼게요.';
+const comesBack = async () => { net.eats = false; await act(async () => { window.dispatchEvent(new Event('online')); }); await settle(); };
+it('made private with no network: it says it is waiting under its own card, and is private by itself; leaving is never sent again by itself', async () => {
+  await open(); await click(row('m-1')); net.eats = true;
+  await click(host.querySelector('[data-mine] [data-act="in-cohort"]'));
+  expect(texts('[data-press-waits]')).toEqual([WAITS]);
+  expect(host.querySelector('[data-mine] li [data-press-waits]')).not.toBeNull();
+  await comesBack();
+  expect(net.takenOut).toEqual(['s-mine']); expect(texts('[data-press-waits]')).toEqual([]);
+  net.eats = true;
+  await click(host.querySelector('[data-act="leave"]')); await click(host.querySelector('[data-act="leave"]'));
+  expect(texts('[data-press-waits]')).toEqual(['반영하지 못했어요. 다시 눌러 주세요.']);
+  await comesBack(); expect(net.left).toEqual([]);
+});
+it('a yes to a pod, "we met", and an answer about a meeting wait and go by themselves', async () => {
+  net.meetings = [{ id: 'mt-1', with: { profileId: 'p-b', name: '학생 B', hue: 200 }, suggestedAt: '2027-01-24T00:00:00Z', mine: null, both: false }];
+  await open(); net.eats = true;
+  await click(host.querySelector('[data-act="keep-talking"]')); await click(host.querySelector('[data-act="pod-open"]')); await click(host.querySelector('[data-act="pod-yes"]'));
+  expect(texts('[data-press-waits]')).toEqual([WAITS, WAITS]);
+  await comesBack();
+  expect(net.answers).toEqual(['mt-1:keep_talking']); expect(net.yes).toEqual([null]); expect(texts('[data-press-waits]')).toEqual([]);
+});
+it('a talk that could not be read is not called one nobody put anything in', async () => {
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-01-24T20:05:00+09:00')); net.gone = true;
+  try {
+    await open(); if (opened() !== 'm-2') await click(row('m-2'));
+    expect(host.querySelector('[data-talk-empty]')?.textContent).toBe('아직 불러오지 못했어요. 알아서 다시 볼게요.');
+  } finally { net.gone = false; }
 });

@@ -29,7 +29,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 type Reading = { id: string; body: string; writtenAt: string; saves: Array<{ id: string; text: string }>; verdict: string | null; novelty: string | null; newer: boolean };
-const server = vi.hoisted(() => ({ reading: null as Reading | null, tonight: null as (Omit<Reading, 'writtenAt' | 'newer'> & { evening: string }) | null, outcome: 'asked', queued: false, enough: true, offers: 0, readHold: null as null | Promise<void>, asks: 0, answers: [] as Array<[string, string, string | null]> }));
+const server = vi.hoisted(() => ({ reading: null as Reading | null, tonight: null as (Omit<Reading, 'writtenAt' | 'newer'> & { evening: string }) | null, outcome: 'asked', queued: false, enough: true, offers: 0, readHold: null as null | Promise<void>, asks: 0, down: null as null | Error, answers: [] as Array<[string, string, string | null]> }));
 const written = (): Reading => ({ id: 'w-1', body: '이번 주 저장은 당도계와 yield forecast 쪽으로 돌아와요', writtenAt: '2027-01-25T12:00:00Z',
   saves: [{ id: 's-1', text: '밭마다 센서를 달아 당도계 숫자를 모으고 싶다', talk: '작은 팀 small teams' }, { id: 's-2', text: 'a yield forecast must be simple enough for a farmer', talk: null }],
   verdict: null, novelty: null, newer: false });
@@ -46,23 +46,26 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   readWeekOffer: async () => { server.offers += 1; return server.enough; },
   readTonightLine: async () => server.tonight,
   answerTonightLine: async (_cohort: string, id: string, verdict: string, novelty: string | null) => {
+    if (server.down) throw server.down;
     server.answers.push([id, verdict, novelty]);
     server.tonight = { ...server.tonight!, verdict, novelty };
     return server.tonight;
   },
   answerWeekReading: async (_cohort: string, id: string, verdict: string, novelty: string | null) => {
+    if (server.down) throw server.down;
     server.answers.push([id, verdict, novelty]);
     server.reading = { ...server.reading!, verdict, novelty: verdict === 'not_true' ? null : novelty };
     return server.reading;
   },
 }));
 import { WeekSaid } from '../src/components/WeekSaid';
+import { ApiError } from '../src/lib/api/http';
 
 const scope = { accountId: 'account-a', profileId: 'profile-a' };
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  localStorage.clear(); server.reading = null; server.tonight = null; server.outcome = 'asked'; server.queued = false; server.enough = true; server.asks = 0; server.answers = []; server.offers = 0; server.readHold = null;
+  localStorage.clear(); server.down = null; server.reading = null; server.tonight = null; server.outcome = 'asked'; server.queued = false; server.enough = true; server.asks = 0; server.answers = []; server.offers = 0; server.readHold = null;
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
@@ -199,4 +202,23 @@ it('whether there is enough to read is asked with the reading, not after it, and
   expect(server.offers).toBe(1); expect(knew).toBe(0);
   await act(async () => { release(); }); await settle();
   expect(server.offers).toBe(1); expect(knew).toBe(1);
+});
+
+/* A press that went nowhere looked like a press that did nothing (2026-12-29). */
+it('an answer the network ate is said and goes by itself, the last one given, once; one refused asks to be pressed', async () => {
+  server.reading = written(); await open();
+  server.down = new TypeError('Failed to fetch');
+  await press('yes'); await press('not-me');
+  expect(host.querySelector('[data-answer-waits]')?.textContent).toBe('아직 못 보냈어요. 알아서 다시 보낼게요.');
+  server.down = null;
+  await act(async () => { window.dispatchEvent(new Event('online')); }); await settle();
+  expect(server.answers).toEqual([['w-1', 'not_true', null]]);
+  expect(host.querySelector('[data-answer-waits]')).toBeNull();
+  expect(host.querySelector('[data-act="not-me"]')?.getAttribute('aria-pressed')).toBe('true');
+  server.down = new ApiError({ status: 404, message: 'gone' });
+  await press('yes');
+  expect(host.querySelector('[data-answer-waits]')?.textContent).toBe('반영하지 못했어요. 다시 눌러 주세요.');
+  server.down = null;
+  await act(async () => { window.dispatchEvent(new Event('online')); }); await settle();
+  expect(server.answers).toHaveLength(1);
 });

@@ -18,6 +18,7 @@ import { Link, useParams } from "react-router-dom";
 
 import { Door } from "../components/Door";
 import { alreadyIn, declineCohort, getCohortJoinPreview, joinCohort, type ApiCohortJoinPreview } from "../lib/api/cohorts";
+import { mayGoYet, useAgainByItself } from "../lib/again-by-itself";
 import { forgetCohortMembership } from "../lib/cohort-membership";
 import { ApiError } from "../lib/api/http";
 import { useAuth } from "../lib/auth-context";
@@ -28,6 +29,7 @@ import { textLang } from "../lib/text-lang";
 type State =
   | { kind: "loading" }
   | { kind: "closed" }
+  | { kind: "unread" }
   | { kind: "ready"; preview: ApiCohortJoinPreview }
   | { kind: "joining"; preview: ApiCohortJoinPreview }
   | { kind: "joined"; name: string; already?: boolean }
@@ -37,7 +39,7 @@ export default function JoinCohort() {
   const { code = "" } = useParams();
   const { isAuthenticated, profile } = useAuth();
   const locale = profile?.preferredLocale ?? readStoredLocale();
-  const [state, setState] = useState<State>({ kind: "loading" });
+  const [state, setState] = useState<State>({ kind: "loading" }), [attempt, setAttempt] = useState(0);
   /* A cohort names its people to each other, so a nameless profile gives
      the name classmates will see before joining (the door refuses without). */
   const nameless = isAuthenticated && !profile?.name?.trim();
@@ -54,9 +56,13 @@ export default function JoinCohort() {
         if (controller.signal.aborted) return;
         setState(already ? { kind: "joined", name: preview.name, already } : { kind: "ready", preview });
       })
-      .catch(() => { if (!controller.signal.aborted) setState({ kind: "closed" }); });
+      /* ONLY THE SERVER SAYS A LINK IS CLOSED (2026-12-29): one bad answer in a
+         full hall told a student their invitation did not work, for good. */
+      .catch((reason: unknown) => { if (!controller.signal.aborted) setState({ kind: mayGoYet(reason) ? "unread" : "closed" }); });
     return () => controller.abort();
-  }, [code, locale, isAuthenticated]);
+  }, [code, locale, isAuthenticated, attempt]);
+  const again = () => setAttempt((n) => n + 1);
+  useAgainByItself(state.kind === "unread", again);
 
   const join = async (preview: ApiCohortJoinPreview) => {
     setState({ kind: "joining", preview });
@@ -76,6 +82,10 @@ export default function JoinCohort() {
   if (state.kind === "closed") return (
     <Door lang={lang} say={{ key: "closed", line: t(locale, "cohortJoinClosed") }}
       act={<Link to="/" className="onb-peb onb-peb--lit">{t(locale, "cohortJoinContinue")}</Link>} />
+  );
+  if (state.kind === "unread") return (
+    <Door lang={lang} say={{ key: "unread", line: t(locale, "notReached"), note: t(locale, "joinNotReachedNote") }}
+      act={<button type="button" className="onb-peb onb-peb--lit" data-act="again" onClick={again}>{t(locale, "worldRetry")}</button>} />
   );
   if (state.kind === "joined") return (
     <Door lang={lang} say={{ key: "joined", line: state.name, lineLang: textLang(state.name), note: t(locale, state.already ? "cohortJoinAlready" : "cohortJoinJoined"), titleId: "join-title" }}

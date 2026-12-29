@@ -194,3 +194,19 @@ it('someone who is not in, or signed out, is never told they are', async () => {
   expect(act$('join')).not.toBeNull();
   expect(host.textContent).not.toContain('이미 참여했어요');
 });
+
+it('a link that could not be asked about is not a closed link: it says so and opens by itself (2026-12-29)', async () => {
+  for (const reason of [new TypeError('Failed to fetch'), new ApiError({ status: 429, message: 'slow down' }), new ApiError({ status: 502, message: 'bad gateway' })]) {
+    API.preview.mockReset().mockRejectedValue(reason);
+    await open();
+    expect(host.textContent).toContain('링크는 그대로예요. 연결되면 알아서 열게요.');
+    expect(host.textContent).not.toContain('쓸 수 없는 링크');
+    expect(act$('again')).not.toBeNull();
+    API.preview.mockReset().mockResolvedValue(PREVIEW);
+    await act(async () => { window.dispatchEvent(new Event('online')); });
+    expect(host.textContent).toContain(NAME); expect(act$('sign-up')).not.toBeNull();
+    act(() => root.unmount()); root = createRoot(host);
+  }
+  API.preview.mockReset().mockRejectedValue(new ApiError({ status: 404, message: 'not available' }));
+  await open(); expect(host.textContent).toContain('지금은 쓸 수 없는 링크예요.');
+});
