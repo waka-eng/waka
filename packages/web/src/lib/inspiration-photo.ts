@@ -1,4 +1,5 @@
 import { picturesForThisPhone } from './picture-ask';
+import { isMobileBuild } from './platform';
 import type { MessageKey } from "./i18n";
 /** Inspect a small header, not the filename or the browser's MIME guess.
  * The bytes are not re-encoded here or anywhere; the place and device a photo
@@ -67,6 +68,9 @@ export class PhotoRefused extends Error {
  */
 export const PHOTO_ACCEPT = picturesForThisPhone(
   "image/jpeg,image/png,image/webp,image/gif,image/avif,image/heic,image/heif,.heic,.heif");
+/** For a field that takes a photo now. Android's web view opens the camera for
+    this one word alone; for a list of types it opens the files (2026-12-29). */
+export const CAMERA_ACCEPT = isMobileBuild && typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent) ? "image/*" : PHOTO_ACCEPT;
 export async function inspectInspirationPhoto(file: File): Promise<File> {
   if (!file.size) throw new PhotoRefused("worldPhotoEmpty");
   if (file.size > MAX_PHOTO_BYTES) throw new PhotoRefused("worldPhotoTooLarge");

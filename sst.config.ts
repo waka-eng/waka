@@ -300,14 +300,9 @@ export default $config({
       // Owner-approved Chat on production and development, shared by API/worker.
       // An explicit deployment override can pause new replies without dropping data.
       WAKA_CONVERSATION_REPLIES: (isDevelopmentDomain || $app.stage === "production") && process.env.WAKA_CONVERSATION_REPLIES !== "0" ? "1" : "0",
-      // An opened inspiration drawn once (founder, 2026-12-28). It costs nothing until one is
-      // opened; an explicit deployment override pauses it, and what is drawn stays.
-      WAKA_PICTURES: process.env.WAKA_PICTURES !== "0" ? "1" : "0",
       // An old question something they saved since answers (2026-12-29). OFF unless set to "1":
       // the privacy policy must first say WAKA keeps which questions a person was shown.
       WAKA_ASKED_BEFORE: process.env.WAKA_ASKED_BEFORE === "1" ? "1" : "0",
-      // Which road writes it, apart from every other task ("openrouter" with a Claude model in WAKA_MODEL_PICTURE).
-      ...(process.env.WAKA_PICTURE_PROVIDER ? { WAKA_PICTURE_PROVIDER: process.env.WAKA_PICTURE_PROVIDER } : {}),
       // Another reading for someone who has read all of theirs and saved nothing (docs/generation.md,
       // "A new thought from old inspirations"). OFF until the founder turns it on: nobody's act pays for it.
       WAKA_NEW_FROM_OLD: process.env.WAKA_NEW_FROM_OLD === "1" ? "1" : "0",

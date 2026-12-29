@@ -3,7 +3,7 @@ export interface OpeningReference{kind:OpeningSourceKind;id:string;hash:string}
 export type ConversationOpening={version:1;locale:'en-US'|'ko-KR';hash:string}&(
   {kind:'source';source:OpeningReference;why:boolean;supports:OpeningReference[];question?:'worldInspirationReviewQuestion';imageId?:string;/** The digest of the creature's line it opens on. */reaction?:string;/** Home's early guess it opens on. */hunch?:{id:string;hash:string}}|
   {kind:'prompt';key:string}|{kind:'activity';asOf:string;day:number;backing:'inspirations'|'suppressions'|'top_of_minds'|'consultations'});
-export interface OpeningSelection{locale:'en-US'|'ko-KR';text:string;source?:{kind:OpeningSourceKind;id:string;why?:boolean;question?:'worldInspirationReviewQuestion';imageId?:string;reaction?:true;/** It opens on the sentence under the inspiration's drawing. */drawing?:true;/** It opens on what WAKA said of it, answering a question it once asked. */asked?:true;hunch?:string;supportIds?:string[]}}
+export interface OpeningSelection{locale:'en-US'|'ko-KR';text:string;source?:{kind:OpeningSourceKind;id:string;why?:boolean;question?:'worldInspirationReviewQuestion';imageId?:string;reaction?:true;/** It opens on what WAKA said of it, answering a question it once asked. */asked?:true;hunch?:string;supportIds?:string[]}}
 export interface ConversationOpeningView{binding?:ConversationOpening;available:boolean;provenance:'application';ask?:string;quote?:string;photoId?:string;wordless?:boolean;sources?:Array<{id:string;preview:string;photoId?:string|null;wordless?:boolean}>}
 const uuid=(value:unknown)=>typeof value==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value);
 const plain=(value:unknown):value is Record<string,unknown>=>Boolean(value)&&typeof value==='object'&&!Array.isArray(value);
@@ -24,11 +24,11 @@ export function isOpeningView(value:unknown):value is ConversationOpeningView{
 /** Only a digest of companion copy is a persistent journal key. Source keys
  * intentionally survive source edits, so the existing draft can be recovered. */
 export function openingJournalNow(selection:OpeningSelection):string|null{
-  return selection.source?`new:opening:${selection.locale}:${selection.source.kind}:${selection.source.id}:${selection.source.why===true}:${selection.source.question??''}:${selection.source.imageId??''}${selection.source.reaction?':reaction':''}${selection.source.drawing?':drawing':''}${selection.source.asked?':asked':''}${selection.source.hunch?`:hunch:${selection.source.hunch}`:''}`:null;
+  return selection.source?`new:opening:${selection.locale}:${selection.source.kind}:${selection.source.id}:${selection.source.why===true}:${selection.source.question??''}:${selection.source.imageId??''}${selection.source.reaction?':reaction':''}${selection.source.asked?':asked':''}${selection.source.hunch?`:hunch:${selection.source.hunch}`:''}`:null;
 }
 export async function openingJournal(selection:OpeningSelection){
   const now=openingJournalNow(selection);if(now)return now;
-  if(selection.source)return `new:opening:${selection.locale}:${selection.source.kind}:${selection.source.id}:${selection.source.why===true}:${selection.source.question??''}:${selection.source.imageId??''}${selection.source.reaction?':reaction':''}${selection.source.drawing?':drawing':''}${selection.source.asked?':asked':''}${selection.source.hunch?`:hunch:${selection.source.hunch}`:''}`;
+  if(selection.source)return `new:opening:${selection.locale}:${selection.source.kind}:${selection.source.id}:${selection.source.why===true}:${selection.source.question??''}:${selection.source.imageId??''}${selection.source.reaction?':reaction':''}${selection.source.asked?':asked':''}${selection.source.hunch?`:hunch:${selection.source.hunch}`:''}`;
   const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([selection.locale,selection.text])));
   return 'new:opening:'+Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('');
 }

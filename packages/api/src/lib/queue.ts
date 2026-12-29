@@ -177,7 +177,7 @@ import { applySignalSupportReview } from './signal-support-apply.js';
 import { SupportSourceUnavailableError } from './signal-support-review.js';
 import { isRetiredGroupWork, retiredGroupWork, withoutLegacyGroupDestination } from './retired-group-work.js';
 import { bindInspirationSupportReading } from './inspiration-processing.js';
-import { getDefaultModelProvider, getPictureModelProvider, MalformedModelOutputError, ModelDidNotAnswerError } from "./model-provider.js";
+import { getDefaultModelProvider, MalformedModelOutputError, ModelDidNotAnswerError } from "./model-provider.js";
 import { InspirationProcessingUnavailableError, recordInspirationProcessingRequest, recordInspirationReadingResult, type InspirationProcessingReceipt } from "./inspiration-processing.js";
 import {
   type AccountModelUsage,
@@ -202,8 +202,6 @@ import { tonightDue, writeTonightLine } from './tonight-line.js';
 import { writeWeekReading } from './week-reading.js';
 import { writePodSteps } from './pod-steps.js';
 import { writeSaveReaction } from './save-reactions.js';
-import { writeTalkDrawing } from './conversation-drawings.js';
-import { writeSaveDrawing } from './save-drawings.js';
 import { lookForAskedAnswer, writeAskedAnswer } from './asked-before.js';
 import { recordSaveMoment } from './save-moment.js';
 import { embeddingEchoes } from './save-echoes.js';
@@ -895,18 +893,6 @@ export async function enqueueSaveReaction(profileId: string, inspirationId: stri
     idempotencyKey: saveReactionJobKey(profileId, inspirationId), maxAttempts: 1,
     ...(options.waitingForRead ? { runAfter: new Date(Date.now() + SAVE_REACTION_READ_WAIT_MS) } : {}) }, transaction);
 }
-
-/** The one job an inspiration's drawing is, by inspiration. */
-export const saveDrawingJobKey = (profileId: string, inspirationId: string) => `draw_save:${profileId}:${inspirationId}`;
-/** Asked for by the person opening it, and only then (founder, 2026-12-28).
- * One attempt: they are looking at it now, and opening it again asks again. */
-export const enqueueSaveDrawing = (profileId: string, inspirationId: string, transaction: Pick<ReturnType<typeof getDb>, "execute">): Promise<EnqueueResult> =>
-  enqueueKeyedJob({ profileId, type: "draw_save", payload: { inspirationId }, idempotencyKey: saveDrawingJobKey(profileId, inspirationId), maxAttempts: 1 }, transaction);
-
-/** A reply's picture is the same kind of job, so one day's limit counts both. */
-export const talkDrawingJobKey = (profileId: string, messageId: string) => `draw_save:${profileId}:talk:${messageId}`;
-export const enqueueTalkDrawing = (profileId: string, conversationId: string, messageId: string, transaction: Pick<ReturnType<typeof getDb>, "execute">): Promise<EnqueueResult> =>
-  enqueueKeyedJob({ profileId, type: "draw_save", payload: { conversationId, messageId }, idempotencyKey: talkDrawingJobKey(profileId, messageId), maxAttempts: 1 }, transaction);
 
 /** Whether this inspiration answers that question of months ago (`asked-before.ts`): one job a pair, one attempt. Nobody waits for it. */
 export const enqueueAskedAnswer = (profileId: string, inspirationId: string, entryId: string, transaction: Pick<ReturnType<typeof getDb>, "execute">): Promise<EnqueueResult> =>
@@ -1661,20 +1647,10 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
       }
       return;
     }
-    case "draw_save": {
-      const save = readString(job.payload, "inspirationId"), conversationId = readString(job.payload, "conversationId"), messageId = readString(job.payload, "messageId");
-      if (!save && !(conversationId && messageId)) return dropPoisonPayload(job);
-      /* They have long closed it: opening it again asks again. */
-      if (Date.now() - Math.max(coerceDate(job.createdAt).getTime(), coerceDate(job.runAfter).getTime()) > SAVE_REACTION_STALE_MS) return;
-      if (!save) {
-        await writeTalkDrawing(getDb(), await getPictureModelProvider(), { profileId: job.profileId, conversationId: conversationId!, messageId: messageId!,
-          beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true) });
-        return;
-      }
-      await writeSaveDrawing(getDb(), await getPictureModelProvider(), { profileId: job.profileId, inspirationId: save,
-        beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true) });
+    /* NOTHING IS DRAWN ANY MORE (founder, 2026-12-29). One still waiting when that shipped ends
+       here as done: no model is asked and nothing is written. The type stays: rows name it. */
+    case "draw_save":
       return;
-    }
     case "answer_asked": {
       const inspirationId = readString(job.payload, "inspirationId"), entryId = readString(job.payload, "entryId");
       if (!inspirationId || !entryId) return dropPoisonPayload(job);
@@ -2211,13 +2187,12 @@ function rankedRunnableJobs(nowIso: string,overdueBeforeIso?:string) {
       candidate.id,
       candidate.profile_id,
       (candidate.status = 'running'::background_job_status) AS reclaimed,
-      -- 4: a chat reply someone is waiting on; 3: a save's reaction someone is watching for;
-      -- 2: the drawing of an opened save (it tied with the reaction, and could take the hour's
-      -- last start from it, 2026-12-29); 1: a new account's first read; 0: everything else.
-      (CASE WHEN ${waitedReply(sql`candidate`, nowIso)} THEN 4
-      WHEN candidate.type IN ('react_to_save'::background_job_type, 'draw_save'::background_job_type)
+      -- 3: a chat reply someone is waiting on; 2: a save's reaction someone is watching for;
+      -- 1: a new account's first read; 0: everything else.
+      (CASE WHEN ${waitedReply(sql`candidate`, nowIso)} THEN 3
+      WHEN candidate.type = 'react_to_save'::background_job_type
         AND GREATEST(candidate.created_at, candidate.run_after) > ${nowIso}::timestamptz - (${SAVE_REACTION_FRESH_SECONDS} || ' seconds')::interval
-        THEN CASE WHEN candidate.type = 'react_to_save'::background_job_type THEN 3 ELSE 2 END
+        THEN 2
       WHEN (candidate.type IN ('enrich_attachment'::background_job_type, 'derive_signals'::background_job_type, 'generate_hunch'::background_job_type, 'refresh_top_of_mind'::background_job_type)
         AND GREATEST(candidate.created_at, candidate.run_after) > ${nowIso}::timestamptz - (${FIRST_READ_FRESH_SECONDS} || ' seconds')::interval
         AND EXISTS (

@@ -146,10 +146,10 @@ it("keeps a close save from leaving unsaved words behind", async () => {
 it("shows their words where the line was, the line crossed out over them, and asks nothing of it again", async () => {
   const notQuite = vi.fn();
   reads.reaction.mockResolvedValue({ ...linked("They remember who comes."), old: "Both are built by hand." });
-  await open("A cabin", { onDrawn: { open: vi.fn(), ask: vi.fn(), notQuite } });
+  await open("A cabin", { onWaka: { ask: vi.fn(), notQuite } });
   expect(became()?.querySelector("del")?.textContent).toBe("Both are built by hand.");
   expect(became()?.querySelector("[data-line]")?.textContent).toBe("They remember who comes.");
-  expect(became()?.querySelector(".waka-drawing-ask")).toBeNull();
+  expect(became()?.querySelector(".waka-became-ask")).toBeNull();
   await act(async () => host.querySelector<HTMLButtonElement>(".jar-note-actions-trigger")!.click());
   expect([...host.querySelectorAll('[role="menuitem"]')].map(row => row.textContent)).not.toContain("Not quite");
 });

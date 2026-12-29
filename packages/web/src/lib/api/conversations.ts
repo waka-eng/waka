@@ -3,11 +3,8 @@ import {ApiError,apiPath,deleteJson,getJson,postJson} from './http';
 import {noteChatStands} from '../chat-stands';
 import {forgetChat} from '../chat-subjects';
 import {isApiMessageAttachment,type ApiMessageAttachment} from './attachments';
-import type {SaveDrawing} from './inspirations';
 export type ConversationSourceKind='principle'|'top_of_mind_entry'|'inspiration';
 export interface ApiConversationMessage{id:string;profileId:string;conversationId:string;position:number;role:'user'|'assistant';content:string;createdAt:string;correctsMessageId?:string|null;savedInspirationIds?:string[];followUpQuestion?:string|null;/** What the person might ask next, under a reply that asks them nothing. */nextAsks?:string[];memoryChanged?:boolean;replyRequestId?:string|null;
-  /** What stands under a WAKA reply: its picture, one being drawn, or the act that asks for one (`asked`: they typed it). Absent: nothing does. */
-  picture?:{phase:'ready';drawing:SaveDrawing}|{phase:'drawing'}|{phase:'offered';asked:boolean};
   /** Photos and files sent with a user message (`attachmentIds`); [] when none. Open one with `fetchAttachmentUrl(id)`. A message may be attachments only: `content` is then ''. */
   attachments?:ApiMessageAttachment[];citations?:Array<{index:number;kind:ConversationSourceKind;id:string;available:boolean;preview?:string;photoId?:string;historical?:boolean;recordedAt?:string}>}
 export interface ApiConversation{opening?:ConversationOpeningView|null;id:string;profileId:string;revision:number;perspective?:'mine'|'agent'|'both';agentProfileId?:string|null;createdAt:string;updatedAt:string;messages:ApiConversationMessage[];messageWindowStart?:number;preview?:string;generationEnabled?:boolean;initialPrinciple?:{id:string;statement:string;state:string}|null;
@@ -134,11 +131,3 @@ export async function prepareConversationOpening(profile:string,input:OpeningSel
   const body=await postJson<{opening:ConversationOpeningView}>(path(profile,'/opening'),input,'This opening changed or is no longer available.',signal);
   if(!isOpeningView(body?.opening)||!body.opening.available||!body.opening.binding)throw invalid();return body.opening;
 }
-/** A REPLY, SEEN AS A PICTURE (founder, 2026-12-28; `ReplyPicture`). `failed`: the writer did not answer, and it may be asked for again. */
-export type TalkDrawingLook={phase:'ready';drawing:SaveDrawing}|{phase:'drawing'|'none'|'failed'};
-const drawingPath=(profile:string,id:string,messageId:string,seen='')=>path(profile,`/${encodeURIComponent(id)}/messages/${encodeURIComponent(messageId)}/drawing${seen}`);
-/** They asked to see it: it is drawn once, however often this is pressed. */
-export async function askTalkDrawing(profile:string,id:string,messageId:string,signal?:AbortSignal):Promise<TalkDrawingLook>{return postJson<TalkDrawingLook>(drawingPath(profile,id,messageId),{},'Could not read the picture.',signal);}
-/** Looks again while it is being made; asks for nothing. */
-export async function fetchTalkDrawing(profile:string,id:string,messageId:string,signal?:AbortSignal):Promise<TalkDrawingLook>{return getJson<TalkDrawingLook>(drawingPath(profile,id,messageId),'Could not read the picture.',signal);}
-export async function markTalkDrawingSeen(profile:string,id:string,messageId:string):Promise<void>{await postJson(drawingPath(profile,id,messageId,'/seen'),{},'Could not mark the picture seen.');}

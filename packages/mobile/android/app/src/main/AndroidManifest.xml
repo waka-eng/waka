@@ -44,6 +44,12 @@
                 <data android:scheme="https" android:host="${wakaLinkHost}" android:pathPrefix="/inspirations/" />
                 <data android:scheme="https" android:host="${wakaLinkHost}" android:pathPrefix="/principles/" />
                 <data android:scheme="https" android:host="${wakaLinkHost}" android:pathPrefix="/chat/" />
+                <data android:scheme="https" android:host="${wakaLinkHost}" android:pathPrefix="/join/" />
+                <data android:scheme="https" android:host="${wakaLinkHost}" android:pathPrefix="/lists/" />
+                <data android:scheme="https" android:host="${wakaLinkHost}" android:path="/together" />
+                <data android:scheme="https" android:host="${wakaLinkHost}" android:pathPrefix="/together/" />
+                <data android:scheme="https" android:host="${wakaLinkHost}" android:path="/week" />
+                <data android:scheme="https" android:host="${wakaLinkHost}" android:path="/days" />
                 <data android:scheme="https" android:host="${wakaLinkHost}" android:path="/onboarding" />
                 <data android:scheme="https" android:host="${wakaLinkHost}" android:path="/login" />
             </intent-filter>
@@ -59,12 +65,23 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
+        <!-- Told only after a yes: nothing is registered at the first opening. Every
+             notice comes in on the one channel, `people`, with WAKA's own mark. -->
+        <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="people" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_notice" />
     </application>
 
     <!-- WebView audio capture uses Capacitor’s runtime permission prompt. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+
+    <!-- "Take a photo" asks who can take one, and since Android 11 an app is told
+         nothing about others it did not name: without this it opened the files. -->
+    <queries>
+        <intent><action android:name="android.media.action.IMAGE_CAPTURE" /></intent>
+    </queries>
 
     <!-- Permissions -->
 

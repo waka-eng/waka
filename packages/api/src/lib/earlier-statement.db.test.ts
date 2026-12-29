@@ -139,6 +139,52 @@ describe('the newest line of an earlier reading', () => {
   });
 });
 
+/* The first line stands three days of being opened (`web/src/lib/lines-read.ts`); the device names it. */
+describe('the line that stands first on their device', () => {
+  const NEAR = '한 사람 목소리가 들릴 만큼 작은 자리를 찾아요.';
+  const also = async (profileId: string, stands?: string) => (await getLiveTopOfMind(t.db as never, { profileId, ...(stands ? { stands } : {}) }))!.entries[0]!.also ?? [];
+  it('is sent first even when the newest line says nearly the same, or newer ones would crowd it out, with its own saves', async () => {
+    const who = await person([{ lines: [OLD] }], [NEAR]);
+    expect(await also(who.profileId)).toEqual([]);
+    const sent = await also(who.profileId, who.lines[OLD]);
+    expect(sent.map(row => [row.entryId, row.text])).toEqual([[who.lines[OLD], OLD]]);
+    expect(sent[0]!.groundSaves.map(save => save.inspirationId)).toEqual(who.saves);
+    const many = ['비 오는 날엔 전화를 해요.', '기차에서 마음을 정해요.', '편지는 서서 읽어요.', '시장은 일찍 가야 편해요.', '수영은 혼자 하는 게 좋아요.', '사진은 뒤에서 찍어요.', '옥상에 화분을 두고 싶어요.', '라디오를 켜야 잠들어요.', '지도는 종이가 좋아요.'];
+    const crowd = await person([{ lines: [OLD] }, ...many.map(line => ({ lines: [line] }))], [NEWER]);
+    expect((await also(crowd.profileId)).map(row => row.text)).not.toContain(OLD);
+    const texts = (await also(crowd.profileId, crowd.lines[OLD])).map(row => row.text);
+    expect(texts[0]).toBe(OLD); expect(texts, 'more is sent for it').toHaveLength(8);
+  });
+  it('is not sent twice, nor once it is refused, taken away, or its save is gone', async () => {
+    const here = await person([{ lines: [OLD] }], [OLD, ASK]);
+    expect((await also(here.profileId, here.lines[OLD])).map(row => row.text)).toEqual([]);
+    for (const act of [(who: Awaited<ReturnType<typeof person>>) => createFeedbackForProfile(t.db as never, { profileId: who.profileId, targetType: 'top_of_mind_entry', targetId: who.lines[OLD]!, value: 'not_true' }),
+      (who: Awaited<ReturnType<typeof person>>) => t.sql`UPDATE top_of_mind_entries SET dismissed_at=now() WHERE id=${who.lines[OLD]!}`,
+      (who: Awaited<ReturnType<typeof person>>) => t.sql`UPDATE inspirations SET memory_excluded_at=now() WHERE id=${who.saves[0]!}`,
+      (who: Awaited<ReturnType<typeof person>>) => t.sql`DELETE FROM inspirations WHERE id=${who.saves[0]!}`]) {
+      const who = await person([{ lines: [OLD] }], [NEWER]);
+      expect(await also(who.profileId, who.lines[OLD])).toHaveLength(1);
+      await act(who);
+      expect(await also(who.profileId, who.lines[OLD])).toEqual([]);
+    }
+  });
+  it('can be a pattern no question rests on any more, until they say no to it', async () => {
+    const who = await person([], [NEWER]);
+    const [aloud] = await t.sql`INSERT INTO signals(profile_id,statement) VALUES (${who.profileId},'사람이 적은 방이 제일 편해요.') RETURNING id`;
+    await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id) VALUES (${who.profileId},${who.profileId},${aloud!.id},${who.saves[0]!})`;
+    expect(await also(who.profileId)).toEqual([]);
+    expect(await also(who.profileId, aloud!.id as string)).toMatchObject([{ signalId: aloud!.id, text: '사람이 적은 방이 제일 편해요.', groundSaves: [{ inspirationId: who.saves[0] }] }]);
+    await createFeedbackForProfile(t.db as never, { profileId: who.profileId, targetType: 'signal', targetId: aloud!.id as string, value: 'not_true' });
+    expect(await also(who.profileId, aloud!.id as string)).toEqual([]);
+  });
+  it('is only ever their own: another account\'s line or pattern named by mistake brings nothing', async () => {
+    const mine = await person([], [NEAR]), theirs = await person([{ lines: [OLD] }]);
+    await t.sql`UPDATE signals SET statement='사람이 적은 방이 제일 편해요.' WHERE id=${theirs.signalId}`;
+    expect(await also(mine.profileId, theirs.lines[OLD])).toEqual([]);
+    expect(await also(mine.profileId, theirs.signalId)).toEqual([]);
+  });
+});
+
 describe('what they put right', () => {
   const ALOUD = '사람이 적은 방이 제일 편해요.', SECOND = '늦게 먹는 저녁이 제일 좋아요.', WORDS = '방 크기보다 아는 사람이 있는지가 먼저예요.';
   /** A pattern that can be said to them, under today's first line, on one of the earlier saves. */

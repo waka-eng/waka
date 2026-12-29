@@ -46,8 +46,9 @@ import { validationDetails } from "../lib/validation.js";
 import { together } from "../lib/together.js";
 import { feedbackWordingCurrent } from "../lib/feedback-revisions.js";
 import { leavesForeignWord, pointsAtNothing } from "../lib/line-bar.js";
-import { confirmedPrinciples, earlierStatements, putRight } from "../lib/earlier-statement.js";
+import { confirmedPrinciples, earlierStatements, putRight, standingSignal } from "../lib/earlier-statement.js";
 import { hiddenLineIds } from "../lib/hidden-lines.js";
+import { pastThoughts } from "../lib/past-thoughts.js";
 import { askForNewFromOld, newFromOldAvailable } from "../lib/new-from-old.js";
 import { loadPersonAnswers, theirWordsFor } from "../lib/person-answers.js";
 import { isRefused, saidNo } from "../lib/said-no.js";
@@ -75,6 +76,8 @@ const readArtifactQuerySchema = z
   .object({
     profile: z.string().uuid("profile must be a uuid").optional(),
     includeDismissed: booleanFlagSchema.optional(),
+    /** What stands first on the asker's device (`lib/earlier-statement.ts`); read, never kept. */
+    stands: z.string().uuid().optional(),
   })
   .strict();
 
@@ -88,6 +91,10 @@ const versionsQuerySchema = z
       .pipe(z.number().int().min(1).max(MAX_VERSION_LIMIT))
       .optional(),
   })
+  .strict();
+
+const pastQuerySchema = z
+  .object({ profile: z.string().uuid("profile must be a uuid").optional(), before: z.string().uuid().optional() })
   .strict();
 
 const scopeQuerySchema = z
@@ -214,6 +221,8 @@ async function loadEntries(
   rows?: Array<typeof topOfMindEntries.$inferSelect>,
   /** Whether this is what home reads: only then is anything looked for beyond the reading. */
   forHome = false,
+  /** What stands first on the device that asks. */
+  stands?: string,
 ): Promise<{ entries: TopOfMindEntryView[]; supportChanged: boolean }> {
   const entryRows = rows ?? await entriesOf(db, topOfMindId);
 
@@ -287,8 +296,12 @@ async function loadEntries(
   const right = answers && await putRight(db, profileId, entryRows.map((row) => row.body), answers);
   const standing = [...asking.map((row) => row.body), ...entryRows.map((row) => row.body), ...theirs.values(), ...(right ? [right.after] : [])];
   const said = answers ? [...no.map((row) => row.words), ...answers.corrected.map((row) => row.after)] : [];
-  const [earliers, principlesHeld] = turns ? await together(
-    () => earlierStatements(db, profileId, standing, said), () => confirmedPrinciples(db, profileId, standing, said)) : [[], []];
+  const heldHere = !stands || visible.some((row) => row.id === stands) || [...states.values()].some((row) => row.id === stands) || right?.id === stands;
+  const [earliers, principlesHeld, heldSignal] = turns ? await together(
+    () => earlierStatements(db, profileId, standing, said, new Date(), heldHere ? undefined : stands), () => confirmedPrinciples(db, profileId, standing, said, stands),
+    () => heldHere ? null : standingSignal(db, profileId, stands!, standing[0]!)) : [[], [], null];
+  const signalStands = heldSignal && !standing.includes(heldSignal.statement) && !(await refusedSignals(db, profileId, [heldSignal.id])).size
+    && !isRefused(heldSignal.statement, no) && !leavesForeignWord(heldSignal.statement) && !pointsAtNothing(heldSignal.statement) ? heldSignal : null;
   const rightWords = right && { ...(right.kind === "signal" ? { signalId: right.id } : { entryId: right.id }), text: right.after, old: right.before };
   /* Every line asks: their words take the first one's place, over the pattern it rests on. */
   const rightFirst = Boolean(right) && visible.every((row) => asksOrOffers(theirs.get(row.body) ?? row.body));
@@ -306,6 +319,7 @@ async function loadEntries(
   const groundSaves = await loadGroundSaves(db, profileId, [...[...states].map(([id, said]) => ({ id: `states:${id}`, signalIds: [said.id], min: 1 })),
     ...(right ? [{ id: "right", signalIds: [...right.signalIds], storedSaveIds: right.kind === "line" ? [...right.saveIds] : null, min: 1 }] : []),
     ...(earlier ? [{ id: `states:${visible[0]!.id}`, signalIds: earlier.signalIds, storedSaveIds: earlier.groundSaveIds, min: 1 }] : []),
+    ...(signalStands ? [{ id: `also:${signalStands.id}`, signalIds: [signalStands.id], min: 1 }] : []),
     ...earliers.map((row) => ({ id: `also:${row.id}`, signalIds: row.signalIds, storedSaveIds: row.groundSaveIds, min: 1 })), ...visible.map((row) => ({
     id: row.id, signalIds: (citationsByEntry.get(row.id) ?? []).map((cited) => cited.id),
     storedSaveIds: Array.isArray(row.groundSaveIds) ? row.groundSaveIds.filter((id): id is string => typeof id === "string") : null }))]);
@@ -318,6 +332,7 @@ async function loadEntries(
   const openingFor = (row: { id: string; body: string }) => { const found = openings.find((opening) => opening.subjectHash === openingSubjectHash("top_of_mind_entry", row.id, row.body)); return found ? { id: found.id, asks: found.asks } : null; };
 
   const also = [...(rightWords && !rightFirst ? [{ ...rightWords, groundSaves: groundSaves.get("right") ?? [] }] : []),
+    ...(signalStands ? [{ signalId: signalStands.id, text: signalStands.statement, groundSaves: groundSaves.get(`also:${signalStands.id}`) ?? [] }] : []),
     ...earliers.map((row) => ({ entryId: row.id, text: row.body, groundSaves: groundSaves.get(`also:${row.id}`) ?? [] })),
     ...principlesHeld.map((row) => ({ principleId: row.id, text: row.statement, groundSaves: [] }))];
   return { supportChanged: projected.supportChanged, entries: visible.map((row, index) => ({
@@ -347,7 +362,7 @@ const entriesOf = (db: WakaDb | WakaTx, topOfMindId: string | SQL) => db.select(
 
 export async function getLiveTopOfMind(
   db: WakaDb,
-  input: { profileId: string; includeDismissed?: boolean },
+  input: { profileId: string; includeDismissed?: boolean; stands?: string },
 ): Promise<TopOfMindView | null> {
   return readProfileArtifact(db, input);
 }
@@ -356,7 +371,7 @@ export async function getTopOfMindVersion(db: WakaDb, input: { profileId: string
   return readProfileArtifact(db, input);
 }
 
-async function readProfileArtifact(db: WakaDb, input: { profileId: string; artifactId?: string; includeDismissed?: boolean }): Promise<TopOfMindView | null> {
+async function readProfileArtifact(db: WakaDb, input: { profileId: string; artifactId?: string; includeDismissed?: boolean; stands?: string }): Promise<TopOfMindView | null> {
   // The token and its projected data must come from one snapshot. Stamping
   // an old projection with a newer token would defeat client stale-read guards.
   return db.transaction(async (tx) => {
@@ -387,7 +402,7 @@ async function readProfileArtifact(db: WakaDb, input: { profileId: string; artif
     contentUpdatedAt: new Date(artifact.contentUpdatedAt ?? artifact.createdAt).toISOString(),
     profileId: input.profileId,
     generationRevision: revision.revision.toString(),
-    ...await loadEntries(tx, input.profileId, artifact.id, input.includeDismissed === true, false, entryRows, !input.artifactId),
+    ...await loadEntries(tx, input.profileId, artifact.id, input.includeDismissed === true, false, entryRows, !input.artifactId, input.stands),
   };
   });
 }
@@ -600,6 +615,7 @@ export function createTopOfMindRoutes(
     const topOfMind = await getTopOfMind(db, {
       profileId: scope.profileId,
       includeDismissed: parsedQuery.data.includeDismissed === true,
+      ...(parsedQuery.data.stands ? { stands: parsedQuery.data.stands } : {}),
     });
     /* the read side answers for itself — the version served is the receipt,
        and "nothing synthesized yet" is a serve worth recording too */
@@ -634,6 +650,16 @@ export function createTopOfMindRoutes(
     return c.json({ topOfMind: topOfMind && theirOwn ? { ...topOfMind, ...(lineLandingAvailable() ? { lineReports: true } : {}),
       ...(newFromOldAvailable() ? { allReadReports: true } : {}),
       ...(looksBack ? { questionReports: true, asked } : {}) } : topOfMind }, 200);
+  });
+
+  /* How their thoughts changed (`lib/past-thoughts.ts`): a page of them, newest first. */
+  routes.get("/past", async (c) => {
+    const query = pastQuerySchema.safeParse(c.req.query());
+    if (!query.success) return c.json({ error: "Invalid past thoughts query", details: validationDetails(query.error) }, 400);
+    const db = getDatabase();
+    const scope = await resolveProfileScope(db, c.get("session"), query.data.profile, "read", loadProfile);
+    if (!scope.ok) return c.json(scope.body, scope.status);
+    return c.json(await pastThoughts(db, scope.profileId, query.data.before), 200);
   });
 
   routes.get("/versions", async (c) => {
