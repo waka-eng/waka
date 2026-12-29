@@ -311,3 +311,31 @@ it('a talk taken off the schedule stands for whoever wrote in it, says so, and i
   expect(host.querySelector<HTMLTextAreaElement>('[data-opened] textarea')?.value).toBe('적어 둔 words');
   expect(host.querySelector('[data-talk-empty]')).toBeNull();
 });
+
+/* THE SCHEDULE IS READ AGAIN (2026-12-29). */
+const FIRST = { id: 'm-1', title: '첫 talk: Founders', speaker: null, startsAt: '2027-01-24T10:00:00+09:00', endsAt: '2027-01-24T11:00:00+09:00' };
+const SECOND = { id: 'm-2', title: 'Second talk: 두 번째', speaker: null, startsAt: '2027-01-24T13:00:00+09:00', endsAt: '2027-01-24T14:00:00+09:00' };
+const opened = () => host.querySelector<HTMLElement>('[data-opened]')?.dataset.moment;
+const rows = () => [...host.querySelectorAll<HTMLElement>('[data-talks] [data-moment]')].map((el) => el.dataset.moment);
+it('come back to, the page has the schedule as it is now; with nothing changed it asks once and draws nothing', async () => {
+  await open(); expect([opened(), rows(), net.schedules]).toEqual(['m-1', ['m-2'], 1]);
+  net.moments = [{ ...FIRST, startsAt: '2027-01-24T08:00:00+09:00', endsAt: '2027-01-24T10:10:00+09:00' }, { ...SECOND, startsAt: '2027-01-24T10:10:00+09:00' }, { ...SECOND, id: 'm-3', title: '새 talk', startsAt: '2027-01-24T15:00:00+09:00', endsAt: '2027-01-24T16:00:00+09:00' }];
+  await act(async () => { document.dispatchEvent(new Event('visibilitychange')); }); await settle();
+  expect(net.schedules).toBe(2);
+  expect([opened(), rows()], 'the talk that is on now by the new times').toEqual(['m-2', ['m-1', 'm-3']]);
+  const drawn = host.querySelector('[data-talks]');
+  await act(async () => { document.dispatchEvent(new Event('visibilitychange')); }); await settle();
+  expect(net.schedules).toBe(3); expect(host.querySelector('[data-talks]')).toBe(drawn);
+});
+it('nothing moves under a finger: a change that arrives after they touched the page waits for their next turn', async () => {
+  await open(); net.moments = [FIRST, SECOND, { ...SECOND, id: 'm-0', title: '새 talk', startsAt: '2027-01-24T12:00:00+09:00', endsAt: '2027-01-24T12:30:00+09:00' }];
+  await act(async () => { document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('pointerdown')); }); await settle();
+  expect([net.schedules, rows()]).toEqual([2, ['m-2']]);
+  await act(async () => host.querySelector<HTMLElement>('[data-talks] [data-moment="m-2"] button')!.click()); await settle();
+  expect([opened(), rows()], 'opening a talk is their turn').toEqual(['m-2', ['m-1', 'm-0']]);
+});
+it('the network coming back reads it too', async () => {
+  await open(); net.schedules = 0;
+  await act(async () => { window.dispatchEvent(new Event('online')); }); await settle();
+  expect(net.schedules).toBe(1);
+});
