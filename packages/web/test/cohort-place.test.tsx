@@ -53,7 +53,7 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   answerMeeting: async (_g: string, id: string, answer: 'keep_talking' | 'not_now') => {
     if (net.eats) throw new TypeError('Failed to fetch'); 
     net.answers.push(`${id}:${answer}`);
-    net.meetings = net.meetings.map((m) => (m.id === id ? { ...m, mine: answer } : m));
+    net.meetings = net.meetings.map((m) => (m.id === id && !m.both ? { ...m, mine: answer } : m)); // once both said yes it stands (meetings.db.test)
     return net.meetings;
   },
 }));
@@ -426,6 +426,19 @@ it('a yes to a pod, "we met", and an answer about a meeting wait and go by thems
   expect(texts('[data-press-waits]')).toEqual([WAITS, WAITS]);
   await comesBack();
   expect(net.answers).toEqual(['mt-1:keep_talking']); expect(net.yes).toEqual([null]); expect(texts('[data-press-waits]')).toEqual([]);
+});
+/* Both said yes while this phone had no network: the server takes a late "not now" and changes nothing (2026-12-29). */
+it('a "not now" kept until after both said yes lands, stops waiting, and the page says what is true', async () => {
+  net.meetings = [{ id: 'mt-1', with: { profileId: 'p-b', name: '학생 B', hue: 200 }, suggestedAt: '2027-01-24T00:00:00Z', mine: 'keep_talking', both: false }];
+  await open(); net.eats = true;
+  await click(host.querySelector('[data-act="not-now"]'));
+  expect(texts('[data-press-waits]')).toEqual([WAITS]);
+  net.meetings = net.meetings.map((one) => ({ ...one, both: true }));
+  await comesBack();
+  expect(net.answers).toEqual(['mt-1:not_now']);
+  expect([texts('[data-press-waits]'), texts('[data-both]')]).toEqual([[], ['둘 다 더 이야기하고 싶어 해요']]);
+  expect(host.querySelector('[data-act="not-now"]')).toBeNull();
+  await leaveAndComeBack(); expect([texts('[data-press-waits]'), texts('[data-both]').length]).toEqual([[], 1]);
 });
 /* IT SAID IT WOULD SEND ITSELF, AND DID NOT (2026-12-29): the page alone held it, and held one. */
 const leaveAndComeBack = async () => { await act(async () => root.unmount()); root = createRoot(host); await open(); };

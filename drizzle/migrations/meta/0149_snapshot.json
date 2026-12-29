@@ -1,5 +1,5 @@
 {
-  "id": "4d287e48-1aa9-46fe-80d4-1c1869e4bb52",
+  "id": "4b06da7e-ecd4-44fc-ab02-e9520f6fc9e4",
   "prevId": "636cfe3d-057f-45d9-9aa4-033dcab6c043",
   "version": "7",
   "dialect": "postgresql",
@@ -1947,6 +1947,25 @@
           "typeSchema": "public",
           "primaryKey": false,
           "notNull": true
+        },
+        "prompt": {
+          "name": "prompt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "memory_excluded_at": {
+          "name": "memory_excluded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "carried": {
+          "name": "carried",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
         },
         "personal_revision": {
           "name": "personal_revision",
@@ -12066,12 +12085,6 @@
           "notNull": true,
           "default": "'none'"
         },
-        "removed_at": {
-          "name": "removed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -13603,6 +13616,13 @@
           "type": "uuid[]",
           "primaryKey": false,
           "notNull": true
+        },
+        "from_shown": {
+          "name": "from_shown",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "written_at": {
           "name": "written_at",

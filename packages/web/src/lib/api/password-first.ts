@@ -8,7 +8,8 @@
 import { apiPath, getJson, postJson } from './http';
 
 export type PasswordFirstAnswer = { password: string } | { without: true };
-export interface PasswordFirstWaiting { provider: 'google' | 'apple'; email: string }
+/** `inProgram`: false when there is no seat to lose. The installed app is not told, and says it. */
+export interface PasswordFirstWaiting { provider: 'google' | 'apple'; email: string; inProgram?: boolean }
 
 export function fetchPasswordFirst(signal?: AbortSignal): Promise<PasswordFirstWaiting> {
   return getJson<PasswordFirstWaiting>(apiPath('/auth/password-first'), 'The sign-in could not be read', signal);

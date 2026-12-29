@@ -32,6 +32,7 @@ import { aiChatText } from './ai-chat-share';
 import { inspirationLinks } from './inspiration-input';
 import { KEEP_FILE_LIMIT } from './keep-ready';
 import { inspectInspirationPhoto } from './inspiration-photo';
+import { MANY_NOTES_LIMIT, readBrought, type BroughtNote } from './many-notes';
 import { readProfileText, writeProfileText, type ProfileStorageScope } from './profile-storage';
 
 /** Which of the ask's two doors the files came through. */
@@ -92,7 +93,7 @@ const NOTE_TEXT_MAX = 8_192;
 const NOTE_TYPES = new Set(['text/plain', 'text/markdown']);
 async function noteWords(file: File, contentType: string): Promise<string | null> {
   if (!NOTE_TYPES.has(contentType) || file.size > NOTE_TEXT_MAX * 4) return null;
-  const text = (await file.text()).replace(/\r\n?/g, '\n').replace(/^\uFEFF/, '').trim();
+  const text = (await wordsIn(file)).replace(/\r\n?/g, '\n').replace(/^\uFEFF/, '').trim();
   return text && text.length <= NOTE_TEXT_MAX ? text : null;
 }
 
@@ -119,6 +120,42 @@ async function readyForImport(file: File, door: ImportDoor): Promise<Ready | nul
   } catch {
     return null;
   }
+}
+
+/* ═══ A FILE OF NOTES, OPENED HERE FIRST (2026-12-29) ═══ A text file may hold
+   years of notes to oneself, or a chat with somebody. It is read on the device
+   before anything is sent: what is several is shown to be chosen from, a chat
+   with somebody else's words in it stays out, and the rest go on as before.
+   Two or more files of one note each are shown the same way: thirty notes are
+   one act of bringing in, with one thought after it and not thirty. */
+export interface SiftedFiles { rest: File[]; notes: BroughtNote[]; sure: boolean; notAll?: true; whole?: string; others: boolean; nothing: boolean }
+async function wordsIn(file: File): Promise<string> {
+  const bytes = await file.arrayBuffer(), head = new Uint8Array(bytes, 0, Math.min(2, bytes.byteLength));
+  if (head[0] === 0xff && head[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes);
+  const text = new TextDecoder().decode(bytes);
+  /* An old Korean text file. */
+  return text.includes('\uFFFD') ? new TextDecoder('euc-kr').decode(bytes) : text;
+}
+export async function siftNotes(files: File[], myName?: string | null): Promise<SiftedFiles> {
+  const rest: File[] = [], notes: BroughtNote[] = [], singles: Array<{ file: File; text: string }> = [];
+  let sure = true, notAll = false, others = false, nothing = false, whole: string | undefined;
+  for (const file of [...files].sort((a, b) => a.lastModified - b.lastModified)) {
+    const verdict = inspectAttachmentFile(file);
+    if (verdict.kind !== 'file' || !NOTE_TYPES.has(verdict.contentType) && verdict.contentType !== 'text/csv') { rest.push(file); continue; }
+    const text = await wordsIn(file).catch(() => ''), found = readBrought(text, myName);
+    if (found.kind === 'others') others = true;
+    else if (found.kind === 'many') {
+      if (!found.notes.length) nothing = true;
+      notes.push(...found.notes); sure &&= found.sure; notAll ||= Boolean(found.notAll);
+      if (!found.chat && files.length === 1) whole = text.replace(/\r\n?/g, '\n').replace(/^\uFEFF/, '').trim();
+    } else {
+      const own = verdict.contentType === 'text/csv' ? null : await noteWords(file, verdict.contentType).catch(() => null);
+      if (own) { singles.push({ file, text: aiChatText(own) ?? own }); notes.push({ text: singles.at(-1)!.text }); } else rest.push(file);
+    }
+  }
+  /* One note in one file is what it always was. */
+  if (notes.length === 1 && singles.length === 1) return { rest: files.filter(file => rest.includes(file) || file === singles[0]!.file), notes: [], sure: true, others, nothing };
+  return { rest: files.filter(file => rest.includes(file)), notes: notes.slice(-MANY_NOTES_LIMIT), sure, ...(notAll || notes.length > MANY_NOTES_LIMIT ? { notAll: true as const } : {}), ...(whole ? { whole } : {}), others, nothing };
 }
 
 /* ═══ WHICH FAILURES STOP, WHICH ARE TRIED AGAIN, WHICH ARE LEFT OUT ══════

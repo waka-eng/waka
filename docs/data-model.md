@@ -1442,6 +1442,21 @@ with two half-empty owners could not be held to either. A row exists only once
 the person asked. How it is written: `docs/generation.md`, "A reply, seen as a
 picture".
 
+### Brought in with others (2026-12-29)
+
+A create may say `oneOfMany: true` (only with `arrivedVia: 'import'`): more notes from the same
+import follow it. It is not stored. Such a save asks for no reaction and no guess, and past the first
+few of a day its reading waits its turn (`brought-together.ts`, `BROUGHT_*` in `generation.md`). The
+last of them is sent without it and asks for both.
+
+**Proposed, not built: the day a note was written.** `created_at` is when it was saved, and every time
+rule reads it. The smallest honest version is a nullable `written_on date`, given only by a source
+that states it, shown on the opened note as "written on" and included in the export, and **read by no
+time rule**. Used as `created_at` it would do harm: heat would bury a year-old note at once, one import
+would look like months of sittings and could bring a reading and its principles on the first day, the
+month pages would fill with days they were not here, and a phone set to another calendar order would
+write wrong days nobody can see are wrong. Which rules may read it is a decision about meaning.
+
 ## Harvest candidates (before layer 1)
 
 `harvest_candidates`, added 2026-10-15 (migration 0072). A sentence of the

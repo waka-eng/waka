@@ -134,7 +134,12 @@ it("explains permanent deletion and requires a separate confirmation in both lan
 it("offers an owned JSON export and releases the temporary file URL on close", async () => {
   const download = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:test-profile-export");
   const release = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
-  const fetchMock = vi.fn(async (_input: RequestInfo | URL) => new Response(JSON.stringify({ export: { profile: { name: "Synthetic" } } })));
+  /* Two parts since 2026-12-29: no archive is too large, and the file is the parts put together. */
+  const parts: Record<string, unknown> = {
+    "/api/export?after=": { export: { profile: { name: "Synthetic" }, inspirations: [{ text: "one" }] }, next: "go on" },
+    "/api/export?after=go%20on": { export: { inspirations: [{ text: "two" }], notes: [] }, next: null },
+  };
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) => new Response(JSON.stringify(parts[String(input)] ?? {})));
   vi.stubGlobal("fetch", fetchMock);
   try {
     /* 2026-12-28 (founder: "Some of these are dead ends"): the row opens a
@@ -151,7 +156,8 @@ it("offers an owned JSON export and releases the temporary file URL on close", a
     expect(prepare).toBeDefined();
     await act(async () => prepare?.click());
     /* Settings reads how the person signs in when it opens; the export is its own call. */
-    expect(fetchMock.mock.calls.filter(call => call[0] === "/api/export")).toHaveLength(1);
+    expect(fetchMock.mock.calls.map(call => String(call[0])).filter(path => path.startsWith("/api/export"))).toEqual(Object.keys(parts));
+    expect(JSON.parse(await (download.mock.calls[0]![0] as Blob).text())).toEqual({ export: { profile: { name: "Synthetic" }, inspirations: [{ text: "one" }, { text: "two" }], notes: [] } });
     expect(download).toHaveBeenCalledOnce();
     expect(started, "the download did not start on the one press").toHaveBeenCalledOnce();
     const link = started.mock.contexts[0] as HTMLAnchorElement;

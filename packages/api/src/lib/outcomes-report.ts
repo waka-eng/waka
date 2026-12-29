@@ -63,6 +63,19 @@ export function heldBack(count: number, ...of: number[]): number | null {
   return small(count) || of.some((whole) => small(whole - count)) ? null : count;
 }
 
+/** Between one and the floor: a number that could be matched to a face. */
+export const tooFew = (people: number) => people > 0 && people < OUTCOMES_FLOOR;
+
+/**
+ * FIGURES THAT ADD UP TO ONE ANOTHER ARE SHOWN TOGETHER OR NOT AT ALL. With
+ * "answered 20, true 11, not true 6" printed and "partly" held back, partly is
+ * three. `people` is how many stand in each part, the part that is not printed
+ * (silent, not answered) among them. One small part holds back every figure.
+ */
+export function allOrNone<K extends string>(figures: Record<K, number>, ...people: number[]): Record<K, number | null> {
+  return people.some(tooFew) ? Object.fromEntries(Object.keys(figures).map((key) => [key, null])) as Record<K, null> : figures;
+}
+
 export async function readOutcomesReport(db: Executor, groupId: string): Promise<OutcomesReport> {
   const [row] = rowsOf<Record<string, unknown>>(await db.execute(sql`
     WITH cohort AS (SELECT id FROM groups WHERE id = ${groupId}::uuid AND kind = 'cohort'),

@@ -159,6 +159,12 @@ export const SELECTION_RECENCY_HALF_LIFE_DAYS = 30;
  * Their own clock is read off this many of their newest saves.
  */
 export const SELECTION_CLOCK_SAVES = 400;
+/** When they saved, newest first, for how often they do. What was brought in is
+    left out: a hundred notes from another app in one minute say nothing of it, and
+    made everything else fade at the fastest clock there is (2026-12-29). */
+export const savedHere = async (db: Pick<ReturnType<typeof getDb>, 'select'>, profileId: string): Promise<Date[]> => (await db.select({ at: inspirations.createdAt }).from(inspirations)
+  .where(and(eq(inspirations.profileId, profileId), isNull(inspirations.memoryExcludedAt), sql`${inspirations.arrivedVia} IS DISTINCT FROM 'import'`))
+  .orderBy(desc(inspirations.createdAt)).limit(SELECTION_CLOCK_SAVES)).map(row => row.at);
 
 /**
  * A signal that went quiet and then came back is more interesting than one
@@ -500,10 +506,8 @@ async function selectSignals(
   if (rows.length === 0) return { signals: [], evidence: new Map(), provisional: false, contested:new Map(), vectors: { basis: 'raw', byId: new Map() }, redundant: 0 };
 
   const {witnesses:evidenceBySignal}=await loadSignalEvidence(db,profileId,rows.map(row=>row.id));
-  const clock = await db.select({ at: inspirations.createdAt }).from(inspirations)
-    .where(and(eq(inspirations.profileId, profileId), isNull(inspirations.memoryExcludedAt)))
-    .orderBy(desc(inspirations.createdAt)).limit(SELECTION_CLOCK_SAVES);
-  const halfLifeDays = personalHalfLifeDays(clock.map(row => row.at));
+  const clock = await savedHere(db, profileId);
+  const halfLifeDays = personalHalfLifeDays(clock);
 
   // The latest verdict per signal decides `disputed` — newest first, first
   // write wins per target. A later "true" therefore lifts an older "not_true",

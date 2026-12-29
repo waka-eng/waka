@@ -3,7 +3,8 @@
  * was made with a password, and that browser (or the installed app) waits
  * (`lib/password-first.ts` says why, and what holds the state).
  *
- *   GET   what the page needs: which provider, and the address just proven.
+ *   GET   what the page needs: which provider, the address just proven, and
+ *         whether there is a seat in a program to lose by going on without.
  *   POST  `{ password }` finishes with everything kept; `{ without: true }`
  *         finishes as an unproven password always has.
  *
@@ -21,7 +22,7 @@ import { issueBrowserSession } from '../lib/first-visit.js';
 import { buildLoginDeviceCookie, judgeLoginThrottle, LOGIN_DEVICE_COOKIE_NAME, mintLoginDeviceCredential, readLoginDeviceCredential, readLoginThrottle,
   readRequestOrigin, recordLoginFailure, resolveLoginSource } from '../lib/login-throttle.js';
 import { expectedMobileAppId, issueMobileCode, mobileCallback } from '../lib/mobile-handoff.js';
-import { appWaiting, browserWaiting, dropWaiting, finishWaiting, passwordToCheck, type Checked } from '../lib/password-first.js';
+import { appWaiting, browserWaiting, dropWaiting, finishWaiting, hasASeat, passwordToCheck, type Checked } from '../lib/password-first.js';
 import { wakeCommittedBackgroundJobs } from '../lib/queue.js';
 import { providerLanding } from '../lib/return-to.js';
 import { mintMobileSession } from './auth-mobile.js';
@@ -48,7 +49,7 @@ function beginAgain(c: Context): Response {
 passwordFirstRoutes.get('/', async (c) => {
   const waiting = await browserWaiting(c);
   if (!waiting || !await passwordToCheck(getDb(), waiting)) return beginAgain(c);
-  return c.json({ provider: waiting.provider, email: waiting.email });
+  return c.json({ provider: waiting.provider, email: waiting.email, inProgram: await hasASeat(getDb(), waiting) });
 });
 
 passwordFirstRoutes.post('/', bodyLimit({ maxSize: 8_192, onError: (c) => c.json({ error: 'Request is too large' }, 413) }), async (c) => {

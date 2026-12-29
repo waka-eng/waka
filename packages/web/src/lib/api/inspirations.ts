@@ -124,6 +124,8 @@ export interface CreateInspirationRequest {
   source?: ApiInspirationSource;
   /** The door it came through, when not typed in WAKA: counted weekly, never shown. */
   arrivedVia?: 'share' | 'import' | 'chat';
+  /** Brought in with more behind it: the last of them asks for the one thought (`brought-together.ts` on the server). */
+  oneOfMany?: true;
   /**
    * Omitted means private. The server's column default decides what unset
    * means, so this stays optional rather than defaulting on the client —
@@ -328,9 +330,11 @@ export interface ApiDeletedInspiration {
   goneAt: string;
 }
 
-export async function listDeletedInspirations(options: ProfileScoped = {}, signal?: AbortSignal): Promise<ApiDeletedInspiration[]> {
-  const body = await getJson<{ deleted: ApiDeletedInspiration[] }>(apiPath(`/inspirations/deleted${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), "Failed to load deleted inspirations", signal);
-  return body.deleted;
+/** A page of what is in Trash, newest first. `next`: where the one after it goes on from, when there is one. */
+export async function listDeletedInspirations(options: ProfileScoped & { after?: string } = {}, signal?: AbortSignal): Promise<ApiDeletedInspiration[] & { next?: string }> {
+  const query = new URLSearchParams({ ...(options.profile ? { profile: options.profile } : {}), ...(options.after ? { cursor: options.after } : {}) }).toString();
+  const body = await getJson<{ deleted: ApiDeletedInspiration[]; nextCursor?: string }>(apiPath(`/inspirations/deleted${query ? `?${query}` : ''}`), "Failed to load deleted inspirations", signal);
+  return Object.assign(body.deleted, body.nextCursor ? { next: body.nextCursor } : {});
 }
 
 /** Back under the same id and its original date; the reading runs again. */

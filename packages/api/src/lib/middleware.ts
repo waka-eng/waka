@@ -129,6 +129,28 @@ export function guestMayPass(method: string, path: string): boolean {
   return GUEST_ROUTES.some(([allowed, route]) => allowed === method && route.test(path));
 }
 /**
+ * WHAT IS SENT LATER IS THE ONE'S WHO DID IT (2026-12-29).
+ *
+ * The app keeps what it could not send and sends it by itself. The cookie is
+ * the whole browser's: another person can be signed in by then, and their
+ * session took it as theirs. So the app says whose it is, `?as=<profile id>`,
+ * and a session that is somebody else's answers 409 `another_account`; the app
+ * keeps it for its writer. A request with no `as` is taken as before.
+ *
+ * `requireAuth` asks it on every route (only for a profile's id: a picture has
+ * an `?as=jpeg`). The cohort and note routes ask it again themselves, as they
+ * can be mounted behind another sign-in check.
+ */
+const ANOTHER_ACCOUNT = { error: "Sent by somebody else", code: "another_account" } as const;
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const sentAsSomeoneElse = (c: Context<AuthEnv>): boolean => {
+  const as = c.req.query("as");
+  return Boolean(as) && as !== c.get("session")?.profile.id;
+};
+export const onlyWhoPressed: MiddlewareHandler<AuthEnv> = async (c, next) =>
+  sentAsSomeoneElse(c) ? c.json(ANOTHER_ACCOUNT, 409) : next();
+
+/**
  * WITH THE FIRST VISIT TURNED OFF, A GUEST MAY STILL KEEP. Nobody loses
  * what they saved because a flag moved: a guest made while it was on can
  * still read its own saves, name itself and keep them (a passkey here; an
@@ -191,6 +213,7 @@ export const requireAuth: MiddlewareHandler<AuthEnv> = async (c, next) => {
   }
   c.set("session", session);
   c.set("sessionToken", read.token);
+  if (UUID.test(c.req.query("as") ?? "") && sentAsSomeoneElse(c)) return c.json(ANOTHER_ACCOUNT, 409);
   /* THE COHORT'S MODEL CEILINGS REACH A SIGNED-IN REQUEST TOO. Queued work
      is held by the drain; a model call made while answering (search by
      meaning, recall) is counted to the same ledger here and, past the

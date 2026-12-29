@@ -24,6 +24,7 @@ import type { HunchInput, ModelProvider } from './model-provider.js';
 import { hasSaveMaterial, loadSaveMaterials, renderSaveMaterial } from './save-material.js';
 import { citedSaves, type CitedSave } from './cited-saves.js';
 import { acrossTalks, saveTalks } from './save-talks.js';
+import { allOrNone, heldBack } from './outcomes-report.js';
 import { eachOnce } from './shared-words.js';
 import { stillKept } from './tonight-line.js';
 
@@ -207,9 +208,9 @@ export async function answerWeekReading(db: Pick<Db, 'update'>, input: {
 /**
  * Outcome 1, countable per cohort: among students who kept at least
  * `minSaves` non-empty saves in the week, their latest reading's answer.
- * Totals only, never a person.
+ * Never served as it is: `readWeekReadingTotals` is.
  */
-export async function readWeekReadingTotals(db: Pick<Db, 'execute'>, groupId: string, minSaves = 8) {
+export async function countWeekReadings(db: Pick<Db, 'execute'>, groupId: string, minSaves = 8) {
   const [row] = await db.execute(sql`
     WITH week AS (SELECT min(starts_at) - interval '1 day' AS since FROM group_moments WHERE group_id = ${groupId} AND removed_at IS NULL),
     keepers AS (
@@ -227,17 +228,21 @@ export async function readWeekReadingTotals(db: Pick<Db, 'execute'>, groupId: st
     ),
     students AS (SELECT gm.profile_id FROM group_members gm WHERE gm.group_id = ${groupId} AND gm.role = 'member'),
     saves AS (
-      SELECT i.id, i.text,
+      SELECT i.id, i.profile_id, i.text,
         EXISTS (SELECT 1 FROM attachments a WHERE a.inspiration_id = i.id AND a.profile_id = i.profile_id) AS has_attachments,
         EXISTS (SELECT 1 FROM attachments a WHERE a.inspiration_id = i.id AND a.profile_id = i.profile_id
           AND coalesce(btrim(a.enrichment_text), '') = '' AND coalesce(btrim(a.title), '') = '') AS has_unread
       FROM inspirations i JOIN students s ON s.profile_id = i.profile_id, week
       WHERE i.created_at >= week.since AND i.memory_excluded_at IS NULL
-    )
+    ),
+    heard AS (SELECT profile_id, CASE WHEN has_attachments THEN NOT has_unread ELSE coalesce(btrim(text), '') <> '' END AS read FROM saves)
     SELECT (SELECT count(*) FROM keepers)::int AS keepers,
       (SELECT count(*) FROM students)::int AS students,
       (SELECT count(*) FROM saves)::int AS saves,
-      (SELECT count(*) FROM saves WHERE CASE WHEN has_attachments THEN NOT has_unread ELSE coalesce(btrim(text), '') <> '' END)::int AS "readSaves",
+      (SELECT count(*) FROM heard WHERE read)::int AS "readSaves",
+      (SELECT count(DISTINCT profile_id) FROM heard)::int AS savers,
+      (SELECT count(DISTINCT profile_id) FROM heard WHERE read)::int AS "readSavers",
+      (SELECT count(DISTINCT profile_id) FROM heard WHERE NOT read)::int AS "unreadSavers",
       (SELECT greatest(1, ceil(extract(epoch FROM max(ends_at) - min(starts_at)) / 86400))::int FROM group_moments WHERE group_id = ${groupId} AND removed_at IS NULL) AS days,
       count(*)::int AS read,
       count(*) FILTER (WHERE verdict IS NOT NULL)::int AS answered,
@@ -252,5 +257,23 @@ export async function readWeekReadingTotals(db: Pick<Db, 'execute'>, groupId: st
      WAKA could read (a save with attachments is read when every one yielded
      words: a page, a picture's words, a transcript; one without, when it has
      words). Totals only. */
-  return { minSaves, students: row?.students ?? 0, saves: row?.saves ?? 0, readSaves: row?.readSaves ?? 0, days: row?.days ?? 0, keepers: row?.keepers ?? 0, read: row?.read ?? 0, answered: row?.answered ?? 0, true: row?.true ?? 0, partly: row?.partly ?? 0, notTrue: row?.notTrue ?? 0, knew: row?.knew ?? 0, new: row?.new ?? 0 };
+  const n = (key: string) => row?.[key] ?? 0;
+  return { minSaves, students: n('students'), saves: n('saves'), readSaves: n('readSaves'), days: n('days'), keepers: n('keepers'), read: n('read'), answered: n('answered'),
+    true: n('true'), partly: n('partly'), notTrue: n('notTrue'), knew: n('knew'), new: n('new'), savers: n('savers'), readSavers: n('readSavers'), unreadSavers: n('unreadSavers') };
+}
+
+/** The same, as the organizer is told it: nothing about fewer than five people, printed or left over
+ * when one figure is taken from another (`heldBack`, the rule of the outcomes report). */
+export async function readWeekReadingTotals(db: Pick<Db, 'execute'>, groupId: string, minSaves = 8) {
+  const { savers, readSavers, unreadSavers, ...n } = await countWeekReadings(db, groupId, minSaves);
+  const few = heldBack(savers, n.students) === null ? 1 : 0, read = heldBack(n.read, n.students, n.keepers), answered = heldBack(n.answered, n.students, n.keepers, n.read);
+  const held = answered === null ? 1 : 0; // what the answers divide into is never shown where the answers are not
+  return {
+    minSaves, students: n.students, days: n.days,
+    ...allOrNone({ saves: n.saves }, few),
+    ...allOrNone({ readSaves: n.readSaves }, few, readSavers, unreadSavers),
+    keepers: heldBack(n.keepers, n.students), read, answered,
+    ...allOrNone({ true: n.true, partly: n.partly, notTrue: n.notTrue }, held, n.true, n.partly, n.notTrue),
+    ...allOrNone({ knew: n.knew, new: n.new }, held, n.knew, n.new, n.answered - n.knew - n.new),
+  };
 }

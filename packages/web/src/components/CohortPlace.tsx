@@ -100,8 +100,8 @@ function PodPart({ scope, cohortId, locale, read }: { scope: ProfileStorageScope
   /* What the pod did today, and with its step now: sent days later either would
      be said of another day or another step, so these are not kept. */
   const here = usePressesGo();
-  const step = (answer: "done" | "not_for_me") => here.go("step", async () => setStanding(await answerPodStep(cohortId, answer)));
-  const met = (now: boolean, how?: "in_person" | "online") => here.go("met", async () => setStanding(await setPodMet(cohortId, now, how)));
+  const step = (answer: "done" | "not_for_me") => here.go("step", async () => setStanding(await answerPodStep(cohortId, answer, scope.profileId)));
+  const met = (now: boolean, how?: "in_person" | "online") => here.go("met", async () => setStanding(await setPodMet(cohortId, now, how, scope.profileId)));
   const trouble = <PressSaid said={said(key)} locale={locale} />;
   if (standing.pod) {
     return (

@@ -105,6 +105,7 @@ import {useFieldGrows} from '../lib/use-field-grows';
 import {ApiError,fetchPrinciples,type ApiPrinciple} from '../lib/api';
 import {createInspiration} from '../lib/api/inspirations';
 import {t,type SupportedLocale} from '../lib/locales';
+import {anotherAccountHere} from '../lib/whose-session';
 import {readConversationDrafts,leftUnsent,storeConversationDraft,clearConversationDraft,moveToNewChat,type MovedToNewChat,type ConversationDraft as Draft,type ConversationDraftAttachment,type StoredConversationDraft} from '../lib/conversation-drafts';
 import {holdChat} from '../lib/chat-outbox';
 import {clearDraftLineage,recordDraftStored} from '../lib/draft-lineage';
@@ -544,7 +545,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
     }catch(reason){
       /* Deleted somewhere else, it takes its unsent words with it, as it does here: left behind, they
          made the chat button open this chat that is gone, every time (2026-12-28). */
-      if(id&&mine(owner)&&reason instanceof ApiError&&(reason.status===404||reason.status===410)){
+      if(id&&mine(owner)&&reason instanceof ApiError&&(reason.status===404||reason.status===410)&&!await anotherAccountHere(scope.accountId)){
         const moved=await moveToNewChat(scope,id);if(!mine(owner))return;
         /* and it says where they went (2026-12-29); it said only that the chat could not be opened */
         if(moved&&(moved.words||moved.photos||moved.left)){wentToNewChat(moved);return;}
@@ -761,7 +762,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
         return;
       }
       /* THE CHAT WAS DELETED ELSEWHERE: the words are in a new one, one press away. */
-      const moved=id&&reason instanceof ApiError&&(reason.status===404||reason.status===410)?await moveToNewChat(scope,id):null;
+      const moved=id&&reason instanceof ApiError&&(reason.status===404||reason.status===410)&&!await anotherAccountHere(scope.accountId)?await moveToNewChat(scope,id):null;
       if(!mine(owner))return;
       if(id&&moved&&(moved.words||moved.photos||moved.left)){
         cancelReplyTiming(scope.profileId,id);wentToNewChat(moved);return;

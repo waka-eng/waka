@@ -1,6 +1,7 @@
 import { ApiError } from './api/http';
 import { updateInspiration } from './api/inspirations';
 import { profileStorageKey, type ProfileStorageScope } from './profile-storage';
+import { anotherAccountHere } from './whose-session';
 import { enqueueWeekSaves, inspirationBody } from './week-outbox';
 
 export interface NoteEditDraft { base: string; text: string; revision: string;
@@ -119,6 +120,8 @@ export async function flushNoteEdits(accountId: string, signal: AbortSignal): Pr
       if (still()) { localStorage.removeItem(name); tell(); }
     } catch (error) {
       if (editMayStillGo(error)) return;
+      /* not theirs to see: it waits for its writer */
+      if (editedNoteGone(error) && await anotherAccountHere(accountId)) return;
       if (editedNoteGone(error) && await saveEditAsNew({ accountId, profileId: row.send! }, id)) continue;
       if (still()) editNeedsLook({ accountId, profileId: row.send! }, id, row.revision); /* where even that is refused, it is tried again */
     }

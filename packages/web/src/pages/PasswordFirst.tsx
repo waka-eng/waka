@@ -97,9 +97,9 @@ export default function PasswordFirst(): JSX.Element {
   if (standing.kind === 'to-app') return (
     <Door lang={lang} say={{ key: 'to-app', line: say('passwordFirstDone') }} act={<a href={standing.url} className="onb-peb onb-peb--lit" data-act="to-app">{say('passwordFirstToApp')}</a>} />
   );
-  const { email, provider } = standing.waiting;
+  const { email, provider, inProgram } = standing.waiting, alone = inProgram === false;
   if (without) return (
-    <Door lang={lang} say={{ key: 'without', line: say('passwordFirstWithoutLine'), note: formatMessage(locale, 'passwordFirstWithoutNote', { provider: NAMES[provider] }) }}
+    <Door lang={lang} say={{ key: 'without', line: say(alone ? 'passwordFirstWithoutLineAlone' : 'passwordFirstWithoutLine'), note: formatMessage(locale, alone ? 'passwordFirstWithoutNoteAlone' : 'passwordFirstWithoutNote', { provider: NAMES[provider] }) }}
       above={trouble ? <p className="form-error" role="alert">{say(trouble)}</p> : null}
       act={<button type="button" className="onb-peb onb-peb--lit" data-act="without" disabled={busy} onClick={() => void answer({ without: true })}>{say(busy ? 'loginSigningIn' : 'passwordFirstWithout')}</button>}
       quiet={<button type="button" className="onb-quiet" data-act="back" disabled={busy} onClick={() => { setTrouble(null); setWithout(false); }}>{say('entryFewerOptions')}</button>} />

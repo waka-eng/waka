@@ -118,7 +118,10 @@ describe('the same person, who made the account with a password', () => {
     expect(browser.signedIn).toBe(false);
     expect(await holds(who)).toEqual(before);
     const asked = await browser.get(DOOR);
-    expect(await body(asked)).toEqual({ provider: 'google', email: who.email });
+    expect(await body(asked)).toEqual({ provider: 'google', email: who.email, inProgram: true });
+    /* in no program, there is no seat to warn about */
+    await t.sql`DELETE FROM group_inspirations WHERE profile_id=${who.profile}`; await t.sql`DELETE FROM group_members WHERE profile_id=${who.profile}`;
+    expect((await body(await browser.get(DOOR))).inProgram).toBe(false);
     expect(asked.headers.get('Cache-Control')).toContain('no-store');
   });
   it('types the password once and keeps the seat, the public saves, the password, the sessions and the keys', async () => {
@@ -155,7 +158,7 @@ describe('the same person, who made the account with a password', () => {
     const back = browser.take(await app.request('/api/auth/apple/finish', { method: 'POST', redirect: 'manual', headers: { Origin: 'http://localhost', Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ state: oauth, id_token: idToken }).toString() }));
     expect([back.status, back.headers.get('Location')]).toEqual([303, `${WEB}/login/password`]);
-    expect(await body(await browser.get(DOOR))).toEqual({ provider: 'apple', email: who.email });
+    expect(await body(await browser.get(DOOR))).toEqual({ provider: 'apple', email: who.email, inProgram: true });
     expect(await body(await answers(browser, { password: PASSWORD }))).toEqual({ next: `${WEB}/saves` });
     expect(await holds(who)).toEqual({ ...before, apple_sub: 'apple-jiwon', proven: true, sessions: before.sessions + 1 });
   });

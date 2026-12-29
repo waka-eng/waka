@@ -60,6 +60,19 @@ describe('a link stands only when the line is held to both saves', () => {
     expect(says('기타 소리가 멀리 가는 것 같아요.', autumn), 'a verb is not the start of a noun').toBe('ungrounded_earlier');
   });
 
+  /* Notes carried over from another app come in one minute and were written over years. */
+  it('two that were brought in are not one sitting; one of them and one written here still are', () => {
+    const line = 'The potter at her kiln and the baker at the ovens both work while others sleep.';
+    const near = (candidate: boolean, own: boolean) => {
+      const judged = judgeSaveLink({ to: 'baker', line }, { ...context([{ ...baker, savedAt: minutesAgo(1), ...(candidate ? { broughtIn: true } : {}) }]), ...(own ? { broughtIn: true } : {}) });
+      return 'refused' in judged ? judged.refused : judged.tier;
+    };
+    expect(near(true, true)).toBe(2);
+    expect(near(true, false)).toBe('same_sitting');
+    expect(near(false, true)).toBe('same_sitting');
+    expect(near(false, false)).toBe('same_sitting');
+  });
+
   it('refuses a claim about time or cause, unless a save itself says the word', () => {
     for (const line of [
       'The potter came a day after the baker and the ovens.',

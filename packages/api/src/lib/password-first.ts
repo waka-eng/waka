@@ -39,7 +39,7 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { sign, verify } from 'hono/jwt';
 import { z } from 'zod';
 
-import { accounts } from '../db/index.js';
+import { accounts, groupMembers, profiles } from '../db/index.js';
 import { applyReproof } from './account-reproof.js';
 import { getJwtSecret, wantsSecureCookie } from './auth.js';
 import type { getDb } from './db.js';
@@ -143,6 +143,13 @@ export async function appWaiting(token: string, app: string | null): Promise<Wai
 export async function passwordToCheck(db: Pick<Db, 'select'>, waiting: Waiting): Promise<string | null> {
   const [row] = await db.select(standingColumns).from(accounts).where(eq(accounts.id, waiting.accountId)).limit(1);
   return stillWaiting(waiting, row) && same(waiting.password, passwordOf(waiting.accountId, row)) ? row.passwordHash : null;
+}
+
+/** Whether going on without the password costs a seat, so nobody is told of a program they are in none of. */
+export async function hasASeat(db: Pick<Db, 'select'>, waiting: Waiting): Promise<boolean> {
+  const [seat] = await db.select({ groupId: groupMembers.groupId }).from(groupMembers)
+    .innerJoin(profiles, eq(profiles.id, groupMembers.profileId)).where(eq(profiles.accountId, waiting.accountId)).limit(1);
+  return Boolean(seat);
 }
 
 /** `checked`: the hash the typed password matched, and what to forget of the

@@ -25,7 +25,7 @@ let host: HTMLDivElement, root: Root, answers: Array<[number, unknown]>, sent: A
 beforeEach(() => {
   localStorage.clear(); localStorage.setItem('waka.ui.locale', 'ko-KR'); holdInApp(null);
   for (const one of Object.values(STATE)) one.mockClear();
-  answers = [[200, { provider: 'google', email: 'jiwon@example.test' }]]; sent = [];
+  answers = [[200, { provider: 'google', email: 'jiwon@example.test', inProgram: true }]]; sent = [];
   vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit = {}) => {
     sent.push({ method: init.method ?? 'GET', body: init.body ? JSON.parse(String(init.body)) : null });
     const [status, body] = answers.shift() ?? [500, {}];
@@ -76,6 +76,13 @@ it('says what happens without it before anything is sent, and the way back keeps
   await press('[data-act="no-password"]'); answers.push([200, { next: 'http://localhost:3010/' }]);
   await press('[data-act="without"]');
   expect(sent.at(-1)!.body).toEqual({ without: true }); expect(STATE.left).toHaveBeenCalledWith('http://localhost:3010/');
+});
+it('somebody in no program is not told of leaving one', async () => {
+  answers = [[200, { provider: 'google', email: 'jiwon@example.test', inProgram: false }]]; await open();
+  await press('[data-act="no-password"]');
+  const said = host.querySelector('.onb-entry-say')!.textContent!;
+  expect(said).toContain('모두 비공개로 바뀌어요'); expect(said).toContain('Google로');
+  expect(said).not.toMatch(/프로그램|코드/);
 });
 it('begins again when nothing waits here any more, and only says so', async () => {
   answers = [[410, { code: 'begin_again' }]]; await open();

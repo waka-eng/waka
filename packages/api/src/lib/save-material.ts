@@ -23,6 +23,8 @@ type Db = Pick<ReturnType<typeof getDb>, 'select'>;
 export interface SaveMaterial {
   id: string;
   createdAt: Date;
+  /** It was brought in from another app: when it was saved is not when it was written. */
+  broughtIn?: true;
   kind: InspirationKind | null;
   /** What the person typed. Empty for an image, link or recording saved alone. */
   text: string;
@@ -46,7 +48,7 @@ export async function loadSaveMaterials(db: Db, profileId: string, ids: readonly
   const out = new Map<string, SaveMaterial>();
   if (!unique.length) return out;
   const [saves, answers, media] = await Promise.all([
-    db.select({ id: inspirations.id, text: inspirations.text, kind: inspirations.kind, prompt: inspirations.prompt, createdAt: inspirations.createdAt })
+    db.select({ id: inspirations.id, text: inspirations.text, kind: inspirations.kind, prompt: inspirations.prompt, createdAt: inspirations.createdAt, via: inspirations.arrivedVia })
       .from(inspirations)
       .where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, unique), isNull(inspirations.memoryExcludedAt))),
     db.select({ id: reflections.inspirationId, question: reflections.question, answer: reflections.answer }).from(reflections)
@@ -57,7 +59,7 @@ export async function loadSaveMaterials(db: Db, profileId: string, ids: readonly
       .where(and(eq(attachments.profileId, profileId), inArray(attachments.inspirationId, unique)))
       .orderBy(asc(attachments.id)),
   ]);
-  for (const row of saves) out.set(row.id, { id: row.id, createdAt: row.createdAt, kind: row.kind, text: row.text, prompt: row.prompt, reflections: [], attachments: [] });
+  for (const row of saves) out.set(row.id, { id: row.id, createdAt: row.createdAt, ...(row.via === 'import' ? { broughtIn: true as const } : {}), kind: row.kind, text: row.text, prompt: row.prompt, reflections: [], attachments: [] });
   for (const row of answers) {
     if (row.id && row.answer) out.get(row.id)?.reflections.push({ question: row.question, answer: row.answer });
   }

@@ -3,7 +3,11 @@
  * `/api/notes`, behind WAKA_COHORTS like every cohort door.
  *
  *   GET  /moment/:momentId          my note for a talk, or null
- *   PUT  /moment/:momentId {text}   write it (one note a talk; again replaces)
+ *   PUT  /moment/:momentId {text, was?}
+ *                                   write it (one note a talk; again replaces).
+ *                                   `was`: the text it was begun from, '' for
+ *                                   none. Not what is held: 409
+ *                                   changed_elsewhere, with what is held
  *   POST /:id/marks {lineStart, lineEnd, inCohort?}
  *                                   the marked lines become a save, private
  *                                   unless put in the cohort under the talk
@@ -20,15 +24,15 @@ import { eq } from 'drizzle-orm';
 import { groupMoments } from '../db/index.js';
 import { cohortsAvailable } from '../lib/cohorts.js';
 import { getDb } from '../lib/db.js';
-import { humanSessionsOnly, requireAuth, type AuthEnv } from '../lib/middleware.js';
-import { markNote, momentIsTheirs, noteMarkdown, NOTE_MAX_CHARS, readNote, readNoteById, writeNote } from '../lib/moment-notes.js';
+import { humanSessionsOnly, onlyWhoPressed, requireAuth, type AuthEnv } from '../lib/middleware.js';
+import { markNote, momentIsTheirs, noteMarkdown, NOTE_MAX_CHARS, readNote, readNoteById, writeTalkNote } from '../lib/moment-notes.js';
 import { recordOperationalFault } from '../lib/operational-fault.js';
 import { enqueueMarkQuotes, enqueueTonightLine, wakeCommittedBackgroundJobs } from '../lib/queue.js';
 import { talkRecordingIsIn } from '../lib/talk-recordings.js';
 import { quoteFromTranscript } from '../lib/talk-transcript.js';
 
 const uuid = z.string().uuid();
-const writeSchema = z.object({ text: z.string().max(NOTE_MAX_CHARS) }).strict();
+const writeSchema = z.object({ text: z.string().max(NOTE_MAX_CHARS), was: z.string().max(NOTE_MAX_CHARS).optional() }).strict();
 const markSchema = z.object({ lineStart: z.number().int().min(0).max(10_000), lineEnd: z.number().int().min(0).max(10_000), inCohort: z.boolean().optional(),
   expected: z.string().max(NOTE_MAX_CHARS).optional(), clientMarkId: uuid.optional(), markedAt: z.string().datetime().optional() }).strict()
   .refine((mark) => mark.lineEnd >= mark.lineStart && mark.lineEnd - mark.lineStart < 200, 'A mark covers a few lines');
@@ -51,6 +55,7 @@ export function createNoteRoutes(deps: NoteRouteDependencies = {}): Hono<AuthEnv
   routes.use('*', async (c, next) => { c.header('Cache-Control', 'private, no-store'); await next(); });
   routes.use('*', deps.authMiddleware ?? requireAuth);
   routes.use('*', humanSessionsOnly);
+  routes.use('*', onlyWhoPressed);
   routes.use('*', async (c, next) => (available() ? next() : c.json(NOT_AVAILABLE, 404)));
   const me = (c: Context<AuthEnv>) => c.get('session').profile.id;
 
@@ -65,7 +70,8 @@ export function createNoteRoutes(deps: NoteRouteDependencies = {}): Hono<AuthEnv
     const body = await readBody(c, writeSchema);
     if (!momentId.success || !body) return c.json({ error: 'Invalid note' }, 400);
     if (!await momentIsTheirs(getDatabase(), me(c), momentId.data)) return c.json(NOT_AVAILABLE, 404);
-    return c.json({ note: await writeNote(getDatabase(), { profileId: me(c), momentId: momentId.data, text: body.text }) });
+    const { note, changed } = await writeTalkNote(getDatabase(), { profileId: me(c), momentId: momentId.data, ...body });
+    return changed ? c.json({ error: 'This note changed on another device. Nothing was written.', code: 'changed_elsewhere', note }, 409) : c.json({ note });
   });
 
   routes.post('/:id/marks', async (c) => {
