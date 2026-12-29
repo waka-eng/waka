@@ -15,8 +15,12 @@
  * signals, different categories, low embedding similarity when vectors
  * exist, otherwise few shared words) and/or FAR apart in time (weeks to
  * months), yet share one concrete hook: a repeated phrase, a rare word
- * (Korean stems included), the same person or object, a mirrored action, or
- * the same register (both a question, both someone's words quoted).
+ * (Korean stems included), the same object, a mirrored action, or the same
+ * register (both a question, both someone's words quoted).
+ *
+ * SOMEBODY IN BOTH IS NOT A HOOK (2026-12-29). "아빠한테 맞았다" and "아빠한테
+ * 생일 선물 고르기" share a father and nothing else, and were put side by side.
+ * A person counts only inside a phrase that says more than who (`onlyWho`).
  *
  * Deterministic, cheap, no model call. The hook is a clue for the writer,
  * never the reading: the writer is asked what the group reveals that no
@@ -30,6 +34,7 @@ import { cosineSimilarity } from '../scoring/vector.js';
 import { embeddingInSpace, readableEmbeddingSpace } from './embedding-provider.js';
 import type { getDb } from './db.js';
 import { splitImageReading, type SaveMaterial } from './save-material.js';
+import { listsSayTender, notTender } from './tender.js';
 import type { AttachmentType } from '../db/index.js';
 
 type Db = Pick<ReturnType<typeof getDb>, 'select'>;
@@ -244,7 +249,11 @@ function hooksOf(rawOwn: readonly string[], rawSeen: readonly string[] = []): { 
         if (token.stop) continue;
         if (PEOPLE.has(token.raw) || PEOPLE.has(token.stem)) add({ key: `person:${token.stem}`, kind: 'person', value: token.raw, weight: HOOK_WEIGHT.person });
         else if (ACTIONS.has(token.stem)) add({ key: `action:${token.stem}`, kind: 'action', value: token.raw, weight: HOOK_WEIGHT.action });
-        else if (meaningful(token.stem)) add({ key: `word:${token.stem}`, kind: 'word', value: token.raw, weight: HOOK_WEIGHT.word });
+        else if (meaningful(token.stem)) {
+          /* "민수한테", "민수랑": Korean marks somebody by what follows, never by a capital. */
+          const who = /[가-힣](?:한테|에게|께|랑)(?:서|는|도|만)?$/u.test(token.raw);
+          add({ key: `word:${token.stem}`, kind: who ? 'person' : 'word', value: token.raw, weight: who ? HOOK_WEIGHT.person : HOOK_WEIGHT.word });
+        }
       }
     }
     // Names: a capitalised word in the middle of a sentence, never a day,
@@ -320,6 +329,12 @@ export function describeGap(days: number): string {
   if (days < 365) { const months = Math.max(1, Math.round(days / 30)); return `${months} month${months === 1 ? '' : 's'} apart`; }
   const years = Math.round(days / 365);
   return `${years} year${years === 1 ? '' : 's'} apart`;
+}
+
+/** What two saves share here is only who is in them: a name, a person, or words that say no more than that. */
+function onlyWho(key: string, rows: readonly Prepared[]): boolean {
+  if (key.startsWith('phrase:')) return key.slice(7).split(' ').every(stem => PEOPLE.has(stem) || KO_STOP.has(stem) || EN_STOP.has(stem));
+  return rows.some(row => row.hooks.get(key)?.kind === 'person' || (key.startsWith('word:') && row.hooks.has(`name:${key.slice(5)}`)));
 }
 
 interface Prepared { save: DistantSave; hooks: Map<string, Hook>; content: Set<string>; lower: Set<string> }
@@ -439,6 +454,7 @@ export function selectDistantGroups(saves: readonly DistantSave[], options: { li
     const citable = rows.filter(row => row.save.signalIds.length > 0);
     if (citable.length < 2) continue;
     const shape = citable[0]!.hooks.get(key)!;
+    if (onlyWho(key, citable)) continue;
     if (rows.length > ceiling(shape.kind)) continue;
     if (shape.kind === 'phrase' && key.split(' ').length < (phraseByHolders.get(keyOf(rows)) ?? 0)) continue;
     const stems = hookStemsOf(shape);
@@ -552,9 +568,9 @@ export async function loadDistantPool(db: Db, profileId: string, policy?: Embedd
   citable?: ReadonlySet<string>,
   /** Full material already read in this snapshot. */
   known: ReadonlyMap<string, SaveMaterial> = new Map()): Promise<DistantPool> {
-  const rows = await db.select({ id: inspirations.id, text: inspirations.text, category: inspirations.category, createdAt: inspirations.createdAt })
+  const rows = await db.select({ id: inspirations.id, text: inspirations.text, category: inspirations.category, createdAt: inspirations.createdAt, tender: inspirations.tender })
     .from(inspirations)
-    .where(and(eq(inspirations.profileId, profileId), isNull(inspirations.memoryExcludedAt)))
+    .where(and(eq(inspirations.profileId, profileId), isNull(inspirations.memoryExcludedAt), notTender()))
     .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(limit);
   if (!rows.length) return { saves: [] };
   const unread = rows.map(row => row.id).filter(id => !known.has(id));
@@ -580,7 +596,8 @@ export async function loadDistantPool(db: Db, profileId: string, policy?: Embedd
     lite.get(row.id)?.attachments.push({ type: row.type, text: row.status === 'ready' && row.text ? row.text : null, title: null, hostname: null, name: null });
   }
   const byId = new Map(vectors.filter(row => space && embeddingInSpace(row.vector, space.dimensions, space)).map(row => [row.id, row.vector]));
-  return { saves: rows.map(row => ({ id: row.id, createdAt: row.createdAt, category: row.category, ...ownWords(lite.get(row.id)!), vector: byId.get(row.id) ?? null })) };
+  /* One the reader has not judged yet is still held to our own lists. */
+  return { saves: rows.filter(row => row.tender === false || !listsSayTender(lite.get(row.id)!)).map(row => ({ id: row.id, createdAt: row.createdAt, category: row.category, ...ownWords(lite.get(row.id)!), vector: byId.get(row.id) ?? null })) };
 }
 
 export interface CitedDistantGroup extends DistantGroup {

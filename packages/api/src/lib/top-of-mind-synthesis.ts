@@ -79,7 +79,9 @@ import {
   type TopOfMindRecentFeedback,
 } from "./model-provider.js";
 import { acquireTopOfMindArtifactLock } from "./top-of-mind-family-lock.js";
-import { loadSaveMaterials, renderSaveMaterial, saveSourceTexts, type SaveMaterial } from './save-material.js';
+import { renderSaveMaterial, saveSourceTexts, type SaveMaterial } from './save-material.js';
+import { loadLiftable, notTender } from './tender.js';
+import { saysTender } from './tender-words.js';
 import { citeDistantGroups, DISTANT_GROUP_LIMIT, loadDistantPool, selectDistantGroups, type CitedDistantGroup } from './distant-pairs.js';
 import { boardDistinctness, countSittings, distinctReadingOrigins, readingFeedback, readingOccasions, readingQualityIssue, readingSourceFingerprint, reviewReadingEntries, type TopOfMindQualityContext } from './top-of-mind-quality.js';
 import { changeAngleRuns, ReadingCallBudget, readingLeadKey, writeReading, type WrittenReading } from './top-of-mind-harness.js';
@@ -482,7 +484,7 @@ async function selectSignals(
   readingBoundary:Date|undefined,
   refusedSignalIds: ReadonlySet<string> = new Set(),
 ): Promise<SelectionOutcome> {
-  const rows = await db
+  const readable = await db
     .select({
       id: signals.id,
       statement: signals.statement,
@@ -503,6 +505,8 @@ async function selectSignals(
     )
     .orderBy(desc(signals.confidence), desc(signals.lastEvidenceAt));
 
+  /* A pattern that says one of the things WAKA leaves alone is not read from. */
+  const rows = readable.filter(row => !saysTender(row.statement));
   if (rows.length === 0) return { signals: [], evidence: new Map(), provisional: false, contested:new Map(), vectors: { basis: 'raw', byId: new Map() }, redundant: 0 };
 
   const {witnesses:evidenceBySignal}=await loadSignalEvidence(db,profileId,rows.map(row=>row.id));
@@ -702,8 +706,10 @@ async function loadReadingQualityContext(db: WakaTx, profileId: string,
   const sourceTexts = new Map<string, string[]>();
   if (!ids.length) return { locale, signalOrigins, sourceTexts, materials: new Map() };
   // One read of the saves serves the writer, the judge and the reviewer:
-  // the same owned, memory-included rows the checks fingerprint.
-  const materials = await loadSaveMaterials(db, profileId, ids);
+  // the same owned, memory-included rows the checks fingerprint. One WAKA
+  // leaves alone (`tender.ts`) is not among them, nor is it an origin here.
+  const materials = await loadLiftable(db, profileId, ids);
+  for (const [id, origins] of signalOrigins) signalOrigins.set(id, origins.filter(origin => materials.has(origin)));
   for (const [id, material] of materials) sourceTexts.set(id, saveSourceTexts(material));
   return { locale, signalOrigins, sourceTexts, materials };
 }
@@ -1638,7 +1644,7 @@ export async function refreshTopOfMindForProfile(
     const leadBefore = (liveBefore?.entries ?? []).find(entry => entry.dismissedAt === null) ?? null;
     const leadGrounds = leadBefore?.groundSaveIds ?? [];
     const leadSavesStanding = new Set(leadGrounds.length ? (await tx.select({ id: inspirations.id }).from(inspirations)
-      .where(and(eq(inspirations.profileId, input.profileId), inArray(inspirations.id, leadGrounds), isNull(inspirations.memoryExcludedAt)))).map(row => row.id) : []);
+      .where(and(eq(inspirations.profileId, input.profileId), inArray(inspirations.id, leadGrounds), isNull(inspirations.memoryExcludedAt), notTender()))).map(row => row.id) : []);
     return { revision, preferredLocale, selection, liveBefore, quality, materialAsOf, liveVisible, maintain, oldRule, distant, collision, answers, leadSavesStanding,
       refusedAnywhere: await saidNo(tx, input.profileId),
       leadHidden: leadBefore !== null && !isHumanTouched(leadBefore) && hiddenBefore.has(leadBefore.body),

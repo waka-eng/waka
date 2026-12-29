@@ -71,6 +71,7 @@ import type { SupportedLocale } from './locales.js';
 import { personalEntryReadable, personalSignalReadable } from './personal-output.js';
 import { fence } from './prompt-fence.js';
 import { answerLineKey, SAME_SENTENCE_MIN_WORDS } from '../../../web/src/lib/same-thought.js';
+import { notTender } from './tender.js';
 import { readingWords, sameStem } from './top-of-mind-quality.js';
 
 /* Home asks the same of what it says (`just-refused`), so the rule lives there. */
@@ -289,7 +290,7 @@ export async function loadPersonAnswers(db: Db, profileId: string, now: Date,
       personalEntryReadable(profileId)))).map(row => row.id)) : new Set<string>();
   const groundIds = [...new Set(worded.flatMap(line => line.saveIds))];
   const standingSaves = groundIds.length ? new Set((await db.select({ id: inspirations.id }).from(inspirations)
-    .where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, groundIds), isNull(inspirations.memoryExcludedAt)))).map(row => row.id)) : new Set<string>();
+    .where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, groundIds), isNull(inspirations.memoryExcludedAt), notTender()))).map(row => row.id)) : new Set<string>();
   const sayable = worded.filter(line => (line.under || readable.has(line.entryId)) && line.saveIds.every(id => standingSaves.has(id)));
 
   const back = sayable.find(line => line.standing === 'corrected');
@@ -396,7 +397,7 @@ export async function theirWordsFor(db: Db, profileId: string, rows: ReadonlyArr
 export async function withSaveCorrections(db: Db, profileId: string, answers: PersonAnswers, now: Date): Promise<PersonAnswers> {
   const rows = await db.select({ before: saveReactions.closerTo, after: saveReactions.closer, at: saveReactions.closerAt, id: saveReactions.inspirationId, joined: saveReactions.connectsTo })
     .from(saveReactions).innerJoin(inspirations, and(eq(inspirations.profileId, saveReactions.profileId), eq(inspirations.id, saveReactions.inspirationId)))
-    .where(and(eq(saveReactions.profileId, profileId), isNull(inspirations.memoryExcludedAt), gte(saveReactions.closerAt, new Date(now.getTime() - ANSWER_WINDOW_DAYS * MS_PER_DAY))))
+    .where(and(eq(saveReactions.profileId, profileId), isNull(inspirations.memoryExcludedAt), notTender(), gte(saveReactions.closerAt, new Date(now.getTime() - ANSWER_WINDOW_DAYS * MS_PER_DAY))))
     .orderBy(desc(saveReactions.closerAt)).limit(ANSWER_PROMPT_LINES);
   /* And of what answered a question from months ago (`asked-before.ts`). It joins no two inspirations to go back to. */
   const asked = !askedBeforeAvailable() ? [] : await db.select({ before: askedBefore.sentence, after: askedBefore.closer, at: askedBefore.closerAt, id: askedBefore.inspirationId })

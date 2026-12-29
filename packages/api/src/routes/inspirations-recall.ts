@@ -28,6 +28,7 @@ import { effectiveAttachmentStatus, effectiveAttachmentText } from '../lib/attac
 import { attachmentSelection, serializeAttachment } from "./attachments.js";
 import {readConversationOrigin} from '../lib/conversation-capture.js';
 import { fitToShow } from '../lib/fit-to-show.js';
+import { clearOfTender } from '../lib/tender.js';
 import {
   loadAttachmentSummaries,
   inspirationSelection,
@@ -345,7 +346,7 @@ export function registerRecallRoutes(
     const [,[row],attachmentRows,reflectionRows,conversationOrigin]=await together(
       ()=>db.setTransaction({isolationLevel:'repeatable read',accessMode:'read only'}),
       ()=>db
-      .select({...inspirationSelection,materialRevision:inspirationRevisions.personalRevision})
+      .select({...inspirationSelection,materialRevision:inspirationRevisions.personalRevision,clear:clearOfTender()})
       .from(inspirations)
       .leftJoin(inspirationRevisions,and(eq(inspirationRevisions.inspirationId,inspirations.id),eq(inspirationRevisions.profileId,inspirations.profileId)))
       .where(
@@ -384,8 +385,8 @@ export function registerRecallRoutes(
           attachments: attachmentRows.map(serializeAttachment),
           reflections: reflectionRows,
         }),conversationOrigin,
-          /* Whether WAKA may hold it up in a picture (`fit-to-show.ts`); read by the picture and shown nowhere. */
-          fitToShow:fitToShow({text:row.text,answers:[...reflectionRows.map(one=>one.answer),...attachmentRows.map(one=>one.transcriptCorrection)],readings:attachmentRows.map(one=>one.type==='image'?one.enrichmentText:null)})},
+          /* Whether WAKA may hold it up in a picture (`fit-to-show.ts`); never one a reader has not judged clear of what WAKA leaves alone (`tender.ts`). Read by the picture and shown nowhere. */
+          fitToShow:row.clear===true&&fitToShow({text:row.text,answers:[...reflectionRows.map(one=>one.answer),...attachmentRows.map(one=>one.transcriptCorrection)],readings:attachmentRows.map(one=>one.type==='image'?one.enrichmentText:null)})},
       },
       200,
     );

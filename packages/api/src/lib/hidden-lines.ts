@@ -15,13 +15,15 @@
  *   still stands: home crosses it out over their words. Or
  *   the same words already stood in a version written before the bar, unless
  *   the person's latest answer to those words is a yes.
+ * And, touched or not by a yes, a line written from an inspiration that is
+ * judged since to speak of something WAKA leaves alone (`tender.ts`).
  * By its words and not by its version's date: a run that writes nothing new
  * carries the old line into a newer version, and the line is still old.
  *
  * NOTHING IS DELETED. The row stays, and a line the person kept, pinned,
  * rewrote or dismissed is theirs and is never judged here.
  */
-import { and, eq, inArray, isNull, lt } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
 
 import { topOfMindEntries, topOfMinds } from '../db/index.js';
 import type { getDb } from './db.js';
@@ -43,11 +45,15 @@ export async function hiddenLineIds(db: Db, profileId: string, rows: readonly Li
   const hidden = new Set(open.filter(row => leavesForeignWord(row.body) || pointsAtNothing(row.body)).map(row => row.id));
   /* Neither needs the other, so they are asked for together (`together.ts`). */
   const judged = now.getTime() >= LINE_BAR_SINCE.getTime() ? open.filter(row => !hidden.has(row.id)) : [];
-  const [refused, before] = await together(() => open.length ? saidNo(db, profileId) : [],
+  const [refused, before, left] = await together(() => open.length ? saidNo(db, profileId) : [],
     () => judged.length ? db.select({ body: topOfMindEntries.body }).from(topOfMindEntries)
       .innerJoin(topOfMinds, eq(topOfMinds.id, topOfMindEntries.topOfMindId))
       .where(and(eq(topOfMinds.profileId, profileId), lt(topOfMinds.createdAt, LINE_BAR_SINCE),
-        inArray(topOfMindEntries.body, judged.map(row => row.body)))) : []);
+        inArray(topOfMindEntries.body, judged.map(row => row.body)))) : [],
+    () => open.length ? db.select({ id: topOfMindEntries.id }).from(topOfMindEntries).where(and(inArray(topOfMindEntries.id, open.map(row => row.id)),
+      sql`EXISTS (SELECT 1 FROM inspirations AS left_alone WHERE left_alone.profile_id = ${profileId}::uuid AND left_alone.tender IS TRUE
+        AND jsonb_typeof(${topOfMindEntries.groundSaveIds}) = 'array' AND ${topOfMindEntries.groundSaveIds} ? left_alone.id::text)`)) : []);
+  for (const row of left) hidden.add(row.id);
   const crossed = new Set(refused.filter(row => row.crossedOut).map(row => row.words));
   if (refused.length) for (const row of open) if (!crossed.has(row.body) && isRefused(row.body, refused)) hidden.add(row.id);
   const unjudged = judged.filter(row => !hidden.has(row.id)), old = new Set(before.map(row => row.body));

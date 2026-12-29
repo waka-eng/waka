@@ -42,6 +42,8 @@ import { besideAddress } from './quoted-save.js';
 import { lineIsKorean } from './save-reaction-gates.js';
 import { firstPhotos } from './save-close.js';
 import { loadSaveMaterials } from './save-material.js';
+import { notTender } from './tender.js';
+import { saysTender } from './tender-words.js';
 import { RELATED_INSPIRATION_MIN_COSINE } from './signal-derivation-thresholds.js';
 import { isRefused, saidNo, saysItAgain } from './said-no.js';
 import { loadSignalVectors } from './signal-vectors.js';
@@ -94,10 +96,10 @@ const neverRefused = (profileId: string) => sql`NOT EXISTS (SELECT 1 FROM top_of
     WHERE held.profile_id = ${profileId}::uuid AND same.body = "top_of_mind_entries"."body" AND (same.dismissed_at IS NOT NULL
       OR EXISTS (SELECT 1 FROM feedback answer WHERE answer.profile_id = ${profileId}::uuid AND answer.target_type = 'top_of_mind_entry' AND answer.target_id = same.id
         AND (answer.value <> 'true' OR coalesce(btrim(answer.correction_text), '') <> ''))))`;
-/** Everything the question was written from is still theirs and in memory. */
+/** Everything the question was written from is still theirs, in memory, and nothing WAKA leaves alone. */
 const groundStands = (profileId: string) => sql`NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof("top_of_mind_entries"."ground_save_ids") = 'array'
     THEN "top_of_mind_entries"."ground_save_ids" ELSE '[]'::jsonb END) AS ground(save_id)
-  WHERE NOT EXISTS (SELECT 1 FROM inspirations own WHERE own.profile_id = ${profileId}::uuid AND own.id::text = ground.save_id AND own.memory_excluded_at IS NULL))`;
+  WHERE NOT EXISTS (SELECT 1 FROM inspirations own WHERE own.profile_id = ${profileId}::uuid AND own.id::text = ground.save_id AND own.memory_excluded_at IS NULL AND ${notTender('own')}))`;
 
 export interface AskedQuestion { entryId: string; topOfMindId: string; bodyRevision: bigint; body: string; shownAt: Date; signals: Array<{ id: string; statement: string }>; groundSaveIds: string[]; tried: string[] }
 
@@ -124,7 +126,7 @@ export async function oldQuestions(db: Reader, profileId: string, now = new Date
       sql`NOT EXISTS (SELECT 1 FROM top_of_mind_entries live JOIN top_of_minds held ON held.id = live.top_of_mind_id WHERE held.profile_id = ${profileId}::uuid AND held.status = 'live' AND live.body = "top_of_mind_entries"."body")`))
     .orderBy(desc(topOfMinds.version), desc(topOfMinds.createdAt)).limit(ASKED_QUESTIONS_READ * 4);
   const once = new Map<string, (typeof rows)[number]>();
-  for (const row of rows) if (!once.has(answerLineKey(row.body)) && reallyAsks(row.body) && !tooTender(row.body)) once.set(answerLineKey(row.body), row);
+  for (const row of rows) if (!once.has(answerLineKey(row.body)) && reallyAsks(row.body) && !tooTender(row.body) && !saysTender(row.body)) once.set(answerLineKey(row.body), row);
   const kept = [...once.values()].slice(0, ASKED_QUESTIONS_READ);
   if (!kept.length) return [];
   const hashes = new Map(kept.map(row => [openingSubjectHash('top_of_mind_entry', row.id, row.body), row.id]));
@@ -141,11 +143,11 @@ export async function oldQuestions(db: Reader, profileId: string, now = new Date
 
 /** An inspiration that may answer: theirs, in memory, saved by hand, read to the end, with words of its own the person can see. */
 async function mayAnswer(db: Reader, profileId: string, inspirationId: string): Promise<{ text: string; savedAt: Date } | null> {
-  const [own] = await db.select({ at: inspirations.createdAt }).from(inspirations).where(and(eq(inspirations.profileId, profileId), eq(inspirations.id, inspirationId), eq(inspirations.source, 'app'), isNull(inspirations.memoryExcludedAt),
+  const [own] = await db.select({ at: inspirations.createdAt }).from(inspirations).where(and(eq(inspirations.profileId, profileId), eq(inspirations.id, inspirationId), eq(inspirations.source, 'app'), isNull(inspirations.memoryExcludedAt), notTender(),
     sql`NOT EXISTS (SELECT 1 FROM ${attachments} WHERE ${attachments.profileId} = ${profileId}::uuid AND ${attachments.inspirationId} = ${inspirationId}::uuid AND ${attachments.enrichmentStatus} = 'pending')`)).limit(1);
   const save = own && (await loadSaveMaterials(db, profileId, [inspirationId])).get(inspirationId);
   const text = save ? answeringText(save) : '';
-  return own && text && saysEnough(text) && !tooTender(text) ? { text, savedAt: own.at } : null;
+  return own && text && saysEnough(text) && !tooTender(text) && !saysTender(text) ? { text, savedAt: own.at } : null;
 }
 
 /** Calls begun for this person in the last day, from the job ledger, and whether one said something they have not seen yet. */
@@ -202,7 +204,7 @@ export type AskedOutcome = 'answered' | 'no' | 'refused' | 'skipped' | 'failed';
 /** Locks these inspirations, and what is read off them, until the answer is stored. False: one is gone or left memory. */
 async function holdStill(tx: Tx, profileId: string, ids: readonly string[]): Promise<boolean> {
   if (!ids.length) return true;
-  const held = await tx.select({ id: inspirations.id }).from(inspirations).where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, [...ids]), isNull(inspirations.memoryExcludedAt))).for('share');
+  const held = await tx.select({ id: inspirations.id }).from(inspirations).where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, [...ids]), isNull(inspirations.memoryExcludedAt), notTender())).for('share');
   if (held.length !== ids.length) return false;
   await tx.select({ id: attachments.id }).from(attachments).where(and(eq(attachments.profileId, profileId), inArray(attachments.inspirationId, [...ids]))).for('share');
   await tx.select({ id: reflections.id }).from(reflections).where(and(eq(reflections.profileId, profileId), inArray(reflections.inspirationId, [...ids]))).for('share');
@@ -263,7 +265,7 @@ export async function readAsked(db: Reader, profileId: string, now = new Date())
   const [row] = await db.select({ told: askedBefore, body: topOfMindEntries.body, revision: topOfMindEntries.bodyRevision, locale: profiles.preferredLocale }).from(askedBefore)
     .innerJoin(profiles, eq(profiles.id, askedBefore.profileId))
     .innerJoin(topOfMindEntries, eq(topOfMindEntries.id, askedBefore.entryId)).innerJoin(topOfMinds, and(eq(topOfMinds.id, topOfMindEntries.topOfMindId), eq(topOfMinds.profileId, askedBefore.profileId)))
-    .innerJoin(inspirations, and(eq(inspirations.profileId, askedBefore.profileId), eq(inspirations.id, askedBefore.inspirationId), isNull(inspirations.memoryExcludedAt)))
+    .innerJoin(inspirations, and(eq(inspirations.profileId, askedBefore.profileId), eq(inspirations.id, askedBefore.inspirationId), isNull(inspirations.memoryExcludedAt), notTender()))
     .where(and(eq(askedBefore.profileId, profileId), isNotNull(askedBefore.sentence), sql`(${askedBefore.saidAt} IS NULL OR ${askedBefore.saidAt} > ${new Date(now.getTime() - ASKED_STANDS_HOURS * 3_600_000).toISOString()}::timestamptz)`))
     .orderBy(desc(askedBefore.answeredAt)).limit(1);
   if (!row || row.told.bodyRevision !== row.revision || !(await oldQuestions(db, profileId, now, row.told.entryId)).length) return null;

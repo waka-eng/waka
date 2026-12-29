@@ -17,7 +17,8 @@ import { isRefused, saidNo, saysItAgain } from './said-no.js';
 import { signalRefused } from './signal-refusal.js';
 import { hunches, inspirations, profiles, saveReactions, signalEvidence, signals, topOfMindEntries, topOfMinds } from '../db/index.js';
 import type { getDb } from './db.js';
-import { hasSaveMaterial, loadSaveMaterials, renderSaveMaterial } from './save-material.js';
+import { hasSaveMaterial, renderSaveMaterial } from './save-material.js';
+import { loadLiftable, notTender } from './tender.js';
 import { isSupportedLocale } from './locales.js';
 import { draftHunchOpening, openingSubjectHash, readStandingOpenings, standingChatFor, writeHunchOpening, type OpenerWork } from './chat-openings.js';
 import type { HunchInput, HunchResult, ModelProvider } from './model-provider.js';
@@ -48,9 +49,9 @@ export const HUNCH_SAVE_CHARS = 500;
  * definition for the writer and for whether a read landing asks for a run. */
 async function hunchWindow(db: Pick<Db, 'select'>, profileId: string) {
   const recent = await db.select({ id: inspirations.id, text: inspirations.text, prompt: inspirations.prompt }).from(inspirations)
-    .where(and(eq(inspirations.profileId, profileId), isNull(inspirations.memoryExcludedAt)))
+    .where(and(eq(inspirations.profileId, profileId), isNull(inspirations.memoryExcludedAt), notTender()))
     .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(HUNCH_SAVES * 2);
-  const materials = await loadSaveMaterials(db, profileId, recent.map(row => row.id));
+  const materials = await loadLiftable(db, profileId, recent.map(row => row.id));
   return recent.flatMap(row => {
     const material = materials.get(row.id);
     return material && hasSaveMaterial(material) ? [{ ...row, material }] : [];
@@ -203,7 +204,7 @@ export async function writeHunchForProfile(db: Db, provider: Pick<ModelProvider,
        read cannot miss it. */
     if (await answeredSince(tx, input.profileId, mark)) return 'skipped';
     const cited = await tx.select({ id: inspirations.id }).from(inspirations)
-      .where(and(eq(inspirations.profileId, input.profileId), inArray(inspirations.id, result.inspirationIds), isNull(inspirations.memoryExcludedAt)));
+      .where(and(eq(inspirations.profileId, input.profileId), inArray(inspirations.id, result.inspirationIds), isNull(inspirations.memoryExcludedAt), notTender())).for('share');
     if (cited.length !== result.inspirationIds.length) return 'skipped';
     await tx.update(hunches).set({ status: 'replaced', updatedAt: sql`now()` })
       .where(and(eq(hunches.profileId, input.profileId), eq(hunches.status, 'pending')));

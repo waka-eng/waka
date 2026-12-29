@@ -5097,6 +5097,14 @@ words, so a pain said in others gets through, and so does a photo whose words ha
 line stands whole and large before Send for that reason. WAKA comes up in a corner of the foot where the
 middle is plainly busier, as with a face low in the photo.
 
+**A wake is not a card (the same day).** Found by a review that ran 184 invented lines through what is live,
+not said by the founder. *Law 12's other side: a thought to argue with is WAKA at its best, and over somebody's
+death it is WAKA at its worst.* **The class: a list of words stood where understanding was needed.** The calls
+that already read an inspiration now say whether it speaks of a death, an illness, harm, or a wound still open;
+yes, and WAKA is quiet and never brings it up. A game takes only what was judged clear. Two inspirations that
+share only a person are no pair. Home is not quieter for anything else. Held by `tender.db`,
+`tender-everywhere.db` and `tender-words`. **Look next** at a reply in a chat, which still finds by meaning.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

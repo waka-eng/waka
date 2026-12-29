@@ -52,7 +52,8 @@ import { loadOwnedReadingOriginals, READING_ORIGINAL_LIMIT } from './reading-ori
 import { readingSourceFingerprint } from './top-of-mind-quality.js';
 import {FIRST_PRINCIPLE_EXCERPT_LIMITS,PRINCIPLE_COMPARISON_LIMITS,PRINCIPLE_DISTILL_CONTEXT_MAX,PRINCIPLE_GROUNDING_LIMITS,PRINCIPLE_INPUT_LIMITS,PRINCIPLE_SAVE_LIMITS,selectPrincipleInput,renderPrincipleDistillContext,renderPrincipleGroundingContext} from './principle-input.js';
 import { PRINCIPLE_GATE_VERSION, principleGateTexts, principleRepairInput, principleVoiceIssue, type PrincipleGateSource, type PrincipleVoiceIssue } from './principle-quality.js';
-import { hasSaveMaterial, loadSaveMaterials, renderSaveMaterial } from './save-material.js';
+import { hasSaveMaterial, renderSaveMaterial } from './save-material.js';
+import { loadLiftable } from './tender.js';
 import {parseDistilledPrinciples,parsePrincipleRelation,parsePrincipleGrounding,principleDistillInstruction,principleGroundingInstruction,PRINCIPLE_RELATION_JUDGE_SYSTEM_INSTRUCTION,PRINCIPLE_GROUNDING_SYSTEM_INSTRUCTION} from '../queue/gemini.js';
 import {principleMaterialKey} from './principle-material-key.js';
 import {principleWork} from './principle-work.js';
@@ -482,7 +483,7 @@ async function addDistillSaves(
   const materials = await db.transaction(async tx => {
     const current = await readGenerationRevision(tx, { profileId: revision.profileId });
     if (current?.revision !== revision.revision) throw new Error('Generation inputs changed; retry current inputs');
-    return loadSaveMaterials(tx, revision.profileId, [...linked.keys()]);
+    return loadLiftable(tx, revision.profileId, [...linked.keys()]);
   }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
   // Their own budget, and never into the room the one repair's notes need.
   const budget = Math.min(renderPrincipleDistillContext(input).length + PRINCIPLE_SAVE_LIMITS.promptCharacters,

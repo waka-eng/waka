@@ -25,7 +25,8 @@ import type { ModelProvider, TonightLineInput, TonightLineResult } from './model
 import { judgeSaveReaction, saysWord } from './save-reaction-gates.js';
 import { MAX_TONIGHT_LINE_SAVES } from '../queue/gemini.js';
 import { saveGround, saveVoice } from './save-reaction-material.js';
-import { hasSaveMaterial, loadSaveMaterials, renderSaveMaterial, type SaveMaterial } from './save-material.js';
+import { hasSaveMaterial, renderSaveMaterial, type SaveMaterial } from './save-material.js';
+import { loadLiftable, notTender } from './tender.js';
 import { saveTalks } from './save-talks.js';
 import { allOrNone, heldBack } from './outcomes-report.js';
 import { eachOnce } from './shared-words.js';
@@ -100,10 +101,10 @@ export async function writeTonightLine(db: Db, provider: Pick<ModelProvider, 'na
   const key = and(eq(tonightLines.groupId, input.groupId), eq(tonightLines.profileId, input.profileId), eq(tonightLines.evening, input.evening));
   if ((await db.select({ id: tonightLines.id }).from(tonightLines).where(key).limit(1)).length) return 'skipped';
   const rows = await db.select({ id: inspirations.id }).from(inspirations)
-    .where(and(eq(inspirations.profileId, input.profileId), isNull(inspirations.memoryExcludedAt),
+    .where(and(eq(inspirations.profileId, input.profileId), isNull(inspirations.memoryExcludedAt), notTender(),
       gte(inspirations.createdAt, new Date(input.due.getTime() - 24 * 3_600_000)), lt(inspirations.createdAt, input.due)))
     .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(MAX_TONIGHT_LINE_SAVES);
-  const materials = await loadSaveMaterials(db, input.profileId, rows.map((row) => row.id));
+  const materials = await loadLiftable(db, input.profileId, rows.map((row) => row.id));
   const saves = eachOnce(rows.flatMap((row) => { const save = materials.get(row.id); return save && hasSaveMaterial(save) ? [save] : []; }),
     (save) => save.attachments.length ? null : save.text);
   if (!saves.length) return 'skipped';
@@ -133,11 +134,11 @@ export async function writeTonightLine(db: Db, provider: Pick<ModelProvider, 'na
   });
 }
 
-/** Whether every one of these saves is still this person's and in memory,
+/** Whether every one of these saves is still this person's, in memory and not left alone (`tender.ts`),
     held until the transaction ends so none can go in between. */
 export async function stillKept(tx: Pick<Db, 'select'>, profileId: string, ids: string[]): Promise<boolean> {
   const held = await tx.select({ id: inspirations.id }).from(inspirations)
-    .where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, ids), isNull(inspirations.memoryExcludedAt))).for('share');
+    .where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, ids), isNull(inspirations.memoryExcludedAt), notTender())).for('share');
   return held.length === new Set(ids).size;
 }
 
