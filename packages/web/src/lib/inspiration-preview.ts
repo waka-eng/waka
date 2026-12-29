@@ -11,7 +11,7 @@ const SAYS = /[\p{L}\p{N}\p{Extended_Pictographic}]/u;
  * itself once that is known; with anything written beside it, one emoji
  * included, it is said by that (`besideAddress`). Null when there is nothing better than the text.
  */
-export function onlyLinkTitle(text: string, attachments: readonly Pick<ApiAttachmentSummary, 'type' | 'label'>[]): string | null {
+function onlyLinkTitle(text: string, attachments: readonly Pick<ApiAttachmentSummary, 'type' | 'label'>[]): string | null {
   const hosts = onlyHosts(text);
   if (!hosts) return null;
   const bare = (name: string) => name.replace(/^www\./i, '').toLowerCase();
