@@ -58,6 +58,7 @@ import { Fine, QuietLine, Said } from "../components/onboarding/Skeleton";
 import { pendingShare, renewShare } from "../components/ShareArrival";
 import { OnboardingIntro } from "../components/onboarding/OnboardingIntro";
 import { useAuth } from "../lib/auth-context";
+import { caretAtADesk } from "../lib/desk-focus";
 import {
   normalizeSupportedLocale,
   readStoredLocale,
@@ -318,6 +319,9 @@ function NameStep({ onNamed, kept = false }: { onNamed: () => void; kept?: boole
   );
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  /* The one thing asked here is a name: at a desk the caret is in it. */
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => caretAtADesk(form.current), []);
   const locale = preferredLocale;
   /* Written already, so this person is not being asked anything — see the
      note at the top of the file on which exit they are owed. */
@@ -357,7 +361,7 @@ function NameStep({ onNamed, kept = false }: { onNamed: () => void; kept?: boole
       <div className="onb-stage">
         <Said sayKey={`name-${locale}`} titleId="onboarding-title" noteRole="alert"
           line={t(locale, kept ? "onboardingNameAskKept" : "onboardingNameAsk")} note={error} />
-        <form className="onb-ways" onSubmit={handleSubmit} noValidate aria-labelledby="onboarding-title">
+        <form ref={form} className="onb-ways" onSubmit={handleSubmit} noValidate aria-labelledby="onboarding-title">
           <label className="onb-well-label">
             <span className="sr-only">{t(locale, "profileNickname")}</span>
             <input className="onb-well" type="text" name="name" autoComplete="name" value={name} disabled={submitting} required

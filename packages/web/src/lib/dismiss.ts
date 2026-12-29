@@ -41,6 +41,8 @@
  * Asking a friend about two inspirations (`components/PairShare.tsx`, the same
  * day) makes 11 modal call sites. It never opted in: it covers the screen as
  * the other shares do, and its < or Escape leaves it.
+ * Settings (`components/Menu.tsx`, 2026-12-29) makes 12 modal call sites. It
+ * covers the window; its < and Escape go up one level, then home.
  *
  * That is worse than an uncovered sheet, because the file holding the rule
  * was the one place anybody auditing dismissal would look, and it reported

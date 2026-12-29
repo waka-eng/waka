@@ -16,12 +16,13 @@
 import { t, type SupportedLocale } from '../lib/locales';
 
 export function BackChevron(props: { locale?: SupportedLocale; label?: string; onBack: () => void | Promise<unknown>; className?: string; disabled?: boolean; kind?: 'back' | 'close' }): JSX.Element {
+  const label = props.label ?? t(props.locale ?? 'en-US', 'worldGoBack');
   return (
     <button type="button" className={`waka-back${props.className ? ` ${props.className}` : ''}`} data-back={props.kind}
-      disabled={props.disabled} onClick={() => { void props.onBack(); }}>
+      title={label} disabled={props.disabled} onClick={() => { void props.onBack(); }}>
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
         strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="m14.5 5.5-6.5 6.5 6.5 6.5" /></svg>
-      <span className="sr-only">{props.label ?? t(props.locale ?? 'en-US', 'worldGoBack')}</span>
+      <span className="sr-only">{label}</span>
     </button>
   );
 }

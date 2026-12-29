@@ -323,6 +323,7 @@ import "../styles/chat.css";
 import { PAGE_LEAVING_EVENT, veilElement, whenVeiled } from '../lib/veil';
 import { linkSite } from '../lib/compose-blocks';
 import { pinDocumentScroll } from '../lib/pin-document';
+import { useFocusComesBack } from '../lib/desk-focus';
 
 /**
  * How many dates the dial will list before it rolls up a grain — days to
@@ -8996,7 +8997,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /** "Not quite" about what WAKA said of an inspiration: asked on home, as it is for a line. */
   const notQuiteOf = (of: 'save' | 'drawn' | 'pair', save: string, line: string) => backHomeTo(() => { const about = `${of}:${save}`; setCharSay(''); setNotQuite({ entryId: save, save, about, old: line, phase: 'asking', unsent: readTyped(storageScope, about)?.text }); });
   const wrong = (save: string, line: string | null): LineContent['acts'] => line && storageScope && !offline && !standingAsAgent
-    ? [{ icon: 'bubble', label: say('worldReadingNotQuite'), run: notQuiteOf('pair', save, line) }] : undefined;
+    ? [{ first: true, label: say('worldReadingNotQuite'), run: notQuiteOf('pair', save, line) }] : undefined;
   /** What a press on a line's row GIVES (founder, 2026-12-28: "저걸 왜 눌러야
       되는지 사실 감이 안 잡히거든"): never a sentence that could be another line. */
   const pageRow = (page: LineContent): BubbleRow | undefined => page.saves.length || page.ask || page.acts?.length
@@ -9020,8 +9021,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
            the pattern itself, or that line where it stands, and a new reading is asked for. */
         ...(entry.from ? {} : { edit: { profileId: storageScope.profileId, onMutation: beginReadingMutation, onUpdated: () => verifyReadingRef.current(true) } }),
         acts: [
-          ...(entry.old ? [] : [{ icon: 'bubble' as const, label: say('worldReadingNotQuite'), run: backHomeTo(() => setNotQuite({ entryId: entry.id, ...(entry.from === 'signal' ? { signal: true as const } : {}), old: entry.body, phase: 'asking' })) }]),
-          { icon: 'share' as const, label: say('worldShare'), run: () => setThingShare({ kind: 'topOfMind', text: entry.body, proof: dateStamp(Date.now(), locale) }) },
+          ...(entry.old ? [] : [{ first: true, label: say('worldReadingNotQuite'), run: backHomeTo(() => setNotQuite({ entryId: entry.id, ...(entry.from === 'signal' ? { signal: true as const } : {}), old: entry.body, phase: 'asking' })) }]),
+          { label: say('worldShare'), run: () => setThingShare({ kind: 'topOfMind', text: entry.body, proof: dateStamp(Date.now(), locale) }) },
         ] } : {}) };
   };
   /** The old question, what they saved since, and what the one says of the other. */
@@ -9032,7 +9033,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       saves: [{ ...told.save, lit: at < 0 ? undefined : [{ start: at, end: at + told.span.length, text: told.span }] }],
       ask: offline || told.closer ? undefined : chat ? goOn(chat) : askUnder(told.sentence, told.next ? [told.next] : null, next => chatOn({ ask: told.sentence, turn: true, quote: told.save.words, inspirationId: told.save.id, say: next,
         selection: { locale, text: told.sentence, source: { kind: 'inspiration', id: told.save.id, asked: true } } })),
-      acts: offline || told.closer ? [] : [{ icon: 'bubble', label: say('worldReadingNotQuite'), run: backHomeTo(() => { setCharSay('');
+      acts: offline || told.closer ? [] : [{ first: true, label: say('worldReadingNotQuite'), run: backHomeTo(() => { setCharSay('');
         setNotQuite({ entryId: told.id, save: told.save.id, asked: told.id, about, old: told.sentence, phase: 'asking', unsent: readTyped(storageScope, about)?.text }); }) }] };
   };
   /** The page of the first line. A principle said there is the principle, on its own page; none until they are read. */
@@ -9044,7 +9045,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const leadPage = leadLine();
   const guessLine = (guess: ApiHunch): LineContent => ({ id: guess.id, line: guess.body, old: guess.old, saves: inOrder(hunchGrounds),
     ask: offline || guess.old ? undefined : hunchChat ? goOn(hunchChat) : guessAsks(guess.body) ? { label: say('worldLineAnswer'), run: () => chatOnHunch(guess), about: aboutHunch(guess) } : askUnder(guess.body, guess.asks, next => chatOnHunch(guess, next), aboutHunch(guess)),
-    acts: offline || guess.old ? [] : [{ icon: 'bubble', label: say('worldReadingNotQuite'), run: backHomeTo(() => setHunchStep({ phase: 'asking', old: guess.body })) }] });
+    acts: offline || guess.old ? [] : [{ first: true, label: say('worldReadingNotQuite'), run: backHomeTo(() => setHunchStep({ phase: 'asking', old: guess.body })) }] });
   /* ═══ A SENTENCE STILL ASKED, AND WHAT IT CAME FROM (founder, 2026-12-28) ═══
      "Is this you?" and a reading in a sitting: the bubble asks and is answered,
      and this is only what it stands on, so it asks nothing and has no acts. A
@@ -9211,7 +9212,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                      way to `ListeningView`, whose Done ends it. */
                   (
                     <button type="button" className="waka-dock-tool" data-listen-mic=""
-                      aria-label={say('worldComposerDictate')}
+                      aria-label={say('worldComposerDictate')} title={say('worldComposerDictate')}
                       disabled={!composerDraft.available}
                       /* THE PRESS CLEARS THE ANSWER TO THE LAST ACT, which
                          is what every other act on this page does —
@@ -9305,6 +9306,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 ) : null}
   </>);
   const backgroundHidden = Boolean(viewNavigation.view?.open || viewNavigation.view?.conversationId || viewNavigation.view?.principleId || viewNavigation.view?.compose || walkingHome);
+  useFocusComesBack(backgroundHidden);
   /* ═══ DROP A SCREENSHOT ANYWHERE ON HOME, OR PASTE ONE (founder,
      2026-12-27: "I also want to build ability to just drag and drop
      screenshots right into the Waka surface") ═══════════════════════════
@@ -9314,23 +9316,30 @@ const RETRY_READ_LIMIT_MS = 20_000;
          for a line, the same checks and the same refusals on the same
          tiles); a file that is not a picture goes where the note's file
          button goes (`addArrivedFiles`);
-       - words or a link dragged in open the notepad with them, after
+       - words or a link dragged in, or pasted (2026-12-29: a pasted picture
+         was taken and pasted words did nothing), open the notepad with them, after
          whatever the draft already holds (as a share does).
      WHILE IT IS HELD OVER THE WINDOW ONLY LIGHT ANSWERS: the creature
      brightens and the pill, where the page will open, lights its edge. No
      box, no banner, no word. A drag that leaves the window, or ends
      anywhere else, puts everything back exactly.
-     ONLY HOME AT REST. With the notepad open its own page takes the drop
-     (`InspirationComposer`); on a chat, a sheet or a saved note nothing
-     here listens. A drag begun inside this window (a link, selected words)
+     HOME AT REST, AND THE LIST OF WHAT WAS SAVED (2026-12-29: 내 영감 refused
+     the very thing it is made of): the list gives way to the notepad, as its
+     own "save" does. With the notepad open its own page takes the drop
+     (`InspirationComposer`), an opened inspiration's page takes it for that
+     one, and a chat puts it on the message being written
+     (`ConversationPanel`). Anywhere else a file is refused by the pointer
+     itself: left alone, the browser opened the picture in WAKA's place
+     (2026-12-29). A drag begun inside this window (a link, selected words)
      is not an arrival and is left alone. A phone has no drag and is not
      listened to. While a save is being prepared the drop is refused in the
      creature's words, never taken and lost. */
-  const takesDrop = phase === 'ready' && homeChromeShown && canWriteHere && composerDraft.available && !touchOnly && !offeredShare;
+  const atTheList = viewNavigation.view?.open === 'saves' && !viewNavigation.view.note && !savedNoteOpen && conversationProfile?.type === 'human';
+  const takesDrop = phase === 'ready' && (homeChromeShown || atTheList) && canWriteHere && composerDraft.available && !touchOnly && !offeredShare;
   const [dropOver, setDropOver] = useState(false);
-  const arrivals = useRef({ takes: false, busy: false, files: (_files: File[]) => {}, words: (_words: string) => {}, refuse: () => {} });
+  const arrivals = useRef({ takes: false, touch: false, busy: false, files: (_files: File[]) => {}, words: (_words: string) => {}, refuse: () => {} });
   arrivals.current = {
-    takes: takesDrop, busy: preparingInspiration,
+    takes: takesDrop, touch: touchOnly, busy: preparingInspiration,
     files: files => { setCharSay(''); freshNoteFromHome(); startNewInspiration(); addArrivedFiles(files); },
     words: words => {
       const before = draftRef.current.trim();
@@ -9338,7 +9347,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
       draftRef.current = next; setDraft(next); setCharSay('');
       startNewInspiration();
     },
-    refuse: () => setCharSay(say('worldDropWhileSaving')),
+    /* said by the creature, so where the creature is */
+    refuse: () => { if (atTheList) leaveOpen(); setCharSay(say('worldDropWhileSaving')); },
   };
   useEffect(() => { if (!takesDrop) setDropOver(false); }, [takesDrop]);
   useEffect(() => {
@@ -9347,10 +9357,18 @@ const RETRY_READ_LIMIT_MS = 20_000;
       const types = [...(event.dataTransfer?.types ?? [])];
       return types.includes('Files') || types.includes('text/plain') || types.includes('text/uri-list');
     };
+    /* Words let go in a field (the list's search) are that field's. */
+    const intoField = (event: DragEvent) => isEditableTarget(event.target) && ![...(event.dataTransfer?.types ?? [])].includes('Files');
+    /* A file nothing here takes: "not here", never the browser's own page. */
+    const refuse = (event: DragEvent) => {
+      if (arrivals.current.touch || !event.dataTransfer || ![...event.dataTransfer.types].includes('Files')) return;
+      event.preventDefault(); event.dataTransfer.dropEffect = 'none';
+    };
     const started = () => { own = true; };
     const ended = () => { own = false; setDropOver(false); };
     const over = (event: DragEvent) => {
-      if (own || event.defaultPrevented || !arrivals.current.takes || !carries(event)) return;
+      if (own || event.defaultPrevented || !carries(event) || intoField(event)) return;
+      if (!arrivals.current.takes) { refuse(event); return; }
       event.preventDefault();
       setDropOver(true);
     };
@@ -9359,7 +9377,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const left = (event: DragEvent) => { if (!event.relatedTarget) setDropOver(false); };
     const dropped = (event: DragEvent) => {
       setDropOver(false);
-      if (own || event.defaultPrevented || !arrivals.current.takes || !carries(event)) return;
+      if (own || event.defaultPrevented || !carries(event) || intoField(event)) return;
+      if (!arrivals.current.takes) { refuse(event); return; }
       event.preventDefault();
       if (arrivals.current.busy) { arrivals.current.refuse(); return; }
       const files = [...(event.dataTransfer?.files ?? [])];
@@ -9370,10 +9389,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const pasted = (event: ClipboardEvent) => {
       if (event.defaultPrevented || !arrivals.current.takes || isEditableTarget(event.target)) return;
       const files = [...(event.clipboardData?.files ?? [])];
-      if (!files.length) return;
+      const words = files.length ? '' : plainListText(event.clipboardData?.getData('text/plain') ?? '').trim();
+      if (!files.length && !words) return;
       event.preventDefault();
       if (arrivals.current.busy) { arrivals.current.refuse(); return; }
-      arrivals.current.files(files);
+      if (files.length) arrivals.current.files(files); else arrivals.current.words(words);
     };
     window.addEventListener('dragstart', started); window.addEventListener('dragend', ended);
     window.addEventListener('dragover', over); window.addEventListener('dragleave', left);
@@ -10652,7 +10672,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                  */
                 placeholder={say(standingAsAgent ? 'worldKeepPlaceholderAgent'
                   : touchOnly ? 'worldKeepPlaceholderTouch' : 'worldKeepPlaceholderMine')}
-                aria-label={say('worldCaptureInspiration')}
+                aria-label={say(standingAsAgent ? 'worldKeepPlaceholderAgent' : 'worldKeepPlaceholderMine')}
                 aria-describedby="jar-keep-hint"
                 onChange={event => { draftRef.current = event.target.value; setDraft(event.target.value); setCharSay(''); setMouthNote(''); }}
                 onKeyDown={event => {

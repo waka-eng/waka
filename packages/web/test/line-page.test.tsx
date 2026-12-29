@@ -145,8 +145,9 @@ describe('what can be done with it is behind the ⋯', () => {
 
   it('puts "Not quite" first, then Edit, then the rest, and does the one pressed', async () => {
     const share = vi.fn();
-    await draw({ edit: details, acts: [{ icon: 'bubble', label: 'Not quite', run: vi.fn() }, { icon: 'share', label: 'Share', run: share }] });
+    await draw({ edit: details, acts: [{ first: true, label: 'Not quite', run: vi.fn() }, { label: 'Share', run: share }] });
     expect((await menu()).map(row => row.textContent)).toEqual(['Not quite', 'Edit', 'Share']);
+    expect($('[role="menu"] svg'), 'a line\'s rows have marks a principle\'s have not').toBeNull();
     await act(async () => all<HTMLButtonElement>('[role="menuitem"]')[2]!.click());
     expect(share).toHaveBeenCalledOnce(); expect($('[role="menu"]')).toBeNull();
     await menu();

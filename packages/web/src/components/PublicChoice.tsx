@@ -34,7 +34,7 @@ export function PublicWord({ on, locale, who, disabled, onPress, expanded, ...da
 }): JSX.Element {
   const word = t(locale, on ? "publicOn" : "publicOff");
   return (
-    <button type="button" className="waka-public" {...data} data-in={on ? "" : undefined} disabled={disabled} aria-expanded={expanded}
+    <button type="button" className="waka-public-choice" {...data} data-in={on ? "" : undefined} disabled={disabled} aria-expanded={expanded}
       aria-label={`${word}. ${who ?? t(locale, on ? "publicOnWho" : "publicOffWho")}`} onClick={onPress}>
       <Mark on={on} />{word}
     </button>
@@ -64,10 +64,10 @@ export function PublicChoice({ on, onChange, scope, locale, disabled, children }
       {children}
       <PublicWord on={on} locale={locale} disabled={disabled} expanded={asking || undefined} data-act="in-cohort" onPress={press} />
       {asking && !on ? (
-        <div className="waka-public-ask" ref={intoView} role="group" aria-labelledby={words} data-public-ask>
+        <div className="waka-public-choice-ask" ref={intoView} role="group" aria-labelledby={words} data-public-ask>
           <p id={words} role="status">{say("publicAsk")}</p>
-          <button type="button" className="waka-public-button" data-act="public-yes" disabled={disabled} onClick={() => { writeProfileText(scope, "publicExplained", "1"); setAsking(false); onChange(true); }}>{say("publicYes")}</button>
-          <button type="button" className="waka-public-button" data-act="public-no" onClick={() => setAsking(false)}>{say("publicNo")}</button>
+          <button type="button" className="waka-public-choice-button" data-act="public-yes" disabled={disabled} onClick={() => { writeProfileText(scope, "publicExplained", "1"); setAsking(false); onChange(true); }}>{say("publicYes")}</button>
+          <button type="button" className="waka-public-choice-button" data-act="public-no" onClick={() => setAsking(false)}>{say("publicNo")}</button>
         </div>
       ) : null}
     </>

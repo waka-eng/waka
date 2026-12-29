@@ -2356,18 +2356,21 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
    say it. */
 .waka-note-day > h2 { margin: 0; font: inherit; color: inherit; }
 .waka-compose-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--sp-12); }
-.waka-public, .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-public { all: unset; box-sizing: border-box; flex: none; justify-self: start; min-height: var(--sp-44); margin-block: calc(-1 * var(--sp-12)); display: inline-flex; align-items: center; gap: var(--sp-6); cursor: pointer; color: var(--ink-soft); font-size: var(--t-ui); }
-.waka-public[data-in], .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-public[data-in] { color: var(--ink); }
-.waka-public:focus-visible, .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-public:focus-visible { color: var(--ink); text-shadow: var(--glow-lit); }
-.waka-public:disabled, .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-public:disabled { opacity: 0.38; cursor: default; }
-.waka-moment-note-row > .waka-public { margin-block: 0; }
-.waka-line-body .waka-public { display: flex; width: fit-content; margin: 0 auto; }
+.waka-public-choice, .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-public-choice { all: unset; box-sizing: border-box; flex: none; justify-self: start; min-height: var(--sp-44); margin-block: calc(-1 * var(--sp-12)); display: inline-flex; align-items: center; gap: var(--sp-6); cursor: pointer; color: var(--ink-soft); font-size: var(--t-ui); }
+.waka-public-choice[data-in], .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-public-choice[data-in] { color: var(--ink); }
+.waka-public-choice:focus-visible, .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-public-choice:focus-visible { color: var(--ink); text-shadow: var(--glow-lit); }
+.waka-public-choice:disabled, .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-public-choice:disabled { opacity: 0.38; cursor: default; }
+.waka-moment-note-row > .waka-public-choice { margin-block: 0; }
+.waka-line-body .waka-public-choice { display: flex; width: fit-content; margin: 0 auto; }
 /* WHO PUBLIC IS, said the first time, on a line of its own under the word. */
-.waka-public-ask { scroll-margin-bottom: calc(var(--bar-bottom) + var(--bar-height) + var(--sp-24)); flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8) var(--sp-20); padding-block: var(--sp-12) var(--sp-4); }
-.waka-public-ask > p { flex: 1 0 100%; margin: 0; color: var(--ink); font-size: var(--t-body); line-height: 1.55; text-wrap: pretty; }
+.waka-public-choice-ask { scroll-margin-bottom: calc(var(--bar-bottom) + var(--bar-height) + var(--sp-24)); flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8) var(--sp-20); padding-block: var(--sp-12) var(--sp-4); }
+.waka-public-choice-ask > p { flex: 1 0 100%; margin: 0; color: var(--ink); font-size: var(--t-body); line-height: 1.55; text-wrap: pretty; }
+/* and under the whole line, the export with it. MEASURED at 1000x800: the
+   question pushed that mark onto a line of its own under the two answers. */
+@media (min-width: 640px) { .waka-moment-note-row > .waka-public-choice-ask { order: 1; } }
 /* its two answers are one shape: on the save page the no was a smaller square box (2026-12-28) */
-.waka-public-button, .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-public-button { all: unset; box-sizing: border-box; min-height: var(--sp-44); padding-inline: var(--sp-20); display: inline-flex; align-items: center; border-radius: var(--r-pill); box-shadow: var(--ask-ring); cursor: pointer; color: var(--ink); font-size: var(--t-body); }
-.waka-public-button:focus-visible, .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-public-button:focus-visible { text-shadow: var(--glow-lit); }
+.waka-public-choice-button, .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-public-choice-button { all: unset; box-sizing: border-box; min-height: var(--sp-44); padding-inline: var(--sp-20); display: inline-flex; align-items: center; border-radius: var(--r-pill); box-shadow: var(--ask-ring); cursor: pointer; color: var(--ink); font-size: var(--t-body); }
+.waka-public-choice-button:focus-visible, .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-public-choice-button:focus-visible { text-shadow: var(--glow-lit); }
 .waka-moment-note-field { box-sizing: border-box; width: 100%; margin: 0; padding: 0; border: 0; background: none; resize: none; outline: none; color: var(--ink); font: inherit; font-size: var(--t-input); line-height: 1.6; }
 .waka-moment-note-export svg { width: var(--sp-22); height: var(--sp-22); }
 /* The talk's note, inside its talk: the field over a copy of its words. The
@@ -2392,7 +2395,7 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 .waka-back-act:focus-visible { color: var(--ink); text-shadow: var(--glow-quiet); }
 /* Only where a pointer hovers: a phone keeps `:hover` on the last tap (Law 4). */
 @media (hover: hover) {
-  .waka-back-act:hover, .waka-moment-note-act:hover, .waka-public:hover { color: var(--ink); text-shadow: var(--glow-quiet); }
+  .waka-back-act:hover, .waka-moment-note-act:hover, .waka-public-choice:hover { color: var(--ink); text-shadow: var(--glow-quiet); }
 }
 .waka-moment-note-act:focus-visible { text-shadow: var(--glow-lit); }
 .waka-back-act[aria-pressed="true"] { color: var(--ink); text-shadow: var(--glow-lit); }
@@ -2459,16 +2462,19 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 .waka-console-part > .field-input, .waka-console-pod > .field-input, .waka-console > .field-input { min-height: var(--sp-48); padding: 0 var(--sp-16); border: 0; border-radius: var(--list-group-r); background: var(--list-group-fill); }
 .waka-console-talk { display: grid; gap: 0 var(--sp-12); grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); align-items: center; padding: var(--sp-4) var(--sp-16) var(--sp-8); border-radius: var(--list-group-r); background: var(--list-group-fill); }
 .waka-console-talk > .field-input { min-height: var(--sp-48); padding: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }
-.waka-console-talk > .field-input:not([type="datetime-local"]), .waka-console-talk > .waka-console-button { grid-column: 1 / -1; }
-.waka-console-talk > .waka-console-button { margin-top: var(--sp-12); }
-/* a talk's recording: closed until asked for, under the talk it belongs to */
-.waka-console-recording { grid-column: 1 / -1; }
+.waka-console-talk > .field-input:not([type="datetime-local"]), .waka-console-talk-acts { grid-column: 1 / -1; }
+.waka-console-talk > .waka-console-talk-acts { margin-top: var(--sp-8); align-items: flex-start; }
+/* A talk's two acts are one line (2026-12-29). Its recording is closed until
+   asked for, and stands first so the word pressed stays where it was: opened,
+   it takes the talk's width and the other goes under it. */
+.waka-console-recording[open] { flex: 1 0 100%; }
 .waka-console-recording[open] { padding-bottom: var(--sp-8); }
 .waka-console-recording > * { display: block; width: fit-content; max-width: 100%; margin: 0 0 var(--sp-12); overflow-wrap: anywhere; }
-.waka-console-recording > summary { margin: var(--sp-8) 0 0; list-style: none; }
+.waka-console-recording > summary { margin: 0; list-style: none; }
 .waka-console-recording[open] > summary { margin-bottom: var(--sp-12); }
 .waka-console-recording > summary::-webkit-details-marker { display: none; }
 .waka-console-recording .waka-console-button { display: inline-flex; }
+.waka-console-recording > label.waka-console-button { display: flex; margin-bottom: var(--sp-12); }
 .waka-console-recording > .waka-console-yes { display: flex; gap: var(--sp-6); align-items: center; color: var(--ink-soft); font-size: var(--t-ui); }
 /* WHAT IS PRESSED LOOKS PRESSED (rehearsal, 2026-12-28): every act here was a
    grey word at the size of the labels beside it, so on the day the organizer
@@ -4323,26 +4329,11 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
  * the skeleton every page before home stands on (`onboarding.css`: the
  * ground, the creature on the centre line, the bubble, the pebble), and
  * this block only says what is inside the bubble and under the creature.
- * Three sizes: who it is (`--t-meta`), what they said (`--t-read`), and the
- * pebble's own. */
-.onb .onb-entry-bubble.waka-public-bubble { max-width: min(340px, 100%); text-align: start; }
-.onb .waka-public-bubble .onb-say-words { align-items: stretch; gap: var(--sp-6); }
-.onb .waka-public-bubble .waka-public-title {
-  margin: 0;
-  font-size: var(--t-meta);
-  font-weight: 500;
-  line-height: 1.4;
-  letter-spacing: 0;
-  color: color-mix(in srgb, currentColor 64%, transparent);
-}
-.onb .waka-public-bubble .waka-public-body,
-.onb .waka-public-bubble .waka-public-state {
-  margin: 0;
-  font-size: var(--t-read);
-  font-weight: 400;
-  line-height: 1.45;
-  color: inherit;
-}
+ * THE BUBBLE IS HOME'S (2026-12-29): the same measure, label and sentence,
+ * centred as home's is. It had a size, a side and a width of its own. */
+.onb .onb-entry-bubble.waka-public-bubble { max-width: min(320px, 100%); }
+/* the bubble's own label, on the page's heading: an `h1` in a bubble is its sentence */
+.onb .waka-public-bubble .waka-public-title { font-size: var(--bubble-label); letter-spacing: normal; color: color-mix(in srgb, var(--waka-on-light) 60%, transparent); }
 .onb .waka-public-bubble .waka-public-aside { margin-top: var(--sp-4); color: color-mix(in srgb, currentColor 64%, transparent); }
 
 /* The address, on the page that could not be opened: quiet words above the
@@ -6444,13 +6435,6 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
   cursor: pointer;
 }
 
-.waka-add-row svg {
-  flex: none;
-  width: 1.4em;
-  height: 1.4em;
-  color: var(--muted);
-}
-
 .waka-add-row:hover,
 .waka-add-row:focus-visible {
   background: color-mix(in srgb, var(--ink) 8%, transparent);
@@ -6732,6 +6716,8 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 .waka-home-bar[data-dropping] .waka-home-bar-pill { box-shadow: var(--mat-raised-shadow), var(--act-ring); }
 .waka-home-bar-pill { transition: box-shadow var(--bar-handoff) var(--ease-settle); }
 .jar[data-dropping] .jar-creature { filter: brightness(1.35); }
+/* over the list (2026-12-29) the days' own lights answer, on whichever days are on screen */
+.jar[data-dropping] .waka-days-knot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--moon-warm) 34%, transparent), 0 0 26px 4px color-mix(in srgb, var(--mat-warm) 90%, transparent); }
 .jar .jar-creature { transition: filter var(--bar-handoff) var(--ease-settle); }
 @media (prefers-reduced-motion: reduce) { .waka-home-bar-pill, .jar .jar-creature { transition: none; } }
 
@@ -9467,5 +9453,43 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    stood 142px in, over a card; upright, at 390, nothing moves. */
 @media (max-width: 899px) {
   .waka-days-card .waka-surface-foot > .waka-bar-line { width: calc(100% - 2 * var(--sp-16)); }
+}
+}
+
+@layer chrome {
+/* ═══ A MOUSE IS ANSWERED BEFORE IT PRESSES (the desk's own walk, 2026-12-29;
+   docs/six-laws.md, Law 1) ═══ These answered a press and said nothing under
+   the pointer, beside rows and cards that lit. The answer is light: the ink
+   comes up, or the outline does. Only where a pointer hovers, so a phone,
+   which keeps `:hover` on the last tap, is as it was (Law 4). */
+@media (hover: hover) and (pointer: fine) {
+  .waka-note-bar .waka-dock-tool:hover:not(:disabled) { color: var(--ink); filter: var(--glow-glyph-lit); }
+  .waka-back:is(.waka-back, #waka-back):hover:not(:disabled) svg,
+  .waka-voice .waka-voice-press:hover svg,
+  .waka-line-more > .waka-home-bar-round:hover svg { filter: var(--glow-glyph-lit); }
+  .waka-line-ask:hover:not(:disabled) { background: var(--save-card-fill); }
+  .waka-pair-own--opens:hover .waka-pair-own-words { color: var(--waka-on-light); }
+  /* Two answers side by side, the first already in full ink: the other
+     steps back, as it does when the bubble is pulled toward one. */
+  :has(> .jar-pick-act:hover:not(:disabled)) > .jar-pick-act:not(:hover) { opacity: 0.45; }
+  .waka-settings-row.waka-settings-picks:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+}
+/* THE CREATURE HOLDS THE KEYBOARD'S FOCUS AND SAYS SO: a soft ring of its own
+   light on the ground around it. The `outline` it had is one `layers.css`
+   takes from every control, so Tab reached it and nothing on screen changed. */
+.jar-char-press:focus-visible, .waka-companion > .waka-companion-press:focus-visible {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--moon-warm) 45%, transparent), 0 0 22px color-mix(in srgb, var(--moon-warm) 26%, transparent);
+}
+/* A PHOTO WITH NO WORDS IS ITS OWN CARD (2026-12-29; Law 5). It stood at the
+   start of a card as wide as a sentence's: MEASURED at 1000x800, 88px of
+   picture in 668px, 908 at 1440, and 676 at 800. The picture is the thing, so
+   it has no second box round it, and pictures that follow each other share a
+   line. A phone's window (640 and under) is as it was. */
+@media (min-width: 641px) {
+  .waka-days-saves { flex-flow: row wrap; }
+  .waka-days-saves > li { flex: 1 0 100%; }
+  .waka-days-saves > li:has(> .waka-days-save--picture):not(:has(.waka-days-words)) { flex: 0 0 auto; }
+  .waka-days-saves > li:not(:has(.waka-days-words)) > .waka-list-row.waka-thread-row.waka-days-save--picture { padding: 0; background: none; filter: none; }
+  .waka-days-saves > li:not(:has(.waka-days-words)) > .waka-days-save--picture:is(:hover, :focus-visible) .waka-days-frame { box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 40%, transparent), 0 0 14px color-mix(in srgb, var(--mat-warm) 14%, transparent); }
 }
 }

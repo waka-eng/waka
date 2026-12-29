@@ -19,6 +19,7 @@
  * about a browser that keeps nothing. Left real: `AuthProvider`,
  * `RequireAuth`, the router, the page and every control, which a test
  * presses (Law 8).
+ * One case stubs `matchMedia`, which says whether there is a mouse.
  */
 import { act, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -161,9 +162,12 @@ describe("a nameless profile that has already answered", () => {
   it("is asked its name first, then goes home", async () => {
     saved = 2;
     current = viewer({ name: "" });
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: /pointer: fine/.test(query), media: query, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined }));
     const page = await render();
     const input = page.querySelector<HTMLInputElement>('input[name="name"]');
     expect(input).not.toBeNull();
+    expect(document.activeElement, "the one field on the page does not have the caret at a desk").toBe(input);
+    vi.unstubAllGlobals();
     expect(completions()).toHaveLength(0);
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
     act(() => { setter.call(input!, "Mina"); input!.dispatchEvent(new Event("input", { bubbles: true })); });
