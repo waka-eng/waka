@@ -1,0 +1,48 @@
+# Goal: broadcast lists
+
+Status: in progress (2026-12-29) — Phase 0 started on branch `feat/broadcast-lists`.
+Branch: `feat/broadcast-lists` (cut from `origin/dev`)
+Owner: founder locked decisions (2026-12-29); coding agent implements and verifies each phase gate.
+
+## Outcome
+
+One PR targeting `dev`. Admins publish lists of quotes and links to everyone; cohort organizers publish to their cohort. People read them in `Together / 함께` and save items privately via the standard `POST /api/inspirations` path. Multiple cohorts work cleanly across membership, placement, and console. Do not merge, deploy, touch `main` or production, or turn on any flag.
+
+## Locked decisions
+
+- Saves are private by default (`Option A`). Saving goes through `POST /api/inspirations`. Tapping an already-saved card opens the save, never deletes it.
+- In-app notice and copyable `/lists/:id` deep links only. V1 items: `text` and `link`. No images. No "Save all".
+- List view by default, with a `One by one` toggle.
+- Home's top-left door is `Together / 함께`, hidden only when the user has 0 cohorts and 0 published global lists. New list signal: warm dot (`#fff2dc`) with an accessible label, plus one dismissible cue above `HomeBar` (never a number).
+- `/together` opens `All`, with pills `All` / each cohort's name / `From WAKA`. A cohort pill opens its full place: lists, talks, classmates' saves, Week Reading, meetings, pods. No group chrome for solo users. `/week` keeps working.
+- Authoring supports `Draft -> Publish -> Archive` (`임시저장`, `Take down / 내리기`) and Bulk Paste. Edits after publish update future viewers only and never modify anyone's already-saved inspiration.
+- Copy follows `GLOSSARY.md`, `docs/korean-voice.md`, and `packages/web/test/i18n.test.ts`: reuse `PublicChoice` (`Private/Public`, `비공개/공개`), `"Add a line" / "한마디 적기"`, `"Take down" / "내리기"`, `임시저장`, `기수` (never `코호트`), and no retired words (`note`, `archive`, `영감`, `초안`, etc.).
+
+## Phases and gates
+
+- **Phase 0: Goal doc & glossary** — Create `docs/goals/broadcast-lists.md`, add row in `docs/goals/README.md`, add vocabulary rows in `GLOSSARY.md`.
+  - Gate: `pnpm --filter @waka/web exec vitest run test/goal-index.test.ts`
+- **Phase 1: Schema & migration** — Add `schema-broadcasts.ts` (`broadcast_lists`, `broadcast_items`, `broadcast_item_saves`, `broadcast_list_reads`, `account_activity_days`), add `'list'` to `inspirations.arrived_via`, hand-write column-list `ON DELETE SET NULL` migration, record `account_activity_days` in `lib/session.ts`, include in `lib/profile-export.ts` and `account-erasure.db.test.ts`.
+  - Gate: `DB_CONNECTION_URL=postgres://localhost/unused pnpm db:check`, `pnpm db:migrate` on an empty local database with `vector`, `fresh-migrate` and `account-erasure` db tests, plus a test proving deleting a moment or group never turns a cohort list global.
+- **Phase 2: API** — `lib/broadcast-lists.ts`, `routes/lists.ts` (`/api/lists`), cohort authoring routes in `routes/cohorts.ts`, `routes/admin-lists.ts` (`/api/admin/lists` gated by `WAKA_ADMIN_HUB=1` + `requireAdminUser`), `fromList` in `POST /api/inspirations` with deterministic key, exclude `arrived_via='list'` pairs from person-to-person affinity, reserve public handles (`week`, `together`, `lists`, `cohort-console`, `share-setup`, `join`).
+  - Gate: API typecheck + `test:unit` + db tests (tenancy, 401/403/404, agent/key refused, edit-then-save, delete-then-resave, replay, lost access, revision conflict, `who-else`, `read-ledger`, `organizer-reads`).
+- **Phase 3: Multi-cohort frontend** — Multi-seat `cohort-membership.ts` & `use-cohort-seat.ts`, composite `(inspirationId, groupId)` key in `cohort-placement.ts`, per-cohort `PublicChoice` explanation, cohort naming on Home's compose screen with 2+ cohorts, multi-cohort `CohortConsole`, parameterized `Week.tsx`.
+  - Gate: Web typecheck + tests including new two-cohort tests for placement, explanation, offline seats, and leaving one cohort.
+- **Phase 4: Reading UX & Home door** — Lazy `/together`, `/together/c/:groupId`, `/lists/:id`, offline saves via `enqueueWeekSaves`, post-save `PublicChoice` + `Add a line` reflection + `WhoElse`, persisted door state, `HomeBar` notice `onOpen`, updated `home-cohort-door.test.tsx`.
+  - Gate: Web typecheck + tests + build; local-stack E2E (`pnpm e2e:week`, `e2e:saves-wait`, `e2e:phone`, `e2e:holds-still`).
+- **Phase 5: Authoring, `/admin` shell, SST wiring & cohort notice** — Shared `BroadcastComposer` with Bulk Paste preview in `/cohort-console` and lazy `/admin`, wire `WAKA_ADMIN_HUB` and `WAKA_ADMIN_EMAILS` in `sst.config.ts` and deploy workflows (`_DEVELOPMENT` / `_PRODUCTION`), update `cohort-notice.ts` + version bump.
+  - Gate: `sst-config-env` and `production-release-audit` tests + all final gates.
+
+## Final gates
+
+- `pnpm typecheck`
+- `pnpm --filter @waka/api test:unit`
+- `pnpm --filter @waka/api test` (local disposable Postgres)
+- `pnpm --filter @waka/web test && pnpm --filter @waka/web build`
+- `pnpm --filter @waka/admin test`
+- `DB_CONNECTION_URL=postgres://localhost/unused pnpm db:check`
+
+## Log
+
+- 2026-12-29 — Goal doc created from locked founder specification (`feat/broadcast-lists` off `origin/dev` `d92559c3`).
+- 2026-12-29 — **Phase 0 (Pass)**: Added `docs/goals/broadcast-lists.md`, indexed in `docs/goals/README.md`, added broadcast vocabulary rows to `GLOSSARY.md`. Gate `pnpm --filter @waka/web exec vitest run test/goal-index.test.ts`: 1 file passed, 5/5 tests passed (111ms).
