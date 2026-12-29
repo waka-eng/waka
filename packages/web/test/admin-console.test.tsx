@@ -3,6 +3,14 @@
  * Unified Admin Console tests (`/admin`, `/admin/analytics`, `/admin/send`,
  * `/admin/programs`, `/admin/c/:groupId`, and single Settings row;
  * goal `admin-console`, Phase 3).
+ *
+ * WHAT THIS MOCKS, AND WHY (gate G6): `lib/auth-context` (verified admin
+ * session), `lib/api/admin-analytics`, and `lib/api/lists` (HTTP client layer).
+ * Mocking at the API client boundary lets this jsdom suite drive every UI state
+ * — cohorts off, isolated section failures, null/Under 5 rendering, owner-only
+ * `runs` gating, and unknown-outcome retry preserving `requestId` — while real
+ * route/SQL behavior is covered by `admin-analytics.db.test.ts`,
+ * `broadcast-lists.db.test.ts`, and `tools/e2e/admin.ts`.
  */
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -264,7 +272,7 @@ describe("unified Admin Console (/admin*)", () => {
     const peopleText = host.querySelector('[data-number-group="people"]')?.textContent ?? "";
     expect(peopleText).toContain("New accounts yesterdayUnder 5");
     expect(peopleText).toContain("Got a first line on day oneUnder 5");
-    expect(peopleText).toContain("New accounts (7 days)12");
+    expect(peopleText).toContain("New accounts (this week)12");
 
     // Program links ONLY appear for runs === true
     expect(host.querySelector(`[data-program-numbers-link="${SAMPLE_COHORTS[0]!.id}"]`)?.getAttribute("href")).toBe(

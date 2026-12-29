@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { t, type SupportedLocale } from "../lib/i18n";
 
 export interface NumberGroupRow {
+  key?: string;
   label: string;
   value: ReactNode;
   bar?: string;
@@ -41,7 +42,7 @@ export function NumberGroup({
           {rows.length > 0 ? (
             <dl className="waka-console-counts">
               {rows.map((row) => (
-                <div key={row.label}>
+                <div key={row.key ?? row.label}>
                   <dt>
                     {row.label}
                     {row.bar ? <span className="waka-analytics-bar"> · {row.bar}</span> : null}

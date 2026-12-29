@@ -156,6 +156,7 @@ export function AdminAnalytics({
             { label: say("adminAnalyticsHourlyLimit"), value: showCount(r.atHourlyLimit) },
             { label: say("adminAnalyticsSignups"), value: signupText },
             ...r.spend.map((item) => ({
+              key: `spend-${item.groupId}`,
               label: formatMessage(locale, "adminAnalyticsSpend", { name: item.name }),
               value:
                 item.usd === null || item.paceUsd === null

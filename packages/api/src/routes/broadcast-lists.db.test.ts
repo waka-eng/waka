@@ -694,10 +694,10 @@ describe('countListReach complement suppression, opened∪saved, exclusions, run
     const c2 = await setupCohort('Beta Program', c1.org);
     const c3 = await setupCohort('Gamma Program', c1.org);
 
-    // Seed a non-cohort room to ensure it is refused
-    const [room] = await t.sql`
+    // Seed a non-cohort group to ensure it is refused
+    const [nonCohort] = await t.sql`
       INSERT INTO groups (name, join_code, created_by_profile_id, kind)
-      VALUES ('Old Room', 'ROOM9999', ${c1.org.profileId}, 'room')
+      VALUES ('Old Space', 'SPAC9999', ${c1.org.profileId}, 'room')
       RETURNING id`;
 
     // Shared member across c1 and c2 + solo member in c3
@@ -705,17 +705,17 @@ describe('countListReach complement suppression, opened∪saved, exclusions, run
     expect((await appFor(shared).request('/api/groups/join', json({ code: c2.joinCode, noticeVersion: COHORT_NOTICE_VERSION, locale: 'en-US' }))).status).toBe(200);
     await joinMember('GammaMember', c3.joinCode);
 
-    // 1. One bad id (room or missing uuid) -> 404 with missing list, ZERO rows written
+    // 1. One bad id (non-cohort or missing uuid) -> 404 with missing list, ZERO rows written
     const reqBad = '11111111-1111-4111-8111-111111111111';
     const badRes = await appFor(admin).request('/api/admin/cohorts/broadcast', json({
       requestId: reqBad,
-      groupIds: [c1.groupId, room!.id],
+      groupIds: [c1.groupId, nonCohort!.id],
       title: 'Should not write',
       items: [{ kind: 'text', body: 'Nothing written.' }],
       publish: true,
     }));
     expect(badRes.status).toBe(404);
-    expect(await badRes.json()).toMatchObject({ code: 'missing_cohorts', missing: [room!.id] });
+    expect(await badRes.json()).toMatchObject({ code: 'missing_cohorts', missing: [nonCohort!.id] });
     expect(await t.sql`SELECT id FROM broadcast_lists`).toHaveLength(0);
 
     // 2. Talk with 2 programs -> 400
