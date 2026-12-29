@@ -108,3 +108,57 @@ it('opens a read\'s chat on WAKA saying it, not on you sending it', async () => 
   const mine = [...world.container.querySelectorAll('.chat-message[data-role="user"]')].map(row => row.textContent ?? '');
   expect(mine.filter(words => words.includes('When did I last keep one?'))).toHaveLength(1); expect(mine.join(' '), 'the read came from your side').not.toContain('You guard your quiet hours.');
 });
+
+/* AN EMPTY CHAT, IN ONE PRESS (founder, 2026-12-29, of WAKA's line over three
+   questions: "how to clear this convo"). The address was /chat/new before and
+   after, so what is held is the page itself. */
+const ENTRY = '55555555-5555-4555-8555-555555555555', LINE = 'You guard your quiet hours.';
+const chat = () => world!.container.querySelector<HTMLElement>('.chat-page')!;
+const empties = () => chat().querySelector<HTMLButtonElement>('[data-empties]');
+const writeIn = async (words: string) => { const field = chat().querySelector('textarea')!;
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, words); field.dispatchEvent(new Event('input', { bubbles: true })); }); await settle(); };
+const startEmpty = async () => { await act(async () => empties()!.click()); await settle(); };
+
+it('puts WAKA\'s line away for an empty chat, and what is written there is not an answer to it', async () => {
+  world = await mountWorld(FACTS, { routerTools: <RouterTools /> }); await settle();
+  await pressHomeBar(world.container, 'Chat'); await settle();
+  expect(chat().querySelector('.chat-lead-line')?.textContent).toBe(LINE);
+  expect(chat().querySelectorAll('.chat-ask')).toHaveLength(1);
+  /* The one line there is: "Another one" has nothing left, and this still stands. */
+  expect([...chat().querySelectorAll('.chat-lead-another')].map(row => row.textContent)).toEqual(['Start empty']);
+  await startEmpty();
+  expect(location.pathname).toBe('/chat/new');
+  expect(chat().textContent, 'the line is still here').not.toContain(LINE);
+  expect(chat().querySelector('.chat-ask'), 'its questions stayed without it').toBeNull();
+  expect(chat().querySelector('.chat-creature[data-empty]')).not.toBeNull(); expect(empties()).toBeNull();
+  expect(document.activeElement, 'the press leaves the keyboard nowhere').toBe(chat().querySelector('textarea'));
+  await writeIn('Something of my own');
+  await act(async () => chat().querySelector<HTMLButtonElement>('.chat-send, [aria-label="Send"]')!.click()); await settle();
+  expect(createConversation).toHaveBeenCalledTimes(1);
+  const sent = JSON.stringify(vi.mocked(createConversation).mock.calls[0]);
+  expect(sent).toContain('Something of my own'); expect(sent, 'it was sent as an answer to the line').not.toContain(ENTRY); expect(sent).not.toContain(LINE);
+});
+
+it('goes home from the empty chat, and the next new chat begins on a line again', async () => {
+  world = await mountWorld(FACTS, { routerTools: <RouterTools /> }); await settle();
+  await pressHomeBar(world.container, 'Chat'); await settle(); await startEmpty();
+  await act(async () => go(-1)); await settle();
+  expect(location.pathname, 'the browser went back to a page that looks the same').toBe('/');
+  await pressHomeBar(world.container, 'Chat'); await settle();
+  expect(chat().querySelector('.chat-lead-line')?.textContent).toBe(LINE);
+});
+
+it('loses no words: gone while some stand, and an empty chat does not open on words left somewhere else', async () => {
+  world = await mountWorld(FACTS, { routerTools: <RouterTools /> }); await settle();
+  await pressHomeBar(world.container, 'Chat'); await settle();
+  await writeIn('Half an answer'); expect(empties(), 'one press from putting their words away').toBeNull();
+  await writeIn(''); expect(empties()).not.toBeNull();
+  /* words left in another new chat, about something else */
+  const base = Object.keys(localStorage).find(key => key.includes(':draft:'))!, at = base.lastIndexOf('conversation:') + 'conversation:'.length;
+  const key = `${base.slice(0, at)}new:77777777-7777-4777-8777-777777777777:draft:88888888-8888-4888-8888-888888888888`;
+  const raw = JSON.stringify({ id: '88888888-8888-4888-8888-888888888888', writer: '88888888-8888-4888-8888-888888888888', updatedAt: Date.now(), content: 'Left elsewhere', revision: 0, pending: false });
+  localStorage.setItem(key, raw);
+  await startEmpty();
+  expect(chat().querySelector('textarea')!.value, 'empty is not empty').toBe('');
+  expect(localStorage.getItem(key), 'words left elsewhere were thrown away').toBe(raw);
+});
