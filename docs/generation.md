@@ -115,13 +115,12 @@ the drift lock holds both tables below to that file.
 | a principle run, if any | `distillPrinciples` 0 to 1, `assessPrincipleGrounding` 0 to 1, `judgePrincipleRelation` 0 to 3 |
 | a hunch, if any | `writeHunch` 0 to 1 |
 | the next questions, if any | `askNextQuestions` 0 to 12 |
-| a drawing | `drawSave` 1 to 2 |
 | a reply | `answerConversation` 1 to 2 |
 | a look back, if any | `answerAsked` 0 to 1 |
 
 A reading's ceiling is `TOP_OF_MIND_MAX_MODEL_CALLS` (8); a principle run
 distils at most `PRINCIPLE_MAX_CANDIDATES_PER_RUN` (3) candidates. The second
-call of `reactToSave`, `drawSave`, `openConversation` and `answerConversation` is each
+call of `reactToSave`, `openConversation` and `answerConversation` is each
 one's single repair after a refused first answer.
 
 | Step | Spends | What decides what is shown |
@@ -130,7 +129,6 @@ one's single repair after a refused first answer.
 | The second save, days later: the first top of mind | one save; a reading, if any; the next questions, if any; a principle run, if any; a hunch, if any | the reading harness and `reviewTopOfMind`; a lead needs a qualifying pair |
 | Each later save while a top of mind stands | one save; the next questions, if any | match or mint; `emerging` to `active` at `SIGNAL_PROMOTION_MIN_EVIDENCE` (3) |
 | A save that links back to an earlier one | one save; the next questions, if any | `judgeSaveLink` (never a newer save, itself, or the same sitting); the promise is kept once |
-| Opening an inspiration for the first time | a drawing | `judgeDrawing`, then the layout; `save_drawings` holds what came of it, so it is never asked for again; it goes when anything it shows does |
 | A save really close to a question asked at least a month before | a look back, if any | `nearestQuestion` picks the pair by stored vectors; `judgeAskedAnswer` holds the answer to words in the save; `asked_before` keeps the pair, so it is never read twice; off unless `WAKA_ASKED_BEFORE=1` |
 | A top of mind refresh the person asks for | a reading; the next questions, if any; a principle run, if any | `findLeadCollision` offers a pair; the writer names the saves (`leadSaveIds`), code checks them and stores `ground_save_ids`; `lineBarIssue` and `LINE_FLOOR` (3) |
 | "Not quite", with their own words | a reading; the next questions, if any; a principle run, if any | `loadPersonAnswers`: the pair is shown to the writer as you wrote / they answered |
@@ -141,7 +139,6 @@ one's single repair after a refused first answer.
 | Rewriting a proposed principle | none | their wording is locked and held from that moment |
 | Opening a chat from the top of mind line | none | the line itself opens it; `gateOpeningAsks` held its next questions when they were written |
 | Each message in the chat | a reply | `judgeConversationReply`, then one repair: quotes and citations must be in the sources; an off-topic ask is declined |
-| Asking to see a reply as a picture | a drawing | `worthDrawing` decides in code whether it is offered; `judgeDrawing`, then the layout; `conversation_drawings` holds what came of it; it goes with the chat and with anything it was made from |
 | Saving their own message from the chat | one save; the next questions, if any | the idempotency key: a second send is the same save |
 | Leaving out of memory (or deleting) a save the home line was written from | a reading; the next questions, if any; a principle run, if any | its evidence is removed; links, ground saves and the next reply stop reading it; the line is rewritten now (`liveLeadStandsOn`) and a yes no longer holds it |
 | Deleting (or leaving out) any other save | a reading, if any; the next questions, if any; a principle run, if any | every place that pointed at it lets go; it joins the day's refresh |
@@ -929,6 +926,37 @@ earlier line, principle (their own words count as read from the day they wrote t
 first for one day before they take turns); else the one read longest ago, and of those the one that stood first longest ago.
 What is read today changes nothing until tomorrow, so the first line is one line all day.
 
+**A first line stays long enough to be enjoyed (founder, 2026-12-29: "i really liked these but they're
+gone already omg why switched so fast?").** The floor above counts from when a reading was written, so
+one read for the first time at nine could be gone by ten; any answer asks for a new reading at once; and
+the turns above moved the line every midnight. The rule, before those turns:
+1. The first line stands until it has been in front of them on `STANDS_DAYS` (3) days of opening WAKA.
+2. What is newer stands one dot behind it from the moment it is written, and takes its turn after.
+3. It goes sooner only by their own act: a no, their own words for it (which then stand as long), one they take away or
+   pin, a reading they ask for again, or a save under it that is deleted, edited or left out of memory.
+4. The first line changes only as a day begins, and a day begins at four in the morning (`DAY_BEGINS_HOUR`).
+5. One that has gone is kept, where they can see how their thoughts changed.
+
+How long it has stood is known on the device alone. Home names the line when it reads (`GET /api/top-of-mind?stands=`)
+so that the server goes on sending it, first in `also`, though a newer line says nearly the same or eight
+newer ones stand before it, or no question rests on the pattern any more. Every other rule is asked of it as of
+any earlier line, thirty days since it was last written included, and that it was named is stored nowhere. A second
+device has its own three days. No call is made and nothing is written sooner or oftener.
+
+### How their thoughts changed (`past-thoughts.ts`, `GET /api/top-of-mind/past`)
+
+The page one press from the line home says. No model call writes it or chooses from it. It is every line that was
+stated to them, near-same wordings as one, oldest at the top and what stands now at the foot.
+
+- **What moved a thought** is an inspiration stored as ground of the newer thought, not of the earlier one, and saved
+  between the two. Nothing qualifies: nothing stands between them. The talk is named only where the inspiration
+  was marked from that person's own talk note.
+- **Two thoughts are one that became the other** only where they share ground. Otherwise they stand apart.
+- **Never shown:** a line they refused, hid or put into their own words (their words are shown in its place), and one
+  whose inspiration is gone or left out of memory. A line from before `LINE_BAR_SINCE` shows only if they said yes to it.
+- Fewer than two thoughts: the answer is empty, and there is no way in and no page.
+- Home asks for the first `PAST_PAGE` (12) once its own line has stood for a moment, so home's first load waits for nothing.
+
 **A new thought from old inspirations (2026-12-29). OFF unless `WAKA_NEW_FROM_OLD=1`.**
 A reading is written only when something changes, and one asked for with nothing new is only
 kept up (`maintain`): the choice of a pair is never made. That choice would find one: it
@@ -1604,7 +1632,7 @@ no call when claimed: they ask the profile's job and settle.
 | No empty first reading | With no reading yet, a pass whose result shows no entry writes no version and returns `nothing_to_synthesize`. A live reading counts for the hunch (`hasLiveReading`) only while it shows a non-dismissed entry, so an empty or all-dismissed reading never switches the hunch off. |
 | Stale generation cannot replace newer material | A per-profile revision is captured before input reads and locked/rechecked at commit, alongside the artifact-family lock and worker claim. Concurrent source, statement or human edits make generation retry. |
 | Order-shuffled citations are not a change | The no-change comparison treats citations as a set. |
-| Rejected content does not return | A dismissed entry's exact words are removed from any proposal. A newly written entry that is a near-paraphrase of a line the person dismissed or judged `not_true` in the last 30 days is refused in code (`paraphrasesRefusedLine`) and repaired by the one retry; a line already published is refused only when it is the refused line itself. Corrections are shown to the writer as before and after pairs and outrank model phrasing. The same gate reads everything else they said no to or put right: patterns, early guesses, thoughts about an inspiration, principles, and lines older than the window (`said-no.ts`, 2026-12-29; for good, a later yes lifts it, compared in code and never sent to a model), so none can come back as a line, while their inspirations stay choosable. The early guess, the thought after a save, "Is this you?", the patterns asked about and the sentence under a drawing ask the same list before they are written or shown. A standing line that IS such a sentence, in the same words or another ending (`isTheSameSentence`), is no longer said anywhere from the moment of the no (`hidden-lines.ts`); its row is kept. |
+| Rejected content does not return | A dismissed entry's exact words are removed from any proposal. A newly written entry that is a near-paraphrase of a line the person dismissed or judged `not_true` in the last 30 days is refused in code (`paraphrasesRefusedLine`) and repaired by the one retry; a line already published is refused only when it is the refused line itself. Corrections are shown to the writer as before and after pairs and outrank model phrasing. The same gate reads everything else they said no to or put right: patterns, early guesses, thoughts about an inspiration, principles, and lines older than the window (`said-no.ts`, 2026-12-29; for good, a later yes lifts it, compared in code and never sent to a model), so none can come back as a line, while their inspirations stay choosable. The early guess, the thought after a save, "Is this you?" and the patterns asked about ask the same list before they are written or shown. A standing line that IS such a sentence, in the same words or another ending (`isTheSameSentence`), is no longer said anywhere from the moment of the no (`hidden-lines.ts`); its row is kept. |
 
 Versions form a chain: the previous live artifact is marked superseded and
 points at its replacement. Nothing is mutated in place; history is walkable.
@@ -1652,7 +1680,7 @@ what it does now.
 
 | The answer | Where it is stored | What read it before | What reads it now |
 |---|---|---|---|
-| A thought about an inspiration, or the line that joins two, **Not quite** with what is closer (`POST /api/inspirations/:id/reaction/closer`, since 2026-12-28; there was no way to say it) | `save_reactions` (`closer`, `closer_to`, `closer_at`; migration 0145) | Nothing: it did not exist. | The writer, as a before and after pair among the corrections (`withSaveCorrections`, 30 days); a line that joined two is gone back to once, as in item 6. The next early guess (`loadHunchInput`). Their words are served where the thought was, with the old one crossed out. The unsaid thoughts, the pair to find, the early guess, a new chat and the drawing leave the old one out. No call and no job of its own. |
+| A thought about an inspiration, or the line that joins two, **Not quite** with what is closer (`POST /api/inspirations/:id/reaction/closer`, since 2026-12-28; there was no way to say it) | `save_reactions` (`closer`, `closer_to`, `closer_at`; migration 0145) | Nothing: it did not exist. | The writer, as a before and after pair among the corrections (`withSaveCorrections`, 30 days); a line that joined two is gone back to once, as in item 6. The next early guess (`loadHunchInput`). Their words are served where the thought was, with the old one crossed out. The unsaid thoughts, the pair to find, the early guess and a new chat leave the old one out. No call and no job of its own. |
 | Top of mind, **Not quite** with what is closer (home sends `POST /api/feedback`, `value: partly`, `correctionText`) | `feedback` (`target_type = top_of_mind_entry`, `correction_text`, `target_revision`) | The writer only: one line among up to 20 mixed verdicts ("entry judged partly: … \| their words: …"), unlabelled as a correction, its text unbounded (up to 2,000 characters a row), and silently dropped once a signal the old line cited was reworded or retired. Selection and the lead pair: nothing. No gate. | The writer, as a before and after pair in the answers block (at most 3, each side 240 characters); selection and the pair, where a corrected line protects its signals and saves from a penalty; still dropped when the line's support is gone (a privacy rule, below). **The next writing goes back to the same saves, once** (item 6, below), and the line is never said again as it was: where nothing closer came, home shows it crossed out over their words. |
 | Top of mind, **judged not true** (`value: not_true`) | `feedback`, as above | The writer only, in the same general block, held to "must not come back in the same form" by instruction alone. | The writer ("said no" list); selection (×0.7 on the cited signals); the lead pair (×0.5 per save it was written from); the paraphrase gate. The line is rewritten at once. |
 | Top of mind, **dismiss** (`POST /api/top-of-mind/entries/:id/dismiss`) | `top_of_mind_entries.dismissed_at`, carried into every later version | Code only: the same words, character for character, could not be published again. The writer was never shown a dismissed line, so a paraphrase could return. Selection and the pair: nothing. | All four, as for not true. Dismissing the lead also asks for the next line at once; the dismissed line is kept on its row. Restoring the entry lifts all of it at the next refresh. |
@@ -1767,7 +1795,7 @@ name is logged).
    in it). When nothing passes, a `no_change` version is written and the
    job is not run again. `GET /api/top-of-mind` sends `closer` beside such
    a line (`theirWordsFor`), and home says those words with the old line
-   crossed out. The public page, chat, stored questions and drawings leave
+   crossed out. The public page, chat and stored questions leave
    the old line out. **A pattern said in the first line's place is a line
    here too** (2026-12-29): `loadPersonAnswers` reads its "Not quite" with
    the others, so it is one of the corrections the writer is shown and is
@@ -2174,66 +2202,24 @@ Only `GET /api/principles` on the owner's own human session serves the questions
 and the chat (`principleOpenings`), never the answers; the document for other
 AIs, an agent, a keeper key and a cohort get the sentence alone.
 
-### An opened inspiration, drawn once (founder, 2026-12-28)
+### Nothing is drawn (founder, 2026-12-29)
 
-> "that same visual should also like bring in things they saved before, their
-> current top of mind principle, etc. ... I do want to be cautious about like
-> the model cost that is required."
+> "too many things dont generate a good image to view sinpirations so lets just
+> remove that functionality"
 
-The first time a person opens an inspiration, `POST /api/inspirations/:id/drawing`
-puts one `draw_save` job on the queue, and `writeSaveDrawing`
-(`packages/api/src/lib/save-drawings.ts`) asks once for a **spec**: at most
-seven things in short words, at most eight relations between them, one lit,
-one arrangement, one sentence and one question. No coordinates, no SVG and no
-HTML: `packages/web/src/lib/drawing-layout.ts` draws it on the device, and a
-spec it cannot draw cleanly takes the nearest simpler arrangement or is not
-drawn. "None" is a full answer, and it is stored, so it is paid for once.
+From 2026-12-28 to 2026-12-29 an opened inspiration, and a chat reply when it was
+asked for, was turned into a small figure of words and lines. Both are removed:
+opening an inspiration asks nothing of a model, and shows at once what was
+written when it was saved, what it asks next and the inspirations close to it.
+Asked "그려 줘" in a chat, WAKA says it cannot draw and says the thing in words
+(`turnLines`).
 
-**What the writer is given**, numbered and fenced as data: the inspiration;
-its joined earlier inspiration and nearest candidates (`readSaveLink`,
-`readLinkCandidates`), errands left out; the lines home says now; up to
-`SAVE_DRAWING_PRINCIPLES` (5) principles they said yes to. Early guesses are
-never given. Only the person's own profile is read.
-
-**What code holds it to** (`judgeDrawing`,
-`packages/api/src/lib/save-drawing-gates.ts`): every thing with a number
-resolves to one supplied and shares its words; the writer names the words on
-each side that make them meet and marks the fit, and under
-`DRAWING_FIT_FLOOR` (4) of 5 the thing is refused; at least one label is in
-the person's own words; no numerals, invented feelings, motives or advice; "not there
-yet" only of what is shown; the sentence and question pass the gates that
-lines and next questions pass. A refusal is asked for once more with its
-reason, then nothing is drawn. **What code cannot tell:** a link that is well
-quoted and still means little. That rests on the instruction and the fit mark.
-
-**It goes with what it shows.** Triggers on `save_drawings` delete it when its
-inspiration, one it shows, or a principle it shows is changed, deleted or
-leaves memory; the next opening draws it again. A top-of-mind line is kept in
-the words it was drawn with, and can be pressed only while home still says it;
-once the person dismisses it or answers it with anything but a yes, or an
-inspiration it was written from is deleted or left out of memory, the drawing
-is not shown.
-
-**Where the spec is written was chosen on cost and on the wait.** Measured
-with the o200k tokenizer on the real instruction and on 36 stand-in answers:
-2,143 tokens of instruction, 392 of schema, about 200 of the person's words,
-138 written on average (236 at most). At Terra's price ($1 in, $0.05 cached,
-$5 out, per million), without reasoning tokens, which are not known before a
-live run, with one in seven asked for twice and, for (3), a link on half of saves:
-
-| Where it is written | Each save | 1,000 saves, one in five opened | 1,000 saves, all opened | With the instruction cached |
-|---|---|---|---|---|
-| (1) in the one call every save gets | $0.0046 | $4.60 | $4.60 | $2.10 |
-| **(2) its own small call, at the first opening** | **$0.0039 when opened, else nothing** | **$0.80** | **$3.90** | **$0.25 to $1.20** |
-| (3) in the save's call when a link was found there, else at the opening | $0.0027 for the instruction alone, on every save | $4.00 | $5.60 | $1.30 to $1.80 |
-
-(1) and (3) carry the instruction on every save, opened or not; a refused
-drawing would ask the whole save call again; and the line after a save would
-wait for 138 more tokens. (2) is chosen: the save's call is untouched. On
-Haiku 5.5 ($0.10 and $0.50) it is about $0.0004 a drawing. If Terra spends 300
-tokens thinking, a drawing is about $0.0056.
-`SAVE_DRAWINGS_PER_DAY` (20) bounds one person; the account's and the day's
-ceilings hold as for any job. `WAKA_PICTURES=0` stops new ones.
+What is left, on purpose. A `draw_save` job still waiting when this shipped ends
+as done, with no call. An older page that asks is answered `{phase: 'none'}`. What
+was drawn stays in `save_drawings` and `conversation_drawings`, in the export, in
+erasure and under their triggers; a chat begun on a drawing's sentence still
+opens on it (`conversation-opening.ts`). How it worked is in the history of this
+file.
 
 ### A question asked months ago, answered since (2026-12-29)
 
@@ -2289,66 +2275,6 @@ no road to it.
 At the larger tier's price ($1 in, $5 out, per million): $0.0010 for a no, $0.0014 for a
 yes, $0.0022 for the longest inspiration it may read; at one a day, at most $0.07
 a person a month, without reasoning tokens. On the small tier about a tenth.
-
-### A reply, seen as a picture (founder, 2026-12-28)
-
-> "I feel like Claude does a really good job of using visuals to really help me
-> think better, help me visualize my thoughts, ask the next questions better."
-
-The same drawing, of a thought in a chat: same spec, layout, gates, job type,
-switch and limits (`packages/api/src/lib/conversation-drawings.ts`). Under the
-newest reply stands one act in words, "See it as a picture", and only when code
-sees that it is likely worth a press. Pressing it, or typing "그려 줘" / "draw
-it", asks for the picture once. The reply is finished and readable before any
-of this, and its own call is the same call it was.
-
-**When it is offered** (`worthDrawing`, `packages/api/src/lib/talk-drawing-worth.ts`,
-no model): the reply says how things stand to each other (against, shared,
-round, passed over, resting on), and stands on two of their inspirations, or on
-one and on what they have been saying. Never after a goodbye, a nod or a no, and
-never when they said something heavy in the last
-`TALK_DRAWING_MESSAGES` (24) messages, asked for or not. A guest, an
-agent, a key, a chat with replies turned off and `WAKA_PICTURES=0` get no act. On
-the 120 replies of the five-turn talks it stands under 13, in 8 of 24 talks.
-
-**What the writer is given**: their last `TALK_DRAWING_SAID` (4) messages; the
-reply, marked as WAKA's guess and never as their words; the inspirations the
-reply cites and those cited just before it, up to `TALK_DRAWING_INSPIRATIONS`
-(5); up to `TALK_DRAWING_LINES` (2) lines home says; up to
-`TALK_DRAWING_PRINCIPLES` (3) principles they said yes to. Two gates are its
-own: a sentence that says the reply again is refused (`said_already`), and no
-more than one thing may be named in words nobody used. A thing the reply itself
-stood on may be joined by the reply's words; anything else only by theirs.
-
-**It goes with what it shows**, by the rules above, and with its chat. "None"
-and "refused" are stored, so the act does not come back: pressed, it says once
-that this says more in words, and next time nothing is there.
-
-**Ways compared**, on real screens at 390x664, and what each costs per 1,000
-replies. One drawing is about $0.0040 at Terra's price without reasoning tokens
-(2,152 tokens of instruction, 392 of schema, 156 of the talk, 166 written, one
-in seven asked for twice), $0.0013 with the instruction cached. How many
-people press is not known; a third is an assumption.
-
-| Way | Drawings per 1,000 replies | Cost | What it is like |
-|---|---|---|---|
-| **One act when likely worth it, and typing for it** | 36 (a third press); 110 if all do | **$0.15**; $0.44 | seen without being told; nothing comes unasked |
-| WAKA adds it by itself, one a talk at most | 67 | $0.27 | lands under someone already reading or typing; paid for unseen |
-| Drawn ahead, so a press shows it at once | 110 | $0.44 | the same act with no wait; two of three thrown away |
-| Only when they type for it | about 10 (assumed) | $0.04 | nobody would know it exists |
-| Written in the reply's own call | every reply | about $3 | every reply slower |
-
-On Haiku 5.5 each is about a tenth. `SAVE_DRAWINGS_PER_DAY` (20) is one limit
-over both kinds of drawing, inside the account's and the day's ceilings.
-
-**A stand-in, not a model.** Thirty invented talks were answered by hand from the
-instruction (`packages/api/test/fixtures/drawn-talks.ts`). Of the first twenty,
-fifteen were drawn; read harshly, about nine were good and four were weak
-(saying the reply again, or a relation that was not true). The instruction was
-changed for that. Of ten fresh ones eight were drawn, six good and two weak. The
-offer's words were then widened on all thirty, so they are not a clean test of
-the offer. **What code cannot tell** is still a relation that is well quoted
-and not true.
 
 ### The opening question
 
@@ -2989,6 +2915,8 @@ The authoritative values. Machine-checked against code — see
 | `TOP_OF_MIND_FOCUS_LIMIT` | 3 | Bounded recent-focus allowance before stable background |
 | `TOP_OF_MIND_FOCUS_DAYS` | 14 | Current-evidence window for that allowance |
 | `TOP_OF_MIND_EMERGING_MIN_EVIDENCE` | 2 | Independent units required for emerging focus on established profiles |
+| `STANDS_DAYS` (web) | 3 | Days of opening WAKA the first line stands before another takes its turn |
+| `DAY_BEGINS_HOUR` (web) | 4 | When a day begins for what home says first; an evening past midnight is one evening |
 | `TOP_OF_MIND_MIN_SHIFT_HOURS` | 24 | The board shifts at most once a day; an early automatic refresh sleeps until the floor opens |
 | `SELECTION_CONFIDENCE_WEIGHT` | 0.45 | Selection: confidence term |
 | `SELECTION_EVIDENCE_WEIGHT` | 0.2 | Selection: support term |
@@ -3219,7 +3147,6 @@ browser or OS speech recognition service.
 | Declaration routing (principle vs inspiration) | DeepSeek V4.1 Flash 1017 | `WAKA_MODEL_ROUTE` |
 | Reflection follow-ups and Review question/connection writing | DeepSeek V4.1 Flash 1017 | `WAKA_MODEL_REFLECT` |
 | Chat replies grounded in saved memory | DeepSeek V4.1 Flash 1017 | `WAKA_MODEL_CHAT` |
-| An opened inspiration, drawn once | GPT-6.1 Terra (hosted profile), Haiku 5.5 on the Claude profile | `WAKA_MODEL_PICTURE`; `WAKA_PICTURE_PROVIDER` sends it alone to another provider |
 | Image description and visible-text extraction | Hosted Terra for PNG/JPEG/WebP, Gemini 3.1 Flash Lite for GIF and HEIC/HEIF | Native OpenAI, or OpenRouter with Google AI Studio pinned, by format. HEIC/HEIF inference locally converts the primary image to JPEG. The original remains stored. |
 | Saved recording transcription | Gemini 2.5 Flash | OpenRouter chat completions with audio input and a transcript schema |
 | Inspiration, signal and search-query embeddings | Embedding2, 768 dimensions | OpenRouter with Google AI Studio pinned and the reviewed model2 profile policy |
@@ -3250,7 +3177,6 @@ are deterministic application rules, not separate LLM calls. Current vector rows
 | `SAVE_REACTION_DRAFTS` | 3 | Different thoughts written for one save in its one call; at most one is said (2026-12-28) |
 | `HUNCH_DRAFTS` | 3 | Different thoughts written in one early guess call; at most one is said (2026-12-28) |
 | `SAVE_REACTION_MAX_OUTPUT_TOKENS` | 1500 | Output ceiling of the one call a save gets; raised from 400 so its `links` fit (2026-12-26) and from 520 so three thoughts, each with its `next`, and the checks code picks by fit (2026-12-28). `next` is two questions the person might ask after the line, held by `gateOpeningAsks`, stored in `chat_openings` under the save. A ceiling, not a cost: about 800 are written |
-| `SAVE_DRAWING_MAX_OUTPUT_TOKENS` | 900 | Output ceiling of one drawing's spec (`save-drawing-request.ts`, 2026-12-28); about 140 are written |
 | `ASKED_MIN_DAYS` | 31 | Days since a question was on screen before what answered it may be said (`asked-before.ts`, 2026-12-29) |
 | `ASKED_MAX_DAYS` | 330 | And after which it may not: the month's name would mean two years |
 | `ASKED_CLOSER_THAN_RELATED` | 0.05 | How far above the "related" floor the nearest thing a question stands on must be; a first choice, not measured on real people |
@@ -3262,21 +3188,6 @@ are deterministic application rules, not separate LLM calls. Current vector rows
 | `ASKED_SENTENCE_MAX_EN` | 140 | Longest sentence said, in English |
 | `ASKED_SENTENCE_MAX_KO` | 64 | And in Korean |
 | `ASKED_ANSWER_MAX_OUTPUT_TOKENS` | 400 | Output ceiling of the one call; 5 to about 80 are written |
-| `SAVE_DRAWINGS_PER_DAY` | 20 | Drawings one person can have begun in a day, inside every other ceiling |
-| `SAVE_DRAWING_MATERIAL_CHARS` | 1600 | Most of one inspiration the drawing's writer reads |
-| `SAVE_DRAWING_KNOWN_CHARS` | 200 | Most of each earlier inspiration, line or principle it reads |
-| `SAVE_DRAWING_PRINCIPLES` | 5 | Principles they said yes to that it is offered |
-| `TALK_DRAWING_SAID` | 4 | Their latest messages the writer of a reply's picture reads (`conversation-drawings.ts`, 2026-12-28) |
-| `TALK_DRAWING_SAID_CHARS` | 400 | Most of each of them |
-| `TALK_DRAWING_THOUGHT_CHARS` | 700 | Most of the reply it reads |
-| `TALK_DRAWING_INSPIRATIONS` | 5 | Cited inspirations it is offered, this reply's first |
-| `TALK_DRAWING_LINES` | 2 | Lines home says now that it is offered |
-| `TALK_DRAWING_PRINCIPLES` | 3 | Principles they said yes to that it is offered |
-| `TALK_DRAWING_MESSAGES` | 24 | Latest messages read to decide whether a picture is offered |
-| `DRAWING_FIT_FLOOR` | 4 | Lowest fit (of 5) at which another thing of theirs may stand in a drawing |
-| `DRAWING_MAX_WOVEN` | 3 | Most earlier inspirations, lines and principles one drawing may show |
-| `DRAWING_SENTENCE_MAX_EN` | 140 | Longest sentence under a drawing, in English characters |
-| `DRAWING_SENTENCE_MAX_KO` | 64 | The same in Korean characters |
 | `SAVE_LINKS_OFFERED` | 2 | Earlier saves that one call may offer as a link; code shows at most one (`save-link.ts`) |
 | `SAVE_LINK_MAX_WORDS_EN` | 20 | Longest line why, in English words; longer is refused, never cut |
 | `SAVE_LINK_MAX_KO` | 40 | Longest line why, in Korean characters |

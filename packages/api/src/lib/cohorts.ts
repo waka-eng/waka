@@ -21,15 +21,16 @@ import { and, asc, desc, eq, exists, inArray, isNull, ne, or, sql } from 'drizzl
 
 import {
   broadcastLists,
+  cohortGroupings,
   groupConsents,
   groupInspirations,
   groupMembers,
   groupMembershipEvents,
   groupMoments,
   groups,
-  talkRecordings,
   inspirations,
   notes,
+  talkRecordings,
   type GroupMemberRole,
 } from '../db/index.js';
 import type { getDb } from './db.js';
@@ -105,7 +106,8 @@ export type JoinCohortResult =
   | { ok: true; groupId: string; name: string; alreadyMember: boolean }
   | { ok: false; reason: 'not_found' | 'stale_notice' };
 
-/** Join with an explicit yes to the current notice; the yes is stored with its version. */
+/** Join with an explicit yes to the current notice; the yes is stored with its version.
+    A member seated directly by an admin without prior consent can still accept the notice later. */
 export async function joinCohort(db: Db, input: { code: string; profileId: string; noticeVersion: string; locale: SupportedLocale }): Promise<JoinCohortResult> {
   if (input.noticeVersion !== COHORT_NOTICE_VERSION) return { ok: false, reason: 'stale_notice' };
   const [group] = await db.select({ id: groups.id, name: groups.name }).from(groups)
@@ -117,8 +119,24 @@ export async function joinCohort(db: Db, input: { code: string; profileId: strin
     if (seated.length) {
       await tx.insert(groupMembershipEvents).values({ groupId: group.id, profileId: input.profileId, kind: 'joined' });
       await tx.insert(groupConsents).values({ groupId: group.id, profileId: input.profileId, noticeVersion: input.noticeVersion, locale: input.locale });
+      return { ok: true as const, groupId: group.id, name: group.name, alreadyMember: false };
     }
-    return { ok: true as const, groupId: group.id, name: group.name, alreadyMember: !seated.length };
+    const [existing] = await tx.select({ role: groupMembers.role }).from(groupMembers)
+      .where(and(eq(groupMembers.groupId, group.id), eq(groupMembers.profileId, input.profileId))).limit(1);
+    if (existing && existing.role !== 'owner') {
+      const [activeConsent] = await tx.select({ id: groupConsents.id }).from(groupConsents)
+        .where(and(
+          eq(groupConsents.groupId, group.id),
+          eq(groupConsents.profileId, input.profileId),
+          eq(groupConsents.noticeVersion, input.noticeVersion),
+          isNull(groupConsents.withdrawnAt),
+        )).limit(1);
+      if (!activeConsent) {
+        await tx.insert(groupConsents).values({ groupId: group.id, profileId: input.profileId, noticeVersion: input.noticeVersion, locale: input.locale });
+        return { ok: true as const, groupId: group.id, name: group.name, alreadyMember: false };
+      }
+    }
+    return { ok: true as const, groupId: group.id, name: group.name, alreadyMember: true };
   });
 }
 
@@ -183,7 +201,9 @@ export async function readCohortRoster(db: Db, groupId: string) {
   };
 }
 
-export interface MomentInput { id?: string; title: string; speaker?: string | null; startsAt: string; endsAt: string }
+/** `groupingId`: whose moment it is, when it is one tour's, one bus's or one
+    team's. Left out, what the moment had stays; null makes it everybody's. */
+export interface MomentInput { id?: string; title: string; speaker?: string | null; startsAt: string; endsAt: string; groupingId?: string | null }
 
 /**
  * The schedule. `forProfile`: and, for them alone, a talk that was taken off
@@ -193,10 +213,10 @@ export interface MomentInput { id?: string; title: string; speaker?: string | nu
  */
 export async function listMoments(db: Db, groupId: string, forProfile?: string) {
   const standing = isNull(groupMoments.removedAt);
-  const rows = await db.select({ removedAt: groupMoments.removedAt, id: groupMoments.id, title: groupMoments.title, speaker: groupMoments.speaker, startsAt: groupMoments.startsAt, endsAt: groupMoments.endsAt, recording: sql<boolean>`${groupMoments.transcriptStatus} = 'done'` })
+  const rows = await db.select({ removedAt: groupMoments.removedAt, id: groupMoments.id, title: groupMoments.title, speaker: groupMoments.speaker, startsAt: groupMoments.startsAt, endsAt: groupMoments.endsAt, groupingId: groupMoments.groupingId, recording: sql<boolean>`${groupMoments.transcriptStatus} = 'done'` })
     .from(groupMoments).where(and(eq(groupMoments.groupId, groupId), !forProfile ? standing : or(standing, exists(db.select({ id: notes.id }).from(notes)
       .where(and(eq(notes.groupMomentId, groupMoments.id), eq(notes.profileId, forProfile), ne(notes.text, ''))))))).orderBy(asc(groupMoments.startsAt), asc(groupMoments.id));
-  return rows.map(({ removedAt, ...row }) => ({ ...row, ...(removedAt ? { removed: true as const } : {}), startsAt: row.startsAt.toISOString(), endsAt: row.endsAt.toISOString() }));
+  return rows.map(({ removedAt, groupingId, ...row }) => ({ ...row, ...(groupingId ? { groupingId } : {}), ...(removedAt ? { removed: true as const } : {}), startsAt: row.startsAt.toISOString(), endsAt: row.endsAt.toISOString() }));
 }
 
 /**
@@ -210,7 +230,7 @@ export async function listMoments(db: Db, groupId: string, forProfile?: string) 
  * nobody made anything public in. So the talk leaves the schedule and its row
  * stays, always, whether or not anybody wrote: nothing here asks.
  */
-export async function replaceMoments(db: Db, groupId: string, asked: MomentInput[]): Promise<{ ok: true } | { ok: false; reason: 'unknown_moment' | 'moment_has_saves'; ids: string[] }> {
+export async function replaceMoments(db: Db, groupId: string, asked: MomentInput[]): Promise<{ ok: true } | { ok: false; reason: 'unknown_moment' | 'moment_has_saves' | 'unknown_grouping'; ids: string[] }> {
   return db.transaction(async (tx) => {
     const every = await tx.select({ id: groupMoments.id, removedAt: groupMoments.removedAt }).from(groupMoments).where(eq(groupMoments.groupId, groupId)).for('update');
     const existing = every.filter((row) => !row.removedAt), off = new Set(every.filter((row) => row.removedAt).map((row) => row.id));
@@ -219,6 +239,11 @@ export async function replaceMoments(db: Db, groupId: string, asked: MomentInput
     const known = new Set(existing.map((row) => row.id));
     const unknown = moments.filter((m) => m.id && !known.has(m.id)).map((m) => m.id!);
     if (unknown.length) return { ok: false as const, reason: 'unknown_moment' as const, ids: unknown };
+    const named = [...new Set(moments.flatMap((m) => m.groupingId ?? []))];
+    const standing = new Set(named.length ? (await tx.select({ id: cohortGroupings.id }).from(cohortGroupings)
+      .where(and(eq(cohortGroupings.groupId, groupId), inArray(cohortGroupings.id, named))).for('share')).map((row) => row.id) : []);
+    const nowhere = named.filter((id) => !standing.has(id));
+    if (nowhere.length) return { ok: false as const, reason: 'unknown_grouping' as const, ids: nowhere };
     const kept = new Set(moments.filter((m) => m.id).map((m) => m.id!));
     const dropped = [...known].filter((id) => !kept.has(id));
     if (dropped.length) {
@@ -233,7 +258,7 @@ export async function replaceMoments(db: Db, groupId: string, asked: MomentInput
         .where(and(eq(groupMoments.groupId, groupId), inArray(groupMoments.id, dropped)));
     }
     for (const m of moments) {
-      const values = { title: m.title, speaker: m.speaker ?? null, startsAt: new Date(m.startsAt), endsAt: new Date(m.endsAt), updatedAt: new Date() };
+      const values = { title: m.title, speaker: m.speaker ?? null, startsAt: new Date(m.startsAt), endsAt: new Date(m.endsAt), updatedAt: new Date(), ...(m.groupingId === undefined ? {} : { groupingId: m.groupingId }) };
       if (m.id) await tx.update(groupMoments).set(values).where(and(eq(groupMoments.groupId, groupId), eq(groupMoments.id, m.id)));
       else await tx.insert(groupMoments).values({ groupId, ...values });
     }
@@ -321,9 +346,21 @@ export async function readCohortField(db: Db, input: { groupId: string; viewerPr
 
 /** The cohorts the caller belongs to, for the client to find its own. With a
     join code, only the one that link opens, and only if the caller is in it:
-    a link opened again says "already in", not the notice a second time. */
+    a link opened again says "already in", not the notice a second time (unless
+    the member was placed directly by an admin and has not accepted the notice yet). */
 export async function listCohortsFor(db: Db, profileId: string, code?: string) {
-  return db.select({ id: groups.id, name: groups.name, timezone: groups.timezone, role: groupMembers.role })
+  return db.select({
+    id: groups.id,
+    name: groups.name,
+    timezone: groups.timezone,
+    role: groupMembers.role,
+    consented: sql<boolean>`${groupMembers.role} = 'owner' OR EXISTS (
+      SELECT 1 FROM group_consents gc
+      WHERE gc.group_id = ${groups.id}
+        AND gc.profile_id = ${groupMembers.profileId}
+        AND gc.withdrawn_at IS NULL
+    )`,
+  })
     .from(groupMembers).innerJoin(groups, eq(groups.id, groupMembers.groupId))
     .where(and(eq(groupMembers.profileId, profileId), eq(groups.kind, 'cohort'), code === undefined ? undefined : eq(groups.joinCode, code.trim().toUpperCase())))
     .orderBy(asc(groups.createdAt));
@@ -336,8 +373,10 @@ export interface AdminCohortSummary {
   joinCode: string;
   /** Number of non-owner members in this cohort. Never names or ids anyone. */
   people: number;
-  /** Whether the calling admin holds a seat in this cohort (decides if Open list works). */
+  /** Whether the calling admin holds any seat in this cohort (decides if Open list works). */
   seated: boolean;
+  /** Whether the calling admin holds the `owner` seat in this cohort (decides if Manage program works). */
+  runs: boolean;
   talks: Array<{ id: string; title: string; speaker: string | null; startsAt: string; endsAt: string }>;
 }
 
@@ -369,8 +408,12 @@ async function hydrateAdminCohorts(
 
   const peopleByCohort = new Map<string, number>();
   const seatedCohorts = new Set<string>();
+  const ownedCohorts = new Set<string>();
   for (const m of members) {
-    if (m.profileId === adminProfileId) seatedCohorts.add(m.groupId);
+    if (m.profileId === adminProfileId) {
+      seatedCohorts.add(m.groupId);
+      if (m.role === 'owner') ownedCohorts.add(m.groupId);
+    }
     if (m.role !== 'owner') {
       peopleByCohort.set(m.groupId, (peopleByCohort.get(m.groupId) ?? 0) + 1);
     }
@@ -396,6 +439,7 @@ async function hydrateAdminCohorts(
     joinCode: row.joinCode,
     people: peopleByCohort.get(row.id) ?? 0,
     seated: seatedCohorts.has(row.id),
+    runs: ownedCohorts.has(row.id),
     talks: talksByCohort.get(row.id) ?? [],
   }));
 }
@@ -412,6 +456,281 @@ export async function listCohortsForAdmin(db: Db, adminProfileId: string): Promi
     .where(eq(groups.kind, 'cohort'))
     .orderBy(desc(groups.createdAt), asc(groups.id));
   return hydrateAdminCohorts(db, rows, adminProfileId);
+}
+
+export const ADMIN_BULK_ADD_MAX_EMAILS = 200;
+
+/** Matches Zod v4's built-in email rule exactly so client & server agree on every input. */
+export const ADMIN_MEMBER_EMAIL_RE =
+  /^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$/;
+
+export interface AdminCohortMember {
+  profileId: string;
+  name: string;
+  email: string;
+  role: GroupMemberRole;
+  joinedAt: string;
+  consented: boolean;
+  verified: boolean;
+}
+
+export interface AdminAddMemberPerson {
+  profileId: string;
+  email: string;
+  name: string;
+  verified: boolean;
+}
+
+export interface AdminAddMembersResult {
+  added: AdminAddMemberPerson[];
+  alreadyIn: AdminAddMemberPerson[];
+  notFound: string[];
+  invalid: string[];
+  people: number;
+}
+
+/**
+ * Current human members seated in a cohort for the temporary SNU admin roster
+ * screen (`/admin/c/:groupId/people`). Returns seat identity only (name, email,
+ * role, joinedAt, consented, verified) — never private inspirations, signals, or readings.
+ */
+export async function listCohortMembersForAdmin(db: Db, groupId: string): Promise<AdminCohortMember[]> {
+  const rows = await db.execute(sql`
+    SELECT gm.profile_id,
+      p.name,
+      a.email,
+      gm.role,
+      gm.created_at AS joined_at,
+      (a.email_verified_at IS NOT NULL) AS verified,
+      EXISTS (
+        SELECT 1
+        FROM group_consents gc
+        WHERE gc.group_id = gm.group_id
+          AND gc.profile_id = gm.profile_id
+          AND gc.withdrawn_at IS NULL
+      ) AS consented
+    FROM group_members gm
+    JOIN groups g ON g.id = gm.group_id AND g.kind = 'cohort'
+    JOIN profiles p ON p.id = gm.profile_id AND p.type = 'human'
+    JOIN accounts a ON a.id = p.account_id
+    WHERE gm.group_id = ${groupId}::uuid
+      AND a.guest_expires_at IS NULL
+    ORDER BY (gm.role = 'owner') DESC, gm.created_at DESC, gm.profile_id ASC
+  `) as unknown as Array<{
+    profile_id: string;
+    name: string | null;
+    email: string;
+    role: GroupMemberRole;
+    joined_at: string | Date;
+    verified: boolean;
+    consented: boolean;
+  }>;
+  return rows.map((row) => ({
+    profileId: row.profile_id,
+    name: row.name ?? '',
+    email: row.email,
+    role: row.role,
+    joinedAt: new Date(row.joined_at).toISOString(),
+    consented: Boolean(row.consented),
+    verified: Boolean(row.verified),
+  }));
+}
+
+/**
+ * Temporary SNU one-time admin placement: seats existing non-guest human WAKA
+ * accounts into a cohort by email without requiring user confirmation.
+ *
+ * - Never creates accounts and never fabricates `group_consents` rows.
+ * - Partitions malformed entries into `invalid` instead of failing the batch.
+ * - Deduplicates emails case-insensitively and preserves owner roles.
+ * - Locks the cohort row `FOR UPDATE` and sorts inserts by `profileId` so
+ *   concurrent/overlapping bulk adds cannot deadlock.
+ */
+export async function addCohortMembersByEmail(
+  db: Db,
+  input: { groupId: string; emails: readonly string[] },
+): Promise<AdminAddMembersResult | null> {
+  const uniqueEmails: string[] = [];
+  const seen = new Set<string>();
+  const invalid: string[] = [];
+  const seenInvalid = new Set<string>();
+  for (const raw of input.emails) {
+    const cleaned = raw.replace(/[\u200B-\u200D\uFEFF\u2060]/g, '').trim();
+    if (!cleaned) continue;
+    const normalized = cleaned.toLowerCase();
+    if (normalized.length > 320 || !ADMIN_MEMBER_EMAIL_RE.test(normalized)) {
+      if (!seenInvalid.has(normalized)) {
+        seenInvalid.add(normalized);
+        invalid.push(cleaned);
+      }
+      continue;
+    }
+    if (seen.has(normalized)) continue;
+    seen.add(normalized);
+    uniqueEmails.push(normalized);
+    if (uniqueEmails.length >= ADMIN_BULK_ADD_MAX_EMAILS) break;
+  }
+
+  return db.transaction(async (tx) => {
+    const locked = (await tx.execute(sql`
+      SELECT id FROM groups WHERE id = ${input.groupId}::uuid AND kind = 'cohort' FOR UPDATE
+    `)) as unknown as Array<{ id: string }>;
+    if (!locked.length) return null;
+
+    if (!uniqueEmails.length) {
+      const [countRow] = (await tx.execute(sql`
+        SELECT count(*)::int AS people FROM group_members WHERE group_id = ${input.groupId}::uuid AND role <> 'owner'
+      `)) as unknown as Array<{ people: number }>;
+      return { added: [], alreadyIn: [], notFound: [], invalid, people: Number(countRow?.people ?? 0) };
+    }
+
+    const matched = (await tx.execute(sql`
+      SELECT lower(btrim(a.email)) AS normalized_email,
+        a.email,
+        p.id AS profile_id,
+        p.name,
+        (a.email_verified_at IS NOT NULL) AS verified
+      FROM accounts a
+      JOIN profiles p ON p.account_id = a.id AND p.type = 'human'
+      WHERE a.guest_expires_at IS NULL
+        AND lower(btrim(a.email)) IN (${sql.join(
+          uniqueEmails.map((email) => sql`${email}`),
+          sql`, `,
+        )})
+    `)) as unknown as Array<{
+      normalized_email: string;
+      email: string;
+      profile_id: string;
+      name: string | null;
+      verified: boolean;
+    }>;
+
+    const byNormalized = new Map(
+      matched.map((row) => [
+        row.normalized_email,
+        {
+          profileId: row.profile_id,
+          email: row.email,
+          name: row.name ?? '',
+          verified: Boolean(row.verified),
+        },
+      ]),
+    );
+
+    const matchedPeople: AdminAddMemberPerson[] = [];
+    const notFound: string[] = [];
+    for (const email of uniqueEmails) {
+      const found = byNormalized.get(email);
+      if (found) matchedPeople.push(found);
+      else notFound.push(email);
+    }
+
+    const newlySeatedIds = new Set<string>();
+    if (matchedPeople.length > 0) {
+      const sortedForInsert = [...matchedPeople].sort((a, b) => a.profileId.localeCompare(b.profileId));
+      const inserted = await tx
+        .insert(groupMembers)
+        .values(
+          sortedForInsert.map((person) => ({
+            groupId: input.groupId,
+            profileId: person.profileId,
+            role: 'member' as const,
+          })),
+        )
+        .onConflictDoNothing()
+        .returning({ profileId: groupMembers.profileId });
+
+      for (const row of inserted) newlySeatedIds.add(row.profileId);
+
+      if (inserted.length > 0) {
+        await tx.insert(groupMembershipEvents).values(
+          inserted.map((row) => ({
+            groupId: input.groupId,
+            profileId: row.profileId,
+            kind: 'joined' as const,
+          })),
+        );
+      }
+    }
+
+    const added: AdminAddMemberPerson[] = [];
+    const alreadyIn: AdminAddMemberPerson[] = [];
+    for (const person of matchedPeople) {
+      if (newlySeatedIds.has(person.profileId)) added.push(person);
+      else alreadyIn.push(person);
+    }
+
+    const [countRow] = (await tx.execute(sql`
+      SELECT count(*)::int AS people FROM group_members WHERE group_id = ${input.groupId}::uuid AND role <> 'owner'
+    `)) as unknown as Array<{ people: number }>;
+
+    return {
+      added,
+      alreadyIn,
+      notFound,
+      invalid,
+      people: Number(countRow?.people ?? 0),
+    };
+  });
+}
+
+/**
+ * Atomically removes a non-owner member from a cohort for `/admin/c/:groupId/people`.
+ * Locks the membership row `FOR UPDATE` so concurrent removals cannot double-log
+ * departure events, writes `kind = 'removed'`, withdraws consent, clears cohort
+ * placements, and leaves any child pods. Refuses removing the program owner.
+ */
+export async function removeCohortMemberForAdmin(
+  db: Db,
+  input: { groupId: string; profileId: string },
+): Promise<{ ok: true; people: number } | { ok: false; reason: 'not_found' | 'owner' }> {
+  return db.transaction(async (tx) => {
+    const [seat] = (await tx.execute(sql`
+      SELECT gm.role
+      FROM group_members gm
+      JOIN groups g ON g.id = gm.group_id AND g.kind = 'cohort'
+      WHERE gm.group_id = ${input.groupId}::uuid
+        AND gm.profile_id = ${input.profileId}::uuid
+      FOR UPDATE OF gm
+    `)) as unknown as Array<{ role: GroupMemberRole }>;
+
+    if (!seat) return { ok: false as const, reason: 'not_found' as const };
+    if (seat.role === 'owner') return { ok: false as const, reason: 'owner' as const };
+
+    await tx.insert(groupMembershipEvents).values({
+      groupId: input.groupId,
+      profileId: input.profileId,
+      kind: 'removed',
+    });
+    const out = await tx
+      .delete(groupInspirations)
+      .where(and(eq(groupInspirations.groupId, input.groupId), eq(groupInspirations.profileId, input.profileId)))
+      .returning({
+        groupId: groupInspirations.groupId,
+        profileId: groupInspirations.profileId,
+        inspirationId: groupInspirations.inspirationId,
+      });
+    await recordTakenOut(tx, out, 'left');
+    await tx
+      .update(groupConsents)
+      .set({ withdrawnAt: new Date() })
+      .where(
+        and(
+          eq(groupConsents.groupId, input.groupId),
+          eq(groupConsents.profileId, input.profileId),
+          isNull(groupConsents.withdrawnAt),
+        ),
+      );
+    await tx
+      .delete(groupMembers)
+      .where(and(eq(groupMembers.groupId, input.groupId), eq(groupMembers.profileId, input.profileId)));
+    await leavePods(tx as unknown as Db, input.groupId, input.profileId);
+
+    const [countRow] = (await tx.execute(sql`
+      SELECT count(*)::int AS people FROM group_members WHERE group_id = ${input.groupId}::uuid AND role <> 'owner'
+    `)) as unknown as Array<{ people: number }>;
+    return { ok: true as const, people: Number(countRow?.people ?? 0) };
+  });
 }
 
 /** Single cohort summary for `/admin/c/:groupId`, or null for a room/pod/missing group. */

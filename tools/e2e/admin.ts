@@ -1,0 +1,425 @@
+#!/usr/bin/env tsx
+/**
+ * UNIFIED ADMIN CONSOLE E2E (goal `admin-console`, Phase 4).
+ *
+ * Verifies against a real running local stack (`pnpm dev:local`) + Postgres:
+ *   1. Settings -> single Admin door -> /admin home fits 360x740 with zero
+ *      sideways scroll at 360px and 1280px, in both EN and KO (plus cohorts-off).
+ *   2. /admin/send shares one list with 2 of 3 programs; students in the 2 see
+ *      it and the student in the 3rd does not.
+ *   3. Editing Program 1's list and taking Program 2's down leaves each copy
+ *      completely independent.
+ *   4. Dropping the response AFTER the server commits locks the form and
+ *      pressing "Try again" replays the same requestId with one list per program.
+ *   5. /admin/analytics renders small (<5) vs larger (6+) programs with
+ *      "Held back" / "비공개" suppression and zero PII, saving screenshots for
+ *      human inspection when `--shots <dir>` is passed.
+ *   6. /admin/c/:groupId/people adds existing accounts manually and in bulk
+ *      without user confirmation, reports added / already in / unmatched, lets
+ *      newly added accounts immediately read broadcasts, and removes non-owners
+ *      with a 2-tap confirm.
+ *
+ * Usage:
+ *   WAKA_ADMIN_HUB=1 WAKA_ADMIN_EMAILS=admin-console@e2e.waka.test \
+ *     WAKA_COHORTS=1 WAKA_COHORT_ORGANIZERS=admin-console@e2e.waka.test \
+ *     DB_CONNECTION_URL=<local-db> pnpm dev:local
+ *   DB_CONNECTION_URL=<local-db> pnpm e2e:admin [--base-url <url>] [--shots <dir>]
+ */
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import postgres from "postgres";
+import type { Page } from "playwright";
+
+import { launchChromium } from "./browser";
+import { DEFAULT_BASE_URL, deleteAccount, health, signUp, type Session } from "./organic";
+
+const ADMIN_EMAIL = process.env.WAKA_E2E_ADMIN_EMAIL ?? "admin-console@e2e.waka.test";
+const ADMIN_PASSWORD = `admin-${randomBytes(12).toString("hex")}`;
+
+const args = process.argv.slice(2);
+const baseUrl = (args.includes("--base-url") ? args[args.indexOf("--base-url") + 1] : undefined) ?? DEFAULT_BASE_URL;
+const shotsDir = args.includes("--shots") ? args[args.indexOf("--shots") + 1] : undefined;
+const dbUrl = process.env.DB_CONNECTION_URL;
+
+const step = (name: string) => console.log(`  · ${name}`);
+
+async function call<T>(session: Session, method: string, path: string, body?: unknown): Promise<{ status: number; json: T; text: string }> {
+  const response = await fetch(`${baseUrl}${path}`, {
+    method,
+    headers: {
+      accept: "application/json",
+      authorization: `Bearer ${session.token}`,
+      ...(body === undefined ? {} : { "content-type": "application/json" }),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  const text = await response.text();
+  let json: T;
+  try {
+    json = (text ? JSON.parse(text) : null) as T;
+  } catch {
+    json = null as T;
+  }
+  return { status: response.status, json, text };
+}
+
+async function assertNoHorizontalOverflow(page: Page, label: string) {
+  const dims = await page.evaluate(() => ({
+    scrollW: document.documentElement.scrollWidth,
+    clientW: document.documentElement.clientWidth,
+  }));
+  assert.ok(dims.scrollW <= dims.clientW + 1, `${label}: horizontal overflow ${dims.scrollW} > ${dims.clientW}`);
+}
+
+async function snap(page: Page, name: string) {
+  if (!shotsDir) return;
+  await page.screenshot({ path: join(shotsDir, `${name}.png`), fullPage: true });
+}
+
+async function main() {
+  assert.ok(dbUrl, "set DB_CONNECTION_URL to the local stack's database");
+  if (shotsDir) mkdirSync(shotsDir, { recursive: true });
+  await health(baseUrl);
+
+  const sql = postgres(dbUrl, { max: 2 });
+  const made: Session[] = [];
+  const createdGroupIds: string[] = [];
+  const browser = await launchChromium();
+
+  try {
+    step("seed verified admin, 3 programs (1 large with 6 students, 2 small with 1 student each)");
+    // Clean any leftover admin account and E2E groups from an interrupted run
+    await sql`DELETE FROM groups WHERE name IN ('E2E Alpha', 'E2E Beta', 'E2E Gamma')`;
+    await sql`DELETE FROM accounts WHERE lower(email) = lower(${ADMIN_EMAIL})`;
+    const admin = await signUp({ baseUrl, email: ADMIN_EMAIL, password: ADMIN_PASSWORD, name: "E2E Admin" });
+    made.push(admin);
+    await sql`UPDATE accounts SET email_verified_at = now() WHERE id = ${admin.accountId}`;
+
+    const mkProgram = async (name: string) => {
+      const res = await call<{ cohort: { id: string; joinCode: string } }>(admin, "POST", "/api/admin/cohorts", {
+        name,
+        timezone: "Asia/Seoul",
+      });
+      assert.equal(res.status, 201, res.text);
+      createdGroupIds.push(res.json.cohort.id);
+      return res.json.cohort;
+    };
+    const p1 = await mkProgram("E2E Alpha");
+    const p2 = await mkProgram("E2E Beta");
+    const p3 = await mkProgram("E2E Gamma");
+
+    const joinAs = async (name: string, joinCode: string) => {
+      const s = await signUp({ baseUrl, name });
+      made.push(s);
+      const preview = (await fetch(`${baseUrl}/api/groups/join/${joinCode}?locale=en-US`).then((r) => r.json())) as {
+        notice: { version: string };
+      };
+      const joined = await call(s, "POST", "/api/groups/join", {
+        code: joinCode,
+        noticeVersion: preview.notice.version,
+        locale: "en-US",
+      });
+      assert.equal(joined.status, 200, joined.text);
+      return s;
+    };
+
+    // 6 students in Alpha (above floor 5), 1 in Beta, 1 in Gamma
+    const alphaStudents: Session[] = [];
+    for (let i = 0; i < 6; i += 1) {
+      const s = await joinAs(`Alpha Student ${i + 1}`, p1.joinCode);
+      alphaStudents.push(s);
+      // Seed finished-day account creation & activity so Analytics shows real numbers
+      await sql`UPDATE accounts SET created_at = now() - interval '3 days' WHERE id = ${s.accountId}`;
+      await sql`INSERT INTO account_activity_days (account_id, day) VALUES (${s.accountId}, ((now() AT TIME ZONE 'Asia/Seoul')::date - 1)) ON CONFLICT DO NOTHING`;
+      await sql`INSERT INTO inspirations (profile_id, text, source, created_at) VALUES (${s.profileId}, ${`Alpha thought ${i}`}, 'app', now() - interval '2 days')`;
+    }
+    const betaStudent = await joinAs("Beta Student", p2.joinCode);
+    const gammaStudent = await joinAs("Gamma Student", p3.joinCode);
+    // Two existing WAKA accounts NOT yet in any program, for manual/bulk placement
+    const manualOne = await signUp({ baseUrl, name: "Manual Student 1" });
+    const manualTwo = await signUp({ baseUrl, name: "Manual Student 2" });
+    made.push(manualOne, manualTwo);
+
+    const origin = new URL(baseUrl);
+    const cookieDomain = origin.hostname;
+
+    const openContext = async (width: number, height: number, locale: "en-US" | "ko-KR") => {
+      const prefRes = await call(admin, "PATCH", "/api/auth/me/preferences", { preferredLocale: locale });
+      assert.equal(prefRes.status, 200, prefRes.text);
+      const ctx = await browser.newContext({ viewport: { width, height } });
+      await ctx.addCookies([{ name: "waka_session", value: admin.token, domain: cookieDomain, path: "/" }]);
+      const page = await ctx.newPage();
+      await page.addInitScript((loc) => {
+        localStorage.setItem("waka.locale", loc);
+      }, locale);
+      return { ctx, page };
+    };
+
+    step("1. Settings -> single Admin door -> /admin home fits 360x740 & no horizontal scroll (EN)");
+    {
+      const { ctx, page } = await openContext(360, 740, "en-US");
+      try {
+        await page.goto(baseUrl, { waitUntil: "networkidle" });
+        await page.locator('[data-settings-open], button[aria-label*="Settings"], button[aria-label*="설정"]').first().click();
+        await page.locator("[data-settings-admin]").waitFor({ state: "visible", timeout: 8_000 });
+        assert.equal(await page.locator("[data-settings-console]").count(), 0, "Settings must only have ONE admin door");
+        await snap(page, "01-settings-360-en");
+
+        await page.locator("[data-settings-admin]").click();
+        await page.locator("[data-admin-doors]").waitFor({ state: "visible", timeout: 8_000 });
+        assert.equal(new URL(page.url()).pathname, "/admin");
+        await assertNoHorizontalOverflow(page, "/admin 360 EN");
+        const fit = await page.evaluate(() => {
+          const main = document.querySelector<HTMLElement>("[data-admin-home]")!;
+          return { scrollH: main.scrollHeight, clientH: main.clientHeight };
+        });
+        assert.ok(fit.scrollH <= fit.clientH + 4, `/admin home did not fit 360x740: ${fit.scrollH} > ${fit.clientH}`);
+        await snap(page, "02-admin-home-360-en");
+
+        // Walk through Analytics and back
+        await page.locator('[data-door="analytics"]').click();
+        await page.locator('[data-number-group="running"]').waitFor({ state: "visible", timeout: 8_000 });
+        await assertNoHorizontalOverflow(page, "/admin/analytics 360 EN");
+        const analyticsText = await page.locator("[data-admin-analytics]").innerText();
+        assert.ok(analyticsText.includes("E2E Alpha"), "Analytics should show E2E Alpha");
+        assert.ok(analyticsText.includes("E2E Beta"), "Analytics should show E2E Beta");
+        assert.ok(analyticsText.includes("Held back"), "Analytics should show Held back for suppressed cells");
+        assert.ok(!analyticsText.includes("Alpha Student 1"), "Analytics must never leak student names");
+        await snap(page, "03-admin-analytics-360-en");
+        await page.locator("[data-back], .waka-surface-back").first().click();
+        await page.locator("[data-admin-doors]").waitFor({ state: "visible", timeout: 8_000 });
+
+        // Walk through Programs and back
+        await page.locator('[data-door="programs"]').click();
+        await page.locator("[data-admin-program-list]").waitFor({ state: "visible", timeout: 8_000 });
+        await assertNoHorizontalOverflow(page, "/admin/programs 360 EN");
+        await snap(page, "04-admin-programs-360-en");
+        await page.locator("[data-back], .waka-surface-back").first().click();
+        await page.locator("[data-admin-doors]").waitFor({ state: "visible", timeout: 8_000 });
+
+        // 2. Share one list with 2 of 3 programs (Alpha + Beta, NOT Gamma)
+        step("2. /admin/send shares one list with 2 of 3 programs; only those 2 students see it");
+        await page.locator('[data-door="send"]').click();
+        await page.locator("[data-send-program-list]").waitFor({ state: "visible", timeout: 8_000 });
+        await assertNoHorizontalOverflow(page, "/admin/send 360 EN");
+        await page.locator('input[aria-label="Title"]').fill("Opening Notes");
+        await page.locator("[data-bulk-paste] textarea").fill("Keep small sharp tools.\n\nWrite down what stayed.");
+        await page.locator(`[data-send-program="${p1.id}"] input[type="checkbox"]`).check();
+        await page.locator(`[data-send-program="${p2.id}"] input[type="checkbox"]`).check();
+        await snap(page, "05-admin-send-filled-360-en");
+        await page.locator('[data-act="send-publish"]').click();
+        await page.locator("[data-send-confirm]").waitFor({ state: "visible", timeout: 5_000 });
+        const confirmText = await page.locator("[data-send-confirm]").innerText();
+        assert.ok(confirmText.includes("E2E Alpha") && confirmText.includes("E2E Beta"), "Confirm must name both programs");
+        await page.locator('[data-act="confirm-send"]').click();
+        await page.locator("[data-send-result]").waitFor({ state: "visible", timeout: 8_000 });
+        await snap(page, "06-admin-send-result-360-en");
+
+        const alphaLists = await call<{ lists: Array<{ id: string; title: string }> }>(alphaStudents[0]!, "GET", "/api/lists");
+        const betaLists = await call<{ lists: Array<{ id: string; title: string }> }>(betaStudent, "GET", "/api/lists");
+        const gammaLists = await call<{ lists: Array<{ id: string; title: string }> }>(gammaStudent, "GET", "/api/lists");
+        assert.equal(alphaLists.json.lists.length, 1);
+        assert.equal(betaLists.json.lists.length, 1);
+        assert.equal(gammaLists.json.lists.length, 0);
+        const alphaListId = alphaLists.json.lists[0]!.id;
+        const betaListId = betaLists.json.lists[0]!.id;
+        assert.notEqual(alphaListId, betaListId);
+
+        // 3. Edit Alpha's list and take Beta's down independently
+        step("3. edit Alpha's copy and take Beta's down; verify total independence");
+        await page.locator(`[data-send-result-row="${p1.id}"] a`).click();
+        await page.locator(`[data-authored-list="${alphaListId}"]`).waitFor({ state: "visible", timeout: 8_000 });
+        await assertNoHorizontalOverflow(page, "/admin/c/:id 360 EN");
+        await page.locator(`[data-authored-list="${alphaListId}"] [data-act="edit-list"]`).click();
+        await page.locator('input[aria-label="Title"]').fill("Opening Notes Revised");
+        await page.locator('[data-act="save-draft"]').click();
+        await page.locator(`[data-authored-list="${alphaListId}"]`).filter({ hasText: "Opening Notes Revised" }).waitFor({ timeout: 8_000 });
+
+        // 3b. /admin/c/:groupId/people — manual & bulk add existing WAKA accounts + 2-tap remove
+        step("3b. /admin/c/:id/people bulk-adds existing accounts, reports unmatched, and removes with 2-tap confirm");
+        await page.locator('[data-act="open-people"]').click();
+        await page.locator(`[data-admin-people="${p1.id}"]`).waitFor({ state: "visible", timeout: 8_000 });
+        await assertNoHorizontalOverflow(page, "/admin/c/:id/people 360 EN");
+        await snap(page, "06b-admin-people-360-en");
+
+        await page
+          .locator('[data-add-people] textarea')
+          .fill(
+            [
+              `Manual Student 1\t${manualOne.email}`,
+              `Manual Student 2 <${manualTwo.email.toUpperCase()}>`,
+              alphaStudents[0]!.email,
+              "nobody-yet@snu.ac.kr",
+            ].join("\n"),
+          );
+        await page.locator("[data-parsed-preview]").filter({ hasText: "4 emails ready" }).waitFor({ timeout: 5_000 });
+        await page.locator('[data-act="add-members"]').click();
+        await page.locator("[data-add-confirm]").waitFor({ state: "visible", timeout: 5_000 });
+        await page.locator('[data-act="confirm-add-members"]').click();
+        await page.locator("[data-add-result]").waitFor({ state: "visible", timeout: 8_000 });
+
+        const addedText = await page.locator("[data-result-added]").innerText();
+        assert.ok(addedText.includes(manualOne.email) && addedText.includes(manualTwo.email), "Added group must list both new students");
+        const alreadyText = await page.locator("[data-result-already]").innerText();
+        assert.ok(alreadyText.includes(alphaStudents[0]!.email), "Already-in group must list existing student");
+        const missingText = await page.locator("[data-result-not-found]").innerText();
+        assert.ok(missingText.includes("nobody-yet@snu.ac.kr"), "Unmatched group must list missing email");
+        await snap(page, "06c-admin-people-result-360-en");
+
+        // Newly added accounts immediately see Alpha's broadcast feed
+        const manualOneFeed = await call<{ shared: Array<{ groupId: string }> }>(manualOne, "GET", "/api/lists/items");
+        assert.equal(manualOneFeed.status, 200);
+        assert.ok(
+          manualOneFeed.json.shared.some((item) => item.groupId === p1.id),
+          "Manually added student must immediately receive cohort broadcasts",
+        );
+
+        // Remove manualTwo with 2-tap confirmation -> broadcast feed disappears
+        await page.locator(`[data-member-row="${manualTwo.profileId}"] [data-act="remove-member"]`).click();
+        await page.locator(`[data-member-row="${manualTwo.profileId}"] [data-act="confirm-remove-member"]`).click();
+        await page.locator(`[data-member-row="${manualTwo.profileId}"]`).waitFor({ state: "detached", timeout: 8_000 });
+        const manualTwoFeed = await call<{ shared: Array<{ groupId: string }> }>(manualTwo, "GET", "/api/lists/items");
+        assert.equal(manualTwoFeed.status, 200);
+        assert.ok(
+          !manualTwoFeed.json.shared.some((item) => item.groupId === p1.id),
+          "Removed student must no longer see cohort broadcasts",
+        );
+
+        await page.goto(`${baseUrl}/admin/c/${p2.id}`, { waitUntil: "networkidle" });
+        await page.locator(`[data-authored-list="${betaListId}"] [data-act="take-down-list"]`).click();
+        await page.locator(`[data-authored-list="${betaListId}"] [data-act="confirm-take-down"]`).click();
+        await page.locator(`[data-authored-list="${betaListId}"][data-status="archived"]`).waitFor({ timeout: 8_000 });
+
+        const alphaAfter = await call<{ list: { title: string } }>(alphaStudents[0]!, "GET", `/api/lists/${alphaListId}`);
+        const betaAfter = await call(betaStudent, "GET", `/api/lists/${betaListId}`);
+        assert.equal(alphaAfter.status, 200);
+        assert.equal(alphaAfter.json.list.title, "Opening Notes Revised");
+        assert.equal(betaAfter.status, 404);
+
+        // 4. Drop response AFTER server commits -> Try again replays identically with 1 list per program
+        step("4. drop response after server commit -> Try again replays idempotently");
+        await page.goto(`${baseUrl}/admin/send`, { waitUntil: "networkidle" });
+        await page.locator("[data-send-program-list]").waitFor({ state: "visible", timeout: 8_000 });
+        await page.locator('input[aria-label="Title"]').fill("Retry Proof");
+        await page.locator("[data-bulk-paste] textarea").fill("One copy only.");
+        await page.locator(`[data-send-program="${p1.id}"] input[type="checkbox"]`).check();
+        await page.locator(`[data-send-program="${p3.id}"] input[type="checkbox"]`).check();
+        await page.locator('[data-act="send-publish"]').click();
+        await page.locator("[data-send-confirm]").waitFor({ state: "visible", timeout: 5_000 });
+
+        let droppedOnce = false;
+        await page.route("**/api/admin/cohorts/broadcast", async (route) => {
+          if (!droppedOnce) {
+            droppedOnce = true;
+            // Let the real server commit first, then drop the browser response!
+            const realRes = await route.fetch();
+            assert.equal(realRes.status(), 201);
+            await route.abort("failed");
+            return;
+          }
+          await route.continue();
+        });
+
+        await page.locator('[data-act="confirm-send"]').click();
+        await page.locator("[data-send-unknown]").waitFor({ state: "visible", timeout: 8_000 });
+        await snap(page, "07-admin-send-unknown-360-en");
+
+        await page.locator('[data-act="retry-send"]').click();
+        await page.locator("[data-send-result]").waitFor({ state: "visible", timeout: 8_000 });
+        assert.equal(await page.locator("[data-send-replayed]").count(), 1, "Retry should show replayed notice");
+
+        const retryRows = await sql`SELECT id, group_id FROM broadcast_lists WHERE title = 'Retry Proof'`;
+        assert.equal(retryRows.length, 2, "Exactly 1 list per targeted program after retry");
+      } finally {
+        await ctx.close();
+      }
+    }
+
+    // 5. Korean 360px + Desktop 1280px + Cohorts-off check
+    step("5. Korean 360px, Desktop 1280px, and cohorts-off visual & layout checks");
+    {
+      const { ctx, page } = await openContext(360, 740, "ko-KR");
+      try {
+        await page.goto(`${baseUrl}/admin`, { waitUntil: "networkidle" });
+        await page.locator("[data-admin-doors]").waitFor({ state: "visible", timeout: 8_000 });
+        await assertNoHorizontalOverflow(page, "/admin 360 KO");
+        await snap(page, "08-admin-home-360-ko");
+
+        await page.goto(`${baseUrl}/admin/analytics`, { waitUntil: "networkidle" });
+        await page.locator('[data-number-group="running"]').waitFor({ state: "visible", timeout: 8_000 });
+        await assertNoHorizontalOverflow(page, "/admin/analytics 360 KO");
+        const koAnalytics = await page.locator("[data-admin-analytics]").innerText();
+        assert.ok(koAnalytics.includes("비공개"), "KO analytics should show 비공개 for held-back figures");
+        await snap(page, "09-admin-analytics-360-ko");
+
+        await page.goto(`${baseUrl}/admin/c/${p1.id}/people`, { waitUntil: "networkidle" });
+        await page.locator(`[data-admin-people="${p1.id}"]`).waitFor({ state: "visible", timeout: 8_000 });
+        await assertNoHorizontalOverflow(page, "/admin/c/:id/people 360 KO");
+        await snap(page, "09b-admin-people-360-ko");
+
+        // Simulate cohorts-off status on /admin -> stays open with Analytics only
+        await page.route("**/api/admin/analytics/status", async (route) => {
+          const real = await route.fetch();
+          const json = (await real.json()) as Record<string, unknown>;
+          await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ...json, cohorts: false }) });
+        });
+        await page.goto(`${baseUrl}/admin`, { waitUntil: "networkidle" });
+        await page.locator('[data-door="analytics"]').waitFor({ state: "visible", timeout: 8_000 });
+        assert.equal(await page.locator('[data-door="send"]').count(), 0);
+        assert.equal(await page.locator('[data-door="programs"]').count(), 0);
+        await snap(page, "10-admin-home-cohorts-off-360-ko");
+      } finally {
+        await ctx.close();
+      }
+    }
+
+    {
+      const { ctx, page } = await openContext(1280, 800, "en-US");
+      try {
+        await page.goto(`${baseUrl}/admin`, { waitUntil: "networkidle" });
+        await page.locator("[data-admin-doors]").waitFor({ state: "visible", timeout: 8_000 });
+        await assertNoHorizontalOverflow(page, "/admin 1280 EN");
+        await snap(page, "11-admin-home-1280-en");
+
+        await page.goto(`${baseUrl}/admin/analytics`, { waitUntil: "networkidle" });
+        await page.locator('[data-number-group="running"]').waitFor({ state: "visible", timeout: 8_000 });
+        await assertNoHorizontalOverflow(page, "/admin/analytics 1280 EN");
+        await snap(page, "12-admin-analytics-1280-en");
+
+        await page.goto(`${baseUrl}/admin/send`, { waitUntil: "networkidle" });
+        await page.locator("[data-send-program-list]").waitFor({ state: "visible", timeout: 8_000 });
+        await assertNoHorizontalOverflow(page, "/admin/send 1280 EN");
+        await snap(page, "13-admin-send-1280-en");
+
+        await page.goto(`${baseUrl}/admin/c/${p1.id}/people`, { waitUntil: "networkidle" });
+        await page.locator(`[data-admin-people="${p1.id}"]`).waitFor({ state: "visible", timeout: 8_000 });
+        await assertNoHorizontalOverflow(page, "/admin/c/:id/people 1280 EN");
+        await snap(page, "13b-admin-people-1280-en");
+      } finally {
+        await ctx.close();
+      }
+    }
+
+    console.log("  ✓ e2e:admin passed all 6 scenarios (360px + 1280px, EN + KO, cohorts on + off, bulk member placement)");
+  } finally {
+    await browser.close();
+    for (const s of made.reverse()) {
+      try {
+        await deleteAccount(baseUrl, s);
+      } catch {
+        await sql`DELETE FROM accounts WHERE id = ${s.accountId}`;
+      }
+    }
+    if (createdGroupIds.length) {
+      await sql`DELETE FROM groups WHERE id = ANY(${createdGroupIds}::uuid[])`;
+    }
+    await sql.end({ timeout: 5 });
+  }
+}
+
+void main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

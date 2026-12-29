@@ -135,14 +135,14 @@ export function HomePicture({ root, sim, locale, onClose }: {
     return () => { window.clearTimeout(timer); window.removeEventListener("resize", resized); };
   }, []);
 
-  const { busy, notice, canShare, canCopy, download, copy, share } = useShareImage(taken?.blob ?? null, NAMES);
+  const { busy, notice, canShare, canCopy, canDownload, download, copy, share } = useShareImage(taken?.blob ?? null, NAMES);
   /* A hand on glass sends it where the phone sends things; a desk keeps a file
      or pastes it. A phone's browser with no share sheet is given the same two. */
   const byHand = useMemo(() => typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches, []);
   const [refused, setRefused] = useState(false);
   useEffect(() => { if (notice === "unavailable") setRefused(true); }, [notice]);
   /* Refused once, it says to download it, so downloading has to be there. */
-  const sends = byHand && !refused && (canShare || !taken) && typeof navigator.share === "function";
+  const sends = !canDownload || byHand && !refused && (canShare || !taken) && typeof navigator.share === "function";
   /* While one is being sent the press is only refused (the hook does it): a
      control that goes dead under a finger drops the focus with it. */
   const off = !taken;
@@ -163,7 +163,7 @@ export function HomePicture({ root, sim, locale, onClose }: {
           {failed ? <button type="button" className="waka-home-bar-door waka-picture-act" onClick={() => setRound(n => n + 1)}>{say("worldRetry")}</button>
             : sends ? <button type="button" className="waka-home-bar-door waka-picture-act" disabled={off} aria-disabled={busy || undefined} onClick={() => void share()}><HomeActionIcon kind="share" />{say("worldShare")}</button>
             : <>
-              <button type="button" className="waka-home-bar-door waka-picture-act" disabled={off} aria-disabled={busy || undefined} onClick={download}>{say("worldHomePictureDownload")}</button>
+              {canDownload ? <button type="button" className="waka-home-bar-door waka-picture-act" disabled={off} aria-disabled={busy || undefined} onClick={download}>{say("worldHomePictureDownload")}</button> : null}
               {canCopy ? <button type="button" className="waka-home-bar-door waka-picture-act" disabled={off} aria-disabled={busy || undefined} onClick={() => void copy()}>{say("worldHomePictureCopy")}</button> : null}
             </>}
         </div>

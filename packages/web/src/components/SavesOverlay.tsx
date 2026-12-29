@@ -62,12 +62,11 @@ import { downloadOriginal } from "../lib/picture-download";
 import { NoteTools } from "./NoteTools";
 import {
   ApiError,
-  createInspiration,
   deleteInspiration,
   updateInspiration,
 } from "../lib/api";
 import { dismissBroadcastItem, type ApiReaderBroadcastFeedItem } from "../lib/api/lists";
-import { buildListItemSavePayload, listSaveRequestId } from "../lib/broadcast-lists";
+import { saveListItem } from "../lib/save-list-item";
 import { attachToNote } from "../lib/attach-to-note";
 import { useArchiveRecorderContext } from "../lib/archive-recorder";
 import { canKeep, KEEP_WORDS_LIMIT, whyNotKept, type KeepReadiness } from "../lib/keep-ready";
@@ -99,7 +98,6 @@ import { wordsCanStand } from "../lib/note-words";
 import { useListFilters, useListScroll, type ListViewState } from '../lib/list-view-state';
 import { useArchiveSearch } from '../lib/use-archive-search';
 import { SaveBecame } from "./SaveBecame";
-import type { DrawnFrom } from "./ThoughtDrawing";
 
 type Phase = "loading" | "ready" | "failed";
 /** How long a note's full-text read may take before it is a failed read. */
@@ -138,14 +136,14 @@ export interface SavesBroadcastTabs {
   onArchived: (itemId: string) => void;
 }
 
-export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged, onArchiveChanged, onNoteEdited, locale, profileId, scope = null, ownerName, title, onNoteOpen, onBack, gesture = null, note: noteAddress, onNoteAddress, viewState, topRequest, onNewSave, onDrawn }: {
+export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged, onArchiveChanged, onNoteEdited, locale, profileId, scope = null, ownerName, title, onNoteOpen, onBack, gesture = null, note: noteAddress, onNoteAddress, viewState, topRequest, onNewSave, onWaka }: {
   /** The person's cohort seats, on their own archive only: an opened inspiration can be put in any cohort or taken out. */
   cohort?: { seat: CohortSeat; seats?: CohortSeat[]; scope: ProfileStorageScope };
   /** Broadcasted inspirations (`Shared` unconfirmed + `Archived` passed) for the 3-tab Inspirations UI. */
   broadcast?: SavesBroadcastTabs;
-  /** What a line or a principle in an inspiration's drawing opens, and the chat its question begins. Only on the person's own. */
-  onDrawn?: { open: (from: DrawnFrom) => void; ask: (of: { id: string; text: string; sentence: string; question: string | null; drawn: boolean }) => void;
-    /** "Not quite" about what WAKA says of it (`SaveBecame`): asked on home, as for every other line. */ notQuite: (of: { id: string; line: string; drawn: boolean }) => void };
+  /** What can be done with what WAKA says of an opened inspiration: the chat its next question begins. Only on the person's own. */
+  onWaka?: { ask: (of: { id: string; text: string; sentence: string; question: string | null }) => void;
+    /** "Not quite" about what WAKA says of it (`SaveBecame`): asked on home, as for every other line. */ notQuite: (of: { id: string; line: string }) => void };
   canReview?:boolean; onRelevanceChanged?:()=>void;
   /** The server has confirmed a change to the live archive. */
   /** The saves changed on the server; `erased` is the one a delete just took. */
@@ -238,8 +236,7 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
      when the archive closes, even after a note has been opened and closed
      inside it in between. */
   /** WAKA's sentence on the open one, as it stands on the page. */
-  const [wakaSays, setWakaSays] = useState<{ line: string; drawn: boolean } | null>(null);
-  const wakaSaid = useCallback((line: string | null, drawn: boolean) => setWakaSays(line ? { line, drawn } : null), []);
+  const [wakaSays, setWakaSays] = useState<string | null>(null);
   const [opener] = useState<Element | null>(() => {
     const pressed = recentPress();
     if (pressed) return pressed;
@@ -1406,12 +1403,9 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
     setBroadcastBusyId(item.id);
     setBroadcastErr("");
     try {
-      const times = item.saveTimes + 1;
-      const input = buildListItemSavePayload(item, times);
-      const requestId = await listSaveRequestId(item.id, item.revision, times);
-      await createInspiration(input, { requestId, profile: scope.profileId });
+      const outcome = await saveListItem({ scope, item });
       broadcast.onSaved(item.id);
-      void load();
+      if (outcome.kind === "landed") void load();
     } catch {
       setBroadcastErr(say("listSaveError"));
     } finally {
@@ -1426,8 +1420,13 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
     try {
       await dismissBroadcastItem(item.id);
       broadcast.onArchived(item.id);
-    } catch {
-      setBroadcastErr(say("listPassError"));
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) {
+        /* Broadcast was taken down or item removed: drop it locally and refresh. */
+        broadcast.onSaved(item.id);
+      } else {
+        setBroadcastErr(say("listPassError"));
+      }
     } finally {
       setBroadcastBusyId(null);
     }
@@ -1785,8 +1784,8 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
                     readings it feeds (`SaveBecame`). Its saves open in place
                     only while no unsaved word could be left behind. Its reads
                     begin with the press; it stands once the words do. */}
-                {!stored?.failed ? <SaveBecame key={`became-${open.id}`} onSaid={wakaSaid} stands={loaded} id={open.id} profileId={profileId ?? null} locale={locale}
-                  pictures={onDrawn ? { open: onDrawn.open, ask: (sentence, question, drawn) => onDrawn.ask({ id: open.id, text: (stored?.text ?? "").trim(), sentence, question, drawn }) } : undefined}
+                {!stored?.failed ? <SaveBecame key={`became-${open.id}`} onSaid={setWakaSays} stands={loaded} id={open.id} profileId={profileId ?? null} locale={locale}
+                  onAsk={onWaka ? (sentence, question) => onWaka.ask({ id: open.id, text: (stored?.text ?? "").trim(), sentence, question }) : undefined}
                   onOpen={saving || draft.trim() !== (stored?.text ?? "").trim() ? undefined : toConnected} /> : null}
                 </div>
                 </div>
@@ -1859,8 +1858,8 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
             /* Only a note with words has a card to make — its own words, read
                in full, never the list's cut of them. */
             shareLabel={loaded && draft.trim() ? say("worldShareInspirationTitle") : undefined}
-            notQuiteLabel={onDrawn && wakaSays && !saving && draft.trim() === (stored?.text ?? "").trim() ? say("worldReadingNotQuite") : undefined}
-            onNotQuite={() => { if (wakaSays) onDrawn?.notQuite({ id: open.id, ...wakaSays }); }}
+            notQuiteLabel={onWaka && wakaSays && !saving && draft.trim() === (stored?.text ?? "").trim() ? say("worldReadingNotQuite") : undefined}
+            onNotQuite={() => { if (wakaSays) onWaka?.notQuite({ id: open.id, line: wakaSays }); }}
             onShare={() => setShareOf(inspirationShareTarget(locale, { text: draft.trim(), capturedMs: open.capturedMs, attachments: open.attachments }))}
             /* The original of each picture it holds, untrimmed. */
             downloadLabel={openPictures.length === 1 ? say("worldPictureDownload") : undefined}

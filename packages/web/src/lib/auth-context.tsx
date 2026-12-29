@@ -65,6 +65,7 @@ import type {
 import { normalizeSupportedLocale, writeStoredLocale } from "./locales";
 import type { SupportedLocale } from "./locales";
 import { isMobileBuild } from './platform';
+import { sessionHeldHere } from './api/transport';
 import { resetAnalyticsIdentity } from './analytics';
 import { reportSeasonZone } from './season-zone';
 import { useAgainByItself } from "./again-by-itself";
@@ -385,6 +386,9 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
   const [serverUnreachable, setServerUnreachable] = useState(false);
   /* Read once, as the page opened: whether somebody was signed in here. */
   const [knownHere] = useState(() => viewer !== null);
+  /* THE APP KEEPS NO HINT (2026-12-29): only its protected session says somebody
+     is signed in on this phone. Opened in a tunnel it took them for a stranger. */
+  const heldHere = useRef<Promise<boolean> | null>(null);
   const [unanswered, setUnanswered] = useState(false);
   /* Signed out with nobody to tell: told again by itself (`sign-out-owed`). */
   const [owed, setOwed] = useState(signOutOwed);
@@ -441,14 +445,18 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
   useEffect(() => {
     let cancelled = false;
     const initialAuthMutation = authMutationRef.current;
+    heldHere.current ??= sessionHeldHere();
+    const held = heldHere.current;
     /* NOBODY IS LEFT WATCHING THREE LIGHTS (2026-12-29). The ask itself is
        never cut off, and its answer is taken whenever it comes. */
     const quiet = window.setTimeout(() => {
-      if (cancelled || !aliveRef.current || authMutationRef.current !== initialAuthMutation) return;
-      setServerUnreachable(true);
-      if (knownHere) setUnanswered(true);
-      applyViewer(null, { countAsAuthMutation: false, keepHint: true });
-      setIsLoading(false);
+      void held.then(here => {
+        if (cancelled || !aliveRef.current || authMutationRef.current !== initialAuthMutation) return;
+        setServerUnreachable(true);
+        if (knownHere || here) setUnanswered(true);
+        applyViewer(null, { countAsAuthMutation: false, keepHint: true });
+        setIsLoading(false);
+      });
     }, ANSWER_WAIT_MS);
     (async () => {
       try {
@@ -468,8 +476,9 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
            0 means the question was never asked. Only the second sets this. */
         window.clearTimeout(quiet);
         const noAnswer = couldNotAsk(err);
+        const here = knownHere || await held;
         if (!cancelled && aliveRef.current) {
-          if (knownHere && noAnswer && authMutationRef.current === initialAuthMutation) setUnanswered(true);
+          if (here && noAnswer && authMutationRef.current === initialAuthMutation) setUnanswered(true);
           /* AN UNKNOWN ERROR IS NOT EVIDENCE THE SERVER WAS UNREACHABLE.
              This defaulted to `true` for anything that was not an `ApiError`,
              which would have put "We couldn't reach the server" in front of a

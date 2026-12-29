@@ -16,6 +16,7 @@
 import { sql } from 'drizzle-orm';
 import { check, foreignKey, index, pgTable, primaryKey, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
 
+import { groupMoments } from './schema-cohorts';
 import { groupMembers, groups } from './schema-groups';
 
 export const cohortMeetings = pgTable('cohort_meetings', {
@@ -25,7 +26,15 @@ export const cohortMeetings = pgTable('cohort_meetings', {
   firstProfileId: uuid('first_profile_id').notNull(),
   secondProfileId: uuid('second_profile_id').notNull(),
   suggestedAt: timestamp('suggested_at', { withTimezone: true }).notNull().defaultNow(),
+  /** The chance to meet this pair was chosen for (`lib/meeting-round.ts`), as a
+      reference and never as text: a moment both will be at, or the evening from
+      this time on. Both null: none was known. Served to nobody yet. */
+  chanceMomentId: uuid('chance_moment_id'),
+  chanceEveningAt: timestamp('chance_evening_at', { withTimezone: true }),
 }, (table) => ({
+  chance: check('cohort_meetings_chance_check', sql`${table.chanceMomentId} IS NULL OR ${table.chanceEveningAt} IS NULL`),
+  chanceMomentFk: foreignKey({ columns: [table.groupId, table.chanceMomentId], foreignColumns: [groupMoments.groupId, groupMoments.id],
+    name: 'cohort_meetings_chance_moment_fk' }),
   ordered: check('cohort_meetings_ordered_check', sql`${table.firstProfileId} < ${table.secondProfileId}`),
   pair: unique('cohort_meetings_pair_unique').on(table.groupId, table.firstProfileId, table.secondProfileId),
   firstFk: foreignKey({ columns: [table.groupId, table.firstProfileId], foreignColumns: [groupMembers.groupId, groupMembers.profileId],

@@ -15,8 +15,6 @@ export const TEXT_TASK_ENV = {
   judge: 'WAKA_MODEL_JUDGE', reflect: 'WAKA_MODEL_REFLECT', synthesize: 'WAKA_MODEL_SYNTHESIZE',
   review: 'WAKA_MODEL_TOP_OF_MIND_REVIEW', principles: 'WAKA_MODEL_PRINCIPLES',
   principleJudge: 'WAKA_MODEL_PRINCIPLE_JUDGE', route: 'WAKA_MODEL_ROUTE', image: 'WAKA_MODEL_IMAGE',
-  /* An opened save, drawn: its own setting, so it can go to another model alone. */
-  picture: 'WAKA_MODEL_PICTURE',
 } as const;
 export type GenerationTask = keyof typeof TEXT_TASK_ENV;
 export function configuredGenerationProvider(): GenerationProvider {
@@ -25,13 +23,6 @@ export function configuredGenerationProvider(): GenerationProvider {
   if (selected !== 'openai' && selected !== 'anthropic' && selected !== 'openrouter' && selected !== 'gemini') {
     throw new ModelConfigurationError('Unknown generation provider configuration');
   }
-  return selected;
-}
-/** `WAKA_PICTURE_PROVIDER` sends the drawing alone to another provider; unset, it goes where the rest does. */
-export function configuredPictureProvider(): GenerationProvider {
-  const selected = process.env.WAKA_PICTURE_PROVIDER?.trim();
-  if (!selected) return configuredGenerationProvider();
-  if (selected !== 'openai' && selected !== 'anthropic' && selected !== 'openrouter' && selected !== 'gemini') throw new ModelConfigurationError('Unknown picture provider configuration');
   return selected;
 }
 export function nativeGptTask(task: GenerationTask) {

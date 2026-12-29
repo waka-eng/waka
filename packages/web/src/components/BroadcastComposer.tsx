@@ -1,30 +1,14 @@
 /**
- * Shared broadcast list composer (goal `broadcast-lists`).
+ * Shared broadcast list composer (goal `broadcast-lists`, editor lifted into
+ * `BroadcastEditor.tsx` in goal `admin-console`).
  *
- * Used by BOTH `/cohort-console` (cohort organizers) and `/admin` (verified
- * WAKA admins).
- *
- * Design principles:
- * - Paste-first 60-second authoring with a live "As readers will see it" preview.
- * - Never loses work: auto-merges unapplied pasted text on Save/Publish, saves
- *   unsaved editor drafts to localStorage, adopts returned id/revision before
- *   publishing so retries never create duplicates, and recovers from 409
- *   conflicts with "Load the latest" or "Save mine over it".
- * - Pinpoint per-item validation errors (body, >2000 chars, >50 items, URL).
- * - Inline confirmation naming audience + item count before Publish, two-tap
- *   confirmation before Take down, one-tap Put back on archived lists,
- *   "Open list" reader preview link, and per-item held-back (< 5) saver counts.
+ * Used by BOTH `/cohort-console/c/:id/lists` and `/admin/c/:groupId`.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { ApiError } from "../lib/api/http";
-import type {
-  ApiAuthoredBroadcastList,
-  ApiBroadcastItemInput,
-  ApiBroadcastItemKind,
-  BroadcastAuthorApi,
-} from "../lib/api/lists";
+import type { ApiAuthoredBroadcastList, BroadcastAuthorApi } from "../lib/api/lists";
 import {
   clearBroadcastEditorDraft,
   parseBulkPaste,
@@ -32,160 +16,25 @@ import {
   writeBroadcastEditorDraft,
 } from "../lib/broadcast-lists";
 import { formatMessage, t, type SupportedLocale } from "../lib/i18n";
+import { publicWebOrigin } from "../lib/public-origins";
+import type { ProfileStorageScope } from "../lib/profile-storage";
 import { textLang } from "../lib/text-lang";
+import {
+  blankBroadcastEditor,
+  BroadcastEditor,
+  editorFromAuthoredList,
+  isBroadcastRowBlank,
+  mergeBroadcastRowsWithBulk,
+  nextDraftRowKey,
+  rekeyBroadcastEditor,
+  validateBroadcastItems,
+  type BroadcastEditorState,
+} from "./BroadcastEditor";
 import { listCopiedMessage } from "./ListReader";
 
-interface DraftItemRow {
-  key: string;
-  id?: string;
-  kind: ApiBroadcastItemKind;
-  body: string;
-  secondaryText: string;
-  attribution: string;
-  url: string;
-}
-
-interface EditorState {
-  id: string | null;
-  status: "draft" | "published";
-  revision: number;
-  title: string;
-  intro: string;
-  groupMomentId: string;
-  items: DraftItemRow[];
-}
-
 interface PersistedDraft {
-  editor: EditorState;
+  editor: BroadcastEditorState;
   bulkRaw: string;
-}
-
-const MAX_ITEMS = 50;
-const MAX_BODY_LEN = 2000;
-
-let rowSeq = 0;
-const nextRowKey = () => `row-${++rowSeq}`;
-
-function blankEditor(): EditorState {
-  return {
-    id: null,
-    status: "draft",
-    revision: 1,
-    title: "",
-    intro: "",
-    groupMomentId: "",
-    items: [],
-  };
-}
-
-function rowsFromList(list: ApiAuthoredBroadcastList): DraftItemRow[] {
-  return list.items.map((item) => ({
-    key: nextRowKey(),
-    id: item.id,
-    kind: item.kind,
-    body: item.body,
-    secondaryText: item.secondaryText ?? "",
-    attribution: item.attribution ?? "",
-    url: item.url ?? "",
-  }));
-}
-
-function editorFromList(list: ApiAuthoredBroadcastList): EditorState {
-  return {
-    id: list.id,
-    status: list.status === "published" ? "published" : "draft",
-    revision: list.revision,
-    title: list.title,
-    intro: list.intro ?? "",
-    groupMomentId: list.groupMomentId ?? "",
-    items: rowsFromList(list),
-  };
-}
-
-function isRowBlank(row: DraftItemRow): boolean {
-  return !row.body.trim() && !row.url.trim() && !row.secondaryText.trim() && !row.attribution.trim();
-}
-
-function isValidHttpUrl(raw: string): boolean {
-  try {
-    const parsed = new URL(raw);
-    return (parsed.protocol === "http:" || parsed.protocol === "https:") && parsed.hostname.includes(".");
-  } catch {
-    return false;
-  }
-}
-
-function linkHost(url: string): string {
-  try {
-    return new URL(url).host.replace(/^www\./, "");
-  } catch {
-    return url;
-  }
-}
-
-function mergeRowsWithBulk(rows: DraftItemRow[], bulkRaw: string): DraftItemRow[] {
-  const parsed = parseBulkPaste(bulkRaw);
-  if (!parsed.length) return rows;
-  const kept = rows.filter((row) => !isRowBlank(row));
-  const added: DraftItemRow[] = parsed.map((item) => ({
-    key: nextRowKey(),
-    kind: item.kind,
-    body: item.body,
-    secondaryText: "",
-    attribution: item.attribution ?? "",
-    url: item.url ?? "",
-  }));
-  return [...kept, ...added];
-}
-
-function validateAndBuildItems(
-  rows: DraftItemRow[],
-  publishAfter: boolean,
-  locale: SupportedLocale,
-): { ok: true; items: ApiBroadcastItemInput[] } | { ok: false; message: string } {
-  const active = rows.filter((row) => !isRowBlank(row));
-  if (active.length > MAX_ITEMS) {
-    return { ok: false, message: t(locale, "broadcastTooManyItems") };
-  }
-  if (publishAfter && active.length === 0) {
-    return { ok: false, message: t(locale, "broadcastNeedItems") };
-  }
-  const out: ApiBroadcastItemInput[] = [];
-  for (let i = 0; i < active.length; i++) {
-    const row = active[i]!;
-    const index = i + 1;
-    const body = row.body.trim();
-    const url = row.url.trim();
-    if (!body) {
-      return { ok: false, message: formatMessage(locale, "broadcastEmptyBody", { index }) };
-    }
-    if (body.length > MAX_BODY_LEN) {
-      return { ok: false, message: formatMessage(locale, "broadcastItemTooLong", { index }) };
-    }
-    if (row.kind === "link") {
-      if (!url || !isValidHttpUrl(url)) {
-        return { ok: false, message: formatMessage(locale, "broadcastInvalidUrl", { index }) };
-      }
-      out.push({
-        ...(row.id ? { id: row.id } : {}),
-        kind: "link",
-        body,
-        secondaryText: row.secondaryText.trim() || null,
-        attribution: row.attribution.trim() || null,
-        url,
-      });
-    } else {
-      out.push({
-        ...(row.id ? { id: row.id } : {}),
-        kind: "text",
-        body,
-        secondaryText: row.secondaryText.trim() || null,
-        attribution: row.attribution.trim() || null,
-        url: null,
-      });
-    }
-  }
-  return { ok: true, items: out };
 }
 
 function summarizeItemBody(body: string): string {
@@ -201,6 +50,7 @@ export function BroadcastComposer({
   canOpen = true,
   hideHeading = false,
   storageId,
+  draftScope = null,
   moments,
   copyTargets,
   onCopyToCohort,
@@ -213,6 +63,7 @@ export function BroadcastComposer({
   canOpen?: boolean;
   hideHeading?: boolean;
   storageId?: string;
+  draftScope?: ProfileStorageScope | null;
   moments?: Array<{ id: string; title: string }>;
   copyTargets?: Array<{ id: string; name: string }>;
   onCopyToCohort?: (targetCohortId: string, list: ApiAuthoredBroadcastList) => Promise<void>;
@@ -224,7 +75,7 @@ export function BroadcastComposer({
 
   const [lists, setLists] = useState<ApiAuthoredBroadcastList[]>([]);
   const [phase, setPhase] = useState<"loading" | "ready" | "unread">("loading");
-  const [editor, setEditor] = useState<EditorState | null>(null);
+  const [editor, setEditor] = useState<BroadcastEditorState | null>(null);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [bulkRaw, setBulkRaw] = useState("");
@@ -288,7 +139,6 @@ export function BroadcastComposer({
     return () => controller.abort();
   }, [load]);
 
-  // Persist unsaved new/edited draft to localStorage so accidental refreshes never lose words.
   useEffect(() => {
     if (!editor) return;
     if (!editor.id) {
@@ -296,19 +146,18 @@ export function BroadcastComposer({
         Boolean(editor.title.trim()) ||
         Boolean(editor.intro.trim()) ||
         Boolean(bulkRaw.trim()) ||
-        editor.items.some((row) => !isRowBlank(row));
+        editor.items.some((row) => !isBroadcastRowBlank(row));
       if (hasContent) {
-        writeBroadcastEditorDraft(draftKey, { editor, bulkRaw } satisfies PersistedDraft);
+        writeBroadcastEditorDraft(draftScope, draftKey, { editor, bulkRaw } satisfies PersistedDraft);
       } else {
-        clearBroadcastEditorDraft(draftKey);
+        clearBroadcastEditorDraft(draftScope, draftKey);
       }
     }
-  }, [draftKey, editor, bulkRaw]);
+  }, [draftScope, draftKey, editor, bulkRaw]);
 
-  const bulkPreview = useMemo(() => parseBulkPaste(bulkRaw), [bulkRaw]);
   const combinedPreview = useMemo(() => {
     if (!editor) return [];
-    return mergeRowsWithBulk(editor.items, bulkRaw).filter((row) => !isRowBlank(row));
+    return mergeBroadcastRowsWithBulk(editor.items, bulkRaw).filter((row) => !isBroadcastRowBlank(row));
   }, [editor, bulkRaw]);
 
   const openNewEditor = () => {
@@ -317,14 +166,15 @@ export function BroadcastComposer({
     setConfirmPublishEditor(false);
     setConfirmPublishCardId(null);
     setConfirmTakeDownId(null);
-    const restored = readBroadcastEditorDraft<PersistedDraft>(draftKey);
+    const restored = readBroadcastEditorDraft<PersistedDraft>(draftScope, draftKey);
     if (restored?.editor && !restored.editor.id) {
-      setEditor(restored.editor);
+      const rekeyed = rekeyBroadcastEditor(restored.editor);
+      setEditor(rekeyed);
       setBulkRaw(restored.bulkRaw ?? "");
       setBulkOpen(true);
-      setDetailsOpen(restored.editor.items.some((row) => !isRowBlank(row)));
+      setDetailsOpen(rekeyed.items.some((row) => !isBroadcastRowBlank(row)));
     } else {
-      setEditor(blankEditor());
+      setEditor(blankBroadcastEditor());
       setBulkRaw("");
       setBulkOpen(true);
       setDetailsOpen(false);
@@ -338,14 +188,14 @@ export function BroadcastComposer({
     setConfirmPublishEditor(false);
     setConfirmPublishCardId(null);
     setConfirmTakeDownId(null);
-    setEditor(editorFromList(list));
+    setEditor(editorFromAuthoredList(list));
     setBulkRaw("");
     setBulkOpen(false);
     setDetailsOpen(true);
   };
 
   const closeEditor = (clearSavedDraft: boolean) => {
-    if (clearSavedDraft) clearBroadcastEditorDraft(draftKey);
+    if (clearSavedDraft) clearBroadcastEditorDraft(draftScope, draftKey);
     setEditor(null);
     setBulkOpen(false);
     setDetailsOpen(false);
@@ -356,28 +206,26 @@ export function BroadcastComposer({
   };
 
   const applyBulk = () => {
-    if (!editor || !bulkPreview.length) return;
-    setEditor((prev) => (prev ? { ...prev, items: mergeRowsWithBulk(prev.items, bulkRaw) } : prev));
+    if (!editor || !parseBulkPaste(bulkRaw).length) return;
+    setEditor((prev) => (prev ? { ...prev, items: mergeBroadcastRowsWithBulk(prev.items, bulkRaw) } : prev));
     setBulkRaw("");
     setDetailsOpen(true);
   };
 
-  const updateItem = (key: string, patch: Partial<DraftItemRow>) => {
-    setEditor((prev) =>
-      prev ? { ...prev, items: prev.items.map((row) => (row.key === key ? { ...row, ...patch } : row)) } : prev,
-    );
-  };
-
-  const moveItem = (index: number, delta: -1 | 1) => {
-    setEditor((prev) => {
-      if (!prev) return prev;
-      const target = index + delta;
-      if (target < 0 || target >= prev.items.length) return prev;
-      const copy = [...prev.items];
-      const [moved] = copy.splice(index, 1);
-      copy.splice(target, 0, moved!);
-      return { ...prev, items: copy };
-    });
+  const toggleDetails = () => {
+    if (!editor) return;
+    if (bulkRaw.trim()) applyBulk();
+    else if (editor.items.length === 0) {
+      setEditor((prev) =>
+        prev
+          ? {
+              ...prev,
+              items: [{ key: nextDraftRowKey(), kind: "text", body: "", secondaryText: "", attribution: "", url: "" }],
+            }
+          : prev,
+      );
+    }
+    setDetailsOpen((v) => !v);
   };
 
   const saveEditor = async (publishAfter: boolean, overrideRevision?: number) => {
@@ -388,9 +236,8 @@ export function BroadcastComposer({
       setConfirmPublishEditor(false);
       return;
     }
-    /* Auto-merge any unapplied text sitting in the paste box so nothing is ever lost. */
-    const mergedRows = mergeRowsWithBulk(editor.items, bulkRaw);
-    const checked = validateAndBuildItems(mergedRows, publishAfter, locale);
+    const mergedRows = mergeBroadcastRowsWithBulk(editor.items, bulkRaw);
+    const checked = validateBroadcastItems(mergedRows, publishAfter, locale);
     if (!checked.ok) {
       setErrorText(checked.message);
       setConfirmPublishEditor(false);
@@ -422,13 +269,11 @@ export function BroadcastComposer({
           items: checked.items,
         });
       }
-      /* Immediately adopt returned id & revision so a retry after publish failure NEVER creates a duplicate. */
       activeId = saved.id;
       activeRevision = saved.revision;
-      const adopted = editorFromList(saved);
-      setEditor(adopted);
+      setEditor(editorFromAuthoredList(saved));
       setBulkRaw("");
-      clearBroadcastEditorDraft(draftKey);
+      clearBroadcastEditorDraft(draftScope, draftKey);
 
       if (publishAfter && saved.status !== "published") {
         await api.publish(saved.id, saved.revision);
@@ -461,8 +306,8 @@ export function BroadcastComposer({
       setErrorText(say("broadcastError"));
       return;
     }
-    const mergedRows = mergeRowsWithBulk(editor.items, bulkRaw);
-    const checked = validateAndBuildItems(mergedRows, true, locale);
+    const mergedRows = mergeBroadcastRowsWithBulk(editor.items, bulkRaw);
+    const checked = validateBroadcastItems(mergedRows, true, locale);
     if (!checked.ok) {
       setErrorText(checked.message);
       return;
@@ -534,7 +379,7 @@ export function BroadcastComposer({
   };
 
   const handleCopy = async (list: ApiAuthoredBroadcastList) => {
-    const shareUrl = `${window.location.origin}/lists/${list.id}`;
+    const shareUrl = `${publicWebOrigin()}/lists/${list.id}`;
     try {
       await navigator.clipboard.writeText(shareUrl);
       const note = listCopiedMessage(
@@ -587,244 +432,21 @@ export function BroadcastComposer({
 
       {editor ? (
         <div className="waka-bc-editor" data-broadcast-editor>
-          <input
-            className="field-input"
-            value={editor.title}
-            maxLength={160}
-            aria-label={say("broadcastTitle")}
-            placeholder={say("broadcastTitle")}
-            lang={textLang(editor.title)}
-            onChange={(event) => setEditor({ ...editor, title: event.target.value })}
+          <BroadcastEditor
+            locale={locale}
+            editor={editor}
+            bulkRaw={bulkRaw}
+            bulkOpen={bulkOpen}
+            detailsOpen={detailsOpen}
+            disabled={busy}
+            moments={moments}
+            pasteFieldRef={pasteFieldRef}
+            onChangeEditor={setEditor}
+            onChangeBulkRaw={setBulkRaw}
+            onToggleBulk={() => setBulkOpen((v) => !v)}
+            onToggleDetails={toggleDetails}
+            onApplyBulk={applyBulk}
           />
-          <input
-            className="field-input"
-            value={editor.intro}
-            maxLength={400}
-            aria-label={say("broadcastIntro")}
-            placeholder={say("broadcastIntro")}
-            lang={textLang(editor.intro)}
-            onChange={(event) => setEditor({ ...editor, intro: event.target.value })}
-          />
-          {moments && moments.length > 0 ? (
-            <select
-              className="field-input"
-              aria-label={say("broadcastTalk")}
-              value={editor.groupMomentId}
-              onChange={(event) => setEditor({ ...editor, groupMomentId: event.target.value })}
-            >
-              <option value="">{say("broadcastTalkNone")}</option>
-              {moments.map((moment) => (
-                <option key={moment.id} value={moment.id}>
-                  {moment.title}
-                </option>
-              ))}
-            </select>
-          ) : null}
-
-          {editor.status === "published" ? (
-            <p className="waka-cohort-saver">{say("broadcastPublishedEditHint")}</p>
-          ) : null}
-
-          {bulkOpen ? (
-            <div className="waka-bc-paste" data-bulk-paste>
-              <textarea
-                ref={pasteFieldRef}
-                className="waka-bc-textarea"
-                rows={5}
-                value={bulkRaw}
-                aria-label={say("broadcastBulkToggle")}
-                placeholder={say("broadcastBulkPlaceholder")}
-                onChange={(event) => setBulkRaw(event.target.value)}
-              />
-              {bulkPreview.length > 0 ? (
-                <div className="waka-bc-acts">
-                  <button
-                    type="button"
-                    className="waka-console-button"
-                    data-act="apply-bulk"
-                    onClick={applyBulk}
-                  >
-                    {say("broadcastBulkAdd")}
-                  </button>
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-
-          {combinedPreview.length > 0 ? (
-            <div className="waka-bc-preview" data-bulk-preview>
-              <div className="waka-bc-preview-head">
-                <span className="waka-became-what">{say("broadcastPreviewHeading")}</span>
-                <span className="waka-cohort-saver">
-                  {formatMessage(locale, "broadcastPreviewCount", { count: combinedPreview.length })}
-                </span>
-              </div>
-              <ul className="waka-bc-preview-list">
-                {combinedPreview.map((item) => (
-                  <li key={item.key} className="waka-bc-preview-row">
-                    <p className="waka-bc-preview-quote" lang={textLang(item.body)}>
-                      {item.body}
-                    </p>
-                    {item.secondaryText ? (
-                      <p className="waka-bc-preview-meta" lang={textLang(item.secondaryText)}>
-                        {item.secondaryText}
-                      </p>
-                    ) : null}
-                    {item.attribution || (item.kind === "link" && item.url) ? (
-                      <p className="waka-bc-preview-meta">
-                        {item.attribution ? item.attribution : null}
-                        {item.attribution && item.kind === "link" && item.url ? " · " : null}
-                        {item.kind === "link" && item.url ? linkHost(item.url) : null}
-                      </p>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-
-          <div className="waka-bc-acts">
-            <button
-              type="button"
-              className="waka-console-button"
-              data-act="toggle-details"
-              onClick={() => {
-                if (bulkRaw.trim()) applyBulk();
-                else if (editor.items.length === 0) {
-                  setEditor((prev) =>
-                    prev
-                      ? {
-                          ...prev,
-                          items: [{ key: nextRowKey(), kind: "text", body: "", secondaryText: "", attribution: "", url: "" }],
-                        }
-                      : prev,
-                  );
-                }
-                setDetailsOpen((v) => !v);
-              }}
-            >
-              {say("broadcastEditDetails")}
-            </button>
-            <button
-              type="button"
-              className="waka-console-button"
-              data-act="toggle-bulk"
-              onClick={() => setBulkOpen((v) => !v)}
-            >
-              {say("broadcastBulkToggle")}
-            </button>
-          </div>
-
-          {detailsOpen ? (
-            <div className="waka-bc-items" data-item-details>
-              {editor.items.map((row, idx) => (
-                <div key={row.key} className="waka-bc-item-row" data-draft-item={idx}>
-                  <div className="waka-bc-item-bar">
-                    <select
-                      className="field-input"
-                      aria-label={say("broadcastKindText")}
-                      value={row.kind}
-                      onChange={(event) =>
-                        updateItem(row.key, {
-                          kind: event.target.value as ApiBroadcastItemKind,
-                          ...(event.target.value === "text" ? { url: "" } : {}),
-                        })
-                      }
-                    >
-                      <option value="text">{say("broadcastKindText")}</option>
-                      <option value="link">{say("broadcastKindLink")}</option>
-                    </select>
-                    <button
-                      type="button"
-                      className="waka-console-button"
-                      disabled={idx === 0}
-                      onClick={() => moveItem(idx, -1)}
-                    >
-                      {say("broadcastMoveUp")}
-                    </button>
-                    <button
-                      type="button"
-                      className="waka-console-button"
-                      disabled={idx === editor.items.length - 1}
-                      onClick={() => moveItem(idx, 1)}
-                    >
-                      {say("broadcastMoveDown")}
-                    </button>
-                    <button
-                      type="button"
-                      className="waka-console-button"
-                      data-act="remove-item"
-                      onClick={() =>
-                        setEditor((prev) =>
-                          prev ? { ...prev, items: prev.items.filter((item) => item.key !== row.key) } : prev,
-                        )
-                      }
-                    >
-                      {say("broadcastRemoveItem")}
-                    </button>
-                  </div>
-                  <textarea
-                    className="waka-bc-textarea"
-                    rows={2}
-                    value={row.body}
-                    aria-label={say("broadcastItemBody")}
-                    placeholder={say("broadcastItemBody")}
-                    lang={textLang(row.body)}
-                    onChange={(event) => updateItem(row.key, { body: event.target.value })}
-                  />
-                  {row.kind === "link" ? (
-                    <input
-                      className="field-input"
-                      type="url"
-                      value={row.url}
-                      aria-label={say("broadcastItemUrl")}
-                      placeholder="https://"
-                      onChange={(event) => updateItem(row.key, { url: event.target.value })}
-                    />
-                  ) : null}
-                  <input
-                    className="field-input"
-                    value={row.secondaryText}
-                    aria-label={say("broadcastItemSecondary")}
-                    placeholder={say("broadcastItemSecondary")}
-                    lang={textLang(row.secondaryText)}
-                    onChange={(event) => updateItem(row.key, { secondaryText: event.target.value })}
-                  />
-                  <input
-                    className="field-input"
-                    value={row.attribution}
-                    maxLength={160}
-                    aria-label={say("broadcastItemAttribution")}
-                    placeholder={say("broadcastItemAttribution")}
-                    lang={textLang(row.attribution)}
-                    onChange={(event) => updateItem(row.key, { attribution: event.target.value })}
-                  />
-                </div>
-              ))}
-              <div className="waka-bc-acts">
-                <button
-                  type="button"
-                  className="waka-console-button"
-                  data-act="add-item"
-                  onClick={() =>
-                    setEditor((prev) =>
-                      prev
-                        ? {
-                            ...prev,
-                            items: [
-                              ...prev.items,
-                              { key: nextRowKey(), kind: "text", body: "", secondaryText: "", attribution: "", url: "" },
-                            ],
-                          }
-                        : prev,
-                    )
-                  }
-                >
-                  {say("broadcastAddItem")}
-                </button>
-              </div>
-            </div>
-          ) : null}
 
           {conflict ? (
             <div className="waka-bc-conflict" role="alert" data-broadcast-conflict>
@@ -836,7 +458,7 @@ export function BroadcastComposer({
                   data-act="conflict-load"
                   disabled={busy}
                   onClick={() => {
-                    setEditor(editorFromList(conflict.latest));
+                    setEditor(editorFromAuthoredList(conflict.latest));
                     setBulkRaw("");
                     setConflict(null);
                   }}
@@ -927,6 +549,16 @@ export function BroadcastComposer({
         </div>
       ) : phase === "ready" && lists.length === 0 && !editor ? (
         <p className="waka-cohort-saver">{say("broadcastEmpty")}</p>
+      ) : null}
+
+      {lists.some(
+        (list) =>
+          list.status !== "draft" &&
+          (list.counts.openers === null || list.counts.savers === null || list.items.some((item) => item.savers === null)),
+      ) ? (
+        <p className="waka-cohort-saver" data-broadcast-held-note>
+          {say("adminAnalyticsHeldBackNote")}
+        </p>
       ) : null}
 
       {lists.length > 0 ? (
