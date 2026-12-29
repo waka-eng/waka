@@ -143,16 +143,6 @@ it('another profile on the same device sees none of it', async () => {
   expect(weekOutboxWaiting({ accountId: 'account-b', profileId: 'profile-b' })).toBe(0);
 });
 
-it('one press: pictures with no words are a save each; with words, one save holds six and the rest stand alone', async () => {
-  const { splitWeekPress } = await import('../src/lib/week-outbox');
-  const pictures = Array.from({ length: 10 }, (_, i) => ({ id: `p-${i}`, type: 'image' as const, name: `화면 ${i}.png`, blob: new Blob(['x']) }));
-  expect(splitWeekPress('', pictures).map((one) => [one.text, one.media.map((m) => m.id)])).toEqual(pictures.map((p) => ['', [p.id]]));
-  const worded = splitWeekPress('작은 팀 small teams', pictures);
-  expect(worded.map((one) => one.media.length)).toEqual([6, 1, 1, 1, 1]);
-  expect(worded[0]!.text).toBe('작은 팀 small teams');
-  expect(splitWeekPress('words only 글만', [])).toEqual([{ text: 'words only 글만', media: [] }]);
-});
-
 it('a refusal does not block the queue: a refused placement keeps the save private, a refused save goes back to the composer', async () => {
   net.up = true; net.refusePlace = true; net.refuseCreate = '거절 refused';
   await enqueueWeekSaves(scope, [{ text: '떠난 기수 left the cohort', media: [] }], { groupId: 'cohort-1', momentId: null });

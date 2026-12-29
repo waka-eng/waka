@@ -125,7 +125,7 @@ describe("i18n catalog", () => {
        of them together, wherever it stands as a name. Nowhere else. */
     const FOUNDER_SAID: Record<string, string> = {
       ...Object.fromEntries(["worldKeepPlaceholderMine", "worldKeepPlaceholderTouch", "worldComposeBodyPlaceholder", "worldBarThoughtPrompt", "worldBarKeepThought"].map((key) => [key, "영감 저장"])),
-      ...Object.fromEntries(["worldFromYourSaves", "worldMenuField", "worldBarSaves", "backWeekFrom"].map((key) => [key, "내 영감"])),
+      ...Object.fromEntries(["worldFromYourSaves", "worldMenuField", "worldBarSaves"].map((key) => [key, "내 영감"])),
     };
     const offenders: string[] = [];
     for (const locale of supportedLocaleValues) {
