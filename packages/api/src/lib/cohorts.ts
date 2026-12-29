@@ -28,6 +28,7 @@ import {
   groupMoments,
   groups,
   talkRecordings,
+  cohortGroupings,
   inspirations,
   notes,
   type GroupMemberRole,
@@ -183,7 +184,9 @@ export async function readCohortRoster(db: Db, groupId: string) {
   };
 }
 
-export interface MomentInput { id?: string; title: string; speaker?: string | null; startsAt: string; endsAt: string }
+/** `groupingId`: whose moment it is, when it is one tour's, one bus's or one
+    team's. Left out, what the moment had stays; null makes it everybody's. */
+export interface MomentInput { id?: string; title: string; speaker?: string | null; startsAt: string; endsAt: string; groupingId?: string | null }
 
 /**
  * The schedule. `forProfile`: and, for them alone, a talk that was taken off
@@ -193,10 +196,10 @@ export interface MomentInput { id?: string; title: string; speaker?: string | nu
  */
 export async function listMoments(db: Db, groupId: string, forProfile?: string) {
   const standing = isNull(groupMoments.removedAt);
-  const rows = await db.select({ removedAt: groupMoments.removedAt, id: groupMoments.id, title: groupMoments.title, speaker: groupMoments.speaker, startsAt: groupMoments.startsAt, endsAt: groupMoments.endsAt, recording: sql<boolean>`${groupMoments.transcriptStatus} = 'done'` })
+  const rows = await db.select({ removedAt: groupMoments.removedAt, id: groupMoments.id, title: groupMoments.title, speaker: groupMoments.speaker, startsAt: groupMoments.startsAt, endsAt: groupMoments.endsAt, groupingId: groupMoments.groupingId, recording: sql<boolean>`${groupMoments.transcriptStatus} = 'done'` })
     .from(groupMoments).where(and(eq(groupMoments.groupId, groupId), !forProfile ? standing : or(standing, exists(db.select({ id: notes.id }).from(notes)
       .where(and(eq(notes.groupMomentId, groupMoments.id), eq(notes.profileId, forProfile), ne(notes.text, ''))))))).orderBy(asc(groupMoments.startsAt), asc(groupMoments.id));
-  return rows.map(({ removedAt, ...row }) => ({ ...row, ...(removedAt ? { removed: true as const } : {}), startsAt: row.startsAt.toISOString(), endsAt: row.endsAt.toISOString() }));
+  return rows.map(({ removedAt, groupingId, ...row }) => ({ ...row, ...(groupingId ? { groupingId } : {}), ...(removedAt ? { removed: true as const } : {}), startsAt: row.startsAt.toISOString(), endsAt: row.endsAt.toISOString() }));
 }
 
 /**
@@ -210,7 +213,7 @@ export async function listMoments(db: Db, groupId: string, forProfile?: string) 
  * nobody made anything public in. So the talk leaves the schedule and its row
  * stays, always, whether or not anybody wrote: nothing here asks.
  */
-export async function replaceMoments(db: Db, groupId: string, asked: MomentInput[]): Promise<{ ok: true } | { ok: false; reason: 'unknown_moment' | 'moment_has_saves'; ids: string[] }> {
+export async function replaceMoments(db: Db, groupId: string, asked: MomentInput[]): Promise<{ ok: true } | { ok: false; reason: 'unknown_moment' | 'moment_has_saves' | 'unknown_grouping'; ids: string[] }> {
   return db.transaction(async (tx) => {
     const every = await tx.select({ id: groupMoments.id, removedAt: groupMoments.removedAt }).from(groupMoments).where(eq(groupMoments.groupId, groupId)).for('update');
     const existing = every.filter((row) => !row.removedAt), off = new Set(every.filter((row) => row.removedAt).map((row) => row.id));
@@ -219,6 +222,11 @@ export async function replaceMoments(db: Db, groupId: string, asked: MomentInput
     const known = new Set(existing.map((row) => row.id));
     const unknown = moments.filter((m) => m.id && !known.has(m.id)).map((m) => m.id!);
     if (unknown.length) return { ok: false as const, reason: 'unknown_moment' as const, ids: unknown };
+    const named = [...new Set(moments.flatMap((m) => m.groupingId ?? []))];
+    const standing = new Set(named.length ? (await tx.select({ id: cohortGroupings.id }).from(cohortGroupings)
+      .where(and(eq(cohortGroupings.groupId, groupId), inArray(cohortGroupings.id, named))).for('share')).map((row) => row.id) : []);
+    const nowhere = named.filter((id) => !standing.has(id));
+    if (nowhere.length) return { ok: false as const, reason: 'unknown_grouping' as const, ids: nowhere };
     const kept = new Set(moments.filter((m) => m.id).map((m) => m.id!));
     const dropped = [...known].filter((id) => !kept.has(id));
     if (dropped.length) {
@@ -233,7 +241,7 @@ export async function replaceMoments(db: Db, groupId: string, asked: MomentInput
         .where(and(eq(groupMoments.groupId, groupId), inArray(groupMoments.id, dropped)));
     }
     for (const m of moments) {
-      const values = { title: m.title, speaker: m.speaker ?? null, startsAt: new Date(m.startsAt), endsAt: new Date(m.endsAt), updatedAt: new Date() };
+      const values = { title: m.title, speaker: m.speaker ?? null, startsAt: new Date(m.startsAt), endsAt: new Date(m.endsAt), updatedAt: new Date(), ...(m.groupingId === undefined ? {} : { groupingId: m.groupingId }) };
       if (m.id) await tx.update(groupMoments).set(values).where(and(eq(groupMoments.groupId, groupId), eq(groupMoments.id, m.id)));
       else await tx.insert(groupMoments).values({ groupId, ...values });
     }
@@ -336,8 +344,10 @@ export interface AdminCohortSummary {
   joinCode: string;
   /** Number of non-owner members in this cohort. Never names or ids anyone. */
   people: number;
-  /** Whether the calling admin holds a seat in this cohort (decides if Open list works). */
+  /** Whether the calling admin holds any seat in this cohort (decides if Open list works). */
   seated: boolean;
+  /** Whether the calling admin holds the `owner` seat in this cohort (decides if Manage program works). */
+  runs: boolean;
   talks: Array<{ id: string; title: string; speaker: string | null; startsAt: string; endsAt: string }>;
 }
 
@@ -369,8 +379,12 @@ async function hydrateAdminCohorts(
 
   const peopleByCohort = new Map<string, number>();
   const seatedCohorts = new Set<string>();
+  const ownedCohorts = new Set<string>();
   for (const m of members) {
-    if (m.profileId === adminProfileId) seatedCohorts.add(m.groupId);
+    if (m.profileId === adminProfileId) {
+      seatedCohorts.add(m.groupId);
+      if (m.role === 'owner') ownedCohorts.add(m.groupId);
+    }
     if (m.role !== 'owner') {
       peopleByCohort.set(m.groupId, (peopleByCohort.get(m.groupId) ?? 0) + 1);
     }
@@ -396,6 +410,7 @@ async function hydrateAdminCohorts(
     joinCode: row.joinCode,
     people: peopleByCohort.get(row.id) ?? 0,
     seated: seatedCohorts.has(row.id),
+    runs: ownedCohorts.has(row.id),
     talks: talksByCohort.get(row.id) ?? [],
   }));
 }

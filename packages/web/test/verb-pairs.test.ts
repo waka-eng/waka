@@ -329,6 +329,7 @@ const REGISTER: Record<string, string> = {
   markListOpened: "RULED: records that this reader opened a shared list so its unread light turns off; opening is a read receipt with no unread toggle",
   dismissBroadcastItem: "RULED: passing moves a broadcasted inspiration into Archived, where Save promotes it into Saved",
   createAdminCohortList: "archiveAdminCohortList",
+  broadcastToAdminCohorts: "archiveAdminCohortList",
   updateAdminCohortList: "RULED: an edit is its own inverse",
   publishAdminCohortList: "archiveAdminCohortList",
   archiveAdminCohortList: "publishAdminCohortList",

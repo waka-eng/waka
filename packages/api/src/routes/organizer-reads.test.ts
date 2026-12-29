@@ -44,6 +44,8 @@ const ORGANIZER_ROUTES: Record<string, Kind> = {
   'POST /:groupId/moments/:momentId/recording/arrived': 'writes',
   'POST /:groupId/moments/:momentId/recording/transcript': 'writes',
   'DELETE /:groupId/moments/:momentId/recording': 'writes',
+  'PUT /:groupId/groupings': 'writes',
+  'GET /:groupId/grouping-totals': 'counts',
   'GET /:groupId/roster': 'named',
   'GET /:groupId/lists': 'counts',
   'POST /:groupId/lists': 'writes',

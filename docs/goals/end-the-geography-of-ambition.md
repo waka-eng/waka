@@ -23,7 +23,9 @@ And people who were not on the trip started because they SAW somebody start.
 ## Rules
 
 1. **It begins with what already moved them.** Nothing is shown because it is popular,
-   new, or good for them. If nothing they saved leads to it, it is not shown.
+   new, or good for them. If nothing they saved leads to it, it is not shown. One
+   exception: a friend may hand somebody a moment and say why, because the friend
+   knows them, and a person who has saved nothing has no other way in.
 2. **Leave the wanting to them.** WAKA shows and asks. It never says what to want,
    ranks lives, or hides that it chose.
 3. **Never one city for everybody.** If most people are shown the same few things,
@@ -61,3 +63,16 @@ Never as measures: time in the app, days in a row, number of saves.
 ## Log
 
 - 2026-12-29: written.
+- 2026-12-29: eight directions weighed. First: **one moment handed to one friend who
+  was not there** (seventeen ways drawn), which grows into a chain when the friend,
+  having done something, hands it on. The giver hears a yes and never a no. Being built
+  behind `WAKA_PASS_IT_ON`, off. January alone cannot prove the claim, since those
+  students flew: the friend at home is the test, by hand, in
+  `../operations/january-10.md`.
+- 2026-12-29: **a table of four** (eleven ways drawn): each lays down one moment, and
+  other words in it light up beside each person's. Not built until a trial by hand in
+  the week of January 23 shows the lines are true of those four and nobody else.
+- 2026-12-29: **the card**: a code held up by WAKA; both say yes; one question for these
+  two. Its questions are being written first.
+- 2026-12-29, decided (the founder: "go ahead with ur rec for all"): a speaker's words
+  leave the program only where that speaker agreed beforehand.
