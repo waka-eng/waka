@@ -8328,7 +8328,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 .waka-over--note .waka-became { max-width: var(--bar-width); }
 .waka-note-read .waka-note-read-text { font-size: var(--t-body); line-height: 1.5; text-wrap: pretty; }
 .waka-note-read .waka-note-read-act {
-  flex: none; min-height: var(--sp-44); padding: 0 var(--sp-4); border: 0; background: none;
+  flex: none; min-height: var(--sp-44); padding: 0 var(--sp-4); border: 0; background: none; margin-inline-start: calc(-1 * var(--sp-4));
   color: var(--muted); font-size: var(--t-ui); cursor: pointer;
 }
 .waka-note-read .waka-note-read-act:is(:hover, :focus-visible) { color: var(--ink); }
