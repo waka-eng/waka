@@ -1378,5 +1378,16 @@
   "passwordFirstToApp": "Back to the WAKA app",
   "loginByPassword": "Sign in with the email and password you already use.",
   "weekTalkOff": "This talk is no longer on the schedule.",
-  "worldShareMore": "There’s more you shared. I’ll ask about it next."
+  "worldShareMore": "There’s more you shared. I’ll ask about it next.",
+  "backEveningAsk": "If you had one evening at home for this, how about this one?",
+  "backEveningThis": "This one",
+  "backEveningOther": "Show me another",
+  "backEveningNone": "No thanks",
+  "backEveningPicked": "Good. I’ll remember this one.",
+  "backEveningChange": "Choose again",
+  "backQuietAsk": "Who would you tell this to first?",
+  "backSend": "Send it to one person",
+  "backNotNow": "Not now",
+  "backSent": "Now you’re not the only one who knows.",
+  "backCopied": "Copied. Paste it to whoever comes to mind."
 }

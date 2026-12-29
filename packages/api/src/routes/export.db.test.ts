@@ -329,6 +329,7 @@ describe("the export: everything visible, and only yours", () => {
     await t.sql`INSERT INTO mcp_reads (profile_id, key_kind, key_id, tool, detail) VALUES (${who.profileId}, 'keeper', gen_random_uuid(), 'recall', ${`${words} looked for`})`;
     await t.sql`INSERT INTO week_readings (group_id, profile_id, body, inspiration_ids, saves_read) VALUES (${ground.cohort}, ${who.profileId}, ${`${words} week`}, ${[id]}, 2)`;
     await t.sql`INSERT INTO tonight_lines (group_id, profile_id, evening, body, inspiration_ids, trace) VALUES (${ground.cohort}, ${who.profileId}, '2027-01-20', ${`${words} evening`}, ${[id]}, '{}')`;
+    await t.sql`INSERT INTO brought_back (group_id, profile_id, inspiration_id, kind, answer, answered_at) VALUES (${ground.cohort}, ${who.profileId}, ${id}, 'stayed', 'gone_quiet', now())`;
     await t.sql`INSERT INTO cohort_meeting_answers (meeting_id, group_id, profile_id, answer) VALUES (${ground.meeting}, ${ground.cohort}, ${who.profileId}, ${ground.side === "a" ? "keep_talking" : "not_now"})`;
     await t.sql`INSERT INTO pod_opt_ins (group_id, profile_id, city) VALUES (${ground.cohort}, ${who.profileId}, ${`${words} city`})`;
     const [pod] = await t.sql`INSERT INTO groups (name, kind, join_code, parent_group_id) VALUES (${`a line about ${other.session.profile.name}`}, 'pod', ${`pod-${id}`}, ${ground.cohort}) RETURNING id`;
@@ -358,7 +359,7 @@ describe("the export: everything visible, and only yours", () => {
     for (const [who, other, own, theirs] of [[a, b, "applewood", "thistledown"], [b, a, "thistledown", "applewood"]] as const) {
       const text = await (await appFor(who).request("/api/export")).text();
       const { export: file } = JSON.parse(text) as { export: Record<string, Array<Record<string, unknown>>> };
-      for (const name of ["saveReactions", "saveMoments", "saveTwins", "hunches", "chatOpenings", "mcpReads", "weekReadings", "tonightLines", "cohortMeetings", "cohortMeetingAnswers", "podOptIns", "podMeetings",
+      for (const name of ["saveReactions", "saveMoments", "saveTwins", "hunches", "chatOpenings", "mcpReads", "weekReadings", "tonightLines", "broughtBack", "cohortMeetings", "cohortMeetingAnswers", "podOptIns", "podMeetings",
         "introductionConsents", "introductions", "introductionMessages", "groupTopOfMindProposals", "groupTopOfMindAnswers"]) expect(file[name], name).toHaveLength(1);
       expect(file.groupMemberships!.map((row) => [row.kind, row.name]).sort()).toEqual([["cohort", "Winter week"], ["pod", null]]);
       expect(file.saveReactions![0]).toMatchObject({ line: `${own} line`, question: `${own} asked`, options: [own, `${own} too`] });
