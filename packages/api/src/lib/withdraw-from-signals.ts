@@ -4,7 +4,7 @@
  * it was judged to speak of something WAKA leaves alone (`tender.ts`). The
  * patterns that rested on it lose that witness, what rested on those is
  * reconciled, and the reading is asked for again. The words stored as finished
- * lines go by trigger on the same row (migrations 0096 to 0155).
+ * lines go by trigger on the same row (migrations 0096 to 0157).
  *
  * The caller holds the profile's derivation lock and this save's row.
  */

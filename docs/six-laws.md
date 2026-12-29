@@ -5123,9 +5123,10 @@ middle is plainly busier, as with a face low in the photo.
 not said by the founder. *Law 12's other side: a thought to argue with is WAKA at its best, and over somebody's
 death it is WAKA at its worst.* **The class: a list of words stood where understanding was needed.** The calls
 that already read an inspiration now say whether it speaks of a death, an illness, harm, or a wound still open;
-yes, and WAKA is quiet and never brings it up. A game takes only what was judged clear. Two inspirations that
+yes, and WAKA is quiet and never brings it up. A game lays its own cards and takes only what was judged clear; a picture is pressed by them, and only a yes is left out. A reply does not bring one into a talk of something else. Two inspirations that
 share only a person are no pair. Home is not quieter for anything else. Held by `tender.db`,
-`tender-everywhere.db` and `tender-words`. **Look next** at a reply in a chat, which still finds by meaning.
+`tender-everywhere.db`, `tender-in-reading.db` and `tender-words`. **Look next** at what no reading ever picks:
+saved before this and never read again, it stays not judged.
 
 ### 2026-12-29, "이 메모, 지금도 중요해요?" asked it of a death too (found by a reviewer)
 

@@ -78,7 +78,7 @@ import {conversationUsesSavedSources} from '../lib/conversation-corrections.js';
 import { renderPersonAnswers } from '../lib/person-answers.js';
 import {fence} from '../lib/prompt-fence.js';
 import {LEAD_MAX_SAVES,LINE_BAR_RULES,lineBarIssue} from '../lib/line-bar.js';
-import {TENDER_QUESTION,leavingTender,tenderMark} from '../lib/tender-words.js';
+import {TENDER_NUMBERS,TENDER_QUESTION,leavingTender,tenderMark} from '../lib/tender-words.js';
 import {KOREAN_BANNED_WORDS,READING_LEAD_MAX_KOREAN_CHARS,READING_LEAD_MAX_WORDS,breaksKoreanStyle,usesDash,usesStockPhrase} from '../lib/top-of-mind-quality.js';
 import {MAX_INSPIRATION_ATTACHMENTS} from '../lib/inspiration-attachment-input.js';
 import {FIRST_PRINCIPLE_DIRECT_QUOTE_MIN,FIRST_PRINCIPLE_EXCERPT_LIMITS,PRINCIPLE_COMPARISON_LIMITS,PRINCIPLE_DISTILL_CONTEXT_MAX,PRINCIPLE_GROUNDING_LIMITS,PRINCIPLE_INPUT_LIMITS,PRINCIPLE_SAVE_LIMITS,renderPrincipleDistillContext,renderPrincipleGroundingContext} from '../lib/principle-input.js';
@@ -1239,7 +1239,8 @@ function buildTopOfMindSynthesisPrompt(input: TopOfMindSynthesisInput): string {
   const groups = input.group ? [] : (input.distantGroups ?? []);
   const material = new Map((input.saves ?? []).map(save => [save.id, save]));
   const inGroup = new Set(groups.flatMap(group => group.saveIds));
-  const renderSave = (save: NonNullable<TopOfMindSynthesisInput['saves']>[number]) => `save ${save.id} (signals: ${save.signalIds.join(', ')})\n${save.material}`;
+  const check = new Map((input.toJudge ?? []).map((id, index) => [id, index + 1]));
+  const renderSave = (save: NonNullable<TopOfMindSynthesisInput['saves']>[number]) => `save ${save.id} (signals: ${save.signalIds.join(', ')})${check.has(save.id) ? ` check ${check.get(save.id)}` : ''}\n${save.material}`;
   const loose = (input.saves ?? []).filter(save => !inGroup.has(save.id));
   if (loose.length) {
     sections.push(fence(groups.length ? "other saves, newest first" : "saves, newest first", loose.map(renderSave).join("\n\n")));
@@ -1258,6 +1259,8 @@ function buildTopOfMindSynthesisPrompt(input: TopOfMindSynthesisInput): string {
         }).join("\n\n")).join("\n\n")),
     );
   }
+
+  if (check.size) sections.push(TENDER_NUMBERS);
 
   if (input.lockedEntries.length > 0) {
     sections.push(
@@ -1437,6 +1440,10 @@ export function buildTopOfMindSynthesisRequest(
     schema.properties = { ...leadChoiceProperties, ...schema.properties };
     if (!input.maintain) schema.required = ['leadSaveIds', 'leadNext', ...(schema.required ?? [])];
   }
+  if (input.toJudge?.length) {
+    schema.properties = { leaveAlone: { type: 'ARRAY', maxItems: input.toJudge.length, items: { type: 'INTEGER' }, description: 'Check numbers of the saves to leave alone' }, ...schema.properties };
+    schema.required = ['leaveAlone', ...(schema.required ?? [])];
+  }
   if (!input.group && !input.lockedEntries.length && input.signals.length > 0 &&
       input.signals.every(signal => signal.inspirationIds?.length === 1)) {
     // With single-original signals, one citation can never support a new
@@ -1478,6 +1485,7 @@ export function buildTopOfMindSynthesisRequest(
 const synthesisEnvelopeSchema = z.object({
   noChange: z.boolean().nullish().transform(value => value ?? undefined),
   leadSaveIds: z.array(z.string()).nullish().catch(undefined).transform(value => value ? [...new Set(value.map(id => id.trim()).filter(Boolean))].slice(0, LEAD_MAX_SAVES) : undefined),
+  leaveAlone: z.array(z.number()).nullish().catch(undefined).transform(value => value ?? undefined),
   entries: z.array(z.unknown()),
 });
 
@@ -1527,7 +1535,7 @@ export function parseTopOfMindSynthesis(payload: unknown): TopOfMindSynthesisRes
     throw new Error('Top of mind synthesis returned only invalid entries');
   }
   const rejectedEntries = envelope.data.entries.length - entries.length;
-  return { entries, noChange: parsed.data.noChange, ...(envelope.data.leadSaveIds ? { leadSaveIds: envelope.data.leadSaveIds } : {}), ...(rejectedEntries > 0 ? { rejectedEntries } : {}) };
+  return { entries, noChange: parsed.data.noChange, ...(envelope.data.leadSaveIds ? { leadSaveIds: envelope.data.leadSaveIds } : {}), ...(envelope.data.leaveAlone ? { leaveAlone: envelope.data.leaveAlone } : {}), ...(rejectedEntries > 0 ? { rejectedEntries } : {}) };
 }
 
 export async function synthesizeTopOfMind(

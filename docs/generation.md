@@ -2361,21 +2361,33 @@ out. Their export says in plain words that WAKA does not bring it up by itself. 
 
 **Where WAKA lifts something by itself** a yes is not used: a reading and its pairs, the early
 thought, the week, the evening, principles, what a chat opens with or is offered, a question
-brought back, whether one still matters, a cohort's suggestions, somebody else's view of a line. Not
+brought back, a cohort's suggestions, somebody else's view of a line. Not
 judged is used there as before, under one rule every writer and reviewer has in the same words
-(`TENDER_RULE`): do not write about it at all. **A game or a picture for others needs a no**: find
-the pair and the picture take only what was judged clear in the words it has now (`clearOfTender`).
+(`TENDER_RULE`): do not write about it at all. **A game needs a no**: find
+the pair lays its cards by itself, so it takes only what was judged clear in the words it has now
+(`clearOfTender`). **A picture for others does not**: they press the row themselves, so what nobody
+has judged is offered by the lists (`fit-to-show.ts`) and only a yes is left out.
 
 **Where they go by choice nothing changes:** its own page, 비슷한 메모, search, a chat on it. That
-chat begins with their words and WAKA waits: no opener is asked for. What a reply finds by the
-words they just wrote is theirs to have asked for; what WAKA would add by itself is not offered.
+chat begins with their words and WAKA waits: no opener is asked for. A reply does not
+bring one into a talk of something else: "아빠한테 맞았다" stays out while they ask what to give
+아빠 for his birthday. It comes when what they wrote is about that very thing: a word in both that
+says more than who, or one of these things said outright about the same person
+(`sharesMoreThanWho`). By meaning alone it never comes. What nobody has judged goes by the lists.
 
 **When a yes comes late**, every stored thought, starter, pair and line that rests on it goes in the
 same statement (migration `tender_is_known`). A line of the reading is hidden at once and the
 reading is asked for again (`withdraw-from-signals.ts`). A run already writing finds its material
 changed and does not publish.
 
-**What was saved before is null.** Nothing is backfilled.
+**What was saved before is null**, and nothing is backfilled. The reading reads up to 24 of a
+person's inspirations anyway, so its first draft also gives the numbers of the ones nobody has
+judged that are to be left alone (`toJudge`, `lib/tender-in-reading.ts`): no call is made for it, and
+with none to judge the call is word for word what it was. Only one shown in full is asked about. A
+line that rests on one it named is not published, and the answer is kept after the reading is
+written: kept first, a yes would throw away the reading that was paid for. Words changed since:
+not kept. No answer, or a number that was never shown: nothing is judged. What no reading ever
+picks stays null.
 
 ## Deletion, restoration and erasure
 

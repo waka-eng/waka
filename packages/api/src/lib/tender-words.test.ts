@@ -8,10 +8,10 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import { ALL_LINES, LEFT_ALONE, ONLY_NAMES, OUTRIGHT } from '../../test/fixtures/tender-lines.js';
-import { buildSaveReactionRequest, buildSignalExtractionRequest, buildTopOfMindJudgeRequest, buildTopOfMindReviewRequest, parseSaveReaction, parseSignalCandidates } from '../queue/gemini.js';
+import { buildSaveReactionRequest, buildSignalExtractionRequest, buildTopOfMindJudgeRequest, buildTopOfMindReviewRequest, buildTopOfMindSynthesisRequest, parseSaveReaction, parseSignalCandidates, parseTopOfMindSynthesis } from '../queue/gemini.js';
 import { buildAskedAnswerRequest } from './asked-before-request.js';
 import { LINE_BAR_RULES } from './line-bar.js';
-import { saysTender, TENDER_QUESTION, TENDER_RULE } from './tender-words.js';
+import { saysTender, TENDER_NUMBERS, TENDER_QUESTION, TENDER_RULE } from './tender-words.js';
 
 const SOURCE = readFileSync(fileURLToPath(new URL('../queue/gemini.ts', import.meta.url)), 'utf8');
 const body = (name: string) => { const at = SOURCE.indexOf(`export function ${name}(`); expect(at, name).toBeGreaterThan(0); return SOURCE.slice(at, at + 1 + SOURCE.slice(at + 1).search(/^export /mu)); };
@@ -42,6 +42,23 @@ describe('what is sent', () => {
       expect(request.generationConfig.responseSchema!.required![0]).toBe('tender');
       expect(Object.keys(request.generationConfig.responseSchema!.properties!)[0]).toBe('tender');
     }
+  });
+
+  it('asks a reading by number about the ones nobody has judged, and is word for word the same call when there are none', () => {
+    const save = (id: string) => ({ id, savedAt: new Date(0), signalIds: ['s'], material: `about ${id}` });
+    const reading = { profileId: 'p', preferredLocale: 'en-US' as const, signals: [], lockedEntries: [], currentEntries: [], recentFeedback: [], provisional: false, saves: [save('one'), save('two'), save('three')] };
+    const said = (request: ReturnType<typeof buildTopOfMindSynthesisRequest>) => request.contents[0]!.parts.map(part => 'text' in part ? part.text : '').join('');
+    const plain = buildTopOfMindSynthesisRequest(reading), asks = buildTopOfMindSynthesisRequest({ ...reading, toJudge: ['one', 'three'] });
+    expect(buildTopOfMindSynthesisRequest({ ...reading, toJudge: [] })).toEqual(plain);
+    expect(said(plain)).not.toMatch(/ check |leaveAlone/u);
+    expect(said(asks)).toContain('save one (signals: s) check 1'); expect(said(asks)).toContain('save three (signals: s) check 2');
+    expect(said(asks)).toContain('save two (signals: s)\n');
+    expect(said(asks).split(TENDER_NUMBERS)).toHaveLength(2);
+    expect(asks.generationConfig.responseSchema!.required![0]).toBe('leaveAlone');
+    console.info('[tender] a reading with 2 to judge is longer by', said(asks).length - said(plain).length, 'characters');
+    const entry = { type: 'pattern', body: 'A line.', citedSignalIds: ['s'] };
+    expect(parseTopOfMindSynthesis({ leaveAlone: [2], entries: [entry] }).leaveAlone).toEqual([2]);
+    for (const none of [undefined, null, 'two', ['2']]) expect(parseTopOfMindSynthesis({ leaveAlone: none, entries: [entry] })).not.toHaveProperty('leaveAlone');
   });
 
   it('tells every writer the one rule, once', () => {

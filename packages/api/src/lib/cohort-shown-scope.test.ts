@@ -53,12 +53,12 @@ const WHOLE_MATERIAL: Record<string, string> = {
   'lib/save-reactions.ts': 'the line after their own save',
   'lib/save-twins.ts': 'two saves of their own, said to nobody',
   'lib/signal-derivation.ts': 'whether WAKA leaves their own save alone, said to nobody',
+  'lib/tender-in-reading.ts': 'the same, for what was saved before',
   'lib/tender.ts': 'the same, and the saves WAKA may bring up, for the files here',
   'lib/tonight-line.ts': 'their own evening',
   'lib/top-of-mind-quality.ts': 'the check of their own reading',
   'lib/top-of-mind-synthesis.ts': 'their own reading',
   'lib/week-reading.ts': 'their own week',
-  'routes/inspiration-relevance.ts': 'which of their own saves they are asked about',
   'queue/gemini.ts': 'renders what the files above hand it',
 };
 
