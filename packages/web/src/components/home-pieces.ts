@@ -11,6 +11,7 @@ export const InspirationComposer = latePiece(() => import('./InspirationComposer
 export const ConversationPanel = latePiece(() => import('./ConversationPanel').then(m => m.ConversationPanel), { name: 'the chat', leave: p => p.onClose, place: 'inside' });
 export const SavesOverlay = latePiece(() => import('./SavesOverlay').then(m => m.SavesOverlay), { name: 'the list', leave: p => p.onBack });
 export const LinePage = latePiece(() => import('./LinePage').then(m => m.LinePage), { name: 'the line', leave: p => p.onBack });
+export const SomebodyThere = latePiece(() => import('./SomebodyThere').then(m => m.SomebodyThere), { name: 'where somebody answers', leave: p => p.onBack });
 export const PastThoughts = latePiece(() => import('./PastThoughts').then(m => m.PastThoughts), { name: 'what was on their mind', leave: p => p.onBack });
 /** Home keeps Principles standing until its creature has walked home. With no page there is no walk, so it is over. */
 export const PrinciplesOverlay = latePiece(() => import('./PrinciplesOverlay').then(m => m.PrinciplesOverlay), { name: 'principles', leave: p => p.onClose,
@@ -23,7 +24,7 @@ export const PairShare = latePiece(() => import('./PairShare').then(m => m.PairS
 export const PrincipleShare = latePiece(() => import('./PrincipleShare').then(m => m.PrincipleShare), { name: 'the principle card', leave: p => p.onClose });
 
 /** In the order they are asked for: what is pressed most, first. */
-const PIECES = [InspirationComposer, ConversationPanel, SavesOverlay, LinePage, PrinciplesOverlay, SettingsPanel, ConversationsOverlay, InspirationAttachments, ShareSheet, PairShare, PrincipleShare, PastThoughts];
+const PIECES = [SomebodyThere, InspirationComposer, ConversationPanel, SavesOverlay, LinePage, PrinciplesOverlay, SettingsPanel, ConversationsOverlay, InspirationAttachments, ShareSheet, PairShare, PrincipleShare, PastThoughts];
 
 /** Bring every one, quietly. A failure is nobody's news until a page is pressed, except that a phone
     whose network was gone asks again when it is back. Resolves when all have settled. */

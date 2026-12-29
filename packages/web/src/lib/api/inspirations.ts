@@ -1,3 +1,4 @@
+import { markStill } from "../still-days";
 import { measureJourney } from '../journey-performance';
 /**
  * Client for `/api/inspirations` — mirrors `packages/api/src/routes/inspirations.ts`.
@@ -367,14 +368,15 @@ export type SaveLink = { save: CloseSave; why: string | null; keptPromise?: true
     `own.words` is the new save as the server shows it: the string
     `link.save.ownLit` and each candidate's `ownLit` index. */
 export type SaveReaction = { phase: "pending"; /** Not within the time anyone waits: it is said another time they are home (2026-12-29). */ later?: true; /** One of their first few: it is being looked at with the ones before (2026-12-29). Never which. */ comparing?: true; candidates?: CloseSave[]; link?: SaveLink | null; own?: OwnShown }
-  | { phase: "none"; outcome?: SaveMomentOutcome | null; link?: SaveLink | null; own?: OwnShown }
+  | { phase: "none"; /** Words of not wanting to live, said plainly: the way to somebody who answers, and nothing else. `now`: something was just done. */ help?: "any" | "now"; /** Home asks for nothing for a while (`lib/still-days`). */ still?: true; outcome?: SaveMomentOutcome | null; link?: SaveLink | null; own?: OwnShown }
   | { phase: "ready"; outcome?: SaveMomentOutcome | null; link?: SaveLink | null; /** WAKA's own thought about this save, when no earlier save carries a line (2026-12-28). */ thought?: string; /** What they might ask next after WAKA's own line, written with it. */ asks?: string[]; ask?: SaveReactionAsk | null; own?: OwnShown;
       /** The sentence they put right: `thought` or the link's `why` is then their own words. */ old?: string };
 /** ONE QUESTION, OR NONE (founder, 2026-12-06): asked only when the readings
     of a save genuinely diverge, answered with one press. Null: nothing open. */
 export type SaveReactionAsk = { question: string; options: string[] };
 export async function fetchSaveReaction(id: string, options: ProfileScoped = {}, signal?: AbortSignal): Promise<SaveReaction> {
-  return getJson<SaveReaction>(apiPath(`/inspirations/${encodeURIComponent(id)}/reaction${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), "Failed to read the reaction", signal);
+  return getJson<SaveReaction>(apiPath(`/inspirations/${encodeURIComponent(id)}/reaction${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), "Failed to read the reaction", signal)
+    .then(answer => { if (answer.phase === "none" && answer.still && options.profile) markStill(options.profile); return answer; });
 }
 
 /** The person's own earlier saves this one is close to: what its line cited,

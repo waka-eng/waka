@@ -14,7 +14,8 @@
  * the five stand in is in the pictures.
  */
 import { act } from 'react';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
+import { forgetStill, markStill } from '../src/lib/still-days';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, VIEWER_ID, type MountedWorld } from './helpers/render-home';
 
@@ -86,6 +87,18 @@ it('🔥: the row is one small thing to do, and only a press of it begins a chat
   expect(row().textContent).toBe('Pick one thing for today'); expect(STATE.opener, 'a chat began at the emoji').toBeNull();
   await press(row()); await settle(2);
   expect(STATE.opener).toMatchObject({ say: 'Help me pick one small thing I can do today with this thought.', selection: { source: { kind: 'top_of_mind_entry', id: 'entry' } } });
+});
+it('🔥 pressed, and then they wrote of not going on: the thought stands with nothing under it, and nothing to press', async () => {
+  onTestFinished(forgetStill);
+  world = await mountWorld(FACTS); await settle(); await feel('try'); expect(row().textContent).toBe('Pick one thing for today');
+  await act(async () => { markStill(VIEWER_ID); }); await settle(1);
+  expect(line()).toBe(LINE); expect(all('.jar-char-bubble-act, .waka-feel-one, .waka-feel-open')).toHaveLength(0);
+});
+it('and with no thought yet WAKA is simply there: no early question, no screenshots asked for', async () => {
+  onTestFinished(forgetStill); STATE.reading = false; STATE.hunch = { id: 'h', body: 'Do you want the evening back?', inspirationIds: ['six'], status: 'pending' };
+  world = await mountWorld(FACTS); await settle(); expect(all('.jar-char-bubble')).not.toHaveLength(0);
+  await act(async () => { markStill(VIEWER_ID); }); await settle(1);
+  expect(all('.jar-char-bubble')).toHaveLength(0);
 });
 it('🙅: the line stays under their eyes until they leave, and is not said when they come back; taken back first, it is', async () => {
   world = await mountWorld(FACTS); await settle();

@@ -5106,6 +5106,13 @@ being alive were met as any short message is: with a thought to argue with, or a
 Held by `weary-words.test`, `save-reactions.db`, `inspirations-pair.db`, `automatic-support.db`,
 `conversation-replies.db`. **Look next** at lines already standing on home when such words are saved.
 
+**And after a save (2026-12-29).** "Saved" alone over "죽고 싶어" was quiet and also left them with nothing.
+Under it there is now one row, and behind the row a page with two calls and what each is for.
+**It is somewhere to go, never something that comes:** no popup, no question about them, one press to leave,
+and nowhere is it written that it was shown. Only where the words are plain; where they may mean the exam it is
+only "Saved". Two others were drawn and lost: one number large (it shouted, and hid the other), and the calls in
+WAKA's bubble (no room to say which is for what). In English no number is guessed. Held by `kept-bubble`.
+
 ### Law 1, and the picture with their own words (2026-12-29)
 
 The founder: "when taking capture to share boradly, i want to help user 꾸며 their image to insert
@@ -5176,6 +5183,14 @@ somebody else to hurt themselves is held.
 
 Found by the lead, reading the proposal. Held by `people-held` (both files). **Look next** at every
 other place that refuses what somebody wrote: a line, a name, a save that is too long.
+
+**And after it, home went on (2026-12-29).** Somebody wrote of not wanting to go on, to WAKA or in
+a save, and home asked for screenshots, offered "오늘 할 것 하나 고르기" and played "내 얘기 같아요?". That day
+and the next it asks for nothing: a thought may stand with nothing under it, or WAKA is simply there.
+The server says only that it is so, never why, and stores nothing (`still-days`). In that talk no
+"저장" stands beside their words. And the other way round, dough is not a death: "반죽은", "호박죽은",
+"폭죽은" are read as what they are, and what could be either ("반죽은 듯이") stays pain. Next to look at:
+a line shown alone on home that was written from such a save opens a chat that does not know it.
 
 ### Law 1, again: what they pressed is what opens (2026-12-29)
 
