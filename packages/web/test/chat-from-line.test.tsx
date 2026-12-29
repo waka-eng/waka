@@ -190,7 +190,8 @@ describe('the chat a line opens',()=>{
     await open(lineSelection,{ask:LINE,asks:ASKS});expect(looked.now).toBeNull();
     await type('half a th');expect(looked.now,'it looks at words it does not have').toBeNull();
     await type('');await act(async()=>host.querySelectorAll<HTMLButtonElement>('.chat-ask')[1]!.click());await tick(0);
-    expect(looked.now!.x).toBeGreaterThan(0);expect(looked.now!.y).toBeGreaterThan(0);
+    /* REPLACES "a row down" (2026-12-29): WAKA has come over, so what they said is a row up from it. */
+    expect(looked.now!.x).toBeGreaterThan(0);expect(looked.now!.y).toBeLessThan(0);
   });
   it('and faces them again when it answers',async()=>{
     const said={id:'m1',profileId:scope.profileId,conversationId:chatId,position:1,role:'user',content:'Which one?',createdAt:'2026-12-28T00:00:00Z'};
@@ -316,7 +317,9 @@ describe('a new chat opens on something WAKA brings',()=>{
     expect(home).toMatch(/Number\(Boolean\(b\.asks\?\.length\)\) - Number\(Boolean\(a\.asks\?\.length\)\)/);
     expect(home).toContain("chatOn({}, own.id)");
     expect(home).toMatch(/!passedOver\.current\.has\(row\.body\) && !chatOnEntryNow\(row\)/);
-    expect(home).toMatch(/if \(next\) \{ chatOnEntry\(next, undefined, true\); return; \}/);expect(home).toMatch(/own\.id\); \} else openTalk\(null\)/);
+    expect(home).toMatch(/if \(next\) \{ chatOnEntry\(next, undefined, true\); return; \}/);
+    /* Then the last talk, asked about, and only then the silent page (2026-12-29, `talk-goes-on`). */
+    expect(home.indexOf('talk: lastTalk.id')).toBeGreaterThan(home.indexOf('chatOnEntry(next, undefined, true)'));expect(home).toContain('if (another) chatOn({ empty: true }); else openTalk(null); };');
     await open(undefined);expect(host.querySelector('.chat-creature[data-empty]')).toBeTruthy();expect(asked()).toEqual([]);expect(host.querySelector('.chat-lead-another')).toBeNull();
   });
   it('the questions stand on the person’s side in the bar’s column, big enough for a thumb',()=>{
