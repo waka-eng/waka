@@ -208,7 +208,7 @@ import { embeddingEchoes } from './save-echoes.js';
 import { together } from './together.js';
 import { checkTwinRelation, recordWhyTwin } from './save-twins.js';
 import { peopleAvailable } from './people-base.js';
-import { lookForPeople, sweepPeople } from './people-found.js';
+import { clearPeople, lookForPeople, sweepPeople } from './people-found.js';
 import { takeDueTurns } from './people-answers.js';
 import { dropFallenLines } from './people-lines.js';
 import { weekChance } from './people-week.js';
@@ -967,11 +967,11 @@ export async function enqueueLookForPeople(profileId: string, key: "on" | "sweep
   if (!peopleAvailable()) return null;
   return enqueueKeyedJob({ profileId, type: "match_introductions", payload: { reason: `people:${key}` }, idempotencyKey: `match_introductions:${profileId}:people:${key}` }, transaction);
 }
-/** The daily run for people: lines whose thought fell, what has passed, and who is due a look. */
-export async function sweepPeopleScheduled(): Promise<{ queued: number; gone: number; fell: number } | null> {
-  if (!peopleAvailable()) return null;
-  const fell = await dropFallenLines(getDb());
-  return { ...await sweepPeople(getDb(), (profileId, tx) => enqueueLookForPeople(profileId, "sweep", tx)), fell };
+/** The daily run for people: lines whose thought fell, what has passed, and who is due a look. With the switch off, or a setting of it lost, only the looking stops: what is held still goes when it was said to. */
+export async function sweepPeopleScheduled(db = getDb()): Promise<{ queued: number; gone: number; fell: number }> {
+  const fell = await dropFallenLines(db);
+  if (!peopleAvailable()) return { queued: 0, gone: await clearPeople(db), fell };
+  return { ...await sweepPeople(db, (profileId, tx) => enqueueLookForPeople(profileId, "sweep", tx)), fell };
 }
 /** WAKA's turns that night put off. Apart from the sweep above, whose hour nobody chose: this one has to come by day (`principle-refresh.ts`, 17:00 in Seoul). */
 export async function takePeopleTurnsScheduled(now = new Date()): Promise<number | null> {

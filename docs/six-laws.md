@@ -5214,6 +5214,18 @@ somebody else to hurt themselves is held.
 Found by the lead, reading the proposal. Held by `people-held` (both files). **Look next** at every
 other place that refuses what somebody wrote: a line, a name, a save that is too long.
 
+The same evening, three more ways it could be told or lost. A third person in a group knows who said
+what, so nobody who is or was in the talk reads its report. When that leaves nobody, both are told
+that one waits which nobody here may read, and not whose. And **what is promised to go, goes with the
+switch off**: the daily clearing ran only while the feature was on, so a lost setting would have
+kept everybody's words. **Look next** at any other clearing that asks a feature flag first.
+
+And a stop has to hold everywhere: the program's own meeting round, its pods and the names under a
+save had never asked who was blocked or stopped, so WAKA could have handed somebody back to the
+person who reported them. **One rule, one place** (`people_apart` in the database), and
+`people-apart.test` finds every place that puts one person before another and fails for one that
+does not ask. An organizer who tries to seat two such people reads the reason anybody would.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

@@ -1,6 +1,6 @@
 {
-  "id": "89277ff6-6090-4b84-a99e-167914da733e",
-  "prevId": "1a80c2d3-c5a1-48fa-a7c4-8261f1f2b0cd",
+  "id": "61f7550a-ce31-4e71-b08d-7df12963a1e2",
+  "prevId": "222a7765-a159-4111-897a-768f5907f833",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -13245,6 +13245,107 @@
           "value": "\"people_pairs\".\"first_id\" < \"people_pairs\".\"second_id\" AND \"people_pairs\".\"kind\" IN ('two', 'group'::text)"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.people_report_reads": {
+      "name": "people_report_reads",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "report_id": {
+          "name": "report_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reader_id": {
+          "name": "reader_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "day": {
+          "name": "day",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "CURRENT_DATE"
+        },
+        "read_at": {
+          "name": "read_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "people_report_reads_once_idx": {
+          "name": "people_report_reads_once_idx",
+          "columns": [
+            {
+              "expression": "report_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "reader_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "day",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "people_report_reads_report_id_people_reports_id_fk": {
+          "name": "people_report_reads_report_id_people_reports_id_fk",
+          "tableFrom": "people_report_reads",
+          "tableTo": "people_reports",
+          "columnsFrom": [
+            "report_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "people_report_reads_reader_id_profiles_id_fk": {
+          "name": "people_report_reads_reader_id_profiles_id_fk",
+          "tableFrom": "people_report_reads",
+          "tableTo": "profiles",
+          "columnsFrom": [
+            "reader_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.people_reports": {
