@@ -4463,6 +4463,27 @@ Principles takes a dropped picture; words let go there are left alone.
 `give-to-waka`. **Look next** at the page being written: on a laptop it still
 puts its words under its picture.
 
+### Law 5, again: the same WAKA to somebody who does not see, press or move as most do (2026-12-29)
+
+Found by walking it with large text, a keyboard, and what a screen reader is
+given; no founder words. Three things WAKA says in light alone had nobody
+saying them any other way. **What home says** was heard in up to five pieces,
+and a new line, "저장했어요" and the thought after it were silence: each was a
+region born already holding its words. One region stands on home and says each
+new thing once, in the voice of its own language (`BubbleHeard`). **Where you
+are** was lost each time a page closed on a phone, and the keyboard's light
+changed nothing on a mark already white; focus now goes back unseen under a
+finger, and a white mark takes a halo. **How large words are** ignored the
+size a person set, because every step was px; the steps are rem, and at twice
+the size no bubble grows off the top of the screen. At the size WAKA is drawn
+at, the pictures before and after are the same but for the legal links under
+the way in, which could not be read (3.3 to 1). Increase Contrast and a
+system palette are answered, and only for who asked.
+
+**Held by** `reach`, `desk-walk`, `kept-bubble`, `claim-card-one-surface`.
+**Look next** at the page being written, at 200 percent: Save leaves its right
+edge; and at the iPhone's own text size, which a web page does not hear.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

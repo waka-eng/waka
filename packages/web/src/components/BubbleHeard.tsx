@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { Fragment, useEffect, useRef, useState, type RefObject } from 'react';
+import { pressedLately } from '../lib/press-origin';
 import { textLang } from '../lib/text-lang';
 
 /**
@@ -29,19 +30,24 @@ export function heardFrom(within: ParentNode): string {
 
 export function BubbleHeard({ within, here }: { within: RefObject<HTMLElement>; /** The place the bubble is in is on screen. */ here: boolean }) {
   const [heard, setHeard] = useState('');
-  const last = useRef('');
+  const last = useRef(''), before = useRef(new Set<string>());
   useEffect(() => {
     const place = within.current;
     if (!here || !place || typeof MutationObserver === 'undefined') return;
     let timer = 0;
     const listen = () => { window.clearTimeout(timer); timer = window.setTimeout(() => {
       const now = heardFrom(place);
-      if (now && now !== last.current) { last.current = now; setHeard(now); }
+      if (!now || now === last.current) return;
+      last.current = now;
+      /* A line heard before that comes back by itself (after a notice has gone) is not news. */
+      if (before.current.has(now) && !pressedLately(2_500)) return;
+      before.current.add(now); setHeard(now);
     }, TOGETHER_MS); };
     const watch = new MutationObserver(listen);
     watch.observe(place, { childList: true, characterData: true, subtree: true });
     listen();
     return () => { window.clearTimeout(timer); watch.disconnect(); };
   }, [here, within]);
-  return <p className="sr-only" role="status" data-heard="" lang={textLang(heard)}>{heard}</p>;
+  /* Line by line, because a save of one language is asked about in another. */
+  return <p className="sr-only" role="status" aria-atomic="true" data-heard="">{heard ? heard.split('\n').map((line, at) => <Fragment key={at}>{at ? '\n' : null}<span lang={textLang(line)}>{line}</span></Fragment>) : null}</p>;
 }

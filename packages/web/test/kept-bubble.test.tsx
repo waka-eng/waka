@@ -630,6 +630,8 @@ it('says what it is looking for over three lights while it goes through earlier 
   /* 2026-12-29: heard through the one region that stands before the words do (`BubbleHeard`), not one born holding them */
   expect(world.container.querySelector('[data-heard][role="status"]')).not.toBeNull();
   expect(heardFrom(world.container)).toBe('Saved. Let me see what it connects to.');
+  await settle(100, 4);
+  expect(world.container.querySelector('[data-heard]')!.textContent, 'the region on home listens to a place the bubble is not in').toBe('Saved. Let me see what it connects to.');
   expect(world.container.querySelector('.jar-char-bubble [role="status"]'), 'said twice').toBeNull();
   expect(world.container.querySelectorAll('.jar-char-bubble-thinking .chat-thinking-dots i')).toHaveLength(3);
   expect(world.container.querySelector('.jar-char-bubble-thinking')?.getAttribute('aria-hidden')).toBe('true');

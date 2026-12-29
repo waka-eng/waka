@@ -54,12 +54,30 @@ it('says each new thing home says, once, in a region that was there before the w
   await later(400);
   expect(region(), 'the region was drawn again').toBe(stands);
   expect(stands.textContent, 'the bubble that is leaving was read, or the new one in pieces').toBe('Top of Mind\nYou keep the quiet ones, and then come back to them.');
-  expect(stands.lang).toBe('en');
+  expect([...stands.children].map(line => line.getAttribute('lang'))).toEqual(['en', 'en']);
   await draw(<Home label="Top of Mind" says="You keep the quiet ones, and then come back to them." here={false} />);
   await draw(<Home label="Top of Mind" says="You keep the quiet ones, and then come back to them." />);
   await later(400);
   expect(spoken, 'coming back to home said the same line again').toHaveLength(1);
   watch.disconnect();
+});
+
+it('says a line again when it was pressed for, and not when it only comes back', async () => {
+  await draw(<Home says="one" />); await later(400);
+  await draw(<Home says="two" />); await later(400);
+  await later(5000);
+  await draw(<Home says="one" />); await later(400);
+  expect(region().textContent).toBe('two');
+  await draw(<Home says="two" />); await later(400);
+  await act(async () => { document.body.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+  await draw(<Home says="one" />); await later(400);
+  expect(region().textContent).toBe('one');
+});
+
+it('reads a save in its own voice and the question about it in another', async () => {
+  await draw(<Home label="Third person this month to say it." says="이 메모, 지금도 중요해요?" />);
+  await later(400);
+  expect([...region().children].map(line => line.getAttribute('lang'))).toEqual(['en', 'ko']);
 });
 
 it('leaves out what is an alert already, and what is only drawn', () => {
@@ -78,7 +96,7 @@ const press = (node: HTMLElement) => act(async () => { node.dispatchEvent(new Mo
 
 it('puts the ear on what the creature says when a step before home is pressed, and only then', async () => {
   const Step = ({ at }: { at: string }) => <main><Said sayKey={at} line={at} /><button key={at}>go</button></main>;
-  await later(5000);
+  await later(60_000);
   await draw(<Step at="one" />);
   expect(document.activeElement, 'a page nobody pressed for took focus').toBe(document.body);
   const go = host.querySelector('button')!;

@@ -4886,6 +4886,23 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
   isolation: isolate;
 }
 
+/* NO BUBBLE STANDS TALLER THAN THE ROOM OVER THE CREATURE (2026-12-29). Only the
+   top of mind's did not; every other one grew up and off the screen, where
+   nothing scrolls: at 200 percent the first words of a question, and one of its
+   three answers, were gone. What is said scrolls inside, and the answers stay.
+   While it fits, and it does at the size WAKA is drawn at, nothing is cut. */
+.jar-char-bubble > .jar-char-bubble-body { max-height: calc(100% - var(--sp-8) - env(safe-area-inset-top)); }
+.jar-char-bubble > .jar-char-bubble-body > .jar-char-bubble-reading { flex: 0 1 auto; min-height: 1.4em; max-width: 100%; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none; }
+.jar-char-bubble > .jar-char-bubble-body > .jar-char-bubble-acts { flex: none; flex-wrap: wrap; }
+.jar-char-bubble-act { max-width: 100%; }
+.jar-char-bubble-act:only-child { white-space: normal; text-wrap: balance; }
+/* A question with answers holds its words one box further in; its margin is the
+   room its own light needs. */
+.jar-pick .waka-ask--bubble { flex: 0 1 auto; min-height: 0; }
+.jar-pick .jar-pick-said { min-height: 0; margin: calc(-1 * var(--sp-6)) calc(-1 * var(--sp-8)); padding: var(--sp-6) var(--sp-8); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.jar-pick .jar-pick-said > * { flex: none; }
+.jar-pick .jar-char-bubble-acts { flex: none; flex-wrap: wrap; }
+
 /* Keep a complete-line preview above WAKA. The full reading opens in its
    own scrolling surface; actions stay below the preview. */
 .jar-char-bubble--reading {
@@ -5452,7 +5469,7 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
    and the first group begins at 84 on every page. A word at the title's end
    keeps its 44px for a thumb without making its line taller. */
 .waka-account .waka-settings-frame > .waka-surface-head:is(.waka-surface-head, #waka-surface-head) {
-  box-sizing: border-box; height: var(--sp-44); min-height: 0; gap: var(--sp-12);
+  box-sizing: border-box; height: max(var(--sp-44), 2.75rem); min-height: 0; gap: var(--sp-12);
 }
 .waka-settings-frame > .waka-surface-head .waka-surface-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .waka-account .waka-surface-right > .waka-settings-edit:is(.waka-settings-edit, #waka-surface-head) {
@@ -5466,8 +5483,10 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
   background: none; box-shadow: 0 1px 0 var(--field-edge); outline: none; color: var(--ink); font: inherit; letter-spacing: inherit;
 }
 .waka-settings-line {
-  height: var(--sp-20); margin-top: var(--sp-4); overflow: visible; white-space: nowrap;
-  color: var(--muted); font-size: var(--t-ui); line-height: var(--sp-20); text-overflow: ellipsis;
+  /* 20px at the browser's own size, and it grows; an address too long for the
+     page takes a second line instead of leaving it (2026-12-29). */
+  min-height: 1.25rem; margin-top: var(--sp-4); overflow-wrap: anywhere;
+  color: var(--muted); font-size: var(--t-ui); line-height: 1.25rem;
 }
 .waka-account .waka-settings-line .waka-over-clear { display: inline-flex; align-items: center; margin-block: calc(-1 * var(--sp-12)); margin-inline-start: var(--sp-4); font-size: var(--t-ui); }
 .waka-settings-content { display: flex; flex-direction: column; gap: var(--sp-16); margin-top: var(--sp-16); }
@@ -6619,6 +6638,25 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
   .waka-home-bar .waka-home-bar-glyph { width: var(--sp-40); }
   .waka-home-bar .waka-home-bar-row > .waka-home-bar-round { width: var(--sp-56); height: var(--sp-56); }
 }
+/* MEASURED 2026-12-29 at 300, 260 and 195 (390 zoomed to 130, 150 and 200
+   percent; no phone is this narrow): "저…". The glyphs come in to 36, which is
+   47 on the glass at 130; under 290 they go, and the words, whose page has
+   both a photo and the microphone in it, stay. */
+@media (max-width: 319px) {
+  .waka-home-bar .waka-home-bar-pill { padding-inline: 0; }
+  .waka-home-bar .waka-home-bar-field { padding-inline: var(--sp-8) 0; }
+  .waka-home-bar .waka-home-bar-glyph { width: var(--sp-36); }
+  .waka-home-bar .waka-home-bar-row > .waka-home-bar-round { width: var(--sp-48); height: var(--sp-48); }
+}
+@media (max-width: 289px) {
+  .waka-home-bar .waka-home-bar-glyph { display: none; }
+  .waka-home-bar .waka-home-bar-field { padding-inline: var(--sp-8); }
+}
+@media (max-width: 219px) { /* MEASURED at 195: 39px for words of 55 */
+  .waka-home-bar .waka-home-bar-row { gap: var(--sp-4); }
+  .waka-home-bar .waka-home-bar-field { padding-inline: var(--sp-4); }
+  .waka-home-bar .waka-home-bar-row > .waka-home-bar-round { width: var(--sp-40); height: var(--sp-40); }
+}
 /* MEASURED 2026-12-28, Korean, all three standing: at 360 the pill was 184px
    and "저장하기", 55px, was given 46, so it read "저장…"; at 375 and wider it
    fits as it is. Two of five people at the rehearsal held a 360 phone. The
@@ -6707,7 +6745,8 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
    placeholder-dim; they come up to full ink under a pointer or focus. */
 .waka-home-bar-field {
   flex: 0 1 auto; min-width: 0; justify-content: flex-start; padding-inline: var(--sp-16) var(--sp-8);
-  color: var(--ink); font-size: var(--t-input); text-align: left;
+  /* As large as the pill has room for: at twice the size it read "저…" (2026-12-29). */
+  color: var(--ink); font-size: min(var(--t-input), 20px); text-align: left;
 }
 .waka-home-bar-field > span { overflow: hidden; text-overflow: ellipsis; }
 .waka-home-bar-glyph { flex: none; width: var(--sp-48); }
@@ -7773,7 +7812,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
    a thread of one day is a light alone. */
 .waka-days-day:not(:last-child)::before {
   content: ""; position: absolute; top: var(--thread-light, var(--sp-14)); bottom: calc(-1 * var(--thread-light, var(--sp-14)));
-  left: 96px; width: 1px; pointer-events: none;
+  left: calc(var(--days-date) + var(--sp-12)); width: 1px; pointer-events: none;
   background: color-mix(in srgb, var(--mat-warm) 24%, transparent);
 }
 .waka-days-day {
@@ -7781,7 +7820,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
      scroller's padding is the held top above them. */
   scroll-margin-top: var(--days-month-h, 0px);
   position: relative;
-  display: grid; grid-template-columns: 84px 24px minmax(0, 1fr);
+  display: grid; --days-date: min(5.25rem, 140px); grid-template-columns: var(--days-date) 24px minmax(0, 1fr);
   padding-bottom: var(--sp-30);
 }
 .waka-days-date {
@@ -8044,10 +8083,11 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   /* A DAY IS ONE LINE (2026-12-26): MEASURED at 390, "25일 (금)" is 55px and
      broke in two in the 52px column while "17일 (목)" beside it did not. "Yesterday" is 57px and ran into its
      dot (2026-12-28), so the column is one step wider. */
-  .waka-days-day { grid-template-columns: 62px 18px minmax(0, 1fr); padding-bottom: var(--sp-26); scroll-margin-top: var(--sp-8); }
+  /* and it grows with the date in it (2026-12-29): 62px is 3.875rem */
+  .waka-days-day { --days-date: min(3.875rem, 104px); grid-template-columns: var(--days-date) 18px minmax(0, 1fr); padding-bottom: var(--sp-26); scroll-margin-top: var(--sp-8); }
   .waka-days-date { padding-top: var(--sp-2); font-size: var(--t-ui); white-space: nowrap; }
   .waka-days-knot { top: calc(env(safe-area-inset-top) + var(--days-top-h, 0px) + var(--sp-6)); margin-top: var(--sp-6); }
-  .waka-days-day:not(:last-child)::before { left: 71px; --thread-light: var(--sp-10); }
+  .waka-days-day:not(:last-child)::before { left: calc(var(--days-date) + 9px); --thread-light: var(--sp-10); }
   .waka-days-saves { gap: var(--sp-18); padding-left: var(--sp-14); }
   .waka-days-card .waka-list-row.waka-days-save, .waka-days-saves > li > .waka-list-row.waka-days-save--picture { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: var(--sp-10); width: auto; }
   /* a phone's row of pictures scrolls sideways, so it holds them all */
@@ -9560,5 +9600,16 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .waka-days-saves > li:has(> .waka-days-save--picture):not(:has(.waka-days-words)) { flex: 0 0 auto; }
   .waka-days-saves > li:not(:has(.waka-days-words)) > .waka-list-row.waka-thread-row.waka-days-save--picture { padding: 0; background: none; filter: none; }
   .waka-days-saves > li:not(:has(.waka-days-words)) > .waka-days-save--picture:is(:hover, :focus-visible) .waka-days-frame { box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 40%, transparent), 0 0 14px color-mix(in srgb, var(--mat-warm) 14%, transparent); }
+}
+/* A LIST AT TWICE THE SIZE (2026-12-29). MEASURED at 195 wide (390 zoomed to 200
+   percent): the date, the light and their pads left the words 7px, a letter a
+   line. Narrower than any phone the date stands over its day, and the thread,
+   which only ties one to the other, is not drawn. */
+@media (max-width: 319px) {
+  .waka-days-day, .waka-days-day:is(.waka-days-day) { grid-template-columns: minmax(0, 1fr); row-gap: var(--sp-8); }
+  .waka-days-day > .waka-days-date { position: static; }
+  .waka-days-day > .waka-days-knot { display: none; }
+  .waka-days-day:not(:last-child)::before { content: none; }
+  .waka-days-day > .waka-days-saves { padding-left: 0; }
 }
 }

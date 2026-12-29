@@ -9648,7 +9648,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       <div ref={measured.atmos} className="jar-atmos" aria-hidden="true" />
 
       {phase === "ready" ? (
-        <div ref={measured.hq} className="jar-hq" role="main" {...(backgroundHidden ? { inert: '', 'aria-hidden': true } : {})}>
+        <div ref={measured.hq} className="jar-hq" {...(backgroundHidden ? { inert: '', 'aria-hidden': true } : {})}>
           {/* ---- ONE COLUMN PER WALL (v10) ----
               Agents to the left, you at the origin, rooms to the right. A
               column is dark until the traveler has arrived with complete data
@@ -10706,7 +10706,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       {/* The capture entry stays in the world; the native composer owns input,
           focus and scrolling above it. Files and words share one save intent. */}
       {phase === 'ready' ? <>
-        <div ref={measured.mouth} className="jar-mouth" data-jar-chrome="1" {...(backgroundHidden ? { inert: '', 'aria-hidden': true } : {})}>
+        <div ref={measured.mouth} className="jar-mouth" role="main" data-jar-chrome="1" {...(backgroundHidden ? { inert: '', 'aria-hidden': true } : {})}>
           {/* THE RESTING BAR IS GONE. Founder: "rather than clicking on save
               a thought, can we just make clicking on the character..." — so
               the box only exists once somebody has asked for it, and the
@@ -13380,7 +13380,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           the bubble (see `importPhotosRef`). */}
       {storageScope ? <ImportPickers photos={importPhotosRef} files={importFilesRef} onPick={startImport} /> : null}
       {/* Every line the bubble says, said aloud as it changes; it stands for good. */}
-      <BubbleHeard within={measured.hq} here={phase === 'ready' && !backgroundHidden} />
+      <BubbleHeard within={measured.mouth} here={phase === 'ready' && !backgroundHidden} />
       {phase==='ready'?<Menu locale={locale} items={[]} current={menu.current}
         /* THE DOOR TO THE COHORT'S WEEK (2026-12-28): one word in the corner
            home keeps empty, across from the cog, and only for a member. A
