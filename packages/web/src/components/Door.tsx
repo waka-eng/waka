@@ -25,10 +25,11 @@ import type { ReactNode } from "react";
 import { CreatureSlot, CreatureStage } from "./onboarding/CreatureStage";
 import { Fine, QuietLine, Said } from "./onboarding/Skeleton";
 
-export function Door({ lang, say, above, act, quiet, children }: {
+export function Door({ lang, say, under, above, act, quiet, children }: {
   lang: string;
   /** what the creature says; without it (and without words to read) it only stands there */
   say?: { key: string; line: string; lineLang?: string; note?: string | null; titleId?: string };
+  /** what the creature sits on; it takes no place of its own */ under?: ReactNode;
   /** what stacks above the one act */ above?: ReactNode;
   /** the one act */ act?: ReactNode;
   /** the other way, as quiet words */ quiet?: ReactNode;
@@ -39,7 +40,7 @@ export function Door({ lang, say, above, act, quiet, children }: {
       <main className="onb onb--lift onb-entry" lang={lang}>
         <div className="onb-stage">
           {children ? <div className="onb-read">{children}</div>
-            : say ? <Said sayKey={say.key} line={say.line} lineLang={say.lineLang} note={say.note} titleId={say.titleId} />
+            : say ? <Said sayKey={say.key} line={say.line} lineLang={say.lineLang} note={say.note} titleId={say.titleId} under={under} />
             : <div className="onb-entry-top"><div className="onb-entry-say" /><div className="onb-tail-gap" /><CreatureSlot size="large" /></div>}
           <div className="onb-ways">
             {above}

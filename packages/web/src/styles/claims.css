@@ -2491,6 +2491,24 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 .waka-console-part > .waka-console-list:not(:empty), .waka-console-counts { gap: 0; padding: 0 var(--sp-16); border-radius: var(--list-group-r); background: var(--list-group-fill); }
 .waka-console-part > .waka-console-list > li, .waka-console-counts > div { min-height: var(--sp-48); padding: var(--sp-12) 0; box-sizing: border-box; }
 .waka-console-part > .waka-console-list > li + li, .waka-console-counts > div + div { border-top: 1px solid var(--line); }
+/* A TEAM, A BUS OR A TOUR (Phase 9): each name is an outline to press, as every
+   act on the dark ground, and what they picked is lit. Many of them scroll in
+   their own box, so the way past never leaves the window. */
+.waka-pick-list { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
+.waka-pick-button { all: unset; box-sizing: border-box; min-width: var(--sp-56); max-width: 100%; min-height: var(--sp-44); padding: var(--ask-pad); display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-pill); box-shadow: var(--ask-ring); cursor: pointer; color: var(--ink); font-family: var(--waka-face); font-size: var(--t-body); line-height: 1.35; overflow-wrap: anywhere; }
+.waka-pick-button:is([aria-pressed="true"], [data-pressed]) { background: color-mix(in srgb, var(--moon-warm) 18%, transparent); text-shadow: var(--glow-lit); }
+.waka-pick-button:focus-visible { text-shadow: var(--glow-lit); box-shadow: 0 0 0 1px color-mix(in srgb, var(--moon-warm) 45%, transparent); }
+@media (hover: hover) { .waka-pick-button:hover { text-shadow: var(--glow-quiet); } }
+.waka-grouping-card { gap: var(--sp-12); }
+.waka-grouping-said { display: flex; align-items: center; gap: var(--sp-16); padding-bottom: var(--sp-8); }
+.waka-grouping-said[data-bus-seat] { padding-block: var(--sp-8) var(--sp-16); }
+/* the creature's box is four of its body, for the light it gives off; here only the body takes room */
+.waka-grouping-said > span { flex: none; width: var(--creature-mark); height: var(--creature-mark); pointer-events: none; }
+.waka-grouping-said > span > .waka-companion { margin: calc(-1.5 * var(--creature-mark)) 0 0 calc(-1.5 * var(--creature-mark) - var(--sp-8)); }
+.waka-grouping-said > h2 { font-weight: 500; }
+.waka-grouping-open { display: grid; gap: var(--sp-12); padding-block: var(--sp-14); }
+.waka-grouping-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--sp-8); }
+.waka-grouping-add > .field-input { min-height: var(--sp-48); padding: var(--sp-12) var(--sp-16); border: 0; border-radius: var(--list-group-r); background: var(--list-group-fill); resize: none; line-height: 1.5; }
 .waka-console-row { display: flex; flex-wrap: wrap; gap: var(--sp-4) var(--sp-16); align-items: baseline; }
 .waka-console-pod { display: grid; gap: var(--sp-12); }
 .waka-console-counts { margin: 0; display: grid; }

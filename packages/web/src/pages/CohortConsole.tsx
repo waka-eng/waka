@@ -4,8 +4,9 @@
  * One short page per subject (Law 5), strictly admin-only:
  *   - `/cohort-console`          — 0 programs -> Make a program; 1 -> redirect to hub; 2+ -> program list
  *   - `/cohort-console/new`      — Make a program
- *   - `/cohort-console/c/:id`    — Program hub (join link + 6 doors; never calls `readPodReview`)
+ *   - `/cohort-console/c/:id`    — Program hub (join link + 7 doors; never calls `readPodReview`)
  *   - `…/talks`, `…/talks/new`, `…/talks/:momentId` — Read-first schedule + single talk editor & recording
+ *   - `…/groupings`              — Teams, buses and tours: names pasted in, how many picked each
  *   - `…/lists`                  — Shared lists (`BroadcastComposer` with shared `cohort:<id>` draft)
  *   - `…/people`                 — Who joined (single consent summary + pod state)
  *   - `…/meetings`               — Evening 1:1 round with plain explanation & 2-press confirm
@@ -17,6 +18,7 @@ import { Link, Navigate, useLocation, useNavigate, useParams } from "react-route
 
 import { BroadcastComposer } from "../components/BroadcastComposer";
 import { ConsoleFrame } from "../components/console/ConsoleFrame";
+import { ConsoleGroupings } from "../components/console/ConsoleGroupings";
 import { ConsoleHome } from "../components/console/ConsoleHome";
 import { ConsoleMeetings } from "../components/console/ConsoleMeetings";
 import { ConsoleNumbers } from "../components/console/ConsoleNumbers";
@@ -58,6 +60,7 @@ export type ConsoleView =
   | "talks"
   | "talk-new"
   | "talk"
+  | "groupings"
   | "lists"
   | "people"
   | "meetings"
@@ -406,6 +409,17 @@ export default function CohortConsole({ view = "index" }: { view?: ConsoleView }
         locale={locale}
         onBack={() => navigate(`${hubPath}/talks`)}
         onDone={() => navigate(`${hubPath}/talks`, { replace: true })}
+      />
+    );
+  }
+
+  if (view === "groupings") {
+    return (
+      <ConsoleGroupings
+        cohortId={active.id}
+        programName={active.name}
+        locale={locale}
+        onBack={() => navigate(hubPath)}
       />
     );
   }
