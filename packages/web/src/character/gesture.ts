@@ -7,6 +7,7 @@
  * nothing here starts by itself:
  *
  *   catch   something was saved: up on its toes, caught, looked at, taken in
+ *   keep    it was words of pain: taken into its hands and held, and that is all
  *   chew    that thing is being read, for exactly as long as it is
  *   gulp    the reading is over
  *   offer   it was not saved: held out, back to the person
@@ -46,7 +47,7 @@ export interface BodyPose {
   /** 0…1 up behind its bubble, looking over the top. */
   behind: number;
 }
-export type Gesture = "catch" | "chew" | "gulp" | "offer" | "poke" | "roll" | "shy" | "hide" | "cower" | "nod" | "lean";
+export type Gesture = "catch" | "keep" | "chew" | "gulp" | "offer" | "poke" | "roll" | "shy" | "hide" | "cower" | "nod" | "lean";
 /** What a person answered. One feeling, one move, whatever control they said it with. */
 export type Feeling = "yes" | "no" | "later";
 
@@ -73,6 +74,8 @@ export function along(t: number, ...keys: Array<[number, number, Ease?]>): numbe
 export const arc = (u: number) => Math.sin(Math.PI * clamp01(u));
 export const wave = (t: number, perSecond: number) => Math.sin((t / 1000) * Math.PI * 2 * perSecond);
 
+/** When a caught thing reaches it, in ms. */
+export const CAUGHT_MS = 480;
 export interface Way { picture: boolean; short: boolean; x: number; y: number }
 export type Move = { ms: (way: Way) => number; still: (way: Way) => number; at: (t: number, way: Way) => Partial<BodyPose> };
 export const for_ = (ms: number, still: number, at: Move["at"]): Move => ({ ms: () => ms, still: () => still, at });

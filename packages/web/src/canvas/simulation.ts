@@ -734,7 +734,7 @@ export interface SimApi {
       five quick ones roll it over (`character/gesture.ts`). */
   poke: (at: { x: number; y: number } | null) => void;
   /** Something of theirs is on its way: it goes up and catches it (`lib/give-to-waka`). */
-  take: (thing: HTMLCanvasElement, way: { picture: boolean; short: boolean }) => void;
+  take: (thing: HTMLCanvasElement, way: { picture: boolean; short: boolean; /** Held, and not jumped for: words of pain. */ quiet?: boolean }) => void;
   /** What it was given is being read: it chews until it has been. */
   read: (on: boolean) => void;
   /** What was not saved, held out to them; null once there is none. */
@@ -5181,9 +5181,13 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
            mid-tilt the moment nothing else moved. */
         if (companion.thinking && !view.reduced) easing = true;
       }
-      if (companion.lookNowX !== companion.lookX || companion.lookNowY !== companion.lookY) {
-        for (const [now, want] of [["lookNowX", "lookX"], ["lookNowY", "lookY"]] as const)
-          companion[now] = view.reduced || Math.abs(companion[want] - companion[now]) < 0.004 ? companion[want] : lerp(companion[now], companion[want], kd(LOOK_EASE, dt));
+      /* With something in its hands it faces them: turned aside, one hand was
+         behind it (2026-12-30). What it was looking at, it looks at after. */
+      const holds = companion.body.kind === "catch" || companion.body.kind === "keep" || companion.body.kind === "offer";
+      const lookX = holds ? 0 : companion.lookX, lookY = holds ? 0 : companion.lookY;
+      if (companion.lookNowX !== lookX || companion.lookNowY !== lookY) {
+        for (const [now, want] of [["lookNowX", lookX], ["lookNowY", lookY]] as const)
+          companion[now] = view.reduced || Math.abs(want - companion[now]) < 0.004 ? want : lerp(companion[now], want, kd(LOOK_EASE, dt));
         easing = true;
       }
       /* THE GATHER, AND THE RELEASE AT THE END OF IT. The compression eases IN
@@ -6205,7 +6209,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
           at ? from(at.y - (box.top + companion.y + companion.lift + companion.asideNow - cam.y)) : -0.3);
         wake();
       },
-      take: (thing, way) => { companion.thing = thing; companion.body.play("catch", performance.now(), way); wake(); },
+      take: (thing, way) => { companion.thing = thing; companion.body.play(way.quiet ? "keep" : "catch", performance.now(), way); wake(); },
       read: (on) => { companion.body.read(on, performance.now()); wake(); },
       offer: (thing) => {
         if (thing) { companion.thing = thing; companion.body.play("offer", performance.now()); }

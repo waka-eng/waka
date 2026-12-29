@@ -20,7 +20,7 @@
  * REPLACED: the copy that dissolved into the body, and the hop after it.
  */
 import { FACE } from "./face";
-import { CAUGHT_AT, catchTimes } from "../character/answers";
+import { CAUGHT_AT, KEPT, catchTimes } from "../character/answers";
 import type { SimApi } from "../canvas/simulation";
 import type { Feeling } from "../character/gesture";
 import { prefersStillness } from "./motion";
@@ -88,7 +88,9 @@ function given(note: Element): { from: HTMLElement; copy: HTMLElement; thing: HT
 export interface Taker {
   /** Where the body will stand, its middle and its size. */
   at: () => { x: number; y: number; size: number } | null;
-  take: (thing: HTMLCanvasElement, way: { picture: boolean; short: boolean }) => void;
+  take: (thing: HTMLCanvasElement, way: { picture: boolean; short: boolean; quiet: boolean }) => void;
+  /** Words of pain (`isHard`): it goes slowly into WAKA's hands, and is held. */
+  quiet?: boolean;
 }
 /**
  * Hands what `note` holds to WAKA; `says` runs once, when WAKA may speak of it
@@ -101,10 +103,10 @@ export interface Taker {
 export function giveToWaka(note: Element | null, waka: Taker, home: HTMLElement | null, says: () => void): void {
   const it = note && document.visibilityState !== "hidden" && typeof Element.prototype.animate === "function" ? given(note) : null;
   if (!it) { says(); return; }
-  const { from, copy, thing, picture } = it;
+  const { from, copy, thing, picture } = it, quiet = Boolean(waka.quiet);
   /* less motion: it simply has it in its hands, one still picture */
-  if (prefersStillness()) { waka.take(thing, { picture, short: false }); says(); return; }
-  const short = shortNow(), times = catchTimes(picture, short);
+  if (prefersStillness()) { waka.take(thing, { picture, short: false, quiet }); says(); return; }
+  const short = !quiet && shortNow(), times = quiet ? KEPT : catchTimes(picture, short);
   document.body.append(copy);
   home?.setAttribute("data-given", "");
   /* one of it, never two: the page it leaves is still going */
@@ -125,7 +127,7 @@ export function giveToWaka(note: Element | null, waka: Taker, home: HTMLElement 
     const at = waka.at(), there = at && at.y > 0 && at.y < window.innerHeight ? at : null;
     if (there) {
       const wide = Number(thing.dataset.wide) * there.size;
-      const to = `translate(${Math.round(there.x - start.x)}px, ${Math.round(there.y + CAUGHT_AT * there.size - start.y)}px) scale(${(wide / box.width).toFixed(3)})`;
+      const to = `translate(${Math.round(there.x - start.x)}px, ${Math.round(there.y + (quiet ? KEPT.at : CAUGHT_AT) * there.size - start.y)}px) scale(${(wide / box.width).toFixed(3)})`;
       if (to !== aim) {
         aim = to;
         const path = [{ transform: "none" }, { transform: to }];
@@ -139,8 +141,8 @@ export function giveToWaka(note: Element | null, waka: Taker, home: HTMLElement 
             : [{ opacity: 0, transform: `scale(${small})` }, { opacity: 0, transform: `scale(${small})`, offset: 0.34 }, { opacity: 1, transform: `scale(${small * 1.2})`, offset: 0.55 }, { opacity: 1, transform: "none" }], fade);
           copy.firstElementChild!.animate(picture ? [{ opacity: 1 }, { opacity: 1, offset: 0.3 }, { opacity: 0, offset: 0.6 }, { opacity: 0 }]
             : [{ opacity: 1 }, { opacity: 0, offset: 0.36 }, { opacity: 0 }], fade);
-          way = copy.animate(path, { duration: times.caught, easing: "cubic-bezier(0.5, 0, 0.75, 0.4)", fill: "forwards" });
-          waka.take(thing, { picture, short });
+          way = copy.animate(path, { duration: times.caught, easing: quiet ? "cubic-bezier(0.4, 0, 0.3, 1)" : "cubic-bezier(0.5, 0, 0.75, 0.4)", fill: "forwards" });
+          waka.take(thing, { picture, short, quiet });
           way.finished.then(land, land);
           timer = window.setTimeout(end, times.says);
         }

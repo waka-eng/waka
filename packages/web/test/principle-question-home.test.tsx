@@ -169,7 +169,7 @@ it('never asks right after a save: the question waits for the next time home is 
   await settle();
   await act(async () => world!.container.querySelector<HTMLButtonElement>('.waka-dock-save')!.click());
   await settle();
-  expect(world.container.querySelector('.jar-char-bubble')?.textContent, 'the after-save moment did not have the bubble').toContain('Saved');
+  expect(world.container.querySelector('.jar-char-bubble')?.textContent, 'the after-save moment did not have the bubble').toContain('Glued the chair myself');
   expect(askedOnHome()).toEqual([]);
 
   /* The after-save bubble has gone (a save still being thought about says so for

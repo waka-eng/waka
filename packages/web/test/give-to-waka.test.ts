@@ -60,7 +60,7 @@ it('carries the words to WAKA, one of them and never two, and says it has them o
   expect(animate.mock.calls.map(call => call[1].duration)).toEqual([caught, caught, caught]);
   for (const step of paths.flat()) expect(Object.keys(step).filter(key => !['transform', 'opacity', 'offset'].includes(key)), 'something other than the compositor moves it').toEqual([]);
   /* it is reaching up already, or there is nothing there to catch it */
-  expect(take).toHaveBeenCalledWith(expect.any(HTMLCanvasElement), { picture: false, short: false });
+  expect(take).toHaveBeenCalledWith(expect.any(HTMLCanvasElement), { picture: false, short: false, quiet: false });
   arrive(); await settled();
   expect(copy(), 'two of it: in its hands and over them').toBeNull();
   expect(document.querySelector('textarea')!.style.visibility).toBe('');
@@ -68,6 +68,13 @@ it('carries the words to WAKA, one of them and never two, and says it has them o
   await vi.advanceTimersByTimeAsync(after);
   expect(says).toHaveBeenCalledTimes(1); expect(home().hasAttribute('data-given')).toBe(false);
   frame(); expect(frames, 'it still costs a frame at rest').toEqual([]);
+});
+
+it('takes words of pain slowly into its hands, the same way however many it has caught', () => {
+  localStorage.setItem('waka:catches', '3'); write('I miss her so much today');
+  giveToWaka(note(), { at: () => WAKA, take, quiet: true }, home(), vi.fn()); frame();
+  expect(take).toHaveBeenCalledWith(expect.any(HTMLCanvasElement), { picture: false, short: false, quiet: true });
+  expect(animate.mock.calls[0]![1].duration, 'it is hurried').toBeGreaterThan(catchTimes(false, false).caught);
 });
 
 it('carries the picture where there is one, and a link that stands alone', () => {
