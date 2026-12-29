@@ -4353,6 +4353,22 @@ the build for every hover there is or will be. **Held by** `in-app-browser`,
 (the caret must arrive inside the tap), and at any second ask of the clipboard,
 the share sheet or the microphone in one press.
 
+### Law 9, again: a photo only its own phone could show (2026-12-29)
+
+No founder words: found by asking what the picker's fix left behind. The iPhone
+stopped handing over HEIC, but every one already saved, and every one that
+still comes by a share, a drag or a file, was a blank tile and "Couldn't open"
+in any browser but Safari. The class: a thing kept safely and shown to nobody
+but the device that made it.
+
+The browser is asked whether it draws HEIC, by handing it a tiny one, and only
+when there is one to show. If it cannot, the server makes one JPEG beside the
+photo, once, and every place that shows a picture is given that address.
+Download, export and files stay the original, and what deletes the photo
+deletes both. One that has no other form says so and offers the original.
+**Held by** `heif-image`, `attachment-seen`, `heic-anywhere`. **Look next** at
+recordings: a voice note made on one phone and silent on another is this law.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

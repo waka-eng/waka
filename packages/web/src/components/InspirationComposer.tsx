@@ -48,6 +48,7 @@ import type { FixOutcome } from '../lib/use-image-words';
 import { HomeActionIcon } from './HomeActionIcon';
 import { AuthoredSaveNotice } from './AuthoredSaveNotice';
 import {inspirationWithPendingLink} from '../lib/inspiration-input';
+import { usePictureUrl } from '../lib/heic';
 import { fileSizeWords } from '../lib/api/file-accept';
 import { formatMessage, isMessageKey, t, type SupportedLocale } from '../lib/locales';
 import { attachmentLabel } from '../lib/attachment-label';
@@ -133,18 +134,11 @@ function MediaTile({
       reader's language; empty when nothing is wrong with it. */
   problemLabel: string;
 }) {
-  const [url, setUrl] = useState('');
-  const [failedPreview, setFailedPreview] = useState(false);
+  const { url, onError } = usePictureUrl(item.blob);
   const [playing, setPlaying] = useState(false);
   const [seconds, setSeconds] = useState<number | null>(null);
   const audio = useRef<HTMLAudioElement>(null);
   useEffect(() => { if (recording) { audio.current?.pause(); setPlaying(false); } }, [recording]);
-  useEffect(() => {
-    if (!item.blob) return;
-    const value = URL.createObjectURL(item.blob);
-    setUrl(value); setFailedPreview(false);
-    return () => URL.revokeObjectURL(value);
-  }, [item.blob]);
 
   /* THE ONE THING WRONG WITH IT, IF ANYTHING IS — in priority order, so a
      tile never carries two marks. A file the server refused and a file too
@@ -165,8 +159,8 @@ function MediaTile({
        the reference puts it. Nothing is shown until you ask. */
     <li className={`jar-tile${wrong ? ' jar-tile--wrong' : ''}${uploading ? ' jar-tile--busy' : ''}`}
       title={name}>
-      {item.type === 'image' && url && !failedPreview ? (
-        <img src={url} alt={name} onError={() => setFailedPreview(true)} />
+      {item.type === 'image' && url ? (
+        <img src={url} alt={name} onError={onError} />
       ) : item.type === 'audio' && url ? (
         <>
           {/* THE TILE IS THE PLAYER. No `controls`, so the browser draws
@@ -225,19 +219,12 @@ function MediaTile({
 }
 
 function MediaPreview({ item, recording = false, label, previewFailed }: { item: InspirationDraftMedia; recording?: boolean; label?: string; previewFailed: string }) {
-  const [url, setUrl] = useState('');
-  const [imageFailed, setImageFailed] = useState(false);
+  const { url, failed, onError } = usePictureUrl(item.validationError ? undefined : item.blob);
   const audio = useRef<HTMLAudioElement>(null);
   useEffect(() => { if (recording) audio.current?.pause(); }, [recording]);
-  useEffect(() => {
-    if (!item.blob || item.validationError) return;
-    const value = URL.createObjectURL(item.blob); setUrl(value); setImageFailed(false);
-    return () => URL.revokeObjectURL(value);
-  }, [item.blob, item.validationError]);
   if (item.validationError) return null;
-  if (item.type === 'image' && url) return imageFailed
-    ? <p className="jar-composer-storage-note">{previewFailed}</p>
-    : <img src={url} alt={item.name} onError={() => setImageFailed(true)} />;
+  if (item.type === 'image' && failed) return <p className="jar-composer-storage-note">{previewFailed}</p>;
+  if (item.type === 'image' && url) return <img src={url} alt={item.name} onError={onError} />;
   if (item.type === 'audio' && url) return <audio ref={audio} controls={!recording} src={url} preload="metadata" aria-label={label ?? item.name} />;
   return null;
 }

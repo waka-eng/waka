@@ -132,15 +132,19 @@ const AT_THEIRS=towards(3,2);
 function Chip({type,name,size,file,attachmentId,state,locale,onRemove,onRetry}:{type:'image'|'file';name:string;size:number|null;file?:File;attachmentId?:string;
   state:'ready'|'uploading'|'failed';locale:SupportedLocale;onRemove:()=>void;onRetry?:()=>void}){
   const [url,setUrl]=useState('');
+  const [undrawn,setUndrawn]=useState<File|null>(null);
+  const local=type==='image'&&file&&file!==undrawn?file:undefined;
   useEffect(()=>{
-    if(type!=='image')return;
-    if(file){if(typeof URL.createObjectURL!=='function')return;const value=URL.createObjectURL(file);setUrl(value);return()=>URL.revokeObjectURL(value);}
-    if(!attachmentId)return;const stop=new AbortController();
-    fetchAttachmentUrl(attachmentId,stop.signal).then(setUrl,()=>undefined);return()=>stop.abort();
-  },[type,file,attachmentId]);
+    if(!local||typeof URL.createObjectURL!=='function')return;const value=URL.createObjectURL(local);setUrl(value);return()=>{setUrl('');URL.revokeObjectURL(value);};
+  },[local]);
+  /* AN IPHONE'S PHOTO THIS BROWSER CANNOT DRAW is read back once it is up, as the message will show it. */
+  useEffect(()=>{
+    if(type!=='image'||local||!attachmentId)return;const stop=new AbortController();
+    fetchAttachmentUrl(attachmentId,stop.signal).then(setUrl,()=>undefined);return()=>{setUrl('');stop.abort();};
+  },[type,local,attachmentId]);
   const say=(key:MessageKey)=>t(locale,key);
   return <li className={state==='uploading'?'chat-chip chat-chip--uploading':state==='failed'?'chat-chip chat-chip--failed':'chat-chip chat-chip--ready'} title={name}>
-    {type==='image'?(url?<img className="chat-chip-thumb" src={url} alt={name}/>:<span className="chat-chip-thumb" aria-hidden="true"><HomeActionIcon kind="photo"/></span>)
+    {type==='image'?(url?<img className="chat-chip-thumb" src={url} alt={name} onError={()=>{setUrl('');if(file)setUndrawn(file);}}/>:<span className="chat-chip-thumb" aria-hidden="true"><HomeActionIcon kind="photo"/></span>)
       :<span className="chat-chip-file"><HomeActionIcon kind="file"/><span className="chat-chip-name">{name}</span>{size?<span className="chat-chip-size">{fileSizeWords(size)}</span>:null}</span>}
     {state==='uploading'?<span className="chat-chip-state" role="status">{say('worldComposerUploading')}</span>
       :state==='failed'?<span className="chat-chip-state" role="alert">{say('worldAttachFailed')}</span>:null}

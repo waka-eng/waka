@@ -2,13 +2,12 @@
  * THE PICTURES A SHARE BROUGHT, in WAKA's bubble, before anything is saved:
  * exactly what "Just save it" will keep (`ShareArrival`, `share-worker`).
  */
-import { useEffect, useState } from 'react';
-
 import { t, type MessageKey, type SupportedLocale } from '../lib/locales';
 import { inspectInspirationPhoto, PhotoRefused } from '../lib/inspiration-photo';
 import { inspirationInputMedia } from '../lib/inspiration-input';
 import { KEEP_FILE_LIMIT } from '../lib/keep-ready';
 import type { InspirationDraftMedia } from '../lib/inspiration-draft-store';
+import { usePictureUrl } from '../lib/heic';
 import { takeSharedPictures } from '../lib/shared-pictures';
 import type { SharedPayload } from './ShareArrival';
 
@@ -40,15 +39,8 @@ export function SharedPictures({ pictures, locale }: { pictures: InspirationDraf
   </span>;
 }
 function SharedPicture({ picture, locale }: { picture: InspirationDraftMedia; locale: SupportedLocale }): JSX.Element | null {
-  const [url, setUrl] = useState('');
-  const [undrawn, setUndrawn] = useState(false);
-  useEffect(() => {
-    if (!picture.blob) return;
-    const made = URL.createObjectURL(picture.blob);
-    setUrl(made); setUndrawn(false);
-    return () => URL.revokeObjectURL(made);
-  }, [picture.blob]);
-  /* A HEIC on a phone that cannot draw one: it still saves, and says so. */
-  if (undrawn) return <span className="jar-char-bubble-of">{t(locale, 'worldComposerPhotoPreviewFailed')}</span>;
-  return url ? <img src={url} alt={t(locale, 'worldPhotoSpoken')} onError={() => setUndrawn(true)} /> : null;
+  const { url, failed, onError } = usePictureUrl(picture.blob);
+  /* One this phone has no way to show: it still saves, and says so. */
+  if (failed) return <span className="jar-char-bubble-of">{t(locale, 'worldComposerPhotoPreviewFailed')}</span>;
+  return url ? <img src={url} alt={t(locale, 'worldPhotoSpoken')} onError={onError} /> : null;
 }

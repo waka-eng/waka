@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /** WHAT THIS MOCKS, AND WHY (gate G6): `URL` supplies `URL.createObjectURL` and
  * `URL.revokeObjectURL` for jsdom's missing blob transport; `navigator` (its
- * clipboard) for the one Paste case; `matchMedia`, which jsdom lacks,
+ * clipboard) for the one Paste case; `Image` and `fetch` stand for a browser that
+ * draws no HEIC and a server that cannot help it; `matchMedia`, which jsdom lacks,
  * for the one case that asks what a phone gets. Hook results
  * are passed as props; the composer, event handling and controls run unchanged.
  * `helpers/note-top-row` replaces nothing: it is a DOM query over the tree
@@ -179,8 +180,11 @@ it('offers no audience choice, because there is nowhere else for a save to go', 
    with the other four is the fact itself. What must not happen is the file
    vanishing, which is what this now asserts. */
 it('keeps an unsupported browser preview saveable and gives the failed file its own retry', async () => {
-  await mount();
-  await act(async () => host.querySelector('img')!.dispatchEvent(new Event('error')));
+  /* A HEIC in a browser that draws none, and a server that cannot help. */
+  vi.stubGlobal('Image', class { onerror?: () => void; set src(_: string) { queueMicrotask(() => this.onerror?.()); } });
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 422 })));
+  await mount(); await act(async () => { await new Promise(done => setTimeout(done, 20)); });
+  expect(host.querySelector('.jar-tile img')).toBeNull();
   expect(host.querySelectorAll('.jar-tile')).toHaveLength(1);
   expect(host.querySelector('.jar-tile-name')?.textContent).toBe('Photo.heic');
   await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Try uploading Photo.heic again"]')!.click());

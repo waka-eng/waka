@@ -177,6 +177,7 @@
   "worldAttachmentNoLinkPreview": "이 링크는 미리 볼 수 없어요. 저장한 링크는 그대로예요.",
   "worldAttachmentOpenFailed": "첨부 파일을 열지 못했어요.",
   "worldPictureWhole": "사진 전체 보기",
+  "worldPictureOnlyOriginal": "이 사진은 여기서 볼 수 없어요. 원본은 그대로 있어요.",
   "worldPictureDownload": "원본 다운로드",
   "worldPictureDownloadFailed": "사진을 다운로드하지 못했어요.",
   "worldAttachmentPageText": "페이지 본문",

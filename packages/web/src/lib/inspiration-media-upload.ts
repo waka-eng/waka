@@ -1,6 +1,7 @@
 import { presignAttachment, uploadToPresignedUrl } from './api';
 import { cleanedForUpload } from './clean-upload';
 import { smallPicture } from './small-picture';
+import { drawnAs } from './heic';
 import type { InspirationDraftMedia } from './inspiration-draft-store';
 import { DraftProblem } from './draft-problem';
 
@@ -34,7 +35,7 @@ export async function uploadInspirationMedia(input: {
       await uploadToPresignedUrl(signed.uploadUrl, blob, signed.headers, transfer.signal);
       input.assertCurrent();
       if (transfer.signal.aborted) throw transfer.signal.reason;
-      const small = item.type === 'image' ? await smallPicture(blob) : null;
+      const small = item.type === 'image' ? await smallPicture(drawnAs(item.blob) === item.blob ? blob : drawnAs(item.blob)) : null;
       input.assertCurrent();
       uploaded = { key: signed.key, contentType: blob.type, size: blob.size, ...(small ? { small } : {}) };
     } catch (reason) {

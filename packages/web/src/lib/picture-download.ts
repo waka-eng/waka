@@ -25,7 +25,7 @@
  * opens in the in-app browser, where it is saved. A failure resolves false
  * and the caller says so; nothing reports success when nothing happened.
  */
-import { fetchAttachmentUrl } from './api';
+import { fetchAttachmentUrl, fetchOriginalUrl, NOT_THE_ORIGINAL } from './api';
 import { isMobileBuild, platformServices } from './platform';
 import { saveBlob } from './use-share-image';
 
@@ -38,7 +38,8 @@ let cors: boolean | null = null;
 export async function freshPictureUrl(id: string, signal?: AbortSignal, read: typeof fetchAttachmentUrl = fetchAttachmentUrl): Promise<string> {
   const at = Date.now();
   const url = await read(id, signal);
-  urls.set(id, { url, at });
+  /* A photo's JPEG is to look at; the download never takes it for the original. */
+  if (!url.endsWith(NOT_THE_ORIGINAL)) urls.set(id, { url, at });
   return url;
 }
 function knownUrl(id: string, now: number): string | null {
@@ -85,7 +86,7 @@ type Deps = {
  * true when the file was saved or opened, false when it could not be.
  */
 export function downloadOriginal(id: string, label: string, deps: Deps = {}): Promise<boolean> {
-  const read = deps.read ?? fetchAttachmentUrl;
+  const read = deps.read ?? fetchOriginalUrl;
   const now = deps.now ?? Date.now();
   const known = knownUrl(id, now);
   const fresh = () => freshPictureUrl(id, undefined, read);

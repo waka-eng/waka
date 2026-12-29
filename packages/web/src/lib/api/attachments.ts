@@ -12,6 +12,8 @@
  * `inspirations.ts` imports them from here and not the other way round.
  */
 
+import { drawsHeic } from '../heic';
+import { apiFetch } from './transport';
 import { ApiError, apiPath, deleteJson, getJson, patchJson, postJson, putJson } from "./http";
 import { cleanedForUpload } from "../clean-upload";
 
@@ -116,11 +118,27 @@ export const storeSmallPicture = (id: string, small: string, signal?: AbortSigna
   putJson<{ stored: boolean }>(apiPath(`/attachments/${encodeURIComponent(id)}/small`), { small }, 'Could not store the small picture', signal);
 /** The small one made for lists where there is one, else the picture itself. */
 export const fetchSmallPicture = (id: string, signal?: AbortSignal) => attachmentUrl(id, '?size=small', signal);
+/** To be shown: a photo this browser cannot draw comes as its JPEG. */
 export const fetchAttachmentUrl = (id: string, signal?: AbortSignal) => attachmentUrl(id, '', signal);
-async function attachmentUrl(id: string, size: '' | '?size=small', signal?: AbortSignal): Promise<string> {
-  const body = await getJson<{ attachmentId: string; url: string; makeSmall?: boolean }>(apiPath(`/attachments/${encodeURIComponent(id)}/url${size}`), 'Could not open this attachment', signal);
+/** The very file that was saved: to download, or to open as a file. */
+export const fetchOriginalUrl = (id: string, signal?: AbortSignal) => attachmentUrl(id, '', signal, true);
+/** On the end of an address that is a photo's JPEG and not the photo. Never sent. */
+export const NOT_THE_ORIGINAL = '#jpeg-of-it';
+/** This photo has no form but its original (`fetchAttachmentUrl`). */
+export const isOnlyOriginal = (error: unknown) => error instanceof ApiError && error.code === 'photo_only_original';
+async function attachmentUrl(id: string, size: '' | '?size=small', signal?: AbortSignal, original = false): Promise<string> {
+  const ask = (as: string) => getJson<{ attachmentId: string; url: string; makeSmall?: boolean; heic?: boolean }>(apiPath(`/attachments/${encodeURIComponent(id)}/url${as}`), 'Could not open this attachment', signal);
+  let body = await ask(size), seen = false;
+  if (body.heic === true && !original && !await drawsHeic()) { body = await ask(size ? `${size}&as=jpeg` : '?as=jpeg'); seen = true; }
   if (body.attachmentId !== id || !(/^https?:\/\//i.test(body.url) || size && body.url.startsWith('data:image/jpeg;base64,'))) throw new ApiError({ status: 200, code: 'invalid_response', message: 'Could not open this attachment' });
-  return size && body.makeSmall === true ? body.url + WANTS_SMALL : body.url;
+  return size && body.makeSmall === true ? body.url + WANTS_SMALL : seen ? body.url + NOT_THE_ORIGINAL : body.url;
+}
+/** A HEIC photo not saved yet, as a JPEG to look at; null when it can have none. */
+export async function fetchSeenPicture(photo: Blob): Promise<Blob | null> {
+  const response = await apiFetch(apiPath('/attachments/seen'), { method: 'POST', credentials: 'include', headers: { 'Content-Type': photo.type }, body: photo });
+  if (response.status === 422) return null;
+  if (!response.ok) throw new Error('This photo could not be looked at');
+  return response.blob();
 }
 
 /**
