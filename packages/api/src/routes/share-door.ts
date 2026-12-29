@@ -1,8 +1,9 @@
 /**
  * POST /api/share-door — THE PHONE'S SHARE SHEET (goal `the-week-comes-home`,
- * plan G2). The body is what was shared, and the save is private (ruling 1). The
- * Shortcut asks nothing (2026-12-29); `?to=cohort` still puts one in the holder's
- * cohort while cohorts are on, and nothing WAKA makes sends it.
+ * plan G2). The body is what was shared, and the save is private (ruling 1).
+ * ALWAYS, WHATEVER THE ADDRESS SAYS (2026-12-29): `?to=cohort` put one in front of
+ * the holder's program, so whoever had the key could too. Nothing in the address is
+ * read now. Showing one to anybody is a press in WAKA.
  *
  * FOR EVERYBODY WITH AN ACCOUNT (2026-12-29); it was open only while cohorts were.
  *
@@ -18,12 +19,11 @@ import { Hono, type Context, type MiddlewareHandler } from 'hono';
 
 import { AttachmentUploadCapacityError, recordAttachmentUpload } from '../lib/attachment-uploads.js';
 import { getAttachmentsBucket } from '../lib/attachment-storage.js';
-import { cohortsAvailable, listCohortsFor, listMoments, placeInCohort, readOwnPlacement } from '../lib/cohorts.js';
+import { listCohortsFor, readOwnPlacement } from '../lib/cohorts.js';
 import { getDb } from '../lib/db.js';
 import type { AttachmentHead } from '../lib/inspiration-attachments.js';
 import { requireAuth, type AuthEnv } from '../lib/middleware.js';
 import type { AuthenticatedSession } from '../lib/session.js';
-import { momentAt } from '../lib/moment-clock.js';
 import { pictureWithoutMetadata } from '../lib/picture-metadata.js';
 import { readBrought } from '../../../web/src/lib/many-notes.js';
 import { linksIn, putPicture, readPictureKind, readSharedWords, sameShareAlready, SHARE_DOOR_MAX_BYTES, SHARED_WORDS_MAX, sharedPictureKey, SHARES_AN_HOUR, sharedThisHour, type PutPicture } from '../lib/share-door.js';
@@ -31,7 +31,7 @@ import { createInspirationsRoutes } from './inspirations.js';
 
 const SAID = {
   saved: { en: 'Saved. Only you can see it.', ko: '저장했어요. 나만 볼 수 있어요.' },
-  inCohort: { en: 'Saved as public. The people in your program and those who run it can see it.', ko: '공개로 저장했어요. 같은 프로그램 사람들과 운영진이 봐요.' },
+  shownSince: { en: 'You saved this before, and it is public. The people in your program and those who run it can see it.', ko: '전에 저장한 거예요. 공개라서 같은 프로그램 사람들과 운영진이 봐요.' },
   tooBig: { en: 'That is too big to send. Make it smaller and share it again.', ko: '너무 커서 보내지 못했어요. 크기를 줄여서 다시 공유해 주세요.' },
   tooLong: { en: 'Those words are too long to save at once. Share them in two parts.', ko: '한 번에 저장하기엔 글이 길어요. 둘로 나눠서 공유해 주세요.' },
   unreadable: { en: 'Only a picture, a link or words can be sent from here.', ko: '여기서는 사진, 링크, 글만 보낼 수 있어요.' },
@@ -121,17 +121,9 @@ export function createShareDoorRoutes(deps: ShareDoorDependencies = {}): Hono<Au
     }
     if (!id) return say(c, 'notSaved', 502);
 
-    /* Asked for each time and never remembered here. If it cannot be put
-       there, the save stands and the answer says only they can see it. */
-    if (cohortsAvailable() && c.req.query('to') === 'cohort') {
-      const cohort = (await listCohortsFor(db, profileId))[0];
-      if (cohort && await placeInCohort(db, { profileId, inspirationId: id, groupId: cohort.id, momentId: momentAt(await listMoments(db, cohort.id, profileId), now)?.id ?? null }) === 'ok') {
-        return say(c, 'inCohort', again ? 200 : 201);
-      }
-    }
-    /* Sent before, and made public since: "only you can see it" would be untrue. */
+    /* Sent before, and shown to their program in WAKA since: "only you can see it" would be untrue. */
     if (again) for (const cohort of await listCohortsFor(db, profileId)) {
-      if ((await readOwnPlacement(db, { profileId, inspirationId: id, groupId: cohort.id }))?.inCohort) return say(c, 'inCohort', 200);
+      if ((await readOwnPlacement(db, { profileId, inspirationId: id, groupId: cohort.id }))?.inCohort) return say(c, 'shownSince', 200);
     }
     return say(c, 'saved', again ? 200 : 201);
   });

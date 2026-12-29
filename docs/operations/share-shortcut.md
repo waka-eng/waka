@@ -119,5 +119,5 @@ press **연결 끊기**.
 is. What waits, up to an hour, is WAKA reading a picture's words, its thought
 about it and 요즘 드는 생각. The phone does not say that anything waits.
 
-`?to=cohort` is still understood by the server while cohorts are on. The
-Shortcut does not send it.
+It cannot show anything to anybody: what comes in is private, whatever the
+address says.

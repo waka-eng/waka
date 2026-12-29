@@ -2,10 +2,9 @@
  * THE PHONE'S SHARE SHEET (goal `the-week-comes-home`, plan G2).
  *
  * A share key reaches one address and no other. Through it a picture or words
- * become a save of the key's own holder: private unless this share said
- * cohort, under the talk on now, once however often it is pressed. A key of
- * any other kind, a browser and a revoked key are all refused. The cohort flag
- * decides nothing but the cohort.
+ * become a save of the key's own holder: private, always, whatever the address
+ * says, and once however often it is pressed. A key of any other kind, a browser
+ * and a revoked key are all refused.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): `getDb` returns this file's database
  * (`requireAuth` reads it itself), and the storage's PUT and HEAD are recorded
@@ -99,30 +98,31 @@ it('a photo is stored without where and with what it was taken (G12)', async () 
   expect(await saves()).toHaveLength(1);
 });
 
-it('says cohort, and only that share is put there, under the talk on now', async () => {
-  const kim = await student(); const { groupId, talkId } = await cohort(kim);
-  const answer = await share(kim.key, '당도계는 결국 신뢰 문제다 https://example.com/farm.', '?to=cohort');
-  expect([answer.status, await answer.text()]).toEqual([201, '공개로 저장했어요. 같은 프로그램 사람들과 운영진이 봐요.']);
-  await share(kim.key, 'just for me');
-  const [first] = await saves();
-  expect(await placed()).toEqual([{ inspiration_id: first!.id, group_id: groupId, group_moment_id: talkId }]);
-  expect(await t.sql`SELECT url FROM attachments WHERE type = 'link'`).toEqual([{ url: 'https://example.com/farm' }]);
-});
-
-it('no cohort of their own: the save stands and the answer says only they can see it', async () => {
-  const kim = await student('share', 'en-US'), lee = await student(); await cohort(lee);
-  const answer = await share(kim.key, 'hello', '?to=cohort');
-  expect(await answer.text()).toBe('Saved. Only you can see it.');
+/* REPLACES "says cohort, and only that share is put there" and "no cohort of their own" (2026-12-29). */
+it('?to=cohort, cohorts on, a program and a talk under way: nothing is placed, and it is saved privately', async () => {
+  const kim = await student(), sam = await student('share', 'en-US'); const { groupId } = await cohort(kim, sam);
+  for (const [n, to] of ['?to=cohort', '?to=cohort&to=public', `?to=${groupId}&visibility=public`, `?group=${groupId}`].entries()) {
+    const answer = await share(kim.key, `당도계는 결국 신뢰 문제다 ${n} https://example.com/farm.`, to);
+    expect([answer.status, await answer.text()], to).toEqual([201, '저장했어요. 나만 볼 수 있어요.']);
+  }
+  expect((await share(kim.key, JPEG(), '?to=cohort')).status).toBe(201);
+  expect(await (await share(sam.key, 'hello', '?to=cohort')).text()).toBe('Saved. Only you can see it.');
   expect(await placed()).toHaveLength(0);
+  const all = await saves();
+  expect(all).toHaveLength(6); expect(all.every((row) => row.visibility === 'private')).toBe(true);
+  expect(await t.sql`SELECT DISTINCT url FROM attachments WHERE type = 'link'`).toEqual([{ url: 'https://example.com/farm' }]);
 });
 
-it('pressed twice is one save; the second press can still put it in the cohort; another person\'s same picture is theirs', async () => {
-  const kim = await student(), lee = await student(); await cohort(kim, lee);
+/* REPLACES "the second press can still put it in the cohort" (2026-12-29). */
+it('pressed twice is one save; one they showed their program since is not called private; another person\'s same picture is theirs', async () => {
+  const kim = await student(), lee = await student(); const { groupId } = await cohort(kim, lee);
   expect((await share(kim.key, JPEG())).status).toBe(201);
   expect((await share(kim.key, JPEG(), '?to=cohort')).status).toBe(200);
-  expect(await saves()).toHaveLength(1); expect(await placed()).toHaveLength(1); expect(stored.size).toBe(1);
-  /* Sent again without asking for it: it is still public, and the answer says so. */
-  expect(await (await share(kim.key, JPEG())).text()).not.toMatch(/나만|Only you/);
+  expect(await saves()).toHaveLength(1); expect(await placed()).toHaveLength(0); expect(stored.size).toBe(1);
+  /* Shown in WAKA since: sent again, it stays as they put it, and the answer says so. */
+  await t.sql`INSERT INTO group_inspirations (group_id, inspiration_id, profile_id) SELECT ${groupId}, id, profile_id FROM inspirations`;
+  const again = await share(kim.key, JPEG());
+  expect([again.status, await again.text()]).toEqual([200, '전에 저장한 거예요. 공개라서 같은 프로그램 사람들과 운영진이 봐요.']);
   expect(await placed()).toHaveLength(1);
   expect((await share(kim.key, '같은 말')).status).toBe(201);
   expect((await share(kim.key, '같은 말')).status).toBe(200);
@@ -216,7 +216,7 @@ it('no other key opens the share door, nor a cookie, nor a revoked key, and what
 });
 
 /* REPLACES "and only while the week is open" (2026-12-29): saving from another app is for everybody with an account. */
-it('a share key is made by the person at a browser, whether or not cohorts are on; with them off a share is only theirs', async () => {
+it('a share key is made by the person at a browser, whether or not cohorts are on', async () => {
   const kim = await student();
   const make = () => createKeeperKeyRoutes({ authMiddleware: async (c, next) => { c.set('session', { sessionId: 's', account: { id: kim.accountId, email: 'x@example.test' },
     profile: { id: kim.profileId, accountId: kim.accountId, type: 'human', name: 'x', preferredLocale: 'ko-KR' } }); await next(); } })
@@ -226,11 +226,8 @@ it('a share key is made by the person at a browser, whether or not cohorts are o
   const { key } = await made.json() as { key: { secret: string; access: string } };
   expect(key.access).toBe('share'); expect(key.secret).toMatch(/^waka_share_[0-9a-f]{48}$/);
   expect((await share(key.secret, '새 키로')).status).toBe(201);
-  vi.stubEnv('WAKA_COHORTS', '0'); await cohort(kim);
+  vi.stubEnv('WAKA_COHORTS', '0');
   expect((await make()).status).toBe(201);
-  const alone = await share(key.secret, '나만 보는 것', '?to=cohort');
-  expect([alone.status, await alone.text()]).toEqual([201, '저장했어요. 나만 볼 수 있어요.']);
-  expect(await placed()).toHaveLength(0);
 });
 
 it('past what may come in an hour it says so and saves nothing; one sent before is still known (2026-12-29)', async () => {

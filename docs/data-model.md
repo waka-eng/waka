@@ -226,10 +226,8 @@ on disk must not be the account's admin, however it is presented.
 A third capability, `share` (goal `the-week-comes-home`, plan G2, 2026-12-24),
 is narrower than both: a `waka_share_` + 48-hex key held by the phone's share
 sheet reaches `POST /api/share-door` and nothing else. It sends one picture or
-some words in as a private save of its holder, and puts that one save in the
-holder's cohort only when that request says so. It reads nothing. The existing
-kinds were deliberately not widened: a key in an MCP config file must not gain
-the power to show classmates a save. Anybody with an account can make one
+some words in as a private save of its holder, always, whatever the address
+says (2026-12-29; `?to=cohort` could show it to their program). It reads nothing. Anybody with an account can make one
 (2026-12-29); it was possible only while cohorts were on. At most sixty saves an
 hour come in by it, and a chat with somebody else's words is refused.
 

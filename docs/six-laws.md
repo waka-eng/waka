@@ -5215,6 +5215,8 @@ these are, kept at one door of several.** Both doors ask the import's own reader
 no second rule. The bubble says why, in the import's words, and leads to what may come in; the phone says it
 in one sentence. Nothing of the chat is written on the device or sent back. A chat only one person wrote in
 is asked about first, as the import asks. **What it cannot do:** a picture of a chat is not known for one.
+The same day the door stopped reading its address: `?to=cohort` let whoever held the key put something in
+front of the program. What comes from outside is private, always.
 **Held by** `share-lands-in-notepad`, `share-door.db`. **Look next** at a chat pasted into the open note, and
 at what an AI tool sends in: neither asks.
 
