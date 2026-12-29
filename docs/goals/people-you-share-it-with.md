@@ -23,7 +23,9 @@ nobody has to write the first line, stays in it, and gets them to meet.
 2. **Nothing private is shown.** Closeness is computed; words are not passed on. What
    another person sees is one line the person saw and approved WHEN THEY TURNED IT ON,
    can change at any time, or nothing. WAKA may show that line when it finds someone, so
-   a yes is never blind. No
+   a yes is never blind: the line is shown before both say yes. One proposal of two is
+   open at a time, and there is a daily limit, so nobody can turn finding on to collect
+   lines. No
    saved thing, principle or chat with WAKA ever goes into a chat between people,
    unless its owner puts that exact thing there.
 3. **A one-sided yes is never shown.** Not now, silence and never looking are the
@@ -36,8 +38,8 @@ nobody has to write the first line, stays in it, and gets them to meet.
    top of mind, signal or principle.
 6. **Reachable at all times:** leave, mute, block, report. Blocking works both ways,
    ends a talk of two, and the two are never matched again or put in a group together
-   by WAKA.
-7. **Adults only**, as the terms already say.
+   by WAKA. A report blocks at once. The other is not told of either.
+7. **Adults only**, as the terms already say (18).
 8. No percent, score, ranking, streak or "seen by". How many people is said only when
    it is people one could talk to now.
 
@@ -46,8 +48,8 @@ nobody has to write the first line, stays in it, and gets them to meet.
 | Kind | Who | How it starts |
 | --- | --- | --- |
 | Alone, with WAKA | the person | as today; nobody else can ever be added to it |
-| Two | the person and one other | both said yes to WAKA's introduction |
-| Group | three to twelve | WAKA gathers those who said yes; or the person starts one and sends its link |
+| Two | the person and one other | only WAKA starts it: both said yes to its introduction |
+| Group | three to twelve | WAKA gathers those who said yes; or anyone starts one and sends its link, by name or by colour as they choose |
 
 - **From two to a group starts a new chat.** What the two said to each other stays
   between them; the new chat begins empty, and whoever makes it sends its link to the
@@ -67,7 +69,9 @@ nobody has to write the first line, stays in it, and gets them to meet.
 2. **When it goes quiet:** once, with something new: what two of them said that meets,
    or a small thing to answer. Never twice in a row, never at night.
 3. **Toward meeting:** when two have talked, or are about to be in the same place, one
-   suggestion with a time and a place, answered by a press.
+   suggestion with a time and a place, answered by a press. ONLY between people who
+   share a program. Outside one, people can talk, and WAKA does not propose meeting. A
+   suggestion may say why the two were matched only with the lines both approved.
 4. **After:** "만났어요" by either; then what stayed with them, for their own keeping.
 
 Times, places and "same bus" are written by code. Only (2) may ask a model, inside the
@@ -76,6 +80,21 @@ existing ceilings, and at most a few times a chat a day.
 One idea runs through all of it: **an answer is shown when both have given one** (the
 first question, times to meet, names, meeting again). So no press ever stands visibly
 unanswered. "답 대신 인사하기" is an answer too. One that is never met closes quietly.
+
+## Being told outside the app
+
+WAKA will be a phone app, so people are told by a push notification (the founder,
+2026-12-29: "앱으로 만들거라 push notification 가능!").
+
+- Told: both said yes, a message came, both answered, today you meet, someone joined
+  the group you made. Nothing else.
+- One waiting notice a chat, so ten messages are one. Gone if the chat is read first.
+  None between 22:00 and 09:00 where they are, except a message in a talk they wrote in
+  within the last hour. None from a muted chat, or to someone blocked or gone.
+- **It shows on a locked screen, so it never carries what was said, a name still hidden,
+  or anyone's line.** It may not tell of a one-sided yes by being there or by when it came.
+- WAKA's own wish to say something (a thought, a report) does not use it without a new
+  decision.
 
 Leaving and blocking erase a talk of two for both. A report keeps a copy of what was
 reported for the person who reads it, until it is dealt with; people are told so.
@@ -101,14 +120,24 @@ and a person who never turned it on.
 
 ## Only the founder can decide
 
-- **Being told outside the app** (a phone notification or an email). Without it a
-  message waits until the other person happens to open WAKA, and most talks will die.
-- **Who reads reports**, and how fast.
+- **Who reads reports**, and how fast. Proposed: the founder and the second organizer,
+  within a day, and the same day in program week. To be confirmed before `WAKA_PEOPLE`
+  is on.
 - **The privacy policy and terms**: chats between people, WAKA reading them, how long
   they are held, and sharing between strangers, read by the lawyer in Korean.
 - **When it is turned on**, and for whom first.
 
 ## Log
+
+- 2026-12-29: DECIDED BY THE FOUNDER: people are told by push notification ("앱으로
+  만들거라 push notification 가능!"). Replaces "being told outside the app" in the list above.
+- 2026-12-29: decided FOR the founder by the lead, who was asked to: the line is shown
+  before both say yes, with one proposal of two at a time and a daily limit; a colour until both
+  choose names, names from the start inside a shared program; only WAKA starts a talk of
+  two, anyone may start a group by link, and its maker chooses name or colour on the
+  invitation; a report blocks at once and the other is not told; WAKA suggests meeting
+  only inside a shared program; 18, as the terms say; a meeting may say why only with the
+  lines both approved. Who reads reports is a proposal, still theirs to confirm.
 
 - 2026-12-29: drawn (three ways for each moment, one story, a prototype for both sides);
   five rules above changed by what the drawings showed. The terms say 18, not 19.
