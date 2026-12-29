@@ -371,10 +371,10 @@ it('shows a paste that is plainly several before any of it goes, and sends only 
   expect(save.textContent).toBe('Save separately');
   await press(save);
   const lit = [...document.querySelectorAll<HTMLButtonElement>('.waka-bring-note')];
-  expect(lit.map(one => [one.textContent!.split('\n')[0], one.getAttribute('aria-pressed')])).toEqual([['To read', 'true'], ['Soup', 'true'], ['Interview', 'true']]);
+  expect(lit.map(one => [one.textContent!.split('\n')[0], one.getAttribute('aria-pressed')])).toEqual([['Interview', 'true'], ['Soup', 'true'], ['To read', 'true']]);
   expect(document.querySelector('.waka-bring')!.textContent, 'says how many').not.toMatch(/\d/u);
   expect([createInspiration, presignAttachment].some(call => vi.mocked(call).mock.calls.length), 'something left before Save').toBe(false);
-  await press(lit[0]!);
+  await press(lit[2]!);
   /* Pressed twice before the page can go. */
   await act(async () => { const go = onTop<HTMLButtonElement>('[data-bring-save]')!; go.click(); go.click(); }); await settle();
   expect(waiting().map(row => [row.input.text.split('\n')[0], row.input.oneOfMany ?? false, row.placement])).toEqual([['Interview', true, null], ['Soup', false, null]]);

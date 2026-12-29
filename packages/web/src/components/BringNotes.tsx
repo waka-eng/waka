@@ -26,7 +26,7 @@ import { DialogSurface } from './DialogSurface';
 import { useNativeBack } from './SurfaceHeader';
 
 export interface NotesToBring {
-  /** Oldest first, as they were written. */
+  /** Oldest first in a chat; in a paste, as they stand in it. */
   notes: BroughtNote[];
   sure: boolean;
   notAll?: boolean;
@@ -56,6 +56,8 @@ export function BringNotes({ found, locale, onSave, onBack }: {
     pressed.current = true; setSaving(true); setFailed(false);
     try { await onSave(texts); } catch { setFailed(true); } finally { pressed.current = false; setSaving(false); }
   };
+  /* A chat is read from its newest. What they pasted stays in the order they see it in. */
+  const inOrder = found.notes.map((note, at) => [note, at] as const), shown = found.whole === undefined ? inOrder.reverse() : inOrder;
   const flip = (at: number) => setOut(was => { const now = new Set(was); if (!now.delete(at)) now.add(at); return now; });
   return createPortal(
     <DialogSurface className="waka-bring" aria-label={say(mine ? 'bringTitle' : 'bringMineAsk')} focusFirst={false} onClose={back}>
@@ -63,7 +65,7 @@ export function BringNotes({ found, locale, onSave, onBack }: {
         <h2>{say(mine ? 'bringTitle' : 'bringMineAsk')}</h2>
         <p className="waka-bring-how">{mine ? `${say('bringHow')}${found.notAll ? ` ${say('bringNotAll')}` : ''}` : say('bringMineWhy')}</p>
         <ul>
-          {found.notes.map((note, at) => [note, at] as const).reverse().map(([note, at]) => <li key={at}>
+          {shown.map(([note, at]) => <li key={at}>
             {mine ? <button type="button" className="waka-bring-note" aria-pressed={!out.has(at)} disabled={saving} lang={textLang(note.text)} onClick={() => flip(at)}><span>{note.text}</span></button>
               : <span className="waka-bring-note" lang={textLang(note.text)}><span>{note.text}</span></span>}
           </li>)}
