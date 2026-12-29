@@ -176,11 +176,18 @@ export function AdminProgram({
         <h1 className="waka-console-title" lang={textLang(activeCohort.name)}>
           {activeCohort.name}
         </h1>
-        {activeCohort.runs ? (
-          <Link to={`/cohort-console/c/${activeCohort.id}`} className="waka-bc-link-button" data-act="open-console">
-            {say("adminOpenConsole")}
-          </Link>
-        ) : null}
+        <div className="waka-bc-acts">
+          {activeCohort.seated ? (
+            <Link to={`/admin/c/${activeCohort.id}/people`} className="waka-bc-link-button" data-act="open-people">
+              {say("adminProgramPeopleDoor")}
+            </Link>
+          ) : null}
+          {activeCohort.runs ? (
+            <Link to={`/cohort-console/c/${activeCohort.id}`} className="waka-bc-link-button" data-act="open-console">
+              {say("adminOpenConsole")}
+            </Link>
+          ) : null}
+        </div>
       </div>
       {!activeCohort.runs ? (
         <p className="waka-cohort-saver" data-owner-only-note>

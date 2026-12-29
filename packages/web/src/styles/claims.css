@@ -10122,7 +10122,16 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 }
 .waka-send-check > input[type="checkbox"] { flex: none; width: var(--sp-18); height: var(--sp-18); accent-color: var(--moon-warm); }
 .waka-send-check-name { flex: 1 1 auto; min-width: 0; }
-.waka-send-confirm-list { margin: 0; padding-inline-start: var(--sp-20); display: grid; gap: var(--sp-4); color: var(--ink-soft); font-size: var(--t-ui); }
+.waka-send-confirm-list { margin: 0; padding-inline-start: var(--sp-20); display: grid; gap: var(--sp-4); color: var(--ink-soft); font-size: var(--t-ui); overflow-wrap: anywhere; }
+.waka-add-summary { gap: var(--sp-14); }
+.waka-add-group { display: grid; gap: var(--sp-6); }
+.waka-member-row {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: var(--sp-8) var(--sp-12); padding: var(--sp-12) 0; min-width: 0;
+}
+.waka-member-meta { display: grid; gap: var(--sp-2); flex: 1 1 180px; min-width: 0; }
+.waka-member-name { color: var(--ink); font-size: var(--t-body); line-height: 1.4; overflow-wrap: anywhere; }
+.waka-member-email { color: var(--muted); font-size: var(--t-meta); line-height: 1.4; overflow-wrap: anywhere; }
 }
 
 @layer chrome {
