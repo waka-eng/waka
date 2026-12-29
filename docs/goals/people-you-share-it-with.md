@@ -148,6 +148,10 @@ and a person who never turned it on.
   (questions 15 to 17 in `docs/operations/privacy-security-compliance.md`).
 - **When it is turned on**, and for whom first.
 
+**To turn it on:** `WAKA_PEOPLE` is wired nowhere in `sst.config.ts` today. It must go into the
+shared `runtimeEnvironment`, so the API, the queue and `PrincipleRefresh` (WAKA's put-off turns)
+all get it.
+
 ## Log
 
 - 2026-12-29: the ground is built, behind `WAKA_PEOPLE` (off): `/api/people`, migration 0153,
