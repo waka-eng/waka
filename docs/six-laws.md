@@ -5166,6 +5166,17 @@ named only where both are already going to be, read against the schedule each ti
 it never sends somebody to a bus the other has left. **Held by** `people-reports.db.test`,
 `admin-reports.test`. **Look next** at any list an organizer reads that can hold the organizer.
 
+### Law 11, where a rule says no: pain is not bad wording (2026-12-29)
+
+People can write to each other, so some words must not be sent. The proposal did not say
+what happens when somebody writes that they themselves want to die. "Change the words and try
+again" would be an office answering a person. **Before a rule refuses, ask who it would be refusing.** Their own
+pain is sent, whatever else stands beside it, and WAKA tells them alone where help is; only telling
+somebody else to hurt themselves is held.
+
+Found by the lead, reading the proposal. Held by `people-held` (both files). **Look next** at every
+other place that refuses what somebody wrote: a line, a name, a save that is too long.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
