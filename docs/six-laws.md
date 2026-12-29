@@ -5164,6 +5164,13 @@ nothing but a shared word is bright, so a row that shares nothing cannot win by 
 class: brightness by default.** The two places inspirations are listed under a thought have it now.
 **Held by** `shared-words`, `lit-contrast`.
 
+### Law 6, again: the way back stands where it always stands (2026-12-30)
+
+Choosing the line for the picture of home, "<" floated over the last row at 390 and over two of them
+at 320: the picture's own bar had been taken away and its button left behind. **The class: a control
+kept when the thing that held it went.** The way back is on the foot every page has, the same one,
+and the list ends above it with room for the largest text. **Held by** `picture-of-home`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

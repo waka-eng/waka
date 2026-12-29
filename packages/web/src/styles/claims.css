@@ -6825,14 +6825,14 @@ button.waka-phrases-one[aria-pressed="true"], button.waka-phrases-one:focus-visi
 @media (prefers-reduced-motion: reduce) { .waka-phrases-hint { transition: none; } }
 /* THEY CHOOSE: their own lines in the rows 내 영감 has, their photos small. Nothing of
    the picture shows while they do, and no row is lit before a hand is on it. */
-/* Its place is kept, so the way back does not move. */
-.waka-picture-bar .waka-home-bar-pill[data-away] { visibility: hidden; }
-.waka-phrases[data-choosing] { padding: 0; }
+/* They end above the way back, and go softly into the night there. */
+.waka-phrases[data-choosing] { padding: 0 0 calc(var(--bar-bottom) + var(--bar-height)); }
 .waka-phrases[data-choosing] > :not(.waka-phrase-choose) { display: none; }
 .waka-phrase-choose {
   flex: 1; min-height: 0; width: 100%; max-width: 600px; box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; outline: none;
   display: flex; flex-direction: column; align-items: center; gap: var(--sp-16);
-  padding: calc(env(safe-area-inset-top) + var(--sp-32)) var(--sp-16) calc(var(--bar-bottom) + var(--bar-height) + var(--sp-24));
+  padding: calc(env(safe-area-inset-top) + var(--sp-32)) var(--sp-16) var(--sp-24);
+  mask-image: linear-gradient(to top, transparent, black var(--sp-24));
 }
 .waka-phrase-choose > * { flex-shrink: 0; }
 .waka-phrase-choose-title { margin: 0 0 var(--sp-4); color: var(--ink); font-family: var(--waka-face); font-size: var(--t-input); font-weight: 500; line-height: 1.4; text-align: center; }
