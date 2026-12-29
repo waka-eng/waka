@@ -12,6 +12,7 @@ import { chooseCohortForSave, placeChosenSave, takeCohortChoice } from '../lib/c
 import { enqueueWeekSaves, forgetWaitingSaves, inspirationBody, mayStillArrive, reopenRefused, watchOutbox, weekOutboxWaiting, type OutboxNews } from '../lib/week-outbox';
 import { useSaveOutbox } from '../lib/use-save-outbox';
 import { useCohortSeat } from '../lib/use-cohort-seat';
+import { useTogetherDoor } from '../lib/use-together-door';
 import { momentAt } from '../lib/week-moment';
 import { PRINCIPLE_OVER_MAX, heldPrinciples, principleQuestion, principleVisitDone, principleVisitOpened, principleVisitVersion, subscribePrincipleVisit } from '../lib/principle-question';
 import { textLang } from '../lib/text-lang';
@@ -5653,11 +5654,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
          founder, 2026-12-26). The week's own composer held this choice; the
          composer is gone and the choice stands on the one note screen. */
   const cohort = useCohortSeat(storageScope);
-  /* THE TALKS' PAGE IS HELD BEFORE IT IS PRESSED (rehearsal, 2026-12-28): a
-     hall loses its network, and a page whose code was never fetched cannot
-     open there. Only for someone with a seat; nobody else asks for it. */
+  const together = useTogetherDoor(atWall.kind === 'self' ? storageScope : null, cohort.seats.length, cohort.asked);
+  /* THE TALKS' & TOGETHER PAGES ARE HELD BEFORE THEY ARE PRESSED: a hall loses
+     its network, and a page whose code was never fetched cannot open there. */
   const seated = Boolean(cohort.seat);
   useEffect(() => { if (seated) void import('./Week').catch(() => undefined); }, [seated]);
+  useEffect(() => { if (together.showDoor) void import('./Together').catch(() => undefined); }, [together.showDoor]);
   const [noteInCohort, setNoteInCohort] = useState(false);
   const [noteCohortId, setNoteCohortId] = useState<string | null>(null);
   const activeCohortSeat = useMemo(() => {
@@ -13393,7 +13395,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
           notice={notQuite?.unsent || hunchStep?.unsent ? { text: say('worldConversationNotSent') }
             : importNotice ? { text: importNotice.map(key => say(key)).join(' '), onDismiss: () => setImportNotice(null) }
             : standingAsAgent ? undefined
-            : outbox.waiting ? { text: say(networkGone ? 'worldSaveWaits' : 'worldSendsItself'), waiting: saysWaiting ? 'light' : 'said' } : undefined}
+            : outbox.waiting ? { text: say(networkGone ? 'worldSaveWaits' : 'worldSendsItself'), waiting: saysWaiting ? 'light' : 'said' }
+            : together.cueList ? { text: formatMessage(locale, 'togetherHomeCue', { title: together.cueList.title }), onOpen: () => navigate(`/lists/${together.cueList!.id}`, { state: { from: '/' } }), onDismiss: together.dismissCue } : undefined}
           /* ON AN AGENT'S WALL THE PULL OPENS ITS ARCHIVE. The sheet reads
              your own field, so it is yours alone; the agent's saves are its
              archive's, which leads with the same search. With the Actions
@@ -13412,10 +13415,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
       {/* Every line the bubble says, said aloud as it changes; it stands for good. */}
       <BubbleHeard within={measured.mouth} here={phase === 'ready' && !backgroundHidden && !settingsUp} />
       {phase==='ready'?<Menu locale={locale} items={[]} current={menu.current} onSettings={setSettingsUp}
-        /* THE DOOR TO THE COHORT'S WEEK (2026-12-28): one word in the corner
-           home keeps empty, across from the cog, and only for a member. A
-           word and never a count; for anyone else the corner stays empty. */
-        left={cohort.seat && atWall.kind === 'self' ? <Link to="/week" className="waka-corner waka-corner-word" data-door="week" {...(settingsUp ? { inert: '' } : {})}>{say('weekPlaceCohort')}</Link> : undefined}
+        /* THE DOOR TO TOGETHER (goal `broadcast-lists`, Phase 4): one word in
+           the corner home keeps empty, across from the cog, hidden only when
+           the person has 0 cohorts and 0 published global lists. A warm dot
+           with an accessible label signals unread lists — never a number. */
+        left={together.showDoor && atWall.kind === 'self' ? <Link to="/together" className="waka-corner waka-corner-word" data-door="together" {...(together.hasUnread ? { 'data-unread': '' } : {})} {...(settingsUp ? { inert: '' } : {})}><span>{say('togetherDoor')}</span>{together.hasUnread ? <span className="waka-door-dot" role="img" aria-label={say('togetherNewListLabel')} /> : null}</Link> : undefined}
         /* NO ACTIONS MENU (2026-11-08). Founder: "i hate this. better
            position these 4 actions in current experience." Search is the
            field at the top of Inspirations; past chats are the chat page's

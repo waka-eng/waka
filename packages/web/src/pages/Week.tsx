@@ -33,7 +33,7 @@ import { EMPTY_VIEW, viewHref } from "../lib/view-location";
 import { supportedRecordingType } from "../lib/use-audio-recording";
 import { dictationAvailable } from "../lib/use-dictation";
 
-function CohortWeekView({
+export function CohortWeekView({
   scope,
   seat,
   locale,

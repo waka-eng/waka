@@ -119,6 +119,9 @@ const OnboardingPage = lazy(() => import("./pages/Onboarding"));
 const JoinCohort = lazy(() => import("./pages/JoinCohort"));
 const openWeek = () => import("./pages/Week");
 const Week = lazy(openWeek);
+const openTogether = () => import("./pages/Together");
+const Together = lazy(openTogether);
+const ListDetail = lazy(() => import("./pages/ListDetail"));
 const CohortConsole = lazy(() => import("./pages/CohortConsole"));
 const ShareSetup = lazy(() => import("./pages/ShareSetup"));
 const HomeScreen = lazy(() => import("./pages/HomeScreen"));
@@ -207,6 +210,7 @@ if (remembered) {
   const going = window.location.pathname;
   if (going === "/") { void openHome().catch(() => undefined); readHomeAhead(remembered); }
   if (going === "/week") void openWeek().catch(() => undefined);
+  if (going === "/together" || going.startsWith("/together/")) void openTogether().catch(() => undefined);
 }
 
 const root = document.getElementById("root");
@@ -293,6 +297,9 @@ if (returnPageAttempt() !== null) {
           <Route path="/share-setup" element={<RequireAuth cohortPlace><SurfaceBoundary surface="saving from the share button"><Suspense fallback={<LoadingHome />}><ShareSetup /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/home-screen" element={<SurfaceBoundary surface="WAKA on the home screen"><Suspense fallback={<LoadingHome />}><HomeScreen /></Suspense></SurfaceBoundary>} />
           <Route path="/week" element={<RequireAuth cohortPlace><SurfaceBoundary surface="the week"><Suspense fallback={<LoadingHome />}><Week /></Suspense></SurfaceBoundary></RequireAuth>} />
+          <Route path="/together" element={<RequireAuth><SurfaceBoundary surface="together"><Suspense fallback={<LoadingHome />}><Together /></Suspense></SurfaceBoundary></RequireAuth>} />
+          <Route path="/together/c/:groupId" element={<RequireAuth><SurfaceBoundary surface="together"><Suspense fallback={<LoadingHome />}><Together /></Suspense></SurfaceBoundary></RequireAuth>} />
+          <Route path="/lists/:id" element={<RequireAuth><SurfaceBoundary surface="a shared list"><Suspense fallback={<LoadingHome />}><ListDetail /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/days" element={<RequireAuth><SurfaceBoundary surface="your days"><Suspense fallback={<LoadingHome />}><Days /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/:handle" element={<SurfaceBoundary surface="a public page"><Suspense fallback={<LoadingHome />}><PublicProfilePage /></Suspense></SurfaceBoundary>} />
           <Route path="/onboarding" element={<SurfaceBoundary surface="onboarding"><OnboardingRoute /></SurfaceBoundary>} />

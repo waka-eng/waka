@@ -82,12 +82,12 @@ export function HomeBar(props: {
   onChat?: () => void;
   chatDisabled?: boolean;
   /** A line that must outlast the bubble (day one import: what did not come
-      in). It takes
-      the pull's place; a press puts it away. `waiting`: saves
-      on this device that have not reached the server: a still light, and why
-      unless the creature is saying it. It stands until they have, and has
-      nothing to press. */
-  notice?: { text: string; onDismiss?: () => void; waiting?: 'said' | 'light' };
+      in, or a dismissible new-list cue). It takes the pull's place; a press
+      puts it away (or opens the destination when `onOpen` is provided).
+      `waiting`: saves on this device that have not reached the server: a still
+      light, and why unless the creature is saying it. It stands until they
+      have, and has nothing to press. */
+  notice?: { text: string; onDismiss?: () => void; onOpen?: () => void; waiting?: 'said' | 'light' };
   /** The Saves circle: opens your saves. Absent at none or while unknown:
       the circle then keeps its place, unseen. */
   pull?: { onOpen: () => void };
@@ -120,10 +120,26 @@ export function HomeBar(props: {
           notice (founder: no count of saves while saving). */}
       {props.away ? null : props.notice ? (
         /* The words are a polite live region; the press over them is named
-           for what it does (final review, 2026-11-27). */
-        <div className="waka-home-bar-notice" aria-live="polite" {...(props.notice.waiting ? { 'data-waiting': props.notice.waiting } : {})}>
-          <span>{props.notice.waiting === 'light' ? <span className="sr-only">{props.notice.text}</span> : props.notice.text}</span>
-          {props.notice.onDismiss ? <button type="button" className="waka-home-bar-notice-close" aria-label={say('worldClose')} onClick={props.notice.onDismiss} /> : null}
+           for what it does (final review, 2026-11-27). When `onOpen` is set,
+           the words open the destination and a separate quiet × dismisses it. */
+        <div className={`waka-home-bar-notice${props.notice.onOpen ? ' waka-home-bar-notice--linked' : ''}`} aria-live="polite" {...(props.notice.waiting ? { 'data-waiting': props.notice.waiting } : {})}>
+          {props.notice.onOpen ? (
+            <>
+              <button type="button" className="waka-home-bar-notice-open" onClick={props.notice.onOpen}>
+                {props.notice.text}
+              </button>
+              {props.notice.onDismiss ? (
+                <button type="button" className="waka-home-bar-notice-dismiss" aria-label={say('worldClose')} onClick={props.notice.onDismiss}>
+                  ×
+                </button>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <span>{props.notice.waiting === 'light' ? <span className="sr-only">{props.notice.text}</span> : props.notice.text}</span>
+              {props.notice.onDismiss ? <button type="button" className="waka-home-bar-notice-close" aria-label={say('worldClose')} onClick={props.notice.onDismiss} /> : null}
+            </>
+          )}
         </div>
       ) : null}
       <div className="waka-home-bar-row">

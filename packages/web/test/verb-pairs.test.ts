@@ -326,6 +326,9 @@ const REGISTER: Record<string, string> = {
     "ruling as a claim that signing in has no inverse.",
   updateAuthProfile: "RULED: an edit is its own inverse",
   updateAuthPreferences: "RULED: an edit is its own inverse",
+  addInspirationReflection: "RULED: a reflection belongs to its saved inspiration; deleting or editing that save in Saves is the way back",
+  markListOpened: "RULED: records that this reader opened a shared list so its unread light turns off; opening is a read receipt with no unread toggle",
+  dismissListCue: "RULED: hides the one-line Home cue for a shared list; the list itself stays reachable from Together",
   /* `pinConversationInspiration` LEFT THE REGISTER with its client
      wrapper. Founder: "let's get rid of the side part and referencing
      inspiration ... it's too complicated right now." The ROUTE is live
