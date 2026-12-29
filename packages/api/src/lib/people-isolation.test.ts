@@ -1,0 +1,47 @@
+/** WHAT PEOPLE SAY TO EACH OTHER GOES NOWHERE ELSE (goal `people-you-share-it-with`, rule 5).
+ *
+ * "What is said there does not become anybody's top of mind, signal or principle."
+ * The tables are named by the people modules and by the export, and by nothing else,
+ * so no reading, chat with WAKA, agent or MCP route can read them; and the people
+ * modules write to no other table and ask no model, so nothing of it is carried out.
+ * A module that begins to do either fails here until somebody reads it.
+ *
+ * WHAT THIS MOCKS, AND WHY (gate G6): nothing; the sources are read as text. That a
+ * whole talk leaves every other table as it was is shown on real SQL in
+ * `routes/people-notices.db.test.ts`. */
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { getTableName, is } from "drizzle-orm";
+import { PgTable } from "drizzle-orm/pg-core";
+import { expect, it } from "vitest";
+
+import * as tables from "../db/schema-people.js";
+
+const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const walk = (dir: string): string[] => readdirSync(dir).flatMap((name) => { const path = join(dir, name); return statSync(path).isDirectory() ? walk(path) : /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name) ? [path] : []; });
+const mine = Object.entries(tables).filter(([, value]) => is(value, PgTable)) as Array<[string, PgTable]>;
+const NAMED = new RegExp(`\\b(?:${mine.flatMap(([name, table]) => [name, getTableName(table)]).join("|")})\\b`);
+const PEOPLE = ["lib/people-answers.ts", "lib/people-base.ts", "lib/people-chats.ts", "lib/people-found.ts", "lib/people-lines.ts", "lib/people-tellings.ts"];
+
+it("only the people modules and a person's own export name the tables", () => {
+  expect(mine).toHaveLength(15);
+  const naming = walk(SRC).filter((path) => NAMED.test(readFileSync(path, "utf8").replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, ""))).map((path) => relative(SRC, path)).sort();
+  expect(naming).toEqual(["db/schema-people.ts", "lib/profile-export.ts", ...PEOPLE].sort());
+});
+
+it("they write to no other table, and ask no model", () => {
+  for (const file of [...PEOPLE, "lib/people-words.ts", "routes/people.ts"]) {
+    const source = readFileSync(join(SRC, file), "utf8");
+    const written = [...source.matchAll(/\.(?:insert|update|delete)\((\w+)\)/g)].map((m) => m[1]!).filter((name) => !mine.some(([one]) => one === name));
+    expect(written.filter((name) => name !== "hashOf"), file).toEqual([]);
+    expect([...source.matchAll(/\b(?:INSERT INTO|UPDATE|DELETE FROM)\s+([a-z_]+)/g)].map((m) => m[1]!).filter((name) => !name.startsWith("people_")), file).toEqual([]);
+    expect(source, file).not.toMatch(/from "[^"]*(?:model-provider|models?|anthropic|openrouter|openai|gemini|conversations|derive|signal-generation|top-of-mind-synthesis|principles?)[^"/]*\.js"/);
+  }
+});
+
+it("no row of theirs points at an inspiration, a signal, a top of mind, a principle or a talk with WAKA", () => {
+  const sql = readFileSync(resolve(SRC, "../../../drizzle/migrations/0152_people_and_chats.sql"), "utf8");
+  const to = [...sql.matchAll(/REFERENCES "public"\."([a-z_]+)"/g)].map((m) => m[1]!);
+  expect([...new Set(to)].filter((name) => !name.startsWith("people_")).sort()).toEqual(["groups", "profiles", "sessions"]);
+});

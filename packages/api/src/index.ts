@@ -70,6 +70,7 @@ import { createMcpReadRoutes } from "./routes/mcp-reads.js";
 import { recordMcpReads } from "./lib/mcp-reads.js";
 import { hunchRoutes } from "./routes/hunches.js";
 import { introductionRoutes } from "./routes/introductions.js";
+import { peopleRoutes } from "./routes/people.js";
 import { firstVisitDeploymentProblem } from "./lib/first-visit.js";
 
 /* Said once, at startup, when the first visit is switched on somewhere it
@@ -190,6 +191,8 @@ app.route("/api/top-of-mind", topOfMindRoutes);
 app.route("/api/hunch", hunchRoutes);
 // Introductions between two consenting people: meaning only, never anyone's words.
 app.route("/api/introductions", introductionRoutes);
+// People who find each other, and their talks (`WAKA_PEOPLE`; off, they are not there).
+app.route("/api/people", peopleRoutes);
 
 // Reader verdicts that teach the next regeneration.
 app.route("/api/feedback", feedbackRoutes);
