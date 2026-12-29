@@ -353,6 +353,13 @@ export function* bakePalette(
   };
 }
 
+/** The same palette with its two sharp things baked larger, for a still drawn
+    bigger than the screen. The creature keeps its own grain; the glows, the
+    seam and the vignette are soft and are only enlarged. */
+export function sharperPalette(pal: Palette, dpr: number): Palette {
+  return { ...pal, dpr, mote: rasterDot(dpr, 16, 0.9, pal.ramp.dust), body: bakeTiers((tier) => rasterBody(dpr, tier, pal.bodyGrain, pal.ramp, OWNER_BEING)), beings: new Map() };
+}
+
 /** All of it at once: a new screen ratio, under a loop that is already drawing. */
 export function buildPalette(root: HTMLElement, dpr: number, ctx: CanvasRenderingContext2D): Palette {
   const bakes = bakePalette(root, dpr, ctx);

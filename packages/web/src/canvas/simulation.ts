@@ -87,11 +87,11 @@
 
 import type { MutableRefObject, RefObject } from "react";
 
-import { bakeBeing, buildPalette, MACHINE_CELLS, type BeingSprites, type Palette } from "./palette";
+import { bakeBeing, buildPalette, sharperPalette, MACHINE_CELLS, type BeingSprites, type Palette } from "./palette";
 import { onViewportSettle, renderScale } from "./scale";
 import { creatureLayer as makeCreatureLayer } from "./creature-layer";
 import { glowLayer as makeGlowLayer, vignetteLayer } from "./light-layers";
-import { mix, rgbCss } from "./sprites";
+import { mix, rgbCss, VIGNETTE } from "./sprites";
 import type { Measured } from "./measured";
 import { ANTICIPATE_MS, ANTICIPATE_SQ, HOP_MS, hopLift } from "../character/hop";
 import { FLOURISH_SETTLE_MS, FlourishPlayer } from "../character/flourish";
@@ -731,6 +731,11 @@ export interface SimApi {
   acknowledge: (moment?: Moment) => void;
   /** A move for a new line: a hop, a twirl, a wiggle... never the last one. */
   flourish: () => void;
+  /** The world stands still, eyes open, on one drawn frame; off, it goes on from there. */
+  hold: (on: boolean) => void;
+  /** That same frame drawn again at `scale`, cut to `area` (CSS px on screen):
+      glow, dust, vignette and creature on clear paper. Null unless held. */
+  still: (area: { x: number; y: number; w: number; h: number }, scale: number) => HTMLCanvasElement | null;
   /**
    * Step up out of the way while somebody else is speaking under it — the
    * agent asking why a pick was let go. Founder, 2026-10-15, approved: the
@@ -1319,13 +1324,18 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
     const root = measured.root.current;
     const canvas = measured.canvas.current;
     if (!root || !canvas || !inspirations || !agents) return undefined;
-    const ctx = canvas.getContext("2d");
+    let ctx = canvas.getContext("2d");
     if (!ctx) return undefined;
     /* Home's creature draws on a canvas of its own, sized from the screen
        every frame (`creature-layer.ts`). */
-    const creatureLayer = makeCreatureLayer(canvas);
+    let creatureLayer: Pick<ReturnType<typeof makeCreatureLayer>, "begin" | "idle" | "dispose"> = makeCreatureLayer(canvas);
     /* laid after the creature's, so it stands between the world and the creature */
-    const vignette = vignetteLayer(canvas), glowLayer = makeGlowLayer(canvas);
+    const vignette = vignetteLayer(canvas);
+    let glowLayer = makeGlowLayer(canvas);
+    /** Drawing a picture of itself rather than a frame of the screen (`SimApi.still`). */
+    let picture: { pal: Palette; x: number; y: number } | null = null;
+    /** When the world was told to stand still for its picture; 0 while it lives. */
+    let heldAt = 0;
 
     /* ONE FIELD, BUILT ONCE, WHOLE. What you kept and what your agents kept
        live in the same ground — that is the whole of the direction, and it is
@@ -2055,11 +2065,77 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
     const riseA = new Float32Array(4);
     const inspTop = new Float32Array(8);
 
+    /* ═══ A PICTURE OF HOME (founder, 2026-12-29: "I want it to be exactly the
+       same thing as what I'm like seeing") ═══ Not a second drawing that looks
+       like it: the same `draw`, on the same moment, onto larger paper. The
+       pens are changed for one call and given back. */
+    function hold(on: boolean) {
+      if (on === heldAt > 0) return;
+      if (on) {
+        cancelAnimationFrame(clock.raf);
+        clock.running = false;
+        /* never caught with its eyes shut */
+        companion.blink = 0;
+        companion.blinkAt = performance.now() + 2400;
+        heldAt = performance.now();
+        draw(heldAt);
+      } else {
+        heldAt = 0;
+        wake();
+      }
+    }
+    function still(area: { x: number; y: number; w: number; h: number }, scale: number): HTMLCanvasElement | null {
+      const live = paletteRef.current;
+      if (!heldAt || !live) return null;
+      const paper = () => {
+        const sheet = document.createElement("canvas");
+        sheet.width = Math.round(area.w * scale);
+        sheet.height = Math.round(area.h * scale);
+        return { sheet, pen: sheet.getContext("2d") };
+      };
+      const dust = paper(), body = paper(), out = paper();
+      if (!dust.pen || !body.pen || !out.pen) return null;
+      const kept = { ctx, creatureLayer, glowLayer, dpr: view.dpr, prevBody: form.prevBody, wornPrevBody };
+      const night = out.pen;
+      try {
+        picture = { pal: live.dpr >= scale ? live : sharperPalette(live, scale), x: area.x, y: area.y };
+        form.prevBody = null;
+        ctx = dust.pen;
+        view.dpr = scale;
+        glowLayer = {
+          begin: () => { night.setTransform(scale, 0, 0, scale, -area.x * scale, -area.y * scale); return night; },
+          idle: () => {}, dispose: () => {},
+        };
+        const bodyPen = body.pen;
+        creatureLayer = {
+          begin: (_x, _y, _size, camX, camY) => { bodyPen.setTransform(scale, 0, 0, scale, -(camX + area.x) * scale, -(camY + area.y) * scale); return bodyPen; },
+          idle: () => {}, dispose: () => {},
+        };
+        draw(heldAt);
+        /* the pile, in the order the screen has it: glow, dust, vignette, creature */
+        night.globalCompositeOperation = "source-over";
+        night.globalAlpha = 1;
+        night.setTransform(1, 0, 0, 1, 0, 0);
+        night.drawImage(dust.sheet, 0, 0);
+        night.globalAlpha = VIGNETTE;
+        night.drawImage(live.vignette, -area.x * scale, -area.y * scale, view.w * scale, view.h * scale);
+        night.globalAlpha = 1;
+        night.drawImage(body.sheet, 0, 0);
+        return out.sheet;
+      } finally {
+        picture = null;
+        ({ ctx, creatureLayer, glowLayer, wornPrevBody } = kept);
+        view.dpr = kept.dpr;
+        form.prevBody = kept.prevBody;
+        for (const { sheet } of [dust, body]) sheet.width = sheet.height = 0;
+      }
+    }
+
     /** One frame at rest, for a picture that went stale without anything
         moving (a resize). Unlike `wake`, it stirs nothing: the loop draws,
         finds the world still at rest past its grace, and parks again. */
     function repaint() {
-      if (document.hidden || clock.running) return;
+      if (document.hidden || clock.running || heldAt) return;
       clock.running = true;
       clock.prev = performance.now();
       clock.raf = requestAnimationFrame(tick);
@@ -2068,7 +2144,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
     function wake() {
       // Data/resize callbacks can arrive after the visibility handler parked
       // the loop. They must not restart animation in a background tab.
-      if (document.hidden) return;
+      if (document.hidden || heldAt) return;
       clock.lastActive = performance.now();
       /* ANY REAL EVENT WAKES THE WORLD, at once and to full amplitude. wake()
          is what every one of them already calls — a touch, a keep, a scrub,
@@ -4110,10 +4186,10 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
          waiting to be told (founder's phone, 2026-12-14: still soft after the
          ratio was listened for and polled). One read of two numbers; only a
          scale that really moved re-measures. */
-      if (renderScale(view.w, view.h) !== view.dpr) measure();
+      if (!picture && renderScale(view.w, view.h) !== view.dpr) measure();
       let drewBody = false;
-      const pal = paletteRef.current;
-      ctx!.setTransform(view.dpr, 0, 0, view.dpr, -cam.x * view.dpr, -cam.y * view.dpr);
+      const pal = picture?.pal ?? paletteRef.current;
+      ctx!.setTransform(view.dpr, 0, 0, view.dpr, -(cam.x + (picture?.x ?? 0)) * view.dpr, -(cam.y + (picture?.y ?? 0)) * view.dpr);
       /* ═══ NO FILTER HINT HERE, AND THE MEASUREMENT IS WHY ═════════════
          `ctx.imageSmoothingQuality = "high"` was set here on 2026-10-12 to
          answer the founder's "케릭터 화질 왜이래 휴대폰으로 볼때?". A review
@@ -4786,7 +4862,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
          The corners fall away, as a night lens does. The vignette never changes,
          so it is laid over this canvas once and not painted a frame
          (`light-layers`). */
-      vignette.lay(pal.vignette);
+      if (!picture) vignette.lay(pal.vignette);
       ctx!.globalAlpha = 1;
       ctx!.globalCompositeOperation = "source-over";
       if (!drewGlow) glowLayer.idle();
@@ -6092,6 +6168,8 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
 
     const api: SimApi = {
       flourish,
+      hold,
+      still,
       settleMoves: (done) => {
         const movesAt = performance.now();
         if (!companion.flourishes.active(movesAt)) { done?.(); return; }

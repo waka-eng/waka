@@ -1,8 +1,8 @@
 /**
  * SAVING OR SENDING ONE RENDERED CARD.
  *
- * The two share surfaces (`ShareSheet` for a save or the top of mind,
- * `PrincipleShare` for principles) each carried their own copy of this:
+ * The two share surfaces (`ShareSheet` for a save, `PrincipleShare`
+ * for principles) each carried their own copy of this:
  * a download through a throwaway link, the system share sheet when the
  * browser can take a file, and the one-line notice either leaves behind.
  * One copy here, so a fix to one is a fix to both.
@@ -11,7 +11,7 @@
  * card's words would otherwise rebuild it and re-ask the browser on every
  * keystroke.
  *
- * `fallback: "copy"` (the save / top-of-mind sheet) keeps Share pressable
+ * `fallback: "copy"` (the save sheet) keeps Share pressable
  * where the browser has no share sheet: the image goes on the clipboard,
  * and with no clipboard either, the file is saved. Without it, Share is
  * only offered where it works (`canShare`).
@@ -68,38 +68,46 @@ export function useShareImage(blob: Blob | null, names: { download: string; shar
     setNotice(saveBlob(blob, names.download) ? "download" : "downloadFailed");
   }, [blob, busy, names.download]);
 
-  const share = useCallback(async () => {
+  const canCopy = typeof navigator !== "undefined" && typeof navigator.clipboard?.write === "function" && typeof ClipboardItem === "function";
+
+  /* A clipboard that refuses (no permission, an unfocused page, a type it will
+     not take) still leaves the person with the picture: saved. */
+  const copy = useCallback(async () => {
     if (!blob || busy) return;
-    const canCopy = copyFallback && typeof navigator !== "undefined" && typeof navigator.clipboard?.write === "function" && typeof ClipboardItem === "function";
-    if (!canShare || !file) {
-      if (!copyFallback) return;
-      if (!canCopy) { download(); return; }
-    }
+    if (!canCopy) { download(); return; }
     setBusy(true);
     setNotice(null);
-    let copying = false;
     try {
-      if (canShare && file) {
-        /* Files only. No title, no text, no URL: what leaves is the picture
-           the person is looking at, and nothing they did not see. */
-        await navigator.share({ files: [file] });
-        setNotice("shared");
-      } else {
-        copying = true;
-        await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
-        setNotice("copied");
-      }
-    } catch (error) {
-      /* A clipboard that refuses (no permission, an unfocused page, a type
-         it will not take) still leaves the person with the picture: saved. */
-      if (copying) download();
-      else if ((error as { name?: string }).name !== "AbortError") setNotice("unavailable");
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+      setNotice("copied");
+    } catch {
+      download();
     } finally {
       setBusy(false);
     }
-  }, [blob, file, canShare, busy, copyFallback, download]);
+  }, [blob, busy, canCopy, download]);
 
-  return { busy, notice, setNotice, canShare, download, share };
+  const share = useCallback(async () => {
+    if (!blob || busy) return;
+    if (!canShare || !file) {
+      if (copyFallback) await copy();
+      return;
+    }
+    setBusy(true);
+    setNotice(null);
+    try {
+      /* Files only. No title, no text, no URL: what leaves is the picture
+         the person is looking at, and nothing they did not see. */
+      await navigator.share({ files: [file] });
+      setNotice("shared");
+    } catch (error) {
+      if ((error as { name?: string }).name !== "AbortError") setNotice("unavailable");
+    } finally {
+      setBusy(false);
+    }
+  }, [blob, file, canShare, busy, copyFallback, copy]);
+
+  return { busy, notice, setNotice, canShare, canCopy, download, copy, share };
 }
 
 /** The catalogue line for a notice, the same on every share surface. */
