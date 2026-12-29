@@ -54,5 +54,5 @@ export function PublicSave({ id, savedMs, scope, seat, locale, onFailed }: {
     }
     setBusy(false);
   };
-  return <PublicChoice on={placed} onChange={() => void press()} scope={scope} locale={locale} disabled={busy} />;
+  return <PublicChoice on={placed} onChange={() => void press()} scope={scope} locale={locale} disabled={busy} cohortId={seat.id} cohortName={seat.name || undefined} />;
 }

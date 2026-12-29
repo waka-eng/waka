@@ -2356,6 +2356,10 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
    say it. */
 .waka-note-day > h2 { margin: 0; font: inherit; color: inherit; }
 .waka-compose-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--sp-12); }
+.waka-compose-cohort-controls { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-6) var(--sp-10); }
+.waka-public-choice-select { box-sizing: border-box; min-height: var(--sp-32); padding: 0 var(--sp-10); border: 1px solid color-mix(in srgb, var(--ink) 16%, transparent); border-radius: var(--r-pill); background: transparent; color: var(--ink-soft); font: inherit; font-size: var(--t-ui); cursor: pointer; }
+.waka-public-choice-select:focus-visible { outline: none; color: var(--ink); border-color: color-mix(in srgb, var(--ink) 36%, transparent); text-shadow: var(--glow-lit); }
+.waka-public-choice-select:disabled { opacity: 0.38; cursor: default; }
 .waka-public-choice, .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-public-choice { all: unset; box-sizing: border-box; flex: none; justify-self: start; min-height: var(--sp-44); margin-block: calc(-1 * var(--sp-12)); display: inline-flex; align-items: center; gap: var(--sp-6); cursor: pointer; color: var(--ink-soft); font-size: var(--t-ui); }
 .waka-public-choice[data-in], .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-public-choice[data-in] { color: var(--ink); }
 .waka-public-choice:focus-visible, .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-public-choice:focus-visible { color: var(--ink); text-shadow: var(--glow-lit); }

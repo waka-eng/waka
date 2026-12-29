@@ -180,8 +180,8 @@ it('the cohort choice in a talk\'s note is one line\'s: saving that line puts it
   await write('small teams learn faster');
   const pressed = () => $('[data-moment="m-1"] [data-act="in-cohort"]')?.textContent;
   await click('[data-moment="m-1"] [data-act="in-cohort"]');
-  /* the first time, it says who public is and asks; nothing changes until the yes */
-  expect([pressed(), $('[data-public-ask] p')?.textContent]).toEqual(['비공개', '공개하면 같은 프로그램 사람들과 운영진이 내 이름과 함께 봐요. 그 밖에는 아무도 못 봐요.']);
+  /* the first time, it says who public is (naming the cohort) and asks; nothing changes until the yes */
+  expect([pressed(), $('[data-public-ask] p')?.textContent]).toEqual(['비공개', '공개하면 SNUTI 2027 사람들과 운영진이 내 이름과 함께 봐요. 그 밖에는 아무도 못 봐요.']);
   await click('[data-act="public-yes"]');
   expect(pressed()).toBe('공개');
   await click('[data-moment="m-1"] [data-act="mark"]'); await settle();

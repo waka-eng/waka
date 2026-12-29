@@ -52,8 +52,8 @@ const open = async (id = "save-1") => {
 const act1 = () => host.querySelector<HTMLButtonElement>('[data-act="in-cohort"]');
 const click = (act: string) => host.querySelector<HTMLButtonElement>(`[data-act="${act}"]`)!.click();
 const press = (act_ = "in-cohort") => act(async () => { click(act_); await new Promise((done) => setTimeout(done, 0)); });
-/** They have been told who public is, as anyone has after the first time. */
-const told = () => localStorage.setItem("waka.profile:account-a:profile-a:publicExplained", "1");
+/** They have been told who public is for this cohort, as anyone has after the first time. */
+const told = () => localStorage.setItem("waka.profile:account-a:profile-a:publicExplained:g-1", "1");
 
 it("the first time, says who public is and asks; nothing is sent until the yes, and it is said once", async () => {
   await open();

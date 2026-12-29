@@ -1,41 +1,17 @@
 /**
- * ═══ THE COHORT'S WEEK (goal `the-week-comes-home`; rebuilt 2026-12-28) ═══
+ * ═══ THE COHORT'S PLACE (goal `the-week-comes-home`; parameterized for
+ * multi-cohort in goal `broadcast-lists`, Phase 3) ════════════════════════
  *
- * A place reached from home by one word in home's corner, and left by the
- * "<" every page has. It was its own small app: three places as tabs across
- * the top, a composer of its own, the reading as two sentences at once, and
- * no way back, because a member's `/` came straight back here (audit COH-01,
- * COH-02; docs/six-laws.md, Laws 2 and 5, 2026-12-28).
+ * `CohortWeekView` renders one cohort's full place (`CohortPlace`, `WeekSaid`,
+ * `HomeBar`) at any `basePath` (`/week` or `/together/c/:groupId`), so back
+ * navigation, opening a save from a reading line, and leaving one cohort never
+ * hard-code `/week`.
  *
- * ONE PAGE, NO TABS. Its three places were Save, Back to you and the Cohort.
- *   · Save was a composer. Saving is home's bar and home's note screen, for
- *     everyone; "In the cohort" is chosen there, where the save is made. So
- *     this page wears home's bar (`HomeBar`), its pill on the same line, the
- *     left circle the way back, and has no composer.
- *   · Back to you was what the last save became, then two readings. What a
- *     save became is home's answer to every save, in the creature's bubble.
- *     The readings are what the creature says here, one at a time
- *     (`WeekSaid`).
- *   · The cohort is the page: the talks by day, what classmates put in, the
- *     people, the pod, and leaving (`CohortPlace`). A talk's note ("save this
- *     line") stands inside its talk.
- * So the page is the product's one skeleton: the creature and its bubble,
- * what it stands on under it, the bar at the foot.
- *
- * Only a cohort member reaches it. Anyone else, and everyone while
- * `WAKA_COHORTS` is off (the cohort door answers 404), is sent home. On
- * venue wifi it does not wait: a seat this phone has seen opens at once
- * (audit 2026-12-23 finding 14), and a dead network never sends anyone away.
- *
- * REPLACED (each with its date in docs/six-laws.md): "three places and
- * nothing else" and "one page, one composer" (2025-12-25); "open it during a
- * talk and be typing at once", the caret landing in the talk's note; the
- * talk changed with one tap (a save goes under the talk on the clock); the
- * composer's own camera door; and the week's own offline outbox for new
- * saves (`lib/week-outbox` is now the one line every save from home waits in).
+ * The default export `Week` keeps `/week` working seamlessly for single-cohort
+ * links, tests, and existing bookmarks.
  */
 import { carryToSave } from "../lib/carry";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 
 import { CohortPlace } from "../components/CohortPlace";
@@ -43,88 +19,161 @@ import { HomeBar } from "../components/HomeBar";
 import { WeekSaid } from "../components/WeekSaid";
 import { useAuth } from "../lib/auth-context";
 import { handToHome, type BarPress } from "../lib/bar-handoff";
-import { cohortSeat, forgetCohortMembership, forgetSeat, seatSeen, type CohortSeat } from "../lib/cohort-membership";
+import {
+  cohortSeats,
+  forgetCohortMembership,
+  forgetCohortSeat,
+  seatsSeen,
+  type CohortSeat,
+} from "../lib/cohort-membership";
 import { forgetCohortPlacements } from "../lib/cohort-placement";
-import { readStoredLocale, t } from "../lib/i18n";
+import { readStoredLocale, t, type SupportedLocale } from "../lib/i18n";
+import type { ProfileStorageScope } from "../lib/profile-storage";
 import { EMPTY_VIEW, viewHref } from "../lib/view-location";
 import { supportedRecordingType } from "../lib/use-audio-recording";
 import { dictationAvailable } from "../lib/use-dictation";
+
+function CohortWeekView({
+  scope,
+  seat,
+  locale,
+  basePath = "/week",
+  backTo = "/",
+  header,
+  topContent,
+  onLeft,
+}: {
+  scope: ProfileStorageScope;
+  seat: CohortSeat;
+  locale: SupportedLocale;
+  /** Route path for this cohort view (e.g. `/week` or `/together/c/<id>`). */
+  basePath?: string;
+  /** Where the Back button and Escape lead. */
+  backTo?: string;
+  /** Optional space switcher header rendered above the cohort column. */
+  header?: ReactNode;
+  /** Optional cohort-scoped lists rendered at the top of the cohort place. */
+  topContent?: ReactNode;
+  onLeft: () => void;
+}): JSX.Element {
+  const navigate = useNavigate();
+  const say = (key: Parameters<typeof t>[1]) => t(locale, key);
+  const [saidKnown, setSaidKnown] = useState(false);
+
+  const leaving = useRef(false);
+  const goBack = useCallback((press?: BarPress) => {
+    if (leaving.current) return;
+    leaving.current = true;
+    if (press) {
+      handToHome(press);
+      navigate("/");
+      return;
+    }
+    navigate(backTo);
+  }, [navigate, backTo]);
+
+  const week = useLocation().state as { line?: string; from?: boolean } | null;
+  const openSave = useCallback((note: string, line: string) => {
+    carryToSave(note, () => {
+      navigate(basePath, { replace: true, state: { line, from: true } });
+      navigate(viewHref({ ...EMPTY_VIEW, open: "saves", note }), {
+        state: { wakaView: { scope: `${scope.accountId}:${scope.profileId}`, query: "", noteOver: basePath } },
+      });
+    });
+  }, [navigate, scope, basePath]);
+
+  useEffect(() => {
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if ((event.target as HTMLElement | null)?.closest?.("textarea, input, select")) return;
+      goBack();
+    };
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, [goBack]);
+
+  return (
+    <main className="waka-cohort-week" lang={locale === "ko-KR" ? "ko" : "en"} data-week>
+      <h1 className="sr-only">{seat.name || say("weekPlaceCohort")}</h1>
+      <div className="waka-week-column">
+        {header}
+        <CohortPlace
+          key={seat.id}
+          scope={scope}
+          cohortId={seat.id}
+          cohortName={seat.name || undefined}
+          moments={seat.moments}
+          timezone={seat.timezone}
+          locale={locale}
+          saidKnown={saidKnown}
+          topContent={topContent}
+          said={
+            <WeekSaid
+              key={seat.id}
+              cohortId={seat.id}
+              profileId={scope.profileId}
+              locale={locale}
+              onOpenSave={openSave}
+              onKnown={() => setSaidKnown(true)}
+              first={week?.line}
+              from={Boolean(week?.from)}
+              onFrom={(line) => navigate(basePath, { state: { line, from: true } })}
+              onBack={() => navigate(-1)}
+            />
+          }
+          onLeft={() => {
+            forgetCohortPlacements(scope, seat.id);
+            forgetCohortMembership();
+            forgetCohortSeat(scope, seat.id);
+            onLeft();
+          }}
+        />
+      </div>
+      <HomeBar
+        locale={locale}
+        back={{ label: say("worldGoBack"), onBack: () => goBack() }}
+        save={{
+          onWrite: () => goBack({ kind: "write" }),
+          onPhotos: (files) => goBack({ kind: "photos", files }),
+          onSay: () => goBack({ kind: "say" }),
+          canSay: dictationAvailable() || Boolean(supportedRecordingType()),
+        }}
+      />
+    </main>
+  );
+}
 
 type Seat = { kind: "asking" } | { kind: "away" } | ({ kind: "in" } & CohortSeat);
 
 export default function Week() {
   const { account, profile } = useAuth();
-  const navigate = useNavigate();
   const locale = profile?.preferredLocale ?? readStoredLocale();
-  const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const accountId = account?.id, profileId = profile?.id;
   const scope = useMemo(() => (accountId && profileId ? { accountId, profileId } : null), [accountId, profileId]);
   const [seat, setSeat] = useState<Seat>({ kind: "asking" });
-  const [saidKnown, setSaidKnown] = useState(false);
 
-  /* The seat is asked of the server; a dead hall answers nothing, so the
-     last seat this phone saw is used until the network returns. Only a real
-     answer (no cohort, or the flag off) sends the student away. A seat this
-     phone has seen opens at once, and the answer follows. */
   useEffect(() => {
     if (!scope) return;
     let live = true;
-    const seen = seatSeen(scope);
+    const seen = seatsSeen(scope)[0] ?? null;
     if (seen) setSeat({ kind: "in", ...seen });
-    void cohortSeat(scope).then((found) => { if (live) setSeat(found ? { kind: "in", ...found } : { kind: "away" }); });
+    void cohortSeats(scope).then((found) => {
+      if (live) setSeat(found[0] ? { kind: "in", ...found[0] } : { kind: "away" });
+    });
     return () => { live = false; };
   }, [scope]);
-
-  /* HOME'S BAR, AWAY FROM HOME: each door hands its press to home, which
-     opens the one note screen (`lib/bar-handoff`). */
-  const leaving = useRef(false);
-  const toHome = useCallback((press?: BarPress) => {
-    if (leaving.current) return;
-    leaving.current = true;
-    if (press) handToHome(press);
-    navigate("/");
-  }, [navigate]);
-  /* A SAVE A LINE RESTS ON OPENS, AND ITS ONE WAY BACK IS THIS PAGE, on the
-     line it was pressed on, its page still open (`noteOver`, `lib/use-view-navigation`). */
-  const week = useLocation().state as { line?: string; from?: boolean } | null;
-  const openSave = useCallback((note: string, line: string) => {
-    if (!scope) return;
-    carryToSave(note, () => {
-      navigate("/week", { replace: true, state: { line, from: true } });
-      navigate(viewHref({ ...EMPTY_VIEW, open: "saves", note }), { state: { wakaView: { scope: `${scope.accountId}:${scope.profileId}`, query: "", noteOver: "/week" } } });
-    });
-  }, [navigate, scope]);
-  useEffect(() => {
-    if (seat.kind !== "in") return;
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
-      if ((event.target as HTMLElement | null)?.closest?.("textarea, input")) return;
-      toHome();
-    };
-    window.addEventListener("keydown", escape);
-    return () => window.removeEventListener("keydown", escape);
-  }, [seat.kind, toHome]);
 
   if (!profile || !scope || seat.kind === "away") return seat.kind === "away" ? <Navigate to="/" replace /> : null;
   if (seat.kind === "asking") return null;
 
   return (
-    <main className="waka-cohort-week" lang={locale === "ko-KR" ? "ko" : "en"} data-week>
-      <h1 className="sr-only">{say("weekPlaceCohort")}</h1>
-      <div className="waka-week-column">
-        <CohortPlace scope={scope} cohortId={seat.id} moments={seat.moments} timezone={seat.timezone} locale={locale} saidKnown={saidKnown}
-          said={<WeekSaid cohortId={seat.id} profileId={scope.profileId} locale={locale} onOpenSave={openSave} onKnown={() => setSaidKnown(true)}
-            first={week?.line} from={Boolean(week?.from)} onFrom={(line) => navigate("/week", { state: { line, from: true } })} onBack={() => navigate(-1)} />}
-          onLeft={() => { forgetCohortPlacements(scope, seat.id); forgetCohortMembership(); forgetSeat(scope); setSeat({ kind: "away" }); }} />
-      </div>
-      <HomeBar locale={locale}
-        back={{ label: say("worldGoBack"), onBack: () => toHome() }}
-        save={{
-          onWrite: () => toHome({ kind: "write" }),
-          onPhotos: (files) => toHome({ kind: "photos", files }),
-          onSay: () => toHome({ kind: "say" }),
-          canSay: dictationAvailable() || Boolean(supportedRecordingType()),
-        }} />
-    </main>
+    <CohortWeekView
+      scope={scope}
+      seat={seat}
+      locale={locale}
+      basePath="/week"
+      backTo="/"
+      onLeft={() => setSeat({ kind: "away" })}
+    />
   );
 }

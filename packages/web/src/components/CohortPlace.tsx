@@ -191,14 +191,16 @@ const MORE_AFTER = 3;
 /** The page holds its place this long for what stands higher up; a dead hall answers nothing. */
 const LAID_BY_MS = 2_000;
 
-export function CohortPlace({ scope, said, saidKnown = true, cohortId, moments, timezone, locale, onLeft }: {
+export function CohortPlace({ scope, said, saidKnown = true, cohortId, cohortName, moments, timezone, locale, onLeft, topContent }: {
   /** Whose notes: a talk's own note stands inside its talk (2026-12-28). Absent, no note is drawn. */
   scope?: ProfileStorageScope;
   /** What WAKA says about the week (`WeekSaid`): after the talk on now and its note, else first. */
   said?: ReactNode;
   /** It is known what that is, so it will not grow any more. */
   saidKnown?: boolean;
-  cohortId: string; moments: ApiCohortMoment[]; timezone: string; locale: SupportedLocale; onLeft: () => void;
+  cohortId: string; cohortName?: string; moments: ApiCohortMoment[]; timezone: string; locale: SupportedLocale; onLeft: () => void;
+  /** Optional cohort-scoped lists rendered cleanly at the top of the cohort place. */
+  topContent?: ReactNode;
 }) {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const [people, setPeople] = useState<ApiCohortPerson[]>([]);
@@ -352,7 +354,7 @@ export function CohortPlace({ scope, said, saidKnown = true, cohortId, moments, 
            and nothing on the page said this one was public until the page was opened again. The talk is looked at
            again, and it stands under the note with its word. */
         onLanded={(inCohort) => { if (inCohort) void look(moment.id).then((seen) => setOpened((now) => (now?.momentId === moment.id ? seen : now))); }} onLit={setLit}
-        beside={<PublicChoice on={lineInCohort} onChange={setLineInCohort} scope={scope} locale={locale} />} />
+        beside={<PublicChoice on={lineInCohort} onChange={setLineInCohort} scope={scope} locale={locale} cohortId={cohortId} cohortName={cohortName} />} />
     ) : null;
     return (
       <div className="waka-cohort-opened">
@@ -376,7 +378,7 @@ export function CohortPlace({ scope, said, saidKnown = true, cohortId, moments, 
                   </div>
                 ) : null}
                 <WhoElse people={one.alsoBy} locale={locale} />
-                {scope ? <PublicChoice on={one.inCohort} onChange={(to) => void setPublic(one.id, moment.id, to)} scope={scope} locale={locale} /> : null}
+                {scope ? <PublicChoice on={one.inCohort} onChange={(to) => void setPublic(one.id, moment.id, to)} scope={scope} locale={locale} cohortId={cohortId} cohortName={cohortName} /> : null}
                 {pressedOn === one.id ? <PressSaid said={placing.said} locale={locale} /> : null}
               </li>
             ))}
@@ -407,6 +409,7 @@ export function CohortPlace({ scope, said, saidKnown = true, cohortId, moments, 
 
   return (
     <section className="waka-cohort-place" data-cohort-place>
+      {topContent}
       {onNow ? null : said}
       {onNow ? null : meet}
       {here && opened && (laid || onNow) ? (

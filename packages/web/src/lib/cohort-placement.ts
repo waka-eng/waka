@@ -64,16 +64,18 @@ export function flushCohortPlacements(scope: ProfileStorageScope): Promise<void>
       const { inspirationId, groupId, momentId } = row;
       try { await placeInCohort(inspirationId, groupId, momentId); }
       catch (error) { if (!refused(error)) return; }
-      if (!write(scope, "cohortPlacements", waiting(scope).filter((one) => one.inspirationId !== inspirationId))) return;
+      if (!write(scope, "cohortPlacements", waiting(scope).filter((one) => one.inspirationId !== inspirationId || one.groupId !== groupId))) return;
     }
   })().finally(() => { sending.delete(owner); });
   sending.set(owner, run);
   return run;
 }
 
-/** This save goes in the cohort too: kept on the device, then sent. */
+/** This save goes in the cohort too: kept on the device, then sent. Keyed by
+    `(inspirationId, groupId)` so placing in cohort B never drops a pending
+    placement in cohort A. */
 export async function placeSaveInCohort(scope: ProfileStorageScope, inspirationId: string, groupId: string, momentId: string | null): Promise<void> {
-  const kept = write(scope, "cohortPlacements", [...waiting(scope).filter((row) => row.inspirationId !== inspirationId), { inspirationId, groupId, momentId }]);
+  const kept = write(scope, "cohortPlacements", [...waiting(scope).filter((row) => row.inspirationId !== inspirationId || row.groupId !== groupId), { inspirationId, groupId, momentId }]);
   if (kept) return flushCohortPlacements(scope);
   /* A device too full to keep it: sent now or not at all. */
   await placeInCohort(inspirationId, groupId, momentId);

@@ -5659,7 +5659,17 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const seated = Boolean(cohort.seat);
   useEffect(() => { if (seated) void import('./Week').catch(() => undefined); }, [seated]);
   const [noteInCohort, setNoteInCohort] = useState(false);
-  useEffect(() => { if (!mouthOpen) setNoteInCohort(false); }, [mouthOpen]);
+  const [noteCohortId, setNoteCohortId] = useState<string | null>(null);
+  const activeCohortSeat = useMemo(() => {
+    if (!cohort.seats.length) return null;
+    if (noteCohortId) {
+      const picked = cohort.seats.find((s) => s.id === noteCohortId);
+      if (picked) return picked;
+    }
+    const now = Date.now();
+    return cohort.seats.find((s) => momentAt(s.moments, now) !== null) ?? cohort.seats[0]!;
+  }, [cohort.seats, noteCohortId]);
+  useEffect(() => { if (!mouthOpen) { setNoteInCohort(false); setNoteCohortId(null); } }, [mouthOpen]);
   const [leaveAsking, setLeaveAsking] = useState(false);
   const leaveAskingRef = useRef(leaveAsking); leaveAskingRef.current = leaveAsking;
   useEffect(() => { if (!mouthOpen) setLeaveAsking(false); }, [mouthOpen]);
@@ -6383,7 +6393,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
 
   /** Where this save goes if the choice is on: under the talk on the clock at the press, or under none. */
   const cohortChoiceRef = useRef<() => { groupId: string; momentId: string | null } | null>(() => null);
-  cohortChoiceRef.current = () => (noteInCohort && cohort.seat ? { groupId: cohort.seat.id, momentId: momentAt(cohort.seat.moments, Date.now())?.id ?? null } : null);
+  cohortChoiceRef.current = () => (noteInCohort && activeCohortSeat ? { groupId: activeCohortSeat.id, momentId: momentAt(activeCohortSeat.moments, Date.now())?.id ?? null } : null);
   /** The save is safe in the line on this device, so the note lets go of it as
       it would of one that landed. Words written since stay on the page. */
   const pressedAt = useRef(0);
@@ -12086,7 +12096,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           onDropped={addArrivedFiles}
           onDocuments={files => { void addInspirationFiles(files, 'file'); }}
           noteBar={{ mic: noteBarMic, save: noteBarSave, state: noteBarState }}
-          cohort={cohort.seat && atWall.kind === 'self' ? { on: noteInCohort, onChange: setNoteInCohort, scope: storageScope } : undefined}
+          cohort={activeCohortSeat && atWall.kind === 'self' ? { on: noteInCohort, onChange: setNoteInCohort, scope: storageScope, cohortId: activeCohortSeat.id, cohortName: activeCohortSeat.name || undefined, cohorts: cohort.seats.map((s) => ({ id: s.id, name: s.name })), onSelectCohort: (id) => { setNoteCohortId(id); setNoteInCohort(false); } } : undefined}
           /* SEAM (design E3): what the server read off the large photo. The
              reading API is being built separately; until it lands nothing
              answers, so the quote is not drawn. Wire it here — keyed by the

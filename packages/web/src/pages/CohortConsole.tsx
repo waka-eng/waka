@@ -143,6 +143,8 @@ export default function CohortConsole() {
      product's one way back, on the bar's line at the foot. */
   const head = <SurfaceHeader locale={locale} back={{ kind: "close", onBack: () => navigate("/") }} />;
   const [state, setState] = useState<"asking" | "none" | "not-organizer" | "in">("asking");
+  const [owned, setOwned] = useState<Array<{ id: string; name: string; timezone: string }>>([]);
+  const [makingAnother, setMakingAnother] = useState(false);
   const [cohortId, setCohortId] = useState<string | null>(null);
   const [roster, setRoster] = useState<ApiCohortRoster | null>(null);
   const [meetings, setMeetings] = useState<ApiMeetingTotals | null>(null);
@@ -169,16 +171,27 @@ export default function CohortConsole() {
   useEffect(() => {
     void (async () => {
       const cohorts = await listMyCohorts();
-      const mine = cohorts.find((cohort) => cohort.role === "owner");
-      if (!mine) { setState(cohorts.length ? "not-organizer" : "none"); return; }
-      setCohortId(mine.id); setState("in");
-      await load(mine.id);
+      const mine = cohorts.filter((cohort) => cohort.role === "owner");
+      if (!mine.length) { setState(cohorts.length ? "not-organizer" : "none"); return; }
+      setOwned(mine);
+      setCohortId(mine[0]!.id); setState("in");
+      await load(mine[0]!.id);
     })().catch(() => setState("not-organizer"));
   }, [load]);
+
+  const selectOwned = async (id: string) => {
+    setCohortId(id);
+    setMakingAnother(false);
+    setSaid(""); setCopied(""); setMeetSaid(""); setPodSaid(false); setStepSaid("");
+    await load(id);
+  };
 
   const make = async () => {
     try {
       const { cohort } = await createCohort(made.name.trim(), made.timezone.trim());
+      setOwned((prev) => [...prev.filter((item) => item.id !== cohort.id), { id: cohort.id, name: cohort.name, timezone: cohort.timezone }]);
+      setMade({ name: "", timezone: made.timezone.trim() || "Asia/Seoul" });
+      setMakingAnother(false);
       setCohortId(cohort.id); setState("in"); await load(cohort.id);
     } catch { setState("not-organizer"); }
   };
@@ -229,6 +242,34 @@ export default function CohortConsole() {
   return (
     <main className="waka-page waka-console" data-console data-held-scroller>
       {head}
+      <div className="waka-console-row" data-cohort-switcher>
+        {owned.length > 1 ? (
+          <select
+            className="field-input"
+            aria-label={say("consoleSwitchCohort")}
+            data-act="switch-cohort"
+            value={cohortId ?? owned[0]!.id}
+            onChange={(event) => void selectOwned(event.target.value)}
+          >
+            {owned.map((item) => (
+              <option key={item.id} value={item.id}>{item.name}</option>
+            ))}
+          </select>
+        ) : null}
+        <button type="button" className="waka-console-button" data-act="new-cohort" onClick={() => setMakingAnother((v) => !v)}>
+          {say("consoleNewCohort")}
+        </button>
+      </div>
+      {makingAnother ? (
+        <section className="waka-console-part" data-make-another>
+          <span className="waka-became-what">{say("consoleMake")}</span>
+          <input className="field-input" value={made.name} aria-label={say("consoleName")} placeholder={say("consoleName")} lang={textLang(made.name)}
+            onChange={(event) => setMade({ ...made, name: event.target.value })} />
+          <input className="field-input" value={made.timezone} aria-label={say("consoleTimezone")} placeholder={say("consoleTimezone")}
+            onChange={(event) => setMade({ ...made, timezone: event.target.value })} />
+          <button type="button" className="waka-console-button" data-act="make" disabled={!made.name.trim()} onClick={() => void make()}>{say("consoleMake")}</button>
+        </section>
+      ) : null}
       <h1 className="waka-console-title" lang={textLang(roster?.name ?? "")}>{roster?.name ?? say("consoleTitle")}</h1>
       {link ? (
         <section className="waka-console-part" data-link>

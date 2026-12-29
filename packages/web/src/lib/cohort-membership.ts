@@ -1,26 +1,29 @@
 /**
- * Is this profile in a cohort, and which? Asked once per profile per page,
- * because the who-else row (task D3) asks nothing of anyone outside one.
- * While `WAKA_COHORTS` is off the door answers 404 and the answer is no, so
- * the flag off costs one quiet request and reaches nothing. Joining or
- * leaving a cohort forgets the answer (`forgetCohortMembership`), so the page
- * need not reload.
+ * Is this profile in one or more cohorts, and which? Asked once per profile per
+ * page, because the who-else row (task D3) asks nothing of anyone outside one.
+ * While `WAKA_COHORTS` is off the door answers 404 and the answer is none.
+ * Joining or leaving a cohort forgets the cache (`forgetCohortMembership`), so
+ * the page need not reload.
  *
- * THE SEAT (2026-12-28). Home is home for a cohort member too, so home asks
- * the same question the week asks: which cohort, and its talks (the talk on
- * the clock is where a save put in the cohort goes). One answer serves both:
- * `cohortSeat` is the cohort and its schedule, kept on the device as the
- * week keeps it (`weekSeat`), so a hall with no network still knows its seat.
+ * MULTI-COHORT SEATS (goal `broadcast-lists`, Phase 3): remembers ALL cohorts
+ * this profile belongs to under `weekSeats` (migrating any legacy single
+ * `weekSeat` entry automatically), so a phone in a dead hall still knows all
+ * its seats and leaving one cohort drops only that cohort's seat.
  */
 import { listCohortMoments, listMyCohorts, type ApiCohortMoment } from "./api/cohorts";
 import { ApiError } from "./api/http";
 import { readProfileText, writeProfileText, type ProfileStorageScope } from "./profile-storage";
 
-export interface CohortSeat { id: string; timezone: string; moments: ApiCohortMoment[] }
+export interface CohortSeat {
+  id: string;
+  name: string;
+  timezone: string;
+  moments: ApiCohortMoment[];
+}
 
-const asked = new Map<string, Promise<{ id: string; timezone?: string | null }[]>>();
+const asked = new Map<string, Promise<{ id: string; name?: string; timezone?: string | null; role?: string }[]>>();
 
-function mine(profileId: string): Promise<{ id: string; timezone?: string | null }[]> {
+function mine(profileId: string): Promise<{ id: string; name?: string; timezone?: string | null; role?: string }[]> {
   let answer = asked.get(profileId);
   if (!answer) {
     answer = listMyCohorts();
@@ -39,36 +42,111 @@ export function forgetCohortMembership(): void {
   asked.clear();
 }
 
-/** The seat this device last saw, without asking anyone. */
-export function seatSeen(scope: ProfileStorageScope): CohortSeat | null {
-  try {
-    const last = JSON.parse(readProfileText(scope, "weekSeat") || "null") as { id?: string; timezone?: string | null; moments?: ApiCohortMoment[] } | null;
-    return last?.id ? { id: last.id, timezone: last.timezone || "Asia/Seoul", moments: Array.isArray(last.moments) ? last.moments : [] } : null;
-  } catch { return null; }
+function normalizeSeat(raw: unknown): CohortSeat | null {
+  if (!raw || typeof raw !== "object") return null;
+  const candidate = raw as { id?: unknown; name?: unknown; timezone?: unknown; moments?: unknown };
+  if (typeof candidate.id !== "string" || !candidate.id) return null;
+  return {
+    id: candidate.id,
+    name: typeof candidate.name === "string" ? candidate.name : "",
+    timezone: typeof candidate.timezone === "string" && candidate.timezone ? candidate.timezone : "Asia/Seoul",
+    moments: Array.isArray(candidate.moments) ? (candidate.moments as ApiCohortMoment[]) : [],
+  };
 }
 
-/** The device forgets its seat (they left, or the server says there is none). */
-export function forgetSeat(scope: ProfileStorageScope): void {
-  writeProfileText(scope, "weekSeat", "");
+/** All cohort seats this device last saw, migrating legacy `weekSeat` if present. */
+export function seatsSeen(scope: ProfileStorageScope): CohortSeat[] {
+  try {
+    const rawList = readProfileText(scope, "weekSeats");
+    if (rawList) {
+      const parsed = JSON.parse(rawList) as unknown;
+      if (Array.isArray(parsed)) {
+        const list = parsed.map(normalizeSeat).filter((seat): seat is CohortSeat => seat !== null);
+        if (list.length) return list;
+      }
+    }
+    const legacy = readProfileText(scope, "weekSeat");
+    if (legacy) {
+      const migrated = normalizeSeat(JSON.parse(legacy));
+      if (migrated) {
+        writeProfileText(scope, "weekSeats", JSON.stringify([migrated]));
+        return [migrated];
+      }
+    }
+    return [];
+  } catch {
+    return [];
+  }
+}
+
+/** The primary seat this device last saw, without asking anyone. */
+export function seatSeen(scope: ProfileStorageScope): CohortSeat | null {
+  return seatsSeen(scope)[0] ?? null;
+}
+
+function writeSeats(scope: ProfileStorageScope, seats: CohortSeat[]): void {
+  if (!seats.length) {
+    writeProfileText(scope, "weekSeats", "");
+    writeProfileText(scope, "weekSeat", "");
+    return;
+  }
+  writeProfileText(scope, "weekSeats", JSON.stringify(seats));
+  writeProfileText(scope, "weekSeat", JSON.stringify(seats[0]));
+}
+
+/** The device forgets all its seats (left every cohort, or the server says none). */
+function forgetSeat(scope: ProfileStorageScope): void {
+  writeSeats(scope, []);
+}
+
+/** The device forgets ONE cohort's seat while preserving any other seats. */
+export function forgetCohortSeat(scope: ProfileStorageScope, groupId: string): CohortSeat[] {
+  const remaining = seatsSeen(scope).filter((seat) => seat.id !== groupId);
+  writeSeats(scope, remaining);
+  return remaining;
 }
 
 /**
- * The seat, asked of the server. A real answer of "none" (no cohort, or the
- * flag off) forgets the seat on the device; a dead network answers with the
- * seat the device last saw, so nobody is sent away for a hall's wifi.
+ * All cohort seats, asked of the server. A real answer of none forgets the
+ * seats on the device; a dead network (or 408/429) falls back to the seats
+ * the device last saw.
  */
-export async function cohortSeat(scope: ProfileStorageScope): Promise<CohortSeat | null> {
+export async function cohortSeats(scope: ProfileStorageScope): Promise<CohortSeat[]> {
+  const previous = seatsSeen(scope);
+  const previousById = new Map(previous.map((seat) => [seat.id, seat]));
   try {
-    const [cohort] = await mine(scope.profileId);
-    if (!cohort) { forgetSeat(scope); return null; }
-    const moments = await listCohortMoments(cohort.id).catch(() => seatSeen(scope)?.moments ?? []);
-    const seat = { id: cohort.id, timezone: cohort.timezone || "Asia/Seoul", moments };
-    writeProfileText(scope, "weekSeat", JSON.stringify(seat));
-    return seat;
+    const list = await mine(scope.profileId);
+    if (!list.length) {
+      forgetSeat(scope);
+      return [];
+    }
+    const resolved = await Promise.all(
+      list.map(async (cohort): Promise<CohortSeat> => {
+        const prev = previousById.get(cohort.id);
+        const moments = await listCohortMoments(cohort.id).catch(() => prev?.moments ?? []);
+        return {
+          id: cohort.id,
+          name: cohort.name ?? prev?.name ?? "",
+          timezone: cohort.timezone || prev?.timezone || "Asia/Seoul",
+          moments,
+        };
+      }),
+    );
+    writeSeats(scope, resolved);
+    return resolved;
   } catch (error) {
     /* "Later" (408, 429) is not an answer about the seat: a hall that asked at
        once lost its week on the phones that were told to wait (2026-12-29). */
-    if (error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429) { forgetSeat(scope); return null; }
-    return seatSeen(scope);
+    if (error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429) {
+      forgetSeat(scope);
+      return [];
+    }
+    return previous;
   }
+}
+
+/** Primary cohort seat, preserved for single-seat callers. */
+export async function cohortSeat(scope: ProfileStorageScope): Promise<CohortSeat | null> {
+  const seats = await cohortSeats(scope);
+  return seats[0] ?? null;
 }

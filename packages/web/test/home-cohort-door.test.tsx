@@ -102,10 +102,10 @@ it('in home\'s own file every cohort thing stands behind the seat, and only on t
   expect(home.match(/to="\/week"/g)?.length).toBe(1);
   expect(home).toContain(`left={cohort.seat && atWall.kind === 'self' ? <Link to="/week" className="waka-corner waka-corner-word" data-door="week" {...(settingsUp ? { inert: '' } : {})}>{say('weekPlaceCohort')}</Link> : undefined}`);
   /* the note screen's choice: behind the seat, and off for every save until chosen */
-  expect(home).toContain(`cohort={cohort.seat && atWall.kind === 'self' ? { on: noteInCohort, onChange: setNoteInCohort, scope: storageScope } : undefined}`);
+  expect(home).toContain(`cohort={activeCohortSeat && atWall.kind === 'self' ? { on: noteInCohort, onChange: setNoteInCohort, scope: storageScope`);
   expect(home).toMatch(/const \[noteInCohort, setNoteInCohort\] = useState\(false\);/);
   /* a save is placed only by the choice its own press wrote, for this profile, with a seat */
-  expect(home).toContain('(noteInCohort && cohort.seat ? {');
+  expect(home).toContain('(noteInCohort && activeCohortSeat ? {');
   expect(home).toContain('if (storageScope) chooseCohortForSave(storageScope, submittedReference, inCohort);');
   expect(home).toContain('if (storageScope && intent.profileId === storageScope.profileId) void placeChosenSave(storageScope, intent.draft, made.id)');
   expect(home.match(/placeChosenSave\(/g)?.length).toBe(1);

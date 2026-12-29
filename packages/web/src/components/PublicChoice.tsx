@@ -18,7 +18,7 @@
  */
 import { useId, useState, type ReactNode } from "react";
 
-import { t, type SupportedLocale } from "../lib/i18n";
+import { formatMessage, t, type SupportedLocale } from "../lib/i18n";
 import { readProfileText, writeProfileText, type ProfileStorageScope } from "../lib/profile-storage";
 
 const Mark = ({ on }: { on: boolean }) => (
@@ -44,19 +44,27 @@ export function PublicWord({ on, locale, who, disabled, onPress, expanded, ...da
 /** Asked near the foot, its answers come up from under the bar. */
 const intoView = (node: HTMLElement | null) => node?.scrollIntoView?.({ block: "nearest" });
 
-export function PublicChoice({ on, onChange, scope, locale, disabled, children }: {
+export function PublicChoice({ on, onChange, scope, locale, disabled, cohortId, cohortName, children }: {
   on: boolean; onChange: (on: boolean) => void;
-  /** Whose: that it was explained is remembered for them, on this device. */
+  /** Whose: that it was explained is remembered per cohort on this device. */
   scope: ProfileStorageScope | null; locale: SupportedLocale; disabled?: boolean;
+  /** Which cohort this toggle shares with; explanation is keyed per cohort. */
+  cohortId?: string;
+  /** Display name of the cohort so the first-time confirmation names who sees it. */
+  cohortName?: string;
   /** What stands before it on its line. */ children?: ReactNode;
 }): JSX.Element {
   const [asking, setAsking] = useState(false);
   const words = useId();
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
+  const explainKey = cohortId ? `publicExplained:${cohortId}` : "publicExplained";
+  const askText = cohortName?.trim()
+    ? formatMessage(locale, "publicAskNamed", { name: cohortName.trim() })
+    : say("publicAsk");
   const press = () => {
     if (on) onChange(false);
     else if (asking) setAsking(false);
-    else if (readProfileText(scope, "publicExplained")) onChange(true);
+    else if (readProfileText(scope, explainKey)) onChange(true);
     else setAsking(true);
   };
   return (
@@ -65,8 +73,8 @@ export function PublicChoice({ on, onChange, scope, locale, disabled, children }
       <PublicWord on={on} locale={locale} disabled={disabled} expanded={asking || undefined} data-act="in-cohort" onPress={press} />
       {asking && !on ? (
         <div className="waka-public-choice-ask" ref={intoView} role="group" aria-labelledby={words} data-public-ask>
-          <p id={words} role="status">{say("publicAsk")}</p>
-          <button type="button" className="waka-public-choice-button" data-act="public-yes" disabled={disabled} onClick={() => { writeProfileText(scope, "publicExplained", "1"); setAsking(false); onChange(true); }}>{say("publicYes")}</button>
+          <p id={words} role="status">{askText}</p>
+          <button type="button" className="waka-public-choice-button" data-act="public-yes" disabled={disabled} onClick={() => { writeProfileText(scope, explainKey, "1"); setAsking(false); onChange(true); }}>{say("publicYes")}</button>
           <button type="button" className="waka-public-choice-button" data-act="public-no" onClick={() => setAsking(false)}>{say("publicNo")}</button>
         </div>
       ) : null}
