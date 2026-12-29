@@ -7,7 +7,7 @@ import { Hono, type MiddlewareHandler } from 'hono';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
-import { listSaveRequestId } from '../lib/broadcast-lists.js';
+import { countListReach, listSaveRequestId } from '../lib/broadcast-lists.js';
 import { readCohortAffinity } from '../lib/cohort-affinity.js';
 import { COHORT_NOTICE_VERSION } from '../lib/cohort-notice.js';
 import type { AuthEnv } from '../lib/middleware.js';
@@ -208,13 +208,14 @@ describe('broadcast lists authorization, cohort-only reading & /api/admin/cohort
     expect(listCohortsText).not.toContain('Private Space');
     expect(listCohortsText).not.toContain('Pod 1');
     const { cohorts } = JSON.parse(listCohortsText) as {
-      cohorts: Array<{ id: string; name: string; joinCode: string; people: number; seated: boolean; talks: Array<{ id: string }> }>;
+      cohorts: Array<{ id: string; name: string; joinCode: string; people: number; seated: boolean; runs: boolean; talks: Array<{ id: string }> }>;
     };
     expect(cohorts).toHaveLength(2);
     const snuti = cohorts.find((c) => c.id === groupId)!;
     expect(snuti.joinCode).toBe(joinCode);
     expect(snuti.people).toBe(1); // excludes owner
     expect(snuti.seated).toBe(false); // admin is not in the cohort
+    expect(snuti.runs).toBe(false);
     expect(snuti.talks).toHaveLength(1);
 
     // Admin can also create a new cohort directly from /api/admin/cohorts and gets its join code
@@ -223,13 +224,14 @@ describe('broadcast lists authorization, cohort-only reading & /api/admin/cohort
     const createdAdminCohort = await appFor(admin).request('/api/admin/cohorts', json({ name: 'Spring Fellows', timezone: 'America/Los_Angeles' }));
     expect(createdAdminCohort.status).toBe(201);
     const { cohort: springCohort } = await createdAdminCohort.json() as {
-      cohort: { id: string; name: string; timezone: string; joinCode: string; people: number; seated: boolean; talks: unknown[] };
+      cohort: { id: string; name: string; timezone: string; joinCode: string; people: number; seated: boolean; runs: boolean; talks: unknown[] };
     };
     expect(springCohort.name).toBe('Spring Fellows');
     expect(springCohort.timezone).toBe('America/Los_Angeles');
     expect(springCohort.joinCode).toMatch(/^[A-Z2-9]{8}$/);
     expect(springCohort.people).toBe(0);
     expect(springCohort.seated).toBe(true);
+    expect(springCohort.runs).toBe(true);
     expect(springCohort.talks).toEqual([]);
     const adminGroups = await (await appFor(admin).request('/api/groups')).json() as { cohorts: Array<{ id: string; role: string }> };
     expect(adminGroups.cohorts).toContainEqual(expect.objectContaining({ id: springCohort.id, role: 'owner' }));
@@ -610,5 +612,189 @@ describe('fromList saving, replay, edit-then-save, delete-then-resave, lost acce
     const f4 = (await (await appFor(member).request('/api/lists/items')).json()) as FeedJson;
     expect(f4.shared.map((i) => i.id)).toEqual([second.id]);
     expect(f4.archived).toEqual([]);
+  });
+});
+
+describe('countListReach complement suppression, opened∪saved, exclusions, runs, and POST /api/admin/cohorts/broadcast', () => {
+  it('applies complement suppression, counts savers who never opened as openers, and excludes former members, owners, authors, and admins', async () => {
+    const admin = await seedPerson('Admin', { email: ADMIN_EMAIL, verified: true });
+    const { org, groupId, joinCode } = await setupCohort('Reach Cohort');
+
+    // Admin joins as an ordinary member -> seated: true, runs: false, and excluded from student reach
+    expect((await appFor(admin).request('/api/groups/join', json({ code: joinCode, noticeVersion: COHORT_NOTICE_VERSION, locale: 'en-US' }))).status).toBe(200);
+    const { cohorts } = await (await appFor(admin).request('/api/admin/cohorts')).json() as {
+      cohorts: Array<{ id: string; seated: boolean; runs: boolean }>;
+    };
+    expect(cohorts.find((c) => c.id === groupId)).toMatchObject({ seated: true, runs: false });
+
+    const created = await appFor(admin).request(`/api/admin/cohorts/${groupId}/lists`, json({
+      title: 'Reach test',
+      items: [{ kind: 'text', body: 'Stay close to reality.' }],
+    }));
+    const { list: draft } = await created.json() as { list: { id: string; revision: number; items: Array<{ id: string; revision: number }> } };
+    const pub = await appFor(admin).request(`/api/admin/cohorts/${groupId}/lists/${draft.id}/publish`, json({ expectedRevision: draft.revision }));
+    const { list: live } = await pub.json() as { list: { id: string; items: Array<{ id: string; revision: number }> } };
+    const item = live.items[0]!;
+
+    // Owner, author/admin, and a former member open & save -> must NEVER count
+    await appFor(org).request(`/api/lists/${live.id}/opened`, { method: 'PUT' });
+    await appFor(admin).request(`/api/lists/${live.id}/opened`, { method: 'PUT' });
+    const leaver = await joinMember('Leaver', joinCode);
+    await appFor(leaver).request(`/api/lists/${live.id}/opened`, { method: 'PUT' });
+    await appFor(leaver).request('/api/inspirations', json(
+      { text: 'Stay close to reality.', fromList: { itemId: item.id, revision: item.revision, times: 1 } },
+      { 'Idempotency-Key': listSaveRequestId(item.id, item.revision, 1) },
+    ));
+    expect((await appFor(leaver).request(`/api/groups/${groupId}/leave`, { method: 'POST' })).status).toBe(200);
+
+    // 5 students join: 4 open via PUT /opened, 5th saves directly without calling PUT /opened
+    const students = [];
+    for (let i = 0; i < 5; i += 1) {
+      students.push(await joinMember(`ReachStudent${i}`, joinCode));
+    }
+    for (let i = 0; i < 4; i += 1) {
+      expect((await appFor(students[i]!).request(`/api/lists/${live.id}/opened`, { method: 'PUT' })).status).toBe(204);
+    }
+    // 5th student saves directly (e.g. from Shared tab) without opening
+    const directSave = await appFor(students[4]!).request('/api/inspirations', json(
+      { text: 'Stay close to reality.', fromList: { itemId: item.id, revision: item.revision, times: 1 } },
+      { 'Idempotency-Key': listSaveRequestId(item.id, item.revision, 1) },
+    ));
+    expect(directSave.status).toBe(201);
+
+    // 5 of 5 opened (4 opened + 1 saved-without-opening), 1 of 5 saved -> opened = 5, saved = null, item savers = null
+    const reach5 = (await countListReach(t.db as never, [live.id])).get(live.id)!;
+    expect(reach5.couldOpen).toBe(5);
+    expect(reach5.opened).toBe(5);
+    expect(reach5.saved).toBeNull();
+    expect(reach5.itemSavers.get(item.id)).toBeNull();
+
+    const authored5 = await (await appFor(admin).request(`/api/admin/cohorts/${groupId}/lists`)).json() as {
+      lists: Array<{ id: string; counts: { openers: number | null; savers: number | null }; items: Array<{ savers: number | null }> }>;
+    };
+    expect(authored5.lists[0]!.counts).toEqual({ openers: 5, savers: null });
+    expect(authored5.lists[0]!.items[0]!.savers).toBeNull();
+
+    // 6th student joins and does NOT open -> 5 of 6 opened -> complement suppression holds back openers (null)!
+    await joinMember('ReachStudent6', joinCode);
+    const reach6 = (await countListReach(t.db as never, [live.id])).get(live.id)!;
+    expect(reach6.couldOpen).toBe(6);
+    expect(reach6.openedRaw).toBe(5);
+    expect(reach6.opened).toBeNull();
+
+    const authored6 = await (await appFor(admin).request(`/api/admin/cohorts/${groupId}/lists`)).json() as {
+      lists: Array<{ id: string; counts: { openers: number | null; savers: number | null } }>;
+    };
+    expect(authored6.lists[0]!.counts.openers).toBeNull();
+  });
+
+  it('atomically broadcasts to multiple cohorts with deterministic idempotent replay, 409 on conflict, 404 on bad cohort, 400 on talk+multi, and zero global rows', async () => {
+    const admin = await seedPerson('Admin', { email: ADMIN_EMAIL, verified: true });
+    const c1 = await setupCohort('Alpha Program');
+    const c2 = await setupCohort('Beta Program', c1.org);
+    const c3 = await setupCohort('Gamma Program', c1.org);
+
+    // Seed a non-cohort room to ensure it is refused
+    const [room] = await t.sql`
+      INSERT INTO groups (name, join_code, created_by_profile_id, kind)
+      VALUES ('Old Room', 'ROOM9999', ${c1.org.profileId}, 'room')
+      RETURNING id`;
+
+    // Shared member across c1 and c2 + solo member in c3
+    const shared = await joinMember('SharedMember', c1.joinCode);
+    expect((await appFor(shared).request('/api/groups/join', json({ code: c2.joinCode, noticeVersion: COHORT_NOTICE_VERSION, locale: 'en-US' }))).status).toBe(200);
+    await joinMember('GammaMember', c3.joinCode);
+
+    // 1. One bad id (room or missing uuid) -> 404 with missing list, ZERO rows written
+    const reqBad = '11111111-1111-4111-8111-111111111111';
+    const badRes = await appFor(admin).request('/api/admin/cohorts/broadcast', json({
+      requestId: reqBad,
+      groupIds: [c1.groupId, room!.id],
+      title: 'Should not write',
+      items: [{ kind: 'text', body: 'Nothing written.' }],
+      publish: true,
+    }));
+    expect(badRes.status).toBe(404);
+    expect(await badRes.json()).toMatchObject({ code: 'missing_cohorts', missing: [room!.id] });
+    expect(await t.sql`SELECT id FROM broadcast_lists`).toHaveLength(0);
+
+    // 2. Talk with 2 programs -> 400
+    const badTalk = await appFor(admin).request('/api/admin/cohorts/broadcast', json({
+      requestId: '22222222-2222-4222-8222-222222222222',
+      groupIds: [c1.groupId, c2.groupId],
+      groupMomentId: c1.momentId,
+      title: 'Talk on two',
+      items: [{ kind: 'text', body: 'Invalid.' }],
+      publish: true,
+    }));
+    expect(badTalk.status).toBe(400);
+
+    // 3. Two identical concurrent requests across 3 programs -> ONE set of 3 lists, distinct people = 2 (shared counted once)
+    const reqGood = '33333333-3333-4333-8333-333333333333';
+    const payload = {
+      requestId: reqGood,
+      groupIds: [c1.groupId, c2.groupId, c3.groupId],
+      title: 'Three programs',
+      intro: 'From opening night',
+      items: [
+        { kind: 'text', body: 'Build small first.' },
+        { kind: 'link', body: 'Read the essay', url: 'https://example.com/essay' },
+      ],
+      publish: true,
+    };
+    const [rA, rB] = await Promise.all([
+      appFor(admin).request('/api/admin/cohorts/broadcast', json(payload)),
+      appFor(admin).request('/api/admin/cohorts/broadcast', json(payload)),
+    ]);
+    const statuses = [rA.status, rB.status].sort((a, b) => a - b);
+    expect(statuses).toEqual([200, 201]);
+    const bodyA = await rA.json() as {
+      requestId: string; replayed: boolean; people: number;
+      results: Array<{ groupId: string; groupName: string; listId: string; status: string; people: number }>;
+    };
+    const bodyB = await rB.json() as typeof bodyA;
+    expect([bodyA.replayed, bodyB.replayed].sort()).toEqual([false, true]);
+    expect(bodyA.people).toBe(2);
+    expect(bodyA.results.map((r) => r.listId)).toEqual(bodyB.results.map((r) => r.listId));
+    expect(bodyA.results.map((r) => [r.groupName, r.status, r.people])).toEqual([
+      ['Alpha Program', 'published', 1],
+      ['Beta Program', 'published', 1],
+      ['Gamma Program', 'published', 1],
+    ]);
+
+    const allRows = await t.sql`SELECT id, audience, group_id FROM broadcast_lists`;
+    expect(allRows).toHaveLength(3);
+    expect(allRows.every((row) => row.audience === 'cohort' && row.group_id !== null)).toBe(true);
+
+    // 4. Changed content with same requestId -> 409 already_sent, no extra rows
+    const changed = await appFor(admin).request('/api/admin/cohorts/broadcast', json({
+      ...payload,
+      title: 'Changed title',
+    }));
+    expect(changed.status).toBe(409);
+    expect(await changed.json()).toMatchObject({ code: 'already_sent' });
+
+    // Partial overlap (same requestId with 1 old + 1 new cohort) -> 409 and rolls back new cohort!
+    const c4 = await setupCohort('Delta Program', c1.org);
+    const partial = await appFor(admin).request('/api/admin/cohorts/broadcast', json({
+      ...payload,
+      groupIds: [c1.groupId, c4.groupId],
+    }));
+    expect(partial.status).toBe(409);
+    expect(await t.sql`SELECT id FROM broadcast_lists WHERE group_id = ${c4.groupId}`).toHaveLength(0);
+
+    // 5. Single program with valid talk + draft mode -> 201 draft
+    const singleDraft = await appFor(admin).request('/api/admin/cohorts/broadcast', json({
+      requestId: '44444444-4444-4444-8444-444444444444',
+      groupIds: [c1.groupId],
+      groupMomentId: c1.momentId,
+      title: 'Talk draft',
+      items: [{ kind: 'text', body: 'Draft line.' }],
+      publish: false,
+    }));
+    expect(singleDraft.status).toBe(201);
+    const singleBody = await singleDraft.json() as { results: Array<{ status: string }> };
+    expect(singleBody.results[0]!.status).toBe('draft');
+    expect(await t.sql`SELECT id FROM broadcast_lists WHERE audience = 'everyone'`).toHaveLength(0);
   });
 });
