@@ -254,6 +254,7 @@
   pointer-events: none; will-change: transform, opacity;
 }
 .jar[data-given][data-given] .jar-char-bubble:has(.jar-char-bubble-body)::after,
+.jar[data-given][data-given] .jar-char-bubble > .waka-said-whole,
 .jar[data-given][data-given] .jar-char-bubble > .jar-char-bubble-body,
 .jar[data-given][data-given] .jar-char-bubble .jar-bubble-ph { animation-play-state: paused; }
 /* A tap: whatever it was saying dissolves back down into the creature.
