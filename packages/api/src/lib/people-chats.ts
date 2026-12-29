@@ -291,13 +291,13 @@ export async function sendMessage(db: Db, profileId: string, chatId: string, inp
   });
 }
 
-/** They looked: how far, kept for them alone. Nothing anybody else can see comes of it. */
-export async function markRead(db: Db, profileId: string, chatId: string, upTo: string | null, nightFrom: number | null): Promise<{ ok: true } | Refusal> {
+/** They looked: how far, kept for them alone. Nothing anybody else can see comes of it, now or later: when it is night for them is not taken from here, or a turn of WAKA's that waited for it would say they looked. */
+export async function markRead(db: Db, profileId: string, chatId: string, upTo: string | null): Promise<{ ok: true } | Refusal> {
   return inOne(db, async (tx) => {
     const chat = await holdChat(tx, chatId), place = chat ? await myPlace(tx, profileId, chatId) : null;
     if (!chat || !place) return GONE;
     const [message] = upTo ? await tx.select({ place: peopleMessages.place }).from(peopleMessages).where(and(eq(peopleMessages.chatId, chatId), eq(peopleMessages.id, upTo))) : [];
-    await tx.update(peopleChatMembers).set({ readAt: sql`clock_timestamp()`, ...(message ? { readTo: sql`greatest(${peopleChatMembers.readTo}, ${message.place})` } : {}), ...(nightFrom === null ? {} : { nightFrom }) }).where(eq(peopleChatMembers.id, place.me.id));
+    await tx.update(peopleChatMembers).set({ readAt: sql`clock_timestamp()`, ...(message ? { readTo: sql`greatest(${peopleChatMembers.readTo}, ${message.place})` } : {}) }).where(eq(peopleChatMembers.id, place.me.id));
     await wasRead(tx, chatId, profileId);
     return { ok: true as const };
   });
@@ -355,6 +355,8 @@ const REPORT_MESSAGES = 100;
 /**
  * Block, or report (which blocks at once). `person` is an id from this talk; in a
  * talk of two there is one other, whatever id was shown. The other is told neither.
+ * An id nobody has here any more (they erased their account) is answered as somebody
+ * who left is, and a talk of two that is over goes off my list the same way.
  *
  * WHEN THE TALK IS OVER, OR I WENT MYSELF, both still work for a week: what was said
  * before that is what there is to report. A report keeps a copy of what was said by
@@ -369,8 +371,7 @@ export async function turnAway(db: Db, profileId: string, chatId: string, person
     const mine = seats.find((seat) => seat.profileId === profileId);
     if (!chat || !mine || person === mine.id || (mine.leftAt && mine.leftAt < held)) return null;
     const them = seats.find((seat) => seat.id !== mine.id && (chat.kind === "two" || seat.id === person)) ?? null;
-    /* The other of two erased their account: that reads as leaving here too. */
-    return them || chat.kind === "two" ? { chat, mine, them } : null;
+    return { chat, mine, them };
   };
   const seen = await read(db);
   if (!seen) return GONE;
@@ -382,6 +383,7 @@ export async function turnAway(db: Db, profileId: string, chatId: string, person
     const { chat, mine, them } = now;
     const refused = report ? await keepReport(tx, profileId, them?.profileId ?? null, report, them && !(chat.endedAt && chat.endedAt < held) ? await copyOf(tx, chat, mine, them) : {}) : null;
     if (them) await setApart(tx, profileId, them.profileId);
+    else if (chat.kind === "two" && !mine.leftAt) await goFrom(tx, chat, mine);
     return refused ?? { ok: true as const };
   });
 }

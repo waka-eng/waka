@@ -967,11 +967,14 @@ export async function enqueueLookForPeople(profileId: string, key: "on" | "sweep
   return enqueueKeyedJob({ profileId, type: "match_introductions", payload: { reason: `people:${key}` }, idempotencyKey: `match_introductions:${profileId}:people:${key}` }, transaction);
 }
 /** The daily run for people: lines whose thought fell, what has passed, and who is due a look. */
-export async function sweepPeopleScheduled(): Promise<{ queued: number; gone: number; fell: number; turns: number } | null> {
+export async function sweepPeopleScheduled(): Promise<{ queued: number; gone: number; fell: number } | null> {
   if (!peopleAvailable()) return null;
   const fell = await dropFallenLines(getDb());
-  const swept = await sweepPeople(getDb(), (profileId, tx) => enqueueLookForPeople(profileId, "sweep", tx));
-  return { ...swept, fell, turns: await takeDueTurns(getDb()) };
+  return { ...await sweepPeople(getDb(), (profileId, tx) => enqueueLookForPeople(profileId, "sweep", tx)), fell };
+}
+/** WAKA's turns that night put off. Apart from the sweep above, whose hour nobody chose: this one has to come by day (`principle-refresh.ts`, 17:00 in Seoul). */
+export async function takePeopleTurnsScheduled(now = new Date()): Promise<number | null> {
+  return peopleAvailable() ? takeDueTurns(getDb(), { now }) : null;
 }
 
 /** The scheduled run's readiness sweep: match passes for every consenting

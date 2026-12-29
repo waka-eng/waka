@@ -157,7 +157,8 @@ and a person who never turned it on.
   beside a line, so it goes with it.
 - 2026-12-29: an independent reading found no one-sided yes and nothing private reaching
   anybody, and twelve smaller things, all changed: what is held after a talk ends (above); WAKA
-  takes no turn because somebody looked, only after something both could see or in the daily run;
+  takes no turn because somebody looked, only after something both could see or in the daily run at 17:00 in Seoul, and a
+  read never says when it is night for somebody;
   a colour cannot be worked out from a list of people; a block closes the group's link to somebody
   already inside as well; the card found keeps the line as it was when one of them turned away;
   one order of locks, erasing an account included.
