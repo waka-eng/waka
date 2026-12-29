@@ -220,6 +220,22 @@ describe('on home', () => {
     expect(barField(), 'the save left a field in home\'s bar').toBeNull();
   });
 
+  /* An empty quote lit Save, and saved a ">" (2026-12-29). */
+  it('takes an empty quote and a link not yet written for nothing, alone and at the end of words', async () => {
+    world = await mountWorld(FACTS, { routerTools: <Address /> }); await settle();
+    await openWritingPage(world.container); await settle();
+    await write(page(), 'It held.\nhttps://'); await settle();
+    expect(saveInNote().disabled).toBe(false);
+    await act(async () => saveInNote().click()); await settle();
+    expect(vi.mocked(createInspiration).mock.calls[0]![0]).toMatchObject({ text: 'It held.' });
+    await openWritingPage(world.container); await settle();
+    for (const started of ['> ', 'https://', '\n> \nhttps://']) {
+      await write(page(), started); await settle();
+      expect(saveInNote().disabled, `Save is lit over ${JSON.stringify(started)}`).toBe(true);
+      await write(page(), ''); await settle();
+    }
+  });
+
   /* "ONE BOX" IS WITHDRAWN (2026-12-27): nothing typed is read for a
      question mark, in either width. A question written in the notepad is a
      save like any other; the chat about it is one press from where it lands. */

@@ -396,6 +396,9 @@ export function InspirationComposer(props: {
   /** Files were dropped while the page could not take them (a save in
       flight): said, never dropped silently. */
   onRefusedDrop?: () => void;
+  /** The browser would not hand over what was copied: said, with the way that
+      always works, where 붙여 넣기 did nothing at all (2026-12-29). */
+  onRefusedPaste?: () => void;
   /** Files dropped on the page: pictures and other files together, each
       sent to its own door by the page that owns the doors. Without it a
       drop goes where a picked picture goes. */
@@ -522,7 +525,7 @@ export function InspirationComposer(props: {
           field.dispatchEvent(new Event('input', { bubbles: true }));
         }
       }
-    } catch { field?.focus(); }
+    } catch { field?.focus(); props.onRefusedPaste?.(); }
   };
   /* `invalidFiles` AND `empty` WENT WITH THE SAVE BUTTON. Both existed only
      to decide whether that button was there and whether it was pressable;

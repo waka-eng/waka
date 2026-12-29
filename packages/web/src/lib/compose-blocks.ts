@@ -48,6 +48,17 @@ export type EditableBlock = Extract<ComposeBlock, { kind: 'text' | 'quote' | 'ta
 const LINK_LINE = /^\s*(https?:\/\/[^\s<>"']+)\s*$/i;
 const QUOTE_LINE = /^> ?/;
 
+/** The words as they are saved: an empty quote, and the "https://" a link starts
+    with, are places to write and not text. Save lit up over them (2026-12-29).
+    Taken off the end only, so a picture's place in the words stays right. */
+export function writing(text: string): string {
+  const lines = text.split('\n');
+  const empty = (line: string) => /^(?:https?:\/\/)?$/i.test(line.replace(QUOTE_LINE, '').trim());
+  if (lines.every(empty)) return '';
+  while (empty(lines[lines.length - 1]!)) lines.pop();
+  return lines.join('\n').trim();
+}
+
 /** The url a line consists of, or null. */
 export function linkLineUrl(line: string): string | null {
   const match = LINK_LINE.exec(line);

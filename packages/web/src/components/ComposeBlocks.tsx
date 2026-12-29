@@ -431,17 +431,20 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
          on: the same press is still the latest, this page is still open on
          the same draft, and nothing is being saved. It is written into the
          draft's words AS THEY ARE THEN (`onTextFrom`), at the caret, never
-         from words read before the await. A refusal adds nothing. */
+         from words read before the await. A refusal leaves the line begun, as
+         an empty clipboard does (2026-12-29: it left nothing to see and a
+         keyboard over it), unless they have written on it since. */
       replace('', 0);
       const ask = ++linkAsk.current, draft = draftKey.current;
-      void reading.then(value => {
+      const land = (value: string, refused = false) => {
         if (!mounted.current || ask !== linkAsk.current || draftKey.current !== draft || readOnlyNow.current) return;
         const url = linkLineUrl(value.trim()) ? value.trim() : null;
         const put = url ? `${url}\n` : 'https://';
-        const into = (text: string) => {
+        const into = (text: string): { text: string; caret: number } | null => {
           const at = Math.min(caret.current, text.length);
           const start = text.lastIndexOf('\n', at - 1) + 1;
           const end = text.indexOf('\n', at) === -1 ? text.length : text.indexOf('\n', at);
+          if (refused && text.slice(start, end).trim()) return null;
           return text.slice(start, end).trim()
             ? { text: text.slice(0, end) + '\n' + put + text.slice(end), caret: end + 1 + put.length }
             : { text: text.slice(0, start) + put + text.slice(end), caret: start + put.length };
@@ -449,12 +452,14 @@ export function ComposeBlocks(props: ComposeBlocksProps) {
         if (props.onTextFrom) props.onTextFrom(text => {
           if (!mounted.current || draftKey.current !== draft || readOnlyNow.current) return null;
           const next = into(text);
+          if (!next) return null;
           /* A link from a control: the caret goes to the line after its card. */
           caret.current = next.caret; pending.current = next.caret; forced.current = true; pendingFrom.current = text; pendingTo.current = next.text; waited.current = 0;
           return next;
         });
-        else { const next = into(live.current); write(next.text, next.caret, true); }
-      }, () => undefined);
+        else { const next = into(live.current); if (next) write(next.text, next.caret, true); }
+      };
+      void reading.then(value => land(value), () => land('', true));
       return;
     }
     replace('', 0);

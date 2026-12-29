@@ -320,7 +320,7 @@ import "../styles/home.css";
    bring its sheet. */
 import "../styles/chat.css";
 import { PAGE_LEAVING_EVENT, veilElement, whenVeiled } from '../lib/veil';
-import { linkSite } from '../lib/compose-blocks';
+import { linkSite, writing } from '../lib/compose-blocks';
 import { pinDocumentScroll } from '../lib/pin-document';
 import { useFocusComesBack } from '../lib/desk-focus';
 
@@ -1733,7 +1733,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
       which also counted a pending link; a link typed into the words is
       already in `draft`, and `linkText` is only ever set while the restored
       link field is open. */
-  const composerHasWords = Boolean(draft.trim() || inputMedia.length || (composerDraft.draft.linkText ?? '').trim());
+  const composerHasWords = Boolean(writing(draft) || inputMedia.length || (composerDraft.draft.linkText ?? '').trim());
   /* Words are being written: what a save must know first is asked now, not at the press. */
   const prepareSave = inspirationSave.prepare;
   useEffect(() => { if (composerHasWords && phase === 'ready' && !offline) prepareSave(); }, [composerHasWords, phase, offline, prepareSave]);
@@ -6447,7 +6447,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   }, [inspirationSave.pending, inspirationSave.phase, inspirationSave.busy]);
 
   const keepIt = useCallback(async () => {
-    let text = draftRef.current.trim();
+    let text = writing(draftRef.current);
     const initialMedia = composerDraft.current.current.media;
     const pendingLink=composerDraft.current.current.linkText??'';
     try{text=inspirationWithPendingLink(text,pendingLink);}catch{setMouthNote(say('worldComposerInvalidLink'));return;}
@@ -11297,9 +11297,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
                    band un-yields when this queue empties — and the line
                    before it answers what they said (2026-12-29; one thanks for
                    a yes and a no alike read as if neither had been heard).
-                   Both are true of what is kept: a yes stands for a year
-                   before it is asked again, a no takes the sentence out of
-                   everything WAKA says (`signalRefused`). */
+                   Both are true of what is kept: a yes is stored and stands a
+                   season before it is asked again (`CLAIM_REASK_DAYS`), a no
+                   takes the sentence out of everything WAKA says (`signalRefused`). */
                 /* By id and functionally: a refetch during the card's trip
                    must not be overwritten by the queue as it was before. */
                 const answered = claimQueue[0]?.id;
@@ -12066,6 +12066,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           /* A drop while a save is in flight is refused in words, on the
              note's own line, never taken and lost (founder, 2026-12-27). */
           onRefusedDrop={() => setMouthNote(say('worldDropWhileSaving'))}
+          onRefusedPaste={() => setMouthNote(say('worldComposePasteRefused'))}
           onDropped={addArrivedFiles}
           onDocuments={files => { void addInspirationFiles(files, 'file'); }}
           noteBar={{ mic: noteBarMic, save: noteBarSave, state: noteBarState }}

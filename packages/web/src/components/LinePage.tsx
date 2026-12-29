@@ -29,7 +29,6 @@ import { dateWords } from '../lib/words';
 import { ChatBar } from './ChatBar';
 import { DialogSurface } from './DialogSurface';
 import { SaveWords, type GroundSaveCard } from './GroundSaves';
-import { HomeActionIcon } from './HomeActionIcon';
 import { LineMore, type LineAct } from './LineMore';
 import type { ReadingDetailActions } from './ReadingDetails';
 import { SavedPhoto } from './SavedPhoto';
@@ -104,7 +103,7 @@ export function LinePage({ content, arrives, locale, asking, gesture = null, onO
     </button></li>;
   };
   /* Words an older server sent without saying which inspiration they are of are shown, and are not a door. */
-  const title = saves.length ? <h2 className="waka-line-title"><HomeActionIcon kind="saves" />{say('worldFromYourSaves')}</h2> : null;
+  const title = saves.length ? <h2 className="waka-line-title">{say('worldFromYourSaves')}</h2> : null;
   const froms = saves.length ? <ul className="waka-line-froms">
     {content?.asked ? <><li className="waka-line-asked"><span className="waka-line-day">{content.asked.when}</span><q lang={textLang(content.asked.question)}>{content.asked.question}</q></li><li className="waka-line-light" aria-hidden="true" /></> : null}
     {saves.map((save, at) => <Fragment key={save.id}>

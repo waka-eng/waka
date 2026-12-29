@@ -971,6 +971,7 @@
   "worldComposeDrop": "Drop pictures, screenshots or files anywhere",
   "worldDropWhileSaving": "Still saving. Drop it again in a moment.",
   "worldComposeCamera": "Take a picture",
+  "worldComposePasteRefused": "Couldn’t paste. Press and hold to paste instead.",
   "worldComposePaste": "Paste",
   "worldComposeRemoveLink": "Remove the link to {site}",
   "worldComposeAddLink": "Add a link",

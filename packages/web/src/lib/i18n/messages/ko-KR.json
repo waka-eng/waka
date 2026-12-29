@@ -971,6 +971,7 @@
   "worldComposeDrop": "사진, 스크린샷, 파일을 아무 데나 끌어다 놓으세요",
   "worldDropWhileSaving": "아직 저장 중이에요. 조금 있다가 다시 끌어다 놓아 주세요.",
   "worldComposeCamera": "사진 찍기",
+  "worldComposePasteRefused": "붙여 넣지 못했어요. 길게 눌러 붙여 넣어 주세요.",
   "worldComposePaste": "붙여 넣기",
   "worldComposeRemoveLink": "{site} 링크 빼기",
   "worldComposeAddLink": "링크 넣기",

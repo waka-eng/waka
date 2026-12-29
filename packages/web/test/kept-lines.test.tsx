@@ -69,3 +69,24 @@ it('one the server says is for later ends the wait at once, at "Saved" and nothi
   expect(kept.newest).toMatchObject({ id: 'e', done: true, moment: null }); expect(said()).toEqual([]);
   expect(vi.mocked(fetchSaveReaction)).toHaveBeenCalledTimes(1);
 });
+
+/* Said of every save in a row, "nothing like this yet" was a refrain (2026-12-29). */
+it('says that nothing is like it once in a run, and again after something was', async () => {
+  const none: SaveReaction = { phase: 'none', outcome: 'first_of_kind', link: null };
+  const one = async (id: string, answer: SaveReaction) => {
+    vi.mocked(fetchSaveReaction).mockResolvedValue(answer);
+    await act(async () => kept.put(save(id))); await wait();
+    await act(async () => kept.seen(id, '2026-12-29'));
+    return said();
+  };
+  expect(await one('c', none)).toEqual(['first']);
+  expect(await one('d', none), 'it said it of the next one too').toEqual([]);
+  expect(kept.lines[0]!.done, 'it went on looking').toBe(true);
+  expect(await one('e', thinks('Of e.'))).toEqual(['Of e.']);
+  expect(await one('f', none)).toEqual(['first']);
+  /* One nobody read is not told: the next still says it. */
+  vi.mocked(fetchSaveReaction).mockResolvedValue(thinks('Of g.')); await act(async () => kept.put(save('g'))); await wait(); await act(async () => kept.seen('g', '2026-12-29'));
+  vi.mocked(fetchSaveReaction).mockResolvedValue(none); await act(async () => kept.put(save('h'))); await wait();
+  await act(async () => kept.put(save('i'))); await wait();
+  expect(said()).toEqual(['first']);
+});
