@@ -16,6 +16,7 @@
  * stays there until the person sends it.
  */
 import { FILM_CSS_PX } from "../canvas/palette";
+import { screenRatio } from "../canvas/scale";
 import { onPixels, paintBox, paintWords, pseudoBox, type Box } from "./css-paint";
 
 /** Up to here the window is a phone, and the picture is all of it. */
@@ -68,7 +69,7 @@ export async function takeHomePicture(root: HTMLElement, sim: {
   const said = boxOf(body), r = being.size * 0.62;
   const left = Math.min(said.x, being.x - r), top = Math.min(said.y, being.y - r);
   const subject = { x: left, y: top, w: Math.max(said.x + said.w, being.x + r) - left, h: Math.max(said.y + said.h, being.y + r) - top };
-  const area = pictureArea({ w: edge.width, h: edge.height, foot }, subject), scale = pictureScale(area, window.devicePixelRatio);
+  const area = pictureArea({ w: edge.width, h: edge.height, foot }, subject), scale = pictureScale(area, screenRatio());
 
   const drawn = sim.still(area, scale);
   if (!drawn) throw new Error("The world could not be drawn");

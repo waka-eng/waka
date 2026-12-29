@@ -9368,7 +9368,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (!viewNavigation.closePrinciple()) closePage();
   };
   /** Offered wherever a thought stands in the bubble, offline too: it is made here and goes nowhere by itself. */
-  const toPicture = { label: say('worldPicture'), run: () => setPicturing(true) };
+  const toPicture = { label: say('worldHomePicture'), run: () => setPicturing(true) };
   /** The one row under a line: its page, or for a line that itself asks, the
       chat that answers it (its words open the page). Offline it is the page. */
   const entryRow = (entry: Entry): BubbleRow | undefined => { if (entry.from === 'nothing') return undefined;

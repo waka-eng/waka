@@ -101,7 +101,8 @@ it('the top of mind stands alone, however long home is left; a press opens its p
   expect(bubble().querySelector('.jar-char-bubble-of')?.textContent).toBe('Top of Mind');
   await settle(20);
   expect(drawn(), 'the bubble changed at rest').toEqual(['jar-char-bubble-of', 'waka-reading-preview', 'jar-char-bubble-acts']);
-  expect(rows().map(row => row.textContent), 'the question stood beside the thought').toEqual(['See where this came from']);
+  /* and at the row's end, home as a picture (2026-12-29) */
+  expect(rows().map(row => row.textContent || row.getAttribute('aria-label')), 'the question stood beside the thought').toEqual(['See where this came from', 'Share as a picture']);
 
   for (const opens of [() => press(sentence()), () => press(rows()[0]!)]) {
     await opens(); await settle(2);
@@ -164,7 +165,7 @@ it('an early guess offers their next question on its page, and the chat opens on
   STATE.reading = false;
   STATE.hunch = { id: 'h1', body: 'You seem to guard your evenings.', inspirationIds: ['six', 'founders'], status: 'pending', asks: ['What are the evenings for?', 'Who gets the mornings?'], chatId: null };
   world = await mountWorld(FACTS); await settle();
-  expect(rows().map(row => row.textContent)).toEqual(['See where this came from']);
+  expect(rows().map(row => row.textContent || row.getAttribute('aria-label'))).toEqual(['See where this came from', 'Share as a picture']);
   await press(rows()[0]!); await settle(2);
   expect(ask()?.textContent).toBe('What are the evenings for?');
   await act(async () => ask()!.click()); await settle(3);

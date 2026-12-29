@@ -6759,11 +6759,11 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 .waka-picture-bar .waka-home-bar-row::after { content: ""; flex: 0 999 var(--bar-height); }
 /* Two acts need the width on the narrowest phones. */
 .waka-picture-bar .waka-home-bar-row:has(.waka-picture-act + .waka-picture-act)::after { display: var(--picture-third, block); }
-.waka-picture-bar .waka-picture-act { gap: var(--sp-8); padding-inline: var(--sp-16); font-size: min(var(--t-input), 20px); transition: opacity var(--dur-slow) var(--ease-settle); }
-.waka-picture-bar .waka-picture-act:not(:only-child) { min-width: 0; padding-inline: clamp(6px, 4vw - 7px, var(--sp-16)); line-height: 1.2; white-space: normal; word-break: keep-all; }
+.waka-picture-bar .waka-picture-act { gap: var(--sp-8); padding-inline: var(--sp-16); transition: opacity var(--dur-slow) var(--ease-settle); }
+.waka-picture-bar .waka-picture-act:not(:only-child) { min-width: 0; padding-inline: clamp(6px, 4vw - 7px, var(--sp-16)); line-height: 1.2; white-space: normal; }
 .waka-picture-act > svg { flex: none; }
-/* MEASURED at 320 and 390: the pair is 221px and 262px wide beside the way back; past 480 it sits on WAKA's own line. */
-@media (max-width: 480px) { .waka-picture-bar { --picture-third: none; } .waka-picture-bar .waka-picture-act:not(:only-child) { font-size: min(var(--t-input), 17px); } }
+/* MEASURED at 390: the way back and the pair are 278px together (English), and at 320 with a third place kept for balance they ran past the edge. Past 480 the pair sits on WAKA's own line. */
+@media (max-width: 480px) { .waka-picture-bar { --picture-third: none; } }
 @media (prefers-reduced-motion: reduce) {
   .jar .jar-char-bubble-body > .jar-char-bubble-acts, .jar[data-picture] .jar-char-bubble-body > .jar-char-bubble-acts, .jar :is(.waka-corners, .jar-char-lines),
   .jar[data-picture] :is(.waka-corners, .jar-topbar, .jar-personal-shortcuts, .jar-char-lines), .waka-picture-act { transition: none; }
@@ -6791,9 +6791,10 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
    placeholder-dim; they come up to full ink under a pointer or focus. */
 .waka-home-bar-field {
   flex: 0 1 auto; min-width: 0; justify-content: flex-start; padding-inline: var(--sp-16) var(--sp-8);
-  /* As large as the pill has room for: at twice the size it read "저…" (2026-12-29). */
-  color: var(--ink); font-size: min(var(--t-input), 20px); text-align: left;
+  /* As large as the pill has room for (below): at twice the size it read "저…" (2026-12-29). */
+  color: var(--ink); text-align: left;
 }
+.waka-home-bar-field, .waka-picture-bar .waka-picture-act { font-size: min(var(--t-input), 20px); }
 .waka-home-bar-field > span { overflow: hidden; text-overflow: ellipsis; }
 .waka-home-bar-glyph { flex: none; width: var(--sp-48); }
 .waka-home-bar-door svg, .waka-home-bar-round svg { width: var(--sp-20); height: var(--sp-20); stroke-width: 1.6; }

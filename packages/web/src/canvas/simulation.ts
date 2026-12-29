@@ -4186,7 +4186,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
          waiting to be told (founder's phone, 2026-12-14: still soft after the
          ratio was listened for and polled). One read of two numbers; only a
          scale that really moved re-measures. */
-      if (!picture && renderScale(view.w, view.h) !== view.dpr) measure();
+      if (!picture) if (renderScale(view.w, view.h) !== view.dpr) measure();
       let drewBody = false;
       const pal = picture?.pal ?? paletteRef.current;
       ctx!.setTransform(view.dpr, 0, 0, view.dpr, -(cam.x + (picture?.x ?? 0)) * view.dpr, -(cam.y + (picture?.y ?? 0)) * view.dpr);

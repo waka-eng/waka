@@ -149,7 +149,7 @@ export function HomePicture({ root, sim, locale, onClose }: {
   const said = failed ? "worldShareRenderFailed" : notice && notice !== "shared" ? SHARE_NOTICE_KEY[notice] : null;
   const cut = taken && window.innerWidth > WHOLE_VIEW;
 
-  return <DialogSurface className="waka-picture" aria-label={say("worldPicture")} onClose={onClose} data-jar-chrome="1" data-jar-interactive="1" aria-busy={!taken && !failed}>
+  return <DialogSurface className="waka-picture" aria-label={say("worldHomePicture")} onClose={onClose} data-jar-chrome="1" data-jar-interactive="1" aria-busy={!taken && !failed}>
     {taken ? <img className="waka-picture-view" src={taken.url} alt={taken.words} draggable={false}
       style={{ left: taken.area.x, top: taken.area.y, width: taken.area.w, height: taken.area.h }} /> : null}
     {cut ? <div className="waka-picture-around" aria-hidden="true" style={{ clipPath: around(taken.area) }} /> : null}
@@ -163,8 +163,8 @@ export function HomePicture({ root, sim, locale, onClose }: {
           {failed ? <button type="button" className="waka-home-bar-door waka-picture-act" onClick={() => setRound(n => n + 1)}>{say("worldRetry")}</button>
             : sends ? <button type="button" className="waka-home-bar-door waka-picture-act" disabled={off} aria-disabled={busy || undefined} onClick={() => void share()}><HomeActionIcon kind="share" />{say("worldShare")}</button>
             : <>
-              <button type="button" className="waka-home-bar-door waka-picture-act" disabled={off} aria-disabled={busy || undefined} onClick={download}><HomeActionIcon kind="download" />{say("worldPictureDownload")}</button>
-              {canCopy ? <button type="button" className="waka-home-bar-door waka-picture-act" disabled={off} aria-disabled={busy || undefined} onClick={() => void copy()}>{say("worldPictureCopy")}</button> : null}
+              <button type="button" className="waka-home-bar-door waka-picture-act" disabled={off} aria-disabled={busy || undefined} onClick={download}>{say("worldHomePictureDownload")}</button>
+              {canCopy ? <button type="button" className="waka-home-bar-door waka-picture-act" disabled={off} aria-disabled={busy || undefined} onClick={() => void copy()}>{say("worldHomePictureCopy")}</button> : null}
             </>}
         </div>
       </div>
