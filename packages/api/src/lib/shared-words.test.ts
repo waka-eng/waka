@@ -9,6 +9,7 @@
  * as a person and a stored line might read. No model wrote any of them. */
 import { describe, expect, it } from 'vitest';
 
+import { ENGLISH_PAIRS, KOREAN_PAIRS } from './shared-words-pairs.fixture.js';
 import { LIT_MAX_SPANS, LIT_SCAN_CHARS, litGroup, litPair, namedSpans, overlapSpans, quoteSpan, type LitSpan } from './shared-words.js';
 
 /** Every span is exactly the slice it names, by JS string index. */
@@ -184,6 +185,38 @@ describe('a pair', () => {
     const described = { displayed: 'A person at a desk late at night', matchable: false };
     expect(litPair({ displayed: 'The person who stays late' }, described)).toEqual({ own: [], earlier: [], from: null });
     expect(litPair({ displayed: 'The person who stays late' }, described, 'A person staying late twice').from, 'a stored line may still name them').toBe('line');
+  });
+});
+
+describe('thirty pairs, none lit falsely (2026-12-29)', () => {
+  it.each([...KOREAN_PAIRS, ...ENGLISH_PAIRS])('$name', ({ own, earlier, line, may }) => {
+    const pair = litPair({ displayed: own }, { displayed: earlier }, line);
+    for (const text of exact(own, pair.own)) expect(may.own).toContain(text);
+    for (const text of exact(earlier, pair.earlier)) expect(may.earlier).toContain(text);
+    expect(Boolean(pair.own.length)).toBe(Boolean(pair.earlier.length));
+  });
+  /* Before: ten of twenty lit and eight of those falsely; three of ten, one falsely. */
+  it('and as many light as code alone can tell', () => {
+    const lit = (pairs: typeof KOREAN_PAIRS) => pairs.filter(one => litPair({ displayed: one.own }, { displayed: one.earlier }, one.line).from).length;
+    expect([lit(KOREAN_PAIRS), lit(ENGLISH_PAIRS)]).toEqual([10, 5]);
+  });
+  it.each<[string, string, string | null]>([
+    ['눈을 감고 파도 소리를 들었다.', '눈을 치우던 아저씨가 손을 흔들었다.', null],
+    ['그림을 그리다가 지우개를 다 썼다.', '그리운 사람에게 편지를 썼다.', null],
+    ['그 배우는 대사를 잊고도 웃었다.', '한글을 배우는 할머니가 이름을 썼다.', null],
+    ['나무는 가지를 다 잃고도 서 있었다.', '가지고 있던 화분을 이웃에게 줬다.', null],
+    ['비가 와서 경기가 취소됐다.', '경기도 끝까지 버스를 타고 갔다.', null],
+    ['He planned a trip and never left.', 'The plane was late and nobody minded.', 'Plans that stay still.'],
+    ['I hoped he would wave.', 'The bunny was hopping past.', 'Hoping is a kind of hop.'],
+    ['The staring contest ended in giggles.', 'Stars over the parking lot.', null],
+    ['The sign says do not touch.', 'He signed the wall in pencil.', null],
+  ])('looks alike and is not: %s / %s', (own, earlier, line) => {
+    expect(litPair({ displayed: own }, { displayed: earlier }, line).from).toBeNull();
+  });
+  it('one verb under two endings is lit whole, wherever the line names it', () => {
+    const pair = (a: string, b: string, line: string) => { const lit = litPair({ displayed: a }, { displayed: b }, line); return [exact(a, lit.own), exact(b, lit.earlier)]; };
+    expect(pair('고장 난 시계를 고치는 데 삼 년이 걸렸다.', '아빠는 라디오를 고쳐 놓고 말없이 나갔다.', '고치는 사람은 티를 안 내요.')).toEqual([['고치는'], ['고쳐']]);
+    expect(pair('She folded the letters into boats.', 'He is folding chairs after the show.', 'Folding is how they say goodnight.')).toEqual([['folded'], ['folding']]);
   });
 });
 

@@ -218,7 +218,7 @@ describe('the words two saves share are lit, in both (lead, 2026-12-27)', () => 
 
     const asLink = await beside(3, '도서관에서 버틴 겨울');
     expect(asLink).toMatchObject({ id: link.id, kind: 'link', wordsAre: 'read', photoId: null, words: '도서관에서 보낸 일 년', link: { title: '도서관에서 보낸 일 년', host: 'brunch.example' }, savedAt: '2026-09-17T03:00:00.000Z' });
-    expect(texts(asLink.words, asLink.lit), 'the title is what is shown, so the title is what is lit').toEqual(['도서관에서']);
+    expect(texts(asLink.words, asLink.lit), 'the title is what is shown, so the title is what is lit').toEqual(['도서관']);
 
     const asVoice = await beside(4, '도서관 가는 길');
     expect(asVoice).toMatchObject({ id: voice.id, kind: 'audio', wordsAre: 'read', photoId: null, words: '도서관 가는 길에 생각났는데', savedAt: '2026-09-18T03:00:00.000Z' });
