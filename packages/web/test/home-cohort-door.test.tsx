@@ -1,124 +1,170 @@
 // @vitest-environment jsdom
 /**
- * HOME IS HOME FOR EVERYONE, AND THE WEEK IS ONE QUIET WORD AWAY
- * (2026-12-28; docs/six-laws.md, Law 2 "home is home for everyone" and Law 5
- * "one bar"). Home at rest for someone outside a cohort draws NOTHING about
- * cohorts: the corner across from the cog stays empty and the note screen
- * has no cohort choice. That is also everyone while `WAKA_COHORTS` is off,
- * because the cohort door then answers "none". For a member the corner
- * holds one word, a link to the week, and never a count; the note screen
- * says Private, until it is changed (`PublicChoice`).
+ * HOME HAS NO TOP-LEFT COHORT ENTRY POINT; BROADCASTED INSPIRATIONS ARRIVE
+ * THROUGH THE CENTER CHARACTER (THINKING GLASSES) AND INSPIRATIONS TABS
+ * (goal `broadcast-lists`).
  *
- * The corner is drawn here exactly as home draws it: the real `Menu`, fed
- * by the real `useCohortSeat` (the seat) through the same expression.
- * Home's own file is then read to see that every cohort thing in it stands
- * behind that one seat, since home itself is too large to stand up here.
+ * - Top-left corner on Home is empty (no Together / cohort door).
+ * - When the user has unreviewed broadcasted inspirations, `useBroadcastFeed`
+ *   surfaces them for the center character (cohort name + inspiration, glasses
+ *   on) and clicking opens straight into One-by-one (`/lists/:id?item=...`).
+ * - Solo users (0 cohorts) never call `/api/lists/items`.
+ * - `/cohort-console` is admin-only (`requireAdmin` + `auth?.account?.isAdmin`).
  *
  * WHAT THIS MOCKS, AND WHY (gate G6). HTTP only: `listMyCohorts` and
- * `listCohortMoments` in `lib/api/cohorts` (the cohort door; an empty list
- * is what the server says with the flag off). The menu, the seat, the
- * membership cache and profile storage are the real modules. Words mix
- * Korean and English.
+ * `listCohortMoments` in `lib/api/cohorts`, plus `fetchBroadcastFeed` in
+ * `lib/api/lists`. The seats hook, broadcast feed hook, caches, and storage
+ * are the real modules.
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { Link, MemoryRouter } from 'react-router-dom';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const net = vi.hoisted(() => ({ cohorts: [] as Array<{ id: string; name: string; timezone: string }>, asked: 0 }));
+import type { ApiReaderBroadcastFeed } from '../src/lib/api/lists';
+
+const net = vi.hoisted(() => ({
+  cohorts: [] as Array<{ id: string; name: string; timezone: string }>,
+  feed: { shared: [], archived: [] } as ApiReaderBroadcastFeed,
+  askedCohorts: 0,
+  askedFeed: 0,
+}));
+
 vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/lib/api/cohorts')>(),
-  listMyCohorts: async () => { net.asked += 1; return net.cohorts; },
+  listMyCohorts: async () => { net.askedCohorts += 1; return net.cohorts; },
   listCohortMoments: async () => [],
 }));
 
-import { Menu } from '../src/components/Menu';
+vi.mock('../src/lib/api/lists', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../src/lib/api/lists')>(),
+  fetchBroadcastFeed: async () => { net.askedFeed += 1; return net.feed; },
+}));
+
 import { forgetCohortMembership } from '../src/lib/cohort-membership';
-import { t, type SupportedLocale } from '../src/lib/i18n';
 import { useCohortSeat } from '../src/lib/use-cohort-seat';
+import { forgetTogetherLists, useBroadcastFeed } from '../src/lib/use-together-door';
 
 const scope = { accountId: 'account-a', profileId: 'profile-a' };
-/** Home's corner, as home writes it. */
-function Corner({ locale }: { locale: SupportedLocale }) {
+
+function Probe() {
   const cohort = useCohortSeat(scope);
-  return <Menu locale={locale} items={[]} current={null as never}
-    left={cohort.seat ? <Link to="/week" className="waka-corner waka-corner-word" data-door="week">{t(locale, 'weekPlaceCohort')}</Link> : undefined} />;
+  const feed = useBroadcastFeed(scope, cohort.seats.length > 0);
+  const lead = feed.shared[0] ?? null;
+  return (
+    <div data-probe>
+      {lead ? (
+        <div data-lead>
+          <span data-cohort>{lead.groupName}</span>
+          <span data-body>{lead.body}</span>
+        </div>
+      ) : null}
+      <span data-archived-count>{feed.archived.length}</span>
+    </div>
+  );
 }
 
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  localStorage.clear(); forgetCohortMembership(); net.cohorts = []; net.asked = 0;
-  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+  localStorage.clear();
+  forgetCohortMembership();
+  forgetTogetherLists();
+  net.cohorts = [];
+  net.feed = { shared: [], archived: [] };
+  net.askedCohorts = 0;
+  net.askedFeed = 0;
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
 });
-afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
-const open = async (locale: SupportedLocale) => {
-  await act(async () => root.render(<MemoryRouter><Corner locale={locale} /></MemoryRouter>));
-  for (let i = 0; i < 12; i += 1) await act(async () => { await new Promise((done) => setTimeout(done, 0)); });
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+});
+
+const open = async () => {
+  await act(async () => root.render(<MemoryRouter><Probe /></MemoryRouter>));
+  for (let i = 0; i < 12; i += 1) {
+    await act(async () => { await new Promise((done) => setTimeout(done, 0)); });
+  }
 };
 
-it('outside a cohort (and with the flag off) home\'s corner draws nothing about cohorts, in either language', async () => {
-  for (const locale of ['ko-KR', 'en-US'] as const) {
-    await open(locale);
-    expect(net.asked).toBeGreaterThan(0);
-    expect(host.querySelector('[data-door="week"], a[href="/week"]')).toBeNull();
-    /* the corner is the empty one home always had: nothing to read in it */
-    const corner = host.querySelector('.waka-corners')!.firstElementChild!;
-    expect(corner.getAttribute('aria-hidden')).toBe('true');
-    expect(corner.textContent).toBe('');
-    expect(host.textContent).not.toMatch(/기수|cohort/i);
-    await act(async () => root.unmount()); root = createRoot(host); forgetCohortMembership();
-  }
+it('with 0 cohorts, Home never calls /api/lists/items and shows no broadcast prompt', async () => {
+  await open();
+  expect(net.askedCohorts).toBeGreaterThan(0);
+  expect(net.askedFeed).toBe(0);
+  expect(host.querySelector('[data-lead]')).toBeNull();
 });
 
-it('for a member the corner is one word, a link to the week, never a count', async () => {
-  net.cohorts = [{ id: 'cohort-1', name: 'SNUTI 2027 기수', timezone: 'Asia/Seoul' }];
-  for (const [locale, word] of [['ko-KR', '강연'], ['en-US', 'Talks']] as const) {
-    await open(locale);
-    const doors = host.querySelectorAll<HTMLAnchorElement>('[data-door="week"]');
-    expect(doors.length).toBe(1);
-    expect(doors[0]!.textContent).toBe(word);
-    expect(doors[0]!.getAttribute('href')).toBe('/week');
-    expect(doors[0]!.textContent).not.toMatch(/\d/);
-    expect(host.querySelector('.waka-corners')!.firstElementChild).toBe(doors[0]);
-    await act(async () => root.unmount()); root = createRoot(host);
-  }
-});
-
-it('a seat this phone has seen draws the word at once; leaving the profile draws nothing of it', async () => {
+it('with a seated cohort and broadcasted items, useBroadcastFeed exposes cohort name + inspiration and archived count', async () => {
   net.cohorts = [{ id: 'cohort-1', name: 'SNUTI 2027', timezone: 'Asia/Seoul' }];
-  await open('ko-KR');
-  await act(async () => root.unmount()); root = createRoot(host);
-  /* first paint, before any answer */
-  await act(async () => root.render(<MemoryRouter><Corner locale="ko-KR" /></MemoryRouter>));
-  expect(host.querySelector('[data-door="week"]')?.textContent).toBe('강연');
+  net.feed = {
+    shared: [
+      {
+        id: 'item-1',
+        listId: 'list-1',
+        listTitle: 'Opening talk',
+        groupId: 'cohort-1',
+        groupName: 'SNUTI 2027',
+        position: 0,
+        kind: 'text',
+        body: 'Talk to just one person, and you may shake less.',
+        secondaryText: null,
+        attribution: null,
+        url: null,
+        revision: 1,
+        saveTimes: 0,
+        publishedAt: '2026-12-29T01:00:00.000Z',
+        dismissedAt: null,
+      },
+    ],
+    archived: [
+      {
+        id: 'item-2',
+        listId: 'list-1',
+        listTitle: 'Opening talk',
+        groupId: 'cohort-1',
+        groupName: 'SNUTI 2027',
+        position: 1,
+        kind: 'text',
+        body: 'Passed item.',
+        secondaryText: null,
+        attribution: null,
+        url: null,
+        revision: 1,
+        saveTimes: 0,
+        publishedAt: '2026-12-29T01:00:00.000Z',
+        dismissedAt: '2026-12-29T02:00:00.000Z',
+      },
+    ],
+  };
+  await open();
+  expect(net.askedFeed).toBe(1);
+  expect(host.querySelector('[data-cohort]')?.textContent).toBe('SNUTI 2027');
+  expect(host.querySelector('[data-body]')?.textContent).toBe('Talk to just one person, and you may shake less.');
+  expect(host.querySelector('[data-archived-count]')?.textContent).toBe('1');
 });
 
-it('in home\'s own file every cohort thing stands behind the seat, and only on the person\'s own ground', () => {
+it('in Home, main, and RequireAuth: left door is gone, broadcast arrives via center character with glasses, cohort UI is hidden from users, and CohortConsole is admin-only', () => {
   const home = readFileSync(resolve(__dirname, '../src/pages/Home.tsx'), 'utf8');
-  /* the door: the one link to the week, one word, behind the seat; out of reach while settings stands over it (2026-12-29) */
-  expect(home.match(/to="\/week"/g)?.length).toBe(1);
-  expect(home).toContain(`left={cohort.seat && atWall.kind === 'self' ? <Link to="/week" className="waka-corner waka-corner-word" data-door="week" {...(settingsUp ? { inert: '' } : {})}>{say('weekPlaceCohort')}</Link> : undefined}`);
-  /* the note screen's choice: behind the seat, and off for every save until chosen */
-  expect(home).toContain(`cohort={cohort.seat && atWall.kind === 'self' ? { on: noteInCohort, onChange: setNoteInCohort, scope: storageScope } : undefined}`);
-  expect(home).toMatch(/const \[noteInCohort, setNoteInCohort\] = useState\(false\);/);
-  /* a save is placed only by the choice its own press wrote, for this profile, with a seat */
-  expect(home).toContain('(noteInCohort && cohort.seat ? {');
-  expect(home).toContain('if (storageScope) chooseCohortForSave(storageScope, submittedReference, inCohort);');
-  expect(home).toContain('if (storageScope && intent.profileId === storageScope.profileId) void placeChosenSave(storageScope, intent.draft, made.id)');
-  expect(home.match(/placeChosenSave\(/g)?.length).toBe(1);
-  expect(home).not.toContain('placeSaveInCohort');
-  /* and for someone with a seat, only them, the talks' page is fetched before a hall's network can go */
-  expect(home).toMatch(/if \(seated\) void import\(.\.\/Week.\)\.catch\(\(\) => undefined\); \}, \[seated\]\);/);
-  expect(home).toContain('const seated = Boolean(cohort.seat);');
-  /* no redirect to the week is left anywhere a signed-in person passes */
+  /* No top-left Together / cohort corner door on Home */
+  expect(home).not.toContain('data-door="together"');
+  /* Center character shows broadcast bubble with thinking glasses and opens straight into One-by-one */
+  expect(home).toContain('data-broadcast-bubble');
+  expect(home).toContain('askingBroadcast');
+  expect(home).toContain('simApiRef.current?.think((asking || askingBroadcast) && !mouthOpen)');
+  expect(home).toContain('/lists/${leadSharedItem.listId}?item=');
+  /* Cohort Console in Settings is gated to verified admins only */
+  expect(home).toContain("auth?.account?.isAdmin ? { onAdminHub: () => navigate('/admin'), onCohortConsole: () => navigate('/cohort-console') }");
+  /* SavesOverlay gets Saved / Shared / Archived broadcast tabs (no cohort Public/Private toggle) */
+  expect(home).toContain('broadcast={conversationProfile.type === \'human\'');
+  expect(home).not.toContain('cohort={cohort.seat');
+  /* Cohort Console route requires admin */
+  const main = readFileSync(resolve(__dirname, '../src/main.tsx'), 'utf8');
+  expect(main).toContain('path="/cohort-console" element={<RequireAuth requireAdmin');
   const gate = readFileSync(resolve(__dirname, '../src/components/RequireAuth.tsx'), 'utf8');
   expect(gate).not.toMatch(/Navigate to="\/week"/);
-  /* the note screen draws the choice only when it is handed one */
-  const note = readFileSync(resolve(__dirname, '../src/components/InspirationComposer.tsx'), 'utf8');
-  expect(note.match(/<PublicChoice /g)?.length).toBe(1);
-  expect(note).toMatch(/\{props\.cohort \? <div className="waka-compose-top">/);
-  for (const [locale, word] of [['ko-KR', '비공개'], ['en-US', 'Private']] as const) expect(t(locale, 'publicOff')).toBe(word);
 });

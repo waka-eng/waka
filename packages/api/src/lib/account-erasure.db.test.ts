@@ -600,6 +600,23 @@ describe("erasure, swept from the schema rather than from memory", () => {
     await t.sql`
       INSERT INTO sessions (profile_id, token_hash, expires_at)
       VALUES (${founder.ari.profileId}, ${"b".repeat(64)}, now() + interval '1 day')`;
+    const [blist] = await t.sql`
+      INSERT INTO broadcast_lists (audience, created_by_profile_id, title, status, published_at)
+      VALUES ('everyone', ${founder.ari.profileId}, 'Test list', 'published', now())
+      RETURNING id`;
+    const [bitem] = await t.sql`
+      INSERT INTO broadcast_items (list_id, position, kind, body)
+      VALUES (${blist!.id}, 0, 'text', 'A shared line.')
+      RETURNING id`;
+    await t.sql`
+      INSERT INTO broadcast_item_saves (profile_id, item_id, inspiration_id, item_revision, times)
+      VALUES (${founder.ari.profileId}, ${bitem!.id}, ${insp!.id}, 1, 1)`;
+    await t.sql`
+      INSERT INTO broadcast_list_reads (profile_id, list_id, first_opened_at)
+      VALUES (${founder.ari.profileId}, ${blist!.id}, now())`;
+    await t.sql`
+      INSERT INTO account_activity_days (account_id, day)
+      VALUES (${founder.ari.accountId}, '2026-12-29')`;
 
     const refs = await columnsPointingAtPeople();
 

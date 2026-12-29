@@ -41,10 +41,12 @@ const PEBBLE_CARDS = [
   ".waka-add-row",
   ".waka-note-picture-open",
   ".jar-char-bubble-reading[data-opens]",
+  ".waka-together-card",
+  ".waka-together-now",
 ] as const;
 /** Drawn as a word or a glyph with nothing round it: it lights, and no light
     is drawn in the shape of a button that is not there. */
-const BARE = ".jar-char-line-go, .waka-principles-spark, .waka-corner, .waka-days-find-open, .waka-dock-tool, .jar-note-actions-trigger, .chat-past, .waka-held-open, .jar-principle-actions button, .jar-principle-quiet, .waka-settings-edit, .waka-settings-foot-word, .onb-quiet, .waka-tab";
+const BARE = ".jar-char-line-go, .waka-principles-spark, .waka-corner, .waka-days-find-open, .waka-dock-tool, .jar-note-actions-trigger, .chat-past, .waka-held-open, .jar-principle-actions button, .jar-principle-quiet, .waka-settings-edit, .waka-settings-foot-word, .onb-quiet, .waka-tab, .waka-bl-save-btn, .waka-bl-open-btn, .waka-bl-copy";
 
 /** The sentence that opens its saves: its box ends at its words, so a light
     under the finger would be cut flat there. It only gives. */
@@ -80,6 +82,11 @@ export const PEBBLES = [
   ".waka-settings-edit",
   ".waka-settings-foot-word",
   ".onb-quiet",
+  ".waka-bl-mode-btn",
+  ".waka-bl-save-btn",
+  ".waka-bl-open-btn",
+  ".waka-bl-copy",
+  ".waka-bl-pager-btn",
   ...PEBBLE_CARDS,
 ] as const;
 

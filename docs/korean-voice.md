@@ -78,7 +78,7 @@ shows, remove it (six-laws, Law 4).
 | Leaving a save out of patterns | **빼다 / 다시 넣다** | 제외, 포함 | The verb the app already uses for 빼기. |
 | Deleting | **삭제**, 휴지통, 복원, 완전히 삭제 | 지우기 as a button | The phone's own words. |
 | Stopping a reply | **답변 멈추기** | 중단 | |
-| The cohort | **기수** | 코호트 | Founder ruling. |
+| The cohort | **프로그램** (학생 화면) · **기수** (원칙 공유 등 일부 내부 맥락) | 코호트 | 2026-12-28~29 결정: 학생이 읽는 화면에서는 자연스러운 일상어인 프로그램으로 써요. |
 | Sign in and out | **로그인**, **로그아웃**, **계정 만들기** | 접속, 가입하기 mixed in | |
 | A failure | **~하지 못했어요.** then what is still safe (쓴 내용은 그대로 있어요.) | 실패했어요, 오류가 발생했어요 | The app says what it could not do and what the person has not lost. |
 

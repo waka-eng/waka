@@ -4560,6 +4560,20 @@ one other thing held, a thought about another inspiration, may not open home: th
 the founder ended ("the first one should always say top of mind"), and it was said the day it was
 written. **Look next** at a person's third day, if a second reading were written sooner.
 
+**2026-12-29, Law 5 & Law 1 — one page, one subject for programs (no tabs still stands).**
+Founder: *"there are too many things going on right now. there is something where i can save
+moments, shared lists, people, and it's not easy to comprehend."*
+REPLACES the single-scroll cohort page (opening straight on a live talk with `MomentNote`,
+WAKA's `WeekSaid` bubble, shared lists, pods, people, leave, and Home's full `New | photo | mic`
+bar stacked together). **No tabs still stands.** Instead, each subject owns one quiet page and
+the program page (`/together/c/:id`) is a short list of doors (`Now` live talk card, `Your week`
+when ready, `Shared lists`, `Talks`, and `People` in the top right) with `<` alone at the foot.
+With one program, Home's corner shows the program's name directly; with two or more, `Together / 함께`
+opens a plain list of programs. During a live talk, words go into `MomentNote` (hiding
+"Save this moment" until touched) and the bottom bar holds only photo and mic; every other
+program page holds `<` alone. Global WAKA lists are removed from the product for now; `/admin`
+picks any cohort and publishes cohort-scoped lists one program at a time.
+
 ### Law 1, again: "it will send itself" is a promise (2026-12-29)
 
 Found by a review; no founder words. The class: one sentence for two different
@@ -4815,6 +4829,21 @@ it. Draw the thing.** The card is gone; a save's and a principle's stay.
 Held by `picture-of-home`, `share-sheet`, `way-out`, `nav-system`, `dismissal-ledger`. **Look next**
 at the two cards that are still drawings (`principle-artifact`, `pair-card`): their WAKA is a second
 one too. And at anything that says "exactly as on home" in a comment.
+
+### Law 5, on the admin program console (2026-12-29)
+
+The program console held four different jobs on one long scroll — setup (link,
+talks, shared lists), the evening round of meetings, forming pods, and reading
+numbers — with buttons that hid live, irreversible effects and a whole-schedule
+form where reading and editing were the same screen. It is now one short hub
+per program (join link plus six doors; never reading pod proposals on the hub)
+with one focused page behind each door: read-first talks list, single-talk
+editor with per-talk drafts and re-read-before-save, two-press confirmations on
+irreversible acts, a three-step pods queue with read-first cards, single-line
+consent summary on Who joined, and read-only grouped Numbers. `/admin` and
+`/cohort-console` are each named by what they do and share one per-program
+draft key (`cohort:<id>`). Held by `cohort-console`, `talk-recording`,
+`broadcast-lists`, and `week-page-calm`.
 
 ## How to use this
 

@@ -85,16 +85,17 @@ trying again.
    listed. Not a password: only a Google or Apple sign-in proves the address.
 2. **Open `<the site>/cohort-console`.** You see **프로그램 만들기**. If it says
    "운영진만 볼 수 있어요", or refuses when you press, the switch is off or the
-   address is not the listed one.
-3. **Make the program.** Name: `1월 10일`. 시간대: `Asia/Seoul`.
-4. **Press 강연 추가 twice, fill both in, and press 일정 저장.** The evening line comes only on days
-   the schedule covers.
+   address is not listed as an admin/organizer.
+3. **Make the program.** Name: `1월 10일`. 시간대: `Asia/Seoul`. You land on the
+   program hub.
+4. **Open 강연, press 강연 추가 twice, fill each talk in, and press 저장 on each.**
+   The evening line comes only on days the schedule covers.
    | 강연 | 시작 | 끝 |
    | --- | --- | --- |
    | 첫날 | the 10th, when you begin | the 10th, 22:00 |
    | 다음 날 | the 11th, 09:00 | the 11th, 12:00 |
-5. **Press 링크 복사** under 참여 링크 and send it to yourself. Until someone joins,
-   **참여한 사람** says so.
+5. **Return to the hub and press 링크 복사** under 참여 링크, then send it to
+   yourself. Until someone joins, **참여한 사람** says so.
 6. **Join as a sixth person.** On a second phone, or a private window with
    another Google account: open the link, read the notice, press
    **읽었어요. 참여할게요**. Open the same link again: it says **이미 참여했어요**.
@@ -105,8 +106,8 @@ trying again.
    screenshot. Then off.** A small light stands over the bar while they wait.
    Both arrive with nobody pressing anything.
 9. **Press the line under what it said, and write one sentence.** A reply comes.
-10. **Delete that second account**: 설정 → 계정 → 계정 삭제. In the console its
-    name is gone from 참여한 사람.
+10. **Delete that second account**: 설정 → 계정 → 계정 삭제. Under **참여한 사람**
+    in the console, its name is gone.
 11. Charge everything. Put the numbers and names on a sheet that stays with you.
 
 ## 5. The day
@@ -179,8 +180,8 @@ One row a student, by number. **No save, no line of WAKA's, no name.**
 
 `number, seconds to saved, arrived by itself (y/n), ten of ten (y/n), pressed the line (y/n), who led the talk (them/waka/nobody), picked (1–3), knew/new/not true, would save again (y/n), week line (true/partly/not true/not asked), stuck at`
 
-Write the week line's answer from the table, by watching. Under **이번 주 정리** the
-console counts answers only from people who saved **eight or more inspirations
+Write the week line's answer from the table, by watching. Under **숫자 → 이번 주 한 문장**,
+the console counts answers only from people who saved **eight or more inspirations
 each** (it is not about how many people there are). Before the ten pictures
 nobody has, and it says so instead of a number; after them each of the five
 should. The eight is how January's result was defined before anyone used it, so
@@ -190,13 +191,13 @@ of five has reached eight, that answer is that person's. Do not read it out.
 What the console does show with five, and what to hold against your sheet:
 
 - **참여한 사람**: a name for each one who said yes in the notice. You are not in it.
-- Under **지표**, **공개한 메모** and **하나라도 공개한 학생**: only what they made
+- Under **숫자 → 공개**, **공개한 메모** and **하나라도 공개한 학생**: only what they made
   public themselves. Zero is normal until step 10.
-- Under **이번 주 정리**, **메모**: everything saved. After the ten pictures it is
+- Under **숫자 → 저장**, **메모**: everything saved. After the ten pictures it is
   up by about ten a person. **읽을 수 있었던 메모** follows within minutes; far
   behind an hour later means pictures are not being read: call the operator.
-- The next morning, **읽은 저녁** and **한 줄이 있던 저녁**: how many got a line at
-  nine. Fewer lines than evenings is normal; none at all is not.
+- Under **숫자 → 저녁 한 줄**, the next morning, **읽은 저녁** and **한 줄이 있던 저녁**:
+  how many got a line at nine. Fewer lines than evenings is normal; none at all is not.
 
 The sheet with numbers and names is kept apart and destroyed when the results
 are written up.

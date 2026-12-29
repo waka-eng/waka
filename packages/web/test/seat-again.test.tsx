@@ -19,7 +19,7 @@ const net = vi.hoisted(() => ({ cohorts: [{ id: 'cohort-1', name: 'Week', timezo
 vi.mock('../src/lib/api/cohorts', async (original) => ({ ...await original<typeof import('../src/lib/api/cohorts')>(),
   listMyCohorts: async () => net.cohorts,
   listCohortMoments: async () => { net.asked += 1; const answer = net.moments; if (net.hold) await net.hold; if (net.down) throw new TypeError('Failed to fetch'); return answer; } }));
-import { forgetCohortMembership, forgetSeat, seatSeen } from '../src/lib/cohort-membership';
+import { forgetCohortMembership, forgetCohortSeat, seatSeen } from '../src/lib/cohort-membership';
 import { SEAT_OLD_MS } from '../src/lib/seat-again';
 import { useCohortSeat } from '../src/lib/use-cohort-seat';
 import { momentAt } from '../src/lib/week-moment';
@@ -62,7 +62,7 @@ it('a read that fails leaves what is known', async () => {
 it('an answer asked for before they left brings the cohort back neither to the page nor to the device', async () => {
   let go = () => {}; net.hold = new Promise((done) => { go = done; });
   await tell('visibilitychange');
-  await act(async () => { forgetCohortMembership(); forgetSeat(scope); held.forget(); });
+  await act(async () => { forgetCohortMembership(); forgetCohortSeat(scope, 'cohort-1'); held.forget(); });
   go(); await settle();
   expect([held.seat, seatSeen(scope)]).toEqual([null, null]);
 });
