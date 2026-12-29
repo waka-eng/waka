@@ -88,21 +88,18 @@ it("says a card of the sitting in the creature's bubble, the answers in its foot
   expect(host.querySelector(".jar-pick-tag, .jar-pick-behind, .jar-pick-grain, .jar-pick-later, svg")).toBeNull();
 });
 
-it("renders all three cards from the one slip, where the creature's bubbles are rendered", () => {
+it("renders both cards from the one slip, where the creature's bubbles are rendered", () => {
   const cards = [...home.matchAll(/\{sittingAsks && ([^?]*)\? \(/g)].map((m) => m[1]!.trim());
   expect(cards).toEqual([
     "harvestQueue[0]",
-    "!harvestQueue[0] && inspirationReviewQueue[0] && storageScope",
-    "!harvestQueue[0] && !inspirationReviewQueue[0] && claimQueue[0]",
+    "!harvestQueue[0] && claimQueue[0]",
   ]);
-  expect(home.match(/later=\{sittingLater\}/g)).toHaveLength(3);
+  expect(home.match(/later=\{sittingLater\}/g)).toHaveLength(2);
   /* The block under the creature holds no card, and wears no class of the sitting's. */
   expect(home).not.toMatch(/jar-char-say--review/);
   /* One voice: the creature's own line is closed while a card is up. */
   expect(home).toMatch(/!mouthOpen && !turning && !sittingCard && companionLine \? \(/);
-  for (const file of ["components/AgentPick.tsx", "components/InspirationReviewCard.tsx"]) {
-    expect(bare(read(file)), `${file} draws a card of its own`).toMatch(/<ClaimSlip\b/);
-  }
+  expect(bare(read("components/AgentPick.tsx")), "the pick draws a card of its own").toMatch(/<ClaimSlip\b/);
 });
 
 it("stands the creature where home stands it: nothing lifts it for a sitting", () => {
@@ -115,7 +112,7 @@ it("keeps no stylesheet for the dark slip, and no width of its own", () => {
     expect(claims + bare(read("styles/home.css")), `${gone} is still dressed`).not.toContain(`${gone}{`);
   }
   /* The bubble's own width and type are the only ones: the sitting sets neither. */
-  const own = [...claims.matchAll(/(?:^|\})\s*([^{}]*\.jar-pick[^{}]*)\{([^}]*)\}/g)].filter(([, selector]) => !/\.jar-harvest-why|\.waka-review-reader/.test(selector!));
+  const own = [...claims.matchAll(/(?:^|\})\s*([^{}]*\.jar-pick[^{}]*)\{([^}]*)\}/g)].filter(([, selector]) => !/\.jar-harvest-why/.test(selector!));
   for (const [, selector, body] of own) {
     expect(body, `${selector!.trim()} sets a width`).not.toMatch(/(?:^|[;\s])(?:max-|min-)?width\s*:/);
     expect(body, `${selector!.trim()} sets a type size`).not.toMatch(/font-size\s*:/);
@@ -190,7 +187,7 @@ it("prints the working note about a save nowhere", () => {
      printed under each save, and for a picture it was the whole row. */
   expect(home).not.toMatch(/\be\.reason\b/);
   expect(home).not.toContain("jar-prov-why");
-  for (const file of ["components/SavesOverlay.tsx", "components/GroundSaves.tsx", "components/ClaimSlip.tsx", "components/AgentPick.tsx", "components/InspirationReviewCard.tsx"]) {
+  for (const file of ["components/SavesOverlay.tsx", "components/GroundSaves.tsx", "components/ClaimSlip.tsx", "components/AgentPick.tsx"]) {
     expect(bare(read(file)), `${file} reads the working note`).not.toMatch(/\.reason\b/);
   }
 });
@@ -199,7 +196,6 @@ it("keeps the answers short enough for three in the foot, in both languages", ()
   const foot = (m: Record<string, string>) => [
     [m.worldClaimTrue, m.worldNotTrue, m.worldReviewLater],
     [m.worldStillTrue, m.worldNotAnymore, m.worldReviewLater],
-    [m.worldInspirationStillRelevant, m.worldInspirationNotRelevant, m.worldReviewLater],
     [m.worldHarvestKeep, m.worldHarvestNotIt, m.worldReviewLater],
   ];
   for (const row of foot(ko as Record<string, string>)) {

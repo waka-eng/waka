@@ -128,6 +128,22 @@ it('over many cohorts, no figure and no difference between two is about one to f
 /* twenty-four cohorts made one after another: fifteen seconds on a quiet machine */
 }, 90_000);
 
+it('a round that left only a few people out says there were some, never how many', async () => {
+  /* Four pairs of nine: "four" beside a list of nine names says that one was matched with nobody. */
+  const words = ['당도계 sugar meter 수확량', '등대지기 lighthouse 교대표', '활판 letterpress 조판', '매듭 knotwork 도감', '이끼 terrarium 습도', '종소리 carillon 악보'];
+  const round = async (pairs: number, more: number) => {
+    const c = await cohort(pairs * 2 + more);
+    for (const [at, who] of c.students.slice(0, pairs * 2).entries()) { const [save] = await t.sql`INSERT INTO inspirations (profile_id, text) VALUES (${who}, ${words[at >> 1]!}) RETURNING id`; await t.sql`INSERT INTO group_inspirations (group_id, inspiration_id, profile_id) VALUES (${c.id}, ${save!.id}, ${who})`; }
+    const told = await c.read('meetings', 'POST'), [made] = await t.sql`SELECT count(*)::int AS n FROM cohort_meetings WHERE group_id = ${c.id}`;
+    expect(made!.n).toBe(pairs);
+    return told;
+  };
+  expect(await round(4, 1)).toEqual({ suggested: null, totals: { suggested: null, answered: null, mutual: null, people: null } });
+  /* nobody left out, or five of them, points at no one */
+  expect(await round(4, 0)).toMatchObject({ suggested: 4, totals: { suggested: 4, people: 8 } });
+  expect(await round(4, 5)).toMatchObject({ suggested: 4, totals: { suggested: 4, people: 8 } });
+});
+
 it('a round that made a few meetings says there were some, never how many', async () => {
   const c = await cohort(12), [a, b] = c.students as [string, string];
   for (const who of [a, b]) { const [save] = await t.sql`INSERT INTO inspirations (profile_id, text) VALUES (${who}, '당도계 sugar meter 수확량') RETURNING id`; await t.sql`INSERT INTO group_inspirations (group_id, inspiration_id, profile_id) VALUES (${c.id}, ${save!.id}, ${who})`; }

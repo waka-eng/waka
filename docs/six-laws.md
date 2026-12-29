@@ -3950,7 +3950,7 @@ that has something to ask is the sentence, "Is this you?" over it and its answer
 at the first press, with home as it was. "Later" goes on to the first line. The same fault
 stood in "이게 떠올랐어요" and "이것과 이어져요", which pointed at something not on the screen: they
 say the earlier save's own words. REPLACES the invitation (2026-10-15); a sitting is only
-what an old claims link opens. Held by `claim-correction`, `inspiration-review` and
+what an old claims link opens. Held by `claim-correction`, `home-asks-of-no-old-one` and
 `kept-bubble`.
 
 **2026-12-28, an address stood as their words (the same walk).** **Law 7.** The page of
@@ -4017,7 +4017,7 @@ said means it was on a screen they had in front of them, in those words; a line 
 changed is asked about again and stays only if it still holds; what is chosen ends with its
 dot. A guess is held while its page is open and while they say what is closer. A later day
 opens on a statement even when a newer thought asks. One list holds it (`kept-lines`). Held
-by `kept-lines`, `kept-bubble`, `hunch-bubble`, `inspiration-review`, `held-lead`, `api`,
+by `kept-lines`, `kept-bubble`, `hunch-bubble`, `home-asks-of-no-old-one`, `held-lead`, `api`,
 `save-reactions.db` and `save-close.db`.
 
 **2026-12-28, the word that joins two saves was a gap (found by walking a student's first
@@ -4125,6 +4125,7 @@ one asked about was always the one due longest, so one left unanswered stood the
 and a yes was asked again a month later. **The class: a queue whose front never changes stops
 being read.** Those due take turns by the day now, the same one all day; a yes holds for a
 year, one given before this day too, and "later" for a week. Held by `inspiration-relevance.db`.
+*(Gone the same day: home asks this of none of them now. See "asked it of a death too".)*
 
 ### 2026-12-29, "원칙끼리 서로 부딪혀요" never said with which (found by using it for months)
 
@@ -4855,6 +4856,28 @@ consent summary on Who joined, and read-only grouped Numbers. `/admin` and
 draft key (`cohort:<id>`). Held by `cohort-console`, `talk-recording`,
 `broadcast-lists`, and `week-page-calm`.
 
+### Law 1, before there is a screen: what is not said can be read too (2026-12-29)
+
+Two people are asked the same question apart. The page that says "they have not answered yet",
+the notice that comes when they do, the list that moves up, the proposal that disappears an hour
+after the other's no: each says what we promised nobody is told. **A silence that looks different
+is an answer.** So the ground for people who find each other holds one rule in one place: what the
+others did changes nothing that is sent to me until what I gave has been met.
+- A no, a yes alone, silence, turning off and an ended proposal are the same bytes, and the
+  closing day is set when it opens, for everybody.
+- Leaving, blocking, reporting and erasing end a talk of two in one way.
+- A notice is written only for what its reader could already see, from fixed sentences.
+- A link that is wrong, old, turned off or full answers in one way.
+
+Read again by somebody else the same day, it was still broken in four places nobody had asked about:
+WAKA's own turn came at the moment one of them opened the talk; a colour could be worked out from
+a list of people; a block closed a link only to those outside; and an erased account lost its line but
+kept its name. **What moves because somebody looked is an answer too.** The other way round, silence must not
+be a way to hide: abuse written just before leaving can be reported for a week.
+
+Held by `people.db.test`, `people-notices.db.test`, `people-isolation.test`. **Look next** at any
+screen that will wait on somebody else: a spinner, a "sent" or an order can say it as well.
+
 ### Law 2, again: what WAKA brings can be put away (2026-12-29)
 
 Founder, at a new chat with WAKA's line, "다른 생각" and three questions: "how to
@@ -4984,13 +5007,13 @@ says of itself. **Held by** `zip-words`.
 **Look next** at what each other row in Settings names, and whether that is what the
 other app gives.
 
-### Law 1, again: a round that paired only a few says so (2026-12-29)
+### Law 1, again: a round says why somebody may be left out (2026-12-29)
 
 Found on the console: when one or two pairs came out of a round, it said "New pairs
 suggested", as if the class had been matched, and the organizer could not know why
-most were not. It now says a few were paired and the reason: among those not paired
-before, few have made something public that they share. No number, because the server
-gives none under five people. **The class: a result told without its size or its
+most were not. It now says that some may be left out and the reason: only people who
+share something public and were not paired before are paired. No number, because the
+server gives none when fewer than five people are in the round or left out of it. **The class: a result told without its size or its
 cause.** **Held by** `cohort-console`.
 
 ### Law 5, inside the installed app (2026-12-29)
@@ -5044,6 +5067,48 @@ same press takes it back. Six ways were drawn; the others hid them behind a hold
 
 Held by `line-reactions.db`, `line-reactions.test`, `line-reactions-home`. **Look next** at what else is said
 to them with no light answer: a reply in a chat, what WAKA says of an inspiration just saved.
+
+### Law 1, and the picture with their own words (2026-12-29)
+
+The founder: "when taking capture to share boradly, i want to help user 꾸며 their image to insert
+actual phases from their inspirations", and "WAKA arranges, I drag".
+
+Eight ways were drawn and tried on a white beach, a face in the middle, two words, a long line, English,
+three short inspirations and no photo at all. **What stands:** WAKA comes up inside their own photo holding
+one line of theirs, and the photo turns to night round its light. It can be sent as it comes; another line
+and another photo are one press each; WAKA is dragged. With no photo it is home, with up to three lines in
+WAKA's light. **What lost, and why:** shaking the phone (a permission asked first), picking two for WAKA to
+find a third (homework, and nothing to find among three), dragging a light about to find the words (the
+best to do, the worst to look at), WAKA bringing them one at a time (a wait, the second time), a friend
+choosing (nobody shy sends it), more lines on the photo (the eye goes to two places).
+
+**The class: a photo is not paper.** Words laid on a pale sky could not be read and looked like any other
+app's. However light a photo is, it comes down to the same dark and WAKA is the light in it.
+
+**Never:** a sentence cut short; somebody else's words without their name; words beside a link, which may be
+the page's; a line WAKA wrote; a picture that is itself a page or a chat. Held by `phrase-picture` and
+`picture-of-home`. **Look next** at a photo that is a chat whose words were not read: it is offered as a photo.
+
+**Nothing of pain on a sign (the same day).** WAKA's face does not change with what it holds, so "죽고 싶다"
+held up would be WAKA making light of it. An inspiration that speaks anywhere of wanting out, an illness, a
+loss, or somebody by name gives this picture no line, first or later, and not its photo either. With nothing
+left there is no button. The server reads all of the inspiration and says so when it is opened
+(`fit-to-show.ts`); unsaid is no. "배고파 죽겠다" and "웃겨 죽는 줄" stay. **What it cannot do:** it matches
+words, so a pain said in others gets through, and so does a photo whose words have not been read yet. The
+line stands whole and large before Send for that reason. WAKA comes up in a corner of the foot where the
+middle is plainly busier, as with a face low in the photo.
+
+### 2026-12-29, "이 메모, 지금도 중요해요?" asked it of a death too (found by a reviewer)
+
+**Law 6, nothing moves unless they moved it, for their own words too.** By itself, a month after
+it was written, home lifted an inspiration and asked whether it still mattered. It went by age
+alone: 184 of 184 invented lines about a death, an illness, abuse and wanting to die were offered.
+**The class: WAKA picks up something of theirs, by a rule that cannot know what it says, and puts a
+light question to it.** A list of words is a second net and never the first, so the question is
+gone: no old inspiration is asked about, whatever it says. What an agent picked and what WAKA reads
+are asked as before. One left out earlier still has its way back on its own page, and a chat begun
+on the question still opens. **Held by** `home-asks-of-no-old-one`, `inspiration-relevance.db`,
+`conversation-opening`. **Look next** at everything else home brings up from the past by itself.
 
 ## How to use this
 

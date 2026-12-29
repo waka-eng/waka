@@ -575,6 +575,16 @@ whom to contact.
     what is the minimum internal management plan?
 14. Do the terms need Korean consumer-law changes (governing law, liability
     limits, the standard-terms act)?
+15. Talks between people (`WAKA_PEOPLE`, off today): when one leaves, blocks or
+    erases their account, the talk's words leave both screens at once and are held
+    7 days, readable by nobody, so that a report can still copy them. Is that
+    period sound, and what must people be told about it?
+16. A report copies what the two said for the two people who read reports. It
+    goes when dealt with and after 90 days at the longest. What an erased person
+    had said stays in an open report until then, without saying who it was. Does the
+    right to erasure allow that, and is 90 days defensible?
+17. What does the policy need to say about who reads reports, and about WAKA
+    itself reading a talk between people in order to help?
 
 ---
 

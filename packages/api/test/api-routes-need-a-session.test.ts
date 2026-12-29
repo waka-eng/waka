@@ -57,6 +57,7 @@ const OPEN: Record<string, string> = {
   'POST /api/auth/guest': 'begins a first visit (off unless configured)',
   'GET /api/public/profiles/:handle': 'a profile its owner made public',
   'GET /api/groups/join/:code': 'a cohort\'s join page: its name and notice, for whoever holds the code',
+  'POST /api/people/links/open': 'what a group\'s link is about and who asks, for whoever holds the link; switched off here (`WAKA_PEOPLE`)',
   'GET /api/admin/background-jobs': 'switched off here; behind a session and the operator allow-list when on',
   'GET /api/admin/background-jobs/:id': 'switched off here; behind a session and the operator allow-list when on',
   'POST /api/admin/background-jobs/:id/retry': 'switched off here; behind a session and the operator allow-list when on',
