@@ -117,7 +117,6 @@ the drift lock holds both tables below to that file.
 | the next questions, if any | `askNextQuestions` 0 to 12 |
 | a reply | `answerConversation` 1 to 2 |
 | a look back, if any | `answerAsked` 0 to 1 |
-| a report's words, if any | `writeReport` 0 to 1 |
 
 A reading's ceiling is `TOP_OF_MIND_MAX_MODEL_CALLS` (8); a principle run
 distils at most `PRINCIPLE_MAX_CANDIDATES_PER_RUN` (3) candidates. The second
@@ -131,7 +130,6 @@ one's single repair after a refused first answer.
 | Each later save while a top of mind stands | one save; the next questions, if any | match or mint; `emerging` to `active` at `SIGNAL_PROMOTION_MIN_EVIDENCE` (3) |
 | A save that links back to an earlier one | one save; the next questions, if any | `judgeSaveLink` (never a newer save, itself, or the same sitting); the promise is kept once |
 | A save really close to a question asked at least a month before | a look back, if any | `nearestQuestion` picks the pair by stored vectors; `judgeAskedAnswer` holds the answer to words in the save; `asked_before` keeps the pair, so it is never read twice; off unless `WAKA_ASKED_BEFORE=1` |
-| Asking for a report about themselves | a report's words, if any | made at once of their own phrases, by `settleReport`; the call only gives it other titles and pages, held to the same rules; once for what it is made from, `REPORT_CALLS_PER_DAY` (2) a day; off unless `WAKA_REPORT_WRITER=1` |
 | A top of mind refresh the person asks for | a reading; the next questions, if any; a principle run, if any | `findLeadCollision` offers a pair; the writer names the saves (`leadSaveIds`), code checks them and stores `ground_save_ids`; `lineBarIssue` and `LINE_FLOOR` (3) |
 | "Not quite", with their own words | a reading; the next questions, if any; a principle run, if any | `loadPersonAnswers`: the pair is shown to the writer as you wrote / they answered |
 | Dismissing the line on the home screen | a reading; the next questions, if any; a principle run, if any | the line is kept and marked, and the next one is asked for now; selection weights lowered; a paraphrase of it is refused in code (`paraphrasesRefusedLine`) |
@@ -2287,41 +2285,21 @@ At the larger tier's price ($1 in, $5 out, per million): $0.0010 for a no, $0.00
 yes, $0.0022 for the longest inspiration it may read; at one a day, at most $0.07
 a person a month, without reasoning tokens. On the small tier about a tenth.
 
-### A report about me, when they ask (2026-12-29)
+### Their own lines, for the film of their season (2026-12-29)
 
-A few pages of the person's own words and photos, for them to show
-(`docs/goals/a-report-about-me.md`). They ask for it; WAKA never makes one unasked.
+No model. `GET /api/report/lines` (`packages/api/src/lib/reports.ts`, off unless
+`WAKA_REPORT=1`) gives the person at most `REPORT_LINES_OFFERED` (24) short things they
+typed, word for word, `REPORT_LINES_OF_ONE` (2) of one inspiration at most, to pick a
+film from (`docs/goals/a-report-about-me.md`). It keeps nothing. What may be a line is in
+`report-lines.ts`, a heading or a want in `report-phrases.ts`, and pain in `fit-to-show.ts`.
 
-**With no model, always.** `makeReport` (`packages/api/src/lib/reports.ts`) reads
-their newest `REPORT_SAVES_READ` (400) inspirations and `settleReport`
-(`report-pages.ts`) cuts the pages from their own phrases, letter for letter, in
-the request itself. Asked again with nothing new it is the same report: nothing
-is written. The rules that refuse a line, a title or a photo are in that file,
-and are asked again at every read. It serves words and photos and says nothing of
-how they look, so any picture, still or moving, can be made of it.
-
-**The film of it** (`report-film.ts`): at most `FILM_CREDITS` (6) lines and one want that has
-not happened, by rules, never a model. `docs/goals/a-report-about-me.md` has how often they are wrong.
-
-**The one call. OFF unless `WAKA_REPORT_WRITER=1`; nobody has read a live one.**
-`write_report`, on the queue every job waits in, under the hourly budget and
-every money ceiling: one attempt, no repair, once for what the report is made
-from, and `REPORT_CALLS_PER_DAY` (2) a person. It reads the newest
-`REPORT_WRITER_SAVES` (200) of those a page may be cut from, `REPORT_WRITER_CHARS`
-(220) of each, and answers in at most `REPORT_WRITER_MAX_OUTPUT_TOKENS` (1600):
-up to three titles, and which lines of theirs go on the other pages. A title must
-hold a real word of the inspirations it rests on, two at least; every other word
-is looked for in the inspiration it names and refused if it is not there. Until it
-answers, and if it never does, what stands is their own phrases. Of its cost only
-an estimate exists: about 12,000 tokens in and 1,000 out for 200 inspirations.
-
-**What the person does to it.** Another title of those offered, another photo of
-theirs or none (the newest `REPORT_PHOTOS_OFFERED`, 60), a word put right on the
-page only (`REPORT_WORDS_MAX`, 120 letters; the inspiration is not changed), a page
-taken out, whose words are then never offered again. A line that names somebody,
-or came from somebody else's post, and a photo that may be of or by somebody
-else, are never used unasked: they carry `ask`, for the screen to ask before the
-page is shared.
+**What is read is bounded, because it runs in the request:** the newest
+`REPORT_SAVES_READ` (400) inspirations they put down themselves. Lines are cut from the first
+`REPORT_LETTERS_READ` (800) letters of each, and of each answer, up to the end of a sentence.
+All of it is still looked at for pain, and one longer than anybody can save here gives no
+line. Past `REPORT_LETTERS_IN_ALL` (1,000,000) letters, answers and photo descriptions
+included, older ones are not read. No rule goes back over a text for each letter in it
+(`report-speed.test.ts`).
 
 ### The opening question
 
@@ -3235,14 +3213,11 @@ are deterministic application rules, not separate LLM calls. Current vector rows
 | `ASKED_SENTENCE_MAX_EN` | 140 | Longest sentence said, in English |
 | `ASKED_SENTENCE_MAX_KO` | 64 | And in Korean |
 | `ASKED_ANSWER_MAX_OUTPUT_TOKENS` | 400 | Output ceiling of the one call; 5 to about 80 are written |
-| `REPORT_SAVES_READ` | 400 | newest inspirations a report is made from |
-| `FILM_CREDITS` | 6 | lines that go by in the film of a season |
-| `REPORT_WRITER_SAVES` | 200 | of those, how many its one call reads |
-| `REPORT_WRITER_CHARS` | 220 | letters of each it reads |
-| `REPORT_CALLS_PER_DAY` | 2 | calls one person may cause in a day |
-| `REPORT_PHOTOS_OFFERED` | 60 | photos of theirs offered for a page |
-| `REPORT_WORDS_MAX` | 120 | letters a person may put in place of a line |
-| `REPORT_WRITER_MAX_OUTPUT_TOKENS` | 1600 | output ceiling of the one call |
+| `REPORT_SAVES_READ` | 400 | Newest inspirations the lines of a film are cut from |
+| `REPORT_LETTERS_READ` | 800 | Letters of each, and of each answer, they are cut from |
+| `REPORT_LETTERS_IN_ALL` | 1000000 | Letters of all of them that are looked at, newest first |
+| `REPORT_LINES_OFFERED` | 24 | Lines to pick from |
+| `REPORT_LINES_OF_ONE` | 2 | Of those, from one inspiration |
 | `SAVE_LINKS_OFFERED` | 2 | Earlier saves that one call may offer as a link; code shows at most one (`save-link.ts`) |
 | `SAVE_LINK_MAX_WORDS_EN` | 20 | Longest line why, in English words; longer is refused, never cut |
 | `SAVE_LINK_MAX_KO` | 40 | Longest line why, in Korean characters |

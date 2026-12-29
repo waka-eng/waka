@@ -27,6 +27,7 @@
  */
 
 import { createCohortPlacementRoutes, createCohortRoutes } from "./routes/cohorts.js";
+import { createReportRoutes } from './routes/reports.js';
 import { createNoteRoutes } from "./routes/notes.js";
 import { createRecallRoutes } from "./routes/recall.js";
 import { createSignalDuplicatesRoutes } from "./routes/signal-duplicates.js";
@@ -64,7 +65,6 @@ import { createWeatherMarkdownRoute, createWeatherRoute } from "./routes/weather
 import { sessionsRoutes } from "./routes/sessions.js";
 import { publicProfileRoutes } from "./routes/public-profiles.js";
 import { createShareDoorRoutes } from "./routes/share-door.js";
-import { createReportRoutes } from './routes/reports.js';
 import { signalsRoutes } from "./routes/signals.js";
 import { createClaimsRoutes } from "./routes/claims.js";
 import { createHarvestRoutes } from "./routes/harvest.js";
@@ -74,6 +74,7 @@ import { createMcpReadRoutes } from "./routes/mcp-reads.js";
 import { recordMcpReads } from "./lib/mcp-reads.js";
 import { hunchRoutes } from "./routes/hunches.js";
 import { introductionRoutes } from "./routes/introductions.js";
+import { peopleRoutes } from "./routes/people.js";
 import { firstVisitDeploymentProblem } from "./lib/first-visit.js";
 
 /* Said once, at startup, when the first visit is switched on somewhere it
@@ -198,6 +199,8 @@ app.route("/api/top-of-mind", topOfMindRoutes);
 app.route("/api/hunch", hunchRoutes);
 // Introductions between two consenting people: meaning only, never anyone's words.
 app.route("/api/introductions", introductionRoutes);
+// People who find each other, and their talks (`WAKA_PEOPLE`; off, they are not there).
+app.route("/api/people", peopleRoutes);
 
 // Reader verdicts that teach the next regeneration.
 app.route("/api/feedback", feedbackRoutes);

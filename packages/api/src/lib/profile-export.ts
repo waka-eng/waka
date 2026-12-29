@@ -63,6 +63,8 @@ interface Section<Out> {
   /** Not in the file at all when there is none. */
   quietWhenEmpty?: true;
 }
+/** A part of WAKA that is not there for everybody: somebody with nothing in it reads nothing of it. */
+const quiet = <T extends object>(section: T) => ({ ...section, quietWhenEmpty: true as const });
 const plain = <T>(row: Record<string, unknown>) => Object.fromEntries(Object.entries(row).map(([key, value]) => [key, typeof value === "bigint" ? value.toString() : value])) as T;
 
 /** A section whose rows are written as they stand, but for the columns named in `without`. */
@@ -124,12 +126,6 @@ const SECTIONS = {
   conversationDrawings: whole(t.conversationDrawings, { where: (id) => and(eq(t.conversationDrawings.profileId, id), eq(t.conversationDrawings.outcome, "drawn")), by: [t.conversationDrawings.createdAt, t.conversationDrawings.messageId] }),
   /* Which questions of WAKA's were on their screen, and what answered one later. */
   askedBefore: { ...whole(t.askedBefore, { where: mine(t.askedBefore.profileId), by: [t.askedBefore.shownAt, t.askedBefore.entryId] }), quietWhenEmpty: true as const },
-  /* The reports they asked for: each line, what they put in its place, its
-     photo, and what they took off. */
-  reports: whole(t.reports, { where: mine(t.reports.profileId), by: [t.reports.season], without: ["madeFrom"] }),
-  reportLines: whole(t.reportLines, { where: mine(t.reportLines.profileId), by: [t.reportLines.season, t.reportLines.place, t.reportLines.slot] }),
-  reportPhotos: whole(t.reportPhotos, { where: mine(t.reportPhotos.profileId), by: [t.reportPhotos.season, t.reportPhotos.place] }),
-  reportRefusals: whole(t.reportRefusals, { where: mine(t.reportRefusals.profileId), by: [t.reportRefusals.refusedAt, t.reportRefusals.inspirationId, t.reportRefusals.words] }),
   reviewSessions: whole(t.reviewSessions, { where: mine(t.reviewSessions.profileId), by: [t.reviewSessions.createdAt, t.reviewSessions.id] }),
   reviewItems: whole(t.reviewItems, { where: mine(t.reviewItems.profileId), by: [t.reviewItems.sessionId, t.reviewItems.position] }),
   reviewAnswers: whole(t.reviewAnswers, { where: (id) => and(eq(t.reviewAnswers.profileId, id), isNull(t.reviewAnswers.deletedAt)), by: [t.reviewAnswers.createdAt, t.reviewAnswers.id] }),
@@ -215,6 +211,26 @@ const SECTIONS = {
   introductionMessages: some(t.introductionMessages, { fields: { body: t.introductionMessages.body, createdAt: t.introductionMessages.createdAt },
     where: (id) => sql`EXISTS (SELECT 1 FROM introductions i WHERE i.id = ${t.introductionMessages.introductionId} AND ((i.profile_a_id = ${id} AND ${t.introductionMessages.side} = 'a') OR (i.profile_b_id = ${id} AND ${t.introductionMessages.side} = 'b')))`,
     by: [t.introductionMessages.createdAt, t.introductionMessages.id] }),
+  /* People who find each other (goal `people-you-share-it-with`): their own side of it,
+     their own words. Never the other's words, id, colour, answer, or when they gave it. */
+  peopleFinding: quiet(whole(t.peopleFinding, { where: mine(t.peopleFinding.profileId), by: [t.peopleFinding.createdAt, t.peopleFinding.profileId], without: ["lastPassAt", "nightFrom", "lineFell"] })),
+  peopleFound: quiet(some(t.peopleFoundSides, { fields: { answer: t.peopleFoundSides.answer, answeredAt: t.peopleFoundSides.answeredAt, foundAt: t.peopleFoundSides.createdAt },
+    where: mine(t.peopleFoundSides.profileId), by: [t.peopleFoundSides.createdAt, t.peopleFoundSides.id] })),
+  peopleChats: quiet(some(t.peopleChatMembers, { fields: { chatId: t.peopleChatMembers.chatId, colour: t.peopleChatMembers.colour, showsName: t.peopleChatMembers.showsName, muted: t.peopleChatMembers.muted, joinedAt: t.peopleChatMembers.joinedAt, readAt: t.peopleChatMembers.readAt, leftAt: t.peopleChatMembers.leftAt,
+    topicIWrote: sql<string | null>`(SELECT c.topic FROM people_chats c WHERE c.id = ${t.peopleChatMembers.chatId} AND c.maker_id = ${t.peopleChatMembers.profileId})` },
+    where: mine(t.peopleChatMembers.profileId), by: [t.peopleChatMembers.joinedAt, t.peopleChatMembers.id] })),
+  peopleMessages: quiet(some(t.peopleMessages, { fields: { chatId: t.peopleMessages.chatId, body: t.peopleMessages.body, createdAt: t.peopleMessages.createdAt },
+    where: (id) => sql`EXISTS (SELECT 1 FROM people_chat_members m WHERE m.id = ${t.peopleMessages.memberId} AND m.profile_id = ${id})`, by: [t.peopleMessages.createdAt, t.peopleMessages.id] })),
+  peopleAnswers: quiet(some(t.peopleAnswers, { fields: { chatId: t.peopleAnswers.chatId, value: t.peopleAnswers.value, answeredAt: t.peopleAnswers.answeredAt,
+    asked: sql<string>`(SELECT a.kind FROM people_asks a WHERE a.id = ${t.peopleAnswers.askId})` },
+    where: (id) => sql`EXISTS (SELECT 1 FROM people_chat_members m WHERE m.id = ${t.peopleAnswers.memberId} AND m.profile_id = ${id})`, by: [t.peopleAnswers.answeredAt, t.peopleAnswers.askId, t.peopleAnswers.memberId] })),
+  peopleOwnLines: quiet(some(t.peopleOwnLines, { fields: { body: t.peopleOwnLines.body, createdAt: t.peopleOwnLines.createdAt }, where: mine(t.peopleOwnLines.profileId), by: [t.peopleOwnLines.createdAt, t.peopleOwnLines.id] })),
+  /* That they blocked somebody, and when. Not whom: they never had more than a colour. */
+  peopleBlocks: quiet(some(t.peopleBlocks, { fields: { blockedAt: t.peopleBlocks.createdAt }, where: mine(t.peopleBlocks.blockerId), by: [t.peopleBlocks.createdAt, t.peopleBlocks.blockedId] })),
+  /* What they reported, in their words. The copy holds the other's words, so it is not theirs to take. */
+  peopleReports: quiet(some(t.peopleReports, { fields: { reason: t.peopleReports.reason, words: t.peopleReports.words, reportedAt: t.peopleReports.createdAt, dealtAt: t.peopleReports.dealtAt },
+    where: mine(t.peopleReports.reporterId), by: [t.peopleReports.createdAt, t.peopleReports.id] })),
+  peopleDevices: quiet(some(t.peopleDevices, { fields: { platform: t.peopleDevices.platform, lastSeenAt: t.peopleDevices.lastSeenAt }, where: mine(t.peopleDevices.profileId), by: [t.peopleDevices.lastSeenAt, t.peopleDevices.installationId] })),
   /* The ledger of reads by someone else ("what has to be true", 4): every day a
      cohort door answered other people with this one in the answer: the cohort,
      the door, the day, the seat of whoever read (the organizer or a member) and
@@ -263,6 +279,8 @@ export const LEFT_OUT: Record<string, string> = {
   /* work in progress */
   backgroundJobs: "work waiting to be done", backgroundJobRuns: "work that was done", inspirationProcessing: "how far the reading of an inspiration got", inspirationRevisions: "how many times it changed, a number", generationRevisions: "how many times it changed, a number",
   profilePrincipleHistory: "a count of principles made", inspirationSaveRequests: "so one press is not saved twice: ids and hashes", attachmentObjects: "where files lie in storage",
+  /* people who find each other: what stands between them, and what waits */
+  peopleFound: "how many were asked and until when: their own side of it is in peopleFound", peopleChats: "the talk itself, no words but the topic, which is in peopleChats for whoever wrote it", peoplePairs: "that WAKA once brought two people up: about both, told to neither", peopleAsks: "WAKA's own questions, with no person in them", peopleLinks: "a hash of a key", peopleLinkTries: "a counter against misuse, by a hash", peopleTellings: "a notice waiting to be sent, no words",
   /* other people's, or everybody's */
   groupMoments: "the program's own schedule", cohortGroupings: "the program's own list of teams, buses and tours", talkRecordings: "a speaker's words", talkPassages: "a speaker's words", talkTranscriptLines: "a speaker's words",
   podSteps: "written from several people's inspirations", podProposals: "an organizer's, about several people", podProposalMembers: "an organizer's, about several people", podLasting: "about a pod, no person in it", groupTallies: "a count, no person in it",

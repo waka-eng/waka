@@ -1,8 +1,9 @@
 # A report about me
 
-Status: **In progress** (2026-12-29): the server (`/api/report`) and its film are
-built. Neither is in production: the privacy policy must first say WAKA keeps reports, and no
-real phone has made a film yet.
+Status: **In progress** (2026-12-29): it is a film the person makes of their own lines. The
+server gives the lines to pick from (`GET /api/report/lines`, off unless `WAKA_REPORT=1`);
+the film is at `/season-film`, in a build that says `VITE_SEASON_FILM=1`. Nothing of it is kept
+on the server.
 
 The founder, 2026-12-29: "Help me brainstorm how to make this product genuinely fun,
 insightful to understanding themselves and their ambitions. ex) generate report about
@@ -44,54 +45,55 @@ themselves. So it shows THEIR photos, phrases and taste, and makes them look
 interesting, not WAKA clever. What exposes them (where they pull two ways, what they
 have not said) stays on the private side.
 
-## On demand
-
-- They press, it is written; no schedule, no reminder that one is due.
-- **Asked again with nothing new saved or answered, it shows the one that stands**,
-  at no cost, and says what would make a new one. Never a second version of the same
-  days: a report that changes each press is a slot machine, not a mirror.
-- With too few inspirations it says so plainly and gives what can already be said.
-- It is written on the queue inside the existing ceilings; leaving the page loses
-  nothing. If the ceiling is reached it says when, and keeps the ask.
-
-## What a page is
-
-Its look is open. What holds: WAKA's own look and feel (the founder, on seeing coloured
-papers and a serif: "아냐 그래도 내 와카 프로덕트 look and feel은 유지해야해", "이건 너무
-그냥 딴판임.."); no date, time or numeral on it; no 추구미 as a heading: "OO의 겨울"
-stands. The server serves words and photos and nothing about how they look:
-
-- `poster` a title, whose winter, up to three things of theirs, one photo.
-- `work` a line of theirs with its photo. With no photo their words are it.
-- `turn` an earlier line and a later one. `want` a thing that is not there yet.
-- `pair` two lines that disagree. Private: never offered for posting.
-
-Built: `web/src/lib/report-parts.ts` (the data, both sides), `api/src/lib/report-pages.ts`
-(what may stand), `reports.ts` (made, kept and changed), `report-writer-request.ts` (the
-one call, off). `docs/generation.md` has the numbers.
-
 ## The film
 
-A film of about eight seconds at `/season-film`: their own lines go by like credits, then WAKA breathes on
-the glass and writes the one thing still to come. What they watch and what they post are one
-drawing (`web/src/film/draw.ts`), made from a clock.
+Chosen 2026-12-29 (the founder's round on the look): under eight seconds, their lines going
+by like the credits, then WAKA breathes on the glass and writes what has not happened yet.
+WAKA's own look and feel, no date, time or numeral on it; "OO의 겨울" stands. They press, and
+nothing says one is due.
 
-- **Nothing plays before they picked.** A reviewer wrote 150 lines that hurt or name a friend, and 131
-  of them reached the film: no list holds all the words for that. So their lines stand in the dark, none
-  lit; the ones they press light up and go by, then one is picked or written for the last scene. One
-  question at a time on one list. A circle on every line, and both questions on one page, were
-  drawn and lost: two things to press in a row, and the same lines twice.
-- **Somebody named in a picked line** is asked about once, before it plays, from the words
-  themselves (`web/src/lib/names-someone.ts`). A bare first name is not seen by that rule.
-- **The server is only asked for lines** and told nothing. What is picked stays on that device, each
-  pick with its inspiration: gone there, gone here, as soon as the page is opened.
-- **Made on the phone** by its own video encoder (`film/make-film.ts`) and put in an mp4 by a
-  small writer of ours (`film/mp4.ts`); no package. It is begun when they have watched it,
-  because an iPhone opens its share sheet only inside a press. Nothing leaves the phone until
-  they post. Where a phone cannot make one, the last picture is what goes.
-- **They ask for it** from the top of the saved list. Home offers it once, on the evening the
-  last talk ended, and never after a hard month: then the page says "옆에 있을게요. 보고 싶을
-  때 봐요." first.
+**They pick every line before anything plays.** A film that chose for them was tried first and
+an independent review broke it: of 150 invented lines of pain or somebody's name, 131 went by,
+and so did a speaker's words, WAKA's own and a pasted chat. Rules cannot hold that, so the
+person does, and the rules only find what is worth picking.
+
+**What they may pick** (`report-lines.ts`): short things they typed or answered, whole and word
+for word, what they want first.
+- Not read at all: what came in from another app, a list or an agent, and anything out of a
+  talk, where nobody can tell which words were heard and which were thought. A pasted chat, a
+  quoted line, and an answer WAKA worded and they only pressed give nothing.
+- An inspiration that speaks of pain anywhere gives nothing, nor its photo (`fit-to-show.ts`).
+- Somebody by name comes last and is marked, for the screen to ask about.
+- **What gets through, and only the person can see:** pain said in words nobody listed, a bare
+  name ("민수가"), a lyric typed with no sign of it.
+
+A line is called a place or a saying only when it can hardly be anything else: on invented
+lines labelled before the rules saw them, 0 wrong of 81, then 1 of 75 (mended); about half of
+those that should have a heading have none. A want is a verb that makes, learns or tries
+something beside a thing worth making: 1 wrong of 40 at the last count, 9 of 27 real ones
+missed. One person wrote the rules and the lines, so real ones will do worse.
+
+**Kept nowhere.** The server stores no film, no line picked and no report, so there is nothing
+to export or erase, and what they did to it stays on their device. A report of pages (a title of
+WAKA's, one model call, four tables) was built and taken out the same day: it stored what
+nobody had picked, and no screen asked for it. Its last commit is 66e717f6.
+
+**On the phone** (`web/src/pages/SeasonFilm.tsx`).
+- Their lines stand in the dark, none lit. The ones they press light up and go by, nine at most;
+  then one is picked, or written, for the last scene. One question at a time on one list. A
+  circle on every line, and both questions on one page, were drawn and lost: two things to
+  press in a row, and the same lines twice.
+- Somebody named in a picked or written line is asked about once, before it plays, from the
+  words themselves (`web/src/lib/names-someone.ts`).
+- What they picked stays on that device, each with its inspiration: gone there, gone here, as
+  soon as the page is opened.
+- What they watch and what they post are one drawing (`film/draw.ts`), made from a clock. The
+  phone's own encoder makes the file (`film/make-film.ts`) and a small writer of ours puts it in
+  an mp4 (`film/mp4.ts`); no package. It is begun when they have watched it, because an iPhone
+  opens its share sheet only inside a press. Where a phone cannot make one, the last picture goes.
+- They ask for it from the top of the saved list. Home offers it once, on the evening the last
+  talk ended, and never after a hard month: then the page says "옆에 있을게요. 보고 싶을 때
+  봐요." first.
 - "쿠키 영상" was left out: not everybody of forty-five knows it. It says "끝나고 나오는 장면".
 - With less motion asked for, the last picture stands with its lines under it. A screen
   reader has the words in order.
@@ -100,23 +102,17 @@ drawing (`web/src/film/draw.ts`), made from a clock.
 and no server; it makes the file and says how long it took, how large it is and whether the
 share sheet opened, to be copied and sent by hand.
 
-**What keeps it out of production.** The two pages are left out of a build that does not say
+**What keeps it out of production.** Both pages are left out of a build that does not say
 `VITE_SEASON_FILM=1` and `VITE_FILM_TRY=1` (`film-try-absent.test` builds it and looks), and the
 server answers 404 without `WAKA_REPORT=1`. Then there is no way in, and nothing is said of it.
 
 ## Order
 
-1. ~~The rules for what stands on it.~~ Done.
-2. ~~The server: one report kept per person and season, made of their own phrases at once;
-   the one call behind `WAKA_REPORT_WRITER`, off.~~ Done.
-3. ~~How it looks: explored widely.~~ The film, sent to the founder.
-4. ~~The page in the app: watch, leave a line out, change the last scene, be asked about
-   anybody else on it, save or share.~~ Built, closed.
-5. A few real drafts read, only with the founder's budget, before the flag is on. The
-   privacy policy must first say WAKA keeps reports.
+1. ~~The lines to pick from.~~ Done, off.
+2. ~~The film: pick, play, share.~~ Built, off. No real phone has made one yet.
+3. On for a few people, and their films looked at with them.
 
-**Gate:** of ten reports on invented people, nine readers of ten can tell which person
-each is about, and no sentence rests on nothing.
+**Gate:** of ten films of invented people, nine readers of ten can tell whose each is.
 
 ## Log
 
@@ -130,6 +126,4 @@ each is about, and no sentence rests on nothing.
   everyday word nearest to ambition (대학내일20대연구소). Read as direction, not proof.
 - 2026-12-29, a poster set in coloured papers with a serif title was drawn and refused by
   the founder: it was not WAKA. Taken out whole.
-- 2026-12-29, the server built, with no writer needed.
-- 2026-12-29, the film built. The same code made a playable 1080x1920 file in Chrome and in
-  WebKit on a computer (4 to 8 MB). A phone is still to be tried.
+- 2026-12-29, built with no model; then made theirs to pick, after the review above.

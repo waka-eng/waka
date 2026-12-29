@@ -89,13 +89,6 @@ function importsOf(file: string): string[] {
   return found;
 }
 
-/**
- * BEING BUILT, AND NOT YET REACHED BY A SCREEN. Held EXACTLY: the day one asks
- * for it this fails until the line is taken out, so nothing lives here unnoticed.
- * Nothing now: what a report is served as is asked for by the film of a season.
- */
-const NOT_YET_REACHED: string[] = [];
-
 describe("every module in the tree is reachable from the entry point", () => {
   it("has no orphans", () => {
     const all = walk(SRC);
@@ -120,7 +113,7 @@ describe("every module in the tree is reachable from the entry point", () => {
         "like live code, and still has to be understood by everyone who opens " +
         "it — usually it is the leftover of a screen that was deleted around " +
         "it. Delete it, or import it from wherever it was meant to be used.",
-    ).toEqual(NOT_YET_REACHED);
+    ).toEqual([]);
   });
 
   it("reaches the world, which is only ever imported lazily", () => {

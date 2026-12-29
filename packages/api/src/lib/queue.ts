@@ -203,11 +203,14 @@ import { writeWeekReading } from './week-reading.js';
 import { writePodSteps } from './pod-steps.js';
 import { writeSaveReaction } from './save-reactions.js';
 import { lookForAskedAnswer, writeAskedAnswer } from './asked-before.js';
-import { writeReport } from './reports.js';
 import { recordSaveMoment } from './save-moment.js';
 import { embeddingEchoes } from './save-echoes.js';
 import { together } from './together.js';
 import { checkTwinRelation, recordWhyTwin } from './save-twins.js';
+import { peopleAvailable } from './people-base.js';
+import { lookForPeople, sweepPeople } from './people-found.js';
+import { takeDueTurns } from './people-answers.js';
+import { dropFallenLines } from './people-lines.js';
 import { introductionsAvailable, matchIntroductionsForProfile, sweepIntroductionPasses, type FollowUp, type SweepResult } from './introductions.js';
 import { loadReviewQuestionContext } from './review-dialogue-context.js';
 import { reconcilePrinciplesAfterSignalLoss, refreshPrinciplesForProfile } from "./principle-generation.js";
@@ -429,7 +432,6 @@ async function enqueueKeyedJob(input: {
     | "react_to_save"
     | "draw_save"
     | "answer_asked"
-    | "write_report"
     | "write_week_reading"
     | "write_pod_steps"
     | "write_tonight_line"
@@ -453,7 +455,6 @@ async function enqueueKeyedJob(input: {
     | { groupId: string }
     | { groupId: string; evening: string; due: string }
     | { momentId: string }
-    | { madeFrom: string }
     | { reason: string };
   idempotencyKey: string;
   /** Not before this moment (default now). Used for an introduction's quiet lapse. */
@@ -894,10 +895,6 @@ export async function enqueueSaveReaction(profileId: string, inspirationId: stri
     ...(options.waitingForRead ? { runAfter: new Date(Date.now() + SAVE_REACTION_READ_WAIT_MS) } : {}) }, transaction);
 }
 
-/** The words of a report somebody just asked for (`reports.ts`): one attempt, once for what it is made from. They are looking at it meanwhile. */
-export const enqueueReport = (profileId: string, madeFrom: string, transaction: Pick<ReturnType<typeof getDb>, "execute">): Promise<EnqueueResult> =>
-  enqueueKeyedJob({ profileId, type: "write_report", payload: { madeFrom }, idempotencyKey: `write_report:${profileId}:${madeFrom}`, maxAttempts: 1 }, transaction);
-
 /** Whether this inspiration answers that question of months ago (`asked-before.ts`): one job a pair, one attempt. Nobody waits for it. */
 export const enqueueAskedAnswer = (profileId: string, inspirationId: string, entryId: string, transaction: Pick<ReturnType<typeof getDb>, "execute">): Promise<EnqueueResult> =>
   enqueueKeyedJob({ profileId, type: "answer_asked", payload: { inspirationId, entryId }, idempotencyKey: `answer_asked:${profileId}:${entryId}:${inspirationId}`, maxAttempts: 1 }, transaction);
@@ -962,12 +959,31 @@ export async function enqueueIntroductionMatch(followUp: FollowUp,
 }
 
 
+/** Somebody turned finding on, or is due a look (goal `people-you-share-it-with`).
+ * The same job as an introduction's pass: it looks through whichever door is open.
+ * Only where `WAKA_PEOPLE=1`; otherwise nothing is queued. */
+export async function enqueueLookForPeople(profileId: string, key: "on" | "sweep", transaction?: Pick<ReturnType<typeof getDb>, "execute">): Promise<EnqueueResult | null> {
+  if (!peopleAvailable()) return null;
+  return enqueueKeyedJob({ profileId, type: "match_introductions", payload: { reason: `people:${key}` }, idempotencyKey: `match_introductions:${profileId}:people:${key}` }, transaction);
+}
+/** The daily run for people: lines whose thought fell, what has passed, and who is due a look. */
+export async function sweepPeopleScheduled(): Promise<{ queued: number; gone: number; fell: number } | null> {
+  if (!peopleAvailable()) return null;
+  const fell = await dropFallenLines(getDb());
+  return { ...await sweepPeople(getDb(), (profileId, tx) => enqueueLookForPeople(profileId, "sweep", tx)), fell };
+}
+/** WAKA's turns that night put off. Apart from the sweep above, whose hour nobody chose: this one has to come by day (`principle-refresh.ts`, 17:00 in Seoul). */
+export async function takePeopleTurnsScheduled(now = new Date()): Promise<number | null> {
+  return peopleAvailable() ? takeDueTurns(getDb(), { now }) : null;
+}
+
 /** The scheduled run's readiness sweep: match passes for every consenting
  * person whose meaning is ready. Flag gated. A failure of the sweep itself
  * reaches `runScheduledSweeps`; a person who could not be queued is counted
  * in `failed`, which it records as a maintenance fault. */
 export async function sweepIntroductionPassesScheduled(): Promise<SweepResult> {
-  if (!introductionsAvailable()) return { queued: 0, skipped: 0, failed: 0 };
+  /* Where people are found the newer way, the older one starts nothing: one door at a time. */
+  if (!introductionsAvailable() || peopleAvailable()) return { queued: 0, skipped: 0, failed: 0 };
   return sweepIntroductionPasses(getDb(), (followUp, tx) => enqueueIntroductionMatch(followUp, tx));
 }
 
@@ -1640,12 +1656,6 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
        here as done: no model is asked and nothing is written. The type stays: rows name it. */
     case "draw_save":
       return;
-    case "write_report": {
-      const madeFrom = readString(job.payload, "madeFrom");
-      if (!madeFrom) return dropPoisonPayload(job);
-      await writeReport(getDb(), await getDefaultModelProvider(), { profileId: job.profileId, madeFrom, beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true) });
-      return;
-    }
     case "answer_asked": {
       const inspirationId = readString(job.payload, "inspirationId"), entryId = readString(job.payload, "entryId");
       if (!inspirationId || !entryId) return dropPoisonPayload(job);
@@ -1661,6 +1671,11 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
          here, so a job queued before it was turned off does nothing. */
       const policy = await readEmbeddingIndexPolicy(getDb(), job.profileId);
       const { client } = configuredEmbeddingClient({ timeoutMs: 10_000, exchangeTimeoutMs: 12_000 }, policy);
+      if (peopleAvailable()) {
+        await lookForPeople(getDb(), job.profileId, { themeEmbedder: client ? { model: client.model, embed: (input) => client.embed(input, "RETRIEVAL_DOCUMENT") } : null,
+          beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true) });
+        return;
+      }
       await matchIntroductionsForProfile(getDb(), job.profileId, {
         themeEmbedder: client ? { model: client.model, embed: (input) => client.embed(input, "RETRIEVAL_DOCUMENT") } : null,
         beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true),
@@ -2177,12 +2192,12 @@ function rankedRunnableJobs(nowIso: string,overdueBeforeIso?:string) {
       candidate.id,
       candidate.profile_id,
       (candidate.status = 'running'::background_job_status) AS reclaimed,
-      -- 4: a chat reply someone is waiting on; 3: a save's reaction someone is watching for;
-      -- 2: a report someone just asked for; 1: a new account's first read; 0: everything else.
-      (CASE WHEN ${waitedReply(sql`candidate`, nowIso)} THEN 4
-      WHEN candidate.type IN ('react_to_save'::background_job_type, 'write_report'::background_job_type)
+      -- 3: a chat reply someone is waiting on; 2: a save's reaction someone is watching for;
+      -- 1: a new account's first read; 0: everything else.
+      (CASE WHEN ${waitedReply(sql`candidate`, nowIso)} THEN 3
+      WHEN candidate.type = 'react_to_save'::background_job_type
         AND GREATEST(candidate.created_at, candidate.run_after) > ${nowIso}::timestamptz - (${SAVE_REACTION_FRESH_SECONDS} || ' seconds')::interval
-        THEN CASE WHEN candidate.type = 'react_to_save'::background_job_type THEN 3 ELSE 2 END
+        THEN 2
       WHEN (candidate.type IN ('enrich_attachment'::background_job_type, 'derive_signals'::background_job_type, 'generate_hunch'::background_job_type, 'refresh_top_of_mind'::background_job_type)
         AND GREATEST(candidate.created_at, candidate.run_after) > ${nowIso}::timestamptz - (${FIRST_READ_FRESH_SECONDS} || ' seconds')::interval
         AND EXISTS (

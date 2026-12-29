@@ -129,7 +129,6 @@ A second bucket, "Vault", is retired but still exists.
 | **Derived**: signals and their evidence, top of mind and its versions, **principles** and their statements, hunches, week readings, tonight's lines | `signals*`, `top_of_mind*`, `principles*`, `hunches`, `week_readings`, `tonight_lines` | statements about the person |
 | **What WAKA drew of an opened inspiration**: short words, relations, a sentence, a question; ids of the inspirations and principles shown | `save_drawings` | derived; deleted when anything it shows is changed or deleted; in the export; erased with the account |
 | **Which of WAKA's questions were on their screen**, and what answered one later: when, a sentence, the words it rests on, the id of the inspiration, their own correction | `asked_before` | only while `WAKA_ASKED_BEFORE=1` (off today; the policy must say it first); the answer is emptied when its inspiration is changed or deleted; own session only; in the export; erased with the account |
-| **A report they asked for**: lines cut from their inspirations, their own corrections, which photo is on a page, words they took off | `reports`, `report_lines`, `report_photos`, `report_refusals` | made by code, no model, unless `WAKA_REPORT_WRITER=1` (off today; the policy must say it first); a line is deleted when its inspiration is changed, left out of memory or deleted; own session only; in the export; erased with the account |
 | **Embeddings** (768 numbers per save or signal) | embedding tables (pgvector) | derived from save text |
 | **Chat** with WAKA, its attachments | `conversations`, `conversation_messages` | |
 | Feedback: true / partly / not true, knew / new | `feedback`, `save_reactions` | |
@@ -576,6 +575,16 @@ whom to contact.
     what is the minimum internal management plan?
 14. Do the terms need Korean consumer-law changes (governing law, liability
     limits, the standard-terms act)?
+15. Talks between people (`WAKA_PEOPLE`, off today): when one leaves, blocks or
+    erases their account, the talk's words leave both screens at once and are held
+    7 days, readable by nobody, so that a report can still copy them. Is that
+    period sound, and what must people be told about it?
+16. A report copies what the two said for the two people who read reports. It
+    goes when dealt with and after 90 days at the longest. What an erased person
+    had said stays in an open report until then, without saying who it was. Does the
+    right to erasure allow that, and is 90 days defensible?
+17. What does the policy need to say about who reads reports, and about WAKA
+    itself reading a talk between people in order to help?
 
 ---
 

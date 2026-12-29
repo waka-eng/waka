@@ -11,6 +11,10 @@
  * job), then drains its own queue to completion the same way the background
  * worker does: nothing polls behind it, so leaving the jobs pending would
  * mean they wait a day.
+ *
+ * It is also the one daily run whose hour is fixed: 17:00 in Seoul. WAKA's turns
+ * between people that night put off are taken here for that reason, and first, so
+ * nothing below can delay them or stop them.
  */
 
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
@@ -19,10 +23,12 @@ import { profilePrincipleHistory, profiles, signals } from "./db/index.js";
 import { getDb } from "./lib/db.js";
 import { safeErrorDiagnostic } from "./lib/error-diagnostics.js";
 import { FIRST_PRINCIPLE_SIGNAL_COUNT, deedPrincipleOpen } from "./lib/first-principle-evidence.js";
+import { recordOperationalFault } from "./lib/operational-fault.js";
 import { PRINCIPLE_MIN_SIGNALS } from "./lib/principle-generation.js";
 import {
   enqueueTendSignalGarden,
   runBackgroundJobWorker,
+  takePeopleTurnsScheduled,
 } from "./lib/queue.js";
 import { requestPrincipleRefresh } from "./lib/principle-status.js";
 
@@ -39,6 +45,8 @@ export async function handler() {
 
 async function runNightlyRefresh() {
   const db = getDb();
+  try { const turns = await takePeopleTurnsScheduled(); if (turns) console.info("[people-turns]", JSON.stringify({ turns })); }
+  catch (error) { recordOperationalFault("maintenance"); console.warn("[people-turns] failed", safeErrorDiagnostic(error)); }
   const dayKey = new Date().toISOString().slice(0, 10);
 
   // Screen once during the existing sweep. The generation job verifies original

@@ -81,7 +81,6 @@ import {
 import {gptCapabilities} from './model-routing.js';
 
 import {buildAskedAnswerRequest,parseAskedAnswer} from './asked-before-request.js';
-import { buildReportWriterRequest, parseReportDraft } from './report-writer-request.js';
 import {toJsonSchema,type GeminiShapedRequest} from './generation-schema.js';
 
 export function toChatRequest(
@@ -226,11 +225,6 @@ export function createOpenRouterModelProvider(): ModelProvider {
       const payload = await ask(() => buildSaveReactionRequest(input), "save reaction", "WAKA_MODEL_REFLECT", "save_reaction");
       if (payload === null || payload === MODEL_DECLINED) throw new ModelDidNotAnswerError("save reaction");
       return parseSaveReaction(payload);
-    },
-    async writeReport(input) {
-      const payload = await ask(() => buildReportWriterRequest(input), "report", "WAKA_MODEL_REFLECT", "report");
-      if (payload === null || payload === MODEL_DECLINED) throw new ModelDidNotAnswerError("report");
-      return parseReportDraft(payload, input);
     },
     async answerAsked(input) {
       const payload = await ask(() => buildAskedAnswerRequest(input), "asked answer", "WAKA_MODEL_REFLECT", "asked_answer");
