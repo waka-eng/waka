@@ -43,9 +43,10 @@ const TENDER = /\b(?:death|dead|die|dies|dying|died|mourn\w*|bereave\w*|grief|gr
    is still read. Sleep itself is never written with these before it. */
 const SOUNDS_ALIKE = /(?:반죽|가죽)(?=은|이|을|에|과|도|만|으|의|인|\s|$)|(?<![가-힣])(?:바람|입김|피리|풍선|휘파람|나팔)(?:이|을|도|만)? ?불면(?!증)/gu;
 /** Grief, health, and everything the standing rules never let WAKA conclude. */
+const SENSITIVE = new RegExp(SENSITIVE_TRAIT_TERMS.source, 'iu');
 export const tooTender = (said: string): boolean => {
-  const text = said.replace(SOUNDS_ALIKE, '○');
-  return TENDER.test(text) || HARD_DAY.test(text) || weary(text) !== null || new RegExp(SENSITIVE_TRAIT_TERMS.source, 'iu').test(text);
+  const tender = (text: string) => TENDER.test(text) || HARD_DAY.test(text) || weary(text) !== null || SENSITIVE.test(text);
+  return tender(said) && tender(said.replace(SOUNDS_ALIKE, '○'));
 };
 
 /* "Shall we…", "how about…": an offer is taken up, never answered. */

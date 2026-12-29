@@ -74,4 +74,6 @@ it("says a picture came instead, and why", async () => {
   phone.why = "no VideoEncoder";
   await tries(); await press("올리기");
   expect(told()).toEqual(expect.arrayContaining(["결과: 영상은 안 되고 사진으로 나왔어요", "문제: no VideoEncoder"]));
+  await press("저장");
+  expect([...document.querySelectorAll("[role=status]")].map(one => one.textContent).join()).toContain("이 폰에서는 마지막 장면을 사진으로 보내요.다운로드를 시작했어요.");
 });
