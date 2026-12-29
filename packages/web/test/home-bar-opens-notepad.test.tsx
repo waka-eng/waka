@@ -228,6 +228,7 @@ describe('on home', () => {
     expect(saveInNote().disabled).toBe(false);
     await act(async () => saveInNote().click()); await settle();
     expect(vi.mocked(createInspiration).mock.calls[0]![0]).toMatchObject({ text: 'It held.' });
+    expect(notepad(), 'the page stayed up, holding what was not saved').toBeNull();
     await openWritingPage(world.container); await settle();
     for (const started of ['> ', 'https://', '\n> \nhttps://']) {
       await write(page(), started); await settle();

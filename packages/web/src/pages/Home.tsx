@@ -6491,6 +6491,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if(pendingLink.trim()){
       composerDraft.setText(text);composerDraft.setLinkText('');draftRef.current=text;setDraft(text);
     }
+    /* What was begun and left empty goes from the page too: a page that holds
+       other words than were saved is taken for the next one, and stays up. */
+    else if(text!==draftRef.current.trim()){composerDraft.setText(text);draftRef.current=text;setDraft(text);}
     if (offlineRef.current) {
       birthInspiration(`kept-${Date.now().toString(36)}`, text, Date.now());
       draftRef.current = ''; writeProfileText(memoryScope, 'draft', ''); setDraft(''); setMouthOpen(false); return;
@@ -9309,7 +9312,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
       const ok = sent ? await sent : false;
       /* The breath is for what comes NEXT, once the verdict is in and the
          next bubble mounts; a failure keeps the same bubble, still. */
-      if (ok) { breathe(); setClaimQueue(queue => queue.filter(row => row.id !== claim.id)); }
+      if (ok) {
+        breathe(); setClaimQueue(queue => queue.filter(row => row.id !== claim.id));
+        /* And it is answered as what it was, as the sitting's last card is (2026-12-29): the next thing WAKA wanted came up in its place. */
+        if (!claimQueueRef.current.some(row => row.id !== claim.id && row.status === 'emerging')) setCharSay(say(value === 'true' ? 'worldSittingYes' : 'worldSittingNo'));
+      }
       else setAnswerFailed(true);
     } catch { setAnswerFailed(true); }
     finally { setAnswering(false); }
